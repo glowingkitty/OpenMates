@@ -235,7 +235,7 @@ def test_bundle_gate_precedes_preflight_broadcast_cache_and_confirmation():
     source = (Path(__file__).resolve().parents[1] /
               "core/api/app/routes/handlers/websocket_handlers/message_received_handler.py").read_text()
     gate = source.index('encrypted_embeds_from_client = payload.get("encrypted_embeds", [])')
-    assert source.index("chat_metadata_from_db = await directus_service.chat.get_chat_metadata") < gate
+    assert source.index("await directus_service.chat.get_chat_metadata(chat_id)") < gate
     assert gate < source.index("recovery_enqueue_result = await enqueue_chat_turn(")
     assert gate < source.index("await broadcast_team_event(")
     assert gate < source.index("version_update_result = await cache_service.save_chat_message_and_update_versions(")
@@ -332,6 +332,8 @@ def test_rejected_protocol_never_writes_bundle(monkeypatch):
         get_epoch=AsyncMock(return_value=1),
     ))
     monkeypatch.setattr(handler, "_store_client_encrypted_embeds", bundle_write)
+    # No finished turn exists for this message, so the resend check declines.
+    monkeypatch.setattr(handler, "acknowledge_if_finished", AsyncMock(return_value=False))
     asyncio.run(handler.handle_message_received(
         websocket=types.SimpleNamespace(), manager=manager, cache_service=cache,
         directus_service=directus, encryption_service=object(),

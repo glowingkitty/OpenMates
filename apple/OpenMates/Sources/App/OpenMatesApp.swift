@@ -10,7 +10,7 @@
 // Specification: specifications/features/message-input/specification.yml
 // Assertions: message-input.focus.parent-state
 // Specification: specifications/features/issue-reporting/specification.yml
-// Assertions: issue-reporting.logs.role-aware-forwarding
+// Assertions: issue-reporting.logs.role-aware-forwarding, issue-reporting.logs.apple-startup-pilot
 // Specification: specifications/architecture/client-core/specification.yml
 // Assertions: client-core.viewmodel.capability-contract
 
@@ -474,6 +474,8 @@ struct OpenMatesApp: App {
     #endif
 
     init() {
+        NativeStartupTimings.beginLaunch()
+        defer { NativeStartupTimings.mark(.appInitFinished) }
         #if DEBUG
         if NativeStartupBenchmark.isEnabled {
             _ = NativeStartupBenchmark.appEntryUptimeMS
@@ -568,6 +570,7 @@ struct OpenMatesApp: App {
                     #if DEBUG
                     NativeStartupBenchmark.mark(.rootTaskStarted)
                     #endif
+                    NativeStartupTimings.mark(.rootTaskStarted)
                     NativeDiagnostics.info("Apple app runtime starting", category: "app_lifecycle")
                     NativePerformanceMonitor.shared.startSampling()
                     #if DEBUG

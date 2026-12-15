@@ -15,6 +15,7 @@ import {
   deactivateFocusForChat,
   extractProjectFocusSendIntent,
   isProjectFocusId,
+  projectFocusChatForSendPreparation,
   ProjectFocusSendPreflightError,
 } from "../projectFocusSendPreflight";
 
@@ -53,6 +54,17 @@ function settings(focusId: string, instructions: string): ProjectSettingsViewMod
 }
 
 describe("Project focus send preflight", () => {
+  // contract-test: supporting surface=gui.web assertions=message-input.send.ownership,projects.focus.default-owned
+  it("uses the current Project Focus ID while the composer title is refreshing", () => {
+    const focusId = "799f65ce-77a6-4207-89b2-db57515b8470";
+    const input = { chatId: "chat-1", focusId, projectName: null, deactivating: false };
+    expect(projectFocusChatForSendPreparation(input)).toBe("chat-1");
+    expect(projectFocusChatForSendPreparation({ ...input, focusId: "project-focus:meals:planning" })).toBe("chat-1");
+    expect(projectFocusChatForSendPreparation({ ...input, focusId: "web-research" })).toBeNull();
+    expect(projectFocusChatForSendPreparation({ ...input, deactivating: true })).toBeNull();
+    expect(projectFocusChatForSendPreparation({ ...input, chatId: null })).toBeNull();
+  });
+
   // contract-test: supporting surface=gui.web assertions=projects.focus.inferred-consent
   it("does not load private Project settings when the server rejects the countdown", async () => {
     const getProject = vi.fn();

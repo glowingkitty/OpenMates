@@ -71,7 +71,7 @@ test('the template designer focus guides from brief to a saved design and a firs
 	try {
 		await reply('@focus:slides:design_template Design a slide template for our youth sports club, our colours are green and white', 'd1', 'brief');
 		// The activated focus shows in the reply's activity summary (assistantActivitySummary.ts).
-		await expect(page.getByTestId('assistant-activity-summary-text').filter({ hasText: "Activated 'Design a template'" }).first())
+		await expect(page.getByTestId('assistant-activity-summary-text').filter({ hasText: "Activated ‘Design a template’ focus mode" }).first())
 			.toBeVisible({ timeout: 60_000 });
 		await expect(last()).toContainText('Three quick questions');
 		await screenshot(page, 'designer-questions');

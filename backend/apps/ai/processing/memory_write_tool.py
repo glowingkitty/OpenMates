@@ -41,6 +41,7 @@ import uuid
 from typing import Any, Iterable
 
 from backend.apps.ai.processing.memory_document import (
+    DEFAULT_MEMORY_LOAD_MODE,
     LOAD_MODES,
     MemoryDocumentError,
     validated_memory_document,
@@ -50,9 +51,7 @@ logger = logging.getLogger(__name__)
 
 SAVE_MEMORY_TOOL_NAME = "save_memory"
 MEMORY_WRITE_CAPABILITY = "memory_write_jobs"
-# Load mode of assistant-saved Memories when the model does not choose one.
-# A product decision on this default is pending; keep it in this one constant.
-DEFAULT_ASSISTANT_MEMORY_LOAD_MODE = "ask_first"
+DEFAULT_PROJECT_MEMORY_LOAD_MODE = "ask_first"
 
 MEMORY_WRITE_PROTOCOL = 1
 MEMORY_WRITE_JOB_EVENT = "memory_write_job_available"
@@ -90,8 +89,10 @@ It creates a new Project Memory; to change an existing one, read its file in
 was saved only after the Project file operation reports success.
 A request to create a Focus is not a Memory: never save it with save_memory or
 write it as a Project file. Restate the Focus goal and process in a few lines and
-tell the user to press the Create Focus suggestion shown below your answer, which
-drafts and saves the Focus. Never write a link or button of your own for it.
+tell the user to press the Create Focus suggestion below your answer to generate
+the Focus in the Recommendations card. Ask them to review the instructions and
+click Save focus mode to store it in the Project.
+Never write a link or button of your own for it.
 """
 
 
@@ -122,13 +123,17 @@ def save_memory_tool(*, project_target: bool = False, personal: bool = True) -> 
                 "Later chats offer the Memory only when a request matches this sentence.")},
             "content": {"type": "string", "description": "Markdown body, no frontmatter."},
             "load_mode": {"type": "string", "enum": list(LOAD_MODES),
-                          "description": f"Optional; {DEFAULT_ASSISTANT_MEMORY_LOAD_MODE} by default."},
+                          "description": ("Optional. Set only when the user asks for a specific inclusion mode. "
+                                          f"New personal Memories default to {DEFAULT_MEMORY_LOAD_MODE}. "
+                                          "Updates keep their current mode by default.")},
             "valid_from": {"type": "string", "description": "Optional ISO date."},
             "valid_until": {"type": "string", "description": "Optional ISO date."},
         }, "required": ["action", "title", "when_to_use", "content"], "additionalProperties": False},
     }}
     if project_target:
-        tool["function"]["parameters"]["properties"]["target"] = {
+        properties = tool["function"]["parameters"]["properties"]
+        properties["load_mode"]["description"] += f" Project Memories default to {DEFAULT_PROJECT_MEMORY_LOAD_MODE}."
+        properties["target"] = {
             "type": "string", "enum": list(SAVE_MEMORY_TARGETS) if personal else ["project"],
             "description": ("personal (default) or project: save to the active Project's Memories." if personal
                             else "project: save to the active Project's Memories.")}
@@ -167,12 +172,13 @@ def save_memory_chat_allowed(request: Any) -> bool:
     )
 
 
-def loaded_personal_memory_ids(memories: Iterable[Any]) -> set[str]:
-    """Ids of personal Memories whose complete body is in this turn's context."""
-    return {m.id for m in memories if getattr(m, "source", None) == "personal" and isinstance(m.id, str)}
+def loaded_personal_memory_modes(memories: Iterable[Any]) -> dict[str, str]:
+    """Inclusion modes of personal Memories loaded in this turn."""
+    return {m.id: m.load_mode for m in memories
+            if getattr(m, "source", None) == "personal" and isinstance(m.id, str)}
 
 
-def prepare_memory_write(arguments: Any, *, loaded_ids: set[str], chat_id: str, message_id: str) -> dict[str, Any]:
+def prepare_memory_write(arguments: Any, *, loaded_modes: dict[str, str], chat_id: str, message_id: str) -> dict[str, Any]:
     """Validate the call into a client job. Raises MemoryWriteToolError with a model-facing reason."""
     if not isinstance(arguments, dict):
         raise MemoryWriteToolError("save_memory arguments must be an object.")
@@ -187,17 +193,19 @@ def prepare_memory_write(arguments: Any, *, loaded_ids: set[str], chat_id: str, 
     action = arguments.get("action")
     if action not in ("create", "update"):
         raise MemoryWriteToolError("action must be create or update.")
-    load_mode = arguments.get("load_mode") or DEFAULT_ASSISTANT_MEMORY_LOAD_MODE
-    if load_mode not in LOAD_MODES:
-        raise MemoryWriteToolError("load_mode must be auto_include, ask_first or mention_only.")
+    default_load_mode = DEFAULT_MEMORY_LOAD_MODE
     if action == "update":
         memory_id = arguments.get("memory_id")
-        if not isinstance(memory_id, str) or memory_id not in loaded_ids:
+        if not isinstance(memory_id, str) or memory_id not in loaded_modes:
             raise MemoryWriteToolError(
                 "That Memory is not loaded in this conversation, so it cannot be updated. Ask the user to load it "
                 "first, or create a new Memory instead.")
+        default_load_mode = loaded_modes[memory_id]
     else:
         memory_id = str(uuid.uuid4())
+    load_mode = arguments.get("load_mode") or default_load_mode
+    if load_mode not in LOAD_MODES:
+        raise MemoryWriteToolError("load_mode must be auto_include, ask_first or mention_only.")
     try:
         fields = validated_memory_document(arguments, load_mode=load_mode)
     except MemoryDocumentError as exc:
@@ -241,8 +249,7 @@ def project_memory_file_arguments(arguments: Any) -> dict[str, Any]:
         raise MemoryWriteToolError(
             "save_memory only creates Project Memories. To change one, read its file in "
             f"{PROJECT_MEMORY_DIRECTORY} with project_read_text and apply project_update_file.")
-    # Project Memories take the same three load modes and default as personal ones.
-    load_mode = arguments.get("load_mode") or DEFAULT_ASSISTANT_MEMORY_LOAD_MODE
+    load_mode = arguments.get("load_mode") or DEFAULT_PROJECT_MEMORY_LOAD_MODE
     if load_mode not in LOAD_MODES:
         raise MemoryWriteToolError("load_mode must be auto_include, ask_first or mention_only.")
     try:
@@ -341,8 +348,9 @@ async def dispatch_save_memory(*, arguments: Any, request: Any, approved_memorie
                                claim_timeout: float = MEMORY_WRITE_CLAIM_TIMEOUT_SECONDS,
                                result_timeout: float = MEMORY_WRITE_RESULT_TIMEOUT_SECONDS) -> dict[str, Any]:
     """Run one save_memory call end to end and return the truthful model-facing result."""
+    loaded_modes = loaded_personal_memory_modes(approved_memories)
     try:
-        job = prepare_memory_write(arguments, loaded_ids=loaded_personal_memory_ids(approved_memories),
+        job = prepare_memory_write(arguments, loaded_modes=loaded_modes,
                                    chat_id=request.chat_id, message_id=request.message_id)
     except MemoryWriteToolError as exc:
         logger.info("%s [MEMORY_WRITE] rejected action=%s", log_prefix,
@@ -377,7 +385,7 @@ async def dispatch_save_memory(*, arguments: Any, request: Any, approved_memorie
                 "message": "The user's device could not save the Memory. Tell the user it was not saved."}
     record_turn_write(request, kind="memory", target_id=job["memory_id"], title=job["title"])
     return {"status": "applied", "action": job["action"], "memory_id": job["memory_id"], "title": job["title"],
-            "load_mode": arguments.get("load_mode") or DEFAULT_ASSISTANT_MEMORY_LOAD_MODE,
+            "load_mode": arguments.get("load_mode") or loaded_modes.get(job["memory_id"], DEFAULT_MEMORY_LOAD_MODE),
             "message": f"Memory {'created' if job['action'] == 'create' else 'updated'}. The user can undo it in the chat."}
 
 

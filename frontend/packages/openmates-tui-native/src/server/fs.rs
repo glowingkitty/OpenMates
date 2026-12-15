@@ -101,6 +101,20 @@ pub(super) fn public_directory(path: &Path) -> Result<File> {
     }
     Ok(dir)
 }
+/// Explains which directory made a server path unsafe and how to fix it.
+fn unsafe_ancestor_detail(dir: &Path, uid: u32, mode: u32) -> String {
+    let effective = rustix::process::geteuid().as_raw();
+    let fix = if uid != 0 && uid != effective {
+        "run the command as the directory owner, or choose a path under a directory you own"
+    } else {
+        "remove group/other write access (chmod go-w) or choose a path under a private directory"
+    };
+    format!(
+        "Refused path component {} (owner uid {uid}, mode {:04o}, running as uid {effective}): {fix}.",
+        dir.display(),
+        mode & 0o7777
+    )
+}
 fn directory_policy(path: &Path, create: bool, root_read: bool) -> Result<File> {
     if !path.is_absolute() {
         return Err(Error::Invalid("Server paths must be absolute."));
@@ -141,6 +155,12 @@ fn directory_policy(path: &Path, create: bool, root_read: bool) -> Result<File> 
         if ancestor.mode() & 0o022 != 0 && !trusted_temporary && !shared(&traversed, root_read)
             || ancestor.uid() != 0 && ancestor.uid() != rustix::process::geteuid().as_raw()
         {
+            // `Error::Invalid` only carries static text, so name the offending
+            // directory on stderr before returning the fixed refusal.
+            eprintln!(
+                "{}",
+                unsafe_ancestor_detail(&traversed, ancestor.uid(), ancestor.mode())
+            );
             return Err(Error::Invalid(
                 "Server paths must not traverse directories writable or owned by another user.",
             ));
@@ -347,6 +367,13 @@ pub(super) fn publish(
     }
     result
 }
+/// Refusal shown when another server command holds the operation lock. It
+/// names the server folder lock, never the CLI credential store, and the one
+/// manual recovery for a marker left by a crashed command.
+pub(super) const SERVER_BUSY: &str = "Another OpenMates server command is running on this folder. Wait for it to finish and try again. If none is running, delete .openmates/server-update.lock in the server folder.";
+/// Exclusive per-folder server operation lock (native flock plus the legacy
+/// `server-update.lock` marker). Every mutating server command holds it; the
+/// read-only runtime monitor never does (see `monitoring::observer`).
 pub(super) struct Lock {
     native: File,
     dir: File,
@@ -372,7 +399,7 @@ impl Lock {
         {
             return Err(Error::Io);
         }
-        fs2::FileExt::try_lock_exclusive(&file).map_err(|_| Error::Locked)?;
+        fs2::FileExt::try_lock_exclusive(&file).map_err(|_| Error::Invalid(SERVER_BUSY))?;
         // The legacy updater uses this same exclusive-create marker. Holding
         // both mechanisms prevents a native update from racing its refresh.
         // Stale markers require deliberate operator reconciliation.
@@ -385,7 +412,7 @@ impl Lock {
             )
             .map_err(|e| {
                 if e == rustix::io::Errno::EXIST {
-                    Error::Locked
+                    Error::Invalid(SERVER_BUSY)
                 } else {
                     Error::Io
                 }
@@ -400,6 +427,21 @@ impl Lock {
             dir,
             token,
         })
+    }
+}
+impl Lock {
+    /// Whether a server command currently holds the operation lock. Probes by
+    /// taking and immediately releasing it, so an observer can skip a run
+    /// instead of blocking `start`, `stop` or `update`.
+    ///
+    /// # Errors
+    /// I/O or ownership failures of the lock files other than contention.
+    pub(super) fn busy(root: &Path) -> Result<bool> {
+        match Self::acquire(root) {
+            Ok(_probe) => Ok(false),
+            Err(Error::Invalid(SERVER_BUSY)) => Ok(true),
+            Err(error) => Err(error),
+        }
     }
 }
 impl Drop for Lock {
@@ -549,5 +591,23 @@ mod tests {
             );
         }
         assert!(directory(&repo, false).is_err());
+    }
+    #[test]
+    fn private_install_directories_are_accepted_and_group_writable_ones_named() {
+        let root = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
+        let install = root.path().join("openmates");
+        std::fs::create_dir(&install).unwrap();
+        std::fs::set_permissions(&install, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(directory(&install, true).is_ok());
+        assert!(directory(&install.join("config/nested"), true).is_ok());
+        std::fs::set_permissions(&install, std::fs::Permissions::from_mode(0o770)).unwrap();
+        assert!(directory(&install.join("config"), false).is_err());
+        let detail = unsafe_ancestor_detail(&install, 0, 0o40770);
+        assert!(detail.contains(&install.display().to_string()));
+        assert!(detail.contains("0770") && detail.contains("chmod go-w"));
+        assert!(unsafe_ancestor_detail(&install, 4242, 0o700).contains("directory owner"));
     }
 }

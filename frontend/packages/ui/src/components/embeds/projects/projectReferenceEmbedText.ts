@@ -1,4 +1,4 @@
-import { projectFileReferences, stringField } from './projectReferenceData';
+import { projectFileReferences, referenceLocation, stringField } from './projectReferenceData';
 
 export function renderProjectReferences(content: Record<string, unknown>): string {
   const refs = projectFileReferences(content);
@@ -8,6 +8,10 @@ export function renderProjectReferences(content: Record<string, unknown>): strin
     `query: ${query}`];
   if (projectName) lines.push(`project: ${projectName}`);
   if (!refs.length) lines.push('No file references found');
-  for (const ref of refs) lines.push(`- ${ref.project_name ? `${ref.project_name}: ` : ''}${ref.path}${ref.line ? `:${ref.line}` : ''}`);
+  for (const ref of refs) {
+    const location = referenceLocation(ref);
+    const suffix = location ? ` (${location.kind} ${location.value})` : ref.line ? `:${ref.line}` : '';
+    lines.push(`- ${ref.project_name ? `${ref.project_name}: ` : ''}${ref.path}${suffix}`);
+  }
   return lines.join('\n');
 }

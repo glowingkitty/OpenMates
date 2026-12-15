@@ -77,3 +77,28 @@ pub(super) fn default_focus_read(input: &Value) -> Outcome {
         _ => unavailable,
     })
 }
+
+/// Reuse verified Personal inventory only for the exact activation admitted on this turn.
+pub(super) fn prepared_inventory_matches(input: &Value) -> Outcome {
+    let admitted = &input["admitted"];
+    let prepared = &input["prepared"];
+    let current = &input["current"];
+    let revision = input["prepared_revision"].as_str().filter(|value| !value.is_empty());
+    let same_binding = ["project_id", "focus_id", "activation_id"].iter().all(|field| {
+        let admitted_value = admitted[*field].as_str().filter(|value| !value.is_empty());
+        admitted_value.is_some()
+            && admitted_value == prepared[*field].as_str()
+            && admitted_value == current[*field].as_str()
+    });
+    let personal = [admitted, prepared, current]
+        .into_iter()
+        .all(|focus| focus.get("team_id") == Some(&Value::Null));
+    Ok(json!(
+        same_binding
+            && personal
+            && prepared["active"].as_bool() == Some(true)
+            && current["active"].as_bool() == Some(true)
+            && revision.is_some()
+            && revision == input["current_revision"].as_str()
+    ))
+}

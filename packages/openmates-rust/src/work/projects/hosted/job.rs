@@ -92,7 +92,7 @@ pub(crate) struct HostedContext<'k> {
     pub(crate) ignored_read_approved: bool,
 }
 
-fn now_seconds() -> u64 {
+pub(crate) fn now_seconds() -> u64 {
     now()
 }
 
@@ -113,6 +113,24 @@ fn utf16_prefix(value: &str, units: usize) -> String {
 
 fn is_policy_control(path: &str) -> bool {
     path == PERMISSIONS_PATH || path == ".gitignore" || path.ends_with("/.gitignore")
+}
+
+/// Filter manifest paths using the same scope policy as Project search.
+pub(crate) async fn visible_manifest_paths<I: HostedIo>(
+    io: &mut I,
+    files: Vec<HostedFile>,
+) -> HostedResult<Vec<String>> {
+    let loaded = policy::load(io, &[], files).await?;
+    Ok(loaded
+        .files
+        .iter()
+        .filter(|file| {
+            !is_policy_control(&file.path)
+                && !loaded.policy.is_private(&file.path)
+                && !loaded.policy.is_ignored(&file.path)
+        })
+        .map(|file| file.path.clone())
+        .collect())
 }
 
 pub(super) fn assert_direct_path(
@@ -140,6 +158,23 @@ fn marked(files: &[HostedFile], policy: &PathPolicy) -> Vec<Value> {
         .iter()
         .map(|f| json!({"path": f.path, "hidden": policy.is_private(&f.path) || policy.is_ignored(&f.path)}))
         .collect()
+}
+
+/// Check a new file against the same Project path policy before staging its bytes.
+pub(crate) async fn authorize_output_path<I: HostedIo>(io: &mut I, path: &str) -> HostedResult<()> {
+    let path = normalize_path(&json!(path))?;
+    let files = io.list_files().await?;
+    let loaded = policy::load(io, &[], files).await?;
+    if loaded.policy.is_private(&path) || is_policy_control(&path) {
+        return refused("protected_path");
+    }
+    if loaded.policy.is_ignored(&path) {
+        return refused("ignored_path_requires_approval");
+    }
+    if loaded.files.iter().any(|entry| entry.path == path) {
+        return refused("file_exists");
+    }
+    Ok(())
 }
 
 /// Run one hosted file job. A mutation must be supplied for create/update and
@@ -261,17 +296,39 @@ async fn search<I: HostedIo>(
             }
             matches.push(found);
         } else {
-            let head = match io.read_head(&file.embed_id).await {
-                Err(HostedFileError::Core(Error::Cancelled)) => {
-                    return Err(HostedFileError::Core(Error::Cancelled));
+            let media = io.media_search_text(&file.embed_id);
+            let head = if media.is_none() {
+                match io.read_head(&file.embed_id).await {
+                    Err(HostedFileError::Core(Error::Cancelled)) => {
+                        return Err(HostedFileError::Core(Error::Cancelled));
+                    }
+                    Err(_) => {
+                        excluded += 1;
+                        continue;
+                    }
+                    Ok(head) => Some(head),
                 }
-                Err(_) => {
-                    excluded += 1;
-                    continue;
-                }
-                Ok(head) => head,
+            } else {
+                None
             };
-            let Ok(text) = head.text() else {
+            if let Some(sections) =
+                media.or_else(|| head.as_ref().and_then(|head| io.document_search_text(head)))
+            {
+                incomplete |= sections.len() > SEARCH_MAX_LINES;
+                for (location, text) in sections.into_iter().take(SEARCH_MAX_LINES) {
+                    if !text.contains(query) {
+                        continue;
+                    }
+                    if matches.len() < limit {
+                        matches.push(json!({"path": file.path, "embed_id": file.embed_id,
+                            "location": location, "snippet": utf16_prefix(&text, SNIPPET_UNITS)}));
+                    } else {
+                        omitted += 1;
+                    }
+                }
+                continue;
+            }
+            let Some(text) = head.as_ref().and_then(|head| head.text().ok()) else {
                 excluded += 1;
                 continue;
             };

@@ -262,3 +262,72 @@ async def test_wrong_grant_is_bounded_and_never_allows_later_claim(relay):
     await rejects(relay, "claim", 429, "too_many_attempts", receiver_hash=RECEIVER, grant_hash="0" * 64)
     assert (await relay.get(pair._key(TOKEN)))["status"] == "failed"
     await rejects(relay, "claim", 409, "conflict", receiver_hash=RECEIVER, grant_hash=GRANT)
+
+
+PQ_KEY = base64.urlsafe_b64encode(bytes(range(256)) * 4 + bytes(192)).rstrip(b"=").decode()
+PQ_CT = base64.urlsafe_b64encode(bytes(1120)).rstrip(b"=").decode()
+
+
+async def with_pq_offer(cache):
+    state = await cache.get(pair._key(TOKEN))
+    state["receiver_pq_public_key"] = PQ_KEY
+    await cache._client.set(pair._key(TOKEN), json.dumps(state), keepttl=True)
+
+
+async def to_finish(cache, **response):
+    await change(cache, "approve", **AUTHORIZER, device_name="Test approver", auto_logout_minutes=30)
+    await change(cache, "request", receiver_hash=RECEIVER, message="opaque PAKE request")
+    await change(cache, "response", **AUTHORIZER, message="opaque PAKE response", **response)
+    await change(cache, "finish", receiver_hash=RECEIVER, message="opaque PAKE finish")
+
+
+# contract-test: direct surface=rest_api assertions=auth.pair-login.post-quantum-v3,auth.pair-login.single-use-zk,auth.pair-login.lifecycle
+def test_pq_offer_fields_are_validated_to_exact_xwing_sizes():
+    pair.Initiate(receiver_token_hash=RECEIVER, session_id="s", receiver_pq_public_key=PQ_KEY)
+    pair.Initiate(receiver_token_hash=RECEIVER, session_id="s")
+    for bad in (PQ_KEY[:-4], PQ_KEY + "AAAA", "!" * len(PQ_KEY), PQ_CT):
+        with pytest.raises(ValueError):
+            pair.Initiate(receiver_token_hash=RECEIVER, session_id="s", receiver_pq_public_key=bad)
+    pair.Authorize(encrypted_bundle="b", iv="n", grant_hash=GRANT, pq_ct=PQ_CT)
+    with pytest.raises(ValueError):
+        pair.Authorize(encrypted_bundle="b", iv="n", grant_hash=GRANT, pq_ct=PQ_KEY)
+    assert pair.Message(stage="response", message="m", protocol_version=3).protocol_version == 3
+    with pytest.raises(ValueError):
+        pair.Message(stage="response", message="m", protocol_version=4)
+
+
+# contract-test: direct surface=rest_api assertions=auth.pair-login.post-quantum-v3,auth.pair-login.single-use-zk,auth.pair-login.lifecycle
+@pytest.mark.asyncio
+async def test_v3_requires_offer_and_ciphertext_then_erases_ciphertext_on_claim(relay):
+    await change(relay, "approve", **AUTHORIZER, device_name="Test approver", auto_logout_minutes=None)
+    await change(relay, "request", receiver_hash=RECEIVER, message="request")
+    await rejects(relay, "response", 422, "invalid_version", **AUTHORIZER, message="r", protocol_version=3)
+    await with_pq_offer(relay)
+    state = await change(relay, "response", **AUTHORIZER, message="r", protocol_version=3)
+    assert state["negotiated_version"] == 3
+    await change(relay, "finish", receiver_hash=RECEIVER, message="f")
+    await rejects(relay, "authorize", 422, "invalid_version", **AUTHORIZER, encrypted_bundle="b", iv="n", grant_hash=GRANT)
+    ready = await change(relay, "authorize", **AUTHORIZER, encrypted_bundle="b", iv="n", grant_hash=GRANT, pq_ct=PQ_CT)
+    assert ready["pq_ct"] == PQ_CT
+    claimed = await change(relay, "claim", receiver_hash=RECEIVER, grant_hash=GRANT)
+    assert "pq_ct" not in claimed
+
+
+# contract-test: direct surface=rest_api assertions=auth.pair-login.post-quantum-v3,auth.pair-login.single-use-zk,auth.pair-login.lifecycle
+@pytest.mark.asyncio
+async def test_v2_choice_forbids_ciphertext_and_cancel_erases_it(relay):
+    await with_pq_offer(relay)
+    await to_finish(relay)
+    await rejects(relay, "authorize", 422, "invalid_version", **AUTHORIZER, encrypted_bundle="b", iv="n", grant_hash=GRANT, pq_ct=PQ_CT)
+    ready = await change(relay, "authorize", **AUTHORIZER, encrypted_bundle="b", iv="n", grant_hash=GRANT)
+    assert ready["negotiated_version"] == 2 and "pq_ct" not in ready
+
+
+# contract-test: direct surface=rest_api assertions=auth.pair-login.post-quantum-v3,auth.pair-login.single-use-zk,auth.pair-login.lifecycle
+@pytest.mark.asyncio
+async def test_v3_cancel_erases_ciphertext(relay):
+    await with_pq_offer(relay)
+    await to_finish(relay, protocol_version=3)
+    await change(relay, "authorize", **AUTHORIZER, encrypted_bundle="b", iv="n", grant_hash=GRANT, pq_ct=PQ_CT)
+    cancelled = await change(relay, "cancel", receiver_hash=RECEIVER)
+    assert "pq_ct" not in cancelled and "encrypted_bundle" not in cancelled

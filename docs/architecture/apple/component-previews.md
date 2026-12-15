@@ -12,6 +12,13 @@ Simulator on TestFlight; do not install or launch a locally built macOS Debug ap
 over the user's installed app. Use the installed TestFlight app for final Mac
 product-flow checks.
 
+## Owner approval
+
+New Apple views and changed looks follow the owner's UI approval rule
+(`docs/architecture/frontend/ui-approval.md`): the approved web
+`/dev/preview/compare/<slug>` page is the reference, and the proposal carries a
+simulator screenshot from this preview host next to it.
+
 ## Reference and implementation
 
 The user-confirmed, rendered web component and state are the comparison reference

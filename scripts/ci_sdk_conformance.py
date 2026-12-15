@@ -28,6 +28,25 @@ RESERVE = 2 * 1024**3  # runner artifact/cleanup reserve, not the dev-host capac
 MAX_LOG = 32 * 1024**2
 LIBRARY_UNIT_MANIFESTS = {"sdk-library-units": "packages/openmates-rust/Cargo.toml",
                           "binding-library-units": "packages/openmates-session-bindings/Cargo.toml"}
+# The live TLS check reaches deployed endpoints and the timing probe has its
+# own benchmark lane. Every other library test must run as part of this gate.
+ISOLATED_UNIT_EXCEPTIONS = {
+    "sdk-library-units": frozenset({
+        "tls::tests::live_handshake_with_openmates_negotiates_the_hybrid_group",
+        "client::direct::pq::tests::timing_probe_seal_open_and_v1",
+    }),
+}
+
+
+def valid_ignored_unit_tests(stage: str, count: object, names: object) -> bool:
+    allowed = ISOLATED_UNIT_EXCEPTIONS.get(stage, frozenset())
+    return (
+        type(count) is int and isinstance(names, list) and count == len(names)
+        and all(isinstance(name, str) and name in allowed for name in names)
+        and len(set(names)) == count
+    )
+
+
 BUILD_STAGES = frozenset({*LIBRARY_UNIT_MANIFESTS, "napi-build", "python-native-build",
                           "python-binding-build", "wasm-build"})
 # The exact ordered stages of one passing lane run; receipts must match it.
@@ -62,7 +81,8 @@ LOCKS = ("Cargo.lock", "Cargo.toml")
 TOOLING_INPUTS = ('frontend/apps/web_app/tests/helpers', 'frontend/packages/openmates-tui-native', 'frontend/apps/web_app/package.json', 'frontend/apps/web_app/tests/cli-rust-request-performance.spec.ts', 'frontend/apps/web_app/tests/cli-rust-tui-proof.spec.ts', 'scripts/ci_coverage_manifest.json', 'scripts/ci_environment.py', 'scripts/ci_run_tests.py', 'scripts/cli_video_capture.py', 'scripts/pty_terminal_queries.py', 'scripts/tests/test_ci_native_private_profile.py', 'scripts/tests/test_sdk_conformance_gate.py')
 INPUTS = ("packages/openmates-rust", "packages/openmates-session-bindings", "packages/openmates-python",
           "packages/openmates-browser-bindings", "packages/third_party",
-          "frontend/packages/openmates-cli", "backend/apps", "backend/tests/fixtures/encryption_compatibility/legacy_layouts.json", "tests/sdk-conformance", "config/sdk-capabilities.json",
+          "frontend/packages/openmates-cli", "backend/apps", "backend/shared/python_utils/xwing.py",
+          "backend/tests/fixtures/encryption_compatibility/legacy_layouts.json", "tests/sdk-conformance", "config/sdk-capabilities.json",
           "config/sdk-capabilities.schema.json", "scripts/check_sdk_conformance.py", "scripts/build_sdk_native.py", "scripts/check_packaged_sdk_v1.py",
           "scripts/sdk_rust_inventory.py", "scripts/generate_sdk_app_skills.py", "scripts/generate_rust_sdk_apps.py",
           "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", ".npmrc", ".pnpmfile.cjs", ".pnpmfile.mjs", ".cargo", "rust-toolchain.toml",
@@ -496,9 +516,15 @@ class Commands:
                         log.flush()
                         text = regular(self.private / (stage + ".log"), MAX_LOG).decode("utf-8", errors="replace")
                         counts = re.findall(r"(?m)^test result: ok\. ([0-9]+) passed; ([0-9]+) failed; ([0-9]+) ignored; ([0-9]+) measured; ([0-9]+) filtered out(?:; finished in [0-9.]+s)?$", text)
-                        require(len(counts) == 1 and int(counts[0][0]) > 0
-                                and all(int(value) == 0 for value in counts[0][1:]), "unit_test_evidence")
-                        record["unitTests"] = dict(zip(("passed", "failed", "ignored", "measured", "filteredOut"), map(int, counts[0])))
+                        require(len(counts) == 1, "unit_test_summary_missing_or_ambiguous")
+                        passed, failed, ignored, measured, filtered = map(int, counts[0])
+                        ignored_tests = re.findall(r"(?m)^test (\S+) \.\.\. ignored(?:, [^\n]*)?$", text)
+                        require(passed > 0 and failed == measured == filtered == 0, "unit_test_evidence")
+                        require(valid_ignored_unit_tests(stage, ignored, ignored_tests), "unexpected_ignored_unit_tests")
+                        record["unitTests"] = dict(passed=passed, failed=failed, ignored=ignored,
+                                                   measured=measured, filteredOut=filtered)
+                        if ignored_tests:
+                            record["ignoredUnitTests"] = sorted(ignored_tests)
                     record["status"] = "passed"
         except Refused as error:
             if str(error).startswith("command_"):
@@ -812,7 +838,7 @@ def rust_unit_progress_diagnostics(data, stage):
         if total is None:
             continue
         complete = re.fullmatch(
-            r"test (" + identifier + r") \.\.\. (ok|FAILED|ignored)", row
+            r"test (" + identifier + r") \.\.\. (ok|FAILED|ignored(?:, [^\n]*)?)", row
         )
         slow = re.fullmatch(
             r"test (" + identifier + r") has been running for over [0-9]{1,7} seconds",
@@ -1005,7 +1031,11 @@ def failure_diagnostics(private, root, stage, inputs, plan):
         allowed = {"driver_deadline", "driver_output_bound", "driver_failed", "driver_vector_result",
                    "driver_unclassified", "trusted_gate_validation_failed", "reviewed_program_changed", "reviewed_contract_changed",
                    "driver_contract", "driver_count", "driver_order", "driver_cancelled", "driver_prefetch_mismatch", "trusted_generated_failed", "trusted_inventory_failed",
-                   "trusted_matrix_failed", "trusted_adapters_failed"}
+                   "trusted_matrix_failed", "trusted_adapters_failed", "matrix_evidence_not_executable",
+                   "matrix_rust_inventory_drift", "matrix_npm_inventory_drift", "matrix_python_inventory_drift",
+                   "matrix_schema_invalid", "matrix_gap_set_mismatch", "reminders_stdout_limit",
+                   "reminders_stderr_limit", "reminders_cancelled", "reminders_deadline",
+                   "reminders_retained_pipes", "reminders_child_failed"}
         report["driverCode"] = driver.get("code") if driver.get("code") in allowed else "unclassified"
         identity = driver.get("adapter")
         if isinstance(identity, dict):

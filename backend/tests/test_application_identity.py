@@ -1,6 +1,6 @@
 import json
 
-from backend.apps.code.application_identity import (
+from backend.shared.python_utils.application_identity import (
     derive_application_identity,
     humanise_package_name,
 )

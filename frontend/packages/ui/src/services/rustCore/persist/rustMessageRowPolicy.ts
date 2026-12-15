@@ -26,7 +26,7 @@ const ENCRYPTED_FIELDS = [
 	'encrypted_thinking_content', 'encrypted_thinking_signature', 'encrypted_pii_mappings',
 ] as const;
 const DUPLICATE_FIELDS = [
-	'message_id', 'chat_id', 'role', 'created_at', 'content', 'encrypted_content', 'encrypted_sender_name',
+	'message_id', 'chat_id', 'role', 'status', 'created_at', 'content', 'encrypted_content', 'encrypted_sender_name',
 ] as const;
 const EVICT_FIELDS = [
 	'status', 'pending_turn_preflight_v1', 'pending_encrypted_turn_preflight_v1', 'pending_encrypted_embed_bundle_v1',

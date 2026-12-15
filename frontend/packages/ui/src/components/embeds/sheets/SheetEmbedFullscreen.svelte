@@ -233,6 +233,13 @@
   let isViewingHistory = $derived(includedOriginalTableContent !== null && includedOriginalTableContent !== latestTableContent);
   // Editable where it is saved: in its chat, or as a Project file opened from its Project.
   let canEdit = $derived(!!embedId && (projectId ? true : !!chatId && !isDraftEmbed) && !hasPII && !isViewingHistory);
+  let openedInEditMode = false;
+  $effect(() => {
+    if (!data.openInEditMode || !canEdit || openedInEditMode) return;
+    openedInEditMode = true;
+    editMode = true;
+  });
+
   /** Original (unsorted/unfiltered) data-row index for every row object. */
   let rowOrigin = $derived(new Map(parsedTable.rows.map((r, i) => [r, i])));
 

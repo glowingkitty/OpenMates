@@ -1,16 +1,15 @@
 /**
- * Early-end preparation of voice-call turns (Rust core builds only). The call
- * socket's `turn.likely_end` hint lets the core prepare the text-independent
- * half of the turn (privacy snapshot + core stage) while the user may still
- * finish the sentence; `turn.resumed`, another turn or hangup drops it without
- * sending anything. Calls no model and grants no authority: the final
- * transcript alone admits a turn (feature.video-call complete-turn-admission).
+ * Text-independent preparation of voice-call turns (Rust core builds only).
+ * No partial transcript is used to prepare the ordinary privacy snapshot.
+ * The final transcript alone admits an encrypted turn.
  */
-import type { EarlyVoiceTurn } from './rustCore/voice/voiceTurnDelivery';
+import type { CoreVoiceTurn, EarlyVoiceTurn } from './rustCore/voice/voiceTurnDelivery';
 
 type Delivery = Pick<typeof import('./rustCore/voice/voiceTurnDelivery'),
 	'prepareVoiceTurnThroughCore' | 'discardEarlyVoiceTurn'>;
 const EARLY_TURNS_ENABLED: boolean = import.meta.env.VITE_OPENMATES_RUST_CORE === '1';
+// Leave time for delivery under the server's 30-second privacy receipt lifetime.
+const EARLY_CONTEXT_MAX_AGE_MS = 10_000;
 
 // Behind the flag so flag-off builds emit no Rust core chunk.
 const loadDelivery = (): Promise<Delivery> => EARLY_TURNS_ENABLED
@@ -18,19 +17,25 @@ const loadDelivery = (): Promise<Delivery> => EARLY_TURNS_ENABLED
 	: Promise.reject(new Error('rust_core_off'));
 
 export class VoiceCallEarlyTurns {
-	private early = new Map<string, Promise<EarlyVoiceTurn>>();
+	private early = new Map<string, { startedAt: number; prepared: Promise<EarlyVoiceTurn> }>();
 
-	constructor(private readonly enabled = EARLY_TURNS_ENABLED, private readonly load = loadDelivery) {}
+	constructor(private readonly enabled = EARLY_TURNS_ENABLED, private readonly load = loadDelivery,
+		private readonly now = () => performance.now()) {}
 
 	/** Start preparing `turnId`; any other prepared turn is dropped first. */
-	hint(chatId: string, turnId: string): void {
-		if (!this.enabled || this.early.has(turnId)) return;
+	hint(chatId: string, turnId: string, enter?: CoreVoiceTurn['enter']): void {
+		if (!this.enabled) return;
+		const startedAt = this.now();
+		const existing = this.early.get(turnId);
+		if (existing && startedAt - existing.startedAt < EARLY_CONTEXT_MAX_AGE_MS) return;
 		for (const id of [...this.early.keys()]) this.withdraw(id);
 		const prepared = this.load()
-			.then((delivery) => delivery.prepareVoiceTurnThroughCore(chatId, turnId));
+			.then((delivery) => enter
+				? delivery.prepareVoiceTurnThroughCore(chatId, turnId, enter)
+				: delivery.prepareVoiceTurnThroughCore(chatId, turnId));
 		// An early failure only means the final send prepares again.
 		prepared.catch(() => undefined);
-		this.early.set(turnId, prepared);
+		this.early.set(turnId, { startedAt, prepared });
 	}
 
 	/** Continued speech: drop the preparation of `turnId`. */
@@ -38,14 +43,19 @@ export class VoiceCallEarlyTurns {
 		const prepared = this.early.get(turnId);
 		if (!prepared) return;
 		this.early.delete(turnId);
-		void this.load().then((delivery) => delivery.discardEarlyVoiceTurn(prepared));
+		void this.load().then((delivery) => delivery.discardEarlyVoiceTurn(prepared.prepared));
 	}
 
 	/** Hand the preparation of `turnId` to its final send (at most once). */
 	take(turnId: string): Promise<EarlyVoiceTurn> | undefined {
 		const prepared = this.early.get(turnId);
+		if (!prepared) return undefined;
+		if (this.now() - prepared.startedAt >= EARLY_CONTEXT_MAX_AGE_MS) {
+			this.withdraw(turnId);
+			return undefined;
+		}
 		this.early.delete(turnId);
-		return prepared;
+		return prepared.prepared;
 	}
 
 	/** Hangup or a new attempt: drop every preparation. */

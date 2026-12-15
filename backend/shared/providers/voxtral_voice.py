@@ -10,6 +10,7 @@ from collections import deque
 from dataclasses import dataclass
 import json
 import logging
+from time import monotonic
 from typing import Any
 
 import aiohttp
@@ -19,12 +20,17 @@ from backend.shared.providers.voice_websocket_proxy import isolated_voice_websoc
 
 VOXTRAL_VOICE_URL = "wss://api.mistral.ai/v1/audio/transcriptions/realtime"
 VOXTRAL_VOICE_MODEL = "voxtral-mini-transcribe-realtime-3-0"
-STREAMING_DELAY_MS = 240
+STREAMING_DELAY_MS = 480
+FAST_STREAMING_DELAY_MS = 240
+FAST_MIN_SILENCE_MS = 320
+# Allow trailing words after local silence, with time for the provider response.
+LOCAL_TRANSCRIPT_GRACE_SECONDS = STREAMING_DELAY_MS / 1000 + 0.11
 # A new speech window can begin while the previous stream drains its last words.
 MAX_CONCURRENT_WINDOWS = 3
 STREAM_ACK_TIMEOUT = 4.0
 STREAM_RECEIVE_TIMEOUT = 35.0
 STREAM_CLOSE_TIMEOUT = 2.0
+WARM_WINDOW_MAX_IDLE_SECONDS = 8.0
 logger = logging.getLogger(__name__)
 
 
@@ -51,13 +57,18 @@ class VoxtralVoiceSession:
     model = VOXTRAL_VOICE_MODEL
     capabilities = LiveVoiceCapabilities()
 
-    def __init__(self, key: str) -> None:
+    def __init__(self, key: str, *, fast_endpoint: bool = False) -> None:
         self._key = key
+        self._fast_endpoint = fast_endpoint
         self._http: aiohttp.ClientSession | None = None
         self._send_lock = asyncio.Lock()
         self._windows: deque[_SpeechWindow] = deque()
         self._available = asyncio.Event()
         self._active: _SpeechWindow | None = None
+        self._primed: tuple[_SpeechWindow, float] | None = None
+        self._primed_expiry: asyncio.TimerHandle | None = None
+        self._next_warmup: asyncio.Task[None] | None = None
+        self._closing = False
         self._pending_final_frame: int | None = None
         self._sent_frames = 0
         self._retiring: deque[asyncio.Task[None]] = deque()
@@ -66,11 +77,54 @@ class VoxtralVoiceSession:
     async def set_context_bias(self, terms: list[str]) -> None:
         """Keep caller terms in memory and apply them to the next speech window."""
         async with self._send_lock:
+            if terms == self._context_bias:
+                return
+            replace_primed = self._primed is not None
+            self._retire_primed_window()
             self._context_bias = list(terms)
+        if replace_primed:
+            # Fresh terms can arrive after Ready. Replace the stale window
+            # while the user is still listening or the mic starts buffering.
+            self._warm_next_window()
 
     async def open(self) -> None:
         """Prepare transport without opening a provider stream during silence."""
         self._http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=4))
+
+    async def prewarm_first_window(self) -> None:
+        """Negotiate the first window without sending microphone data."""
+        await self._prewarm_window(first_only=True)
+
+    async def _prewarm_window(self, *, first_only: bool) -> None:
+        async with self._send_lock:
+            if (self._closing or self._http is None or self._active is not None or self._primed is not None
+                    or (first_only and self._sent_frames)):
+                return
+            try:
+                self._primed = (await self._open_window(), monotonic())
+            except (RuntimeError, aiohttp.ClientError, OSError, ValueError) as error:
+                logger.info("Voxtral window warmup unavailable category=%s", type(error).__name__)
+            else:
+                self._primed_expiry = asyncio.get_running_loop().call_later(
+                    WARM_WINDOW_MAX_IDLE_SECONDS, self._retire_primed_window,
+                )
+
+    def _warm_next_window(self) -> None:
+        if (self._fast_endpoint and not self._closing and not self._windows
+                and (self._next_warmup is None or self._next_warmup.done())):
+            self._next_warmup = asyncio.create_task(self._prewarm_window(first_only=False))
+
+    def _clear_primed_expiry(self) -> None:
+        if self._primed_expiry is not None:
+            self._primed_expiry.cancel()
+            self._primed_expiry = None
+
+    def _retire_primed_window(self) -> None:
+        self._clear_primed_expiry()
+        if self._primed is not None:
+            window, _ = self._primed
+            self._primed = None
+            self._retiring.append(asyncio.create_task(self._close_window(window)))
 
     async def _open_window(self) -> _SpeechWindow:
         if self._http is None or len(self._windows) >= MAX_CONCURRENT_WINDOWS:
@@ -85,7 +139,8 @@ class VoxtralVoiceSession:
                 raise RuntimeError("Voice transcription session unavailable")
             settings: dict[str, Any] = {
                 "audio_format": {"encoding": "pcm_s16le", "sample_rate": 16000},
-                "target_streaming_delay_ms": STREAMING_DELAY_MS, "turn_detection": {},
+                "target_streaming_delay_ms": FAST_STREAMING_DELAY_MS if self._fast_endpoint else STREAMING_DELAY_MS,
+                "turn_detection": {"min_silence_ms": FAST_MIN_SILENCE_MS} if self._fast_endpoint else {},
             }
             if self._context_bias:
                 settings["context_bias"] = self._context_bias
@@ -95,16 +150,21 @@ class VoxtralVoiceSession:
         except (RuntimeError, asyncio.CancelledError, aiohttp.ClientError, OSError, ValueError):
             await socket.close()
             raise
-        window = _SpeechWindow(socket)
-        self._windows.append(window)
-        self._available.set()
-        return window
+        return _SpeechWindow(socket)
 
     async def send_audio(self, encoded_pcm: str) -> None:
         """Write the next captured frame, opening a window if input has resumed."""
         async with self._send_lock:
             if self._active is None:
-                self._active = await self._open_window()
+                if self._primed is not None and monotonic() - self._primed[1] < WARM_WINDOW_MAX_IDLE_SECONDS:
+                    self._active, _ = self._primed
+                    self._primed = None
+                    self._clear_primed_expiry()
+                else:
+                    self._retire_primed_window()
+                    self._active = await self._open_window()
+                self._windows.append(self._active)
+                self._available.set()
             await self._active.socket.send_json({"type": "input_audio.append", "audio": encoded_pcm})
             self._sent_frames += 1
             self._active.last_input_frame = self._sent_frames
@@ -189,6 +249,9 @@ class VoxtralVoiceSession:
                 window.transcript += event["text"]
             if kind == "transcription.done" and window.finishing:
                 await self._retire(window)
+                # The final transcript can leave immediately. The next provider
+                # handshake runs while the assistant prepares or plays its reply.
+                self._warm_next_window()
                 final = event.get("text")
                 if isinstance(final, str) and final.startswith(window.transcript):
                     tail = final[len(window.transcript):]
@@ -196,6 +259,12 @@ class VoxtralVoiceSession:
                         self._pending_final_frame = window.last_input_frame
                         return {"type": "transcription.text.delta", "text": tail}
                     return {"type": "turn.end", "drained_input_frame": window.last_input_frame}
+                if self._fast_endpoint and isinstance(final, str):
+                    # Voxtral's done text is the transcript of record. Keep the
+                    # window identity so the caller can replace only this span.
+                    self._pending_final_frame = window.last_input_frame
+                    return {"type": "transcription.text.revision", "previous_text": window.transcript,
+                            "text": final}
                 return {"type": "turn.end"}
             # Frame identities belong to the local audio writer.
             event.pop("drained_input_frame", None)
@@ -203,7 +272,13 @@ class VoxtralVoiceSession:
 
     async def close(self) -> None:
         """Release all upstream resources when the first-party call ends."""
+        self._closing = True
+        if self._next_warmup is not None:
+            self._next_warmup.cancel()
+            await asyncio.gather(self._next_warmup, return_exceptions=True)
+            self._next_warmup = None
         async with self._send_lock:
+            self._retire_primed_window()
             windows = list(self._windows)
             self._windows.clear()
             self._active = None

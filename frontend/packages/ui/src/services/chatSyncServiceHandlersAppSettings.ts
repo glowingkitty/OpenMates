@@ -379,10 +379,17 @@ export async function handleRequestAppSettingsMemoriesImpl(
       if (!needsDialog) {
         answeredMemoryRequests.add(request_id);
         autoMemoryEntriesByRequest.delete(request_id);
-        await sendPermissionResponse(serviceInstance, chat_id, autoEntries, responseTransport, !!responseTransportKind);
-        if (payload.message_id && autoEntries.length > 0) {
-          await saveAppSettingsMemoriesResponseMessage(serviceInstance, chat_id, payload.message_id, "included",
-            [{ appId: MEMORY_RESPONSE_APP_ID, itemType: "memories", entryCount: autoEntries.length }]);
+        if (autoEntries.length > 0) {
+          const { anonymizeMemoryEntries } = await import("./rustCore/memory/memoryPrivacy");
+          const anonymized = await anonymizeMemoryEntries(chat_id, autoEntries);
+          await sendPermissionResponse(serviceInstance, chat_id, anonymized.entries as MemoryPermissionResponse, responseTransport, !!responseTransportKind);
+          if (payload.message_id) {
+            await saveAppSettingsMemoriesResponseMessage(serviceInstance, chat_id, payload.message_id, "included",
+              autoEntries.map(({ app_id, item_key }) => ({ appId: app_id, itemType: item_key, entryCount: 1 })),
+              anonymized.addedMappings);
+          }
+        } else {
+          await sendPermissionResponse(serviceInstance, chat_id, [], responseTransport, !!responseTransportKind);
         }
         removePendingPermissionRequest(request_id);
         return;

@@ -222,7 +222,7 @@ impl Client {
         }
         let rows = response["rows"].as_array().ok_or(Error::Protocol)?;
         let content = self
-            .replay_stored_revision_history(Some(team), embed_id, rows, key, version as u64)
+            .replay_stored_revision_history(Some(team), embed_id, rows, key, version as u64, false)
             .await
             .map_err(|error| match error {
                 ReplayError::Core(error) => error,
@@ -234,6 +234,7 @@ impl Client {
     }
 
     /// Replay mixed legacy and Team-epoch rows of an authorized embed.
+    /// A Project file may have both typed checkpoints and raw file patches.
     pub(in crate::client) async fn replay_stored_revision_history(
         &mut self,
         team: Option<&str>,
@@ -241,6 +242,7 @@ impl Client {
         rows: &[Value],
         key: &[u8; 32],
         version: u64,
+        project_file: bool,
     ) -> std::result::Result<Zeroizing<String>, ReplayError> {
         let mut ciphers = HashMap::new();
         for row in rows {
@@ -260,7 +262,7 @@ impl Client {
                 }
             }
         }
-        crate::work::replay_rows_with(rows, version, |number, field, ciphertext| {
+        crate::work::replay_rows_with(rows, version, project_file, |number, field, ciphertext| {
             match ciphertext_epoch(ciphertext)? {
                 Some(epoch) => {
                     let number = i64::try_from(number).map_err(|_| Error::Protocol)?;

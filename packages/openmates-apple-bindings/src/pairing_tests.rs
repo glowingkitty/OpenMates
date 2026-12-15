@@ -131,3 +131,43 @@ fn password_v2_returns_vector_bytes_and_rejects_short_salt() {
 fn core_version_is_the_crate_version() {
     assert_eq!(core_version(), env!("CARGO_PKG_VERSION"));
 }
+
+fn approver_fields() -> PairContextFieldsRecord {
+    PairContextFieldsRecord {
+        token: "ABCDEF".into(),
+        session_id: "session-1".into(),
+        receiver_token_hash: "a".repeat(64),
+        authorizer_user_id: "user-1".into(),
+        auto_logout_minutes: None,
+    }
+}
+
+fn approver_bundle() -> PairApproverBundleRecord {
+    PairApproverBundleRecord {
+        master_key_exported: "bWFzdGVy".into(),
+        user_email_salt: "salt".into(),
+        hashed_email: "hash".into(),
+        user_id: "user-1".into(),
+        encrypted_email_with_master_key: "envelope".into(),
+    }
+}
+
+#[test]
+fn approver_without_offered_key_runs_the_v2_exchange_without_pq_ct() {
+    let approver = PairApprover::new(approver_fields(), None).unwrap();
+    assert_eq!(approver.protocol_version(), 2);
+    let pin = approver.pin().unwrap();
+    let client = start_client_login(pin).unwrap();
+    let ke2 = approver
+        .receive_request(client.start_login_request)
+        .unwrap();
+    // The receiver would answer with KE3; a forged one must fail and close the attempt.
+    assert!(approver.verify_finish("AAAA".into()).is_err());
+    assert!(ke2.len() > 8);
+    assert!(approver.seal(approver_bundle()).is_err());
+}
+
+#[test]
+fn approver_with_malformed_offered_key_fails_instead_of_downgrading() {
+    assert!(PairApprover::new(approver_fields(), Some("AAAA".into())).is_err());
+}

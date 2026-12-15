@@ -28,6 +28,7 @@
   import { pendingFocusActivationStore } from '../../../stores/pendingFocusActivationStore';
   import { activeChatFocusStore } from '../../../stores/activeChatFocusStore';
   import { appSkillsStore } from '../../../stores/appSkillsStore';
+  import { savedMachineName } from '../../projects/projectLocationDisplay';
 
   /**
    * Props for the focus mode activation embed
@@ -105,6 +106,18 @@
   let liveProjectDeadline = 0;
   let isProjectRequest = $derived(focusId.startsWith('project-') && !focusId.startsWith('project-focus:'));
   let isActivated = $derived(projectAccepted || alreadyActive || (!!chatId && $activeChatFocusStore[chatId] === focusId));
+  let projectLocation = $state<{ machine: string | null } | null>(null);
+  $effect(() => {
+    projectLocation = null;
+    if (!isProjectRequest || !isActivated || pendingUntil || !chatId) return;
+    const projectId = focusId.slice('project-'.length);
+    if (!/^[\da-f-]{36}$/i.test(projectId)) return;
+    let active = true;
+    void savedMachineName(projectId).then((machine) => {
+      if (active) projectLocation = { machine };
+    }).catch(() => { /* Keep the focus status visible if project metadata is unavailable. */ });
+    return () => { active = false; };
+  });
   let now = $state(Date.now());
   let deadline = $derived(pendingUntil || ($pendingFocusActivationStore[id]?.chatId === chatId && $pendingFocusActivationStore[id]?.focusId === focusId && !$pendingFocusActivationStore[id]?.confirmed && !$pendingFocusActivationStore[id]?.expired ? $pendingFocusActivationStore[id].expiresAt : 0));
   let activationPolicy = $derived(isProjectRequest
@@ -144,7 +157,9 @@
       return '';
     }
     if (!isPending) {
-      return isActivated ? $text('embeds.focus_mode.activated') : '';
+      if (!isActivated) return '';
+      const activeLabel = $text('embeds.focus_mode.activated');
+      return projectLocation ? `${activeLabel} · ${projectLocation.machine ?? $text('projects.location_cloud')}` : activeLabel;
     }
     if (isProjectRequest && activationPolicy === 'approval') return $text('projects.focus_access_pending');
     if (isProjectRequest && activationPolicy === 'immediate') return $text('projects.focus_access_activating');

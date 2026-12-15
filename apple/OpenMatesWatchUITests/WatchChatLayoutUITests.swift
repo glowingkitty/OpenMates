@@ -312,6 +312,12 @@ extension WatchChatLayoutUITests {
         let input = app.textFields["watch-message-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 12))
         XCTAssertEqual(input.value as? String, "Berlin Gathering draft")
+        let composer = app.descendants(matching: .any)["watch-composer"].firstMatch
+        XCTAssertTrue(composer.exists)
+        let proof = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        proof.name = "Watch draft text on the dark composer"
+        proof.lifetime = .keepAlways
+        add(proof)
         app.buttons["watch-chat-back"].tap()
         let row = app.buttons["watch-chat-row-watch-ui-test-chat"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
@@ -351,15 +357,20 @@ extension WatchChatLayoutUITests {
         app.launch()
         let row = app.buttons["watch-chat-row-watch-remote-draft"]
         XCTAssertTrue(row.waitForExistence(timeout: 12))
-        row.tap()
+        let title = row.staticTexts["watch-chat-row-title-watch-remote-draft"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        // Tap the rendered row label. The full-width AX button can resolve to
+        // an unstable default hit point while watchOS lays out the scroll view.
+        let titleCenter = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        titleCenter.tap()
         let input = app.textFields["watch-message-input"]
-        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        XCTAssertTrue(input.waitForExistence(timeout: 5), "Tapping the remote draft title must open its composer")
         XCTAssertEqual(input.value as? String, "Berlin remote draft")
         XCTAssertTrue(input.isHittable)
         XCTAssertLessThanOrEqual(input.frame.height, 39, "Restored draft entry must fit within the composer capsule")
         app.buttons["watch-chat-back"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.tap()
+        titleCenter.tap()
         XCTAssertTrue(input.waitForExistence(timeout: 5))
         XCTAssertEqual(input.value as? String, "Berlin remote draft")
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

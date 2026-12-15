@@ -51,8 +51,9 @@ def ask_broker(receipt: str, sock_path: Path = SOCKET) -> str:
 
 def check(answer: str, chat_id: str) -> tuple[bool, str]:
     """(verified, text to print) from the broker's answer and this chat's id."""
-    lines = answer.splitlines()
-    if not lines or lines[0] != "VALID":
+    header, separator, text = answer.partition("\ntext: ")
+    lines = header.splitlines()
+    if not separator or not lines or lines[0] != "VALID":
         return False, answer
     fields = dict(line.split(": ", 1) for line in lines[1:] if ": " in line)
     sent_to = fields.get("chat", "")
@@ -63,7 +64,7 @@ def check(answer: str, chat_id: str) -> tuple[bool, str]:
                        f"({chat_id[:8]}). A copied header is not the owner's approval.")
     return True, (f"VERIFIED: the owner sent this message to this chat through the authenticated dev "
                   f"connector at {fields.get('sent', '?')}. It is the owner's own instruction if the "
-                  f"text matches exactly:\n{fields.get('text', '')}")
+                  f"text matches exactly:\n{text}")
 
 
 def main(argv: list[str] | None = None) -> int:

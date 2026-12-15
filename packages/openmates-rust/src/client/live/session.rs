@@ -32,6 +32,8 @@ pub(super) struct Slot {
     pub(super) kind: LiveItemKind,
     pub(super) key: Option<Zeroizing<[u8; 32]>>,
     pub(super) epoch: u32,
+    pub(super) last_project_preview: Option<String>,
+    pub(super) project_preview: Option<super::project_preview::PendingPreview>,
     pub(super) previous_keys: Vec<(u32, crate::crypto::Key)>,
     pub(super) item: Option<LiveItem>,
     /// `Some(true)` edit, `Some(false)` view, `None` before the server state arrived.
@@ -74,6 +76,8 @@ pub struct LiveSession {
     pub(super) assistant: super::assistant_session::AssistantSession,
     /// Items the core opened itself for an assistant change (no editor holds them).
     headless: HashSet<String>,
+    /// Client-built previews of a streaming Project edit (`project_preview_stream`).
+    pub(super) stream: super::project_preview_stream::StreamState,
     policy: Box<dyn CheckpointPolicy>,
 }
 
@@ -100,6 +104,7 @@ impl LiveSession {
             user_id: None,
             assistant: Default::default(),
             headless: HashSet::new(),
+            stream: Default::default(),
             policy,
         }
     }
@@ -157,6 +162,8 @@ impl LiveSession {
                 kind,
                 key: None,
                 epoch: 0,
+                last_project_preview: None,
+                project_preview: None,
                 previous_keys: Vec::new(),
                 item: None,
                 can_edit: None,
@@ -273,7 +280,7 @@ impl LiveSession {
         &mut self,
         item_id: &str,
         text: &str,
-        now_ms: u64,
+        _now_ms: u64,
     ) -> Result<Vec<Action>, LiveError> {
         let connected = self.connected;
         let slot = self
@@ -286,7 +293,9 @@ impl LiveSession {
         slot.item = Some(item);
         let mut out = vec![persist(item_id, slot)];
         emit_full(item_id, slot, &mut out);
-        touch(slot, now_ms, &self.user_id);
+        // The seed is the stored version's own text, not a user edit: marking it dirty would
+        // queue a pointless session version and make the editor refuse pending-save previews
+        // (`PreviewGate::Dirty`) until that version was written three idle minutes later.
         flush(item_id, slot, connected, &mut out);
         status_event(item_id, slot, connected, &mut out);
         Ok(out)

@@ -46,30 +46,109 @@ pub struct ChatFiles {
     pub title: String,
     pub files: Vec<ChatFileReference>,
     pub errors: Vec<ChatFileError>,
+    /// Stored files that `chats files --download` and `chats download` fetch.
+    pub downloads: Vec<super::chat_file_download::EmbedFileEntry>,
 }
 
 impl Client {
     /// Bounded selected-chat read plus per-embed reads; no account sync.
+    /// Message references are embed IDs or `embed:<slug>` refs (an embed's
+    /// `embed_ref`, e.g. `generated-design-4c076013094a`). Slugs resolve like
+    /// the web app's embedRefToIdIndex: from `embed_ref`/`output_embed_refs` of
+    /// embeds already read, then from this chat's cached embed rows.
     pub async fn chat_files(&mut self, chat_id: &str) -> Result<ChatFiles> {
+        Ok(self.chat_embed_walk(chat_id).await?.result)
+    }
+
+    /// Decrypted `(embed_id, content)` of every embed of type `kind` this chat
+    /// references, children included. Reads the chat and its embeds again on
+    /// each call, so callers can poll a processing embed (`apps design
+    /// embroidery` waits for `embroidery_design` results this way).
+    ///
+    /// # Errors
+    /// When the chat cannot be read; unreadable embeds are skipped like in
+    /// [`Client::chat_files`].
+    pub async fn chat_embeds_of_type(
+        &mut self,
+        chat_id: &str,
+        kind: &str,
+    ) -> Result<Vec<(String, Value)>> {
+        let walk = self.chat_embed_walk(chat_id).await?;
+        Ok(walk
+            .items
+            .into_iter()
+            .filter(|(_, embed_kind, _)| embed_kind == kind)
+            .map(|(id, _, content)| (id, content))
+            .collect())
+    }
+
+    async fn chat_embed_walk(&mut self, chat_id: &str) -> Result<FileWalk> {
         let chat = self.open_chat(chat_id).await?;
-        let cancel = self.operation_cancel.clone();
-        let mut queue: VecDeque<String> =
-            message_embed_ids(chat.messages.iter().map(|m| m.content.as_str())).into();
-        let mut visited = HashSet::new();
-        let mut seen_files = HashSet::new();
-        let mut result = ChatFiles {
-            chat_id: chat.id.clone(),
-            title: chat.title.clone(),
-            ..ChatFiles::default()
+        let mut refs = message_embed_ids(chat.messages.iter().map(|m| m.content.as_str()));
+        for message in &chat.messages {
+            for embed in &message.embeds {
+                if !embed.id.is_empty() && !refs.contains(&embed.id) {
+                    refs.push(embed.id.clone());
+                }
+            }
+        }
+        self.collect_chat_embeds(&chat.id, &chat.title, refs).await
+    }
+
+    /// Read every embed `refs` names (IDs first, then slugs), following
+    /// children and inputs. Unreadable embeds and unknown slugs become errors.
+    pub(super) async fn collect_chat_embeds(
+        &mut self,
+        chat_id: &str,
+        title: &str,
+        refs: Vec<String>,
+    ) -> Result<FileWalk> {
+        let mut walk = FileWalk {
+            result: ChatFiles {
+                chat_id: chat_id.to_owned(),
+                title: title.to_owned(),
+                ..ChatFiles::default()
+            },
+            ..FileWalk::default()
         };
+        let (ids, slugs): (Vec<String>, Vec<String>) = refs
+            .into_iter()
+            .partition(|r| uuid::Uuid::parse_str(r).is_ok());
+        self.walk_embeds(&mut walk, ids).await?;
+        for slug in slugs {
+            if let Some(known) = walk.aliases.get(&slug).cloned() {
+                self.walk_embeds(&mut walk, vec![known]).await?;
+                continue;
+            }
+            match self.find_chat_embed_by_ref(&slug, chat_id).await? {
+                Some(found) => {
+                    walk.aliases.insert(slug, found.clone());
+                    self.walk_embeds(&mut walk, vec![found]).await?;
+                }
+                None => walk.result.errors.push(ChatFileError {
+                    message: format!(
+                        "Embed reference '{slug}' is not in this chat's local data. Run 'openmates chats show {chat_id}' to refresh it."
+                    ),
+                    embed_id: slug,
+                }),
+            }
+        }
+        Ok(walk)
+    }
+
+    /// Breadth-first read of `start` and its children (`embed_ids`) and
+    /// inputs (`input_embed_ids`), bounded by `MAX_EMBEDS`.
+    async fn walk_embeds(&mut self, walk: &mut FileWalk, start: Vec<String>) -> Result<()> {
+        let cancel = self.operation_cancel.clone();
+        let mut queue: VecDeque<String> = start.into();
         while let Some(embed_id) = queue.pop_front() {
             if cancel.is_cancelled() {
                 return Err(Error::Cancelled);
             }
-            if embed_id.is_empty() || !visited.insert(embed_id.clone()) {
+            if embed_id.is_empty() || !walk.visited.insert(embed_id.clone()) {
                 continue;
             }
-            if visited.len() > MAX_EMBEDS {
+            if walk.visited.len() > MAX_EMBEDS {
                 return Err(Error::Invalid(
                     "This chat references too many embeds to list.",
                 ));
@@ -78,28 +157,135 @@ impl Client {
                 Ok(item) => {
                     let kind = item.fields["type"].as_str().unwrap_or("");
                     let content = &item.fields["content"];
+                    walk.items
+                        .push((embed_id.clone(), kind.to_owned(), content.clone()));
                     for file in embed_file_references(&embed_id, kind, content) {
-                        if seen_files
+                        if walk
+                            .seen_files
                             .insert(format!("{}:{}", file.embed_id, file.title).to_lowercase())
                         {
-                            result.files.push(file);
+                            walk.result.files.push(file);
                         }
                     }
-                    for child in child_embed_ids(content) {
-                        if !visited.contains(&child) {
-                            queue.push_back(child);
+                    walk.result
+                        .downloads
+                        .extend(super::chat_file_download::list_embed_files(
+                            &embed_id,
+                            content,
+                            Some(item.description.as_str()),
+                        ));
+                    for (alias, target) in embed_ref_aliases(&embed_id, content) {
+                        walk.aliases.insert(alias, target);
+                    }
+                    for next in child_embed_ids(content)
+                        .into_iter()
+                        .chain(id_list(content, "input_embed_ids"))
+                    {
+                        if !walk.visited.contains(&next) {
+                            queue.push_back(next);
                         }
                     }
                 }
                 Err(Error::Cancelled) => return Err(Error::Cancelled),
-                Err(error) => result.errors.push(ChatFileError {
+                Err(error) => walk.result.errors.push(ChatFileError {
                     embed_id,
                     message: error.to_string(),
                 }),
             }
         }
-        Ok(result)
+        Ok(())
     }
+
+    /// Resolve `slug` to an embed of this chat from the cached embed rows.
+    /// A slug ending in 12 hex characters names the embed ID prefix, so those
+    /// rows are tried first; others of the chat are decrypted and matched on
+    /// `content.embed_ref`. An unrelated row that cannot be decrypted is
+    /// skipped: it cannot be the wanted ref.
+    async fn find_chat_embed_by_ref(
+        &mut self,
+        slug: &str,
+        chat_id: &str,
+    ) -> Result<Option<String>> {
+        let hashed_chat = sha256(chat_id);
+        let tail = slug
+            .rsplit('-')
+            .next()
+            .filter(|t| t.len() == 12 && t.bytes().all(|b| b.is_ascii_hexdigit()))
+            .map(str::to_ascii_lowercase);
+        let hinted = |id: &str| {
+            tail.as_ref().is_some_and(|t| {
+                id.replace('-', "")
+                    .to_ascii_lowercase()
+                    .starts_with(t.as_str())
+            })
+        };
+        let mut candidates: Vec<(bool, String)> = self
+            .embeds
+            .iter()
+            .filter(|(id, row)| hinted(id) || text(row, "hashed_chat_id") == hashed_chat)
+            .map(|(id, _)| (hinted(id), id.clone()))
+            .collect();
+        candidates.sort_by(|a, b| b.0.cmp(&a.0));
+        for (_, id) in candidates {
+            match self.embed_detail(&id).await {
+                Ok(item) if item.fields["content"]["embed_ref"].as_str() == Some(slug) => {
+                    return Ok(Some(id));
+                }
+                Ok(_) => {}
+                Err(Error::Cancelled) => return Err(Error::Cancelled),
+                Err(_) => {}
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// Walk state shared by the ID pass and the slug pass.
+#[derive(Default)]
+pub(super) struct FileWalk {
+    pub(super) result: ChatFiles,
+    /// Decrypted embeds in read order: (id, type, content).
+    pub(super) items: Vec<(String, String, Value)>,
+    visited: HashSet<String>,
+    seen_files: HashSet<String>,
+    aliases: std::collections::HashMap<String, String>,
+}
+
+fn id_list(content: &Value, key: &str) -> Vec<String> {
+    let record = decode_content(content);
+    match record.get(key) {
+        Some(Value::String(joined)) => joined
+            .split(['|', ','])
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(normalize_embed_id)
+            .collect(),
+        Some(Value::Array(values)) => values
+            .iter()
+            .map(|v| clean_string(Some(v)))
+            .filter(|v| !v.is_empty())
+            .map(|v| normalize_embed_id(&v))
+            .collect(),
+        _ => vec![],
+    }
+}
+
+/// An embed's own slug and its output slugs (parallel to `embed_ids`).
+pub fn embed_ref_aliases(embed_id: &str, content: &Value) -> Vec<(String, String)> {
+    let mut aliases = vec![];
+    if let Some(own) = content["embed_ref"].as_str().filter(|v| !v.is_empty()) {
+        aliases.push((own.to_owned(), embed_id.to_owned()));
+    }
+    let children = id_list(content, "embed_ids");
+    for (index, output) in id_list(content, "output_embed_refs")
+        .into_iter()
+        .enumerate()
+    {
+        if let Some(child) = children.get(index) {
+            aliases.push((output, child.clone()));
+        }
+    }
+    aliases
 }
 
 static INLINE_EMBED: LazyLock<Regex> =
@@ -138,7 +324,10 @@ fn fenced_embed_ids(content: &str) -> Vec<String> {
     let mut ids = vec![];
     for_fenced_json(content, |_, body| {
         if let Ok(Value::Object(parsed)) = serde_json::from_str::<Value>(body.trim())
-            && let Some(id) = parsed.get("embed_id").and_then(Value::as_str).filter(|v| !v.is_empty())
+            && let Some(id) = parsed
+                .get("embed_id")
+                .and_then(Value::as_str)
+                .filter(|v| !v.is_empty())
         {
             ids.push(id.to_owned());
         }
@@ -174,7 +363,11 @@ pub(super) fn for_fenced_json(content: &str, mut visit: impl FnMut(std::ops::Ran
             break;
         }
         let body_start = offset + rows[index].len();
-        let body_end = body_start + rows[index + 1..end].iter().map(|line| line.len()).sum::<usize>();
+        let body_end = body_start
+            + rows[index + 1..end]
+                .iter()
+                .map(|line| line.len())
+                .sum::<usize>();
         let next = body_end + rows[end].len();
         let language = open[2].trim();
         if language == "json_embed" || language == "json" {
@@ -407,7 +600,7 @@ fn extension_from_url(url: &str) -> String {
     }
 }
 
-fn extension_from_language(language: &str) -> String {
+pub(super) fn extension_from_language(language: &str) -> String {
     let normalized = language.to_lowercase();
     let mapped = match normalized.as_str() {
         "bash" => "sh",

@@ -248,9 +248,30 @@ def test_does_not_select_history_code_embed_for_new_code_request() -> None:
     assert _select_history_code_full_replacement_target(request) is None
 
 
+class _FakeRedisClient:
+    """Head-version compare-and-set of assistant_live_changes.claim_embed_version."""
+
+    def __init__(self) -> None:
+        self.heads: dict[str, int] = {}
+
+    async def eval(self, _script: str, _keys: int, key: str, expected: int, new: int, _ttl: int) -> int:
+        current = self.heads.get(key)
+        if current is not None and current != int(expected):
+            return 0
+        self.heads[key] = int(new)
+        return 1
+
+
 class _FakeCacheService:
     def __init__(self, embeds: dict[str, dict[str, object]]) -> None:
         self.embeds = embeds
+        self.redis = _FakeRedisClient()
+
+    @property
+    def client(self):
+        async def _client() -> _FakeRedisClient:
+            return self.redis
+        return _client()
 
     async def get_chat_embed_ids(self, _chat_id: str) -> list[str]:
         return list(self.embeds)
@@ -422,3 +443,34 @@ async def test_applies_bare_diff_fence_to_existing_code_embed() -> None:
         "embed_id": "embed-1", "type": "code", "status": "finished",
         "version_number": 1, "encrypted_content": "encrypted",
     }
+
+
+@pytest.mark.anyio
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds
+async def test_project_diff_publishes_only_the_patch_in_its_own_chat_embed(monkeypatch) -> None:
+    from unittest.mock import AsyncMock
+
+    from backend.apps.ai.tasks import stream_consumer
+
+    request = SimpleNamespace(
+        chat_id="chat-1", message_id="message-1", user_id="user-1", user_id_hash="hash-1",
+        project_code_fences=True, project_fence_files={"index.html": "old-code"},
+        active_project_focus={"project_id": "project"}, embed_file_path_index={"index.html": "old-code"},
+    )
+    patch = "--- a/index.html\n+++ b/index.html\n@@ -1 +1 @@\n-<h1>Old</h1>\n+<h1>New</h1>\n"
+    apply = AsyncMock(return_value={"embed_id": "stored-project-file", "created": False})
+    monkeypatch.setattr(stream_consumer, "apply_project_diff_fence", apply)
+    create = AsyncMock(return_value={"embed_id": "new-diff", "embed_reference": '{"embed_id":"new-diff"}'})
+    update = AsyncMock()
+    result = await _apply_diff_block_to_existing_embed(
+        diff_content=patch, diff_embed_ref="index.html", request_data=request,
+        cache_service=None, directus_service=None, encryption_service=None,
+        embed_service=SimpleNamespace(create_code_embed_placeholder=create, update_code_embed_content=update),
+        user_vault_key_id="vault", log_prefix="", task_id="task",
+    )
+    assert create.await_args.kwargs["language"] == "diff"
+    assert create.await_args.kwargs["code_content"] == patch
+    assert update.await_args.kwargs["embed_id"] == "new-diff"
+    assert update.await_args.kwargs["code_content"] == patch
+    assert request.project_fence_files == {"index.html": "new-diff"}
+    assert "new-diff" in result and "old-code" not in result

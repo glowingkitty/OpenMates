@@ -55,6 +55,8 @@ fn client(
             "22222222-2222-4222-8222-222222222222".into(),
             zeroize::Zeroizing::new([7; 32]),
         ));
+        // A cached Team key whose previous-key chain this process already loaded.
+        c.team_previous_keys = c.team_key.as_ref().map(|(team, _)| (team.clone(), Vec::new()));
     }
     c
 }

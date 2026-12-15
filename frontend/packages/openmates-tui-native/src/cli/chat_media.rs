@@ -25,7 +25,7 @@ pub(super) async fn execute(
     client.set_operation_cancel(cancel.clone());
     match invocation.command_path().as_str() {
         "chats files" => {
-            handlers::flags(invocation, &[])?;
+            handlers::flags(invocation, &["download", "output"])?;
             let chat_id = chat_id(
                 invocation,
                 "Missing chat ID. Usage: openmates chats files <chat-id> [--json]",
@@ -33,9 +33,16 @@ pub(super) async fn execute(
             if invocation.has("api-key") {
                 return Err(CliError::Invalid("Chat file listing through --api-key is not supported; use an authenticated CLI session so encrypted chat embeds can be decrypted locally.".into()));
             }
+            let download = invocation.boolean("download");
+            if !download && invocation.has("output") {
+                return Err(CliError::Invalid("--output needs --download. Usage: openmates chats files <chat-id> --download [--output <dir>]".into()));
+            }
             canonical(invocation, &chat_id)?;
             let files = cancellable(&cancel, client.chat_files(&chat_id)).await?;
-            files_output(invocation, &files)
+            if !download {
+                return files_output(invocation, &files);
+            }
+            super::super::chat_file_save::download_files(invocation, client, &files).await
         }
         "chats speak" => {
             handlers::flags(invocation, &["message", "all"])?;

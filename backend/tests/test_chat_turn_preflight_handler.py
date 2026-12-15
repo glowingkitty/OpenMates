@@ -97,7 +97,7 @@ class FakeChatMetadata:
     def __init__(self, team_id: str | None = None) -> None:
         self.team_id = team_id
 
-    async def get_chat_metadata(self, chat_id: str, *, admin_required: bool = False) -> dict:
+    async def get_chat_metadata(self, chat_id: str, *, admin_required: bool = False, fields: str | None = None) -> dict:
         assert admin_required is True
         assert chat_id == _payload()["chat_id"]
         return {
@@ -867,6 +867,39 @@ async def test_atomic_first_personal_admission_uses_one_recovery_call_and_privat
     assert websocket.messages[-1]["payload"]["state"] == "ENQUEUED"
     assert "admission_chat_projection" not in websocket.messages[-1]["payload"]
     chat_get.assert_not_awaited()
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.chat.fast-voice-handoff,video-call.audio.complete-turn-admission
+@pytest.mark.asyncio
+async def test_personal_voice_preflight_uses_one_durable_transaction_before_ack(monkeypatch) -> None:
+    monkeypatch.setenv("CHAT_RECOVERY_COMMITMENT_KEY", "commitment-secret")
+    execute = AsyncMock(return_value={
+        "preflight_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "PREPARED",
+        "committed_messages_v": 4,
+    })
+    monkeypatch.setattr(chat_turn_preflight_handler, "ChatRecoveryService", lambda *_: SimpleNamespace(execute=execute))
+    payload = _payload()
+    payload["inference_request"]["message"] = {"role": "user", "voice_mode": True, "content": "private plaintext"}
+    chat_read = AsyncMock()
+    socket = FakeWebSocket()
+    binding = AsyncMock(return_value="server-binding")
+    result = await chat_turn_preflight_handler.handle_chat_turn_preflight(
+        websocket=socket, manager=FakeManager(), directus_service=SimpleNamespace(
+            chat=SimpleNamespace(get_chat_metadata=chat_read),
+        ), user_id="user-1", user_id_hash="owner-hash", device_fingerprint_hash="device-hash",
+        payload=payload, atomic_before_ack=binding, allow_atomic_personal_voice=True,
+    )
+    execute.assert_awaited_once()
+    operation, body = execute.call_args.args
+    assert operation == "prepare_personal_voice_preflight"
+    assert body["expected_messages_v"] == 3 and body["wrapped_chat_key"] == "wrapped-key"
+    assert "private plaintext" not in repr(body)
+    chat_read.assert_not_awaited()
+    binding.assert_awaited_once()
+    assert result["client_context_binding_ref"] == "server-binding"
+    assert socket.messages[-1]["payload"]["committed_messages_v"] == 4
+    assert "client_context_binding_ref" not in socket.messages[-1]["payload"]
 
 
 # contract-test: supporting surface=gui.web assertions=chats.message.identity-idempotent

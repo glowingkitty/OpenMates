@@ -76,9 +76,10 @@ pub(super) async fn execute(i: &Invocation, client: &mut Client) -> Result<CliOu
                 openmates_sdk::account::normalize_processing_times(&serde_json::json!(times))
                     .map_err(fail)?;
             }
-            account
-                .save_ideabucket_settings(i.text("prompt"), i.text("times"))
-                .await?
+            return Err(CliError::Contract {
+                code: "command_failed",
+                message: TYPED_MEMORIES_REMOVED.into(),
+            });
         }
         "ideabucket process" => {
             let bucket =
@@ -94,6 +95,9 @@ pub(super) async fn execute(i: &Invocation, client: &mut Client) -> Result<CliOu
     };
     CliOutput::json(&value)
 }
+
+/// Same refusal as npm: settings are no longer a typed memory and nothing is sent.
+const TYPED_MEMORIES_REMOVED: &str = "Typed app memories were replaced by Memories (personal documents). Manage them in the web app under Settings > Memories.";
 
 #[path = "ideabucket_audio.rs"]
 mod audio;

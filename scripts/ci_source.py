@@ -22,9 +22,10 @@ import subprocess
 import tempfile
 
 try:
-    from scripts import lane_ci_source
+    from scripts import heavy_local_guard, lane_ci_source
     from scripts.ci_candidate_artifact import upload_patch
 except ModuleNotFoundError:
+    import heavy_local_guard
     import lane_ci_source
     from ci_candidate_artifact import upload_patch
 
@@ -85,7 +86,9 @@ def candidate_preflight(
             "existing deployment validation must validate the materialized source"
         )
     else:
-        if governed:
+        if governed and heavy_local_guard.restricted_dev_host():
+            deferred.append("Specification metadata was generated in E2B and is validated by isolated CI.")
+        elif governed:
             specifications = _specifications_module()
 
             approvals = (
@@ -119,7 +122,7 @@ def candidate_preflight(
         ]
         if svelte_paths:
             web = root / "frontend/apps/web_app"
-            if (web / "node_modules/svelte").exists():
+            if not heavy_local_guard.restricted_dev_host() and (web / "node_modules/svelte").exists():
                 program = (
                     "import fs from 'node:fs'; import {compile} from 'svelte/compiler';"
                     "for (const path of process.argv.slice(1)) compile(fs.readFileSync(path, 'utf8'),"
@@ -144,7 +147,7 @@ def candidate_preflight(
             else:
                 deferred.append(
                     "Touched Svelte files require compiler validation in isolated CI "
-                    "because frontend/apps/web_app/node_modules/svelte is unavailable"
+                    "using the isolated runner's compiler and dependencies"
                 )
 
     deploy_requirements = []
@@ -253,11 +256,19 @@ def publish(
         # this publication (as deploy does) and restored afterwards.
         if resolved_patch is None:
             initial_paths = reviewed_paths(root, session_files)
+            isolated = heavy_local_guard.restricted_dev_host()
+            if isolated:
+                stable_paths = [p for p in initial_paths if p not in lane_ci_source.REGENERABLE_GENERATED_ARTIFACTS]
+                before = fingerprint(root, stable_paths)
+                head = git(root, "rev-parse", "HEAD")
             with lane_ci_source.fresh_generated_artifacts(
                 root,
                 initial_paths,
                 specification_governed=_specification_governed(initial_paths),
+                isolated=isolated,
             ):
+                if isolated and (head != git(root, "rev-parse", "HEAD") or before != fingerprint(root, stable_paths)):
+                    raise RuntimeError("The worktree changed during E2B source generation. Re-run ci-source.")
                 return _publish_reserved(root, session_id, session_files, base=base,
                                          resolved_patch=resolved_patch,
                                          patch_sha256=patch_sha256,

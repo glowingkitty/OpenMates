@@ -7519,9 +7519,7 @@ final class ChatSendPipeline {
     }
 
     static func unixSeconds(from isoString: String) -> Int {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractional.date(from: isoString) ?? ISO8601DateFormatter().date(from: isoString) {
+        if let date = ISODate.parse(isoString) {
             return Int(date.timeIntervalSince1970)
         }
         return Int(Date().timeIntervalSince1970)

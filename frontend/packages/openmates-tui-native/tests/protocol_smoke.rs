@@ -379,7 +379,7 @@ async fn approve_fixture_device(owner: &Client, key_id: &str, device: &str) -> R
         cookie.push('=');
         cookie.push_str(value);
     }
-    let http = reqwest::Client::builder()
+    let http = openmates_sdk::tls::client_builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(15))
         .user_agent("OpenMatesSDK/0.1 (Rust)")

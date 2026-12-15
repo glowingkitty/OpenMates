@@ -13,6 +13,7 @@ are independent of the session store so `sessions.py` only makes thin calls:
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -22,6 +23,60 @@ from pathlib import Path
 
 _CHAT_ID_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z_.-]{0,127}")
 ARCHIVE_NAME_SUFFIX = ".tar.gz"
+
+
+def _lifecycle_file(directory: Path, name: str):
+    try:
+        return json.loads((directory / name).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+
+
+def waiting_chat_ids(root: Path) -> set[str]:
+    """Protect unfinished and ready-to-resume waits even when their processes are closed."""
+    directory = root / "logs" / "claude-chat-lifecycle"
+    status = _lifecycle_file(directory, "status.json")
+    registered = _lifecycle_file(directory, "registered.json")
+    now = time.time()
+    ids = {row["session_id"] for row in status.get("waiting") or [] if row.get("session_id")}
+    return ids | {row["chat_id"] for row in registered.values() if row.get("chat_id") and not row.get("start")
+                  and (row.get("fired_at") or not row.get("timeout_at") or float(row["timeout_at"]) > now)}
+
+
+def chat_has_waiter(chat_id: str, root: Path) -> bool:
+    return bool(chat_id and chat_id in waiting_chat_ids(root))
+
+
+def waiting_checkouts(root: Path) -> set[Path]:
+    """Workspace paths used by waiting sibling-project chats, from their saved session metadata."""
+    from codex_chats import load as codex_record
+
+    directory = root / "logs" / "claude-chat-lifecycle"
+    registry = _lifecycle_file(directory, "stopped.json")
+    paths = set()
+    for cid in waiting_chat_ids(root):
+        if not _CHAT_ID_RE.fullmatch(cid):
+            continue
+        cwd = ((registry.get(cid) or {}).get("cwd") or (codex_record(cid) or {}).get("cwd") or "")
+        if not cwd:
+            for path in claude_projects_dir().glob(f"*/{cid}.jsonl"):
+                try:
+                    with path.open(encoding="utf-8", errors="replace") as handle:
+                        for _, line in zip(range(48), handle):
+                            try:
+                                row = json.loads(line)
+                            except ValueError:
+                                continue
+                            if isinstance(row, dict) and row.get("cwd"):
+                                cwd = row["cwd"]
+                                break
+                except FileNotFoundError:
+                    continue
+                if cwd:
+                    break
+        if cwd and Path(cwd).is_absolute():
+            paths.add(Path(cwd).resolve())
+    return paths
 
 
 def claude_projects_dir() -> Path:
@@ -65,6 +120,22 @@ def chat_is_active(chat_id: str, *, now_timestamp: float, idle_hours: float,
     """True when the chat transcript changed within ``idle_hours``."""
     mtime = chat_transcript_mtime(chat_id, projects_dir)
     return mtime is not None and now_timestamp - mtime < idle_hours * 3600
+
+
+def usage_handover_pending(path: str, directory: Path | None = None) -> bool:
+    """Preserve the original workspace across a queued provider reset."""
+    if not path:
+        return False
+    directory = directory or Path(os.environ.get("OPENMATES_USAGE_GUARD_DIR")
+                                  or Path.home() / ".cache/openmates/usage-guard") / "codex-handovers"
+    for record in directory.glob("*.json"):
+        try:
+            row = json.loads(record.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(row, dict) and row.get("state") == "ready" and row.get("worktree") == path:
+            return True
+    return False
 
 
 def prune_expiry_archives(archive_dir: Path, retention_hours: float, now_timestamp: float,

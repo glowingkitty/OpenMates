@@ -35,7 +35,7 @@
     responsiveAction,
     responsiveActionMinWidth = 560,
   }: {
-    report: Snippet;
+    report?: Snippet;
     share: Snippet;
     priorityAction?: Snippet;
     hasPriorityAction?: boolean;
@@ -80,7 +80,10 @@
   const responsiveInMenu = $derived(Boolean(responsiveAction) && !responsiveInline);
   const overflowCount = $derived(actionCount + Number(hasShare && (hasPriorityAction || containerWidth < SHARE_MIN_WIDTH)) + Number(responsiveInMenu));
   // Keep Share in More whenever sensitive-data controls occupy the primary slot.
-  const hasOverflowActions = $derived(compactMoreOnly || forceOverflow || reportInMenu || overflowCount >= 2 || (hasPriorityAction && overflowCount > 0));
+  const hasOverflowActions = $derived(
+    (compactMoreOnly && (!!report || hasShare || overflowCount > 0)) || forceOverflow ||
+    (!!report && reportInMenu) || overflowCount >= 2 || (hasPriorityAction && overflowCount > 0),
+  );
 
   $effect(() => {
     if (!hasOverflowActions) open = false;
@@ -213,7 +216,7 @@
 >
   <div class="primary-actions">
     {#if !compactMoreOnly}
-    {#if !reportInMenu}
+    {#if report && !reportInMenu}
     <div
       class="report-action"
       class:show-label={containerWidth >= REPORT_LABEL_MIN_WIDTH}
@@ -288,7 +291,7 @@
             ><span class="page-triangle" aria-hidden="true"></span></button>
           {/if}
           <div class="more-page" bind:this={pageHost}>
-            {#if compactMoreOnly || reportInMenu}{@render report()}{/if}
+            {#if compactMoreOnly || reportInMenu}{@render report?.()}{/if}
             {#if hasShare && (compactMoreOnly || hasPriorityAction || containerWidth < SHARE_MIN_WIDTH)}{@render share()}{/if}
             {#if compactMoreOnly && hasPriorityAction && priorityAction}{@render priorityAction()}{/if}
             {#if compactMoreOnly && keepClose}{@render restoreChat?.()}{/if}

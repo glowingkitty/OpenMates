@@ -34,6 +34,15 @@ function apiResponse(response: Response, method: string, path: RegExp): boolean 
 	return response.request().method() === method && path.test(new URL(response.url()).pathname);
 }
 
+/** Reveal names the privacy scan replaced, once the participant's message arrived. */
+async function revealDetectedNames(page: Page): Promise<void> {
+	await expect(page.getByTestId('remote-human-message').first()).toBeVisible({ timeout: 45_000 });
+	const toggle = page.getByTestId('chat-pii-toggle');
+	if (!(await toggle.isVisible())) return;
+	if ((await toggle.getAttribute('data-pii-revealed')) !== 'true') await toggle.click();
+	await expect(toggle).toHaveAttribute('data-pii-revealed', 'true');
+}
+
 async function sendHumanTurn(page: Page, line: string): Promise<void> {
 	const field = page.getByTestId('message-field').last();
 	const editor = field.getByTestId('message-editor');
@@ -104,10 +113,16 @@ test('keeps a Team DM between two members across reload, image upload, and remov
 		new Set(accounts.map(account => account.email)).size !== 3, 'Three isolated accounts required');
 	await skipIfFeaturesDisabled(test, page, ['platform:teams']);
 	const ownerFrames: Frame[] = [], aliceFrames: Frame[] = [], bobFrames: Frame[] = [];
+	const consoleLines: string[] = [];
 	captureFrames(page, ownerFrames);
 	const fixture = await createDirectChatFixture(browser, page, testInfo, accounts as Array<{ email: string; password: string; otpKey?: string }>,
-		{ withholdBobIdentity: true, onActorPage: (label, actorPage) =>
-			captureFrames(actorPage, label === 'alice' ? aliceFrames : bobFrames) });
+		{ withholdBobIdentity: true, onActorPage: (label, actorPage) => {
+			captureFrames(actorPage, label === 'alice' ? aliceFrames : bobFrames);
+			// Browser console per participant, attached below so a refused send names its branch.
+			actorPage.on('console', message => consoleLines.push(`[${label}] ${message.type()}: ${message.text()} @ ${message.location().url}`));
+			actorPage.on('response', response => { if (response.status() >= 400) consoleLines.push(`[${label}] http ${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}`); });
+			actorPage.on('pageerror', error => consoleLines.push(`[${label}] pageerror: ${error.message}`));
+		} });
 	const { teamId, apiOrigin, alice, bob } = fixture;
 	let runError: unknown;
 	try {
@@ -155,7 +170,9 @@ test('keeps a Team DM between two members across reload, image upload, and remov
 		expect(requestBody.encrypted_title).toBeTruthy();
 		expect(JSON.stringify(requestBody)).not.toContain('Private Team message');
 		expect(JSON.stringify(chat)).not.toContain(accounts[2].email);
-		expect(chat.encrypted_chat_key).toMatch(/^OMDM1\./);
+		expect(chat.encrypted_chat_key).toMatch(/^OMDM[12]\./);
+		// The web core seals OMDM2 beside OMDM1 for every participant that enrolled an X-Wing key (Alice always did).
+		expect(requestBody.participant_key_envelopes[alice.userHash].encrypted_chat_key_v2).toMatch(/^OMDM2\./);
 		await waitForChatReady(alice.page);
 		await expect(alice.page.getByTestId('direct-chat-badge')).toContainText('Only you and this member can read this chat.');
 		await expect.poll(() => bobFrames.slice(creationStart[2]).some(frame => frame.direction === 'received' &&
@@ -168,10 +185,15 @@ test('keeps a Team DM between two members across reload, image upload, and remov
 		const aliceLine = `Please review our private schedule for Bob ${scenarioTag}`;
 		const bobLine = `I reviewed the private schedule for Alice ${scenarioTag}`;
 		const start = [ownerFrames.length, aliceFrames.length, bobFrames.length];
+		await alice.page.evaluate(() => sessionStorage.setItem('openmates:send-prep-timing', '1'));
 		await sendHumanTurn(alice.page, aliceLine);
 		await assertParticipantWindow(alice.page, apiOrigin, teamId, chatId, [aliceLine]);
+		// The lines name a person, so the local privacy scan sends them with placeholders and
+		// encrypted mappings. Revealing shows the original only if the recipient can decrypt them.
+		await revealDetectedNames(bob.page);
 		await expect(bob.page.getByTestId('remote-human-message').filter({ hasText: aliceLine })).toBeVisible({ timeout: 45_000 });
 		await sendHumanTurn(bob.page, bobLine);
+		await revealDetectedNames(alice.page);
 		await expect(alice.page.getByTestId('remote-human-message').filter({ hasText: bobLine })).toBeVisible({ timeout: 45_000 });
 		for (const [actor, own, remote] of [[alice.page, aliceLine, bobLine], [bob.page, bobLine, aliceLine]] as const) {
 			await expect(actor.getByTestId('message-user').filter({ hasText: own })).toBeVisible();
@@ -252,6 +274,13 @@ test('keeps a Team DM between two members across reload, image upload, and remov
 		expect([403, 404]).toContain(removedEmbed.status());
 	} catch (error) { runError = error; }
 	finally {
+		for (const [label, actor] of [['alice', alice.page], ['bob', bob.page]] as const) {
+			const trace = await actor.evaluate(() => JSON.stringify({
+				last: (window as any).__openmatesLastSendDebug ?? null, phases: (window as any).__openmatesSendPrepPhases ?? [],
+			})).catch(error => `unavailable: ${String(error)}`);
+			consoleLines.push(`[${label}] send-debug: ${trace}`);
+		}
+		await testInfo.attach('participant-console.log', { body: consoleLines.join('\n'), contentType: 'text/plain' });
 		try { await fixture.close(); } catch (error) { runError = runError ? new AggregateError([runError, error]) : error; }
 	}
 	if (runError) throw runError;

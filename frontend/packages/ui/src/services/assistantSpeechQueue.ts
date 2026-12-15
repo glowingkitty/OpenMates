@@ -55,7 +55,7 @@ export interface AssistantSpeechWaveformRegion {
   waveform: number[];
 }
 
-interface SpeechAudio {
+export interface SpeechAudio {
   addEventListener(event: "ended" | "error" | "waiting" | "playing" | "timeupdate", listener: () => void): void;
   removeEventListener?(event: string, listener: () => void): void;
   pause(): void;
@@ -759,8 +759,9 @@ export class AssistantSpeechQueue {
     // Native buffering leaves the same source playing (or its play promise
     // pending). Status/seal updates must not start it again, including when the
     // element was paused directly. Only an explicit Play resumes that source.
-    if (!explicitResume && this.currentAudio === this.playbackAudio
-      && this.playbackAudioUrl === segment.audioUrl) return;
+    const streamAudio = this.streams.get(segment.id)?.source.audio;
+    if (!explicitResume && (streamAudio ? this.currentAudio === streamAudio
+      : this.currentAudio === this.playbackAudio && this.playbackAudioUrl === segment.audioUrl)) return;
     this.stopPendingCue();
     this.explicitSelectionPending = false;
     const audio = this.getAudio(segment);
@@ -791,6 +792,11 @@ export class AssistantSpeechQueue {
   }
 
   private getAudio(segment: AssistantSpeechSegment): SpeechAudio {
+    const streamAudio = this.streams.get(segment.id)?.source.audio;
+    if (streamAudio) {
+      this.bindPlaybackAudioEvents(streamAudio);
+      return streamAudio;
+    }
     let audio = this.playbackAudio;
     const managed = this.streams.get(segment.id)?.source.requiresRemotePlaybackDisabled === true;
     if (!audio) {

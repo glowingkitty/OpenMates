@@ -9,6 +9,8 @@ mod wipe;
 mod node;
 #[cfg(feature = "napi-bindings")]
 mod node_api_key;
+#[cfg(feature = "napi-bindings")]
+mod node_cli_media;
 mod privacy;
 mod embed_version;
 pub use embed_version::reconstruct_embed_version_json;

@@ -59,6 +59,7 @@ class _SummaryRead(_TurnBinding):
     # its own memory-only owner index and authorize each candidate here.
     authorized_chat_ids: list[str] | None = Field(default=None, max_length=128)
     current_project_id: str | None = Field(default=None, max_length=100)
+    project_scope_only: bool = False
 
 
 async def _parse(request: Request, model: type[BaseModel], *, max_bytes: int = 64_000) -> BaseModel:
@@ -392,13 +393,28 @@ async def write_summary(request: Request) -> JSONResponse:
 async def read_summaries(request: Request) -> JSONResponse:
     payload = await _parse(request, _SummaryRead)
     cache, directus, encryption, vault_key_id = await _services_and_authority(request, payload)
+
+    async def current_project_activation() -> str | None:
+        from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
+
+        binding = await ProjectWriteAuthorizationService(directus, cache).get_active_focus(
+            user_id=payload.owner_id, chat_id=payload.current_chat_id,
+        )
+        if binding and binding.get("project_id") == payload.current_project_id:
+            return binding.get("activation_id")
+        return None
+
     try:
+        activation = await current_project_activation() if payload.project_scope_only and payload.current_project_id else None
+        if payload.project_scope_only and not activation:
+            return JSONResponse({"summaries": []}, headers={"Cache-Control": "no-store"})
         sources = (recent_work_summary_cache.candidates(
             owner_id=payload.owner_id, authorized_chat_ids=payload.authorized_chat_ids,
         ) if payload.authorized_chat_ids is not None else recent_work_summary_cache.owner_candidates(
             owner_id=payload.owner_id,
         ))
-        sources = [source for source in sources if source.chat_id != payload.current_chat_id]
+        sources = [source for source in sources if source.chat_id != payload.current_chat_id
+                   and (not payload.project_scope_only or source.project_id == payload.current_project_id)]
         sources.sort(key=lambda source: (
             source.project_id != payload.current_project_id if payload.current_project_id else True,
             -source.source_updated_at,
@@ -467,6 +483,8 @@ async def read_summaries(request: Request) -> JSONResponse:
         if (await cache.get_active_ai_task(payload.current_chat_id) != payload.task_id
                 or current_scope is None):
             raise HTTPException(status_code=403, detail="Recent-work turn authority denied")
+        if activation and await current_project_activation() != activation:
+            summaries = []
     except HTTPException:
         raise
     except Exception:

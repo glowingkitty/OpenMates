@@ -35,6 +35,7 @@ import {
   supportsAssistantSpeechStream,
   type AssistantSpeechAudioEvent,
 } from "./assistantSpeechStream";
+import type { CallAudio } from "../components/videocall/callAudio";
 
 interface ProjectedSpeechSegment {
   sequence: number;
@@ -159,6 +160,7 @@ class AssistantSpeechController {
   private readonly waitingForSource = new Map<string, AssistantSpeechSegment>();
   private streamPreludeOffset = 0;
   private readonly liveAudio = new Map<string, AssistantSpeechStream>();
+  private callPcmOutput: CallAudio | null = null;
   private readonly audioAttempts = new Map<string, AssistantSpeechAudioEvent>();
   private readonly liveCallSegmentIds = new Set<string>();
   private readonly rejectedLiveAudio = new Set<string>();
@@ -264,6 +266,7 @@ class AssistantSpeechController {
   setCallerSpeaking(speaking: boolean): void {
     this.callerSpeaking = speaking;
   }
+  setCallPcmOutput(output: CallAudio | null): void { this.callPcmOutput = output; }
   /** A call keeps the one shared player scoped to its ordinary chat. */
   setCallOwner(chatId: string | null, callId?: string | null): void {
     if (this.activeCallId && (!chatId || chatId !== this.callOwner || (callId !== undefined && callId !== this.activeCallId))) {
@@ -275,7 +278,10 @@ class AssistantSpeechController {
     if (!chatId || chatId !== this.callOwner) this.activeCallId = null;
     if (callId !== undefined) this.activeCallId = callId;
     this.callOwner = chatId;
-    if (!chatId) this.canonicalSource = null;
+    if (!chatId) {
+      this.canonicalSource = null;
+      this.callPcmOutput = null;
+    }
     if (chatId && this.chatId && this.chatId !== chatId) void this.stop();
     this.publish();
   }
@@ -472,6 +478,14 @@ class AssistantSpeechController {
         assistant_message_id: this.messageId,
       });
     }
+  }
+
+  handleCallStatus(payload: unknown): void {
+    if (!payload || typeof payload !== "object") return;
+    const status = payload as SpeechStatusPayload;
+    if (status.voice_call_id !== this.activeCallId || status.chat_id !== this.callOwner
+      || status.kind !== "voice_prose_turn") return;
+    void this.handleStatus(status);
   }
 
   private async handleStatus(payload: SpeechStatusPayload): Promise<void> {
@@ -773,8 +787,11 @@ class AssistantSpeechController {
     this.audioKeyBySegmentId.delete(segmentId);
   }
 
-  private handleAudio(payload: unknown): void {
-    if (!isAssistantSpeechAudioEvent(payload) || !supportsAssistantSpeechStream()) return;
+  /** Feed the existing call player from either authenticated transport. */
+  handleAudio(payload: unknown): void {
+    if (!isAssistantSpeechAudioEvent(payload)) return;
+    const pcmOutput = payload.mime_type === "audio/pcm" ? this.callPcmOutput : undefined;
+    if (payload.mime_type === "audio/pcm" ? !pcmOutput : !supportsAssistantSpeechStream()) return;
     if (!this.activeCallId || payload.voice_call_id !== this.activeCallId || payload.chat_id !== this.callOwner
       || this.stoppedMessageIds.has(payload.message_id) || this.dismissedMessageIds.has(payload.message_id)) return;
     if (this.turnTrack?.messageId === payload.message_id) {
@@ -829,7 +846,7 @@ class AssistantSpeechController {
             this.error = "Live speech playback failed. Try speaking again.";
             this.publish();
           }
-        }, payload.kind === "voice_prose_turn");
+        }, payload.kind === "voice_prose_turn", pcmOutput ?? undefined);
         this.liveAudio.set(payload.segment_id, stream);
         if (!this.queue.attachStream(payload.segment_id, stream)) { stream.dispose(); return; }
         stream.accept(payload);
@@ -951,7 +968,8 @@ class AssistantSpeechController {
     const presentation = this.presentationBySegmentId.get(status.segment_id) ?? defaultPresentation(sequence, status.kind);
     if (this.liveCallSegmentIds.has(status.segment_id)
       || (this.activeCallId && ["voice_prose_clause", "waiting_confirmation", "voice_prose_turn"].includes(presentation.kind))) {
-      const unsupported = !supportsAssistantSpeechStream();
+      const unsupported = !supportsAssistantSpeechStream()
+        && !(presentation.kind === "voice_prose_turn" && this.callPcmOutput);
       const invalidKind = !["voice_prose_clause", "waiting_confirmation", "voice_prose_turn"].includes(presentation.kind);
       this.queue.upsertSegment({ id: status.segment_id, sequence,
         status: unsupported || invalidKind || this.rejectedLiveAudio.has(status.segment_id) || status.status === "error" ? "failed" : "generating",

@@ -51,8 +51,8 @@ web_migration_performance:
 sdk_distribution:
   - id: independent-library-development-release
     given: A Rust application needs encrypted OpenMates operations without a terminal, while a developer tests a new development release.
-    when: It selects an explicit versioned prerelease of the reusable SDK crate from crates.io.
-    then: It links the library independently of the CLI crate; npm and Python direct bindings remain covered by the same executable conformance, and no GitHub executable asset is required.
+    when: It selects an explicit versioned prerelease of the `openmates` crate from crates.io with default features off.
+    then: It links the SDK library without the CLI's dependencies; npm and Python direct bindings remain covered by the same executable conformance, and no GitHub executable asset is required.
 
 sdk_anonymous:
   - id: free-decision-and-chat

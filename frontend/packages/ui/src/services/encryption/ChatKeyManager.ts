@@ -891,7 +891,7 @@ export class ChatKeyManager {
         }
 
         // Direct envelopes from legacy fetchers have no master-key fallback.
-        if (encryptedKey.startsWith('OMDM1.')) {
+        if (/^OMDM[12]\./.test(encryptedKey)) {
           const [{ getActiveTeamContextSnapshot }, { unwrapDirectTeamChatKey }] = await Promise.all([
             import('../../stores/teamStore'), import('../directChatService'),
           ]);
@@ -979,7 +979,7 @@ export class ChatKeyManager {
   ): Promise<Uint8Array | null> {
     const isCurrent = this.captureKeyScope();
     if (!isCurrent()) return null;
-    if (encryptedChatKey.startsWith('OMDM1.')) {
+    if (/^OMDM[12]\./.test(encryptedChatKey)) {
       try {
         const { getActiveTeamContextSnapshot } = await import('../../stores/teamStore');
         const { unwrapDirectTeamChatKey } = await import('../directChatService');

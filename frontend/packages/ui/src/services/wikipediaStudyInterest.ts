@@ -26,7 +26,7 @@ export function findWikipediaStudyInterest(article: WikipediaArticleIdentity): s
   return null;
 }
 
-/** Saves the article as a personal Memory document that is only offered with approval (`ask_first`). */
+/** Saves the article as a personal Memory document with the default inclusion mode. */
 export function saveWikipediaStudyInterest(article: WikipediaArticleIdentity): Promise<string> {
   const existing = findWikipediaStudyInterest(article);
   if (existing) return Promise.resolve(existing);
@@ -43,7 +43,7 @@ export function saveWikipediaStudyInterest(article: WikipediaArticleIdentity): P
         title: `Study interest: ${topic}`,
         when_to_use: `When I ask what to study or learn next, or about ${topic}`,
         body: interestBody(article),
-        load_mode: 'ask_first',
+        load_mode: 'auto_include',
       }),
     });
     if (get(userProfile).user_id !== owner) throw new Error('Account changed while saving');

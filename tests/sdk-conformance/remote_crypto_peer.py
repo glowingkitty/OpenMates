@@ -7,6 +7,8 @@ import hashlib
 import hmac
 import json
 import os
+from pathlib import Path
+import runpy
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric.x25519 import (
     X25519PrivateKey,
@@ -143,6 +145,46 @@ class IndependentPeer:
             salt=f"openmates:project-remote-access:v{self.version}".encode(),
             info=info,
         ).derive(shared)
+
+    def accept_hybrid(self, requester, offer):
+        """Validate the requester's offer and independently rekey the source."""
+        assert self.role == "source"
+        assert set(offer) == {"version", "encapsulationKey", "authenticationTag"}
+        assert offer["version"] == 3
+        self.accept(requester)
+        requester_public = requester["publicKey"]
+        source_public = self.handshake["publicKey"]
+        encapsulation_key = offer["encapsulationKey"]
+        expected = hmac.digest(
+            self.project_key,
+            transcript(self.identity, "PQ-OFFER", [requester_public, encapsulation_key]),
+            "sha256",
+        )
+        assert hmac.compare_digest(expected, decode(offer["authenticationTag"]))
+        # Use the independent Python server primitive, without importing an SDK.
+        server_kem = Path(__file__).resolve().parents[2] / "backend/shared/python_utils/xwing.py"
+        encapsulate = runpy.run_path(str(server_kem))["encapsulate"]
+        shared, ciphertext_bytes = encapsulate(decode(encapsulation_key))
+        ciphertext = encode(ciphertext_bytes)
+        offered_digest = encode(hashlib.sha256(encapsulation_key.encode()).digest())
+        ciphertext_digest = encode(hashlib.sha256(ciphertext.encode()).digest())
+        answer_tag = hmac.digest(
+            self.project_key,
+            transcript(self.identity, "PQ-ANSWER", [
+                requester_public, source_public, offered_digest, ciphertext,
+            ]),
+            "sha256",
+        )
+        info = hashlib.sha256(transcript(self.identity, "PQ-TRANSCRIPT", [
+            requester_public, source_public, offered_digest, ciphertext_digest,
+        ])).digest()
+        self.key = HKDF(
+            algorithm=hashes.SHA256(),
+            length=32,
+            salt=b"openmates:project-remote-access-pq:v1",
+            info=info,
+        ).derive(self.key + shared)
+        return {"version": 3, "ciphertext": ciphertext, "authenticationTag": encode(answer_tag)}
 
     def seal(self, request_id, plaintext, nonce=None):
         nonce = os.urandom(12) if nonce is None else nonce

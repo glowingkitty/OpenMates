@@ -121,6 +121,15 @@ draft_only_lifecycle:
       draft_chrome_visible: false
       composer_focused: true
       late_save_recreates_shell: false
+  - id: empty-composer-preserves-prepared-call-chat
+    given:
+      apple_call_chat: {messages_v: 0, encrypted_chat_key: present}
+    when:
+      empty_composer_clears_its_draft: true
+    expect:
+      draft: cleared
+      chat: retained
+      key_scope: current
 
 presentation:
   - id: draft-header-uses-last-saved-preview

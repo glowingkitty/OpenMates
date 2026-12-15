@@ -9,7 +9,7 @@
 // Specification: specifications/features/apple-controls/specification.yml
 // Assertions: apple-controls.availability, apple-controls.quick-actions, apple-controls.workflow, apple-controls.project, apple-controls.private-cache
 // Specification: specifications/features/chat-navigation/specification.yml
-// Assertions: chat-navigation.projects.nested-readable, chat-navigation.activity.global-running, chat-navigation.projects.organize, chat-navigation.open.local-first-coherent
+// Assertions: chat-navigation.projects.nested-readable, chat-navigation.activity.global-running, chat-navigation.projects.organize, chat-navigation.open.local-first-coherent, chat-navigation.startup.apple-explicit-open
 // Specification: specifications/features/auth/specification.yml
 // Assertions: auth.session.lifecycle, auth.session.authoritative-enforcement, auth.session.isolation
 // Specification: specifications/features/notifications/specification.yml
@@ -436,8 +436,6 @@ struct MainAppView: View {
     @State private var didApplyLaunchCommand = false
     @State private var shellSwipeTarget: ShellSwipeTarget?
     @State private var shellDragOffset: CGFloat = 0
-    @State private var startupAutomaticallySelectedChatID: String?
-    @State private var startupNavigationSuperseded = false
     @State private var visibleUserChatLimit = Self.initialUserChatLimit
     @State private var lastActiveSidebarSelection: ChatSidebarDisplayPolicy.RetainedSelection?
     @State private var syncProcessingTask: Task<Void, Never>?
@@ -462,6 +460,7 @@ struct MainAppView: View {
 
     init(launchCommand: AppWindowLaunchCommand? = nil) {
         self.launchCommand = launchCommand
+        NativeStartupTimings.mark(.mainShellInit)
         #if DEBUG
         NativeStartupBenchmark.mark(.mainShellInit)
         #endif
@@ -1278,7 +1277,9 @@ struct MainAppView: View {
         }
         .onChange(of: deepLinkHandler.pendingProjectID) { _, id in
             guard let id, isAuthenticated else { return }
-            openWorkspaceProject(id); deepLinkHandler.pendingProjectID = nil
+            let filePath = deepLinkHandler.pendingProjectFilePath
+            deepLinkHandler.pendingProjectFilePath = nil
+            openWorkspaceProject(id, filePath: filePath); deepLinkHandler.pendingProjectID = nil
         }
         .onChange(of: deepLinkHandler.pendingWorkflowID) { _, id in
             guard let id, isAuthenticated else { return }
@@ -1321,11 +1322,6 @@ struct MainAppView: View {
             Task { await flushQueuedNotificationReplies() }
         }
         .onChange(of: selectedChatId, selectedChatDidChange)
-        .onReceive(CoreChatWindow.shared.startupSelections, perform: applyStartupChatSelection)
-        .onReceive(CoreChatWindow.shared.unavailableStartupChats) { id in
-            guard selectedChatId == id, startupAutomaticallySelectedChatID == id else { return }
-            selectedChatId = nil
-        }
         .onChange(of: showNewChat, showNewChatDidChange)
         .onChange(of: showSettings, showSettingsDidChange)
         .onReceive(OfflineAIModelPackPresentation.shared.settingsRequests) { _ in
@@ -1566,16 +1562,19 @@ struct MainAppView: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var workspaceReduceMotion
+    /// Reported directly by the welcome composer (its only owner) instead of a
+    /// preference reduced through the launch hierarchy (launch hang 09C1EC35).
+    @State private var welcomeComposerKeyboardEligible = false
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var workspaceVerticalSizeClass
     @State private var workspaceSoftwareKeyboardVisible = false
-    @State private var compactKeyboardComposerEligible = false
 
     private var collapsesHeaderForKeyboard: Bool {
         MessageComposerMetric.compactKeyboardLayout(
             isPhone: UIDevice.current.userInterfaceIdiom == .phone,
             compactHeight: workspaceVerticalSizeClass == .compact,
-            keyboardVisible: workspaceSoftwareKeyboardVisible) && compactKeyboardComposerEligible
+            keyboardVisible: workspaceSoftwareKeyboardVisible) && welcomeComposerKeyboardEligible
+            && (showNewChat || selectedChatId == nil)
     }
 
     private func updateWorkspaceKeyboardVisibility(_ notification: Notification) {
@@ -1583,11 +1582,23 @@ struct MainAppView: View {
               let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
                 .windows.first(where: \.isKeyWindow) else { return }
         let keyboard = window.convert(frame, from: nil)
-        workspaceSoftwareKeyboardVisible = window.bounds.intersection(keyboard).height > 0
+        let visible = window.bounds.intersection(keyboard).height > 0
+        if workspaceSoftwareKeyboardVisible != visible { workspaceSoftwareKeyboardVisible = visible }
     }
     #else
     private var collapsesHeaderForKeyboard: Bool { false }
     #endif
+
+    /// The inputs of the keyboard collapse, as the header's accessibility value,
+    /// so UI tests can tell which input kept the header (counts and flags only).
+    private var headerKeyboardStateValue: String {
+        #if os(iOS)
+        "keyboard=\(workspaceSoftwareKeyboardVisible) eligible=\(welcomeComposerKeyboardEligible) "
+            + "compactHeight=\(workspaceVerticalSizeClass == .compact) welcome=\(showNewChat || selectedChatId == nil)"
+        #else
+        ""
+        #endif
+    }
     @State private var workspaceWindowFrame: CGRect = .zero
     #if DEBUG
     @State private var workspaceContentFrame: CGRect = .zero
@@ -1648,11 +1659,10 @@ struct MainAppView: View {
         #endif
         .background(Color.grey0)
         #if os(iOS)
-        .onPreferenceChange(CompactKeyboardComposerEligibilityPreferenceKey.self) { compactKeyboardComposerEligible = $0 }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification), perform: updateWorkspaceKeyboardVisibility)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification), perform: updateWorkspaceKeyboardVisibility)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            workspaceSoftwareKeyboardVisible = false
+            if workspaceSoftwareKeyboardVisible { workspaceSoftwareKeyboardVisible = false }
         }
         #endif
         #if DEBUG
@@ -1811,28 +1821,6 @@ struct MainAppView: View {
         ))
     }
 
-    private func applyStartupChatSelection(_ selection: CoreStartupChatSelection) {
-        #if DEBUG
-        guard !isChatNavigationUITestEnabled,
-              !ProcessInfo.processInfo.arguments.contains("--ui-test-start-new-chat") else { return }
-        #endif
-        guard !startupNavigationSuperseded, didBootstrapAuthenticatedSession, isAuthenticated,
-              appSession.ownsSharedSync(windowRuntimeID), selectedWorkspace == .chat,
-              selectedChatId == nil || selectedChatId == startupAutomaticallySelectedChatID,
-              teamContext.hasRestoredInitialSelection, coreChatList.coreTeamID == teamContext.teamID,
-              deepLinkHandler.pendingChatId == nil, deepLinkHandler.pendingActiveChatsWidgetLink == nil,
-              pushManager.pendingChatId == nil, !showAuthSheet else { return }
-        startupAutomaticallySelectedChatID = selection.chatID
-        selectedChatId = selection.chatID
-        showNewChat = false
-    }
-
-    private func interruptStartupChatSelection() {
-        startupNavigationSuperseded = true
-        startupAutomaticallySelectedChatID = nil
-        coreChatList.interruptStartupNavigation()
-    }
-
     private func selectedChatDidChange(_ oldValue: String?, _ chatId: String?) {
         if let chatId, RetiredIntroChatPolicy.excludes(chatId) {
             selectedChatId = nil; showNewChat = true; pendingHistoryPresentationChatID = nil
@@ -1848,18 +1836,15 @@ struct MainAppView: View {
         #endif
         ChatHistoryPresentationInterruption.invalidate(pendingChatID: &pendingHistoryPresentationChatID,
             generation: &historyPresentationGeneration, selectedChatID: chatId)
-        let automaticStartup = (chatId ?? oldValue) != nil &&
-            (chatId ?? oldValue) == startupAutomaticallySelectedChatID
-        if automaticStartup, chatId == nil { startupAutomaticallySelectedChatID = nil }
-        if oldValue != chatId, !automaticStartup {
-            interruptStartupChatSelection()
+        if oldValue != chatId {
+            coreChatList.pauseBackgroundHistoryPreparation()
             syncBridge?.foregroundDidNavigate()
             foregroundWorkspaceDidNavigate()
         }
         if let chatId {
             lastActiveSidebarSelection = .init(chatID: chatId, scope: sidebarAccountScope)
         }
-        if !automaticStartup, let chatId, let accountId = authManager.currentUser?.id,
+        if let chatId, let accountId = authManager.currentUser?.id,
            let chat = chatStore.chat(for: chatId), WelcomeScreenState.isContinuationEligible(chat, draftPreview: DraftService.shared.displayDraftPreviews[chat.id]) {
             authManager.updateLastOpened(chatId, accountId: accountId)
         }
@@ -1943,6 +1928,8 @@ struct MainAppView: View {
         invalidateDailyInspirationContext()
         pushManager.invalidateRegistration()
         resetWorkspaceState()
+        selectedChatId = nil
+        showNewChat = false
         // A cached authenticated identity can change without changing AuthState.
         // Clear only this window's old work; AuthManager already reset the shared
         // account runtime before activating the new OfflineStore scope.
@@ -1950,8 +1937,6 @@ struct MainAppView: View {
         let generation = authenticatedRuntimeGeneration
         let scope = OfflineStore.shared.scopeGeneration
         didBootstrapAuthenticatedSession = false
-        startupNavigationSuperseded = false
-        startupAutomaticallySelectedChatID = nil
         syncProcessingTask?.cancel()
         syncProcessingTask = nil
         backgroundSyncFlushTask?.cancel()
@@ -2380,7 +2365,7 @@ struct MainAppView: View {
     }
 
     private func openNewChatScreen() {
-        interruptStartupChatSelection()
+        coreChatList.pauseBackgroundHistoryPreparation()
         newChatPrefillText = nil
         resumeNewChatScreen()
         freshNewChatRequest += 1
@@ -2409,7 +2394,7 @@ struct MainAppView: View {
     }
 
     private func closeChatToWorkspaceLanding() {
-        interruptStartupChatSelection()
+        coreChatList.pauseBackgroundHistoryPreparation()
         #if os(macOS)
         // A close previously inherited both shell route animations. AppKit
         // flushed and remeasured the outgoing selectable transcript inside the
@@ -2494,7 +2479,7 @@ struct MainAppView: View {
     }
 
     private func selectWorkspace(_ workspace: WorkspaceDestination, loadContent: Bool = true) {
-        interruptStartupChatSelection()
+        coreChatList.pauseBackgroundHistoryPreparation()
         widgetRunningChatsOnly = false
         cancelPendingWidgetNavigation()
         foregroundWorkspaceDidNavigate()
@@ -2694,6 +2679,12 @@ struct MainAppView: View {
     }
 
     private func openWorkspaceProject(_ id: String) {
+        openWorkspaceProject(id, filePath: nil)
+    }
+
+    /// Opens a Project, and with `filePath` (web `#project-id=X&project-file=path`)
+    /// that hosted file's fullscreen inside the Project once its contents load.
+    private func openWorkspaceProject(_ id: String, filePath: String?) {
         selectWorkspace(.projects, loadContent: false)
         guard let accountID = authManager.currentUser?.id else { return }
         let scope = sidebarAccountScope
@@ -2704,6 +2695,10 @@ struct MainAppView: View {
             guard sidebarAccountScope == scope, teamContext.isCurrent(context),
                   selectedWorkspace == .projects, isAuthenticated else { return }
             await projectsStore.selectProject(id)
+            guard let filePath, sidebarAccountScope == scope, teamContext.isCurrent(context),
+                  projectsStore.selectedProjectID == id, selectedWorkspace == .projects,
+                  let item = projectsStore.items.first(where: { $0.filePath == filePath }) else { return }
+            openProjectEmbed(item)
         }
     }
 
@@ -2941,8 +2936,6 @@ struct MainAppView: View {
         traceNativeStartupSync("phase=startupReset markerWasComplete=\(appSession.isInitialSyncComplete)")
         authenticatedRuntimeGeneration = UUID()
         didBootstrapAuthenticatedSession = false
-        startupNavigationSuperseded = false
-        startupAutomaticallySelectedChatID = nil
         appSession.isInitialSyncComplete = false
         syncProcessingTask?.cancel()
         syncProcessingTask = nil
@@ -3071,22 +3064,12 @@ struct MainAppView: View {
             do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
         }
         guard isCurrent() else { return }
-        let promoted = await anonymousFreeUsage.promoteAnonymousChats(
+        _ = await anonymousFreeUsage.promoteAnonymousChats(
             chatStore: chatStore,
             wsManager: wsManager,
             userId: userId,
             isCurrent: isCurrent
         )
-        guard isCurrent() else { return }
-        #if DEBUG
-        let shouldPreserveNewChat = ProcessInfo.processInfo.arguments.contains("--ui-test-start-new-chat")
-        #else
-        let shouldPreserveNewChat = false
-        #endif
-        if let first = promoted.first, !shouldPreserveNewChat {
-            selectedChatId = first
-            showNewChat = false
-        }
     }
 
     private func applyPendingQuickActionIfNeeded() {
@@ -3231,8 +3214,6 @@ struct MainAppView: View {
             )
             // Native short-keyboard adaptation: retain header/editor identity
             // while yielding the chrome's height to the keyboard-safe workspace.
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("main-app-web-header")
             .fixedSize(horizontal: false, vertical: true)
             .frame(height: collapsesHeaderForKeyboard ? 0 : nil)
             // The workspace picker extends below this header's layout bounds.
@@ -3242,6 +3223,11 @@ struct MainAppView: View {
             .allowsHitTesting(!collapsesHeaderForKeyboard)
             .disabled(collapsesHeaderForKeyboard)
             .accessibilityHidden(collapsesHeaderForKeyboard)
+            // Accessibility measures this container from its overflowing
+            // children, so the collapsed state carries its own identifier.
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(collapsesHeaderForKeyboard ? "main-app-web-header-collapsed" : "main-app-web-header")
+            .accessibilityValue(headerKeyboardStateValue)
             .animation(workspaceReduceMotion ? nil : .easeInOut(duration: 0.15), value: collapsesHeaderForKeyboard)
             .zIndex(2)
 
@@ -3273,10 +3259,10 @@ struct MainAppView: View {
                 if isUITestShellMetricsEnabled { workspaceContentFrame = $0 }
             }
             #endif
-            .padding(.leading, 10)
-            .padding(.trailing, currentViewportWidth <= 600 ? 10 : 20)
-            .padding(.top, 10)
-            .padding(.bottom, currentViewportWidth <= 600 ? 10 : 20)
+            .padding(.leading, .spacing5)
+            .padding(.trailing, currentViewportWidth <= 600 ? .spacing5 : .spacing10)
+            .padding(.top, .spacing5)
+            .padding(.bottom, currentViewportWidth <= 600 ? .spacing5 : .spacing10)
     }
 
     private var chatContainerBottomPadding: CGFloat {
@@ -3852,6 +3838,9 @@ struct MainAppView: View {
                 recordRequest: newChatRecordRequest,
                 cameraCaptureRequest: newChatCameraCaptureRequest,
                 isSettingsOpen: currentViewportWidth > 1100 && showSettings,
+                onCompactKeyboardEligibilityChange: { eligible in
+                    if welcomeComposerKeyboardEligible != eligible { welcomeComposerKeyboardEligible = eligible }
+                },
                 onReportIssue: { openReportIssue(prefill: .init(title: "", category: "bug")) },
                 onCreateChatWithMessage: { message, piiMappings, composerEmbeds, speechScope, draftID in
                     let now = ChatSendPipeline.isoString(from: Date())
@@ -4177,7 +4166,7 @@ struct MainAppView: View {
     /// Track the slide separately from the shared core's selected-chat read.
     /// The legacy Swift history inputs are prepared after the slide settles.
     private func presentChatRoute(_ chatID: String) {
-        interruptStartupChatSelection()
+        coreChatList.pauseBackgroundHistoryPreparation()
         guard !RetiredIntroChatPolicy.excludes(chatID) else {
             selectedChatId = nil; showNewChat = true; pendingHistoryPresentationChatID = nil
             return
@@ -4509,6 +4498,7 @@ struct MainAppView: View {
                     apiBaseURL: ServerProfile.current().apiBaseURL, teamID: teamContext.teamID), teamID: teamContext.teamID)
             return
         }
+        NativeStartupTimings.beginChat(chat.id)
         #if DEBUG
         NativeStartupBenchmark.chatTapped(chat.id)
         #endif
@@ -5027,8 +5017,10 @@ struct MainAppView: View {
         }
         DraftService.shared.seedUITestDraftPreview(chatId: "ui-test-draft-chat", preview: draftPreview)
         totalChatCount = seededChats.filter { !isEmptyShellChat($0) }.count
-        selectedChatId = currentChatID
-        showNewChat = false
+        if !ProcessInfo.processInfo.arguments.contains("--ui-test-launch-with-chat-history") {
+            selectedChatId = currentChatID
+            showNewChat = false
+        }
         // Session validation may have opened reauthentication while fixture
         // key/draft setup awaited. Seeding cached rows must preserve that route.
         if ProcessInfo.processInfo.arguments.contains("--ui-test-stale-composer-focus") { chatInputFocusRequest = 1 }
@@ -5195,8 +5187,6 @@ struct MainAppView: View {
             chatStore.clearInMemory()
         }
         totalChatCount = chatStore.chats.filter { isVisibleUserChat($0) }.count
-        selectedChatId = nil
-        showNewChat = false
         visibleUserChatLimit = Self.initialUserChatLimit
         lastActiveSidebarSelection = nil
         loadDemoChats()
@@ -5223,7 +5213,6 @@ struct MainAppView: View {
             pushManager.refreshRegistration()
         }
         appSession.configureDraftsIfNeeded()
-        if let selection = CoreChatWindow.shared.startupSelection { applyStartupChatSelection(selection) }
 
         if isWindowDraftUITestEnabled {
             appSession.isInitialSyncComplete = true
@@ -6204,11 +6193,22 @@ struct MainAppView: View {
                 let chat = try await pushManager.workflowMessageForNotification(chatId: chatID,
                     messageId: messageID, isCurrent: isCurrent)
                 guard isCurrent(), let message = chatStore.messages(for: chatID).first(where: { $0.id == messageID }) else { continue }
-                if freshlyCommitted { await showAssistantNotificationIfNeeded(chat: chat, message: message, source: "pending") }
+                if freshlyCommitted { showAssistantNotificationIfNeeded(chat: chat, message: message, source: "pending") }
             } catch {
                 NativeDiagnostics.warning("Workflow message recovery remains pending: \(type(of: error))", category: "push_notifications")
             }
         }
+    }
+
+    // A named function, not a local closure: the closure form crashes the Swift 6.4.2
+    // (Xcode 27.2) optimiser in SemanticARCOpts during Release archives.
+    private static func containsFinalizedMessage(_ messages: [Message], id: String) -> Bool {
+        for message in messages where message.id == id && message.isStreaming != true {
+            if message.content?.isEmpty == false || message.encryptedContent?.isEmpty == false {
+                return true
+            }
+        }
+        return false
     }
 
     private func applyNewChatMessage(_ payload: NewChatMessagePayload) async {
@@ -6217,12 +6217,11 @@ struct MainAppView: View {
         let scope = OfflineStore.shared.scopeGeneration
         let team = teamContext.snapshot
         let account = authManager.currentUser?.id
-        let isFinalized: (Message) -> Bool = {
-            $0.id == payload.messageId && $0.isStreaming != true &&
-                ($0.content?.isEmpty == false || $0.encryptedContent?.isEmpty == false)
-        }
-        let hadMessage = chatStore.messages(for: payload.chatId).contains(where: isFinalized)
-            || OfflineStore.shared.loadMessages(chatId: payload.chatId).contains(where: isFinalized)
+        let hadMessage = Self.containsFinalizedMessage(
+            chatStore.messages(for: payload.chatId), id: payload.messageId
+        ) || Self.containsFinalizedMessage(
+            OfflineStore.shared.loadMessages(chatId: payload.chatId), id: payload.messageId
+        )
         await loadChatKeyIfNeeded(chatId: payload.chatId, encryptedChatKey: payload.encryptedChatKey)
         guard authManager.hasNetworkAuthority, authority == authManager.networkAuthority?.generation,
               scope == OfflineStore.shared.scopeGeneration, teamContext.isCurrent(team),
@@ -6270,7 +6269,9 @@ struct MainAppView: View {
             isSubChat: payload.isSubChat ?? existing?.isSubChat,
             encryptedFocusPhaseState: existing?.encryptedFocusPhaseState,
             encryptedActiveFocusId: existing?.encryptedActiveFocusId,
-            activeFocusId: existing?.activeFocusId
+            activeFocusId: existing?.activeFocusId,
+            isHidden: existing?.isHidden,
+            isHiddenCandidate: existing?.isHiddenCandidate
         )
         chat = await decryptChatMetadata(chat)
         guard authManager.hasNetworkAuthority, authority == authManager.networkAuthority?.generation,
@@ -6292,7 +6293,7 @@ struct MainAppView: View {
             encryptedPIIMappings: payload.encryptedPiiMappings
         )
         chatStore.appendMessage(message, to: payload.chatId)
-        if !hadMessage { await showAssistantNotificationIfNeeded(chat: chat, message: message, source: "background") }
+        if !hadMessage { showAssistantNotificationIfNeeded(chat: chat, message: message, source: "background") }
         if let pendingTyping = pendingTypingMetadata.take(for: payload.messageId) {
             await applyTypingStartedMetadata(pendingTyping)
         }
@@ -6464,7 +6465,8 @@ struct MainAppView: View {
             appId: category ?? existingChat.category ?? existingChat.appId,
             isStreaming: false,
             embedRefs: nil,
-            modelName: modelName
+            modelName: modelName,
+            category: category
         )
         let message = rawMessage
 
@@ -6509,7 +6511,7 @@ struct MainAppView: View {
         // The accepted store merge preserves Team/count/share identity when a
         // completion payload only carries response metadata.
         let acceptedChat = chatStore.chat(for: chatId) ?? updatedChat
-        if !continuesTurn { await showAssistantNotificationIfNeeded(chat: acceptedChat, message: message, source: source) }
+        if !continuesTurn { showAssistantNotificationIfNeeded(chat: acceptedChat, message: message, source: source) }
 
         if !wsManager.ownsRecoveryPersistence(messageId: messageId) {
             do {
@@ -6525,7 +6527,7 @@ struct MainAppView: View {
         }
     }
 
-    private func showAssistantNotificationIfNeeded(chat: Chat, message: Message, source: String) async {
+    private func showAssistantNotificationIfNeeded(chat: Chat, message: Message, source: String) {
         guard source == "background" || source == "pending" else { return }
         guard message.role == .assistant, chat.teamId == teamContext.teamID, isAuthenticated else { return }
         if !UnreadMessagesStore.shared.isActivelyViewing(chatID: chat.id, teamID: chat.teamId) {
@@ -6535,8 +6537,8 @@ struct MainAppView: View {
         }
         guard scenePhase != .active else { return }
 
-        await pushManager.showChatMessageNotification(
-            chatId: chat.id, messageID: message.id
+        pushManager.showChatMessageNotification(
+            chatId: chat.id, message: message
         )
     }
 
@@ -6925,7 +6927,10 @@ struct MainAppView: View {
             switch type {
             case "phase_1_last_chat_ready":
                 let start = NativeSyncPerfLog.now()
+                NativeStartupTimings.mark(.firstSyncBatchStarted)
                 let envelope = try await NativeSyncPayloadDecoder.shared.decode(WSEnvelope<Phase1SyncPayload>.self, from: raw).value
+                NativeStartupTimings.mark(.firstSyncBatchDecoded)
+                traceNativeStartupSync("phase=phase1Decoded")
                 guard expectedScope == OfflineStore.shared.scopeGeneration,
                       expectedTransport == wsManager.transportGeneration,
                       appSession.ownsSharedSync(windowRuntimeID) else { return }
@@ -6934,7 +6939,10 @@ struct MainAppView: View {
                     ([payload.chatDetails].compactMap { $0 }) + (payload.recentChatMetadata ?? []),
                     metadataDecryption: .all
                 )
+                traceNativeStartupSync("phase=phase1ChatsUpserted")
                 await updateSyncedSuggestions(payload.newChatSuggestions ?? [])
+                NativeStartupTimings.mark(.firstSyncBatchPublished)
+                traceNativeStartupSync("phase=phase1SuggestionsUpdated")
                 NativeSyncPerfLog.info(
                     "phase=phase1a recent=\(payload.recentChatMetadata?.count ?? 0) suggestions=\(payload.newChatSuggestions?.count ?? 0) processMs=\(NativeSyncPerfLog.ms(since: start))"
                 )
@@ -7050,6 +7058,7 @@ struct MainAppView: View {
                     await flushBackgroundSyncedContent(reason: "syncComplete")
                 }
                 appSession.isInitialSyncComplete = true
+                NativeStartupTimings.mark(.initialSyncComplete)
                 traceNativeStartupSync("phase=startupMarkerComplete marker=true")
                 syncBridge?.startOfflinePrefetchIfEligible(reason: "startupSyncComplete")
                 maintainOfflineWorkspaces()
@@ -7364,6 +7373,7 @@ struct MainAppView: View {
         if let userId = authManager.currentUser?.id {
             await loadChatKeys(chats: chats, userId: userId)
         }
+        traceNativeStartupSync("phase=metadataKeysLoaded reason=\(reason) chats=\(chats.count)")
         // Keys first (the bulk load above, then per-chat fallbacks for wrappers
         // it could not cover), then one batched core decrypt for every chat.
         var readable: [Chat] = []
@@ -7378,7 +7388,9 @@ struct MainAppView: View {
             }
             readable.append(chat)
         }
+        traceNativeStartupSync("phase=metadataFallbackKeysLoaded readable=\(readable.count)")
         let decryptedChats = await ChatKeyManager.shared.decryptMetadata(readable, replaceEmptyTitle: true)
+        traceNativeStartupSync("phase=metadataDecrypted")
         guard isCurrent() else { return }
         chatStore.upsertChats(decryptedChats.filter { canRead($0) && chatStore.chat(for: $0.id) != nil })
         NativeSyncPerfLog.info(
@@ -8724,6 +8736,8 @@ struct NewChatWelcomeView: View {
     let recordRequest: Int
     let cameraCaptureRequest: Int
     let isSettingsOpen: Bool
+    /// Reports whether the welcome composer may take the compact keyboard layout.
+    let onCompactKeyboardEligibilityChange: (Bool) -> Void
     var onReportIssue: (() -> Void)?
     let onCreateChatWithMessage: (String, [PIIMapping], [ComposerPendingEmbed], AssistantSpeechScope?, String) async throws -> String
     let onChatCreated: (String) -> Void
@@ -8962,14 +8976,21 @@ struct NewChatWelcomeView: View {
         return (username?.isEmpty == false ? username : nil) ?? "OpenMates"
     }
 
-    private var resumeChat: Chat? {
-        WelcomeScreenState.resumeChat(from: chats.filter { $0.teamId == composerSearchTeam.teamID }, lastOpened: currentUser?.lastOpened,
+    private var resumeChat: Chat? { resumeChat(in: teamScopedChats) }
+
+    private var teamScopedChats: [Chat] { chats.filter { $0.teamId == composerSearchTeam.teamID } }
+
+    private func resumeChat(in teamChats: [Chat]) -> Chat? {
+        WelcomeScreenState.resumeChat(from: teamChats, lastOpened: currentUser?.lastOpened,
             draftPreview: { welcomeDraftService.displayDraftPreviews[$0] })
     }
 
     private var recentChatCards: [WelcomeChatCardData] {
         var cards: [WelcomeChatCardData] = []
-        let readyResume = resumeChat.flatMap { chat in
+        // One team filter and one resume lookup per build (iPad hang reports).
+        let teamChats = teamScopedChats
+        let resume = resumeChat(in: teamChats)
+        let readyResume = resume.flatMap { chat in
             WelcomeScreenState.isContinuationPreviewReady(chat,
                 draftPreview: welcomeDraftService.displayDraftPreviews[chat.id]) ? chat : nil
         }
@@ -8977,7 +8998,7 @@ struct NewChatWelcomeView: View {
             cards.append(WelcomeScreenState.cardData(for: resumeChat, draftPreview: welcomeDraftService.displayDraftPreviews[resumeChat.id], previewIsFormatted: true))
         }
         cards.append(contentsOf: WelcomeScreenState
-            .recentRowChats(from: chats.filter { $0.teamId == composerSearchTeam.teamID }, excluding: resumeChat?.id, activeChatId: activeChatID,
+            .recentRowChats(from: teamChats, excluding: resume?.id, activeChatId: activeChatID,
                 draftPreview: { welcomeDraftService.displayDraftPreviews[$0] })
             .map { WelcomeScreenState.cardData(for: $0, draftPreview: welcomeDraftService.displayDraftPreviews[$0.id], previewIsFormatted: true) })
         let priority = WelcomeScreenState.priorityCards(items: continueService.items, chats: chats,
@@ -9097,8 +9118,8 @@ struct NewChatWelcomeView: View {
         return nil
     }
 
-    private var overflowCount: Int {
-        let visibleChats = shownChatCards.filter { $0.savedMemory == nil }.count
+    private func overflowCount(shown: [WelcomeChatCardData]) -> Int {
+        let visibleChats = shown.filter { $0.savedMemory == nil }.count
         guard isAuthenticated, totalChatCount > visibleChats else { return 0 }
         return totalChatCount - visibleChats
     }
@@ -9260,7 +9281,8 @@ struct NewChatWelcomeView: View {
                     piiMatches: activePIIMatches,
                     piiVerifying: isVerifyingWelcomePIISend,
                     anonymousAttachmentPending: anonymousAttachmentPending,
-                    isSubmitting: isCreatingChat || isRecordingUploadPending || composerSession.isDictating,
+                    isSubmitting: isCreatingChat || isRecordingUploadPending
+                        || (composerSession.isDictating && composerOverlay == .recording),
                     pendingComposerEmbeds: pendingComposerEmbeds,
                     recordHintText: recordHintText,
                     recordAttemptActive: recordAttemptActive,
@@ -9270,7 +9292,13 @@ struct NewChatWelcomeView: View {
                     onRemovePendingEmbed: removePendingComposerEmbed,
                     onExcludePII: { match in piiExclusions.insert(match.id); piiExcludedValues.insert(match.value) },
                     onUndoAllPII: { piiExclusions.formUnion(detectedPIIMatches.map(\.id)); piiExcludedValues.formUnion(detectedPIIMatches.map(\.value)) },
-                    onSend: { createChatWith(message: messageText) },
+                    onSend: {
+                        if composerSession.isDictating {
+                            composerSession.finishDictation(nil)
+                            cancelWelcomeRealtimeRecording()
+                        }
+                        createChatWith(message: messageText)
+                    },
                     onOpenAuth: onOpenAuth,
                     onBlockedAttachment: blockAnonymousAttachment,
                     onAttachmentDataSelected: { data, filename, kind in
@@ -9287,7 +9315,7 @@ struct NewChatWelcomeView: View {
                 .overlay(alignment: .bottomLeading) {
                     #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("--ui-test-welcome-send-stage") {
-                        Text(welcomeSendStage).font(.system(size: 1)).opacity(0.01)
+                        Text(welcomeSendStage).font(.omTiny).frame(width: 1, height: 1).opacity(0.01)
                             .accessibilityIdentifier("welcome-send-stage")
                             .allowsHitTesting(false)
                     }
@@ -9310,24 +9338,33 @@ struct NewChatWelcomeView: View {
             .animation(.easeInOut(duration: 0.2), value: isWelcomeWorkspaceSuppressed)
         }
         .background(Color.clear)
-        .preference(key: CompactKeyboardComposerEligibilityPreferenceKey.self,
-            value: compactKeyboardComposerEligible)
     }
+
+    #if os(iOS)
+    private func updateWelcomeKeyboardFrame(_ notification: Notification) {
+        guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
+            .windows.first(where: \.isKeyWindow)
+        let keyboard = window?.convert(frame, from: nil) ?? frame
+        keyboardEndMinY = window.map { $0.bounds.intersection(keyboard).height > 0 } == true
+            ? keyboard.minY : nil
+    }
+    #endif
 
     private var welcomeCameraSurface: some View {
         welcomeLayout
         #if os(iOS)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-            guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
-                .windows.first(where: \.isKeyWindow)
-            let keyboard = window?.convert(frame, from: nil) ?? frame
-            keyboardEndMinY = window.map { $0.bounds.intersection(keyboard).height > 0 } == true
-                ? keyboard.minY : nil
-        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification), perform: updateWelcomeKeyboardFrame)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification), perform: updateWelcomeKeyboardFrame)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             keyboardEndMinY = nil
         }
+        // The welcome composer is the only owner. Send its settled layout
+        // directly to the header when it changes, without reducing preferences
+        // through the launch view hierarchy.
+        .onAppear { onCompactKeyboardEligibilityChange(compactKeyboardComposerEligible) }
+        .onChange(of: compactKeyboardComposerEligible) { _, eligible in onCompactKeyboardEligibilityChange(eligible) }
+        .onDisappear { onCompactKeyboardEligibilityChange(false) }
         #endif
         #if os(iOS)
         .fullScreenCover(isPresented: $showCameraCapture) {
@@ -9359,19 +9396,19 @@ struct NewChatWelcomeView: View {
         .overlay(alignment: .topLeading) {
             if ProcessInfo.processInfo.arguments.contains("--ui-test-encrypted-welcome-grid") {
                 let label = "browse-callbacks=\(welcomeBrowseCallbackCount);browsing=\(browsingChatGrid);reset-count=\(welcomeBrowseResetCount);reset-reason=\(welcomeBrowseResetReason);card-callbacks=\(welcomeCardCallbackCount);suppressed=\(isWelcomeWorkspaceSuppressed)"
-                Text(label).font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+                Text(label).font(.omTiny).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
                     .accessibilityIdentifier("welcome-grid-interaction-metrics")
                     .accessibilityLabel(label)
             }
             if ProcessInfo.processInfo.arguments.contains("--ui-test-window-drafts"),
                ProcessInfo.processInfo.arguments.contains("--ui-test-nav-callback-diagnostics") {
                 Text("draft-id=\(modelDraftID);length=\(composerSession.canonicalMarkdown.count);revision=\(composerSession.revision);saved-revision=\(attachmentDraftSavedRevision);adopted=\(didAdoptPersistedDraft)")
-                    .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+                    .font(.omTiny).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
                     .accessibilityIdentifier("welcome-draft-adoption-probe")
             }
             if ProcessInfo.processInfo.arguments.contains("--ui-test-welcome-draft-attachments") {
                 Text("nodes=\(composerSession.controller.document.nodes.filter { $0.kind == "embed" }.count);resolved=\(pendingComposerEmbeds.count);revision=\(composerSession.revision);saved=\(attachmentDraftSavedRevision)")
-                    .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+                    .font(.omTiny).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
                     .accessibilityIdentifier("welcome-draft-attachment-probe")
             }
         }
@@ -9381,11 +9418,11 @@ struct NewChatWelcomeView: View {
                let coordinator = voiceCallRuntime?.coordinator {
                 NativeVoiceCallStartControl(coordinator: coordinator, chatID: modelDraftID, overlapsHeader: false,
                     canBegin: !isCreatingChat && !recordAttemptActive && !isRecordingUploadPending && attachmentUploadTasks.isEmpty) {
-                    let allocated = DraftService.shared.reserveNewChatDraftId(preferredId: modelDraftID)
-                    guard allocated == modelDraftID else {
-                        ToastManager.shared.show(AppStrings.nativeCall("call_unavailable"), type: .error); return
-                    }
-                    Task { await onStartVoiceCall(allocated) }
+                    let draftID = modelDraftID
+                    DraftService.shared.rememberNewChatDraftIfNeeded(draftID)
+                    // This window's composer owns the call binding even when
+                    // another draft is the account's default restore target.
+                    Task { await onStartVoiceCall(draftID) }
                 }.padding(.spacing6)
             }
         }
@@ -10671,7 +10708,8 @@ struct NewChatWelcomeView: View {
     }
 
     private func welcomeCardsCarousel(containerSize: CGSize) -> some View {
-        WelcomeContinuationCarousel(cards: shownChatCards, overflowCount: overflowCount,
+        let shown = shownChatCards
+        return WelcomeContinuationCarousel(cards: shown, overflowCount: overflowCount(shown: shown),
             containerSize: containerSize, onOpenChat: openWelcomeContinuationCard, onShowChatActions: onShowChatActions,
             embedRecords: welcomeContinueEmbedRecords, inspirations: rowInspirations,
             onOpenInspiration: { createChatWith(message: $0.text) }, actions: rowActions)
@@ -10811,7 +10849,7 @@ struct NewChatWelcomeView: View {
                     }
                     .padding(.leading, sideInset)
                     .padding(.trailing, proxy.size.width <= 730 ? 15 : 48)
-                    .padding(.top, 4)
+                    .padding(.top, .spacing2)
                     .padding(.bottom, proxy.size.width <= 730 ? 8 : 14)
                 }
                 .accessibilityElement(children: .contain)
@@ -11214,6 +11252,10 @@ struct NewChatWelcomeView: View {
                   freshSessionRequest == requestedSession else { return false }
         }
         handledFreshSessionRequest = requestedSession
+        // The retiring send's cleanup is fenced by its previous draft ID.
+        // The fresh draft owns its own submission state immediately.
+        isCreatingChat = false
+        isVerifyingWelcomePIISend = false
 
         if composerOverlay == .recording || recordAttemptActive {
             cancelWelcomeRecording()
@@ -11704,7 +11746,8 @@ private struct GuestLandingStoryCard: View {
 
     private var landingMetric: some View {
         Text("landing-story-id=\(story.id)")
-            .font(.system(size: 1))
+            .font(.omTiny)
+            .frame(width: 1, height: 1)
             .foregroundStyle(Color.clear)
             .accessibilityIdentifier("landing-story-id")
             .accessibilityLabel("landing-story-id=\(story.id)")
@@ -11971,8 +12014,8 @@ private struct GuestInterestTagsView: View {
                             }
                         }
                     }
-                    .padding(.top, 4)
-                    .padding(.bottom, 8)
+                    .padding(.top, .spacing2)
+                    .padding(.bottom, .spacing4)
                     .padding(.leading, sideInset)
                     .padding(.trailing, sideInset)
                 }
@@ -12008,7 +12051,7 @@ private struct GuestInterestTagsView: View {
             .frame(minHeight: 40)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 10)
+        .padding(.top, .spacing5)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("guest-interest-tags")
     }
@@ -12038,7 +12081,7 @@ private struct InterestTagChip: View {
                     .foregroundStyle(Color.fontButton)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 11)
+            .padding(.horizontal, (CGFloat.spacing5 + .spacing6) / 2)
             .padding(.vertical, .spacing4)
             .background(CategoryMapping.gradient(for: tag.gradientCategory))
             .clipShape(Capsule())
@@ -12202,13 +12245,18 @@ struct WelcomeContinuationCarousel: View {
     }
     @ViewBuilder private func priorityPill(_ card: WelcomeChatCardData) -> some View {
         if let label = card.priorityLabel {
-            Label(label, systemImage: "clock").font(.caption2).padding(6)
-                .background(Color.grey20, in: Capsule()).padding(6)
+            Label(label, systemImage: "clock").font(.omMicro).padding(.spacing3)
+                .background(Color.grey20, in: Capsule()).padding(.spacing3)
                 .accessibilityIdentifier("welcome-priority-pill")
         }
     }
     var body: some View {
-        GeometryReader { proxy in
+        // Interleave and resolve the layout once per body pass: both are read
+        // per card and again for the animation value (iPad hang reports).
+        let rowEntries = self.rowEntries
+        let usesLargeCards = self.usesLargeCards
+        let rowEntryIDs = rowEntries.map(\.id)
+        return GeometryReader { proxy in
             let cardWidth: CGFloat = max(180, min(300, proxy.size.width - 20))
             let sideInset = max((proxy.size.width - cardWidth) / 2, CGFloat.spacing5)
 
@@ -12260,7 +12308,8 @@ struct WelcomeContinuationCarousel: View {
                         // Web .resume-chat-large-card.active: light ring plus the corner Active pill.
                         .overlay {
                             if card.isActive {
-                                RoundedRectangle(cornerRadius: 30).stroke(.white.opacity(0.85), lineWidth: 2).padding(-1)
+                                RoundedRectangle(cornerRadius: WelcomeResumeCard.cornerRadius)
+                                    .stroke(.white.opacity(0.85), lineWidth: 2).padding(-1)
                                     .allowsHitTesting(false).accessibilityHidden(true)
                             }
                         }
@@ -12279,7 +12328,7 @@ struct WelcomeContinuationCarousel: View {
                 .padding(.trailing, .spacing12)
                 .padding(.top, usesLargeCards ? 17.5 : 6)
                 .padding(.bottom, usesLargeCards ? 17 : 6)
-                .animation(StartRowMotion.animation(enabled: motionEnabled, reduceMotion: reduceMotion), value: rowEntries.map(\.id))
+                .animation(StartRowMotion.animation(enabled: motionEnabled, reduceMotion: reduceMotion), value: rowEntryIDs)
             }
             // Keep the full shadow while halving the visible card-to-links gap.
             // The enclosing continuation region still bounds horizontal overflow.
@@ -12325,6 +12374,8 @@ struct WelcomeDraftCard: View {
 }
 
 struct WelcomeResumeCard: View {
+    static let cornerRadius = CGFloat.radius8 + .spacing5
+
     /// Accessibility id prefix; Projects keeps its `project-card-` ids in the shared row.
     var identifierPrefix = "welcome-chat-card-"
     var badge: String? = nil
@@ -12348,7 +12399,8 @@ struct WelcomeResumeCard: View {
                 if let badge {
                     Text(badge).font(.custom("Lexend Deca", size: 10.56).weight(.bold))
                         .foregroundStyle((processing ? Color.fontSecondary : Color.fontButton).opacity(0.94))
-                        .padding(.vertical, 3).padding(.horizontal, 7)
+                        .padding(.vertical, (CGFloat.spacing1 + .spacing2) / 2)
+                        .padding(.horizontal, (CGFloat.spacing3 + .spacing4) / 2)
                         .background(Color.grey100.opacity(0.18), in: Capsule())
                 }
                 if processing { ChatProcessingWheel().frame(width: 32, height: 32) }
@@ -12384,9 +12436,9 @@ struct WelcomeResumeCard: View {
             }
         }
         .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 30))
+        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
         .shadow(color: .black.opacity(0.18), radius: 16, x: 0, y: 8)
-        .contentShape(RoundedRectangle(cornerRadius: 30))
+        .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.6)
                 .onEnded { _ in handleLongPress() }
@@ -12997,7 +13049,7 @@ private struct NativeReadOnlyResponsivenessProbe: View {
         let route = selectedChatID.map {
             SHA256.hash(data: Data($0.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         } ?? "none"
-        return "account-hash=\(identity);server-kind=\(serverKind);route-hash=\(route);search-visible=\(searchVisible);sidebar-visible=\(sidebarVisible);sidebar-populated-rows=\(populatedSidebarRows);app-entry-uptime-ms=\(NativeStartupBenchmark.appEntryUptimeMS);shell-mount-uptime-ms=\(shellMountUptimeMS ?? 0);sidebar-first-row-uptime-ms=\(firstRowReadyUptimeMS ?? 0);sidebar-ten-rows-uptime-ms=\(tenRowsReadyUptimeMS ?? 0);\(NativeStartupBenchmark.stageFields);scope-setup-ms=\(NativeStartupBenchmark.scopeSetupDurationMS);scope-pending-count-ms=\(NativeStartupBenchmark.scopePendingCountDurationMS);samples=\(frames["sample_count"] ?? 0);average-fps=\(frames["average_fps"] ?? 0);worst-frame-ms=\(frames["worst_frame_ms"] ?? 0);jank-count=\(frames["jank_count"] ?? 0)"
+        return "account-hash=\(identity);server-kind=\(serverKind);route-hash=\(route);search-visible=\(searchVisible);sidebar-visible=\(sidebarVisible);sidebar-populated-rows=\(populatedSidebarRows);app-entry-uptime-ms=\(NativeStartupBenchmark.appEntryUptimeMS);shell-mount-uptime-ms=\(shellMountUptimeMS ?? 0);sidebar-first-row-uptime-ms=\(firstRowReadyUptimeMS ?? 0);sidebar-ten-rows-uptime-ms=\(tenRowsReadyUptimeMS ?? 0);\(NativeStartupBenchmark.stageFields);scope-setup-ms=\(NativeStartupBenchmark.scopeSetupDurationMS);scope-pending-count-ms=\(NativeStartupBenchmark.scopePendingCountDurationMS);samples=\(frames["sample_count"] ?? 0);average-fps=\(frames["average_fps"] ?? 0);worst-frame-ms=\(frames["worst_frame_ms"] ?? 0);jank-count=\(frames["jank_count"] ?? 0);session-worst-frame-ms=\(frames["session_worst_frame_ms"] ?? 0);session-hang-count=\(frames["session_hang_count"] ?? 0);session-hangs-ms=\(frames["session_hangs_ms"] ?? "")"
     }
 }
 

@@ -86,6 +86,21 @@ describe("ready check rendering", () => {
     assert.match(text, /✗ Images present: 3\/12/);
     assert.match(text, /openmates server ai key openrouter/);
   });
+
+  it("is not ready when the installed release has no chat-answering worker", () => {
+    const r = renderReadyCheck({
+      dockerRunning: true,
+      imagesPresent: 10,
+      imagesRequired: 10,
+      openRouterKeySet: true,
+      missingChatWorkers: ["app-ai-routing-worker"],
+    });
+    assert.equal(r.ready, false);
+    const text = r.lines.join("\n");
+    assert.match(text, /✗ Chat worker missing: app-ai-routing-worker/);
+    assert.match(text, /openmates server update/);
+    assert.doesNotMatch(text, /Installation complete/);
+  });
 });
 
 describe("source bind mount directories", () => {

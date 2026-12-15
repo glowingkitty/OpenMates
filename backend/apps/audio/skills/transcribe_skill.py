@@ -56,11 +56,11 @@ logger = logging.getLogger(__name__)
 # Mistral API endpoint for audio transcriptions
 MISTRAL_TRANSCRIPTION_URL = "https://api.mistral.ai/v1/audio/transcriptions"
 
-# Model to use — voxtral-mini-2602 at $0.003/min is optimal for short recordings
+# Voxtral Mini Transcribe 2 handles long batch recordings as a single request.
 VOXTRAL_MODEL = "voxtral-mini-2602"
 
 # Timeout for Mistral API calls (seconds)
-MISTRAL_API_TIMEOUT = 120
+MISTRAL_API_TIMEOUT = 300
 
 # Compact waveform metadata for audio recording previews. The ffmpeg output is
 # intentionally low-rate mono PCM so the generated buffer remains small even for
@@ -260,6 +260,7 @@ class TranscribeRequestItem(BaseModel):
         None,
         description="Optional timestamp detail: none, segment, or word. Overrides the contract default.",
     )
+    verbatim: bool = Field(False, description="Skip transcript cleanup and title generation.")
     filename: Optional[str] = Field(
         None, description="Original filename of the recording (used to detect audio format)."
     )
@@ -772,6 +773,7 @@ class TranscribeSkill(BaseSkill):
         vault_key_id = req.get("_vault_key_id", "")
         language = req.get("language") or None
         filename = req.get("filename") or "recording.webm"
+        verbatim = req.get("verbatim") is True
 
         try:
             timestamps = _resolve_timestamp_option(req)
@@ -821,16 +823,18 @@ class TranscribeSkill(BaseSkill):
                 mistral_api_key=mistral_api_key,
             )
 
-            # Step 6: Build result and perform provider-neutral correction.
+            # Preserve the recognizer text for retrieval even when a cleanup is requested.
             transcript_text = sanitize_text_simple(
-                mistral_result.get("text", "").strip(),
+                mistral_result.get("text", ""),
                 log_prefix="[TranscribeSkill][Mistral] ",
             )
             detected_language = mistral_result.get("language")
             duration_seconds = mistral_result.get("duration")
-            waveform = await self._extract_waveform(
-                audio_bytes, duration_seconds, measure_duration=timestamps != "none"
-            )
+            waveform = None
+            if not verbatim or timestamps != "none" or req.get("chat_id"):
+                waveform = await self._extract_waveform(
+                    audio_bytes, duration_seconds, measure_duration=timestamps != "none"
+                )
             # Provider usage is whole seconds; decoded samples preserve fractional
             # bounds needed to validate word timings at the end of a recording.
             if timestamps != "none" and waveform and waveform.get("duration_seconds"):
@@ -849,26 +853,27 @@ class TranscribeSkill(BaseSkill):
             correction_model: Optional[str] = None
             use_corrected = False
             try:
-                correction_result = await correct_transcript(
-                    raw_transcript=transcript_text,
-                    secrets_manager=secrets_manager,
-                    detected_language=detected_language or language,
-                )
-                recording_title = sanitize_text_simple(
-                    correction_result.get("title", ""),
-                    log_prefix="[TranscribeSkill][Correction title] ",
-                )
-                recording_title = _clean_transcript_title(recording_title)
-                transcript_corrected = sanitize_text_simple(
-                    correction_result.get("corrected_transcript", ""),
-                    log_prefix="[TranscribeSkill][Correction] ",
-                )
-                if transcript_corrected.strip():
-                    use_corrected = True
-                    correction_model = correction_result["model"]
-                else:
-                    transcript_corrected = None
-                    logger.warning("[TranscribeSkill] Correction returned an empty transcript")
+                if not verbatim:
+                    correction_result = await correct_transcript(
+                        raw_transcript=transcript_text,
+                        secrets_manager=secrets_manager,
+                        detected_language=detected_language or language,
+                    )
+                    recording_title = sanitize_text_simple(
+                        correction_result.get("title", ""),
+                        log_prefix="[TranscribeSkill][Correction title] ",
+                    )
+                    recording_title = _clean_transcript_title(recording_title)
+                    transcript_corrected = sanitize_text_simple(
+                        correction_result.get("corrected_transcript", ""),
+                        log_prefix="[TranscribeSkill][Correction] ",
+                    )
+                    if transcript_corrected.strip():
+                        use_corrected = True
+                        correction_model = correction_result["model"]
+                    else:
+                        transcript_corrected = None
+                        logger.warning("[TranscribeSkill] Correction returned an empty transcript")
             except Exception as correction_err:
                 logger.warning("[TranscribeSkill] Transcript correction failed: %s", type(correction_err).__name__)
                 transcript_corrected = None

@@ -1,0 +1,1 @@
+var e=0,t=new Set;function n(){return e}function r(e){return t.add(e),()=>t.delete(e)}function i(){e+=1;for(let e of t)e()}export{i as n,r,n as t};

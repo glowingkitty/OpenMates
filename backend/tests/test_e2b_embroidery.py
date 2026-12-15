@@ -286,6 +286,34 @@ def test_border_options_are_sent_only_when_set_and_validated() -> None:
             options.as_dict()
 
 
+# contract-test: supporting surface=rest_api assertions=design-embroidery.prepare.applique
+def test_applique_option_is_sent_with_the_edge_colour_only_when_set() -> None:
+    assert "applique" not in EmbroideryOptions(border_mm=3).as_dict()
+    assert EmbroideryOptions(applique=True).as_dict() == {
+        "width_mm": 100.0, "hoop": "none", "fabric": "normal", "border_colour": "#000000", "applique": True}
+    sent = EmbroideryOptions(applique=True, border_mm=3, border_colour="#1d3557").as_dict()
+    assert sent["border_mm"] == 3.0 and sent["border_colour"] == "#1d3557" and sent["applique"] is True
+    with pytest.raises(ValueError):
+        EmbroideryOptions(applique=True, border_colour="black").as_dict()
+
+
+# contract-test: supporting surface=rest_api assertions=design-embroidery.prepare.applique
+def test_an_applique_summary_must_carry_its_two_stages_in_order() -> None:
+    from backend.shared.providers.e2b_embroidery import APPLIQUE_STAGES, _validate_summary
+
+    threads = [{"colour_hex": colour, "name": colour, "stitch_count": 900, "stage": stage}
+               for colour, stage in zip(("#2e6bd6", "#222222"), APPLIQUE_STAGES)]
+    summary = {**SUMMARY, "thread_changes": 1, "threads": threads, "border_mm": 3.0, "applique": True}
+    assert _validate_summary(summary)["applique"] is True
+    for broken in ({**summary, "applique": "yes"},
+                   {k: v for k, v in summary.items() if k != "border_mm"},
+                   {**summary, "threads": threads[:1]},
+                   {**summary, "threads": [dict(threads[1]), dict(threads[0])]},
+                   {**summary, "threads": [{k: v for k, v in row.items() if k != "stage"} for row in threads]}):
+        with pytest.raises(EmbroideryError):
+            _validate_summary(broken)
+
+
 # contract-test: supporting surface=rest_api assertions=design-embroidery.prepare.sew-on-border,design-embroidery.result.complete-and-truthful
 def test_border_width_and_transparent_preview_come_back_with_the_run() -> None:
     def convert_with_border(sandbox: FakeSandbox, workdir: str):

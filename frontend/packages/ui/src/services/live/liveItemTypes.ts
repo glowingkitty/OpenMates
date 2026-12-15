@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required — live editor event plumbing is covered by the component tests.
 /**
  * Types shared by the live-item facade, the live editors and the preview fake.
  * Mirrors docs/plans/live-collaboration-crdt/build-contract.md sections 1 and 5.
@@ -33,13 +34,20 @@ export interface LiveEvents {
 	liveStatus: { itemId: string; status: LiveStatus };
 	/** The core stored a version (session end, leaving the editor); `text` is its text form. */
 	liveVersion: { itemId: string; version: number; text: string };
+	liveProjectPreview: {
+		itemId: string;
+		operationId: string;
+		text: string | null;
+		status: 'pending' | 'saving' | 'cleared' | 'superseded' | 'failed' | 'unconfirmed';
+	};
 }
 export type LiveEventName = keyof LiveEvents;
 
 /** The calls the editors need from the core's live item (forwarding only). */
 export interface LiveItemClient {
 	/** `projectId`: the (Team) Project the item is opened in; checkpoints then use its scope. */
-	liveOpen(itemId: string, kind: LiveItemKind, projectId?: string, teamId?: string): Promise<void>;
+	/** `projectPath`: the Project-relative path of an open Project file; the core matches streamed edits to it. */
+	liveOpen(itemId: string, kind: LiveItemKind, projectId?: string, teamId?: string, projectPath?: string): Promise<void>;
 	liveApplyMirrorUpdate(itemId: string, bytes: Uint8Array): Promise<void>;
 	liveApplyOp(itemId: string, op: unknown): Promise<void>;
 	liveSetPresence(itemId: string, presence: LivePresence): Promise<void>;

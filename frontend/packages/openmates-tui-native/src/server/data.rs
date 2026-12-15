@@ -85,7 +85,7 @@ fn stopped_change(
     selected: Vec<String>,
 ) -> Result<()> {
     let _critical = operation::critical()?;
-    if docker(c, ["down".into()]).is_err() {
+    if docker_down(c, &[]).is_err() {
         let _ = launch(c, selected);
         return Err(Error::Invalid(
             "Could not stop the runtime for reset; a restart was attempted.",
@@ -109,7 +109,7 @@ fn stopped_change(
 pub(super) fn reset(c: &Configuration, user_only: bool) -> Result<()> {
     if !user_only {
         let _critical = operation::critical()?;
-        docker(c, ["down".into(), "--volumes".into()])?;
+        docker_down(c, &["--volumes"])?;
         return Ok(());
     }
     let volumes = planned_volumes(c, false)?;

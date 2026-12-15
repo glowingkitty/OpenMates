@@ -28,7 +28,8 @@ extension ChatViewModel {
         excludedPIIPlaceholders: Set<String>,
         composerEmbeds explicitComposerEmbeds: [ComposerPendingEmbed]?,
         messageId: String?,
-        editingMessageID: String?
+        editingMessageID: String?,
+        consumeComposerAttachments: Bool = true
     ) async -> Bool {
         let composerEmbeds = explicitComposerEmbeds ?? pendingComposerEmbeds
         let records = composerEmbeds.compactMap { CoreSendMapping.embedRecord(from: $0) }
@@ -70,11 +71,13 @@ extension ChatViewModel {
                 chatStore?.performWithoutPersistence { chatStore?.upsertChat(presentedChat) }
             }
             followUpSuggestions = ChatFollowUpSuggestionPolicy.clearForAcceptedSend(followUpSuggestions)
-            if explicitComposerEmbeds != nil {
-                let sentIDs = Set(composerEmbeds.map(\.id))
-                pendingComposerEmbeds.removeAll { sentIDs.contains($0.id) }
-            } else {
-                pendingComposerEmbeds.removeAll()
+            if consumeComposerAttachments {
+                if explicitComposerEmbeds != nil {
+                    let sentIDs = Set(composerEmbeds.map(\.id))
+                    pendingComposerEmbeds.removeAll { sentIDs.contains($0.id) }
+                } else {
+                    pendingComposerEmbeds.removeAll()
+                }
             }
             isStreaming = true
             streamingContent = ""

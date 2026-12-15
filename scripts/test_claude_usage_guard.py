@@ -22,6 +22,8 @@ def _no_weekly_model_push(monkeypatch, tmp_path):
     """The guard updates the weekly model switch on every check; tests never push or read the real one."""
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path / "usage-guard"))
     monkeypatch.setattr(guard.claude_weekly_model, "push", lambda text: "")
+    monkeypatch.setattr(guard, "list_background_agents", lambda: [])
+    monkeypatch.setattr(guard, "_endpoint_usage", _rate_limited([]))
     monkeypatch.setattr(guard, "run_codex_check", lambda *args, **kw: "unknown")  # never the host's Codex
 
 NOW = datetime(2026, 11, 3, 12, 0, tzinfo=timezone.utc)
@@ -314,26 +316,34 @@ def _rate_limited(calls: list):
     return fail
 
 
-def test_reading_uses_a_fresh_statusline_without_calling_the_endpoint(monkeypatch) -> None:
+def test_reading_uses_a_fresh_statusline_when_the_endpoint_is_unavailable(monkeypatch) -> None:
     calls: list = []
     monkeypatch.setattr(guard, "_endpoint_usage", _rate_limited(calls))
     now = NOW.timestamp()
     _store(guard.STATUSLINE_NAME, 91.0, resets_in(48), now - 60)
     assert guard.fetch_weekly_usage(now) == (91.0, resets_in(48))
-    assert calls == []
+    assert guard.fetch_weekly_usage(now + 10) == (91.0, resets_in(48))
+    assert calls == [1]
 
 
-def test_rate_limited_endpoint_backs_off_and_falls_back_to_recent_readings(monkeypatch) -> None:
+def test_rate_limited_endpoint_never_gates_on_a_stale_reading(monkeypatch) -> None:
     calls: list = []
     monkeypatch.setattr(guard, "_endpoint_usage", _rate_limited(calls))
     now = NOW.timestamp()
-    _store(guard.STATUSLINE_NAME, 92.0, resets_in(48), now - 900)  # 15 min old: not fresh, still trusted
-    assert guard.fetch_weekly_usage(now) == (92.0, resets_in(48))
-    assert guard.fetch_weekly_usage(now + 60) == (92.0, resets_in(48))
-    assert calls == [1], "a failure is shared: the next caller does not hit the endpoint again"
-    with pytest.raises(guard.UsageUnavailable):
-        guard.fetch_weekly_usage(now + 2400)  # every reading is over 30 min old: blind, never a guess
-    assert calls == [1, 1]
+    _store(guard.STATUSLINE_NAME, 92.0, resets_in(48), now - 900)
+    for offset in (0, 60, 2400):
+        with pytest.raises(guard.UsageUnavailable):
+            guard.fetch_weekly_usage(now + offset)
+    assert calls == [1, 1], "the second caller shares the endpoint backoff"
+
+
+def test_force_reads_the_endpoint_despite_a_recent_high_reading(monkeypatch) -> None:
+    now = NOW.timestamp()
+    _store(guard.READING_NAME, 98.0, resets_in(48), now - 60)
+    monkeypatch.setattr(guard, "_endpoint_usage", lambda: (0.0, resets_in(47)))
+    assert guard.fetch_usage_reading(now)["at"] == now - 60
+    assert guard.fetch_weekly_usage(now, force=True) == (0.0, resets_in(47))
+    assert guard.fetch_usage_reading(now)["at"] == now
 
 
 def test_endpoint_reading_is_shared_by_all_callers(monkeypatch) -> None:
@@ -437,3 +447,16 @@ def test_blind_guard_alerts_the_owner_once_per_spell() -> None:
     assert len(sent) == 1 and "blind" in sent[0] and "30 min" in sent[0]
     watch.ok()
     assert not watch.failed(error, 4000) and watch.failed(error, 5800)
+
+
+
+def test_overridden_codex_chat_gets_the_hard_stop_only(tmp_path) -> None:
+    chat = "1b6c7f1e-1111-4222-8333-944455556667"
+    guard.owner_usage.record(chat, "production incident", 7)
+    codex = FakeCodex(92, resets_in(48), [chat], set())
+    RUN_CODEX_CHECK(False, 90, 24, tmp_path, NOW, codex)
+    assert codex.typed == []
+    codex.reading["weekly"]["used_percent"] = 93
+    RUN_CODEX_CHECK(False, 90, 24, tmp_path, NOW, codex)
+    RUN_CODEX_CHECK(False, 90, 24, tmp_path, NOW, codex)
+    assert len(codex.typed) == 1 and "7% hard stop" in codex.typed[0][1]

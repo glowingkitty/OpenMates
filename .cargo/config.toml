@@ -1,0 +1,6 @@
+# Test threads default to a 2 MiB stack. Unoptimized (debug/test) builds of the
+# CLI dispatch futures in openmates-tui-native exceed that in the saved-read
+# recovery tests; release binaries run dispatch on the 8 MiB main thread.
+# RUST_MIN_STACK only sizes threads spawned by Rust std (test threads included).
+[env]
+RUST_MIN_STACK = "8388608"

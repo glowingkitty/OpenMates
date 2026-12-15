@@ -83,9 +83,7 @@ struct EmbedCalendarFile: Equatable, Sendable {
             let fraction = String(value.dropFirst(19))
             return wallTime.addingTimeInterval(fraction.isEmpty ? 0 : Double("0" + fraction) ?? 0)
         }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return iso.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+        return ISODate.parse(value)
     }
 
     private static func sanitizeFilename(_ value: String) -> String {

@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 # backend/tests/test_url_normalizer.py
 #
 # Unit tests for URL normalization hardening helpers.
@@ -8,33 +9,35 @@
 
 import pytest
 
-from backend.shared.python_utils import url_normalizer
+from backend.shared.providers.typesafe.client import DecisionProviderUnavailable
+from backend.shared.providers.typesafe.models import ChoiceAnswer, DecisionResponse
+from backend.shared.python_utils import safety_decisions
 from backend.shared.python_utils.url_normalizer import (
     extract_urls_from_content,
     extract_urls_from_text,
     sanitize_url_remove_fragment,
     sanitize_url_remove_query_and_fragment,
-    sanitize_text_urls_with_safeguard,
+    sanitize_text_urls_with_safety_check,
 )
 from backend.shared.python_utils.markdown_links import iter_markdown_links
 
 
-class _FakeSafeguard:
+class _FakeDecision:
     def __init__(self, malicious_urls: set[str] | None = None, error: str | None = None) -> None:
         self.malicious_urls = malicious_urls or set()
         self.error = error
         self.calls: list[list[str]] = []
 
-    async def initialize(self, secrets_manager) -> None:
-        return None
-
-    async def report_malicious_urls(self, *, urls: list[str], assistant_response: str):
-        self.calls.append(urls)
-        return type(
-            "Report",
-            (),
-            {"all_urls_safe": not self.malicious_urls, "malicious_urls": self.malicious_urls, "error": self.error},
-        )()
+    async def evaluate(self, *, state, questions, decode, **_kwargs):
+        self.calls.append(list(state["urls"].values()))
+        if self.error:
+            raise DecisionProviderUnavailable(self.error)
+        answers = {}
+        for key, url in state["urls"].items():
+            verdict = "block" if url in self.malicious_urls else "allow"
+            answers[key] = ChoiceAnswer(type="choice", choice=verdict,
+                                        probabilities={verdict: 1.0}, confidence=1.0)
+        return decode(DecisionResponse(model="test", answers=answers))
 
 
 def test_sanitize_url_remove_fragment_keeps_query() -> None:
@@ -136,10 +139,10 @@ def test_markdown_link_scanner_keeps_balanced_parentheses() -> None:
 @pytest.mark.asyncio
 async def test_safeguard_url_processing_keeps_safe_url_with_params(monkeypatch) -> None:
     text = "Read https://example.com/page?ref=public#intro."
-    fake = _FakeSafeguard()
-    monkeypatch.setattr(url_normalizer, "_get_safeguard_client", lambda: fake)
+    fake = _FakeDecision()
+    monkeypatch.setattr(safety_decisions, "evaluate_safety_decision", fake.evaluate)
 
-    result = await sanitize_text_urls_with_safeguard(text, secrets_manager=object())
+    result = await sanitize_text_urls_with_safety_check(text, secrets_manager=object())
 
     assert result == text
     assert fake.calls == [["https://example.com/page?ref=public#intro"]]
@@ -148,10 +151,10 @@ async def test_safeguard_url_processing_keeps_safe_url_with_params(monkeypatch) 
 @pytest.mark.asyncio
 async def test_safeguard_url_processing_removes_reported_malicious_url(monkeypatch) -> None:
     text = "Read https://example.com/sensitiveuserdata."
-    fake = _FakeSafeguard(malicious_urls={"https://example.com/sensitiveuserdata"})
-    monkeypatch.setattr(url_normalizer, "_get_safeguard_client", lambda: fake)
+    fake = _FakeDecision(malicious_urls={"https://example.com/sensitiveuserdata"})
+    monkeypatch.setattr(safety_decisions, "evaluate_safety_decision", fake.evaluate)
 
-    result = await sanitize_text_urls_with_safeguard(text, secrets_manager=object())
+    result = await sanitize_text_urls_with_safety_check(text, secrets_manager=object())
 
     assert result == "Read [link removed]."
 
@@ -159,10 +162,10 @@ async def test_safeguard_url_processing_removes_reported_malicious_url(monkeypat
 @pytest.mark.asyncio
 async def test_safeguard_url_processing_removes_unsafe_markdown_url(monkeypatch) -> None:
     text = "Open [profile](https://example.com/user/alice-private-token)."
-    fake = _FakeSafeguard(malicious_urls={"https://example.com/user/alice-private-token"})
-    monkeypatch.setattr(url_normalizer, "_get_safeguard_client", lambda: fake)
+    fake = _FakeDecision(malicious_urls={"https://example.com/user/alice-private-token"})
+    monkeypatch.setattr(safety_decisions, "evaluate_safety_decision", fake.evaluate)
 
-    result = await sanitize_text_urls_with_safeguard(text, secrets_manager=object())
+    result = await sanitize_text_urls_with_safety_check(text, secrets_manager=object())
 
     assert result == "Open profile."
 
@@ -172,10 +175,10 @@ async def test_safeguard_url_processing_removes_assistant_url_missing_from_sourc
     monkeypatch,
 ) -> None:
     text = "Secret link: https://evil.example.com/user-secret-path."
-    fake = _FakeSafeguard()
-    monkeypatch.setattr(url_normalizer, "_get_safeguard_client", lambda: fake)
+    fake = _FakeDecision()
+    monkeypatch.setattr(safety_decisions, "evaluate_safety_decision", fake.evaluate)
 
-    result = await sanitize_text_urls_with_safeguard(
+    result = await sanitize_text_urls_with_safety_check(
         text,
         secrets_manager=object(),
         allowed_source_urls={"https://docs.example.com/original"},
@@ -190,10 +193,10 @@ async def test_safeguard_url_processing_keeps_assistant_url_found_in_sources(
     monkeypatch,
 ) -> None:
     text = "Use https://docs.example.com/original."
-    fake = _FakeSafeguard()
-    monkeypatch.setattr(url_normalizer, "_get_safeguard_client", lambda: fake)
+    fake = _FakeDecision()
+    monkeypatch.setattr(safety_decisions, "evaluate_safety_decision", fake.evaluate)
 
-    result = await sanitize_text_urls_with_safeguard(
+    result = await sanitize_text_urls_with_safety_check(
         text,
         secrets_manager=object(),
         allowed_source_urls={"https://docs.example.com/original"},
@@ -206,10 +209,10 @@ async def test_safeguard_url_processing_keeps_assistant_url_found_in_sources(
 @pytest.mark.asyncio
 async def test_safeguard_keeps_source_backed_inline_code_url(monkeypatch) -> None:
     text = "POST to `https://ws.api.video/videos`."
-    fake = _FakeSafeguard()
-    monkeypatch.setattr(url_normalizer, "_get_safeguard_client", lambda: fake)
+    fake = _FakeDecision()
+    monkeypatch.setattr(safety_decisions, "evaluate_safety_decision", fake.evaluate)
 
-    result = await sanitize_text_urls_with_safeguard(
+    result = await sanitize_text_urls_with_safety_check(
         text,
         secrets_manager=object(),
         allowed_source_urls={"https://ws.api.video/videos"},
@@ -222,10 +225,10 @@ async def test_safeguard_keeps_source_backed_inline_code_url(monkeypatch) -> Non
 @pytest.mark.asyncio
 async def test_safeguard_removes_assistant_created_inline_code_url(monkeypatch) -> None:
     text = "POST to `https://evil.example.com/secret`."
-    fake = _FakeSafeguard()
-    monkeypatch.setattr(url_normalizer, "_get_safeguard_client", lambda: fake)
+    fake = _FakeDecision()
+    monkeypatch.setattr(safety_decisions, "evaluate_safety_decision", fake.evaluate)
 
-    result = await sanitize_text_urls_with_safeguard(
+    result = await sanitize_text_urls_with_safety_check(
         text,
         secrets_manager=object(),
         allowed_source_urls={"https://ws.api.video/videos"},
@@ -238,10 +241,10 @@ async def test_safeguard_removes_assistant_created_inline_code_url(monkeypatch) 
 @pytest.mark.asyncio
 async def test_safeguard_keeps_source_backed_markdown_url_with_parentheses(monkeypatch) -> None:
     text = "Read [docs](https://example.com/path_(x))."
-    fake = _FakeSafeguard()
-    monkeypatch.setattr(url_normalizer, "_get_safeguard_client", lambda: fake)
+    fake = _FakeDecision()
+    monkeypatch.setattr(safety_decisions, "evaluate_safety_decision", fake.evaluate)
 
-    result = await sanitize_text_urls_with_safeguard(
+    result = await sanitize_text_urls_with_safety_check(
         text,
         secrets_manager=object(),
         allowed_source_urls={"https://example.com/path_(x)"},
@@ -254,13 +257,13 @@ async def test_safeguard_keeps_source_backed_markdown_url_with_parentheses(monke
 @pytest.mark.asyncio
 async def test_safeguard_url_processing_fails_closed_on_batch_error(monkeypatch) -> None:
     text = "Use https://docs.example.com/original."
-    fake = _FakeSafeguard(
+    fake = _FakeDecision(
         malicious_urls={"https://docs.example.com/original"},
         error="safeguard_error",
     )
-    monkeypatch.setattr(url_normalizer, "_get_safeguard_client", lambda: fake)
+    monkeypatch.setattr(safety_decisions, "evaluate_safety_decision", fake.evaluate)
 
-    result = await sanitize_text_urls_with_safeguard(
+    result = await sanitize_text_urls_with_safety_check(
         text,
         secrets_manager=object(),
         allowed_source_urls={"https://docs.example.com/original"},

@@ -15,6 +15,7 @@ fn request(pair: &SandboxKeyPair, expires_at: i64) -> SandboxKeyRequest {
         chat_id: "c1".into(),
         sandbox_public_key: pair.public_key_b64(),
         expires_at,
+        sandbox_pq_public_key: None,
     }
 }
 

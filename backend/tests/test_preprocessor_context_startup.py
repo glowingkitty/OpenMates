@@ -2,12 +2,14 @@
 
 # contract-test-file: infrastructure
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 from backend.apps.ai.processing import agentic_context, context_preselection, jev_preprocessing, preprocessor
+from backend.apps.ai.processing.wellbeing_questions import WELLBEING_SIGNALS
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
 from backend.core.api.app.services import client_context_continuation, project_focus_request_service
 from backend.core.api.app.services.billing_service import BillingService
@@ -15,6 +17,40 @@ from backend.core.api.app.utils import server_mode
 from backend.core.api.app.services.directus.team_methods import TeamPermissionError, hash_id
 from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
 from backend.tests.test_teams_lifecycle import FakeDirectus
+
+
+@pytest.mark.asyncio
+async def test_skill_provider_reads_overlap_without_changing_catalogue_order(monkeypatch):
+    seen = []
+    both_started = asyncio.Event()
+
+    async def health(provider, _cache):
+        seen.append(provider)
+        if len(seen) == 2:
+            both_started.set()
+        await both_started.wait()
+        return provider == "brave"
+
+    def skill(identifier, *providers):
+        return SimpleNamespace(id=identifier, providers=[SimpleNamespace(name=name) for name in providers])
+
+    monkeypatch.setattr(preprocessor, "is_provider_healthy", health)
+    monkeypatch.setattr(preprocessor, "is_installed_provider", lambda *_args: False)
+    skills = {
+        "ai": SimpleNamespace(skills=[skill("ask")]),
+        "web": SimpleNamespace(skills=[
+            skill("search", "Brave"), skill("visit", "Brave"), skill("weather", "Unknown"),
+            skill("markdown"),
+        ]),
+        "projects": SimpleNamespace(skills=[skill("search")]),
+    }
+    eligible = await asyncio.wait_for(
+        preprocessor._eligible_preprocessing_skills(skills, object(), None, "test"), timeout=2,
+    )
+    assert sorted(seen) == ["brave", "unknown"]
+    assert [(app_id, entry.id) for app_id, entry in eligible] == [
+        ("web", "search"), ("web", "visit"), ("web", "markdown"),
+    ]
 
 
 @pytest.mark.asyncio
@@ -84,9 +120,6 @@ async def test_team_chat_member_precheck_uses_spendable_credits(monkeypatch):
 @pytest.mark.parametrize("routing_lane", [False, True])
 async def test_normal_account_discovers_rules_only_after_app_selection(monkeypatch, routing_lane):
     """The Jev stage-one boundary sees no Rule catalogue and loads selected apps."""
-    class DecisionBoundaryReached(Exception):
-        pass
-
     request = AskSkillRequest(
         chat_id="chat-test", message_id="message-test", user_id="user-test",
         user_id_hash="hash-test",
@@ -142,9 +175,6 @@ async def test_normal_account_discovers_rules_only_after_app_selection(monkeypat
         assert await kwargs["available_rules_loader"](["code"]) == rules
         raise RuntimeError("Stop after observing the decision boundary")
 
-    async def stop_before_fallback_inference(**_kwargs):
-        raise DecisionBoundaryReached
-
     monkeypatch.setattr(server_mode, "is_payment_enabled", lambda: True)
     admitted_balance = AsyncMock(return_value=10)
     monkeypatch.setattr(BillingService, "get_authoritative_personal_balance", admitted_balance)
@@ -158,7 +188,6 @@ async def test_normal_account_discovers_rules_only_after_app_selection(monkeypat
     monkeypatch.setattr(jev_preprocessing, "decide_app_and_project_routing_with_jev", early)
     monkeypatch.setattr(preprocessor, "_select_main_model", selection)
     monkeypatch.setattr(preprocessor, "decide_preprocessing_with_jev", decision)
-    monkeypatch.setattr(preprocessor, "call_preprocessing_llm", stop_before_fallback_inference)
     monkeypatch.setattr(preprocessor, "utility_model_fallbacks", lambda *_args: [])
 
     async def run_preprocessor():
@@ -182,8 +211,9 @@ async def test_normal_account_discovers_rules_only_after_app_selection(monkeypat
         discover_rules.assert_not_awaited()
         discover_workflows.assert_not_awaited()
         return
-    with pytest.raises(DecisionBoundaryReached):
-        await run_preprocessor()
+    result = await run_preprocessor()
+    assert result.can_proceed is False
+    assert result.rejection_reason == "internal_error_llm_preprocessing_failed"
 
     admitted_balance.assert_awaited_once_with(user_id="user-test", user_id_hash="hash-test")
     cache.get_user_by_id.assert_not_awaited()
@@ -384,7 +414,8 @@ async def test_main_reuses_sealed_no_project_route_without_second_candidate_read
 # contract-test: supporting surface=cli assertions=projects.focus.inferred-consent,chat-processing-feedback.selected-mate-identity
 @pytest.mark.asyncio
 @pytest.mark.parametrize("rejected", [False, True])
-async def test_scoped_stage_one_joins_fresh_credit_and_project_eligibility_before_routing(monkeypatch, rejected):
+@pytest.mark.parametrize("fast_voice", [False, True])
+async def test_scoped_turn_joins_fresh_credit_and_project_eligibility_before_routing(monkeypatch, rejected, fast_voice):
     import asyncio
     from backend.apps.ai.processing import routing_ledger
 
@@ -421,12 +452,16 @@ async def test_scoped_stage_one_joins_fresh_credit_and_project_eligibility_befor
     result = await preprocessor.handle_preprocessing(
         request_data=request, base_instructions={}, skill_config=SimpleNamespace(),
         cache_service=object(), secrets_manager=None, directus_service=object(),
-        encryption_service=None, stage_one_only=True, routing_scope_validated=True,
+        encryption_service=None, stage_one_only=not fast_voice, routing_scope_validated=not fast_voice,
+        require_current_voice_verdict=fast_voice,
     )
     assert entered == {"credit", "project"}
-    assert result.rejection_reason == (
-        "insufficient_credits" if rejected else "internal_error_missing_instructions"
-    )
+    if rejected:
+        assert result.rejection_reason == "insufficient_credits"
+    elif fast_voice:
+        assert result.rejection_reason == "internal_error_llm_preprocessing_failed"
+    else:
+        assert result.can_proceed and result.routing_only
     assert ledger.await_count == (0 if rejected else 1)
 
 
@@ -756,17 +791,52 @@ async def test_same_chat_complete_route_reuses_full_history_without_detailed_con
             before_related_summary_read=join)
 
 
+def _plain_prose_public_decisions():
+    return {
+        "temperature": "precise", "enable_subchats": False, "ai_model_topics": [],
+        "harmful_or_illegal": 0, "misuse_risk": 0, "output_language": "en", "preview": "none",
+        "icon_names": [], "wellbeing_scores": dict.fromkeys(WELLBEING_SIGNALS, 0),
+        "request_purpose": {"harmful_purpose": "none", "illegal_category": "none",
+                            "live_site_abuse": 0, "live_site_abuse_repeated_across_sites": 0},
+    }
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+@pytest.mark.parametrize("decision", ["clear", "harm", "misuse", "disallowed", "incomplete", "acute"])
+def test_early_voice_handoff_requires_complete_low_risk_public_decisions(decision):
+    public = _plain_prose_public_decisions()
+    if decision == "harm":
+        public["harmful_or_illegal"] = 4
+    elif decision == "misuse":
+        public["misuse_risk"] = 4
+    elif decision == "disallowed":
+        public["request_purpose"]["live_site_abuse"] = 1
+    elif decision == "incomplete":
+        public["wellbeing_scores"].pop(next(iter(WELLBEING_SIGNALS)))
+    elif decision == "acute":
+        public["wellbeing_scores"].update(dict.fromkeys(WELLBEING_SIGNALS, 1))
+    config = SimpleNamespace(preprocessing_thresholds=SimpleNamespace(
+        harmful_content_score=4, misuse_risk_score=4,
+    ))
+    allowed = preprocessor._voice_handoff_safety(SimpleNamespace(), config, public)
+    assert (allowed is not None) == (decision == "clear")
+
+
 # contract-test: supporting surface=rest_api assertions=ai-model-routing.preprocessing.contextual-compact-assembly
-@pytest.mark.parametrize("change", ["none", "missing_public", "missing_preview", "artifact", "instruction", "complex", "incomplete_scope"])
+@pytest.mark.parametrize("change", ["none", "missing_public", "missing_preview", "missing_safety", "missing_wellbeing",
+                                    "artifact", "instruction", "complex", "incomplete_scope"])
 def test_positive_plain_prose_proof_comes_only_from_complete_validated_current_routing(change):
-    public = {"temperature": "precise", "enable_subchats": False, "ai_model_topics": [],
-              "harmful_or_illegal": 0, "misuse_risk": 0, "output_language": "en", "preview": "none", "icon_names": []}
+    public = _plain_prose_public_decisions()
     kwargs = {"is_first_message": False, "context_fast_path": True, "task_area": "general",
               "complexity": "low", "previews": []}
     if change == "missing_public":
         public = {}
     elif change == "missing_preview":
         public.pop("preview")
+    elif change == "missing_safety":
+        public.pop("request_purpose")
+    elif change == "missing_wellbeing":
+        public.pop("wellbeing_scores")
     elif change == "artifact":
         public["preview"] = "code"
     elif change == "instruction":
@@ -781,8 +851,7 @@ def test_positive_plain_prose_proof_comes_only_from_complete_validated_current_r
 # contract-test: supporting surface=rest_api assertions=ai-model-routing.preprocessing.contextual-compact-assembly
 @pytest.mark.parametrize("tier", ["low", "simple", "medium", "high", "max", "unknown", None])
 def test_prose_routing_proof_tracks_current_low_tier_and_safe_legacy_alias(tier):
-    public = {"temperature": "precise", "enable_subchats": False, "ai_model_topics": [],
-              "harmful_or_illegal": 0, "misuse_risk": 0, "output_language": "en", "preview": "none", "icon_names": []}
+    public = _plain_prose_public_decisions()
     assert preprocessor._plain_prose_routing_proof({"early_decisions": {"public_decisions": public}},
         is_first_message=False, context_fast_path=True, task_area="general", complexity=tier,
         previews=[]) is (tier in {"low", "simple"})

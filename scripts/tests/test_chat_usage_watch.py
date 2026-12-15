@@ -111,9 +111,10 @@ def test_notice_names_the_chat_by_title_and_handoff_state(tmp_path):
     totals = {CHAT: {"units": w.TOKEN_NOTICE_UNITS, "agents": 1},
               other: {"units": 1.0, "agents": w.AGENT_NOTICE_COUNT}}
     found = dict(w.notices(totals, {}, NOW, root=root, project_dir=project))
-    assert found[CHAT].startswith('"Projects live preview recipe proof"')
+    assert found[CHAT].startswith(f"Projects live preview recipe proof ({CHAT[:8]}) · High usage")
     assert "No handoff yet; it is told to hand off" in found[CHAT]
-    assert found[other].startswith('"Fix the calendar sync on Apple Watch"')
+    assert found[other].startswith(f"Fix the calendar sync on Apple Watch ({other[:8]}) · High usage")
+    assert "Task unlinked" in found[other] and "Open the chat" in found[other]
     assert "No handoff yet (compacted 0 times" in found[other]
     lifecycle = root / "logs" / "claude-chat-lifecycle"
     lifecycle.mkdir(parents=True)

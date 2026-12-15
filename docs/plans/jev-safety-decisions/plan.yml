@@ -1,0 +1,26 @@
+schema_version: 2
+profile: concise
+id: jev-safety-decisions
+title: Jev safety decisions and direct assistant speech
+status: implementing
+goal: >-
+  Remove the speech check from OpenMates assistant replies, measure the latency
+  removed, and use Jev as primary for safety decisions with a typed decision
+  model as fallback. Verify on dev and prepare the release PR for owner merge.
+scope:
+  in:
+    - Assistant live calls, stored-message speech and trusted narration.
+    - User-authored speech, composed video, named-person media, image inputs and results, links, prompt injection, chat imports and preview metadata.
+    - Retire Groq and GPT-OSS Safeguard model routing and update self-host configuration.
+  out:
+    - Production deployment and release merge.
+decisions:
+  - Keep speech projection, owner and credit checks on the assistant path.
+  - Use the existing decision protocol for the primary and fallback routes.
+  - Select prompt-injection redactions by server-owned source offsets.
+checks:
+  required:
+    - Unit coverage for allow, block, unavailable, fallback and assistant voice playback without the speech classifier.
+    - Paired baseline and ungated first-audio measurement.
+    - Isolated voice-call proof and exact-source verification on dev.
+    - Repository audit of active provider configuration, templates, specifications and documentation.

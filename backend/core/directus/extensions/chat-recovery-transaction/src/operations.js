@@ -4,6 +4,8 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { metadataOperations } from './metadata_operations.js';
+import { savedAdmissionOperations } from './saved_admission.js';
+import { preparePersonalVoiceAdmission } from './personal_voice_preflight.js';
 
 const PREFLIGHTS = 'chat_turn_preflights';
 const ROUTING_PROOFS = 'chat_routing_proofs';
@@ -160,6 +162,11 @@ const OPERATION_FIELDS = Object.freeze({
     'inference_commitment', 'commitment_version', 'expected_messages_v',
     'encrypted_user_message', 'encrypted_chat_metadata',
   ]),
+  admit_saved_personal: new Set([
+    'protocol_version', 'hashed_user_id', 'chat_id', 'turn_id', 'user_message_id',
+    'device_hash', 'chat_key_version', 'wrapped_chat_key', 'recovery_public_key',
+    'inference_commitment', 'commitment_version', 'expected_messages_v', 'encrypted_user_message',
+  ]),
   enqueue_inference: new Set([
     'protocol_version', 'preflight_id', 'hashed_user_id', 'device_hash',
     'inference_commitment', 'inference_task_id', 'billing_identity', 'outbox_id',
@@ -168,7 +175,10 @@ const OPERATION_FIELDS = Object.freeze({
   release_inference_outbox: new Set([
     'protocol_version', 'preflight_id', 'inference_task_id', 'outbox_id', 'hashed_user_id',
   ]),
-  claim_inference: new Set(['protocol_version', 'inference_task_id']),
+  claim_inference: new Set([
+    'protocol_version', 'inference_task_id', 'expected_preflight_id', 'expected_chat_id',
+    'expected_owner_hash', 'expected_turn_id', 'expected_outbox_id',
+  ]),
   pause_inference_for_skill: new Set(['protocol_version', 'inference_task_id', 'delivery_task_id', 'step_id', 'deadline_seconds']),
   resume_inference_for_skill: new Set(['protocol_version', 'inference_task_id', 'delivery_task_id', 'step_id']),
   mark_outbox_dispatched: new Set(['protocol_version', 'outbox_id', 'inference_task_id']),
@@ -301,13 +311,14 @@ const OPERATION_FIELDS = Object.freeze({
   ]),
   list_available_jobs: new Set(['protocol_version', 'hashed_user_id', 'device_hash']),
   get_finished_turn: new Set(['protocol_version', 'hashed_user_id', 'chat_id', 'user_message_id']),
-  lease_job: new Set(['protocol_version', 'job_id', 'hashed_user_id', 'device_hash']),
+  lease_job: new Set(['protocol_version', 'job_id', 'hashed_user_id', 'device_hash',
+    'personal_chat_id', 'personal_turn_id']),
   renew_lease: new Set([
     'protocol_version', 'job_id', 'hashed_user_id', 'device_hash', 'lease_generation', 'lease_token',
   ]),
   persist_terminal: new Set([
     'protocol_version', 'job_id', 'hashed_user_id', 'device_hash', 'lease_generation',
-    'lease_token', 'expected_messages_v', 'encrypted_assistant_message',
+    'lease_token', 'expected_messages_v', 'encrypted_assistant_message', 'personal_chat_id', 'personal_turn_id',
   ]),
   invalidate_deletion: new Set(['protocol_version', 'hashed_user_id', 'scope', 'chat_id', 'device_hash', 'empty_call_cleanup', 'message_id']),
   invalidate_rewind: new Set(['protocol_version', 'hashed_user_id', 'chat_id']),
@@ -412,13 +423,27 @@ const routingMessageDigest = (message) => digest(Object.fromEntries(
     ? (message[field] ?? false) : (message[field] ?? null)]),
 ));
 const ROUTING_SCHEMA_CACHE = Symbol('routing-proof-schema');
+// Migrations only add the routing-proof table and column, never drop them, so a
+// process that has seen them once keeps that answer; an absent schema is asked
+// again (per transaction) until a migration adds it. Each catalog query costs a
+// round trip inside every admission transaction otherwise.
+const routingSchemaSeen = new WeakSet();
+
 async function routingProofSchemaAvailable(trx) {
+  const schema = trx.schema;
+  if (schema && routingSchemaSeen.has(schemaOwner(trx))) return true;
   if (trx[ROUTING_SCHEMA_CACHE] === undefined) {
-    trx[ROUTING_SCHEMA_CACHE] = Boolean(trx.schema?.hasTable && trx.schema?.hasColumn
-      && await trx.schema.hasTable(ROUTING_PROOFS)
-      && await trx.schema.hasColumn(PREFLIGHTS, 'routing_message_digest'));
+    trx[ROUTING_SCHEMA_CACHE] = Boolean(schema?.hasTable && schema?.hasColumn
+      && await schema.hasTable(ROUTING_PROOFS)
+      && await schema.hasColumn(PREFLIGHTS, 'routing_message_digest'));
+    if (trx[ROUTING_SCHEMA_CACHE]) routingSchemaSeen.add(schemaOwner(trx));
   }
   return trx[ROUTING_SCHEMA_CACHE];
+}
+
+/** The database a transaction belongs to: one schema answer per database, not per process. */
+function schemaOwner(trx) {
+  return trx.client ?? trx;
 }
 
 const tokenDigest = (value) => createHash('sha256').update(value, 'utf8').digest('hex');
@@ -494,16 +519,24 @@ function availableJobMetadata(row) {
   };
 }
 
+// Hybrid X-Wing recovery (plan post-quantum-hybrid D6): payload v3 beside v1 and
+// output v4 beside v2 carry the 1120-byte X-Wing ciphertext `ct` instead of `epk`.
+const HYBRID_ENVELOPE_VERSION = { 1: 3, 2: 4 };
+const XWING_CIPHERTEXT_BYTES = 1120;
+
 function validateEnvelope(raw, version = PROTOCOL_VERSION) {
   const serialized = string(raw, 'invalid_sealed_payload', 24 * 1024 * 1024);
-  for (const field of ['v', 'epk', 'nonce', 'ciphertext']) {
+  const hybrid = /"ct"\s*:/.test(serialized);
+  const fields = hybrid ? ['v', 'ct', 'nonce', 'ciphertext'] : ['v', 'epk', 'nonce', 'ciphertext'];
+  for (const field of fields) {
     if ((serialized.match(new RegExp(`"${field}"\\s*:`, 'g')) ?? []).length !== 1) fail(400, 'invalid_sealed_payload');
   }
   let envelope;
   try { envelope = JSON.parse(serialized); } catch { fail(400, 'invalid_sealed_payload'); }
-  exactKeys(envelope, new Set(['v', 'epk', 'nonce', 'ciphertext']), ['v', 'epk', 'nonce', 'ciphertext'], 'invalid_sealed_payload');
-  if (envelope.v !== version) fail(400, 'invalid_sealed_payload');
-  base64url(envelope.epk, 'invalid_sealed_payload', 32);
+  exactKeys(envelope, new Set(fields), fields, 'invalid_sealed_payload');
+  if (envelope.v !== (hybrid ? HYBRID_ENVELOPE_VERSION[version] : version)) fail(400, 'invalid_sealed_payload');
+  if (hybrid) base64url(envelope.ct, 'invalid_sealed_payload', XWING_CIPHERTEXT_BYTES);
+  else base64url(envelope.epk, 'invalid_sealed_payload', 32);
   base64url(envelope.nonce, 'invalid_sealed_payload', 12);
   const ciphertext = string(envelope.ciphertext, 'invalid_sealed_payload', Math.ceil((MAX_CONTENT_BYTES + 16) * 4 / 3) + 2);
   if (!BASE64URL_RE.test(ciphertext) || ciphertext.includes('=')) fail(400, 'invalid_sealed_payload');
@@ -2114,6 +2147,31 @@ const directJson = (value) => {
   if (typeof value !== 'string') return value;
   try { return JSON.parse(value); } catch { fail(404, 'chat_not_found'); }
 };
+// A Direct-chat participant entry: key_id plus an OMDM1 copy and/or an OMDM2 copy
+// (pq_key_id and encrypted_chat_key_v2 come together; v1 may be absent only with v2).
+const DIRECT_ENVELOPE_KEYS = new Set(['key_id', 'encrypted_chat_key', 'pq_key_id',
+  'encrypted_chat_key_v2', 'pq_confirmed']);
+function isDirectEnvelope(envelope) {
+  if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) return false;
+  const keys = Object.keys(envelope);
+  const hasV2 = envelope.encrypted_chat_key_v2 !== undefined;
+  if (keys.some((key) => !DIRECT_ENVELOPE_KEYS.has(key))
+    || typeof envelope.key_id !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(envelope.key_id)
+    || hasV2 !== (envelope.pq_key_id !== undefined)
+    || (envelope.pq_confirmed !== undefined && (!hasV2 || typeof envelope.pq_confirmed !== 'boolean'))) {
+    return false;
+  }
+  const v1 = envelope.encrypted_chat_key;
+  if (v1 === undefined || v1 === null) {
+    if (!hasV2) return false;
+  } else if (typeof v1 !== 'string' || !/^OMDM1\.[A-Za-z0-9._-]{16,16378}$/.test(v1)) {
+    return false;
+  }
+  return !hasV2 || (typeof envelope.pq_key_id === 'string' && /^[0-9a-f]{64}$/.test(envelope.pq_key_id)
+    && typeof envelope.encrypted_chat_key_v2 === 'string' && envelope.encrypted_chat_key_v2.length <= 4096
+    && /^OMDM2\.[A-Za-z0-9_-]{16,}$/.test(envelope.encrypted_chat_key_v2));
+}
+
 function requireDirectParticipant(chat, actorHash, wrappedKey = null) {
   if (!directChatMarked(chat)) return false;
   const participants = directJson(chat.participant_user_hashes);
@@ -2129,15 +2187,9 @@ function requireDirectParticipant(chat, actorHash, wrappedKey = null) {
     || !participants.includes(actorHash)) fail(404, 'chat_not_found');
   for (const hash of participants) {
     const envelope = envelopes[hash];
-    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)
-      || Object.keys(envelope).sort().join(',') !== 'encrypted_chat_key,key_id'
-      || typeof envelope.key_id !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(envelope.key_id)
-      || typeof envelope.encrypted_chat_key !== 'string'
-      || !/^OMDM1\.[A-Za-z0-9._-]{16,16378}$/.test(envelope.encrypted_chat_key)) {
-      fail(404, 'chat_not_found');
-    }
+    if (!isDirectEnvelope(envelope)) fail(404, 'chat_not_found');
   }
-  if (wrappedKey !== null && envelopes[actorHash].encrypted_chat_key !== wrappedKey) {
+  if (wrappedKey !== null && (envelopes[actorHash].encrypted_chat_key ?? envelopes[actorHash].encrypted_chat_key_v2) !== wrappedKey) {
     fail(409, 'immutable_chat_key_mismatch');
   }
   return true;
@@ -2497,12 +2549,21 @@ async function assertEmptyCallCleanup(trx, chat, priorFence, ownerHash, chatId, 
   return canonicalGuard(version);
 }
 
-async function preparePreflight(database, raw, now) {
+async function preparePreflight(database, raw, now, timing = null) {
   const data = parsePreflightData(raw);
-  return database.transaction((trx) => preparePreflightInTransaction(trx, data, now));
+  timing?.enter('transaction_setup');
+  return database.transaction(async (trx) => {
+    timing?.enter('account_lock');
+    await requireUnfencedRecoveryAccount(trx, data.ownerHash);
+    timing?.enter('chat_lock_reads');
+    const result = await preparePreflightInTransaction(trx, data, now, { accountAlreadyLocked: true, timing });
+    timing?.enter('commit_result');
+    return result;
+  });
 }
 
-async function preparePreflightInTransaction(trx, data, now, { accountAlreadyLocked = false, timing = null } = {}) {
+async function preparePreflightInTransaction(trx, data, now,
+  { accountAlreadyLocked = false, personalVoiceOnly = false, timing = null } = {}) {
   const { ownerHash, teamHash, chatId, turnId, userMessageId, deviceHash, keyVersion,
     wrappedKey, recoveryKey, commitment, commitmentVersion, expectedVersion,
     chatMetadata, message, values, queuedAfterTaskId } = data;
@@ -2522,6 +2583,7 @@ async function preparePreflightInTransaction(trx, data, now, { accountAlreadyLoc
     let chat = await trx(CHATS).where({ id: chatId }).forUpdate().first();
     if (chat && (teamHash ? chat.hashed_team_id !== teamHash : chat.hashed_user_id !== ownerHash || chat.hashed_team_id)) fail(404, 'chat_not_found');
     if (chat?.storage_state === 'deleting') fail(404, 'chat_not_found');
+    if (personalVoiceOnly && (!chat || directChatMarked(chat) || !chat.encrypted_chat_key)) fail(404, 'chat_not_found');
     const directChat = requireDirectParticipant(chat, ownerHash, wrappedKey);
     if (teamHash) await authorizedTeamWriter(trx, teamHash, ownerHash, true, directChat);
     const existing = await trx(PREFLIGHTS).where({ hashed_user_id: ownerHash, chat_id: chatId, turn_id: turnId }).forUpdate().first();
@@ -3054,9 +3116,19 @@ async function verifyRoutingAdmission(database, raw, now, timing) {
 async function claimInference(database, raw, now) {
   const body = operationBody(raw, 'claim_inference');
   const taskId = uuid(body.inference_task_id, 'invalid_task_id');
+  const bound = Object.keys(body).some((key) => key.startsWith('expected_')) ? {
+    id: uuid(body.expected_preflight_id, 'invalid_preflight_id'),
+    chat_id: uuid(body.expected_chat_id, 'invalid_chat_id'),
+    hashed_user_id: hexDigest(body.expected_owner_hash, 'invalid_owner_hash'),
+    turn_id: uuid(body.expected_turn_id, 'invalid_turn_id'),
+    outbox_id: uuid(body.expected_outbox_id, 'invalid_outbox_id'),
+  } : null;
   return database.transaction(async (trx) => {
     const row = await trx(PREFLIGHTS).where({ inference_task_id: taskId }).forUpdate().first();
     if (!row || row.deletion_invalidated_at) fail(404, 'inference_task_not_found');
+    if (bound && Object.entries(bound).some(([field, value]) => row[field] !== value)) {
+      fail(409, 'inference_claim_scope_mismatch');
+    }
     if (!inferenceClaimDecision(row.state)) {
       return {
         inference_task_id: taskId,
@@ -3068,6 +3140,10 @@ async function claimInference(database, raw, now) {
     const outbox = await trx(OUTBOX).where({ id: row.outbox_id }).forUpdate().first();
     if (!outbox || outbox.preflight_id !== row.id || outbox.inference_task_id !== taskId) {
       fail(409, 'outbox_identity_mismatch');
+    }
+    if (bound && (outbox.chat_id !== bound.chat_id || outbox.turn_id !== bound.turn_id
+      || outbox.hashed_user_id !== bound.hashed_user_id)) {
+      fail(409, 'inference_claim_scope_mismatch');
     }
     if (outbox.state === 'HELD') {
       return { inference_task_id: taskId, claimed: false, state: 'HELD' };
@@ -5594,6 +5670,18 @@ function activeJob(row, ownerHash, now) {
   // The old seven-day job deadline cannot revoke the only durable copy.
   return row;
 }
+async function verifyPersonalJobScope(trx, body, row, chat) {
+  if (!Object.hasOwn(body, 'personal_chat_id') && !Object.hasOwn(body, 'personal_turn_id')) return;
+  const chatId = uuid(body.personal_chat_id, 'invalid_chat');
+  const turnId = uuid(body.personal_turn_id, 'invalid_turn');
+  if (row.chat_id !== chatId || row.turn_id !== turnId || chat.hashed_team_id ||
+      ['direct', 'public'].includes(chat.chat_visibility)) fail(404, 'recovery_job_not_found');
+  const origin = await trx(PREFLIGHTS).where({
+    id: row.preflight_id, hashed_user_id: row.hashed_user_id, chat_id: chatId, turn_id: turnId,
+    device_hash: body.device_hash,
+  }).first();
+  if (!origin) fail(404, 'recovery_job_not_found');
+}
 function verifyLease(row, body, now) {
   const generation = integer(body.lease_generation, 'invalid_lease_generation');
   const deviceHash = string(body.device_hash, 'invalid_device', 128);
@@ -5612,6 +5700,7 @@ async function leaseJob(database, raw, now) {
     // A sealed payload belongs to the invoking user, but a Team chat also
     // requires that user to remain an active writer before recovery can read it.
     const chat = await authorizedOutputChat(trx, row.chat_id, ownerHash);
+    await verifyPersonalJobScope(trx, body, row, chat);
     if (row.state === 'TERMINAL') {
       return {
         job_id: row.id,
@@ -5672,6 +5761,7 @@ async function persistTerminal(database, raw, now) {
     await lockRecoveryChats(trx, snapshot.chat_id);
     const row = activeJob(await trx(JOBS).where({ id: jobId }).forUpdate().first(), ownerHash, now);
     const chat = await authorizedOutputChat(trx, row.chat_id, ownerHash);
+    await verifyPersonalJobScope(trx, body, row, chat);
     if (row.state === 'TERMINAL') {
       if (row.terminal_ciphertext_digest !== ciphertextDigest || row.assistant_message_id !== rawMessage.client_message_id) fail(409, 'terminal_identity_mismatch');
       return { job_id: row.id, state: 'TERMINAL', idempotent: true };
@@ -6081,11 +6171,17 @@ export const operations = Object.freeze({
   ...metadataOperations({ fail, exactKeys, string, uuid, integer, validateEnvelope, digest, ownedChat,
     JOB_TTL_MS, TOMBSTONE_TTL_MS }),
   prepare_preflight: preparePreflight, verify_committed_team_message: verifyCommittedTeamMessage,
+  prepare_personal_voice_preflight: (database, body, now, timing) => preparePersonalVoiceAdmission(
+    database, parsePreflightData(body), now, { fail, account: requireUnfencedRecoveryAccount,
+      protocol: sharedAdmissionProtocolState, prepare: preparePreflightInTransaction }, timing),
   register_personal_chat_draft: registerPersonalChatDraft,
   update_call_cleanup_candidate: updateCallCleanupCandidate,
   disqualify_call_cleanup_owner: disqualifyCallCleanupOwner,
   persist_call_lifecycle: persistCallLifecycle,
   enqueue_inference: enqueueInference, admit_first_personal: admitFirstPersonal,
+  ...savedAdmissionOperations({ fail, PREFLIGHTS, parsePreflightData, requireUnfencedRecoveryAccount,
+    sharedAdmissionProtocolState, preparePreflightInTransaction, authorizedOutputChat, directChatMarked,
+    holdInferenceOutbox, initializeRoutingProof, responseForPreflight, stablePreflightUuid }),
   verify_routing_admission: verifyRoutingAdmission,
   claim_inference: claimInference, mark_outbox_dispatched: markOutboxDispatched,
   pause_inference_for_skill: pauseInferenceForSkill,

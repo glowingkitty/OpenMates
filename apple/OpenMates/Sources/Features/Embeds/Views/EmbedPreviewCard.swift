@@ -920,7 +920,7 @@ struct EmbedPreviewCard: View {
                 parts.append(String(format: "%d:%02d", seconds / 60, seconds % 60))
             }
             if let published = firstString(in: raw, keys: ["published_at", "publishedAt"]),
-               let date = ISO8601DateFormatter().date(from: published) {
+               let date = ISODate.parse(published) {
                 let formatter = DateFormatter()
                 formatter.locale = Locale(identifier: "en_US")
                 formatter.dateFormat = "MMM d, yyyy"

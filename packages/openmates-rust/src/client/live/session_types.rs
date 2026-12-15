@@ -74,6 +74,26 @@ pub enum Event {
         /// The replica's text, including edits that never reached the server.
         text: String,
     },
+    /// Temporary Project change for display only. It never mutates the editor replica.
+    ProjectPreview {
+        /// Scoped item id.
+        item_id: String,
+        /// Server-assigned operation tying the projection to its settlement.
+        operation_id: String,
+        /// Projected text while saving, or absent when the projection is cleared.
+        text: Option<String>,
+        /// The display outcome.
+        status: &'static str,
+    },
+    /// Content-free diagnostic: which gate decided a pending-save preview frame.
+    ProjectPreviewGate {
+        /// Scoped item id.
+        item_id: String,
+        /// Server-assigned operation of the frame.
+        operation_id: String,
+        /// Gate name from `PreviewGate::as_str`.
+        reason: &'static str,
+    },
     /// A stored version was written (session end, leaving the editor): the read view and
     /// the version timeline show it at once instead of waiting for the embed to refetch.
     VersionWritten {

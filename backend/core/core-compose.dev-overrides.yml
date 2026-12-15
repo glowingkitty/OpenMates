@@ -43,6 +43,10 @@ services:
     # The cached dev image also includes the non-root startup script.
     user: node
     command: [/usr/local/bin/openmates-directus-start]
+    environment:
+      # The server runs two Directus processes on one Redis bus; see
+      # docs/architecture/infrastructure/directus-processes.md.
+      PM2_INSTANCES: ${DIRECTUS_PROCESSES:-2}
     volumes:
       - ./directus/uploads:/directus/uploads
   cms-setup:
@@ -572,6 +576,9 @@ services:
           cpus: '1.0'
           memory: ${CACHE_MEMORY_LIMIT:-3.2G}
   vault-setup:
+    environment:
+      # Setup runs as root with its Python source bind-mounted from the host.
+      PYTHONDONTWRITEBYTECODE: "1"
     build:
       context: ./vault/setup
       dockerfile: Dockerfile

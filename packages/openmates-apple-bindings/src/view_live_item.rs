@@ -210,7 +210,8 @@ pub(crate) fn event_record(event: Event) -> Option<LiveItemEventRecord> {
 fn live_lock(live: &StdMutex<Guarded>) -> MutexGuard<'_, Guarded> {
     // A poisoned lock only means an earlier call panicked; the state is still consistent
     // because the session is put back before any fallible step is reported.
-    live.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    live.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// One signed-in user's live collaboration replica on this device. Create one per
@@ -278,7 +279,12 @@ impl LiveItemSession {
                 None => live.state.teams.remove(&item_id),
             };
             run_driver_value(live, client, move |driver| {
-                Box::pin(async move { driver.open(&item_id, kind, now_ms()).await.map(|events| (events, ())) })
+                Box::pin(async move {
+                    driver
+                        .open(&item_id, kind, now_ms())
+                        .await
+                        .map(|events| (events, ()))
+                })
             })
         })
         .await
@@ -288,7 +294,11 @@ impl LiveItemSession {
     ///
     /// # Errors
     /// `Unavailable { live_invalid_update | live_* }` and the actor errors.
-    pub async fn apply_update(&self, item_id: String, bytes: Vec<u8>) -> Result<(), EmbedEditError> {
+    pub async fn apply_update(
+        &self,
+        item_id: String,
+        bytes: Vec<u8>,
+    ) -> Result<(), EmbedEditError> {
         self.drive(move |live, client| {
             run_driver_value(live, client, move |driver| {
                 Box::pin(async move {
@@ -310,7 +320,12 @@ impl LiveItemSession {
         let op = ops_json::parse_op(&op_json).map_err(failed)?;
         self.drive(move |live, client| {
             run_driver_value(live, client, move |driver| {
-                Box::pin(async move { driver.apply_local_op(&item_id, op, now_ms()).await.map(|events| (events, ())) })
+                Box::pin(async move {
+                    driver
+                        .apply_local_op(&item_id, op, now_ms())
+                        .await
+                        .map(|events| (events, ()))
+                })
             })
         })
         .await
@@ -345,7 +360,12 @@ impl LiveItemSession {
     pub async fn close(&self, item_id: String) -> Result<(), EmbedEditError> {
         self.drive(move |live, client| {
             run_driver_value(live, client, move |driver| {
-                Box::pin(async move { driver.close(&item_id, now_ms()).await.map(|events| (events, ())) })
+                Box::pin(async move {
+                    driver
+                        .close(&item_id, now_ms())
+                        .await
+                        .map(|events| (events, ()))
+                })
             })
         })
         .await
@@ -358,7 +378,12 @@ impl LiveItemSession {
     pub async fn set_connected(&self, connected: bool) -> Result<(), EmbedEditError> {
         self.drive(move |live, client| {
             run_driver_value(live, client, move |driver| {
-                Box::pin(async move { driver.set_connected(connected, now_ms()).await.map(|events| (events, ())) })
+                Box::pin(async move {
+                    driver
+                        .set_connected(connected, now_ms())
+                        .await
+                        .map(|events| (events, ()))
+                })
             })
         })
         .await
@@ -390,7 +415,25 @@ impl LiveItemSession {
         payload_json: String,
     ) -> Result<bool, EmbedEditError> {
         if !live_is_frame(message_type.clone()) {
-            return Ok(false);
+            if !openmates_sdk::client::live::driver::is_stream_frame(&message_type) {
+                return Ok(false);
+            }
+            // A turn frame the chat handler still needs: never consumed here.
+            let Ok(payload) = serde_json::from_str::<serde_json::Value>(&payload_json) else {
+                return Ok(false);
+            };
+            return self
+                .drive(move |live, client| {
+                    run_driver_value(live, client, move |driver| {
+                        Box::pin(async move {
+                            Ok((
+                                driver.on_stream_frame(&message_type, &payload, now_ms()),
+                                false,
+                            ))
+                        })
+                    })
+                })
+                .await;
         }
         let payload: serde_json::Value =
             serde_json::from_str(&payload_json).map_err(|_| EmbedEditError::Unavailable {
@@ -399,7 +442,8 @@ impl LiveItemSession {
         self.drive(move |live, client| {
             run_driver_value(live, client, move |driver| {
                 Box::pin(async move {
-                    let Some(mut events) = driver.on_frame(&message_type, &payload, now_ms()).await?
+                    let Some(mut events) =
+                        driver.on_frame(&message_type, &payload, now_ms()).await?
                     else {
                         return Ok((Vec::new(), false));
                     };

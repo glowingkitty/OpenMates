@@ -10,6 +10,7 @@ import logging
 from typing import Dict, Any, List, Optional, Union, AsyncIterator
 import anthropic
 
+from backend.core.api.app.services.provider_spend import spend_managed
 from backend.core.api.app.utils.secrets_manager import SecretsManager
 
 from .anthropic_shared import UnifiedAnthropicResponse, ParsedAnthropicToolCall, AnthropicUsageMetadata
@@ -91,8 +92,10 @@ async def invoke_anthropic_chat_completions(
             raise ValueError(error_msg)
         return UnifiedAnthropicResponse(task_id=task_id, model_id=model_id, success=False, error_message=error_msg)
 
+    client = (_anthropic_direct_client.with_options(max_retries=0, timeout=300.0)
+              if spend_managed("anthropic") else _anthropic_direct_client)
     return await invoke_direct_api(
-        task_id, model_id, messages, _anthropic_direct_client,
+        task_id, model_id, messages, client,
         temperature, max_tokens, tools, tool_choice, stream,
         cacheable_system_prefix=cacheable_system_prefix,
         native_cache_context=native_cache_context,

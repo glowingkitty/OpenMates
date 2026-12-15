@@ -14,7 +14,7 @@ scope:
     - Rust, npm and pip public library SDK facades, generated app-skill namespaces, and publish-gated packages.
     - Shared headless Rust client core for all reusable application operations, crypto, authentication, storage policy, synchronization, reconnect and recovery across CLI/TUI, web and Apple.
     - Staged client migration, thin browser/native adapters, preserved platform data and measured web JavaScript/WASM and runtime performance.
-    - Separate Rust SDK publication on crates.io alongside synchronized direct npm and Python libraries.
+    - Rust SDK publication on crates.io as the library of the single `openmates` crate, alongside synchronized direct npm and Python libraries.
     - Maintained three-language capability matrix, shared schemas/protocol fixtures/cryptographic vectors, executable cross-SDK conformance and release synchronization gates.
     - API-key authentication with SDK name, stable device identity, device approval, scopes, expiration, and budget enforcement before work starts.
     - Client-generated setup credentials whose bearer authentication component is separate from client-only decryption material, with one-time reveal, hashed lookup, and encrypted labels and prefixes.
@@ -243,9 +243,9 @@ assertions:
     type: behavior
     must: Capture a reproducible web baseline before browser/WASM integration and comparable after measurements for download/transfer, JavaScript and WASM sizes, cold startup including WASM initialization, usable-chat latency, essential core-flow responsiveness, CPU and RAM for the full application. Report compressed JavaScript and WASM separately and their combined transfer with the same scenarios, account data, browser conditions and cache state. Include authentication, encrypted chat, streaming/cancellation, persistence and sync/reconnect/recovery scenarios. Do not assume Rust or WASM overhead is minimal; report regressions, failed measurements and limits. Renderer-only timings, a smaller JavaScript bundle or a warm cache alone cannot establish web migration performance or completion.
     depends_on: [examples.web_migration_performance]
-  - id: sdk.distribution.separate-rust-crate
+  - id: sdk.distribution.single-openmates-crate
     type: parity
-    must: Publish the reusable Rust SDK as its own crates.io library crate, separate from the installable CLI application crate, with explicit versioned development prereleases. npm and Python remain supported direct SDK libraries and retain shared capability, schema, crypto-vector and executable conformance release obligations. This migration does not add GitHub prebuilt executable release assets.
+    must: Publish the reusable Rust SDK as the library of the single `openmates` crate on crates.io, which also holds the CLI binary (owner decision 2026-12-05). A library-only user disables default features (`cargo add openmates --no-default-features`) and links the SDK without the CLI's dependencies. Cryptography uses upstream crates, never published forks. Use explicit versioned development prereleases. npm and Python remain supported direct SDK libraries and retain shared capability, schema, crypto-vector and executable conformance release obligations. Prebuilt CLI executables on GitHub Releases belong to the CLI surface (cli.distribution.prebuilt-installer), not to the SDK.
     depends_on: [examples.sdk_distribution]
   - id: sdk.parity.executable-release-gate
     type: parity

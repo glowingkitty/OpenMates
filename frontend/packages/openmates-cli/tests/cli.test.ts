@@ -3931,6 +3931,40 @@ describe("apps metadata commands", () => {
     });
   });
 
+  // contract-test: supporting surface=cli assertions=cli.apps.skill-info-chat-only
+  it("describes chat-only skills from app metadata instead of failing with 404/405", async () => {
+    const server = createServer((request, response) => {
+      if (request.method === "GET" && request.url?.startsWith("/v1/apps/design/metadata")) {
+        writeJson(response, {
+          id: "design",
+          name: "Design",
+          skills: [{ id: "embroidery", name: "Embroidery", description: "Turn a vector graphic into machine files.", providers: [{ name: "E2B" }] }],
+        });
+        return;
+      }
+      if (request.method === "GET" && request.url === "/openapi.json") {
+        writeJson(response, { paths: {} });
+        return;
+      }
+      response.writeHead(request.url === "/v1/apps/design/skills/search_icons" ? 405 : 404);
+      response.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    const apiUrl = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+    try {
+      const output = await runCliAsync(["--api-url", apiUrl, "apps", "skill-info", "design", "embroidery"]);
+      assert.match(output, /Embroidery/);
+      assert.match(output, /openmates apps design embroidery --file <graphic\.svg> --width <mm>/);
+      assert.doesNotMatch(output, /undefined/);
+      const json = JSON.parse(await runCliAsync(["--api-url", apiUrl, "apps", "skill-info", "design", "embroidery", "--json"]));
+      assert.equal(json.id, "embroidery");
+      assert.equal(json.rest_api, false);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it("lists public example chats linked to an app skill as JSON", () => {
     const output = runCliWithoutSession([
       "apps", "examples", "web", "search", "--json",

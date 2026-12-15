@@ -94,7 +94,7 @@ final class NativeVoiceCallRootRuntime: ObservableObject {
     static func identity(auth: AuthManager) -> String {
         [auth.currentUser?.id ?? "", auth.state == .authenticated ? "signed-in" : "signed-out",
          ServerProfile.current().id, OfflineStore.shared.scopeGeneration.uuidString,
-         ChatKeyManager.shared.cacheGeneration.uuidString, String(TeamWorkspaceContext.shared.contextEpoch)].joined(separator: "|")
+         ChatKeyManager.shared.accountKeyGeneration.uuidString, String(TeamWorkspaceContext.shared.contextEpoch)].joined(separator: "|")
     }
     func configure(auth: AuthManager, store: ChatStore, socket: WebSocketManager,
                    artifacts: @escaping ArtifactRouter) async {
@@ -106,7 +106,7 @@ final class NativeVoiceCallRootRuntime: ObservableObject {
               TeamWorkspaceContext.shared.teamID == nil else { return }
         router = artifacts
         self.auth = auth; self.store = store; self.socket = socket
-        team = TeamWorkspaceContext.shared.snapshot; keyGeneration = ChatKeyManager.shared.cacheGeneration
+        team = TeamWorkspaceContext.shared.snapshot; keyGeneration = ChatKeyManager.shared.accountKeyGeneration
         ownerIdentity = identity
         let factory = NativeVoiceCallAppFactory(auth: auth, store: store, socket: socket)
         self.factory = factory
@@ -189,7 +189,7 @@ final class NativeVoiceCallRootRuntime: ObservableObject {
               scope.profileID == ServerProfile.current().id,
               scope.workspaceGeneration == OfflineStore.shared.scopeGeneration,
               let team, team.teamID == nil, TeamWorkspaceContext.shared.isCurrent(team),
-              keyGeneration == ChatKeyManager.shared.cacheGeneration,
+              keyGeneration == ChatKeyManager.shared.accountKeyGeneration,
               let chat = store?.chat(for: scope.chatID), chat.teamId == nil, chat.isSharedByOthers != true,
               ChatKeyManager.shared.encryptedKey(for: scope.chatID) == chat.encryptedChatKey,
               ChatKeyManager.shared.key(for: scope.chatID) != nil
@@ -332,7 +332,7 @@ private struct NativeVoiceCallRootOverlayContent: View {
                             if presentation.toolWorking { Text(AppStrings.nativeCall("working")) }
                         }.font(.omSmall).padding(.spacing4).background(Color.grey10)
                             .clipShape(RoundedRectangle(cornerRadius: .radius4))
-                            .padding(.bottom, 84)
+                            .padding(.bottom, .spacing32 + .spacing10)
                     }.allowsHitTesting(false)
                 }
             }
@@ -362,7 +362,7 @@ struct NativeVoiceCallDraftRecoveryStrip: View {
                     }
                 }
             }.padding(.spacing4).background(Color.grey10)
-                .clipShape(RoundedRectangle(cornerRadius: .radius4)).padding(.bottom, 88)
+                .clipShape(RoundedRectangle(cornerRadius: .radius4)).padding(.bottom, .spacing32 + .spacing12)
         }
     }
 }

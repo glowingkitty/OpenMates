@@ -285,7 +285,7 @@ struct WebsiteEmbedRenderer: View {
 
     private func parseRelativeDate(_ value: String) -> Date? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if let date = ISO8601DateFormatter().date(from: value) {
+        if let date = ISODate.parse(value) {
             return date
         }
         if trimmed == "today" || trimmed == "just now" {

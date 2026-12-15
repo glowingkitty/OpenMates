@@ -33,6 +33,9 @@ class TeamMessageTransport:
     should_trigger_ai: bool
     inference_history: tuple[AIHistoryMessage, ...] | None
     mentioned_user_ids: tuple[str, ...]
+    # Chat-key ciphertext of the sender's placeholder mappings; relayed so the
+    # other participants can restore names in the live message, never read here.
+    encrypted_pii_mappings: str | None = None
 
     @property
     def ai_sender_name(self) -> str | None:
@@ -61,6 +64,11 @@ def parse_team_message_transport(payload: dict[str, Any], message_payload: dict[
     validate_client_encrypted_chat_payload(str(message_payload.get("message_id") or "unknown"), encrypted_content)
     if "content" in message_payload:
         raise ValueError("Team message plaintext must not be sent in the message envelope")
+    encrypted_pii_mappings = message_payload.get("encrypted_pii_mappings")
+    if encrypted_pii_mappings is not None:
+        if not isinstance(encrypted_pii_mappings, str):
+            raise ValueError("Team message PII mappings must be client ciphertext")
+        validate_client_encrypted_chat_payload(str(message_payload.get("message_id") or "unknown"), encrypted_pii_mappings)
 
     mentioned_user_ids = tuple(
         dict.fromkeys(
@@ -71,14 +79,14 @@ def parse_team_message_transport(payload: dict[str, Any], message_payload: dict[
     )
     invocation = payload.get("team_ai_invocation")
     if invocation is None:
-        return TeamMessageTransport(encrypted_content, False, None, mentioned_user_ids)
+        return TeamMessageTransport(encrypted_content, False, None, mentioned_user_ids, encrypted_pii_mappings)
     if not isinstance(invocation, dict) or not isinstance(invocation.get("history"), list):
         raise ValueError("Team AI invocation requires full current chat history")
 
     history = tuple(AIHistoryMessage.model_validate(item) for item in invocation["history"])
     if not history or history[-1].role != "user" or not should_trigger_team_ai(history[-1].content, is_team_chat=True):
         raise ValueError("Team AI invocation history must end with an @openmates or known Mate mention")
-    return TeamMessageTransport(encrypted_content, True, history, mentioned_user_ids)
+    return TeamMessageTransport(encrypted_content, True, history, mentioned_user_ids, encrypted_pii_mappings)
 
 
 def normalize_team_ai_inference_request(inference_request: dict[str, Any]) -> dict[str, Any]:

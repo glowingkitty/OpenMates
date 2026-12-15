@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from backend.apps.ai.processing.content_sanitization import JEV_SAFE_THRESHOLD
+from backend.shared.python_utils.prompt_injection_decisions import SAFE_THRESHOLD as JEV_SAFE_THRESHOLD
 from backend.apps.pdf.services.pdf_safety import (
     INJECTION_CRITERIA, INJECTION_INSTRUCTIONS, _injection_question,
 )

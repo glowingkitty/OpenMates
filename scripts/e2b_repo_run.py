@@ -12,6 +12,8 @@ Usage: python3 scripts/e2b_repo_run.py --repo PATH --sandbox-root DIR
 from __future__ import annotations
 
 import argparse
+import importlib.util
+import os
 import shlex
 import subprocess
 import sys
@@ -97,6 +99,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if importlib.util.find_spec("e2b") is None:
+        python = heavy_remote.VENV_DIR / "bin" / "python"
+        if python.is_file() and Path(sys.executable) != python:
+            os.execv(python, [str(python), __file__, *(sys.argv[1:] if argv is None else argv)])
+        print("E2B SDK missing; run python3 scripts/heavy_slot.py remote-setup", file=sys.stderr)
+        return 2
     return run(args.repo, args.revision, args.command, args.timeout, args.sandbox_root)
 
 

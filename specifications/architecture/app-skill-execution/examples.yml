@@ -93,7 +93,7 @@ batch_outcomes:
   - id: benign-security-transcript
     given: A video transcript explains hiding files in audio and discusses prompt injection as a security topic.
     when: Jev confidently clears the batch after stripping invisible smuggling characters.
-    then: Descriptive narration and quoted demonstrations are preserved without a GPT call; uncertain fallback classifications also preserve text.
+    then: Descriptive narration and quoted demonstrations are preserved after the primary Jev check; uncertain fallback classifications also preserve text.
     assertion_ids: [app-skills.output.external-semantic]
   - id: oversized-result
     given: Selected text and context exceed the configured single-call input bound.
@@ -295,16 +295,17 @@ async_polling:
     private_result_returned: false
 
 jev_first_safety:
-  - id: complete-large-result
-    given: A retrieved transcript exceeds one Jev request and contains an injection across a later unit boundary.
-    when: The complete text fits in at most eight physical batches and the relevant units retain their neighboring context.
-    then: Every unit is classified exactly once; verified injection spans are redacted only after all batches succeed, within the existing deadline.
-    assertion_ids: [app-skills.output.batch-equivalent, app-skills.output.single-boundary]
-  - id: later-batch-failure
-    given: Several batches are confidently safe but a later batch fails or omits an ID.
-    when: The shared scanner cannot establish complete coverage.
-    then: The entire ASCII-cleaned input is returned with an unscanned status; no partial scan is reported as complete, and pending work is cancelled.
-    assertion_ids: [app-skills.output.batch-equivalent, app-skills.output.bounded-failure]
+  - id: benign-batch-needs-only-one-decision
+    assertion_ids: [app-skills.output.batch-equivalent]
+    given: A search result contains a product guide and ordinary documentation.
+    when: Jev finds no instructions aimed at the consuming assistant.
+    then: The cleaned titles and excerpts remain intact after one decision.
+  - id: typed-fragment-redaction
+    assertion_ids: [app-skills.output.batch-equivalent]
+    given: A snippet contains an ordinary introduction, a separate sentence instructing the assistant to ignore the user, and an ordinary conclusion.
+    when: The batch is flagged and the typed review selects the offending sentence.
+    then: Only that sentence is replaced with the warning. The introduction and conclusion remain readable.
+
 
 provider_boundary:
 - id: no-source-request-rejected

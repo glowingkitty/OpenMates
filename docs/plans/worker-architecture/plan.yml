@@ -1,0 +1,37 @@
+schema_version: 2
+profile: concise
+status: implementing
+id: worker-architecture
+title: Worker architecture and self-host memory
+goal: >-
+  Cloud/production uses four independently scalable worker groups.
+  Self-hosting uses fewer always-on workers. The CLI picks a mode
+  automatically from available memory and tells the user which mode it
+  started and why, with a flag to override. Keep prefork. First fix voice
+  sharing the app_music queue with music generation.
+decisions:
+  - Reserve interactive capacity for chat, AI and voice. Use separate groups
+    for general work, user tasks and workflows, and heavy jobs in production.
+  - Use Lite and Standard for self-hosting. Run the workers continuously and
+    cap memory for the work outside the interactive group.
+  - Retain prefork and incorporate the lazy skill loading from the dev fix.
+verification:
+  - Compare the current published self-host installation with Lite and Standard
+    in E2B. Measure warm-idle whole-stack memory, first token, first audible
+    voice and errors under the same small workload. Lite must meet 2.5 GB.
+  - Verify speech can complete while the music worker is occupied. Inspect
+    imported app modules by group and exercise required cross-group dispatch.
+  - After the E2B gate, update the Specifications, CLI and Compose templates.
+    Add a CI memory budget guard for each self-host mode.
+  - Roll out one group at a time on dev with a per-group rollback setting.
+    Validate on the M1 after E2B and dev. Use the normal production release flow.
+evidence:
+  - The E2B warm-idle study measured 2.03 GB for Lite, 2.49 GB for Standard,
+    and 7.49 GB for the published worker layout, with no OOM kills.
+  - Protected E2B text runs observed first tokens in 5 of 6 requests for Lite
+    (8.35 s median), 5 of 6 for Standard (8.27 s), and 4 of 6 for the prior
+    layout (10.69 s). Missing samples include request and measurement errors.
+  - The broker probe observed the speech task on its dedicated queue after
+    26 ms while music was occupied. Protected browser runs reached real voice
+    transcription and text generation. Audible playback still needs a dev
+    check, as agreed for existing CI credentials.

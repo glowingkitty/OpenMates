@@ -9,16 +9,28 @@ use super::hosted::HostedHead;
 use super::hosted_base::{HOSTED_SOURCE, normalize_path, refused, seal};
 use super::*;
 
+mod checkpoint;
+#[cfg(test)]
+mod checkpoint_tests;
+mod dependency_checkpoint;
+mod document_search;
+mod folder_hydration;
 mod links;
+mod media;
+mod media_output;
 mod merge;
+mod ocr;
 mod ops;
+mod read_only;
 mod revision;
 pub mod server;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_support;
+mod transcription;
 mod tree;
+mod video_edit;
 
 pub use merge::MergeOutcome;
 pub use ops::OpOutcome;

@@ -15,6 +15,9 @@ mod phase_runtime;
 mod phase_algorithm;
 #[path="completion_recovery_io_algorithm.rs"]
 mod phase_io;
+#[path = "completion_recovery_personal_http.rs"]
+mod personal_http;
+use personal_http::RecoveryTransport;
 #[path="completion_recovery_key_algorithm.rs"]
 mod phase_key;
 #[path="completion_recovery_reconcile.rs"]
@@ -144,7 +147,7 @@ impl OriginalForegroundRecoveryAdmission {
     }}
 }
 pub struct CompletionRecoveryStage {
-    socket: Socket,
+    transport: RecoveryTransport,
     checkpoint: CompletionRecoveryCheckpoint,
     key: Key,
     fence: RecoveryFence,
@@ -680,6 +683,42 @@ impl Client {
         let job = checkpoint.job.clone();
         self.stage_recovery(&job, Some(checkpoint), cancel).await
     }
+    /// Stage a Personal completion using the original HTTPS admission's identities.
+    /// Wait briefly for the current job before returning a deferred reply. A
+    /// deferred reply can be checked again without sending the user message again.
+    /// Commit a ready stage with the digest of its successfully stored checkpoint.
+    pub async fn stage_personal_completion_https(
+        &mut self,
+        admission: &super::PersonalHttpTurnAdmission,
+        checkpoint: Option<CompletionRecoveryCheckpoint>,
+        cancel: &CancellationToken,
+    ) -> Result<CompletionRecoveryAdmission> {
+        self.require_session()?;
+        if self.team()?.is_some() {
+            return Err(Error::Forbidden);
+        }
+        let job = personal_http::processing_job(admission)?;
+        let wait_until = Instant::now() + Duration::from_secs(25);
+        loop {
+            let result = phase_algorithm::stage_with_transport(
+                &mut phase_runtime::BorrowedRecoveryPhases { client: self },
+                &job,
+                checkpoint.clone(),
+                cancel,
+                true,
+            )
+            .await?;
+            if !matches!(result, OriginalForegroundRecoveryAdmission::Deferred)
+                || Instant::now() >= wait_until
+            {
+                return Ok(result.into_public());
+            }
+            tokio::select! {
+                () = cancel.cancelled() => return Err(Error::Cancelled),
+                () = crate::platform::time::sleep(Duration::from_secs(2)) => {}
+            }
+        }
+    }
     async fn stage_recovery(&mut self,job:&CompletionRecoveryJob,
         saved:Option<CompletionRecoveryCheckpoint>,cancel:&CancellationToken,
     )->Result<CompletionRecoveryAdmission>{
@@ -727,8 +766,16 @@ pub(super) fn decode_main_completion(
     key: &[u8; 32],
     identity: &crypto::RecoveryIdentity,
 ) -> Result<Value> {
-    let pair = crypto::recovery_keypair(key, &identity.chat_id, identity.key_version)?;
-    let plain = crypto::open_recovery_envelope(envelope, &pair.private_key, identity)?;
+    // Classical v1 or hybrid X-Wing v3 (plan post-quantum-hybrid D6).
+    let plain = crypto::recovery_pq::open_recovery_any(
+        envelope,
+        key,
+        &identity.chat_id,
+        identity.key_version,
+        &crypto::recovery_associated_data(identity)?,
+        1,
+        16 * 1024 * 1024,
+    )?;
     let recovered: Value = serde_json::from_slice(&plain)?;
     let recovered =
         admit_recovery_plain(recovered, |value| validate_main_plaintext(value, identity))?;
@@ -874,10 +921,11 @@ fn decode_metadata_completion(
         return Err(Error::Protocol);
     }
     let envelope: Value = serde_json::from_str(serialized)?;
-    let pair = crypto::recovery_keypair(key, &job.chat_id, job.chat_key_version)?;
-    let plain = crypto::open_recovery_with_aad(
+    let plain = crypto::recovery_pq::open_recovery_any(
         &envelope,
-        &pair.private_key,
+        key,
+        &job.chat_id,
+        job.chat_key_version,
         &metadata_aad(owner, job)?,
         1,
         64 * 1024,

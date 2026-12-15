@@ -27,7 +27,7 @@ test('three iPad-size example tabs survive concurrent open and reload', async ({
 	})));
 	const bootCount = (tab: any) => tab.evaluate(() => Number(sessionStorage.getItem('__example_multitab_boot_count')));
 	const exampleContent = (tab: any, index: number) => cases[index].focus
-		? tab.getByRole('button', { name: "Activated 'Book discussion'" })
+		? tab.getByRole('button', { name: "Activated ‘Book discussion’ focus mode" })
 		: tab.getByTestId('embed-preview').first();
 
 	await Promise.all(pages.map((tab: any, index: number) =>

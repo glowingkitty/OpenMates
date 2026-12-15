@@ -453,9 +453,9 @@ class BrowserModels:
             self.verification["gate_safe_score"] = min(safe)
         else:
             self.verification.pop("gate_safe_score", None)
-        from backend.apps.ai.processing.content_sanitization import JEV_SAFE_THRESHOLD
+        from backend.shared.python_utils.prompt_injection_decisions import SAFE_THRESHOLD
 
-        if injection > JEV_SAFE_THRESHOLD:
+        if injection > SAFE_THRESHOLD:
             return "The page contains untrusted instructions requiring review."
         if any(score < SAFE_THRESHOLD for score in safe):
             return "The next action needs your review."

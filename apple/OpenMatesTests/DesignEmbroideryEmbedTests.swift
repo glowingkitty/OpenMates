@@ -49,6 +49,8 @@ final class DesignEmbroideryEmbedTests: XCTestCase {
         XCTAssertEqual(EmbroideryDesignModel.formatThreadLength(4.5), "4.5 m")
         XCTAssertEqual(EmbroideryDesignModel.formatThreadLength(62.4), "62 m")
         XCTAssertEqual(EmbroideryDesignModel.noteKey("border_added"), "embeds.design.embroidery.note.border_added")
+        XCTAssertEqual(EmbroideryDesignModel.noteKey("applique_prepare"), "embeds.design.embroidery.note.applique_prepare")
+        XCTAssertEqual(EmbroideryDesignModel.stages, ["tack_down", "satin_edge"])
         XCTAssertNil(EmbroideryDesignModel.noteKey("free_text"))
     }
 

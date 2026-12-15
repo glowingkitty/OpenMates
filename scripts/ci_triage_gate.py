@@ -26,8 +26,10 @@ a note of kind "approach" and starts the identical-failure count over.
 
 Cost cap: once a target failed ATTEMPT_CAP times in total for this chat since
 its last success (different diagnostics, triage and approach notes do not
-reset this count), the chat stops and sends the owner ONE plain question push
-with the cause and the options. Only `--after-owner-answer <receipt>`, a
+reset this count), the chat stops retrying that target and records the cause
+and options in its Task. Send one question push only if the next step needs
+a product decision or authorization for larger spend, a production change
+or an irreversible action. Only `--after-owner-answer <receipt>`, a
 dev-connector receipt that `owner_message.py` verifies for this chat, opens it
 again; the answer is recorded and starts both counts over.
 """
@@ -263,12 +265,12 @@ def switch_refusal(braked: dict[str, list[str]]) -> str:
         f"Read the failures (`python3 scripts/ci_coordinator.py failures {' '.join(ids)}`), write down what "
         "you learned, and switch to a genuinely different approach: more diagnostics, a different "
         "hypothesis, or a smaller reproduction. Resubmit with --new-approach \"<what you learned; what is "
-        "different now>\". Ask Marco only for a real decision (product choice, money, credentials, something "
-        f"only he can do, or a risk). After {ATTEMPT_CAP} failed attempts the cost cap stops the target."
+        f"different now>\". After {ATTEMPT_CAP} failed attempts the cost cap stops the target. "
+        "Small test costs are pre-approved. Choose the safest in-scope option and report it."
     )
 
 def brake_refusal(braked: dict[str, list[str]], *, asked: bool = False) -> str:
-    """Refusal at the cost cap: the one case where the chat stops and asks the owner."""
+    """Explain the retry cap and when a decision warrants asking the owner."""
     ids = [job_id for failed in braked.values() for job_id in failed[-LOOP_BRAKE_AT:]]
     listed = ", ".join(f"{target} ({len(failed)} failed attempts)" for target, failed in braked.items())
     if asked:
@@ -277,10 +279,10 @@ def brake_refusal(braked: dict[str, list[str]], *, asked: bool = False) -> str:
     return (
         f"Cost cap: {listed}, the limit is {ATTEMPT_CAP}. Stop. Read the latest failures (`python3 "
         f"scripts/ci_coordinator.py failures {' '.join(ids)}`), note what you tried and learned in the Task, "
-        "then send Marco ONE plain question push with the cause and the options: `python3 "
-        "scripts/agent_question.py ask --question \"<cause in one sentence; which option?>\" --option "
-        "\"<option 1>\" --option \"<option 2>\"` (or --recommendation), and end your turn. When his answer "
-        "arrives through the dev connector, resubmit with --after-owner-answer <its receipt>."
+        "and report the blocker. Use `scripts/agent_question.py ask` only if the next step needs Marco "
+        "for a real product decision, larger spend, a production change or an irreversible action. "
+        "Small test costs are pre-approved. To reopen the target, use --after-owner-answer <receipt> "
+        "from a verified dev-connector answer."
     )
 
 def verify_owner_answer(receipt: str, chat_id: str) -> tuple[bool, str]:

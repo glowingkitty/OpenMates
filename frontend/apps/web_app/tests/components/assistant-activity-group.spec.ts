@@ -207,7 +207,7 @@ test.describe('Completed assistant activity disclosure', () => {
       type: 'sub_chat_progress', chat_id: 'preview-live-activity-parent', task_id: 'preview-live-task', status: 'completed',
     } })));
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(toggle).toHaveText("Activated 'Deep research' & worked in sub chats.");
+    await expect(toggle).toHaveText("Activated ‘Deep research’ focus mode & worked in sub chats.");
     await expect(body).toHaveCount(0);
     await toggle.click();
     await expect(body.getByTestId('focus-mode-bar')).toBeVisible();

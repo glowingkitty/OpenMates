@@ -2868,34 +2868,15 @@ async def _async_persist_new_chat_suggestions(
             for encrypted_suggestion in encrypted_suggestions
         ]
 
-        # Create suggestions one-by-one using create_item (Directus doesn't support bulk create)
-        # Note: This is more API calls but ensures data integrity
-        failed_count = 0
-        for suggestion_record in suggestion_records:
-            try:
-                success, result = await directus_service.create_item(
-                    collection="new_chat_suggestions",
-                    payload=suggestion_record
-                )
-
-                if not success:
-                    logger.warning(f"Failed to create single suggestion for user {hashed_user_id}: {result}")
-                    failed_count += 1
-            except Exception as e:
-                logger.warning(f"Exception creating single suggestion for user {hashed_user_id}: {e}")
-                failed_count += 1
-
-        if failed_count > 0:
-            logger.warning(f"Created {len(suggestion_records) - failed_count}/{len(suggestion_records)} new chat suggestions (task_id: {task_id}), {failed_count} failed")
-        else:
-            logger.info(
-                f"Successfully persisted {len(encrypted_suggestions)} new chat suggestions "
-                f"for user {hashed_user_id} using individual creation (task_id: {task_id})"
-            )
-
-        # If all failed, raise error
-        if failed_count == len(suggestion_records):
-            raise RuntimeError(f"Failed to create all {len(suggestion_records)} suggestions")
+        # One request for the whole batch: six sequential inserts kept the CMS
+        # busy for up to 2 s while the user's next turn was being admitted.
+        success, result = await directus_service.create_items("new_chat_suggestions", suggestion_records)
+        if not success:
+            raise RuntimeError(f"Failed to create {len(suggestion_records)} suggestions: {result}")
+        logger.info(
+            f"Successfully persisted {len(encrypted_suggestions)} new chat suggestions "
+            f"for user {hashed_user_id} in one request (task_id: {task_id})"
+        )
 
         # Enforce rolling window of MAX_NEW_CHAT_SUGGESTIONS per user.
         # Fetch all suggestions, delete any beyond the limit (oldest first, sorted by created_at desc).

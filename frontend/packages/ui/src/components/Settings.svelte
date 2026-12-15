@@ -427,6 +427,10 @@ changes to the documentation (to keep the documentation up to date).
                     return filtered; // Skip this route
                 }
             }
+            // The OpenMates API key page exists only on self-hosted servers.
+            if (!isSelfHosted && key === 'server/openmates-key') {
+                return filtered;
+            }
 
             // In restricted (pair) sessions, hide account settings and settings/memories.
             // The sessions page is still accessible so users can see and manage their sessions.
@@ -1745,6 +1749,8 @@ changes to the documentation (to keep the documentation up to date).
                 activeSubMenuTitleKey = 'settings.software_updates';
             } else if (settingsPath === 'server/safety-reviews') {
                 activeSubMenuTitleKey = 'safety_appeal.admin_title';
+            } else if (settingsPath === 'server/openmates-key') {
+                activeSubMenuTitleKey = 'settings.server.openmates_key.title';
             } else if (settingsPath === 'server/anonymous-free-usage') {
                 activeSubMenuTitleKey = 'settings.server.anonymous_free_usage_budget.title';
             } else if (settingsPath === 'privacy/connected-accounts' || settingsPath === 'account/connected-accounts') {

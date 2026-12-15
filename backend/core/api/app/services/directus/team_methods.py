@@ -195,7 +195,7 @@ class TeamMethods:
                     "filter[hashed_team_id][_in]": hashed_ids,
                     "filter[hashed_user_id][_eq]": user_hash,
                     "filter[status][_eq]": ACTIVE_STATUS,
-                    "fields": "hashed_team_id,hashed_user_id,team_key_epoch,encrypted_team_key,status",
+                    "fields": "hashed_team_id,hashed_user_id,team_key_epoch,encrypted_team_key,encrypted_team_key_v2,status",
                     "limit": -1,
                 },
                 no_cache=True,
@@ -225,7 +225,10 @@ class TeamMethods:
                 "security_policy": normalize_security_policy(row.get("security_policy") or {}),
                 "role": membership.get("role"),
                 "team_key_epoch": row.get("team_key_epoch") or TEAM_KEY_EPOCH_V1,
-                **({"encrypted_team_key": wrapper["encrypted_team_key"]} if wrapper else {}),
+                **({"encrypted_team_key": wrapper["encrypted_team_key"]}
+                   if wrapper and wrapper.get("encrypted_team_key") else {}),
+                **({"encrypted_team_key_v2": wrapper["encrypted_team_key_v2"]}
+                   if wrapper and wrapper.get("encrypted_team_key_v2") else {}),
             })
         return teams
 
@@ -266,14 +269,19 @@ class TeamMethods:
                 "filter[hashed_user_id][_eq]": user_hash,
                 "filter[status][_eq]": ACTIVE_STATUS,
                 "filter[team_key_epoch][_eq]": epoch,
-                "fields": "encrypted_team_key",
+                "fields": "encrypted_team_key,encrypted_team_key_v2",
                 "limit": 1,
             },
             no_cache=True,
             admin_required=True,
         )
         if wrappers and isinstance(wrappers, list):
-            return {"encrypted_team_key": wrappers[0]["encrypted_team_key"]}
+            return {
+                **({"encrypted_team_key": wrappers[0]["encrypted_team_key"]}
+                   if wrappers[0].get("encrypted_team_key") else {}),
+                **({"encrypted_team_key_v2": wrappers[0]["encrypted_team_key_v2"]}
+                   if wrappers[0].get("encrypted_team_key_v2") else {}),
+            }
         return {}
 
     async def get_team_profile_image_private_record(self, team_id: str, user_id: str) -> dict[str, Any] | None:

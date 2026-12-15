@@ -12,6 +12,7 @@ import re
 import time
 import uuid
 import base64
+import lzma
 import zlib
 from typing import Any
 
@@ -191,7 +192,10 @@ INLINE_IMAGE_OMITTED_TEXT = (
 
 
 def _is_inline_image_block(value: Any) -> bool:
-    if not isinstance(value, dict) or value.get("type") not in {"image_url", "input_image"}:
+    # Tool schemas in the native state carry JSON-schema "type" lists (["string", "null"]).
+    if not isinstance(value, dict) or not isinstance(value.get("type"), str):
+        return False
+    if value["type"] not in {"image_url", "input_image"}:
         return False
     image = value.get("image_url")
     url = image.get("url") if isinstance(image, dict) else image
@@ -249,19 +253,29 @@ def checkpoint_size_breakdown(request_payload: dict[str, Any], checkpoint: dict[
             "largest_history_entries_raw": largest}
 
 
+# The checkpoint holds the turn several times (message history, native provider state and its
+# snapshot), each with the full system prompt and every file written so far. zlib's 32 KiB window
+# cannot share those far-apart copies; LZMA's dictionary can, so an agentic Project turn that
+# wrote several files still fits. zlib stays readable for checkpoints queued before the switch.
+CHECKPOINT_CODEC = "json-lzma-base64-v1"
+_LEGACY_CHECKPOINT_CODEC = "json-zlib-base64-v1"
+_MAX_RAW_CHECKPOINT = 4_000_000
+_MAX_COMPRESSED_CHECKPOINT = 140_000
+
+
 def pack_private_checkpoint(request_payload: dict[str, Any], checkpoint: dict[str, Any]) -> dict[str, str]:
     """One bounded JSON copy of the private turn in the API-only sealed handoff."""
     raw = json.dumps({"request": compact_inline_images(request_payload),
                       "checkpoint": compact_inline_images(checkpoint)}, ensure_ascii=False,
                      separators=(",", ":")).encode("utf-8")
-    if len(raw) > 4_000_000:
+    if len(raw) > _MAX_RAW_CHECKPOINT:
         raise RuntimeError("Same-turn private checkpoint exceeds the bounded handoff")
-    compressed = zlib.compress(raw, level=6)
-    if len(compressed) > 140_000:
+    compressed = lzma.compress(raw, format=lzma.FORMAT_XZ, preset=2)
+    if len(compressed) > _MAX_COMPRESSED_CHECKPOINT:
         logger.warning("Same-turn checkpoint over the handoff limit: compressed=%d raw=%d parts=%s",
                        len(compressed), len(raw), checkpoint_size_breakdown(request_payload, checkpoint))
         raise RuntimeError("Same-turn private checkpoint cannot fit in transient handoff")
-    return {"codec": "json-zlib-base64-v1", "data": base64.b64encode(compressed).decode("ascii")}
+    return {"codec": CHECKPOINT_CODEC, "data": base64.b64encode(compressed).decode("ascii")}
 
 
 def preflight_private_checkpoint_capacity(
@@ -276,23 +290,35 @@ def preflight_private_checkpoint_capacity(
         "native_main_snapshot": native_main_snapshot,
     })
     if len(preview["data"]) > 160_000:
+        # Sizes and labels only, as in pack_private_checkpoint: no message text or keys.
+        logger.warning("Same-turn checkpoint headroom exhausted: encoded=%d parts=%s",
+                       len(preview["data"]), checkpoint_size_breakdown(request_payload, {
+                           "current_message_history": transcript, "native_state": native_state,
+                           "native_main_snapshot": native_main_snapshot}))
         raise RuntimeError("Same-turn checkpoint headroom is exhausted")
 
 
 def unpack_private_checkpoint(value: Any) -> tuple[dict[str, Any], dict[str, Any]]:
-    if not isinstance(value, dict) or value.get("codec") != "json-zlib-base64-v1":
+    codec = value.get("codec") if isinstance(value, dict) else None
+    if codec not in {CHECKPOINT_CODEC, _LEGACY_CHECKPOINT_CODEC}:
         raise RuntimeError("Same-turn checkpoint encoding is invalid")
     encoded = value.get("data")
     if not isinstance(encoded, str) or len(encoded) > 190_000:
         raise RuntimeError("Same-turn checkpoint encoding is too large")
     try:
         compressed = base64.b64decode(encoded, validate=True)
-        inflater = zlib.decompressobj()
-        raw = inflater.decompress(compressed, 4_000_001)
-        if len(raw) > 4_000_000 or inflater.unconsumed_tail or not inflater.eof:
+        if codec == CHECKPOINT_CODEC:
+            decompressor = lzma.LZMADecompressor(format=lzma.FORMAT_XZ)
+            raw = decompressor.decompress(compressed, max_length=_MAX_RAW_CHECKPOINT + 1)
+            complete = decompressor.eof and not decompressor.unused_data
+        else:
+            inflater = zlib.decompressobj()
+            raw = inflater.decompress(compressed, _MAX_RAW_CHECKPOINT + 1)
+            complete = inflater.eof and not inflater.unconsumed_tail
+        if len(raw) > _MAX_RAW_CHECKPOINT or not complete:
             raise ValueError("checkpoint too large or incomplete")
         data = json.loads(raw)
-    except (ValueError, zlib.error) as exc:
+    except (ValueError, zlib.error, lzma.LZMAError) as exc:
         raise RuntimeError("Same-turn checkpoint cannot be restored") from exc
     if not isinstance(data, dict) or not isinstance(data.get("request"), dict) or not isinstance(data.get("checkpoint"), dict):
         raise RuntimeError("Same-turn checkpoint shape is invalid")

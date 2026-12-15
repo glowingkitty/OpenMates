@@ -197,15 +197,16 @@ pub(crate) struct Discovery {
     pub(crate) notes: Vec<String>,
 }
 
-fn personal() -> ProjectFilters {
+fn creation_scope(team_id: Option<&str>) -> ProjectFilters {
     ProjectFilters {
-        personal: true,
+        personal: team_id.is_none(),
+        team_id: team_id.map(str::to_owned),
         ..Default::default()
     }
 }
 
 /// Look for placeholders addressed to this device and add them to `state`.
-/// Personal Projects only: placeholders of Team Projects are not bound here.
+/// Only Projects in the host's current Personal or Team context are eligible.
 ///
 /// # Errors
 /// `Invalid` for an unreadable settings or record file; session and transport
@@ -216,7 +217,7 @@ pub(crate) async fn discover(
     state: &mut HostState,
 ) -> Result<Discovery> {
     let mut found = Discovery::default();
-    if state.sources.iter().any(|s| s.team_id.is_some()) || state.sources.len() >= MAX_SOURCES {
+    if state.sources.len() >= MAX_SOURCES {
         return Ok(found);
     }
     let configured = load_new_projects_dir(&run.state_dir)
@@ -225,7 +226,7 @@ pub(crate) async fn discover(
     let stored = load_remote_sources(&run.state_dir)
         .map_err(|_| Error::Invalid("remote_sources_invalid"))?;
     let (pending, visible) = {
-        let mut projects = client.projects().with_filters(personal());
+        let mut projects = client.projects().with_filters(creation_scope(run.team_id.as_deref()));
         let pending = projects.pending_source_creations().await?;
         if pending.is_empty() {
             return Ok(found);
@@ -257,7 +258,7 @@ pub(crate) async fn discover(
                 state.sources.push(SourceHostRunSource {
                     project_id,
                     source_id,
-                    team_id: None,
+                    team_id: run.team_id.clone(),
                     // A placeholder has no folder; its binding only serves
                     // `create_source`, which never reads this root.
                     root: PathBuf::new(),
@@ -268,12 +269,12 @@ pub(crate) async fn discover(
                 project_id,
                 source_id,
                 root,
-            } => match complete_backend(client, &project_id, &source_id, &root).await {
+            } => match complete_backend(client, &project_id, &source_id, &root, run.team_id.as_deref()).await {
                 Ok(()) => {
                     state.sources.push(SourceHostRunSource {
                         project_id,
                         source_id,
-                        team_id: None,
+                        team_id: run.team_id.clone(),
                         root,
                     });
                     found.changed = true;
@@ -306,11 +307,13 @@ async fn complete_backend(
     project_id: &str,
     source_id: &str,
     root: &Path,
+    team_id: Option<&str>,
 ) -> HostResult<()> {
     let root_text = root.to_string_lossy().into_owned();
     let mut metadata = serde_json::Map::new();
     metadata.insert("root".into(), json!(root_text));
     metadata.insert("binding_root".into(), json!(root_text));
+    metadata.insert("creation_machine_name".into(), json!(super::runner::local_machine_name()));
     let completion = ProjectSourceCompletion {
         source_type: ProjectSourceType::LocalGitRepository,
         display_name: folder_label(root)?,
@@ -320,7 +323,7 @@ async fn complete_backend(
     };
     client
         .projects()
-        .with_filters(personal())
+        .with_filters(creation_scope(team_id))
         .complete_machine_source(project_id, source_id, completion)
         .await
         .map(|_| ())
@@ -339,11 +342,11 @@ pub(crate) trait CompleteCreation {
 }
 
 /// The real backend completion.
-pub(crate) struct BackendCompletion<'a>(pub(crate) &'a mut Client);
+pub(crate) struct BackendCompletion<'a>(pub(crate) &'a mut Client, pub(crate) Option<&'a str>);
 
 impl CompleteCreation for BackendCompletion<'_> {
     async fn complete(&mut self, project_id: &str, source_id: &str, root: &Path) -> HostResult<()> {
-        complete_backend(self.0, project_id, source_id, root).await
+        complete_backend(self.0, project_id, source_id, root, self.1).await
     }
 }
 

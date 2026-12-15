@@ -11,7 +11,7 @@ const DIRECTORIES: &[(&str, u32)] = &[
     ("backend/core/api/logs", 0o777),
     ("backend/core/directus/uploads", 0o755),
     // Read-only app package mount (core-compose.dev-overrides.yml); parent first.
-    (".openmates", 0o755),
+    (".openmates", 0o700),
     (".openmates/app-packages", 0o755),
     (".cursor", 0o755),
     ("test-results", 0o755),

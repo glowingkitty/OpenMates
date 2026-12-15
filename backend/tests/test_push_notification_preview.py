@@ -230,6 +230,27 @@ def test_apns_chat_without_title_stays_generic_for_the_extension(monkeypatch):
     assert opened() == {'preview': 'Garden answer is ready.'}
 
 
+@pytest.mark.parametrize("target_fields,reason", [
+    ({"notification_public_key": None}, "preview_key_missing"),
+    ({"encryption_version": "synthetic-unsupported-version"}, "preview_version_unsupported"),
+    ({"notification_public_key": "malformed"}, "encryption_failed"),
+    ({"preview_enabled": False}, "device_preview_disabled"),
+])
+# contract-test: supporting surface=gui.apple assertions=apple-notifications.payload.privacy-safe
+def test_apns_chat_fallback_has_generic_wire_fields_and_safe_reason(monkeypatch, caplog, target_fields, reason):
+    service, target, calls, _ = _apns_with_device_key(monkeypatch, target_fields)
+    caplog.set_level(logging.INFO)
+    assert service._send_apns_notification(
+        target, "OpenMates", "Synthetic private text", "synthetic-chat", APNS_CHAT_CATEGORY, None,
+    )
+    assert calls[0]["aps"]["alert"] == {"title": "OpenMates", "body": APNS_CHAT_MESSAGE_BODY}
+    assert "mutable-content" not in calls[0]["aps"]
+    assert "encrypted_notification" not in calls[0]
+    assert f"fallback_reason={reason}" in caplog.text
+    assert "mutable_content=0 envelope_version=none" in caplog.text
+    assert "Synthetic private text" not in caplog.text
+
+
 @pytest.mark.parametrize('prefs,expect_title', [
     ({'aiResponses': True}, True),
     ({'aiResponses': True, 'includeChatTitle': True}, True),
@@ -285,15 +306,15 @@ def _dispatch_with_summary(monkeypatch, prefs, *, headline, metadata):
     app = SimpleNamespace(state=SimpleNamespace(cache_service=cache, directus_service=directus,
                                                 encryption_service=SimpleNamespace()))
     assert asyncio.run(notify(app, "synthetic-user", "synthetic-chat", "The beds are planned.",
-                              chat_title="Garden planning notes"))
+                              chat_title="Garden planning notes", mate_category="general_knowledge"))
     return celery.send_task.call_args.kwargs["kwargs"], read
 
 
 # contract-test: supporting surface=gui.apple assertions=apple-notifications.payload.privacy-safe,apple-notifications.preview.readable
-def test_completion_dispatch_sends_chat_title_and_excerpt_by_default(monkeypatch):
+def test_completion_dispatch_sends_chat_title_assistant_name_and_excerpt_by_default(monkeypatch):
     sent, read = _dispatch_with_summary(monkeypatch, {}, headline="✅ Added 4 models", metadata={"is_hidden": False})
     assert sent["chat_title"] == sent["title"] == "Garden planning notes"
-    assert sent["body"] == "The beds are planned."
+    assert sent["body"] == "George\nThe beds are planned."
     assert sent["chat_context"] is None
     assert sent["language"] == "en"
     read.assert_not_awaited()  # the post-processing summary no longer delays or titles the push
@@ -306,13 +327,16 @@ def test_completion_dispatch_preview_can_be_turned_off(monkeypatch):
 
 
 # contract-test: supporting surface=gui.apple assertions=apple-notifications.payload.privacy-safe,apple-notifications.preview.readable
-@pytest.mark.parametrize("language,generic", [("en", "New message received"), ("de", "Neue Nachricht erhalten")])
-def test_long_markdown_reply_fills_the_payload_under_the_chat_title(monkeypatch, language, generic):
+@pytest.mark.parametrize("language,generic,assistant", [
+    ("en", "New message received", "George"), ("de", "Neue Nachricht erhalten", "Albert"),
+])
+def test_long_markdown_reply_fills_the_payload_under_the_chat_title(monkeypatch, language, generic, assistant):
     from backend.core.api.app.services.push_notification_content import compose_push_content
     reply = ("## Raised beds\n**Good news:** a 1.2 m wide bed works well. ```python\nprint('code')\n```\n"
              "- Fill the bottom with branches and compost before the topsoil goes in.\n") * 60
     content = compose_push_content(preferences={}, chat_title="Garden planning notes",
-                                   preview_text=notification_preview_text(reply), hidden=False)
+                                   preview_text=notification_preview_text(reply), hidden=False,
+                                   mate_category="general_knowledge", language=language)
     service, target, calls, opened = _apns_with_device_key(monkeypatch)
     assert service._send_apns_notification(target, content.title, content.body, 'synthetic-chat', APNS_CHAT_CATEGORY, None,
                                            encrypted_title=content.sealed_title, encrypted_context=content.context,
@@ -320,11 +344,13 @@ def test_long_markdown_reply_fills_the_payload_under_the_chat_title(monkeypatch,
     import httpx
     assert len(httpx.Request('POST', 'https://example.invalid', json=calls[0]).content) <= 4096
     assert calls[0]['aps']['alert'] == {'title': 'OpenMates', 'body': generic}
+    assert assistant not in json.dumps(calls[0])
     shown = opened()
     excerpt = shown['body']
     assert shown['title'] == 'Garden planning notes'
     # The first lines of the answer, line breaks kept; only the last line is cut.
     lines = excerpt.split('\n')
+    assert lines.pop(0) == assistant
     source_lines = {'Raised beds', 'Good news: a 1.2 m wide bed works well.',
                     'Fill the bottom with branches and compost before the topsoil goes in.'}
     assert lines[:3] == ['Raised beds', 'Good news: a 1.2 m wide bed works well.',
@@ -375,7 +401,8 @@ def test_completion_dispatch_hidden_or_unknown_chats_stay_generic(monkeypatch, m
     }))
     directus = SimpleNamespace(chat=SimpleNamespace(get_chat_metadata=AsyncMock(return_value=metadata)))
     app = SimpleNamespace(state=SimpleNamespace(cache_service=cache, directus_service=directus, encryption_service=SimpleNamespace()))
-    assert asyncio.run(notify(app, "synthetic-user", "synthetic-chat", "Secret answer.", chat_title="Secret"))
+    assert asyncio.run(notify(app, "synthetic-user", "synthetic-chat", "Secret answer.", chat_title="Secret",
+                              mate_category="general_knowledge"))
     sent = celery.send_task.call_args.kwargs["kwargs"]
     assert (sent["title"], sent["body"], sent["chat_title"], sent["chat_context"]) == ("OpenMates", "", None, None)
     read.assert_not_awaited()

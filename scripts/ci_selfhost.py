@@ -25,10 +25,29 @@ import time
 import tempfile
 import urllib.request
 
-from ci_environment import require_runner
+from ci_environment import SHARED_DEV_SINK, require_runner
 
 EXPRESSION = re.compile(r"\$\{\{\s*([^}]+?)\s*\}\}")
 EXPECTED_SETUP_ACTIONS = {"actions/checkout@v4", "actions/setup-node@v4", "pnpm/action-setup@v4", "actions/upload-artifact@v4"}
+# The security policy pins workflow actions to full commit SHAs
+# (`owner/name@<40 hex>`); a pinned known action is the same setup step.
+EXPECTED_SETUP_ACTION_NAMES = {action.split("@", 1)[0] for action in EXPECTED_SETUP_ACTIONS}
+
+
+def npm_global_bin(env: dict) -> str:
+    """The folder `npm install -g` links binaries into on this runner."""
+    prefix = subprocess.run(["npm", "prefix", "-g"], env=env, text=True, capture_output=True,
+                            check=True, timeout=60).stdout.strip()
+    if not prefix.startswith("/"):
+        raise RuntimeError("npm global prefix is not an absolute path")
+    return str(Path(prefix) / "bin")
+
+
+def is_expected_setup_action(uses: str) -> bool:
+    """True for a known setup action, by tag or pinned to a full commit SHA."""
+    name, _, ref = uses.partition("@")
+    return uses in EXPECTED_SETUP_ACTIONS or (
+        name in EXPECTED_SETUP_ACTION_NAMES and re.fullmatch(r"[0-9a-f]{40}", ref) is not None)
 INSTALL_PATHS = ("/tmp/openmates-selfhost-source", "/tmp/openmates-selfhost-image")
 NATIVE_SOURCE_INSTALL_PATH = "/tmp/openmates-native-selfhost-source"
 NATIVE_STATE_DIR = "/tmp/openmates-native-selfhost-profile"
@@ -296,7 +315,7 @@ def expand(value: str, env: dict, source: Path, commit: str) -> str:
 
 def check_egress():
     for host in ("api.dev.openmates.org", "app.dev.openmates.org"):
-        if set(socket.gethostbyname_ex(host)[2]) != {"127.0.0.2"}:
+        if set(socket.gethostbyname_ex(host)[2]) != {SHARED_DEV_SINK}:
             raise RuntimeError("Installer shared-dev DNS isolation is missing")
         try:
             connection = socket.create_connection((host, 443), timeout=2)
@@ -393,6 +412,9 @@ def run(source: Path, results: list, target=None):
     output = source / "test-results"
     private = output / "ci-private"
     env = {**os.environ, "GITHUB_WORKSPACE": str(source), "GITHUB_SHA": commit}
+    # actions/setup-node is skipped here but puts npm's global bin on PATH in a
+    # real workflow; `npm install -g` steps need it to find the installed CLI.
+    env["PATH"] = npm_global_bin(env) + os.pathsep + env.get("PATH", "")
     for key, value in workflow.get("env", {}).items():
         env[key] = expand(value, env, source, commit)
     native = admit_cleanup(source, workflow.get("env", {}), env)
@@ -405,7 +427,7 @@ def run(source: Path, results: list, target=None):
     try:
         for index, step in enumerate(selected_steps):
             if "uses" in step:
-                if step["uses"] not in EXPECTED_SETUP_ACTIONS:
+                if not is_expected_setup_action(step["uses"]):
                     raise RuntimeError("New installer setup action needs harness support")
                 continue
             if step.get("if") not in (None, "always()"):
@@ -546,7 +568,7 @@ def run(source: Path, results: list, target=None):
         complete = (not failed and not exhausted
                     and all(row.get("phase") == "completed" and row.get("exit_code") == 0 for row in required)
                     and (target != "selfhost-image" or browser_stats == {
-                        "expected": 4, "unexpected": 0, "flaky": 0, "skipped": 0}))
+                        "expected": 7, "unexpected": 0, "flaky": 0, "skipped": 0}))
         receipt = {**scope_identity, "run_id": run_id, "target": target, "coverage_scope": "recipe-target",
                    "browser_coverage_scope": "full-spec" if target == "selfhost-image" else "none",
                    "coverage_complete": False, "steps": required, "stats": browser_stats,

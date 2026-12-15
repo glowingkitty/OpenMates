@@ -23,6 +23,7 @@ test.describe('Project created system event', () => {
         await expect(row).toHaveAttribute('data-state', 'created');
         await expect(row).toContainText('Created Recipe Manager project');
         await expect(page.getByTestId('project-created-name')).toHaveText('Recipe Manager');
+        await expect(page.getByTestId('project-created-location')).toContainText('Cloud');
         await expect(page.getByTestId('project-created-undo')).toBeEnabled();
         expect((await row.getByRole('note').boundingBox())!.height).toBeLessThan(80);
         await attachShot(testInfo, 'project-created-event', row);

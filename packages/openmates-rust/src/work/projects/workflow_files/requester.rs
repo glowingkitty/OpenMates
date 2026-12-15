@@ -168,8 +168,10 @@ impl Projects<'_> {
             }
         };
         let state = HandshakeState::new(&project.key, identity, Role::Requester)?;
+        // Hybrid X-Wing offer (plan D7); an older source answers classically.
+        let offer = state.post_quantum_offer()?;
         let request_plain = PrivateJson(
-            json!({"requesting_client_id":client,"requester_handshake":state.handshake(),"operation":mutation["operation"],"arguments":{"chat_id":chat,"mutation":mutation}}),
+            json!({"requesting_client_id":client,"requester_handshake":state.handshake(),"requester_pq":offer.offer(),"operation":mutation["operation"],"arguments":{"chat_id":chat,"mutation":mutation}}),
         );
         let plaintext = Zeroizing::new(serde_json::to_string(&request_plain.0)?);
         let encrypted = crypto::server_fields::encrypt_text(&plaintext, &project.key, &[])?;
@@ -199,7 +201,19 @@ impl Projects<'_> {
             .map_err(|_| Error::Protocol)?;
         let envelope: Envelope =
             serde_json::from_value(payload.0["envelope"].clone()).map_err(|_| Error::Protocol)?;
-        let mut session = state.finish(&remote)?;
+        let answer = match payload.0.get("source_pq") {
+            Some(value) => Some(
+                crate::remote_access_crypto::PqAnswer::from_json(value.to_string().as_bytes())
+                    .map_err(|_| Error::Protocol)?,
+            ),
+            None => None,
+        };
+        let mut session = state.finish_requester(
+            &remote,
+            offer,
+            answer.as_ref(),
+            crate::remote_access_crypto::pq::unix_now(),
+        )?;
         let plaintext = session.open(&request, &envelope)?;
         if plaintext.len() > 200 * 1024 {
             return Err(Error::Protocol);

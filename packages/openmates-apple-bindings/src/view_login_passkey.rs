@@ -13,7 +13,6 @@ use crate::view_core::{Shared, ViewModelCore};
 use crate::view_login::LoginMethod;
 use crate::view_login_migration::LoginRecord;
 use openmates_sdk::{
-    Client,
     client::PasskeyChallenge,
     error::{Error, Result},
     view_model::ViewHost,
@@ -63,7 +62,7 @@ impl Shared {
                 "Sign out before signing in to another account.",
             ));
         }
-        let mut client = Client::with_options(&self.api_url, None, self.options())?;
+        let mut client = self.new_client(None)?;
         let challenge = client.passkey_login_begin(email.as_deref()).await?;
         drop(host);
         self.keep_passkey(challenge, &cancel).await

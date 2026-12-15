@@ -136,7 +136,7 @@ ALLOWED_AUDIO_MIMES = {
     "audio/aac",
 }
 
-ALLOWED_MIMES = ALLOWED_IMAGE_MIMES | ALLOWED_PDF_MIMES | ALLOWED_AUDIO_MIMES
+ALLOWED_PROJECT_VIDEO_MIMES = {"video/mp4", "video/webm", "video/quicktime"}
 
 # Maximum PDF page count (1000 pages max)
 MAX_PDF_PAGES = 1000
@@ -782,7 +782,7 @@ async def _cache_embed_via_api(
 
 
 # ---------------------------------------------------------------------------
-# Main upload endpoint
+# Upload endpoints
 # ---------------------------------------------------------------------------
 
 @router.post("/file", response_model=UploadFileResponse)
@@ -790,6 +790,29 @@ async def upload_file(
     request: Request,
     file: UploadFile = File(...),
     user: Dict[str, Any] = Depends(get_authenticated_user),
+    chat_id: Optional[uuid.UUID] = Form(None),
+) -> UploadFileResponse:
+    """Scan and store a chat attachment with the chat's normal media processing."""
+    return await _upload_file(request, file, user, chat_id, project_file=False)
+
+
+@router.post("/project-file", response_model=UploadFileResponse)
+async def upload_project_file(
+    request: Request,
+    file: UploadFile = File(...),
+    user: Dict[str, Any] = Depends(get_authenticated_user),
+) -> UploadFileResponse:
+    """Store a scanned Project original without starting automatic OCR."""
+    return await _upload_file(request, file, user, None, project_file=True)
+
+
+async def _upload_file(
+    request: Request,
+    file: UploadFile,
+    user: Dict[str, Any],
+    chat_id: Optional[uuid.UUID],
+    *,
+    project_file: bool,
 ) -> UploadFileResponse:
     """
     Upload a file (Phase 1: images only).
@@ -820,6 +843,8 @@ async def upload_file(
     # This ensures the s3_base_url in the response points to the correct bucket
     # for the requesting environment (prevents CORS failures on dev).
     target_env = _get_target_environment(request)
+    if project_file and target_env == "prod" and os.getenv("PROD_PROJECT_UPLOADS_ENABLED") != "true":
+        raise HTTPException(status_code=409, detail="Project upload processing is unavailable in this environment.")
 
     upload_start = time.monotonic()
 
@@ -873,8 +898,9 @@ async def upload_file(
         detected_audio_base in ALLOWED_AUDIO_MIMES
         or declared_audio_base in ALLOWED_AUDIO_MIMES
     )
+    is_project_video = project_file and detected_mime in ALLOWED_PROJECT_VIDEO_MIMES
 
-    if not is_image and not is_pdf and not is_audio:
+    if not (is_image or is_pdf or is_audio or is_project_video):
         logger.warning(
             f"{log_prefix} [3/13] REJECTED — unsupported MIME type "
             f"detected={detected_mime!r} declared={content_type!r}"
@@ -890,11 +916,11 @@ async def upload_file(
     # Use the detected MIME type (more reliable than Content-Type header).
     # For audio, prefer the declared Content-Type with codec info stripped — python-magic
     # maps many audio formats to generic types (e.g. audio/ogg regardless of codec).
-    if is_audio:
+    if is_audio and not is_project_video:
         content_type = declared_audio_base if declared_audio_base in ALLOWED_AUDIO_MIMES else detected_audio_base
     else:
         content_type = detected_mime
-    file_kind = "image" if is_image else ("PDF" if is_pdf else "audio")
+    file_kind = "image" if is_image else "PDF" if is_pdf else "video" if is_project_video else "audio"
     logger.info(
         f"{log_prefix} [3/13] MIME check: OK — detected {detected_mime!r} ({file_kind})"
     )
@@ -968,6 +994,8 @@ async def upload_file(
                 log_prefix=log_prefix,
                 target_env=target_env,
                 reuse_s3_data=existing_record,
+                chat_id=str(chat_id) if chat_id is not None else None,
+                defer_pdf_processing=project_file,
             )
 
         else:
@@ -1101,15 +1129,16 @@ async def upload_file(
             core_api_url=core_api_url,
             internal_token=internal_token,
             log_prefix=log_prefix,
+            chat_id=str(chat_id) if chat_id is not None else None,
             target_env=target_env,
+            defer_pdf_processing=project_file,
         )
 
     # ===========================================================================
-    # AUDIO BRANCH: encrypt + upload raw bytes, no preview or AI detection.
-    # Transcription is triggered separately by the frontend via app-audio.
+    # MEDIA BRANCH: store the original in ciphertext for explicit use later.
     # ===========================================================================
-    if is_audio:
-        return await _handle_audio_upload(
+    if is_audio or is_project_video:
+        return await _handle_raw_media_upload(
             request=request,
             file_bytes=file_bytes,
             filename=filename,
@@ -1488,6 +1517,8 @@ async def _handle_pdf_dedup(
     ocr_page_count: int,
     page_routes: list,
     target_env: str = "prod",
+    chat_id: Optional[str] = None,
+    defer_pdf_processing: bool = False,
 ) -> UploadFileResponse:
     """
     Safe PDF dedup: reuse existing S3 object with a fresh embed_id.
@@ -1540,6 +1571,7 @@ async def _handle_pdf_dedup(
                     credits_per_page=PDF_CREDITS_PER_OCR_PAGE,
                     ocr_pages=ocr_page_count,
                     filename=filename,
+                    chat_id=chat_id,
                     deduplicated=True,
                 ),
                 headers={"X-Internal-Service-Token": internal_token},
@@ -1635,8 +1667,8 @@ async def _handle_pdf_dedup(
         except Exception as exc:
             logger.warning(f"{log_prefix} [PDF-dedup] OCR trigger failed (non-fatal): {exc}")
 
-    import asyncio as _asyncio_dedup
-    _asyncio_dedup.create_task(_trigger_dedup_ocr())
+    if not defer_pdf_processing:
+        asyncio.create_task(_trigger_dedup_ocr())
 
     logger.info(f"{log_prefix} [PDF-dedup] Complete — fresh embed_id={embed_id}")
 
@@ -1671,7 +1703,9 @@ async def _handle_pdf_upload(
     internal_token: str,
     log_prefix: str,
     target_env: str = "prod",
+    chat_id: Optional[str] = None,
     reuse_s3_data: Optional[Dict[str, Any]] = None,
+    defer_pdf_processing: bool = False,
 ) -> UploadFileResponse:
     """
     Handle the PDF-specific upload pipeline:
@@ -1683,10 +1717,9 @@ async def _handle_pdf_upload(
       6. Store upload record
       7. Trigger background OCR processing (fire-and-forget)
 
-    When reuse_s3_data is provided (safe PDF dedup), steps 2-5 are skipped:
-    the same S3 object is reused but a fresh embed_id is created. Credits
-    are not re-charged (already paid on the original upload). OCR always
-    runs to ensure a fresh cache entry for the new embed_id.
+    A deferred Project PDF pays only the base file price. It is stored for
+    workspace extraction or separately requested OCR. When safe dedup reuses
+    the S3 object, the caller still gets a fresh embed_id.
 
     Returns UploadFileResponse with page_count set.
     """
@@ -1738,20 +1771,21 @@ async def _handle_pdf_upload(
     # them and refunds the difference for every page it proves to be text-layer.
     from backend.apps.pdf.services.pdf_triage import price_for, triage_pages_sync
 
-    try:
-        triage = await asyncio.to_thread(triage_pages_sync, file_bytes)
-    except (RuntimeError, ValueError) as e:
-        logger.error(f"{log_prefix} [PDF-1b] Triage FAILED — unreadable PDF: {e}", exc_info=True)
-        raise HTTPException(status_code=422, detail=f"Invalid or corrupt PDF file: {e}")
-    page_routes = [
-        {**p.to_route_dict(), "borderline": p.borderline} for p in triage.pages
-    ]
-    ocr_page_count = len(triage.ocr_pages) + sum(1 for p in triage.pages if p.borderline)
+    page_routes = []
+    ocr_page_count = 0
+    if not defer_pdf_processing:
+        try:
+            triage = await asyncio.to_thread(triage_pages_sync, file_bytes)
+        except (RuntimeError, ValueError) as e:
+            logger.error(f"{log_prefix} [PDF-1b] Triage FAILED — unreadable PDF: {e}", exc_info=True)
+            raise HTTPException(status_code=422, detail=f"Invalid or corrupt PDF file: {e}") from e
+        page_routes = [{**page.to_route_dict(), "borderline": page.borderline} for page in triage.pages]
+        ocr_page_count = len(triage.ocr_pages) + sum(1 for page in triage.pages if page.borderline)
+        logger.info(
+            f"{log_prefix} [PDF-1b] Triage: {len(triage.text_layer_pages)} text-layer, "
+            f"{ocr_page_count} OCR pages"
+        )
     credits_to_charge = price_for(ocr_page_count).credits
-    logger.info(
-        f"{log_prefix} [PDF-1b] Triage: {len(triage.text_layer_pages)} text-layer, "
-        f"{ocr_page_count} OCR pages → price {credits_to_charge} credits"
-    )
 
     # ── Safe PDF dedup shortcut: reuse S3 object, fresh embed_id ──
     # When reuse_s3_data is provided, the S3 object already exists. Skip
@@ -1774,6 +1808,8 @@ async def _handle_pdf_upload(
             ocr_page_count=ocr_page_count,
             page_routes=page_routes,
             target_env=target_env,
+            chat_id=chat_id,
+            defer_pdf_processing=defer_pdf_processing,
         )
 
     # --- PDF 2. Charge the exact price (2 credits/file + 2 per OCR page) ---
@@ -1798,6 +1834,7 @@ async def _handle_pdf_upload(
                     credits_per_page=PDF_CREDITS_PER_OCR_PAGE,
                     ocr_pages=ocr_page_count,
                     filename=filename,
+                    chat_id=chat_id,
                 ),
                 headers={"X-Internal-Service-Token": internal_token},
             )
@@ -1938,10 +1975,6 @@ async def _handle_pdf_upload(
     )
 
     # --- PDF 7. Trigger background OCR processing (fire-and-forget) ---
-    logger.info(
-        f"{log_prefix} [PDF-7/7] Triggering background OCR processing "
-        f"(fire-and-forget, non-blocking)..."
-    )
     async def _trigger_pdf_processing() -> None:
         """Fire background OCR task via core API internal endpoint."""
         try:
@@ -1977,8 +2010,9 @@ async def _handle_pdf_upload(
                 f"{log_prefix} [PDF-7/7] OCR trigger FAILED (non-fatal): {exc}"
             )
 
-    import asyncio as _asyncio
-    _asyncio.create_task(_trigger_pdf_processing())
+    if not defer_pdf_processing:
+        logger.info("%s [PDF-7/7] Triggering background OCR processing", log_prefix)
+        asyncio.create_task(_trigger_pdf_processing())
 
     total_elapsed = (time.monotonic() - pdf_start) * 1000
     logger.info(
@@ -2011,7 +2045,7 @@ async def _handle_pdf_upload(
 # Audio upload helper
 # ---------------------------------------------------------------------------
 
-async def _handle_audio_upload(
+async def _handle_raw_media_upload(
     request: Any,
     file_bytes: bytes,
     filename: str,
@@ -2025,18 +2059,7 @@ async def _handle_audio_upload(
     target_env: str = "prod",
 ) -> UploadFileResponse:
     """
-    Handle the audio upload pipeline.
-
-    Audio files require no preview generation or AI-generated-content detection.
-    The pipeline is:
-      1. Encrypt the raw audio bytes with AES-256-GCM (single 'original' variant)
-      2. Vault-wrap the AES key via core API Transit proxy
-      3. Upload the encrypted audio to S3
-      4. Store the upload record via core API
-      5. Return UploadFileResponse
-
-    Transcription is NOT triggered here — the frontend calls
-    POST /v1/apps/audio/skills/transcribe separately after receiving this response.
+    Store the encrypted original audio or video without processing its contents.
     """
     audio_start = time.monotonic()
     logger.info(

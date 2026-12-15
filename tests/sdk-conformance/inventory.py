@@ -10,19 +10,39 @@ import ast
 import json
 from pathlib import Path
 import subprocess
+import symtable
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+PUBLIC_PYTHON_SUBMODULES = ("direct_chats.py", "pq_crypto.py")
+
+
+def python_exports(tree: ast.Module, name: str = "__all__") -> set[str]:
+    exports: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == name
+            for target in node.targets
+        ):
+            exports.update(ast.literal_eval(node.value))
+        elif (
+            isinstance(node, ast.AugAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == name
+        ):
+            exports.update(ast.literal_eval(node.value))
+    return exports
 
 
 def python_inventory(package: Path | None = None) -> list[str]:
     package = package or ROOT / "packages/openmates-python/openmates"
     classes: dict[str, tuple[set[str], dict[str, str]]] = {}
     aliases: dict[str, str] = {}
-    trees = [
-        ast.parse(path.read_text(encoding="utf-8"))
+    trees_by_path = {
+        path: ast.parse(path.read_text(encoding="utf-8"))
         for path in sorted(package.rglob("*.py"))
-    ]
+    }
+    trees = trees_by_path.values()
     for tree in trees:
         for node in tree.body:
             if isinstance(node, ast.ImportFrom):
@@ -94,21 +114,18 @@ def python_inventory(package: Path | None = None) -> list[str]:
                                 if child:
                                     children[target.attr] = child
             classes[node.name] = members, children
-    barrel = ast.parse((package / "__init__.py").read_text(encoding="utf-8"))
-    exports: set[str] = set()
-    for node in barrel.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == "__all__"
-            for target in node.targets
-        ):
-            exports.update(ast.literal_eval(node.value))
-        elif (
-            isinstance(node, ast.AugAssign)
-            and isinstance(node.target, ast.Name)
-            and node.target.id == "__all__"
-        ):
-            exports.update(ast.literal_eval(node.value))
+    exports = python_exports(trees_by_path[package / "__init__.py"])
     symbols = set(exports)
+    for filename in PUBLIC_PYTHON_SUBMODULES:
+        path = package / filename
+        if path in trees_by_path:
+            names = python_exports(trees_by_path[path], "_SDK_PUBLIC_EXPORTS")
+            table = symtable.symtable(path.read_text(encoding="utf-8"), filename, "exec")
+            defined = {symbol.get_name() for symbol in table.get_symbols()
+                       if symbol.is_assigned() or symbol.is_imported()}
+            if missing := names - defined:
+                raise ValueError(f"{filename} declares missing SDK exports: {sorted(missing)}")
+            symbols.update(f"openmates.{path.stem}.{name}" for name in names)
     # Public SDK class spellings and root exports; helper classes are included
     # only through a public facade. Modules are parsed, never imported.
     for name in set(classes) | exports:

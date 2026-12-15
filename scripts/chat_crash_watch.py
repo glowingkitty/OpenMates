@@ -37,7 +37,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 STATE_FILE = "crash-watch.json"
 REPEAT_WINDOW = 30 * 60
 FORGET_AFTER = 7 * 86400
-MAX_LISTED = 8
 EXIT_COMMAND = re.compile(r"<command-name>/(?:exit|quit)</command-name>")
 RESUME_PROMPT = (
     "Your Claude process ended in the middle of a step without a done push (detected by the dev-host "
@@ -109,15 +108,17 @@ def detect(seen: dict, live: dict, registry: dict, done: Callable[[str], bool]) 
 
 
 def alert_text(crashes: list[Crash]) -> str:
-    import chat_recovery_watchdog as watchdog
+    import agent_question
 
-    lines = [f"{len(crashes)} chat{'s' if len(crashes) != 1 else ''} stopped mid-step without a done push "
-             "(process gone, not stopped by the lifecycle):"]
-    for crash in crashes[:MAX_LISTED]:
-        lines.append(f"- {watchdog.display_title(crash.title)}: {crash.outcome}")
-    if len(crashes) > MAX_LISTED:
-        lines.append(f"- and {len(crashes) - MAX_LISTED} more (crash-watch.json on the dev host)")
+    lines = []
+    for crash in crashes:
+        title = agent_question.chat_label(crash.session_id, crash.title)
+        outcome = agent_question.push_line(crash.outcome)
+        action = ("Nothing to do." if crash.outcome.startswith("resumed with") else
+                  "Open the chat and send a message to resume it.")
+        lines.append(f"{title} · Stopped mid-step ({outcome}). {action}")
     return "\n".join(lines)
+
 
 
 def run(directory: Path, now: float, live_chats: list, *, root: Path, registry: dict,
@@ -170,7 +171,7 @@ def run(directory: Path, now: float, live_chats: list, *, root: Path, registry: 
 
 
 def run_live(directory: Path, now: float, live_chats: list, *, notify: bool = True,
-             dry_run: bool = False) -> list[Crash]:
+             dry_run: bool = False, protected: set | None = None) -> list[Crash]:
     """run() wired to the real lifecycle, dispatcher and Discord channel."""
     import agent_question
     import chat_usage_watch
@@ -178,10 +179,13 @@ def run_live(directory: Path, now: float, live_chats: list, *, notify: bool = Tr
     import claude_idle_chats as lifecycle
 
     claude_home = Path.home() / ".claude"
+    protected = protected or set()
 
     def done(session_id: str) -> bool:
-        return bool(lifecycle.pushed_done(lifecycle.pushed(session_id,
-                                                           lifecycle.last_prompt_at(claude_home, session_id))))
+        if session_id in protected:
+            return True
+        prompt_at = lifecycle.last_prompt_at(claude_home, session_id)
+        return bool(lifecycle.pushed_done(lifecycle.pushed(session_id, prompt_at)))
 
     def resume(session_id: str, prompt: str, title: str) -> str:
         return claude_dispatch.resume_chat(session_id, prompt, title=title)
@@ -189,11 +193,19 @@ def run_live(directory: Path, now: float, live_chats: list, *, notify: bool = Tr
     def send(message: str, chats: list[str]) -> bool:
         if not notify:
             return False
-        sent = chat_usage_watch.send(message, chats=chats)
-        if sent:
-            agent_question.record_push(lifecycle.canonical_root(), message, now, chat_id=chats[0],
-                                       title="Chats stopped mid-step", task_id="", source="chat-crash-watch")
-        return sent
+        root = lifecycle.canonical_root()
+        delivered = True
+        for line, cid in zip(message.splitlines(), chats):
+            if line.endswith("Nothing to do."):
+                continue
+            row = agent_question.chat_push_context(root, cid, "", "")
+            notice = f"{line}\n{agent_question.push_context(row['task'], row['task_title'], row['work'])}"
+            sent = chat_usage_watch.send(notice, chats=[cid])
+            delivered = delivered and sent
+            if sent:
+                agent_question.record_push(root, notice, now, chat_id=cid, title=row["title"],
+                                           task_id=row["task"], source="chat-crash-watch")
+        return delivered
 
     return run(directory, now, live_chats, root=lifecycle.canonical_root(), registry=lifecycle.load_registry(directory),
                done=done, resume=resume, send=send, dry_run=dry_run)

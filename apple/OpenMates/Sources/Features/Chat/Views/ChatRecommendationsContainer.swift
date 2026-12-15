@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (Project Focus uses existing recommendation and detail controls).
 // Container of the Recommendations card for one chat: hydrates the chat's
 // recommendations from the core and runs the Accept action (billed Memory
 // draft, then the Memory editor opens with the draft; saving the entry resolves
@@ -213,14 +214,56 @@ struct ChatRecommendationsContainer: View {
     let category: String?
     /// Changes whenever the turn state changes so the card re-reads after a reply.
     let refreshKey: String
+    let focusMessages: [Message]
+    let onFocusReview: (String) -> Void
+    let onAuthoring: (ProjectAuthoringRecommendation) async throws -> Void
 
     @StateObject private var model = ChatRecommendationsModel(source: CoreSession.shared)
+    @ObservedObject private var authoring = NativeProjectAuthoringClient.shared
+    @State private var startingFocusID: String?
+    @State private var failedFocusID: String?
+
+    private var focusRecommendations: [ProjectAuthoringRecommendation] {
+        var seen = Set<String>()
+        return focusMessages.filter { $0.role == .system }.flatMap { message in
+            AgentContextEvent.parse(message.content ?? "")?.authoringRecommendations ?? []
+        }.filter { recommendation in
+            recommendation.kind == "focus" && recommendation.chatID == chatId && seen.insert(recommendation.id).inserted
+        }
+    }
+
+    private var focusItems: [ChatRecommendation] {
+        focusRecommendations.compactMap { recommendation -> ChatRecommendation? in
+            guard !recommendation.isExpired || authoring.jobs[recommendation.id] != nil,
+                  let action = ChatRecommendation.Action(rawValue: recommendation.action) else { return nil }
+            let update = action == .update
+            return ChatRecommendation(id: recommendation.id, kind: .focus, action: action,
+                                      targetID: recommendation.targetID,
+                                      title: recommendation.title ?? AppStrings.localized(update ? "recommendations.focus_update_title" : "recommendations.focus_create_title"),
+                                      summary: AppStrings.localized(update ? "recommendations.focus_update_summary" : "recommendations.focus_create_summary"))
+        }
+    }
 
     var body: some View {
-        RecommendationsCardView(items: model.items, category: category,
-                                busyID: model.busyID, statusText: model.statusText) { item in
-            model.perform(item)
+        RecommendationsCardView(items: model.items + focusItems, category: category,
+                                busyID: startingFocusID ?? model.busyID, statusText: model.statusText,
+                                focusJobs: authoring.jobs, failedFocusID: failedFocusID,
+                                onFocusReview: onFocusReview, onAction: perform)
+            .task(id: "\(chatId)|\(refreshKey)") { await model.hydrate(chatId: chatId) }
+    }
+
+    private func perform(_ item: ChatRecommendation) {
+        guard startingFocusID == nil, model.busyID == nil else { return }
+        guard item.kind == .focus else { model.perform(item); return }
+        guard authoring.jobs[item.id] == nil,
+              let recommendation = focusRecommendations.first(where: { $0.id == item.id }),
+              !recommendation.isExpired else { return }
+        startingFocusID = item.id
+        failedFocusID = nil
+        Task { @MainActor in
+            defer { startingFocusID = nil }
+            do { try await onAuthoring(recommendation) }
+            catch { failedFocusID = item.id }
         }
-        .task(id: "\(chatId)|\(refreshKey)") { await model.hydrate(chatId: chatId) }
     }
 }

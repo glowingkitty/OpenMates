@@ -35,6 +35,7 @@ class EmbroiderySkill(BaseSkill):
         border_mm: float | None = None,
         border_colour: str | None = None,
         fit_hoop: bool | None = None,
+        applique: bool | None = None,
         title: str | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
@@ -45,6 +46,7 @@ class EmbroiderySkill(BaseSkill):
             request = parse_embroidery_request(
                 width_mm=width_mm, hoop=hoop, fabric=fabric, instructions=instructions,
                 border_mm=border_mm, border_colour=border_colour, fit_hoop=fit_hoop,
+                applique=applique,
             )
         except ValueError as exc:
             return {"error": str(exc)}
@@ -74,6 +76,7 @@ class EmbroiderySkill(BaseSkill):
                if isinstance(title, str) and title.strip() else {}),
             **({"border_mm": request.border_mm, "border_colour": request.border_colour}
                if request.border_mm is not None else {}),
+            **({"applique": True, "border_colour": request.border_colour} if request.applique else {}),
             **({"fit_hoop": True} if request.fit_hoop else {}),
             "input_embed_ids": [source_embed_id],
             "user_id": kwargs.get("user_id"),

@@ -102,7 +102,9 @@ capability status model and lane shape are in `.claude/rules/client-core.md` and
   openmates --no-default-features` for SDK-only). The SDK core remains an internal
   member crate. Python uses native PyO3 wheels; the npm SDK loads the portable
   WASM build of the shared core. Use explicit versioned dev
-  prereleases. GitHub prebuilt executable assets are outside this migration scope.
+  prereleases. Users without Rust use the checksum-verified prebuilt installer
+  (`curl -fsSL https://openmates.org/install.sh | sh`, GitHub Release assets per
+  `openmates-v*` tag; `cli.distribution.prebuilt-installer`).
 - The native Rust binary is the default `openmates` CLI/TUI (user decision
   2026-11-09, `client-core.cli.native-default`). Keep the npm CLI operational as an
   explicit fallback, never a silent one. Retire the npm command/source only after

@@ -110,7 +110,7 @@ def test_claude_and_openai_chat_catalogs_keep_current_and_recent_legacy_models()
 
     openai = yaml.safe_load((PROVIDERS_DIR / "openai.yml").read_text())
     assert {m["id"] for m in openai["models"] if m.get("for_app_skill") != "ai.ask"} == {
-        "gpt-image-2", "gpt-oss-safeguard-20b", "gpt-oss-safeguard-20b-openrouter",
+        "gpt-image-2",
     }
 
     models = {m["id"]: m for m in _ai_ask_models()}

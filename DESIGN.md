@@ -607,6 +607,7 @@ For print:
 | Rule |
 |---|
 | Start from existing tokens and canonical components. |
+| Get the owner's approval on `/dev/preview/compare/<slug>` (before/after, realistic data) before any new component or changed look ships (owner rule, 6 Dec 2026; `docs/architecture/frontend/ui-approval.md`). |
 | Preserve the chat-app mental model. |
 | Use Lexend Deca, rounded surfaces, soft shadows, theme-aware greys, app gradients, and clear focus states. |
 | Use `UnifiedEmbedPreview` and `UnifiedEmbedFullscreen` for embeds. |
@@ -619,6 +620,7 @@ For print:
 | Anti-pattern |
 |---|
 | Raw reusable colors, especially raw whites/blacks/greys. |
+| A new container type for something an existing component already shows (e.g. a separate "file folder" view instead of the Projects file/folder embed preview). |
 | New local settings CSS that duplicates canonical settings elements. |
 | Generic SaaS cards that ignore chat, embeds, and app-gradient identity. |
 | New semantic CSS variables without adding token source definitions. |

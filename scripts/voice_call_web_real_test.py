@@ -38,10 +38,12 @@ from design_embroidery_web_real_test import ROOT, installed_chromium, main
 SPEC = "tests/voice-call-real.spec.ts"
 GENERATOR = ROOT / "backend/scripts/generate_voice_call_speaker_audio.py"
 CAPITAL_SPEECH_FIXTURE = ROOT / "scripts/fixtures/voice-call-capital.flac"
+CAPITAL_GERMAN_FIXTURE = ROOT / "scripts/fixtures/voice-call-capital-german.flac"
 API_CONTAINER = "api"
 # Keep in sync with SCENARIOS in the spec (slug -> spoken question).
 SCENARIOS = {
     "capital": "What is the capital of France?",
+    "capital-german": "Was ist die Hauptstadt von Frankreich? Antworte bitte in drei Sätzen.",
     "production-features": "What is the capital of France?",
     "black-hole": "How does a black hole work? Show me a video example.",
     "memory": "Which employer should I mention in my cover letter? Use my saved job application profile memory.",
@@ -104,6 +106,13 @@ def generate_speech(directory: Path, slug: str) -> dict[str, float]:
             check=True, timeout=30,
         )
         return {slug: 1.81}
+    if slug == "capital-german":
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(CAPITAL_GERMAN_FIXTURE),
+             str(directory / "capital-german.wav")],
+            check=True, timeout=30,
+        )
+        return {slug: 4.0}
     spoken = SCENARIOS[slug]
     segments = [(spoken, 90)] if isinstance(spoken, str) else spoken
     frames, params, seconds = b"", None, 0.0

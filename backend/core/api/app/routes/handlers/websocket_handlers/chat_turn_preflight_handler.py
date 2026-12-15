@@ -9,14 +9,20 @@ returns a committed acknowledgement.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
 import logging
 import os
+import time
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Any
 
+from backend.core.api.app.routes.handlers.websocket_handlers.saved_personal_admission import (
+    saved_personal_admission_exclusions,
+)
 from backend.core.api.app.routes.handlers.websocket_handlers.finished_turn_resend import (
     find_finished_turn,
     log_finished_turn_resend,
@@ -36,6 +42,7 @@ from backend.core.api.app.services.chat_recovery_telemetry import (
     record_recovery_duration,
     start_recovery_timing,
 )
+from backend.shared.python_utils import turn_timeline
 
 
 logger = logging.getLogger(__name__)
@@ -145,6 +152,9 @@ def server_client_capabilities(manager: Any, user_id: str, device_fingerprint_ha
     supports_project_create_requests = getattr(manager, "supports_project_create_requests", None)
     if callable(supports_project_create_requests) and supports_project_create_requests(user_id, device_fingerprint_hash):
         capabilities.append("project_create_requests")
+        supports_location_picker = getattr(manager, "supports_project_create_location_picker", None)
+        if callable(supports_location_picker) and supports_location_picker(user_id, device_fingerprint_hash):
+            capabilities.append("project_create_location_picker")
     supports_remote_command_jobs = getattr(manager, "supports_remote_command_jobs", None)
     if callable(supports_remote_command_jobs) and supports_remote_command_jobs(user_id, device_fingerprint_hash):
         capabilities.append("remote_command_jobs")
@@ -163,6 +173,7 @@ async def enqueue_chat_turn(
     inference_request: dict[str, Any],
     include_first_personal_projection: bool = False,
     expected_wrapped_chat_key: str | None = None,
+    admitted_call_task_id: str | None = None,
 ) -> dict[str, Any]:
     namespace = uuid.UUID(preflight_id)
     started_at = start_recovery_timing()
@@ -175,7 +186,7 @@ async def enqueue_chat_turn(
                 "hashed_user_id": user_id_hash,
                 "device_hash": device_fingerprint_hash,
                 "inference_commitment": build_inference_commitment(inference_request),
-                "inference_task_id": str(uuid.uuid5(namespace, "inference-task")),
+                "inference_task_id": admitted_call_task_id or str(uuid.uuid5(namespace, "inference-task")),
                 "billing_identity": str(uuid.uuid5(namespace, "billing-identity")),
                 "outbox_id": str(uuid.uuid5(namespace, "inference-outbox")),
                 **({"include_first_personal_projection": True,
@@ -201,7 +212,9 @@ async def handle_chat_turn_preflight(
     atomic_before_ack: Any | None = None,
     allow_atomic_first_personal: bool = False,
     server_queued_after_task_id: str | None = None,
+    allow_atomic_personal_voice: bool = False,
 ) -> dict[str, Any] | None:
+    """Run durable preflight and deliver its receipt on the originating socket."""
     async def send_response(message: dict[str, Any]) -> None:
         if websocket is not None:
             await websocket.send_json(message)
@@ -212,6 +225,49 @@ async def handle_chat_turn_preflight(
             device_fingerprint_hash,
         )
 
+    async def confirm_finished(finished: dict[str, Any]) -> None:
+        inference_message = (payload.get("inference_request") or {}).get("message")
+        await send_finished_turn_frames(
+            websocket=websocket, manager=manager, user_id=user_id,
+            device_fingerprint_hash=device_fingerprint_hash,
+            chat_id=payload.get("chat_id"), message_id=payload.get("message_id"),
+            temp_id=payload.get("temp_id") or (
+                inference_message.get("temp_id") if isinstance(inference_message, dict) else None),
+            finished=finished,
+        )
+
+    return await prepare_chat_turn(
+        send_response=send_response, confirm_finished=confirm_finished,
+        app_state=getattr(getattr(websocket, "app", None), "state", None),
+        manager=manager, directus_service=directus_service, user_id=user_id,
+        user_id_hash=user_id_hash, device_fingerprint_hash=device_fingerprint_hash, payload=payload,
+        stable_device_fingerprint_hash=stable_device_fingerprint_hash,
+        user_otel_attrs=user_otel_attrs, atomic_before_ack=atomic_before_ack,
+        allow_atomic_first_personal=allow_atomic_first_personal,
+        server_queued_after_task_id=server_queued_after_task_id,
+        allow_atomic_personal_voice=allow_atomic_personal_voice,
+    )
+
+
+async def prepare_chat_turn(
+    *,
+    send_response: Callable[[dict[str, Any]], Awaitable[None]],
+    confirm_finished: Callable[[dict[str, Any]], Awaitable[None]],
+    app_state: Any,
+    manager: Any,
+    directus_service: Any,
+    user_id: str,
+    user_id_hash: str,
+    device_fingerprint_hash: str,
+    payload: dict[str, Any],
+    stable_device_fingerprint_hash: str | None,
+    user_otel_attrs: dict | None,
+    atomic_before_ack: Any | None,
+    allow_atomic_first_personal: bool,
+    server_queued_after_task_id: str | None,
+    allow_atomic_personal_voice: bool = False,
+) -> dict[str, Any] | None:
+    """Commit a preflight for an authenticated caller and emit its bounded receipt."""
     _otel_span, _otel_token = _start_ws_span(
         "chat_turn_preflight",
         user_id,
@@ -264,7 +320,15 @@ async def handle_chat_turn_preflight(
             and not any(message.get(key) for key in ("embeds", "encrypted_embeds", "attachments",
                                                        "message_history", "queue_mode", "queue_revision"))
         )
-        if atomic_first_personal:
+        atomic_personal_voice = (
+            allow_atomic_personal_voice
+            and payload.get("team_id") is None
+            and isinstance(inference_request_payload, dict)
+            and isinstance(message, dict)
+            and message.get("role") == "user"
+            and message.get("voice_mode") is True
+        )
+        if atomic_first_personal or atomic_personal_voice:
             atomic_request = dict(inference_request_payload)
             atomic_request["client_capabilities"] = server_client_capabilities(
                 manager, user_id, device_fingerprint_hash,
@@ -286,14 +350,16 @@ async def handle_chat_turn_preflight(
                 "commitment_version": COMMITMENT_VERSION,
                 "expected_messages_v": payload["expected_messages_v"],
                 "encrypted_user_message": encrypted_message,
-                "encrypted_chat_metadata": payload["encrypted_chat_metadata"],
             }
+            if payload.get("encrypted_chat_metadata") is not None:
+                atomic_data["encrypted_chat_metadata"] = payload["encrypted_chat_metadata"]
+            if atomic_personal_voice and server_queued_after_task_id:
+                atomic_data["queued_after_task_id"] = server_queued_after_task_id
             started_at = start_recovery_timing()
             try:
                 try:
-                    result = await ChatRecoveryService(directus_service).execute(
-                        "admit_first_personal", atomic_data,
-                    )
+                    operation = "prepare_personal_voice_preflight" if atomic_personal_voice else "admit_first_personal"
+                    result = await ChatRecoveryService(directus_service).execute(operation, atomic_data)
                 except ChatRecoveryProtocolError as exc:
                     if exc.code != "unsupported_operation":
                         raise
@@ -302,8 +368,10 @@ async def handle_chat_turn_preflight(
             finally:
                 record_recovery_duration("durable_preflight", started_at)
             if not result.get("atomic_fallback"):
-                # The outbox is HELD until dispatch. Bind deferred context only
-                # after durable admission but before ACK permits context frames.
+                if atomic_personal_voice:
+                    turn_timeline.mark("api_admit_atomic_personal_voice", turn_id=turn_id, user_id=user_id)
+                # Bind deferred context after durable admission and before ACK
+                # permits context frames. Ordinary dispatch still owns inference.
                 if atomic_before_ack is not None:
                     result["client_context_binding_ref"] = await atomic_before_ack(result)
                 result["turn_id"] = payload["turn_id"]
@@ -314,12 +382,87 @@ async def handle_chat_turn_preflight(
                 await send_response({"type": "chat_turn_preflight_ack", "payload": public_result})
                 logger.info("Chat preflight phase=ack_sent turn=%s", turn_id[:8])
                 return result
+        saved_exclusions = saved_personal_admission_exclusions(
+            payload, inference_request_payload, queued_after_task_id=server_queued_after_task_id,
+        ) if allow_atomic_first_personal and not atomic_first_personal else ["not_admit_frame"]
+        if allow_atomic_first_personal and not atomic_first_personal:
+            logger.info("Chat preflight saved_admission turn=%s excluded=%s",
+                        turn_id[:8], ",".join(saved_exclusions) or "none")
+        if allow_atomic_first_personal and not saved_exclusions:
+            # One transaction prepares the turn and holds its outbox; anything it
+            # cannot admit that way rolls back and takes the path below.
+            saved_request = dict(inference_request_payload)
+            saved_request["client_capabilities"] = server_client_capabilities(
+                manager, user_id, device_fingerprint_hash,
+            )
+            saved_request["current_project"] = None
+            saved_request["active_project_focus"] = None
+            saved_commitment = build_inference_commitment(saved_request)
+            saved_message = dict(payload["encrypted_user_message"])
+            saved_message["hashed_user_id"] = user_id_hash
+            started_at = start_recovery_timing()
+            turn_timeline.mark("api_saved_admission_start", turn_id=payload["turn_id"], user_id=user_id)
+            try:
+                try:
+                    result = await ChatRecoveryService(directus_service).execute("admit_saved_personal", {
+                        "protocol_version": payload["protocol_version"], "hashed_user_id": user_id_hash,
+                        "chat_id": payload["chat_id"], "turn_id": payload["turn_id"],
+                        "user_message_id": payload["message_id"], "device_hash": device_fingerprint_hash,
+                        "chat_key_version": payload["chat_key_version"],
+                        "wrapped_chat_key": payload["encrypted_chat_key"],
+                        "recovery_public_key": payload["recovery_public_key"],
+                        "inference_commitment": saved_commitment, "commitment_version": COMMITMENT_VERSION,
+                        "expected_messages_v": payload["expected_messages_v"],
+                        "encrypted_user_message": saved_message,
+                    })
+                except ChatRecoveryProtocolError as exc:
+                    if exc.code != "unsupported_operation":
+                        raise
+                    # Rolling API/CMS updates retain the established path.
+                    result = {"atomic_fallback": True}
+            finally:
+                record_recovery_duration("durable_preflight", started_at)
+                turn_timeline.mark("api_saved_admission_done", turn_id=payload["turn_id"], user_id=user_id)
+            if not result.get("atomic_fallback"):
+                if atomic_before_ack is not None:
+                    result["client_context_binding_ref"] = await atomic_before_ack(result)
+                result["turn_id"] = payload["turn_id"]
+                public_result = {key: value for key, value in result.items()
+                                 if key != "client_context_binding_ref"}
+                await send_debug_phase("prepare_completed")
+                await send_response({"type": "chat_turn_preflight_ack", "payload": public_result})
+                logger.info("Chat preflight phase=ack_sent turn=%s atomic=saved", turn_id[:8])
+                # Server-only: the receive path checks its request against this commitment.
+                result["admission_commitment"] = saved_commitment
+                return result
         logger.info("Chat preflight phase=cutover_started turn=%s", turn_id[:8])
         recovery_service = ChatRecoveryService(directus_service)
-        cutover_state = await recovery_service.execute(
-            "get_cutover_state",
-            {"protocol_version": 1},
+        # The chat-row lookup depends only on chat_id, so it overlaps the epoch
+        # read instead of following it. Both are read-only; authorization below
+        # still uses their results exactly as before.
+        first_personal_lookup_skipped = (
+            payload.get("team_id") is None
+            and type(payload.get("expected_messages_v")) is int
+            and payload["expected_messages_v"] == 0
+            and isinstance(payload.get("encrypted_chat_metadata"), dict)
+            and isinstance(payload.get("inference_request"), dict)
+            and isinstance(payload["inference_request"].get("message"), dict)
+            and payload["inference_request"]["message"].get("role") == "user"
         )
+        cutover_started = time.perf_counter()
+        if first_personal_lookup_skipped:
+            cutover_state = await recovery_service.execute(
+                "get_cutover_state",
+                {"protocol_version": 1},
+            )
+            prefetched_chat = None
+        else:
+            cutover_state, prefetched_chat = await asyncio.gather(
+                recovery_service.execute("get_cutover_state", {"protocol_version": 1}),
+                directus_service.chat.get_chat_metadata(str(payload["chat_id"]), admin_required=True),
+            )
+        logger.info("Chat preflight stage=cutover_and_chat_read ms=%.1f turn=%s",
+                    (time.perf_counter() - cutover_started) * 1000, turn_id[:8])
         logger.info(
             "Chat preflight phase=cutover_completed turn=%s epoch=%s",
             turn_id[:8],
@@ -341,12 +484,7 @@ async def handle_chat_turn_preflight(
             and isinstance(inference_request_payload.get("message"), dict)
             and inference_request_payload["message"].get("role") == "user"
         )
-        existing_chat = (
-            None if first_personal_metadata_candidate
-            else await directus_service.chat.get_chat_metadata(
-                str(payload["chat_id"]), admin_required=True,
-            )
-        )
+        existing_chat = None if first_personal_metadata_candidate else prefetched_chat
         direct_turn = is_direct_chat(existing_chat)
         if direct_turn:
             try:
@@ -433,8 +571,7 @@ async def handle_chat_turn_preflight(
                 user_id,
                 device_fingerprint_hash,
             )
-        cache_service = getattr(getattr(websocket, "app", None), "state", None)
-        cache_service = getattr(cache_service, "cache_service", None)
+        cache_service = getattr(app_state, "cache_service", None)
         if cache_service is not None and not ordinary_team_turn:
             # Keep the commitment's field shape stable. Canonicalization replaces
             # both values with null; live focus is checked at dispatch instead.
@@ -490,7 +627,7 @@ async def handle_chat_turn_preflight(
             try:
                 from backend.core.api.app.services.team_chat_notification_service import queue_committed_team_message
 
-                encryption_service = getattr(websocket.app.state, "encryption_service", None)
+                encryption_service = getattr(app_state, "encryption_service", None)
                 if encryption_service is not None:
                     await queue_committed_team_message(
                         directus=directus_service,
@@ -543,15 +680,7 @@ async def handle_chat_turn_preflight(
                 await send_response({"type": "chat_turn_preflight_ack", "payload": ack})
                 # Clients finish a send on chat_message_confirmed; this path never
                 # reaches the message handler, so confirm here (already logged above).
-                inference_message = (payload.get("inference_request") or {}).get("message")
-                await send_finished_turn_frames(
-                    websocket=websocket, manager=manager, user_id=user_id,
-                    device_fingerprint_hash=device_fingerprint_hash,
-                    chat_id=payload.get("chat_id"), message_id=payload.get("message_id"),
-                    temp_id=payload.get("temp_id") or (
-                        inference_message.get("temp_id") if isinstance(inference_message, dict) else None),
-                    finished=finished,
-                )
+                await confirm_finished(finished)
                 return None
         await send_response(
             {

@@ -402,6 +402,13 @@ related_work_selection:
   when: Jev selects related summaries for the retry investigation.
   then: The retry Task and Harbor queue chat are included with status and freshness; the other Project's chat is
     not read or selected. No other Project is activated and its files/Tasks are not claimed.
+- id: scoped-chat-overview
+  assertion_ids:
+  - chats.context.related-work-selection
+  given: Maya is in the Garden plans Project and one of its recently completed chats records that the lights are ready.
+  when: Maya asks for an overview of her chats.
+  then: The eligible Project summary can contribute that status. The reply does not claim access to chats outside
+    the authorized scope.
 - id: regular-chat-no-chat-summaries
   assertion_ids:
   - chats.context.related-work-selection

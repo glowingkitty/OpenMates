@@ -448,3 +448,69 @@ final class CoreChatActionsTests: XCTestCase {
         _ = window
     }
 }
+
+/// A core that holds one memory request stored in a chat's history.
+@MainActor
+private final class FakeStoredConsentClient: ChatActionsCoreClient, StoredConsentCoreClient {
+    var stored: StoredMemoryRequestRecord?
+    private(set) var storedAnswers: [(chatId: String, requestId: String, keys: [String])] = []
+    private(set) var liveAnswers = 0
+
+    func pendingMemoryRequest(chatId: String) async throws -> StoredMemoryRequestRecord? { stored }
+    func answerStoredMemoryRequest(chatId: String, requestId: String, approvedKeys: [String]) async throws {
+        storedAnswers.append((chatId, requestId, approvedKeys))
+        stored = nil
+    }
+    func sendWithOptions(request: UInt64, chatId: String?, text: String,
+                         options: SendOptionsRecord) async throws -> SendReceiptRecord { throw CoreError.Cancelled }
+    func editMessageWithOptions(request: UInt64, chatId: String, messageId: String, text: String,
+                                options: SendOptionsRecord) async throws -> SendReceiptRecord { throw CoreError.Cancelled }
+    func retryLastTurn(request: UInt64, chatId: String) async throws -> ChatWindowViewRecord { throw CoreError.Cancelled }
+    func cancelSend() -> Bool { false }
+    func stopReply(chatId: String, taskId: String) async throws {}
+    func deleteMessage(request: UInt64, chatId: String, messageId: String) async throws {}
+    func deleteChat(chatId: String) async throws {}
+    func forkChat(chatId: String, messageId: String, title: String?) async throws -> String { "fork" }
+    func answerConsent(chatId: String, requestId: String, approvedItemIds: [String]) async throws { liveAnswers += 1 }
+}
+
+/// A chat whose turn ended while the server waited for a memory answer (app
+/// relaunched, signed in again) shows the stored request and answers it
+/// without a live turn, as web does.
+final class CoreStoredConsentTests: XCTestCase {
+    private static let item = EmbedRefRecord(id: "code-preferred_technologies", kind: "memory", appId: "code",
+                                             skillId: "", title: "Preferred technologies", description: "",
+                                             status: "finished", dataJson: "{}")
+
+    // contract-test: supporting surface=gui.apple assertions=app-memories.selection.source-scoped
+    @MainActor
+    func testStoredRequestShowsOnOpenAndIsAnsweredWithoutATurn() async throws {
+        let actions = CoreChatActions(window: CoreChatWindow())
+        let client = FakeStoredConsentClient()
+        client.stored = StoredMemoryRequestRecord(requestId: "req-1", userMessageId: "msg-1",
+            requestedKeys: ["code-preferred_technologies"], dialogKeys: ["code-preferred_technologies"],
+            items: [Self.item], createdAt: 1)
+        actions.attach(client: client, events: PassthroughSubject<ViewEventRecord, Never>().eraseToAnyPublisher())
+
+        await actions.loadStoredConsent(chatId: "chat-1")
+        let pending = try XCTUnwrap(actions.pendingConsent["chat-1"])
+        XCTAssertTrue(pending.stored)
+        XCTAssertEqual(pending.items.map(\.id), ["code-preferred_technologies"])
+
+        try await actions.answerConsent(chatId: "chat-1", requestId: "req-1", approvedItemIds: ["code-preferred_technologies"])
+        XCTAssertEqual(client.storedAnswers.map(\.requestId), ["req-1"])
+        XCTAssertEqual(client.storedAnswers.first?.keys, ["code-preferred_technologies"])
+        XCTAssertEqual(client.liveAnswers, 0)
+        XCTAssertNil(actions.pendingConsent["chat-1"])
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=app-memories.selection.source-scoped
+    @MainActor
+    func testNoStoredRequestShowsNothing() async {
+        let actions = CoreChatActions(window: CoreChatWindow())
+        let client = FakeStoredConsentClient()
+        actions.attach(client: client, events: PassthroughSubject<ViewEventRecord, Never>().eraseToAnyPublisher())
+        await actions.loadStoredConsent(chatId: "chat-1")
+        XCTAssertNil(actions.pendingConsent["chat-1"])
+    }
+}

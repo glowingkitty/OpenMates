@@ -107,20 +107,22 @@ async def test_chat_preference_admission_preserves_shell_before_plain_crud(monke
 async def test_lifecycle_confirmation_uses_durable_version_without_a_second_increment(monkeypatch):
     import asyncio
     from backend.core.api.app.routes.handlers.websocket_handlers.system_message_handler import _handle_call_lifecycle
-    manager = SimpleNamespace(send_personal_message=AsyncMock(), broadcast_to_user=AsyncMock(),
+    manager = SimpleNamespace(send_request_receipt=AsyncMock(return_value=True), broadcast_to_user=AsyncMock(),
         empty_call_cleanup_gate=lambda _owner: asyncio.Lock())
     async def execute(_self, operation, data):
         assert operation == "persist_call_lifecycle"
-        manager.send_personal_message.assert_not_awaited()
+        manager.send_request_receipt.assert_not_awaited()
         return {"messages_v": 7, "created": True}
     monkeypatch.setattr(ChatRecoveryService, "execute", execute)
     cache = SimpleNamespace(delete_chat_versions=AsyncMock(), delete=AsyncMock(),
         delete_sync_messages_history=AsyncMock(), set=AsyncMock())
-    await _handle_call_lifecycle(manager=manager, cache_service=cache, directus_service=object(),
+    websocket = object()
+    await _handle_call_lifecycle(websocket=websocket, manager=manager, cache_service=cache, directus_service=object(),
         user_id="owner", device_hash="device", owner_hash="a" * 64, chat_id="chat",
         message_id="00000000-voice-call-" + "f" * 32 + "-started", content="encrypted", created_at=1,
         message_status="synced", encrypted_chat_key="wrapped")
-    receipt = manager.send_personal_message.await_args.args[0]["payload"]
+    receipt = manager.send_request_receipt.await_args.args[0]["payload"]
+    assert manager.send_request_receipt.await_args.kwargs["websocket"] is websocket
     assert receipt["messages_v"] == 7
     # The sender's client core keeps its own history: the receipt carries the
     # stored ciphertext row; the cached replay marker stays version-only.
@@ -143,13 +145,13 @@ async def test_lifecycle_commit_never_disqualifies_cleanup_for_other_connected_c
             raise RuntimeError("fenced")
         return {"disqualified": True}
     monkeypatch.setattr(ChatRecoveryService, "execute", execute)
-    manager = SimpleNamespace(send_personal_message=AsyncMock(), broadcast_to_user=AsyncMock(),
+    manager = SimpleNamespace(send_request_receipt=AsyncMock(), broadcast_to_user=AsyncMock(),
         empty_call_cleanup_gate=lambda _owner: asyncio.Lock())
     with pytest.raises(RuntimeError, match="fenced"):
-        await _handle_call_lifecycle(manager=manager, cache_service=object(), directus_service=object(),
+        await _handle_call_lifecycle(websocket=object(), manager=manager, cache_service=object(), directus_service=object(),
             user_id="owner", device_hash="device", owner_hash="a" * 64, chat_id="chat",
             message_id="00000000-voice-call-" + "f" * 32 + "-started", content="encrypted", created_at=1,
             message_status="synced", encrypted_chat_key="wrapped")
     assert operations == ["persist_call_lifecycle"]
-    manager.send_personal_message.assert_not_awaited()
+    manager.send_request_receipt.assert_not_awaited()
     manager.broadcast_to_user.assert_not_awaited()

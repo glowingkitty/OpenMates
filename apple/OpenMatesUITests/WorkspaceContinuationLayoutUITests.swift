@@ -1,4 +1,7 @@
 import XCTest
+#if os(iOS)
+import UIKit
+#endif
 
 @MainActor
 final class WorkspaceContinuationLayoutUITests: XCTestCase {
@@ -8,6 +11,50 @@ final class WorkspaceContinuationLayoutUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         #endif
     }
+
+    #if os(iOS)
+    // contract-test: supporting surface=gui.apple assertions=message-input.layout.responsive-parity
+    func testWelcomeHeaderFollowsCompactSoftwareKeyboardLayout() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-disable-auth-cache", "--ui-test-show-workspace-tabs"]
+        app.launch()
+        defer { XCUIDevice.shared.orientation = .portrait }
+
+        let header = element(app, "main-app-web-header")
+        let window = app.windows.firstMatch
+        let isLandscape = NSPredicate { _, _ in window.exists && window.frame.width > window.frame.height }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let rotation = XCTNSPredicateExpectation(predicate: isLandscape, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [rotation], timeout: 8), .completed)
+        XCTAssertTrue(header.waitForExistence(timeout: 8), "The header is visible while the composer is idle")
+
+        let editor = try XCTUnwrap(RealAccountUITestSupport.waitForMessageEditor(in: app, timeout: 8))
+        XCTAssertTrue(RealAccountUITestSupport.focusForTextEntry(editor, in: app, identifier: "message-editor"))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Exercise the actual software keyboard")
+
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            // Each accessibility snapshot of the full workspace takes seconds on
+            // CI simulators, so wait on the header's removal itself.
+            let hidden = header.waitForNonExistence(timeout: 10) || header.frame.height <= 1
+            if !hidden {
+                attach(app, name: "Header still present with the keyboard")
+                let tree = XCTAttachment(string: app.debugDescription); tree.name = "Header keyboard state"
+                tree.lifetime = .keepAlways; add(tree)
+            }
+            XCTAssertTrue(hidden, "Header kept with keyboard: \(header.value as? String ?? "")")
+        } else {
+            XCTAssertTrue(header.exists)
+            XCTAssertGreaterThan(header.frame.height, 1, "The iPad header must stay visible with its keyboard")
+        }
+        attach(app, name: "Welcome workspace with the landscape software keyboard")
+
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(header.waitForExistence(timeout: 15), "The header returns in portrait")
+        XCTAssertGreaterThan(window.frame.height, window.frame.width)
+        XCTAssertGreaterThan(header.frame.height, 1)
+        attach(app, name: "Welcome header visible again in portrait")
+    }
+    #endif
 
     // contract-test: supporting surface=gui.apple assertions=chats.surface.semantic-parity,projects.surface.semantic-parity
     func testTallPhoneContinuationCardsFitBetweenHeadingAndComposerOnAllThreeSurfaces() {

@@ -6,6 +6,7 @@ import { activeTeamContext } from '../stores/teamStore';
 // Root startup needs identity only; the full facade imports the chat sync graph.
 import { getAnonymousClientId } from './anonymousChatIdentity';
 import type { AppsRequestHandoff } from './appsWorkspaceRequestService';
+import { buildProjectMentionSyntax } from '../components/enter_message/services/projectMentionSyntax';
 import { APPS_RESULT_CONTEXT_MARKER } from '../utils/appsResultContextDisplay';
 
 /** Bounded, payload-free lifecycle evidence for failed browser handoffs. */
@@ -157,11 +158,33 @@ export function appsWorkflowInstruction(request: AppsRequestHandoff): string {
 
 export type { AppsRequestHandoff } from './appsWorkspaceRequestService';
 
+/** A Project focus authorizes context. Listing the chat also requires its encrypted Project item. */
+export async function placeAcceptedProjectHandoff(request: AppsRequestHandoff, chatId: string): Promise<void> {
+  const project = request.project;
+  if (!project || !isAppsWorkspaceHandoffCurrent(request)) return;
+  const [{ chatDB }, { placeChatsInProject }] = await Promise.all([import('./db'), import('./chatProjectService')]);
+  const chat = await chatDB.getChat(chatId);
+  if (!isAppsWorkspaceHandoffCurrent(request)) return;
+  if (!chat) throw new Error('Accepted Project chat is unavailable');
+  await placeChatsInProject([chat], { projectId: project.projectId, folderId: null });
+}
+
 /** TipTap JSON keeps arbitrary supplied context as literal text, including HTML. */
 export function appsRequestContextDocument(request: AppsRequestHandoff) {
   const content: TipTapNode[] = appsRequestContextText(request).split(/\r?\n/).map(line => ({
     type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [],
   }));
+  if (request.project) {
+    const { projectId, projectName } = request.project;
+    content[0].content?.unshift({
+      type: 'genericMention',
+      attrs: {
+        mentionType: 'project', displayName: projectName, projectId, projectAccessMode: 'read',
+        mentionSyntax: buildProjectMentionSyntax('project', projectId, 'read'),
+        mentionId: crypto.randomUUID(),
+      },
+    }, { type: 'text', text: ' ' });
+  }
   const reference = request.embedReference;
   if (reference) content.push({ type: 'paragraph', content: [{ type: 'embed', attrs: {
     id: reference.embedId, type: reference.type, status: 'finished',

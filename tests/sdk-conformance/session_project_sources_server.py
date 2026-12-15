@@ -275,6 +275,7 @@ class SourcesPeer(WorkPeer):
                         )
                         return
                     team = peer.suite["team"]["team_id"]
+                    team_epoch = 2 if fault == "rotated-team-key" else 1
                     if route.path == f"/v1/teams/{team}":
                         assert self.command == "GET" and peer.vector.get("team")
                         peer.team_reads += 1
@@ -283,6 +284,7 @@ class SourcesPeer(WorkPeer):
                             {
                                 "team": {
                                     "team_id": team,
+                                    "team_key_epoch": team_epoch,
                                     "encrypted_team_key": peer.suite["team"][
                                         "encrypted_team_key"
                                     ],
@@ -314,9 +316,9 @@ class SourcesPeer(WorkPeer):
                                 {
                                     "key_type": "team",
                                     "hashed_team_id": hashed(team),
-                                    "team_key_epoch": 2
-                                    if fault == "team-epoch2"
-                                    else 1,
+                                    "team_key_epoch": 0
+                                    if fault == "invalid-team-epoch"
+                                    else team_epoch,
                                     "encrypted_project_key": encrypt(
                                         peer.project_key, peer.team
                                     ),

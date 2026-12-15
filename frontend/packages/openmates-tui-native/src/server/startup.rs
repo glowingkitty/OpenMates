@@ -168,7 +168,9 @@ fn runtime_rows(bytes: &[u8]) -> Result<Vec<Value>> {
     let mut seen = std::collections::BTreeSet::new();
     for row in &rows {
         let name = row["Service"].as_str().ok_or(Error::Protocol)?;
-        let known = CORE.contains(&name)
+        let grouped = worker_layout::grouped_service(name);
+        let known = grouped
+            || CORE.contains(&name)
             || WORKERS.contains(&name)
             || name == ROUTING_WORKER
             || matches!(
@@ -183,7 +185,7 @@ fn runtime_rows(bytes: &[u8]) -> Result<Vec<Value>> {
                     | "alertmanager"
             );
         if !known
-            || !seen.insert(name)
+            || (!grouped && !seen.insert(name))
             || !matches!(
                 row["State"].as_str(),
                 Some(
@@ -279,6 +281,15 @@ fn wait_healthy(
     }
 }
 pub(super) fn start(c: &Configuration, selected: Vec<String>) -> Result<()> {
+    start_with_inactive_workers(c, selected, &[])
+}
+
+/// Retire the other worker layout only after dependencies and images are ready.
+pub(super) fn start_with_inactive_workers(
+    c: &Configuration,
+    selected: Vec<String>,
+    inactive: &[&str],
+) -> Result<()> {
     let plan = Plan::new(c, selected);
     let mut journal = Journal {
         config: c,
@@ -309,7 +320,9 @@ pub(super) fn start(c: &Configuration, selected: Vec<String>) -> Result<()> {
     } else {
         &plan.selected
     };
-    if c.install_mode == "image" && std::env::var("OPENMATES_SKIP_IMAGE_PULL").as_deref() != Ok("1")
+    if c.install_mode == "image"
+        && std::env::var("OPENMATES_SKIP_IMAGE_PULL").as_deref() != Ok("1")
+        && !super::images::all_present_for(c, prepared)
     {
         journal.phase("pull", || {
             docker(c, std::iter::once("pull".into()).chain(prepared.clone()))
@@ -387,11 +400,71 @@ pub(super) fn start(c: &Configuration, selected: Vec<String>) -> Result<()> {
             .cloned()
             .collect::<Vec<_>>();
         if !selected.is_empty() {
-            runtime_docker(
+            let mut stopped = Vec::new();
+            let mut new_workers = Vec::new();
+            if !inactive.is_empty() {
+                let running = runtime_docker(
+                    c,
+                    ["--profile", "*", "ps", "--services", "--status", "running"]
+                        .into_iter()
+                        .map(str::to_owned),
+                    deadline,
+                )?;
+                let running = std::str::from_utf8(&running).map_err(|_| Error::Protocol)?;
+                stopped.extend(
+                    running
+                        .lines()
+                        .filter(|name| inactive.contains(name))
+                        .map(str::to_owned),
+                );
+                new_workers.extend(
+                    selected
+                        .iter()
+                        .filter(|name| {
+                            name.ends_with("-worker")
+                                && !running.lines().any(|existing| existing == name.as_str())
+                        })
+                        .cloned(),
+                );
+                if !stopped.is_empty() {
+                    runtime_docker(
+                        c,
+                        ["--profile", "*", "stop"]
+                            .into_iter()
+                            .map(str::to_owned)
+                            .chain(stopped.iter().cloned()),
+                        deadline,
+                    )?;
+                }
+            }
+            let started = runtime_docker(
                 c,
                 ["up".into(), "-d".into()].into_iter().chain(selected),
                 deadline,
-            )?;
+            );
+            if let Err(error) = started {
+                if !stopped.is_empty() {
+                    // Compose up can leave part of the new layout running.
+                    // Retire those consumers before restoring the old queues.
+                    let recovery_deadline = Instant::now() + Duration::from_secs(120);
+                    if !new_workers.is_empty() {
+                        runtime_docker(
+                            c,
+                            ["--profile", "*", "stop"]
+                                .into_iter()
+                                .map(str::to_owned)
+                                .chain(new_workers),
+                            recovery_deadline,
+                        )?;
+                    }
+                    runtime_docker(
+                        c,
+                        ["up".into(), "-d".into()].into_iter().chain(stopped),
+                        recovery_deadline,
+                    )?;
+                }
+                return Err(error);
+            }
         }
         Ok(())
     })?;

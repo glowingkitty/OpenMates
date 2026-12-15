@@ -8,8 +8,8 @@
 // (rows in display order, completeness Cached/Partial/Complete) and publishes
 // it on the main actor. Each `ChatList` event replaces the whole snapshot
 // once; nothing else rebuilds it (no per-stream-update work). After admission,
-// the core restores the selected workspace and resumes its last opened chat
-// before boot sync. Pull-to-refresh, explicit paging or later Team switches
+// the core restores the selected workspace and syncs chat metadata. It prepares
+// offline history separately without selecting a chat. Pull-to-refresh, explicit paging or later Team switches
 // use their dedicated core commands, each through `CoreSession` with
 // a `CoreCancellation`, an error branch and a `core.list.*` timing line.
 // Sign-out, expiry and access denial empty it. No ordering, grouping, dedup,
@@ -17,7 +17,7 @@
 // Specification: specifications/architecture/client-core/specification.yml
 // Assertions: client-core.viewmodel.capability-contract, client-core.shell.allowed-responsibilities, client-core.apple.strangler-order
 // Specification: specifications/architecture/sync/specification.yml
-// Assertions: sync.client.shared-rust-policy
+// Assertions: sync.client.shared-rust-policy, sync.startup.bounded-phases
 
 import Combine
 import Foundation
@@ -53,14 +53,12 @@ final class CoreChatList: ObservableObject {
     private var subscriptions: Set<AnyCancellable> = []
     private var chatsByID: [String: Chat] = [:]
     private var syncTask: Task<Void, Never>?
-    private var startupResume: Task<[String], Never>?
     private var startupBootList: Task<Void, Never>?
     private var startupBootListGeneration = UUID()
     private var startupBootListPending = false
     private var foregroundOpenWaiting = false
+    private var historyPreparationPending = false
     private var startupHydration: Task<Void, Never>?
-    private var startupHydrationIDs: [String] = []
-    private var startupInterrupted = false
     private var startupScopeReady = true
     private var scheduledInitialSync = false
     private var metadataPageTask: Task<Bool, Never>?
@@ -102,14 +100,10 @@ final class CoreChatList: ObservableObject {
             self?.selectedTeamDidChange(teamID)
         }.store(in: &subscriptions)
         let window = CoreChatWindow.shared
-        window.deliberateOpenSettled.sink { [weak self] in
-            self?.continueStartupHydrationAfterOpen()
-        }.store(in: &subscriptions)
         window.deliberateOpenStarted.sink { [weak self] in
             guard let self else { return }
-            self.interruptStartupNavigation()
-            self.startupHydration?.cancel()
             self.preemptStartupBootList()
+            self.pauseBackgroundHistoryPreparation()
         }.store(in: &subscriptions)
         window.changes.sink { [weak self] change in
             if case .window = change { self?.resumeStartupBootListAfterForeground() }
@@ -136,7 +130,7 @@ final class CoreChatList: ObservableObject {
     /// The core owns the offset and requests exactly one metadata page.
     func loadMoreMetadata() async -> Bool {
         guard admitted, !switchInFlight, requestedTeamID == coreTeamID, metadataPageTask == nil else { return false }
-        deferStartupHydration()
+        pauseBackgroundHistoryPreparation()
         let request = UUID()
         metadataPageRequest = request
         isLoadingMoreMetadata = true
@@ -165,7 +159,7 @@ final class CoreChatList: ObservableObject {
     /// socket's admitted account. The selected window stays independent.
     func resumeAfterReconnect() {
         pauseReconnectRefresh()
-        guard admitted, !switchInFlight, requestedTeamID == coreTeamID, let session else { return }
+        guard admitted, !switchInFlight, requestedTeamID == coreTeamID else { return }
         startupHydration?.cancel()
         let scope = coreTeamID
         reconnectRefresh = Task(priority: .utility) { @MainActor [weak self] in
@@ -175,18 +169,7 @@ final class CoreChatList: ObservableObject {
             }
             guard refreshed, !Task.isCancelled, self.admitted,
                   self.coreTeamID == scope, self.requestedTeamID == scope else { return }
-            do {
-                // Request zero refreshes selectors without accepting a window event.
-                let ids = try await session.perform { core, cancellation in
-                    try await core.resumeStartupChat(request: 0, cancellation: cancellation)
-                }
-                guard !Task.isCancelled, self.admitted,
-                      self.coreTeamID == scope, self.requestedTeamID == scope else { return }
-                self.startupHydrationIDs = ids
-                self.deferStartupHydration()
-            } catch {
-                NativeSyncPerfLog.warning("phase=core.list.reconnect_cohort outcome=\(CoreSession.errorClass(error))")
-            }
+            self.scheduleOfflineHistoryPreparation()
         }
     }
 
@@ -230,7 +213,6 @@ final class CoreChatList: ObservableObject {
                 admitted = false
                 scheduledInitialSync = false
                 pauseReconnectRefresh()
-                startupResume?.cancel()
                 discardStartupHydration()
                 resetStartupBootList()
                 syncTask?.cancel()
@@ -289,89 +271,50 @@ final class CoreChatList: ObservableObject {
             "phase=core.list.\(name) rows=\(rows) refused=\(refused) ms=\(NativeSyncPerfLog.ms(since: measuredFrom))")
     }
 
-    /// Foreground navigation supersedes the startup choice and its optional
-    /// hydration without removing the local sidebar snapshot.
-    func interruptStartupNavigation() {
-        startupInterrupted = true
+    /// Keep a foreground route ahead of optional offline history preparation.
+    func pauseBackgroundHistoryPreparation() {
         pauseReconnectRefresh()
-        startupResume?.cancel()
-        CoreChatWindow.shared.stopStartupSelection()
-        deferStartupHydration()
+        if historyPreparationPending { scheduleOfflineHistoryPreparation() }
     }
 
     private func discardStartupHydration() {
         startupHydration?.cancel()
         startupHydration = nil
-        startupHydrationIDs = []
+        historyPreparationPending = false
     }
 
-    private func deferStartupHydration() {
-        startupHydration?.cancel()
-        startupHydration = startStartupHydration(after: .seconds(1))
-    }
-
-    /// A deliberate open that preempted startup can recover the remaining
-    /// cohort. The core has already recorded the navigation, so this read
-    /// cannot select a chat or publish a replacement window.
-    private func continueStartupHydrationAfterOpen() {
-        guard startupInterrupted, startupHydrationIDs.isEmpty, admitted,
-              !switchInFlight, requestedTeamID == coreTeamID, let session else { return }
+    private func scheduleOfflineHistoryPreparation() {
+        discardStartupHydration()
+        guard admitted, !switchInFlight, requestedTeamID == coreTeamID, let session else { return }
+        historyPreparationPending = true
+        guard !foregroundOpenWaiting else { return }
         let scope = coreTeamID
-        startupHydration?.cancel()
         startupHydration = Task(priority: .utility) { @MainActor [weak self] in
             do {
                 try await Task.sleep(for: .seconds(1))
                 guard let self, self.admitted, self.coreTeamID == scope,
                       self.requestedTeamID == scope, !Task.isCancelled else { return }
+                defer {
+                    if !Task.isCancelled {
+                        self.startupHydration = nil
+                        self.historyPreparationPending = false
+                    }
+                }
+                // Request zero fetches the offline cohort without opening a window.
                 let ids = try await session.perform { core, cancellation in
                     try await core.resumeStartupChat(request: 0, cancellation: cancellation)
                 }
-                guard !Task.isCancelled, self.admitted, self.coreTeamID == scope,
-                      self.requestedTeamID == scope else { return }
-                self.startupHydrationIDs = ids
-                guard !ids.isEmpty else { return }
+                guard !ids.isEmpty, !Task.isCancelled, self.admitted,
+                      self.coreTeamID == scope, self.requestedTeamID == scope else { return }
                 await self.run("hydrate_startup") { core, cancellation in
                     try await core.hydrateStartupChats(ids: ids, cancellation: cancellation)
                 }
+            } catch is CancellationError {
+                return
             } catch {
-                NativeSyncPerfLog.warning("phase=core.list.resume_hydration outcome=\(CoreSession.errorClass(error))")
+                NativeSyncPerfLog.warning("phase=core.list.offline_cohort outcome=\(CoreSession.errorClass(error))")
             }
         }
-    }
-
-    private func startStartupHydration(after delay: Duration? = nil) -> Task<Void, Never>? {
-        guard admitted, !startupHydrationIDs.isEmpty, !switchInFlight, requestedTeamID == coreTeamID else { return nil }
-        let ids = startupHydrationIDs
-        let team = coreTeamID
-        return Task(priority: .utility) { @MainActor [weak self] in
-            if let delay {
-                do { try await Task.sleep(for: delay) } catch { return }
-            }
-            guard let self, self.admitted, !Task.isCancelled,
-                  self.coreTeamID == team, self.requestedTeamID == team else { return }
-            await self.run("hydrate_startup") { core, cancellation in
-                try await core.hydrateStartupChats(ids: ids, cancellation: cancellation)
-            }
-        }
-    }
-
-    private func bootAfterStartupSelection() async {
-        #if DEBUG
-        let fixtureStartsAtComposer = ProcessInfo.processInfo.arguments.contains("--ui-test-start-new-chat")
-        #else
-        let fixtureStartsAtComposer = false
-        #endif
-        if !startupInterrupted, !fixtureStartsAtComposer {
-            let resume = Task { @MainActor in await CoreChatWindow.shared.resumeStartup() }
-            startupResume = resume
-            let ids = await resume.value
-            guard !Task.isCancelled else { return }
-            startupResume = nil
-            startupHydrationIDs = ids
-        }
-        guard !Task.isCancelled else { return }
-        startupBootListPending = true
-        startStartupBootList()
     }
 
     private func preemptStartupBootList() {
@@ -386,8 +329,8 @@ final class CoreChatList: ObservableObject {
         foregroundOpenWaiting = false
         if startupBootListPending {
             startStartupBootList()
-        } else {
-            deferStartupHydration()
+        } else if historyPreparationPending {
+            scheduleOfflineHistoryPreparation()
         }
     }
 
@@ -410,11 +353,7 @@ final class CoreChatList: ObservableObject {
             guard !Task.isCancelled, self.startupBootListGeneration == generation else { return }
             self.startupBootList = nil
             self.startupBootListPending = false
-            if self.startupInterrupted {
-                self.deferStartupHydration()
-            } else {
-                self.startupHydration = self.startStartupHydration()
-            }
+            self.scheduleOfflineHistoryPreparation()
         }
     }
 
@@ -434,7 +373,9 @@ final class CoreChatList: ObservableObject {
                 guard switched, !Task.isCancelled, teamID == self.requestedTeamID else { return }
                 self.coreTeamID = teamID
             }
-            await self.bootAfterStartupSelection()
+            guard !Task.isCancelled else { return }
+            self.startupBootListPending = true
+            self.startStartupBootList()
         }
     }
 
@@ -448,7 +389,7 @@ final class CoreChatList: ObservableObject {
         if changed {
             resetStartupBootList()
             discardStartupHydration()
-            interruptStartupNavigation()
+            pauseReconnectRefresh()
             cancelMetadataPage()
         }
         guard admitted, teamID != coreTeamID || switchInFlight else { return }
@@ -460,8 +401,6 @@ final class CoreChatList: ObservableObject {
     private func clear() {
         cancelMetadataPage()
         discardStartupHydration()
-        interruptStartupNavigation()
-        startupInterrupted = false
         scheduledInitialSync = false
         resetStartupBootList()
         pauseReconnectRefresh()

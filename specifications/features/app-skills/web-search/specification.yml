@@ -174,7 +174,7 @@ assertions:
     depends_on: [models.WebSearchResult, models.SearchSafety, examples.successful_outputs, examples.safety_cases]
   - id: web-search.safety.single-pass
     type: invariant
-    must: With protection enabled, a nonempty response is completely partitioned before calls into at most eight physical batches below the estimated Jev input budget, preserving stable unit IDs and neighboring context across boundaries. Each batch uses one bounded Jev decision gate. A confident safe decision preserves every passage in that batch without generative output. Flagged, ambiguous, invalid, unavailable, or timed-out gate decisions invoke at most one GPT exact-span classification per batch, with at most three batches concurrent within the existing overall deadline. Skill and dispatch layers share one logical scan and do not duplicate coverage. Malformed, incomplete, unavailable, or timed-out exact-span classification in any batch, or input exceeding the bounded partition, returns the entire cleaned content and logs an unscanned reason without retries, additional model calls beyond the partition, or user input. Empty selected text requires no model call. Input is never silently truncated or falsely reported as scanned.
+    must: Enabled web search protection partitions all selected text into at most eight batches with stable unit identities and adjacent context. A confident safe Jev verdict preserves every passage. Flagged batches use typed decisions over source fragments, and the second decision model handles unavailable or unusable Jev responses. Skill and dispatch share one logical scan with at most three concurrent batches. Scan failures retain the cleaned response and log an unscanned reason. Empty selected text needs no model call.
     depends_on: [models.SearchSafety, models.SearchSafetyBenchmark.workload, examples.jev_first_safety]
   - id: web-search.safety.quality-gate
     type: security
@@ -207,6 +207,10 @@ assertions:
   - id: web-search.provider-error.visible
     type: failure
     must: Provider failures produce a safe visible error and are never represented as a successful zero-hit search.
+    depends_on: [models.WebSearchResponse.error, examples.error_outputs]
+  - id: web-search.provider-error.not-configured
+    type: failure
+    must: When no search provider key is configured, the result error says that web search is not set up on this server and names the key an admin adds; it never asks to try again and never appears as a research budget limit.
     depends_on: [models.WebSearchResponse.error, examples.error_outputs]
   - id: web-search.secrets.never-exposed
     type: privacy

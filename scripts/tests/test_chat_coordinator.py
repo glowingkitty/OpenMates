@@ -34,6 +34,17 @@ def test_records_requests_without_prompt_history_and_keeps_original_queue_time(t
     assert path.stat().st_mode & 0o777 == 0o600
 
 
+def test_late_queued_reply_preserves_slot_launch(tmp_path):
+    path = tmp_path / "status.json"
+    args = {"title": "Fix settings", "prompt": "Check the settings"}
+    state.record_request("start_chat", args, f"Started queued chat: chat id {CHAT}",
+                         NOW + 1, queue_id="slot123", path=path)
+    state.record_request("start_chat", args, "Queued: position 1 of 1. Queue id slot123.", NOW, path=path)
+    row = state.read(path)["requests"]["slot123"]
+    assert row["state"] == "accepted" and row["chat_id"] == CHAT
+    assert row["requested_at"] == NOW
+
+
 def test_aged_due_slot_start_detected_while_future_schedule_is_respected(tmp_path):
     dispatch = tmp_path / "pending"
     dispatch.mkdir()
@@ -41,8 +52,16 @@ def test_aged_due_slot_start_detected_while_future_schedule_is_respected(tmp_pat
     broker = tmp_path / "build.json"
     broker.write_text(json.dumps([{"id": "later", "verb": "start_chat", "queued": NOW - 3600,
                                   "release": NOW + 60, "args": {"title": "Future request"}}]))
-    assert set(observe.queued_cases(tmp_path, NOW, dispatch, broker)) == {"dispatch:queued.json"}
+    slots = broker.with_name("chat-queue.json")
+    slots.write_text(json.dumps([
+        {"id": "slot", "state": "queued", "queued_at": NOW - 3600, "title": "Slot request"},
+        {"id": "capacity", "state": "queued", "queued_at": NOW - 3600,
+         "why": "Waiting for provider usage: reset tomorrow"},
+        {"id": "started", "state": "started", "queued_at": NOW - 3600},
+    ]))
+    assert set(observe.queued_cases(tmp_path, NOW, dispatch, broker)) == {"dispatch:queued.json", "slot:slot"}
     (dispatch / "queued.json").unlink()
+    slots.unlink()
     assert not observe.queued_cases(tmp_path, NOW, dispatch, broker)
 
 
@@ -180,3 +199,35 @@ def test_a_turn_ending_with_its_next_step_is_woken_without_a_model_call(tmp_path
     meter = model.Meter({}, NOW, lambda _: None)
     watchdog.recover_cases({CHAT: incident}, tmp_path, NOW, {}, {}, {}, {}, {}, meter, False)
     assert wakes == ["inactive_work"] and requested == []
+
+
+def test_failed_scheduled_start_is_actionable_and_uses_its_own_queue_id(tmp_path, monkeypatch):
+    state.write(tmp_path / "registered.json", {"failed42": {
+        "since": NOW - 180, "fired_at": NOW - 60, "failed": True, "attempts": 3,
+        "start": {"verb": "start_chat", "args": {"title": "Investigate settings", "task": "TASK-44",
+                                                 "prompt": "Find the missing settings entry\nContact me@example.org"}},
+    }})
+    cases = observe.queued_cases(tmp_path, NOW, tmp_path / "dispatch", tmp_path / "broker.json")
+    case = cases["scheduled:failed42"]
+    case["task_title"] = "Fix missing settings"
+    messages = []
+    monkeypatch.setattr(watchdog.chat_usage_watch, "send", lambda text, **_: messages.append(text) or True)
+    monkeypatch.setattr(watchdog.agent_question, "record_push", lambda *args, **kwargs: None)
+    for at in (NOW, NOW + 60):
+        watchdog.recover_cases(cases, tmp_path, at, {}, {}, {}, {}, {}, None, True)
+    assert len(messages) == 1
+    assert "Investigate settings (chat not started) · Start failed after 3 attempts." in messages[0]
+    assert "run_queued_chat with failed42" in messages[0]
+    assert "TASK-44 Fix missing settings" in messages[0] and "Find the missing settings entry" in messages[0]
+    assert case["work"] == "Find the missing settings entry"
+
+
+def test_failed_scheduled_message_uses_the_recipient_chat(tmp_path):
+    state.write(tmp_path / "registered.json", {"failed42": {
+        "since": NOW - 180, "fired_at": NOW - 60, "failed": True, "attempts": 3,
+        "start": {"verb": "send_message", "args": {"chat": CHAT, "message": "Continue the settings fix"}},
+    }})
+    case = observe.queued_cases(tmp_path, NOW, tmp_path / "dispatch", tmp_path / "broker.json")["scheduled:failed42"]
+    case.update(title="Fix settings", task="TASK-44", task_title="Fix missing settings")
+    assert watchdog.alert_text("scheduled:failed42", case, {}, NOW).startswith(
+        f"Fix settings ({CHAT[:8]}) · Message delivery failed after 3 attempts.")

@@ -1,6 +1,6 @@
 ---
 name: define-specification
-description: Discover, draft, present, approve, and validate a compact permanent OpenMates Specification before feature planning or semantic behavior changes
+description: Discover, draft and validate a compact permanent OpenMates Specification, updated in the same commit as the code it describes
 user-invocable: true
 argument-hint: "<feature or existing specification ID>"
 ---
@@ -31,44 +31,14 @@ argument-hint: "<feature or existing specification ID>"
    an unrelated example elsewhere in the bundle does not satisfy this rule.
 3. Validate with `python3 scripts/specifications.py validate <bundle>`, then run
    `python3 scripts/specifications.py generate`.
-4. Generate and privately upload the exact-fingerprint approval document:
-
-   ```bash
-   python3 scripts/sessions.py specification approval-pdf --session <session-id> --bundle <bundle> --baseline-ref HEAD
-   ```
-
-   **The review is always a PDF shown in the chat — never pasted YAML.** Show it
-   in the chat in two ways before asking for approval: send the local PDF file
-   with the SendUserFile tool (`display: "render"`, so it opens inline) and also
-   paste the returned private Markdown PDF link. Never paste `specification.yml`,
-   `examples.yml` or any YAML excerpt into the chat as the review, and never
-   substitute `specification_approval_yaml.py` output for the PDF.
-   The PDF must contain the complete `specification.yml` and `examples.yml`.
-   Inspect representative rendered PDF pages: each requirement must show its
-   concrete examples directly beneath it as paragraphs or code blocks, with readable inputs and expected
-   results. Flattened field/value tables are not acceptable examples. YAML counts or a detached examples appendix do not prove this.
-   The renderer checks coverage for added/changed requirements when generating
-   new reviews; do not alter existing approved semantics to satisfy this check.
-   Before asking for approval, verify that the PDF shows changed text using inline green `+`
-   insertions and inline red `-` deletions while unchanged text stays neutral.
-   If rendering fails because Chromium is missing, install it with
-   `python3 -m playwright install chromium` (pre-approved, ~110 MB) and retry. If
-   the PDF still cannot be rendered or uploaded, report the concrete blocker and
-   stop; do not fall back to showing YAML.
-5. Briefly explain affected assertions, surfaces, and evidence invalidation next
-   to the PDF. Ask for explicit user confirmation of its fingerprint and stop.
-   Do not create/update a Plan or product code before the response.
-6. After explicit approval, run:
-
-   ```bash
-   python3 scripts/specifications.py approve <bundle> \
-     --session <SESSION_ID> \
-     --review-artifact <PDF_APPROVAL_JSON> \
-     --confirmation explicit_user_confirmation
-   ```
-
-7. Any later Specification edit changes the fingerprint. Generate and show a
-   new PDF, then repeat presentation and approval; never reuse a stale receipt.
+4. Commit the Specification together with the code and tests it describes, in
+   the same deploy. No owner approval of the Specification text is needed
+   (owner rule, 6 Dec 2026), and no approval PDF or `specifications.py approve`
+   record: the deploy gate only validates the bundle, its test links and the
+   generated artifacts. Name the changed Specification in the push. Owner
+   approval is needed only for new or changed UI, on `/dev/preview`
+   (`docs/architecture/frontend/ui-approval.md`); once he approved a UI change,
+   write it into its Specification in that same commit.
 
 ## Rules
 
@@ -77,14 +47,8 @@ argument-hint: "<feature or existing specification ID>"
   promised outcome; keep prompt wording and implementation tactics in the app's
   instruction sources. Backfilling documents current behavior without treating
   known defects as approved truth.
-- New features and semantic changes require approval. Implementation-only work
-  references an existing approved Specification and refreshes evidence.
-- Owner rule 2026-11-21: when every changed rule only writes down what the owner
-  already asked for or decided (a verified receipt or a typed instruction in this
-  chat), skip steps 4-5 and approve it yourself:
-  `python3 scripts/specifications.py approve <bundle> --session <SESSION_ID>
-  --confirmation owner_decision_on_record --owner-decision "<receipt id(s) or quote>"`,
-  then name the approved Specification in your Discord push. Any rule that adds a
-  decision the owner has not made goes through the PDF approval above.
+- New features and semantic changes update the Specification in the same
+  commit, without an approval round. A product decision the owner has not made
+  yet is asked as a normal question (one ❓), never as a Specification review.
 - Canonical surfaces are REST API, CLI, SDKs (npm/pip), and GUI (web/Apple).
 - Do not add Specification references to product source headers.

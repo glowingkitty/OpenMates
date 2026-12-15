@@ -1,6 +1,7 @@
 'use strict';
 /** Test-only Chromium HTTP-cache controls and sanitized local owned-process endpoint evidence. */
 const fs = require('node:fs');
+const { execFileSync } = require('node:child_process');
 const MAX_PROCESSES = 128, MAX_ANCESTORS = 16, COMMAND_TIMEOUT_MS = 2000;
 const finite = (v) => Number.isFinite(v) && v >= 0;
 const PROCESS_TYPES = new Set(['browser', 'renderer', 'gpu', 'utility', 'zygote']);
@@ -45,6 +46,23 @@ function procIdentity(pid, reader = fs, uid = process.getuid?.()) {
   const rssBytes = Number(rss[1]) * 1024;
   if (!Number.isSafeInteger(rssBytes)) throw new Error('proc_rss');
   return { pid, ...first, uid: owner, rssBytes };
+}
+// Darwin lacks procfs. Query only the PID reported by Chromium or its parent;
+// ps supplies none of the process's arguments or environment.
+function darwinProcessIdentity(pid, read = execFileSync, uid = process.getuid?.()) {
+  if (!Number.isSafeInteger(pid) || pid <= 1 || uid === undefined) throw new Error('proc_unavailable');
+  const output = read('/bin/ps', ['-x', '-p', String(pid), '-o', 'pid=', '-o', 'ppid=', '-o', 'uid=', '-o', 'rss=', '-o', 'lstart='], {
+    encoding: 'utf8',
+    env: { LC_ALL: 'C', TZ: 'UTC' },
+    timeout: COMMAND_TIMEOUT_MS,
+    maxBuffer: 1024,
+  });
+  const row = /^(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+([A-Za-z]{3} [A-Za-z]{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})$/.exec(output.trim());
+  if (!row || Number(row[1]) !== pid) throw new Error('proc_shape');
+  const ppid = Number(row[2]), owner = Number(row[3]), rssBytes = Number(row[4]) * 1024;
+  if (owner !== uid) throw new Error('proc_owner');
+  if (!Number.isSafeInteger(ppid) || !Number.isSafeInteger(rssBytes)) throw new Error('proc_shape');
+  return { pid, ppid, uid: owner, rssBytes, birth: row[5] };
 }
 function descendsFrom(pid, ancestor, readIdentity) {
   const seen = new Set();
@@ -115,7 +133,7 @@ async function bounded(operation) {
 }
 async function createBrowserProcessEvidence(page, options = {}) {
   const browser = page.context().browser();
-  const readIdentity = options.readIdentity || ((pid) => procIdentity(pid));
+  const readIdentity = options.readIdentity || (process.platform === 'darwin' ? darwinProcessIdentity : procIdentity);
   const ownerPid = options.ownerPid || process.pid;
   let browserSession, pageSession, before = null, rendererBefore = null;
   let rendererEnabled = false;
@@ -215,4 +233,4 @@ async function createBrowserProcessEvidence(page, options = {}) {
     },
   };
 }
-module.exports = { procIdentity, descendsFrom, sanitizeWindow, assessObservation, createBrowserProcessEvidence };
+module.exports = { procIdentity, darwinProcessIdentity, descendsFrom, sanitizeWindow, assessObservation, createBrowserProcessEvidence };

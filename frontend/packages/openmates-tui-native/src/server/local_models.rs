@@ -152,7 +152,7 @@ async fn request(base: &str, key: &str, model: Option<&str>) -> Result<Value> {
             "models"
         }
     ));
-    let client = reqwest::Client::builder()
+    let client = openmates_sdk::tls::client_builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(120))

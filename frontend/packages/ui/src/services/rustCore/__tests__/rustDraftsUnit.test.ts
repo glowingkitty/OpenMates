@@ -10,7 +10,7 @@ import { createSharedCoreClient, registerSharedRustCore, type SharedWorkerEndpoi
 import { createSharedWorkerRouter, type UnitInstallContext, type UnitInstallers } from '../host/sharedWorkerProtocol';
 import { createUnitPort } from '../host/unitPort';
 import type { DraftsProtocol } from '../drafts/draftsProtocol';
-import type { WorkerRuntimeState } from '../workerRuntimeState';
+import { runClientPhase, type WorkerRuntimeState } from '../workerRuntimeState';
 import type { CoreClientBorrow } from '../drafts/coreClientBorrow';
 import { draftProjection } from '../browserDraftProtocol';
 
@@ -188,6 +188,29 @@ describe('core client borrow', () => {
 		const borrow = await borrowCoreClient(PRINCIPAL, new AbortController().signal, 500);
 		expect(typeof borrow).toBe('object');
 		(borrow as CoreClientBorrow).release();
+	});
+
+	// contract-test: supporting surface=gui.web assertions=sdk.client.thin-platform-boundary
+	it('lends a sending dispatcher only as one serialized client phase between the send phases', async () => {
+		const client = fakeClient();
+		const rt = fakeRuntime(client, {
+			sending: {}, clientPhaseTail: Promise.resolve(), lifetime: { signal: new AbortController().signal },
+			locks: { request: async (_name: string, _options: unknown, run: () => Promise<unknown>) => run() },
+		});
+		cleanups.push(registerCoreClientBorrows(rt));
+		const signal = new AbortController().signal;
+		await expect(borrowCoreClient(PRINCIPAL, signal, 30)).resolves.toBe('busy');
+		const borrow = await borrowCoreClient(PRINCIPAL, signal, 30, undefined, { betweenSendPhases: true });
+		expect(typeof borrow).toBe('object');
+		expect((rt as unknown as { reading: unknown }).reading).toBe(client);
+		const order: string[] = [];
+		const sendPhase = runClientPhase(rt, client as never, async () => { order.push('send_phase'); });
+		await Promise.resolve();
+		order.push('frame');
+		(borrow as CoreClientBorrow).release();
+		await sendPhase;
+		expect(order, 'the next send phase waits until the frame borrow is released').toEqual(['frame', 'send_phase']);
+		expect((rt as unknown as { reading: unknown }).reading).toBeNull();
 	});
 });
 

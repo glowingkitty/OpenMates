@@ -16,7 +16,7 @@ landing:
 #   PDFs uploaded by the user are processed in background by app-pdf-worker:
 #     - Mistral OCR extracts markdown text + embedded images per page
 #     - pymupdf renders page screenshots at 150 DPI
-#     - Groq gpt-oss-20b detects table of contents (legend detection skipped for <10 pages)
+#     - Jev identifies table-of-contents and glossary pages before structured extraction (legend detection skipped for <10 pages)
 #
 #   Three skills let the LLM interact with processed PDFs:
 #     - pdf.read  : load raw page markdown (up to 50K tokens; whole small documents in one result)

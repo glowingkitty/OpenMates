@@ -76,27 +76,21 @@ To inspect scheduling without sending, run
 without marking the scheduled check-in delivered.
 
 ## Weekday focus message
-`scripts/daily_focus_message.py` sends the owner one short focus reminder (3-6
-lines, one concrete action) Monday to Friday at 11:00 Berlin
-(`openmates-daily-focus.timer`); nothing on weekends. On Sunday at 19:00
-(`openmates-daily-focus-refresh.timer`) it writes next week's five messages
-with one headless model call from the private priorities file, the week goals
-in `FOCUS.md` and the last week's finished agent work. Priorities and prepared
-messages stay outside the repository in `~/.config/openmates/daily-focus/`
-(`priorities.md`, `week-YYYY-Www.json`); edit `priorities.md` to change the
-focus, then `refresh --week this` or `--week next`. Pause with
-`daily_focus_message.py pause --until YYYY-MM-DD` (or disable the timer),
-resume with `resume`; `show` prints the prepared week and `send --dry-run`
-prints today's message without sending.
+`scripts/daily_focus_message.py` sends one short focus reminder Monday to Friday
+at 11:00 Berlin (`openmates-daily-focus.timer`); nothing on weekends. On Sunday
+at 19:00 (`openmates-daily-focus-refresh.timer`) it writes next week's five
+messages. Topics, tone and rules live only in private files in
+`~/.config/openmates/daily-focus/` (`priorities.md`, `message-rules.md`), never
+in the repository; edit them and run `refresh --week this` or `--week next`.
+Pause with `daily_focus_message.py pause --until YYYY-MM-DD`, resume with
+`resume`; `show` prints the prepared week, `send --dry-run` today's message.
 
 ## Progress report (Monday and Wednesday)
 `scripts/progress_report.py run` (`openmates-progress-report.timer`, Monday and
 Wednesday 10:30 Berlin) starts a fresh headless Claude run with read-only tools
-(files, `git log`, `openmates tasks list/show`) that reads the current state
-(push log of agent chats since the last report, FOCUS.md, GOALS.md, notes,
-Tasks, commits) and posts a short report: business development and funding,
-marketing, then software development, each with what happened and 2-3 next
-steps. Pause with `systemctl --user disable --now openmates-progress-report.timer`;
+and posts a report in three numbered areas. The areas and recommendations come
+from the private `report-rules.md` and `priorities.md` in the same folder. Pause
+with `systemctl --user disable --now openmates-progress-report.timer`;
 `run --dry-run` prints a report without sending.
 
 ## Apple Reminders

@@ -4,10 +4,10 @@ export {};
 
 /**
  * Real-inference live assistant edit (doc variant) (real_inference CI group, isolated stack
- * with real Gemini, `live_collaboration` flag on).
+ * with the real-inference model, `live_collaboration` flag on).
  *
  * One user has a Project file open in live edit mode in one tab and asks
- * @Gemini-3.8-Flash in a Project chat (second tab) to change part of it while
+ * the real-inference model in a Project chat (second tab) to change part of it while
  * the user keeps typing in another part. The assistant change lands in place
  * ("<mate> is editing here" shows while it works), the user's own text is
  * intact, and one undo removes only the assistant change. Sheet and code

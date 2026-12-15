@@ -52,6 +52,7 @@ struct State {
     drop_ack: bool,
     lease_conflict: bool,
     deny_metadata: bool,
+    http_cas_miss: bool,
     metadata_terminal: bool,
     settled_jobs: std::collections::BTreeSet<String>,
     active_leases: std::collections::BTreeSet<String>,
@@ -74,6 +75,7 @@ impl State {
             drop_ack: false,
             lease_conflict: false,
             deny_metadata: false,
+            http_cas_miss: false,
             metadata_terminal: false,
             settled_jobs: Default::default(),
             active_leases: Default::default(),
@@ -211,12 +213,52 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) {
                         "end_cursor":{"created_at":last["created_at"],"message_id":last["client_message_id"]}})
                 } else { json!({"messages":state.history,"has_more_before":false,"next_cursor":null}) },
             )
+        } else if let Some(operation) = path.strip_prefix(&format!(
+            "/v1/chats/{CHAT}/turns/{}/recovery/{}/",
+            job().turn_id.unwrap(), job().job_id,
+        )) {
+            http_recovery_reply(&mut state, operation, &buffer[end + 4..])
         } else {
             panic!("unexpected synthetic recovery HTTP route {path}")
         }
     };
     let body = body.to_string();
     socket.write_all(format!("HTTP/1.1 {status} Synthetic\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
+}
+fn http_recovery_reply(state: &mut State, operation: &str, body: &[u8]) -> (u16, Value) {
+    let raw = &fixture()["main"];
+    match operation {
+        "claim" => {
+            state.claims += 1;
+            (200, json!({
+                "job_id":raw["job_id"], "chat_id":CHAT, "turn_id":raw["turn_id"],
+                "assistant_message_id":raw["assistant_message_id"], "chat_key_version":1,
+                "state":if state.settled {"TERMINAL"} else {"LEASED"},
+                "lease_token":"synthetic-lease", "lease_generation":state.claims,
+                "lease_expires_at":iso_time(now_ms()+60_000), "sealed_payload":raw["sealed_payload"],
+            }))
+        }
+        "persist" => {
+            let payload: Value = serde_json::from_slice(body).unwrap();
+            assert_eq!(payload["expected_messages_v"], state.row["messages_v"]);
+            assert_eq!(payload["lease_generation"], state.claims);
+            assert_eq!(payload["lease_token"], "synthetic-lease");
+            let encrypted = payload["encrypted_assistant_message"].clone();
+            assert_eq!(encrypted["client_message_id"], raw["assistant_message_id"]);
+            assert_eq!(encrypted["role"], "assistant");
+            let version = state.row["messages_v"].as_u64().unwrap() + 1;
+            state.row["messages_v"] = json!(version);
+            state.persists.push(encrypted.clone());
+            if std::mem::take(&mut state.http_cas_miss) {
+                return (412, json!({"detail":{"error":"version_conflict"}}));
+            }
+            assert!(!state.settled);
+            state.history.push(encrypted);
+            state.settled = true;
+            (200, json!({"job_id":raw["job_id"], "state":"TERMINAL", "committed_messages_v":version}))
+        }
+        _ => panic!("unexpected synthetic HTTPS recovery operation"),
+    }
 }
 struct CheckRecoveryCapabilities;
 impl tokio_tungstenite::tungstenite::handshake::server::Callback for CheckRecoveryCapabilities {
@@ -523,6 +565,42 @@ async fn fresh_paired_reader_stages_then_durable_commit_once_without_new_turn() 
         )));
     })
     .await
+}
+
+#[tokio::test]
+async fn personal_https_recovery_keeps_checkpoint_ciphertext_and_never_opens_socket() {
+    bounded(async {
+        let peer = Peer::new().await;
+        peer.state.lock().unwrap().http_cas_miss = true;
+        let mut client = peer.client();
+        let job = job();
+        let admission = crate::client::PersonalHttpTurnAdmission {
+            chat_id: job.chat_id,
+            turn_id: job.turn_id.unwrap(),
+            user_message_id: USER.into(),
+            state: "processing".into(),
+            recovery_job_id: Some(job.job_id),
+            assistant_message_id: job.assistant_message_id,
+        };
+        let cancel = CancellationToken::new();
+        let CompletionRecoveryAdmission::Ready(stage) = client
+            .stage_personal_completion_https(&admission, None, &cancel).await.unwrap()
+        else { panic!("expected an HTTPS recovery checkpoint") };
+        let checkpoint = stage.checkpoint().unwrap();
+        assert!(peer.state.lock().unwrap().persists.is_empty());
+
+        let committed = client.commit_completion_recovery(*stage, CompletionRecoveryDurableReceipt {
+            checkpoint_sha256: checkpoint.digest().unwrap(),
+        }, &cancel).await.unwrap();
+        assert_eq!(committed.state, "TERMINAL");
+        let outcome = peer.client().stage_personal_completion_https(&admission, Some(checkpoint), &cancel).await.unwrap();
+        assert!(matches!(outcome, CompletionRecoveryAdmission::Canonical(_)));
+        let state = peer.state.lock().unwrap();
+        assert!(state.frames.is_empty());
+        assert_eq!(state.persists.len(), 2);
+        assert_eq!(state.persists[0], state.persists[1]);
+        assert_eq!(state.history.iter().filter(|row| row["role"] == "assistant").count(), 1);
+    }).await;
 }
 // contract-test: supporting surface=sdks.rust assertions=sdk.library.explicit-headless,auth.session.authoritative-enforcement
 #[tokio::test]

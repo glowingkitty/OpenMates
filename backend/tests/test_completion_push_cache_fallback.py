@@ -11,7 +11,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from fastapi import HTTPException
 
+from backend.core.api.app.services.notification_email_preferences import push_chat_title_enabled, push_preview_enabled
 from backend.core.api.app.services.push_notification_service import apns_topic_for_platform
 from backend.core.api.app.services.push_subscription_targets import merge_push_subscription_target
 
@@ -35,6 +37,32 @@ def load_coroutines(filename, names, namespace):
     return [namespace[name] for name in names]
 
 
+@pytest.mark.parametrize("stored_preferences,expected", [
+    (None, (True, True, True)),
+    ({}, (True, True, True)),
+    ('{"includeChatTitle": false}', (True, False, True)),
+    ({"includeAnswerText": False}, (True, True, False)),
+    ({"aiResponses": False}, (False, False, False)),
+])
+# contract-test: supporting surface=rest_api assertions=apple-notifications.preview.readable,apple-notifications.payload.privacy-safe
+def test_local_completion_reads_current_authenticated_preview_preferences(stored_preferences, expected):
+    read, = load_coroutines("push.py", ["get_push_preview_preferences"], {
+        "AppleNotificationPreviewPreferences": SimpleNamespace,
+        "HTTPException": HTTPException,
+        "push_chat_title_enabled": push_chat_title_enabled,
+        "push_preview_enabled": push_preview_enabled,
+        "json": json,
+    })
+    directus = SimpleNamespace(get_user_fields_direct=AsyncMock(return_value={
+        "push_notification_enabled": True, "push_notification_preferences": stored_preferences,
+    }))
+    reply = asyncio.run(read(SimpleNamespace(id="fixture-account"), directus))
+    assert (reply.alertsEnabled, reply.includeChatTitle, reply.includeAnswerText) == expected
+    directus.get_user_fields_direct.assert_awaited_once_with(
+        "fixture-account", ["push_notification_enabled", "push_notification_preferences"], no_cache=True,
+    )
+
+
 @pytest.fixture
 def dispatch(monkeypatch):
     monkeypatch.setattr("backend.core.api.app.services.notification_presence.has_active_human", AsyncMock(return_value=False))
@@ -47,7 +75,8 @@ def dispatch(monkeypatch):
 
 # contract-test: supporting surface=gui.apple assertions=apple-notifications.registration.lifecycle,apple-notifications.delivery.idempotent-visible,apple-notifications.payload.privacy-safe
 def test_watch_registration_cache_miss_then_background_completion_dispatches(monkeypatch, dispatch, caplog):
-    durable = {"push_notification_enabled": False, "push_notification_preferences": {"aiResponses": True}}
+    durable = {"push_notification_enabled": False, "push_notification_preferences": {"aiResponses": True},
+               "language": "de"}
     cache = SimpleNamespace(get_user_by_id=AsyncMock(return_value=dict(durable)),
                             delete_user_cache=AsyncMock(), update_user=AsyncMock(),
                             add_pending_reminder_delivery=AsyncMock())
@@ -107,10 +136,11 @@ def test_watch_registration_cache_miss_then_background_completion_dispatches(mon
         "push_notification_subscription": durable["push_notification_subscription"],
     })
     directus.get_user_fields_direct.assert_awaited_with("synthetic-user", [
-        "push_notification_enabled", "push_notification_subscription", "push_notification_preferences"])
+        "push_notification_enabled", "push_notification_subscription", "push_notification_preferences", "language"])
     celery.send_task.assert_called_once()
     queued = celery.send_task.call_args.kwargs
     assert queued["queue"] == "push"
+    assert queued["kwargs"]["language"] == "de"
     targets = json.loads(queued["kwargs"]["subscription_json"])["targets"]
     assert [(target["platform"], target["topic"], target["environment"]) for target in targets] == [
         ("watchos", "org.openmates.app.watch", "sandbox")]

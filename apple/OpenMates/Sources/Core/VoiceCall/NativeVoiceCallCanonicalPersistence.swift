@@ -76,10 +76,14 @@ actor NativeVoiceCallCanonicalPersistence {
     /// an in-process instruction, never transmitted under that private name.
     func persist(scope: NativeVoiceCallScope, callID: String,
                  frame: NativeVoiceCallFrame) async throws -> NativeVoiceCallFrame {
+        let lifecycle = frame["type"]?.string == "native_voice_lifecycle"
+        let starting = frame["action"]?.string == "started"
+        if lifecycle {
+            NativeDiagnostics.event("native_call_notice_entered", category: "voice_call", flags: ["starting": starting])
+        }
         await acquire(); defer { release() }
         try await check(scope)
         guard frame["call_id"]?.string == callID else { throw NativeVoiceCallError.persistenceFailed }
-        let lifecycle = frame["type"]?.string == "native_voice_lifecycle"
         var records = try await storage.load(scope: scope)
         try await check(scope)
         let identifier: String
@@ -154,8 +158,23 @@ actor NativeVoiceCallCanonicalPersistence {
         }
         try await check(scope)
         if !record.confirmed {
-            let response = try await request(scope, record.frame,
-                lifecycle ? "system_message_confirmed" : "chat_compression_checkpoint_stored")
+            if lifecycle {
+                NativeDiagnostics.event("native_call_notice_sending", category: "voice_call", flags: ["starting": starting])
+            }
+            let response: NativeVoiceCallFrame
+            do {
+                response = try await request(scope, record.frame,
+                    lifecycle ? "system_message_confirmed" : "chat_compression_checkpoint_stored")
+            } catch {
+                if lifecycle {
+                    NativeDiagnostics.failure("native_call_notice_request_failed", category: "voice_call",
+                        level: .warning, error: error)
+                }
+                throw error
+            }
+            if lifecycle {
+                NativeDiagnostics.event("native_call_notice_receipt", category: "voice_call", flags: ["starting": starting])
+            }
             try await check(scope)
             guard response["chat_id"]?.string == scope.chatID else { throw NativeVoiceCallError.persistenceFailed }
             if lifecycle {
@@ -172,6 +191,9 @@ actor NativeVoiceCallCanonicalPersistence {
             records[identifier]?.confirmed = true
             try await storage.save(records, scope: scope)
             try await check(scope)
+        }
+        if lifecycle {
+            NativeDiagnostics.event("native_call_notice_saved", category: "voice_call", flags: ["starting": starting])
         }
         return lifecycle ? [:] : ["type": .string("voice_compression_confirmed"),
             "call_id": .string(callID), "checkpoint_id": .string(identifier)]

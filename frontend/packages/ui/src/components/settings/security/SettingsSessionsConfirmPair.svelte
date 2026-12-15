@@ -15,7 +15,7 @@ receives only PAKE messages, a one-use grant hash, and an encrypted key bundle.
     import { onMount, onDestroy, createEventDispatcher } from 'svelte';
     import { text } from '@repo/ui';
     import { get } from 'svelte/store';
-    import { createPairContext, createPairApprover, generateGrantSecret, type PairApprover, type PairBundle } from '@repo/pairing-crypto';
+    import { openRustPairApprover, type RustPairApprover, type RustPairApproverBundle } from '../../../services/rustCore/authOperation';
     import { uint8ArrayToBase64, getKeyFromStorage, getEmailSalt, getEmailDecryptedWithMasterKey } from '../../../services/cryptoService';
     import { pendingPairToken, newlyPairedSession } from '../../../stores/pairSessionStore';
     import { notificationStore } from '../../../stores/notificationStore';
@@ -35,7 +35,7 @@ receives only PAKE messages, a one-use grant hash, and an encrypted key bundle.
     let errorMessage = $state('');
     let generatedPin = $state<string | null>(null);
     let autoLogoutMinutes = $state<PairLifetime>(null);
-    let approver: PairApprover | null = null;
+    let approver: RustPairApprover | null = null;
     let stage: 'waiting' | 'response' | 'authorized' = 'waiting';
     let pollInterval: ReturnType<typeof setInterval> | null = null;
     let polling = false;
@@ -72,7 +72,7 @@ receives only PAKE messages, a one-use grant hash, and an encrypted key bundle.
     function invalidatePair() {
         const oldToken = token;
         const shouldCancel = approved !== null && pageStatus !== 'complete';
-        generation++; stopPolling(); approver?.abort(); approver = null;
+        generation++; stopPolling(); void approver?.abort(); approver = null;
         info = null; approved = null; stage = 'waiting'; polling = false;
         generatedPin = null; pinCopied = false;
         stepUpSuccess = () => {};
@@ -124,10 +124,12 @@ receives only PAKE messages, a one-use grant hash, and an encrypted key bundle.
             if (!data.success || data.protocol_version !== 2 || data.session_id !== requestInfo.session_id || data.receiver_token_hash !== requestInfo.receiver_token_hash || data.auto_logout_minutes !== lifetime || !data.authorizer_user_id || pairExpired(data.expires_at)) throw new Error('Pairing approval mismatch');
             if (data.authorizer_user_id !== get(userProfile).user_id) throw new Error('Pairing account mismatch');
             approved = data;
-            const context = createPairContext({ token: requestToken, session_id: requestInfo.session_id, receiver_token_hash: requestInfo.receiver_token_hash,
-                authorizer_user_id: data.authorizer_user_id, auto_logout_minutes: lifetime });
-            const nextApprover = await createPairApprover(context);
-            if (!isCurrent(run, requestToken)) { nextApprover.abort(); return; }
+            // Context v2/v3, the OPAQUE server role and bundle sealing run in the Rust core Worker.
+            // A key the relay changed between /info and /approve is refused, never downgraded.
+            if ((requestInfo.receiver_pq_public_key ?? null) !== (data.receiver_pq_public_key ?? null)) throw new Error('Pairing approval mismatch');
+            const nextApprover = await openRustPairApprover({ token: requestToken, session_id: requestInfo.session_id, receiver_token_hash: requestInfo.receiver_token_hash,
+                authorizer_user_id: data.authorizer_user_id, auto_logout_minutes: lifetime }, data.receiver_pq_public_key ?? null);
+            if (!isCurrent(run, requestToken)) { void nextApprover.abort(); return; }
             approver = nextApprover;
             generatedPin = nextApprover.pin;
             pageStatus = 'pin_display';
@@ -164,7 +166,7 @@ receives only PAKE messages, a one-use grant hash, and an encrypted key bundle.
                 stage = 'response';
                 const response = await activeApprover.receiveRequest(data.receiver_request);
                 if (!isCurrent(run, requestToken)) return;
-                await pairRequest(`/authorizer/${requestToken}/message`, { method: 'POST', body: JSON.stringify({ stage: 'response', message: response }) });
+                await pairRequest(`/authorizer/${requestToken}/message`, { method: 'POST', body: JSON.stringify({ stage: 'response', message: response, protocol_version: activeApprover.protocolVersion }) });
                 if (!isCurrent(run, requestToken)) return;
             }
             if (data.status === 'finish' && data.receiver_finish && stage === 'response') {
@@ -172,17 +174,16 @@ receives only PAKE messages, a one-use grant hash, and an encrypted key bundle.
                 await activeApprover.verifyFinish(data.receiver_finish);
                 if (!isCurrent(run, requestToken)) return;
                 // The master key is exported only after a valid local PAKE final proof.
-                const grant = await generateGrantSecret();
+                const bundle = await buildBundle(activeApproval, run, requestToken);
                 if (!isCurrent(run, requestToken)) return;
-                const bundle = await buildBundle(grant.secret, activeApproval, run, requestToken);
+                const sealed = await activeApprover.seal(bundle);
                 if (!isCurrent(run, requestToken)) return;
-                const encrypted = await activeApprover.encryptBundle(bundle);
-                if (!isCurrent(run, requestToken)) return;
-                await pairRequest(`/authorize/${requestToken}`, { method: 'POST', body: JSON.stringify({ ...encrypted, grant_hash: grant.hash }) });
+                await pairRequest(`/authorize/${requestToken}`, { method: 'POST', body: JSON.stringify({
+                    encrypted_bundle: sealed.encrypted_bundle, iv: sealed.iv, grant_hash: sealed.grant_hash, ...(sealed.pq_ct ? { pq_ct: sealed.pq_ct } : {}) }) });
                 if (!isCurrent(run, requestToken)) return;
             }
             if (data.status === 'acknowledged' && stage === 'authorized') {
-                stopPolling(); activeApprover.abort(); approver = null; generatedPin = null;
+                stopPolling(); void activeApprover.abort(); approver = null; generatedPin = null;
                 pageStatus = 'complete'; newlyPairedSession.set(true);
                 notificationStore.success(get(text)('settings.sessions.pair_complete_success'));
                 dispatch('openSettings', { settingsPath: 'account/security/sessions', direction: 'backward', icon: 'devices', title: get(text)('settings.sessions.title') });
@@ -191,7 +192,7 @@ receives only PAKE messages, a one-use grant hash, and an encrypted key bundle.
             if (isCurrent(run, requestToken)) fail(err instanceof Error ? err.message : $text('settings.sessions.pair_restart_required'));
         } finally { if (isCurrent(run, requestToken)) polling = false; }
     }
-    async function buildBundle(grantSecret: string, activeApproval: PairInfo, run: number, requestToken: string): Promise<PairBundle> {
+    async function buildBundle(activeApproval: PairInfo, run: number, requestToken: string): Promise<RustPairApproverBundle> {
         const check = () => { if (!isCurrent(run, requestToken)) throw new Error('Pairing request replaced'); };
         check();
         const masterKey = await getKeyFromStorage();
@@ -209,7 +210,7 @@ receives only PAKE messages, a one-use grant hash, and an encrypted key bundle.
         check();
         const master_key_exported = uint8ArrayToBase64(new Uint8Array(await crypto.subtle.exportKey('raw', masterKey)));
         check();
-        return { protocol_version: 2, master_key_exported, grant_secret: grantSecret, user_email_salt: uint8ArrayToBase64(salt),
+        return { master_key_exported, user_email_salt: uint8ArrayToBase64(salt),
             hashed_email: account.hashed_email, user_id: activeApproval.authorizer_user_id!,
             account_context: { encrypted_email_with_master_key: encryptedEmail } };
     }
@@ -340,7 +341,7 @@ receives only PAKE messages, a one-use grant hash, and an encrypted key bundle.
 
         <button class="btn btn-secondary" onclick={() => {
             stopPolling();
-            approver?.abort(); approver = null;
+            void approver?.abort(); approver = null;
             if (token) {
                 void pairRequest(`/${token}`, { method: 'DELETE' }).catch(() => {});
             }

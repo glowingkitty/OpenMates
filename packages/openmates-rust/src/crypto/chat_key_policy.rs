@@ -435,7 +435,7 @@ pub fn guard_begin(
         }
         return refuse(GuardReason::EncryptedKeyMissing, false, GuardNotice::None);
     };
-    if !snapshot.team_scoped && (snapshot.direct_visibility || wrapped.starts_with("OMDM1.")) {
+    if !snapshot.team_scoped && (snapshot.direct_visibility || wrapped.starts_with("OMDM1.") || wrapped.starts_with("OMDM2.")) {
         // TS: "Private chat has no Team context" thrown inside the unwrap.
         return refuse(
             GuardReason::PersistedKeyUnwrapFailed,

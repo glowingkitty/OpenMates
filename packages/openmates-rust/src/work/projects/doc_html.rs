@@ -204,6 +204,68 @@ enum Node {
     },
 }
 
+/// Visible text, grouped in document order without rendering or loading links.
+#[cfg(all(feature = "sandbox-host", not(target_arch = "wasm32")))]
+pub(super) fn searchable_paragraphs(html: &str) -> Vec<String> {
+    fn finish(text: &mut String, paragraphs: &mut Vec<String>) {
+        let visible = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !visible.is_empty() {
+            paragraphs.push(visible);
+        }
+        text.clear();
+    }
+
+    fn collect(nodes: &[Node], text: &mut String, paragraphs: &mut Vec<String>) {
+        for node in nodes {
+            match node {
+                Node::Text(value) => text.push_str(
+                    &value
+                        .replace("&nbsp;", " ")
+                        .replace("&lt;", "<")
+                        .replace("&gt;", ">")
+                        .replace("&quot;", "\"")
+                        .replace("&#39;", "'")
+                        .replace("&amp;", "&"),
+                ),
+                Node::Element { name, .. } if name == "br" => text.push(' '),
+                Node::Element { name, children, .. } => {
+                    let block = matches!(
+                        name.as_str(),
+                        "p" | "h1"
+                            | "h2"
+                            | "h3"
+                            | "h4"
+                            | "h5"
+                            | "h6"
+                            | "li"
+                            | "blockquote"
+                            | "pre"
+                            | "th"
+                            | "td"
+                            | "caption"
+                            | "div"
+                            | "figcaption"
+                    );
+                    if block {
+                        finish(text, paragraphs);
+                    }
+                    collect(children, text, paragraphs);
+                    if block {
+                        finish(text, paragraphs);
+                    }
+                }
+            }
+        }
+    }
+
+    let mut paragraphs = Vec::new();
+    let mut text = String::new();
+    let nodes = parse_nodes(&sanitize_document_html(html));
+    collect(&nodes, &mut text, &mut paragraphs);
+    finish(&mut text, &mut paragraphs);
+    paragraphs
+}
+
 fn parse_nodes(html: &str) -> Vec<Node> {
     let mut stack: Vec<(String, String, Vec<Node>)> = vec![(String::new(), String::new(), vec![])];
     let mut rest = html;

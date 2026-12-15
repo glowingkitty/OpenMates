@@ -1,8 +1,21 @@
 name: Publish Self-Host Images
+run-name: ${{ inputs.dev_image_request && format('Dev Docker images {0}', inputs.dev_image_request) || github.event.head_commit.message || github.event.pull_request.title || github.workflow }}
 
 on:
   workflow_dispatch:
     inputs:
+      dev_image_request:
+        description: Dev runtime image request identifier
+        type: string
+      dev_image_source:
+        description: Exact dev commit for the runtime image
+        type: string
+      dev_image_kinds:
+        description: Comma-separated dev runtime image kinds
+        type: string
+      dev_image_runner:
+        description: Optional single-use E2B runner label
+        type: string
       renew_storage_eligibility:
         description: Reissue eligibility with additional reviewed proof for this exact main/dev ref
         required: false
@@ -65,7 +78,7 @@ on:
       - 'config/storage-release-evidence.json'
 
 concurrency:
-  group: publish-selfhost-images-${{ github.ref }}
+  group: publish-selfhost-images-${{ github.ref }}-${{ inputs.dev_image_request || 'release' }}
   cancel-in-progress: true
 
 permissions:
@@ -79,10 +92,80 @@ env:
   PUBLISH_IMAGES: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') }}
 
 jobs:
+  build-dev-runtime:
+    name: Build dev runtime images
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.dev_image_request != ''
+    runs-on: ${{ inputs.dev_image_runner != '' && fromJSON(format('["openmates-e2b","{0}"]', inputs.dev_image_runner)) || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate the dev commit and image recipes
+        env:
+          REQUEST: ${{ inputs.dev_image_request }}
+          SOURCE: ${{ inputs.dev_image_source }}
+          KINDS: ${{ inputs.dev_image_kinds }}
+        run: |
+          [[ "$REQUEST" =~ ^[0-9a-f]{32}$ && "$SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$SOURCE" "$GITHUB_SHA"
+          git show "$GITHUB_SHA:scripts/dev_docker_images.py" > "$RUNNER_TEMP/dev_docker_images.py"
+          git checkout --detach "$SOURCE"
+          python3 "$RUNNER_TEMP/dev_docker_images.py" --source "$SOURCE" --kinds "$KINDS" > "$RUNNER_TEMP/dev-images.json"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: contains(format(',{0},', inputs.dev_image_kinds), ',api,')
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        if: contains(format(',{0},', inputs.dev_image_kinds), ',api,')
+
+      - name: Generate API email locales
+        if: contains(format(',{0},', inputs.dev_image_kinds), ',api,')
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @repo/ui build:translations
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        with:
+          # Sequential Rust and native dependency builds fit both runner sizes.
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 2
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish exact dev runtime images
+        shell: bash
+        run: |
+          docker buildx bake -f "$RUNNER_TEMP/dev-images.json" --push --progress plain 2>&1 | tee "$RUNNER_TEMP/dev-build.log"
+
+      - name: Summarize BuildKit cache reuse
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/dev-build.log" ]; then
+            awk '/^#[0-9]+ \[.*\] (RUN|COPY|ADD|WORKDIR) / { layer[$1]=1 }
+                 /^#[0-9]+ CACHED/ { cached[$1]=1 }
+                 END {
+                   for (id in layer) { total++; hits += cached[id] }
+                   if (total) printf("Dockerfile layers reused: %d/%d (%.1f%%)\n", hits, total, 100*hits/total)
+                 }' "$RUNNER_TEMP/dev-build.log" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
   prepare:
     # The dev->main release PR re-runs this for every dev push; the push run on dev
     # already builds the same commit, so the PR copy only takes a CI slot.
-    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'dev' }}
+    if: ${{ !inputs.dev_image_request && (github.event_name != 'pull_request' || github.head_ref != 'dev') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -388,7 +471,7 @@ jobs:
 
   storage-release-eligibility:
     if: >-
-      always() && inputs.notification_test != true &&
+      always() && !inputs.dev_image_request && inputs.notification_test != true &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') &&
       ((github.event_name == 'push' && needs.build-api.result == 'success' &&
         needs.build-docs-worker.result == 'success' && needs.build-image.result == 'success' &&
@@ -433,7 +516,7 @@ jobs:
           echo "Published verified storage migration eligibility for $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
 
   notify:
-    if: ${{ always() && (inputs.notification_test == true || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
+    if: ${{ always() && !inputs.dev_image_request && (inputs.notification_test == true || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     needs: [prepare, build-api, build-docs-worker, build-image, build-ci-schema]
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -348,10 +348,27 @@ def _fixture_memory_request_key(
     for entry in personal_catalog(request_memory_catalog(request_data)):
         if entry.title == title:
             return f"memory:{entry.id}"
+    if "fallback_response" in declared:
+        return None
     raise RuntimeError(
         f"[MOCK] Fixture memory_request title {title!r} is not a personal Memory in the "
         "request's memory_catalog; the client must send the catalog with this Memory."
     )
+
+
+
+def _fixture_memory_reply(
+    fixture_data: Dict[str, Any], request_data: AskSkillRequest, request_key: Optional[str],
+) -> str:
+    """A visibility probe answers only if the catalog or explicit mention made the Memory available."""
+    reply = fixture_data.get("response") or fixture_data.get("final_response", "")
+    declared = fixture_data.get("memory_request") or {}
+    fallback = declared.get("fallback_response")
+    if fallback is None or request_key or getattr(request_data, "is_app_settings_memories_continuation", False):
+        return reply
+    mentioned = getattr(request_data, "mentioned_settings_memories_cleartext", None) or {}
+    expected_text = declared["expected_mention_text"]
+    return reply if expected_text in json.dumps(mentioned) else fallback
 
 
 async def replay_fixture(
@@ -406,7 +423,7 @@ async def replay_fixture(
     # Fixtures recorded after stream_consumer processing contain embed references
     # (```json {"type": "...", "embed_id": "..."} ```) pointing to embeds that no
     # longer exist. Recreate them so the frontend can resolve and render them.
-    full_response = fixture_data.get("response") or fixture_data.get("final_response", "")
+    full_response = _fixture_memory_reply(fixture_data, request_data, memory_request_key)
     full_response = await _recreate_fixture_embeds(
         full_response,
         fixture_data,

@@ -10,7 +10,7 @@ Focus phases are optional. An imported `AGENTS.md` or `CLAUDE.md` supplies a Pro
 |---|---|---|
 | App-provided | Reviewed Markdown in `backend/apps/<app>/memories/` | Automatically selected or loaded on demand from the authoritative eligible app catalog |
 | Project | Encrypted Project documents under `.openmates/memories/` | Automatically selected or loaded on demand within the currently active, authorized Project Focus |
-| Personal or team | Existing encrypted app memory entries | Existing per-conversation request, selection, approval or rejection; an explicit mention includes only the named category/entry |
+| Personal or team | Existing encrypted app memory entries | Personal memories default to automatic inclusion. The client enforces each saved mode before releasing selected bodies. An explicit mention includes only the named memory. |
 
 Examples of Project Memories include “The staging API uses port 8001”, “The current prototype targets tablet browsers” and “The team prefers Svelte components.” A Focus such as “Investigate this project's failure” defines the work process. A Specification such as “A rejected memory request must disclose no content” defines an obligation. Personal notes about a Project retain personal consent; their subject does not confer Project access.
 
@@ -40,11 +40,11 @@ Published Memories appear read-only in the existing Memories hub and app details
 
 The npm SDK exposes `client.memories.published({appId: 'code'})`; the pip SDK exposes `client.memories.published(app_id='code')`. Omitting the app selects the complete published catalog. Both return a `memories` list with the exact public documents without sending account credentials. Existing private `list`, `types` and encrypted CRUD methods retain their meaning.
 
-`memories_loaded` reports the exact app/Project documents actually applied to a prompt: source, identity, revision and body. Clients encrypt the receipt with the chat key and show “Loaded N memories”. The private-memory request/response badge remains a consent receipt; it does not imply that public or Project context received personal approval. Historical applied-context bodies are projected to identity/revision references before replay to the model, preventing stale guidance from becoming fresh authority.
+`memories_loaded` reports the exact app/Project documents actually applied to a prompt: source, identity, revision and body. Clients encrypt the receipt with the chat key and show “Loaded N memories”. The encrypted private-memory response receipt identifies the memories the device shared, including automatic inclusion. Web resolves the IDs to titles on the device. Historical applied-context bodies are projected to identity/revision references before replay to the model, preventing stale guidance from becoming fresh authority.
 
 ## Compatibility
 
-New account document writes use the encrypted `memory_documents` namespace; existing encrypted `rule_documents` are read and merged by their original identity. They are surfaced as the declared private `openmates/memories` category, with virtual `account-memory-…` entry IDs. Editing keeps the original document identity and preserves unrelated encrypted account preferences. Deletion removes that identity from both namespaces.
+New account document writes use the encrypted `memory_documents` namespace; existing encrypted `rule_documents` are read and merged by their original identity. They are surfaced as the declared private `openmates/memories` category, with virtual `account-memory-…` entry IDs. Editing keeps the original document identity and preserves unrelated encrypted account preferences. Existing documents without a load mode include automatically. Documents with a stored mode keep it, including older documents whose stored value came from an earlier default that was indistinguishable from an explicit choice. Deletion removes that identity from both namespaces.
 
 New Project Memory documents use `.openmates/memories/`. Existing `.openmates/rules/` and Project fact documents remain readable as Project Memories under current access checks. Historical `rules_loaded` receipts retain their original stored content and render through a bounded compatibility parser. No bulk history or ciphertext migration is required.
 

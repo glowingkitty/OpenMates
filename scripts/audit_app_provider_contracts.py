@@ -33,6 +33,16 @@ LEGAL_I18N_PATH = REPO_ROOT / "frontend" / "packages" / "ui" / "src" / "i18n" / 
 GENERATED_TRAINING_PATH = REPO_ROOT / "frontend" / "packages" / "ui" / "src" / "legal" / "trainingPolicies.generated.ts"
 VIRTUAL_PROVIDER_IDS = {"pretalx"}
 MINIMUM_APP_SKILL_CREDITS = 1
+# These entry points already settle usage outside generic app-skill billing.
+# AI charges the selected model's catalog tariff. PDF tools access an upload
+# whose processing is quoted and billed by the PDF pipeline.
+SEPARATELY_BILLED_SKILLS = {
+    ("ai", "ask"): "ai.skills.ask_skill.AskSkill",
+    ("ai", "decide"): "backend.apps.ai.skills.decide_skill.DecideSkill",
+    ("pdf", "read"): "backend.apps.pdf.skills.read_skill.ReadSkill",
+    ("pdf", "search"): "backend.apps.pdf.skills.search_skill.SearchSkill",
+    ("pdf", "view"): "backend.apps.pdf.skills.view_skill.ViewSkill",
+}
 DENIED_CHINESE_SERVER_IDS = {
     "alibaba",
     "aliyun",
@@ -459,6 +469,14 @@ def audit_app_file(
         pricing = _skill_pricing(skill, provider_names, provider_pricing)
         pricing_values = _numeric_pricing_values(pricing)
         if not pricing_values:
+            billing_class = SEPARATELY_BILLED_SKILLS.get((path.parent.name, skill_id))
+            if (
+                billing_class
+                and "pricing" not in skill
+                and pricing is None
+                and str(skill.get("class_path", "")).strip() == billing_class
+            ):
+                continue
             issues.append(AuditIssue(rel, f"skill '{skill_id}' is missing app-skill pricing"))
             continue
         for pricing_key, value in pricing_values:

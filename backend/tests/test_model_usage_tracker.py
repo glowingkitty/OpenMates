@@ -69,3 +69,36 @@ def test_model_usage_tracker_keeps_reported_failed_attempt_usage_without_marking
         "google/gemini-primary",
         "anthropic/claude-fallback",
     ]
+
+
+def test_credit_routed_usage_uses_normal_tariff_without_relabeling_supplier():
+    from backend.apps.ai.processing.model_usage_tracker import build_model_usage_breakdown
+    from backend.core.api.app.services.llm_usage_receipt import validate_public_llm_usage_receipt
+    from backend.shared.python_utils.billing_utils import snapshot_model_tariff
+
+    normal = snapshot_model_tariff({"pricing": {"tokens": {
+        "input": {"per_credit_unit": 100}, "output": {"per_credit_unit": 20},
+    }}})
+    supplier = snapshot_model_tariff({"pricing": {"tokens": {
+        "input": {"per_credit_unit": 10}, "output": {"per_credit_unit": 2},
+    }}})
+    def no_live_pricing_lookup(*_args):
+        raise AssertionError("Expected the admitted pricing snapshot")
+
+    bucket = {
+        "model_id": "anthropic/credited", "inference_host": "anthropic",
+        "input_tokens": 400, "output_tokens": 200,
+        "tariff_snapshot": {
+            **supplier, "credit_customer_model": "google/default",
+            "credit_customer_host": "google_ai_studio", "credit_customer_tariff": normal,
+        },
+    }
+    actual = build_model_usage_breakdown([bucket], no_live_pricing_lookup)
+    baseline = build_model_usage_breakdown([{
+        **bucket, "model_id": "google/default", "inference_host": "google_ai_studio", "tariff_snapshot": normal,
+    }], no_live_pricing_lookup)
+    assert actual["credits_charged"] == baseline["credits_charged"]
+    assert actual["entries"][0]["model_id"] == "anthropic/credited"
+    assert actual["entries"][0]["pricing_model_id"] == "google/default"
+    assert actual["entries"][0]["rates"] == baseline["entries"][0]["rates"]
+    assert validate_public_llm_usage_receipt(actual) == actual

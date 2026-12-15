@@ -11,8 +11,8 @@ manage_rules:
   en: Manage Rule guides
   verified_by_human: []
 auto_selection_description:
-  context: Explain automatic Project focus countdown and manual mention access
-  en: When off, inferred Project mentions do not activate focus. A direct Project mention can still activate it.
+  context: Explain which Project metadata is available for automatic selection
+  en: When off, the assistant cannot use this Project's title or summary to select it. Mention it with @ when you want to use it.
   verified_by_human: []
 focus_activation_policy_label:
   context: Label for the inferred Project focus activation setting
@@ -434,6 +434,46 @@ workspace_entry_range:
 
 workspace_error_source_offline: { context: Remote Project source confirmed disconnected by presence or backend source_offline code, en: "Remote machine is offline", verified_by_human: [] }
 workspace_error_source_timeout: { context: Remote Project read timed out without confirmed offline presence, en: "The remote machine did not respond. Retry the Project read.", verified_by_human: [] }
+location_cloud:
+  context: Location label for Project files hosted by OpenMates
+  en: Cloud
+  de: Cloud
+  verified_by_human: []
+location_machine:
+  context: Location label for Project files on a connected machine without a display name
+  en: On your machine
+  de: Auf deinem Computer
+  verified_by_human: []
+creating_in_cloud:
+  context: Status while a new hosted Project is being created
+  en: Creating in the cloud
+  de: Wird in der Cloud erstellt
+  verified_by_human: []
+choose_creation_location:
+  context: Label for the location picker when creating a Project
+  en: "Where should {name} be created?"
+  de: "Wo soll {name} erstellt werden?"
+  verified_by_human: []
+create_at_location_now:
+  context: Button that creates a Project at the selected location immediately
+  en: Create now
+  de: Jetzt erstellen
+  verified_by_human: []
+creation_location_countdown:
+  context: Seconds remaining to select the location of a new Project
+  en: "Creating in {seconds} s"
+  de: "Wird in {seconds} s erstellt"
+  verified_by_human: []
+creating_on_machine:
+  context: Status while a new Project is being created on a named machine
+  en: "Creating on {machine}"
+  de: "Wird auf {machine} erstellt"
+  verified_by_human: []
+created_in_cloud:
+  context: Confirmation after a hosted Project is created
+  en: Project created in the cloud
+  de: Projekt in der Cloud erstellt
+  verified_by_human: []
 created_project_event:
   context: Chat-history system event saying the assistant created a Project; {name} is replaced by the Project name as a link that opens the Project
   en: Created {name} project
@@ -641,3 +681,19 @@ home.suggestion_3:
   en: "Summer trip to Portugal"
   de: "Sommerreise nach Portugal"
   verified_by_human: []
+quick_create_title: { context: Title of the Project file creation dialog, en: Create a file, verified_by_human: [] }
+quick_create_type: { context: Label for the kind of new file, en: File type, verified_by_human: [] }
+quick_create_name: { context: Label for the optional name of the new file, en: Name (optional), verified_by_human: [] }
+quick_create_workspace: { context: Label for the Personal or Team destination selector, en: Workspace, verified_by_human: [] }
+quick_create_personal: { context: Option for creating a file in a Personal Project, en: Personal, verified_by_human: [] }
+quick_create_project: { context: Label for selecting the Project where the file is created, en: Project, verified_by_human: [] }
+quick_create_inbox: { context: Default name of a user's first private Project, en: Inbox, verified_by_human: [] }
+quick_create_no_projects: { context: Quick create explanation for an empty Team, en: No writable Projects in this workspace., verified_by_human: [] }
+quick_create_loading: { context: Status while loading quick create destinations, en: Loading Projects…, verified_by_human: [] }
+quick_create_load_error: { context: Error when quick create cannot list Projects, en: Could not load Projects., verified_by_human: [] }
+quick_create_auth: { context: Prompt to sign in or sign up before creating a file, en: Sign in or sign up to create your file., verified_by_human: [] }
+quick_create_signup: { context: Button that starts signup from Project quick create, en: Sign up, verified_by_human: [] }
+quick_create_document_type: { context: Document file type in Project file search, en: Document, verified_by_human: [] }
+quick_create_sheet_type: { context: Sheet file type in Project file search, en: Sheet, verified_by_human: [] }
+quick_create_slides_type: { context: Slides file type in Project file search, en: Slides, verified_by_human: [] }
+quick_create_code_type: { context: Code file type in Project file search, en: Code, verified_by_human: [] }

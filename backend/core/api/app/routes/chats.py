@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, StrictBool
 
 from backend.core.api.app.routes.auth_routes.auth_dependencies import get_current_user
 from backend.core.api.app.models.user import User
+from backend.core.api.app.routes import chat_turn_recovery
 from backend.core.api.app.routes.handlers.websocket_handlers.get_draft_versions_handler import get_authoritative_user_draft
 from backend.core.api.app.routes.sdk import (
     SdkChatForkRequest,
@@ -46,6 +47,7 @@ from backend.core.api.app.services.chat_recovery_service import ChatRecoveryServ
 
 
 router = APIRouter(prefix="/v1", tags=["Chats"])
+router.include_router(chat_turn_recovery.router, include_in_schema=False)
 NATIVE_CHAT_SORT = "-pinned,-last_edited_overall_timestamp"
 CHAT_COMPRESSION_CHECKPOINT_COLLECTION = "chat_compression_checkpoints"
 DEFAULT_MESSAGE_WINDOW_LIMIT = 30

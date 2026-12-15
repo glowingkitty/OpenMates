@@ -98,3 +98,47 @@ def test_dispatched_file_job_empty_interim_response_is_not_replaced_with_error(m
     ))
     assert response == ""
     assert request.awaiting_async_skill_continuation is True
+
+
+# contract-test: tooling
+def test_project_fence_turn_keeps_fence_handling_after_a_read(monkeypatch) -> None:
+    """Real dev run: after a Project read, a machine Project turn's new files stayed plain text and were never written."""
+    reference = '```json\n{"type":"projects","embed_id":"original-reference-id"}\n```\n\n'
+    body = "export const week = 7;\n"
+
+    async def main_stream(**kwargs):
+        yield {"__project_file_reference_output__": True}
+        yield reference
+        # main_processor turns Project fence mode on after the reference marker.
+        kwargs["request_data"].project_code_fences = True
+        yield f"```javascript\n{body}```\n\n"
+
+    class FakeEmbedService:
+        create_code_embed_placeholder = AsyncMock(return_value={
+            "embed_id": "new-code-id",
+            "embed_reference": '{"type":"code","embed_id":"new-code-id"}',
+        })
+        update_code_embed_content = AsyncMock(return_value=True)
+
+        def __init__(self, *_args):
+            pass
+
+    monkeypatch.setattr(stream_consumer, "handle_main_processing", main_stream)
+    monkeypatch.setattr(stream_consumer.celery_config.app, "AsyncResult",
+                        lambda _: SimpleNamespace(state="STARTED"))
+    monkeypatch.setattr("backend.core.api.app.services.embed_service.EmbedService", FakeEmbedService)
+    request = AskSkillRequest(
+        chat_id="chat-1", message_id="message-1", user_id="user-1",
+        user_id_hash="hash-1", message_history=[], is_incognito=True,
+        active_project_focus={"project_id": "project-1", "focus_id": "project-focus:project-1"},
+    )
+    response, *_ = asyncio.run(stream_consumer._consume_main_processing_stream(
+        task_id="task-1", request_data=request,
+        preprocessing_result=PreprocessingResult(can_proceed=True),
+        base_instructions={}, directus_service=SimpleNamespace(),
+        encryption_service=SimpleNamespace(), user_vault_key_id="vault-1",
+        all_mates_configs=[], discovered_apps_metadata={}, cache_service=None,
+    ))
+
+    assert "new-code-id" in response
+    FakeEmbedService.create_code_embed_placeholder.assert_awaited_once()

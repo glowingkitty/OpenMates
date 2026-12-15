@@ -4,20 +4,24 @@ A self-hosted instance often has exactly one provider key, usually OpenRouter
 (the workshop setup in docs/self-hosting/setup.md). The default model chain
 names Google AI Studio, Vertex, Groq and Inception routes, which then fail one
 by one with "API key missing" until the turn's retry budget is gone. On a
-self-hosted instance with an OpenRouter key, this module rewrites each route
-list before dispatch:
+self-hosted instance with an OpenMates cloud API key or an OpenRouter key, this
+module rewrites each route list before dispatch:
 
 - routes whose host has a configured credential stay first, in their order;
 - routes whose host has no credential are replaced by the same logical model
-  on OpenRouter (the model's catalog `openrouter` server when it lists one,
+  on the OpenMates cloud (`openmates/<provider>/<model>`, served by
+  llm_providers/openmates_cloud_client.py; the cloud serves every catalog
+  model, so no substitute is needed) when an OpenMates key exists, otherwise on
+  OpenRouter (the model's catalog `openrouter` server when it lists one,
   otherwise OpenRouter's mirror id, or a stated substitute when OpenRouter does
   not carry the model at all);
 - duplicates are dropped.
 
+Precedence: own provider keys, then the OpenMates key, then the OpenRouter key.
 The official cloud is never changed: the rewrite runs only when the
 deployment mode is not `official_cloud`, the credential state is known, and an
-OpenRouter key exists. Hosts whose credential location is unknown here are
-kept untouched.
+OpenMates or OpenRouter key exists. Hosts whose credential location is unknown
+here are kept untouched.
 """
 
 from __future__ import annotations
@@ -33,12 +37,17 @@ from backend.core.api.app.utils.config_manager import config_manager
 logger = logging.getLogger(__name__)
 
 OPENROUTER_SERVER_ID = "openrouter"
+OPENMATES_SERVER_ID = "openmates"
+# Hosts that exist only as rewrite targets: no catalog YAML lists them, so the
+# provider registry (llm_utils._build_provider_registry) adds them explicitly.
+SELF_HOST_ROUTE_ONLY_SERVERS = frozenset({OPENMATES_SERVER_ID})
 CREDENTIAL_STATE_TTL_SECONDS = 60.0
 IMPORTED_SENTINEL = "IMPORTED_TO_VAULT"
 
 # server id -> (Vault path, secret key, environment fallback). Paths mirror the
 # provider clients in backend/apps/ai/llm_providers/.
 SERVER_CREDENTIALS: Dict[str, Tuple[str, str, Optional[str]]] = {
+    "openmates": ("kv/data/providers/openmates_cloud", "api_key", "SECRET__OPENMATES_CLOUD__API_KEY"),
     "openrouter": ("kv/data/providers/openrouter", "api_key", "SECRET__OPENROUTER__API_KEY"),
     "google_ai_studio": ("kv/data/providers/google_ai_studio", "api_key", "SECRET__GOOGLE_AI_STUDIO__API_KEY"),
     "google": ("kv/data/providers/google", "service_account_json", None),
@@ -110,6 +119,15 @@ def set_configured_servers_for_tests(servers: Optional[Iterable[str]]) -> None:
     _checked_at = time.monotonic()
 
 
+def _rewrite_target_server(configured: Optional[frozenset]) -> Optional[str]:
+    """The host that replaces keyless routes: OpenMates key first, then OpenRouter."""
+    if configured is None:
+        return None
+    for server_id in (OPENMATES_SERVER_ID, OPENROUTER_SERVER_ID):
+        if server_id in configured:
+            return server_id
+    return None
+
 def _model_config(logical_model_id: str) -> Optional[Dict[str, Any]]:
     if "/" not in logical_model_id:
         return None
@@ -132,9 +150,15 @@ def openrouter_route(logical_model_id: str) -> str:
     return f"{OPENROUTER_SERVER_ID}/{logical_model_id}"
 
 
+def openmates_route(logical_model_id: str) -> str:
+    """The OpenMates cloud route serving a logical catalog model."""
+    return f"{OPENMATES_SERVER_ID}/{logical_model_id}"
+
 def _logical_model_for_route(route: str, logical_model_id: str) -> str:
     """Map a concrete `server/model` route back to its catalog model."""
     server_id, server_model_id = route.split("/", 1)
+    if server_id == OPENMATES_SERVER_ID and "/" in server_model_id:
+        return server_model_id  # `openmates/<provider>/<model>` names the logical model itself
     primary = _model_config(logical_model_id) or {}
     for server in primary.get("servers", []) or []:
         if isinstance(server, dict) and server.get("id") == server_id and server.get("model_id") == server_model_id:
@@ -172,8 +196,8 @@ def adapt_routes(logical_model_id: str, routes: List[str], log_prefix: str = "")
     rewrite applies (see module docstring).
     """
     configured = _configured_servers
-    if (not rewrite_enabled() or configured is None or OPENROUTER_SERVER_ID not in configured
-            or not routes):
+    target_server = _rewrite_target_server(configured)
+    if not rewrite_enabled() or configured is None or target_server is None or not routes:
         return routes
     adapted: List[str] = []
     replaced: List[str] = []
@@ -185,13 +209,15 @@ def adapt_routes(logical_model_id: str, routes: List[str], log_prefix: str = "")
         if server_id not in SERVER_CREDENTIALS or server_id in configured:
             adapted.append(route)
             continue
-        target = openrouter_route(_logical_model_for_route(route, logical_model_id))
+        logical = _logical_model_for_route(route, logical_model_id)
+        target = openmates_route(logical) if target_server == OPENMATES_SERVER_ID else openrouter_route(logical)
         replaced.append(f"{route} -> {target}")
         adapted.append(target)
     deduped = list(dict.fromkeys(adapted))
     if replaced:
-        logger.info("%s Self-host: routed through OpenRouter (no key for the original host): %s",
-                    log_prefix, "; ".join(replaced))
+        logger.info("%s Self-host: routed through %s (no key for the original host): %s",
+                    log_prefix, "the OpenMates cloud" if target_server == OPENMATES_SERVER_ID else "OpenRouter",
+                    "; ".join(replaced))
     return deduped
 
 
@@ -203,7 +229,7 @@ def adapt_primary_and_fallbacks(
 
     configured = _configured_servers
     fallbacks = list(fallbacks or [])
-    if not rewrite_enabled() or configured is None or OPENROUTER_SERVER_ID not in configured:
+    if not rewrite_enabled() or _rewrite_target_server(configured) is None:
         return logical_model_id, fallbacks
     default_server, concrete = resolve_default_server_from_provider_config(logical_model_id)
     primary_route = concrete if default_server and concrete else logical_model_id

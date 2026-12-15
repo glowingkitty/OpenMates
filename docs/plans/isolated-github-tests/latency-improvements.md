@@ -278,3 +278,78 @@ global CLI rejected the planning Task creation with `Not logged in`; no Task was
 created or queued. Do not manufacture linked IDs or duplicate a pending operation.
 Create/link P1–P4 and P6 with the dependencies above after the existing login is restored.
 This outage does not prevent review of the concrete Plan.
+## December 12 benchmark baseline
+
+The December 12 Project edit round used one preparation job and one isolated
+browser job. GitHub started each within seven seconds of dispatch. End-to-end
+time from preparation dispatch to browser completion was **23m36s**.
+
+| Phase | Wall time |
+| --- | ---: |
+| Shared preparation job | 13m27s |
+| Fresh schema generation within preparation | 7m32s |
+| Web and CLI builds within preparation | 1m36s |
+| Private artifact upload within preparation | 56s |
+| Browser job | 9m12s |
+| Backend startup within the browser job | 1m00s |
+| Browser setup within the browser job | 51s |
+| Benchmark checks within the browser job | 3m48s |
+
+Baseline logs are GitHub runs 48955445719 and 48956744427. Another round timed
+out in schema preparation after ten minutes (48960832677). The tooling now
+reports database startup and initializer execution separately.
+
+The first E2B round with compatible prebuilt image archives completed in
+**11m01s from submission**, compared with **24m02s** from submission for the
+hosted baseline. E2B admission took 12s and runner scheduling took 17s.
+Image restoration took 1m24s, web and CLI builds took 2m11s, the stack took
+1m06s to start, browser setup took 2s, and the benchmark checks took 2m51s.
+The run used the real Project edit spec and passed on dev revision
+`9659f41e54b0` (GitHub run 48967696345).
+
+A filesystem-only snapshot pilot booted a fresh E2B sandbox, started Docker
+and verified all four loaded images in 11.8s. That probe measured image
+readiness without running the Project browser benchmark.
+
+A second browser run passed in **10m46s** (48971057198, `5578846f6825`).
+Coordinator admission took 4.9s and runner scheduling took 34s. Archived
+images restored in 52s, web and CLI builds took 2m27s, the private stack
+started in 1m06s, and browser checks took 3m20s. The same candidate's
+independent native CLI check passed in **15m33s** (48971040548).
+
+The browser run selected a filesystem snapshot but its Docker image index was
+empty after boot, so the runner restored archives. A follow-up sandbox probe
+used a dedicated Docker data root and verified that all four loaded images
+survived a fresh boot. That probe took 17.8s from the sandbox request to the
+image check. The warmer requires a clean restore before advertising a
+preloaded snapshot.
+
+On dev revision `8f38e46881d0`, all four runtime images were read directly
+from the live template's Docker store. The browser benchmark passed and
+verified that shared dev DNS and HTTPS were unreachable. The runner also
+verified cleanup. The browser run completed in **13m55s** from submission
+(48981058165), with these measured phases:
+
+| Phase | Wall time |
+| --- | ---: |
+| Coordinator admission and runner scheduling | 30s |
+| Runtime image reuse | 1s |
+| Build browser Rust/WASM package | 3m22s |
+| Build web app | 1m44s |
+| Build CLI | 42s |
+| Backend startup | 1m31s |
+| Selected benchmark checks | 3m23s |
+
+The other time went to runner setup, dependency installation, evidence
+capture and cleanup. The native CLI check ran separately and passed in
+**16m45s** (48981038971). The Project edits worktree's own browser benchmark
+passed in **11m15s** from GitHub creation to completion (48981564894).
+The template removes the Docker image build and restore from warm runs.
+Candidate client builds still account for several minutes of each round.
+
+A repeat on deployed revision `f98b48d4f33a` confirmed an exact Rust/WASM
+package cache hit and skipped the 3m22s Rust build. The round passed in
+**11m35s** from submission (48984736569). Admission and runner scheduling
+took 45s in total, the four template images took 1s, web and CLI builds took
+2m30s, backend startup took 1m43s, and the benchmark checks took 3m19s.
+Both shared dev isolation checks and cleanup passed.

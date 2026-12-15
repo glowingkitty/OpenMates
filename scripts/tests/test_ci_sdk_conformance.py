@@ -158,13 +158,12 @@ def test_workflow_and_runner_do_not_enable_stack_or_publication():
     options = trigger["workflow_dispatch"]["inputs"]["mode"]["options"]
     assert sdk_modes <= set(options)
     steps = document["jobs"]["test"]["steps"]
-    python_setup = [step for step in steps if step.get("uses") == "actions/setup-python@v5"]
+    python_setup = [step for step in steps if step.get("uses", "").startswith("actions/setup-python@")]
     assert len(python_setup) == 1
-    # Exact approved conditional: all three SDK modes use 3.12, every other
-    # mode uses 3.13. Neither a missing mode nor a broader branch is admitted.
+    # Keep SDK and standalone Rust lanes on Python 3.12.
     assert python_setup[0]["with"]["python-version"] == (
         "${{ (inputs.mode == 'sdk-conformance' || inputs.mode == 'sdk-lockfiles' || "
-        "inputs.mode == 'rust-wasm' || inputs.mode == 'rust-native-dev') && '3.12' || '3.13' }}")
+        "inputs.mode == 'rust-wasm' || inputs.mode == 'rust-native-dev' || inputs.mode == 'rust-check') && '3.12' || '3.13' }}")
     assert "inputs.mode != 'sdk-conformance'" in workflow
     assert "CI_SDK_DEADLINE_MONOTONIC={started + 5400}" in workflow
     clocks = [(index, step) for index, step in enumerate(steps)
@@ -179,7 +178,7 @@ def test_workflow_and_runner_do_not_enable_stack_or_publication():
     checkouts = [(index, step) for index, step in enumerate(steps)
                  if step.get("uses", "").startswith("actions/checkout@")]
     assert checkouts and clock_index < checkouts[0][0]
-    assert checkouts[0][1]["uses"] == "actions/checkout@v4"
+    assert checkouts[0][1]["uses"] == "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
     assert "subject/test-results/ci-sdk-conformance.json" in workflow
     assert 'elif mode == "sdk-conformance":' in runner
     source = Path(sdk.__file__).read_text()
@@ -615,8 +614,25 @@ def test_unit_stage_requires_positive_actual_cargo_summary_shape(tmp_path, summa
         commands.run(stage, command)
         assert commands.steps[0]["unitTests"] == {"passed": 10, "failed": 0, "ignored": 0, "measured": 0, "filteredOut": 0}
     else:
-        with pytest.raises(sdk.Refused, match="unit_test_evidence"):
+        with pytest.raises(sdk.Refused, match="unit_test_evidence|unit_test_summary_missing_or_ambiguous|unexpected_ignored_unit_tests"):
             commands.run(stage, command)
+
+
+@pytest.mark.parametrize("ignored", [
+    "tls::tests::live_handshake_with_openmates_negotiates_the_hybrid_group",
+    "client::direct::pq::tests::timing_probe_seal_open_and_v1",
+])
+def test_reviewed_non_unit_checks_are_the_only_expected_ignores(tmp_path, ignored):
+    stage = "sdk-library-units"
+    output = (
+        f"test {ignored} ... ignored, live network handshake\n"
+        "test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out"
+    )
+    commands = sdk.Commands(tmp_path, tmp_path, {"PATH": os.defpath}, time.monotonic() + 5)
+    commands.run(stage, [sys.executable, "-c", f"print({output!r})"])
+    assert commands.steps[0]["ignoredUnitTests"] == [ignored]
+    assert commands.steps[0]["unitTests"]["ignored"] == 1
+    assert not sdk.valid_ignored_unit_tests("binding-library-units", 1, [ignored])
 
 
 def test_failure_vector_attribution_only_accepts_reviewed_fixture_ids(tmp_path):

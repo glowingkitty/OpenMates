@@ -8,7 +8,7 @@
 // Assertions: video-call.audio.spoken-rich-response, video-call.audio.single-owner,
 // video-call.audio.localized-waiting
 //
-// Thin mirror of the web shell's live-call speech receiver. Transient MP3 bytes
+// Thin mirror of the web shell's live-call speech receiver. Transient audio bytes
 // from `assistant_speech_audio` frames are only handed to a playback sink; nothing
 // is cached, persisted, synced or encrypted here. Live calls are server-push only:
 // missing bytes fail the stream visibly and never request a stored generation.
@@ -19,6 +19,7 @@ import Foundation
 struct NativeVoiceCallSpeechAudioFrame: Equatable, Sendable {
     enum Kind: String, Sendable { case clause = "voice_prose_clause", waiting = "waiting_confirmation", turn = "voice_prose_turn" }
     enum Phase: String, Sendable { case start, chunk, end, error, alignment, words }
+    enum Format: String, Sendable { case mp3 = "audio/mpeg", pcm24 = "audio/pcm" }
     struct ClauseTiming: Equatable, Sendable { let segmentID: String; let sequence: Int; let startMilliseconds: Int; let endMilliseconds: Int }
 
     let chatID: String
@@ -27,12 +28,13 @@ struct NativeVoiceCallSpeechAudioFrame: Equatable, Sendable {
     let segmentID: String
     let sequence: Int
     let kind: Kind
+    let format: Format
     let sourceVersion: Int
     let executionVersion: Int
     let attemptID: String
     let phase: Phase
     let chunkIndex: Int
-    /// Decoded MP3 bytes of a `chunk` frame.
+    /// Decoded wire bytes of a `chunk` frame.
     let audio: Data?
     /// Display-only `[word_index, start_ms]` estimates on the turn timeline.
     let wordStarts: [[Int]]?
@@ -50,7 +52,7 @@ struct NativeVoiceCallSpeechAudioFrame: Equatable, Sendable {
         guard let chatID = identity("chat_id"), let messageID = identity("message_id"),
               let callID = identity("voice_call_id"), let segmentID = identity("segment_id"),
               let kind = (fields["kind"] as? String).flatMap(Kind.init(rawValue:)),
-              fields["mime_type"] as? String == "audio/mpeg",
+              let format = (fields["mime_type"] as? String).flatMap(Format.init(rawValue:)),
               let attemptID = fields["attempt_id"] as? String, Self.isUUID(attemptID),
               let sequence = Self.integer(fields["sequence"]),
               let sourceVersion = Self.integer(fields["source_version"]), sourceVersion >= 1,
@@ -58,6 +60,7 @@ struct NativeVoiceCallSpeechAudioFrame: Equatable, Sendable {
               let chunkIndex = Self.integer(fields["chunk_index"]), chunkIndex >= 0,
               let phase = (fields["phase"] as? String).flatMap(Phase.init(rawValue:)),
               chunkIndex <= (phase == .chunk ? 4_095 : 4_096) else { return nil }
+        guard format == .mp3 || kind == .turn else { return nil }
         switch kind {
         case .waiting: guard sequence == -1 else { return nil }
         case .turn: guard sequence == 0 else { return nil }
@@ -78,12 +81,12 @@ struct NativeVoiceCallSpeechAudioFrame: Equatable, Sendable {
             guard let encoded = fields["audio_data"] as? String, !encoded.isEmpty,
                   encoded.count <= (Self.maximumChunkBytes + 2) / 3 * 4,
                   let bytes = Data(base64Encoded: encoded), !bytes.isEmpty,
-                  bytes.count <= Self.maximumChunkBytes,
+                  bytes.count <= Self.maximumChunkBytes, format == .mp3 || bytes.count.isMultiple(of: 2),
                   bytes.base64EncodedString() == encoded else { return nil }
             audio = bytes
         } else if fields["audio_data"] != nil { return nil }
         self.chatID = chatID; self.messageID = messageID; self.callID = callID; self.segmentID = segmentID
-        self.sequence = sequence; self.kind = kind; self.sourceVersion = sourceVersion
+        self.sequence = sequence; self.kind = kind; self.format = format; self.sourceVersion = sourceVersion
         self.executionVersion = executionVersion; self.attemptID = attemptID; self.phase = phase
         self.chunkIndex = chunkIndex; self.audio = audio; self.wordStarts = wordStarts; self.clauseTimings = timings
     }
@@ -170,11 +173,18 @@ enum NativeVoiceCallSpeechSinkEvent: Sendable, Equatable { case started, drained
 @MainActor
 protocol NativeVoiceCallSpeechSink: AnyObject {
     func open(_ events: @escaping @MainActor (NativeVoiceCallSpeechSinkEvent) -> Void) throws
-    func append(_ mp3: Data) throws
+    func openPCM(_ events: @escaping @MainActor (NativeVoiceCallSpeechSinkEvent) -> Void) throws
+    func append(_ audio: Data) throws
     func finish() throws
     func stop()
     /// Played position on the source-audio timeline (before the 1.25x tempo).
     var sourcePositionMilliseconds: Int { get }
+}
+
+extension NativeVoiceCallSpeechSink {
+    func openPCM(_ events: @escaping @MainActor (NativeVoiceCallSpeechSinkEvent) -> Void) throws {
+        throw NativeVoiceCallError.audioUnavailable
+    }
 }
 
 @MainActor
@@ -187,6 +197,7 @@ final class NativeVoiceCallSpeechReceiver {
     private static let maximumPendingBytes = 512 * 1_024
     private static let maximumClipBytes = 4 * 1_024 * 1_024
     private static let maximumTurnBytes = 16 * 1_024 * 1_024
+    private static let maximumPCMBytes = 600 * 24_000 * 2
     private static let maximumStoppedMessages = 50
     private static let maximumRejected = 256
     static let idleNanoseconds: UInt64 = 15_000_000_000
@@ -195,6 +206,7 @@ final class NativeVoiceCallSpeechReceiver {
     private struct Stream {
         let segmentID: String
         let kind: NativeVoiceCallSpeechAudioFrame.Kind
+        let format: NativeVoiceCallSpeechAudioFrame.Format
         let attemptID: String
         let sourceVersion: Int
         let executionVersion: Int
@@ -430,7 +442,7 @@ final class NativeVoiceCallSpeechReceiver {
         // A new provider attempt must begin at chunk zero; anything else is a gap.
         guard frame.phase == .start, frame.chunkIndex == 0 else { reject(frame.segmentID); return }
         retire(frame.segmentID)
-        var stream = Stream(segmentID: frame.segmentID, kind: frame.kind, attemptID: frame.attemptID,
+        var stream = Stream(segmentID: frame.segmentID, kind: frame.kind, format: frame.format, attemptID: frame.attemptID,
                             sourceVersion: frame.sourceVersion, executionVersion: frame.executionVersion)
         stream.timer = idleTimer(frame.segmentID, attempt: frame.attemptID)
         streams[frame.segmentID] = stream
@@ -445,7 +457,7 @@ final class NativeVoiceCallSpeechReceiver {
     private func accept(_ frame: NativeVoiceCallSpeechAudioFrame) {
         guard var stream = streams[frame.segmentID] else { return }
         if stream.providerEnded || frame.phase == .error { failStream(frame.segmentID); return }
-        guard frame.chunkIndex == stream.nextIndex else { failStream(frame.segmentID); return }
+        guard frame.chunkIndex == stream.nextIndex, frame.format == stream.format else { failStream(frame.segmentID); return }
         switch frame.phase {
         case .start, .error: return
         case .words:
@@ -464,7 +476,8 @@ final class NativeVoiceCallSpeechReceiver {
             } else { advance() }
         case .chunk:
             guard let bytes = frame.audio else { failStream(frame.segmentID); return }
-            let limit = stream.kind == .turn ? Self.maximumTurnBytes : Self.maximumClipBytes
+            let limit = stream.format == .pcm24 ? Self.maximumPCMBytes
+                : stream.kind == .turn ? Self.maximumTurnBytes : Self.maximumClipBytes
             guard stream.totalBytes + bytes.count <= limit,
                   stream.pendingBytes + bytes.count <= Self.maximumPendingBytes else { failStream(frame.segmentID); return }
             stream.totalBytes += bytes.count; stream.nextIndex += 1
@@ -496,7 +509,11 @@ final class NativeVoiceCallSpeechReceiver {
         guard let sink, var stream = streams[candidate] else { return }
         let generation = UUID(); attachGeneration = generation
         do {
-            try sink.open { [weak self] event in self?.sinkEvent(event, segmentID: candidate, generation: generation) }
+            let events: @MainActor (NativeVoiceCallSpeechSinkEvent) -> Void = { [weak self] event in
+                self?.sinkEvent(event, segmentID: candidate, generation: generation)
+            }
+            if stream.format == .pcm24 { try sink.openPCM(events) }
+            else { try sink.open(events) }
             attached = candidate
             let pending = stream.pending
             stream.pending = []; stream.pendingBytes = 0; streams[candidate] = stream

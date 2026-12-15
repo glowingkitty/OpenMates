@@ -852,10 +852,7 @@ enum ChatSearchEngine {
     }
 
     private static func parseDate(_ value: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractional.date(from: value) { return date }
-        return ISO8601DateFormatter().date(from: value)
+        ISODate.parse(value)
     }
 
     private struct SearchableMessageEntry {

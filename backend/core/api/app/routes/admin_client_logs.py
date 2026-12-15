@@ -99,7 +99,7 @@ class ClientLogMetadata(BaseModel):
 
 class ClientLogsRequest(BaseModel):
     """Request body for the client log forwarding endpoint."""
-    logs: List[ClientLogEntry] = Field(..., max_length=50, description="Batch of log entries (max 50 per request)")
+    logs: List[ClientLogEntry] = Field(..., max_length=200, description="Batch of log entries (max 200 per request)")
     metadata: Optional[ClientLogMetadata] = Field(default=None, description="Client environment metadata")
 
     @field_validator("logs")

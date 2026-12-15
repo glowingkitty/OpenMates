@@ -52,6 +52,9 @@ COPY backend/preview/requirements.txt .
 
 # Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
+ENV TIKTOKEN_CACHE_DIR=/app/cache/tiktoken
+RUN mkdir -p "$TIKTOKEN_CACHE_DIR" \
+    && python -c "import tiktoken; [tiktoken.get_encoding(name) for name in ('cl100k_base', 'o200k_base')]"
 # Pillow wheels bundle an unpatched Brotli decoder; swap in the patched system one.
 COPY backend/core/api/docker/replace_pillow_brotli.py /tmp/replace_pillow_brotli.py
 RUN python /tmp/replace_pillow_brotli.py && rm /tmp/replace_pillow_brotli.py

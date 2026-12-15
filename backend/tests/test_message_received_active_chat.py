@@ -12,6 +12,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import contextlib
 import sys
 
 import pytest
@@ -57,6 +58,10 @@ def stub_async_skill_turn_fence(monkeypatch):
     continuation.async_skill_latest_user_turn_key = lambda user_id, chat_id: f"turn:{user_id}:{chat_id}"
     monkeypatch.setitem(sys.modules, tasks_module.__name__, tasks_module)
     monkeypatch.setitem(sys.modules, continuation.__name__, continuation)
+    # The warm Project transport is off in these tests; its binding is a no-op scope.
+    warm_turn = ModuleType("backend.apps.ai.tasks.warm_project_turn")
+    warm_turn.bind_released_warm_project_turn = lambda *_args: contextlib.nullcontext()
+    monkeypatch.setitem(sys.modules, warm_turn.__name__, warm_turn)
     from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler
     monkeypatch.setattr(message_received_handler, "paused_code_work", AsyncMock(return_value=[]))
 
@@ -286,6 +291,7 @@ def _exercise_ordinary_dispatch(monkeypatch, chat_metadata=None, context_bound=F
         get_ai_messages_history=AsyncMock(return_value=[]),
         delete_ai_messages_history=AsyncMock(return_value=True),
         add_message_to_chat_history=AsyncMock(return_value=True),
+        set_ai_messages_history=AsyncMock(return_value=True),
         get_user_by_id=AsyncMock(return_value={"language": "en"}),
         get_chat_list_item_data=AsyncMock(return_value={}),
         get_active_ai_task=AsyncMock(return_value=active_task_id),
@@ -943,6 +949,7 @@ def test_team_recovery_send_skips_personal_cache_completeness_gate(monkeypatch, 
         get_ai_messages_history=AsyncMock(return_value=cached_messages),
         delete_ai_messages_history=AsyncMock(),
         add_message_to_chat_history=AsyncMock(),
+        set_ai_messages_history=AsyncMock(return_value=True),
         get_user_by_id=AsyncMock(return_value={"language": "en"}),
         get_chat_list_item_data=AsyncMock(return_value={}),
         get_active_ai_task=AsyncMock(return_value=active_task),
@@ -967,6 +974,11 @@ def test_team_recovery_send_skips_personal_cache_completeness_gate(monkeypatch, 
             require_team_role=AsyncMock(return_value={"role": "owner"}),
             list_active_member_hashes=AsyncMock(return_value=set()),
         ),
+        # The live relay reads the chat row to narrow Direct chats; this is a Team chat.
+        get_items=AsyncMock(return_value=[{
+            "id": "team-chat-123", "hashed_team_id": hash_id("team-123"), "chat_visibility": "team",
+            "participant_user_hashes": None, "participant_key_envelopes": None,
+        }]),
         get_user_profile=AsyncMock(),
         get_user_fields_direct=AsyncMock(return_value={}),
     )
@@ -1306,6 +1318,70 @@ def test_first_turn_prefetch_is_cancelled_when_enqueue_rejects(monkeypatch):
     assert manager.calls == [("send_personal_message", "error", "user-123", "device-123")]
 
 
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+def test_saved_personal_turn_reads_ahead_beside_enqueue_and_cancels_on_refusal(monkeypatch):
+    from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler
+
+    started = {"preferences": asyncio.Event(), "focus": asyncio.Event()}
+    cancelled = {"preferences": asyncio.Event(), "focus": asyncio.Event()}
+
+    def held(name):
+        async def read(*_args, **_kwargs):
+            started[name].set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled[name].set()
+        return read
+
+    async def rejected_enqueue(**_kwargs):
+        # Both reads are already running while the durable enqueue is in flight.
+        await asyncio.wait_for(asyncio.gather(*(event.wait() for event in started.values())), timeout=1)
+        raise message_received_handler.ChatRecoveryProtocolError(409, "preflight_conflict")
+
+    manager = FakeManager()
+    directus = SimpleNamespace(chat=SimpleNamespace(
+        get_chat_metadata=AsyncMock(return_value={
+            "id": "chat-123", "hashed_user_id": hash_id("user-123"),
+            "chat_visibility": None, "messages_v": 4,
+        }),
+        check_chat_ownership=AsyncMock(return_value=True),
+    ))
+    monkeypatch.setattr(message_received_handler, "ChatRecoveryCutoverController",
+                        lambda *_args: SimpleNamespace(get_epoch=AsyncMock(return_value=1)))
+    monkeypatch.setattr(message_received_handler, "_read_ai_preference_fields", held("preferences"))
+    monkeypatch.setattr(message_received_handler, "_active_project_context", held("focus"))
+    monkeypatch.setattr(message_received_handler, "enqueue_chat_turn", rejected_enqueue)
+
+    asyncio.run(asyncio.wait_for(message_received_handler.handle_message_received(
+        websocket=FakeWebSocket(), manager=manager, cache_service=SimpleNamespace(),
+        directus_service=directus, encryption_service=SimpleNamespace(),
+        user_id="user-123", device_fingerprint_hash="device-123",
+        payload={
+            "chat_id": "chat-123", "protocol_version": 1, "preflight_id": "p",
+            "message": {"message_id": "msg-123", "role": "user", "content": "make it bold",
+                        "created_at": 1_700_000_000},
+        },
+    ), timeout=3))
+    assert all(event.is_set() for event in cancelled.values())
+    assert manager.calls == [("send_personal_message", "error", "user-123", "device-123")]
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.parametrize("change", [
+    {"hashed_user_id": "someone-else"}, {"hashed_team_id": "team-hash"}, {"messages_v": 0},
+])
+def test_saved_personal_read_ahead_requires_the_callers_own_saved_chat(change):
+    from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler
+
+    own = {"id": "chat-123", "hashed_user_id": hash_id("user-123"), "chat_visibility": None, "messages_v": 4}
+    arguments = dict(payload={"preflight_id": "p"}, message={"role": "user"}, chat_id="chat-123",
+                     user_id="user-123", protocol_epoch=1, is_incognito=False, is_team_chat=False)
+    assert message_received_handler._can_prefetch_saved_personal_turn(metadata=own, **arguments)
+    assert not message_received_handler._can_prefetch_saved_personal_turn(
+        metadata={**own, **change}, **arguments)
+
+
 def test_incognito_send_skips_durable_cutover_lookup(monkeypatch):
     from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler
 
@@ -1317,6 +1393,7 @@ def test_incognito_send_skips_durable_cutover_lookup(monkeypatch):
         get_user_vault_key_id=AsyncMock(return_value="vault-key-123"),
         delete_ai_messages_history=AsyncMock(),
         add_message_to_chat_history=AsyncMock(),
+        set_ai_messages_history=AsyncMock(return_value=True),
         get_ai_messages_history=AsyncMock(return_value=[]),
         get_user_by_id=AsyncMock(return_value={"language": "en"}),
         get_chat_list_item_data=AsyncMock(return_value={}),

@@ -4,6 +4,181 @@ import XCTest
 
 @MainActor
 final class NativeVoiceCallControlsUITests: XCTestCase {
+    #if os(iOS)
+    // contract-test: supporting surface=gui.apple assertions=video-call.chat.launch-and-provider
+    func testSignedInWelcomeCallReachesProviderReadyAndHangsUp() throws {
+        continueAfterFailure = false
+        let credentials = try RealAccountTestCredentials.fromEnvironment()
+        let (app, _) = signInAndStartCall(credentials: credentials, serverKind: "development")
+        defer { app.terminate() }
+        finishCall(app)
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=video-call.chat.fast-voice-handoff,video-call.audio.authenticated-playback-socket,assistant-speech.playback.fast-call-order
+    func testIsolatedSignedInCallPlaysSpokenReply() throws {
+        continueAfterFailure = false
+        let settings = RealAccountTestCredentials.configurationValue
+        guard let host = settings("OPENMATES_ISOLATED_VOICE_HOST") else {
+            throw XCTSkip("Requires the protected isolated voice lane")
+        }
+        let pcm = try XCTUnwrap(settings("OPENMATES_TEST_VOICE_PCM"))
+        let ingress = try XCTUnwrap(settings("OPENMATES_ISOLATED_VOICE_TRAFFIC_TOKEN"))
+        let scenario = settings("OPENMATES_ISOLATED_VOICE_CASE") ?? "simple"
+        let savedChatID = settings("OPENMATES_ISOLATED_VOICE_CHAT_ID")
+        XCTAssertTrue(["simple", "search", "coding", "overview"].contains(scenario))
+        if scenario == "coding" || scenario == "overview" {
+            XCTAssertNotNil(savedChatID.flatMap { UUID(uuidString: $0) }, "Use a saved authorized Project chat")
+        } else {
+            XCTAssertNil(savedChatID, "Use a new chat for the greeting and search cases")
+        }
+        XCTAssertTrue(host.hasSuffix(".e2b.app"), "The proof account belongs only to the isolated backend")
+        let stimulus = try XCTUnwrap(Data(base64Encoded: pcm), "A spoken PCM fixture is required")
+        XCTAssertTrue((100...80_000).contains(stimulus.count) && stimulus.count.isMultiple(of: 2))
+        var fixtureEnvironment = [
+            "OPENMATES_SERVER_DOMAIN": host,
+            "OPENMATES_ISOLATED_VOICE_TRAFFIC_TOKEN": ingress,
+        ]
+        // Keep individual XCTest launch-environment values small. The entire
+        // synthetic sentence can exceed limits in the simulator launch channel.
+        let encoded = Array(pcm.utf8)
+        let chunkOffsets = Array(stride(from: 0, to: encoded.count, by: 4_096))
+        fixtureEnvironment["OPENMATES_TEST_VOICE_PCM_CHUNKS"] = String(chunkOffsets.count)
+        for (index, offset) in chunkOffsets.enumerated() {
+            fixtureEnvironment["OPENMATES_TEST_VOICE_PCM_\(index)"] =
+                String(decoding: encoded[offset..<min(offset + 4_096, encoded.count)], as: UTF8.self)
+        }
+        let credentials = try RealAccountTestCredentials.fromEnvironment()
+        let (app, previousReplyCount) = signInAndStartCall(credentials: credentials, serverKind: "self_hosted",
+                                                          savedChatID: savedChatID, launchEnvironment: fixtureEnvironment,
+                                                          captureReady: false)
+        defer { app.terminate() }
+        // XCTest's accessibility snapshots contend with the live app while the
+        // short fixture speaks. Let the app record the real PCM playback timing
+        // before asking XCTest to repeatedly inspect its chat hierarchy.
+        RunLoop.current.run(until: Date().addingTimeInterval(8))
+        let replies = app.descendants(matching: .any).matching(identifier: "message-assistant")
+        let reply = replies.element(boundBy: previousReplyCount)
+        XCTAssertTrue(reply.waitForExistence(timeout: 60), "Expected a real assistant reply to the spoken user turn")
+        let complete = RealAccountUITestSupport.accessibilityElement(in: app, identifier: "assistant-response-feedback")
+        XCTAssertTrue(complete.waitForExistence(timeout: 45), "The spoken turn must finish in the normal chat")
+        XCTAssertEqual(replies.count, previousReplyCount + 1, "The opener and completed answer share one chat message")
+        XCTAssertGreaterThan(reply.label.count, 8, "The persisted reply must contain readable text")
+        if scenario == "search" {
+            let activity = app.buttons.matching(identifier: "assistant-activity-toggle")
+                .matching(NSPredicate(format: "label CONTAINS[c] %@", "web")).firstMatch
+            XCTAssertTrue(activity.waitForExistence(timeout: 15), "The spoken search must show the saved Web activity")
+            let search = app.buttons.matching(identifier: "embed-preview")
+                .matching(NSPredicate(format: "label CONTAINS[c] %@", "search")).firstMatch
+            if !search.exists { activity.tap() }
+            XCTAssertTrue(search.waitForExistence(timeout: 15), "The spoken search must retain its Web result card")
+        } else if scenario == "coding" {
+            let edit = app.buttons.matching(identifier: "embed-preview")
+                .matching(NSPredicate(format: "label CONTAINS[c] %@", "menu.html")).firstMatch
+            XCTAssertTrue(edit.waitForExistence(timeout: 15), "The spoken Project edit must retain its code card")
+            let models = app.descendants(matching: .any).matching(identifier: "message-model-attribution")
+            XCTAssertTrue(models.allElementsBoundByIndex.last?.label.localizedCaseInsensitiveContains("Sonnet 5.5") == true,
+                          "The Project edit must use the normal Sonnet pipeline")
+        } else if scenario == "overview" {
+            XCTAssertTrue(reply.label.localizedCaseInsensitiveContains("garden party"),
+                          "The overview must include the authorized Project context")
+        }
+        // Keep the call alive while the PCM render callback and the recording
+        // finish. The lane independently requires the first audible buffer.
+        RunLoop.current.run(until: Date().addingTimeInterval(scenario == "simple" ? 4 : 30))
+        retainScreenshot(app, name: "Signed-in isolated voice reply in chat")
+        finishCall(app)
+    }
+
+    private func signInAndStartCall(credentials: RealAccountTestCredentials, serverKind: String,
+                                    savedChatID: String? = nil,
+                                    launchEnvironment: [String: String] = [:],
+                                    captureReady: Bool = true) -> (XCUIApplication, Int) {
+        RealAccountUITestSupport.installNotificationPermissionHandler(on: self)
+        var arguments = ["--ui-test-open-login", "--ui-test-read-only-performance"]
+        arguments.append(savedChatID == nil ? "--ui-test-start-new-chat" : "--ui-test-expose-chat-ids")
+        let app = RealAccountUITestSupport.launchApp(disableAuthCache: true,
+            extraArguments: arguments, launchEnvironment: launchEnvironment)
+        let accountProbe = app.descendants(matching: .any)
+        let expectedProfile = "server-kind=\(serverKind)"
+        let selectedProfile = accountProbe.matching(NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@",
+            "read-only-responsiveness-metrics", expectedProfile
+        )).firstMatch
+        XCTAssertTrue(selectedProfile.waitForExistence(timeout: 10), "Only sign in on the expected server")
+        let signedInAccount = accountProbe.matching(NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@ AND NOT (label CONTAINS %@)",
+            "read-only-responsiveness-metrics", expectedProfile, "account-hash=none"
+        )).firstMatch
+        RealAccountUITestSupport.logIn(app: app, credentials: credentials, authenticated: signedInAccount)
+        XCTAssertTrue(signedInAccount.waitForExistence(timeout: 30), "Voice proof requires a signed-in account")
+        if let savedChatID {
+            let row = accountProbe.matching(NSPredicate(format: "identifier == %@ AND value == %@",
+                "chat-item-wrapper", "user-chat:\(savedChatID)")).firstMatch
+            if !row.isHittable { app.buttons["sidebar-toggle"].tap() }
+            XCTAssertTrue(row.waitForExistence(timeout: 25), "The saved Project chat must sync")
+            row.tap()
+            XCTAssertTrue(accountProbe.matching(identifier: "chat-view-\(savedChatID)").firstMatch
+                .waitForExistence(timeout: 25), "The call must start in the saved Project chat")
+            XCTAssertTrue(RealAccountUITestSupport.accessibilityElement(in: app, identifier: "assistant-response-feedback")
+                .waitForExistence(timeout: 25), "The saved Project context must be loaded before the call")
+        }
+        let previousReplyCount = accountProbe.matching(identifier: "message-assistant").count
+        let start = app.buttons["voice-call-start"]
+        RealAccountUITestSupport.resolveStartupNotificationPrompt()
+        let startReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            start.exists && start.isEnabled && start.isHittable
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [startReady], timeout: 45), .completed)
+        start.tap()
+
+        let consent = app.buttons["voice-call-consent-continue"]
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let microphone = springboard.alerts.containing(NSPredicate(
+            format: "label CONTAINS[c] %@", "microphone")).firstMatch
+
+        // The app disables mute during connection and enables it after the provider's ready frame.
+        let mute = app.buttons["voice-call-mute"]
+        let nextAction = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            consent.isHittable || microphone.exists || (mute.exists && mute.isEnabled)
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [nextAction], timeout: 25), .completed,
+            "The call must present consent or microphone permission, or reach provider ready")
+        if consent.isHittable {
+            consent.tap()
+            let consentSaved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                microphone.exists || (mute.exists && mute.isEnabled)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [consentSaved], timeout: 25), .completed,
+                "Saving call consent must allow microphone activation")
+        }
+        if microphone.exists { microphone.buttons["Allow"].tap() }
+        let callError = app.staticTexts["voice-call-error"]
+        let connectedOrFailed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (mute.exists && mute.isEnabled) || callError.exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [connectedOrFailed], timeout: 25), .completed,
+            "The authenticated new-chat call must reach provider ready")
+        if callError.exists { XCTFail("Native call ended before provider ready: \(callError.label)") }
+        XCTAssertTrue(mute.exists && mute.isEnabled, "The provider-ready call must offer microphone mute")
+        if captureReady { retainScreenshot(app, name: "Signed-in iPhone voice call ready") }
+        return (app, previousReplyCount)
+    }
+
+    private func finishCall(_ app: XCUIApplication) {
+        let hangup = app.buttons["voice-call-hangup"]
+        XCTAssertTrue(hangup.isHittable)
+        hangup.tap()
+        XCTAssertTrue(app.buttons["voice-call-mute"].waitForNonExistence(timeout: 10), "Hang up must close the live controls")
+    }
+
+    private func retainScreenshot(_ app: XCUIApplication, name: String) {
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = name
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+    #endif
+
     // contract-test: supporting surface=gui.apple assertions=video-call.chat.call-strip-layout
     // contract-test: supporting surface=gui.apple assertions=video-call.chat.call-strip-layout
     func testProductionControlsMuteAndHangUp() {

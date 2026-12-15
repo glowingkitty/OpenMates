@@ -100,7 +100,7 @@ class GeneratedAudio:
 
 
 async def default_speech_safety(*, text: str, voice: str, secrets_manager: Any) -> Any:
-    """The audio.speak safety check (deterministic rules plus the safeguard model)."""
+    """The audio.speak safety check (deterministic rules plus typed decisions)."""
     return await classify_audio_speech_safety(text=text, voice=voice, accent="en_us", style="natural",
                                               secrets_manager=secrets_manager)
 

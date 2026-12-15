@@ -1,0 +1,1 @@
+import{r as e}from"./BCiCTKAo.js";import{yt as t}from"./Bd5wEeE2.js";import"./BrQyzTJx.js";var n=e({draftEditorUIState:()=>i,initialDraftEditorState:()=>r}),r={currentChatId:null,currentUserDraftVersion:0,hasUnsavedChanges:!1,newlyCreatedChatIdToSelect:null,lastSavedContentMarkdown:null,isSwitchingContext:!1,isSaveInProgress:!1},i=t(r);export{n,r,i as t};

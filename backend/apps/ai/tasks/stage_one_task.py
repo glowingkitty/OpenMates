@@ -91,6 +91,9 @@ async def _routing_authority_is_current(cache: Any, directus: Any,
 
 def eligible_for_routing_lane(request: dict) -> bool:
     """Restrict the lane to admitted ordinary first-party turns."""
+    from backend.apps.ai.processing.project_edit_prefetch import warm_project_edit_path
+    if warm_project_edit_path(request) is not None:
+        return False
     texts = [request.get("current_user_content") or ""] + [
         row.get("content", "") for row in request.get("message_history", [])
         if isinstance(row, dict) and row.get("role") == "user"
@@ -187,6 +190,10 @@ async def route_stage_one(request_data_dict: dict, skill_config_dict: dict,
     request = AskSkillRequest.model_validate(request_data_dict)
     config = AskSkillDefaultConfig.model_validate(skill_config_dict)
     started_at = time.monotonic()
+    from backend.shared.python_utils import turn_timeline
+
+    turn_timeline.bind_request(request)
+    turn_timeline.mark("worker_routing_started")
     cache = await celery_config.get_worker_cache_service()
     secrets_manager = SecretsManager()
     encryption = EncryptionService(cache_service=cache)

@@ -72,7 +72,7 @@ openmates apps skill-info web search
 openmates apps skill-info web search --json
 ```
 
-Shows the skill's description, required parameters, input schema, and any public example chats linked to that app skill. Use this to understand what a skill expects before invoking it through chat, SDKs, or a dedicated typed CLI command.
+Shows the skill's description, required parameters, input schema, and any public example chats linked to that app skill. Use this to understand what a skill expects before invoking it through chat, SDKs, or a dedicated typed CLI command. Skills that only run inside chats (for example `design embroidery` or `design author`) are described from the app metadata and name the typed command or chat route that runs them.
 
 ## Skill Example Chats
 
@@ -108,6 +108,17 @@ openmates apps images detect-ai ./image.webp --json
 
 The JSON output includes `ai_generated` as a `0.0` to `1.0` probability, the `sightengine` provider metadata, and a stable `classification` value.
 
+### Design Embroidery
+
+Turns a local SVG into embroidery machine files (DST, PES, EXP, JEF, VP3), a stitch preview and the prepared SVG:
+
+```
+openmates apps design embroidery --file ./graphic.svg --width 90 --hoop 100x100
+openmates apps design embroidery --file ./logo.svg --width 70 --fabric stretchy --border-mm 2 --output ./logo-files --json
+```
+
+The skill works on graphics inside a chat, so the command uploads the SVG encrypted into a temporary chat, runs the conversion with exactly the given settings, saves the decrypted files to `--output` (default `./<file name>-embroidery`) and deletes the temporary chat (`--keep-chat` keeps it). It is charged like the same request in a chat. Photos and other pixel images must be vectorized first.
+
 ### Travel Booking Links
 
 A specialized command for resolving booking URLs from travel search results:
@@ -130,6 +141,38 @@ openmates apps code run --entry main.py --dir ./project --exclude node_modules
 ```
 
 Use inline `--code` for short snippets, repeated `--file` flags for a small set of files, or `--dir` plus `--entry` for a project folder. The command streams status/output when available and falls back to polling the execution status endpoint.
+
+## Electronic Parts and BOM Pricing
+
+`electronics search_components` looks up exact parts, searches a parts catalog
+and prices a bill of materials. It has no built-in provider: it works on servers
+whose operator installed a parts provider
+([instance app packages](../../architecture/apps/instance-app-packages.md));
+otherwise it reports `provider_unavailable`.
+
+```bash
+# Exact parts: supplier numbers (C2040) or manufacturer part numbers, priced at a quantity
+openmates apps electronics search_components --input '{"requests":[{"part_numbers":["RP2350B","C2040"],"quantity":10}]}' --json
+# Keyword search with filters
+openmates apps electronics search_components --input '{"requests":[{"query":"16 channel analog multiplexer","category":"analog_switches","in_stock_only":true}]}'
+# Price a BOM for 5 boards
+openmates apps electronics price-bom --file bom.csv --boards 5
+openmates apps electronics price-bom --parts "RP2350B:1,CH446Q:4,W25Q128JV" --json
+```
+
+Each part result has the supplier and manufacturer part numbers, package,
+library type (basic, preferred or extended in the assembler's parts library),
+stock, all price breaks, the unit and extended price at the quantity, a datasheet
+link, how it matched the requested part and the data source.
+
+`price-bom` reads a CSV or TSV with a header (a part column such as `Part`,
+`MPN` or `Supplier Part`, and a quantity column such as `Qty`; designator and
+comment columns are kept) or plain lines `PART QTY`. It merges duplicate parts,
+multiplies quantities by `--boards`, prices every part at its total quantity and
+prints per line the matched part, stock, unit and extended price and a status
+(`ok`, `variant`, `insufficient_stock`, `out_of_stock`, `missing`), then the
+order and per-board totals and the missing and out-of-stock parts. Check
+`variant` lines: the requested part matched a longer orderable part number.
 
 ## 3D Model Search
 

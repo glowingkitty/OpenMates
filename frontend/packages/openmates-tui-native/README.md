@@ -116,6 +116,18 @@ The in-checkout Rust catalog test retains its repository audit; standalone crate
 tests use the included catalog and fixtures without the legacy source tree.
 A local SDK override is staging proof only, not public registry resolution.
 
-The `openmates` crate (CLI/TUI plus the SDK re-exported as `openmates::sdk`) is
-MIT licensed like the npm and PyPI packages; see `LICENSE` and `NOTICE`. The
+The published `openmates` crate (the CLI/TUI binary plus the Rust SDK as its
+library, assembled by `scripts/assemble_openmates_crate.py`) is MIT licensed
+like the npm and PyPI packages; see `LICENSE` and `NOTICE`. The
 OpenMates server and web app remain AGPL-3.0-only.
+
+### Local transcription and chat usage
+
+`openmates apps audio transcribe --file recording.m4a` prints the original
+speech recognition text. This command uses FFmpeg to prepare a local audio
+track, also for MOV and MP4 inputs, and uploads only the audio. The cost is
+3 credits per started minute. Use `--output transcript.txt` to write the text
+to a new file or `--json` for the text and metadata.
+
+`openmates chats usage <chat-id> [--json]` shows the chat's attributed usage
+entries and total credits, including charged attachment processing.

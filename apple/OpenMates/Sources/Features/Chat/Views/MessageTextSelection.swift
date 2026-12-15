@@ -266,7 +266,8 @@ struct PlatformMessageSelectableText: UIViewRepresentable {
         context.coordinator.context = self.context
         let next = context.coordinator.preparation.prepare(content: content, raw: attributedContent, monospace: monospace,
             highlights: self.context.highlights, scheme: colorScheme, alignment: textAlignment)
-        view.textContainer.lineBreakMode = wrapsText ? .byWordWrapping : .byClipping
+        let lineBreakMode: NSLineBreakMode = wrapsText ? .byWordWrapping : .byClipping
+        if view.textContainer.lineBreakMode != lineBreakMode { view.textContainer.lineBreakMode = lineBreakMode }
         Self.update(next, in: view, colorScheme: colorScheme, colorsResolved: true)
 
     }
@@ -277,13 +278,19 @@ struct PlatformMessageSelectableText: UIViewRepresentable {
         let previous = view.selectedRange, sameText = view.text == value.string
         view.attributedText = value
         if sameText, NSMaxRange(previous) <= value.length { view.selectedRange = previous }
-        view.accessibilityLabel = value.string
+        if view.accessibilityLabel != value.string { view.accessibilityLabel = value.string }
     }
+    /// Each setter below re-processes the text storage (fixAttributes) even for an
+    /// equal value; SwiftUI calls updateUIView on every parent update, so only
+    /// write what changed (0.36.0 iPhone hang reports, setAttributedText chain).
     static func configureColors(in view: UITextView, scheme: ColorScheme) {
-        view.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
+        let style: UIUserInterfaceStyle = scheme == .dark ? .dark : .light
+        if view.overrideUserInterfaceStyle != style { view.overrideUserInterfaceStyle = style }
         let link = NativeSelectableTextColors.color(.buttonPrimary, scheme: scheme)
-        view.tintColor = link
-        view.linkTextAttributes = [.foregroundColor: link]
+        if view.tintColor != link { view.tintColor = link }
+        if (view.linkTextAttributes[.foregroundColor] as? UIColor) != link || view.linkTextAttributes.count != 1 {
+            view.linkTextAttributes = [.foregroundColor: link]
+        }
     }
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
         context.coordinator.preparation.size(width: proposal.width, wrapsText: wrapsText) {

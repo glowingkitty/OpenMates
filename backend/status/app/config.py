@@ -128,6 +128,7 @@ SERVICE_GROUPS: Final[tuple[tuple[str, tuple[UserComponent, ...]], ...]] = (
         UserComponent("Cerebras", "AI Providers", ("cerebras",)),
         UserComponent("Together", "AI Providers", ("together",)),
         UserComponent("Inception", "AI Providers", ("inception",)),
+        UserComponent("Hetzner", "AI Providers", ("hetzner",)),
         UserComponent("OpenRouter", "AI Providers", ("openrouter",)),
         UserComponent("AWS Bedrock", "AI Providers", ("aws_bedrock",)),
     )),

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { isAuthorized } from '../src/index.js';
 import { operations, ProtocolError, executeOperation, testing } from '../src/operations.js';
+import { fakeDatabase } from './helpers/recovery_database.js';
 
 const b64 = (length, fill) => Buffer.alloc(length, fill).toString('base64url');
 const TASK_ID = '018f2222-2222-7222-8222-222222222222';
@@ -23,214 +24,6 @@ const SEALED_OUTPUT = JSON.stringify({ v: 2, epk: b64(32, 1), nonce: b64(12, 2),
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const clientCiphertext = (fill) => Buffer.alloc(32, fill).toString('base64');
 
-function fakeDatabase(seed, injectedFailure = null, routingSchema = false) {
-  const rows = structuredClone(seed);
-  const storedValue = (table, field, value) => {
-    if (table === 'messages' && field === 'queue_aborted_stage_tokens' && value != null) {
-      // node-postgres sends a bare JS array as a PostgreSQL array literal. A JSON
-      // column accepts the empty literal '{}' as an object; nonempty literals fail.
-      return JSON.parse(Array.isArray(value) ? `{${value.join(',')}}` : value);
-    }
-    return structuredClone(value);
-  };
-  let transactions = 0;
-  let transactionTail = Promise.resolve();
-  const shareLocks = [];
-  const rawStatements = [];
-  const lockEvents = [];
-  const firstReads = [];
-  const failureCounts = new Map();
-  const compare = (left, operator, right) => {
-    const a = left instanceof Date ? left.getTime() : left;
-    const b = right instanceof Date ? right.getTime() : right;
-    if (operator === '>') return a > b;
-    if (operator === '>=') return a >= b;
-    if (operator === '<') return a < b;
-    if (operator === '<=') return a <= b;
-    return a === b;
-  };
-  const maybeFail = (operation, table) => {
-    const key = `${operation}:${table}`;
-    const count = (failureCounts.get(key) ?? 0) + 1;
-    failureCounts.set(key, count);
-    if (injectedFailure?.operation === operation && injectedFailure.table === table
-      && (injectedFailure.occurrence ?? 1) === count) throw new Error(`injected ${key} failure`);
-  };
-  const makeClient = (store) => {
-    const client = (table) => {
-      const predicates = [];
-      const orders = [];
-      let limitCount = Infinity;
-      const matching = () => (store[table] ?? [])
-        .filter((row) => predicates.every((predicate) => predicate(row)))
-        .sort((left, right) => {
-          for (const [field, direction] of orders) {
-            if (left[field] === right[field]) continue;
-            return (left[field] < right[field] ? -1 : 1) * (direction === 'desc' ? -1 : 1);
-          }
-          return 0;
-        })
-        .slice(0, limitCount);
-      const addWhere = (args) => {
-        if (typeof args[0] === 'function') {
-          let matches = () => true;
-          const clause = (nested) => {
-            const checks = [];
-            const nestedQuery = {
-              where(...values) { checks.push(values); return nestedQuery; },
-              andWhere(...values) { checks.push(values); return nestedQuery; },
-            };
-            if (typeof nested[0] === 'function') nested[0].call(nestedQuery);
-            else checks.push(nested);
-            return (row) => checks.every((values) => {
-              if (typeof values[0] === 'object') return Object.entries(values[0]).every(([key, value]) => compare(row[key], '=', value));
-              const [field, operator, value] = values.length === 2 ? [values[0], '=', values[1]] : values;
-              return compare(row[field], operator, value);
-            });
-          };
-          const group = {
-            where(...values) { const before = matches, next = clause(values); matches = row => before(row) && next(row); return group; },
-            andWhere(...values) { return group.where(...values); },
-            orWhere(...values) { const before = matches, next = clause(values); matches = row => before(row) || next(row); return group; },
-          };
-          args[0].call(group);
-          predicates.push(row => matches(row));
-        } else if (typeof args[0] === 'object') {
-          predicates.push((row) => Object.entries(args[0]).every(([key, value]) => compare(row[key], '=', value)));
-        } else {
-          const [field, operator, value] = args.length === 2 ? [args[0], '=', args[1]] : args;
-          predicates.push((row) => compare(row[field], operator, value));
-        }
-      };
-      const query = {
-        where(...args) { addWhere(args); return query; },
-        andWhere(...args) { addWhere(args); return query; },
-        whereRaw(sql, bindings) {
-          if (sql === "coalesce(scope,'chat') = 'chat'") {
-            predicates.push(row => (row.scope ?? 'chat') === 'chat');
-          } else if (sql === '(created_at, id) > (?, ?::uuid)') {
-            predicates.push((row) => compare(row.created_at, '>', bindings[0])
-              || (compare(row.created_at, '=', bindings[0]) && compare(row.id, '>', bindings[1])));
-          } else if (sql === `EXISTS (SELECT 1 FROM chats c WHERE c.id = ${table}.chat_id AND c.hashed_team_id IS NOT NULL)`) {
-            predicates.push((row) => (store.chats ?? []).some((chat) => chat.id === row.chat_id && chat.hashed_team_id != null));
-          } else if (sql === 'NOT EXISTS (SELECT 1 FROM chat_recovery_outputs o WHERE o.preflight_id = chat_turn_preflights.id AND o.deleted_at IS NULL)') {
-            predicates.push((row) => !(store.chat_recovery_outputs ?? []).some((output) => output.preflight_id === row.id && output.deleted_at == null));
-          } else if (sql === "(output_asset_references::jsonb @> ?::jsonb OR (output_asset_references IS NOT NULL AND jsonb_typeof(output_asset_references::jsonb) <> 'array'))") {
-            rawStatements.push({ sql, bindings: structuredClone(bindings) });
-            const identity = JSON.parse(bindings[0])[0];
-            predicates.push((row) => {
-              if (row.output_asset_references == null) return false;
-              let entries = row.output_asset_references;
-              try { if (typeof entries === 'string') entries = JSON.parse(entries); } catch { return true; }
-              return !Array.isArray(entries) || entries.some(entry => entry && Object.entries(identity)
-                .every(([key, value]) => entry[key] === value));
-            });
-          } else if (["(EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(output_asset_references::jsonb) = 'array' THEN output_asset_references::jsonb ELSE '[]'::jsonb END) asset WHERE asset->> ? = ANY(?::text[])) OR jsonb_typeof(output_asset_references::jsonb) <> 'array')",
-            "(EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(output_asset_references::jsonb) = 'array' THEN output_asset_references::jsonb ELSE '[]'::jsonb END) asset WHERE asset->> ? = ANY(?::text[]) AND asset->>'hashed_message_id' = ?) OR jsonb_typeof(output_asset_references::jsonb) <> 'array')"].includes(sql)) {
-            const [field, ids, messageHash] = bindings;
-            predicates.push(row => {
-              let entries = row.output_asset_references;
-              if (entries == null) return false;
-              try { if (typeof entries === 'string') entries = JSON.parse(entries); } catch { return true; }
-              return !Array.isArray(entries) || entries.some(entry => entry && ids.includes(entry[field])
-                && (messageHash == null || entry.hashed_message_id === messageHash));
-            });
-          } else {
-            throw new Error(`unsupported fake whereRaw: ${sql}`);
-          }
-          return query;
-        },
-        whereNull(field) { predicates.push((row) => row[field] == null); return query; },
-        whereNotNull(field) { predicates.push((row) => row[field] != null); return query; },
-        whereIn(field, values) { predicates.push((row) => values.includes(row[field])); return query; },
-        whereNotIn(field, values) { predicates.push((row) => !values.includes(row[field])); return query; },
-        forUpdate() { lockEvents.push(`row:${table}`); return query; },
-        forShare() { shareLocks.push(table); return query; },
-        orderBy(field, direction = 'asc') { orders.push([field, direction]); return query; },
-        limit(value) { limitCount = value; return query; },
-        async first() {
-          const row = matching()[0];
-          firstReads.push({ table, id: row?.id });
-          return row;
-        },
-        async select(fields) {
-          return matching().map((row) => Object.fromEntries(fields.map((field) => [field, row[field]])));
-        },
-        async pluck(field) { return matching().map((row) => row[field]); },
-        async insert(value) {
-          maybeFail('insert', table);
-          store[table] ??= [];
-          for (const row of Array.isArray(value) ? value : [value]) {
-            const stored = Object.fromEntries(Object.entries(row)
-              .map(([field, value]) => [field, storedValue(table, field, value)]));
-            if (table === 'chat_recovery_protocol_state') {
-              for (const field of ['active_legacy_tasks', 'legacy_task_lifecycle']) {
-                if (typeof stored[field] === 'string') stored[field] = JSON.parse(stored[field]);
-              }
-            }
-            store[table].push(stored);
-          }
-          return 1;
-        },
-        async update(values) {
-          maybeFail('update', table);
-          const found = matching();
-          for (const row of found) {
-            for (const [field, value] of Object.entries(values)) {
-              if (table === 'chat_recovery_protocol_state'
-                && ['active_legacy_tasks', 'legacy_task_lifecycle'].includes(field)
-                && typeof value === 'string') {
-                row[field] = JSON.parse(value);
-              } else {
-                row[field] = value?.rawExpression === `${field} + 1`
-                  ? row[field] + 1 : storedValue(table, field, value);
-              }
-            }
-          }
-          return found.length;
-        },
-        async delete() {
-          maybeFail('delete', table);
-          const found = new Set(matching());
-          store[table] = (store[table] ?? []).filter((row) => !found.has(row));
-          return found.size;
-        },
-      };
-      return query;
-    };
-    if (routingSchema) client.schema = {
-      hasTable: async (table) => table === 'chat_routing_proofs',
-      hasColumn: async (table, column) => table === 'chat_turn_preflights' && column === 'routing_message_digest',
-    };
-    client.raw = (value, bindings) => {
-      rawStatements.push({ sql: value, bindings: structuredClone(bindings) });
-      if (typeof value === 'string' && value.includes('pg_advisory_xact_lock')) {
-        lockEvents.push(`advisory:${bindings?.[0]}`);
-      }
-      return typeof value === 'string' && /\w+ \+ 1/.test(value) ? { rawExpression: value } : value;
-    };
-    return client;
-  };
-  const database = makeClient(rows);
-  database.rows = rows;
-  Object.defineProperty(database, 'transactions', { get: () => transactions });
-  Object.defineProperty(database, 'shareLocks', { get: () => [...shareLocks] });
-  Object.defineProperty(database, 'rawStatements', { get: () => [...rawStatements] });
-  Object.defineProperty(database, 'lockEvents', { get: () => [...lockEvents] });
-  Object.defineProperty(database, 'firstReads', { get: () => [...firstReads] });
-  database.transaction = async (callback) => {
-    const run = transactionTail.then(async () => {
-      transactions += 1;
-      const working = structuredClone(rows);
-      const result = await callback(makeClient(working));
-      for (const key of new Set([...Object.keys(rows), ...Object.keys(working)])) rows[key] = working[key] ?? [];
-      return result;
-    });
-    transactionTail = run.catch(() => undefined);
-    return run;
-  };
-  return database;
-}
 
 const userMessage = (id = 'user-message-1') => ({
   client_message_id: id, chat_id: CHAT_ID, hashed_user_id: OWNER, encrypted_content: 'encrypted-user',
@@ -1389,6 +1182,39 @@ test('claim_inference atomically claims once and suppresses duplicate delivery',
   assert.equal(duplicate.state, 'RUNNING');
 });
 
+test('direct inference claim checks the immutable turn tuple before changing outbox state', async () => {
+  const chatId = '018f4444-4444-7444-8444-444444444444';
+  const database = fakeDatabase({
+    chat_turn_preflights: [{
+      id: PREFLIGHT_ID, inference_task_id: TASK_ID, state: 'ENQUEUED',
+      expires_at: '2030-01-01T00:00:00.000Z', hashed_user_id: OWNER,
+      chat_id: chatId, turn_id: TURN_ID, outbox_id: OUTBOX_ID,
+    }],
+    chat_inference_outbox: [{
+      id: OUTBOX_ID, preflight_id: PREFLIGHT_ID, inference_task_id: TASK_ID,
+      hashed_user_id: OWNER, chat_id: chatId, turn_id: TURN_ID, state: 'PENDING',
+    }],
+  });
+  const now = new Date('2029-01-01T00:00:00.000Z');
+  const body = {
+    protocol_version: 1, inference_task_id: TASK_ID,
+    expected_preflight_id: PREFLIGHT_ID, expected_chat_id: chatId, expected_owner_hash: OWNER,
+    expected_turn_id: TURN_ID, expected_outbox_id: OUTBOX_ID,
+  };
+  await assert.rejects(executeOperation(database, 'claim_inference', {
+    ...body, expected_outbox_id: chatId,
+  }, now), /inference_claim_scope_mismatch/);
+  await assert.rejects(executeOperation(database, 'claim_inference', {
+    protocol_version: 1, inference_task_id: TASK_ID, expected_outbox_id: OUTBOX_ID,
+  }, now), /invalid_preflight_id/);
+  assert.equal(database.rows.chat_turn_preflights[0].state, 'ENQUEUED');
+  assert.equal(database.rows.chat_inference_outbox[0].state, 'PENDING');
+  assert.equal((await executeOperation(database, 'claim_inference', body, now)).claimed, true);
+  assert.equal((await executeOperation(database, 'claim_inference', {
+    protocol_version: 1, inference_task_id: TASK_ID,
+  }, now)).claimed, false);
+});
+
 test('same-turn skill pause authorizes one bounded successor delivery', async () => {
   const secondDelivery = '018f8888-8888-7888-8888-888888888888';
   const database = fakeDatabase({ chat_turn_preflights: [{
@@ -1672,6 +1498,37 @@ test('prepare_preflight atomically writes chat, user message, and preflight', as
   assert.equal(database.rows.messages[0].client_message_id, 'user-message-1');
   assert.equal(database.rows.chat_turn_preflights.length, 1);
   assert.equal(database.rows.chat_turn_preflights[0].state, 'PREPARED');
+});
+
+// contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff,video-call.audio.complete-turn-admission
+test('Personal voice preflight checks the live scope and commits an exact retry once', async () => {
+  const body = prepareBody({ expected_messages_v: 3 });
+  delete body.encrypted_chat_metadata;
+  const chat = { id: CHAT_ID, hashed_user_id: OWNER, encrypted_chat_key: 'wrapped-key-1', messages_v: 3 };
+  const database = (protocol, chatChanges = {}) => fakeDatabase({
+    ...protocolSeed(protocol), chats: [{ ...chat, ...chatChanges }], messages: [], chat_turn_preflights: [],
+  });
+  const legacy = database({ epoch: 0 });
+  assert.deepEqual(await executeOperation(legacy, 'prepare_personal_voice_preflight', body), { atomic_fallback: true });
+  assert.equal(legacy.rows.messages.length, 0);
+
+  for (const [options, changes, error] of [
+    [{ epoch: 1, paused: true }, {}, 'inference_temporarily_paused'],
+    [{ epoch: 1 }, { chat_visibility: 'direct' }, 'chat_not_found'],
+    [{ epoch: 1 }, { encrypted_chat_key: 'other-wrapper' }, 'immutable_chat_key_mismatch'],
+    [{ epoch: 1 }, { messages_v: 4 }, 'version_conflict'],
+  ]) {
+    const refused = database(options, changes);
+    await assert.rejects(executeOperation(refused, 'prepare_personal_voice_preflight', body), new RegExp(error));
+    assert.equal(refused.rows.messages.length, 0);
+    assert.equal(refused.rows.chat_turn_preflights.length, 0);
+  }
+  const allowed = database({ epoch: 1 });
+  const receipt = await executeOperation(allowed, 'prepare_personal_voice_preflight', body);
+  assert.equal(receipt.state, 'PREPARED');
+  assert.equal(receipt.committed_messages_v, 4);
+  assert.deepEqual(await executeOperation(allowed, 'prepare_personal_voice_preflight', body), receipt);
+  assert.equal(allowed.rows.messages.length, 1);
 });
 
 // contract-test: supporting surface=rest_api assertions=teams.workspace.surface-parity,chats.persistence.client-encrypted
@@ -2623,6 +2480,38 @@ test('persist_terminal atomically commits ciphertext and erases recovery materia
     state: 'TERMINAL', sealed_payload: null, sealed_payload_digest: null,
     lease_token_digest: null, lease_holder_hash: null, lease_expires_at: null,
   });
+});
+
+test('scoped personal recovery binds the chat, turn and originating device', async () => {
+  const seed = leasedSeed();
+  seed.chat_turn_preflights[0].device_hash = 'device-a';
+  const database = fakeDatabase(seed);
+  const now = new Date('2029-01-01T00:00:00Z');
+  const scope = {
+    protocol_version: 1, job_id: JOB_ID, hashed_user_id: OWNER, device_hash: 'device-a',
+    personal_chat_id: CHAT_ID, personal_turn_id: TURN_ID,
+  };
+  await assert.rejects(executeOperation(database, 'lease_job', {
+    ...scope, personal_chat_id: TURN_ID,
+  }, now), (error) => error.code === 'recovery_job_not_found');
+  await assert.rejects(executeOperation(database, 'lease_job', {
+    ...scope, device_hash: 'device-b',
+  }, now), (error) => error.code === 'recovery_job_not_found');
+  assert.equal(database.rows.chat_completion_recovery_jobs[0].state, 'AVAILABLE');
+
+  const lease = await executeOperation(database, 'lease_job', scope, now);
+  const completion = {
+    ...scope, lease_generation: lease.lease_generation, lease_token: lease.lease_token,
+    expected_messages_v: 1, encrypted_assistant_message: assistantMessage(),
+  };
+  await assert.rejects(executeOperation(database, 'persist_terminal', {
+    ...completion, personal_turn_id: CHAT_ID,
+  }, now), (error) => error.code === 'recovery_job_not_found');
+  assert.equal(database.rows.messages.length, 1);
+  assert.equal(database.rows.chat_completion_recovery_jobs[0].state, 'LEASED');
+  const result = await executeOperation(database, 'persist_terminal', completion, now);
+  assert.equal(result.committed_messages_v, 2);
+  assert.equal(database.rows.chat_completion_recovery_jobs[0].state, 'TERMINAL');
 });
 
 test('persist_terminal completes idempotently when another path already stored the assistant message', async () => {

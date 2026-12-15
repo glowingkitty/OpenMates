@@ -46,7 +46,8 @@ def test_working_chat_that_vanishes_is_resumed_and_reported_once(h):
     assert [r[0] for r in h.resumed] == ["a", "b"]
     assert "check the real state" in h.resumed[0][1] and "deploy" in h.resumed[0][1]
     assert len(h.sent) == 1 and h.sent[0][1] == ["a", "b"]
-    assert "2 chats stopped mid-step" in h.sent[0][0] and "Push it: resumed" in h.sent[0][0]
+    assert "Push it (b) · Stopped mid-step (resumed" in h.sent[0][0]
+    assert "Nothing to do." in h.sent[0][0]
     assert h.run([], NOW + 120) == [] and len(h.sent) == 1  # no repeat alert
     state = json.loads((h.dir / crash.STATE_FILE).read_text())
     assert state["crashed"]["a"]["alerted"] is True

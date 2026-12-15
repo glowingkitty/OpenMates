@@ -38,8 +38,9 @@ from toon_format import ToonDecodeError, decode as decode_toon
 from .generated.app_skills import GeneratedAppSkills
 from .project_sources import OpenMatesProjectSourceAuthoringUnavailableError, SessionProjectSourceCapabilitiesPatch, SessionProjectSourceCreate
 from .direct_chats import (
-    DirectChatIdentity, DirectChatKeyPair, generate_identity, open_direct_chat_key,
-    recover_identity, seal_direct_chat_key, validate_public_chat_key,
+    DirectChatIdentity, DirectChatKeyPair, PqIdentity, generate_identity,
+    recover_identity, recover_pq_identity, resolve_direct_chat_key, seal_direct_chat_key,
+    validate_public_chat_key,
 )
 from .chat_completion_recovery import derive_recovery_keypair, open_recovery_envelope
 from .raw_download import RawDownload, filename_from_disposition
@@ -665,7 +666,7 @@ class OpenMates:
             "Authorization": f"Bearer {_split_api_key_credential(self._api_key or '')[0]}",
             "Origin": origin,
             "X-OpenMates-SDK": "pip",
-            "X-OpenMates-Client-Capabilities": "agentic-storage-v2",
+            "X-OpenMates-Client-Capabilities": "agentic-storage-v2,pq-envelopes-v2",
             "X-OpenMates-Device-Identity": self._device_id,
         }
         if has_body:
@@ -676,7 +677,7 @@ class OpenMates:
         return {
             "Accept": "application/json",
             "X-OpenMates-SDK": "pip",
-            "X-OpenMates-Client-Capabilities": "agentic-storage-v2",
+            "X-OpenMates-Client-Capabilities": "agentic-storage-v2,pq-envelopes-v2",
             "X-OpenMates-Device-Identity": self._device_id,
         }
 
@@ -753,7 +754,19 @@ class OpenMates:
             identity = recover_identity(record.get("public_key"), record.get("key_id"), private_key)
         except ValueError as error:
             raise OpenMatesConfigError(str(error)) from error
+        self._pq_identity = self._recover_pq_identity(record, master_key)
         return identity
+
+    def _recover_pq_identity(self, record: dict[str, Any], master_key: bytes) -> PqIdentity | None:
+        """Recover the account X-Wing identity; a damaged backup leaves it absent so v1 chats still open."""
+        encoded = record.get("pq_encrypted_seed")
+        if not isinstance(encoded, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,2048}", encoded):
+            return None
+        try:
+            wrapped = base64.b64encode(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))).decode("ascii")
+            return recover_pq_identity(record, _decrypt_aes_gcm_text(wrapped, master_key))
+        except ValueError:
+            return None
 
     def _get_project_grant_key(self, project_id: str) -> bytes | None:
         session = self._get_sdk_session()
@@ -784,12 +797,13 @@ class OpenMates:
             if not isinstance(participants, list) or len(participants) != 2 or own_hash not in participants:
                 raise OpenMatesConfigError("Direct chat participant binding mismatch")
             identity = self._chat_identity()
-            if not isinstance(chat.get("team_id"), str) or not isinstance(chat_id, str) or not isinstance(chat.get("encrypted_chat_key"), str):
+            if (not isinstance(chat.get("team_id"), str) or not isinstance(chat_id, str)
+                    or not any(isinstance(chat.get(name), str) for name in ("encrypted_chat_key", "encrypted_chat_key_v2"))):
                 raise OpenMatesConfigError("Direct chat key metadata is incomplete")
             try:
-                return open_direct_chat_key(chat["encrypted_chat_key"], DirectChatIdentity(
-                    team_id=chat["team_id"], chat_id=chat_id, recipient_hash=own_hash, key_id=identity.key_id,
-                ), identity.private_key)
+                return resolve_direct_chat_key(
+                    chat, chat["team_id"], chat_id, own_hash, identity, getattr(self, "_pq_identity", None),
+                )
             except ValueError as error:
                 raise OpenMatesConfigError(str(error)) from error
         hashed_chat_id = hashlib.sha256(str(chat_id).encode("utf-8")).hexdigest() if chat_id else ""

@@ -136,7 +136,6 @@ async def _evaluate_case(
         confirmation = await confirm_chat_request_safety(
             message_history=history,
             task_id=f"request-safety-eval-{case_id}",
-            model_id=model_id,
             secrets_manager=secrets_manager,
         )
         actual = confirmation.final_outcome

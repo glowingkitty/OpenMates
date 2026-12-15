@@ -38,14 +38,27 @@ def run(command: list[str]) -> str:
     return result.stdout
 
 
-def scoped_paths(environment: dict[str, str], repo_root: Path = REPO_ROOT) -> tuple[Path, Path]:
-    repo_root = repo_root.resolve()
-    products = Path(environment["BUILT_PRODUCTS_DIR"]).resolve()
-    derived = Path(environment["DERIVED_FILE_DIR"]).resolve()
-    for path in (products, derived):
-        path.relative_to(repo_root)
-        if path == repo_root or "SourcePackages" in path.parts:
+def owned_build_paths(environment: dict[str, str], repo_root: Path, *keys: str) -> tuple[Path, ...]:
+    root = repo_root.resolve()
+    if configured := environment.get("OPENMATES_ONNX_DERIVED_DATA"):
+        derived_data = Path(configured)
+        if (not derived_data.is_absolute() or derived_data.name != "DerivedData"
+                or not derived_data.parent.name.startswith(("openmates-release-preflight-", "openmates-testflight-"))
+                or derived_data.resolve() != derived_data):
+            raise ValueError("ONNX packaging requires an isolated release DerivedData directory")
+        root = derived_data / "Build"
+        if root.resolve() != root:
+            raise ValueError("ONNX release Build directory must not redirect")
+    paths = tuple(Path(environment[key]).resolve() for key in keys)
+    for path in paths:
+        path.relative_to(root)
+        if path == root or "SourcePackages" in path.parts:
             raise ValueError("ONNX packaging requires isolated repository build outputs")
+    return paths
+
+
+def scoped_paths(environment: dict[str, str], repo_root: Path = REPO_ROOT) -> tuple[Path, Path]:
+    products, derived = owned_build_paths(environment, repo_root, "BUILT_PRODUCTS_DIR", "DERIVED_FILE_DIR")
     framework = products / "onnxruntime.framework"
     binary = framework / "Versions/A/onnxruntime"
     # Accept framework's normal Current symlinks, never an artifact/source symlink.

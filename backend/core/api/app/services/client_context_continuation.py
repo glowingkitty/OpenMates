@@ -10,9 +10,14 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import time
 import uuid
 from typing import Any
+
+from backend.shared.python_utils import turn_timeline
+
+logger = logging.getLogger(__name__)
 
 TTL_SECONDS = 120
 WAIT_SECONDS = 20
@@ -172,14 +177,15 @@ async def _open(encryption: Any, vault_key_id: str, ciphertext: Any) -> dict:
 
 async def _check_cross_phase_selection(*, client: Any, key: str, phase: str,
                                        scope: dict, context: dict, encryption: Any,
-                                       vault_key_id: str) -> None:
+                                       vault_key_id: str,
+                                       checked_ciphertext: str | bytes | None = None) -> str | bytes | None:
     """A later phase cannot replace selection metadata committed by the other."""
     if not _CROSS_PHASE_FIELDS.intersection(context):
-        return
+        return None
     other_phase = "details" if phase == "routing" else "routing"
     other_sealed = await client.get(key + ":" + other_phase)
-    if not other_sealed:
-        return
+    if not other_sealed or other_sealed == checked_ciphertext:
+        return other_sealed
     other = await _open(encryption, vault_key_id, other_sealed)
     if other.get("scope") != scope or other.get("phase") != other_phase:
         raise ClientContextUnavailable("Context scope mismatch")
@@ -187,6 +193,7 @@ async def _check_cross_phase_selection(*, client: Any, key: str, phase: str,
     if any(field in context and field in other_context
            and context[field] != other_context[field] for field in _CROSS_PHASE_FIELDS):
         raise ClientContextUnavailable("Conflicting cross-phase selection metadata")
+    return other_sealed
 
 
 async def register_client_context(*, cache_service: Any, encryption_service: Any,
@@ -226,6 +233,7 @@ async def receive_client_context(*, cache_service: Any, encryption_service: Any,
                                  user_id: str, device_fingerprint_hash: str, chat_id: str,
                                  turn_id: str, message_id: str, request_id: str, phase: str,
                                  context: dict, team_id: str | None = None) -> str:
+    started = time.monotonic()
     scope = _scope(user_id=user_id, chat_id=chat_id, turn_id=turn_id,
                    message_id=message_id, request_id=request_id, team_id=team_id)
     validate_context(phase, context)
@@ -234,18 +242,29 @@ async def receive_client_context(*, cache_service: Any, encryption_service: Any,
     if not client or not vault_key_id:
         raise ClientContextUnavailable("Context handoff unavailable")
     key = _key(_reference(scope))
-    sealed_binding = await client.get(key)
-    if not sealed_binding:
-        raise ClientContextUnavailable("No admitted context binding")
-    binding = await _open(encryption_service, vault_key_id, sealed_binding)
-    if binding != {"scope": scope, "device": device_fingerprint_hash}:
-        raise ClientContextUnavailable("Context binding mismatch")
-    await _check_cross_phase_selection(
-        client=client, key=key, phase=phase, scope=scope, context=context,
-        encryption=encryption_service, vault_key_id=vault_key_id,
-    )
     record = {"scope": scope, "phase": phase, "context": context}
-    sealed = await _seal(encryption_service, vault_key_id, record)
+
+    async def check_binding() -> str | bytes:
+        sealed_binding = await client.get(key)
+        if not sealed_binding:
+            raise ClientContextUnavailable("No admitted context binding")
+        binding = await _open(encryption_service, vault_key_id, sealed_binding)
+        if binding != {"scope": scope, "device": device_fingerprint_hash}:
+            raise ClientContextUnavailable("Context binding mismatch")
+        return sealed_binding
+
+    # The binding proof, the cross-phase proof and the seal are independent
+    # Vault/Redis round trips. Nothing is persisted until all three succeed, and
+    # the persist script still compares the exact binding ciphertext.
+    sealed_binding, checked_ciphertext, sealed = await asyncio.gather(
+        check_binding(),
+        _check_cross_phase_selection(
+            client=client, key=key, phase=phase, scope=scope, context=context,
+            encryption=encryption_service, vault_key_id=vault_key_id,
+        ),
+        _seal(encryption_service, vault_key_id, record),
+    )
+    sealed_at = time.monotonic()
     status = await client.eval(_PUT_PHASE, 3, key, key + ":" + phase,
                                key + ":failed", sealed, sealed_binding)
     if status == -1:
@@ -261,7 +280,11 @@ async def receive_client_context(*, cache_service: Any, encryption_service: Any,
     # This also catches a concurrent opposite-phase write after the first read.
     await _check_cross_phase_selection(
         client=client, key=key, phase=phase, scope=scope, context=context,
-        encryption=encryption_service, vault_key_id=vault_key_id,
+        encryption=encryption_service, vault_key_id=vault_key_id, checked_ciphertext=checked_ciphertext,
+    )
+    logger.info(
+        "Client context handoff turn_hash=%s phase=%s parallel_checks_ms=%.1f persist_ms=%.1f",
+        hashlib.sha256(turn_id.encode()).hexdigest()[:16], phase, (sealed_at - started) * 1000, (time.monotonic() - sealed_at) * 1000,
     )
     return "accepted" if status == 1 else "duplicate"
 
@@ -344,6 +367,7 @@ async def await_client_context_phase(*, cache_service: Any, request: Any, phase:
     if getattr(request, "_client_context_" + phase + "_loaded", False):
         return
     deadline = time.monotonic() + min(max(timeout, 0), WAIT_SECONDS)
+    turn_timeline.mark(f"worker_context_{phase}_wait")
     while True:
         if not await client.get(key):
             raise ClientContextUnavailable("Context binding expired")
@@ -364,6 +388,7 @@ async def await_client_context_phase(*, cache_service: Any, request: Any, phase:
             for field, value in context.items():
                 setattr(request, "custom_rule_documents" if field == "custom_memory_documents" else field, value)
             setattr(request, "_client_context_" + phase + "_loaded", True)
+            turn_timeline.mark(f"worker_context_{phase}_loaded")
             if phase == "details" and getattr(request, "_client_context_routing_loaded", False):
                 request.client_context_pending = False
                 _complete_empty_admission_context(request)

@@ -32,3 +32,28 @@ struct MemoryConsentCountLabel: View {
             .accessibilityIdentifier("memory-category-count")
     }
 }
+
+/// Transcript presentation of the core's encrypted private-memory response.
+struct IncludedMemoryNotice {
+    let count: Int
+
+    static func parse(_ content: String) -> Self? {
+        guard content.contains("app_settings_memories_response"),
+              let data = content.data(using: .utf8),
+              let row = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              row["type"] as? String == "app_settings_memories_response",
+              row["action"] as? String == "included",
+              let categories = row["categories"] as? [[String: Any]] else { return nil }
+        let count = categories.prefix(64).reduce(0) { count, category in
+            guard category["appId"] as? String == "memory",
+                  let entries = category["entryCount"] as? Int, (1...64).contains(entries)
+            else { return count }
+            return count + entries
+        }
+        return count == 0 ? nil : Self(count: count)
+    }
+
+    @MainActor var label: String {
+        "\(AppStrings.localized("chat.permissions.included_summary")) (\(count))"
+    }
+}

@@ -66,6 +66,8 @@ const LOGO_PROMPT =
 const EMBROIDERY_PROMPT = 'Make this ready for our embroidery machine, 9 cm wide.';
 const SOURCE_SVG = process.env.E2E_EMBROIDERY_SOURCE_SVG || '';
 const SOURCE_PROMPT = process.env.E2E_EMBROIDERY_PROMPT || '';
+// Set by the appliqué proof: the result must carry both stages and the one stop.
+const EXPECT_APPLIQUE = process.env.E2E_EMBROIDERY_EXPECT_APPLIQUE === '1';
 const ANSWER_TIMEOUT = 420_000;
 const FORMATS = ['dst', 'pes', 'exp', 'jef', 'vp3'];
 // Either source is valid for design.embroidery: a generated SVG image or an SVG code embed.
@@ -204,6 +206,19 @@ async function expectEmbroideryResult(page: any, overlay: any, log: any, screens
 	await screenshot(page, 'embroidery-fullscreen-top', { fullPage: false });
 
 	expect(await overlay.getByTestId('design-embroidery-thread').count()).toBeGreaterThan(0);
+	if (EXPECT_APPLIQUE) {
+		// Appliqué: tack-down, one stop, satin edge; the manual steps are listed as notes.
+		await expect(overlay.getByTestId('design-embroidery-threads')).toBeVisible();
+		expect(await overlay.getByTestId('design-embroidery-thread').count()).toBe(2);
+		await expect(overlay.getByTestId('design-embroidery-stage-tack_down')).toBeVisible();
+		await expect(overlay.getByTestId('design-embroidery-stage-satin_edge')).toBeVisible();
+		await expect(overlay.getByTestId('design-embroidery-applique-info')).toBeVisible();
+		expect(await overlay.getByTestId('design-embroidery-note').count()).toBeGreaterThanOrEqual(3);
+		await overlay.getByTestId('design-embroidery-threads').scrollIntoViewIfNeeded();
+		await screenshot(page, 'embroidery-applique-stages', { fullPage: false });
+		await overlay.getByTestId('design-embroidery-notes').scrollIntoViewIfNeeded();
+		await screenshot(page, 'embroidery-applique-notes', { fullPage: false });
+	}
 	for (const format of FORMATS) {
 		const button = overlay.getByTestId(`design-embroidery-download-${format}`);
 		await button.scrollIntoViewIfNeeded();

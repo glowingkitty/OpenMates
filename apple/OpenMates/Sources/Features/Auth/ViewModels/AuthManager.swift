@@ -2,6 +2,8 @@
 // Assertions: apple-notifications.delivery.confirmed-action-haptics, apple-notifications.registration.lifecycle, apple-notifications.action.direct-reply
 // Specification: specifications/features/auth/specification.yml
 // Assertions: auth.session.lifecycle, auth.session.authoritative-enforcement, auth.session.isolation, auth.lookup.anti-enumeration, auth.login.method-convergence
+// Specification: specifications/features/issue-reporting/specification.yml
+// Assertions: issue-reporting.logs.apple-startup-pilot
 // Specification: specifications/architecture/client-core/specification.yml
 // Assertions: client-core.viewmodel.capability-contract, client-core.credentials.snapshot-boundary, client-core.apple.strangler-order
 //
@@ -58,6 +60,11 @@ final class AuthManager: ObservableObject {
     @Published var currentUser: UserProfile? {
         didSet {
             let ownerChanged = oldValue?.id != nil && currentUser?.id != oldValue?.id
+            #if !os(watchOS)
+            if oldValue?.id != currentUser?.id {
+                NativeStartupTimings.accountDidChange(to: currentUser?.id)
+            }
+            #endif
             let preferenceChanged = oldValue?.id != nil && currentUser?.pushNotificationEnabled != oldValue?.pushNotificationEnabled
             let persistedOwner = try? NotificationReplyStore().registration()?.accountID
             if ownerChanged || preferenceChanged || (currentUser?.id != nil && persistedOwner != nil && persistedOwner != currentUser?.id) {
@@ -515,7 +522,13 @@ final class AuthManager: ObservableObject {
             #if DEBUG && !os(watchOS)
             NativeStartupBenchmark.mark(record.fresh ? .freshProfileReady : .cachedProfileReady)
             #endif
+            #if !os(watchOS)
+            NativeStartupTimings.mark(record.fresh ? .freshProfileReady : .cachedProfileReady)
+            #endif
             try activateScope(for: cached)
+            #if !os(watchOS)
+            NativeStartupTimings.mark(record.fresh ? .freshScopeActivated : .cachedScopeActivated)
+            #endif
             #if DEBUG && !os(watchOS)
             NativeStartupBenchmark.mark(record.fresh ? .freshScopeActivated : .cachedScopeActivated)
             #endif
@@ -540,10 +553,18 @@ final class AuthManager: ObservableObject {
                 NativeStartupBenchmark.mark(record.fresh ? .freshProfileReady : .cachedProfileReady)
             }
             #endif
+            #if !os(watchOS)
+            if generation == admissionGeneration {
+                NativeStartupTimings.mark(record.fresh ? .freshProfileReady : .cachedProfileReady)
+            }
+            #endif
             let grant = try await reads.socketGrant()
             guard generation == admissionGeneration else { return }
             let user = profilePreservingNewerSelection(received, since: selectionRevision)
             try activateScope(for: user)
+            #if !os(watchOS)
+            NativeStartupTimings.mark(record.fresh ? .freshScopeActivated : .cachedScopeActivated)
+            #endif
             #if DEBUG && !os(watchOS)
             NativeStartupBenchmark.mark(record.fresh ? .freshScopeActivated : .cachedScopeActivated)
             #endif
@@ -558,6 +579,9 @@ final class AuthManager: ObservableObject {
                 sessionValidationState = .offlineAuthenticated
             }
             state = .authenticated
+            #if !os(watchOS)
+            if record.fresh { NativeStartupTimings.refreshAfterAdmission(accountID: user.id) }
+            #endif
             schedulePairDeadline(expiresAt, generation: generation)
         } catch {
             guard generation == admissionGeneration else { return }
@@ -877,14 +901,16 @@ final class AuthManager: ObservableObject {
     /// session. Returns `true` when a fixture decided the state.
     private func applyUITestFixtureIfRequested() -> Bool {
         #if DEBUG
-        let isWindowDraftFixture = ProcessInfo.processInfo.arguments.contains("--ui-test-window-drafts")
+        let arguments = ProcessInfo.processInfo.arguments
+        let isWindowDraftFixture = arguments.contains("--ui-test-window-drafts")
         if isWindowDraftFixture, state == .authenticated, currentUser?.id == "ui-test-window-drafts-user" { return true }
         if Self.isSyntheticOfflineFixture {
             let user = UserProfile(
                 id: isWindowDraftFixture ? "ui-test-window-drafts-user" : "ui-test-chat-navigation-user",
                 username: isWindowDraftFixture ? "ui-test-window-drafts" : "ui-test-chat-navigation",
                 email: nil, credits: 0, language: "en", darkmode: nil, timezone: "UTC",
-                lastOpened: "ui-test-regular-chat", profileImageUrl: nil, isAdmin: false,
+                lastOpened: arguments.contains("--ui-test-launch-with-chat-history")
+                    ? "ui-test-current-chat" : "ui-test-regular-chat", profileImageUrl: nil, isAdmin: false,
                 encryptedKey: nil, keyIv: nil, salt: nil, userEmailSalt: nil, encryptedSettings: nil,
                 autoDeleteChatsAfterDays: nil, pushNotificationEnabled: nil, emailNotificationsEnabled: nil,
                 emailNotificationPreferences: nil, backupReminderIntervalDays: nil,

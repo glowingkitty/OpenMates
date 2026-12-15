@@ -37,6 +37,18 @@ final class NativeComposerSessionTests: XCTestCase {
         XCTAssertEqual(session.canonicalMarkdown, "Keep spoken and typed")
     }
 
+    // contract-test: supporting surface=gui.apple assertions=message-input.audio.editable-transcript,message-input.send.ownership
+    func testFinishingDictationBeforeSendKeepsTheVisibleTranscript() throws {
+        let session = NativeComposerSession(canonicalMarkdown: "Keep")
+        session.beginDictation()
+        XCTAssertTrue(session.updateDictation("visible words"))
+
+        XCTAssertTrue(session.finishDictation(nil))
+        session.cancelDictation()
+        XCTAssertFalse(session.updateDictation("late correction"))
+        XCTAssertEqual(try session.canonicalMarkdownForSend(), "Keep visible words")
+    }
+
     // contract-test: supporting surface=gui.apple assertions=message-input.drafts.preview-persistence,message-input.embeds.gated-send
     func testInitializingCanonicalReferencesUsesSemanticEndWithoutRawTextFallback() throws {
         let markdown = "Before @mate:developer\n```json\n{\"type\":\"image\",\"embed_id\":\"synthetic-image\"}\n```\n\n```json\n{\"type\":\"audio-recording\",\"embed_id\":\"synthetic-audio\"}\n```"

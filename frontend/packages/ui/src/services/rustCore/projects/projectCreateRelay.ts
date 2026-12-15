@@ -10,8 +10,9 @@ import { setProjectCreateRequestsCapabilityEnabled } from '../../../config/api';
 import { webSocketService } from '../../websocketService';
 import { stepProjectCreate } from './projectFileJobsClient';
 import type { ProjectCreateEventKind, ProjectCreateResult } from './projectFileJobsProtocol';
+import { projectCreationLocations, type ProjectCreationLocation } from '../../../stores/projectCreationLocations';
 
-const CREATE_FRAMES: readonly ProjectCreateEventKind[] = ['project_create_requested', 'project_create_confirmed', 'project_create_error'];
+const CREATE_FRAMES = ['project_create_requested', 'project_create_confirmed', 'project_create_error'] as const;
 
 export interface ProjectCreateRelayDeps {
 	step(kind: ProjectCreateEventKind, event: Record<string, unknown>): Promise<ProjectCreateResult | null>;
@@ -48,13 +49,59 @@ export function installProjectCreateRelay(deps: ProjectCreateRelayDeps = default
 	// overtakes the request it answers.
 	let queue: Promise<void> = Promise.resolve();
 	let stopped = false;
+	const requests = new Set<string>();
+	const show = (entry: ProjectCreationLocation) => {
+		requests.add(entry.requestId);
+		projectCreationLocations.update((current) => ({ ...current, [entry.requestId]: entry }));
+	};
+	const remove = (id: string) => {
+		requests.delete(id);
+		projectCreationLocations.update((current) => {
+			const { [id]: _removed, ...rest } = current;
+			return rest;
+		});
+	};
 	const handlers = CREATE_FRAMES.map((kind) => {
 		const handler = (payload: unknown) => {
 			if (!isRecord(payload)) return;
 			queue = queue.then(async () => {
 				if (stopped) return;
+				const id = typeof payload.request_id === 'string' ? payload.request_id : '';
+				const chatId = typeof payload.chat_id === 'string' ? payload.chat_id : '';
+				const action = payload.pending_client_action;
+				if (kind === 'project_create_requested' && id && chatId && !requests.has(id) && isRecord(action)
+					&& !action.location_picker && action.location !== 'machine') {
+					show({ chatId, requestId: id, name: '', machines: [], selected: 'cloud', countdownSeconds: 0 });
+				}
+				if (kind !== 'project_create_requested' && id) remove(id);
 				const result = await deps.step(kind, payload);
-				if (result && !stopped) await deps.send('project_create_result', result);
+				if (!result || stopped) return;
+				if (result.status === 'choose_location' && Array.isArray(result.machines)
+					&& result.machines.length && typeof result.name === 'string' && typeof result.countdown_seconds === 'number') {
+					const entry: ProjectCreationLocation = {
+						chatId, requestId: id, name: result.name, machines: result.machines,
+						countdownSeconds: result.countdown_seconds,
+					};
+					let submitted = false;
+					entry.choose = (destination) => {
+						if (stopped || submitted || !requests.has(id)) return;
+						submitted = true;
+						show({ ...entry, selected: destination, choose: undefined });
+						queue = queue.then(async () => {
+							if (stopped || !requests.has(id)) return;
+							const report = await deps.step('project_create_location_selected', {
+								chat_id: chatId, request_id: id, destination,
+							});
+							if (report && !stopped) await deps.send('project_create_result', report);
+						}).catch((error) => {
+							remove(id);
+							console.warn('[ProjectCreate] location selection failed', codeOf(error));
+						});
+					};
+					show(entry);
+					return;
+				}
+				await deps.send('project_create_result', result);
 			}).catch((error) => console.warn(`[ProjectCreate] ${kind} failed`, codeOf(error)));
 		};
 		deps.on(kind, handler);
@@ -63,6 +110,7 @@ export function installProjectCreateRelay(deps: ProjectCreateRelayDeps = default
 	deps.setCapability(true);
 	return () => {
 		stopped = true;
+		for (const request of requests) remove(request);
 		for (const [kind, handler] of handlers) deps.off(kind, handler);
 		deps.setCapability(false);
 	};

@@ -64,22 +64,31 @@ pub(crate) struct HostedHead {
 }
 
 impl HostedHead {
-    fn field(&self, name: &str) -> Option<&Value> {
+    pub(super) fn field(&self, name: &str) -> Option<&Value> {
         self.content
             .iter()
             .find(|(key, _)| key == name)
             .map(|(_, v)| v)
     }
     /// The typed field used by the native editor, or the older code fields.
-    fn text_field(&self) -> &'static str {
+    pub(super) fn text_field(&self) -> &'static str {
+        Self::stored_text_field(&self.content)
+    }
+
+    pub(super) fn stored_text_field(fields: &[(String, Value)]) -> &'static str {
         use crate::client::live::stored_form::{content_field, kind_of_embed_type};
-        match self
-            .field("type")
+        let field = |name| {
+            fields
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value)
+        };
+        match field("type")
             .and_then(Value::as_str)
             .and_then(kind_of_embed_type)
         {
             Some(kind) if kind != crate::client::live::LiveItemKind::Code => content_field(kind),
-            _ if self.field("code").is_none_or(Value::is_null) => "content",
+            _ if field("code").is_none_or(Value::is_null) => "content",
             _ => "code",
         }
     }

@@ -282,3 +282,16 @@ def _e2b_upload_consent_allowed_by_default(request, monkeypatch):
 
     monkeypatch.setattr(e2b_upload_consent, "require_e2b_upload_consent", _allowed)
     monkeypatch.setattr(e2b_upload_consent, "get_decision", _allowed_state)
+
+
+@pytest.fixture(autouse=True)
+def _no_kept_project_source_rows():
+    """Each test starts without warm Project source lists kept by an earlier test."""
+    try:
+        from backend.core.api.app.services import project_source_rows_memo
+    except ImportError:
+        yield
+        return
+    project_source_rows_memo.clear()
+    yield
+    project_source_rows_memo.clear()

@@ -196,6 +196,12 @@ const presentedProjects: ProjectViewModel[] = [
   { ...project, description: '', icon: 'folder', category: '', presentationState: null },
 ];
 
+const specifications = [{
+  id: 'release-checklist', title: 'Release checklist', kind: 'Feature', status: 'draft' as const,
+  revisionNumber: 3, updatedAt: new Date(now * 1000).toISOString(), requirementCount: 3,
+  proof: { passed: 1, open: 1, stale: 1 },
+}];
+
 export default overviewProps;
 export const variants = {
   mixedRemoteChats: mixedRemoteProps,
@@ -208,6 +214,8 @@ export const variants = {
   landing: { ...overviewProps, previewState: { ...overviewProps.previewState, startAtHome: true } },
   presentationTiles: { ...overviewProps, previewState: { ...overviewProps.previewState, startAtHome: true, projects: presentedProjects } },
   folders: { ...overviewProps, initialTab: 'folders' as const },
+  specificationFiles: { ...overviewProps, previewState: { ...overviewProps.previewState, specifications } },
+  remoteSpecificationFiles: { ...mixedRemoteProps, previewState: { ...mixedRemoteProps.previewState, specifications } },
   // An adopted application lives in its hosted folder, not at the Project root.
   hostedApplication: {
     ...overviewProps,

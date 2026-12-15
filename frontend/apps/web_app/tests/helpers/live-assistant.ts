@@ -12,7 +12,10 @@ const { requireRealInference } = require('./real-inference-guard');
 const live = require('./live-collab');
 
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'http://localhost:5173';
-const MODEL_NAME = /Gemini 3\.8 Flash/i;
+const { realInferenceModel } = require('./real-inference-model');
+
+const MODEL = realInferenceModel();
+const MODEL_NAME = MODEL.generatedBy;
 export const TURN_TIMEOUT = 240_000;
 
 /** Observe the rendered indicator before sending a turn, since a Project commit can clear it within one polling interval. */
@@ -78,7 +81,7 @@ export async function checkpointFile(page: Page, kind: 'document' | 'sheet' | 'c
 	await expect(page.getByTestId('live-header-status')).toHaveAttribute('data-status', 'saved');
 }
 
-/** Ask Gemini in a new chat of the Project (second tab) to edit the open file. */
+/** Ask the real-inference model in a new chat of the Project (second tab) to edit the open file. */
 export async function askAssistant(chat: Page, projectName: string, projectId: string, prompt: string): Promise<void> {
 	// The chat tab's console (incl. the send step trail) goes into the attached log too.
 	live.captureLiveDiagnostics(chat, require('./cookie-audit').test.info(), 'chat');
@@ -94,7 +97,7 @@ export async function askAssistant(chat: Page, projectName: string, projectId: s
 	await expect(projectMention).toContainText(projectName, { timeout: 30_000 });
 	await focusMessageEditor(editor);
 	await chat.keyboard.press('End');
-	await chat.keyboard.insertText('@Gemini-3.8-Flash');
+	await chat.keyboard.insertText(`@${MODEL.query}`);
 	const dropdown = chat.getByTestId('mention-dropdown');
 	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL_NAME }).first()).toBeVisible({ timeout: 10_000 });
 	await chat.keyboard.press('Tab');

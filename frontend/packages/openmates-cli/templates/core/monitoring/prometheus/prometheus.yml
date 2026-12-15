@@ -94,3 +94,57 @@ scrape_configs:
     static_configs:
       - targets: ["app-pdf-worker:9104"]
         labels: {environment: "${SERVER_ENVIRONMENT}"}
+
+  - job_name: "celery-interactive-worker"
+    dns_sd_configs:
+      - names: ["interactive-worker"]
+        type: A
+        port: 9102
+    relabel_configs:
+      - target_label: environment
+        replacement: "${SERVER_ENVIRONMENT}"
+
+  - job_name: "celery-lite-interactive-worker"
+    dns_sd_configs:
+      - names: ["lite-interactive-worker"]
+        type: A
+        port: 9102
+    relabel_configs:
+      - target_label: environment
+        replacement: "${SERVER_ENVIRONMENT}"
+
+  - job_name: "celery-background-worker"
+    dns_sd_configs:
+      - names: ["background-worker"]
+        type: A
+        port: 9101
+    relabel_configs:
+      - target_label: environment
+        replacement: "${SERVER_ENVIRONMENT}"
+
+  - job_name: "celery-user-work-worker"
+    dns_sd_configs:
+      - names: ["user-work-worker"]
+        type: A
+        port: 9108
+    relabel_configs:
+      - target_label: environment
+        replacement: "${SERVER_ENVIRONMENT}"
+
+  - job_name: "celery-heavy-worker"
+    dns_sd_configs:
+      - names: ["heavy-worker"]
+        type: A
+        port: 9105
+    relabel_configs:
+      - target_label: environment
+        replacement: "${SERVER_ENVIRONMENT}"
+
+  - job_name: "celery-lite-background-worker"
+    dns_sd_configs:
+      - names: ["lite-background-worker"]
+        type: A
+        port: 9101
+    relabel_configs:
+      - target_label: environment
+        replacement: "${SERVER_ENVIRONMENT}"

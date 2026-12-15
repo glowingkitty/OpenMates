@@ -106,6 +106,32 @@ def _retention(repository: Path, tmp_path: Path, **kwargs) -> dict:
                        **{"cargo_paths": [], **kwargs})
 
 
+def test_translation_retention_protects_runtime_commit_mounts_and_unknown_data(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    store = tmp_path / ".openmates-runtime/translations"
+
+    def artifact(letter, age):
+        path = store / (letter * 40 + "-v3")
+        (path / "locales").mkdir(parents=True)
+        stamp = time.time() - age * DAY
+        for name in ("manifest.json", "docker-compose.translations.json"):
+            (path / name).touch()
+        for entry in [*path.iterdir(), path]:
+            os.utime(entry, (stamp, stamp))
+        return path
+
+    expired, current, mounted, recent = [artifact(letter, age) for letter, age in
+                                        (("a", 3), ("b", 3), ("c", 3), ("d", 0))]
+    unexpected = _make(store / ("e" * 40 + "-v3"), 3)
+    monkeypatch.setattr(cleanup, "_translation_references", lambda _runtime: None)
+    assert _retention(repo, tmp_path)["deleted"] == []
+    monkeypatch.setattr(cleanup, "_translation_references",
+                        lambda _runtime: ("b" * 40, [str(mounted / "locales")]))
+    report = _retention(repo, tmp_path)
+    assert [item["path"] for item in report["deleted"]] == [str(expired)]
+    assert all(path.exists() for path in (current, mounted, recent, unexpected))
+
+
 def test_ci_artifacts_use_three_day_threshold_and_active_job_protection(tmp_path):
     repo = tmp_path / "repo"
     runs, cands = repo / "test-results/ci-runs", repo / "logs/ci-candidates"

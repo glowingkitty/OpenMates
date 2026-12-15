@@ -455,6 +455,31 @@ async def trigger_first_run_inspirations(
     )
 
 
+FIRST_RUN_TASK_NAME = "daily_inspiration.first_run"
+
+
+@app.task(name=FIRST_RUN_TASK_NAME, base=BaseServiceTask, bind=True)
+def first_run_inspirations_task(self, user_id: str, language: str = "en", task_id: str = "daily_inspiration_first_run"):
+    """First-run generation on the persistence queue.
+
+    The chat task only enqueues this, so a reply's worker slot is free for the
+    user's next message instead of waiting on video search and validation.
+    """
+    return asyncio.run(_first_run_inspirations_async(self, user_id, language, task_id))
+
+
+async def _first_run_inspirations_async(task: BaseServiceTask, user_id: str, language: str, task_id: str) -> None:
+    await task.initialize_services()
+    await trigger_first_run_inspirations(
+        user_id=user_id,
+        cache_service=task._cache_service,
+        secrets_manager=task._secrets_manager,
+        task_id=task_id,
+        language=language,
+        directus_service=task._directus_service,
+    )
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Celery task: scheduled daily generation
 # ─────────────────────────────────────────────────────────────────────────────

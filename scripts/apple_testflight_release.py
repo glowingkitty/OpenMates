@@ -463,7 +463,8 @@ def run_logged(command: Sequence[str], log_path: Path, timeout: int = DEFAULT_TI
     lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-30:]
     for line in lines:
         print(line[:500], file=sys.stderr)
-    raise ReleaseError(f"Command failed; bounded tail shown, full log: {log_path.relative_to(REPO_ROOT)}")
+    log_label = log_path.relative_to(REPO_ROOT) if log_path.is_relative_to(REPO_ROOT) else log_path.name
+    raise ReleaseError(f"Command failed; bounded tail shown, full log: {log_label}")
 
 
 def whistle_prepare_command() -> list[str]:

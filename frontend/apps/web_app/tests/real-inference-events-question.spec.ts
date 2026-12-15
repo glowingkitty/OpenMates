@@ -3,10 +3,10 @@
 /**
  * Conference questions are answered through the Events app (real-inference proof, TASK-2134).
  *
- * Runs in the `real_inference` CI group (isolated per-run stack with real Gemini, Mistral, Brave
+ * Runs in the `real_inference` CI group (isolated per-run stack with the real-inference model, Mistral, Brave
  * and Jev keys) and still manually against dev through
  * scripts/events_question_web_real_test.py:
- *   1. @Gemini-3.8-Flash is asked for the largest open source conference in
+ *   1. the real-inference model is asked for the largest open source conference in
  *      Europe and when it happens. The Events app search skill must run first
  *      (its app icon in the answer's activity line), never plain web search only.
  *   2. When Events found events, its card opens fullscreen. When it found no
@@ -30,6 +30,8 @@ const {
 } = require('./helpers/chat-test-helpers');
 const { closeFullscreen, openFullscreen } = require('./helpers/embed-test-helpers');
 const { requireRealInference } = require('./helpers/real-inference-guard');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 const { createSignupLogger, createStepScreenshotter, getE2EDebugUrl, getTestAccount } = require('./signup-flow-helpers');
 
@@ -53,22 +55,22 @@ async function waitForIdle(page: Page): Promise<void> {
 		.toBe(true);
 }
 
-async function selectGeminiMention(page: Page): Promise<void> {
-	await page.keyboard.insertText('@Gemini-3.8-Flash');
+async function selectModelMention(page: Page): Promise<void> {
+	await page.keyboard.insertText(`@${MODEL.query}`);
 	const dropdown = page.getByTestId('mention-dropdown');
-	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: /Gemini 3\.8 Flash/i }).first()).toBeVisible({ timeout: 10_000 });
+	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL.generatedBy }).first()).toBeVisible({ timeout: 10_000 });
 	await page.keyboard.press('Tab');
 	await expect(dropdown).toBeHidden({ timeout: 5_000 });
 }
 
-async function askWithGemini(page: Page, log: any): Promise<void> {
+async function askWithModel(page: Page, log: any): Promise<void> {
 	const editor = page.getByTestId('message-editor');
 	await focusMessageEditor(editor);
-	await selectGeminiMention(page);
+	await selectModelMention(page);
 	await page.keyboard.type(QUESTION);
 	await page.locator('[data-action="send-message"]').click();
 	await expect(page).toHaveURL(/chat-id=[a-zA-Z0-9-]+/, { timeout: 20_000 });
-	log('Sent the largest open source conference question with @Gemini-3.8-Flash.');
+	log('Sent the largest open source conference question with the real-inference model.');
 }
 
 // contract-test: direct surface=gui.web assertions=ai-model-routing.preprocessing.conditional-context
@@ -85,11 +87,11 @@ test('the largest open source conference question is answered through the Events
 	await startNewChat(page, log);
 
 	try {
-		await askWithGemini(page, log);
+		await askWithModel(page, log);
 		const answer = page.getByTestId('message-assistant').last();
 		await expect(answer).toBeVisible({ timeout: ANSWER_TIMEOUT_MS });
 		await waitForIdle(page);
-		await expect(answer.getByTestId('generated-by')).toContainText(/Gemini 3\.8 Flash/i, { timeout: 60_000 });
+		await expect(answer.getByTestId('generated-by')).toContainText(MODEL.generatedBy, { timeout: 60_000 });
 
 		// The Events app search skill ran first: its app icon and its search card are in the answer.
 		const eventsActivity = answer.locator('[data-testid="assistant-skill-app-icon"][data-app-id="events"]').first();
@@ -164,7 +166,7 @@ const dictatedTest = withProofAudio(test);
 dictatedTest.use({ launchOptions: { args: proofAudioLaunchArgs({ voiceWav: null }) }, permissions: ['microphone'] });
 const DICTATION = /Are there any upcoming open[- ]source software conferences in Europe/i;
 
-(['Gemini 3.8 Flash', 'default model'] as const).forEach(route => dictatedTest.describe(`dictated conference discovery with ${route}`, () => {
+([MODEL.displayName, 'default model'] as const).forEach(route => dictatedTest.describe(`dictated conference discovery with ${route}`, () => {
 	const test = dictatedTest;
 
 	// contract-test: direct surface=gui.web assertions=events-search.results.actionable,events-search.answer.states-dates,authored-results.groups.same-response-and-reuse,authored-results.presentation.standard-results-view,message-input.audio.editable-transcript
@@ -197,9 +199,9 @@ const DICTATION = /Are there any upcoming open[- ]source software conferences in
 			await expect(overlay).toBeHidden({ timeout: 45_000 });
 			await expect(editor).toContainText(DICTATION);
 			log('The real microphone transcript is ready in the composer.');
-			if (route === 'Gemini 3.8 Flash') {
+			if (route === MODEL.displayName) {
 				await editor.press('Control+Home');
-				await selectGeminiMention(page);
+				await selectModelMention(page);
 				await expect(editor).toContainText(DICTATION);
 			}
 			log(`Using the ${route} route.`);
@@ -210,7 +212,7 @@ const DICTATION = /Are there any upcoming open[- ]source software conferences in
 			await expect(answer).toBeVisible({ timeout: ANSWER_TIMEOUT_MS });
 			await waitForIdle(page);
 			const model = answer.getByTestId('generated-by');
-			if (route === 'Gemini 3.8 Flash') await expect(model).toContainText(/Gemini 3\.8 Flash/i);
+			if (route === MODEL.displayName) await expect(model).toContainText(MODEL.generatedBy);
 			await expect(model).toBeVisible();
 			log(`Reply generated by: ${await model.innerText()}`);
 			await expect(answer.locator('[data-testid="assistant-skill-app-icon"][data-app-id="events"]')).toBeAttached();

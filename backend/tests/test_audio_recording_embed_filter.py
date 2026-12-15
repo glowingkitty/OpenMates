@@ -8,6 +8,7 @@
 import json
 import sys
 import types
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -48,6 +49,7 @@ decode = toon_stub.decode
 encode = toon_stub.encode
 
 
+# contract-test: supporting surface=cli assertions=audio.transcribe.chat-verbatim
 def test_audio_recording_filter_uses_original_transcript_when_correction_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -78,3 +80,33 @@ def test_audio_recording_filter_uses_original_transcript_when_correction_disable
     )
 
     assert decode(filtered_toon)["transcript"] == "raw original transcript"
+
+
+# contract-test: supporting surface=cli assertions=audio.transcribe.chat-verbatim
+@pytest.mark.anyio
+async def test_explicit_verbatim_chat_reads_unabridged_transcript():
+    from toon_format import encode as encode_toon
+
+    from backend.core.api.app.schemas.chat import AIHistoryMessage
+    from backend.core.api.app.services.embed_service import EmbedService
+    from backend.shared.python_utils.verbatim_audio import resolved_verbatim_audio_reply
+
+    original = "Tuesday. No, Thursday. Wait, I'm doing a retake. " * 1600
+    service = EmbedService(cache_service=None, directus_service=None, encryption_service=None)
+    service._get_cached_embed_toon = AsyncMock(return_value=encode_toon({
+        "type": "audio-recording",
+        "filename": "meeting.m4a",
+        "status": "finished",
+        "transcript": "Thursday.",
+        "transcript_original": original,
+        "transcript_corrected": "Thursday.",
+        "use_corrected": True,
+    }))
+    reference = '\n```json\n{"type":"audio-recording","embed_id":"recording"}\n```'
+    request = "Transcribe this audio verbatim, no commentary:" + reference
+    resolved, _ = await service.resolve_embed_references_in_content(request, "test-key")
+    history = [AIHistoryMessage(message_id="turn", role="user", content=resolved, created_at=1)]
+
+    assert resolved_verbatim_audio_reply(request, "turn", history) == original
+    assert resolved_verbatim_audio_reply("Summarize this audio." + reference, "turn", history) is None
+    assert resolved_verbatim_audio_reply(request, "other-turn", history) is None

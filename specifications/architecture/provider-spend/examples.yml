@@ -1,0 +1,28 @@
+schema_version: 1
+specification: architecture.provider-spend@1
+provider_credit_examples:
+  - id: deduct-and-renew
+    assertion_ids: [provider-spend.balance.track-and-renew]
+    given: The operator records a remaining balance of $40 and a new $200 grant at the monthly renewal.
+    when: A direct provider call uses $1 of credit and the next grant later begins.
+    then: The estimated balance drops to $39, then starts the new period at $200.
+  - id: depleted-pool
+    assertion_ids: [provider-spend.dispatch.require-balance]
+    given: The provider pool is empty and the operator has disabled paid usage for its key.
+    when: A request would use that key.
+    then: The server declines to dispatch to that key.
+  - id: threshold-email
+    assertion_ids: [provider-spend.alerts.shared]
+    given: The current credit pool has reached 80 percent usage and already sent its 50 percent email.
+    when: The cost monitoring job runs twice.
+    then: The operator receives one 80 percent email from the shared monitoring system.
+  - id: earliest-direct-route
+    assertion_ids: [provider-spend.routing.credits-first]
+    given: Claude has usable credits expiring Friday, and Gemini has usable credits expiring next week.
+    when: A user asks an ordinary question while the model selector is on Auto.
+    then: A comparable Claude model is tried directly through Anthropic. A user who selects Gemini explicitly still gets Gemini.
+  - id: stable-customer-price
+    assertion_ids: [provider-spend.billing.normal-default-tariff]
+    given: A chat would normally use Gemini, but the server has expiring Claude credits.
+    when: Claude answers that automatic request.
+    then: The usage record identifies Claude and the user's charge uses Gemini's normal rates for the reported usage.

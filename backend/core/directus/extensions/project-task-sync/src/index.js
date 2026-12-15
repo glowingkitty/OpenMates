@@ -9,6 +9,15 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readProjectChanges, unlinkDeletedExternalChat } from './operations.js';
 const digest = value => createHash('sha256').update(value).digest();
 
+/**
+ * Directus may run as several PM2 cluster processes (DIRECTUS_PROCESSES). PM2
+ * numbers them from 0 and restarts a crashed process under the same number, so
+ * process 0 alone owns the commit listener: one hint per commit, not one per process.
+ */
+export function ownsBackgroundWork(env = process.env) {
+  return (env.NODE_APP_INSTANCE ?? '0') === '0';
+}
+
 export function authorized(headers, configured) {
   const supplied = headers?.['x-internal-service-token'];
   return typeof configured === 'string' && configured.length > 0 && typeof supplied === 'string'
@@ -67,7 +76,7 @@ function listenForCommits(database, env, logger) {
 export default {
   id: 'project-task-sync',
   handler(router, { database, env, logger }) {
-    listenForCommits(database, env, logger);
+    if (ownsBackgroundWork()) listenForCommits(database, env, logger);
     router.post('/external-chat-deleted', async (req, res) => {
       if (!authorized(req.headers, env.INTERNAL_API_SHARED_TOKEN)) return res.status(401).json({error: 'internal_auth_failed'});
       try { return res.json({data: await unlinkDeletedExternalChat(database, req.body)}); }

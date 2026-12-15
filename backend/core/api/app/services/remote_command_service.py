@@ -127,8 +127,48 @@ class RemoteCommandService:
                 raise RemoteCommandError("command_review_unavailable", status_code=409)
             job["continuation_ready"] = True
             await self._save_job(job)
-        delivered = await self.cache.publish_event(
-            f"user_updates::{owner_hash}",
+        delivered = await self._publish_review(user_id, job, review)
+        if not delivered:
+            await self.cache.delete(self._job_key(owner_hash, execution_id))
+            await self.cache.delete(self._review_payload_key(owner_hash, execution_id))
+            await self._remove_index(owner_hash, execution_id)
+            raise RemoteCommandError("review_client_unavailable", status_code=409)
+        # The review stays readable until it is approved, rejected or expires, so a
+        # review event lost on its way to the page is offered again.
+        if review.get("schedule_expiration"):
+            from backend.core.api.app.tasks.remote_command_tasks import (
+                schedule_remote_command_review_expiration,
+                schedule_remote_command_review_reoffers,
+            )
+
+            schedule_remote_command_review_expiration(
+                user_id=user_id,
+                execution_id=execution_id,
+                created_at=int(job["created_at"]),
+            )
+            schedule_remote_command_review_reoffers(user_id=user_id, execution_id=execution_id)
+        return self.public_summary(job)
+
+    async def reoffer_review(self, *, user_id: str, execution_id: str, now: int | None = None) -> bool:
+        """Publish a still-pending review again; the page ignores a review it already shows."""
+        current = int(time.time()) if now is None else int(now)
+        owner_hash = _hash(user_id)
+        job = await self.cache.get(self._job_key(owner_hash, execution_id))
+        if (
+            not isinstance(job, dict)
+            or job.get("state") != "REVIEW_REQUIRED"
+            or not job.get("continuation_ready")
+            or current >= int(job.get("review_expires_at") or 0)
+        ):
+            return False
+        review = await self.cache.get(self._review_payload_key(owner_hash, execution_id))
+        if not isinstance(review, dict):
+            return False
+        return bool(await self._publish_review(user_id, job, review))
+
+    async def _publish_review(self, user_id: str, job: dict[str, Any], review: dict[str, Any]) -> Any:
+        return await self.cache.publish_event(
+            f"user_updates::{job['owner_hash']}",
             {
                 "event_for_client": "remote_command_review_required",
                 "user_id_uuid": user_id,
@@ -140,23 +180,6 @@ class RemoteCommandService:
                 },
             },
         )
-        if not delivered:
-            await self.cache.delete(self._job_key(owner_hash, execution_id))
-            await self.cache.delete(self._review_payload_key(owner_hash, execution_id))
-            await self._remove_index(owner_hash, execution_id)
-            raise RemoteCommandError("review_client_unavailable", status_code=409)
-        await self.cache.delete(self._review_payload_key(owner_hash, execution_id))
-        if review.get("schedule_expiration"):
-            from backend.core.api.app.tasks.remote_command_tasks import (
-                schedule_remote_command_review_expiration,
-            )
-
-            schedule_remote_command_review_expiration(
-                user_id=user_id,
-                execution_id=execution_id,
-                created_at=int(job["created_at"]),
-            )
-        return self.public_summary(job)
 
     async def prepare(
         self,
@@ -202,6 +225,7 @@ class RemoteCommandService:
                 prepared_at=current,
             )
             job.pop("review_token_hash", None)
+            await self.cache.delete(self._review_payload_key(owner_hash, execution_id))
             await self.cache.set(
                 self._payload_key(owner_hash, execution_id),
                 {"encrypted_request": encrypted_request, "request_digest": request_digest},

@@ -10,11 +10,22 @@ mod brevo;
 mod caddy;
 mod chat_bootstrap;
 mod cleanup;
+mod cloud_key;
 mod configuration;
 mod data;
+mod docker_preflight;
+#[cfg(test)]
+mod docker_preflight_tests;
 mod fs;
 mod host_reporter;
 mod human;
+mod images;
+#[cfg(test)]
+mod images_tests;
+mod install_text;
+mod monitoring_host;
+mod release_tag;
+mod tracing_env;
 pub use human::human_text;
 mod local_models;
 mod monitoring;
@@ -29,6 +40,7 @@ mod templates;
 mod translations;
 mod update;
 mod updater;
+mod worker_layout;
 use crate::error::{Error, Result};
 pub use quick_test::{quick_test, quick_test_preflight};
 use rand::RngCore;
@@ -275,11 +287,20 @@ fn installation(flags: &Flags, state: &Path) -> Result<Configuration> {
     Ok(selected)
 }
 fn services(c: &Configuration, flags: &Flags) -> Result<Vec<String>> {
+    let layout = worker_layout::resolve(c, flags, false)?;
+    services_with_layout(c, flags, layout.as_ref())
+}
+
+fn services_with_layout(
+    c: &Configuration,
+    flags: &Flags,
+    layout: Option<&worker_layout::Layout>,
+) -> Result<Vec<String>> {
     let compose_path = c.install_path.join(marker(&c.server_role, &c.install_mode));
     let has_worker = c.server_role == "core"
         && compose_path.try_exists()?
         && compose_has_routing_worker(&fs::read(&compose_path, 16 * 1024 * 1024)?)?;
-    services_for_compose(c, flags, has_worker)
+    services_with_workers(c, flags, has_worker, layout)
 }
 
 fn compose_has_routing_worker(contents: &[u8]) -> Result<bool> {
@@ -295,6 +316,15 @@ fn services_for_compose(
     c: &Configuration,
     flags: &Flags,
     has_routing_worker: bool,
+) -> Result<Vec<String>> {
+    services_with_workers(c, flags, has_routing_worker, None)
+}
+
+fn services_with_workers(
+    c: &Configuration,
+    flags: &Flags,
+    has_routing_worker: bool,
+    layout: Option<&worker_layout::Layout>,
 ) -> Result<Vec<String>> {
     let mut known: Vec<&str> = match c.server_role.as_str() {
         "core" => CORE
@@ -343,6 +373,15 @@ fn services_for_compose(
     if has_routing_worker {
         known.push(ROUTING_WORKER);
         defaults.push(ROUTING_WORKER);
+    }
+    if let Some(layout) = layout {
+        layout.select(&mut known, &mut defaults);
+        if layout.is_lite()
+            && !flags.contains_key("server-profile")
+            && !flags.contains_key("profile")
+        {
+            defaults.retain(|name| !worker_layout::OPTIONAL_MONITORING.contains(name));
+        }
     }
     fn entries(flags: &Flags, key: &str) -> Result<Vec<String>> {
         let Some(value) = flags.get(key) else {
@@ -469,6 +508,18 @@ fn docker(
     args.extend(suffix);
     run("docker", &args, &c.install_path, None)
 }
+/// Stop all services belonging to the installation, including inactive profiles.
+fn docker_down(c: &Configuration, options: &[&str]) -> Result<()> {
+    let mut args = Vec::new();
+    if worker_layout::supported(c)? {
+        args.extend(["--profile".to_owned(), "*".to_owned()]);
+    }
+    args.push("down".into());
+    args.extend(options.iter().map(|option| (*option).to_owned()));
+    docker(c, args)?;
+    Ok(())
+}
+
 fn env(path: &Path) -> Result<Zeroizing<String>> {
     let bytes = Zeroizing::new(fs::private_read(&path.join(".env"), 4 * 1024 * 1024)?);
     Ok(Zeroizing::new(String::from_utf8(bytes.to_vec()).map_err(
@@ -687,6 +738,13 @@ fn install(flags: &Flags, state: &Path) -> Result<Value> {
             "--image-tag and --channel only apply to image-mode installs.",
         ));
     }
+    // Resolve `stable` to an exact release before any file is written, so a
+    // GitHub failure leaves the install path untouched.
+    let tag = if source {
+        None
+    } else {
+        Some(release_tag::resolve(&image_tag(flags, None)?)?)
+    };
     let path = if let Some(path) = text(flags, "path") {
         normalized_path(path)?
     } else {
@@ -737,11 +795,6 @@ fn install(flags: &Flags, state: &Path) -> Result<Value> {
         let bytes = Zeroizing::new(fs::read(&normalized_path(env)?, 4 * 1024 * 1024)?);
         fs::write(&path.join(".env"), &bytes, 0o600)?;
     }
-    let tag = if source {
-        None
-    } else {
-        Some(image_tag(flags, None)?)
-    };
     write_environment(&path, tag.as_deref(), source)?;
     fs::metrics(&path)?;
     let content = env(&path)?;
@@ -780,6 +833,7 @@ fn install(flags: &Flags, state: &Path) -> Result<Value> {
     };
     overlay::resolve(&mut c, flags, &content, true)?;
     overlay::write_environment(&c)?;
+    tracing_env::sync(&c)?;
     chat_bootstrap::prepare(&c)?;
     // Inspect-before-create distinguishes an existing shared network from an
     // actual daemon or permission error; such failures never become success.
@@ -859,20 +913,39 @@ fn harden_clone_directories(root: &Path) -> Result<()> {
     Ok(())
 }
 fn lifecycle(action: &str, c: &Configuration, flags: &Flags) -> Result<Value> {
-    let selected = services(c, flags)?;
     let filtered = flags.contains_key("services")
         || flags.contains_key("exclude")
         || c.default_services.as_ref().is_some_and(|v| !v.is_empty());
+    if action == "start" && filtered && flags.contains_key("worker-mode") {
+        return Err(Error::Invalid(
+            "Select a worker mode on a full server start.",
+        ));
+    }
+    let switching = action == "start" && !filtered;
+    let layout = worker_layout::resolve(c, flags, switching)?;
+    let selected = services_with_layout(c, flags, layout.as_ref())?;
     match action {
         "start" => {
-            startup::start(c, selected)?;
+            if switching && let Some(layout) = layout.as_ref() {
+                let mut inactive = layout.inactive().collect::<Vec<_>>();
+                if layout.is_lite()
+                    && !flags.contains_key("server-profile")
+                    && !flags.contains_key("profile")
+                {
+                    inactive.extend_from_slice(worker_layout::OPTIONAL_MONITORING);
+                }
+                startup::start_with_inactive_workers(c, selected, &inactive)?;
+                layout.record_start(c)?;
+            } else {
+                startup::start(c, selected)?;
+            }
         }
         "stop" => {
             let _critical = operation::critical()?;
             if filtered {
                 docker(c, std::iter::once("stop".into()).chain(selected))?;
             } else {
-                docker(c, ["down".into()])?;
+                docker_down(c, &[])?;
             }
         }
         "restart" => {
@@ -892,7 +965,11 @@ fn lifecycle(action: &str, c: &Configuration, flags: &Flags) -> Result<Value> {
             }
         }
         "status" => {
-            let mut args = vec!["ps".into(), "--format".into(), "json".into()];
+            let mut args = Vec::new();
+            if layout.is_some() {
+                args.extend(["--profile".into(), "*".into()]);
+            }
+            args.extend(["ps".into(), "--format".into(), "json".into()]);
             if filtered {
                 args.extend(selected);
             }
@@ -985,11 +1062,11 @@ fn destructive(action: &str, c: &Configuration, flags: &Flags, state: &Path) -> 
                 Ok(plan) => plan,
                 Err(failure) => return Ok(failure.output(c, false)),
             };
-            let mut args = vec!["down".into(), "--rmi".into(), "local".into()];
+            let mut options = vec!["--rmi", "local"];
             if !boolean(flags, "keep-data") {
-                args.push("--volumes".into());
+                options.push("--volumes");
             }
-            docker(c, args)?;
+            docker_down(c, &options)?;
             if let Err(failure) = cleanup.remove() {
                 return Ok(failure.output(c, true));
             }
@@ -1029,8 +1106,22 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
             "channel",
             "branch",
             "with-overrides",
+            "yes",
+            "no-pull",
         ],
-        "start" | "stop" | "status" => &[
+        "check" | "images pull" | "images export" | "images import" => {
+            &["role", "services", "exclude", "output"]
+        }
+        "start" => &[
+            "yes",
+            "role",
+            "server-profile",
+            "services",
+            "exclude",
+            "with-overrides",
+            "worker-mode",
+        ],
+        "stop" | "status" => &[
             "role",
             "server-profile",
             "services",
@@ -1127,6 +1218,8 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
             "skip-quick-test",
         ],
         "ai models" | "ai models list" | "ai models test" | "ai models remove" => &["role"],
+        "ai key openmates" => &["role", "key", "no-wait"],
+        "ai status" => &["role"],
         "apps" | "apps list" | "apps inspect" => &["role"],
         "apps install" => &["role", "accept-server-execution", "no-restart"],
         "apps rollback" => &["role", "to", "no-restart"],
@@ -1198,6 +1291,8 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
                 | "test"
                 | "accept-server-execution"
                 | "no-restart"
+                | "no-pull"
+                | "no-wait"
         );
         if switch && !value.is_boolean()
             || !switch
@@ -1223,6 +1318,7 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
             | "apps inspect"
             | "apps rollback"
             | "apps remove"
+            | "images import"
     ) {
         if args.len() != 1 {
             return Err(Error::Invalid(
@@ -1294,18 +1390,32 @@ pub async fn execute_cancellable(
                     &flags,
                 );
             }
+            if matches!(action.as_str(), "install" | "start") {
+                docker_preflight::ensure_docker(boolean(&flags, "yes"))?;
+            }
             if action == "install" {
-                let output = install(&flags, &state)?;
-                if std::env::var("OPENMATES_SKIP_RUNTIME_MONITORING").as_deref() != Ok("1") {
-                    let installed = installation(&flags, &state)?;
-                    if installed.deployment_mode != "official_cloud" {
-                        monitoring::execute(
-                            "monitoring install-service",
-                            &installed,
-                            &Flags::new(),
-                        )?;
+                let mut output = install(&flags, &state)?;
+                let installed = installation(&flags, &state)?;
+                if std::env::var("OPENMATES_SKIP_RUNTIME_MONITORING").as_deref() != Ok("1")
+                    && installed.deployment_mode != "official_cloud"
+                {
+                    // No systemd/root (macOS, containers): skip with one line.
+                    // Optional on top of a working install: report, never fail it.
+                    match monitoring_host::skip_reason() {
+                        Some(reason) => eprintln!("{reason}"),
+                        None => {
+                            if let Err(error) = monitoring::execute("monitoring install-service", &installed, &Flags::new()) {
+                                eprintln!("{}", monitoring_host::failed_text(&error));
+                            }
+                        }
                     }
                 }
+                // Offline installs pass --no-pull and load a tar with `images import`.
+                output["imagesPulled"] = json!(
+                    !boolean(&flags, "no-pull")
+                        && std::env::var("OPENMATES_SKIP_IMAGE_PULL").as_deref() != Ok("1")
+                        && images::pull_after_install(&installed, &flags)
+                );
                 return Ok(output);
             }
             if action == "register" {
@@ -1334,7 +1444,13 @@ pub async fn execute_cancellable(
             };
             let mut c = installation(&flags, &state)?;
             overlay::supported_action(&c, &action)?;
-            let _lock = fs::Lock::acquire(&c.install_path)?;
+            // The runtime monitor timers run every minute; holding the
+            // operation lock there made start/stop/check fail at random.
+            let _lock = if monitoring::observer(&action) {
+                None
+            } else {
+                Some(fs::Lock::acquire(&c.install_path)?)
+            };
             if boolean(&flags, "with-overrides") {
                 if c.server_role != "core" {
                     return Err(Error::Invalid(
@@ -1375,8 +1491,13 @@ pub async fn execute_cancellable(
                     configuration::features(&action, &c, &_positionals)
                 }
                 "preflight" => configuration::preflight(&c),
+                "check" => images::check(&c, &flags),
+                "images pull" => images::pull(&c, &flags),
+                "images export" => images::export(&c, &flags),
+                "images import" => images::import(&c, &flags, &_positionals),
                 "ai models" | "ai models list" | "ai models add" | "ai models test"
                 | "ai models remove" => local_models::execute(&action, &c, &_positionals, &flags),
+                "ai key openmates" | "ai status" => cloud_key::execute(&action, &c, &flags),
                 "apps" | "apps list" | "apps install" | "apps inspect" | "apps rollback"
                 | "apps remove" => apps::execute(&action, &c, &_positionals, &flags),
                 _ => Err(Error::Invalid(
@@ -1914,7 +2035,11 @@ mod tests {
         assert!(fs::write(&target, b"changed", 0o600).is_err());
         assert_eq!(fs::read(&file, 32).unwrap(), b"secret");
         let _lock = fs::Lock::acquire(root.path()).unwrap();
-        assert!(matches!(fs::Lock::acquire(root.path()), Err(Error::Locked)));
+        assert!(matches!(
+            fs::Lock::acquire(root.path()),
+            Err(Error::Invalid(fs::SERVER_BUSY))
+        ));
+        assert!(fs::Lock::busy(root.path()).unwrap());
     }
     #[test]
     fn selfhost_contract_environment_preserves_optional_api_override() {

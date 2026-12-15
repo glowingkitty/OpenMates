@@ -62,7 +62,9 @@ opt-in.
   short freeze segments; never publish checkpoint-frame-only screenshot montages
   or a manifest with `rendered_from: spec_timeline_checkpoint_frames`.
 - For web UI component proofs, use the focused component spec recording from
-  `https://app.dev.openmates.org/dev/preview/{component-path}?chrome=0`. Every
+  the isolated CI run (`ci_coordinator.py submit --mode component`, runner-local
+  `/dev/preview/{component-path}?chrome=0`), never a recording against the dev
+  server (owner, 5 Dec; `.claude/rules/testing.md`). Every
   inspection and recording must include `chrome=0` and show only the component,
   never the configuration UI. Use the `.preview.ts` default fixture for the
   standard state and encode every non-default input or configuration in URL

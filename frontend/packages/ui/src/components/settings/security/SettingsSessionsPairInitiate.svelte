@@ -12,7 +12,7 @@ Client-side encryption: docs/architecture/core/client-side-encryption.md
 <script lang="ts">
     import { onMount, onDestroy, createEventDispatcher } from 'svelte';
     import { text } from '@repo/ui';
-    import { createPairContext, createPairReceiver, generateReceiverCapability, type PairReceiver, type PairBundle } from '@repo/pairing-crypto';
+    import { openRustPairReceiver, type RustPairReceiver, type RustPairBundle } from '../../../services/rustCore/authOperation';
     import { base64ToUint8Array, saveKeyToSession, saveEmailSalt, saveEmailEncryptedWithMasterKey,
         hashEmail, clearKeyFromStorage } from '../../../services/cryptoService';
     import { decryptWithMasterKeyDirect } from '../../../services/encryption/MetadataEncryptor';
@@ -42,7 +42,7 @@ Client-side encryption: docs/architecture/core/client-side-encryption.md
     let _pinAttemptsRemaining = $state<number | null>(null);
     let completedUser: User | null = null;
     let capability: { secret: string; hash: string } | null = null;
-    let receiver: PairReceiver | null = null;
+    let receiver: RustPairReceiver | null = null;
     let expiresAt = 0;
     let pollInterval: ReturnType<typeof setInterval> | null = null;
     let polling = false;
@@ -55,7 +55,7 @@ Client-side encryption: docs/architecture/core/client-side-encryption.md
         destroyed = true;
         generation++;
         stopPolling();
-        receiver?.abort();
+        void receiver?.abort();
         if (pairToken && capability && pairStatus !== 'complete') {
             void pairRequest(`/${pairToken}`, { method: 'DELETE' }, capability.secret).catch(() => {});
         }
@@ -66,20 +66,35 @@ Client-side encryption: docs/architecture/core/client-side-encryption.md
         generation++;
         const run = generation;
         stopPolling();
-        receiver?.abort(); receiver = null;
+        void receiver?.abort(); receiver = null;
         if (pairToken && capability && pairStatus !== 'complete') {
             void pairRequest(`/${pairToken}`, { method: 'DELETE' }, capability.secret).catch(() => {});
         }
         pairStatus = 'generating'; errorMessage = ''; pairToken = null; qrSvg = '';
         pinValue = ''; pinStatus = 'idle'; pinErrorMessage = ''; _pinAttemptsRemaining = null;
         try {
-            capability = await generateReceiverCapability();
-            if (destroyed || run !== generation) return;
+            // The Rust core generates the capability and the X-Wing offer for pairing v3.
+            const rustReceiver = await openRustPairReceiver(true);
+            if (destroyed || run !== generation) { void rustReceiver.abort(); return; }
+            receiver = rustReceiver;
+            capability = { secret: rustReceiver.secret, hash: rustReceiver.hash };
             const localCapability = capability;
-            const data = await pairRequest<{ protocol_version: number; token: string; expires_at: number }>('/initiate', {
+            type InitiateResponse = { protocol_version: number; token: string; expires_at: number };
+            const initiate = (pqKey: string | null) => pairRequest<InitiateResponse>('/initiate', {
                 method: 'POST', credentials: 'omit',
-                body: JSON.stringify({ receiver_token_hash: capability.hash, session_id: getSessionId() }),
+                body: JSON.stringify({ receiver_token_hash: localCapability.hash, session_id: getSessionId(),
+                    ...(pqKey ? { receiver_pq_public_key: pqKey } : {}) }),
             });
+            let data: InitiateResponse;
+            try {
+                data = await initiate(rustReceiver.pqPublicKey);
+            } catch (offerError) {
+                // A server without pairing v3 refuses the unknown field: pair as v2.
+                const refused = [400, 422].includes((offerError as { status?: number }).status ?? 0);
+                if (!refused || !rustReceiver.pqPublicKey || destroyed || run !== generation) throw offerError;
+                await rustReceiver.declineOffer();
+                data = await initiate(null);
+            }
             if (destroyed || run !== generation) {
                 if (data.token) void pairRequest(`/${data.token}`, { method: 'DELETE' }, localCapability.secret).catch(() => {});
                 return;
@@ -92,6 +107,7 @@ Client-side encryption: docs/architecture/core/client-side-encryption.md
             pollInterval = setInterval(() => { void pollStatus(); }, PAIR_POLL_MS);
         } catch (err: unknown) {
             if (destroyed || run !== generation) return;
+            void receiver?.abort(); receiver = null;
             errorMessage = err instanceof Error ? err.message : $text('settings.sessions.pair_confirm_error');
             pairStatus = 'error';
         }
@@ -104,7 +120,7 @@ Client-side encryption: docs/architecture/core/client-side-encryption.md
     }
     function stopPolling() { if (pollInterval) clearInterval(pollInterval); pollInterval = null; }
     function failPairing(message: string, expired = false) {
-        stopPolling(); receiver?.abort(); receiver = null;
+        stopPolling(); void receiver?.abort(); receiver = null;
         pinValue = ''; pinStatus = 'locked';
         pairStatus = expired ? 'expired' : 'error'; errorMessage = message;
         if (pairToken && capability) void pairRequest(`/${pairToken}`, { method: 'DELETE' }, capability.secret).catch(() => {});
@@ -128,7 +144,7 @@ Client-side encryption: docs/architecture/core/client-side-encryption.md
             }
             if (data.status === 'response' && receiver && data.message && stage === 'request') {
                 stage = 'processing';
-                const finish = await receiver.receiveResponse(data.message);
+                const finish = await receiver.respond(data.message, data.negotiated_protocol_version ?? null);
                 if (destroyed || run !== generation) return;
                 await pairRequest(`/receiver/${pairToken}/message`, { method: 'POST', body: JSON.stringify({ stage: 'finish', message: finish }) }, capability.secret);
                 if (destroyed || run !== generation) return;
@@ -136,7 +152,7 @@ Client-side encryption: docs/architecture/core/client-side-encryption.md
             }
             if (data.status === 'ready' && receiver && stage === 'finish' && data.encrypted_bundle && data.iv) {
                 stage = 'completing'; stopPolling();
-                await completePair(data.encrypted_bundle, data.iv);
+                await completePair(data.encrypted_bundle, data.iv, data.pq_ct ?? null, data.negotiated_protocol_version ?? null);
             }
         } catch (err) {
             if (destroyed || run !== generation) return;
@@ -152,27 +168,27 @@ Client-side encryption: docs/architecture/core/client-side-encryption.md
         pinStatus = 'submitting'; pinErrorMessage = '';
         const run = generation;
         try {
-            const context = createPairContext({ token: pairToken, session_id: getSessionId(), receiver_token_hash: capability.hash,
-                authorizer_user_id: approvedInfo.authorizer_user_id!, auto_logout_minutes: approvedInfo.auto_logout_minutes! });
-            const nextReceiver = await createPairReceiver(context, pinValue);
-            if (destroyed || run !== generation) { nextReceiver.abort(); return; }
-            receiver = nextReceiver;
+            const active = receiver;
+            if (!active) return;
+            const request = await active.start({ token: pairToken, session_id: getSessionId(), receiver_token_hash: capability.hash,
+                authorizer_user_id: approvedInfo.authorizer_user_id!, auto_logout_minutes: approvedInfo.auto_logout_minutes ?? null }, pinValue);
+            if (destroyed || run !== generation) { void active.abort(); return; }
             pinValue = '';
             stage = 'request';
-            await pairRequest(`/receiver/${pairToken}/message`, { method: 'POST', body: JSON.stringify({ stage: 'request', message: receiver.request }) }, capability.secret);
+            await pairRequest(`/receiver/${pairToken}/message`, { method: 'POST', body: JSON.stringify({ stage: 'request', message: request }) }, capability.secret);
         } catch (err) {
             failPairing(err instanceof Error ? err.message : $text('settings.sessions.pair_restart_required'));
         }
     }
-    async function completePair(encrypted: string, iv: string) {
+    async function completePair(encrypted: string, iv: string, pqCt: string | null, negotiated: number | null) {
         if (!receiver || !pairToken || !capability || !approvedInfo) return;
         const run = generation;
         let sessionMinted = false;
         let acknowledged = false;
         try {
-            const bundle: PairBundle = await receiver.decryptBundle(encrypted, iv);
+            const bundle: RustPairBundle = await receiver.decrypt(encrypted, iv, pqCt, negotiated);
             if (destroyed || run !== generation) return;
-            if (bundle.protocol_version !== 2 || bundle.user_id !== approvedInfo.authorizer_user_id || !bundle.grant_secret || !bundle.master_key_exported || !bundle.user_email_salt) throw new Error('Pairing account mismatch');
+            if (bundle.protocol_version !== (negotiated ?? 2) || bundle.user_id !== approvedInfo.authorizer_user_id || !bundle.grant_secret || !bundle.master_key_exported || !bundle.user_email_salt) throw new Error('Pairing account mismatch');
             const raw = new Uint8Array(base64ToUint8Array(bundle.master_key_exported)).buffer as ArrayBuffer;
             const masterKey = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']);
             const encryptedEmail = bundle.account_context?.encrypted_email_with_master_key;
@@ -206,7 +222,7 @@ Client-side encryption: docs/architecture/core/client-side-encryption.md
             if (destroyed || run !== generation) throw new Error('Pairing page closed');
             // ACK is the server activation boundary. Parent Login hydrates auth
             // after this event, so an auth refresh cannot unmount us before delivery.
-            pairStatus = 'complete'; stopPolling(); receiver.abort(); receiver = null;
+            pairStatus = 'complete'; stopPolling(); void receiver?.abort(); receiver = null;
             capability = null; pinStatus = 'idle'; completedUser = result.user;
             dispatch('login', { user: completedUser });
         } catch (err) {

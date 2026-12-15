@@ -1,0 +1,20 @@
+# backend/providers/assemblyai.yml
+#
+# AssemblyAI provider metadata: streaming text-to-speech for live voice calls.
+# Official docs: https://www.assemblyai.com/docs/tts/api-reference/websocket-api
+
+provider_id: "assemblyai"
+name: "AssemblyAI"
+description: "Streaming text-to-speech for spoken assistant replies during voice calls."
+logo_svg: "logos/assemblyai.svg"
+privacy_policy: "https://www.assemblyai.com/legal/privacy-policy"
+
+required_keys:
+  - env_key: "SECRET__ASSEMBLYAI__API_KEY"
+    vault_path: "kv/data/providers/assemblyai"
+    vault_key: "api_key"
+    description: "AssemblyAI API key for voice call speech."
+    setup_url: "https://www.assemblyai.com/dashboard/api-keys"
+    docs_url: "https://www.assemblyai.com/docs/tts/api-reference/websocket-api"
+
+models: []

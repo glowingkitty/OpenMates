@@ -54,7 +54,11 @@ extension AppStrings {
 
     /// `HEADING_KEYS[kind][action]` in RecommendationsCard.svelte.
     static func recommendationsHeading(kind: String, action: String) -> String {
-        let kindKey = kind == "workflow" ? "workflow" : "memory"
+        let kindKey: String
+        switch kind {
+        case "workflow", "focus": kindKey = kind
+        default: kindKey = "memory"
+        }
         let actionKey = action == "update" ? "update" : "create"
         return localized("recommendations.heading_\(kindKey)_\(actionKey)")
     }

@@ -1,6 +1,10 @@
 # contract-test-file: infrastructure
 """Opt-in dev-only real-inference browser proof of the Life coaching "Life compass" focus.
 
+DEPRECATED: proof recordings run on isolated CI, not against dev. Use
+`python3 scripts/ci_coordinator.py submit --mode e2e --spec tests/real-inference-life-compass-focus.spec.ts`.
+This dev harness stays only for manual checks and is not a proof source.
+
 Runs frontend/apps/web_app/tests/real-inference-life-compass-focus.spec.ts without mocks against
 https://app.dev.openmates.org: a synthetic exhausted founder talks to the focus, the agreed
 steps become Tasks, a "Life compass" Memory is saved after a clear yes, and a later chat

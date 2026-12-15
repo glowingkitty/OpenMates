@@ -12,6 +12,8 @@ paths:
   ("Discover, specify, prove") and multi-session work; only explicitly required
   checks gate completion. Validate with `scripts/plan_validate.py <plan>`;
   verify with `scripts/plan_verify.py <plan> --phase complete`.
-- Specifications only when defining/changing an approved product contract;
-  engineering workflow changes need none.
+- Specifications when defining/changing a product contract (design/UI
+  included); engineering workflow changes need none. They are updated in the
+  same commit as the code, without an owner approval of their text (owner,
+  6 Dec); only UI/design changes need his approval, on `/dev/preview`.
 - Keep refactors coherent: move call sites with the implementation.

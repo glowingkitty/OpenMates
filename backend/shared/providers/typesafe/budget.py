@@ -25,6 +25,11 @@ def _encodings() -> tuple[Any, ...]:
     return tuple(tiktoken.get_encoding(name) for name in ("cl100k_base", "o200k_base"))
 
 
+def warm_encodings() -> None:
+    """Load the tokenizer tables off the event loop (first use may download them)."""
+    _encodings()
+
+
 def serialize(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 

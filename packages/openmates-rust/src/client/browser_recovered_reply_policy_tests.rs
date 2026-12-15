@@ -75,6 +75,8 @@ fn shared_duplicate_predicate_retains_different_user_submissions_and_exact_assis
  let mut b=a.clone();b["message_id"]=json!(OTHER);assert!(!message_policy::is_content_duplicate(&a,&b).unwrap());
  let mut a=a.clone();a["role"]=json!("assistant");b["role"]=json!("assistant");b["created_at"]=json!(60);
  assert!(message_policy::is_content_duplicate(&a,&b).unwrap());b["created_at"]=json!(61);assert!(!message_policy::is_content_duplicate(&a,&b).unwrap());
+ let mut synced=a.clone();synced["status"]=json!("synced");let mut other=synced.clone();other["message_id"]=json!(OTHER);
+ assert!(!message_policy::is_content_duplicate(&synced,&other).unwrap()); // two confirmed turns stay two rows
  let mut b=a.clone();b["message_id"]=json!(OTHER);a["content"]=json!("");b["content"]=json!("");assert!(!message_policy::is_content_duplicate(&a,&b).unwrap());
 }
 #[test]

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from dataclasses import dataclass, field
@@ -158,3 +159,27 @@ def build_task_context_prompt(context: TaskToolContext) -> str:
         lines.append(f"- {task_id}: status={status}, version={version}, scope={scope}, primary_chat_id={primary_chat_id}")
     lines.append("Mentioned referenced tasks are context only. Use task_move only when the user explicitly asks to move a task.")
     return "\n".join(lines)
+
+
+def start_task_context_read(request_data: Any, directus_service: Any) -> None:
+    """Start this turn's Task context read when the worker claims the turn.
+
+    The read is the same owner-scoped lookup main processing makes; starting it
+    here only moves it earlier. Main processing awaits it (and logs a failure)
+    or cancels it when the turn does not use Task tools.
+    """
+    capabilities = getattr(request_data, "client_capabilities", None) or []
+    task_methods = getattr(directus_service, "user_task", None)
+    if ("task_update_jobs" not in capabilities or request_data.is_incognito or task_methods is None
+            or request_data._early_task_context is not None):
+        return
+    read = asyncio.ensure_future(resolve_task_tool_context(
+        task_methods=task_methods,
+        user_id=request_data.user_id,
+        chat_id=request_data.chat_id,
+        message_text=request_data.current_user_content,
+        team_id=getattr(request_data, "team_id", None),
+    ))
+    # A turn that stops before main processing still retrieves the outcome.
+    read.add_done_callback(lambda done: done.cancelled() or done.exception())
+    request_data._early_task_context = read

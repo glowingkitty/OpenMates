@@ -24,7 +24,7 @@ notes: |
   never flipped. Specifications: code-run.cloud.project-preview,
   projects.agentic.earlier-steps-stay, projects.creation.assistant-inferred.
 
-  Proof: agentic-cloud-project-web-real.spec.ts step d opens the Project app
+  Proof: real-inference-agentic-cloud-project-web.spec.ts step d opens the Project app
   card and sees the live app; component specs code-run-embed-preview,
   project-read-reference-card, project-file-change-event-notice and
   focus-activation-project-created; pytest of the preview, carried references,

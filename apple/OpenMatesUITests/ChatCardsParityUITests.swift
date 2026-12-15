@@ -86,6 +86,37 @@ final class ChatCardsParityUITests: XCTestCase {
         attachScreenshot(name: "Recommendations card|after action")
     }
 
+    // contract-test: supporting surface=gui.apple assertions=focus-modes.project-recommendation-catalog,focus-modes.project-authoring-persistence
+    func testProjectFocusRecommendationStaysCompactUntilDetailsOpen() {
+        let app = launchFixture("project-focus-recommendation", extraArguments: ["--dev-runtime-skill-icon-preview"])
+        let card = element("recommendations-card", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        XCTAssertTrue(element("recommendation-summary", in: app).exists)
+        XCTAssertEqual(element("recommendation-heading", in: app).label, "New Project focus recommended")
+        XCTAssertTrue(app.images["embed-primary-app-icon-project"].firstMatch.exists)
+        XCTAssertFalse(card.descendants(matching: .any)["project-authoring-draft"].firstMatch.exists)
+        XCTAssertFalse(element("project-authoring-save", in: app).exists)
+        XCTAssertFalse(app.staticTexts["Review focus mode"].exists)
+        attachScreenshot(name: "Project Focus|compact recommendation")
+
+        let proceed = element("recommendation-action", in: app)
+        let details = element("project-focus-details", in: app)
+        let saves = element("dev-focus-save-count", in: app)
+        proceed.tap()
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        XCTAssertTrue(details.staticTexts["Start with the latest errors."].exists)
+        attachScreenshot(name: "Project Focus|details before Save")
+        element("om-sheet-close", in: app).tap()
+        XCTAssertTrue(proceed.waitForExistence(timeout: 5))
+        XCTAssertEqual(saves.label, "0")
+        proceed.tap()
+        let save = element("project-authoring-save", in: app)
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        XCTAssertTrue(saves.waitForExistence(timeout: 5))
+        XCTAssertEqual(saves.label, "1")
+    }
+
     // contract-test: supporting surface=gui.apple assertions=projects.focus.inferred-consent
     func testProjectCreatedCardRenders() {
         let app = launchFixture("project-created")
@@ -107,10 +138,10 @@ final class ChatCardsParityUITests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func launchFixture(_ card: String) -> XCUIApplication {
+    private func launchFixture(_ card: String, extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--dev-preview", "embeds", "--dev-chat-cards-fixture", card,
-                               "--dev-preview-theme", "light", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                               "--dev-preview-theme", "light", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + extraArguments
         app.launchEnvironment["DEV_PREVIEW"] = "embeds"
         app.launch()
         XCTAssertTrue(element("dev-chat-cards-fixture", in: app).waitForExistence(timeout: 10))

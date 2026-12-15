@@ -3,6 +3,7 @@
     import { queuedEditFlushDisposition } from './queuedEditDraftFlush';
     import { appsWorkspaceComposerHandoff, takeAppsWorkspaceComposerHandoff,
       isAppsWorkspaceHandoffCurrent, appsRequestContextDocument, recordAppsWorkspaceHandoffPhase, submitAppsWorkspaceHandoffDraft, appsWorkspaceContextOnlyUrls,
+      placeAcceptedProjectHandoff,
       rememberAppsWorkspaceDraftUrls, restoredAppsWorkspaceDraftUrls, forgetAppsWorkspaceDraftUrls, captureAppsWorkspaceDraftUrlCleanup } from '../../services/appsWorkspaceChatHandoffService';
     import { onMount, onDestroy, tick, untrack, flushSync } from 'svelte';
     import { Editor } from '@tiptap/core';
@@ -59,6 +60,7 @@
     import { anonymousFreeUsageStatus, refreshAnonymousFreeUsageStatus, markAnonymousFreeUsageExhausted, isSelfHosted } from '../../stores/serverStatusStore';
     import { externalLinks } from '../../config/links';
     import { composerFocusRequested, composerDismissRequested } from '../../stores/composerFocusStore';
+    import { projectFocusChatForSendPreparation } from '../../services/projectFocusSendPreflight';
 
     // Config & Extensions
     import { getEditorExtensions } from './editorConfig';
@@ -113,7 +115,9 @@
     import VoiceCallLiveTranscript from './VoiceCallLiveTranscript.svelte';
 
     // Handlers
-    import { handleSend, prepareQueuedMessageRevision, detectUrlsInText } from './handlers/sendHandlers';
+    import { handleSend, prepareQueuedMessageRevision, detectUrlsInText, prewarmEnhancedPrivacyScan } from './handlers/sendHandlers';
+    import { composerTextPresence } from '../../services/sendPrivacyPrewarm';
+    import { composerProjectFocusTyping } from '../../services/projectInventoryPrewarm';
     import type { Message } from '../../types/chat';
     import { shouldAwaitAITaskStart } from './handlers/sendClassification';
     import MentionDropdown from './MentionDropdown.svelte';
@@ -381,7 +385,12 @@
           await submitAppsWorkspaceHandoffDraft({
             submit: async () => {
               const accepted = await handleSendMessage();
-              if (accepted === true) forgetAppsWorkspaceDraftUrls(request);
+              if (accepted === true) {
+                forgetAppsWorkspaceDraftUrls(request);
+                if (targetChat && request.project) void placeAcceptedProjectHandoff(request, targetChat).catch(() => {
+                  if (isAppsWorkspaceHandoffCurrent(request)) notificationStore.error(get(text)('chats.projects.error'));
+                });
+              }
               return accepted;
             },
             isCurrent: valid,
@@ -3692,6 +3701,22 @@
             lastDirectEditOwner.teamId === get(activeTeamId);
     }
 
+    // Ready the privacy receipt and local PII scan before Send (decisions live in Rust).
+    let prewarmScanTimer: ReturnType<typeof setTimeout> | null = null;
+    function prewarmSendPrivacy(editor: Editor, hasText: boolean) {
+        composerTextPresence(hasText);
+        composerProjectFocusTyping(projectFocusChatForSendPreparation({
+            chatId: currentChatId, focusId: activeFocusId, projectName: activeProjectFocusName,
+            deactivating: focusPillDeactivating,
+        }), hasText);
+        if (prewarmScanTimer) clearTimeout(prewarmScanTimer);
+        prewarmScanTimer = hasText ? setTimeout(() => {
+            prewarmScanTimer = null;
+            // figma-visual-proof: not-required (scan timing only, nothing visible changes)
+            prewarmEnhancedPrivacyScan(editor.getJSON(), new Set(piiExclusions), modelSelection);
+        }, 200) : null;
+    }
+
     function handleEditorUpdate({ editor, transaction }: { editor: Editor; transaction: Transaction }) {
         if (transaction.docChanged) deferUserDraftEditDuringRestore(editor);
         // --- Text-change guard ---
@@ -3706,6 +3731,7 @@
         const currentText = editor.getText();
         const textActuallyChanged = currentText !== lastEditorUpdateText;
         if (textActuallyChanged && currentText.trim()) dismissGhostSuggestion();
+        if (textActuallyChanged) prewarmSendPrivacy(editor, currentText.trim().length > 0);
 
         updateAutoConvertedPasteCandidateVisibility(editor);
         
@@ -6332,6 +6358,10 @@
             wasReady: modelSelectionReady,
         };
         const firstTurnContextAtClick = firstTurnSendContext;
+        const focusedProjectChatAtClick = projectFocusChatForSendPreparation({
+            chatId: currentChatId, focusId: activeFocusId, projectName: activeProjectFocusName,
+            deactivating: focusPillDeactivating,
+        });
         invalidateRecordingContext('send');
         // Project mention authority belongs to the exact document the user saw
         // when pressing Send. Later awaits can rebind or restore the composer.
@@ -6456,6 +6486,7 @@
             {
                 // Preserve the first-turn data proof from before preview awaits.
                 firstTurnContextAtClick,
+                focusedProjectChatAtClick,
                 ignoredEmbedUrls: ignoredUrlsAtClick,
                 resolveModelSelection: async () => {
                     // A new chat has no saved preference to restore. Keep the
@@ -6562,8 +6593,9 @@
         }
         const selectionChatId = currentChatId;
         const selectionGeneration = modelSelectionRestoreGeneration;
-        modelSelectionReady = false;
-        modelSelectionSettled = (async () => {
+        // The user's choice is known now and is already the composer selection, so
+        // a send may use it while the encrypted preference saves. Only a restore
+        // (value unknown until read) holds the send, through modelSelectionSettled.
         try {
             const persistedSelection = await chatModelSelectionService.select({
                 userId,
@@ -6585,18 +6617,7 @@
             ) return;
             console.error('[MessageInput] Failed to persist chat model selection:', error);
             notificationStore.error($text('enter_message.model_selector.save_failed'));
-        } finally {
-            if (
-                selectionGeneration === modelSelectionRestoreGeneration &&
-                $userProfile.user_id === userId &&
-                currentChatId === selectionChatId
-            ) {
-                modelSelectionReady = true;
-            }
         }
-        return true;
-        })();
-        await modelSelectionSettled;
     }
 
     function handleModelSelect(event: CustomEvent<{ selection: string }>): void {

@@ -54,8 +54,10 @@ const TURN_TIMEOUT = 300_000;
 const MAX_TURNS = 8;
 const FOCUS_ID = 'life_coaching-life_compass';
 const MEMORY_TITLE = 'Life compass';
-const MODEL_QUERY = 'gemini-3.8-flash';
-const MODEL_NAME = /Gemini 3\.8 Flash/i;
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
+const MODEL_QUERY = MODEL.query;
+const MODEL_NAME = MODEL.generatedBy;
 const NOTICE = '[data-testid="context-entry-event"][data-kind="memory"][data-source="assistant"]';
 
 const OPENING = "I run a small software startup, I'm exhausted all the time and honestly I don't enjoy my life "

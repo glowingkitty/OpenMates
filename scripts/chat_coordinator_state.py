@@ -80,6 +80,8 @@ def record_request(verb: str, args: dict, reply: str, started: float, receipt: d
     with update(path or directory() / "status.json") as state:
         requests = state.setdefault("requests", {})
         previous = requests.get(key, {})
+        if outcome == "queued" and previous.get("state") in {"accepted", "failed"}:
+            row = {**previous}
         row["requested_at"] = min(previous.get("requested_at", started), started)
         if previous:
             row["asked"] = previous["asked"]

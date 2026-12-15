@@ -652,6 +652,8 @@ struct MarkdownEmbedReference: Equatable {
     let isRef: Bool
     let isLargePreview: Bool
     var type: String? = nil
+    var projectPath: String? = nil
+    var projectChange: String? = nil
 }
 
 enum AppleStandaloneEmbedPreviewPresentation {
@@ -948,6 +950,11 @@ enum MarkdownParser {
     }
 
     private static func parseEmbedPlaceholder(_ line: String) -> MarkdownEmbedReference? {
+        // Web parse_message.ts: a line holding only `[!](embed:ref)` is a large preview.
+        if line.hasPrefix("[!](embed:"), line.hasSuffix(")"), !line.dropFirst(10).dropLast().contains(")") {
+            let ref = String(line.dropFirst(10).dropLast())
+            return ref.isEmpty ? nil : MarkdownEmbedReference(value: ref, isRef: true, isLargePreview: true)
+        }
         guard line.hasSuffix("]]") else { return nil }
         if line.hasPrefix("[[embed:") {
             let start = line.index(line.startIndex, offsetBy: 8)
@@ -986,7 +993,8 @@ enum MarkdownParser {
             return nil
         }
         let isLargePreview = object["large_preview"] as? Bool ?? object["is_large_preview"] as? Bool ?? false
-        return MarkdownEmbedReference(value: embedId, isRef: false, isLargePreview: isLargePreview, type: type)
+        return MarkdownEmbedReference(value: embedId, isRef: false, isLargePreview: isLargePreview, type: type,
+            projectPath: object["project_path"] as? String, projectChange: object["project_change"] as? String)
     }
 
     private static func parseTableRow(_ line: String) -> [String] {
@@ -1063,7 +1071,8 @@ struct RichMarkdownView: View {
         self.onInteractiveQuestionSubmit = onInteractiveQuestionSubmit
         self.interactiveQuestionAnswers = interactiveQuestionAnswers
         self.searchHighlightQuery = searchHighlightQuery
-        self.blocks = renderDocument == nil && progressiveRequest == nil ? MarkdownParser.parse(content) : []
+        let parsedBlocks = renderDocument == nil && progressiveRequest == nil ? MarkdownParser.parse(content) : []
+        self.blocks = parsedBlocks
     }
 
     var body: some View {
@@ -1078,8 +1087,8 @@ struct RichMarkdownView: View {
                     }
                 }
                 .id(progressiveRequest.identity)
-            } else if let renderDocument {
-                ForEach(renderDocument.blocks) { block in
+            } else if renderDocument != nil {
+                ForEach(Array((renderDocument?.blocks ?? []).enumerated()), id: \.offset) { _, block in
                     documentBlockView(for: block)
                 }
             } else {
@@ -1088,6 +1097,17 @@ struct RichMarkdownView: View {
                 }
             }
         }
+        .webCardHost(webCardInput, onEmbedTap: onEmbedTap)
+    }
+
+    /// The finished reply for the web card renderer (WebCardSlotView.swift).
+    /// Streaming replies keep the native cards until they finish.
+    private var webCardInput: WebCardMessageInput? {
+        guard progressiveRequest?.isStreaming != true,
+              let messageID = progressiveRequest?.identity.messageID ?? renderDocument?.messageId else { return nil }
+        return WebCardMessageInput(messageID: messageID, chatID: progressiveRequest?.identity.chatID ?? parentChatID,
+            markdown: progressiveRequest?.content ?? content, isUserMessage: isUserMessage,
+            embedLookup: embedLookup, allEmbedRecords: allEmbedRecords)
     }
 
     @ViewBuilder
@@ -1140,7 +1160,10 @@ struct RichMarkdownView: View {
         case .table:
             TableBlockView(headers: block.tableHeaders, rows: block.tableRows, isUserMessage: isUserMessage, searchHighlightQuery: searchHighlightQuery)
         case .embedGroup:
-            resolvedEmbedGroup(block.embedReferences.compactMap(resolveEmbed), isLargePreview: block.embedReferences.first?.isLargePreview == true)
+            let records = block.embedReferences.compactMap(resolveEmbed)
+            WebCardBlock(embedIDs: Set(records.map(\.id))) {
+                resolvedEmbedGroup(records, isLargePreview: block.embedReferences.first?.isLargePreview == true)
+            }
         case .resultsView:
             if let descriptor = block.resultsView {
                 resultsView(descriptor)
@@ -1283,7 +1306,9 @@ struct RichMarkdownView: View {
             DemoRichGroupView(kind: kind, onOpenPublicChat: onOpenPublicChat)
 
         case .embedGroup(let references):
-            embedGroupWithPlaceholders(references)
+            WebCardBlock(embedIDs: Set(references.compactMap(resolveEmbed).map(\.id))) {
+                embedGroupWithPlaceholders(references)
+            }
 
         case .resultsView(let descriptor):
             resultsView(descriptor)
@@ -4218,7 +4243,9 @@ private struct MarkdownLinkChip: View {
     private var destinationURL: URL? {
         if urlString.hasPrefix("#") || urlString.hasPrefix("/#") {
             let fragment = urlString.hasPrefix("/#") ? String(urlString.dropFirst(2)) : String(urlString.dropFirst())
-            return URL(string: "https://app.openmates.org/#\(fragment)")
+            // Root the app hash on the selected server so the app's openURL
+            // handler routes it natively (e.g. `/#project-id=` on dev).
+            return URL(string: "https://\(ServerConfiguration.current.selectedDomain)/#\(fragment)")
         }
         return URL(string: urlString)
     }

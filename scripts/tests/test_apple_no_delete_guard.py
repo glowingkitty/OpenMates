@@ -99,12 +99,12 @@ def test_fixed_diagnostics_dispatch_without_stop(guard, command):
     assert guard.active_stop() is None
 
 
-def test_preflight_blocks_helper_before_config_credentials_or_dispatch(guard, monkeypatch):
+def test_preflight_blocks_helper_before_config_credentials_or_dispatch(guard, monkeypatch, capsys):
     remote = load_apple_remote()
     calls = []
     monkeypatch.setattr(remote, 'load_local_config', lambda: calls.append('config'))
-    with pytest.raises((guard.MacDeletionStop, guard.UnsupportedRemoteOperation)):
-        remote.main(['build-ios'])
+    assert remote.main(['build-ios']) == 2
+    assert 'apple_ci_queue.py request openmates' in capsys.readouterr().err
     assert calls == []
 
 
@@ -237,6 +237,9 @@ def test_deploy_latest_testflight_admitted_only_in_queue_worker(guard, monkeypat
 
 def test_release_command_admitted_exactly_and_tampering_refused(guard):
     command = guard.release_command()
+    import shlex
+    assert tuple(shlex.split(command)[:5]) == guard.MAC_XCODE_LOCK
+    assert tuple(shlex.split(guard.physical_device_command())[:5]) == guard.MAC_XCODE_LOCK
     guard.require_safe_command(command)
     with pytest.raises((guard.MacDeletionStop, guard.UnsupportedRemoteOperation)):
         guard.require_safe_command(command.replace('main', 'maim', 1))
@@ -287,20 +290,32 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
             installs.append((argv, kwargs['cwd']))
         elif argv[0] != '/bin/bash':
             assert installs, 'UI dependencies are restored before any release script'
+            if len(argv) > 3 and argv[3] == helper.BUNDLE_ID and argv[-1] == '0':
+                assert len(platforms) == 2, 'processing is checked after both platform uploads'
+                release_events.append('processed')
+                return types.SimpleNamespace(returncode=0, stdout=(
+                    'build=ios appVersion=0.36.0 buildNumber=7 processingState=VALID '
+                    'uploadedDate=2026-12-04 platform=IOS train=0.36.0\n'
+                    'build=mac appVersion=0.36.0 buildNumber=7 processingState=VALID '
+                    'uploadedDate=2026-12-04 platform=MAC_OS train=0.36.0\n'
+                ))
             if len(argv) > 3 and argv[3] in ('ios', 'macos'):
                 platforms.append((argv[3], len(cleanups)))
                 work = Path(kwargs['env']['TMPDIR']) / f'openmates-testflight-{argv[3]}{len(platforms)}'
                 (work / 'DerivedData').mkdir(parents=True)
+            if argv[-1] in ('defer-notes', 'notes-only'):
+                release_events.append((argv[4], argv[-1]))
         return types.SimpleNamespace(returncode=0, stdout='7')
 
     platforms = []
+    release_events = []
     root = repo.resolve()
     tmp = root / 'build/testflight-tmp'
     (tmp / 'openmates-testflight-older').mkdir(parents=True)
     outside = tmp_path / 'outside'
     outside.mkdir()
     (tmp / 'openmates-testflight-link').symlink_to(outside, target_is_directory=True)
-    monkeypatch.setattr(helper.cleanup, 'run', lambda checkout: cleanups.append(checkout))
+    monkeypatch.setattr(helper.cleanup, 'run', lambda checkout, **_scope: cleanups.append(checkout))
     monkeypatch.setattr(helper, 'pnpm_command', lambda env, root=None: ['pnpm'])
     monkeypatch.setattr(helper.subprocess, 'run', fake_run)
     monkeypatch.setattr(helper, 'SCRIPTS', {k: 'pass' for k in (
@@ -308,6 +323,9 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
         'RELEASE_ARCHIVE_PREFLIGHT_SCRIPT', 'TESTFLIGHT_IOS_SCRIPT')})
     monkeypatch.setattr(helper.sys, 'stdin', io.StringIO(json.dumps(_release_request(repo, commit))))
     assert helper.main() == 0
+    output = capsys.readouterr().out
+    assert 'testflight_processing=IOS version=0.36.0 build=7 state=VALID' in output
+    assert 'testflight_processing=MAC_OS version=0.36.0 build=7 state=VALID' in output
     assert [a[1:] for a, _ in git_calls] == [
         ['fetch', 'origin', 'dev'], ['reset', '--hard'], ['clean', '-fd'],
         ['merge-base', '--is-ancestor', commit, 'origin/dev'], ['checkout', '--detach', commit],
@@ -317,6 +335,10 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
     assert (root / 'build/testflight-tmp').is_dir()
     assert cleanups == [root, root], 'the cleanup runs again before macOS'
     assert platforms == [('ios', 1), ('macos', 2)], 'preflights: iOS after one cleanup, macOS after two'
+    assert release_events == [
+        ('ios', 'defer-notes'), ('macos', 'defer-notes'), 'processed',
+        ('ios', 'notes-only'), ('macos', 'notes-only'),
+    ]
     assert sorted(child.name for child in tmp.iterdir()) == [
         'openmates-testflight-link', 'openmates-testflight-older'], 'only this run\'s work folders are cleared'
     assert outside.is_dir()
@@ -380,3 +402,48 @@ def test_release_helper_finds_pnpm_outside_the_login_path(tmp_path, monkeypatch)
     (bindir / 'npm').unlink()
     with pytest.raises(helper.RequestError):
         helper.pnpm_command(on_path, home=tmp_path)
+
+
+def test_release_command_fits_one_ssh_argument(guard):
+    # Linux refuses one argument over 128 KiB (E2BIG); the helper travels as one ssh argument.
+    assert len(guard.release_command().encode()) < 128 * 1024
+
+
+def test_owner_cleared_stop_is_kept_and_a_new_stop_latches_again(guard, monkeypatch):
+    with pytest.raises(guard.MacDeletionStop):
+        guard.block('first refusal')
+    first = guard.active_stop()
+    monkeypatch.setattr(guard, 'OWNER_CLEARED_STOPS', {first['id']: {'decision': 'test'}})
+    assert guard.active_stop() is None
+    with guard.StopStore(guard.STATE_PATH).connect() as connection:
+        assert len(connection.execute('SELECT record FROM stops').fetchall()) == 1
+    with pytest.raises(guard.MacDeletionStop):
+        guard.block('second refusal')
+    assert guard.active_stop()['reason'] == 'second refusal'
+
+
+def test_physical_device_checks_accept_the_configured_build_folder():
+    helper = (Path(__file__).resolve().parents[1] / '_apple_physical_device.py').read_text()
+    for checked in ('source', 'app'):
+        assert f'policy.require_descendant({checked}, [root, *EXTRA_ROOTS])' in helper
+
+
+@pytest.mark.parametrize('external', [False, True])
+def test_physical_device_creates_lane_inside_verified_build_root(tmp_path, monkeypatch, external):
+    helper = importlib.import_module('_apple_physical_device')
+    root = tmp_path / 'OpenMates'
+    root.mkdir()
+    ssd = tmp_path / 'Photos & More' / 'Xcode Data'
+    ssd.mkdir(parents=True)
+    monkeypatch.setattr(helper.policy, 'data_root', lambda *_: ssd if external else None)
+    monkeypatch.setattr(helper, 'EXTRA_ROOTS', [])
+    reports = []
+    monkeypatch.setattr(helper, 'build_report', lambda lane, selector: reports.append((lane, selector)))
+
+    helper.run(root, {'action': 'build-report', 'selector': '12345678'})
+
+    output = ssd / 'openmates-build' if external else root / 'build'
+    assert reports == [(output / 'physical-device', '12345678')]
+    assert (output / 'physical-device').is_dir()
+    with pytest.raises(helper.policy.ScopeError):
+        helper.make_directory(root, ssd / 'outside-cache')

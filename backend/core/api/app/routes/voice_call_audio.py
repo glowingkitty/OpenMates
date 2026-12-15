@@ -7,7 +7,8 @@ reading of later frames (live transcript slowed, then cut off, from the second
 turn on). Frames therefore go through a bounded, ordered queue to one writer
 task. Billing order per frame is unchanged: credits are checked before a frame
 that increases accrued credits reaches the provider, and accepted audio is charged
-after the write, so no unaffordable audio is ever forwarded.
+after the write. Fast calls can finish that settlement while later frames
+remain within the same approved rounded credit total.
 
 Logs carry only sizes and timings, never audio or transcript text.
 """
@@ -96,12 +97,18 @@ class MicAudioForwarder:
             if not isinstance(item, _Frame):
                 await asyncio.wait_for(self._end(), PROVIDER_WRITE_TIMEOUT_SECONDS)
                 continue
+            admission_started = time.monotonic()
             await self._admit(item.size)
+            send_started = time.monotonic()
             await asyncio.wait_for(self._send(item.data), PROVIDER_WRITE_TIMEOUT_SECONDS)
             delay = time.monotonic() - item.queued_at
             if delay >= SLOW_FORWARD_SECONDS:
-                logger.info("Voice audio forwarded late call_id=%s delay_ms=%d queued=%d",
-                            self._call_id, int(delay * 1000), self._queue.qsize())
+                logger.info(
+                    "Voice audio forwarded late call_id=%s delay_ms=%d queue_ms=%d credit_ms=%d write_ms=%d queued=%d",
+                    self._call_id, int(delay * 1000), int((admission_started - item.queued_at) * 1000),
+                    int((send_started - admission_started) * 1000), int((time.monotonic() - send_started) * 1000),
+                    self._queue.qsize(),
+                )
             charge_started = time.monotonic()
             await self._accepted(item.size)
             charge_seconds = time.monotonic() - charge_started

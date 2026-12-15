@@ -4,8 +4,6 @@
 
 FROM python:3.13-slim
 
-ARG BUILD_COMMIT_SHA=""
-
 # Set the working directory in the container
 # PYTHONPATH will be set to /app, and the 'backend' module will reside in /app/backend
 WORKDIR /app
@@ -50,6 +48,8 @@ COPY frontend/packages/ui/src/i18n/locales /app/frontend/packages/ui/src/i18n/lo
 RUN install -d -o celeryuser -g celeryuser -m 0750 /app/logs /app/backend/core/api/logs /app/data/apps-recommendations
 
 # Set environment variables for Python
+# Keep revision metadata out of the system and Python dependency layers.
+ARG BUILD_COMMIT_SHA=""
 ENV BUILD_COMMIT_SHA=${BUILD_COMMIT_SHA}
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1

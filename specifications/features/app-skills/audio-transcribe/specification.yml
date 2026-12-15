@@ -1,0 +1,35 @@
+schema_version: 1
+id: feature.app-skill.audio-transcribe
+version: 1
+status: draft
+title: Verbatim Local Media Transcription
+summary: Transcribe a local recording and inspect its credit cost.
+scope:
+  includes: [Direct local media transcription and chat usage attribution]
+  excludes: [Generic per-skill CLI cost reporting]
+applies_to:
+  cli: {required: true}
+examples:
+  file: examples.yml
+  required_groups: [verbatim, video, chat]
+assertions:
+  - id: audio.transcribe.cli-verbatim
+    type: behavior
+    must: The CLI transcribes local audio directly and returns the complete speech recognition text without assistant commentary or correction, as text, an output file, or JSON. Help and skill-info document the command and its input.
+    depends_on: [examples.verbatim]
+  - id: audio.transcribe.cli-video-privacy
+    type: privacy
+    must: For MOV and MP4 video, the CLI extracts audio on the device and uploads only the extracted audio.
+    depends_on: [examples.video]
+  - id: audio.transcribe.cli-credit-rate
+    type: behavior
+    must: The CLI discloses the batch transcription rate of 3 credits per started minute.
+    depends_on: [examples.verbatim]
+  - id: audio.transcribe.chat-verbatim
+    type: behavior
+    must: An explicit request to transcribe a recording verbatim returns the original speech recognition text without rewriting or omission.
+    depends_on: [examples.chat]
+  - id: audio.transcribe.chat-usage
+    type: behavior
+    must: The CLI exposes full chat usage history and cost, including attributed skill runs and upload processing, and makes the command discoverable from chats help.
+    depends_on: [examples.chat]

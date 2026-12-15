@@ -21,38 +21,73 @@ zellij --session claude action new-tab --name "<title>" -- \
   claude --remote-control "<title>" --model <model> --effort <effort> --permission-mode auto "<prompt>"
 ```
 
-Admin issue reports and AI test-user investigations share the scheduled-chat
-usage policy. Above 30% Claude usage remaining, the issue default is
-`claude-opus-5-5` at `medium` effort (`CLAUDE_DISPATCH_ISSUE_MODEL`,
-`CLAUDE_DISPATCH_ISSUE_EFFORT`). At 30% or less, they use `gpt-6.2-sol`.
-If Codex is exhausted, the issue waits in the pending queue and the owner gets
-one capacity notice per exhausted limit window. Production
-chat-failure chats and every other chat started through `launch_claude_chat`
-(the private voice connector, daily-meeting decision handovers) default to
-`claude-opus-5-5` at `medium` effort (`CLAUDE_DISPATCH_MODEL`, `CLAUDE_DISPATCH_EFFORT`).
+Admin issue reports, AI test-user investigations, and production chat-failure
+investigations use the same engine policy as other work chats. Codex is primary
+while its confirmed usage is above 1%. At 1%, Claude is the fallback when Claude
+can accept work and the project has budget. An explicit owner model is honored
+subject to admission checks. If neither route can run, the request waits.
 
 Effort cap (owner, 2026-11-22): no chat runs above `medium`. `cap_effort` lowers
 `high`, `xhigh`, `max` and unknown values, including environment overrides and
 queued starts. A resumed chat (waiter, WIP wake-up, connector reopen) keeps its
 original effort from its transcript (`chat_effort`), capped at `medium`.
 
-Engine routing uses the weekly Claude reading from `scripts/claude_usage_guard.py`
-and the owner’s explicit model choice. With more than 30% left, the host keeps Opus
-for complex work and Sonnet for simple work. At 30% or less, new chats default to
-`gpt-6.2-sol`. Security and encryption stay on Claude above 10% remaining. A model
-the owner names always wins.
+Routing uses confirmed provider capacity for starts, queued starts and
+handovers. A task’s subject does not affect the engine. A running or resumed
+chat keeps its engine until a usage handover is required. If Codex recovers
+while a handover is queued, Codex is preferred. Claude’s last 5% is held for
+live voice. The connector also enforces its weekly Claude budgets per project.
+Unconfirmed usage and exhausted capacity remain queued until a usable reading
+or an authenticated owner override.
 
-Below 10% remaining, active Claude work writes its handover on the Task at the
+Below the reserve, active Claude work writes its handover on the Task at the
 next turn boundary. The lifecycle suppresses Claude wake-ups and sends stopped
 work with a saved handover to a fresh Codex chat. It keeps the workspace and Task
 and archives the source chat. A stopped chat without a saved handover waits.
 The live voice call is exempt. The host can designate one already-running job
 to finish in the current weekly window. That designation expires at reset.
 
-Codex work waits when Codex is unavailable. When a rate-limit window reaches
-zero, the dispatcher sends a single short capacity notice and resumes queue
-draining after capacity returns. The usage guard stores its reading in
-`~/.cache/openmates/usage-guard/weekly-model.json`.
+At 1% weekly Codex usage remaining, the host gives running Codex chats across
+projects a same-worktree handover instruction. Codex finishes the current small
+step, publishes verified work through the normal workflow, and preserves the
+rest in a local checkpoint or the existing task branch. The handover command
+records the worktree note and queues the successor. The lifecycle retires the
+source; the usage guard waits for its process to exit before opening the
+successor in the original terminal session and worktree. OpenMates session and
+Task ownership follow the successor when present. Queue records are under
+`~/.cache/openmates/usage-guard/codex-handovers/`; the guard logs the transfer
+and sends one Discord notice per launch.
+
+Claude can take over with more than 5% remaining. The takeover may proceed
+during the normal wind-down above that boundary. At or below 5% the Claude
+reserve is for voice calls. A queued takeover is retried against fresh usage
+readings and can run on Codex if its weekly window resets first and it has
+usable capacity. An authenticated usage override exempts the source from
+automatic handover; a lower Claude floor alone does not grant access to the
+voice reserve.
+
+Claude usage comes from the account endpoint, with a Claude Code statusline reading
+up to five minutes old available during endpoint errors. Codex usage comes from
+the local app server's account API and is shared for up to four minutes. A
+would-be usage refusal refreshes the provider immediately. The connector shows
+the age of each reading in `host_status`. Held starts and Codex chats waiting on
+a usage reset retry when current capacity returns.
+
+Marco can add `[override usage: reason]` to `start_chat` or `send_message` via the
+authenticated connector. The broker audits the reason, and
+`owner-overrides/audit.jsonl` in the usage-guard folder records who, when, which
+chat and why. The marker is stripped before the chat reads the text. The override
+preserves the chosen engine and lifts both the reserve and the default 5% hard
+stop for Claude and Codex (starts, messages, reopens and queued entries), and
+that chat stays exempt. Marco can still set a hard stop for the chat
+with `[usage floor: N%]`. The usage guard tells affected chats to stop safely
+when they reach that floor.
+
+Old chats are never woken on their own (owner, 2026-12-06, `scripts/chat_wake_policy.py`):
+when a chat's wait ended more than 12 hours ago, or its Task is done, cancelled or taken
+over by another chat, neither the waiter delivery nor the recovery watchdog types into
+or reopens it. The chat is listed instead (stalled list, watchdog daily list) for Marco
+or the orchestrator to decide: resume, hand over or archive.
 
 Codex chats (`scripts/codex_chats.py`): `gpt-6.2-sol` by default, `gpt-6.2-astra` only
 when named, effort fixed at `medium`, opened as a tab of the `claude` zellij session with
@@ -87,6 +122,31 @@ the Codex composer turns into an image attachment. App-server clients can submit
 `image` or `localImage` items in a turn. The Codex transcript mirror exposes
 embedded image blocks to the connector's existing attachment viewer. When a
 client can only send a path, Codex can open the original with its image viewer.
+
+### Discord push eligibility
+
+The shared sender checks eligibility before posting and again before retrying a
+queued push. A completion push (✅) requires the full result to be live and
+verified, with no open work or waits. The sender checks registered waiters,
+active CI, background commands and results, and available workspace state.
+OpenMates also checks that the linked Tasks are Done. A checkout configured
+for Git-based completion instead verifies that the chat's supplied
+`--merged-revision` is on the configured remote-tracking branch. The chat supplies a private
+verification note and attaches required visual evidence. If a browser check is
+still running, the helper returns an error to the chat and sends nothing.
+
+A needs-input push (❓) requires one question and a recommendation when only
+Marco can unblock the chat. A question covered by an existing owner decision
+is refused. A parked push (⏸️) requires a registered wait or blocked Task and
+an explicit reason the pause deserves Marco's attention. A paused chat keeps
+its work and can resume. For example, a release waiting for tomorrow's usage
+reset can send ⏸️ if Marco is expecting it today.
+
+Progress and milestones belong in the Task or chat. The shared sender starts
+each chat push with the repository or folder name in brackets and the beginning
+of the chat title. The icon, plain-language text and any private proof follow.
+The same format applies to direct pushes, queued retries and automatic alerts
+about an individual chat.
 
 The Claude app's Remote Control sessions belong to Claude Code. Forward images
 from that app to a Codex chat through the connector. Native Codex app access uses

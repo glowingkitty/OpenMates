@@ -21,6 +21,7 @@ import time
 import zipfile
 from pathlib import Path
 
+from .applique import apply_applique, applique_satin_mm
 from .border import BORDER_INDEX, apply_border
 from .geometry import Prepared, check, load_and_scale, prepare
 from .limits import (
@@ -150,6 +151,16 @@ def _run_inkstitch(svg_path: Path, dpi: int, deadline: float) -> tuple[dict[str,
     return files, elapsed
 
 
+def _with_stages(threads: list[dict[str, object]], stages: list[str]) -> list[dict[str, object]]:
+    """Name the stage of every colour block of an appliqué; every stage must be one block (one stop)."""
+    if not stages:
+        return threads
+    if len(threads) != len(stages):
+        raise PipelineError("sandbox_failed", f"The appliqué has {len(threads)} thread blocks in the file "
+                                              f"instead of {len(stages)} stages.")
+    return [dict(thread, stage=stage) for thread, stage in zip(threads, stages)]
+
+
 def run_check(workdir: Path, options: Options) -> dict[str, object]:
     svg_text = (workdir / "input.svg").read_text(encoding="utf-8")
     scan = scan_source(svg_text)
@@ -167,7 +178,8 @@ def run_convert(workdir: Path, options: Options, started: float) -> dict[str, ob
     findings = findings_from_scan(scan)
     timings["check"] = round(time.monotonic() - mark, 3)
 
-    bordered = options.border_mm is not None
+    applique_mm = applique_satin_mm(options.border_mm) if options.applique else None
+    bordered = options.border_mm is not None and not options.applique
     end_colour = options.border_colour if bordered else None
     out = workdir / "out"
     out.mkdir(exist_ok=True)
@@ -181,14 +193,17 @@ def run_convert(workdir: Path, options: Options, started: float) -> dict[str, ob
             # Only the proportions are needed to size the design to the hoop: skip the full
             # preparation (overlap cutting, ordering) of the throw-away first size.
             _, _, proportion_width, proportion_height = load_and_scale(svg_text, scan, width_mm)
-            width_mm = hoop_fit_width(proportion_width, proportion_height,
-                                      2 * float(options.border_mm) if bordered else 0.0, options.hoop)
+            # The border grows on both sides of the design, the appliqué edge half of it on each side.
+            extra = 2 * float(options.border_mm) if bordered else applique_mm or 0.0
+            width_mm = hoop_fit_width(proportion_width, proportion_height, extra, options.hoop)
             sized_to_hoop = True
         prepared = prepare(svg_text, scan, width_mm, end_colour)
         if options.fit_hoop:
             prepared.notes.append({"code": "sized_to_hoop", "text": "Sized to fill the hoop"})
         if bordered:
             prepared = apply_border(prepared, float(options.border_mm), options.border_colour)
+        if applique_mm is not None:
+            prepared = apply_applique(prepared, applique_mm, options.border_colour)
         estimate = _estimate_stitches(prepared, options.fabric)
         if estimate > MAX_STITCHES:
             raise PipelineError("too_many_stitches")
@@ -220,13 +235,15 @@ def run_convert(workdir: Path, options: Options, started: float) -> dict[str, ob
     notes = prepared.notes + _scan_notes(scan)
     if rotate:
         notes.append({"code": "rotate_for_hoop", "text": "Turn the design by 90 degrees to fit the hoop"})
+    threads = _with_stages(summary["threads"], prepared.stages)
     summary = {
         "width_mm": summary["width_mm"], "height_mm": summary["height_mm"],
         "stitch_count": summary["stitch_count"], "thread_changes": summary["thread_changes"],
         "estimated_minutes": summary["estimated_minutes"], "thread_length_m": summary["thread_length_m"],
         "fits_hoop": fits,
-        "threads": summary["threads"], "notes": notes,
+        "threads": threads, "notes": notes,
         **({"border_mm": options.border_mm} if bordered else {}),
+        **({"border_mm": applique_mm, "applique": True} if applique_mm is not None else {}),
     }
     for fmt in MACHINE_FORMATS:
         (out / OUTPUT_NAMES[fmt]).write_bytes(files[fmt])

@@ -119,7 +119,7 @@ struct NativeAuthPublication {
 impl NativeAuthPublication {
     fn into_auth(self) -> Result<(String, Option<u64>)> {
         if self.request.is_cancelled() || !self.owner.store_generation.is_current()
-            || !self.owner.views.is_owner_current()
+            || !self.owner.views.is_owner_admission_current()
             || self.expires_at.is_some_and(|at| at <= now_ms()) {
             return Err(Error::Cancelled);
         }
@@ -1463,18 +1463,19 @@ impl Actor {
             let previous = self.core.client().clone_session();
             let checked = self.core.validate_chat_monitor().await;
             let security = matches!(checked, Err(Error::Expired | Error::Authentication | Error::Forbidden));
-            if security || matches!(checked, Err(Error::VerificationRequired)) {
-                self.invalidate_vault_receipt(previous).await?;
-            }
             let admission = match checked {
                 Ok(()) => MonitorAdmission::Ready,
                 Err(error) if security => MonitorAdmission::Denied(error),
                 Err(error) => MonitorAdmission::Offline(error),
             };
+            // Notice before any store write: a failing revocation never suppresses it.
             if security {
                 let error = checked.err().ok_or(Error::Protocol)?;
                 let lifetime = self.live_lifetime.clone().unwrap_or_default();
                 Self::emit(replies, epoch, View::Monitor(error, lifetime)).await?;
+            }
+            if security || matches!(checked, Err(Error::VerificationRequired)) {
+                self.invalidate_vault_receipt(previous).await?;
             }
             // Storage failure is reported independently and cannot suppress a
             // known security clear that was already enqueued above.
@@ -1525,12 +1526,12 @@ impl Actor {
             return Err(Error::Expired);
         }
         let security = matches!(&started, Err(Error::Expired | Error::Authentication | Error::Forbidden));
-        if security || matches!(started, Err(Error::VerificationRequired)) {
-            self.invalidate_vault_receipt(previously_stored).await?;
-        }
         if security {
             let error = started.as_ref().err().copied().ok_or(Error::Protocol)?;
             Self::emit(replies, epoch, View::Monitor(error, lifetime.clone())).await?;
+        }
+        if security || matches!(started, Err(Error::VerificationRequired)) {
+            self.invalidate_vault_receipt(previously_stored).await?;
         }
         // Cookie rotation and local revocation are still attempted. Any failure
         // propagates as a separate storage error after the security notification.
@@ -1970,7 +1971,9 @@ impl Actor {
             if matches!(request.work, Work::Command(UiCommand::Unlock { .. })) {
                 self.close_offline_personal();
             } else {
-                return self.offline_dispatch(request, replies).await;
+                // Boxed like `process`: an inline offline body multiplies its
+                // state across every caller/timeout/poll frame.
+                return Box::pin(self.offline_dispatch(request, replies)).await;
             }
         }
         if matches!(&request.work, Work::Command(

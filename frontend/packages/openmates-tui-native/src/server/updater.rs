@@ -70,11 +70,12 @@ fn plan(c: &Configuration, flags: &Flags, state: &Path, executable: &Path) -> Re
     let owner = std::fs::metadata(&c.install_path)?.uid();
     let exe = monitoring::systemd_quote(executable)?;
     let working = monitoring::systemd_quote(&c.install_path)?;
+    let directory = monitoring::systemd_path(&c.install_path)?;
     let state = monitoring::systemd_quote(state)?;
     let service = format!("openmates-{}-continuous-update.service", c.server_role);
     let timer = format!("openmates-{}-continuous-update.timer", c.server_role);
     let unit = format!(
-        "[Unit]\nDescription=OpenMates {} continuous updater\nAfter=docker.service network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nUser={owner}\nWorkingDirectory={working}\nExecStart={exe} --state-dir {state} server update --path {working} --role {} --continuous --interval {interval}{}\nEnvironment=\"OPENMATES_UPDATE_WINDOW={window}\"\nRestart=on-failure\nRestartSec=60\n",
+        "[Unit]\nDescription=OpenMates {} continuous updater\nAfter=docker.service network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nUser={owner}\nWorkingDirectory={directory}\nExecStart={exe} --state-dir {state} server update --path {working} --role {} --continuous --interval {interval}{}\nEnvironment=\"OPENMATES_UPDATE_WINDOW={window}\"\nRestart=on-failure\nRestartSec=60\n",
         c.server_role,
         c.server_role,
         if c.install_mode == "image" {
@@ -187,6 +188,10 @@ mod tests {
         assert!(unit.contains("/trusted/openmates"));
         assert!(unit.contains("--state-dir"));
         assert!(unit.contains("$$x %%work"));
+        assert!(unit.contains(&format!(
+            "\nWorkingDirectory={}/source $x %%work\n",
+            dir.path().display()
+        )));
         assert!(unit.contains("--channel stable"));
         assert!(!unit.contains("node"));
         c.install_mode = "source".into();

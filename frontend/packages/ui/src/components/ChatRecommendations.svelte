@@ -4,8 +4,7 @@
      Workflow recommendations stay in the stored data but are never shown in the chat. Project focus suggestions of the active
      Project (project_authoring_recommendation events, passed in by ChatHistory) are
      shown in the same card; their action starts the existing Project authoring job,
-     whose progress and Save step stay in the chat history. Clicking an action never removes a
-     recommendation; only saving the entry does (contextEntryEvents).
+     with progress in the card and explicit Save in the shared embed detail view.
      Rendered only in Rust core builds (VITE_OPENMATES_RUST_CORE=1).
      Plan: docs/plans/chat-recommendations/plan.yml (D-7..D-10)
      Spec: app-memories.suggestions.post-processor, app-memories.suggestions.billing
@@ -30,13 +29,14 @@
     requestCreateMemoryDraft, requestUpdatePreview, updateMemoryDraft,
   } from '../services/recommendationDrafts';
   import type { ChatRecommendation, RecommendationCardItem } from '../types/recommendations';
+  import { projectAuthoringJobs, saveProjectAuthoring, type ProjectAuthoringJob } from '../services/projectAuthoringClientService';
   import type { ProjectAuthoringRecommendation } from '../utils/agentContextEvents';
 
   interface Props {
     chatId: string;
     /** Chat category; selects the card gradient. */
     category: string | null;
-    /** Open Project focus suggestions of this chat (not yet started). */
+    /** Project Focus suggestions and started jobs of this chat. */
     projectFocus: readonly ProjectAuthoringRecommendation[];
     /** Starts the Project authoring job of a focus suggestion. */
     onProjectAuthoring: (recommendation: ProjectAuthoringRecommendation) => Promise<void>;
@@ -46,9 +46,16 @@
   const FOCUS_ID_PREFIX = 'project-focus-';
   let busyId = $state<string | null>(null);
   let upToDateId = $state<string | null>(null);
-  let startedFocus = $state<string[]>([]);
+  let saveErrorId = $state<string | null>(null);
+  let focusJobs = $derived.by(() => {
+    const byItem: Record<string, ProjectAuthoringJob> = {};
+    for (const job of Object.values($projectAuthoringJobs)) {
+      if (job.kind === 'focus' && job.chat_id === chatId) byItem[FOCUS_ID_PREFIX + job.recommendation_id] = job;
+    }
+    return byItem;
+  });
   let focusItems = $derived(projectFocus
-    .filter((entry) => entry.chat_id === chatId && !startedFocus.includes(entry.recommendation_id))
+    .filter((entry) => entry.chat_id === chatId)
     .map((entry): RecommendationCardItem => ({
       id: FOCUS_ID_PREFIX + entry.recommendation_id, kind: 'focus', action: entry.action,
       target_id: entry.target_id ?? null,
@@ -83,7 +90,7 @@
     hydratedCiphertext = undefined;
     busyId = null;
     upToDateId = null;
-    startedFocus = [];
+    saveErrorId = null;
     refreshQuietly(target);
   });
 
@@ -133,9 +140,22 @@
   async function startFocus(item: RecommendationCardItem): Promise<void> {
     const recommendationId = item.id.slice(FOCUS_ID_PREFIX.length);
     const recommendation = projectFocus.find((entry) => entry.recommendation_id === recommendationId);
-    if (!recommendation) return;
+    if (!recommendation || focusJobs[item.id]) return;
     await onProjectAuthoring(recommendation);
-    startedFocus = [...startedFocus, recommendationId];
+  }
+
+  async function saveFocus(item: RecommendationCardItem, jobId: string): Promise<void> {
+    if (busyId || focusJobs[item.id]?.job_id !== jobId) return;
+    busyId = item.id;
+    saveErrorId = null;
+    try {
+      await saveProjectAuthoring(jobId);
+    } catch (error) {
+      console.error('[ProjectAuthoring] Could not save the reviewed Focus', error);
+      saveErrorId = item.id;
+    } finally {
+      busyId = null;
+    }
   }
 
   async function handleAction(item: RecommendationCardItem): Promise<void> {
@@ -155,5 +175,5 @@
 
 </script>
 
-<RecommendationsCard {items} {category} {busyId} {statusText}
-  onAction={(item) => void handleAction(item)} />
+<RecommendationsCard {items} {category} {busyId} {statusText} {focusJobs} {saveErrorId}
+  onAction={(item) => void handleAction(item)} onFocusSave={(item, jobId) => void saveFocus(item, jobId)} />

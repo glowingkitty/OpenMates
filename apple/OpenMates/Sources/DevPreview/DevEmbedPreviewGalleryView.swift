@@ -598,7 +598,7 @@ struct DevEmbedPreviewGalleryView: View {
                     onClose: { self.openedSkill = nil; openedQuote = nil },
                     onReportEmbedIssue: { _ in },
                     highlightQuoteText: openedQuote,
-                    onFollowup: { _, _ in }
+                    onFollowup: { _, _ in true }
                 )
                 .accessibilityIdentifier("dev-embed-opened-fullscreen")
             }
@@ -662,7 +662,7 @@ struct DevEmbedPreviewGalleryView: View {
                             onTogglePII: { isPreviewPIIRevealed.toggle() },
                             onClose: { canonicalFullscreenOpen = false },
                             onReportEmbedIssue: { _ in },
-                            onFollowup: { _, _ in }
+                            onFollowup: { _, _ in true }
                         )
                     } else {
                         Button("Reopen fullscreen embed") { canonicalFullscreenOpen = true }

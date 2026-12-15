@@ -1,0 +1,17 @@
+schema_version: 2
+profile: concise
+id: shared-apple-ci
+title: Shared Apple CI and build Mac admission
+status: implementing
+goal: >-
+  The build Mac is used only for TestFlight/App Store builds and uploads and
+  explicitly needed tests on a connected physical device. All simulator and
+  macOS app tests run on GitHub Actions macOS runners.
+scope:
+  in:
+    - Admit release and attached-device workloads through the Mac job gate.
+    - Send Apple CI to the connector-managed account queue with per-project shares and borrowing.
+    - Batch requests on the newest main and verify one workflow per project before simulator cleanup.
+  out:
+    - Publication or visibility changes for private repositories.
+    - Deleting simulator runtimes or devices before both workflows have passed.

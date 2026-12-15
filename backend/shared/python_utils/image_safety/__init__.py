@@ -1,6 +1,6 @@
 # backend/shared/python_utils/image_safety/__init__.py
 #
-# Image safety pipeline package — orchestrates Sightengine + Gemini + Groq
+# Image safety pipeline package — orchestrates typed image safety decisions
 # safeguard for the images-generate skill (input and output stages).
 #
 # Architecture: docs/architecture/image-safety-pipeline.md

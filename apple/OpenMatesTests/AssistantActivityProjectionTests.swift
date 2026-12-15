@@ -195,6 +195,18 @@ final class AssistantActivityMessageFormatTests: XCTestCase {
             XCTAssertEqual(result.last, language + ":activity_done")
         }
     }
+    // contract-test: supporting surface=gui.apple assertions=chats.surface.semantic-parity
+    func testSeveralFocusNamesShareTheTemplateQuotesWithTheLocalizedSeparator() {
+        let state = AssistantActivitySummaryState(apps: [], memories: [], focuses: ["Workout log", "Meal plan"], subChats: false)
+        let result = AssistantActivitySummary.candidates(state) { key, values in
+            switch String(key.split(separator: ".").last!) {
+            case "quoted_list_separator": return "’, ‘"
+            case "focus_activated": return "Activated ‘" + values["focus"]! + "’ focus mode"
+            default: return key
+            }
+        }
+        XCTAssertEqual(result.first, "Activated ‘Workout log’, ‘Meal plan’ focus mode")
+    }
 }
 
 @MainActor

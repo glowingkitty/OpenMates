@@ -113,7 +113,7 @@ class EphemeralLogMetadata(BaseModel):
 class EphemeralClientLogsRequest(BaseModel):
     """Request body for ephemeral client log forwarding."""
     logs: List[EphemeralLogEntry] = Field(
-        ..., max_length=50, description="Batch of log entries (max 50)"
+        ..., max_length=200, description="Batch of log entries (max 200)"
     )
     metadata: Optional[EphemeralLogMetadata] = Field(default=None)
     session_pseudonym: str = Field(

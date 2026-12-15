@@ -19,7 +19,10 @@ one definition. See .claude/rules/session-lifecycle.md.
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import sys
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -49,7 +52,7 @@ REGENERABLE_GENERATED_ARTIFACTS = SPECIFICATION_GENERATED_ARTIFACTS | RUST_MIGRA
 
 
 @contextmanager
-def fresh_generated_artifacts(root: Path, paths: list[str], *, specification_governed: bool):
+def fresh_generated_artifacts(root: Path, paths: list[str], *, specification_governed: bool, isolated=False):
     """Regenerate stale generated files for one publication; restore them after.
 
     Yields the generator warnings (empty when everything rebuilt). Does nothing
@@ -69,12 +72,16 @@ def fresh_generated_artifacts(root: Path, paths: list[str], *, specification_gov
         snapshot[relative] = target.read_bytes() if target.is_file() else None
     reset = sorted(SPECIFICATION_GENERATED_ARTIFACTS) if rebuild_specifications else sorted(RUST_MIGRATION_GENERATED_ARTIFACTS)
     try:
-        warnings = worktree_fast_forward.regenerate(
-            root,
-            reset,
-            specification=set(SPECIFICATION_GENERATED_ARTIFACTS),
-            rust_migration=set(RUST_MIGRATION_GENERATED_ARTIFACTS),
-        )
+        if isolated:
+            _regenerate_in_e2b(root, rebuild_specifications)
+            warnings = []
+        else:
+            warnings = worktree_fast_forward.regenerate(
+                root,
+                reset,
+                specification=set(SPECIFICATION_GENERATED_ARTIFACTS),
+                rust_migration=set(RUST_MIGRATION_GENERATED_ARTIFACTS),
+            )
         specification_failures = [w for w in warnings if w.startswith("specifications.py ")]
         if specification_failures:
             # Without this the preflight reports a misleading "assertion-index.yml
@@ -94,6 +101,27 @@ def fresh_generated_artifacts(root: Path, paths: list[str], *, specification_gov
                 target.unlink(missing_ok=True)
             elif not target.is_file() or target.read_bytes() != data:
                 target.write_bytes(data)
+
+
+def _regenerate_in_e2b(root: Path, specifications: bool) -> None:
+    python = Path.home() / ".cache/openmates/heavy-remote/venv/bin/python"
+    if not python.is_file():
+        raise RuntimeError("The E2B SDK is required for ci-source. Run heavy_slot.py remote-setup.")
+    with tempfile.TemporaryDirectory(prefix="ci-source-outputs-") as directory:
+        command = [str(python), str(Path(__file__).with_name("ci_source_remote.py")), str(root), directory]
+        if specifications:
+            command.append("--specifications")
+        result = subprocess.run(command, timeout=1600, check=False)
+        if result.returncode:
+            raise RuntimeError("E2B could not generate the CI source metadata. The candidate was not published.")
+        for name in sorted(REGENERABLE_GENERATED_ARTIFACTS):
+            source, destination = Path(directory) / name, root / name
+            if source.is_file():
+                if destination.is_symlink():
+                    raise RuntimeError(f"Refusing a generated artifact symlink: {name}")
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, destination)
+
 
 
 def plan_only_tracking(

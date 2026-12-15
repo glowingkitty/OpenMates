@@ -254,11 +254,11 @@ assertions:
     depends_on: [models.AudioSpeakRequestItem.voice, examples.safety_rejections]
   - id: audio-speak.safety.semantic-safeguard-required
     type: security
-    must: Every valid text-to-speech request is classified before provider execution by deterministic rules first and then by the Groq-hosted openai/gpt-oss-safeguard-20b model using an OpenMates optimized audio-speech safety prompt. The safeguard returns an explicit approve or reject decision and hard-blocks malicious speech, fraud, impersonation, coercion, credential-harvesting, and deceptive synthetic-audio intent; safe deterministic allowlists do not bypass the semantic safeguard.
+    must: Every valid user-authored text-to-speech request receives deterministic media rules followed by a Jev safety decision. When Jev cannot decide, a second typed decision model handles the request. The check rejects malicious speech, fraud, payment redirection, impersonation, voice cloning, coercion, credential harvesting, and deceptive synthetic audio. A deterministic allow still requires semantic approval.
     depends_on: [models.AudioSpeakRequestItem.text, models.AudioSpeakRequestItem.voice, examples.safety_rejections, examples.boundary_cases]
   - id: audio-speak.safety.provider-call-after-approval
     type: security
-    must: ElevenLabs speech generation starts only after the GPT OSS safeguard approves the request; rejected or safeguard-error requests produce a visible safe error, call no speech provider, and charge no generation credits.
+    must: ElevenLabs speech generation starts only after the speech safety decision approves the request; rejected or decision-error requests produce a visible safe error, call no speech provider, and charge no generation credits.
     depends_on: [models.AudioSpeakRequestItem.text, models.AudioSpeakResult.credits_charged, examples.safety_rejections, examples.error_outputs]
   - id: audio-speak.safety.minimal-classifier-payload
     type: privacy

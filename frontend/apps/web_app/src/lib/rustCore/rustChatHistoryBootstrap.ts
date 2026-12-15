@@ -193,9 +193,11 @@ export function installRustChatHistory(): () => void {
 	};
 
 	/** One live session; re-admitted lazily after a failure closed the previous one. */
-	const ensureSession = (): Promise<ProductionSavedChatSession> => {
+	const ensureSession = (confirmedVoiceChat = false): Promise<ProductionSavedChatSession> => {
 		if (session && !session.signal.aborted) return Promise.resolve(session);
-		if (!navigator.onLine || (!pending && Date.now() < serverCheckBlockedUntil)) return Promise.reject(new Error('unavailable'));
+		if (!confirmedVoiceChat && (!navigator.onLine || (!pending && Date.now() < serverCheckBlockedUntil))) {
+			return Promise.reject(new Error('unavailable'));
+		}
 		if (!pending) markRustStage('session-start');
 		pending ??= admit()
 			.then((created) => { session = created; markRustStage('session-ready'); notifyServerCheckedSession(); return created; },
@@ -453,7 +455,10 @@ export function installRustChatHistory(): () => void {
 	const unregisterFrameSink = registerSocketFrameSink({
 		hasServerSession: () => !!session && !session.signal.aborted,
 		hasLocalSession: () => !!local && !local.signal.aborted,
-		ensureServerSession: () => ensureSession().then(() => undefined),
+		// Voice admission follows the authenticated socket's chat preparation
+		// receipt. Attempt the normal server check even if a background network
+		// check backed off or the browser still reports offline.
+		ensureServerSession: () => ensureSession(true).then(() => undefined),
 		ingest: (frames) => enqueue(() => session && !session.signal.aborted ? session.ingestSocketFrames(frames) : Promise.reject(new Error('session_expired'))),
 		admit: (chatId, teamId) => enqueue(() => {
 			// Admission stage marker (see socketFrameForwarder.markAdmit): past the page read queue, Worker op in flight.

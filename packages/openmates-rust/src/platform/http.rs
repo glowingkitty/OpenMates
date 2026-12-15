@@ -1,8 +1,13 @@
 //! Thin HTTP execution adapter. Protocol/auth decisions remain in Client.
-use crate::error::{Error, Result};
+use crate::error::Result;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use reqwest::{Client, RequestBuilder};
+#[path = "native_http.rs"]
+mod native;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use native::{Client, RequestBuilder};
+#[cfg(not(target_arch = "wasm32"))]
+pub use native::{NativeHttpExecutor, NativeHttpRequest, NativeHttpResponse};
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) type Response = reqwest::Response;
 #[cfg(target_arch = "wasm32")]
@@ -14,13 +19,7 @@ pub(crate) use browser::{Client, RequestBuilder, Response};
 pub(crate) fn client() -> Result<Client> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(std::time::Duration::from_secs(10))
-            .timeout(std::time::Duration::from_secs(60))
-            .user_agent("OpenMatesSDK/0.1 (Rust)")
-            .build()
-            .map_err(|_| Error::Offline)
+        Client::new()
     }
     #[cfg(target_arch = "wasm32")]
     {

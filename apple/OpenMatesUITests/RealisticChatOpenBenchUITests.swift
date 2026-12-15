@@ -36,10 +36,22 @@ final class RealisticChatOpenBenchUITests: XCTestCase {
 
     // contract-test: supporting surface=gui.apple assertions=chat-navigation.open.local-first-coherent
     func testRealisticChatsOpenFromSidebarUnderOneSecondWithoutPopInAndScrollSmoothly() throws {
+        try runBench(webCards: true)
+    }
+
+    /// The same run with the native Swift cards: the before/after baseline for
+    /// the shared web card renderer (docs/architecture/apple/web-card-renderer.md).
+    // contract-test: supporting surface=gui.apple assertions=chat-navigation.open.local-first-coherent
+    func testRealisticChatsOpenWithNativeCardsBaseline() throws {
+        try runBench(webCards: false)
+    }
+
+    private func runBench(webCards: Bool) throws {
+        let label = webCards ? "web cards" : "native cards"
         let app = XCUIApplication()
         // The chat-navigation flag provides the offline fixture account.
         app.launchArguments = ["--ui-test-authenticated-chat-navigation", "--ui-test-realistic-chat-bench",
-                               "--ui-test-chat-open-probe"]
+                               "--ui-test-chat-open-probe", "--web-cards", webCards ? "on" : "off"]
         app.launchEnvironment["UI_TEST_REALISTIC_CHAT_BENCH"] = "1"
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
@@ -53,16 +65,16 @@ final class RealisticChatOpenBenchUITests: XCTestCase {
                 Thread.sleep(forTimeInterval: 3.5)
             }
         }
-        attach(XCUIScreen.main.screenshot(), name: "Realistic 10,000-message chat after open")
+        attach(XCUIScreen.main.screenshot(), name: "Realistic 10,000-message chat after open (\(label))")
 
         // The last open is the 10,000-message chat: scroll it in the app.
         app.buttons["chat-open-probe-scroll"].tap()
         Thread.sleep(forTimeInterval: 14)
-        attach(XCUIScreen.main.screenshot(), name: "Realistic 10,000-message chat after scroll run")
+        attach(XCUIScreen.main.screenshot(), name: "Realistic 10,000-message chat after scroll run (\(label))")
 
         let summary = probe.label
         let text = XCTAttachment(string: summary)
-        text.name = "realistic-chat-open-bench"
+        text.name = "realistic-chat-open-bench-\(webCards ? "web" : "native")"
         text.lifetime = .keepAlways
         add(text)
 
@@ -87,8 +99,15 @@ final class RealisticChatOpenBenchUITests: XCTestCase {
             table.append("scroll \(scroll.raw)")
             XCTAssertEqual(scroll.over100, 0, "scroll frames over \(frameStallMilliseconds) ms: \(scroll.raw)")
         }
+        // App start (process start to first window) and peak app memory, for the
+        // before/after comparison; reported, not gated.
+        for key in ["start", "mem"] {
+            if let value = summary.split(separator: " ").first(where: { $0.hasPrefix("\(key)=") }) {
+                table.append(String(value))
+            }
+        }
         let result = XCTAttachment(string: table.joined(separator: "\n"))
-        result.name = "realistic-chat-open-table"
+        result.name = "realistic-chat-open-table-\(webCards ? "web" : "native")"
         result.lifetime = .keepAlways
         add(result)
     }

@@ -77,15 +77,21 @@ def build_model_usage_breakdown(
         if purpose == "summary":
             _validate_summary_bucket(bucket)
         model_id, tariff = _pricing_for_bucket(bucket, pricing_lookup, default_provider)
+        pricing_host = bucket.get("inference_host")
+        default_tariff = tariff.get("credit_customer_tariff") if purpose is None else None
+        pricing_model_id = None
+        if default_tariff:
+            pricing_host = tariff["credit_customer_host"]
+            pricing_model_id = tariff["credit_customer_model"]
+            tariff = default_tariff
         input_tokens = int(bucket.get("input_tokens") or 0)
         output_tokens = int(bucket.get("output_tokens") or 0)
         legacy_output = bucket.get("legacy_billable_output_tokens")
         cache_policy = tariff.get("cache_pricing", {})
-        inference_host = bucket.get("inference_host")
         # A lapsed review bills the same inclusive totals as an eligible route.
         eligible_policy = (
-            is_cache_tariff_eligible(cache_policy, inference_host)
-            or is_cache_review_lapsed(cache_policy, inference_host)
+            is_cache_tariff_eligible(cache_policy, pricing_host)
+            or is_cache_review_lapsed(cache_policy, pricing_host)
         )
         charged_output = (
             output_tokens if purpose == "summary" or tariff.get("bill_reasoning_tokens") is True or eligible_policy or legacy_output is None
@@ -116,7 +122,7 @@ def build_model_usage_breakdown(
             legacy_billable_input=None if purpose == "summary" else bucket.get("legacy_billable_input_tokens"),
             model_pricing_details=tariff,
             usage_source=source,
-            inference_host=bucket.get("inference_host"),
+            inference_host=pricing_host,
             legacy_billable_output=None if purpose == "summary" else legacy_output,
         )
         if active:
@@ -142,11 +148,11 @@ def build_model_usage_breakdown(
         sources.add(source)
         context_band, rates = select_customer_context_band(
             model_pricing_details=tariff,
-            inference_host=bucket.get("inference_host"),
+            inference_host=pricing_host,
             input_total=input_tokens,
         )
         one_hour_hosts = tariff.get("cache_pricing", {}).get("cache_write_1h_hosts")
-        one_hour_rate_visible = one_hour_hosts is None or bucket.get("inference_host") in one_hour_hosts
+        one_hour_rate_visible = one_hour_hosts is None or pricing_host in one_hour_hosts
         entry = {
             "model_id": model_id,
             "inference_host": bucket.get("inference_host"),
@@ -170,6 +176,8 @@ def build_model_usage_breakdown(
             "category_credits": category_strings,
             "raw_credits": decimal_string(entry_receipt_raw),
         }
+        if pricing_model_id:
+            entry["pricing_model_id"] = pricing_model_id
         write_billing = tariff.get("cache_pricing", {}).get("write_billing")
         if active and write_billing in {"included_in_input", "separate"}:
             entry["write_billing"] = write_billing

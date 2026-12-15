@@ -183,6 +183,31 @@ final class EmbedCompactChromeParityUITests: XCTestCase {
         attach("More menu|code-code")
     }
 
+    // contract-test: direct surface=gui.apple assertions=projects.agentic.card-opens-project-file
+    func testOpenInProjectSitsBesideCloseOrInMore() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--dev-preview", "embeds", "--dev-preview-app", "web", "--dev-preview-theme", "light",
+            "--embed-registry-key", "code-code", "--embed-surface", "fullscreen",
+            "--ui-test-code-edit-versions", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"
+        ]
+        app.launch()
+        let close = app.buttons["embed-minimize"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 8), app.debugDescription)
+        let project = app.buttons["embed-open-in-project"].firstMatch
+        if app.windows.firstMatch.frame.width >= 560 {
+            XCTAssertTrue(project.waitForExistence(timeout: 5), "Open in Project beside Close")
+            XCTAssertLessThan(project.frame.maxX, close.frame.minX, "Open in Project sits left of Close")
+            XCTAssertEqual(project.frame.midY, close.frame.midY, accuracy: 2)
+            attach("Open in Project beside Close|code-code")
+        } else {
+            XCTAssertFalse(project.exists, "Narrow header lists Open in Project in More")
+            app.buttons["embed-more-button"].firstMatch.tap()
+            XCTAssertTrue(project.waitForExistence(timeout: 3), "Open in Project entry in More")
+            attach("Open in Project in More|code-code")
+        }
+    }
+
     // contract-test: direct surface=gui.apple assertions=shared-embed-fullscreen.followup
     func testFollowupComposerStaysAtTheBottom() {
         let app = launch("docs-doc", surface: "fullscreen")

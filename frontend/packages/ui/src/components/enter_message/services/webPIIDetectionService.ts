@@ -25,8 +25,11 @@ export const WEB_PII_MAX_ENHANCED_CHARS = 2_048;
 // a loaded host). Text past the budget keeps the basic detector's result.
 export const WEB_PII_DOCUMENT_BUDGET_MS = 30_000;
 export const WEB_PII_MAX_DOCUMENT_CHARS = 200_000;
-export interface WebPIIScanContext { purpose?: 'preview' | 'send' | 'document'; deadline?: number; enhancedEnabled?: boolean; failureRetried?: boolean; budgetExceeded?: boolean }
+export interface WebPIIScanContext { supersedable?: boolean; purpose?: 'preview' | 'send' | 'document'; deadline?: number; enhancedEnabled?: boolean; failureRetried?: boolean; budgetExceeded?: boolean }
 /** A bounded scan ran out of time; the caller may refine in the background. */
+/** A queued typing-time scan was dropped because newer text replaced it before it ran. */
+// figma-visual-proof: not-required (scan queue scheduling only, nothing visible changes)
+export class WebPIISupersededError extends Error { constructor() { super('Private data scan superseded by newer text'); this.name = 'WebPIISupersededError'; } }
 export class WebPIIBudgetError extends Error { constructor() { super('Enhanced private data detection exceeded its time budget'); } }
 /** One captured send: every text field waits for the model, without a time budget. */
 export function createWebPIIScanContext(): WebPIIScanContext { return { purpose: 'send', enhancedEnabled: isWebPIIModelEnabled() }; }
@@ -167,7 +170,7 @@ export async function preloadWebPIIDetector(): Promise<void> {
   return ready;
 }
 
-interface Scan { text: string; options: PIIDetectionOptions; purpose: 'preview' | 'send' | 'document'; deadline: number; phase: 'queued' | 'loading' | 'inference' | 'done'; resolve: (matches: PIIMatch[]) => void; reject: (error: Error) => void }
+interface Scan { supersedable?: boolean; text: string; options: PIIDetectionOptions; purpose: 'preview' | 'send' | 'document'; deadline: number; phase: 'queued' | 'loading' | 'inference' | 'done'; resolve: (matches: PIIMatch[]) => void; reject: (error: Error) => void }
 function isScanDone(scan: Scan): boolean { return scan.phase === 'done'; }
 function expireScan(scan: Scan, reason: 'timeout' | 'partial' = 'timeout'): boolean {
   if (Date.now() < scan.deadline) return false;
@@ -356,7 +359,7 @@ export async function detectPIIForWeb(text: string, options: PIIDetectionOptions
   try {
     const matches = await new Promise<PIIMatch[]>((resolve, reject) => {
       const scan: Scan = {
-        text, options: snapshot, purpose, deadline: context.deadline!, phase: 'queued',
+        text, options: snapshot, purpose, supersedable: context.supersedable, deadline: context.deadline!, phase: 'queued',
         resolve(matches) { clearTimeout(timer); scan.phase = 'done'; resolve(matches); },
         reject(error) { clearTimeout(timer); scan.phase = 'done'; reject(error); },
       };
@@ -379,6 +382,13 @@ export async function detectPIIForWeb(text: string, options: PIIDetectionOptions
         }
         scan.reject(new WebPIIBudgetError());
       }, remaining) : undefined;
+      // Typing-time prewarm scans: only the latest text matters. Drop older queued
+      // ones (a running one may finish); click-time scans are never supersedable.
+      if (scan.supersedable) {
+        for (let i = queue.length - 1; i >= 0; i--) {
+          if (queue[i].supersedable) queue.splice(i, 1)[0].reject(new WebPIISupersededError());
+        }
+      }
       queue.push(scan);
       void drain();
     });

@@ -1,0 +1,1 @@
+var e=new WeakMap;function t(t,n){function r(n){n?e.set(t,n):e.delete(t),t.toggleAttribute(`data-content-zoom-surface`,!!n),t.toggleAttribute(`data-content-zoom-includes-images`,n?.includesImages===!0)}return r(n),{update:r,destroy:()=>r(null)}}export{t};

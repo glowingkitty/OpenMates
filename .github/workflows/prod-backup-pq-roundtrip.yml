@@ -1,0 +1,39 @@
+name: Production backup post-quantum round trip
+
+# Proves the nightly backup's real snapshot/bundle/encrypt/decrypt helpers with a
+# post-quantum age recipient (mlkem768x25519) against a throwaway Vault: encrypt,
+# decrypt, unseal with the restored key, read the transit secret back. No
+# production or dev access; the age release is pinned and checksum-verified.
+on:
+  pull_request:
+    paths:
+      - deployment/prod_server/backup/**
+      - scripts/tests/test_prod_backup_*.py
+      - backend/core/vault/config/**
+      - .github/workflows/prod-backup-pq-roundtrip.yml
+  push:
+    branches: [dev, main]
+    paths:
+      - deployment/prod_server/backup/**
+      - scripts/tests/test_prod_backup_*.py
+      - backend/core/vault/config/**
+      - .github/workflows/prod-backup-pq-roundtrip.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  roundtrip:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-pytest
+      - name: Backup script contract and PQ round trip
+        run: /usr/bin/python3 -m pytest --noconftest -q scripts/tests/test_prod_backup_scripts.py scripts/tests/test_prod_backup_pq_roundtrip.py

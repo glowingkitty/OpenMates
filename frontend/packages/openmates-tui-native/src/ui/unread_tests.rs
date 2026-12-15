@@ -132,3 +132,17 @@ fn counters_show_on_continue_cards_and_sidebar_rows_capped_at_nine_plus() {
     assert!(screen.contains("Rainbows"));
     assert!(!screen.contains("●0") && !screen.contains("● Rainbows"));
 }
+
+#[test]
+fn a_refresh_with_a_newer_reply_moves_an_unmoved_unread_anchor_to_that_reply() {
+    let mut ui = signed_in(1);
+    ui.set_cached_chat(long_reply_chat());
+    render(&mut ui, 120, 30);
+    let mut refreshed = long_reply_chat();
+    refreshed.messages.push(Message { id: "u2".into(), role: "user".into(), content: "Hello".into(), ..Message::default() });
+    refreshed.messages.push(Message { id: "a2".into(), role: "assistant".into(), content: "NEWER_REPLY_FIRST_LINE".into(), ..Message::default() });
+    ui.set_chat(refreshed);
+    let screen = render(&mut ui, 120, 30);
+    assert!(screen.contains("NEWER_REPLY_FIRST_LINE"), "refresh follows the newest reply");
+    assert!(!screen.contains("Step 1 of the explanation."));
+}

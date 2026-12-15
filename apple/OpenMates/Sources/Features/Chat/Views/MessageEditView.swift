@@ -121,10 +121,7 @@ enum RememberMessageDraft {
     }
     static func isForgotten(_ message: Message, messages: [Message], checkpoint: Int?) -> Bool {
         guard let checkpoint else { return false }
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        guard let createdAt = fractional.date(from: message.createdAt)
-            ?? ISO8601DateFormatter().date(from: message.createdAt) else { return false }
+        guard let createdAt = ISODate.parse(message.createdAt) else { return false }
         return Int(createdAt.timeIntervalSince1970) <= checkpoint
     }
 

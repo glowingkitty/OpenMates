@@ -15,13 +15,8 @@ import { registerWorkspaceCacheClear } from "./workspaceCacheLifecycle";
 export type AccountChatKeyCacheRecord = {
   accountId: string;
   apiEndpoint: string;
-  key: {
-    version: 1;
-    algorithm: "x25519-xsalsa20poly1305";
-    key_id: string;
-    public_key: string;
-    encrypted_private_key: string;
-  };
+  /** The server's `key` record as returned (identity backup plus, once enrolled, the X-Wing fields); opened only by the Rust core. */
+  key: { version: 1; key_id: string; [field: string]: unknown };
 };
 
 const ACCOUNT_CHAT_KEY_CACHE_KEY = "account_chat_key_backup_v1";

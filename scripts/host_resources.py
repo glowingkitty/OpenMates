@@ -52,8 +52,17 @@ ALERT_AFTER_SECONDS = 20 * 60
 DISK_FLOOR_BYTES = 10 * guard.GIB
 DISK_WARN_PERCENT = 75.0
 DISK_HIGH_PERCENT = 85.0
+DISK_RUNWAY_BYTES = 25 * guard.GIB
+DISK_RUNWAY_REARM_BYTES = 5 * guard.GIB
 DISK_REARM_POINTS = 2.0
 DISK_SERVICE = "openmates-disk-coordinator.service"
+# Disk is never a question for Marco (owner, 5 Dec 2026, TASK-6543): a disk problem runs the
+# deterministic policy (scripts/disk_policy.py, config/disk-policy/dev-host.json) at most every
+# DISK_POLICY_INTERVAL; a notice (never a question) goes out only when the 85% level or the runway
+# floor is still crossed DISK_POLICY_GRACE after a policy run started for that incident.
+DISK_POLICY_INTERVAL = 30 * 60
+DISK_POLICY_GRACE = 60 * 60
+DISK_NOTICE_KEYS = ("disk_high", "disk_runway")
 ALERT_CHAT_ID = "host-resources-guard"
 SUBPROCESS_TIMEOUT = 240
 SCRIPTS = Path(__file__).resolve().parent
@@ -70,10 +79,6 @@ ZELLIJ_RECOMMENDATION = (
     "per-thread CPU in /proc/<pid>/task/*/stat), archive finished chats so their tabs close "
     "(claude_idle_chats.py list), and restart the session only after every chat in it can be resumed "
     "(claude --resume) and the remote-control bridge is restarted.")
-DISK_RECOMMENDATION = (
-    "Cleanup runs automatically from 75% (disk coordinator, oldest first within each "
-    "category's budget). See python3 scripts/host_disk_usage.py status for the category "
-    "over budget, then free it or raise its budget.")
 DEFAULT_RECOMMENDATION = (
     "Look at the idle-but-kept chats (claude_idle_chats.py list) and archive the "
     "finished ones, or stop the biggest process listed in logs/host-load-guard/events.jsonl.")
@@ -93,8 +98,11 @@ def disk_problem(path: Path, min_free: int = DISK_FLOOR_BYTES, max_percent: floa
 def disk_levels(path: Path, state: dict) -> dict[str, str | None]:
     """Problem text per disk alert level; an open incident stays open until DISK_REARM_POINTS below its level."""
     levels = {"disk": DISK_WARN_PERCENT, "disk_high": DISK_HIGH_PERCENT}
-    return {key: disk_problem(path, DISK_FLOOR_BYTES, level - DISK_REARM_POINTS if key in state else level)
-            for key, level in levels.items()}
+    problems = {key: disk_problem(path, DISK_FLOOR_BYTES, level - DISK_REARM_POINTS if key in state else level)
+                for key, level in levels.items()}
+    runway = DISK_RUNWAY_BYTES + (DISK_RUNWAY_REARM_BYTES if "disk_runway" in state else 0)
+    problems["disk_runway"] = disk_problem(path, runway, 100.0)
+    return problems
 
 
 def load(directory: Path) -> dict:
@@ -226,24 +234,80 @@ def track(state: dict, key: str, problem: str | None, now: float,
         return None, False
     if not incident:
         state[key] = {"since": now, "alerted": False, "problem": problem}
-        return problem, False
+        return problem, after == 0
     incident["problem"] = problem
     return problem, not incident["alerted"] and now - incident["since"] >= after
 
 
+def alert_question(problem: str, after: float) -> str:
+    """One short question ending in its only question mark (push_decision_guard.shape_error); details stay
+    in the event log. 2026-12-04: the old text ended with "Self-healing tried: ….", so every disk alert
+    was refused and the owner learned of a 98% full disk from a stuck chat, not from this guard."""
+    short = problem.split(" (", 1)[0].split(";", 1)[0].strip()
+    waited = f" for {int(after) // 60} min" if after else ""
+    return f"Dev server short on resources ({short[:40]}){waited}; check it?"
+
+
+# Question and recommendation share a 120 character limit; a longer push is cut,
+# loses its question mark and is refused. The detailed advice goes to the event log.
+PUSH_ANSWER = "yes"
+
+
 def alert(problem: str, healed: str, directory: Path, after: float = ALERT_AFTER_SECONDS,
           recommendation: str = DEFAULT_RECOMMENDATION) -> bool:
-    question = (f"The dev server is short on resources and could not fix it itself for "
-                f"{int(after) // 60} min: {problem}. Self-healing tried: {healed}.")
+    question = alert_question(problem, after)
     env = dict(os.environ, CLAUDE_CODE_SESSION_ID=ALERT_CHAT_ID, CLAUDE_CHAT_TITLE="Host resources guard")
     result = subprocess.run(
         [sys.executable, str(SCRIPTS / "agent_question.py"), "ask", "--force", "--question", question,
-         "--recommendation", recommendation],
+         "--recommendation", PUSH_ANSWER],
         capture_output=True, text=True, timeout=60, env=env, check=False)
     guard.append_event(directory, "resources_alert", {"problem": problem, "healed": healed,
+                                                      "advice": recommendation,
                                                       "sent": result.returncode == 0,
                                                       "error": result.stderr.strip()[-300:]})
     return result.returncode == 0
+
+
+def run_disk_policy(state: dict, now: float, directory: Path, problem: str) -> str:
+    """Start the dev-host disk policy (through the coordinator); returns what was done for the event log."""
+    if now - float(state.get("disk_policy_at", 0)) < DISK_POLICY_INTERVAL:
+        return "disk policy cleanup already running"
+    state["disk_policy_at"] = now
+    result = _script("disk_policy.py", "run", "--machine", "dev-host", "--apply",
+                     "--reason", f"host resources guard: {problem.split(';', 1)[0]}")
+    guard.append_event(directory, "disk_policy_run", {"problem": problem, "code": result.returncode,
+                                                      "output": result.stdout.strip()[-300:],
+                                                      "error": result.stderr.strip()[-300:]})
+    return "started the disk policy cleanup" if result.returncode == 0 else "disk policy cleanup failed to start"
+
+
+def send_notice(text: str) -> bool:
+    """A Discord notice (not a question): nothing for Marco to answer."""
+    import chat_usage_watch  # noqa: E402 - sibling script, imported only when a notice is due
+
+    return chat_usage_watch.send(text)
+
+
+def disk_incidents(state: dict, disk: dict[str, str | None], now: float, directory: Path,
+                   send=None) -> None:
+    """Track disk incidents; one notice per incident only when the policy could not fix it in time."""
+    for key in ("disk", *DISK_NOTICE_KEYS):
+        was = state.get(key)
+        problem, _due = track(state, key, disk.get(key), now, 0)
+        if was and problem is None:
+            guard.append_event(directory, "resources_recovered", {"kind": key, "since": was["since"]})
+        if problem is None or key not in DISK_NOTICE_KEYS or state[key]["alerted"]:
+            continue
+        latest = float(state.get("disk_policy_at", 0))
+        if "policy_at" not in state[key] and latest >= state[key]["since"] - DISK_POLICY_INTERVAL:
+            state[key]["policy_at"] = latest  # the first policy run of this incident
+        if now - float(state[key].get("policy_at", now)) < DISK_POLICY_GRACE:
+            continue  # no policy run for this incident yet, or it still has time
+        text = (f"Dev {problem.split(' (', 1)[0]} after automatic cleanup; "
+                f"policy log: python3 scripts/disk_policy.py log."
+                + (f" {problem.split('; ', 1)[1]}" if "; " in problem else ""))[:600]
+        state[key]["alerted"] = bool((send or send_notice)(text))
+        guard.append_event(directory, "disk_notice", {"problem": problem, "sent": state[key]["alerted"]})
 
 
 def tick(sample: guard.Sample, decision: guard.Decision, directory: Path | None = None,
@@ -292,7 +356,7 @@ def tick(sample: guard.Sample, decision: guard.Decision, directory: Path | None 
         growers = host_disk_usage.growth_summary(repo / "logs" / "host-disk", repo.parent)
         extra += f"; {growers}" if growers else ""
         disk = {key: problem + extra if problem else None for key, problem in disk.items()}
-        healed.append("disk cleanup is left to the disk coordinator")
+        healed.append(run_disk_policy(state, now, directory, next(p for p in disk.values() if p)))
 
     zellij_over = zellij_over_limit(state, now, zellij_servers())
     zellij = "; ".join(zellij_over.values()) or None
@@ -303,9 +367,8 @@ def tick(sample: guard.Sample, decision: guard.Decision, directory: Path | None 
     if healed:
         state["healed"] = healed
     checks = (("memory", memory, ALERT_AFTER_SECONDS, DEFAULT_RECOMMENDATION),
-              ("disk", disk["disk"], ALERT_AFTER_SECONDS, DISK_RECOMMENDATION),
-              ("disk_high", disk["disk_high"], ALERT_AFTER_SECONDS, DISK_RECOMMENDATION),
               ("zellij", zellij, ZELLIJ_ALERT_AFTER_SECONDS, ZELLIJ_RECOMMENDATION))
+    disk_incidents(state, disk, now, directory)
     for key, problem, after, recommendation in checks:
         was = state.get(key)
         problem, due = track(state, key, problem, now, after)

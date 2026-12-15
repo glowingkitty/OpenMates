@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from celery.result import AsyncResult
 
 from backend.core.api.app.tasks.celery_config import app as celery_app
-from backend.core.api.app.services.limiter import limiter
+from backend.core.api.app.services.limiter import api_key_or_remote_address, limiter
 from backend.core.api.app.routes.apps_api import SessionOrApiKeyAuth
 
 from backend.shared.python_utils.task_ownership import read_task_owner
@@ -77,7 +77,7 @@ class TaskStatusResponse(BaseModel):
     error: Optional[str] = Field(None, description="Error details (only present when status is 'failed')")
 
 @router.get("/{task_id}", response_model=TaskStatusResponse)
-@limiter.limit("60/minute")
+@limiter.limit("60/minute", key_func=api_key_or_remote_address)
 async def get_task_status(
     task_id: str,
     request: Request,

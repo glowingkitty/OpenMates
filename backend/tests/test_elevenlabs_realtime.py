@@ -12,6 +12,7 @@ import aiohttp
 import pytest
 
 from backend.shared.providers.elevenlabs import realtime as provider
+from backend.shared.providers.elevenlabs.call_realtime import ElevenLabsCallSocket, MULTI_CONTEXT_URL
 
 
 class Socket:
@@ -31,6 +32,15 @@ class Socket:
 
     async def receive(self):
         return await self.frames.get()
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        message = await self.receive()
+        if message.type == aiohttp.WSMsgType.CLOSED:
+            raise StopAsyncIteration
+        return message
 
     def emit(self, payload, *, kind=aiohttp.WSMsgType.TEXT):
         self.frames.put_nowait(SimpleNamespace(type=kind, data=json.dumps(payload)))
@@ -68,6 +78,37 @@ def session(**kwargs):
 
 def audio(data=b"ID3public-fixture"):
     return {"audio": base64.b64encode(data).decode()}
+
+
+@pytest.mark.asyncio
+async def test_call_socket_reuses_connection_and_drops_cancelled_context_audio(transport):
+    socket, calls, clients = transport
+    connection = ElevenLabsCallSocket()
+    first, second = session(call_socket=connection), session(call_socket=connection)
+    try:
+        await first.open()
+        first_id = socket.sent[-1]["context_id"]
+        await first.append_text("First turn.")
+        await first.cancel()
+        await second.open()
+        second_id = socket.sent[-1]["context_id"]
+        assert first_id != second_id
+        await second.append_text("Second turn.")
+        await second.finish_input()
+        socket.emit({"context_id": first_id, **audio(b"interrupted")})
+        socket.emit({"context_id": first_id, "is_final": True})
+        socket.emit({"context_id": second_id, **audio(b"current")})
+        socket.emit({"context_id": second_id, "is_final": True})
+        assert (await asyncio.wait_for(second.receive(), 1)).audio_bytes == b"current"
+        assert (await asyncio.wait_for(second.receive(), 1)).final
+        assert [url for url, _ in calls] == [MULTI_CONTEXT_URL]
+        assert not socket.closed
+        assert {"context_id": first_id, "close_context": True} in socket.sent
+        assert {"context_id": second_id, "close_context": True} in socket.sent
+        assert not any(packet.get("close_socket") for packet in socket.sent)
+    finally:
+        await connection.close()
+    assert socket.closed and clients[0].closed
 
 
 @pytest.mark.asyncio

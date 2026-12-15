@@ -19,6 +19,7 @@ from typing import Any, Optional, Callable
 from urllib.request import getproxies, proxy_bypass
 
 import aiohttp
+import httpx
 from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect, status
 
 from backend.apps.audio.pricing import (
@@ -52,9 +53,7 @@ from backend.shared.providers.gemini_transcript_correction import (
 )
 from backend.shared.providers.workflow_transcript_correction import (
     CEREBRAS_WORKFLOW_CORRECTION_MODEL,
-    GROQ_WORKFLOW_CORRECTION_MODEL,
     correct_workflow_transcript_with_cerebras,
-    correct_workflow_transcript_with_groq,
 )
 from backend.shared.providers.transcript_correction import (
     MERCURY_CORRECTION_MODEL,
@@ -212,13 +211,9 @@ def _correction_enabled(context: Optional[str]) -> bool:
     ).strip().lower() in {"1", "true", "yes"}
 
 
-def _initial_correction_model(language: Optional[str], context: Optional[str]) -> str:
+def _initial_correction_model(context: Optional[str]) -> str:
     if context == "workflow":
-        return (
-            GROQ_WORKFLOW_CORRECTION_MODEL
-            if (language or "").lower().startswith("en")
-            else CEREBRAS_WORKFLOW_CORRECTION_MODEL
-        )
+        return CEREBRAS_WORKFLOW_CORRECTION_MODEL
     return MERCURY_CORRECTION_MODEL if mercury_correction_enabled() else GEMINI_CORRECTION_MODEL
 
 
@@ -230,7 +225,6 @@ async def _correct_segment(
 ) -> dict[str, str] | None:
     """Correct one bounded batch through the established provider policy."""
     workflow_context = context == "workflow"
-    first_workflow_model = _initial_correction_model(language, context)
     result: dict[str, str] | None = None
     correction_model = GEMINI_CORRECTION_MODEL
     if context == DICTATION_CORRECTION_CONTEXT:
@@ -248,44 +242,14 @@ async def _correct_segment(
         )
         correction_model = result["model"]
     if workflow_context:
-        workflow_providers = (
-            (
-                (
-                    GROQ_WORKFLOW_CORRECTION_MODEL,
-                    "kv/data/providers/groq",
-                    correct_workflow_transcript_with_groq,
-                ),
-                (
-                    CEREBRAS_WORKFLOW_CORRECTION_MODEL,
-                    "kv/data/providers/cerebras",
-                    correct_workflow_transcript_with_cerebras,
-                ),
-            )
-            if first_workflow_model == GROQ_WORKFLOW_CORRECTION_MODEL
-            else (
-                (
-                    CEREBRAS_WORKFLOW_CORRECTION_MODEL,
-                    "kv/data/providers/cerebras",
-                    correct_workflow_transcript_with_cerebras,
-                ),
-            )
-        )
-        for model, secret_path, correct in workflow_providers:
-            try:
-                key = await websocket.app.state.secrets_manager.get_secret(
-                    secret_path, "api_key"
-                )
-                if not key:
-                    continue
-                result = await correct(raw_transcript, key, language)
-                correction_model = model
-                break
-            except Exception as exc:
-                logger.warning(
-                    "Workflow transcript %s correction failed: %s",
-                    model,
-                    type(exc).__name__,
-                )
+        try:
+            key = await websocket.app.state.secrets_manager.get_secret("kv/data/providers/cerebras", "api_key")
+            if key:
+                result = await correct_workflow_transcript_with_cerebras(raw_transcript, key, language)
+                correction_model = CEREBRAS_WORKFLOW_CORRECTION_MODEL
+        except (httpx.HTTPError, KeyError, ValueError) as exc:
+            logger.warning("Workflow transcript correction unavailable: %s", type(exc).__name__)
+
     if result is None:
         google_key = await websocket.app.state.secrets_manager.get_secret(
             "kv/data/providers/google_ai_studio", "api_key"
@@ -327,7 +291,7 @@ async def _correct_and_send(
         return
     started = {"type": "correction.started"}
     if context != DICTATION_CORRECTION_CONTEXT:
-        started["model"] = _initial_correction_model(language, context)
+        started["model"] = _initial_correction_model(context)
     await websocket.send_json(started)
     try:
         result = (

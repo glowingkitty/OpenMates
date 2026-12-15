@@ -1,4 +1,5 @@
 """Initial single-call shortlists never substitute newer private bodies."""
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -142,6 +143,35 @@ async def test_failed_discovery_is_not_confirmed_empty(monkeypatch):
     monkeypatch.setattr(context_preselection, "_workflow_service", AsyncMock(return_value=None))
     assert await context_preselection.discover_workflow_metadata(request, None) == []
     assert request._workflow_metadata_discovery_complete is False
+
+
+# contract-test: supporting surface=rest_api assertions=workflows.chat.metadata-warmup,ai-model-routing.preprocessing.early-resolution
+@pytest.mark.asyncio
+async def test_warm_metadata_collectors_overlap_and_preserve_an_independent_failure(monkeypatch):
+    from backend.apps.ai.processing import agentic_context
+
+    focus_started = asyncio.Event()
+    workflows_started = asyncio.Event()
+    failure = RuntimeError("Private Focus temporarily unavailable")
+    workflow = [{"workflow_id": "workflow", "current_version_id": "current"}]
+
+    async def focus_read(*_args):
+        focus_started.set()
+        await workflows_started.wait()
+        raise failure
+
+    async def workflow_read(*_args):
+        workflows_started.set()
+        await focus_started.wait()
+        return workflow
+
+    monkeypatch.setattr(agentic_context, "private_focus_candidates", focus_read)
+    monkeypatch.setattr(context_preselection, "discover_workflow_metadata", workflow_read)
+    result = await asyncio.wait_for(
+        context_preselection.discover_warm_project_metadata(SimpleNamespace(), None, None, "test"),
+        timeout=1,
+    )
+    assert result == [failure, workflow]
 
 
 # contract-test: supporting surface=rest_api assertions=workflows.chat.metadata-warmup

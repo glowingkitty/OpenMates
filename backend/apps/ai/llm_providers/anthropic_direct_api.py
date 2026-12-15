@@ -6,9 +6,11 @@ import json
 import copy
 
 from .anthropic_reasoning import claude_reasoning_body
+from .off_loop import call_off_loop, events_off_loop
 from typing import Dict, Any, List, Optional, Union, AsyncIterator
 import tiktoken
 import anthropic
+import hashlib
 
 from .anthropic_shared import (
     AnthropicUsageMetadata, 
@@ -68,6 +70,54 @@ def _cache_creation_ttl_tokens(usage: Any) -> Dict[str, int]:
               for field in fields}
     return {field: value for field, value in values.items() if value is not None}
 
+
+
+def _short_hash(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()[:10]
+
+
+def _cache_layout(request_kwargs: Dict[str, Any], native: bool) -> str:
+    """Content-free prefix fingerprint: which cached part changes between turns.
+
+    Prints only short hashes and sizes of the tools and system blocks (and where
+    the breakpoints sit), never their text, so a cache miss can be traced to the
+    block that changed without logging prompts.
+    """
+    system = request_kwargs.get("system")
+    blocks = system if isinstance(system, list) else ([{"text": system}] if system else [])
+    parts = [
+        f"{_short_hash(block.get('text'))}:{len(block.get('text') or '')}"
+        f"{'*' if 'cache_control' in block else ''}"
+        for block in blocks
+    ]
+    marked_messages = sum(
+        1 for message in request_kwargs.get("messages", [])
+        if isinstance(message.get("content"), list)
+        and any(isinstance(b, dict) and "cache_control" in b for b in message["content"])
+    )
+    return (
+        f"native={native} tools={_short_hash(request_kwargs.get('tools'))}:{len(request_kwargs.get('tools') or [])} "
+        f"system=[{' '.join(parts)}] marked_messages={marked_messages} "
+        f"auto={'cache_control' in request_kwargs.get('extra_body', {})} "
+        f"messages=[{' | '.join(_message_layout(m) for m in request_kwargs.get('messages', []))}]"
+    )
+
+
+def _message_layout(message: Dict[str, Any]) -> str:
+    """Role plus hash:size of each heading-delimited section of each text block."""
+    content = message.get("content")
+    blocks = [{"type": "text", "text": content}] if isinstance(content, str) else (content or [])
+    rendered = []
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        text = block.get("text") if block.get("type") == "text" else None
+        if not isinstance(text, str):
+            rendered.append(f"{block.get('type')}:{_short_hash(block)[:6]}")
+            continue
+        sections = [part for part in text.split("\n#") if part] or [""]
+        rendered.append(",".join(f"{_short_hash(part)[:6]}:{len(part)}" for part in sections))
+    return f"{str(message.get('role'))[:1]}:{';'.join(rendered)}"
 
 async def invoke_direct_api(
     task_id: str,
@@ -161,7 +211,7 @@ async def invoke_direct_api(
             # into the wire JSON without changing legacy request typing.
             request_kwargs.setdefault("extra_body", {})["cache_control"] = {"type": "ephemeral"}
 
-        logger.debug(f"{log_prefix} Request prepared with caching optimizations.")
+        logger.info("%s cache_layout %s", log_prefix, _cache_layout(request_kwargs, native_cache_context is not None))
 
         require_tool = bool(anthropic_tools and tool_choice == "required" and (adaptive_reasoning or bare_model.startswith("claude-sonnet-5-5")))
         if stream:
@@ -232,7 +282,8 @@ async def _process_direct_api_response(
         # Log the actual request details for debugging
         logger.info(f"{log_prefix} Making request to Anthropic API with model '{model_id}'")
         endpoint = anthropic_client.beta.messages if native_cache_context is not None else anthropic_client.messages
-        response = endpoint.create(**request_kwargs)
+        # The SDK client is synchronous: its network wait runs in a thread so this event loop keeps serving.
+        response = await call_off_loop(endpoint.create, **request_kwargs)
         logger.info(f"{log_prefix} Received non-streamed response from Anthropic direct API.")
         
         # Calculate token breakdown from input messages (estimate)
@@ -345,12 +396,14 @@ async def _iterate_direct_api_stream(
     try:
         request_kwargs["stream"] = True
         endpoint = anthropic_client.beta.messages if native_cache_context is not None else anthropic_client.messages
-        stream = endpoint.create(**request_kwargs)
+        # The SDK client is synchronous: opening the stream and each read of it run
+        # in a thread, so this event loop keeps serving while the model is answering.
+        stream = await call_off_loop(endpoint.create, **request_kwargs)
         
         # Calculate token breakdown from input messages (estimate)
         token_breakdown = calculate_token_breakdown(messages, model_id, tools=tools)
 
-        for event in stream:
+        async for event in events_off_loop(stream):
             if event.type == "message_start":
                 start_message = getattr(event, "message", None)
                 provider_request_id = getattr(start_message, "id", None)
@@ -405,7 +458,8 @@ async def _iterate_direct_api_stream(
                 tool_call = current_tool_calls.pop(block_index, None)
                 if tool_call is not None:
                     input_json_parts = tool_call["input_json_parts"]
-                    if input_json_parts:
+                    # A call without arguments streams only empty partial_json chunks.
+                    if "".join(input_json_parts).strip():
                         arguments_raw = "".join(input_json_parts)
                         try:
                             args_dict = json.loads(arguments_raw)

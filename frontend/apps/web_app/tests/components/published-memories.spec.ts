@@ -54,7 +54,7 @@ test('discovers the actual Code and Design Memory catalogs in the existing Memor
 test('shows published Code Memories beside existing private memory types in app details', async ({ page }, testInfo) => {
   await page.goto('/dev/preview/settings/AppDetails?chrome=0&theme=light&background=%23dbeafe&width=700');
   await waitForComponentPreview(page);
-  await expect(page.getByText('Public memories are provided by apps and load automatically when relevant. Private memories are encrypted. Personal memories are shared with your approval or an explicit mention; Project memories load with active Project access.', {exact: true})).toBeVisible();
+  await expect(page.getByText('Public memories are provided by apps and load automatically when relevant. Private memories are encrypted. Personal memories default to automatic inclusion when relevant. You can change this for each memory. Project memories load with active Project access.', {exact: true})).toBeVisible();
   expect((await page.locator('.app-details').boundingBox())!.width).toBeLessThanOrEqual(700);
   const carousel = page.getByTestId('settings-memory-cards-scroll');
   for (const id of ['javascript', 'typescript', 'svelte', 'python']) {

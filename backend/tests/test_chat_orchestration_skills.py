@@ -4,6 +4,7 @@ The job layer (``chat_orchestration_jobs``) is replaced by an in-memory fake so
 these tests only cover the skill/hook logic; the real stack is covered by E2E.
 """
 
+import asyncio
 import importlib
 import inspect
 import json
@@ -492,3 +493,42 @@ async def test_message_origin_creator_sent_vs_user_typed(fake, monkeypatch):
                                                message_id="m2", job_id=None)
     assert sent == {"origin": "creator", "hop": 2, "sender_chat_id": "parent"}
     assert typed["origin"] == "user"
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.asyncio
+async def test_reads_started_at_a_warm_claim_give_the_same_result_and_are_taken_once(fake):
+    """A claimed warm edit starts both orchestration reads early; the result equals a fresh read."""
+    fake.spawned_list = [{"chat_id": "c1"}]
+    cache = FakeCache()
+    await turn(cache, message_id="evt-7", origin="automatic")
+    request = SimpleNamespace(creator_chat_id=None, chat_id=CHAT, user_id=USER, message_id="evt-7",
+                              is_incognito=False, is_anonymous=False)
+    fresh = await asyncio.gather(
+        hooks.orchestration_skill_additions(cache_service=cache, encryption_service=None, request_data=request),
+        hooks.orchestration_blocked_skills(cache_service=cache, request_data=request),
+    )
+    hooks.start_early_orchestration_reads(request, cache, None, None)
+    early = request._early_orchestration_reads
+    assert list(await early) == list(fresh)
+    # The early result still carries the write refusal of a turn the user did not send.
+    (_, _), (blocked, note) = await early
+    assert blocked == set(hooks.WRITE_SKILLS) and note
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.asyncio
+async def test_early_reads_of_a_turn_that_stops_before_main_processing_leave_no_unretrieved_error(fake, monkeypatch):
+    request = SimpleNamespace(creator_chat_id=None, chat_id=CHAT, user_id=USER, message_id="m",
+                              is_incognito=False, is_anonymous=False)
+
+    async def refused_read(**_):
+        raise RuntimeError("refusal read failed")
+
+    monkeypatch.setattr(hooks, "orchestration_blocked_skills", refused_read)
+    hooks.start_early_orchestration_reads(request, FakeCache(), None, None)
+    early = request._early_orchestration_reads
+    with pytest.raises(RuntimeError):
+        await asyncio.shield(early)
+    # The failure reaches whoever joins it; a turn that never joins it logs no unretrieved error.
+    assert early.done() and isinstance(early.exception(), RuntimeError)

@@ -62,7 +62,12 @@ async function runVector(suite,vector,fixture){
    }else if(api)await wait(refused(operation,'project_source_authoring_unavailable',true));
    else if(vector.mode==='cancel'&&index===0){const observed=operation().then(value=>({ok:true,value}),error=>({ok:false,error}));await control({op:'entered'});client.cancel();await control({op:'release'});const outcome=await wait(observed);assert.equal(outcome.ok,false,'accepted source cancel must reject');await wait(refused(()=>Promise.reject(outcome.error),'cancelled'));}
    else if(item.expected_error)await wait(refused(operation,item.expected_error));
-   else {const expected=item.operation==='create'?item.input:{...structuredClone(suite.seed),source_id:item.source_id,...item.input};assert.deepEqual(await wait(operation()),expected,'exact full arbitrary metadata/source DTO');}
+   else {
+    const expected=item.operation==='create'
+     ? {...item.input,host_device_hash:null}
+     : {...structuredClone(suite.seed),source_id:item.source_id,...item.input,host_device_hash:null};
+    assert.deepEqual(await wait(operation()),expected,'exact full arbitrary metadata/source DTO');
+   }
    const after=await control();assert.equal(after.mutation_attempts-before.mutation_attempts,api?0:item.expected_mutation_attempts,'exact attempts/no retry');
    if(isRead){
     for(const [field,expected]of [['source_reads',item.expected_read_attempts],['project_reads',item.expected_project_attempts],['team_reads',item.expected_team_attempts]])assert.equal(after[field]-before[field],expected,'exact read attempts/no extra resolve');

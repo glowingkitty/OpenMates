@@ -24,7 +24,8 @@ enum RealAccountUITestSupport {
     static func launchApp(
         preferPasswordLogin: Bool = true,
         disableAuthCache: Bool = false,
-        extraArguments: [String] = []
+        extraArguments: [String] = [],
+        launchEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
         let app = XCUIApplication()
         var launchArguments: [String] = []
@@ -36,6 +37,7 @@ enum RealAccountUITestSupport {
         }
         launchArguments.append(contentsOf: extraArguments)
         app.launchArguments = launchArguments
+        app.launchEnvironment.merge(launchEnvironment, uniquingKeysWith: { _, override in override })
         app.launch()
         return app
     }
@@ -584,10 +586,13 @@ enum RealAccountUITestSupport {
         }
 
         let offsets = [0, -1, 1, 0, -1]
+        var otpFailure = "no_authenticated_state"
         for (index, offset) in offsets.enumerated() {
-            waitPastTotpBoundaryIfNeeded()
             guard focusAuthField(tfaInput, in: app, identifier: "tfa-code-input") else { return }
             clearOtpCode(in: tfaInput, app: app)
+            // Simulator keyboard and accessibility actions can consume much of
+            // the remaining TOTP window. Wait after preparing the input field.
+            waitPastTotpBoundaryIfNeeded()
             app.typeText(TOTP.generate(secret: credentials.otpKey, windowOffset: offset))
             #if os(macOS)
             guard revealAuthControl(loginButton, in: app) else { return }
@@ -595,13 +600,18 @@ enum RealAccountUITestSupport {
             NativeUITestElementResolution.activate(loginButton)
 
             if waitForAuthentication(in: app, timeout: 12, authenticated: authenticated) { return }
+            if passwordError.exists {
+                otpFailure = authFormFailureClass(passwordError)
+            } else {
+                otpFailure = tfaInput.exists ? "code_form_still_visible" : "no_authenticated_state"
+            }
 
             if index < offsets.count - 1 {
                 sleep(UInt32(index < 2 ? 3 : 5))
             }
         }
 
-        XCTFail("Login did not complete after OTP retries")
+        XCTFail("Login did not complete after OTP retries (\(otpFailure))")
     }
 
     #if os(iOS)

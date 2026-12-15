@@ -118,6 +118,21 @@ pub(super) fn group_machine_hosts(rows: &[Value], key: &[u8; 32]) -> Result<Vec<
 }
 
 impl Projects<'_> {
+    /// Check the server's cached presence for the selected creation machine.
+    pub(crate) async fn creation_machine_online(&mut self, device_hash: &str) -> Result<bool> {
+        self.source_cookie_only()?;
+        self.scope()?;
+        let route = self.path("/v1/projects/source-creations/machines", &[]);
+        let response = self
+            .backend
+            .request(Method::GET, &route, None, None)
+            .await?;
+        let machines = response["machines"].as_array().ok_or(Error::Protocol)?;
+        Ok(machines
+            .iter()
+            .any(|row| row["host_device_hash"] == device_hash))
+    }
+
     /// Host: placeholders addressed to the calling device. Rows carry hashed
     /// Project ids only.
     ///

@@ -72,6 +72,17 @@ fn content_duplicate_scan_skips_own_id_and_returns_first_match() {
 
 // contract-test: supporting surface=sdks.rust assertions=storage.client.shared-policy-existing-adapters
 #[test]
+fn two_settled_replies_with_equal_text_are_kept_and_a_placeholder_still_merges() {
+    let row = |id: &str, status: &str, at: u64| json!({"message_id": id, "chat_id": "c", "role": "assistant",
+        "created_at": at, "content": "Paris", "status": status});
+    assert!(!is_content_duplicate(&row("seed", "synced", 10), &row("held", "synced", 30)));
+    assert!(is_content_duplicate(&row("local", "streaming", 10), &row("held", "synced", 30)));
+    assert!(is_content_duplicate(&row("seed", "synced", 10), &row("seed", "synced", 30)));
+    assert!(!is_content_duplicate(&row("seed", "delivered", 10), &row("held", "synced", 30)));
+}
+
+// contract-test: supporting surface=sdks.rust assertions=storage.client.shared-policy-existing-adapters
+#[test]
 fn safe_to_evict_equals_typescript() {
     let v = vectors();
     let cases = v["safeToEvict"].as_array().expect("cases");

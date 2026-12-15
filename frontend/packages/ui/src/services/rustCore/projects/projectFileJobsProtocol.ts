@@ -49,7 +49,7 @@ export interface ProjectFileJobPrivacyInputs {
 }
 
 /** Assistant Project creation frames the core handles (`Client::project_create_step`). */
-export type ProjectCreateEventKind = 'project_create_requested' | 'project_create_confirmed' | 'project_create_error';
+export type ProjectCreateEventKind = 'project_create_requested' | 'project_create_confirmed' | 'project_create_error' | 'project_create_location_selected';
 
 /** The `project_create_result` payload to send, or null when nothing follows. */
 export type ProjectCreateResult = Record<string, unknown> & { chat_id: string; request_id: string; status: string };

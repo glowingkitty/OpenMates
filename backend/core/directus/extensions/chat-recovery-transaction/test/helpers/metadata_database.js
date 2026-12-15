@@ -46,6 +46,12 @@ export function fakeDatabase(seed, injectedFailure = null) {
       const query = {
         where(...args) { addWhere(args); return query; },
         andWhere(...args) { addWhere(args); return query; },
+        whereRaw(sql) {
+          // Only the chat-scope fence filter reaches this fake; any other SQL is a test gap.
+          if (sql !== "coalesce(scope,'chat') = 'chat'") throw new Error(`unsupported fake whereRaw: ${sql}`);
+          predicates.push((row) => (row.scope ?? 'chat') === 'chat');
+          return query;
+        },
         whereNull(field) { predicates.push((row) => row[field] == null); return query; },
         whereNotNull(field) { predicates.push((row) => row[field] != null); return query; },
         whereIn(field, values) { predicates.push((row) => values.includes(row[field])); return query; },

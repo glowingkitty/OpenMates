@@ -1,5 +1,5 @@
 """Inline typed decisions; never creates chat, embed, file, or account state."""
-from typing import Any
+from typing import Any, Union
 
 from backend.apps.base_skill import BaseSkill
 from backend.shared.providers.typesafe.client import (
@@ -9,10 +9,11 @@ from backend.shared.python_utils.ai_decide import (
     DecideRequest, DecideResponse, DecisionExecutionError, account_decision_attempts,
     decision_configuration, decision_quote, failed_decision_credits, validate_decision_answers,
 )
+from backend.shared.python_utils.ai_decide_selfhost import SelfHostDecideRequest
 
 
 class DecideSkill(BaseSkill):
-    async def execute(self, request: DecideRequest, secrets_manager: Any = None, **kwargs: Any) -> DecideResponse:
+    async def execute(self, request: Union[DecideRequest, SelfHostDecideRequest], secrets_manager: Any = None, **kwargs: Any) -> DecideResponse:
         attempts: list[dict[str, Any]] = []
         pricing = None
         try:

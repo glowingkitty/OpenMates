@@ -154,10 +154,18 @@ final class NativeComposerTextView: NSObject {
         if textView.selectedRange != controller.selection {
             textView.selectedRange = controller.selection
         }
-        textView.typingAttributes = textAttributes
-        textView.accessibilityIdentifier = editorAccessibilityIdentifier
-        textView.accessibilityLabel = editorAccessibilityLabel
-        textView.accessibilityHint = editorAccessibilityHint
+        // Writing typing attributes or accessibility text while the keyboard
+        // runs its task queue blocks the main thread in
+        // UIKeyboardTaskQueue.waitUntilAllTasksAreFinished (0.36.0 hang
+        // reports); SwiftUI synchronizes on every update, so write changes only.
+        if !NSDictionary(dictionary: textView.typingAttributes).isEqual(to: textAttributes) {
+            textView.typingAttributes = textAttributes
+        }
+        if textView.accessibilityIdentifier != editorAccessibilityIdentifier {
+            textView.accessibilityIdentifier = editorAccessibilityIdentifier
+        }
+        if textView.accessibilityLabel != editorAccessibilityLabel { textView.accessibilityLabel = editorAccessibilityLabel }
+        if textView.accessibilityHint != editorAccessibilityHint { textView.accessibilityHint = editorAccessibilityHint }
         // UITextView exposes its current text to accessibility; do not freeze a snapshot.
         if rebuildEmbedAccessibilityElementsIfNeeded() {
             switch accessibilityStrategy {

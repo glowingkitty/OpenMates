@@ -66,8 +66,9 @@ specification_diagrams:
 
 specification_project_embed:
   - id: specification-preview-in-project
-    input: {project: project-1, item: feature.teams, viewport: laptop}
-    expect: {preview_visible: true, approval_state_visible: true}
+    given: The Kitchen renovation Project contains a Specification and an ordinary file.
+    when: The user checks Overview, switches to Files and opens the Specification.
+    then: Files shows the Specification alongside the other file and opens its current revision and approval history. Overview has no separate Specifications panel.
 
 specification_links:
   - id: plan-links-specification-revision

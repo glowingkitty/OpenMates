@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 
 async def _handle_call_lifecycle(
-    *, manager, cache_service, directus_service, user_id, device_hash,
+    *, websocket, manager, cache_service, directus_service, user_id, device_hash,
     owner_hash, chat_id, message_id, content, created_at, message_status, encrypted_chat_key,
 ):
     """Durable lifecycle commit before ACK; never queue a recreating chat job."""
@@ -58,8 +58,9 @@ async def _handle_call_lifecycle(
         # The sender's client core keeps its own chat history (it builds the
         # AI history of the next turn), so the receipt carries the stored
         # ciphertext row too; the cached replay marker stays version-only.
-        await manager.send_personal_message({"type": "system_message_confirmed",
-            "payload": {**confirmation, **data}}, user_id, device_hash)
+        receipt_sent = await manager.send_request_receipt({"type": "system_message_confirmed",
+            "payload": {**confirmation, **data}}, user_id, device_hash, websocket=websocket)
+        logger.info("Call lifecycle confirmation sent to requester: %s", receipt_sent)
         if encrypted_chat_key:
             data["encrypted_chat_key"] = encrypted_chat_key
         await manager.broadcast_to_user({"type": "new_system_message", "event": "new_system_message",
@@ -205,7 +206,7 @@ async def handle_chat_system_message_added(
             if re.fullmatch(r"(?:00000000-voice-call-[a-f0-9]{32}-started|ffffffff-voice-call-[a-f0-9]{32}-ended)", message_id):
                 if user_message_id is not None or task_update_job_id is not None:
                     raise ValueError("Invalid call lifecycle linkage")
-                await _handle_call_lifecycle(manager=manager, cache_service=cache_service,
+                await _handle_call_lifecycle(websocket=websocket, manager=manager, cache_service=cache_service,
                     directus_service=directus_service, user_id=user_id, device_hash=device_fingerprint_hash,
                     owner_hash=hashed_user_id, chat_id=chat_id, message_id=message_id, content=encrypted_content,
                     created_at=created_at, message_status=message_status, encrypted_chat_key=encrypted_chat_key)

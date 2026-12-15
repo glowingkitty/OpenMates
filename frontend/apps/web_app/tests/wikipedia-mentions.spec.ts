@@ -2,7 +2,7 @@
  * Deployed Wikipedia mention contract for the web composer.
  * Verifies explicit-only discovery, proxied previews, canonical selection,
  * source-aware completion, and visible pre-inference failure states.
- * The backend suite owns upstream throttling and Groq safety internals.
+ * The backend suite owns upstream throttling and typed safety decisions.
  */
 /* eslint-disable @typescript-eslint/no-require-imports */
 export {};

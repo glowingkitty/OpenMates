@@ -51,6 +51,6 @@ async fn focus_commands_parse_and_validate_the_chat_before_any_request() {
     ]);
     assert!(matches!(
         execute(&short, &mut client.projects()).await,
-        Err(CliError::Unsupported { .. })
+        Err(CliError::Invalid(_))
     ));
 }

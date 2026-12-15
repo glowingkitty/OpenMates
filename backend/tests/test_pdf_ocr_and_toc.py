@@ -1,8 +1,9 @@
 # backend/tests/test_pdf_ocr_and_toc.py
+# contract-test-file: tooling
 #
 # Integration test for the PDF processing pipeline:
 #   1. OCR via Mistral Document AI (mistral-ocr-2512 / OCR 3)
-#   2. TOC / Legend detection via Groq (gpt-oss-20b) with tool use
+#   2. TOC / Legend detection via typed decisions and structured extraction
 #
 # PDFs under test:
 #   - Prusa MK3.5 assembly manual  (~short, image-heavy)
@@ -86,14 +87,6 @@ CACHE_DIR = PROJECT_ROOT / "test_results" / "pdf"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 # How many pages (batches of 3) to check for TOC, starting from page 1
-TOC_SEARCH_MAX_PAGES = 12
-TOC_BATCH_SIZE = 3
-
-# How many pages from the END to check for a legend / appendix
-LEGEND_SEARCH_LAST_N_PAGES = 5
-
-# Groq model for TOC / legend detection
-TOC_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"  # fast, cheap; fall back to 70b if needed
 MISTRAL_OCR_MODEL = "mistral-ocr-2512"
 
 
@@ -204,345 +197,32 @@ async def run_ocr(pdf_key: str, pdf_url: str, mistral_api_key: str) -> dict[str,
 
 
 # ---------------------------------------------------------------------------
-# Step 2: TOC / Legend detection via Groq with tool use
+# Step 2: TOC / Legend detection through the product decision and extraction path
 # ---------------------------------------------------------------------------
 
-def _build_toc_tool() -> dict[str, Any]:
-    """
-    JSON-schema tool definition for structured TOC / Legend extraction.
-    The LLM must call this tool when it detects a table of contents or legend.
-    """
-    return {
-        "type": "function",
-        "function": {
-            "name": "report_document_structure",
-            "description": (
-                "Report the detected table of contents and/or legend from the document pages "
-                "provided. Call this tool once you have enough information. "
-                "If a section is not found, set its 'detected' field to false."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "toc": {
-                        "type": "object",
-                        "description": "Table of contents / chapter overview",
-                        "properties": {
-                            "detected": {
-                                "type": "boolean",
-                                "description": "True if a TOC was found in these pages",
-                            },
-                            "is_complete": {
-                                "type": "boolean",
-                                "description": (
-                                    "True if the TOC appears to be complete (not cut off). "
-                                    "False if more pages should be checked."
-                                ),
-                            },
-                            "source_pages": {
-                                "type": "array",
-                                "items": {"type": "integer"},
-                                "description": "1-indexed page numbers where TOC content was found",
-                            },
-                            "chapters": {
-                                "type": "array",
-                                "description": "List of top-level chapters / sections extracted from the TOC",
-                                "items": {
-                                    "type": "object",
-                                    "properties": {
-                                        "title": {"type": "string"},
-                                        "page": {
-                                            "type": "integer",
-                                            "description": "Page number referenced in TOC (if available)",
-                                        },
-                                    },
-                                    "required": ["title"],
-                                },
-                            },
-                        },
-                        "required": ["detected", "is_complete", "source_pages", "chapters"],
-                    },
-                    "legend": {
-                        "type": "object",
-                        "description": "Figure/table legend or glossary (typically near the end of a document)",
-                        "properties": {
-                            "detected": {
-                                "type": "boolean",
-                                "description": "True if a legend / glossary / appendix was found",
-                            },
-                            "source_pages": {
-                                "type": "array",
-                                "items": {"type": "integer"},
-                                "description": "1-indexed page numbers where legend content was found",
-                            },
-                            "content": {
-                                "type": "string",
-                                "description": "Extracted legend / glossary text (concise, max 2000 chars)",
-                            },
-                        },
-                        "required": ["detected", "source_pages", "content"],
-                    },
-                },
-                "required": ["toc", "legend"],
-            },
-        },
-    }
-
-
-def _page_excerpt(page: dict[str, Any], max_chars: int = 1500) -> str:
-    """
-    Return a truncated excerpt of a page's markdown content for LLM input.
-    Preserves as much structure as possible while respecting the char budget.
-    """
-    md = page.get("markdown", "") or ""
-    if len(md) <= max_chars:
-        return md
-    # Try to cut at a paragraph boundary
-    cut = md.rfind("\n\n", 0, max_chars)
-    if cut == -1:
-        cut = max_chars
-    return md[:cut] + "\n[…truncated]"
-
-
 async def detect_toc_and_legend(
-    pdf_key: str,
-    ocr_result: dict[str, Any],
-    groq_api_key: str,
+    pdf_key: str, ocr_result: dict[str, Any], secrets_manager: SecretsManager,
 ) -> dict[str, Any]:
-    """
-    Detect TOC and legend using Groq (gpt-oss-20b) with tool use.
+    """Exercise the actual production TOC and glossary paths on the OCR result."""
+    from backend.apps.pdf.services.toc_detector import detect_legend, detect_toc, find_toc_candidate_pages
 
-    TOC detection:
-      - Processes pages in batches of TOC_BATCH_SIZE (default 3)
-      - Starts from the beginning
-      - Stops early when the tool signals is_complete=True
-      - Checks up to TOC_SEARCH_MAX_PAGES pages total
-
-    Legend detection:
-      - Checks the last LEGEND_SEARCH_LAST_N_PAGES pages
-      - Single call
-
-    Returns a combined structure dict that will go into the TOON embed content.
-    """
-    from groq import AsyncGroq  # type: ignore
-
-    client = AsyncGroq(api_key=groq_api_key)
-    pages = ocr_result["pages"]
-    total_pages = len(pages)
-
-    tool = _build_toc_tool()
-    toc_result: Optional[dict] = None
-
-    # -----------------------------------------------------------------------
-    # Phase A: TOC detection (iterative batches from the front)
-    # -----------------------------------------------------------------------
-    logger.info(f"[{pdf_key}] TOC detection — checking up to {TOC_SEARCH_MAX_PAGES} pages in batches of {TOC_BATCH_SIZE}")
-
-    pages_to_check = min(TOC_SEARCH_MAX_PAGES, total_pages)
-    batch_start = 0  # 0-indexed into pages list
-
-    accumulated_toc_chapters: list[dict] = []
-    accumulated_toc_source_pages: list[int] = []
-    toc_detected = False
-
-    while batch_start < pages_to_check:
-        batch_end = min(batch_start + TOC_BATCH_SIZE, pages_to_check)
-        batch_pages = pages[batch_start:batch_end]
-
-        # Build user message content
-        page_texts = []
-        for p in batch_pages:
-            page_num = p["index"] + 1  # 1-indexed for human readability
-            page_texts.append(f"--- Page {page_num} ---\n{_page_excerpt(p)}")
-        batch_content = "\n\n".join(page_texts)
-
-        already_found_summary = ""
-        if accumulated_toc_chapters:
-            already_found_summary = (
-                f"\n\nPrevious batches already found {len(accumulated_toc_chapters)} "
-                f"chapter entries on pages {accumulated_toc_source_pages}. "
-                "Continue extracting where the TOC left off."
-            )
-
-        messages = [
-            {
-                "role": "system",
-                "content": (
-                    "You are a document analysis assistant. "
-                    "Your task is to detect and extract the table of contents and legends from PDF pages. "
-                    "You MUST call the report_document_structure tool with your findings. "
-                    "Be precise: only report a TOC if you actually see chapter/section listings with page numbers or clear headings. "
-                    "Set is_complete=false if the TOC appears to continue beyond the pages shown."
-                ),
-            },
-            {
-                "role": "user",
-                "content": (
-                    f"Analyze these PDF pages and extract the table of contents (if present). "
-                    f"Document has {total_pages} pages total. "
-                    f"You are currently looking at pages {batch_pages[0]['index']+1}–{batch_pages[-1]['index']+1}."
-                    f"{already_found_summary}\n\n"
-                    f"For the legend field: set detected=false and leave content empty (we'll check the end of the document separately).\n\n"
-                    f"{batch_content}"
-                ),
-            },
-        ]
-
-        t0 = time.monotonic()
-        response = await client.chat.completions.create(
-            model=TOC_MODEL,
-            messages=messages,
-            tools=[tool],
-            tool_choice={"type": "function", "function": {"name": "report_document_structure"}},
-            temperature=0.1,
-            max_tokens=2048,
-        )
-        elapsed = time.monotonic() - t0
-        logger.info(f"[{pdf_key}] TOC batch pages {batch_pages[0]['index']+1}–{batch_pages[-1]['index']+1}: {elapsed:.1f}s")
-
-        # Parse tool call response
-        tool_call = None
-        choice = response.choices[0]
-        if choice.message.tool_calls:
-            tc = choice.message.tool_calls[0]
-            try:
-                tool_call = json.loads(tc.function.arguments)
-            except json.JSONDecodeError as exc:
-                logger.warning(f"[{pdf_key}] Failed to parse tool call JSON: {exc}")
-
-        if tool_call:
-            toc_data = tool_call.get("toc", {})
-            if toc_data.get("detected"):
-                toc_detected = True
-                # Accumulate chapters across batches
-                new_chapters = toc_data.get("chapters", [])
-                accumulated_toc_chapters.extend(new_chapters)
-                accumulated_toc_source_pages.extend(toc_data.get("source_pages", []))
-                accumulated_toc_source_pages = sorted(set(accumulated_toc_source_pages))
-
-                logger.info(
-                    f"[{pdf_key}] TOC found: {len(new_chapters)} new chapters "
-                    f"(total {len(accumulated_toc_chapters)}), "
-                    f"complete={toc_data.get('is_complete')}"
-                )
-
-                if toc_data.get("is_complete"):
-                    logger.info(f"[{pdf_key}] TOC is complete — stopping early.")
-                    break
-            else:
-                logger.info(f"[{pdf_key}] No TOC detected in this batch.")
-                # If we already found chapters, the TOC doesn't continue — stop
-                if toc_detected:
-                    break
-
-        batch_start = batch_end
-
-    toc_result = {
-        "detected": toc_detected,
-        "source_pages": accumulated_toc_source_pages,
-        "chapters": accumulated_toc_chapters,
-    }
-
-    # -----------------------------------------------------------------------
-    # Phase B: Legend detection (last N pages, single call)
-    # -----------------------------------------------------------------------
-    legend_result: dict[str, Any] = {"detected": False, "source_pages": [], "content": ""}
-
-    if total_pages > 0:
-        legend_page_count = min(LEGEND_SEARCH_LAST_N_PAGES, total_pages)
-        legend_pages = pages[total_pages - legend_page_count:]
-
-        logger.info(
-            f"[{pdf_key}] Legend detection — checking last {legend_page_count} pages "
-            f"(pages {total_pages - legend_page_count + 1}–{total_pages})"
-        )
-
-        page_texts = []
-        for p in legend_pages:
-            page_num = p["index"] + 1
-            page_texts.append(f"--- Page {page_num} ---\n{_page_excerpt(p, max_chars=2000)}")
-        legend_content = "\n\n".join(page_texts)
-
-        messages = [
-            {
-                "role": "system",
-                "content": (
-                    "You are a document analysis assistant. "
-                    "Your task is to detect legends, glossaries, or figure/table indices at the end of documents. "
-                    "You MUST call the report_document_structure tool with your findings."
-                ),
-            },
-            {
-                "role": "user",
-                "content": (
-                    f"Analyze these final pages of a PDF document. "
-                    f"Document has {total_pages} pages total. "
-                    f"Check if there is a legend, glossary, figure index, or appendix.\n\n"
-                    f"For the toc field: set detected=false (we've already handled TOC separately).\n\n"
-                    f"{legend_content}"
-                ),
-            },
-        ]
-
-        t0 = time.monotonic()
-        response = await client.chat.completions.create(
-            model=TOC_MODEL,
-            messages=messages,
-            tools=[tool],
-            tool_choice={"type": "function", "function": {"name": "report_document_structure"}},
-            temperature=0.1,
-            max_tokens=2048,
-        )
-        elapsed = time.monotonic() - t0
-        logger.info(f"[{pdf_key}] Legend detection: {elapsed:.1f}s")
-
-        choice = response.choices[0]
-        if choice.message.tool_calls:
-            tc = choice.message.tool_calls[0]
-            try:
-                tool_call = json.loads(tc.function.arguments)
-                legend_data = tool_call.get("legend", {})
-                legend_result = {
-                    "detected": legend_data.get("detected", False),
-                    "source_pages": legend_data.get("source_pages", []),
-                    "content": (legend_data.get("content", "") or "")[:2000],
-                }
-                logger.info(
-                    f"[{pdf_key}] Legend detected={legend_result['detected']}, "
-                    f"pages={legend_result['source_pages']}"
-                )
-            except json.JSONDecodeError as exc:
-                logger.warning(f"[{pdf_key}] Failed to parse legend tool call: {exc}")
-
-    # -----------------------------------------------------------------------
-    # Compute per-page token estimates
-    # -----------------------------------------------------------------------
-    per_page_tokens: dict[str, int] = {}
-    total_tokens = 0
-    for p in pages:
-        md = p.get("markdown", "") or ""
-        est = max(1, len(md) // 4)
-        per_page_tokens[str(p["index"] + 1)] = est  # 1-indexed, string key for JSON
-        total_tokens += est
-
-    # -----------------------------------------------------------------------
-    # Assemble final embed-ready structure
-    # -----------------------------------------------------------------------
+    pages = [{
+        **page, "page_num": page["index"] + 1,
+    } for page in ocr_result["pages"]]
+    prefix = f"[{pdf_key}]"
+    candidates = await find_toc_candidate_pages(pages, secrets_manager, prefix)
+    toc, legend = await asyncio.gather(
+        detect_toc(pages, secrets_manager, prefix, candidate_pages=candidates),
+        detect_legend(pages, secrets_manager, prefix),
+    )
+    per_page_tokens = {str(page["page_num"]): max(1, len(page.get("markdown") or "") // 4) for page in pages}
     result = {
-        "pdf_key": pdf_key,
-        "page_count": total_pages,
-        "total_tokens_estimated": total_tokens,
-        "per_page_tokens": per_page_tokens,  # {"1": 420, "2": 380, ...}
-        "toc": toc_result,
-        "legend": legend_result,
+        "pdf_key": pdf_key, "page_count": len(pages),
+        "total_tokens_estimated": sum(per_page_tokens.values()), "per_page_tokens": per_page_tokens,
+        "toc": toc, "legend": legend,
     }
-
-    # Persist to disk for inspection
     out_file = CACHE_DIR / f"toc_legend_{pdf_key}.json"
-    with out_file.open("w", encoding="utf-8") as fh:
-        json.dump(result, fh, indent=2, ensure_ascii=False)
-    logger.info(f"[{pdf_key}] TOC/legend result saved → {out_file.name}")
-
+    out_file.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     return result
 
 
@@ -605,15 +285,9 @@ async def main(pdf_filter: Optional[str] = None, toc_only: bool = False) -> None
     await sm.initialize()
 
     mistral_key = await sm.get_secret("kv/data/providers/mistral_ai", "api_key")
-    groq_key = await sm.get_secret("kv/data/providers/groq", "api_key")
 
     if not mistral_key:
         raise RuntimeError("Mistral API key not found in Vault at kv/data/providers/mistral_ai")
-    if not groq_key:
-        raise RuntimeError("Groq API key not found in Vault at kv/data/providers/groq")
-
-    logger.info(f"Mistral key: {mistral_key[:8]}…   Groq key: {groq_key[:8]}…")
-
     # Select which PDFs to process
     targets = {k: v for k, v in TEST_PDFS.items() if pdf_filter is None or k == pdf_filter}
     if not targets:
@@ -646,7 +320,7 @@ async def main(pdf_filter: Optional[str] = None, toc_only: bool = False) -> None
         _print_ocr_summary(pdf_key, ocr)
 
         # ── Step 2: TOC / Legend detection ─────────────────────────────────
-        toc_legend = await detect_toc_and_legend(pdf_key, ocr, groq_key)
+        toc_legend = await detect_toc_and_legend(pdf_key, ocr, sm)
         _print_toc_legend_summary(pdf_key, toc_legend)
 
         all_results[pdf_key] = {

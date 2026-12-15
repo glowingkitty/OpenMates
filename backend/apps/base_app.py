@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from fastapi import FastAPI, HTTPException, Request
 import httpx
 import importlib
+from backend.apps.lazy_skill_classes import LazySkillClasses, resolve_skill_class
 import json
 from celery import Celery
 from kombu import Queue
@@ -117,6 +118,8 @@ class BaseApp:
         self.is_valid = False
         self.port = app_port
         self._preloaded_config_dict = preloaded_config_dict
+        # Worker processes import skill classes on first use (lazy_skill_classes.py).
+        self._lazy_skill_classes = not register_http_routes
         self.skill_classes: Dict[str, type] = {}  # skill_id -> resolved class (populated by _resolve_skill_classes)
         self.celery_producer = self._initialize_celery_producer()
 
@@ -142,7 +145,7 @@ class BaseApp:
         # Resolve skill class_path -> class via importlib. Used by both modes:
         # in-process dispatch reads self.skill_classes directly, and the legacy
         # HTTP route registration loops over the same dict.
-        self._resolve_skill_classes()
+        self._resolve_skill_classes(lazy=self._lazy_skill_classes)
 
         if register_http_routes:
             self.fastapi_app = FastAPI(
@@ -155,51 +158,35 @@ class BaseApp:
         else:
             self.fastapi_app = None
 
-    def _resolve_skill_classes(self) -> None:
+    def _resolve_skill_classes(self, lazy: bool = False) -> None:
         """
         Resolve every skill's ``class_path`` string into an actual class via importlib,
         populating ``self.skill_classes``. Called once at construction.
 
-        A failed import logs ERROR and skips the skill — the skill becomes unavailable
-        (REST returns 404, AI preprocessor doesn't see it as a tool) but the app and
-        the rest of its skills keep working. This is the in-process replacement for
-        the old "MISSING CONTAINER" startup check.
+        ``lazy=True`` (worker processes, no HTTP routes) imports each skill class on
+        first use instead of all at once; see ``lazy_skill_classes``. A failed import
+        logs ERROR and makes only that skill unavailable (REST returns 404, the AI
+        preprocessor doesn't see it as a tool); the app and its other skills keep working.
         """
         self.skill_classes = {}
         if not self.is_valid or not self.app_config or not self.app_config.skills:
             return
 
+        class_paths = {
+            skill_def.id: skill_def.class_path
+            for skill_def in self.app_config.skills
+            if skill_def.class_path
+        }
         for skill_def in self.app_config.skills:
             if not skill_def.class_path:
                 logger.debug(f"Skill '{self.app_id}.{skill_def.id}' has no class_path, skipping (not implemented)")
-                continue
-            try:
-                module_path, class_name = skill_def.class_path.strip().rsplit('.', 1)
-                # Normalize relative class_paths. Some app.yml files (e.g. ai/app.yml) use
-                # the legacy form 'ai.skills.ask_skill.AskSkill' which only resolved inside
-                # the old per-app containers (where the app code lived at /app/ai/). In the
-                # in-process api/worker layout the apps live at /app/backend/apps/<name>/,
-                # so we prepend 'backend.apps.' if the path doesn't already start with
-                # 'backend.'. This mirrors the existing fallback in _get_skill_models().
-                if not module_path.startswith('backend.'):
-                    module_path = f"backend.apps.{module_path}"
-                module = importlib.import_module(module_path)
-                skill_class = getattr(module, class_name, None)
-                if skill_class is None or not isinstance(skill_class, type):
-                    logger.error(
-                        f"Skill '{self.app_id}.{skill_def.id}' class_path '{skill_def.class_path}' "
-                        f"(resolved to '{module_path}.{class_name}') does not resolve to a class. "
-                        f"Skipping (skill will be unavailable)."
-                    )
-                    continue
-                self.skill_classes[skill_def.id] = skill_class
-                logger.debug(f"Resolved skill '{self.app_id}.{skill_def.id}' -> {module_path}.{class_name}")
-            except Exception as e:
-                logger.error(
-                    f"Failed to import skill '{self.app_id}.{skill_def.id}' from '{skill_def.class_path}': {e}. "
-                    f"Skill will be unavailable.",
-                    exc_info=True,
-                )
+        if lazy:
+            self.skill_classes = LazySkillClasses(self.app_id, class_paths)
+            return
+        for skill_id, class_path in class_paths.items():
+            skill_class = resolve_skill_class(self.app_id, skill_id, class_path)
+            if skill_class is not None:
+                self.skill_classes[skill_id] = skill_class
 
     def _get_skill_models(self, skill_def: AppSkillDefinition):
         """
@@ -381,6 +368,35 @@ class BaseApp:
             )
         return await self._dispatch_skill_with_class(skill_definition, captured_class, request_body)
 
+    async def _run_on_openmates_cloud(self, skill_definition, request_body: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Run a remote-safe skill on the OpenMates cloud when this self-hosted
+        instance has an OpenMates key and no working local provider; else None.
+
+        Only the user's `requests` list leaves the instance (remote_skills.py).
+        """
+        from backend.shared.providers.openmates_cloud.client import OpenMatesCloudError
+        from backend.shared.providers.openmates_cloud.remote_skills import (
+            remote_skill_settings,
+            run_remote_skill,
+        )
+
+        secrets_manager = request_body.get("_secrets_manager")
+        settings = await remote_skill_settings(self.app_id, skill_definition.id, secrets_manager)
+        if settings is None:
+            return None
+        from backend.core.api.app.routes.apps import has_local_provider
+
+        if await has_local_provider(skill_definition, self.app_id, secrets_manager,
+                                    request_body.get("_cache_service")):
+            return None
+        try:
+            return await run_remote_skill(settings, self.app_id, skill_definition.id, request_body)
+        except OpenMatesCloudError as exc:
+            logger.warning("[SKILL_DISPATCH] %s.%s on the OpenMates cloud failed: %s",
+                           self.app_id, skill_definition.id, exc.kind)
+            raise HTTPException(status_code=exc.status if exc.status in (401, 402, 403, 429) else 503,
+                                detail=exc.user_message) from exc
+
     async def _dispatch_skill_with_class(
         self,
         skill_definition,
@@ -398,6 +414,9 @@ class BaseApp:
         """
         if not skill_has_provider_support(skill_definition):
             raise HTTPException(status_code=503, detail="No supported provider is configured for this capability.")
+        remote_result = await self._run_on_openmates_cloud(skill_definition, request_body)
+        if remote_result is not None:
+            return remote_result
         logger.info(f"[SKILL_DISPATCH] Dispatching skill '{self.app_id}.{skill_definition.id}' (keys={list(request_body.keys())})")
 
         try:
@@ -1028,7 +1047,8 @@ class BaseApp:
             processed_config = _strip_trailing_whitespace(raw_config)
             self.app_config = AppYAML(**processed_config)
             self.is_valid = True
-            self._validate_skill_class_paths()
+            if not self._lazy_skill_classes:
+                self._validate_skill_class_paths()
 
         except Exception as e:
             logger.error(f"Error validating app configuration from {self.app_yml_path}: {e}", exc_info=True)

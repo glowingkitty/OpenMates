@@ -26,7 +26,7 @@ describe('Wikipedia Study interests', () => {
     expect(await saveWikipediaStudyInterest(article)).toBe('account-memory-saved');
     expect(mocks.saveRule).toHaveBeenCalledOnce();
     const fields = parseRuleDocument(mocks.saveRule.mock.calls[0][0].document);
-    expect(fields).toMatchObject({ title: 'Study interest: Ada Lovelace', load_mode: 'ask_first' });
+    expect(fields).toMatchObject({ title: 'Study interest: Ada Lovelace', load_mode: 'auto_include' });
     expect(fields.body).toContain(article.source_url);
     expect(findWikipediaStudyInterest(wikipediaArticleIdentity('Ada_Lovelace', 'de'))).toBeNull();
   });

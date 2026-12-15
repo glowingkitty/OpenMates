@@ -373,7 +373,7 @@ fn active_path(c: &Configuration, flags: &Flags) -> Result<PathBuf> {
 }
 fn fetch_text(url: &str) -> Result<String> {
     tokio::runtime::Handle::current().block_on(async {
-        let mut response = reqwest::Client::builder()
+        let mut response = openmates_sdk::tls::client_builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(15))
             .build()?
@@ -403,7 +403,7 @@ fn verify_routes(c: &Configuration, endpoint: &str) -> Result<()> {
         return Err(Error::Invalid("Caddy public endpoint is invalid."));
     }
     tokio::runtime::Handle::current().block_on(async {
-        let client = reqwest::Client::builder()
+        let client = openmates_sdk::tls::client_builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(5))
             .build()?;

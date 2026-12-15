@@ -19,6 +19,10 @@ pub mod offline;
 pub mod ops_json;
 pub mod packet;
 pub mod presence;
+mod project_preview;
+mod project_preview_stream;
+#[cfg(test)]
+mod project_preview_stream_tests;
 mod restore;
 pub mod session;
 mod session_frames;

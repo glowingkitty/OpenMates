@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.assistant-response-speech
-version: 10
+version: 12
 status: approved
 title: Assistant Response Speech
 summary: >
@@ -37,7 +37,7 @@ scope:
     - User-selectable or cloned voices, raw provider voice IDs, and impersonation of real people.
     - Reading raw JSON, protocol fences, raw URLs, code syntax, or complete table markup aloud by default.
     - A general-purpose LLM rewrite, compression, or cleanup pass before text-to-speech generation.
-    - Browser speech synthesis or another provider as a silent fallback.
+    - Browser speech synthesis, or an unlisted provider, as a silent fallback (live calls fail over only between the configured call speech providers).
     - Outside active live calls, relaying partial provider audio bytes to clients before a complete encrypted segment asset is ready.
     - Anonymous or developer-API generation, public npm or pip SDK generation, and direct public access to private encrypted chat speech assets.
     - Changing the explicit user-invoked audio.speak app-skill contract.
@@ -356,6 +356,10 @@ models:
       constraints: {localized_speak_response_label_visible_on_hover: true, localized_speak_response_label_visible_on_keyboard_focus: true, touch_accessible_name_required: true, smooth_width_transition: true}
 
 assertions:
+  - id: assistant-speech.delivery.separate-media-queue
+    type: invariant
+    must: Queued assistant speech is dispatched to interactive capacity so music generation cannot hold it behind the media queue.
+    depends_on: [examples.speech_queue_isolation]
   - id: assistant-speech.preference.chat-scoped-default-off
     type: behavior
     must: Auto speak response is off for a chat until the user enables it, remains enabled only for that chat until explicitly disabled, and synchronizes as an encrypted chat-scoped preference across the user's first-party clients without enabling unrelated chats.
@@ -376,7 +380,7 @@ assertions:
     type: security
     must: >-
       Outside live calls, provider-backed assistant speech uses each mate's product-curated, versioned
-      Voxtral TTS 3 preset with version-2 profiles. Live calls use product-curated, versioned Eleven v4 Turbo voices without exposing provider identifiers; routing never silently substitutes a provider. Existing
+      Voxtral TTS 3 preset with version-2 profiles. Live calls use product-curated, versioned voices without exposing provider identifiers; outside the call speech failover in assistant-speech.voice.call-provider-failover, routing never silently substitutes a provider. Existing
       version-1 queued work and ready assets retain their original provider and model without a silent fallback;
       the explicit audio.speak skill keeps Eleven v3 as its default high-quality model.
       On supported Apple targets, verified installed optional Supertonic3 assets are
@@ -412,11 +416,11 @@ assertions:
     depends_on: [models.SpeechSegment.kind, models.SpeechSegment.speakable_text, examples.projection]
   - id: assistant-speech.projection.no-cleanup-inference
     type: privacy
-    must: Assistant-response speech adds no general-purpose LLM rewrite, correction, compression, or coherence pass; any semantic summary is created by the original response or skill producer, while the speech path performs deterministic projection and a non-rewriting safety decision only.
+    must: Assistant-response speech adds no general-purpose LLM rewrite, correction, compression, or coherence pass; any semantic summary is created by the original response or skill producer, while the speech path applies deterministic projection without an additional model call.
     depends_on: [models.SpeechSegment.speakable_text, examples.projection, examples.privacy]
   - id: assistant-speech.execution.text-stream-independent
     type: invariant
-    must: User-message rendering, rainbow processing state, optional thinking, app-skill processing previews, embeds, assistant text chunks, and final persistence remain authoritative and progressive; every visible event is published to the device before speech observes or dispatches work for that event, and acknowledgement playback, projection, safety checks, provider generation, encrypted storage, charging, playback slowness, failure, cancellation, or autoplay blocking never delays, truncates, rewrites, or fails those surfaces.
+    must: User-message rendering, rainbow processing state, optional thinking, app-skill processing previews, embeds, assistant text chunks, and final persistence remain authoritative and progressive; every visible event is published to the device before speech observes or dispatches work for that event, and acknowledgement playback, projection, provider generation, encrypted storage, charging, playback slowness, failure, cancellation, or autoplay blocking never delays, truncates, rewrites, or fails those surfaces.
     depends_on: [models.SpeechSegment.status, models.PlaybackQueue.state, examples.failures]
   - id: assistant-speech.execution.app-skill-progressive
     type: invariant
@@ -426,6 +430,15 @@ assertions:
     type: behavior
     must: Outside an active voice call, playback starts only after the current segment is fully generated, encrypted, stored, and ready, without waiting for the complete response or later paragraph files, and partial provider audio is never relayed to the client. Active voice-call prose may use the progressive playback exception below. Web playback retains 1.25 times source speed with pitch preservation, visible ordered waiting, and automatic continuation.
     depends_on: [models.SpeechManifest.ordered_segment_ids, models.PlaybackQueue]
+  - id: assistant-speech.voice.call-provider-failover
+    type: behavior
+    must: >-
+      Live-call speech uses an operator-ordered provider list (VOICE_CALL_TTS_PROVIDERS, default AssemblyAI
+      TTS-1 then ElevenLabs v4 Turbo). When the active provider cannot connect, errors, reports exhausted quota or
+      returns no audio within a few seconds of flushed text, the next provider takes over and receives the text
+      not yet voiced, so the call does not stay silent. Each Mate keeps a curated voice of matching gender per
+      provider, in English and German. A provider with exhausted quota is tried last for some minutes. Replayed
+      text is billed once, at the unchanged call speech rate. Only released speakable prose reaches either provider.
   - id: assistant-speech.playback.live-call-streaming
     type: behavior
     must: >-
@@ -438,8 +451,8 @@ assertions:
       confirmations remain ordered and never overlap useful speech. Call speech is never persisted, uploaded,
       logged, cached for replay or converted into a generated audio embed; normal encrypted text and rich
       content remain authoritative, with only minimal content-free operational and billing metadata. Missing
-      chunks, provider failure, hangup, interruption, invalidation or lost ownership stop playback and reject
-      late audio without automatic paid reconnect or synthesis retry. Input completion, provider completion
+      chunks, failure of every call speech provider, hangup, interruption, invalidation or lost ownership stop playback and reject
+      late audio without automatic paid reconnect or retry on the same provider. Input completion, provider completion
       and audible playback end are distinct. Validated conservative timing may establish partial heard
       clauses; unknown partial timing records an explicit empty heard boundary. Mark every clause heard only
       after successful provider completion, sealed semantic membership and native playback end; failed,
@@ -450,6 +463,19 @@ assertions:
       shared pre/main/post decisions, automatic model and thinking routing, permissions, ethics, Learning
       Mode, skills and rich embeds remain intact; ordinary independent message listening resumes after hangup.
     depends_on: [models.SpeechSegment, models.PlaybackQueue, examples.live_call_streaming]
+  - id: assistant-speech.playback.fast-call-order
+    type: behavior
+    must: >-
+      An approved fast-voice opening plays first. Main-answer speech follows it in the same Mate voice
+      without overlap. For longer results, the main response starts with a short outcome summary and keeps
+      the expanded result in its chat content and cards. Fast-call speech stays within 440 submitted characters
+      and ends at a complete clause. Both texts and all cards belong to one encrypted assistant message. Call audio is
+      transient. Permission, credit, encryption and Jev checks precede playback. The warm call holds an exclusive
+      playback claim and a scoped wallet reservation. It streams each reply through its own context on the same
+      ElevenLabs connection. The speech ledger can settle that reservation after playback starts.
+      Hangup and interruption discard pending playback while authorized work continues unless
+      explicitly cancelled through the normal controls.
+    depends_on: [models.SpeechSegment, models.PlaybackQueue, examples.fast_call_order]
   - id: assistant-speech.execution.web-paragraph-demand
     type: invariant
     must: For web voice-message replies, Auto speak response, and manual Speak, registering all immutable paragraph identities and chapter labels makes no Mistral request for later paragraphs. The first needed paragraph is requested alone. During playback, only the immediate next missing paragraph is requested once when the current paragraph has at most six seconds of audible playback left; the following paragraph waits until playback progresses through its predecessor. Selecting an unready chapter requests that chapter immediately. A paragraph with a matching ready encrypted audio file is replayed without a new Mistral request or charge, and stopping before the threshold leaves later paragraphs unrequested and uncharged.
@@ -514,10 +540,9 @@ assertions:
   - id: assistant-speech.safety.provider-after-approval
     type: security
     must: >-
-      Runtime-generated speech text receives deterministic safety checks and a minimal non-rewriting semantic
-      safety decision before provider execution, including each incrementally released live-call span.
-      Rejected or safety-error text calls no speech provider, charges no credits, exposes a safe visible
-      error, and does not affect the canonical text response.
+      Speech for an authorized OpenMates assistant reply goes from deterministic projection to synthesis
+      without an additional speech safety check. This applies to live-call replies, read-aloud playback,
+      and trusted assistant narration. Authorization, credit checks and valid speech input are still required.
     depends_on: [models.SpeechSegment.speakable_text, models.SpeechSegment.status, examples.voxtral_safety_before_generation]
   - id: assistant-speech.privacy.transient-plaintext-encrypted-audio
     type: privacy
@@ -545,7 +570,7 @@ assertions:
     depends_on: [models.SpeechManifest.billing_settled_segment_ids, models.SpeechSegment.billable_character_count, models.SpeechBillingSettlement, models.AcknowledgementClip.audio_asset, examples.voxtral_cumulative_mistral_price]
   - id: assistant-speech.failure.nonblocking-visible-resumable
     type: failure
-    must: Insufficient credits, safety rejection, provider failure, storage failure, or generation failure stops playback at the affected segment, preserves earlier ready files, disables Auto speak response for that chat, and shows one safe visible status with retry and chat-usage actions; retry resumes from the first failed or missing segment without duplicating successful work or charges.
+    must: Insufficient credits, provider failure, storage failure, or generation failure stops playback at the affected segment, preserves earlier ready files, disables Auto speak response for that chat, and shows one safe visible status with retry and chat-usage actions; retry resumes from the first failed or missing segment without duplicating successful work or charges.
     depends_on: [models.SpeechSegment.status, models.SpeechSegment.error, models.PlaybackQueue.state, examples.failures]
   - id: assistant-speech.lifecycle.disable-delete-invalidate
     type: privacy

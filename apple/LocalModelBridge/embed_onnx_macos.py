@@ -10,17 +10,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from normalize_onnx_macos import REPO_ROOT, run, sha256, verify_dynamic
+from normalize_onnx_macos import REPO_ROOT, owned_build_paths, run, sha256, verify_dynamic
 
 
 def scoped_paths(environment: dict[str, str], repo_root: Path = REPO_ROOT) -> tuple[Path, Path]:
-    root = repo_root.resolve()
-    products = Path(environment["BUILT_PRODUCTS_DIR"]).resolve()
-    target = Path(environment["TARGET_BUILD_DIR"]).resolve()
-    for path in (products, target):
-        path.relative_to(root)
-        if path == root or "SourcePackages" in path.parts:
-            raise ValueError("ONNX embedding requires isolated repository build outputs")
+    products, target = owned_build_paths(environment, repo_root, "BUILT_PRODUCTS_DIR", "TARGET_BUILD_DIR")
     relative = Path(environment["FRAMEWORKS_FOLDER_PATH"])
     if relative.is_absolute() or ".." in relative.parts or not relative.parts:
         raise ValueError("Framework destination must be inside the target app")

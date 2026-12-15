@@ -2,6 +2,7 @@
   frontend/packages/ui/src/components/embeds/CodeEmbedPreview.svelte
   
   Preview component for Code embeds.
+  figma-visual-proof: not-required. The diff card follows the owner's written code-card requirements (5 Dec), checked by the code-diff-file-view component spec screenshots.
   Uses UnifiedEmbedPreview as base and provides code-specific details content.
   
   Details content structure:
@@ -21,6 +22,8 @@
   import 'highlight.js/styles/github-dark.css';
   // Import shared highlighting utilities (includes all language support + Svelte)
   import { highlightToElement, highlightToLines } from './codeHighlighting';
+  import DiffFileView from './DiffFileView.svelte';
+  import { diffFileLines, diffPreviewWindow, diffStats, languageFromPath } from './diffFileView';
   import { copyToClipboard } from '../../../utils/clipboardUtils';
   import { notificationStore } from '../../../stores/notificationStore';
   import UnifiedEmbedPreview from '../UnifiedEmbedPreview.svelte';
@@ -264,6 +267,12 @@
   
   let previewText = $derived(previewLines.join('\n'));
 
+  // A Project file edit shows the real file around the change, never raw diff text.
+  let isDiffEmbed = $derived(renderLanguage === 'diff' && !!renderFilename);
+  let diffWindow = $derived(
+    isDiffEmbed ? diffPreviewWindow(diffFileLines(renderCodeContent)) : []
+  );
+
   // Per-line highlighted HTML for the large variant (mirrors CodeEmbedFullscreen structure).
   // Only computed when isLargePreview to avoid unnecessary work in the small variant.
   let largeHighlightedLines = $derived.by(() => {
@@ -298,6 +307,10 @@
     if (needsSignup && status === 'finished') return $text('app_skills.pdf.view.signup_to_upload');
 
     const lineCount = actualLineCount;
+    if (isDiffEmbed) {
+      const { added, removed } = diffStats(renderCodeContent);
+      return `${$text('embeds.projects.folder_card.state_changed')}, +${added} −${removed}`;
+    }
     const languageToShow = displayLanguage;
 
     if (lineCount > 0) {
@@ -442,6 +455,10 @@
 	        <div class="interactive-html-preview" class:large={isLargePreview}>
 	          <InteractiveHtmlFrame code={renderCodeContent} title={renderFilename || displayLanguage} interactive={false} />
 	        </div>
+	      {:else if isDiffEmbed && diffWindow.length > 0}
+	        <div class="code-preview-container diff-preview-container">
+	          <DiffFileView lines={diffWindow} language={languageFromPath(renderFilename)} clip={true} testId="code-preview-diff" />
+	        </div>
 	      {:else if renderCodeContent}
 	        <!-- Code preview with syntax highlighting -->
 	        <div class="code-preview-container">
@@ -525,6 +542,11 @@
     background: transparent;
   }
   
+  /* Owner, 6 Dec: edit cards use the card's width; lines run nearly to its edges and are cut off there. */
+  .diff-preview-container {
+    margin: 0 calc(var(--spacing-2) - 20px);
+  }
+
   .code-preview {
     margin: 0;
     /* Short snippets must clear the rounded bottom corners as well as the header. */

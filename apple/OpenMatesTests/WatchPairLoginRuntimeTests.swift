@@ -403,66 +403,34 @@ final class WatchPairLoginRuntimeTests: XCTestCase {
     }
 
     // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.private-session
-    func testPairV2ContextAndAEADRejectTamperedContextOrCiphertext() throws {
-        let context = try PairV2Context(
-            token: "ABC123", sessionID: "test-session",
+    func testApproverNegotiatesV2WithoutOfferedKeyAndRefusesMalformedKey() throws {
+        let fields = PairContextFieldsRecord(
+            token: "ABC123", sessionId: "test-session",
             receiverTokenHash: String(repeating: "a", count: 64),
-            authorizerUserID: "test-user", autoLogoutMinutes: 30
-        )
-        XCTAssertEqual(context.string,
-            "[\"openmates-pair\",2,\"ABC123\",\"test-session\",\"" + String(repeating: "a", count: 64) + "\",\"test-user\",30]")
-        let slashContext = try PairV2Context(
-            token: "ABC123", sessionID: "test/session",
-            receiverTokenHash: String(repeating: "a", count: 64),
-            authorizerUserID: "test-user", autoLogoutMinutes: 30
-        )
-        XCTAssertTrue(slashContext.string.contains("\"test/session\""))
-        XCTAssertThrowsError(try PairV2Crypto.decode("AB"))
-        let sessionKey = PairV2Crypto.encode(Data((0..<64).map(UInt8.init)))
-        let plaintext = Data(#"{"protocol_version":2,"user_id":"test-user"}"#.utf8)
-        let sealed = try PairV2Crypto.seal(plaintext, sessionKey: sessionKey, context: context)
-        XCTAssertEqual(try PairV2Crypto.open(
-            ciphertext: sealed.ciphertext, iv: sealed.iv,
-            sessionKey: sessionKey, context: context
-        ), plaintext)
-        // Fixed WebCrypto fixture generated with @repo/pairing-crypto's HKDF,
-        // AES-GCM layout, and context AAD (synthetic test material only).
-        XCTAssertEqual(try PairV2Crypto.open(
-            ciphertext: "0o_xVxo6DVOCSns-o9es-LmKyGPYrNnI8412JjkQsGSUOgKX0YEYJslzyidYhQAYMFUxEfY6DQR41Eby",
-            iv: "AAECAwQFBgcICQoL",
-            sessionKey: sessionKey, context: context
-        ), plaintext)
-        let wrongContext = try PairV2Context(
-            token: context.token, sessionID: context.sessionID,
-            receiverTokenHash: context.receiverTokenHash,
-            authorizerUserID: context.authorizerUserID, autoLogoutMinutes: 60
-        )
-        XCTAssertThrowsError(try PairV2Crypto.open(
-            ciphertext: sealed.ciphertext, iv: sealed.iv,
-            sessionKey: sessionKey, context: wrongContext
-        ))
-        let wrongSessionKey = PairV2Crypto.encode(Data(repeating: 0x5a, count: 64))
-        XCTAssertThrowsError(try PairV2Crypto.open(
-            ciphertext: sealed.ciphertext, iv: sealed.iv,
-            sessionKey: wrongSessionKey, context: context
-        ))
-        var tampered = try PairV2Crypto.decode(sealed.ciphertext)
-        tampered[0] ^= 1
-        XCTAssertThrowsError(try PairV2Crypto.open(
-            ciphertext: PairV2Crypto.encode(tampered), iv: sealed.iv,
-            sessionKey: sessionKey, context: context
-        ))
+            authorizerUserId: "test-user", autoLogoutMinutes: 30)
+        let approver = try PairApprover(fields: fields, receiverPqPublicKey: nil)
+        XCTAssertEqual(approver.protocolVersion(), 2)
+        XCTAssertEqual(try approver.pin().count, 6)
+        // A wrong-order seal is refused by the core and closes the attempt.
+        XCTAssertThrowsError(try approver.seal(bundle: PairApproverBundleRecord(
+            masterKeyExported: "bWFzdGVy", userEmailSalt: "salt", hashedEmail: "hash",
+            userId: "test-user", encryptedEmailWithMasterKey: "envelope")))
+        XCTAssertThrowsError(try PairApprover(fields: fields, receiverPqPublicKey: "AAAA"))
     }
 
     // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.private-session
-    func testPairV2BundleRequiresEncryptedAccountBindingAndCanonicalPIN() throws {
+    func testReceiverSessionOffersXWingKeyAndRefusesOutOfOrderSteps() throws {
         XCTAssertTrue(PairLoginRuntime.isValidPIN("ABCD36"))
         XCTAssertFalse(PairLoginRuntime.isValidPIN("ÅBCD36"))
         XCTAssertFalse(PairLoginRuntime.isValidPIN("ABCD37"))
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let missingBinding = Data(#"{"protocol_version":2,"master_key_exported":"x","grant_secret":"y","user_email_salt":"z","hashed_email":"h","user_id":"u"}"#.utf8)
-        XCTAssertThrowsError(try decoder.decode(PairV2Bundle.self, from: missingBinding))
+        let receiver = PairReceiverSession()
+        XCTAssertNotNil(receiver.offerPublicKey())
+        receiver.dropOffer()
+        XCTAssertNil(receiver.offerPublicKey())
+        // Steps before the PIN, or a bundle without the matching version, are refused by the core.
+        XCTAssertThrowsError(try receiver.receiveResponse(ke2: "AAAA", version: 2))
+        XCTAssertThrowsError(try receiver.decryptBundle(
+            encryptedBundle: "AAAA", iv: "AAAA", pqCt: nil, version: 3))
     }
 }
 
@@ -500,22 +468,21 @@ final class WatchPhonePairApprovalTests: XCTestCase {
     }
 
     // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.iphone-first-fallback,apple-watch.pairing.private-session
-    func testLostPINReplyAfterWatchAuthenticationCompletesViaBoundedReceiptReplay() async throws {
+    func testAcknowledgedWatchAuthenticationCompletesEvenIfThePINReplyWasLost() async throws {
         let h = try Harness()
         h.reachable = true
-        h.dropsFirstReceipt = true
+        h.holdsReply = true
         h.offer()
         let flight = Task { try await h.bridge.approvePendingRequest(authManager: h.auth) }
         await settle { h.receipts.count == 1 }
-        XCTAssertEqual(h.status, "acknowledged")
-        XCTAssertTrue(h.bridge.hasPendingApproval, "Server acknowledgement alone cannot replace PIN receipt")
+        XCTAssertEqual(h.status, "approved")
         XCTAssertFalse(h.bridge.pinReceiptReceived)
         XCTAssertEqual(h.authorizations, 1)
-        XCTAssertEqual(h.sends, 2)
-        // The second send matched the same production receiver receipt cache;
-        // it reapplied neither the PIN nor PAKE. Release that cached receipt.
-        h.receipts[0]("ABC123")
+        XCTAssertEqual(h.sends, 1)
+        h.reachable = false
+        h.status = "acknowledged"
         try await flight.value
+        h.receipts[0]("ABC123")
         XCTAssertEqual(h.bridge.completedRequestToken, "ABC123")
         XCTAssertEqual(h.authorizations, 1)
         XCTAssertNil(h.bridge.pendingRequest)
@@ -527,6 +494,10 @@ final class WatchPhonePairApprovalTests: XCTestCase {
         h.offer()
         let first = Task { try await h.bridge.approvePendingRequest(authManager: h.auth) }
         await settle { h.bridge.hasPendingApproval }
+        let original = try XCTUnwrap(h.bridge.pendingRequest)
+        h.now += 3
+        h.offer()
+        XCTAssertEqual(h.bridge.pendingRequest, original, "Retry delivery must preserve the active native approval")
         let second = Task { try await h.bridge.approvePendingRequest(authManager: h.auth) }
         try await Task.sleep(for: .milliseconds(30))
         XCTAssertEqual(h.authorizations, 1)
@@ -652,8 +623,6 @@ final class WatchPhonePairApprovalTests: XCTestCase {
         var reachable = false
         var delivers = false
         var holdsReply = false
-        var dropsFirstReceipt = false
-        var receiverReceipt = WatchPairApprovalReceiptCache()
         var pollFails = false
         var status = "approved"
         var authorizations = 0
@@ -697,16 +666,7 @@ final class WatchPhonePairApprovalTests: XCTestCase {
             dependencies.send = { [weak self] approval, completion in
                 guard let self else { completion(nil); return }
                 self.sends += 1
-                if self.dropsFirstReceipt {
-                    if self.sends == 1 {
-                        guard self.receiverReceipt.remember(approval, profile: .development,
-                            expiresAt: self.expiresAt, now: self.now) else { completion(nil); return }
-                        self.status = "acknowledged"
-                        completion(nil)
-                    } else if self.receiverReceipt.matches(approval, profile: .development, now: self.now) {
-                        self.receipts.append(completion)
-                    } else { completion(nil) }
-                } else if self.holdsReply { self.receipts.append(completion) }
+                if self.holdsReply { self.receipts.append(completion) }
                 else { completion(self.delivers ? approval.token : nil) }
             }
             dependencies.pause = { try await Task.sleep(for: .milliseconds(10)) }

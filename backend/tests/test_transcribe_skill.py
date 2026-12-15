@@ -114,6 +114,35 @@ async def test_legacy_unversioned_transcription_is_untimed():
     assert skill._transcribe_with_mistral.await_args.kwargs["timestamps"] == "none"
 
 
+# contract-test: supporting surface=cli assertions=audio.transcribe.cli-verbatim
+@pytest.mark.anyio
+async def test_verbatim_batch_keeps_retakes_and_skips_correction(monkeypatch):
+    skill = object.__new__(TranscribeSkill)
+    skill._unwrap_aes_key = AsyncMock(return_value=b"synthetic-key")
+    skill._fetch_and_decrypt_audio = AsyncMock(return_value=b"synthetic-audio")
+    raw = "Tuesday. Actually Thursday. That was a retake.\n"
+    skill._transcribe_with_mistral = AsyncMock(return_value={"text": raw, "duration": 3991})
+    skill._extract_waveform = AsyncMock()
+    correction = AsyncMock()
+    monkeypatch.setattr("backend.apps.audio.skills.transcribe_skill.correct_transcript", correction)
+
+    _, results, error = await skill._process_single_transcribe_request({
+        "s3_key": "uploads/recording.enc",
+        "aes_nonce": "synthetic-nonce",
+        "vault_wrapped_aes_key": "vault:synthetic",
+        "_vault_key_id": "test-key",
+        "verbatim": True,
+    }, "recording-1", AsyncMock())
+
+    assert error is None
+    assert results[0]["transcript"] == results[0]["transcript_original"] == raw
+    assert results[0]["transcript_corrected"] is None
+    assert results[0]["use_corrected"] is False
+    assert results[0]["duration_seconds"] == 3991
+    correction.assert_not_awaited()
+    skill._extract_waveform.assert_not_awaited()
+
+
 # contract-test: supporting surface=rest_api assertions=videos.transcript.audio-results-and-billing
 @pytest.mark.anyio
 async def test_timed_transcript_uses_decoded_duration_not_whole_second_usage():
@@ -598,9 +627,9 @@ async def test_full_execute_flow_with_gemini_correction(monkeypatch):
         "duration_seconds": 5.2,
     }
 
-    # Verify user was charged (1 billed minute minimum = 5 credits)
+    # Verify user was charged the one-minute minimum.
     app.charge_user_credits.assert_called_once()
     _, kwargs = app.charge_user_credits.call_args
-    assert kwargs["credits_to_charge"] == 5
+    assert kwargs["credits_to_charge"] == 3
     assert kwargs["usage_details"]["duration_seconds"] == 5.2
     assert skill._transcribe_with_mistral.await_args.kwargs["timestamps"] == "word"

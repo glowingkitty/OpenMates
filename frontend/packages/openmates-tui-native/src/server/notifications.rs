@@ -108,7 +108,7 @@ async fn post(
     .map_err(|_| Error::Offline)??
     .collect::<Vec<_>>();
     validate_url(url, &addresses, allow_fixture)?;
-    let client = reqwest::Client::builder()
+    let client = openmates_sdk::tls::client_builder()
         .no_proxy()
         .resolve_to_addrs(hostname, &addresses)
         .redirect(reqwest::redirect::Policy::none())

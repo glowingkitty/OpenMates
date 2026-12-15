@@ -12,7 +12,8 @@ rest stays a fill. Shapes with a hole (a ring around a spot) and wedges that
 narrow all the way along stay fills. A band
 is returned as its centre line, its typical width and two rails (the two long
 sides, both running from the same tip to the other) with equally many points,
-which Ink/Stitch sews as a satin column of varying width.
+which Ink/Stitch sews as a satin column of varying width. Bends of the centre
+line too sharp for a seamless satin are rounded (``satin_corners``).
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ import shapely
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
+
+from .satin_corners import centre_radius, round_line
 
 BAND_MIN_WIDTH_MM = 1.0
 BAND_MAX_WIDTH_MM = 6.0
@@ -282,7 +285,25 @@ def _single_band(polygon: Polygon, graph: dict[Node, dict[Node, float]] | None =
     allowed = max(BARE_MAX_MM2, BARE_CORNER_SHARE * width * width)
     if any(part.area > allowed for part in getattr(bare, "geoms", [bare])):
         return None
-    return Band(whole, width, (LineString(left), LineString(right)))
+    return _rounded(polygon, Band(whole, width, (LineString(left), LineString(right))), widths[-1])
+
+
+def _rounded(polygon: Polygon, band: Band, widest: float) -> Band:
+    """The band with every bend of its centre line too sharp for a seamless satin rounded.
+
+    The centre line gets ``centre_radius`` at each corner and the band is cut back
+    to half its widest width around that line, so the outer side of a sharp bend
+    loses its point and no stitch there gets longer than the band is wide.
+    """
+    rounded, corners = round_line(band.centre, centre_radius(band.width))
+    if not corners:
+        return band
+    clipped = polygon.intersection(rounded.buffer(widest / 2 + BARE_MARGIN_MM))
+    pieces = [part for part in getattr(clipped, "geoms", [clipped]) if isinstance(part, Polygon)]
+    if not pieces:
+        return band
+    left, right = _rails(max(pieces, key=lambda part: part.area), rounded)
+    return Band(rounded, band.width, (LineString(left), LineString(right)))
 
 
 def _fork_cuts(polygon: Polygon, fork: Node) -> list[LineString]:

@@ -447,6 +447,30 @@ def test_background_cleanup_worker_failure_is_recorded_and_retried_after_backoff
         assert len(calls) == 1
 
 
+def test_docker_recovers_space_while_worktree_inventory_is_busy(tmp_path):
+    c, root, _, _ = fixture(tmp_path, kinds=("worktrees", "docker"))
+    worktrees_started = threading.Event()
+    release_worktrees = threading.Event()
+    docker_started = threading.Event()
+
+    def cleaner(_repository, kind):
+        if kind == "worktrees":
+            worktrees_started.set()
+            assert release_worktrees.wait(5)
+        else:
+            docker_started.set()
+        return {}
+
+    with c.leadership(), c.background_cleanup() as dispatch:
+        dispatch(str(root), "worktrees", cleaner)
+        try:
+            assert worktrees_started.wait(2)
+            dispatch(str(root), "docker", cleaner)
+            assert docker_started.wait(2)
+        finally:
+            release_worktrees.set()
+
+
 def test_proactive_cleanup_runs_all_kinds_on_cadence_without_waiting_requests(tmp_path, monkeypatch):
     monkeypatch.setattr(budget, "CLEANUP_TARGET_FREE", 100)  # fixture bytes stay above the emergency target
     c, root, now, usage = fixture(tmp_path, free=500, used=500, kinds=('managed', 'host'))
@@ -589,6 +613,7 @@ def test_worktree_expiry_runs_with_the_24_hour_inactivity_window(tmp_path, monke
         report = c._cleanup(str(root), "worktrees")
     expire = next(cmd for cmd in seen if "expire" in cmd)
     assert expire[expire.index("--max-age-hours") + 1] == "24"
+    assert "--preserve-unfinished" not in expire
     assert "error" not in report and "reconcile_error" not in report
 
 
@@ -604,9 +629,15 @@ def test_below_the_cleanup_target_every_kind_runs_on_the_emergency_cadence(tmp_p
         c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
         assert len(calls) == 2
         usage[0] = Usage(1000, 500, 200)  # 50 % used, but below the free-space target
-        now[0] += disk.PROACTIVE_EMERGENCY_INTERVAL + 1
+        now[0] += 1
         c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
         assert len(calls) == 4
+        now[0] += 1
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert len(calls) == 4
+        now[0] += disk.PROACTIVE_EMERGENCY_INTERVAL
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert len(calls) == 6
 
 
 def test_a_full_disk_during_a_ledger_write_releases_the_reserve_and_queues_cleanup(tmp_path):

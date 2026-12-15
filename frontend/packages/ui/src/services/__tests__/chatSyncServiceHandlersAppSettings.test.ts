@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   chatDB: {
     storeAppSettingsMemoriesEntries: vi.fn(),
     getMessage: vi.fn(),
+    getMessagesForChat: vi.fn(),
     getAppSettingsMemoriesEntriesByAppAndType: vi.fn(),
     getChat: vi.fn(),
     getRawChat: vi.fn(),
@@ -142,6 +143,7 @@ import {
   saveAppSettingsMemoriesRequestMessage,
   registerMemoryPermissionResponseTransport,
   handlePermissionDialogConfirm,
+  handleRequestAppSettingsMemoriesImpl,
   handlePermissionDialogExclude,
   removePendingPermissionRequest,
   handleWorkflowChatDeliveriesAvailableImpl,
@@ -1584,6 +1586,33 @@ describe("Memory release anonymization (D-5)", () => {
     mocks.chatDB.saveMessage.mockResolvedValue(undefined);
   });
   afterEach(() => { removePendingPermissionRequest("anon-request"); mocks.permission.request = null; });
+
+  // contract-test: direct surface=gui.web assertions=app-memories.load-modes,app-memories.privacy.anonymized-on-send
+  it("automatically releases anonymized Memory content and records its id without a request card", async () => {
+    mocks.chatDB.getMessagesForChat.mockResolvedValue([]);
+    mocks.localMemories.load.mockResolvedValue([{
+      id: "personal:contact", source: "personal",
+      document: "---\ntitle: Contact details\n---\nEmail jane.doe@example.org.",
+    }]);
+    const response = vi.fn(async (_entries: unknown) => {});
+    await handleRequestAppSettingsMemoriesImpl(service, {
+      request_id: "auto-anon-request",
+      chat_id: "chat-1",
+      message_id: "user-msg-1",
+      requested_keys: ["memory-personal:contact"],
+      yaml_content: "",
+    }, response);
+    expect(response).toHaveBeenCalledTimes(1);
+    const sent = JSON.stringify(response.mock.calls[0][0]);
+    expect(sent).toContain("[EMAIL_1]");
+    expect(sent).not.toContain("jane.doe@example.org");
+    const stored = mocks.chatDB.saveMessage.mock.calls.map(([message]) => JSON.parse(message.content));
+    expect(stored.length).toBeGreaterThan(0);
+    expect(stored.every((row) => row.type === "app_settings_memories_response")).toBe(true);
+    expect(stored[0].categories).toEqual([{ appId: "memory", itemType: "personal:contact", entryCount: 1 }]);
+    expect(stored[0].pii_mappings).toEqual([mapping]);
+    expect(mocks.notificationStore.addNotificationWithOptions).not.toHaveBeenCalled();
+  });
 
   // contract-test: supporting surface=gui.web assertions=app-memories.conversation.explicit-approval
   it("sends only anonymized bodies and stores the added mappings in the response content", async () => {

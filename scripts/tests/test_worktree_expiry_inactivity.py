@@ -161,3 +161,17 @@ def test_inventory_ignores_tool_cache_directories(monkeypatch, tmp_path):
     monkeypatch.setattr(sessions, "_load_sessions", lambda: {})
     monkeypatch.setattr(sessions, "_linked_git_worktrees", lambda: [])
     assert [Path(record["path"]).name for record in sessions._managed_worktree_records()] == ["agent-recoverable"]
+
+
+# contract-test: tooling
+def test_waiter_protects_an_inactive_worktree_from_expiry(monkeypatch, tmp_path):
+    sessions, now, archived, removed = _setup(monkeypatch, tmp_path, chat_age_hours=60)
+    monkeypatch.setattr(sessions, "CONTROL_PLANE_ROOT", tmp_path)
+    lifecycle = tmp_path / "logs" / "claude-chat-lifecycle"
+    lifecycle.mkdir(parents=True)
+    (lifecycle / "registered.json").write_text(json.dumps({
+        "build": {"chat_id": "chat-1", "kind": "background", "timeout_at": now + 60}}))
+    report = sessions.expire_managed_worktrees(dry_run=True, max_age_hours=24, now_timestamp=now)
+    assert report["would_delete"] == []
+    assert report["protected_live"] == ["x"]
+    assert not archived and not removed

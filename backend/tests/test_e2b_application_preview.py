@@ -518,10 +518,16 @@ def test_preview_exposes_ready_runtime_before_screenshot_capture(monkeypatch, te
     from backend.shared.providers import e2b_application_preview as provider
     monkeypatch.setenv(provider.APPLICATION_PREVIEW_TEMPLATE_ENV, template)
     events = []
+
+    def run(_command, *, background, timeout):
+        assert background is True
+        assert timeout == 0, "The app server must outlive the SDK's command timeout"
+        events.append("server-started")
+
     class Sandbox:
         sandbox_id = "fixture-sandbox"
         files = SimpleNamespace(write_files=lambda _files: None)
-        commands = SimpleNamespace(run=lambda *_args, **_kwargs: None)
+        commands = SimpleNamespace(run=run)
         @classmethod
         def create(cls, **kwargs):
             assert kwargs["secure"] is True
@@ -535,7 +541,7 @@ def test_preview_exposes_ready_runtime_before_screenshot_capture(monkeypatch, te
     monkeypatch.setitem(sys.modules, "e2b", SimpleNamespace(Sandbox=Sandbox))
     monkeypatch.setattr(provider, "_wait_for_preview_ready", lambda _url: events.append("healthy"))
     def capture(_sandbox, _port):
-        assert events == ["healthy", "runtime-visible"]
+        assert events == ["server-started", "healthy", "runtime-visible"]
         return PNG_BYTES
     monkeypatch.setattr(provider, "_sandbox_screenshot_bytes", capture)
     def ready(runtime):

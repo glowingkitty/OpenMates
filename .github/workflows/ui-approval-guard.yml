@@ -1,0 +1,29 @@
+# Owner rule (6 Dec 2026): no new UI component and no changed look reaches the product
+# without the owner's approval on a /dev/preview/compare page. sessions.py deploy verifies
+# the approval receipt live; this job re-checks every pushed commit for the trailer.
+# Rule and flow: docs/architecture/frontend/ui-approval.md.
+name: UI approval guard
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  ui-approval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check UI commits carry the owner's approval
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/ui_approval_guard.py range "$BEFORE" "$AFTER"

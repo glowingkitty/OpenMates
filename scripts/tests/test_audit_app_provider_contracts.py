@@ -1,4 +1,5 @@
 # scripts/tests/test_audit_app_provider_contracts.py
+# contract-test-file: tooling
 #
 # Regression tests for explicit app/provider metadata audit targets.
 # These contracts keep feature-specific audits deterministic even when the
@@ -19,6 +20,31 @@ def test_required_missing_app_and_provider_fail(capsys) -> None:
 
 def test_required_existing_app_and_provider_pass() -> None:
     assert main(["--require-app", "design", "--require-provider", "iconify"]) == 0
+
+
+def test_existing_ai_and_pdf_billing_paths_pass() -> None:
+    assert main(["--require-app", "ai", "--require-app", "pdf"]) == 0
+
+
+def test_new_and_replaced_skills_still_need_pricing(tmp_path) -> None:
+    app = tmp_path / "pdf" / "app.yml"
+    app.parent.mkdir()
+    app.write_text(
+        "skills:\n"
+        "  - id: read\n"
+        "    class_path: backend.apps.pdf.skills.other.OtherSkill\n"
+        "  - id: search\n"
+        "    class_path: backend.apps.pdf.skills.search_skill.SearchSkill\n"
+        "    pricing: {}\n"
+        "  - id: new\n",
+        encoding="utf-8",
+    )
+    issues = audit_app_provider_contracts.audit_app_file(app, set(), {}, {}, set())
+    assert [issue.message for issue in issues] == [
+        "skill 'read' is missing app-skill pricing",
+        "skill 'search' is missing app-skill pricing",
+        "skill 'new' is missing app-skill pricing",
+    ]
 
 
 def test_hi3d_training_disclosure_surfaces_pass() -> None:

@@ -22,6 +22,16 @@ from backend.shared.providers.typesafe.client import (
 from backend.shared.providers.typesafe.models import ChoiceAnswer, NoulAnswer, ScoreAnswer
 
 
+@pytest.fixture(autouse=True)
+def _official_cloud(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the direct provider path of the official cloud.
+
+    The fake secret stores answer every path, so in the default self-host mode
+    the client would treat them as a stored OpenMates key and use the cloud path.
+    """
+    monkeypatch.setenv("OPENMATES_DEPLOYMENT_MODE", "official_cloud")
+
+
 class FakeSecrets:
     async def get_secret(self, *, secret_path: str, secret_key: str) -> str:
         assert secret_path == "kv/data/providers/typesafe"

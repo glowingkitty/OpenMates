@@ -1,3 +1,4 @@
+<!-- figma-visual-proof: covered. The Project mention preview verifies both result stages in the existing design. -->
 <!-- frontend/packages/ui/src/components/enter_message/MentionDropdown.svelte -->
 <!--
     Dropdown component for @ mention autocomplete.
@@ -86,6 +87,7 @@
     // --- Effects ---
 
     let searchSequence = 0;
+    let manuallySelected = false;
 
     function mergeMentionResults(baseResults: AnyMentionResult[], projectResults: AnyMentionResult[]): AnyMentionResult[] {
         const seen = new Set<string>();
@@ -113,6 +115,7 @@
     $effect(() => {
         void $personalDocumentMemories;
         const sequence = ++searchSequence;
+        manuallySelected = false;
         if (!show) {
             results = [];
             return;
@@ -154,21 +157,37 @@
         expandedCategories = new Set();
         categoryEntries = new Map();
 
-        // Ranking runs in the Rust core, so results arrive asynchronously; a
-        // newer query bumps searchSequence and drops the stale answer.
-        void source.search(currentQuery, undefined, teamActive).then((baseResults) => {
-            if (sequence !== searchSequence) return;
-            results = baseResults;
-            selectedIndex = 0; // Reset selection when results change
-            return source.projects(currentQuery).then((projectResults) => {
-                if (sequence !== searchSequence) return;
-                results = mergeMentionResults(baseResults, projectResults);
-                selectedIndex = 0;
-            });
+        // Queries can resolve independently. Retain the selected row when
+        // late remote matches arrive to avoid changing a keyboard choice.
+        const controller = new AbortController();
+        let baseResults: AnyMentionResult[] = [];
+        let projectResults: AnyMentionResult[] = [];
+        let firstResult = true;
+        const showResults = () => {
+            if (sequence !== searchSequence || controller.signal.aborted) return;
+            const previous = firstResult ? undefined : buildFlatNavigableItems()[selectedIndex];
+            const retain = previous && (manuallySelected || previous.type.startsWith('project'));
+            results = mergeMentionResults(baseResults, projectResults);
+            selectedIndex = retain
+                ? Math.max(0, buildFlatNavigableItems().findIndex((entry) => entry.type === previous.type && entry.id === previous.id))
+                : 0;
+            firstResult = false;
+        };
+        const showProjects = (next: AnyMentionResult[]) => {
+            projectResults = next;
+            showResults();
+        };
+        void source.search(currentQuery, undefined, teamActive).then((next) => {
+            baseResults = next;
+            showResults();
         }).catch((error: unknown) => {
-            if (sequence !== searchSequence) return;
-            console.error('[MentionDropdown] Mention search failed:', error);
+            if (sequence === searchSequence) console.error('[MentionDropdown] Mention search failed:', error);
         });
+        void source.projects(currentQuery, undefined, { signal: controller.signal, onProjects: showProjects })
+            .then(showProjects).catch((error: unknown) => {
+                if (sequence === searchSequence) console.error('[MentionDropdown] Project mention search failed:', error);
+            });
+        return () => controller.abort();
     });
 
     // Handle keyboard navigation
@@ -182,12 +201,14 @@
             case 'ArrowDown':
                 event.preventDefault();
                 if (flatItems.length > 0) {
+                    manuallySelected = true;
                     selectedIndex = (selectedIndex + 1) % flatItems.length;
                 }
                 break;
             case 'ArrowUp':
                 event.preventDefault();
                 if (flatItems.length > 0) {
+                    manuallySelected = true;
                     selectedIndex = (selectedIndex - 1 + flatItems.length) % flatItems.length;
                 }
                 break;
@@ -264,7 +285,8 @@
         event.stopPropagation();
     }
 
-    function _handleMouseEnter(index: number) {
+    function handleMouseEnter(index: number) {
+        manuallySelected = true;
         selectedIndex = index;
     }
 
@@ -527,7 +549,7 @@
                     aria-selected={getFlatIndex(index) === selectedIndex}
                     onclick={(e) => handleResultClick(result, e)}
                     onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleResultClick(result, e); } }}
-                    onmouseenter={() => { selectedIndex = getFlatIndex(index); }}
+                    onmouseenter={() => handleMouseEnter(getFlatIndex(index))}
                 >
                     <!-- Icon -->
                     <div class="result-icon">
@@ -639,7 +661,7 @@
                                     aria-selected={getFlatIndex(index, entryIdx) === selectedIndex}
                                     onclick={(e) => handleResultClick(entry, e)}
                                     onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleResultClick(entry, e); } }}
-                                    onmouseenter={() => { selectedIndex = getFlatIndex(index, entryIdx); }}
+                                    onmouseenter={() => handleMouseEnter(getFlatIndex(index, entryIdx))}
                                 >
                                     <!-- Entry icon (indented) -->
                                     <div class="result-icon entry-icon">

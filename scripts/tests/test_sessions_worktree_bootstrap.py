@@ -117,6 +117,24 @@ def test_scoped_integration_uses_prepared_dependencies(monkeypatch: pytest.Monke
     ]
 
 
+def test_css_outside_frontend_reuses_prepared_dependencies_for_the_css_lint(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    sessions = load_sessions_module()
+    reused: list[tuple[Path, Path]] = []
+    monkeypatch.setattr(sessions, "CONTROL_PLANE_ROOT", tmp_path / "root")
+    monkeypatch.setattr(sessions, "_reuse_prepared_dependencies", lambda checkout, prepared: reused.append((checkout, prepared)))
+    monkeypatch.setattr(
+        sessions, "bootstrap_session_worktree", lambda root, *, dependencies_prepared: {"status": "ready"},
+    )
+
+    sessions._bootstrap_integration_for_files(
+        tmp_path, ["apple/OpenMates/Resources/WebCardRenderer/assets/card.css"],
+    )
+
+    assert reused == [(tmp_path, tmp_path / "root")]
+
+
 @pytest.mark.parametrize("changed_file", [
     "frontend/packages/ui/package.json",
     "frontend/apps/web_app/package.json",

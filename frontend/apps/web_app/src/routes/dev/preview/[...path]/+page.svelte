@@ -100,7 +100,9 @@
 	]);
 	let fullPageWorkspacePreview = $derived(
 		FULL_PAGE_WORKSPACE_COMPONENTS.has(componentPath) ||
-		(componentPath.startsWith('embeds/') && componentPath.endsWith('Fullscreen'))
+		(componentPath.startsWith('embeds/') && componentPath.endsWith('Fullscreen')) ||
+		// UI proposals of a fullscreen (ui-proposals/<slug>/AfterFullscreen) get the same full-page frame.
+		(componentPath.startsWith('ui-proposals/') && componentPath.endsWith('Fullscreen'))
 	);
 
 	/** Look up glob keys using the clean path */

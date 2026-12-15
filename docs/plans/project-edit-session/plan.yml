@@ -1,0 +1,81 @@
+schema_version: 2
+profile: concise
+status: implementing
+id: project-edit-session
+title: One long-lived edit session per focused Project chat
+goal: >-
+  Build the owner-approved design in docs/proposals/project-edit-latency.md (approved 11 Dec, commit 65dc6da) on dev:
+  a warm Project edit shows its first change about 1.5 s after the click and is saved about 3 s after it (today about
+  8 s on dev and 9 s in CI), without weakening any encryption, permission, revision or Jev check. Changing when things
+  are saved is allowed; what is checked is not.
+scope:
+  in:
+  - "Step 0: one latency timeline per turn id joining browser and server marks; the CI benchmark also measures a natural sentence the named-edit grammar does not match and a quick follow-up."
+  - "Step 1: one frame. The client sends the plain (privacy-scanned) message inside TLS with the active focus mode and the Project context in chat_turn_admit; no second round trip after admission. Old clients keep the three-frame path through the capability flags."
+  - "Step 2: turn frames never wait behind storage frames on the socket; the encrypted storage copy runs beside the turn and never blocks inference; no duplicate user-message copy on admitted turns."
+  - "Step 3: prepared send on the client: keys, history tail, focus and inventory kept ready while the composer is focused; nothing but the frame itself before ws.send."
+  - "Step 4: session-resident server state: rights, context, the file and the cached prompt kept in worker memory per session with event invalidation; the session is released before billing and metadata."
+  - "Step 5: the model request starts with the admission; tokens stream from the first one; the write waits for admission, Jev and every write check; a block or failed admission withdraws what was shown and writes nothing."
+  - "Step 6: every turn with an active focus and a live session uses the session; Jev runs beside the stream for these turns and still gates every write."
+  - "Warm at activation (owner, 13 Dec, receipt 1c22e1da209a374f): activating a Project focus or opening a chat with it warms the session in the background (rights, sandbox with the device key grant, file index; the activation turn seeds the prompt and request); it closes at the idle timeout, its held state is measured and capped, and the CI benchmark measures the first edit after activation."
+  out:
+  - Production rollout of the warm transport (proposal step 7, its own Plan).
+  - Any visible UI change without owner approval on /dev/preview.
+  - Tests, benchmarks or proof recordings on the dev server.
+approach: >-
+  Owner direction 12 Dec (receipt 706d732db7cd2f87): build the two big wins together, batch changes, set the joint
+  release date (set: Tuesday 22 December 2026; edit speed on dev and proven by Friday 18 December). Measured on 5a
+  (CI): claim at about 3.1 s, claim to model request 1.2 s, model request to first output 0.5 s, first visible 5.2 s.
+  Design: (1) on the chat_turn_admit frame for a live warm session, the API sends the frame's request to that session
+  at once while the admission runs as one transaction (admit_saved_personal); (2) the session rebuilds the server-side
+  inputs it verified on the previous turn (preferences, instructions, mates, apps) and starts the ordinary pipeline
+  and model call immediately, holding every published frame and every write; (3) after the admission commits, the
+  session releases and claims the held outbox in one transaction that also checks the running request's commitment
+  equals the admitted one; only then is output shown, while Jev, permission and revision checks still gate every
+  write; (4) the ordinary dispatch finds the turn claimed and does nothing more. Jev beside the stream is widened
+  from the sentence patterns to every focused turn with a live session.
+architecture_batch: >-
+  Owner direction 12 Dec (receipt a0f02c122642b25d) replaces the step plan: build together, test together, full
+  suite once at the end. (1) A per-chat warm edit session holds verified rights, decrypted Project context, the open
+  file with its head and the prompt options, so an edit does no database read before the model starts. (2) The change
+  shows from the model's first output lines. (3) Edits take a dedicated lane, never queued behind other WebSocket
+  frames or workers. (4) The system prompt and Project context use provider prompt caching. (5) The model starts when
+  the user sends (built: warm_speculation.py), with Jev beside the stream for every turn and gating every write.
+  (6) Saving, the encrypted copy, billing, metadata and suggestions run after the change is shown. Guarantees are
+  unchanged: output is shown only after the admission commits and the claim is won, every write is gated by Jev,
+  live rights and the expected base.
+scenarios:
+- id: S-1
+  title: Attribute the time of a warm edit
+  given: [A warm focused Project chat with the target file open.]
+  when: [The CI benchmark sends named, natural and quick follow-up edits.]
+  then: [Each turn prints one timeline of browser and server marks on one clock, keyed by its turn id.]
+- id: S-2
+  title: Warm edit within the budget
+  given: [A warm focused Project chat with the target file open.]
+  when: [The user sends an edit.]
+  then:
+  - The first change is visible about 1.5 s after the click and the change is saved about 3 s after it (CI medians).
+  - Admission, Jev, permission, revision and encrypted-save checks gate every write exactly as before.
+- id: S-3
+  title: A refused turn leaves nothing behind
+  given: [A warm edit that Jev blocks, or whose admission, rights or revision check fails.]
+  when: [The model already started streaming.]
+  then: [The stream stops, what was shown is withdrawn, and no revision is written.]
+acceptance_criteria:
+- id: AC-1
+  scenario: S-1
+  text: The warm edit CI benchmark prints a joined [turn-timeline] per warm turn with server model marks, including a natural-sentence turn and a quick follow-up.
+  required: true
+- id: AC-2
+  scenario: S-2
+  text: After each step, three CI runs of the warm edit benchmark report median and 10th-90th percentile for click to first visible change and click to saved, compared with the step before.
+  required: true
+- id: AC-3
+  scenario: S-3
+  text: A Jev block during the stream, a revoked right and a stale base still refuse the write, proven in CI after steps 4, 5 and 6.
+  required: true
+- id: AC-4
+  scenario: S-2
+  text: projects.agentic.warm-edit-pipeline and projects.agentic.edit-latency-timeline describe the shipped behavior in the same commits as the code.
+  required: true

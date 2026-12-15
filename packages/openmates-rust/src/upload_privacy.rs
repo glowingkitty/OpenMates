@@ -584,6 +584,9 @@ fn strip_webm(bytes: &[u8]) -> Option<Vec<u8>> {
 
 #[path = "upload_privacy_images.rs"]
 pub mod images;
+/// SVG metadata removal (npm upload-privacy `svg`).
+#[path = "upload_privacy_svg.rs"]
+pub mod svg;
 #[path = "upload_privacy_ogg.rs"]
 mod ogg;
 use ogg::strip_ogg;

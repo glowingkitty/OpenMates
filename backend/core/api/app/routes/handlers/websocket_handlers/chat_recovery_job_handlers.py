@@ -13,6 +13,7 @@ import logging
 from typing import Any, Awaitable, Callable
 from uuid import UUID
 
+from backend.core.api.app.services.direct_chat_access import team_chat_relay_recipient_hashes
 from backend.core.api.app.services.chat_recovery_service import (
     ChatRecoveryProtocolError,
     ChatRecoveryService,
@@ -325,6 +326,9 @@ async def _broadcast_terminal_team_response(
     active_member_hashes = await directus_service.team.list_active_member_hashes(team_id)
     if user_id_hash not in active_member_hashes:
         raise RuntimeError("Recovery Team relay active recipient lookup was unavailable")
+    active_member_hashes = await team_chat_relay_recipient_hashes(
+        directus_service, str(chat_id), str(team_id), active_member_hashes,
+    )
     safe_fields = (
         "encrypted_content", "encrypted_sender_name", "encrypted_category",
         "encrypted_model_name", "encrypted_thinking_content",

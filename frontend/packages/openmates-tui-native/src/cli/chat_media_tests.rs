@@ -33,6 +33,7 @@ fn files() -> ChatFiles {
             embed_id: "embed-2".into(),
             message: "This operation is not available for the current account or Team.".into(),
         }],
+        downloads: vec![],
     }
 }
 

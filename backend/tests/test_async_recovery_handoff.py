@@ -437,3 +437,35 @@ def test_same_turn_batch_in_a_focus_continuation_pauses_the_admitted_root():
     assert "authority_delivery_id = focus_authority_root(request_data, task_id)" in source
     assert "source_delivery_task_id=authority_delivery_id," in source
     assert '"delivery_task_id": authority_delivery_id, "step_id": batch_id,' in source
+
+
+@pytest.mark.asyncio
+# contract-test: tooling
+async def test_machine_command_follow_up_claims_a_delivery_that_may_run_project_steps(subject):
+    """Real dev run: after a machine test run, the follow-up's Project reads were refused (inference_delivery_mismatch)."""
+    module, lifecycle, queued, timers, _failure = subject
+    cache, original = Cache(), request()
+    await cache.set(cache._get_active_task_key("chat"), SOURCE)
+    await cache.set(module.async_skill_latest_user_turn_key("owner", "chat"), "user-message")
+    await module.cache_async_skill_continuation_context(
+        cache_service=cache, async_task_id=PRODUCER, request_data=original,
+        app_id="code", skill_id="run", tool_name="code-run",
+        tool_arguments={"target": "remote_source"}, skill_config_dict={"default_llms": {"preprocessing_model": "configured"}},
+        requires_current_turn=True, defer_until_initial_response_complete=True,
+        ttl_seconds=300, source_delivery_task_id=SOURCE, directus_service=object(),
+    )
+    assert lifecycle.step == f"async:{PRODUCER}"
+    assert len(timers) == 1
+    await module.dispatch_async_skill_continuation(
+        cache_service=cache, async_task_id=PRODUCER, completed_results=[{"exit_code": 0}],
+    )
+    assert queued == []  # The source still owns the chat.
+    await cache.clear_active_ai_task_if_matches("chat", SOURCE)
+    ids = await module.dispatch_deferred_async_skill_continuations(cache_service=cache, user_id="owner", chat_id="chat")
+    assert ids == [queued[0]["task_id"]]
+    successor = AskSkillRequest.model_validate(queued[0]["request_data_dict"])
+    assert await module.claim_async_recovery_handoff(cache=cache, directus=object(), request=successor, delivery_id=ids[0])
+    # The successor may now pause for its own Project file step.
+    assert await lifecycle.execute("pause_inference_for_skill", {
+        "delivery_task_id": ids[0], "step_id": "project-read",
+    }) == {"paused": True}

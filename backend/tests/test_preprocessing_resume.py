@@ -223,3 +223,59 @@ async def test_sub_chat_completion_event_keeps_original_source_turn(resume):
         ],
     )
     assert await resume.load_preprocessing_resume(cache, request) is not None
+
+
+@pytest.mark.asyncio
+# contract-test: tooling
+async def test_continuation_keeps_user_override_model(resume):
+    cache = _Cache()
+    decision = _decision()
+    decision.selected_main_llm_model_id = "anthropic/claude-sonnet-5-5"
+    decision.model_selection_reason = "User override with provider: anthropic/claude-sonnet-5-5"
+    ref = await resume.store_preprocessing_resume(cache, _request(), decision)
+    request = _request(is_async_skill_continuation=True, preprocessing_resume_ref=ref)
+    loaded = await resume.load_preprocessing_resume(cache, request)
+
+    assert loaded is not None
+    assert loaded[0].model_selection_reason == "User override: anthropic/claude-sonnet-5-5"
+
+
+@pytest.mark.asyncio
+# contract-test: tooling
+async def test_automatic_model_is_not_marked_as_user_override(resume):
+    cache = _Cache()
+    ref = await resume.store_preprocessing_resume(cache, _request(), _decision())
+    request = _request(is_async_skill_continuation=True, preprocessing_resume_ref=ref)
+    loaded = await resume.load_preprocessing_resume(cache, request)
+
+    assert loaded is not None
+    assert loaded[0].model_selection_reason is None
+
+
+@pytest.mark.asyncio
+# contract-test: tooling
+async def test_focus_continuation_keeps_user_model_when_routing_snapshot_is_rejected(resume):
+    """Real dev failure: after Project focus activation the snapshot was rejected and the turn rerouted."""
+    cache = _Cache()
+    assert await resume.store_turn_model_override(cache, _request(), "claude-sonnet-5-5", "anthropic")
+    cache.values["async_skill_latest_user_turn:user-1:chat-1"] = "other-turn"
+    continuation = _request(is_focus_mode_continuation=True, preprocessing_resume_ref="x" * 40)
+
+    assert await resume.load_preprocessing_resume(cache, continuation) is None
+    assert await resume.load_turn_model_override(cache, continuation) == "anthropic/claude-sonnet-5-5"
+
+
+@pytest.mark.asyncio
+# contract-test: tooling
+async def test_turn_model_override_is_scoped_and_never_stored_without_a_mention(resume):
+    cache = _Cache()
+    assert not await resume.store_turn_model_override(cache, _request(), None, None)
+    assert await resume.store_turn_model_override(cache, _request(), "anthropic/claude-sonnet-5-5", None)
+
+    assert await resume.load_turn_model_override(cache, _request()) is None  # not a continuation
+    assert await resume.load_turn_model_override(
+        cache, _request(is_async_skill_continuation=True, message_id="turn-2")) is None
+    assert await resume.load_turn_model_override(
+        cache, _request(is_async_skill_continuation=True, chat_id="chat-2")) is None
+    assert await resume.load_turn_model_override(
+        cache, _request(is_async_skill_continuation=True)) == "anthropic/claude-sonnet-5-5"

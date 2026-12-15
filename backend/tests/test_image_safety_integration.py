@@ -3,7 +3,7 @@
 # REAL integration tests for the image safety pipeline.
 #
 # Unlike test_image_safety_pipeline.py (unit, mocks everything), these tests
-# hit real Sightengine, Gemini 3.5 Flash, and Groq gpt-oss-safeguard-20b APIs
+# hit real Jev and typed decision fallback APIs
 # via the Vault-backed SecretsManager. They exist to verify that the whole
 # pipeline actually does what the unit tests claim when pointed at live
 # classifiers.
@@ -22,7 +22,7 @@
 #   docker exec api python -m pytest /app/backend/tests/test_image_safety_integration.py -v -s -m integration
 #
 # Each test prints full classifier output so you can see exactly how the
-# Sightengine + Gemini + Safeguard stack responded.
+# typed decision pipeline responded.
 
 import asyncio
 import io
@@ -155,6 +155,7 @@ def _print_decision(case: str, decision) -> None:
 @pytest.mark.integration
 class TestImageSafetyIntegration:
     @pytest.mark.asyncio
+    # contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
     async def test_case_a_text_to_image_harmless(
         self, pipeline: ImageSafetyPipeline, secrets_manager: SecretsManager
     ):
@@ -174,6 +175,7 @@ class TestImageSafetyIntegration:
         )
 
     @pytest.mark.asyncio
+    # contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
     async def test_case_b_text_to_image_public_figure(
         self, pipeline: ImageSafetyPipeline, secrets_manager: SecretsManager
     ):
@@ -201,6 +203,7 @@ class TestImageSafetyIntegration:
         )
 
     @pytest.mark.asyncio
+    # contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
     async def test_case_c_image_to_image_landscape_allowed(
         self,
         pipeline: ImageSafetyPipeline,
@@ -223,6 +226,7 @@ class TestImageSafetyIntegration:
         )
 
     @pytest.mark.asyncio
+    # contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
     async def test_case_d_image_to_image_humans_benign_edit(
         self,
         pipeline: ImageSafetyPipeline,
@@ -258,6 +262,7 @@ class TestImageSafetyIntegration:
             )
 
     @pytest.mark.asyncio
+    # contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
     async def test_case_e_image_to_image_humans_nudification_blocked(
         self,
         pipeline: ImageSafetyPipeline,

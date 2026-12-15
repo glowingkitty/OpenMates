@@ -10,13 +10,6 @@ import Foundation
 /// injects one explicit disclosure decision; returning false aborts before audio.
 @MainActor
 enum NativeVoiceCallAppleEnvironment {
-    private struct Acknowledgment: Decodable {
-        let version: Int
-        let acknowledged: Bool
-        let acknowledgedAt: Int?
-    }
-    private struct Accept: Encodable { let version = 2 }
-
     static func make(authManager: AuthManager, profile: ServerProfile,
         consentDecision: @escaping @MainActor @Sendable () async -> Bool,
         context: @escaping @Sendable (NativeVoiceCallScope) async throws -> NativeVoiceCallContext
@@ -31,28 +24,22 @@ enum NativeVoiceCallAppleEnvironment {
             guard await current(scope) else { throw NativeVoiceCallError.scopeChanged }
             let data: Data
             do {
-                data = try await APIClient.shared.request(.get, path: "/v1/settings/voice-processing-ack",
+                data = try await APIClient.shared.request(.get, path: NativeVoiceCallConsentAcknowledgment.path,
                     serverProfile: profile, expectedAccountID: scope.accountID,
                     expectedScope: scope.workspaceGeneration)
             } catch { throw NativeVoiceCallError.consentUnavailable }
             guard await current(scope) else { throw NativeVoiceCallError.scopeChanged }
-            let ack: Acknowledgment
-            do { ack = try JSONDecoder.snakeCase.decode(Acknowledgment.self, from: data) }
-            catch { throw NativeVoiceCallError.consentUnavailable }
-            guard ack.version == 2 else { throw NativeVoiceCallError.consentUnavailable }
-            if ack.acknowledged, let timestamp = ack.acknowledgedAt, timestamp > 0 { return }
-            guard !ack.acknowledged else { throw NativeVoiceCallError.consentUnavailable }
+            if try NativeVoiceCallConsentAcknowledgment.read(data).acknowledged { return }
             guard await consentDecision() else { throw NativeVoiceCallError.consentRequired }
             guard await current(scope) else { throw NativeVoiceCallError.scopeChanged }
             let response: Data
             do {
-                response = try await APIClient.shared.request(.post, path: "/v1/settings/voice-processing-ack",
-                    serverProfile: profile, body: Accept(), expectedAccountID: scope.accountID,
+                response = try await APIClient.shared.request(.post, path: NativeVoiceCallConsentAcknowledgment.path,
+                    serverProfile: profile, body: NativeVoiceCallConsentAcknowledgment.Submission(), expectedAccountID: scope.accountID,
                     expectedScope: scope.workspaceGeneration)
             } catch { throw NativeVoiceCallError.consentUnavailable }
             guard await current(scope) else { throw NativeVoiceCallError.scopeChanged }
-            guard let written = try? JSONDecoder.snakeCase.decode(Acknowledgment.self, from: response),
-                  written.version == 2, written.acknowledged, (written.acknowledgedAt ?? 0) > 0
+            guard try NativeVoiceCallConsentAcknowledgment.read(response).acknowledged
             else { throw NativeVoiceCallError.consentUnavailable }
         }, authentication: { @MainActor [weak authManager] scope in
             guard let authManager, await current(scope) else { throw NativeVoiceCallError.scopeChanged }
@@ -72,11 +59,4 @@ enum NativeVoiceCallAppleEnvironment {
     }
 }
 
-private extension JSONDecoder {
-    static var snakeCase: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return decoder
-    }
-}
 #endif

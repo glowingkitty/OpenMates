@@ -126,7 +126,7 @@ class PersonalPrivacySocketState:
 
 def privacy_v2_request(payload: object) -> dict | None:
     if (not isinstance(payload, dict) or not {"request_id", "purpose", "turn_id"} <= set(payload)
-            or set(payload) - {"request_id", "purpose", "turn_id", "known_generation"}
+            or set(payload) - {"request_id", "purpose", "turn_id", "known_generation", "omit_project_directory"}
             or payload.get("purpose") not in {"prepare", "send"}):
         return None
     for value in [payload.get("request_id"), *([payload.get("turn_id")] if payload["purpose"] == "send" else [])]:
@@ -136,6 +136,8 @@ def privacy_v2_request(payload: object) -> dict | None:
         except ValueError:
             return None
     if payload["purpose"] == "prepare" and payload["turn_id"] is not None:
+        return None
+    if "omit_project_directory" in payload and type(payload["omit_project_directory"]) is not bool:
         return None
     known = payload.get("known_generation")
     if known is not None and (not isinstance(known, str) or not known or len(known) > 100):

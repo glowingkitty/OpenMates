@@ -1,0 +1,1 @@
+function e(e){if(typeof e==`string`)return/^\/store-examples\/[a-zA-Z0-9_-]+\.(?:wav|mp3|ogg|m4a|webm)$/.test(e)?e:void 0}export{e as t};

@@ -1,3 +1,11 @@
+// figma-visual-proof: not-required. This file prepares transport frames.
+import type { ProjectFocusCatalogEntry } from './agenticProjectContextService';
+
+/** Keep picker-only paths and relevance hints off the deferred context wire. */
+export function projectFocusCatalogMetadata(catalog: readonly ProjectFocusCatalogEntry[]) {
+  return catalog.slice(0, 20).map(({ id, title, summary, revision }) => ({ id, title, summary, revision }));
+}
+
 /** Publish a completed routing phase before waiting for slower selection details. */
 export async function publishSelectionDetailsPhases<T>(input: {
   routing: () => Promise<T>;

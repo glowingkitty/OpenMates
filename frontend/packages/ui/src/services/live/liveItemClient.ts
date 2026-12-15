@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required — live editor event plumbing is covered by the component tests.
 /**
  * Thin page facade to the core's live item in the shared Worker (`live` unit).
  * Forwarding only: calls become unit requests, unit-pushed events reach subscribers.
@@ -16,7 +17,7 @@ import type { LiveItemUnitProtocol } from '../rustCore/live/liveItemProtocol';
 import { createLivePrivateCopyNotice } from './livePrivateCopy';
 import type { LiveEventName, LiveEvents, LiveItemClient, LiveItemKind, LivePresence } from './liveItemTypes';
 
-const EVENT_NAMES: ReadonlySet<string> = new Set<LiveEventName>(['liveRemoteUpdate', 'liveView', 'livePresence', 'liveStatus', 'liveVersion']);
+const EVENT_NAMES: ReadonlySet<string> = new Set<LiveEventName>(['liveRemoteUpdate', 'liveView', 'livePresence', 'liveStatus', 'liveVersion', 'liveProjectPreview']);
 
 /** What the facade needs from a transport; the default one is the shared Worker unit port. */
 export interface LiveItemTransport {
@@ -52,7 +53,7 @@ export function createLiveItemClient(transport: LiveItemTransport): WorkerLiveIt
 
 	return {
 		async scanRevokedPrivateCopies() { ensureEvents(); await transport.request('liveScanRecovery', undefined); },
-		async liveOpen(itemId: string, kind: LiveItemKind, projectId?: string, teamId?: string) { ensureEvents(); await transport.request('liveOpen', { itemId, kind, ...(projectId ? { projectId } : {}), ...(teamId ? { teamId } : {}) }); },
+		async liveOpen(itemId: string, kind: LiveItemKind, projectId?: string, teamId?: string, projectPath?: string) { ensureEvents(); await transport.request('liveOpen', { itemId, kind, ...(projectId ? { projectId } : {}), ...(teamId ? { teamId } : {}), ...(projectPath ? { projectPath } : {}) }); },
 		async liveApplyMirrorUpdate(itemId: string, bytes: Uint8Array) { await bestEffort(transport.request('liveApplyMirrorUpdate', { itemId, bytes })); },
 		async liveApplyOp(itemId: string, op: unknown) { await transport.request('liveApplyOp', { itemId, op }); },
 		async liveSetPresence(itemId: string, presence: LivePresence) {
@@ -91,6 +92,7 @@ export function createWorkerLiveTransport(): LiveItemTransport {
 		/** Forwarded call; a local-only session is upgraded to the server-checked one and the call resent. */
 		const forward = <K extends keyof LiveItemUnitProtocol & string>(op: K, payload: LiveItemUnitProtocol[K]['request']) =>
 			withServerSession(() => port.request(op, payload));
+		let commitWindowUntil = 0;
 		const privateCopies = createLivePrivateCopyNotice(() => !port.closed && core.generation === generation);
 		port.onEvent((name, payload) => {
 			if (name === 'livePrivateCopy') {
@@ -103,11 +105,34 @@ export function createWorkerLiveTransport(): LiveItemTransport {
 				void webSocketService.sendMessage(frame.type, JSON.parse(frame.payloadJson));
 				return;
 			}
+			if (name === 'liveProjectPreviewGate') {
+				// Content-free: which gate decided the pending-save preview frame.
+				const gate = payload as { operationId?: string; reason?: string };
+				console.debug('[viewer-live-frame] project_preview_gate', gate.reason, gate.operationId);
+				return;
+			}
+			if (Date.now() < commitWindowUntil && (name === 'liveView' || name === 'liveRemoteUpdate')) {
+				console.debug('[viewer-live-frame] core event', name, Date.now());
+			}
 			for (const sink of [...sinks]) sink(name, payload);
 		});
 		// Forward the socket's frames and connection state to the core (it consumes live frames).
 		const onMessage = (event: Event) => {
 			const frame = (event as CustomEvent<{ type?: string; payload?: unknown }>).detail;
+			if (typeof frame?.type === 'string' && (frame.type.startsWith('embed_assistant_project_preview')
+				|| frame.type === 'project_stream_preview' || frame.type === 'embed_assistant_project_commit'
+				|| frame.type === 'live_item_update')) {
+				console.debug('[viewer-live-frame] received', frame.type, Date.now());
+			}
+			if (frame?.type === 'embed_assistant_project_commit') {
+				// Content-free timing: how long the core takes to read and adopt a committed revision.
+				const started = Date.now();
+				commitWindowUntil = started + 10_000;
+				void forward('liveFrame', { type: frame.type, payload: frame.payload }).then(
+					() => console.debug('[viewer-live-frame] commit adopted', Date.now(), Date.now() - started),
+					() => console.debug('[viewer-live-frame] commit adoption failed', Date.now(), Date.now() - started));
+				return;
+			}
 			if (typeof frame?.type === 'string') void forward('liveFrame', { type: frame.type, payload: frame.payload }).catch(() => {});
 		};
 		const connected = (value: boolean) => () => { void forward('liveConnected', { connected: value }).catch(() => {}); };

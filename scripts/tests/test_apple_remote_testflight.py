@@ -10,11 +10,13 @@ intended source of truth.
 
 from __future__ import annotations
 
+import ast
 import base64
 import importlib.util
 import re
 import subprocess
 import sys
+import urllib.parse
 from argparse import Namespace
 from pathlib import Path
 
@@ -54,6 +56,56 @@ def test_testflight_profiles_are_prepared_before_archive() -> None:
     assert script.index("create_or_download_app_store_profiles()") < archive_index
     assert script.index("load_installed_app_store_profiles()") < archive_index
     assert 'archive_without_signing = False' in script
+
+
+def test_profile_backup_and_restore_can_cross_the_release_volume(tmp_path, monkeypatch) -> None:
+    import errno
+    import os
+    import pathlib
+    import plistlib
+    import shutil
+    import tempfile
+    from types import SimpleNamespace
+
+    script = load_apple_remote().TESTFLIGHT_IOS_SCRIPT
+    home = tmp_path / "home"
+    release_tmp = tmp_path / "release-tmp"
+    release_tmp.mkdir()
+    profiles = home / "Library" / "MobileDevice" / "Provisioning Profiles"
+    profiles.mkdir(parents=True)
+    profile = profiles / "app.mobileprovision"
+    profile_bytes = plistlib.dumps({"Entitlements": {"application-identifier": "TEAM.org.openmates.app"}})
+    profile.write_bytes(profile_bytes)
+    monkeypatch.setattr(pathlib.Path, "home", lambda: home)
+    monkeypatch.setattr(tempfile, "tempdir", str(release_tmp))
+
+    def cross_device(*_args):
+        raise OSError(errno.EXDEV, "Cross-device link")
+
+    monkeypatch.setattr(os, "rename", cross_device)
+    monkeypatch.setattr(os, "replace", cross_device)
+    namespace = {
+        "pathlib": pathlib, "tempfile": tempfile, "plistlib": plistlib, "shutil": shutil,
+        "os": SimpleNamespace(walk=os.walk), "profile_extension": "mobileprovision",
+        "subprocess": SimpleNamespace(run=lambda command, **_: SimpleNamespace(
+            returncode=0, stdout=Path(command[-1]).read_bytes())),
+        "provisioning_profile_dirs": lambda: [profiles],
+        "decoded_profile": lambda path: plistlib.loads(path.read_bytes()),
+        "profile_bundle_identifier": lambda _: "org.openmates.app",
+        "BUNDLE_IDS": ("org.openmates.app",),
+    }
+    for function in ("clean_openmates_provisioning_profiles", "restore_latest_openmates_profile_backup"):
+        start = script.index(f"def {function}():")
+        exec(script[start:script.index("\ndef ", start + 1)], namespace)
+
+    namespace["clean_openmates_provisioning_profiles"]()
+    assert not profile.exists()
+    backup, = release_tmp.glob("openmates-profiles-backup-*/*.mobileprovision")
+    assert backup.read_bytes() == profile_bytes
+
+    namespace["restore_latest_openmates_profile_backup"]()
+    assert profile.read_bytes() == profile_bytes
+    assert not backup.exists()
 
 
 def test_ios_archive_entitlements_are_checked_before_upload() -> None:
@@ -207,6 +259,32 @@ def test_release_scripts_are_the_embedded_release_constants() -> None:
     assert scripts["TESTFLIGHT_IOS_SCRIPT"] is apple_remote.TESTFLIGHT_IOS_SCRIPT
     assert "whats_new_status=skipped_watchos" in scripts["TESTFLIGHT_IOS_SCRIPT"]
     assert not hasattr(apple_remote, "deploy_latest_testflight_command")
+
+
+def test_unified_notes_select_the_exact_build_and_platform() -> None:
+    tree = ast.parse(load_apple_remote().TESTFLIGHT_IOS_SCRIPT)
+    lookup = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                  and node.name == "latest_app_store_build_for_notes")
+    requested_filters = []
+
+    def request(path):
+        if path.startswith("apps?"):
+            return {"data": [{"id": "app"}]}
+        requested_filters.append(urllib.parse.parse_qs(path.partition("?")[2]))
+        data = [
+            {"id": key, "attributes": {"version": number},
+             "relationships": {"preReleaseVersion": {"data": {"id": platform}}}}
+            for key, number, platform in [("newer", "112", "IOS"), ("other", "111", "MAC_OS"), ("expected", "111", "IOS")]
+        ]
+        return {"data": data, "included": [
+            {"id": platform, "type": "preReleaseVersions", "attributes": {"platform": platform}}
+            for platform in ("IOS", "MAC_OS")
+        ]}
+
+    namespace = {"urllib": urllib, "asc_request": request, "target_platform": "ios", "requested_build_number": "111"}
+    exec(compile(ast.Module(body=[lookup], type_ignores=[]), "<notes lookup>", "exec"), namespace)
+    assert namespace[lookup.name](wait_for_new=False)["id"] == "expected"
+    assert requested_filters[0]["filter[version]"] == ["111"]
 
 
 def test_ios_testflight_archive_requires_embedded_watch_companion() -> None:
@@ -464,6 +542,47 @@ def test_release_archive_disables_user_script_sandboxing_like_the_preflight() ->
     archive = release[release.index("archive_cmd = ["):release.index('"archive",\n]')]
     assert '"ENABLE_USER_SCRIPT_SANDBOXING=NO"' in archive
     assert '"ENABLE_USER_SCRIPT_SANDBOXING=NO"' in apple_remote.RELEASE_ARCHIVE_PREFLIGHT_SCRIPT
+
+
+def test_release_archive_keeps_derived_data_in_its_release_directory() -> None:
+    """The macOS ONNX phases reject Xcode's default DerivedData outside the checkout."""
+    release = load_apple_remote().TESTFLIGHT_IOS_SCRIPT
+    archive = release[release.index("archive_cmd = ["):release.index('"archive",\n]')]
+    assert '"-derivedDataPath",\n    str(pathlib.Path(derived) / "DerivedData"),' in archive
+
+
+def test_remote_macos_release_uses_shared_archive_signing(tmp_path, monkeypatch) -> None:
+    import pathlib
+    from types import SimpleNamespace
+
+    script = load_apple_remote().TESTFLIGHT_IOS_SCRIPT
+    start = script.index("def stamp_unsigned_macos_archive_entitlements():")
+    source = script[start:script.index("\ndef ", start + 1)]
+    calls = []
+
+    def stamp(archive, log, team_id):
+        calls.append((archive, log, team_id))
+
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    monkeypatch.setitem(sys.modules, "apple_testflight_release", SimpleNamespace(
+        ReleaseError=RuntimeError, stamp_unsigned_macos_archive=stamp,
+    ))
+    archive = tmp_path / "OpenMatesMac.xcarchive"
+    namespace = {
+        "target_platform": "macos", "archive_path": archive, "derived": str(tmp_path),
+        "export_options": {"teamID": "TEAMID"}, "pathlib": pathlib, "sys": sys,
+    }
+    exec(source, namespace)
+    namespace["stamp_unsigned_macos_archive_entitlements"]()
+    assert calls == [(archive, tmp_path / "macos-entitlements.log", "TEAMID")]
+
+    macos_profiles = script[script.index('elif target_platform == "macos":'):
+                            script.index('elif target_platform == "watchos":')]
+    for identifier in ("org.openmates.app.sharemacos", "org.openmates.app.widgetmacos",
+                       "org.openmates.app.notification-servicemacos"):
+        assert f'"{identifier}"' in macos_profiles
+    archive_options = script[script.index("archive_cmd = ["):script.index('print("archive_status=started")')]
+    assert 'f"AppIdentifierPrefix={export_options[\'teamID\']}."' in archive_options
 
 
 def test_bundle_id_lookup_takes_only_the_exact_identifier() -> None:

@@ -63,6 +63,12 @@ struct RootView: View {
         }
         .environment(\.workspaceViewportWidth, workspaceViewportWidth)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { workspaceViewportWidth = $0 }
+        .task {
+            // Pre-warm the shared web card renderer after first paint (WebCardRenderer.swift).
+            guard WebCardFeature.isEnabled else { return }
+            try? await Task.sleep(for: .milliseconds(800))
+            WebCardRenderer.shared.warmUp()
+        }
         #if os(iOS)
         .overlay {
             if !isExternalDisplayScene && externalDisplayCoordinator.shouldShowPhoneController {

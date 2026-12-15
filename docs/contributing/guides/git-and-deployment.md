@@ -117,22 +117,27 @@ For ad-hoc fixes without a formal issue ID, the Symptom/Cause/Fix block is still
 
 **If translation YAML files were modified**, run `cd frontend/packages/ui && npm run build:translations` before restarting backend services. The generated locale JSON files are ignored by git but are required runtime artifacts mounted at `/translations`; production must not fall back to parsing YAML on worker startup.
 
-**If backend files were modified** (`.py`, `Dockerfile`, `docker-compose.yml`, config `.yml`), rebuild affected services.
-
-**Concurrent Session Check (CRITICAL):** Rebuild and restart through `sessions.py`:
-
-1. Run `python3 scripts/sessions.py status` to inspect active tests and Docker operations.
-2. Run `python3 scripts/sessions.py docker restart --session <ID> --build --service <service>`.
-3. Repeat `--service` for each affected service. The command drains dependent tests, manages the lock, and verifies health.
-
-See `docs/contributing/guides/concurrent-sessions.md` for the full lock protocol.
+After deploying backend changes, restart the affected services through `sessions.py`:
 
 ```bash
-# Rebuild and restart specific services
-python3 scripts/sessions.py docker restart --session <ID> --build --service api --service task-worker
+python3 scripts/sessions.py docker restart --session <ID> --service api --service task-worker
 ```
 
-| Files Modified                | Services to Rebuild                         |
+On managed dev, the command requests any missing ARM64 images from GitHub Actions
+and stages the exact commit tags before draining dependent tests. If the hosted
+job queues for 90 seconds and E2B overflow is enabled and has capacity, it uses
+a disposable E2B Actions runner. BuildKit stores the dev build cache in GHCR.
+After acquiring the runtime lease, the command recreates the affected services
+and verifies health. Check active Docker operations with
+`python3 scripts/sessions.py status`.
+
+Use `--local-build` only for an emergency build on the dev host. Older commands
+using `--build` also use CI images. The release workflow and self-hosted
+installations use their published release tags and self-host Compose templates.
+
+See `docs/contributing/guides/concurrent-sessions.md` for the lock protocol.
+
+| Files Modified                | Services to Restart                         |
 | ----------------------------- | ------------------------------------------- |
 | `backend/core/api/`           | `api`                                       |
 | `backend/core/api/app/tasks/` | `api`, `task-worker`, `task-scheduler`      |
@@ -313,23 +318,23 @@ Releases are published automatically as **pre-releases** while the product line 
 
 OpenMates separates the **user-facing product line** from exact artifact versions:
 
-- Product UI and marketing copy show `vMAJOR.MINOR`, for example `v0.35`.
-- npm, PyPI, GHCR images, and GitHub release tags use exact SemVer/PEP 440 versions, for example `0.35.0-alpha.1`, `0.35.0a1`, or `v0.35.0-alpha.1` on the current prerelease train.
+- Product UI and marketing copy show `vMAJOR.MINOR`, for example `v0.36`.
+- npm, PyPI, GHCR images, and GitHub release tags use exact SemVer/PEP 440 versions, for example `0.36.0-alpha.1`, `0.36.0a1`, or `v0.36.0-alpha.1` on the current prerelease train.
 - `shared/config/product_version.json` is the source of truth: `userFacing` stores the product line, and `cli.stableBase` / `python.stableBase` store the fixed artifact base for that line.
 
 Artifact releases use semantic versioning in the format `vMAJOR.MINOR.PATCH[-prerelease]`. The prerelease suffix is a version-train identifier only; it is never used as a product label in the UI, README, release titles or marketing copy. Use the status note "OpenMates is under active development, and new functions arrive regularly." wherever a status line is needed.
 
 | Suffix        | Example          | When to use                                                                |
 | ------------- | ---------------- | -------------------------------------------------------------------------- |
-| `-alpha[.N]`  | `v0.35.0-alpha.1` | Prerelease artifacts of the `0.x` product lines, published from `dev`      |
+| `-alpha[.N]`  | `v0.36.0-alpha.1` | Prerelease artifacts of the `0.x` product lines, published from `dev`      |
 | none          | `v1.0.0`         | Production-ready; all major user flows work reliably                       |
 
-**Current phase:** `0.x`, under active development — the app currently shows **v0.35** as the user-facing product line. Dev artifacts publish on a fixed prerelease train such as `0.35.0-alpha.N` for npm/GHCR and `0.35.0aN` for PyPI. The next minor product line is `v0.35`.
+**Current phase:** `0.x`, under active development — the app currently shows **v0.36** as the user-facing product line. Dev artifacts publish on a fixed prerelease train such as `0.36.0-alpha.N` for npm/GHCR and `0.36.0aN` for PyPI. The next minor product line is `v0.36`.
 
 **How to bump the version:**
 
-- **Prerelease artifact** (`v0.35.0-alpha.0` → `v0.35.0-alpha.1`): additional dev publishes inside the same product line
-- **Minor product line** (`v0.35` → `v0.35`): new features added or significant changes
+- **Prerelease artifact** (`v0.36.0-alpha.0` → `v0.36.0-alpha.1`): additional dev publishes inside the same product line
+- **Minor product line** (`v0.36` → `v0.36`): new features added or significant changes
 - **Major change** (`v0.x` → `v1.0.0`): when core user flows are stable and the app is ready for a broader audience — **always confirm with the user before doing this**
 
 **How to determine the next version:**
@@ -345,10 +350,10 @@ git tag --sort=-v:refname | head -5
 Inspect the commits going into the PR and decide:
 
 - Mostly `fix:` commits → stay in the current product line; dev package/image workflows publish the next prerelease artifact automatically
-- Any `feat:` commits → consider a new minor product line (e.g. `v0.35` → `v0.35`)
+- Any `feat:` commits → consider a new minor product line (e.g. `v0.36` → `v0.36`)
 - Major milestone reached → consult the user before bumping major
 
-**Note:** Run `python3 scripts/bump_alpha_version_line.py --minor <X>` when bumping the minor product line. Keep `userFacing` aligned with the short product line, e.g. `v0.35`, while `cli.stableBase` / `python.stableBase` define the fixed artifact base, e.g. `0.35.0`. Dev publishes prereleases on that fixed train (`0.35.0-alpha.0`, then `0.35.0-alpha.1` for npm/GHCR; `0.35.0a0`, then `0.35.0a1` for PyPI). Main publishes the configured stable base (`0.35.0`) and skips if that exact version is already published. After the stable base exists on PyPI, bump the product minor line before publishing more Python prereleases because PEP 440 alpha versions sort below the stable base. Keep `frontend/packages/ui/src/i18n/sources/signup/main.yml` → `version_title` aligned with `userFacing`, then regenerate locale JSON files (see `docs/contributing/guides/i18n.md`).
+**Note:** Run `python3 scripts/bump_alpha_version_line.py --minor <X>` when bumping the minor product line. Keep `userFacing` aligned with the short product line, e.g. `v0.36`, while `cli.stableBase` / `python.stableBase` define the fixed artifact base, e.g. `0.36.0`. Dev publishes prereleases on that fixed train (`0.36.0-alpha.0`, then `0.36.0-alpha.1` for npm/GHCR; `0.36.0a0`, then `0.36.0a1` for PyPI). Main publishes the configured stable base (`0.36.0`) and skips if that exact version is already published. After the stable base exists on PyPI, bump the product minor line before publishing more Python prereleases because PEP 440 alpha versions sort below the stable base. Keep `frontend/packages/ui/src/i18n/sources/signup/main.yml` → `version_title` aligned with `userFacing`, then regenerate locale JSON files (see `docs/contributing/guides/i18n.md`).
 
 ### Release Workflow
 
@@ -358,7 +363,7 @@ Inspect the commits going into the PR and decide:
 gh release list --limit 3   # see current latest tag
 ```
 
-Decide on the next tag (e.g. `v0.35.0-alpha`) based on the versioning rules above.
+Decide on the next tag (e.g. `v0.36.0-alpha`) based on the versioning rules above.
 
 **Step 2 — Write release notes**
 
@@ -402,11 +407,11 @@ EOF
 Example:
 
 ```bash
-gh release create v0.35.0-alpha \
+gh release create v0.36.0-alpha \
   --target main \
-  --title "v0.35: short summary of the release" \
+  --title "v0.36: short summary of the release" \
   --notes "$(cat <<'EOF'
-## What's new in v0.35
+## What's new in v0.36
 
 This release adds support for X and fixes several issues with Y.
 

@@ -568,6 +568,38 @@ final class NativeComposerDraftEncryptionTests: XCTestCase {
         await fulfillment(of: [notification], timeout: 1)
     }
 
+    // contract-test: supporting surface=gui.apple assertions=drafts.draft-only.lifecycle,video-call.chat.launch-and-provider
+    func testClearingEmptyDraftPreservesChatPreparedForVoiceCall() async throws {
+        let service = DraftService(repository: RecordingComposerDraftRepository(),
+            masterKeyProvider: { nil }, coreDrafts: CoreDrafts())
+        let store = ChatStore()
+        let cleanup = DraftCleanupSpy()
+        service.configure(chatStore: store, draftOnlyCleanup: cleanup)
+
+        func row(_ id: String, wrapper: String?) -> Chat {
+            Chat(id: id, title: nil, lastMessageAt: nil, createdAt: "2026-10-14T12:00:00Z",
+                updatedAt: nil, isArchived: false, isPinned: false, appId: nil, encryptedTitle: nil,
+                encryptedChatKey: wrapper, messagesV: 0, hasNonEmptyDraft: true)
+        }
+        let voice = row("voice-synthetic", wrapper: "wrapped-test-key")
+        let draft = row("draft-synthetic", wrapper: nil)
+        store.upsertChat(voice)
+        store.upsertChat(draft)
+
+        try await service.clearDraft(chatId: voice.id)
+        try await service.clearDraft(chatId: draft.id)
+
+        XCTAssertEqual(store.chat(for: voice.id)?.encryptedChatKey, voice.encryptedChatKey)
+        XCTAssertEqual(store.chat(for: voice.id)?.hasNonEmptyDraft, false)
+        XCTAssertNil(store.chat(for: draft.id))
+        XCTAssertEqual(cleanup.removed, [draft.id])
+    }
+
+    @MainActor private final class DraftCleanupSpy: DraftOnlyChatCleanup {
+        var removed: [String] = []
+        func cascadeDeleteDraftOnlyChat(chatId: String) { removed.append(chatId) }
+    }
+
     // contract-test: supporting surface=gui.apple assertions=drafts.persistence.local-first-encrypted
     func testProductionDraftMutationRejectsForeignCacheScopeBeforeWriting() async throws {
         let schema = Schema([PersistedComposerDraft.self])

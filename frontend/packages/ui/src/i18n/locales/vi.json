@@ -6357,6 +6357,9 @@
     "code_snippet": {
       "text": "Đoạn mã"
     },
+    "open_in_project": {
+      "text": "Mở trong dự án"
+    },
     "code_line_singular": {
       "text": "dòng"
     },
@@ -8279,6 +8282,15 @@
           "border_added": {
             "text": "Đã thêm viền {mm} mm để may đính"
           },
+          "applique_added": {
+            "text": "Thêu đắp vải: một đường may cố định, dừng máy, rồi viền satin {mm} mm. Bên trong đường viền không thêu gì"
+          },
+          "applique_trim": {
+            "text": "Khi máy dừng, tháo khung, cắt vải cách ngoài đường may cố định tối đa {mm} mm rồi lắp khung lại"
+          },
+          "applique_prepare": {
+            "text": "Trước khi thêu, trải phẳng vải phủ toàn bộ đường viền trên lớp stabilizer và cố định bằng băng dính hoặc keo xịt tạm thời"
+          },
           "sized_to_hoop": {
             "text": "Đã chỉnh kích thước vừa kín khung thêu"
           },
@@ -8312,6 +8324,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Vẫn còn hơn 12 màu chỉ; kết quả có thể không thêu gọn ở đó"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Đường may cố định"
+          },
+          "satin_edge": {
+            "text": "Viền satin"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Giữ dạng thêu đắp vải với viền satin {width} mm."
         }
       }
     },
@@ -12386,14 +12409,6 @@
               "text": "Together AI lưu trữ các mô hình bên thứ ba như Kimi K2.6 trên một điểm cuối tương thích với OpenAI. Chỉ được sử dụng khi bạn chọn một mô hình do Together lưu trữ. Together nhận tin nhắn trò chuyện của bạn với các trình giữ chỗ PII đã được thay thế ở phía máy khách."
             }
           },
-          "groq": {
-            "heading": {
-              "text": "Groq (Hoa Kỳ, làm sạch nội dung)"
-            },
-            "description": {
-              "text": "Groq được sử dụng ở phía máy chủ để làm sạch nội dung bên ngoài (kết quả tìm kiếm và các trang web được thu thập) trước khi đưa vào phản hồi của AI. Groq thấy nội dung bên ngoài mà chúng tôi đã lấy thay mặt bạn, chứ không phải tin nhắn trò chuyện của bạn, và không bao giờ biết người dùng nào đã yêu cầu từng phần nội dung đó."
-            }
-          },
           "alibaba": {
             "heading": {
               "text": "Alibaba Cloud (mô hình Qwen)"
@@ -12466,12 +12481,20 @@
           "description": {
             "text": "These providers are used for audio generation or text-to-speech skills and for spoken assistant replies during voice calls. If you use none of these features, none of your data is shared with them."
           },
+          "assemblyai": {
+            "heading": {
+              "text": "AssemblyAI (voice call speech)"
+            },
+            "description": {
+              "text": "During voice calls, AssemblyAI may generate the spoken assistant replies, either as the selected speech provider or as a fallback. It receives speakable assistant reply text and curated voice and language settings at its EU speech endpoint. Microphone audio is not sent to AssemblyAI. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. AssemblyAI may retain API request data under its own policies."
+            }
+          },
           "elevenlabs": {
             "heading": {
               "text": "ElevenLabs (sound effects and text-to-speech)"
             },
             "description": {
-              "text": "ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription, not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs may retain API request data under its own policies."
+              "text": "ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription, not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs may retain API request data under its own policies."
             }
           }
         },
@@ -12853,12 +12876,6 @@
         }
       },
       "groq": {
-        "heading": {
-          "text": "3.12 Groq (Xử lý Dữ liệu Bên ngoài)"
-        },
-        "description": {
-          "text": "Chúng tôi sử dụng Groq (công ty Hoa Kỳ) để xử lý yêu cầu LLM khi bạn sử dụng các tính năng truy xuất dữ liệu bên ngoài, chẳng hạn như kết quả tìm kiếm từ Brave hoặc nội dung trang web từ ExampleReader. Groq thấy và xử lý nội dung thực tế của kết quả tìm kiếm và các trang web đã thu thập để làm sạch chúng trước khi đưa chúng vào phản hồi trò chuyện của bạn. Tất cả dữ liệu được chia sẻ mà không có định danh người dùng - Groq không biết người dùng cụ thể nào đã yêu cầu xử lý từng phần nội dung. Việc chia sẻ dữ liệu này chỉ xảy ra khi bạn sử dụng các tính năng truy xuất dữ liệu bên ngoài và nội dung đó cần được xử lý."
-        },
         "privacy_policy_link": {
           "text": "Chính sách Bảo mật của Groq"
         }
@@ -14478,7 +14495,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "Xem lại chế độ tập trung"
+    },
+    "save_focus": {
+      "text": "Lưu chế độ tập trung"
+    },
+    "save_focus_update": {
+      "text": "Cập nhật chế độ tập trung"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {
@@ -18338,6 +18365,9 @@
     "developers_devices_access_type_sdk": {
       "text": "SDK"
     },
+    "developers_devices_access_type_selfhost": {
+      "text": "Máy chủ tự lưu trữ"
+    },
     "developers_devices_access_type_pip": {
       "text": "Gói pip"
     },
@@ -19063,6 +19093,71 @@
         "text": "Thống kê",
         "subtitle": {
           "text": "Xem mức sử dụng máy chủ toàn cục và chỉ số tăng trưởng"
+        }
+      },
+      "openmates_key": {
+        "title": {
+          "text": "Khóa API OpenMates"
+        },
+        "subtitle": {
+          "text": "Số tín dụng còn lại và trạng thái của khóa mà máy chủ này dùng"
+        },
+        "credits_left": {
+          "text": "Tín dụng còn lại trên khóa này"
+        },
+        "status": {
+          "text": "Trạng thái"
+        },
+        "key": {
+          "text": "Khóa"
+        },
+        "checked": {
+          "text": "Đã kiểm tra"
+        },
+        "status_ok": {
+          "text": "Đã kết nối"
+        },
+        "status_not_configured": {
+          "text": "Chưa thiết lập"
+        },
+        "status_device_not_approved": {
+          "text": "Đang chờ phê duyệt"
+        },
+        "status_invalid_key": {
+          "text": "Khóa bị từ chối"
+        },
+        "status_unavailable": {
+          "text": "Không thể truy cập đám mây"
+        },
+        "low_balance": {
+          "text": "Tín dụng sắp hết. Khi hết, các câu trả lời AI không dùng khóa nhà cung cấp riêng sẽ dừng cho đến khi bạn nạp thêm tín dụng trên openmates.org."
+        },
+        "approve_device": {
+          "text": "Hãy phê duyệt máy chủ này tại openmates.org > Cài đặt > Nhà phát triển > Thiết bị, rồi kiểm tra lại."
+        },
+        "key_rejected": {
+          "text": "Khóa API OpenMates bị từ chối (đã thu hồi, hết hạn hoặc không hợp lệ). Hãy thay thế bằng {command}."
+        },
+        "not_configured": {
+          "text": "Chưa thiết lập khóa API OpenMates. Hãy tạo một khóa tại openmates.org > Cài đặt > Nhà phát triển > Khóa API và thêm bằng {command}. Khóa nhà cung cấp riêng và mô hình cục bộ của bạn vẫn hoạt động mà không cần nó."
+        },
+        "unavailable": {
+          "text": "Không thể truy cập đám mây OpenMates. Các yêu cầu AI cần khóa sẽ thất bại cho đến khi truy cập lại được."
+        },
+        "privacy": {
+          "text": "Các yêu cầu AI, quyết định và kỹ năng ứng dụng không dùng khóa nhà cung cấp riêng sẽ được gửi đến đám mây OpenMates và tính phí cho chủ sở hữu khóa này. Cuộc trò chuyện, tệp, ký ức, tài khoản và khóa vẫn nằm trên máy chủ này; mỗi yêu cầu được OpenMates xử lý và không được lưu trữ."
+        },
+        "buy_credits": {
+          "text": "Mua tín dụng trên openmates.org"
+        },
+        "create_key": {
+          "text": "Tạo khóa trên openmates.org"
+        },
+        "loading": {
+          "text": "Đang kiểm tra khóa API OpenMates…"
+        },
+        "load_error": {
+          "text": "Không thể tải trạng thái khóa."
         }
       },
       "gift_cards": {
@@ -21201,7 +21296,7 @@
       "text": "Dùng thử miễn phí"
     },
     "version_title": {
-      "text": "v0.35"
+      "text": "v0.36"
     },
     "domain_not_allowed": {
       "text": "Tên miền e-mail không được phép."

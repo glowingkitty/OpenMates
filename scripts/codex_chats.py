@@ -21,7 +21,7 @@ Records (all private, under ~/.openmates/codex-chats, never in the repo):
                         Codex chats with the code they use for Claude chats.
 
 Usage: Codex writes its plan's rate-limit windows into every `token_count` event of its
-session files (~/.codex/sessions/**/rollout-*.jsonl); `usage` reads the newest one.
+session files (~/.codex/sessions/**/rollout-*.jsonl). Usage comes from the Codex account API.
 
 Commands:
   list                 Codex chats with live state (JSON).
@@ -33,10 +33,13 @@ Tests: scripts/tests/test_codex_chats.py
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import re
+import selectors
 import shlex
+import subprocess
 import tempfile
 import time
 import uuid
@@ -174,6 +177,141 @@ def register_native_thread(thread_id: str) -> str:
     record.update(chat_id=thread_id, thread_id=thread_id, started_at=meta.get("timestamp") or record["started_at"])
     save(record)
     return thread_id
+
+
+# Codex runs that are no chat: `codex exec` probes and jobs. Subagent threads (source is a dict)
+# belong to their parent chat.
+NOT_CHATS = frozenset({"codex_exec"})
+ADOPTED_TITLE_MAX = 80
+
+
+def thread_names() -> dict[str, str]:
+    """Codex's own thread titles (~/.codex/session_index.jsonl; the newest name wins)."""
+    names: dict[str, str] = {}
+    try:
+        lines = (codex_home() / "session_index.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return names
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and UUID_RE.match(str(row.get("id") or "")) and row.get("thread_name"):
+            names[row["id"]] = " ".join(str(row["thread_name"]).split())[:ADOPTED_TITLE_MAX]
+    return names
+
+
+ADOPTED_PLACEHOLDER = "Codex chat "
+# Context Codex injects as user-role input before the owner's own words (rollout response items).
+INJECTED_INPUT = ("# AGENTS.md instructions", "<")
+
+
+def _first_prompt(path: Path) -> str:
+    """The first typed prompt of a rollout (a title for a chat Codex has not named).
+
+    Terminal chats log it as a `user_message` event; chats from the ChatGPT app's Codex remote
+    only as a user-role `response_item` (01a23d1d, 2026-12-03), after the injected AGENTS.md and
+    environment blocks, which are skipped."""
+    for item in _rollout_lines(path):
+        payload = item.get("payload") or {}
+        if not isinstance(payload, dict):
+            continue
+        if item.get("type") == "event_msg" and payload.get("type") == "user_message":
+            texts = [str(payload.get("message") or "")]
+        elif item.get("type") == "response_item" and payload.get("role") == "user":
+            texts = [str(part.get("text") or "") for part in payload.get("content") or []
+                     if isinstance(part, dict) and part.get("type") == "input_text"]
+        else:
+            continue
+        for text in texts:
+            text = " ".join(text.split())
+            if text and not text.startswith(INJECTED_INPUT):
+                return text[:ADOPTED_TITLE_MAX]
+    return ""
+
+
+def adopt_native_threads(now: float | None = None, max_age_days: float = 14.0) -> list[str]:
+    """Register every interactive Codex thread on this host that has no record yet; returns their ids.
+
+    Owner, 2026-12-04: chats started directly in Codex (the ChatGPT app's Codex remote, a terminal,
+    the IDE) were invisible to the dev connector, because only chats the host launched got a record.
+    An adopted record uses the thread id as chat id (like register_native_thread) and keeps where
+    the thread runs: `transport` "app-server" for threads the Codex app-server owns (messages go
+    through its JSON-RPC, scripts/codex_rpc.py), "terminal" for a TUI started by hand. A thread
+    Codex renamed later gets the new title."""
+    now = time.time() if now is None else now
+    known = {str(record.get("thread_id") or ""): record for record in records()}
+    known.update({str(record["chat_id"]): record for record in records()})
+    names = thread_names()
+    adopted = []
+    sessions = codex_home() / "sessions"
+    for path in sorted(sessions.glob("*/*/*/rollout-*.jsonl")) if sessions.is_dir() else []:
+        found = ROLLOUT_ID_RE.search(path.name)
+        try:
+            if not found or path.stat().st_mtime < now - max_age_days * 86400:
+                continue
+        except OSError:
+            continue
+        thread_id = found.group(1)
+        if (record := known.get(thread_id)) is not None:
+            if record.get("adopted"):
+                name = names.get(thread_id)
+                if not name and str(record.get("title") or "").startswith(ADOPTED_PLACEHOLDER):
+                    name = _first_prompt(path)
+                if name and record.get("title") != name:
+                    record["title"] = name
+                    save(record)
+            continue
+        try:
+            with path.open(encoding="utf-8", errors="replace") as handle:
+                header = json.loads(handle.readline())
+        except (OSError, ValueError):
+            continue
+        meta = header.get("payload") if isinstance(header, dict) and header.get("type") == "session_meta" else None
+        if not isinstance(meta, dict) or meta.get("id") != thread_id or not isinstance(meta.get("source"), str):
+            continue
+        cwd = meta.get("cwd")
+        if meta.get("originator") in NOT_CHATS or not isinstance(cwd, str) or not Path(cwd).is_absolute():
+            continue
+        title = names.get(thread_id) or _first_prompt(path) or f"{ADOPTED_PLACEHOLDER}{thread_id[:8]}"
+        record = new_record(title, DEFAULT_MODEL, MAX_EFFORT, cwd, False)
+        record.update(chat_id=thread_id, thread_id=thread_id, started_at=meta.get("timestamp") or record["started_at"],
+                      adopted=True, origin=str(meta.get("originator") or ""),
+                      transport="terminal" if meta.get("source") == "cli" else "app-server")
+        save(record)
+        known[thread_id] = record
+        adopted.append(thread_id)
+    return adopted
+
+
+def app_server_send(chat_id: str, text: str, *, timeout: float = 15.0) -> str:
+    """Give an app-server-owned thread (record transport "app-server") the owner's message.
+
+    The thread lives in the Codex app-server daemon (the ChatGPT app's Codex remote), not in a
+    terminal, so typing or a `codex resume` tab would fork it. An idle thread gets a new turn
+    (`turn/start`); a working one takes the text into its running turn (`turn/steer`). Returns
+    "started" or "steered"; raises codex_rpc errors (an uncertain call is never retried here)."""
+    import codex_rpc
+
+    record = load(chat_id) or {}
+    thread_id = str(record.get("thread_id") or "")
+    if not UUID_RE.match(thread_id):
+        raise CodexChatError(f"chat {chat_id[:8]} has no Codex thread")
+    message = [{"type": "text", "text": text, "text_elements": []}]
+    with codex_rpc.CodexRPC() as rpc:
+        resumed = rpc.call("thread/resume", {"threadId": thread_id, "excludeTurns": True,
+                                             "initialTurnsPage": {"limit": 1, "sortDirection": "desc",
+                                                                  "itemsView": "notLoaded"}}, timeout=timeout)
+        status = ((resumed.get("thread") or {}).get("status") or {}).get("type")
+        turns = (resumed.get("initialTurnsPage") or {}).get("data") or []
+        if status == "active" and turns:
+            rpc.call("turn/steer", {"threadId": thread_id, "expectedTurnId": turns[0]["id"], "input": message,
+                                    "clientUserMessageId": str(uuid.uuid4())}, timeout=timeout)
+            return "steered"
+        rpc.call("turn/start", {"threadId": thread_id, "input": message,
+                                "clientUserMessageId": str(uuid.uuid4())}, timeout=timeout)
+        return "started"
 
 
 # ── Launch command ───────────────────────────────────────────────────────────
@@ -425,13 +563,16 @@ def transcript_path(chat_id: str) -> Path:
     return state_dir() / "transcripts" / f"{chat_id}.jsonl"
 
 
-def _mirror_is_current(target: Path, source_mtime_ns: int) -> bool:
+def _mirror_is_current(target: Path, source_mtime_ns: int, title: str | None = None) -> bool:
+    """True when the mirror matches the rollout's mtime, the mirror format and (when given) the
+    record's title: a chat renamed later (an adopted chat titled after the fact) is rewritten."""
     try:
         if target.stat().st_mtime_ns != source_mtime_ns:
             return False
         with target.open(encoding="utf-8") as handle:
             header = json.loads(handle.readline())
-        return isinstance(header, dict) and header.get("openmatesMirrorVersion") == MIRROR_VERSION
+        return (isinstance(header, dict) and header.get("openmatesMirrorVersion") == MIRROR_VERSION
+                and (title is None or header.get("customTitle") == title))
     except (OSError, ValueError):
         return False
 
@@ -452,7 +593,7 @@ def mirror(chat_id: str) -> Path | None:
             target.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         return target
     source_mtime = source.stat().st_mtime_ns
-    if _mirror_is_current(target, source_mtime):
+    if _mirror_is_current(target, source_mtime, record.get("title")):
         return target
     rows = to_claude_records(_rollout_lines(source), record)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -518,29 +659,49 @@ def turn_end(chat_id: str) -> tuple[float, str, str]:
         return 0, "", ""
     try:
         changed = path.stat().st_mtime
-        with path.open("rb") as stream:
-            end = stream.seek(0, os.SEEK_END)
-            stream.seek(max(0, end - 512 * 1024))
-            if end > 512 * 1024:
-                stream.readline()
-            rows = stream.read().splitlines()
+        for line in _lines_backwards(path, BOUNDARY_SCAN_BYTES):
+            if b'"event_msg"' not in line:
+                continue
+            try:
+                row = json.loads(line)
+            except (ValueError, UnicodeError):
+                continue
+            payload = row.get("payload") or {}
+            event = payload.get("type")
+            if event in ("user_message", "task_started"):
+                return changed, "working", ""
+            if event in ("task_complete", "turn_aborted"):
+                error = payload.get("error") if isinstance(payload.get("error"), dict) else {}
+                return changed, "idle", str(error.get("codex_error_info") or "")
     except FileNotFoundError:
         return 0, "", ""
-    for line in reversed(rows):
-        if b'"event_msg"' not in line:
-            continue
-        try:
-            row = json.loads(line)
-        except (ValueError, UnicodeError):
-            continue
-        payload = row.get("payload") or {}
-        event = payload.get("type")
-        if event in ("user_message", "task_started"):
-            return changed, "working", ""
-        if event in ("task_complete", "turn_aborted"):
-            error = payload.get("error") if isinstance(payload.get("error"), dict) else {}
-            return changed, "idle", str(error.get("codex_error_info") or "")
     return changed, "", ""
+
+
+# A long turn with large tool outputs writes megabytes after its `task_started` (2026-12-04:
+# a busy chat had none in its last 512 KB and was listed "waiting for you" while it worked).
+BOUNDARY_SCAN_BYTES = 64 * 1024 * 1024  # bounded: the connector also counts a rollout being written as working
+_BACKWARD_CHUNK = 1024 * 1024
+
+
+def _lines_backwards(path: Path, limit: int):
+    """Complete lines of `path`, newest first, reading at most `limit` bytes from the end."""
+    with path.open("rb") as stream:
+        position = stream.seek(0, os.SEEK_END)
+        stop = max(0, position - limit)
+        tail = b""
+        while position > stop:
+            step = min(_BACKWARD_CHUNK, position - stop)
+            position -= step
+            stream.seek(position)
+            block = stream.read(step) + tail
+            lines = block.split(b"\n")
+            tail = lines[0] if position > 0 else b""
+            for line in reversed(lines[1:] if position > 0 else lines):
+                if line:
+                    yield line
+        if tail and stop == 0:
+            yield tail
 
 
 def usage_reset_at(reading: dict | None = None, now: datetime | None = None) -> float | None:
@@ -573,10 +734,13 @@ def reap(pushed, idle_minutes: float, waiting: set[str], now: float, act: bool =
 
     stopped = []
     for chat_id, info in live().items():
-        if chat_id in (ready or ()):
+        activity, prompt = last_times(chat_id)
+        marker = pushed(chat_id, prompt) or {}
+        handed_over = marker.get("source") == "chat_compaction_handoff"
+        if chat_id in (ready or ()) and not handed_over:
             continue
         waits = chat_id in waiting
-        if waits and can_suspend is None:
+        if waits and can_suspend is None and not handed_over:
             continue
         error = ""
         if can_suspend is not None:
@@ -584,25 +748,32 @@ def reap(pushed, idle_minutes: float, waiting: set[str], now: float, act: bool =
             if state != "idle" or now - activity < idle_minutes * 60 or not can_suspend(chat_id, info["pid"]):
                 continue
             error = turn_end(chat_id)[2]
-        activity, prompt = last_times(chat_id)
-        marker = pushed(chat_id, prompt) or {}
         kind = marker.get("kind")
         quiet = now - max(activity, float(marker.get("ts", 0)))
         extra: dict[str, Any] = {}
-        if error == USAGE_LIMIT_ERROR and not waits:
-            reason = "Codex usage limit reached; reopens when the limit resets"
-            extra["reopen_at"] = reset_at() if reset_at else None
-        elif kind in ("✅", "❓") or waits:
+        if handed_over:
             if quiet < idle_minutes * 60:
                 continue
-            reason = "registered wait" if waits else "reported done" if kind == "✅" else "asked the owner"
+            reason = "handed over"
+        elif error == USAGE_LIMIT_ERROR and not waits:
+            reason = "Codex usage limit reached; reopens when the limit resets"
+            extra["reopen_at"] = reset_at() if reset_at else None
+        elif kind in ("✅", "❓", "⏸️") or waits:
+            if quiet < idle_minutes * 60:
+                continue
+            reason = "registered wait" if waits else {
+                "✅": "reported done", "❓": "asked the owner", "⏸️": "parked",
+            }[kind]
+            if kind == "⏸️" or (kind == "✅" and marker.get("paused_until")):
+                reason = "registered wait" if waits else "parked"
+                extra["unfinished"] = True
         elif can_suspend is not None and idle_suspend_minutes is not None and quiet >= idle_suspend_minutes * 60:
             reason = f"idle {quiet / 60:.0f} min without ✅, question or waiter"
             extra["unfinished"] = True
         else:
             continue
         entry = {"chat_id": chat_id, "pid": info["pid"], "why": reason, **extra}
-        if marker.get("source") == "chat_compaction_handoff":
+        if handed_over:
             entry["archived"] = True
         if act:
             try:
@@ -639,7 +810,10 @@ def type_into(chat_id: str, text: str, zellij=None, *, images: tuple[str, ...] =
             return "The chat composer is not available for a safe wake"
         if lines[box][1:].strip() not in ("", "Ask Codex to do anything"):
             return "The chat has an unsent draft"
-        if any(line.strip() for line in lines[footer + 1:]):
+        # The status footer wraps onto indented lines (thread title, "← for agents ⚠ 3 warnings")
+        # in a narrow tab: 01a23eb8 was refused every wake for that on 2026-12-04. Only text
+        # that starts at the left edge below the footer is something else on screen.
+        if any(line.strip() and not line.startswith(" ") for line in lines[footer + 1:]):
             return "The chat may be waiting for input"
     actions = [("write-chars", [" ".join(text.split("\n"))])]
     for path in images:
@@ -658,56 +832,98 @@ def type_into(chat_id: str, text: str, zellij=None, *, images: tuple[str, ...] =
 
 # ── Usage ────────────────────────────────────────────────────────────────────
 
-def _window(raw: Any, observed: float) -> dict[str, Any] | None:
-    if not isinstance(raw, dict) or not isinstance(raw.get("used_percent"), (int, float)):
-        return None
-    resets = raw.get("resets_at")
-    if not isinstance(resets, (int, float)) and isinstance(raw.get("resets_in_seconds"), (int, float)):
-        resets = observed + raw["resets_in_seconds"]
-    minutes = raw.get("window_minutes")
-    return {"used_percent": float(raw["used_percent"]), "remaining_percent": round(100 - float(raw["used_percent"]), 1),
-            "window_minutes": minutes if isinstance(minutes, int) else None,
-            "resets_at": datetime.fromtimestamp(resets, timezone.utc).isoformat(timespec="seconds")
-            if isinstance(resets, (int, float)) else None}
+USAGE_TTL = 240
+USAGE_TIMEOUT = 8
 
 
-def usage(newest: int = 20) -> dict[str, Any]:
-    """Remaining Codex plan usage from the newest rate-limit reading in the session files.
+def _account_rate_limits() -> dict:
+    """Ask the installed Codex app server for the signed-in account's limits without inference."""
+    init = {"id": 0, "method": "initialize",
+            "params": {"clientInfo": {"name": "openmates-usage", "version": "1.0"}}}
+    request = [{"method": "initialized"}, {"id": 1, "method": "account/rateLimits/read"}]
+    deadline = time.monotonic() + USAGE_TIMEOUT
+    with subprocess.Popen([codex_bin(), "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL) as proc, selectors.DefaultSelector() as selector:
+        selector.register(proc.stdout, selectors.EVENT_READ)
+        buffer = b""
+        try:
+            proc.stdin.write((json.dumps(init) + "\n").encode())
+            proc.stdin.flush()
+            while selector.select(max(0, deadline - time.monotonic())):
+                chunk = os.read(proc.stdout.fileno(), 65536)
+                if not chunk:
+                    break
+                buffer += chunk
+                while b"\n" in buffer:
+                    line, _, buffer = buffer.partition(b"\n")
+                    row = json.loads(line)
+                    if row.get("id") == 0:
+                        if "result" not in row:
+                            raise ValueError("Codex initialization failed")
+                        proc.stdin.write("".join(json.dumps(item) + "\n" for item in request).encode())
+                        proc.stdin.flush()
+                    if row.get("id") == 1:
+                        return row["result"]["rateLimits"]
+                if time.monotonic() >= deadline:
+                    break
+            raise TimeoutError("Codex did not return account limits")
+        finally:
+            proc.kill()
 
-    `weekly` is the longer window (Codex calls it secondary), `five_hour` the shorter one.
-    Readings come only from Codex's own events; with none yet the result says so.
-    """
-    files = sorted((codex_home() / "sessions").glob("**/rollout-*.jsonl"), key=lambda p: p.stat().st_mtime,
-                   reverse=True)[:newest] if (codex_home() / "sessions").is_dir() else []
-    best: tuple[float, dict[str, Any]] | None = None
-    for path in files:
-        for item in _rollout_lines(path):
-            payload = item.get("payload") or {}
-            limits = payload.get("rate_limits") if isinstance(payload, dict) else None
-            if not isinstance(limits, dict):
-                continue
-            try:
-                observed = datetime.fromisoformat(str(item.get("timestamp")).replace("Z", "+00:00")).timestamp()
-            except ValueError:
-                observed = path.stat().st_mtime
-            # Codex writes one reading per limit id; the "premium" one has no windows and
-            # hid an exhausted weekly limit (2026-11-27), so only readings with a window count.
-            if not any(_window(limits.get(key), observed) for key in ("primary", "secondary")):
-                continue
-            if best is None or observed > best[0]:
-                best = (observed, limits)
-    if best is None:
-        return {"engine": "codex", "known": False, "why": "no Codex rate-limit reading yet (no Codex turn has run)"}
-    observed, limits = best
-    windows = [w for w in (_window(limits.get("primary"), observed), _window(limits.get("secondary"), observed)) if w]
-    windows.sort(key=lambda w: w["window_minutes"] or 0)
-    result: dict[str, Any] = {"engine": "codex", "known": True,
-                              "observed_at": datetime.fromtimestamp(observed, timezone.utc).isoformat(timespec="seconds")}
-    if windows:
-        result["five_hour" if len(windows) > 1 else "weekly"] = windows[0]
-    if len(windows) > 1:
-        result["weekly"] = windows[-1]
-    return result
+
+def _live_windows(limits: dict, now: float) -> dict:
+    windows = {}
+    for key in ("primary", "secondary"):
+        raw = limits.get(key)
+        if not raw:
+            continue
+        used, duration, reset = raw.get("usedPercent"), raw.get("windowDurationMins"), raw.get("resetsAt")
+        if not isinstance(used, (int, float)) or not isinstance(duration, int):
+            continue
+        if not isinstance(reset, (int, float)) or reset <= now:
+            continue
+        name = "weekly" if duration >= 1440 else "five_hour"
+        windows[name] = {"used_percent": float(used), "remaining_percent": round(100 - used, 1),
+                         "window_minutes": duration,
+                         "resets_at": datetime.fromtimestamp(reset, timezone.utc).isoformat(timespec="seconds")}
+    if not windows:
+        raise ValueError("Codex returned no current rate-limit windows")
+    return windows
+
+
+def usage(*, force: bool = False) -> dict[str, Any]:
+    """Read live Codex limits, sharing a bounded cache and never gating on rollout history."""
+    path = state_dir() / "account-usage.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    requested = time.time()
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            saved = json.loads(path.read_text())
+        except (OSError, ValueError):
+            saved = {}
+        now = time.time()
+        at = saved.get("at", 0)
+        data = saved.get("reading", {})
+        valid = all(datetime.fromisoformat(data[key]["resets_at"]).timestamp() > now
+                    for key in ("weekly", "five_hour") if key in data)
+        ttl = USAGE_TTL if data.get("known") else 30
+        if valid and (at >= requested or (not force and 0 <= now - at < ttl)):
+            return data
+        prior = data if valid and data.get("known") and 0 <= now - at < USAGE_TTL else {}
+        try:
+            limits = _account_rate_limits()
+            now = time.time()
+            data = {"engine": "codex", "known": True, **_live_windows(limits, now),
+                    "observed_at": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds")}
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            if prior:
+                return prior
+            data = {"engine": "codex", "known": False, "why": f"usage unavailable ({type(error).__name__})"}
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps({"at": now, "reading": data}))
+        temp.replace(path)
+        return data
 
 
 def exhausted_windows(reading: dict | None = None, now: datetime | None = None) -> list[str]:

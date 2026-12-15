@@ -1,0 +1,1 @@
+function e(e){return typeof e==`string`&&e.trim().length>0?e:void 0}function t(e){return typeof e==`number`&&Number.isFinite(e)?e:void 0}export{e as n,t};

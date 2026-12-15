@@ -259,7 +259,7 @@ assertions:
     depends_on: [models.SpecificationDiagramPayload, examples.specification_diagrams, applies_to.gui]
   - id: contracts.project.encrypted-embed
     type: privacy
-    must: Specifications appear in Projects as client-encrypted preview/fullscreen embeds with readable sections, edit and approval state, revision history, linked coverage, and no durable plaintext private Specification content.
+    must: In the web workspace, Specifications appear alongside other entries in Project Files without a separate Overview panel. In Projects, Specifications open as client-encrypted preview/fullscreen embeds with readable sections, edit and approval state, revision history, linked coverage, and no durable plaintext private Specification content.
     depends_on: [models.SpecificationRecord, models.SpecificationRevision, examples.specification_project_embed]
   - id: contracts.links.revision-traceable
     type: invariant

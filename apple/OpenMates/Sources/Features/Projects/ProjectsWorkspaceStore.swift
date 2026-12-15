@@ -66,7 +66,9 @@ final class ProjectsWorkspaceStore: ObservableObject {
     @Published private(set) var chatNavigationProjects: [ChatSidebarProject] = []
     @Published private(set) var isOrganizingChats = false
     @Published private(set) var chatOrganizationErrorMessage: String?
-    @Published private(set) var projects: [ProjectWorkspaceProject] = []
+    @Published private(set) var projects: [ProjectWorkspaceProject] = [] {
+        didSet { ProjectFocusNames.shared.update(projects) }
+    }
     @Published private(set) var selectedProjectID: String?
     @Published private(set) var folders: [ProjectWorkspaceFolder] = []
     @Published private(set) var items: [ProjectWorkspaceItem] = []

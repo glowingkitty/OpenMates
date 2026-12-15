@@ -189,7 +189,7 @@ export function getWebSocketUrl(sessionId?: string, token?: string): string {
     ...(chatMetadataRecoveryCapabilityEnabled ? ["chat_metadata_recovery"] : []),
     ...(projectFileJobsCapabilityEnabled ? ["project_file_jobs"] : []),
     ...(remoteCommandJobsCapabilityEnabled ? ["remote_command_jobs"] : []),
-    ...(projectCreateRequestsCapabilityEnabled ? ["project_create_requests"] : []),
+    ...(projectCreateRequestsCapabilityEnabled ? ["project_create_requests", "project_create_location_picker"] : []),
     ...(planCreateRequestsCapabilityEnabled ? ["plan_create_requests"] : []),
     ...(taskUpdateJobsCapabilityEnabled ? ["task_update_jobs"] : []),
     ...(memoryWriteJobsCapabilityEnabled ? ["memory_write_jobs"] : []),

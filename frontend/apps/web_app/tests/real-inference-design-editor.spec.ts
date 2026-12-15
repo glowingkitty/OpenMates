@@ -6,6 +6,10 @@ import {
   runWorkflowCli, runWorkflowCliJson, workflowApiUrl,
 } from './helpers/workflow-cli-e2e-helpers';
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the shared helper is CommonJS, like the other specs
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
+
 const base = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 const firstTitle = 'Open Studio Weekend';
 const revisedTitle = 'Open Studio Saturday';
@@ -28,9 +32,9 @@ test('creates a reviewed Design, applies a proposal and reads the saved chat fro
     await startNewChat(page);
     const composer = page.getByTestId('message-editor');
     await focusMessageEditor(composer);
-    await page.keyboard.insertText('@Gemini-3.8-Flash');
+    await page.keyboard.insertText(`@${MODEL.query}`);
     const models = page.getByTestId('mention-dropdown');
-    await expect(models.getByTestId('mention-result-name').filter({ hasText: /Gemini 3\.8 Flash/i }).first()).toBeVisible();
+    await expect(models.getByTestId('mention-result-name').filter({ hasText: MODEL.generatedBy }).first()).toBeVisible();
     await page.keyboard.press('Tab');
     await expect(models).toBeHidden();
     await page.keyboard.insertText(' Create an editable Design document, a letter-size flyer in warm cream and navy for a studio and gallery. Include one simple graphic shape, the exact headline "Open Studio Weekend", and the exact line "Saturday at 11:00". Use the Design app.');
@@ -39,7 +43,7 @@ test('creates a reviewed Design, applies a proposal and reads the saved chat fro
     await expect(page).toHaveURL(/chat-id=[a-f0-9-]{36}/, { timeout: 30_000 });
     chatId = page.url().match(/chat-id=([a-f0-9-]{36})/)?.[1];
     expect(chatId).toBeTruthy();
-    await expect(page.getByTestId('message-assistant').first().getByTestId('generated-by')).toContainText(/Gemini 3\.8 Flash/i, { timeout: 190_000 });
+    await expect(page.getByTestId('message-assistant').first().getByTestId('generated-by')).toContainText(MODEL.generatedBy, { timeout: 190_000 });
     const first = page.getByTestId('message-assistant').locator(cards).first();
     await expect(first.getByTestId('design-embed-thumbnail')).toBeVisible({ timeout: 180_000 });
     await expect(page.getByTestId('message-assistant').first()).toHaveAttribute('data-streaming', 'false', { timeout: 90_000 });

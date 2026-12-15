@@ -15,6 +15,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from backend.shared.providers.e2b_spend import guarded_e2b_call
+
 
 
 RENDER_TIMEOUT_SECONDS = 0
@@ -153,8 +155,8 @@ def _create_sandbox(sandbox_cls: Any, api_key: str) -> Any:
     }
     create = getattr(sandbox_cls, "create", None)
     if callable(create):
-        return create(**kwargs)
-    return sandbox_cls(**kwargs)
+        return guarded_e2b_call(create, **kwargs)
+    return guarded_e2b_call(sandbox_cls, **kwargs)
 
 
 def _cleanup_sandbox(sandbox_cls: Any, sandbox: Any, sandbox_id: str | None, api_key: str) -> None:

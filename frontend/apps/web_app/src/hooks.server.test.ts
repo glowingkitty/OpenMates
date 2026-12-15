@@ -19,3 +19,20 @@ describe('microphone permission for voice calls', () => {
 		expect(response.headers.get('X-Frame-Options')).toBe('DENY');
 	});
 });
+
+describe('framing', () => {
+	// contract-test: tooling
+	it.each([
+		['/', 'DENY', "frame-ancestors 'none'"],
+		['/dev/preview/projects/ProjectFolderPreview', 'SAMEORIGIN', "frame-ancestors 'self'"],
+		['/dev/previews', 'DENY', "frame-ancestors 'none'"],
+	])('lets only this origin frame dev preview pages (%s)', async (path, frameOptions, ancestors) => {
+		const url = new URL(path, 'https://app.example');
+		const response = await handle({
+			event: { request: new Request(url), url } as Parameters<typeof handle>[0]['event'],
+			resolve: async () => new Response(''),
+		});
+		expect(response.headers.get('X-Frame-Options')).toBe(frameOptions);
+		expect(response.headers.get('Content-Security-Policy')).toContain(ancestors);
+	});
+});

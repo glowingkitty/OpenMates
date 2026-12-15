@@ -28,6 +28,27 @@ from backend.core.api.app.utils.secrets_manager import SecretsManager
 from backend.shared.providers.e2b_code_runner import get_e2b_api_key_async
 
 BINARY_TARGET = "/usr/local/bin/openmates-sandbox-host"
+WHISPER_SOURCE = "927cfce34f31707e17f2bff35c349632fb9e2c3a"
+WHISPER_MODEL = "c521a4b02f422512d734391fdf08bb08c0862f68"
+
+# Install a pinned CPU-only recognizer at template build time. No runtime
+# dependency downloads or provider credentials are needed to process recordings.
+INSTALL_TRANSCRIPTION = f"""set -eu
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+curl -fLSs --retry 2 --max-time 60 -o source.tar.gz https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/{WHISPER_SOURCE}
+curl -fLSs --retry 2 --max-time 75 -o model.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/{WHISPER_MODEL}/ggml-tiny-q5_1.bin
+printf '%s\n' \\
+    '41b664fee09e79176ac277b5237debec34f8d74af3c7d71f333f1ec67989ecde  source.tar.gz' \\
+    '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  model.bin' | sha256sum -c -
+mkdir src
+tar -xzf source.tar.gz -C src --strip-components=1
+cmake -S src -B build -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
+cmake --build build --parallel 2 --target whisper-cli
+install -m 755 build/bin/whisper-cli /usr/local/bin/om-project-whisper
+install -m 644 model.bin /usr/local/share/om-project-whisper.bin
+"""
 
 # Drop every sudo path of `user`: sudoers entries and the sudo group.
 REMOVE_SUDO = (
@@ -61,6 +82,10 @@ def main() -> None:
     binary = Path(args.binary).resolve()
     if not binary.is_file():
         parser.error(f"binary not found: {binary}")
+    with binary.open("rb") as source:
+        elf = source.read(20)
+    if len(elf) != 20 or elf[:6] != b"\x7fELF\x02\x01" or int.from_bytes(elf[18:20], "little") != 62:
+        parser.error("--binary must be a Linux x86-64 ELF executable")
     template = Template(file_context_path=str(binary.parent))
     if args.base_template:
         builder = template.from_template(args.base_template)
@@ -76,12 +101,15 @@ def main() -> None:
     builder = (
         builder.set_user("root")
         .run_cmd("apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y "
-                 "--no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*")
+                 "--no-install-recommends git ca-certificates curl poppler-utils ffmpeg "
+                 "bubblewrap ripgrep jq tesseract-ocr tesseract-ocr-deu cmake g++ make "
+                 "&& rm -rf /var/lib/apt/lists/*")
+        .run_cmd(INSTALL_TRANSCRIPTION)
         .copy(binary.name, BINARY_TARGET, user="root", mode=0o755)
         .run_cmd(f"chown root:root {BINARY_TARGET} && chmod 0755 {BINARY_TARGET}")
         .run_cmd("mkdir -p /home/user/project && chown user:user /home/user/project")
         .run_cmd(REMOVE_SUDO)
-        .run_cmd("git --version && openmates-sandbox-host serve </dev/null 2>&1 | head -1; true")
+        .run_cmd("git --version && test -x /usr/local/bin/openmates-sandbox-host")
         .set_user("user")
         .set_workdir("/home/user")
     )

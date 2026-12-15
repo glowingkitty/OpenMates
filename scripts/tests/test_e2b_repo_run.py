@@ -85,6 +85,7 @@ def fake_e2b(monkeypatch) -> dict:
     module.SandboxException = RuntimeError
     module.TimeoutException = TimeoutError
     monkeypatch.setitem(sys.modules, "e2b", module)
+    monkeypatch.setattr(runner.importlib.util, "find_spec", lambda name: module if name == "e2b" else None)
     seen: dict = {"labels": [], "checked": [], "spend": 0}
     monkeypatch.setattr(runner.e2b_dev_capacity, "acquire",
                         lambda label, timeout, announce=None: seen["labels"].append(label) or FakeSlot())

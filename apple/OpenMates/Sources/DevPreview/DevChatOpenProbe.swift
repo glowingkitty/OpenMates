@@ -5,6 +5,9 @@
 // (embed preview popping in, late layout) counts as a layout shift. A tiny
 // button starts an in-app scroll run over the open transcript that times every
 // frame, so XCUITest never queries the app while frames are measured.
+// It also records the time from process start to the first window (app start)
+// and the app process memory footprint (peak of the samples taken at each open
+// and after each scroll run; WebKit's own content process is not included).
 // Results are read once through the `chat-open-probe` accessibility label.
 // This file is compiled in Debug builds only and is never exposed in production.
 // Specification: specifications/features/chat-navigation/specification.yml
@@ -32,6 +35,8 @@ final class DevChatOpenProbe: NSObject {
     private var scrollLink: CADisplayLink?
     private var scrollState: (start: TimeInterval, last: TimeInterval, direction: CGFloat, frames: [Int])?
     private var installed = false
+    private var startMilliseconds: Int?
+    private var peakMemoryMB = 0
 
     static var isEnabled: Bool { ProcessInfo.processInfo.arguments.contains("--ui-test-chat-open-probe") }
 
@@ -39,6 +44,8 @@ final class DevChatOpenProbe: NSObject {
     func installIfRequested() {
         guard Self.isEnabled, !installed else { return }
         installed = true
+        startMilliseconds = Self.millisecondsSinceProcessStart()
+        sampleMemory()
         ChatOpenTiming.shared.onSample = { [weak self] sample in self?.record(sample) }
         attachViews()
     }
@@ -48,11 +55,29 @@ final class DevChatOpenProbe: NSObject {
     var summary: String {
         let openText = opens.map { "\($0.chatId):\($0.milliseconds):\($0.shifts):\(Int($0.maxShift.rounded()))" }
             .joined(separator: ",")
-        return "opens=\(openText) scroll=\(scrollRuns.joined(separator: ","))"
+        sampleMemory()
+        return "opens=\(openText) scroll=\(scrollRuns.joined(separator: ",")) start=\(startMilliseconds ?? -1)"
+            + " mem=\(peakMemoryMB)"
+    }
+
+    private func sampleMemory() {
+        peakMemoryMB = max(peakMemoryMB, NativePerformanceSignals.memoryFootprintMB() ?? 0)
+    }
+
+    /// Wall time since the kernel started this process.
+    private static func millisecondsSinceProcessStart() -> Int? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0 else { return nil }
+        let started = info.kp_proc.p_un.__p_starttime
+        let start = Double(started.tv_sec) + Double(started.tv_usec) / 1_000_000
+        return Int(((Date().timeIntervalSince1970 - start) * 1000).rounded())
     }
 
     private func record(_ sample: ChatOpenTiming.Sample) {
         opens.append(Open(chatId: sample.chatId, milliseconds: sample.milliseconds))
+        sampleMemory()
         startShiftWatch()
     }
 
@@ -140,6 +165,7 @@ final class DevChatOpenProbe: NSObject {
         scrollRuns.append("frames:\(frames.count)/fps:\(fps)/p95:\(p95)/worst:\(sorted.last ?? 0)"
             + "/over50:\(frames.filter { $0 > 50 }.count)/over100:\(frames.filter { $0 > 100 }.count)")
         scrollState = nil
+        sampleMemory()
     }
 
     // MARK: Views

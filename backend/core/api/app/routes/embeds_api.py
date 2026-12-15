@@ -10,6 +10,7 @@
 # - Used by both REST API clients and web app for downloading generated content
 # - See docs/architecture/apps/images.md for image generation flow
 
+import asyncio
 import logging
 import base64
 import os
@@ -1008,9 +1009,6 @@ async def _require_project_embed_access(
             )
         except TeamPermissionError as exc:
             raise HTTPException(status_code=404, detail="Project embed not found") from exc
-    project = await directus_service.project.get_project(project_id, user_id, team_id=team_id)
-    if not project:
-        raise HTTPException(status_code=404, detail="Project embed not found")
     params = {
         "filter[hashed_project_id][_eq]": _hash_value(project_id),
         "filter[target_id_hash][_eq]": _hash_value(embed_id),
@@ -1024,34 +1022,58 @@ async def _require_project_embed_access(
     else:
         params["filter[hashed_user_id][_eq]"] = user_hash
         params["filter[hashed_team_id][_null]"] = True
-    items = await directus_service.get_items(
-        "project_items",
-        params=params,
-        no_cache=True,
-        admin_required=True,
+    # The Project row and the item membership are independent reads; both must pass.
+    project, items = await _read_together(
+        directus_service.project.get_project(project_id, user_id, team_id=team_id),
+        directus_service.get_items(
+            "project_items",
+            params=params,
+            no_cache=True,
+            admin_required=True,
+        ),
     )
-    if not isinstance(items, list) or not items:
+    if not project or not isinstance(items, list) or not items:
         raise HTTPException(status_code=404, detail="Project embed not found")
     return project
+
+
+async def _read_together(*reads):
+    """Await independent reads concurrently; a failure cancels the rest.
+
+    The first read is the access check: when it failed, its own refusal is
+    raised, never another read's error, so callers see exactly what the
+    sequential order showed.
+    """
+    tasks = [asyncio.ensure_future(read) for read in reads]
+    try:
+        return await asyncio.gather(*tasks)
+    except BaseException:
+        for task in tasks[1:]:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        first = tasks[0]
+        if first.done() and not first.cancelled() and first.exception() is not None:
+            raise first.exception() from None
+        raise
 
 
 async def build_project_embed_head(
     *, directus_service, user_id: str, project_id: str, embed_id: str, team_id: str | None = None,
 ) -> dict[str, Any]:
-    """Ciphertext head of one Project file exactly as hosted clients receive it (also used by the sandbox sync-in)."""
-    await _require_project_embed_access(
+    """Ciphertext head of one Project file exactly as hosted clients receive it (also used by the sandbox sync-in).
+
+    The head rows are read beside the access check; nothing is returned unless
+    that check passed, and a refused check cancels the other reads.
+    """
+    hashed_embed_id = _hash_value(embed_id)
+    hashed_project_id = _hash_value(project_id)
+    _project, embed, wrappers, initial_rows = await _read_together(_require_project_embed_access(
         directus_service=directus_service,
         user_id=user_id,
         project_id=project_id,
         embed_id=embed_id,
         team_id=team_id,
-    )
-    embed = await directus_service.embed.get_embed_by_id(embed_id)
-    if not embed or embed.get("encryption_mode", "client") != "client":
-        raise HTTPException(status_code=404, detail="Project embed not found")
-    hashed_embed_id = _hash_value(embed_id)
-    hashed_project_id = _hash_value(project_id)
-    wrappers = await directus_service.get_items(
+    ), directus_service.embed.get_embed_by_id(embed_id), directus_service.get_items(
         "embed_keys",
         params={
             "filter[hashed_embed_id][_eq]": hashed_embed_id,
@@ -1062,8 +1084,7 @@ async def build_project_embed_head(
         },
         no_cache=True,
         admin_required=True,
-    )
-    initial_rows = await directus_service.get_items(
+    ), directus_service.get_items(
         "embed_diffs",
         params={
             "filter[embed_id][_eq]": embed_id,
@@ -1073,7 +1094,9 @@ async def build_project_embed_head(
         },
         no_cache=True,
         admin_required=True,
-    )
+    ))
+    if not embed or embed.get("encryption_mode", "client") != "client":
+        raise HTTPException(status_code=404, detail="Project embed not found")
     safe_embed_fields = (
         "embed_id", "encrypted_type", "encrypted_content", "encrypted_text_preview",
         "encrypted_diff", "status", "version_number", "encryption_mode", "created_at", "updated_at",

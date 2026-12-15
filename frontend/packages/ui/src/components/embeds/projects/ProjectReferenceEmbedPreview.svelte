@@ -1,7 +1,8 @@
+<!-- figma-visual-proof: not-required — Project behavior is verified in the component preview and Files browser flow. -->
 <script lang="ts">
   import UnifiedEmbedPreview from '../UnifiedEmbedPreview.svelte';
   import { text } from '@repo/ui';
-  import { projectFileReferences, stringField } from './projectReferenceData';
+  import { projectFileReferences, projectReferenceOutcome, referenceHitKey, referenceLocation, stringField } from './projectReferenceData';
   import { buildProjectReferenceTree } from './projectReferenceTree';
 
   interface Props {
@@ -27,8 +28,18 @@
   const title = $derived(projectName
     ? $text('embeds.projects.references.query_in_project', { values: { query, project: projectName } })
     : $text('embeds.projects.references.query_only', { values: { query } }));
+  const firstResult = $derived(Array.isArray(currentContent.results) ? currentContent.results[0] : null);
+  const scope = $derived(stringField(firstResult?.scope) || stringField(currentContent.scope));
+  const outcome = $derived(projectReferenceOutcome(currentContent));
+  const matchCount = $derived(typeof firstResult?.match_count === 'number' && Number.isSafeInteger(firstResult.match_count)
+    && firstResult.match_count >= 0 ? firstResult.match_count as number : null);
+  const matchCountKey = $derived(firstResult?.match_count_lower_bound === true
+    ? 'embeds.projects.references.matches_at_least'
+    : matchCount === 1 ? 'embeds.projects.references.match_one' : 'embeds.projects.references.matches');
   const summary = $derived(currentStatus === 'processing'
     ? $text('embeds.projects.references.waiting')
+    : outcome ? $text(outcome)
+    : matchCount !== null ? $text(matchCountKey, { values: { count: matchCount } })
     : refs.length ? $text(refs.length === 1 ? 'embeds.projects.references.count_singular' : 'embeds.projects.references.count', { values: { count: refs.length } })
       : $text('embeds.projects.references.empty'));
   const tree = $derived(buildProjectReferenceTree(refs.map((ref) => ref.path)));
@@ -60,7 +71,19 @@
     {:else}
       <div class="reference-preview" data-testid="project-reference-preview">
         <strong>{title}</strong>
-        <span>{summary}</span>
+        <span>{scope ? `${scope} · ${summary}` : summary}</span>
+        {#if skillId === 'search' && currentStatus === 'finished' && refs.length}
+          <div class="tree">
+            {#each refs.slice(0, 2) as hit (referenceHitKey(hit))}
+              {@const location = referenceLocation(hit)}
+              <span class="tree-row" data-testid="project-reference-hit">
+                <span class="tree-name" title={hit.path}>{hit.path}</span>
+                {#if location}<span>{$text(`embeds.projects.references.location_${location.kind}`, { values: { value: location.value } })}</span>
+                {:else if hit.line}<span>L{hit.line}</span>{/if}
+              </span>
+            {/each}
+          </div>
+        {/if}
       </div>
     {/if}
   {/snippet}

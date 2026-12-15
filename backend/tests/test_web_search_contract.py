@@ -14,6 +14,7 @@ import asyncio
 from backend.apps.web.skills import search_skill as search_module
 from backend.apps.web.skills.search_fixture import E2E_WEB_FIXTURE_QUERY_TOKEN
 from backend.apps.web.skills.search_skill import SAFE_PROVIDER_ERROR, SearchSkill
+from backend.shared.providers.brave.brave_search import BraveSearchKeyMissing
 from backend.shared.python_utils.app_skill_output_safety import central_app_skill_dispatch
 
 
@@ -203,3 +204,29 @@ def test_web_search_provider_errors_are_safe_and_redacted(monkeypatch) -> None:
     assert "provider_api_key" not in serialized
     assert "Authorization" not in serialized
     assert "raw_stack_trace" not in serialized
+
+
+# contract-test: direct surface=rest_api assertions=web-search.provider-error.not-configured,web-search.secrets.never-exposed
+def test_web_search_without_a_key_says_search_is_not_set_up(monkeypatch) -> None:
+    async def keyless_search_web(*args, **kwargs):
+        raise BraveSearchKeyMissing("Brave Search API key not available.")
+
+    async def allow_rate(*args, **kwargs):
+        return True, None
+
+    monkeypatch.setattr(search_module, "search_web", keyless_search_web)
+    monkeypatch.setattr(search_module, "check_rate_limit", allow_rate)
+
+    response = _run(
+        _skill().execute(
+            requests=[{"id": "nokey", "query": "OpenMates", "count": 1}],
+            secrets_manager=object(),
+        )
+    )
+    payload = response.model_dump()
+
+    assert payload["results"] == [{"id": "nokey", "results": [], "error": search_module.NO_SEARCH_KEY_ERROR}]
+    assert "not set up on this server" in search_module.NO_SEARCH_KEY_ERROR
+    assert "SECRET__BRAVE__API_KEY" in search_module.NO_SEARCH_KEY_ERROR
+    assert "try again" not in search_module.NO_SEARCH_KEY_ERROR.lower()
+    assert "budget" not in str(payload).lower()

@@ -174,3 +174,34 @@ def already_answered(root: Path, chat_id: str, question: str, task: str, now: fl
                 or (bare and verified_at > last["ts"] and raw == candidate)):
             return True
     return False
+
+
+ROUTINE_REFUSAL = ("Not sent: this is routine housekeeping the coordinator answers itself (owner rule, 4 Dec): "
+                   "killing crashed, hung or stale processes, test runners, simulators, build or test sessions "
+                   "and dead terminal panes, freeing dead test accounts on staging, the safe cache cleanup on the "
+                   "Mac, and go/continue after Marco already said yes. Answer: {reply} It is logged in his digest; "
+                   "mention it in your done push.")
+
+
+def coordinator_answer(root: Path, question: str, recommendation: str, title: str, chat_id: str,
+                       log: bool) -> str:
+    """The coordinator's own answer to a routine ❓ push, or '' when Marco must see it.
+
+    The dev connector next to the repository owns the policy (question-policy.toml); when it is
+    missing or fails, the push goes out as before ("when in doubt, escalate")."""
+    import subprocess
+    import sys
+
+    connector = root.parent / "openmates-dev-mcp"
+    if not (connector / "broker" / "question_policy.py").is_file():
+        return ""
+    command = [sys.executable, "-m", "broker.question_policy", "check", "--question", question,
+               "--recommendation", recommendation, "--title", title, "--chat", chat_id] + (["--log"] if log else [])
+    try:
+        result = subprocess.run(command, cwd=connector, capture_output=True, text=True, timeout=20, check=False)
+        decision = json.loads(result.stdout.strip().splitlines()[-1]) if result.returncode == 0 else {}
+    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
+        return ""
+    if not isinstance(decision, dict) or decision.get("action") != "auto":
+        return ""
+    return str(decision.get("reply") or "Go ahead with your recommendation.")

@@ -19,6 +19,7 @@
   import { LOCAL_CHAT_LIST_CHANGED_EVENT } from '../services/drafts/draftConstants';
   import { loadSubChatPreviews } from '../services/subChatPreviewService';
   import { embedAvailabilityVersion, embedStore } from '../services/embedStore';
+  import { resolveEmbed, decodeToonContent } from '../services/embedResolver';
   import { areAssistantSkillsTerminal, assistantSkillRefs } from '../message_parsing/assistantActivityCompletion';
   import { text } from '@repo/ui';
   import { assistantActivityItems, type AssistantDocument } from '../message_parsing/assistantActivityRuns';
@@ -62,7 +63,7 @@
 
   function pendingForFocus(item: Record<string, unknown>) {
     const pending = $pendingFocusActivationStore[String(item.id)];
-    return pending?.chatId === chatId && pending.focusId === item.focus_id ? pending : undefined;
+    return pending && pending.chatId === chatId && pending.focusId === item.focus_id ? pending : undefined;
   }
   function focusPending(item: Record<string, unknown>): boolean {
     const pending = pendingForFocus(item);
@@ -235,11 +236,27 @@
     const pending = pendingForFocus(item);
     return rejectedFocusIds.includes(String(item.id)) || (pending?.activationPolicy === 'approval' && pending.expired && !pending.confirmed);
   }).map((item) => String(item.id)));
+  // A saved reply can carry a focus reference without its name; the activation
+  // embed's own content always has it, so read the name from there.
+  let storedFocusNames = $state<Record<string, string>>({});
+  $effect(() => {
+    for (const item of focuses) {
+      const id = String(item.id ?? '');
+      if (!id || item.focus_mode_name || item.project_name || id in untrack(() => storedFocusNames)) continue;
+      storedFocusNames = { ...untrack(() => storedFocusNames), [id]: '' };
+      void resolveEmbed(id, { chatId }).then(async (embed) => {
+        const decoded = embed?.content ? await decodeToonContent(embed.content) : null;
+        const name = typeof decoded?.focus_mode_name === 'string' ? decoded.focus_mode_name : '';
+        if (name) storedFocusNames = { ...storedFocusNames, [id]: name };
+      });
+    }
+  });
   const focusNames = $derived(focuses.filter((item) => !cancelledFocusIds.includes(String(item.id))).map((item) => {
     const fallback = String(item.focus_id ?? '').split('-').slice(1).join(' ').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-    const key = String(item.focus_mode_name ?? fallback);
-    return displayName(key, key.includes('.') ? fallback : key);
-  }));
+    const projectName = item.project_name ? `Work on ${String(item.project_name)}` : '';
+    const key = String(item.focus_mode_name || projectName || storedFocusNames[String(item.id)] || fallback);
+    return displayName(key, key.includes('.') ? fallback || projectName : key);
+  }).filter((name) => name.trim() !== ''));
   const createdProjectNames = $derived(focuses.filter((item) => item.project_created === true && item.project_name &&
     !cancelledFocusIds.includes(String(item.id))).map((item) => String(item.project_name)));
   const hasSubChats = $derived(workedInSubChats || batches.length > 0);

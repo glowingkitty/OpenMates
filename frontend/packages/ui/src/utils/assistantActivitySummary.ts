@@ -22,11 +22,14 @@ export function activitySummaryCandidates(state: ActivitySummaryState, translate
     ? t('list_last', { items: names.slice(0, -1).join(', '), last: names[names.length - 1] }) : names[0] ?? '';
   const join = (parts: string[]) => parts.reduce((a, b) => a ? t('join', { first: a, last: b }) : b, '');
   const appCount = () => t(state.usingApps ? 'using_count' : state.thinking && !state.memories.length ? 'thought_used_count' : 'used_count', { count: state.apps.length });
+  /** Several quoted names inside one pair of the template's quote marks: ‘A’, ‘B’ (de: „A“, „B“). */
+  const quoted = (names: string[]) => names.join(t('quoted_list_separator'));
   const created = state.createdProjects ?? [];
   const focus = (compact: boolean) => created.length && !state.activatingFocus
-    ? t(compact ? 'project_created' : 'project_created_focus', { project: created.join("', '"), focus: state.focuses.join("', '") })
-    : t(compact ? state.activatingFocus ? 'focus_activating_count' : 'focus_activated_count'
-    : state.activatingFocus ? 'focus_activating' : 'focus_activated', { focus: state.focuses.join("', '"), count: state.focuses.length });
+    ? t(compact ? 'project_created' : 'project_created_focus', { project: quoted(created), focus: quoted(state.focuses) })
+    // One focus keeps its name in the compact form: a Project activation must stay visible.
+    : t(compact && state.focuses.length > 1 ? state.activatingFocus ? 'focus_activating_count' : 'focus_activated_count'
+    : state.activatingFocus ? 'focus_activating' : 'focus_activated', { focus: quoted(state.focuses), count: state.focuses.length });
   const subChats = () => t(state.workingSubChats ? 'sub_chats_working' : 'sub_chats');
   const memory = (compact: boolean) => t(!compact && state.memories.length === 1 ? 'memory_loaded' : 'memories_loaded', { memory: state.memories[0] ?? '', count: state.memories.length });
   const detailedApps = () => {
@@ -50,7 +53,7 @@ export function activitySummaryCandidates(state: ActivitySummaryState, translate
     } else if (state.apps.length) clauses.push(compact ? appCount() : detailedApps());
     if (state.focuses.length) {
       if (!state.memories.length && !state.apps.length && state.subChats && !state.activatingFocus && !state.workingSubChats && !compact) {
-        clauses.push(t('focus_sub_chats', { focus: state.focuses.join("', '") }));
+        clauses.push(t('focus_sub_chats', { focus: quoted(state.focuses) }));
       } else clauses.push(focus(compact));
     }
     if (state.subChats && !(state.focuses.length && !state.memories.length && !state.apps.length && !state.activatingFocus && !state.workingSubChats && !compact)) clauses.push(subChats());

@@ -60,6 +60,8 @@ pub fn key_mismatch_plan(server: &Value, local: Option<&Value>) -> KeyMismatchPl
         || direct(local_field("chat_visibility"))
         || starts_with(server_key, "OMDM1.")
         || starts_with(local_key, "OMDM1.")
+        || starts_with(server_key, "OMDM2.")
+        || starts_with(local_key, "OMDM2.")
     {
         let (server_team, local_team) = (field(server, "team_id"), local_field("team_id"));
         if !truthy(server_team) || !truthy(local_team) || !strict_eq(server_team, local_team) {

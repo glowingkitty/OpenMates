@@ -517,6 +517,11 @@ final class NativePerformanceMonitor: @unchecked Sendable {
     private var windowFrames = 0
     private var windowHitchFrames = 0
     private var windowWorstFrameMS = 0
+    /// Whole-session hang record (Apple's hang threshold is 250 ms): kept apart
+    /// from the 240-frame ring so a 5-minute device session reports every hang.
+    static let hangThresholdMS = 250
+    private var sessionWorstFrameMS = 0
+    private var sessionHangDurationsMS: [Int] = []
     /// One `perf_window` info entry per minute of foreground frames.
     static let windowSeconds: TimeInterval = 60
     #if os(iOS)
@@ -532,6 +537,10 @@ final class NativePerformanceMonitor: @unchecked Sendable {
         frameDurationsMS.append(duration)
         if frameDurationsMS.count > Self.maxSamples {
             frameDurationsMS.removeFirst(frameDurationsMS.count - Self.maxSamples)
+        }
+        if duration < NativePerformanceSignals.suspensionThresholdMS {
+            sessionWorstFrameMS = max(sessionWorstFrameMS, duration)
+            if duration >= Self.hangThresholdMS { sessionHangDurationsMS.append(duration) }
         }
         let window = advanceWindowLocked(durationMS: duration, uptime: uptime)
         lock.unlock()
@@ -571,6 +580,11 @@ final class NativePerformanceMonitor: @unchecked Sendable {
         lock.lock()
         let samples = frameDurationsMS
         let totalSampleCount = self.totalSampleCount
+        let session: [String: Any] = [
+            "session_worst_frame_ms": sessionWorstFrameMS,
+            "session_hang_count": sessionHangDurationsMS.count,
+            "session_hangs_ms": sessionHangDurationsMS.suffix(20).map(String.init).joined(separator: "/"),
+        ]
         lock.unlock()
 
         guard !samples.isEmpty else {
@@ -578,7 +592,7 @@ final class NativePerformanceMonitor: @unchecked Sendable {
                 "sample_count": 0,
                 "total_sample_count": totalSampleCount,
                 "status": "no_recent_frame_samples",
-            ]
+            ].merging(session) { current, _ in current }
         }
         let total = samples.reduce(0, +)
         let averageFrameMS = Double(total) / Double(samples.count)
@@ -589,12 +603,14 @@ final class NativePerformanceMonitor: @unchecked Sendable {
             "average_fps": (averageFPS * 10).rounded() / 10,
             "worst_frame_ms": samples.max() ?? 0,
             "jank_count": samples.filter { $0 >= Self.jankThresholdMS }.count,
-        ]
+        ].merging(session) { current, _ in current }
     }
 
     func resetForTests() {
         lock.lock()
         frameDurationsMS.removeAll()
+        sessionWorstFrameMS = 0
+        sessionHangDurationsMS.removeAll()
         resetWindowLocked()
         lock.unlock()
     }

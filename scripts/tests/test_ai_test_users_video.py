@@ -3,8 +3,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -13,6 +18,7 @@ import ai_test_users_message as message_text  # noqa: E402
 import ai_test_users_report as reporting  # noqa: E402
 import ai_test_users_scenarios as scenarios  # noqa: E402
 import ai_test_users_video as video  # noqa: E402
+import push_proof  # noqa: E402
 
 URL = "https://nbg1.example.org/openmates-ai-test-user-videos/key.webm?X-Amz-Signature=abc"
 
@@ -27,6 +33,42 @@ def test_object_keys_are_per_run_target_and_persona_and_safe():
         "ai-test-users/20261120-143143/prod/a_fosdem_chat-1.webm")
     assert "/" not in video.object_key("r", "dev", "../x y").split("/", 3)[3].removesuffix(".webm")
     assert video.LIFECYCLE_DAYS == 7 and video.LINK_SECONDS == 7 * 24 * 3600
+
+
+@pytest.mark.parametrize(("filename", "content_type", "kind"), [
+    ("proof.zip", "application/zip", "document"),
+    ("video.webm", "video/webm", "video"),
+])
+def test_private_upload_streams_zip_proof_and_session_video(tmp_path, monkeypatch, filename, content_type, kind):
+    source = tmp_path / filename
+    content = b"fixture content"
+    source.write_bytes(content)
+    sha256 = hashlib.sha256(content).hexdigest()
+    key = (
+        f"{push_proof.STORAGE_PREFIX}/proof-chat/{sha256[:16]}-{filename}"
+        if kind == "document" else video.object_key("proof-run", "dev", "persona")
+    )
+    uploaded = {"bucket": video.BUCKET, "key": key, "url": URL}
+    commands = []
+
+    def run(command, *, env, stdin):
+        commands.append(command)
+        assert command[:7] == ["docker", "exec", "-i", "-e", "AGENT_RESPONSE_MEDIA_REQUEST", "api", "python"]
+        assert stdin.read() == content
+        assert json.loads(env["AGENT_RESPONSE_MEDIA_REQUEST"]) == {
+            "bucket": video.BUCKET, "dev_bucket": video.BUCKET, "key": key,
+            "content_type": content_type, "media_kind": kind,
+            "sha256": sha256, "size": len(content),
+            "lifecycle_days": 7, "expires_in": 604800,
+        }
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(uploaded), stderr="")
+
+    monkeypatch.setattr(video.media, "run_command", run)
+    if kind == "document":
+        assert push_proof.upload_to_storage(source, "proof-chat") == URL
+    else:
+        assert video.upload(source, key) == uploaded
+    assert len(commands) == 1
 
 
 def test_links_open_at_the_problem_moment():
@@ -74,8 +116,6 @@ def test_store_video_records_missing_and_failed_uploads(tmp_path, monkeypatch):
 
 
 def test_attach_run_links_earlier_recordings_and_estimates_finding_moments(tmp_path):
-    import json
-
     run_dir = tmp_path / "20261120-140007"
     folder = run_dir / "dev" / "traveller"
     folder.mkdir(parents=True)

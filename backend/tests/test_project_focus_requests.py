@@ -94,7 +94,7 @@ async def test_project_focus_settings_batch_is_bounded_owner_scoped_and_private(
 
 # contract-test: direct surface=rest_api assertions=projects.focus.auto-selection-setting
 @pytest.mark.asyncio
-async def test_forty_project_candidates_use_one_settings_query_and_preserve_disabled():
+async def test_forty_project_candidates_use_one_settings_query_and_omit_disabled_metadata():
     ids = [str(UUID(int=index + 1, version=4)) for index in range(40)]
     project_methods = SimpleNamespace(
         get_routing_candidate_project_ids=AsyncMock(return_value=set(ids)),
@@ -106,10 +106,8 @@ async def test_forty_project_candidates_use_one_settings_query_and_preserve_disa
                                                  for index, project_id in enumerate(ids)],
                                                 directus_service=SimpleNamespace(project=project_methods),
                                                 user_id="owner", team_id=None)
-    assert len(result) == 40
-    assert result[0]["auto_selection"] is False
-    assert result[0]["focus_activation_policy"] == "approval"
-    assert all(candidate["auto_selection"] is True for candidate in result[1:])
+    assert [candidate["project_id"] for candidate in result] == ids[1:]
+    assert all(candidate["auto_selection"] is True for candidate in result)
     project_methods.get_routing_candidate_project_ids.assert_awaited_once_with(ids, "owner", team_id=None)
     project_methods.get_project_settings_for_projects.assert_awaited_once_with(ids, "owner", team_id=None)
     project_methods.get_project_settings.assert_not_awaited()
@@ -185,12 +183,13 @@ async def test_auto_selection_uses_owner_settings_and_bounded_metadata():
                                                       get_project_settings=AsyncMock(return_value={"auto_selection": False})))
     result = await validated_project_candidates([{"project_id": PROJECT, "name": "Garden", "summary": "x" * 1000,
                                                 "auto_selection": True}], directus_service=directus, user_id="user", team_id=None)
-    assert result[0]["auto_selection"] is False
-    assert result[0]["focus_activation_policy"] == "delayed"
-    assert len(result[0]["summary"]) == 640
+    assert result == []
     from backend.core.api.app.services.project_focus_request_service import explicitly_named_project_focus_ids
     assert explicitly_named_project_focus_ids("Work on Garden", result) == []
-    result[0]["auto_selection"] = True
+    directus.project.get_project_settings.return_value = None
+    result = await validated_project_candidates([{"project_id": PROJECT, "name": "Garden", "summary": "x" * 1000}],
+                                                directus_service=directus, user_id="user", team_id=None)
+    assert len(result[0]["summary"]) == 640
     assert explicitly_named_project_focus_ids("Work on Garden", result) == [f"project-{PROJECT}"]
 
 
@@ -203,11 +202,15 @@ async def test_policy_is_owner_authoritative_and_legacy_false_stays_disabled():
     candidate = {"project_id": PROJECT, "name": "Garden", "auto_selection": True,
                  "focuses": [{"item_id": REQUEST, "revision": "a" * 64, "title": "Review", "description": "Help", "when_to_use": "When reviewing", "document": "private"}]}
     result = await validated_project_candidates([candidate], directus_service=directus, user_id="user", team_id=None)
-    assert result[0]["auto_selection"] is False
+    assert result == []
+    assert explicitly_named_project_focus_ids("Garden", result) == []
+    settings["auto_selection"] = True
+    result = await validated_project_candidates([candidate], directus_service=directus, user_id="user", team_id=None)
+    assert result[0]["auto_selection"] is True
     assert result[0]["focus_activation_policy"] == "immediate"
     assert result[0]["focuses"] == [{"item_id": REQUEST, "revision": "a" * 64, "title": "Review",
                                     "description": "Help", "when_to_use": "When reviewing"}]
-    assert explicitly_named_project_focus_ids("Garden", result) == []
+    assert explicitly_named_project_focus_ids("Garden", result) == [f"project-{PROJECT}"]
 
 
 # contract-test: direct surface=rest_api assertions=projects.focus.inferred-consent

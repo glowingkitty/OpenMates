@@ -1,5 +1,5 @@
 //! Chat and embed Project link adapter (`chats|embeds add-to-project` and
-//! `remove-from-project`). Chat selectors are full chat UUIDs; embed selectors
+//! `remove-from-project`). Chat selectors are resolved to full UUIDs by `chat_selector` before this adapter runs; embed selectors
 //! use the saved-embed resolver. Project selectors use the existing SDK
 //! resolver, with its documented limits. Links never copy or delete targets.
 // contract-test: supporting surface=cli assertions=cli.surface.semantic-parity
@@ -134,7 +134,7 @@ fn arguments(i: &Invocation) -> Result<Request<'_>, CliError> {
         )));
     }
     let target = match kind {
-        Kind::Chat => uuid::Uuid::parse_str(&i.positionals[0]).ok().filter(|id| id.to_string() == i.positionals[0].to_ascii_lowercase()).ok_or_else(|| unsupported(i, "Use the full hyphenated chat UUID. Short IDs, slugs, titles and last are not ported for this command."))?.to_string(),
+        Kind::Chat => uuid::Uuid::parse_str(&i.positionals[0]).ok().filter(|id| id.to_string() == i.positionals[0].to_ascii_lowercase()).ok_or_else(|| CliError::Invalid(format!("Chat '{}' not found.", i.positionals[0])))?.to_string(),
         Kind::Embed => i.positionals[0].clone(),
     };
     Ok(Request {
@@ -504,7 +504,7 @@ mod tests {
         }
     }
     #[tokio::test]
-    async fn unsupported_selectors_flags_and_arity_fail_before_reads_or_mutations() {
+    async fn unresolved_selectors_flags_and_arity_fail_before_reads_or_mutations() {
         for selector in [
             "aaaaaaaa",
             "last",
@@ -518,7 +518,7 @@ mod tests {
             let mut backend = Fake::new(true, 1);
             assert!(matches!(
                 execute_backend(&i, &mut backend, &CancellationToken::new()).await,
-                Err(CliError::Unsupported { .. })
+                Err(CliError::Invalid(_))
             ));
             assert!(backend.calls.is_empty());
         }

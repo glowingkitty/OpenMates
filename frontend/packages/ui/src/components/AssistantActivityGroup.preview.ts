@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (preview fixture data only; reviewed by the owner on /dev/preview)
 // Fictional local state only; no authenticated network requests or inference.
 import { embedStore } from '../services/embedStore';
 import { chatDB } from '../services/db';
@@ -65,7 +66,7 @@ if (typeof window !== 'undefined') {
       if (previous) void unmount(previous);
       context.content.replaceChildren();
       const component = mount(FocusModeActivationEmbed, { target: context.content, props: {
-        id: projectFocusId, focusId: projectFocusModeId, appId: 'web', focusModeName: 'Preview project',
+        id: projectFocusId, focusId: projectFocusModeId, appId: 'web', focusModeName: String(context.attrs.focus_mode_name ?? 'Preview project'),
         chatId: liveChatId, alreadyActive: false,
         onAcceptProject: async () => {
           document.body.dataset.projectAcceptCount = String(Number(document.body.dataset.projectAcceptCount ?? 0) + 1);
@@ -160,6 +161,10 @@ export const variants = {
       title: 'Diagram Design: Flowchart for a large cross-team research program' }] },
   focusSubChats: { document: doc(focus, batch), appIds: [], chatId: 'demo-activity-completed-parent' },
   liveFocus: { document: doc(liveFocus), appIds: [], chatId: liveChatId, active: true },
+  /** For owner review: a finished Project coding reply; the collapsed row keeps the one Project focus by name
+   * (before the change it read "Activated 1 focus"). */
+  projectCodingReply: { document: doc(skill('code'), { ...projectFocus, focus_mode_name: 'Workout log' }),
+    appIds: ['code'], loadedMemories: [flowchartMemory], chatId: 'demo-activity-completed-parent' },
   liveProjectFocus: { document: doc(projectFocus), appIds: [], chatId: liveChatId, active: true },
   liveSubChats: { document: doc(liveBatch), appIds: [], chatId: liveChatId, active: true },
   liveFocusAndSubChats: { document: doc(liveFocus, liveBatch), appIds: [], chatId: liveChatId, active: true },

@@ -112,6 +112,8 @@ struct PairV2InitiateRequest: Encodable {
     let receiverTokenHash: String
     let sessionId: String
     let deviceHint: String?
+    /// X-Wing public key offered for pairing v3; nil for a v2-only server.
+    var receiverPqPublicKey: String? = nil
 }
 
 struct PairV2InitiateResponse: Decodable {
@@ -130,6 +132,8 @@ struct PairV2InfoResponse: Decodable {
     let city: String?
     let createdAt: Int
     let expiresAt: Int
+    let receiverPqPublicKey: String?
+    let receiverPqKeyId: String?
 }
 
 struct PairV2ApproveRequest: Encodable {
@@ -146,6 +150,8 @@ struct PairV2ApproveResponse: Decodable {
     let authorizerUserId: String
     let autoLogoutMinutes: Int?
     let expiresAt: Int
+    let receiverPqPublicKey: String?
+    let receiverPqKeyId: String?
 }
 
 struct PairV2ReceiverPoll: Decodable {
@@ -159,6 +165,8 @@ struct PairV2ReceiverPoll: Decodable {
     let message: String?
     let encryptedBundle: String?
     let iv: String?
+    let negotiatedProtocolVersion: Int?
+    let pqCt: String?
 }
 
 struct PairV2AuthorizerPoll: Decodable {
@@ -171,12 +179,14 @@ struct PairV2AuthorizerPoll: Decodable {
 struct PairV2MessageRequest: Encodable {
     let stage: String
     let message: String
+    var protocolVersion: Int? = nil
 }
 
 struct PairV2BundleRequest: Encodable {
     let encryptedBundle: String
     let iv: String
     let grantHash: String
+    var pqCt: String? = nil
 }
 
 struct PairV2CompleteRequest: Encodable {
@@ -216,20 +226,6 @@ struct PairV2StepUpMethods: Decodable {
         case .otp: return has2Fa
         }
     }
-}
-
-struct PairV2Bundle: Decodable {
-    let protocolVersion: Int
-    let masterKeyExported: String
-    let grantSecret: String
-    let userEmailSalt: String
-    let hashedEmail: String
-    let userId: String
-    let accountContext: PairV2AccountContext
-}
-
-struct PairV2AccountContext: Codable {
-    let encryptedEmailWithMasterKey: String
 }
 
 struct PairV2AccountCheck: Decodable {

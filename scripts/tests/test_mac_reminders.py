@@ -82,3 +82,17 @@ def test_mac_helper_refuses_bare_dates_and_sets_start_and_alarm():
     assert "r.startDateComponents = components" in helper.SWIFT
     assert "EKAlarm(absoluteDate:" in helper.SWIFT
     assert "r.dueDateComponents = try dueComponents" not in helper.SWIFT
+
+
+def test_list_delete_needs_an_empty_list_and_archives_stay_in_icloud_folder():
+    helper = (mac_reminders.SCRIPTS / "_apple_reminders_remote.py").read_text()
+    assert helper.count("store.removeCalendar(") == 1
+    assert 'if count != 0 { throw OpError(code: "list_not_empty' in helper
+    assert 'predicateForReminders(in: [cal])' in helper  # counts completed reminders too
+    namespace: dict = {}
+    exec(helper.split('SWIFT = r"""')[0] if 'SWIFT = r"""' in helper else "", namespace)
+    import re
+    pattern = re.compile(re.search(r'ARCHIVE_NAME = re.compile\(r"(.+?)"\)', helper).group(1))
+    assert pattern.match("openmates-reminders-2026-12-05.md")
+    for bad in ("../x.md", "a/b.md", "x.sh", ".hidden.md"):
+        assert not pattern.match(bad)

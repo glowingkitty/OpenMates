@@ -6,6 +6,10 @@
 # run, which prevents first-request latency spikes after worker restarts. These
 # tests keep that boot-time contract explicit without starting a real worker.
 
+import os
+import subprocess
+import sys
+
 import pytest
 
 pytest.importorskip("celery")
@@ -67,8 +71,42 @@ def test_worker_queue_filter_limits_imported_task_modules():
     modules = celery_config._task_modules_for_worker_queues("app_pdf")
 
     assert modules == ["backend.apps.pdf.tasks"]
-    assert "backend.apps.ai.tasks" not in modules
+    assert not any(module.startswith("backend.apps.ai.tasks") for module in modules)
 
+
+def test_routing_worker_does_not_register_the_chat_inference_task():
+    from backend.core.api.app.tasks import celery_config
+
+    modules = celery_config._task_modules_for_worker_queues("app_ai_routing")
+    assert set(modules) == {
+        "backend.apps.ai.tasks.stage_one_task",
+        "backend.apps.ai.tasks.focus_mode_auto_confirm_task",
+    }
+
+
+def test_beat_can_publish_every_schedule_entry_without_importing_task_modules():
+    script = """
+from backend.core.api.app.tasks.celery_config import app, include_modules
+assert include_modules == []
+assert app.conf.beat_schedule
+for entry in app.conf.beat_schedule.values():
+    assert entry['options']['queue']
+    assert entry['task'] not in app.tasks, entry['task']
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        env={**os.environ, "CELERY_BEAT_ONLY": "1", "CELERY_QUEUES": ""},
+        capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_speech_worker_loads_segment_task_without_media_or_maintenance_tasks():
+    from backend.core.api.app.tasks import celery_config
+
+    segment_module = "backend.apps.audio.assistant_speech.segment_task"
+    assert celery_config._task_modules_for_worker_queues("app_speech") == [segment_module]
+    assert segment_module in celery_config._task_modules_for_worker_queues("app_music")
 
 def test_workflow_queue_imports_workflow_tasks_module():
     from backend.core.api.app.tasks import celery_config

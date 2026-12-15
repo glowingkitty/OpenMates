@@ -1,0 +1,61 @@
+schema_version: 1
+specification: feature.electronics-component-search@1
+requests:
+- id: bom-lookup
+  assertion_ids: [electronics-component-search.request-modes]
+  input:
+    language: json
+    code: '{"requests": [{"part_numbers": [" RP2350B ", "C2040", "rp2350b"], "quantity": 50}]}'
+  expect: The item is a part lookup for RP2350B and C2040 priced at 50 pieces; no voltage fields are required.
+- id: keyword-search
+  assertion_ids: [electronics-component-search.request-modes]
+  input:
+    language: json
+    code: '{"requests": [{"query": "16 channel analog multiplexer", "category": "analog_switches", "in_stock_only": true}]}'
+  expect: The item is a keyword search filtered to in-stock analog switches.
+- id: request-without-mode
+  assertion_ids: [electronics-component-search.request-modes]
+  input:
+    language: json
+    code: '{"requests": [{"category": "microcontrollers"}]}'
+  expect: The request is rejected with a message naming part_numbers, query and the power converter fields.
+routing:
+- id: lookup-with-power-provider-installed
+  assertion_ids: [electronics-component-search.provider-routing]
+  given: A server has two installed providers for search_components, one for power converter designs and one for
+    parts.
+  when: A user looks up part_numbers ["RP2350B"].
+  then: The power design provider returns no results, the parts provider returns the RP2350B result, and the call
+    succeeds.
+- id: no-provider
+  assertion_ids: [electronics-component-search.provider-routing]
+  given: No provider for search_components is installed.
+  when: A user calls the skill.
+  then: The skill is unavailable and returns error code provider_unavailable.
+results:
+- id: priced-part
+  assertion_ids: [electronics-component-search.part-results]
+  given: A parts provider is installed and the part RP2350B is in stock with price breaks at 1, 10 and 100 pieces.
+  when: A user looks up RP2350B at quantity 10.
+  then: The result has supplier_part_number, part_number RP2350B, package, library_type extended, stock, currency
+    USD, the price breaks, unit_price_usd from the 10-piece break, extended_price_usd, a datasheet_url, match exact
+    and a data_source.
+- id: unknown-part
+  assertion_ids: [electronics-component-search.part-results]
+  given: The catalog has no part matching NOPART123.
+  when: A user looks up NOPART123.
+  then: No result is returned for it, so a BOM report lists it as missing.
+cli:
+- id: price-bom-csv
+  assertion_ids: [electronics-component-search.cli-price-bom]
+  input:
+    language: sh
+    code: openmates apps electronics price-bom --file observer.csv --boards 5 --json
+  expect: Each BOM line is looked up once at quantity per board times 5, priced from its price breaks, and the JSON
+    report has lines with a status each, totals for the order and per board, and the missing and out_of_stock lists.
+- id: price-bom-inline
+  assertion_ids: [electronics-component-search.cli-price-bom]
+  input:
+    language: sh
+    code: openmates apps electronics price-bom --parts "RP2350B:1,CH446Q:4,NOPART123"
+  expect: A table with three lines; NOPART123 is reported as missing and excluded from the total.

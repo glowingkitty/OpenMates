@@ -26,6 +26,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -54,6 +55,7 @@ READY_WAIT_SECONDS = 20
 NO_JOB_SECONDS = 600
 POLL_SECONDS = 5
 MEMORY_POLL_SECONDS = 15
+PROBE_TIMEOUT_GRACE_SECONDS = 120
 DEADLINE_EXTRA_MINUTES = 15
 VENV_PYTHON = Path.home() / ".cache" / "openmates" / "heavy-remote" / "venv" / "bin" / "python"
 SCRIPT = Path(__file__).resolve()
@@ -231,16 +233,31 @@ def sandbox_errors() -> tuple[type[BaseException], ...]:
     return (OSError, RuntimeError, SandboxException, TimeoutException)
 
 
+def monitoring_timeouts() -> tuple[type[BaseException], ...]:
+    try:
+        from e2b import TimeoutException
+    except ImportError:
+        return (TimeoutError,)
+    return (TimeoutError, TimeoutException)
+
+
 def choose_template(owner: str, source: str, *, enabled=None, exists=None, alias=None) -> tuple[str, str]:
     """(template alias, reason): the dependency template for `source` when the owner has 'e2b-template' on
     and it exists, else the plain template exactly as before."""
     if not owner or not source:
         return TEMPLATE_ALIAS, "plain: no owner/source"
     try:
+        name = (alias or ci_e2b_template.source_alias)(source, base_steps(), RUNNER_VERSION)
+        stack = read_state("stack-template")
+        stack_alias = stack.get("alias", "")
+        available = exists or ci_e2b_template.template_exists
+        if (stack.get("dependencies") == name
+                and re.fullmatch(r"openmates-ci-stack-[0-9a-f]{12}", stack_alias)
+                and available(stack_alias)):
+            return stack_alias, "prebuilt product stack"
         if "e2b-template" not in (enabled or ci_speedups.enabled)(owner):
             return TEMPLATE_ALIAS, "plain: e2b-template off"
-        name = (alias or ci_e2b_template.source_alias)(source, base_steps(), RUNNER_VERSION)
-        if (exists or ci_e2b_template.template_exists)(name):
+        if available(name):
             return name, "deps template"
         return TEMPLATE_ALIAS, f"plain: {name} not built"
     except sandbox_errors() + (ValueError, subprocess.SubprocessError, ImportError) as exc:
@@ -268,6 +285,7 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
     sandbox = None
     final = "failed"
     peak_mb = 0
+    probe_timeouts = 0
     try:
         template, why = choose_template(getattr(args, "owner", ""), getattr(args, "source", ""))
         write_state(label, template=template, template_reason=why)
@@ -275,16 +293,28 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
                                                          template)
         sandbox.files.write("/home/user/.jit", jit)
         del jit
-        sandbox.commands.run("chmod 600 /home/user/.jit; (pgrep -x dockerd >/dev/null || sudo -n sh -c "
-                             "'nohup dockerd >/var/log/dockerd.log 2>&1 &') >/dev/null 2>&1; true", timeout=60)
+        docker_start = shlex.quote(ci_e2b_template.START_RUNNER_DOCKER)
+        sandbox.commands.run(f"chmod 600 /home/user/.jit && sudo -n sh -c {docker_start}", timeout=60)
         sandbox.commands.run(runner_script(), background=True, timeout=0)
         write_state(label, state="ready", sandbox_id=sandbox.sandbox_id, started=time.time())
         deadline = started + from_args.timeout_minutes * 60
         worker_seen = False
         next_mem = started
+        last_probe = now()
         while True:
             sleep(POLL_SECONDS)
-            probe = parse_probe(sandbox.commands.run(PROBE, timeout=30).stdout)
+            try:
+                probe = parse_probe(sandbox.commands.run(PROBE, timeout=30).stdout)
+            except monitoring_timeouts():
+                probe_timeouts += 1
+                current = now()
+                if current < deadline and current - last_probe < PROBE_TIMEOUT_GRACE_SECONDS:
+                    continue
+                final = "timeout"
+                reason = "deadline passed" if current >= deadline else "runner monitoring timed out repeatedly"
+                write_state(label, reason=reason)
+                break
+            last_probe = now()
             peak_mb = max(peak_mb, probe["used_mb"])
             worker_seen = worker_seen or probe["worker"]
             if now() >= next_mem:
@@ -320,7 +350,8 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
         cost = e2b_dev_capacity.record_spend(seconds, SANDBOX_CPUS, SANDBOX_MEMORY_MB) if sandbox is not None else 0.0
         slot.release()
         state = write_state(label, state=final, seconds=round(seconds, 1), cost_usd=round(cost, 4),
-                            peak_memory_mb=peak_mb, oom_kills=oom_kills, ended=time.time())
+                            peak_memory_mb=peak_mb, oom_kills=oom_kills,
+                            monitor_probe_timeouts=probe_timeouts, ended=time.time())
         report_memory(label, state)
     return 0 if final == "done" else 1
 
@@ -440,6 +471,7 @@ def main(argv: list[str]) -> int:
     template = sub.add_parser("template")
     template.add_argument("--deps", action="store_true", help="build the dependency-hash template instead")
     template.add_argument("--commit", help="with --deps: commit to hash (default origin/dev)")
+    template.add_argument("--stack", action="store_true", help="bake published stack images for the checked-out dev commit")
     sub.add_parser("warm", help="build the dependency template for origin/dev only when missing (timer)")
     sub.add_parser("memory", help="finished runs by peak memory against the 8 GB sandbox limit")
     launch = sub.add_parser("launch")
@@ -462,6 +494,11 @@ def main(argv: list[str]) -> int:
     if args.cmd == "warm":
         return ci_e2b_template.warm()
     if args.cmd == "template":
+        if args.stack:
+            commit = ci_e2b_template.resolve_commit(args.commit)
+            if ci_e2b_template.resolve_commit("HEAD") != commit:
+                parser.error("--stack requires the checked-out source to match the requested commit")
+            return ci_e2b_template.build_stack_template(commit)
         if args.deps:
             return ci_e2b_template.build_deps_template(ci_e2b_template.resolve_commit(args.commit))
         return build_template()

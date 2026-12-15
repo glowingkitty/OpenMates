@@ -471,6 +471,22 @@ private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt8: FfiConverterPrimitive {
+    typealias FfiType = UInt8
+    typealias SwiftType = UInt8
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt8 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: UInt8, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
     typealias FfiType = UInt16
     typealias SwiftType = UInt16
@@ -651,6 +667,508 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
         writeBytes(&buf, value)
     }
 }
+
+
+
+
+/**
+ * An in-process, one-use scoped completion stage. A persisted checkpoint can
+ * be staged again after the original stage is lost.
+ */
+public protocol ApplePersonalCompletionStageProtocol: AnyObject, Sendable {
+    
+}
+/**
+ * An in-process, one-use scoped completion stage. A persisted checkpoint can
+ * be staged again after the original stage is lost.
+ */
+open class ApplePersonalCompletionStage: ApplePersonalCompletionStageProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openmates_apple_bindings_fn_clone_applepersonalcompletionstage(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openmates_apple_bindings_fn_free_applepersonalcompletionstage(handle, $0) }
+    }
+
+    
+
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApplePersonalCompletionStage: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = ApplePersonalCompletionStage
+
+    public static func lift(_ handle: UInt64) throws -> ApplePersonalCompletionStage {
+        return ApplePersonalCompletionStage(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: ApplePersonalCompletionStage) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApplePersonalCompletionStage {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ApplePersonalCompletionStage, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePersonalCompletionStage_lift(_ handle: UInt64) throws -> ApplePersonalCompletionStage {
+    return try FfiConverterTypeApplePersonalCompletionStage.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePersonalCompletionStage_lower(_ value: ApplePersonalCompletionStage) -> UInt64 {
+    return FfiConverterTypeApplePersonalCompletionStage.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Execute prepared requests through the app's URLSession.
+ */
+public protocol ApplePlatformHttp: AnyObject, Sendable {
+    
+    /**
+     * Begin one request without blocking Rust. Swift owns the URLSession
+     * operation and observes the supplied cancellation handle.
+     */
+    func execute(request: ApplePlatformHttpRequest, completion: ApplePlatformHttpCompletion) 
+    
+}
+/**
+ * Execute prepared requests through the app's URLSession.
+ */
+open class ApplePlatformHttpImpl: ApplePlatformHttp, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openmates_apple_bindings_fn_clone_appleplatformhttp(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openmates_apple_bindings_fn_free_appleplatformhttp(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Begin one request without blocking Rust. Swift owns the URLSession
+     * operation and observes the supplied cancellation handle.
+     */
+open func execute(request: ApplePlatformHttpRequest, completion: ApplePlatformHttpCompletion)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_appleplatformhttp_execute(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeApplePlatformHttpRequest_lower(request),
+        FfiConverterTypeApplePlatformHttpCompletion_lower(completion),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceApplePlatformHttp {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceApplePlatformHttp = UniffiVTableCallbackInterfaceApplePlatformHttp(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeApplePlatformHttp.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface ApplePlatformHttp: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeApplePlatformHttp.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface ApplePlatformHttp: handle missing in uniffiClone")
+            }
+        },
+        execute: { (
+            uniffiHandle: UInt64,
+            request: RustBuffer,
+            completion: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeApplePlatformHttp.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.execute(
+                     request: try FfiConverterTypeApplePlatformHttpRequest_lift(request),
+                     completion: try FfiConverterTypeApplePlatformHttpCompletion_lift(completion)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceApplePlatformHttp> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceApplePlatformHttp>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitApplePlatformHttp() {
+    uniffi_openmates_apple_bindings_fn_init_callback_vtable_appleplatformhttp(UniffiCallbackInterfaceApplePlatformHttp.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApplePlatformHttp: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<ApplePlatformHttp>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = ApplePlatformHttp
+
+    public static func lift(_ handle: UInt64) throws -> ApplePlatformHttp {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return ApplePlatformHttpImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: ApplePlatformHttp) -> UInt64 {
+         if let rustImpl = value as? ApplePlatformHttpImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApplePlatformHttp {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ApplePlatformHttp, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePlatformHttp_lift(_ handle: UInt64) throws -> ApplePlatformHttp {
+    return try FfiConverterTypeApplePlatformHttp.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePlatformHttp_lower(_ value: ApplePlatformHttp) -> UInt64 {
+    return FfiConverterTypeApplePlatformHttp.lower(value)
+}
+
+
+
+
+
+
+/**
+ * One reply and the cancellation signal for the same retained Rust request.
+ */
+public protocol ApplePlatformHttpCompletionProtocol: AnyObject, Sendable {
+    
+    /**
+     * Deliver a typed platform failure once.
+     */
+    func fail(error: ApplePlatformHttpFailure) 
+    
+    /**
+     * Deliver the original bounded HTTP reply once.
+     */
+    func succeed(response: ApplePlatformHttpResponse) 
+    
+    /**
+     * Wait until the bridge stops awaiting this operation. Cancel its
+     * URLSession task when this returns.
+     */
+    func waitUntilFinished() async 
+    
+}
+/**
+ * One reply and the cancellation signal for the same retained Rust request.
+ */
+open class ApplePlatformHttpCompletion: ApplePlatformHttpCompletionProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openmates_apple_bindings_fn_clone_appleplatformhttpcompletion(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openmates_apple_bindings_fn_free_appleplatformhttpcompletion(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Deliver a typed platform failure once.
+     */
+open func fail(error: ApplePlatformHttpFailure)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_appleplatformhttpcompletion_fail(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeApplePlatformHttpFailure_lower(error),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Deliver the original bounded HTTP reply once.
+     */
+open func succeed(response: ApplePlatformHttpResponse)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_appleplatformhttpcompletion_succeed(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeApplePlatformHttpResponse_lower(response),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Wait until the bridge stops awaiting this operation. Cancel its
+     * URLSession task when this returns.
+     */
+open func waitUntilFinished()async   {
+    return
+        try!  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_openmates_apple_bindings_fn_method_appleplatformhttpcompletion_wait_until_finished(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_openmates_apple_bindings_rust_future_poll_void,
+            completeFunc: ffi_openmates_apple_bindings_rust_future_complete_void,
+            freeFunc: ffi_openmates_apple_bindings_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: nil
+            
+        )
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApplePlatformHttpCompletion: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = ApplePlatformHttpCompletion
+
+    public static func lift(_ handle: UInt64) throws -> ApplePlatformHttpCompletion {
+        return ApplePlatformHttpCompletion(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: ApplePlatformHttpCompletion) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApplePlatformHttpCompletion {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ApplePlatformHttpCompletion, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePlatformHttpCompletion_lift(_ handle: UInt64) throws -> ApplePlatformHttpCompletion {
+    return try FfiConverterTypeApplePlatformHttpCompletion.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePlatformHttpCompletion_lower(_ value: ApplePlatformHttpCompletion) -> UInt64 {
+    return FfiConverterTypeApplePlatformHttpCompletion.lower(value)
+}
+
+
 
 
 
@@ -3542,6 +4060,524 @@ public func FfiConverterTypeOpenMatesCore_lower(_ value: OpenMatesCore) -> UInt6
 
 
 /**
+ * One approver pairing attempt held by the core: version choice (v3 when the
+ * relay offered a valid receiver X-Wing key, else v2), context, PIN, OPAQUE
+ * server role and bundle sealing. Swift only relays wire values; every secret
+ * stays inside and is zeroized on `abort`, after `seal` or on any error.
+ */
+public protocol PairApproverProtocol: AnyObject, Sendable {
+    
+    /**
+     * Drop and zeroize every secret.
+     */
+    func abort() 
+    
+    /**
+     * The PIN to show the user.
+     *
+     * # Errors
+     * `Crypto` once the attempt is closed.
+     */
+    func pin() throws  -> String
+    
+    /**
+     * Version to post with the OPAQUE response message (2 or 3).
+     */
+    func protocolVersion()  -> UInt8
+    
+    /**
+     * Answer the receiver's KE1 with KE2.
+     *
+     * # Errors
+     * `Crypto` when out of order or rejected; closes the attempt.
+     */
+    func receiveRequest(ke1: String) throws  -> String
+    
+    /**
+     * Seal the account bundle. Single use; closes the attempt.
+     *
+     * # Errors
+     * `Crypto` when the proof was not verified or sealing fails.
+     */
+    func seal(bundle: PairApproverBundleRecord) throws  -> PairApproverSealRecord
+    
+    /**
+     * Verify KE3; a wrong PIN fails here.
+     *
+     * # Errors
+     * `Crypto` when out of order or unauthenticated; closes the attempt.
+     */
+    func verifyFinish(ke3: String) throws 
+    
+}
+/**
+ * One approver pairing attempt held by the core: version choice (v3 when the
+ * relay offered a valid receiver X-Wing key, else v2), context, PIN, OPAQUE
+ * server role and bundle sealing. Swift only relays wire values; every secret
+ * stays inside and is zeroized on `abort`, after `seal` or on any error.
+ */
+open class PairApprover: PairApproverProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openmates_apple_bindings_fn_clone_pairapprover(self.handle, $0) }
+    }
+    /**
+     * Start an attempt; a malformed offered key fails instead of downgrading.
+     *
+     * # Errors
+     * `Invalid` for invalid fields, `Crypto` for a malformed offered key.
+     */
+public convenience init(fields: PairContextFieldsRecord, receiverPqPublicKey: String?)throws  {
+    let handle =
+        try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_constructor_pairapprover_new(
+        FfiConverterTypePairContextFieldsRecord_lower(fields),
+        FfiConverterOptionString.lower(receiverPqPublicKey),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openmates_apple_bindings_fn_free_pairapprover(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Drop and zeroize every secret.
+     */
+open func abort()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairapprover_abort(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The PIN to show the user.
+     *
+     * # Errors
+     * `Crypto` once the attempt is closed.
+     */
+open func pin()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairapprover_pin(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Version to post with the OPAQUE response message (2 or 3).
+     */
+open func protocolVersion() -> UInt8  {
+    return try!  FfiConverterUInt8.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairapprover_protocol_version(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Answer the receiver's KE1 with KE2.
+     *
+     * # Errors
+     * `Crypto` when out of order or rejected; closes the attempt.
+     */
+open func receiveRequest(ke1: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairapprover_receive_request(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ke1),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Seal the account bundle. Single use; closes the attempt.
+     *
+     * # Errors
+     * `Crypto` when the proof was not verified or sealing fails.
+     */
+open func seal(bundle: PairApproverBundleRecord)throws  -> PairApproverSealRecord  {
+    return try  FfiConverterTypePairApproverSealRecord_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairapprover_seal(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePairApproverBundleRecord_lower(bundle),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Verify KE3; a wrong PIN fails here.
+     *
+     * # Errors
+     * `Crypto` when out of order or unauthenticated; closes the attempt.
+     */
+open func verifyFinish(ke3: String)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairapprover_verify_finish(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ke3),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairApprover: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PairApprover
+
+    public static func lift(_ handle: UInt64) throws -> PairApprover {
+        return PairApprover(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PairApprover) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairApprover {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PairApprover, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairApprover_lift(_ handle: UInt64) throws -> PairApprover {
+    return try FfiConverterTypePairApprover.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairApprover_lower(_ value: PairApprover) -> UInt64 {
+    return FfiConverterTypePairApprover.lower(value)
+}
+
+
+
+
+
+
+/**
+ * One receiver pairing attempt held by the core.
+ */
+public protocol PairReceiverSessionProtocol: AnyObject, Sendable {
+    
+    /**
+     * Drop and zeroize every secret.
+     */
+    func abort() 
+    
+    /**
+     * Open the approver's bundle for the negotiated version. v3 needs `pq_ct`;
+     * v2 must not carry one. Single use: closes the attempt.
+     *
+     * # Errors
+     * `Crypto` for tampering, a version mismatch or a missing/unexpected `pq_ct`.
+     */
+    func decryptBundle(encryptedBundle: String, iv: String, pqCt: String?, version: UInt8) throws  -> PairReceiverBundleRecord
+    
+    /**
+     * Forget the offer (the server refused the unknown field: pairing runs as
+     * v2 exactly as before).
+     */
+    func dropOffer() 
+    
+    /**
+     * The X-Wing public key to send as `receiver_pq_public_key`; `None` after
+     * `drop_offer`.
+     */
+    func offerPublicKey()  -> String?
+    
+    /**
+     * Verify KE2 under the version the approver chose (2 when the relay sent
+     * none) and return KE3. A failure closes the attempt.
+     *
+     * # Errors
+     * `Crypto` for a wrong PIN, message or version.
+     */
+    func receiveResponse(ke2: String, version: UInt8) throws  -> String
+    
+    /**
+     * Build the receiver for the approved context and PIN and return KE1.
+     *
+     * # Errors
+     * `Invalid` for an invalid context, `Crypto` for an invalid PIN.
+     */
+    func start(fields: PairContextFieldsRecord, pin: String) throws  -> String
+    
+}
+/**
+ * One receiver pairing attempt held by the core.
+ */
+open class PairReceiverSession: PairReceiverSessionProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openmates_apple_bindings_fn_clone_pairreceiversession(self.handle, $0) }
+    }
+    /**
+     * Start an attempt with a fresh X-Wing offer.
+     */
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_constructor_pairreceiversession_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openmates_apple_bindings_fn_free_pairreceiversession(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Drop and zeroize every secret.
+     */
+open func abort()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairreceiversession_abort(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Open the approver's bundle for the negotiated version. v3 needs `pq_ct`;
+     * v2 must not carry one. Single use: closes the attempt.
+     *
+     * # Errors
+     * `Crypto` for tampering, a version mismatch or a missing/unexpected `pq_ct`.
+     */
+open func decryptBundle(encryptedBundle: String, iv: String, pqCt: String?, version: UInt8)throws  -> PairReceiverBundleRecord  {
+    return try  FfiConverterTypePairReceiverBundleRecord_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairreceiversession_decrypt_bundle(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(encryptedBundle),
+        FfiConverterString.lower(iv),
+        FfiConverterOptionString.lower(pqCt),
+        FfiConverterUInt8.lower(version),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Forget the offer (the server refused the unknown field: pairing runs as
+     * v2 exactly as before).
+     */
+open func dropOffer()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairreceiversession_drop_offer(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The X-Wing public key to send as `receiver_pq_public_key`; `None` after
+     * `drop_offer`.
+     */
+open func offerPublicKey() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairreceiversession_offer_public_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Verify KE2 under the version the approver chose (2 when the relay sent
+     * none) and return KE3. A failure closes the attempt.
+     *
+     * # Errors
+     * `Crypto` for a wrong PIN, message or version.
+     */
+open func receiveResponse(ke2: String, version: UInt8)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairreceiversession_receive_response(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ke2),
+        FfiConverterUInt8.lower(version),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Build the receiver for the approved context and PIN and return KE1.
+     *
+     * # Errors
+     * `Invalid` for an invalid context, `Crypto` for an invalid PIN.
+     */
+open func start(fields: PairContextFieldsRecord, pin: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairreceiversession_start(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePairContextFieldsRecord_lower(fields),
+        FfiConverterString.lower(pin),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairReceiverSession: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PairReceiverSession
+
+    public static func lift(_ handle: UInt64) throws -> PairReceiverSession {
+        return PairReceiverSession(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PairReceiverSession) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairReceiverSession {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PairReceiverSession, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairReceiverSession_lift(_ handle: UInt64) throws -> PairReceiverSession {
+    return try FfiConverterTypePairReceiverSession.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairReceiverSession_lower(_ value: PairReceiverSession) -> UInt64 {
+    return FfiConverterTypePairReceiverSession.lower(value)
+}
+
+
+
+
+
+
+/**
  * Per-embed ordering of relayed states: decides which state a device applies.
  * Create one per signed-in session and keep it next to the remote view model.
  */
@@ -4101,6 +5137,29 @@ public protocol ViewModelCoreProtocol: AnyObject, Sendable {
      * when no turn reads answers any more; `Offline` when signed out.
      */
     func answerConsent(chatId: String, requestId: String, approvedItemIds: [String]) throws 
+    
+    /**
+     * Answer the stored memory request `request_id` of `chat_id`, approving
+     * exactly `approved_keys` (an empty list declines). Releases through the
+     * same path as a live consent answer. Runs on the actor.
+     *
+     * # Errors
+     * `Forbidden` for a key outside the request's `dialog_keys`; `Invalid`
+     * for an unknown, answered or expired request; `Authentication` when
+     * signed out; `Offline`; `Cancelled`.
+     */
+    func answerStoredMemoryRequest(chatId: String, requestId: String, approvedKeys: [String], cancellation: CoreCancellation?) async throws  -> StoredMemoryAnswerRecord
+    
+    /**
+     * The latest unanswered memory request of `chat_id` (at most 7 days
+     * old) with its consent dialog, or `nil`. Releases nothing. Runs on the
+     * actor.
+     *
+     * # Errors
+     * `Authentication` when signed out; `Unavailable` in a Team scope;
+     * `Offline`; `Cancelled`.
+     */
+    func pendingMemoryRequest(chatId: String, cancellation: CoreCancellation?) async throws  -> StoredMemoryRequestRecord?
     
     /**
      * Swift stored the payload of `revision` (see
@@ -4757,6 +5816,24 @@ public protocol ViewModelCoreProtocol: AnyObject, Sendable {
     func updateMemoryDocument(id: String, fields: MemoryFieldsRecord, cancellation: CoreCancellation?) async throws  -> MemoryDocumentRecord
     
     /**
+     * Admit ordinary Personal text over HTTPS after durably storing the
+     * encrypted attempt. Retrying an editor revision retains the original IDs.
+     */
+    func admitPersonalTextHttps(chatId: String, newChat: Bool, editorRevision: UInt64, text: String, cancellation: CoreCancellation?) async throws  -> ApplePersonalTurnReceipt
+    
+    /**
+     * Commit the stage only when the exact opaque checkpoint read back from
+     * durable storage matches. A failure leaves the checkpoint resumable.
+     */
+    func commitPersonalCompletionHttps(stage: ApplePersonalCompletionStage, readback: Data, cancellation: CoreCancellation?) async throws 
+    
+    /**
+     * Check the exact admitted job. A durable checkpoint from a previous
+     * attempt can resume the same ciphertext without starting inference.
+     */
+    func stagePersonalCompletionHttps(receipt: ApplePersonalTurnReceipt, checkpoint: Data?, cancellation: CoreCancellation?) async throws  -> ApplePersonalCompletion
+    
+    /**
      * Record the human decision (`confirmed`, `rejected`, `blocked`,
      * `waived`) of a pending human source, with an optional note.
      *
@@ -5199,6 +6276,25 @@ public convenience init(config: CoreConfig, credentials: CredentialStore, listen
     }
 
     
+    /**
+     * Create a core whose HTTPS is executed by the Apple networking stack.
+     * The credential store and core remain the owners of the signed-in state.
+     *
+     * # Errors
+     * Rejects the same invalid configurations as `new`, plus non-HTTPS origins.
+     */
+public static func withPlatformHttp(config: CoreConfig, credentials: CredentialStore, listener: ViewListener, http: ApplePlatformHttp)throws  -> ViewModelCore  {
+    return try  FfiConverterTypeViewModelCore_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_constructor_viewmodelcore_with_platform_http(
+        FfiConverterTypeCoreConfig_lower(config),
+        FfiConverterTypeCredentialStore_lower(credentials),
+        FfiConverterTypeViewListener_lower(listener),
+        FfiConverterTypeApplePlatformHttp_lower(http),uniffiCallStatus
+    )
+})
+}
+    
 
     
     /**
@@ -5602,6 +6698,57 @@ open func answerConsent(chatId: String, requestId: String, approvedItemIds: [Str
         FfiConverterSequenceString.lower(approvedItemIds),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Answer the stored memory request `request_id` of `chat_id`, approving
+     * exactly `approved_keys` (an empty list declines). Releases through the
+     * same path as a live consent answer. Runs on the actor.
+     *
+     * # Errors
+     * `Forbidden` for a key outside the request's `dialog_keys`; `Invalid`
+     * for an unknown, answered or expired request; `Authentication` when
+     * signed out; `Offline`; `Cancelled`.
+     */
+open func answerStoredMemoryRequest(chatId: String, requestId: String, approvedKeys: [String], cancellation: CoreCancellation?)async throws  -> StoredMemoryAnswerRecord  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_openmates_apple_bindings_fn_method_viewmodelcore_answer_stored_memory_request(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(chatId),FfiConverterString.lower(requestId),FfiConverterSequenceString.lower(approvedKeys),FfiConverterOptionTypeCoreCancellation.lower(cancellation)
+                )
+            },
+            pollFunc: ffi_openmates_apple_bindings_rust_future_poll_rust_buffer,
+            completeFunc: ffi_openmates_apple_bindings_rust_future_complete_rust_buffer,
+            freeFunc: ffi_openmates_apple_bindings_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeStoredMemoryAnswerRecord_lift,
+            errorHandler: FfiConverterTypeCoreError_lift
+        )
+}
+    
+    /**
+     * The latest unanswered memory request of `chat_id` (at most 7 days
+     * old) with its consent dialog, or `nil`. Releases nothing. Runs on the
+     * actor.
+     *
+     * # Errors
+     * `Authentication` when signed out; `Unavailable` in a Team scope;
+     * `Offline`; `Cancelled`.
+     */
+open func pendingMemoryRequest(chatId: String, cancellation: CoreCancellation?)async throws  -> StoredMemoryRequestRecord?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_openmates_apple_bindings_fn_method_viewmodelcore_pending_memory_request(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(chatId),FfiConverterOptionTypeCoreCancellation.lower(cancellation)
+                )
+            },
+            pollFunc: ffi_openmates_apple_bindings_rust_future_poll_rust_buffer,
+            completeFunc: ffi_openmates_apple_bindings_rust_future_complete_rust_buffer,
+            freeFunc: ffi_openmates_apple_bindings_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionTypeStoredMemoryRequestRecord.lift,
+            errorHandler: FfiConverterTypeCoreError_lift
+        )
 }
     
     /**
@@ -6988,6 +8135,66 @@ open func updateMemoryDocument(id: String, fields: MemoryFieldsRecord, cancellat
 }
     
     /**
+     * Admit ordinary Personal text over HTTPS after durably storing the
+     * encrypted attempt. Retrying an editor revision retains the original IDs.
+     */
+open func admitPersonalTextHttps(chatId: String, newChat: Bool, editorRevision: UInt64, text: String, cancellation: CoreCancellation?)async throws  -> ApplePersonalTurnReceipt  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_openmates_apple_bindings_fn_method_viewmodelcore_admit_personal_text_https(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(chatId),FfiConverterBool.lower(newChat),FfiConverterUInt64.lower(editorRevision),FfiConverterString.lower(text),FfiConverterOptionTypeCoreCancellation.lower(cancellation)
+                )
+            },
+            pollFunc: ffi_openmates_apple_bindings_rust_future_poll_rust_buffer,
+            completeFunc: ffi_openmates_apple_bindings_rust_future_complete_rust_buffer,
+            freeFunc: ffi_openmates_apple_bindings_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeApplePersonalTurnReceipt_lift,
+            errorHandler: FfiConverterTypeCoreError_lift
+        )
+}
+    
+    /**
+     * Commit the stage only when the exact opaque checkpoint read back from
+     * durable storage matches. A failure leaves the checkpoint resumable.
+     */
+open func commitPersonalCompletionHttps(stage: ApplePersonalCompletionStage, readback: Data, cancellation: CoreCancellation?)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_openmates_apple_bindings_fn_method_viewmodelcore_commit_personal_completion_https(
+                        self.uniffiCloneHandle(),FfiConverterTypeApplePersonalCompletionStage_lower(stage),FfiConverterData.lower(readback),FfiConverterOptionTypeCoreCancellation.lower(cancellation)
+                )
+            },
+            pollFunc: ffi_openmates_apple_bindings_rust_future_poll_void,
+            completeFunc: ffi_openmates_apple_bindings_rust_future_complete_void,
+            freeFunc: ffi_openmates_apple_bindings_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeCoreError_lift
+        )
+}
+    
+    /**
+     * Check the exact admitted job. A durable checkpoint from a previous
+     * attempt can resume the same ciphertext without starting inference.
+     */
+open func stagePersonalCompletionHttps(receipt: ApplePersonalTurnReceipt, checkpoint: Data?, cancellation: CoreCancellation?)async throws  -> ApplePersonalCompletion  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_openmates_apple_bindings_fn_method_viewmodelcore_stage_personal_completion_https(
+                        self.uniffiCloneHandle(),FfiConverterTypeApplePersonalTurnReceipt_lower(receipt),FfiConverterOptionData.lower(checkpoint),FfiConverterOptionTypeCoreCancellation.lower(cancellation)
+                )
+            },
+            pollFunc: ffi_openmates_apple_bindings_rust_future_poll_rust_buffer,
+            completeFunc: ffi_openmates_apple_bindings_rust_future_complete_rust_buffer,
+            freeFunc: ffi_openmates_apple_bindings_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeApplePersonalCompletion_lift,
+            errorHandler: FfiConverterTypeCoreError_lift
+        )
+}
+    
+    /**
      * Record the human decision (`confirmed`, `rejected`, `blocked`,
      * `waived`) of a pending human source, with an optional note.
      *
@@ -8149,6 +9356,293 @@ public func FfiConverterTypeAdoptedSessionRecord_lift(_ buf: RustBuffer) throws 
 #endif
 public func FfiConverterTypeAdoptedSessionRecord_lower(_ value: AdoptedSessionRecord) -> RustBuffer {
     return FfiConverterTypeAdoptedSessionRecord.lower(value)
+}
+
+
+/**
+ * Stable server identities to retain until a Personal turn settles.
+ */
+public struct ApplePersonalTurnReceipt: Equatable, Hashable {
+    /**
+     * Canonical chat identity.
+     */
+    public var chatId: String
+    /**
+     * Original durable turn.
+     */
+    public var turnId: String
+    /**
+     * Admitted user message.
+     */
+    public var userMessageId: String
+    /**
+     * Server admission state, processing or finished.
+     */
+    public var state: String
+    /**
+     * Exact worker-created recovery job when still processing.
+     */
+    public var recoveryJobId: String?
+    /**
+     * Reserved or already committed assistant identity.
+     */
+    public var assistantMessageId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Canonical chat identity.
+         */chatId: String, 
+        /**
+         * Original durable turn.
+         */turnId: String, 
+        /**
+         * Admitted user message.
+         */userMessageId: String, 
+        /**
+         * Server admission state, processing or finished.
+         */state: String, 
+        /**
+         * Exact worker-created recovery job when still processing.
+         */recoveryJobId: String?, 
+        /**
+         * Reserved or already committed assistant identity.
+         */assistantMessageId: String?) {
+        self.chatId = chatId
+        self.turnId = turnId
+        self.userMessageId = userMessageId
+        self.state = state
+        self.recoveryJobId = recoveryJobId
+        self.assistantMessageId = assistantMessageId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ApplePersonalTurnReceipt: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApplePersonalTurnReceipt: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApplePersonalTurnReceipt {
+        return
+            try ApplePersonalTurnReceipt(
+                chatId: FfiConverterString.read(from: &buf), 
+                turnId: FfiConverterString.read(from: &buf), 
+                userMessageId: FfiConverterString.read(from: &buf), 
+                state: FfiConverterString.read(from: &buf), 
+                recoveryJobId: FfiConverterOptionString.read(from: &buf), 
+                assistantMessageId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ApplePersonalTurnReceipt, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.chatId, into: &buf)
+        FfiConverterString.write(value.turnId, into: &buf)
+        FfiConverterString.write(value.userMessageId, into: &buf)
+        FfiConverterString.write(value.state, into: &buf)
+        FfiConverterOptionString.write(value.recoveryJobId, into: &buf)
+        FfiConverterOptionString.write(value.assistantMessageId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePersonalTurnReceipt_lift(_ buf: RustBuffer) throws -> ApplePersonalTurnReceipt {
+    return try FfiConverterTypeApplePersonalTurnReceipt.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePersonalTurnReceipt_lower(_ value: ApplePersonalTurnReceipt) -> RustBuffer {
+    return FfiConverterTypeApplePersonalTurnReceipt.lower(value)
+}
+
+
+/**
+ * One core-prepared HTTPS request. Contains transient credential material.
+ */
+public struct ApplePlatformHttpRequest: Equatable, Hashable {
+    /**
+     * API URL validated by the core.
+     */
+    public var url: String
+    /**
+     * HTTP method already selected by the core.
+     */
+    public var method: String
+    /**
+     * Prepared headers, including the sole cookie source for this request.
+     */
+    public var headers: [HttpFieldRecord]
+    /**
+     * Optional request bytes. They may contain plaintext.
+     */
+    public var body: Data?
+    /**
+     * Absolute budget for the request and its response body in milliseconds.
+     */
+    public var timeoutMs: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * API URL validated by the core.
+         */url: String, 
+        /**
+         * HTTP method already selected by the core.
+         */method: String, 
+        /**
+         * Prepared headers, including the sole cookie source for this request.
+         */headers: [HttpFieldRecord], 
+        /**
+         * Optional request bytes. They may contain plaintext.
+         */body: Data?, 
+        /**
+         * Absolute budget for the request and its response body in milliseconds.
+         */timeoutMs: UInt64) {
+        self.url = url
+        self.method = method
+        self.headers = headers
+        self.body = body
+        self.timeoutMs = timeoutMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ApplePlatformHttpRequest: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApplePlatformHttpRequest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApplePlatformHttpRequest {
+        return
+            try ApplePlatformHttpRequest(
+                url: FfiConverterString.read(from: &buf), 
+                method: FfiConverterString.read(from: &buf), 
+                headers: FfiConverterSequenceTypeHttpFieldRecord.read(from: &buf), 
+                body: FfiConverterOptionData.read(from: &buf), 
+                timeoutMs: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ApplePlatformHttpRequest, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.url, into: &buf)
+        FfiConverterString.write(value.method, into: &buf)
+        FfiConverterSequenceTypeHttpFieldRecord.write(value.headers, into: &buf)
+        FfiConverterOptionData.write(value.body, into: &buf)
+        FfiConverterUInt64.write(value.timeoutMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePlatformHttpRequest_lift(_ buf: RustBuffer) throws -> ApplePlatformHttpRequest {
+    return try FfiConverterTypeApplePlatformHttpRequest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePlatformHttpRequest_lower(_ value: ApplePlatformHttpRequest) -> RustBuffer {
+    return FfiConverterTypeApplePlatformHttpRequest.lower(value)
+}
+
+
+/**
+ * The response to the original request, with platform redirects disabled.
+ */
+public struct ApplePlatformHttpResponse: Equatable, Hashable {
+    /**
+     * HTTP status code.
+     */
+    public var status: UInt16
+    /**
+     * Response headers, with each Set-Cookie field preserved.
+     */
+    public var headers: [HttpFieldRecord]
+    /**
+     * Data read from the bounded response.
+     */
+    public var body: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * HTTP status code.
+         */status: UInt16, 
+        /**
+         * Response headers, with each Set-Cookie field preserved.
+         */headers: [HttpFieldRecord], 
+        /**
+         * Data read from the bounded response.
+         */body: Data) {
+        self.status = status
+        self.headers = headers
+        self.body = body
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ApplePlatformHttpResponse: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApplePlatformHttpResponse: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApplePlatformHttpResponse {
+        return
+            try ApplePlatformHttpResponse(
+                status: FfiConverterUInt16.read(from: &buf), 
+                headers: FfiConverterSequenceTypeHttpFieldRecord.read(from: &buf), 
+                body: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ApplePlatformHttpResponse, into buf: inout [UInt8]) {
+        FfiConverterUInt16.write(value.status, into: &buf)
+        FfiConverterSequenceTypeHttpFieldRecord.write(value.headers, into: &buf)
+        FfiConverterData.write(value.body, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePlatformHttpResponse_lift(_ buf: RustBuffer) throws -> ApplePlatformHttpResponse {
+    return try FfiConverterTypeApplePlatformHttpResponse.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePlatformHttpResponse_lower(_ value: ApplePlatformHttpResponse) -> RustBuffer {
+    return FfiConverterTypeApplePlatformHttpResponse.lower(value)
 }
 
 
@@ -13558,6 +15052,206 @@ public func FfiConverterTypeOpaqueIdentifiersRecord_lower(_ value: OpaqueIdentif
 
 
 /**
+ * Account data the approver transfers; the core adds the grant secret and the
+ * protocol version and builds the bundle.
+ */
+public struct PairApproverBundleRecord: Equatable, Hashable {
+    /**
+     * Base64 master key.
+     */
+    public var masterKeyExported: String
+    /**
+     * The account's `user_email_salt`.
+     */
+    public var userEmailSalt: String
+    /**
+     * The account's `hashed_email`.
+     */
+    public var hashedEmail: String
+    /**
+     * Approving account's user id.
+     */
+    public var userId: String
+    /**
+     * `encrypted_email_with_master_key` envelope for the account context.
+     */
+    public var encryptedEmailWithMasterKey: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Base64 master key.
+         */masterKeyExported: String, 
+        /**
+         * The account's `user_email_salt`.
+         */userEmailSalt: String, 
+        /**
+         * The account's `hashed_email`.
+         */hashedEmail: String, 
+        /**
+         * Approving account's user id.
+         */userId: String, 
+        /**
+         * `encrypted_email_with_master_key` envelope for the account context.
+         */encryptedEmailWithMasterKey: String) {
+        self.masterKeyExported = masterKeyExported
+        self.userEmailSalt = userEmailSalt
+        self.hashedEmail = hashedEmail
+        self.userId = userId
+        self.encryptedEmailWithMasterKey = encryptedEmailWithMasterKey
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PairApproverBundleRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairApproverBundleRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairApproverBundleRecord {
+        return
+            try PairApproverBundleRecord(
+                masterKeyExported: FfiConverterString.read(from: &buf), 
+                userEmailSalt: FfiConverterString.read(from: &buf), 
+                hashedEmail: FfiConverterString.read(from: &buf), 
+                userId: FfiConverterString.read(from: &buf), 
+                encryptedEmailWithMasterKey: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PairApproverBundleRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.masterKeyExported, into: &buf)
+        FfiConverterString.write(value.userEmailSalt, into: &buf)
+        FfiConverterString.write(value.hashedEmail, into: &buf)
+        FfiConverterString.write(value.userId, into: &buf)
+        FfiConverterString.write(value.encryptedEmailWithMasterKey, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairApproverBundleRecord_lift(_ buf: RustBuffer) throws -> PairApproverBundleRecord {
+    return try FfiConverterTypePairApproverBundleRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairApproverBundleRecord_lower(_ value: PairApproverBundleRecord) -> RustBuffer {
+    return FfiConverterTypePairApproverBundleRecord.lower(value)
+}
+
+
+/**
+ * Sealed bundle to post to `/authorize/{token}`: `pq_ct` is set for v3 only and
+ * `grant_hash` is the hash of the grant secret generated inside the core.
+ */
+public struct PairApproverSealRecord: Equatable, Hashable {
+    /**
+     * Negotiated version (2 or 3).
+     */
+    public var protocolVersion: UInt8
+    /**
+     * AES-256-GCM ciphertext (base64url).
+     */
+    public var encryptedBundle: String
+    /**
+     * 12-byte nonce (base64url).
+     */
+    public var iv: String
+    /**
+     * X-Wing ciphertext (base64url), v3 only.
+     */
+    public var pqCt: String?
+    /**
+     * SHA-256 hex of the grant secret.
+     */
+    public var grantHash: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Negotiated version (2 or 3).
+         */protocolVersion: UInt8, 
+        /**
+         * AES-256-GCM ciphertext (base64url).
+         */encryptedBundle: String, 
+        /**
+         * 12-byte nonce (base64url).
+         */iv: String, 
+        /**
+         * X-Wing ciphertext (base64url), v3 only.
+         */pqCt: String?, 
+        /**
+         * SHA-256 hex of the grant secret.
+         */grantHash: String) {
+        self.protocolVersion = protocolVersion
+        self.encryptedBundle = encryptedBundle
+        self.iv = iv
+        self.pqCt = pqCt
+        self.grantHash = grantHash
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PairApproverSealRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairApproverSealRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairApproverSealRecord {
+        return
+            try PairApproverSealRecord(
+                protocolVersion: FfiConverterUInt8.read(from: &buf), 
+                encryptedBundle: FfiConverterString.read(from: &buf), 
+                iv: FfiConverterString.read(from: &buf), 
+                pqCt: FfiConverterOptionString.read(from: &buf), 
+                grantHash: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PairApproverSealRecord, into buf: inout [UInt8]) {
+        FfiConverterUInt8.write(value.protocolVersion, into: &buf)
+        FfiConverterString.write(value.encryptedBundle, into: &buf)
+        FfiConverterString.write(value.iv, into: &buf)
+        FfiConverterOptionString.write(value.pqCt, into: &buf)
+        FfiConverterString.write(value.grantHash, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairApproverSealRecord_lift(_ buf: RustBuffer) throws -> PairApproverSealRecord {
+    return try FfiConverterTypePairApproverSealRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairApproverSealRecord_lower(_ value: PairApproverSealRecord) -> RustBuffer {
+    return FfiConverterTypePairApproverSealRecord.lower(value)
+}
+
+
+/**
  * The pair login code to show (core `PairChallenge`).
  */
 public struct PairChallengeRecord: Equatable, Hashable {
@@ -13633,6 +15327,224 @@ public func FfiConverterTypePairChallengeRecord_lift(_ buf: RustBuffer) throws -
 #endif
 public func FfiConverterTypePairChallengeRecord_lower(_ value: PairChallengeRecord) -> RustBuffer {
     return FfiConverterTypePairChallengeRecord.lower(value)
+}
+
+
+/**
+ * Fields of the pairing context.
+ */
+public struct PairContextFieldsRecord: Equatable, Hashable {
+    /**
+     * Six-character pairing token.
+     */
+    public var token: String
+    /**
+     * Relay session id.
+     */
+    public var sessionId: String
+    /**
+     * Lowercase hex SHA-256 of the receiver capability.
+     */
+    public var receiverTokenHash: String
+    /**
+     * Approving account's user id.
+     */
+    public var authorizerUserId: String
+    /**
+     * Optional auto-logout in minutes (30, 60, 240, 480, 1440).
+     */
+    public var autoLogoutMinutes: UInt32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Six-character pairing token.
+         */token: String, 
+        /**
+         * Relay session id.
+         */sessionId: String, 
+        /**
+         * Lowercase hex SHA-256 of the receiver capability.
+         */receiverTokenHash: String, 
+        /**
+         * Approving account's user id.
+         */authorizerUserId: String, 
+        /**
+         * Optional auto-logout in minutes (30, 60, 240, 480, 1440).
+         */autoLogoutMinutes: UInt32?) {
+        self.token = token
+        self.sessionId = sessionId
+        self.receiverTokenHash = receiverTokenHash
+        self.authorizerUserId = authorizerUserId
+        self.autoLogoutMinutes = autoLogoutMinutes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PairContextFieldsRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairContextFieldsRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairContextFieldsRecord {
+        return
+            try PairContextFieldsRecord(
+                token: FfiConverterString.read(from: &buf), 
+                sessionId: FfiConverterString.read(from: &buf), 
+                receiverTokenHash: FfiConverterString.read(from: &buf), 
+                authorizerUserId: FfiConverterString.read(from: &buf), 
+                autoLogoutMinutes: FfiConverterOptionUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PairContextFieldsRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.token, into: &buf)
+        FfiConverterString.write(value.sessionId, into: &buf)
+        FfiConverterString.write(value.receiverTokenHash, into: &buf)
+        FfiConverterString.write(value.authorizerUserId, into: &buf)
+        FfiConverterOptionUInt32.write(value.autoLogoutMinutes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairContextFieldsRecord_lift(_ buf: RustBuffer) throws -> PairContextFieldsRecord {
+    return try FfiConverterTypePairContextFieldsRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairContextFieldsRecord_lower(_ value: PairContextFieldsRecord) -> RustBuffer {
+    return FfiConverterTypePairContextFieldsRecord.lower(value)
+}
+
+
+/**
+ * The decrypted account bundle of a finished pairing (secret fields).
+ */
+public struct PairReceiverBundleRecord: Equatable, Hashable {
+    /**
+     * Protocol version the bundle was sealed for (2 or 3).
+     */
+    public var protocolVersion: UInt8
+    /**
+     * Base64 master key.
+     */
+    public var masterKeyExported: String
+    /**
+     * Grant secret (base64url) to post to the relay's complete step.
+     */
+    public var grantSecret: String
+    /**
+     * The account's `user_email_salt`.
+     */
+    public var userEmailSalt: String
+    /**
+     * The account's `hashed_email`.
+     */
+    public var hashedEmail: String
+    /**
+     * Approving account's user id.
+     */
+    public var userId: String
+    /**
+     * `encrypted_email_with_master_key` envelope of the account context.
+     */
+    public var encryptedEmailWithMasterKey: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Protocol version the bundle was sealed for (2 or 3).
+         */protocolVersion: UInt8, 
+        /**
+         * Base64 master key.
+         */masterKeyExported: String, 
+        /**
+         * Grant secret (base64url) to post to the relay's complete step.
+         */grantSecret: String, 
+        /**
+         * The account's `user_email_salt`.
+         */userEmailSalt: String, 
+        /**
+         * The account's `hashed_email`.
+         */hashedEmail: String, 
+        /**
+         * Approving account's user id.
+         */userId: String, 
+        /**
+         * `encrypted_email_with_master_key` envelope of the account context.
+         */encryptedEmailWithMasterKey: String?) {
+        self.protocolVersion = protocolVersion
+        self.masterKeyExported = masterKeyExported
+        self.grantSecret = grantSecret
+        self.userEmailSalt = userEmailSalt
+        self.hashedEmail = hashedEmail
+        self.userId = userId
+        self.encryptedEmailWithMasterKey = encryptedEmailWithMasterKey
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PairReceiverBundleRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairReceiverBundleRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairReceiverBundleRecord {
+        return
+            try PairReceiverBundleRecord(
+                protocolVersion: FfiConverterUInt8.read(from: &buf), 
+                masterKeyExported: FfiConverterString.read(from: &buf), 
+                grantSecret: FfiConverterString.read(from: &buf), 
+                userEmailSalt: FfiConverterString.read(from: &buf), 
+                hashedEmail: FfiConverterString.read(from: &buf), 
+                userId: FfiConverterString.read(from: &buf), 
+                encryptedEmailWithMasterKey: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PairReceiverBundleRecord, into buf: inout [UInt8]) {
+        FfiConverterUInt8.write(value.protocolVersion, into: &buf)
+        FfiConverterString.write(value.masterKeyExported, into: &buf)
+        FfiConverterString.write(value.grantSecret, into: &buf)
+        FfiConverterString.write(value.userEmailSalt, into: &buf)
+        FfiConverterString.write(value.hashedEmail, into: &buf)
+        FfiConverterString.write(value.userId, into: &buf)
+        FfiConverterOptionString.write(value.encryptedEmailWithMasterKey, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairReceiverBundleRecord_lift(_ buf: RustBuffer) throws -> PairReceiverBundleRecord {
+    return try FfiConverterTypePairReceiverBundleRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairReceiverBundleRecord_lower(_ value: PairReceiverBundleRecord) -> RustBuffer {
+    return FfiConverterTypePairReceiverBundleRecord.lower(value)
 }
 
 
@@ -19648,6 +21560,195 @@ public func FfiConverterTypeSlidesRemoteStateRecord_lower(_ value: SlidesRemoteS
 
 
 /**
+ * What an answered stored memory request released.
+ */
+public struct StoredMemoryAnswerRecord: Equatable, Hashable {
+    /**
+     * Answered request id.
+     */
+    public var requestId: String
+    /**
+     * Approved keys, Auto include ones included.
+     */
+    public var approvedKeys: [String]
+    /**
+     * Entries sent to the server.
+     */
+    public var entryCount: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Answered request id.
+         */requestId: String, 
+        /**
+         * Approved keys, Auto include ones included.
+         */approvedKeys: [String], 
+        /**
+         * Entries sent to the server.
+         */entryCount: UInt64) {
+        self.requestId = requestId
+        self.approvedKeys = approvedKeys
+        self.entryCount = entryCount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StoredMemoryAnswerRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStoredMemoryAnswerRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StoredMemoryAnswerRecord {
+        return
+            try StoredMemoryAnswerRecord(
+                requestId: FfiConverterString.read(from: &buf), 
+                approvedKeys: FfiConverterSequenceString.read(from: &buf), 
+                entryCount: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StoredMemoryAnswerRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.requestId, into: &buf)
+        FfiConverterSequenceString.write(value.approvedKeys, into: &buf)
+        FfiConverterUInt64.write(value.entryCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStoredMemoryAnswerRecord_lift(_ buf: RustBuffer) throws -> StoredMemoryAnswerRecord {
+    return try FfiConverterTypeStoredMemoryAnswerRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStoredMemoryAnswerRecord_lower(_ value: StoredMemoryAnswerRecord) -> RustBuffer {
+    return FfiConverterTypeStoredMemoryAnswerRecord.lower(value)
+}
+
+
+/**
+ * A stored, unanswered memory request with the dialog to render (the same
+ * items a live consent prompt carries).
+ */
+public struct StoredMemoryRequestRecord: Equatable, Hashable {
+    /**
+     * Request id; the answer names it.
+     */
+    public var requestId: String
+    /**
+     * User message the request belongs to.
+     */
+    public var userMessageId: String
+    /**
+     * Keys the stored request asked about.
+     */
+    public var requestedKeys: [String]
+    /**
+     * Keys the user may approve; others are refused with `Forbidden`.
+     */
+    public var dialogKeys: [String]
+    /**
+     * Consent dialog items.
+     */
+    public var items: [EmbedRefRecord]
+    /**
+     * Creation time in seconds since the epoch.
+     */
+    public var createdAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Request id; the answer names it.
+         */requestId: String, 
+        /**
+         * User message the request belongs to.
+         */userMessageId: String, 
+        /**
+         * Keys the stored request asked about.
+         */requestedKeys: [String], 
+        /**
+         * Keys the user may approve; others are refused with `Forbidden`.
+         */dialogKeys: [String], 
+        /**
+         * Consent dialog items.
+         */items: [EmbedRefRecord], 
+        /**
+         * Creation time in seconds since the epoch.
+         */createdAt: Int64) {
+        self.requestId = requestId
+        self.userMessageId = userMessageId
+        self.requestedKeys = requestedKeys
+        self.dialogKeys = dialogKeys
+        self.items = items
+        self.createdAt = createdAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StoredMemoryRequestRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStoredMemoryRequestRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StoredMemoryRequestRecord {
+        return
+            try StoredMemoryRequestRecord(
+                requestId: FfiConverterString.read(from: &buf), 
+                userMessageId: FfiConverterString.read(from: &buf), 
+                requestedKeys: FfiConverterSequenceString.read(from: &buf), 
+                dialogKeys: FfiConverterSequenceString.read(from: &buf), 
+                items: FfiConverterSequenceTypeEmbedRefRecord.read(from: &buf), 
+                createdAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StoredMemoryRequestRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.requestId, into: &buf)
+        FfiConverterString.write(value.userMessageId, into: &buf)
+        FfiConverterSequenceString.write(value.requestedKeys, into: &buf)
+        FfiConverterSequenceString.write(value.dialogKeys, into: &buf)
+        FfiConverterSequenceTypeEmbedRefRecord.write(value.items, into: &buf)
+        FfiConverterInt64.write(value.createdAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStoredMemoryRequestRecord_lift(_ buf: RustBuffer) throws -> StoredMemoryRequestRecord {
+    return try FfiConverterTypeStoredMemoryRequestRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStoredMemoryRequestRecord_lower(_ value: StoredMemoryRequestRecord) -> RustBuffer {
+    return FfiConverterTypeStoredMemoryRequestRecord.lower(value)
+}
+
+
+/**
  * One entry of `batch_unwrap_chat_keys`, in input order.
  */
 public struct UnwrappedChatKeyRecord: Equatable, Hashable {
@@ -21146,6 +23247,196 @@ public func FfiConverterTypeAccessDenialRecord_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeAccessDenialRecord_lower(_ value: AccessDenialRecord) -> RustBuffer {
     return FfiConverterTypeAccessDenialRecord.lower(value)
+}
+
+
+
+/**
+ * Outcome of checking an admitted turn for encrypted completion.
+ */
+
+public enum ApplePersonalCompletion {
+    
+    /**
+     * The job is still pending or currently leased elsewhere.
+     */
+    case deferred
+    /**
+     * The canonical assistant reply is durable.
+     */
+    case canonical
+    /**
+     * Persist the opaque bytes and read them back before committing the stage.
+     */
+    case ready(
+        /**
+         * Same-process stage carrying the original session and lease.
+         */stage: ApplePersonalCompletionStage, 
+        /**
+         * Opaque checkpoint with the encrypted candidate.
+         */checkpoint: Data
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ApplePersonalCompletion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApplePersonalCompletion: FfiConverterRustBuffer {
+    typealias SwiftType = ApplePersonalCompletion
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApplePersonalCompletion {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .deferred
+        
+        case 2: return .canonical
+        
+        case 3: return .ready(stage: try FfiConverterTypeApplePersonalCompletionStage.read(from: &buf), checkpoint: try FfiConverterData.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ApplePersonalCompletion, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .deferred:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .canonical:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .ready(stage,checkpoint):
+            writeInt(&buf, Int32(3))
+            FfiConverterTypeApplePersonalCompletionStage.write(stage, into: &buf)
+            FfiConverterData.write(checkpoint, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePersonalCompletion_lift(_ buf: RustBuffer) throws -> ApplePersonalCompletion {
+    return try FfiConverterTypeApplePersonalCompletion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePersonalCompletion_lower(_ value: ApplePersonalCompletion) -> RustBuffer {
+    return FfiConverterTypeApplePersonalCompletion.lower(value)
+}
+
+
+
+/**
+ * Closed transport errors from the Apple networking stack.
+ */
+
+public enum ApplePlatformHttpFailure: Equatable, Hashable {
+    
+    /**
+     * The request was cancelled or its scope changed.
+     */
+    case cancelled
+    /**
+     * The original URL was outside the configured API origin.
+     */
+    case forbidden
+    /**
+     * No response could be received.
+     */
+    case offline
+    /**
+     * A response exceeded its body limit or violated HTTP.
+     */
+    case invalidResponse
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ApplePlatformHttpFailure: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApplePlatformHttpFailure: FfiConverterRustBuffer {
+    typealias SwiftType = ApplePlatformHttpFailure
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApplePlatformHttpFailure {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .cancelled
+        
+        case 2: return .forbidden
+        
+        case 3: return .offline
+        
+        case 4: return .invalidResponse
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ApplePlatformHttpFailure, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .cancelled:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .forbidden:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .offline:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .invalidResponse:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePlatformHttpFailure_lift(_ buf: RustBuffer) throws -> ApplePlatformHttpFailure {
+    return try FfiConverterTypeApplePlatformHttpFailure.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePlatformHttpFailure_lower(_ value: ApplePlatformHttpFailure) -> RustBuffer {
+    return FfiConverterTypeApplePlatformHttpFailure.lower(value)
 }
 
 
@@ -28602,6 +30893,30 @@ fileprivate struct FfiConverterOptionTypeSessionInfoRecord: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeStoredMemoryRequestRecord: FfiConverterRustBuffer {
+    typealias SwiftType = StoredMemoryRequestRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeStoredMemoryRequestRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeStoredMemoryRequestRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeVideoTimelineRecord: FfiConverterRustBuffer {
     typealias SwiftType = VideoTimelineRecord?
 
@@ -31795,6 +34110,42 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openmates_apple_bindings_checksum_method_openmatescore_sleep_cancellable() != 14192) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairreceiversession_abort() != 26354) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairreceiversession_decrypt_bundle() != 17446) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairreceiversession_drop_offer() != 3656) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairreceiversession_offer_public_key() != 30090) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairreceiversession_receive_response() != 13382) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairreceiversession_start() != 57365) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairapprover_abort() != 45116) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairapprover_pin() != 54271) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairapprover_protocol_version() != 6336) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairapprover_receive_request() != 19619) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairapprover_seal() != 20738) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairapprover_verify_finish() != 7970) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openmates_apple_bindings_checksum_method_credentialstore_load() != 47312) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -31850,6 +34201,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_answer_consent() != 46826) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_answer_stored_memory_request() != 1737) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_pending_memory_request() != 17827) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_acknowledge_credentials() != 21570) {
@@ -32009,6 +34366,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_update_memory_document() != 35185) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_admit_personal_text_https() != 51170) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_commit_personal_completion_https() != 48190) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_stage_personal_completion_https() != 58383) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_project_check_confirm_human() != 4377) {
@@ -32179,6 +34545,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openmates_apple_bindings_checksum_method_liveoutboxstorage_compare_and_put() != 7105) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openmates_apple_bindings_checksum_method_appleplatformhttp_execute() != 47027) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_appleplatformhttpcompletion_fail() != 45694) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_appleplatformhttpcompletion_succeed() != 48503) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_appleplatformhttpcompletion_wait_until_finished() != 19234) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openmates_apple_bindings_checksum_method_corechatsearchindex_chat_count() != 39420) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -32215,7 +34593,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openmates_apple_bindings_checksum_constructor_openmatescore_new() != 12194) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openmates_apple_bindings_checksum_constructor_pairreceiversession_new() != 23616) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_constructor_pairapprover_new() != 9904) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openmates_apple_bindings_checksum_constructor_viewmodelcore_new() != 44060) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_constructor_viewmodelcore_with_platform_http() != 44730) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_constructor_deckeditsession_new() != 54808) {
@@ -32237,6 +34624,7 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitApplePlatformHttp()
     uniffiCallbackInitCoreListener()
     uniffiCallbackInitCredentialStore()
     uniffiCallbackInitLiveItemListener()

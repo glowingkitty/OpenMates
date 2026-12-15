@@ -28,8 +28,16 @@ class VercelPublicRouteTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIsNone(self.app_shell.fullmatch(path))
 
+    def test_quick_create_urls_reach_the_server_router(self):
+        for path in (
+            "/new", "/new/", "/new/doc", "/new/sheet", "/new/slides",
+            "/new/code", "/new/sheet/__data.json", "/new/unknown",
+        ):
+            with self.subTest(path=path):
+                self.assertIsNone(self.app_shell.fullmatch(path))
+
     def test_private_client_routes_still_boot_the_app_shell(self):
-        for path in ("/chats", "/settings", "/example-editor", "/projects/one"):
+        for path in ("/chats", "/settings", "/example-editor", "/new-draft", "/projects/one"):
             with self.subTest(path=path):
                 self.assertIsNotNone(self.app_shell.fullmatch(path))
 

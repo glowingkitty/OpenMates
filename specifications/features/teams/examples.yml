@@ -224,6 +224,18 @@ team_direct_key_exchange:
     when: Anna tries to start a private conversation with Ben.
     then: Anna sees that Ben must complete secure setup. No Team-wide chat or Team-key wrapper is created as a fallback.
 
+team_direct_post_quantum:
+  - id: new-and-old-clients-share-a-private-chat
+    assertion_ids: [teams.direct-chat.post-quantum-envelopes]
+    given: Anna uses an updated client with a post-quantum key; Ben still uses a client released before post-quantum envelopes.
+    when: Anna starts a private chat with Ben and later rotates the Team key after removing Clara.
+    then: Ben's old client opens the chat and claims the new Team key from the v1 copies; Anna's client opens the v2 copies. Clara's key opens neither.
+  - id: v1-retired-only-after-confirmed-v2
+    assertion_ids: [teams.direct-chat.post-quantum-envelopes]
+    given: Ben updates his client, which adds a v2 copy of his chat key in the background.
+    when: Ben's client confirms the v2 copy opens to the same key while his old phone was still used last week, and again after 30 days without the old phone.
+    then: The first confirmation keeps the v1 copy; the second deletes it. Ben never sees a prompt or a failed chat.
+
 team_direct_participant_access:
   - id: team-admin-cannot-read-private-conversation
     assertion_ids: [teams.direct-chat.participant-isolation]

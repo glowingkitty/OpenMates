@@ -21,6 +21,8 @@ struct EmbroideryThreadRow: Equatable, Sendable {
     let stitchCount: Int
     let estimatedMinutes: Double?
     let threadLengthM: Double?
+    /// Appliqué stage this entry sews (`tack_down`, `satin_edge`); nil for an ordinary design.
+    let stage: String?
 }
 
 struct EmbroideryNoteRow: Equatable, Sendable {
@@ -36,13 +38,15 @@ struct EmbroideryDesignModel: Equatable, Sendable {
 
     /// Machine formats offered for download, in web order.
     static let formats = ["dst", "pes", "exp", "jef", "vp3"]
+    /// Stages of an appliqué, in sewing order (web `EMBROIDERY_STAGES`).
+    static let stages = ["tack_down", "satin_edge"]
     static let hoops = ["none", "100x100", "130x180", "160x260", "200x300"]
     static let errorCodes = ["unreadable_svg", "nothing_to_sew", "too_many_stitches", "timeout", "sandbox_failed", "invalid_source"]
     private static let findings = ["gradient_or_filter", "live_text", "embedded_pixel_image", "detail_below_1mm", "more_than_12_colours"]
     static let noteCodes: Set<String> = Set(
         ["background_removed", "tiny_details_removed", "lines_running", "gradient_flattened", "effects_ignored",
          "image_left_out", "text_left_out", "rotate_for_hoop", "rework_failed", "instructions_applied", "border_added",
-         "sized_to_hoop"]
+         "sized_to_hoop", "applique_added", "applique_prepare", "applique_trim"]
             + findings.map { "solved_\($0)" } + findings.map { "unsolved_\($0)" })
 
     /// Fabric colour behind the stitch preview (`EMBROIDERY_FABRIC_COLOUR`).
@@ -99,7 +103,8 @@ struct EmbroideryDesignModel: Equatable, Sendable {
                 name: Self.string(row["name"]).isEmpty ? hex : Self.string(row["name"]),
                 stitchCount: Self.number(row["stitch_count"]).map { Int($0) } ?? 0,
                 estimatedMinutes: Self.number(row["estimated_minutes"]),
-                threadLengthM: Self.number(row["thread_length_m"]))
+                threadLengthM: Self.number(row["thread_length_m"]),
+                stage: Self.stages.contains(Self.string(row["stage"])) ? Self.string(row["stage"]) : nil)
         }
         notes = (raw["notes"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }.map {
             EmbroideryNoteRow(code: Self.string($0["code"]), text: Self.string($0["text"]),

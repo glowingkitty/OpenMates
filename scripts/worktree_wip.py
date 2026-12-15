@@ -412,6 +412,27 @@ def task_holds(tasks: list[dict], native_links: dict) -> set[str]:
     return holds
 
 
+OWNER_HOLD = re.compile(
+    r"owner(?:[ -]requested)?[ -]pause|(?:paused|withdrawn) by (?:marco|owner)|"
+    r"owner authoriz|three-failure|(?:await|wait)\w* (?:on |for )?(?:separate )?"
+    r"(?:marco|owner)(?:'s)? (?:authorization|decision|approval|answer)", re.I,
+)
+
+
+def owner_paused_chats() -> set[str]:
+    """Read operator holds without walking or hashing worktrees on each lifecycle pass."""
+    status = _read_json(state_dir() / "status.json", {})
+    held = {row["chat_id"] for row in status.get("unfinished", [])
+            if row.get("chat_id") and OWNER_HOLD.search((row.get("parked") or {}).get("reason", ""))}
+    # A park is written immediately, while the worktree status is refreshed periodically.
+    recent = {session for session, entry in load_parked().items()
+              if entry.get("at", "") >= status.get("at", "") and OWNER_HOLD.search(entry.get("reason", ""))}
+    if recent:
+        sessions = _read_json(sessions_file(), {}).get("sessions") or {}
+        held.update(cid for session in recent if (cid := (sessions.get(session) or {}).get("agent_task_id")))
+    return held
+
+
 def periodic_owners(status: dict, running: set[str], protected: set[str], held: set[str],
                     now: float, marks: dict, launch, transcript_exists) -> list[dict]:
     """Retry each eligible owner on the half-hour, including after a successful wake."""
@@ -432,11 +453,7 @@ def periodic_owners(status: dict, running: set[str], protected: set[str], held: 
             state, note = "running", "the owning chat is open"
         elif cid in protected:
             state, note = "held", "waiting for Marco"
-        elif cid in held or re.search(
-            r"(?i)owner.requested pause|paused by (?:marco|owner)|"
-            r"(?:await|wait)\w* (?:on |for )?(?:separate )?(?:marco|owner)(?:'s)? (?:authorization|decision|approval|answer)",
-            parked,
-        ):
+        elif cid in held or OWNER_HOLD.search(parked):
             state, note = "held", "parked or withdrawn by Marco"
         elif not transcript_exists(cid):
             state, note = "held", "the chat history is unavailable"

@@ -1,4 +1,5 @@
 <script lang="ts">
+    // figma-visual-proof: not-required (Continue card ordering uses the existing layout).
     import { openGuestAccountEntry } from '../utils/guestAccountEntry';
     import { vibrateDevice } from '../services/eventSounds';
     import { markFirstSendStopped, isDraftChatClaimedForSend } from "../services/drafts/draftSendClaims";
@@ -31,6 +32,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     import { pendingFocusActivationStore } from '../stores/pendingFocusActivationStore';
     import NewChatSuggestions from './NewChatSuggestions.svelte';
     import ChatSearchSuggestions from './ChatSearchSuggestions.svelte';
+    import type { ProjectEmbedSuggestion } from '../services/projectEmbedSuggestions';
     // FollowUpSuggestions has been moved to ChatHistory.svelte (rendered below last assistant message)
     // AppSettingsMemoriesPermissionDialog is now rendered inside ChatHistory.svelte
     // so it scrolls with the messages instead of being fixed at the bottom
@@ -66,6 +68,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     import { deactivateFocusForChat, isProjectFocusId } from '../services/projectFocusSendPreflight';
     import { getActiveProjectFocus, getProject, getProjectContents } from '../services/projectService';
     import { activeChatFocusStore } from '../stores/activeChatFocusStore';
+    import { chatProjectFocusStore } from '../stores/chatProjectFocusStore';
     import { assistantSpeechController } from '../services/assistantSpeechController';
     import { assistantSpeechGenerationAvailable } from '../services/assistantSpeechAvailability';
     import { getAssistantSpeechPreference, setAssistantSpeechPreference } from '../services/assistantSpeechPreference';
@@ -749,6 +752,10 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         focusSheetRange?: string | null;
         /** Whether this fullscreen was opened from a chat, not as a standalone embed link. */
         hasChatContext?: boolean;
+        followupFromSearch?: boolean;
+        projectId?: string;
+        teamId?: string | null;
+        projectName?: string;
     } | null;
 
     type EmbedFullscreenEventDetail = {
@@ -777,6 +784,10 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         focusSheetRange?: string | null;
         /** Whether this fullscreen was opened from a chat, not as a standalone embed link. */
         hasChatContext?: boolean;
+        followupFromSearch?: boolean;
+        projectId?: string;
+        teamId?: string | null;
+        projectName?: string;
     };
 
     type AiMessageChunkPayload = {
@@ -1873,6 +1884,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             embedId, embedData, decodedContent, embedType, attrs,
             focusChildEmbedId, highlightQuoteText, focusLineRange, focusSheetRange,
             hasChatContext, exampleChatId, lookupChatId,
+            followupFromSearch: detail.followupFromSearch, projectId: detail.projectId, teamId: detail.teamId, projectName: detail.projectName,
             isResolving: !detail.loadError, loadError: detail.loadError === true
         };
         const openingData = embedFullscreenData;
@@ -1947,7 +1959,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         let finalDecodedContent = decodedContent;
         let parentResolved = false;
         
-        if (embedId && embedType !== 'workflow-run') {
+        if (detail.projectId && finalDecodedContent) parentResolved = true;
+        if (embedId && embedType !== 'workflow-run' && !parentResolved) {
             try {
                 const { resolveEmbed, decodeToonContent } = await import('../services/embedResolver');
                 const freshEmbedData = await resolveEmbed(embedId, { chatId: lookupChatId }) as EmbedResolverData | null;
@@ -2177,6 +2190,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             focusLineRange: focusLineRange ?? null,
             focusSheetRange: focusSheetRange ?? null,
             hasChatContext,
+            followupFromSearch: detail.followupFromSearch, projectId: detail.projectId, teamId: detail.teamId, projectName: detail.projectName,
             exampleChatId,
             lookupChatId
         };
@@ -2632,7 +2646,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         messageInputFieldRef?.focus();
     }
 
-    async function handleEmbedSuggestionClick(embedId: string, settingsPath?: string, embedChatId?: string, savedEmbed = false): Promise<void> {
+    async function handleEmbedSuggestionClick(embedId: string, settingsPath?: string, embedChatId?: string, savedEmbed = false, projectEmbed?: ProjectEmbedSuggestion): Promise<void> {
         console.debug('[ActiveChat] Composer embed selected', JSON.stringify({ embedId, savedMemory: !!settingsPath, savedEmbed }));
         const openingChatId = currentChat?.chat_id ?? null;
         const openingDraftChatId = get(draftEditorUIState).currentChatId ?? temporaryChatId;
@@ -2655,6 +2669,24 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             }
             return true;
         };
+        if (projectEmbed) {
+            try {
+                const { readEncryptedProjectFile } = await import('../services/projectService');
+                const project = await getProject(projectEmbed.projectId, { teamId: projectEmbed.teamId });
+                if (!stillSelected()) return;
+                const head = await readEncryptedProjectFile(project, embedId, { teamId: projectEmbed.teamId });
+                if (!stillSelected()) return;
+                dispatchEmbedFullscreen({
+                    embedId, embedType: projectEmbed.embedType, decodedContent: head.content,
+                    embedData: { embed_id: embedId, type: projectEmbed.embedType, status: 'finished', version_number: head.revision },
+                    projectId: project.project_id, projectName: project.name, teamId: project.teamId,
+                    sourceChatId: openingChatId, hasChatContext: false, followupFromSearch: true,
+                });
+            } catch {
+                if (stillSelected()) dispatchEmbedFullscreen({ embedId, sourceChatId: openingChatId, loadError: true, hasChatContext: false });
+            }
+            return;
+        }
         const exampleChatId = embedChatId && isExampleChat(embedChatId) ? embedChatId : null;
         const { resolveEmbedForOpen } = await import('../services/embedResolver');
         const { resolveEmbedFullscreenTarget } = await import('../services/embedFullscreenController');
@@ -2693,7 +2725,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                 dispatchEmbedFullscreen({
                     embedId, embedType: embed.type,
                     embedData: embed,
-                    hasChatContext: false, sourceChatId: currentChat?.chat_id ?? null,
+                    hasChatContext: false, followupFromSearch: true, sourceChatId: currentChat?.chat_id ?? null,
                     exampleChatId, lookupChatId,
                 });
                 return;
@@ -2709,6 +2741,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             embedData: null,
             decodedContent: null,
             hasChatContext: false,
+            followupFromSearch: true,
             sourceChatId: currentChat?.chat_id ?? null,
             exampleChatId,
             lookupChatId,
@@ -3654,7 +3687,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                 !c.is_sub_chat &&
                 isChatInActiveTeamContext(c, contextTeamId)
             );
-            const sorted = await sortChatsForList(filteredChats, []);
+            // In Continue, an established chat keeps its real activity rank when it has an unsent follow-up.
+            const sorted = await sortChatsForList(filteredChats, [], 'draft-only-chats');
 
             // Exclude the primary resume chat (it's rendered separately)
             // and the currently active/open chat (avoid showing a draft that's
@@ -5340,6 +5374,13 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         get chatId() { return showEmbedFullscreen && !fullscreenHasChatContext ? null : currentChat?.chat_id ?? null; },
         get exampleChatId() { return embedFullscreenData?.exampleChatId ?? null; },
         get lookupChatId() { return embedFullscreenData?.lookupChatId ?? null; },
+        get canStartFollowup() { return embedFullscreenData?.followupFromSearch ? $authStore.isAuthenticated : undefined; },
+        get followupEmbedId() { return embedFullscreenData?.embedId; },
+        get followupEmbedType() { return embedFullscreenData?.embedType; },
+        get followupProject() {
+            const { projectId, projectName } = embedFullscreenData ?? {};
+            return projectId && projectName !== undefined ? { projectId, projectName } : undefined;
+        },
         get isReadOnly() {
             return !currentChat?.chat_id || currentChat.is_shared_by_others === true || isPublicChat(currentChat.chat_id)
                 || !!embedFullscreenData?.exampleChatId || (showEmbedFullscreen && !fullscreenHasChatContext);
@@ -6251,32 +6292,49 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         followUpSuggestionsKey !== dismissedFollowUpSuggestionsKey
     );
 
+    // Key display refreshes to Focus and key changes, not unrelated chat patches.
+    const focusDisplayIdentity = $derived(JSON.stringify([
+        $authStore.isAuthenticated, $userProfile.user_id, $activeTeamId,
+        currentChat?.chat_id, currentChat?.active_focus_id, currentChat?.encrypted_active_focus_id,
+        currentChat?.key_version, currentChat?.encrypted_chat_key, currentChat?.candidate_encrypted_keys,
+    ]));
+
+    /** Project path of a code/diff chat embed in a Project-focused chat (root files too), else null. */
+    function chatProjectFileLink(
+        content: Record<string, unknown> | null | undefined,
+        embedType: string | undefined,
+    ): { projectId: string; path: string } | null {
+        if (!activeFocusProjectId || !embedType?.startsWith('code')) return null;
+        const filename = typeof content?.filename === 'string' ? content.filename.trim() : '';
+        const parts = filename.split('/');
+        if (!filename || parts.some((part) => !part || part === '.' || part === '..')) return null;
+        return { projectId: activeFocusProjectId, path: filename };
+    }
+
     async function refreshProjectFocusPresentation(chatId: string, focusId: string): Promise<void> {
+        const identity = focusDisplayIdentity;
+        const ownerEpoch = getWorkspaceCacheEpoch();
+        const isCurrent = () => focusDisplayIdentity === identity && ownerEpoch === getWorkspaceCacheEpoch()
+            && currentChat?.chat_id === chatId && activeFocusId === focusId;
+        if (!isCurrent()) return;
         const privateSpecialist = focusId.startsWith('project-focus:');
-        if (currentChat?.chat_id === chatId && activeFocusId === focusId) {
-            activeProjectFocusName = null;
-            activeSpecialistFocusName = null;
-            activeFocusProjectId = null;
-        }
+        activeProjectFocusName = null;
+        activeSpecialistFocusName = null;
+        activeFocusProjectId = null;
         let activeProjectFocus: Awaited<ReturnType<typeof getActiveProjectFocus>>;
         try {
             activeProjectFocus = await getActiveProjectFocus(chatId);
         } catch (error) {
             console.warn('[ActiveChat] Could not revalidate active Project focus:', error);
-            if (currentChat?.chat_id === chatId && activeFocusId === focusId) {
-                activeProjectFocusName = null;
-            }
             return;
         }
+        if (!isCurrent()) return;
         if (!activeProjectFocus || (isProjectFocusId(focusId) && activeProjectFocus.focus_id !== focusId)
             || (privateSpecialist && (focusId.split(':')[1] !== activeProjectFocus.project_id
                 || activeProjectFocus.specialist_focus_id !== focusId))) {
-            if (currentChat?.chat_id === chatId && activeFocusId === focusId) {
-                if (isProjectFocusId(focusId) || privateSpecialist) {
-                    activeChatFocusStore.clearActiveFocus(chatId);
-                    activeFocusId = null;
-                }
-                activeProjectFocusName = null;
+            if (isProjectFocusId(focusId) || privateSpecialist) {
+                activeChatFocusStore.clearActiveFocus(chatId);
+                activeFocusId = null;
             }
             return;
         }
@@ -6284,78 +6342,68 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             const project = await getProject(activeProjectFocus.project_id, {
                 teamId: activeProjectFocus.team_id,
             });
-            if (currentChat?.chat_id === chatId && activeFocusId === focusId) {
-                activeProjectFocusName = project.name || 'Project';
-                activeFocusProjectId = project.project_id;
-            }
+            if (!isCurrent()) return;
+            activeProjectFocusName = project.name || 'Project';
+            activeFocusProjectId = project.project_id;
             if (privateSpecialist) {
                 const itemId = focusId.split(':')[2];
                 const { items } = await getProjectContents(project, { teamId: activeProjectFocus.team_id });
+                if (!isCurrent()) return;
                 const item = items.find((candidate) => candidate.project_item_id === itemId);
-                if (currentChat?.chat_id === chatId && activeFocusId === focusId) {
-                    activeSpecialistFocusName = item
-                        ? String(item.metadata.focus_title || item.metadata.name || item.metadata.title || item.displayName || 'Focus')
-                        : 'Focus';
-                }
+                activeSpecialistFocusName = item
+                    ? String(item.metadata.focus_title || item.metadata.name || item.metadata.title || item.displayName || 'Focus')
+                    : 'Focus';
             }
         } catch (error) {
             console.warn('[ActiveChat] Could not decrypt active Project name:', error);
-            if (currentChat?.chat_id === chatId && activeFocusId === focusId) {
-                activeProjectFocusName = null;
-            }
+            if (isCurrent()) activeProjectFocusName = null;
         }
     }
 
-    // Load and refresh the active focus ID whenever the current chat changes.
-    // Uses chatMetadataCache to decrypt encrypted_active_focus_id from IndexedDB.
+    // Message renderers read the open chat's Project (folder tile for replies with more than 5 files).
     $effect(() => {
-        const chatId = currentChat?.chat_id;
-        // Reset the event-guard flag when the chat identity changes so a fresh
-        // metadata load from a new chat is not erroneously suppressed by a prior
-        // activation event.
-        if (chatId !== lastLoadedChatId) {
+        const chatId = currentChat?.chat_id ?? null;
+        chatProjectFocusStore.set(chatId && activeFocusProjectId
+            ? { chatId, projectId: activeFocusProjectId, name: activeProjectFocusName || 'Project' }
+            : null);
+    });
+
+    $effect(() => {
+        const identity = focusDisplayIdentity;
+        const chat = untrack(() => currentChat);
+        const chatId = chat?.chat_id ?? null;
+        if (!chatId || chatId !== lastLoadedChatId) {
             focusPillSetByEvent = false;
             activeFocusId = null;
             activeProjectFocusName = null;
             activeSpecialistFocusName = null;
             activeFocusProjectId = null;
         }
-        if (!chatId) {
-            activeFocusId = null;
-            activeProjectFocusName = null;
-            activeSpecialistFocusName = null;
-            activeFocusProjectId = null;
-            lastLoadedChatId = null;
-            return;
-        }
-        if (currentChat?.active_focus_id) {
-            activeFocusId = currentChat.active_focus_id;
-            void refreshProjectFocusPresentation(chatId, currentChat.active_focus_id);
-            lastLoadedChatId = chatId;
-            return;
-        }
-        const loadedChatId = chatId;
         lastLoadedChatId = chatId;
-        // Read asynchronously — use the cached value if available
-        (async () => {
+        if (!chat || !chatId) return;
+        const savedFocus = untrack(() => chat.active_focus_id);
+        if (savedFocus) {
+            activeFocusId = savedFocus;
+            untrack(() => { void refreshProjectFocusPresentation(chatId, savedFocus); });
+            return;
+        }
+        const ownerEpoch = getWorkspaceCacheEpoch();
+        const canPresent = () => focusDisplayIdentity === identity && ownerEpoch === getWorkspaceCacheEpoch()
+            && !focusPillSetByEvent;
+        void (async () => {
             try {
                 const { chatMetadataCache } = await import('../services/chatMetadataCache');
-                const metadata = await chatMetadataCache.getDecryptedMetadata(currentChat!);
-                // Only update if the chat hasn't changed since we started loading
-                // AND the event handler hasn't already set a more current value.
-                if (currentChat?.chat_id === loadedChatId && !focusPillSetByEvent) {
-                    activeFocusId = metadata?.activeFocusId ?? null;
-                    if (metadata?.activeFocusId) {
-                        void refreshProjectFocusPresentation(loadedChatId, metadata.activeFocusId);
-                    } else {
-                        activeProjectFocusName = null;
-                    }
+                const metadata = await chatMetadataCache.getDecryptedMetadata(chat);
+                if (!canPresent()) return;
+                activeFocusId = metadata?.activeFocusId ?? null;
+                if (metadata?.activeFocusId) {
+                    void refreshProjectFocusPresentation(chatId, metadata.activeFocusId);
+                } else {
+                    activeProjectFocusName = null;
                 }
             } catch (e) {
                 console.warn('[ActiveChat] Could not load active focus ID:', e);
-                if (!focusPillSetByEvent) {
-                    activeFocusId = null;
-                }
+                if (canPresent()) activeFocusId = null;
             }
         })();
     });
@@ -12986,7 +13034,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                         await chatDB.init();
                         const chats = await chatDB.getAllChats();
                         const filtered = chats.filter(c => !isPublicChat(c.chat_id) && c.chat_id !== chat_id);
-                        const sorted = await sortChatsForList(filtered, []);
+                        const sorted = await sortChatsForList(filtered, [], 'draft-only-chats');
                         if (sorted.length > 0) {
                             const nextBest = sorted[0];
                             const found = await loadResumeChatFromDB(nextBest.chat_id);
@@ -14394,6 +14442,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                           isIncognito={!!currentChat?.is_incognito}
                            isExampleChat={!!currentChat && isExampleChat(currentChat.chat_id) && !$demoMode}
                            isSharedChat={!!currentChat?.is_shared_by_others && !$demoMode}
+                           isDirectChat={currentChat?.chat_visibility === 'direct'}
                            isSubChat={!!(currentChat?.parent_id || currentChat?.is_sub_chat)}
                            canAnnotate={!currentChat?.is_shared_by_others && !(currentChat?.chat_id && isPublicChat(currentChat.chat_id))}
                            videoMp4Url={activeLocaleVideo?.mp4_url ?? activePublicChatMetadata?.video_mp4_url ?? null}
@@ -14613,6 +14662,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                                 onFileSelect={handleFileSuggestionClick}
                                 onEmbedSelect={handleEmbedSuggestionClick}
                                 currentChatId={currentChat?.chat_id}
+                                reserveFocusPillSpace={!!activeFocusId}
                             />
                         {/if}
 
@@ -14992,6 +15042,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                                     chatEmbedIds,
                                 }}
                                 embedId={fullscreenData.embedId}
+                                projectId={fullscreenData.projectId}
+                                teamId={fullscreenData.teamId}
                                 onClose={handleCloseEmbedFullscreen}
                                 {hasPreviousEmbed}
                                 {hasNextEmbed}
@@ -15003,6 +15055,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                                 piiMappings={cumulativePIIMappingsArray}
                                 piiRevealed={piiRevealed}
                                 chatId={currentChat?.chat_id}
+                                projectFileLink={chatProjectFileLink(registryContent, fullscreenData.embedType)}
                             />
                         {:else}
                             <div class="embed-fullscreen-fallback">

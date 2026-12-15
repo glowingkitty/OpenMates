@@ -162,7 +162,8 @@ async def test_directory_and_creation_deny_nonmember_without_key_disclosure(monk
         directus.members[(team_id, hash_id(user_id))] = {"user_id": user_id, "hashed_user_id": hash_id(user_id), "status": "active"}
         directus.keys[hash_id(user_id)] = {"hashed_user_id": hash_id(user_id), **_key(1 if user_id == alice else 2),
                                            "algorithm": "x25519-xsalsa20poly1305", "version": 1}
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(directus_service=directus)))
+    # No cache: the post-quantum legacy-reader lookup then reads Directus directly.
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(directus_service=directus, cache_service=None)))
     with pytest.raises(HTTPException) as denied:
         await direct_chats.get_member_chat_encryption_key(team_id, hash_id(bob), request, None,
                                                            SimpleNamespace(id=stranger))
@@ -214,6 +215,7 @@ async def test_directory_and_creation_deny_nonmember_without_key_disclosure(monk
                                    "algorithm": "x25519-xsalsa20poly1305", "version": 1}
     own_key_response = await direct_chats.get_own_chat_encryption_key(request, None, SimpleNamespace(id=alice))
     assert own_key_response["key"]["encrypted_private_key"] == "cipher-1"
+    assert own_key_response["legacy_reader_active"] is False
     peer_public_response = await direct_chats.get_member_chat_encryption_key(team_id, hash_id(bob), request, None,
                                                                               SimpleNamespace(id=alice))
     assert peer_public_response == {"key_id": _key(2)["key_id"], "public_key": _key(2)["public_key"]}

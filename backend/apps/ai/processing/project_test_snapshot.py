@@ -78,7 +78,7 @@ async def take_snapshot(
 
 
 def route_machine_test_run(arguments: Any, sources: list[dict[str, Any]]) -> Any:
-    """Send a test run without a target to the Project's machine source.
+    """Send a test run without a target (or a remote_source one without an id) to the Project's machine source.
 
     Tool contract (code app ``test_run.target``): an omitted target means the
     connected source that grants run_command, else E2B. A Project whose files live
@@ -90,7 +90,11 @@ def route_machine_test_run(arguments: Any, sources: list[dict[str, Any]]) -> Any
     if not isinstance(arguments, dict):
         return arguments
     test_run = arguments.get("test_run")
-    if not isinstance(test_run, dict) or test_run.get("target") is not None or test_run.get("source_id"):
+    if isinstance(test_run, dict) and test_run.get("target") == "remote_source" and test_run.get("source_id"):
+        return _machine_call(arguments)
+    # The model often names the remote_source target without its id: route it like an omitted target.
+    if (not isinstance(test_run, dict) or test_run.get("target") not in (None, "remote_source")
+            or test_run.get("source_id")):
         return arguments
     from backend.apps.ai.processing.project_file_tools import default_operation_source_id
 
@@ -101,7 +105,42 @@ def route_machine_test_run(arguments: Any, sources: list[dict[str, Any]]) -> Any
     ) or default_operation_source_id(sources, "write_request")
     if source_id is None:
         return arguments
-    return {**arguments, "test_run": {**test_run, "target": "remote_source", "source_id": source_id}}
+    return _machine_call({**arguments, "test_run": {**test_run, "target": "remote_source", "source_id": source_id}})
+
+
+def _machine_call(arguments: dict[str, Any]) -> dict[str, Any]:
+    """A machine test run is a machine command for the whole turn, not only inside the skill.
+
+    The turn decides from the call's own target whether it waits for the user's approval on
+    the machine (and offers that review to the page) or joins the cloud jobs' same-turn wait.
+    A test_run sent to the machine under target e2b took the cloud path: its review was never
+    offered and the turn waited forever (look proof 5 Dec).
+    """
+    if arguments.get("target") == "remote_source":
+        return arguments
+    return {**arguments, "target": "remote_source"}
+
+
+def route_machine_command(arguments: Any, focus: dict[str, Any], sources: list[dict[str, Any]]) -> Any:
+    """Run an argv command of a machine-folder Project on that machine, never in an empty E2B box.
+
+    The files of such a Project exist only on the machine: the model sometimes still names
+    target e2b, and "node --test" then finds 0 tests (look proof 5 Dec). The machine run keeps
+    every gate (the user's approval on the machine, Jev's risk check). Snippets (files or an
+    existing code embed) still run in E2B; a hosted Project has no run_command source.
+    """
+    if (not isinstance(arguments, dict) or not arguments.get("argv") or arguments.get("files")
+            or arguments.get("target_embed_id") or not (focus or {}).get("project_id")):
+        return arguments
+    if (arguments.get("target") == "remote_source" and arguments.get("project_id")
+            and arguments.get("source_id")):
+        return arguments
+    source_id = next((str(source["source_id"]) for source in sources
+                      if "run_command" in set(source.get("capabilities") or [])), None)
+    if source_id is None:
+        return arguments
+    return {**arguments, "target": "remote_source", "project_id": str(focus["project_id"]),
+            "source_id": arguments.get("source_id") or source_id}
 
 
 def is_cloud_command(arguments: Any) -> bool:

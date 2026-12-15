@@ -23,7 +23,7 @@ def data_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(focus, "ROOT", tmp_path)
     monkeypatch.setattr(focus.agent_question, "record_push", lambda *a, **k: tmp_path / "log")
     monkeypatch.setenv("DISCORD_WEBHOOK_DAILY_FOCUS", "https://discord.example.org/api/webhooks/1/x")
-    (tmp_path / "priorities.md").write_text("1. Income first.\n")
+    (tmp_path / "priorities.md").write_text("1. Garden first.\n")
     return tmp_path
 
 
@@ -58,7 +58,7 @@ def test_send_generates_missing_week_and_sends_once(data_dir):
     run = fake_claude(json.dumps({"messages": MESSAGES}), calls)
     assert focus.send(MONDAY + dt.timedelta(days=2), run=run, poster=poster_into(sent)) == "sent Wednesday message"
     assert sent == [MESSAGES[2]]
-    assert "Income first" in calls[0] and "Monday 30 Nov 2026" in calls[0]
+    assert "Garden first" in calls[0] and "Monday 30 Nov 2026" in calls[0]
     assert focus.send(MONDAY + dt.timedelta(days=2), run=run, poster=poster_into(sent)) == "Wednesday already sent"
     assert len(sent) == 1
 

@@ -1,0 +1,215 @@
+"""Transfer a matching call draft to its canonical worker using the owner's Vault key."""
+
+from __future__ import annotations
+
+import asyncio
+from hashlib import sha256
+import hmac
+import logging
+import re
+from typing import TYPE_CHECKING, Any
+
+from fastapi import HTTPException
+from redis.exceptions import RedisError
+
+from backend.apps.ai.processing.fast_voice_opening import (
+    VoiceOpening, _opening_safety, _parse_draft, draft_opening_text, voice_provider_allowed,
+    VoiceOpeningConnections,
+)
+from backend.core.api.app.utils.server_mode import is_payment_enabled
+from backend.shared.python_utils import turn_timeline
+from backend.shared.python_utils.chat_orchestration_spawns import OrchestrationError, seal, unseal
+from backend.shared.python_utils.voice_call_admission import require_active_voice_dispatch
+
+if TYPE_CHECKING:
+    from backend.apps.audio.assistant_speech.call_credit import CallSpeechCredit
+
+logger = logging.getLogger(__name__)
+HANDOFF_TTL_SECONDS = 12
+PENDING_HANDOFF_WAIT_SECONDS = 0.3
+PENDING_HANDOFF_POLL_SECONDS = 0.04
+_LOCAL_FILE_RESTATEMENT_MODEL = "local/file-request-restatement"
+_FILE_CREATION = re.compile(r"\s*(?:please\s+)?(?:create|make|add)\s+(?:a\s+)?(?:new\s+)?file\b", re.IGNORECASE)
+_FINAL_DRAFT_HEAD_START_SECONDS = 0.2
+
+
+def _file_restatement(text: str) -> VoiceOpening | None:
+    if not _FILE_CREATION.match(text):
+        return None
+    return VoiceOpening("You want to create a file.", False, _LOCAL_FILE_RESTATEMENT_MODEL)
+
+
+async def _select_call_draft(draft_job: asyncio.Task[VoiceOpening | None],
+                             fallback: VoiceOpening | None) -> VoiceOpening | None:
+    if fallback is None:
+        return await draft_job
+    try:
+        async with asyncio.timeout(_FINAL_DRAFT_HEAD_START_SECONDS):
+            candidate = await asyncio.shield(draft_job)
+    except (TimeoutError, RuntimeError, OSError):
+        candidate = None
+    if candidate is not None:
+        return candidate
+    turn_timeline.mark("voice_provisional_file_restatement")
+    return fallback
+
+
+def _key(call_id: str, message_id: str) -> str:
+    return f"voice:opening:{call_id}:{message_id}"
+
+
+async def record_call_prefix(
+    *, cache: Any, encryption: Any, user_id: str, chat_id: str, message_id: str,
+    task_id: str, utterance: str, opening: VoiceOpening,
+) -> None:
+    """Keep accepted text for its canonical turn, including delivery after hangup."""
+    data = await seal(cache, encryption, user_id, {
+        "chat": chat_id, "message": message_id, "task": task_id,
+        "digest": sha256(utterance.encode()).hexdigest(),
+        "text": opening.text, "alone": opening.alone, "model": opening.model,
+    })
+    await cache.set(f"voice:spoken-prefix:{task_id}", data, ttl=600)
+
+
+async def read_call_prefix(cache: Any, encryption: Any, request: Any, task_id: str) -> VoiceOpening | None:
+    """Recover the same approved prose only for the already admitted current request."""
+    from backend.shared.python_utils.voice_call_admission import call_speech_task_id
+
+    try:
+        if not isinstance(request.message_id, str) or call_speech_task_id(request.message_id) != task_id:
+            return None
+        data = await cache.get(f"voice:spoken-prefix:{task_id}")
+        if data is None or not isinstance(request.current_user_content, str):
+            return None
+        body = await unseal(cache, encryption, request.user_id, data)
+        if (not isinstance(body, dict)
+                or (body.get("chat"), body.get("message"), body.get("task")) != (
+                    request.chat_id, request.message_id, task_id,
+                )
+                or body.get("digest") != sha256(request.current_user_content.encode()).hexdigest()
+                or not isinstance(body.get("text"), str) or not isinstance(body.get("model"), str)
+                or type(body.get("alone")) is not bool):
+            return None
+        route = "ALONE" if body["alone"] else "HANDOFF"
+        return _parse_draft(f"{route}\n{body['text']}", body["model"])
+    except (TypeError, ValueError, RuntimeError, OrchestrationError, RedisError) as error:
+        logger.info("Call prefix unavailable category=%s", type(error).__name__)
+        return None
+
+
+async def prepare_call_opening(
+    *, model: str, text: str, preferences: dict, secrets: Any, billing: Any,
+    user_id: str, user_hash: str, message_id: str,
+    connections: VoiceOpeningConnections | None = None,
+    credit_hold: asyncio.Future[CallSpeechCredit | None] | None = None,
+    mercury_deadline: float | None = None,
+    exact_final: bool = False,
+) -> VoiceOpening | None:
+    """Run only the permitted ephemeral draft and its opening-specific Jev check."""
+    turn_timeline.bind_turn(message_id, user_id)
+    turn_timeline.mark("voice_provisional_request")
+    # Call setup already verified identity, consent and the wallet. Refresh the
+    # wallet in parallel with the reversible draft, which cannot release audio.
+    draft_job = asyncio.create_task(draft_opening_text(
+        model, text, preferences, secrets, connections, mercury_deadline=mercury_deadline,
+    ))
+    try:
+        async with asyncio.timeout(2.5):
+            if is_payment_enabled():
+                turn_timeline.mark("voice_provisional_credit_start")
+                if credit_hold is not None:
+                    funded = await asyncio.shield(credit_hold) is not None
+                else:
+                    funded = await billing.get_authoritative_personal_balance(
+                        user_id=user_id, user_id_hash=user_hash,
+                    ) > 0
+                turn_timeline.mark("voice_provisional_credit_end")
+                if not funded:
+                    return None
+            draft = await _select_call_draft(draft_job, _file_restatement(text) if exact_final else None)
+            if draft is None:
+                return None
+            turn_timeline.mark("voice_provisional_jev_request")
+            if await _opening_safety(draft, text, secrets, message_id, reuse_call_transport=True):
+                turn_timeline.mark("voice_provisional_jev_approved")
+                return draft
+    except (TimeoutError, RuntimeError, ValueError, OSError, RedisError, HTTPException) as error:
+        logger.info("Provisional voice opening unavailable category=%s", type(error).__name__)
+    finally:
+        if not draft_job.done():
+            draft_job.cancel()
+        await asyncio.gather(draft_job, return_exceptions=True)
+    return None
+
+
+async def transfer_call_opening(
+    *, task: asyncio.Task[VoiceOpening | None], provisional: str, final: str,
+    owner: str, call_id: str, chat_id: str, message_id: str, cache: Any, encryption: Any,
+) -> None:
+    """Seal only a byte-for-byte match. The worker verifies its canonical input independently."""
+    if provisional != final:
+        task.cancel()
+        return
+    key = _key(call_id, message_id)
+    pending = f"{key}:pending"
+    turn_timeline.mark("voice_provisional_exact_match", turn_id=message_id, user_id=owner)
+    try:
+        if not task.done():
+            await cache.set(pending, True, ttl=HANDOFF_TTL_SECONDS)
+        draft = await task
+        if draft is not None:
+            ciphertext = await seal(cache, encryption, owner, {
+                "call": call_id, "chat": chat_id, "message": message_id,
+                "digest": sha256(final.encode()).hexdigest(),
+                "line": draft.text, "alone": draft.alone, "model": draft.model,
+            })
+            if not await cache.set(key, ciphertext, ttl=HANDOFF_TTL_SECONDS):
+                logger.info("Matched voice opening cache unavailable")
+    except (OrchestrationError, RuntimeError, ValueError, OSError, RedisError) as error:
+        logger.info("Matched voice opening transfer unavailable category=%s", type(error).__name__)
+    finally:
+        await cache.delete(pending)
+
+
+async def take_call_opening(request: Any, cache: Any, encryption: Any) -> VoiceOpening | None:
+    """Consume only the live call's approved draft with a matching canonical user message."""
+    try:
+        binding = await require_active_voice_dispatch(cache, request)
+        if not binding or not binding.spoken:
+            return None
+        key = _key(request.voice_call_id, request.message_id)
+        saved = await cache.get_and_delete(key)
+        if saved is None and await cache.get(f"{key}:pending"):
+            try:
+                async with asyncio.timeout(PENDING_HANDOFF_WAIT_SECONDS):
+                    while saved is None:
+                        await asyncio.sleep(PENDING_HANDOFF_POLL_SECONDS)
+                        saved = await cache.get_and_delete(key)
+                        if saved is None and not await cache.get(f"{key}:pending"):
+                            break
+            except TimeoutError:
+                turn_timeline.mark("voice_provisional_handoff_wait_elapsed")
+        if saved is None:
+            return None
+        body = await unseal(cache, encryption, request.user_id, saved)
+        text = request.current_user_content
+        if (not isinstance(body, dict) or not isinstance(text, str)
+                or body.get("call") != request.voice_call_id or body.get("chat") != request.chat_id
+                or body.get("message") != request.message_id or not isinstance(body.get("digest"), str)
+                or not hmac.compare_digest(body["digest"], sha256(text.encode()).hexdigest())):
+            return None
+        route, line, alone = body.get("model"), body.get("line"), body.get("alone")
+        if not isinstance(route, str) or not isinstance(line, str) or type(alone) is not bool:
+            return None
+        draft = _parse_draft(f'{"ALONE" if alone else "HANDOFF"}\n{line}', route)
+        if route == _LOCAL_FILE_RESTATEMENT_MODEL:
+            if draft != _file_restatement(text):
+                return None
+        elif not voice_provider_allowed(route, request.user_preferences):
+            return None
+        if draft is not None:
+            turn_timeline.mark("voice_provisional_reused")
+        return draft
+    except (OrchestrationError, RuntimeError, ValueError, OSError, RedisError) as error:
+        logger.info("Matched voice opening unavailable to worker category=%s", type(error).__name__)
+        return None

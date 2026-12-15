@@ -123,10 +123,6 @@ unranked:
     name: GPT-OSS-20b
     provider_id: openai
     country_origin: US
-  - model_id: gpt-oss-safeguard-20b
-    name: GPT-OSS-Safeguard-20b
-    provider_id: openai
-    country_origin: US
   - model_id: gemini-3-pro-image-preview
     name: Gemini 3 Pro Image Preview
     provider_id: google

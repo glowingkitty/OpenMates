@@ -287,6 +287,28 @@ async def test_border_request_reaches_the_sandbox_and_its_width_reaches_the_resu
     assert content["notes"] == [{"code": "border_added", "text": "Border of 3 mm added for sewing on", "mm": 3.0}]
 
 
+# contract-test: supporting surface=rest_api assertions=design-embroidery.prepare.applique
+@pytest.mark.asyncio
+async def test_applique_request_reaches_the_sandbox_and_its_stages_reach_the_result(world: World) -> None:
+    stages = ("tack_down", "satin_edge")
+    world.summary = {
+        **SUMMARY, "width_mm": 96.0, "thread_changes": 1, "border_mm": 3.0, "applique": True,
+        "threads": [{"colour_hex": colour, "name": colour, "stitch_count": 900, "stage": stage}
+                    for colour, stage in zip(("#2e6bd6", "#1d3557"), stages)],
+        "notes": [{"code": "applique_added", "mm": 3.0, "text": "Appliqué: a tack-down line, a stop, then a 3 mm satin edge"},
+                  {"code": "applique_prepare", "text": "Before sewing, lay the fabric flat over the whole outline"},
+                  {"code": "applique_trim", "mm": 1.0, "text": "Trim the fabric within 1 mm outside the tack-down"}]}
+    result = await _run(world, applique=True, border_mm=3, border_colour="#1D3557")
+
+    assert world.converted[0][1] == EmbroideryOptions(width_mm=90.0, hoop="130x180", fabric="normal",
+                                                      border_mm=3.0, border_colour="#1d3557", applique=True)
+    content = world.published[-1]["content"]
+    assert content["applique"] is True and result["applique"] is True
+    assert [row["stage"] for row in content["threads"]] == list(stages)
+    assert content["thread_changes"] == 1 and content["border_mm"] == 3.0
+    assert [note["code"] for note in content["notes"]] == ["applique_added", "applique_prepare", "applique_trim"]
+
+
 # contract-test: direct surface=rest_api assertions=design-embroidery.request.vector-source
 @pytest.mark.asyncio
 async def test_source_is_read_owner_bound_with_generated_asset_recovery(world: World) -> None:

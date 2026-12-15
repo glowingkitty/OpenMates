@@ -1,0 +1,148 @@
+schema_version: 2
+id: project-quick-create-and-edit-links
+title: Quick-create Project files and share live edit links
+status: implementing
+goal: Open /new to create documents, sheets, slides, and code in Personal or Team Projects, route embed follow-ups by where the file was opened, and let guests edit one encrypted file through a revocable link.
+scope:
+  in:
+    - Project quick-create, signup and sign-in return, and normal fullscreen editors
+    - Embed suggestion names, file types, Project names, and follow-up routing
+    - Guest live editing, presence, expiry, revocation with rotation, and version restore
+    - Browser verification from phone to desktop, dev deployment, and a release PR
+  out:
+    - Production deployment
+scenarios:
+  - id: S-1
+    title: Create a file in a Project
+    given: [A visitor opens /new on the web]
+    when: [They finish account setup if needed, choose a file type and destination, and submit]
+    then: [The encrypted file opens in its normal editor and is listed in the chosen Project]
+  - id: S-2
+    title: Ask about a file
+    given: [A signed-in user opens an embed from chat, Projects, or search]
+    when: [They submit an Ask follow-up]
+    then: [The embed is referenced in the source chat or a new chat with the associated Project focus]
+  - id: S-3
+    title: Collaborate with someone without an account
+    given: [A file owner enables an edit link and shares it with a guest]
+    when: [The guest edits and the owner later revokes the link]
+    then: [The browsers sync edits and presence, the owner can restore a version, and the old link and guest session lose access]
+acceptance_criteria:
+  - id: AC-1
+    scenario: S-1
+    text: Signed-in and new accounts create the four existing file types in the selected Personal or Team Project and open the editor.
+    required: true
+    status: pending
+    coverage_status: covered
+    verification_scope: playwright
+    verification_ids: [T-QUICK-CREATE, T-SIGNUP]
+  - id: AC-2
+    scenario: S-2
+    text: Follow-up references the opened embed in the proper chat and composer file matches display their name, type and Project.
+    required: true
+    status: pending
+    coverage_status: covered
+    verification_scope: playwright
+    verification_ids: [T-FOLLOW-UP]
+  - id: AC-3
+    scenario: S-3
+    text: A guest can edit and see cursors with the owner, expiry and rotation disconnect the old link, and the owner can restore an earlier version.
+    required: true
+    status: pending
+    coverage_status: covered
+    verification_scope: playwright
+    verification_ids: [T-GUEST-EDIT]
+tests:
+  - id: T-QUICK-CREATE
+    type: playwright
+    file: frontend/apps/web_app/tests/project-quick-create.spec.ts
+    command: python3 scripts/ci_coordinator.py submit --mode e2e --spec project-quick-create.spec.ts
+    target: localhost
+    execution_environment: isolated_github_ci
+    assertions: [All file types open in their editor, Signup resumes the file creation intent, Team selection saves to the Team Project]
+    covers: [AC-1]
+    red_phase: {required: false, expected: not_run, evidence: {}}
+    green_phase: {required: true, expected: pass, evidence: {}}
+  - id: T-SIGNUP
+    type: playwright
+    file: frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
+    command: python3 scripts/ci_coordinator.py submit --mode e2e --spec signup-skip-2fa-flow.spec.ts
+    target: localhost
+    execution_environment: isolated_github_ci
+    assertions: [Signup from /new/sheet resumes to the overlay and opens the first sheet in a private Inbox]
+    covers: [AC-1]
+    red_phase: {required: false, expected: not_run, evidence: {}}
+    green_phase: {required: true, expected: pass, evidence: {}}
+  - id: T-FOLLOW-UP
+    type: playwright
+    file: frontend/apps/web_app/tests/project-embed-follow-up.spec.ts
+    command: python3 scripts/ci_coordinator.py submit --mode e2e --spec project-embed-follow-up.spec.ts
+    target: localhost
+    execution_environment: isolated_github_ci
+    assertions: [Project and search follow-ups create focused chats, Inline chat follow-up stays in the source chat]
+    covers: [AC-2]
+    red_phase: {required: false, expected: not_run, evidence: {}}
+    green_phase: {required: true, expected: pass, evidence: {}}
+  - id: T-GUEST-EDIT
+    type: playwright
+    file: frontend/apps/web_app/tests/live-collab-guest-edit.spec.ts
+    command: python3 scripts/ci_coordinator.py submit --mode e2e --spec live-collab-guest-edit.spec.ts
+    target: localhost
+    execution_environment: isolated_github_ci
+    assertions: [Owner and guest see edits and cursors, Revoked and expired links refuse access, Guests cannot run AI, Owner can restore a version]
+    covers: [AC-3]
+    red_phase: {required: false, expected: not_run, evidence: {}}
+    green_phase: {required: true, expected: pass, evidence: {}}
+implementation_state:
+  subject_commit: pending
+approvals:
+  specification: {status: pending}
+  plan: {status: approved, approved_at: '2026-12-02T18:57:00Z'}
+decisions:
+  - id: D-1
+    status: active
+    decision: Use /new and reuse existing encrypted Project creation and existing editors. Edit links are permanent by default with optional expiry.
+    reason: Marco approved implementation on 2 December.
+    decided_at: '2026-12-02T18:57:00Z'
+attempts:
+  - id: ATTEMPT-1
+    task_id: TASK-2885
+    outcome: planned
+    approach: Verify quick create and follow-up through the existing Project and chat paths before adding guest access.
+    recorded_at: '2026-12-02'
+  - id: ATTEMPT-2
+    task_id: TASK-2885
+    outcome: succeeded
+    approach: Correct phone dialog clipping and verify Project selection, keyboard dismiss, and file card labels in GitHub component run 46939855411.
+    recorded_at: '2026-12-02'
+  - id: ATTEMPT-3
+    task_id: TASK-2885
+    outcome: rejected
+    approach: The initial Personal and Team browser tests confirmed encrypted uploads and opened the editors, then caught the creation dialog staying open. The root route now updates the workspace hash when the creation finishes.
+    recorded_at: '2026-12-02'
+  - id: ATTEMPT-4
+    task_id: TASK-2885
+    outcome: blocked
+    approach: GitHub environment protection rejected the live Gemini run on dev before any test ran.
+    recorded_at: '2026-12-02'
+tasks:
+  - id: TASK-2885
+    title: Quick-create links for docs, sheets, slides and code
+    status: in_progress
+    phase: working_tasks
+    covers: {scenarios: [S-1, S-2, S-3], acceptance_criteria: [AC-1, AC-2, AC-3]}
+    expected_files: [frontend/packages/ui/src/components/projects/ProjectQuickCreate.svelte]
+    verification_ids: [T-QUICK-CREATE, T-SIGNUP, T-FOLLOW-UP, T-GUEST-EDIT]
+    dependencies: []
+    blockers: []
+    follow_up_tasks: []
+    ownership:
+      files: [frontend/packages/ui/src/components/projects/ProjectQuickCreate.svelte]
+      shared_files: []
+handoff:
+  current_task_id: TASK-2885
+  next_action: Verify quick create and follow-up in isolated CI.
+  command: python3 scripts/plan_validate.py docs/plans/project-quick-create-and-edit-links/plan.yml
+  expected_outcome: The Project file and chat flow works on the real encrypted stack.
+  last_verified_commit: pending
+  blocker: null

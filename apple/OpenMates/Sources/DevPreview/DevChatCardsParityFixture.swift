@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (Project Focus uses existing recommendation and detail controls).
 // Debug-only synthetic fixtures for the chat cards that close the 2026-11-12
 // web parity audit gaps: image-generate card states, the Recommendations card
 // and the assistant-created Project card. Launch with
@@ -19,10 +20,13 @@ import SwiftUI
 enum DevChatCardsFixtureKind: String {
     case imageGenerate = "image-generate"
     case recommendations
+    case projectFocusRecommendation = "project-focus-recommendation"
     case projectCreated = "project-created"
     case projectCreatedUndo = "project-created-undo"
     case testResultPreviews = "test-result-previews"
     case testResultFullscreen = "test-result-fullscreen"
+    case projectFilesFolder = "project-files-folder"
+    case webCards = "web-cards"
 
     static let argument = "--dev-chat-cards-fixture"
 
@@ -34,6 +38,15 @@ enum DevChatCardsFixtureKind: String {
 
 struct DevChatCardsParityFixture: View {
     let kind: DevChatCardsFixtureKind
+    @State private var showFocusDetails = false
+    @State private var focusSaveCount = 0
+
+    private static var focusJob: NativeProjectAuthoringJob {
+        NativeProjectAuthoringJob(value: ["job_id": "focus-job", "status": "needs_save", "action": "create", "draft": [
+            "document": ["name": "Incident triage", "instructions": "Start with the latest errors.", "phases": []],
+            "collision_check": "checked"
+        ]], recommendationID: "focus-recommendation", fence: ProjectsWorkspaceFence(accountID: "preview"))
+    }
 
     var body: some View {
         ScrollView {
@@ -50,16 +63,35 @@ struct DevChatCardsParityFixture: View {
                 switch kind {
                 case .imageGenerate: DevImageGenerateStatesFixture()
                 case .recommendations: DevRecommendationsCardFixture()
+                case .projectFocusRecommendation:
+                    let item = ChatRecommendation(id: Self.focusJob.recommendationID, kind: .focus, action: .create,
+                                                  targetID: nil, title: "New focus for this Project", summary: "Reuse the incident triage process.")
+                    RecommendationsCardView(items: [item], category: "software_development", busyID: nil, statusText: nil,
+                                            focusJobs: [item.id: Self.focusJob], failedFocusID: nil,
+                                            onFocusReview: { _ in showFocusDetails = true }, onAction: { _ in })
+                    Color.clear.frame(height: 1)
+                        .accessibilityElement()
+                        .accessibilityIdentifier("dev-focus-save-count")
+                        .accessibilityLabel(String(focusSaveCount))
                 case .projectCreated: DevProjectCreatedCardFixture()
                 case .projectCreatedUndo: DevProjectCreatedUndoFixture()
                 case .testResultPreviews: DevTestResultPreviewsFixture()
                 case .testResultFullscreen: DevTestResultFullscreenFixture()
+                case .projectFilesFolder: DevProjectFilesFolderFixture()
+                case .webCards: DevWebCardsFixture()
                 }
             }
             .padding(.spacing8)
             .frame(maxWidth: .infinity)
         }
         .background(Color.grey0)
+        .overlay {
+            if kind == .projectFocusRecommendation, showFocusDetails {
+                NativeProjectFocusReviewSheet(job: Self.focusJob, onClose: { showFocusDetails = false }) {
+                    focusSaveCount += 1
+                }
+            }
+        }
     }
 }
 
@@ -134,7 +166,8 @@ private struct DevRecommendationsCardFixture: View {
     ]
 
     var body: some View {
-        RecommendationsCardView(items: items, category: "cooking_food", busyID: nil, statusText: nil) { item in
+        RecommendationsCardView(items: items, category: "cooking_food", busyID: nil, statusText: nil,
+                                focusJobs: [:], failedFocusID: nil) { item in
             lastActionID = item.id
         }
         .frame(maxWidth: 600)
@@ -269,6 +302,54 @@ private struct DevTestResultPreviewsFixture: View {
 private struct DevTestResultFullscreenFixture: View {
     var body: some View {
         EmbedContentView(embed: DevTestResultFixtureData.browser, mode: .fullscreen)
+    }
+}
+
+// Seven Project-file code embeds in one message (one still processing): each
+// shows as the code card web draws for it, never as a separate folder card.
+private struct DevProjectFilesFolderFixture: View {
+    @State private var opened: EmbedRecord?
+
+    private static let files: [(id: String, path: String, change: String)] = [
+        ("a", "src/app.js", "new"), ("b", "src/router.js", "changed"), ("c", "src/theme.css", "new"),
+        ("d", "README.md", "changed"), ("e", "tests/app.test.js", "new"), ("f", "package.json", "changed"),
+        ("g", "src/live.js", "new")
+    ]
+
+    private static let records: [String: EmbedRecord] = {
+        var result: [String: EmbedRecord] = [:]
+        for file in files {
+            let id = "dev-project-file-\(file.id)"
+            result[id] = EmbedRecord(id: id, type: EmbedType.codeCode.rawValue,
+                status: file.id == "g" ? .processing : .finished,
+                data: .raw(["code": AnyCodable("export const \(file.id) = 1\n"), "language": AnyCodable("javascript"),
+                            "filename": AnyCodable(file.path)]),
+                parentEmbedId: nil, appId: "code", skillId: nil, embedIds: nil, createdAt: "2026-12-04T08:30:00Z")
+        }
+        return result
+    }()
+
+    private static var content: String {
+        "I wrote the Project files:\n\n" + files.map {
+            "```json\n{\"type\": \"code\", \"embed_id\": \"dev-project-file-\($0.id)\", \"project_path\": \"\($0.path)\", \"project_change\": \"\($0.change)\"}\n```"
+        }.joined(separator: "\n\n")
+    }
+
+    var body: some View {
+        RichMarkdownView(content: Self.content, isUserMessage: false, embedLookup: Self.records,
+            allEmbedRecords: Self.records, onEmbedTap: { opened = $0 })
+            .overlay {
+                if let opened {
+                    VStack(spacing: 0) {
+                        Button { self.opened = nil } label: { Text("Close") }
+                            .accessibilityIdentifier("dev-project-file-fullscreen-close")
+                        EmbedContentView(embed: opened, mode: .fullscreen)
+                            .accessibilityIdentifier("dev-project-file-fullscreen")
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.grey0)
+                }
+            }
     }
 }
 #endif

@@ -83,10 +83,7 @@ async fn stop(i: &Invocation, service: &mut Projects<'_>) -> Result<CliOutput, C
         .ok()
         .filter(|id| id.to_string() == chat_target.to_ascii_lowercase())
         .map(|id| id.to_string())
-        .ok_or_else(|| CliError::Unsupported {
-            command: i.command_path(),
-            reason: "Use the full hyphenated chat UUID. Short IDs, slugs and titles are not ported for this command.".into(),
-        })?;
+        .ok_or_else(|| CliError::Invalid(format!("Chat '{chat_target}' not found.")))?;
     let result = service
         .stop_remote_command(&project_id, &chat, execution_id)
         .await

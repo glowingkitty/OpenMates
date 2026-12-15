@@ -484,3 +484,30 @@ async def test_traced_web_approval_reaches_the_prepare_authority_checks() -> Non
     # Past schema validation: refused by the origin check, not as an invalid message.
     assert sent == [{"type": "remote_command_error",
                      "payload": {"execution_id": "execution-1", "code": "origin_review_client_not_current"}}]
+
+
+# contract-test: supporting surface=cli assertions=code-run.remote.explicit-approval
+@pytest.mark.anyio
+async def test_a_pending_review_is_offered_again_until_it_is_decided() -> None:
+    cache = MemoryCache()
+    service = RemoteCommandService(cache)
+    await create_review(service)
+    first = cache.events[-1][1]["payload"]
+
+    assert await service.reoffer_review(user_id="user-1", execution_id="execution-1", now=110)
+    again = cache.events[-1][1]
+    assert again["event_for_client"] == "remote_command_review_required"
+    assert again["payload"]["review_token"] == first["review_token"]
+    assert not await service.reoffer_review(user_id="user-1", execution_id="execution-1", now=100 + 10 * 60)
+
+    await service.prepare(
+        user_id="user-1", execution_id="execution-1", chat_id="chat-1", project_id="project-1",
+        source_id="source-1", review_token=first["review_token"],
+        encrypted_request="project-key-ciphertext", request_digest="project-key-hmac-" + "a" * 32,
+        approval={"kind": "one_run"}, binding=binding(), now=111,
+    )
+    published = len(cache.events)
+    assert not await service.reoffer_review(user_id="user-1", execution_id="execution-1", now=112)
+    assert len(cache.events) == published
+    assert "npm" not in repr(cache.data)
+    assert not await service.reoffer_review(user_id="user-1", execution_id="unknown", now=112)

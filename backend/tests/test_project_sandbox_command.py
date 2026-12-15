@@ -133,6 +133,32 @@ def test_sandbox_command_runs_in_project_dir_and_commits_scanned_revisions(env):
     assert all(call["user"] == "user" for call in env.sandbox.commands.calls)  # never root
 
 
+# contract-test: direct surface=rest_api assertions=code-run.cloud.read-only-analysis
+@pytest.mark.parametrize("confinement_available", [True, False])
+def test_read_only_analysis_uses_only_the_confined_daemon_route(env, confinement_available):
+    service = FakeService([])
+
+    async def call(endpoint, body, timeout):
+        service.client.calls.append(endpoint)
+        assert body == {"argv": ["rg", "quarter"], "cwd": "reports", "timeout_seconds": 5}
+        assert timeout == 25
+        if not confinement_available:
+            raise psc.ProjectSandboxError("confinement_unavailable")
+        return {"exit_code": 0, "stdout": "notes.txt:quarter", "truncated": False}
+
+    service.client.call = call
+    request = payload(argv=["rg", "quarter"], cwd="reports", timeout_seconds=5, read_only_analysis=True)
+    if confinement_available:
+        (result, outcome), output = run(env, service, request)
+        assert result.exit_code == 0 and outcome.write_back is None
+        assert ("stdout", "notes.txt:quarter") in output and service.touched == 1
+    else:
+        with pytest.raises(psc.ProjectSandboxCommandError, match="Use the Project file tools"):
+            run(env, service, request)
+    assert service.client.calls == ["/v1/read-only-command"]
+    assert env.committed == [] and env.sandbox.commands.calls == []
+
+
 # contract-test: direct surface=rest_api assertions=projects.keys.sandbox-sealed-handover
 def test_background_command_probe_and_log_run_as_user(env):
     service = FakeService([])

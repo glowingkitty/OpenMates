@@ -7671,6 +7671,56 @@ export class OpenMatesClient {
   }
 
   /**
+   * Short-lived presigned GET URL for one encrypted chat file object.
+   * The object stays AES-GCM ciphertext; the key lives in the decrypted embed.
+   * Server contract: GET /v1/embeds/presigned-url (embeds_api.py).
+   */
+  async getEmbedFilePresignedUrl(s3Key: string): Promise<string> {
+    const response = await this.http.get<{ url?: unknown }>(
+      `/v1/embeds/presigned-url?s3_key=${encodeURIComponent(s3Key)}`,
+      this.getCliRequestHeaders(),
+    );
+    if (!response.ok || typeof response.data?.url !== "string" || !response.data.url) {
+      throw new Error(`Could not get a download URL for ${s3Key.split("/").pop() ?? "file"} (HTTP ${response.status}).`);
+    }
+    return response.data.url;
+  }
+
+  /**
+   * Resolve a message `embed:<slug>` reference (an embed's `embed_ref`, e.g.
+   * "generated-design-4c076013094a" or "photo-png-1a2b…") to a cached embed of
+   * this chat. Slugs ending in 12 hex characters name the embed id prefix and
+   * are tried first; other cached embeds of the chat are decrypted and matched
+   * on `content.embed_ref`. Returns null when no cached embed carries the ref.
+   */
+  async findChatEmbedByRef(
+    ref: string,
+    chatId: string,
+    options: TeamContextOptions = {},
+  ): Promise<DecryptedEmbed | null> {
+    const cache = loadSyncCache(this.resolveTeamContext(options));
+    if (!cache) return null;
+    const hashedChatId = computeSHA256(chatId);
+    const idOf = (row: Record<string, unknown>) => String(row.embed_id ?? row.id ?? "");
+    const tail = /-([0-9a-f]{12})$/i.exec(ref)?.[1]?.toLowerCase();
+    const hinted = (row: Record<string, unknown>) => !!tail && idOf(row).replace(/-/g, "").toLowerCase().startsWith(tail);
+    const candidates = cache.embeds
+      .filter((row) => idOf(row) && (hinted(row) || row.hashed_chat_id === hashedChatId))
+      .sort((a, b) => Number(hinted(b)) - Number(hinted(a)));
+    for (const row of candidates) {
+      const decrypted = await this.getEmbed(idOf(row), { ...options, preferCache: true, chatId })
+        .catch((error: unknown) => {
+          // An unrelated embed of the same chat may lack a key locally; it
+          // cannot be the wanted ref, so keep scanning instead of failing.
+          if (error instanceof Error) return null;
+          throw error;
+        });
+      if (decrypted && decrypted.content?.embed_ref === ref) return decrypted;
+    }
+    return null;
+  }
+
+  /**
    * Resolve the embed decryption key for a given embed.
    *
    * Strategy:
@@ -12419,12 +12469,17 @@ export class OpenMatesClient {
       `/v1/apps/${encodeURIComponent(appId)}/skills/${encodeURIComponent(skillId)}`,
       headers,
     );
-    if (!response.ok) {
-      throw new Error(
-        `Skill '${appId}/${skillId}' not found (HTTP ${response.status})`,
-      );
+    if (response.ok) return response.data;
+    // Chat-only skills (api_config.expose_get: false, e.g. design/embroidery) have no
+    // per-skill REST route; their public metadata is listed in the app metadata.
+    if (response.status === 404 || response.status === 405) {
+      const app = await this.getApp(appId).catch(() => null) as { skills?: Array<Record<string, unknown>> } | null;
+      const skill = app?.skills?.find((entry) => entry.id === skillId);
+      if (skill) return { ...skill, rest_api: false };
     }
-    return response.data;
+    throw new Error(
+      `Skill '${appId}/${skillId}' not found (HTTP ${response.status})`,
+    );
   }
 
   /** A single parameter entry from the skill schema. */

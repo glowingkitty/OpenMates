@@ -34,6 +34,16 @@ import time
 
 GB = 1000**3
 GIB = 1024**3
+# Budgets come from the versioned dev-host disk policy (config/disk-policy/dev-host.json).
+import disk_policy  # noqa: E402 - sibling module; every caller puts scripts/ on sys.path
+
+_POLICY = disk_policy.load("dev-host")
+
+
+def _cap(rule_id: str) -> int:
+    return int(disk_policy.rule(_POLICY, rule_id)["budget_gb"] * GB)
+
+
 HOME = Path.home()
 SCRIPTS = Path(__file__).resolve().parent
 RETENTION_HOURS = 24 * 60
@@ -127,14 +137,14 @@ def categories(projects: Path) -> tuple[Category, ...]:
     worktrees = (f"{repo}/.openmates-agent-worktrees/*", f"{repo}/.claude/worktrees/*")
     # Caps approved by the owner on 2026-11-17 (TASK-7646); steady state about 57% of 300 GB.
     return (
-        Category("rust", "Rust build output", (), 25 * GB, finder=lambda: rust_paths(projects)),
+        Category("rust", "Rust build output", (), _cap("rust-budget"), finder=lambda: rust_paths(projects)),
         Category("ci_artifacts", "CI artifacts and test results",
                  (f"{repo}/logs/ci-runs", f"{repo}/logs/ci-candidates", f"{repo}/test-results",
-                  f"{repo}/frontend/apps/web_app/test-results"), 10 * GB),
+                  f"{repo}/frontend/apps/web_app/test-results"), _cap("ci-artifacts-budget")),
         Category("proof_recordings", "Dev-stack proof recordings and screenshots (proof cleanup)",
                  (f"{projects}/.openmates-runtime/product-stack/test-results",), None),
-        Category("scratchpads", "Chat scratchpads", (f"/tmp/claude-{os.getuid()}",), 6 * GB),
-        Category("worktrees", "Agent worktrees", worktrees, 15 * GB),
+        Category("scratchpads", "Chat scratchpads", (f"/tmp/claude-{os.getuid()}",), _cap("scratchpads-budget")),
+        Category("worktrees", "Agent worktrees", worktrees, _cap("worktree-rebuildables-budget")),
         Category("runtime", "Shared runtime folders", (f"{projects}/.openmates-runtime",), None),
         Category("toolchains", "Toolchain and package caches",
                  (f"{HOME}/.cache/ms-playwright", f"{HOME}/.npm", f"{HOME}/.local/share/pnpm", f"{HOME}/.cache/pnpm",
@@ -149,7 +159,7 @@ def categories(projects: Path) -> tuple[Category, ...]:
     )
 
 
-DOCKER_CAPS = {"docker_images": 20 * GB, "docker_logs": 1 * GB, "journal": 1 * GB}
+DOCKER_CAPS = {"docker_images": disk_policy.rule(_POLICY, "docker-images-cache")["budget_mb"] * 1000**2, "docker_logs": 1 * GB, "journal": 1 * GB}
 
 
 def du_bytes(path: str) -> int:

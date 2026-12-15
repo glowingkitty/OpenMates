@@ -84,6 +84,8 @@ test.describe('CLI native differential: chats, drafts, embeds', () => {
 			await diff.check('chats show (missing id)', ['chats', 'show'], { mode: 'exit', catalog: ['chats show'] });
 			await diff.check('chats messages (unknown)', ['chats', 'messages', UNKNOWN], { mode: 'exit', catalog: ['chats messages'] });
 			await both('chats download', (id) => ['chats', 'download', id, '--output', path.join(id === p ? diff.npmHome : diff.nativeHome, 'chat.md')], ['chats download'], { mode: 'exit' });
+			await both('chats files --download', (id) => ['chats', 'files', id, '--download', '--output', path.join(id === p ? diff.npmHome : diff.nativeHome, 'files')], ['chats files'], { mode: 'exit' });
+			await both('chats download --zip', (id) => ['chats', 'download', id, '--zip', '--output', path.join(id === p ? diff.npmHome : diff.nativeHome, 'chat.zip')], ['chats download'], { mode: 'exit' });
 			await diff.check('chats download (unknown)', ['chats', 'download', UNKNOWN, '--output', path.join(diff.npmHome, 'x.md')], {
 				nativeArgs: ['chats', 'download', UNKNOWN, '--output', path.join(diff.nativeHome, 'x.md')],
 				mode: 'exit',

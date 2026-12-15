@@ -107,3 +107,16 @@ class SessionClient:
         "SessionClient.plans.newly_added"
         in set(INVENTORY.python_inventory(tmp_path)) - before
     )
+
+
+def test_python_public_submodules_use_qualified_explicit_exports(tmp_path):
+    (tmp_path / "__init__.py").write_text('__all__ = []\n')
+    (tmp_path / "pq_crypto.py").write_text(
+        '_SDK_PUBLIC_EXPORTS = ["kem_id"]\nkem_id = "example"\n'
+        'def internal_helper(): pass\n'
+        '_SDK_PUBLIC_EXPORTS += ["seal"]\ndef seal(): pass\n'
+    )
+    assert INVENTORY.python_inventory(tmp_path) == [
+        "openmates.pq_crypto.kem_id",
+        "openmates.pq_crypto.seal",
+    ]

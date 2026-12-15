@@ -9,6 +9,8 @@ from pathlib import Path
 import secrets
 import time
 from typing import Any, Awaitable, Callable
+from backend.shared.providers.e2b_spend import guarded_e2b_call
+
 
 import httpx
 
@@ -93,7 +95,7 @@ class E2BBrowser:
         requested_at = time.time()
         try:
             sandbox = await asyncio.to_thread(
-                Sandbox.create,
+                guarded_e2b_call, Sandbox.create,
                 template,
                 api_key=self.api_key,
                 request_timeout=20,
@@ -232,7 +234,7 @@ class E2BBrowser:
         from e2b import Sandbox
 
         sandbox = await asyncio.to_thread(
-            Sandbox.connect,
+            guarded_e2b_call, Sandbox.connect,
             provider["sandbox_id"],
             api_key=self.api_key,
             timeout=120,

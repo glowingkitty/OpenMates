@@ -280,6 +280,7 @@ export async function handleTeamChatMessageCreatedImpl(
       role: payload.role,
       hashed_user_id: payload.hashed_user_id,
       encrypted_content: payload.encrypted_content,
+      ...(payload.encrypted_pii_mappings ? { encrypted_pii_mappings: payload.encrypted_pii_mappings } : {}),
       encrypted_sender_name: payload.encrypted_sender_name,
       created_at: payload.created_at ?? Math.floor(Date.now() / 1000),
       status: "synced",

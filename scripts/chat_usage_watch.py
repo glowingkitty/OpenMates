@@ -204,6 +204,8 @@ def handoff_state(chat: str, root: Path, units: float, compactions: int = 0) -> 
 def notices(totals: dict[str, dict], notified: dict, now: float, *, root: Path | None = None,
             project_dir: Path = PROJECT_DIR) -> list[tuple[str, str]]:
     """(chat, text) for each chat that crossed a threshold and was not told about yet."""
+    import agent_question
+
     root = root or canonical_root()
     out = []
     for chat, total in sorted(totals.items()):
@@ -217,9 +219,13 @@ def notices(totals: dict[str, dict], notified: dict, now: float, *, root: Path |
         if reasons:
             notified[chat] = now
             title = chat_title(chat, root, project_dir, total.get("title") or "")
-            name = f"\"{title}\"" if title else "Untitled work chat"
-            out.append((chat, f"{name} uses unusually much: {' and '.join(reasons)}. "
-                              f"{handoff_state(chat, root, total['units'], total.get('compactions', 0))}"))
+            context = agent_question.chat_push_context(root, chat, title, "")
+            label = agent_question.chat_label(chat, context["title"])
+            handoff = handoff_state(chat, root, total["units"], total.get("compactions", 0))
+            action = ("Nothing to do." if handoff.startswith("It already handed off") else
+                      "Open the chat if you want to review its usage.")
+            out.append((chat, f"{label} · High usage ({' and '.join(reasons)}). {handoff} {action}\n"
+                              f"{agent_question.push_context(context['task'], context['task_title'], context['work'])}"))
     return out
 
 
@@ -246,7 +252,14 @@ def run(now: float, *, dry_run: bool = False, project_dir: Path = PROJECT_DIR, p
     sent = []
     if found:  # one Discord message per scan, however many chats crossed
         text = "\n".join(line for _, line in found)
-        ok = post(text) if post is not None else send(text, chats=[chat for chat, _ in found])
+        if post is not None:
+            ok = post(text)
+        else:
+            import agent_question
+
+            confirmations = [send(part, chats=[chat for chat, _ in found])
+                             for part in agent_question.split_message(text)]
+            ok = all(confirmations)
         sent = [f"{chat[:8]} notified={ok}" for chat, _ in found]
         if not ok:
             for chat, _ in found:

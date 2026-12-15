@@ -1,0 +1,25 @@
+schema_version: 2
+profile: concise
+status: implementing
+id: electronics-component-search
+title: Electronic part lookup, keyword search and BOM pricing
+goal: "Look up exact electronic parts and search a parts catalog with current stock, price breaks, assembler library type and datasheet links through electronics.search_components, and price a bill of materials from the native CLI."
+authorization: The owner assigned TASK-4139 (part search with live price and stock, provider swappable, CLI BOM pricing, tests and setup docs).
+task: TASK-4139
+specification_refs:
+  - id: feature.electronics-component-search
+    version: 1
+scope:
+  - Extend the search_components request schema with part lookup (part_numbers, quantity) and keyword search (query, category, package, basic_only, in_stock_only); keep power converter designs working.
+  - Validate one mode per request item before any provider runs; keep the skill provider-less so operator-installed providers answer it through skill.requests@1.
+  - Add `openmates apps electronics price-bom` with parsing, request planning, price-break pricing, status, totals and JSON in the shared Rust core and a thin CLI adapter.
+  - Regenerate SDK and CLI metadata; document the skill and command neutrally.
+decisions:
+  - No built-in provider in the public repository; providers are installed per server, and public code, tests and docs name no supplier.
+  - The CLI recomputes the unit price at the order quantity from price breaks instead of trusting a provider's quoted price.
+  - A request group error is reported next to the lines; the command fails only when no part result came back.
+required_checks:
+  - Pytest request-mode validation and the provider capability boundary tests.
+  - Rust core and CLI adapter tests for parsing, planning, pricing, grouped responses and errors.
+  - Isolated E2E for the unavailable skill without an installed provider.
+  - A real BOM priced through the deployed dev stack with an installed parts provider, shown privately.

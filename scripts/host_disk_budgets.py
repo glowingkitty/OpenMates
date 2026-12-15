@@ -33,19 +33,24 @@ import time
 import host_disk_usage as usage
 import resource_budget
 
-PRESSURE_PERCENT = 75.0
-PRESSURE_SHARE = 0.8
-RUST_IDLE_SECONDS = 3600
-CI_IDLE_SECONDS = 3600
-SCRATCH_IDLE_SECONDS = 6 * 3600
-WORKTREE_IDLE_SECONDS = 12 * 3600
+# Every number here comes from the versioned policy (config/disk-policy/dev-host.json).
+_POLICY = usage.disk_policy.load("dev-host")
+_RULES = {name: usage.disk_policy.rule(_POLICY, rule_id) for name, rule_id in (
+    ("rust", "rust-budget"), ("ci_artifacts", "ci-artifacts-budget"),
+    ("scratchpads", "scratchpads-budget"), ("worktrees", "worktree-rebuildables-budget"))}
+PRESSURE_PERCENT = float(_POLICY["thresholds"]["pressure_used_percent"])
+PRESSURE_SHARE = _POLICY["thresholds"]["pressure_budget_share"]
+RUST_IDLE_SECONDS = _RULES["rust"]["idle_seconds"]
+CI_IDLE_SECONDS = _RULES["ci_artifacts"]["idle_seconds"]
+SCRATCH_IDLE_SECONDS = _RULES["scratchpads"]["idle_seconds"]
+WORKTREE_IDLE_SECONDS = _RULES["worktrees"]["idle_seconds"]
 # Emergency: free space below resource_budget.CLEANUP_TARGET_FREE (TASK-5181). Caps
 # drop to half and idle windows shrink, so the budgets free space before the 10 GiB
 # floor instead of keeping everything touched in the last hours. In-use protections
 # (cargo, processes in a worktree or project, live CI jobs) never change.
-EMERGENCY_SHARE = 0.5
-EMERGENCY_IDLE_SECONDS = {"rust": 900, "ci_artifacts": 900, "worktrees": 4 * 3600, "scratchpads": 3600}
-SCRATCH_PER_CHAT = 2 * usage.GB
+EMERGENCY_SHARE = _POLICY["thresholds"]["emergency_budget_share"]
+EMERGENCY_IDLE_SECONDS = {name: rule["emergency_idle_seconds"] for name, rule in _RULES.items()}
+SCRATCH_PER_CHAT = int(_RULES["scratchpads"]["per_chat_gb"] * usage.GB)
 SHARED_RUST_ROOT = usage.HOME / ".cache" / "openmates-rust-target"
 DEPENDENCY_NAMES = frozenset({"node_modules", ".svelte-kit"})
 # Top-level worktree folders that only hold downloaded CI results and runtime scratch.

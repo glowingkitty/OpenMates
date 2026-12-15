@@ -22,8 +22,8 @@ source_app:
   verified_by_human: []
 sources_help:
   context: Explains Public and Private memory cards without conflating visibility with personal consent or active Project access
-  en: Public memories are provided by apps and load automatically when relevant. Private memories are encrypted. Personal memories are shared with your approval or an explicit mention; Project memories load with active Project access.
-  de: Öffentliche Erinnerungen werden von Apps bereitgestellt und bei Bedarf automatisch geladen. Private Erinnerungen sind verschlüsselt. Persönliche Erinnerungen teilst du mit deiner Zustimmung oder durch eine ausdrückliche Erwähnung; Projekt-Erinnerungen werden mit aktivem Projektzugriff geladen.
+  en: Public memories are provided by apps and load automatically when relevant. Private memories are encrypted. Personal memories default to automatic inclusion when relevant. You can change this for each memory. Project memories load with active Project access.
+  de: Öffentliche Erinnerungen werden von Apps bereitgestellt und bei Bedarf automatisch geladen. Private Erinnerungen sind verschlüsselt. Persönliche Erinnerungen werden standardmäßig bei Bedarf automatisch einbezogen. Das kannst du für jede Erinnerung ändern. Projekt-Erinnerungen werden mit aktivem Projektzugriff geladen.
   verified_by_human: []
 visibility_public:
   context: Small visibility label on a published app Memory card
@@ -243,23 +243,23 @@ app_loading:
   verified_by_human: []
 load_mode:
   context: Label of the Memory load mode selector
-  en: Load mode
-  de: Lademodus
+  en: When to include this memory
+  de: Wann diese Erinnerung einbezogen wird
   verified_by_human: []
 load_mode_auto_include:
   context: Memory load mode - always added when it fits the request
-  en: Auto include
+  en: Include automatically
   de: Automatisch einbeziehen
   verified_by_human: []
 load_mode_ask_first:
   context: Memory load mode - AI asks before using it
-  en: Ask first
-  de: Erst fragen
+  en: Always ask
+  de: Immer fragen
   verified_by_human: []
 load_mode_mention_only:
   context: Memory load mode - used only when the user mentions it
-  en: Only when mentioned
-  de: Nur bei Erwähnung
+  en: Only when I mention it
+  de: Nur wenn ich sie erwähne
   verified_by_human: []
 when_to_use_optional:
   context: Heading of the optional when-to-use Memory field
@@ -268,8 +268,8 @@ when_to_use_optional:
   verified_by_human: []
 when_to_use_hint:
   context: Hint under the when-to-use field explaining blank and AI visibility
-  en: Leave blank to always consider this Memory. The title and when-to-use text are visible to AI processing stages for Auto include and Ask first memories.
-  de: Leer lassen, damit diese Erinnerung immer berücksichtigt wird. Titel und Anwendungsbereich sind für KI-Verarbeitungsstufen bei den Modi Automatisch einbeziehen und Erst fragen sichtbar.
+  en: Leave blank to always consider this Memory. With Include automatically or Always ask, the AI can see the title and when-to-use text. With Only when I mention it, the memory stays hidden until you mention it.
+  de: Leer lassen, damit diese Erinnerung immer berücksichtigt wird. Bei „Automatisch einbeziehen“ und „Immer fragen“ sieht die KI den Titel und den Anwendungsbereich. Bei „Nur wenn ich sie erwähne“ bleibt die Erinnerung bis zu deiner Erwähnung verborgen.
   verified_by_human: []
 valid_from:
   context: Optional start date of a Memory

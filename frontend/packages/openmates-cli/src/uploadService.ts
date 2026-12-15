@@ -221,6 +221,7 @@ async function prepareUpload(fileBytes: Uint8Array, filename: string, mimeType: 
 export async function uploadFile(
   filePath: string,
   session: OpenMatesSession,
+  options: { chatId?: string } = {},
 ): Promise<UploadFileResponse> {
   const filename = basename(filePath);
   const fileBytes = readFileSync(filePath);
@@ -245,6 +246,7 @@ export async function uploadFile(
       const blob = new Blob([Buffer.from(prepared.bytes)], { type: prepared.mimeType });
       const formData = new FormData();
       formData.append("file", blob, prepared.filename);
+      if (options.chatId) formData.append("chat_id", options.chatId);
 
       response = await fetch(uploadUrl, {
         method: "POST",

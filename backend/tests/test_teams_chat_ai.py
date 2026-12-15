@@ -210,6 +210,11 @@ async def test_ordinary_team_relay_skips_ai_context_and_plaintext_pipeline(monke
         chat=SimpleNamespace(get_chat_metadata=AsyncMock(return_value={
             "hashed_team_id": hash_id("team-1"), "messages_v": 1,
         })),
+        # The relay reads the chat row to narrow Direct chats; this is a Team chat.
+        get_items=AsyncMock(return_value=[{
+            "id": "chat-1", "hashed_team_id": hash_id("team-1"), "chat_visibility": "team",
+            "participant_user_hashes": None, "participant_key_envelopes": None,
+        }]),
     )
     encryption = SimpleNamespace(decrypt_with_user_key=AsyncMock())
     monkeypatch.setattr(handler, "ChatRecoveryCutoverController", lambda *_: SimpleNamespace(
@@ -270,6 +275,24 @@ def test_team_transport_rejects_plaintext_without_explicit_ai_invocation() -> No
             {"team_id": "team-1"},
             {"message_id": "message-1", "role": "user", "encrypted_content": "private plaintext"},
         )
+
+
+# contract-test: supporting surface=rest_api assertions=teams.chat.encrypted-until-invoked
+def test_team_transport_relays_client_encrypted_pii_mappings_only() -> None:
+    """Recipients restore names from the live relay; mappings stay chat-key ciphertext."""
+    message = {"message_id": "message-1", "role": "user", "encrypted_content": CLIENT_CIPHERTEXT}
+    assert parse_team_message_transport({"team_id": "team-1"}, message).encrypted_pii_mappings is None
+    mapped = parse_team_message_transport(
+        {"team_id": "team-1"}, {**message, "encrypted_pii_mappings": CLIENT_CIPHERTEXT},
+    )
+    assert mapped.encrypted_pii_mappings == CLIENT_CIPHERTEXT
+    with pytest.raises(ValueError, match="valid client-encrypted"):
+        parse_team_message_transport(
+            {"team_id": "team-1"},
+            {**message, "encrypted_pii_mappings": '[{"placeholder":"[PERSON_NAME_1]","original":"Alice"}]'},
+        )
+    with pytest.raises(ValueError, match="client ciphertext"):
+        parse_team_message_transport({"team_id": "team-1"}, {**message, "encrypted_pii_mappings": ["Alice"]})
 
 
 # contract-test: supporting surface=rest_api assertions=teams.chat.encrypted-until-invoked,teams.collaboration.realtime-team-sync

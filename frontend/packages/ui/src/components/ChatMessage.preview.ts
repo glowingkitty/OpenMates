@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (reuses the owner-approved Projects folder tile; checked on /dev/preview, owner approval 6 Dec)
 /**
  * Preview mock data for ChatMessage.
  *
@@ -12,6 +13,7 @@ import { embedStore } from '../services/embedStore';
 import { chatSyncService } from '../services/chatSyncService';
 import { createAssistantRenderPlan } from '../message_parsing/streamingMessageBlocks';
 import { parse as parseYaml } from 'yaml';
+import { chatProjectFocusStore } from '../stores/chatProjectFocusStore';
 import { communityGardenWelcomeMelodyChat as mediaMusic } from '../demo_chats/data/example_chats/community-garden-welcome-melody';
 import { communityGardenVolunteerChimeChat as mediaAudio } from '../demo_chats/data/example_chats/community-garden-volunteer-chime';
 import { communityGardenSunflowerIllustrationChat as mediaImage } from '../demo_chats/data/example_chats/community-garden-sunflower-illustration';
@@ -241,8 +243,43 @@ const imageParentOnlyInBody = imageBodyPolicyPreview([
   'Print it as the handout background.',
 ].join('\n'));
 
+/**
+ * A coding reply in the "Workout log" Project chat. More than 5 files show as the Projects
+ * folder tile (owner-approved 6 Dec); up to 5 stay code cards in one row.
+ */
+const projectReplyChatId = 'preview-project-reply-chat';
+const projectFile = (path: string, language: string, body: string) => {
+  const embedId = `preview-project-file-${path.replace(/[^a-z0-9]+/gi, '-')}`;
+  embedStore.registerStaticEmbed({ embedId, type: 'code', content: [
+    'type: code', 'app_id: code', 'skill_id: code', `language: ${language}`, `code: ${JSON.stringify(body)}`,
+    `filename: ${path}`, 'status: finished', `line_count: ${body.split('\n').length}`,
+  ].join('\n') });
+  return ['```json', JSON.stringify({ type: 'code', embed_id: embedId }), '```'].join('\n');
+};
+const projectReplyFiles = [
+  projectFile('index.html', 'html', '<!doctype html>\n<title>Workout log</title>\n<script type="module" src="src/app.js"></script>'),
+  projectFile('README.md', 'markdown', '# Workout log\nTrack sets, reps and weekly totals.'),
+  projectFile('src/app.js', 'javascript', "import { weeklyTotals } from './weekly.js';\nexport const app = () => weeklyTotals([]);"),
+  projectFile('src/weekly.js', 'javascript', 'export function weeklyTotals(rows) {\n  return rows.reduce((sum, row) => sum + row.reps, 0);\n}'),
+  projectFile('test/weekly.test.js', 'javascript', "import { weeklyTotals } from '../src/weekly.js';\nconsole.assert(weeklyTotals([]) === 0);"),
+  projectFile('styles.css', 'css', 'body {\n  font-family: system-ui;\n}'),
+  projectFile('package.json', 'json', '{\n  "name": "workout-log",\n  "private": true\n}'),
+];
+function projectCodingReply(files: string[]) {
+  const markdown = ['I added the weekly totals to your Workout log:', '', ...files.flatMap((file) => [file, ''])].join('\n');
+  return { ...defaultProps, role: 'assistant' as const, status: 'synced' as const, currentChatId: projectReplyChatId,
+    content: createAssistantRenderPlan(markdown, { phase: 'final', chatId: projectReplyChatId }).document,
+    original_message: { message_id: `preview-project-reply-${files.length}`, chat_id: projectReplyChatId, created_at: 1,
+      role: 'assistant' as const, content: markdown } };
+}
+if (typeof window !== 'undefined' && /^projectCodingReply/.test(new URLSearchParams(window.location.search).get('variant') ?? '')) {
+  chatProjectFocusStore.set({ chatId: projectReplyChatId, projectId: 'preview-workout-log', name: 'Workout log' });
+}
+
 /** Named variants for different message types and states */
 export const variants = {
+  projectCodingReplyManyFiles: projectCodingReply(projectReplyFiles),
+  projectCodingReplyFewFiles: projectCodingReply(projectReplyFiles.slice(0, 3)),
   speechAvailable: {
     ...defaultProps, role: 'assistant' as const, content: 'A response ready to speak.',
     onSpeak: () => { document.documentElement.dataset.previewSpeechRequested = 'true'; },

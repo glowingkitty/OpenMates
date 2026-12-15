@@ -54,17 +54,30 @@ async def request_project_creation(*, task_id: str, directus_service: Any, reque
         PROJECT_CREATE_EVENT, PROJECT_CREATE_REQUEST_TTL, ProjectCreateRequestService,
         build_project_create_action, new_project_create_request_id,
     )
+    from backend.core.api.app.services.project_focus_request_service import PROJECT_FOCUS_COUNTDOWN_SECONDS
+    from backend.core.api.app.services.project_remote_access_service import ProjectRemoteAccessService
     # Recheck the request-field gate: a resumed or replayed result cannot bypass it.
     if not cache_service or project_creation_skip_reason(request_data) is not None:
         raise PermissionError("Project creation was not offered for this turn")
+    has_location_picker = "project_create_location_picker" in (request_data.client_capabilities or [])
     action = build_project_create_action(
         request_id=new_project_create_request_id(), name=proposal["proposed_name"],
         chat_id=request_data.chat_id, message_id=request_data.message_id,
         team_id=request_data.team_id, origin="preprocessor", kind=proposal["kind"],
-        location=proposal.get("location", "cloud"), machine_hint=proposal.get("machine_hint", ""),
+        location="cloud" if has_location_picker else proposal.get("location", "cloud"),
+        machine_hint=proposal.get("machine_hint", ""),
         description=proposal.get("description", ""), icon=proposal.get("icon", ""),
         category=proposal.get("category", ""),
     )
+    if has_location_picker:
+        machines = await ProjectRemoteAccessService(cache_service).creation_machines(
+            user_id=request_data.user_id, team_id=request_data.team_id, now=action["created_at"],
+        )
+        if machines:
+            action["location_picker"] = {
+                "countdown_seconds": PROJECT_FOCUS_COUNTDOWN_SECONDS,
+                "machines": machines[:5],
+            }
     await cache_async_skill_continuation_context(
         cache_service=cache_service, async_task_id=action["request_id"], request_data=request_data,
         skill_config_dict=skill_config_dict, app_id="system", skill_id="project_create_request",
@@ -143,6 +156,7 @@ async def request_project_focus(*, task_id: str, request_data: Any,
         project_id=candidate["project_id"], message_id=request_data.message_id,
         team_id=request_data.team_id, activation_policy=policy,
         selected_specialist=getattr(preprocessing_results, "pending_project_specialist", None),
+        selected_specialists=getattr(preprocessing_results, "pending_project_specialists", None),
     )
     redis_client = await cache_service.client
     await redis_client.publish(f"user_cache_events:{request_data.user_id}", json.dumps({
@@ -201,7 +215,8 @@ async def created_project_activation_reference(*, task_id: str, request_data: An
         user_id=request_data.user_id, user_id_hash=request_data.user_id_hash,
         user_vault_key_id=user_vault_key_id, task_id=task_id, log_prefix=log_prefix,
         extra_fields={"project_created": True, "project_id": record["project_id"],
-                      "project_focus_id": record["focus_id"], "project_name": name},
+                      "project_focus_id": record["focus_id"], "project_name": name,
+                      **({"project_location": record["location"]} if record.get("location") in {"cloud", "machine"} else {})},
     )
     if not embed:
         logger.warning("%s Created Project activation card could not be created", log_prefix)
@@ -220,6 +235,17 @@ def focus_modes_after_project_creation(focus_modes: list[str], project_candidate
     if not created_project_reference:
         return focus_modes
     return [focus for focus in focus_modes if focus not in project_candidates]
+
+
+def continues_user_turn(request_data: Any) -> bool:
+    """True for a continuation of the same user turn (focus confirmation, async skill result, resume).
+
+    Such a continuation never offers another Project once one is active: look proof 5 Dec, the
+    focus continuation of "Workout log" activated a second, unrelated Project in the same reply.
+    """
+    return bool(getattr(request_data, "is_focus_mode_continuation", False)
+                or getattr(request_data, "is_async_skill_continuation", False)
+                or getattr(request_data, "continuation_message_id", None))
 
 
 def carried_created_project_reference(request_data: Any) -> str | None:

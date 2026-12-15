@@ -102,6 +102,8 @@ export interface EmbedNodeAttributes {
   focus_mode_name?: string; // Translated display name of the focus mode
   project_created?: boolean; // Activation follows an assistant-created Project
   project_name?: string; // Name of that created Project
+  project_path?: string; // Code embed that shows this Project file
+  project_change?: "new" | "changed"; // Whether the reply created or edited that file
 
   // PDF-specific metadata — serialized in the embed JSON reference so the filename
   // and page count survive reload without needing immediate TOON resolution.

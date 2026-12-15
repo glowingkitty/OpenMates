@@ -248,6 +248,25 @@ async def create_item(self, collection: str, payload: dict, admin_required: bool
         return False, {"error": str(e)}
 
 
+async def create_items(self, collection: str, payloads: list[dict]) -> tuple[bool, list | dict]:
+    """Create several items of one collection in a single Directus request.
+
+    Directus inserts an array body in one transaction, so either every record
+    is stored or none is. Each record passes the same plaintext-field guard as
+    ``create_item``. Returns ``(True, created_items)`` or ``(False, details)``.
+    """
+    for payload in payloads:
+        violation = _plaintext_private_field_violation(collection, payload)
+        if violation:
+            logger.error(violation["message"])
+            return False, violation
+    response = await self._make_api_request("POST", f"{self.base_url}/items/{collection}", json=payloads)
+    if 200 <= response.status_code < 300:
+        return True, response.json().get("data") or []
+    logger.error("Failed to create %d items in '%s'. Status: %s", len(payloads), collection, response.status_code)
+    return False, {"status_code": response.status_code}
+
+
 async def delete_item(self, collection: str, item_id: str, admin_required: bool = False):
     """
     Delete a single item from a Directus collection by ID.

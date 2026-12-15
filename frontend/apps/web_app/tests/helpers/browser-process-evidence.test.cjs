@@ -2,7 +2,7 @@
 /** Inert coverage for process ownership, sanitized metrics and measurement acceptance; no browser is launched. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { procIdentity, descendsFrom, sanitizeWindow, assessObservation, createBrowserProcessEvidence } = require('./browser-process-evidence.cjs');
+const { procIdentity, darwinProcessIdentity, descendsFrom, sanitizeWindow, assessObservation, createBrowserProcessEvidence } = require('./browser-process-evidence.cjs');
 function identity(pid, ppid, birth = '42', rssBytes = 1024) { return { pid, ppid, birth, rssBytes, uid: 1000 }; }
 test('proc identity parses bounded RSS with identity recheck, including parentheses in names', () => {
   const fields = Array(24).fill('0'); fields[1] = '21'; fields[19] = '1234';
@@ -11,6 +11,20 @@ test('proc identity parses bounded RSS with identity recheck, including parenthe
   assert.throws(() => procIdentity(22, reader, 1001));
   let calls = 0;
   assert.throws(() => procIdentity(22, { ...reader, readFileSync(name) { const value = reader.readFileSync(name); return name.endsWith('/stat') && ++calls > 1 ? value.replace('1234','1235') : value; } }, 1000));
+});
+test('Darwin identity uses only the requested PID and rejects mismatched ownership or extra rows', () => {
+  const birth = 'Fri Dec  4 00:01:37 2026';
+  const output = `   22   21  1000  17 ${birth}\n`;
+  const read = (file, args, options) => {
+    assert.equal(file, '/bin/ps');
+    assert.deepEqual(args, ['-x', '-p', '22', '-o', 'pid=', '-o', 'ppid=', '-o', 'uid=', '-o', 'rss=', '-o', 'lstart=']);
+    assert.equal(options.env.LC_ALL, 'C');
+    return output;
+  };
+  assert.deepEqual(darwinProcessIdentity(22, read, 1000), identity(22, 21, birth, 17408));
+  assert.throws(() => darwinProcessIdentity(22, read, 1001), /proc_owner/);
+  assert.throws(() => darwinProcessIdentity(22, () => output.replace('22', '23'), 1000), /proc_shape/);
+  assert.throws(() => darwinProcessIdentity(22, () => output.repeat(2), 1000), /proc_shape/);
 });
 test('ownership ancestry is bounded and rejects loops and unrelated processes', () => {
   const rows = new Map([[20,identity(20,10)],[10,identity(10,5)],[30,identity(30,30)]]);

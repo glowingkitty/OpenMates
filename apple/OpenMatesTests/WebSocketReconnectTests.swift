@@ -4,6 +4,7 @@
 // Assertions: sync.surface.semantic-parity
 import XCTest
 import Combine
+import Network
 #if os(iOS)
 import UIKit
 #elseif os(macOS)
@@ -13,6 +14,34 @@ import AppKit
 
 @MainActor
 final class WebSocketReconnectTests: XCTestCase {
+    // A handshake that never completes (the server accepts TCP but never
+    // answers the upgrade) must fail within the open deadline, not after
+    // URLSession's 60 s default, so the retry path can run.
+    // contract-test: supporting surface=gui.apple assertions=sync.surface.semantic-parity
+    func testStalledHandshakeFailsWithinTheOpenDeadline() async throws {
+        let listener = try NWListener(using: .tcp, on: .any)
+        final class Held: @unchecked Sendable { var connections: [NWConnection] = [] }
+        let held = Held()
+        listener.newConnectionHandler = { connection in
+            held.connections.append(connection) // main queue only
+            connection.start(queue: .main) // accept, never reply
+        }
+        let ready = expectation(description: "listener ready")
+        listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
+        listener.start(queue: .main)
+        await fulfillment(of: [ready], timeout: 5)
+        defer { listener.cancel(); held.connections.forEach { $0.cancel() } }
+        let port = try XCTUnwrap(listener.port?.rawValue)
+        let session = URLSession(configuration: .ephemeral)
+        let task = session.webSocketTask(with: try XCTUnwrap(URL(string: "ws://127.0.0.1:\(port)/v1/ws")))
+        task.resume()
+        let start = Date()
+        let opened = await WebSocketManager.awaitOpenProbe(task, timeout: .seconds(1))
+        XCTAssertFalse(opened)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5, "A stalled handshake must not wait for URLSession's 60 s timeout")
+        XCTAssertEqual(WebSocketManager.socketOpenProbeTimeout, .seconds(7), "3 s polling + 7 s probe = the core's 10 s handshake deadline")
+    }
+
     // contract-test: supporting surface=gui.apple assertions=auth.session.lifecycle,auth.session.authoritative-enforcement
     func testBlockedCachedIdentityCannotReconnectOnRepeatedForegroundAttempts() async throws {
         // A cached identity the core has not admitted holds no network authority.

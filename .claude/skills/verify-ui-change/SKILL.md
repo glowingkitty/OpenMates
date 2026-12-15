@@ -87,9 +87,14 @@ integration point only.
    Wait for the exact Vercel commit only when the task also needs post-deploy
    readiness, manual confirmation or visual smoke. Deployment is not E2E setup.
 
-6. When the accepted task or Plan requires post-deploy review for a material
-   user-visible change, run a deployed Playwright visual smoke
-   against the affected `app.dev.openmates.org` route(s) after Playwright and
+6. The dev server is not a test target (owner, 5 Dec; `.claude/rules/testing.md`):
+   visual review uses the CI screenshots and recordings of the isolated run. A
+   deployed visual smoke against `app.dev.openmates.org` is a dev-server test and
+   needs Marco's OK first (`agent_question.py ask`, then the commands below
+   prefixed `OPENMATES_DEV_TEST_APPROVAL=<receipt>`; the Bash guard refuses them
+   otherwise). Only with that OK, and when the accepted task or Plan requires
+   post-deploy review for a material user-visible change, run a deployed
+   Playwright visual smoke against the affected route(s) after Playwright and
    before user confirmation or session completion. The helper captures laptop and
    mobile screenshots and hard-fails console/page/network/layout problems; it
    intentionally records `blocked` until the screenshots are reviewed:

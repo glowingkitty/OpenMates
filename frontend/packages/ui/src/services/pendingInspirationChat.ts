@@ -46,18 +46,16 @@ export function discardPendingInspirationChat(): void {
  * A no-op for any other chat. Concurrent callers for the same chat share one run.
  * Errors propagate so the send fails visibly instead of sending into a missing chat.
  */
-export async function materializePendingInspirationChat(chatId: string | null | undefined): Promise<void> {
+export function materializePendingInspirationChat(chatId: string | null | undefined): Promise<void> | undefined {
   if (!chatId) return;
   if (inFlight?.chatId === chatId) return inFlight.promise;
   const entry = getPendingInspirationChat(chatId);
   if (!entry) return;
   const promise = entry.materialize().then(() => {
-    if (pending?.chatId === chatId) pending = null;
+    if (pending === entry) pending = null;
+  }).finally(() => {
+    if (inFlight?.promise === promise) inFlight = null;
   });
   inFlight = { chatId, promise };
-  try {
-    await promise;
-  } finally {
-    if (inFlight?.chatId === chatId) inFlight = null;
-  }
+  return promise;
 }

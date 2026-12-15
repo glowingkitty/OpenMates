@@ -1,9 +1,11 @@
 """Conservatively retain Vault ciphertext for unchanged native replay history."""
 
+import asyncio
 import hashlib
 import json
 import logging
 import os
+import time
 from typing import Any
 
 
@@ -143,6 +145,84 @@ async def retained_native_cache_contexts(
     _log_fixture_retention(boundary_reason, client_history,
                            current_message_id=current_message_id, matched_count=len(seen_ids))
     return retained
+
+
+async def prepare_client_history_replacement(
+    client_history: list[dict[str, Any]], *, cache_service: Any, encryption_service: Any,
+    user_id: str, chat_id: str, current_message_id: str, user_vault_key_id: str,
+    retain_native: bool,
+) -> tuple[list[tuple[dict[str, Any], str]], list[tuple[str, Any]], dict[str, str]]:
+    """Prepare immutable prior rows before the caller changes any AI history state."""
+    prior_rows = [
+        (row, canonical_history_content(row))
+        for row in client_history
+        if history_message_id(row) != current_message_id
+    ]
+    nonempty = [content for _, content in prior_rows if content]
+
+    async def encrypt_rows() -> list[tuple[str, Any]]:
+        started = time.monotonic()
+        encrypted = await encryption_service.encrypt_many_with_user_key(nonempty, user_vault_key_id) if nonempty else []
+        if len(encrypted) != len(nonempty):
+            raise RuntimeError("ai_history_encryption_batch_incomplete")
+        if any(
+            not isinstance(item, (list, tuple)) or len(item) != 2
+            or not isinstance(item[0], str) or not item[0].startswith("vault:v")
+            for item in encrypted
+        ):
+            raise RuntimeError("ai_history_encryption_batch_invalid")
+        logger.info("[PERF] AI history Vault batch took %.3fs, chat_id=%s", time.monotonic() - started, chat_id)
+        return encrypted
+
+    if not retain_native:
+        return prior_rows, await encrypt_rows(), {}
+
+    async def retain_rows() -> dict[str, str]:
+        started = time.monotonic()
+        try:
+            rows = await cache_service.get_ai_messages_history(user_id, chat_id)
+        except Exception:
+            # Absent replay metadata uses the normal cold provider context.
+            rows = []
+        retained = await retained_native_cache_contexts(
+            client_history, rows, current_message_id=current_message_id, chat_id=chat_id,
+            encryption_service=encryption_service, user_vault_key_id=user_vault_key_id,
+        )
+        logger.info("[PERF] AI history replay validation took %.3fs, chat_id=%s", time.monotonic() - started, chat_id)
+        return retained
+
+    async with asyncio.TaskGroup() as preparation:
+        encrypted = preparation.create_task(encrypt_rows())
+        retained = preparation.create_task(retain_rows())
+    return prior_rows, encrypted.result(), retained.result()
+
+
+async def replace_ai_history_with_optional_native_context(
+    cache_service: Any, user_id: str, chat_id: str, cached_messages: list[Any],
+    inference_messages: list[Any], *, current_row_json: str | None,
+    max_history_length: int = 500,
+) -> bool:
+    """Atomically replace a chat's AI cache with oldest-first rows plus the current row.
+
+    The cache list is newest-first, as repeated appends leave it. When the
+    measured admission refuses the rows, the optional native replay contexts
+    are dropped once and the replace is retried, like the per-row append.
+    """
+    def newest_first() -> list[str]:
+        rows = [row.model_dump_json() for row in reversed(cached_messages)]
+        if current_row_json is not None:
+            rows.insert(0, current_row_json)
+        return rows[:max_history_length]
+
+    try:
+        admitted = await cache_service.set_ai_messages_history(user_id, chat_id, newest_first())
+    except Exception:
+        admitted = False
+    if not admitted and any(row.encrypted_native_cache_context is not None for row in cached_messages):
+        for row in [*cached_messages, *inference_messages]:
+            row.encrypted_native_cache_context = None
+        admitted = await cache_service.set_ai_messages_history(user_id, chat_id, newest_first())
+    return bool(admitted)
 
 
 async def add_history_with_optional_native_context(

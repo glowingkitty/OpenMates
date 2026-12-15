@@ -119,6 +119,13 @@ mod timeline;
 pub use timeline::*;
 mod documents;
 mod timeline_presentation;
+mod diff_file_view;
+pub use diff_file_view::{
+    DiffFileLine, DiffLineKind, PREVIEW_MIN_CONTEXT, PREVIEW_TARGET_LINES, diff_file_lines, diff_preview_window,
+    full_file_with_changes,
+};
+#[cfg(test)]
+mod diff_file_view_tests;
 pub use documents::{CreatedProjectDocument, ProjectDocumentKind};
 mod adoption;
 mod focus;

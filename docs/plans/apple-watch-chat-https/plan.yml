@@ -1,0 +1,23 @@
+schema_version: 2
+profile: concise
+id: apple-watch-chat-https
+title: Apple Watch chat over supported networking
+status: implementing
+goal: >
+  Sending has never worked from the Watch. Make send and receive work
+  and restore recent drafts and chats.
+scope:
+  in:
+    - Support ordinary authenticated Watch chat on hardware using HTTPS via URLSession.
+    - Keep account, server and chat ownership checks, client encryption, version fences and send idempotency.
+    - Use the existing first-party session to admit personal turns and retrieve their encrypted completions.
+    - Reuse the durable server preflight, enqueue and recovery operations, including their original turn and message identities.
+    - Keep turn preparation, receipt validation, retry and completion decryption in the shared Rust core. Use URLSession in the Watch shell for HTTPS.
+  out:
+    - Watch release sizing changes.
+    - A phone relay requirement for an independently paired Watch.
+verification:
+  - Verify cross-account, revoked-session and wrong-chat requests fail before admission or recovery changes state.
+  - Verify retry after a lost response commits one user message and starts one inference, and that another client can read the stored reply.
+  - Run the Watch simulator flow against the real stack and retain send, reply and restored draft evidence.
+  - Record the same flow on a physical paired Watch because the Simulator permits low-level networking.

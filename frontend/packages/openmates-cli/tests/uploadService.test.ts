@@ -34,7 +34,7 @@ it("adopts authoritative IDs at every persisted upload call site", () => {
 
   assert.match(
     cliSource,
-    /const uploadResult = await uploadFile\(fe\.localPath, session\);\s+adoptUploadEmbedId\(fe\.embed, uploadResult\.embed_id\);/,
+    /const uploadResult = await uploadFile\(fe\.localPath, session, \{ chatId: uploadChatId \}\);\s+adoptUploadEmbedId\(fe\.embed, uploadResult\.embed_id\);/,
   );
   assert.match(
     clientSource,

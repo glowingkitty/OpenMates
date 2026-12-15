@@ -1,7 +1,8 @@
 <!--
   frontend/packages/ui/src/components/embeds/design/EmbroideryThreadList.svelte
 
-  Thread list in sewing order: number, colour swatch, name, rough thread length
+  Thread list in sewing order: number, colour swatch, name (the stage name for an
+  appliqué, where every entry is a stop), rough thread length
   and sewing minutes (stitch count for results stored without them), with a
   remark that these are estimates.
 -->
@@ -22,7 +23,9 @@
         <li data-testid="design-embroidery-thread">
           <span class="number">{index + 1}</span>
           <span class="swatch" style:background-color={thread.colourHex || undefined}></span>
-          <span class="name">{thread.name}</span>
+          <span class="name" title={thread.stage ? thread.name : undefined} data-testid={thread.stage ? `design-embroidery-stage-${thread.stage}` : undefined}>
+            {thread.stage ? $text(`embeds.design.embroidery.stage.${thread.stage}`) : thread.name}
+          </span>
           {#if thread.threadLengthM !== null}
             <span class="count" data-testid="design-embroidery-thread-length-row">~{formatThreadLength(thread.threadLengthM)}</span>
           {:else}

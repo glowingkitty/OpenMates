@@ -4,6 +4,9 @@
 // RecordAudio.svelte are exposed to XCUITest.
 
 import XCTest
+#if os(iOS)
+import UIKit
+#endif
 
 @MainActor
 final class MessageInputAudioRecordingUITests: XCTestCase {
@@ -47,6 +50,55 @@ final class MessageInputAudioRecordingUITests: XCTestCase {
         XCTAssertFalse(send.exists)
         let proof = XCTAttachment(screenshot: app.screenshot())
         proof.name = "dictation-send-arrow-text-message"
+        proof.lifetime = .keepAlways
+        add(proof)
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=message-input.send.ownership
+    func testTypedTextEnablesSendAndAppearsOnce() throws {
+        try assertTypedTextEnablesSendAndAppearsOnce()
+    }
+
+    #if os(iOS)
+    // contract-test: supporting surface=gui.apple assertions=message-input.send.ownership
+    func testTypedTextEnablesSendAndAppearsOnceOnIPad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Requires the iPad simulator")
+        try assertTypedTextEnablesSendAndAppearsOnce()
+    }
+    #endif
+
+    private func assertTypedTextEnablesSendAndAppearsOnce() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--dev-preview", "chat-opening", "--ui-test-composer-send", "accepted"]
+        app.launch()
+        let editor = try XCTUnwrap(RealAccountUITestSupport.waitForMessageEditor(in: app, timeout: 12))
+        XCTAssertTrue(RealAccountUITestSupport.focusForTextEntry(editor, in: app, identifier: "message-editor"))
+        let sendButtons = app.buttons.matching(identifier: "send-button")
+        let emptySend = sendButtons.firstMatch
+        XCTAssertFalse(emptySend.exists && emptySend.isEnabled, "An empty draft cannot be sent")
+
+        let text = "One typed simulator message"
+        editor.typeText(text)
+        XCTAssertEqual(editor.value as? String, text)
+        retainTypedSendScreenshot(app, name: "Typed message before tapping Send")
+        let send = sendButtons.firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 5), "Typing must expose the Send accessibility element")
+        XCTAssertTrue(send.isEnabled, "Typing must enable Send")
+        XCTAssertTrue(send.isHittable, "The enabled Send button must be tappable")
+        send.tap()
+
+        let messages = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@", "message-user", text
+        ))
+        XCTAssertTrue(messages.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(messages.count, 1)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        retainTypedSendScreenshot(app, name: "Typed message appears once after Send")
+    }
+
+    private func retainTypedSendScreenshot(_ app: XCUIApplication, name: String) {
+        let proof = XCTAttachment(screenshot: app.screenshot())
+        proof.name = name
         proof.lifetime = .keepAlways
         add(proof)
     }

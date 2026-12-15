@@ -90,6 +90,18 @@ def test_source_package_artifact_is_rejected(tmp_path):
         embedding.scoped_paths(environment, tmp_path)
 
 
+def test_release_volume_uses_the_same_derived_data_boundary(tmp_path):
+    derived = tmp_path / "external volume" / "openmates-testflight-test" / "DerivedData"
+    build = derived / "Build" / "Intermediates.noindex"
+    environment = {**fixture_environment(build), "OPENMATES_ONNX_DERIVED_DATA": str(derived)}
+    source, destination = embedding.scoped_paths(environment, tmp_path / "checkout")
+    assert source.is_relative_to(build)
+    assert destination.is_relative_to(build)
+    environment["TARGET_BUILD_DIR"] = str(derived.parent / "other")
+    with pytest.raises(ValueError):
+        embedding.scoped_paths(environment, tmp_path / "checkout")
+
+
 def test_static_source_is_rejected_before_copy(tmp_path, monkeypatch):
     environment = fixture_environment(tmp_path)
     def reject(binary):

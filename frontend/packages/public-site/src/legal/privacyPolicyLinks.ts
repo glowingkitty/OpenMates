@@ -17,6 +17,7 @@ export const privacyPolicyLinks = {
   revolutBusiness: "https://www.revolut.com/en-LT/legal/privacy/", // Revolut Bank UAB (Lithuania) — verified 2026-04-14
 
   // Group C — AI models
+  hetzner: "https://www.hetzner.com/legal/privacy-policy/", // verified 2026-12-04
   baseten: "https://www.baseten.co/privacy-policy/", // verified 2026-10-25
   inception: "https://www.inceptionlabs.ai/docs/privacy-policy", // verified 2026-10-20
   inceptionTerms: "https://www.inceptionlabs.ai/docs/terms-of-use", // verified 2026-10-20
@@ -49,6 +50,7 @@ export const privacyPolicyLinks = {
 
   // Group D2 — Audio generation and text-to-speech
   elevenLabs: "https://elevenlabs.io/privacy-policy", // verified 2026-08-09
+  assemblyAI: "https://www.assemblyai.com/legal/privacy-policy", // verified 2026-12-14
 
   // Group E — 3D model generation
   hi3d: "https://docs.hi3d.ai/en/api/resources/privacy-policy", // verified 2026-07-11

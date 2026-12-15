@@ -1142,6 +1142,10 @@ export async function handleRecoveryJobsAvailableImpl(
 ): Promise<void> {
   prepareRecoveryLifecycleImpl(serviceInstance);
   if (!payload.jobs?.length) return;
+  if (import.meta.env.VITE_OPENMATES_RUST_CORE === "1") {
+    const { signalReplyRecovery } = await import("./rustCore/send/rustReplySettled");
+    for (const chatId of new Set(payload.jobs.map(job => job.chat_id))) if (chatId) signalReplyRecovery(chatId);
+  }
   const generation = recoveryLifecycleGeneration;
   if (!canRunRecovery()) {
     for (const job of payload.jobs ?? []) if (job.job_id) {

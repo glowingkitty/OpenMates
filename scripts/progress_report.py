@@ -7,9 +7,10 @@ Usage: progress_report.py run [--dry-run]
 Each run is live: it collects what happened since the previous report (finished agent work from
 ``logs/agent-questions/pushes.jsonl``, dev commits) and starts one headless ``claude -p`` in the
 canonical checkout with read-only tools (Read, Grep, Glob, ``git log``, ``openmates tasks list/show``)
-so it can also read FOCUS.md, GOALS.md, ``vaults/memory/`` and the open Tasks itself. The report has
-three areas in this order: business development and funding, marketing, software development
-(brief); each with what happened and 2-3 next steps. Delivery uses the webhook lookup and push log of
+so it can also read notes and open Tasks itself. The areas, their order and what to recommend come
+from the private ``report-rules.md`` and ``priorities.md`` in the daily focus data folder; commits of the
+repositories listed in ``report-repos`` there are added. The report has three numbered areas.
+Delivery uses the webhook lookup and push log of
 scripts/daily_focus_message.py; the time of the last delivered report is stored in
 ``<DATA_DIR>/progress-report-last`` (the private folder of the daily focus message).
 """
@@ -35,18 +36,14 @@ PART_CHARS = 1900
 TOOLS = "Read,Grep,Glob,Bash"
 ALLOWED = ["Read", "Grep", "Glob", "Bash(git log:*)", "Bash(git show:*)", "Bash(openmates tasks list:*)",
            "Bash(openmates tasks show:*)"]
+AREAS = ("**1.", "**2.", "**3.")
 SYSTEM_PROMPT = (
-    "You write a short progress report for a solo founder (Marco) on Discord. Read the current state yourself: "
-    "the data below, FOCUS.md and GOALS.md (milestones and goals), notes in vaults/memory/ (for example media "
-    "outreach), open Tasks (`openmates tasks list --json`) and `git log` on dev. Never edit anything. "
-    "Output exactly three sections in this order, each starting with a bold title line: "
-    "**1. Business development and funding** (angels, founders, co-founders, incubators like SIBB, in-person "
-    "outreach), **2. Marketing** (videos, journalists, flyers, 40C3 workshops and sessions, social media), "
-    "**3. Software development** (last, 2-4 lines only). For each: what happened since the last report, as "
-    "concrete facts with dates; then 'Next:' with 2 to 3 concrete recommended steps. If business development "
-    "or marketing shows no progress, say so plainly (no blame) and recommend one small action for today. "
-    "Only report what the sources show; say when you cannot see an area. Keep the whole report under 1800 "
-    "characters, plain Discord markdown, no preamble, no closing line. Output the report only."
+    "You write a short progress report for one person on Discord. The report rules and priorities in the input "
+    "define the areas, their order and what to recommend. Read the current state yourself where useful: the data "
+    "below, open Tasks (`openmates tasks list --json`), notes in vaults/memory/ and `git log`. Never edit "
+    "anything. Report only what the sources show, as concrete facts with dates, and say when you cannot see an "
+    "area. Keep the whole report under 1800 characters, plain Discord markdown, no preamble, no closing line. "
+    "Output the report only."
 )
 
 
@@ -81,15 +78,29 @@ def finished_work(since: dt.datetime, root: Path | None = None, limit: int = 60)
     return items[-limit:]
 
 
-def build_prompt(now: dt.datetime, since: dt.datetime, work: list[str]) -> str:
+def other_commits(since: dt.datetime, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> list[str]:
+    """Commit subjects since the last report of the extra repositories listed in ``<DATA_DIR>/report-repos``."""
+    found = []
+    for repo in filter(None, (line.strip() for line in focus.private_text("report-repos").splitlines())):
+        done = run(["git", "-C", repo, "log", "--all", f"--since={since.isoformat()}", "--date=short",
+                    "--pretty=%ad %s", "-n", "30"], capture_output=True, text=True, timeout=60)
+        if done.returncode != 0:
+            raise ReportError(f"git log failed for {repo}: {done.stderr.strip()[:200]}")
+        found.append(f"Commits in {Path(repo).name} since the last report:\n" + (done.stdout.strip() or "(none)"))
+    return found
+
+
+def build_prompt(now: dt.datetime, since: dt.datetime, work: list[str], extra: list[str] | None = None) -> str:
     lines = [f"Now: {now:%A %d %b %Y %H:%M} Berlin. Last report: {since:%A %d %b %Y %H:%M}.",
              "Report what happened since the last report."]
-    priorities = focus.DATA_DIR / "priorities.md"
-    if priorities.is_file():
-        lines.append("Marco's current priorities:\n" + priorities.read_text().strip())
+    for title, name in (("Report rules", "report-rules.md"), ("Current priorities", "priorities.md")):
+        text = focus.private_text(name).strip()
+        if not text:
+            raise ReportError(f"missing {focus.DATA_DIR / name}")
+        lines.append(f"{title}:\n{text}")
     lines.append("Agent chat results and questions since the last report (Discord push log):\n- "
                  + ("\n- ".join(work) if work else "(none)"))
-    return "\n\n".join(lines)
+    return "\n\n".join(lines + (extra or []))
 
 
 def generate(prompt: str, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> str:
@@ -98,7 +109,7 @@ def generate(prompt: str, run: Callable[..., subprocess.CompletedProcess] = subp
                "--system-prompt", SYSTEM_PROMPT]
     done = run(command, input=prompt, capture_output=True, text=True, timeout=TIMEOUT, cwd=ROOT)
     report = done.stdout.strip()
-    if done.returncode != 0 or "Business development" not in report or "Marketing" not in report:
+    if done.returncode != 0 or not all(area in report for area in AREAS):
         raise ReportError(f"claude exit {done.returncode}: {(done.stderr or report).strip()[:300]}")
     return report
 
@@ -124,7 +135,7 @@ def run_report(*, dry_run: bool = False, run: Callable[..., subprocess.Completed
                poster=focus.discord_webhook.post_message) -> str:
     now = dt.datetime.now(focus.BERLIN)
     since = since_time(now)
-    report = generate(build_prompt(now, since, finished_work(since)), run)
+    report = generate(build_prompt(now, since, finished_work(since), other_commits(since)), run)
     if dry_run:
         return report
     header = f"📊 Progress report, {now:%a %d %b}\n\n"

@@ -23,6 +23,8 @@ class VoiceCallBinding:
     state: str
     grace_expires_at: int | None
     state_cues: bool = False
+    spoken: bool = False
+    warm_speech: bool = False
 
 
 def _keys(call_id: str) -> tuple[str, str]:
@@ -43,6 +45,7 @@ async def register_active_call(
     cache: Any, *, user_id: str, session_id: str, chat_id: str, call_id: str,
     ttl_seconds: int = ACTIVE_TTL_SECONDS,
     instant_feedback: bool = False, state_cues: bool = False,
+    playback_on_call_socket: bool = False,
 ) -> None:
     key, _ = _keys(call_id)
     if not all(isinstance(value, str) and value for value in (user_id, session_id, chat_id)):
@@ -50,9 +53,10 @@ async def register_active_call(
     client = await _client(cache)
     created = await client.eval(
         "if redis.call('EXISTS', KEYS[1]) ~= 0 then return 0 end "
-        "redis.call('HSET', KEYS[1], 'user', ARGV[1], 'session', ARGV[2], 'chat', ARGV[3], 'state', 'active', 'instant_feedback', ARGV[5], 'state_cues', ARGV[6]) "
+        "redis.call('HSET', KEYS[1], 'user', ARGV[1], 'session', ARGV[2], 'chat', ARGV[3], 'state', 'active', 'instant_feedback', ARGV[5], 'state_cues', ARGV[6], 'playback_on_call_socket', ARGV[7]) "
         "redis.call('EXPIRE', KEYS[1], ARGV[4]) return 1",
         1, key, user_id, session_id, chat_id, ttl_seconds, int(instant_feedback or state_cues), int(state_cues),
+        int(playback_on_call_socket),
     )
     if created != 1:
         raise RuntimeError("Call identity already exists")
@@ -80,6 +84,7 @@ async def renew_active_call(
 async def issue_message_id(
     cache: Any, *, user_id: str, session_id: str, chat_id: str, call_id: str,
     message_id: str, role: str,
+    spoken: bool = False,
 ) -> None:
     key, messages_key = _keys(call_id)
     if role not in ("user", "assistant") or not isinstance(message_id, str) or not (1 <= len(message_id) <= 128):
@@ -93,8 +98,9 @@ async def issue_message_id(
         "local previous = redis.call('HGET', KEYS[2], ARGV[4]) "
         "if previous and previous ~= ARGV[5] then return -1 end "
         "redis.call('HSET', KEYS[2], ARGV[4], ARGV[5]) "
+        "if ARGV[6] == '1' then redis.call('HSET', KEYS[2], 'spoken:' .. ARGV[4], '1') end "
         "redis.call('EXPIRE', KEYS[2], redis.call('TTL', KEYS[1])) return 1",
-        2, key, messages_key, user_id, session_id, chat_id, message_id, role,
+        2, key, messages_key, user_id, session_id, chat_id, message_id, role, int(spoken and role == "user"),
     )
     if issued != 1:
         raise ValueError("Call message not authorized")
@@ -106,15 +112,19 @@ async def require_active_call(
 ) -> VoiceCallBinding:
     key, messages_key = _keys(call_id)
     client = await _client(cache)
-    values = await client.hmget(key, "user", "session", "chat", "state", "grace_expires_at", "state_cues")
+    values = await client.hmget(key, "user", "session", "chat", "state", "grace_expires_at", "state_cues", "warm_speech")
     decoded = [value.decode() if isinstance(value, bytes) else value for value in values]
-    owner, bound_session, bound_chat, state, expires_at, state_cues = decoded
+    owner, bound_session, bound_chat, state, expires_at, state_cues, warm_speech = decoded
     session_matches = bound_session == session_id or (
         bool(legacy_session_hash) and bound_session == legacy_session_hash
     )
     if owner != user_id or not session_matches or bound_chat != chat_id or state not in ("active", "finalizing"):
         raise ValueError("Call message not authorized")
-    issued_role = await client.hget(messages_key, message_id)
+    if role == "user":
+        issued_role, spoken = await client.hmget(messages_key, message_id, f"spoken:{message_id}")
+    else:
+        issued_role = await client.hget(messages_key, message_id)
+        spoken = None
     if isinstance(issued_role, bytes):
         issued_role = issued_role.decode()
     if issued_role != role:
@@ -122,7 +132,27 @@ async def require_active_call(
     expiry = int(expires_at) if expires_at else None
     if state == "finalizing" and (expiry is None or expiry <= int(time.time())):
         raise ValueError("Call message not authorized")
-    return VoiceCallBinding(state=state, grace_expires_at=expiry, state_cues=state_cues == "1")
+    return VoiceCallBinding(state=state, grace_expires_at=expiry, state_cues=state_cues == "1",
+                            spoken=spoken in (b"1", "1"), warm_speech=state == "active" and warm_speech == "1")
+
+
+async def claim_live_playback(
+    cache: Any, *, user_id: str, chat_id: str, call_id: str, message_id: str, track_id: str,
+) -> bool:
+    """Reserve one track for the lifetime of the authenticated call, without storing audio."""
+    key, messages_key = _keys(call_id)
+    if len(track_id) != 64 or any(char not in "0123456789abcdef" for char in track_id):
+        raise ValueError("Invalid live playback identity")
+    client = await _client(cache)
+    claimed = await client.eval(
+        "if redis.call('HGET', KEYS[1], 'user') ~= ARGV[1] or "
+        "redis.call('HGET', KEYS[1], 'chat') ~= ARGV[2] or "
+        "redis.call('HGET', KEYS[1], 'state') ~= 'active' or "
+        "redis.call('HGET', KEYS[2], ARGV[3]) ~= 'user' then return 0 end "
+        "return redis.call('HSETNX', KEYS[2], 'playback:' .. ARGV[4], '1')",
+        2, key, messages_key, user_id, chat_id, message_id, track_id,
+    )
+    return claimed == 1
 
 
 async def finalize_active_call(

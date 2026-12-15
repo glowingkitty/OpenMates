@@ -6,7 +6,10 @@ through `/usr/bin/swift -`. Request values reach Swift only as one argv JSON
 string, never by source interpolation. `delete` removes one reminder by id and is
 irreversible, so callers use it only when the user said "delete"; otherwise finishing a
 reminder means marking it completed. Writes and deletes are limited to the lists
-named in ALLOWED_WRITE_LISTS. (AppleScript/JXA was too slow: one id lookup scans
+named in ALLOWED_WRITE_LISTS. `delete-empty-list` removes a whole allowed list only
+when it holds no reminder at all, completed ones included. `save-archive` writes one
+.md/.json file into iCloud Drive/OpenMates (an export before reminders are removed)
+and touches no other path. Reads include url and recurrence. (AppleScript/JXA was too slow: one id lookup scans
 every reminder and exceeds two minutes.)
 Docs: docs/contributing/guides/daily-meeting.md
 """
@@ -14,11 +17,17 @@ Docs: docs/contributing/guides/daily-meeting.md
 from __future__ import annotations
 
 import json
+from pathlib import Path
+import re
 import subprocess
 import sys
 
 MAX_REQUEST_BYTES = 256 * 1024
-ACTIONS = {"lists", "list", "create", "complete", "set-due", "update", "move", "delete", "batch"}
+ACTIONS = {"lists", "list", "create", "complete", "set-due", "update", "move", "delete", "batch",
+           "delete-empty-list", "save-archive"}
+# save-archive writes one text file into this iCloud Drive folder and nowhere else.
+ARCHIVE_DIR = "Library/Mobile Documents/com~apple~CloudDocs/OpenMates"
+ARCHIVE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}\.(md|json)$")
 ALLOWED_WRITE_LISTS = ["OpenMates", "Personal Tasks"]
 
 SWIFT = r"""
@@ -66,6 +75,10 @@ func describe(_ r: EKReminder) -> [String: Any] {
     return ["id": prefix + r.calendarItemIdentifier, "title": r.title ?? "", "notes": r.notes ?? "",
             "list": r.calendar.title, "due": due, "due_has_time": r.dueDateComponents?.hour != nil,
             "start": start, "alarms": alarms,
+            "url": r.url?.absoluteString ?? NSNull(),
+            "recurrence": (r.recurrenceRules ?? []).map { rule -> String in  // "RRULE FREQ=…", no object address
+                guard let at = rule.description.range(of: "RRULE ") else { return rule.description }
+                return String(rule.description[at.lowerBound...]) },
             "priority": r.priority, "completed": r.isCompleted,
             "created": r.creationDate.map { iso.string(from: $0) } ?? NSNull()]
 }
@@ -142,6 +155,20 @@ func perform(_ req: [String: Any]) throws -> Any {
         let gone = describe(r)
         do { try store.remove(r, commit: true) } catch { throw OpError(code: "delete_failed:\(error.localizedDescription)") }
         return gone
+    case "delete-empty-list":
+        // Removes a whole list only when it holds no reminder at all (open or completed).
+        let cal = try calendar(named: req["list"] as? String ?? "")
+        try requireWritable(cal)
+        var count = -1
+        let done = DispatchSemaphore(value: 0)
+        store.fetchReminders(matching: store.predicateForReminders(in: [cal])) { found in
+            count = found?.count ?? -1
+            done.signal()
+        }
+        done.wait()
+        if count != 0 { throw OpError(code: "list_not_empty:\(count)") }
+        do { try store.removeCalendar(cal, commit: true) } catch { throw OpError(code: "delete_list_failed:\(error.localizedDescription)") }
+        return ["deleted_list": cal.title]
     case "move":
         let r = try reminder(req)
         let cal = try calendar(named: req["list"] as? String ?? "")
@@ -173,6 +200,21 @@ def fail(code: str, detail: str = "") -> int:
     return 2
 
 
+def save_archive(request: dict) -> int:
+    name, content = request.get("name", ""), request.get("content")
+    if not isinstance(name, str) or not ARCHIVE_NAME.match(name) or not isinstance(content, str):
+        return fail("invalid_archive_request")
+    folder = Path.home() / ARCHIVE_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / name
+    if target.exists() and not request.get("overwrite"):
+        return fail("archive_exists", str(target))
+    target.write_text(content, encoding="utf-8")
+    written = target.read_text(encoding="utf-8")
+    print(json.dumps({"ok": True, "action": "save-archive",
+                      "result": {"path": str(target), "bytes": len(written.encode()), "same": written == content}}))
+    return 0
+
 def main() -> int:
     raw = sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1)
     if len(raw) > MAX_REQUEST_BYTES:
@@ -183,6 +225,8 @@ def main() -> int:
         return fail("invalid_json")
     if not isinstance(request, dict) or request.get("action") not in ACTIONS:
         return fail("unknown_action")
+    if request["action"] == "save-archive":
+        return save_archive(request)
     request["_writable"] = ALLOWED_WRITE_LISTS
     try:
         result = subprocess.run(["/usr/bin/swift", "-", json.dumps(request)], input=SWIFT,

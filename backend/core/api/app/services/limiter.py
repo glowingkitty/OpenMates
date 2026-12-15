@@ -1,5 +1,6 @@
 import inspect
 from functools import wraps
+import hashlib
 from typing import Any
 
 from slowapi import Limiter
@@ -13,6 +14,18 @@ def _has_real_request_arg(func: Any, args: tuple[Any, ...], kwargs: dict[str, An
     except TypeError:
         return False
     return isinstance(bound.arguments.get("request"), Request)
+
+
+def api_key_or_remote_address(request: Request) -> str:
+    """Rate-limit key: SHA-256 of the Bearer token, else the client address.
+
+    Keeps many API-key clients behind one shared IP (a venue, a hosting
+    provider) from sharing one bucket. The token itself is never stored.
+    """
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer ") and len(auth_header) > 7:
+        return "key:" + hashlib.sha256(auth_header[7:].strip().encode()).hexdigest()
+    return get_remote_address(request)
 
 
 class OpenMatesLimiter(Limiter):

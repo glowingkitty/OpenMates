@@ -41,7 +41,8 @@ command_python_kernel_unavailable command_python_not_elf deadline deadline_ident
  setup_tools_missing source_batch_bound source_batch_tail source_blob_bound
  source_blob_identity source_blob_size source_changed source_checkout_changed
  source_identity source_inputs_missing source_tree_bound source_tree_byte_bound
- source_tree_metadata source_tree_type stage_deadline unit_test_evidence unsafe_file
+ source_tree_metadata source_tree_type stage_deadline unit_test_evidence
+ unit_test_summary_missing_or_ambiguous unexpected_ignored_unit_tests unsafe_file
  untracked_source_input unclassified
 """.split())
 _WASM_CODES = frozenset({

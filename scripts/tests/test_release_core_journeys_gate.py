@@ -338,6 +338,49 @@ def test_backend_attestation_uses_lock_services_health_and_exact_status(
     assert f"target_url=https://github.com/example/repo/commit/{'b' * 40}" in status
 
 
+def test_backend_attestation_uses_active_workers_in_mixed_layout():
+    prepare = load_module(
+        "release_gate_worker_layout",
+        ROOT / "scripts" / "prepare_release_candidate.py",
+    )
+    services = prepare.release_services({
+        "api", "task-scheduler", "interactive-worker", "background-worker",
+        "user-tasks-worker", "workflow-worker", "heavy-worker",
+    })
+    assert services == (
+        "api", "user-tasks-worker", "task-scheduler",
+        "interactive-worker", "background-worker", "heavy-worker",
+    )
+    assert "task-worker" not in prepare.managed_prepare_command("f563", services)
+    with pytest.raises(prepare.PreparationError, match="retiring workers are both running"):
+        prepare.release_services({"background-worker", "task-worker"})
+
+
+def test_overlay_checks_every_group_replica_during_migration(monkeypatch: pytest.MonkeyPatch):
+    overlay = load_module(
+        "release_gate_worker_overlay",
+        ROOT / "scripts" / "api_tests" / "test_cloud_overlay_boot.py",
+    )
+    marker = {"OPENMATES_CLOUD_OVERLAY_PACKAGE": "OpenMatesCloud"}
+    background = {**marker, "CELERY_QUEUES": "email,user_init,persistence,reminder"}
+    env = {
+        "api": {**marker, "OPENMATES_CLOUD_OVERLAY_ENABLED": "true"},
+        "background-a": background,
+        "background-b": background,
+        "user-tasks-worker": {**marker, "CELERY_QUEUES": "user_tasks"},
+        "task-scheduler": marker,
+    }
+    monkeypatch.setattr(overlay, "_docker_env", env.__getitem__)
+    monkeypatch.setattr(overlay, "_running_group_containers", lambda service: {
+        "background-worker": ["background-a", "background-b"],
+        "user-work-worker": [],
+    }[service])
+    assert "background-worker overlay env and queue checks passed" in overlay._check_cli_overlay_containers()
+    env["background-b"] = {**marker, "CELERY_QUEUES": "email"}
+    with pytest.raises(overlay.CloudOverlayBootError, match="background-worker is missing required queues"):
+        overlay._check_cli_overlay_containers()
+
+
 def test_backend_attestation_reuses_exact_vercel_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     prepare = load_module(
         "release_gate_prepare_vercel",

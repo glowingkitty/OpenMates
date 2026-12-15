@@ -209,7 +209,8 @@ const EMBED_TYPE_LABELS: Record<string, string> = {
   "web-website-group": "Web search",
   "videos-video": "Video",
   "code-code": "Code",
-  "sheets-sheet": "Table",
+  "sheets-sheet": "Sheet",
+  "slides-deck": "Slides",
   "docs-doc": "Document",
   maps: "Map",
   audio: "Audio",
@@ -369,7 +370,7 @@ function extractTextFromEmbed(
 }
 
 function embedDisplayTitle(decoded: Record<string, unknown>, fallback: string): string {
-  for (const field of ['title', 'name', 'filename', 'route_display', 'query', 'search_query']) {
+  for (const field of ['title', 'name', 'filename', 'original_filename', 'route_display', 'query', 'search_query']) {
     const value = decoded[field];
     if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 140);
   }
@@ -535,7 +536,9 @@ async function resolveEmbedText(
 
     const allParts: string[] = [];
     const children: Array<{ embedId: string; embedType: string; title: string; text: string }> = [];
-    let title = EMBED_TYPE_LABELS[normalizedType] || 'Embed';
+    const storedType = typeof embedData.type === 'string' ? embedData.type.replace(/_/g, '-') : '';
+    const displayType = EMBED_TYPE_LABELS[storedType] ? storedType : normalizedType;
+    let title = EMBED_TYPE_LABELS[displayType] || 'Embed';
     let parentEmbedMeta: {
       appId?: string;
       skillId?: string;
@@ -645,13 +648,13 @@ async function resolveEmbedText(
     if (!combined) return null;
 
     // Determine the human-readable source label for this embed type
-    const sourceLabel = EMBED_TYPE_LABELS[normalizedType] || "Embed";
+    const sourceLabel = EMBED_TYPE_LABELS[displayType] || "Embed";
 
     return {
       text: combined,
       title,
       sourceLabel,
-      embedType: normalizedType,
+      embedType: displayType,
       children,
       ...parentEmbedMeta,
     };

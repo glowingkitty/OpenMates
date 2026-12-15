@@ -40,6 +40,24 @@ result_classification:
     given: {unavailable_account: 14, dependent_specs: 3}
     expect: {parent_incidents: 1, blocked_dependants: 3, passed_dependants: 0}
 
+candidate_checks:
+  - id: sdk-matrix-points-to-the-validation-error
+    given: The npm SDK exports an API that is absent from the capability matrix.
+    when: The isolated cross-SDK gate compares the matrix with the discovered public API.
+    then: The gate fails before running the language adapters and includes matrix_npm_inventory_drift in the run receipt.
+  - id: benchmark-keeps-its-queued-baseline
+    given: The baseline for a Project edit benchmark is queued while the hosted runners are busy.
+    when: An engineer submits the same benchmark for a newer revision.
+    then: Both revisions remain eligible to run and each result names the revision that was measured.
+  - id: warm-project-benchmark-uses-fresh-state
+    given: A prebuilt E2B template has compatible images for a Project benchmark.
+    when: The engineer submits that benchmark to the E2B runner.
+    then: The warmer checks the preloaded images after starting a fresh sandbox. Trusted bootstrap code verifies image compatibility, creates fresh application state and configures the protected provider keys. The candidate test driver exercises the same Project benchmark and reports preparation, startup and check timings.
+  - id: e2b-probe-timeout-keeps-the-running-job
+    given: A sandbox is running an isolated CLI test and one monitoring request times out.
+    when: A later monitor request succeeds within the grace period.
+    then: The launcher leaves the running job in place and records one monitoring timeout in its runner status.
+
 notification_delivery:
   - id: email-failure-cannot-stop-tests
     given: {email_result: failed, discord_result: provider_accepted, tests_pending: 216}

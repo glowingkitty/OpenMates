@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (parsing and preview-kind logic; no design reference)
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Main entry point for the unified message parsing architecture
 // Handles both write_mode (editing) and read_mode (display) parsing
@@ -1250,7 +1251,9 @@ function parseMessageDocument(
   );
 
   // Group consecutive embeds of the same type at the document level where we can see actual text between them
-  let unifiedDoc = groupConsecutiveEmbedsInDocument(docWithIndividualEmbeds);
+  let unifiedDoc = groupConsecutiveEmbedsInDocument(
+    docWithIndividualEmbeds,
+  );
 
   // Promote eligible non app-skill embeds to large preview in assistant messages.
   // This runs AFTER grouping (so groups can be converted to slideshow runs) and

@@ -687,7 +687,7 @@ export async function encryptChatForStorage(
   // all existing messages permanently undecryptable (the original key is lost).
   // This was the root cause of OPE-314-class decryption failures after logout/login.
   if (!chatKey) {
-    if (chat.chat_visibility === 'direct' || chat.encrypted_chat_key?.startsWith('OMDM1.')) {
+    if (chat.chat_visibility === 'direct' || /^OMDM[12]\./.test(chat.encrypted_chat_key ?? '')) {
       throw new Error(`Cannot create or replace the key for direct chat ${chat.chat_id}`);
     }
     if (chat.is_anonymous) {

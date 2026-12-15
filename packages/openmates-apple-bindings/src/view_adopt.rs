@@ -12,7 +12,6 @@ use crate::CoreError;
 use crate::core::CoreCancellation;
 use crate::view_core::{Shared, ViewModelCore};
 use openmates_sdk::{
-    Client,
     error::{Error, Result},
     session::Session,
     view_model::{SessionEvent, ViewEvent, ViewSink},
@@ -196,7 +195,7 @@ impl Shared {
             ));
         }
         let session = adopted_session(&self.api_url, record)?;
-        let mut client = Client::with_options(&self.api_url, Some(session), self.options())?;
+        let mut client = self.new_client(Some(session))?;
         let begun = if cancel.is_cancelled() {
             Err(Error::Cancelled)
         } else {

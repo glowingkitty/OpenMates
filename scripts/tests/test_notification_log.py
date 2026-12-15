@@ -49,8 +49,10 @@ def store(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENMATES_NOTIFICATION_DIR", str(tmp_path / "notifications"))
     monkeypatch.setenv("DISCORD_WEBHOOK_AGENT_QUESTIONS", SECRET_URL)
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    monkeypatch.delenv("OPENMATES_CHAT_ID", raising=False)
     monkeypatch.setattr(pending_work_gate, "canonical_root", lambda: tmp_path)
     monkeypatch.setattr(aq, "shorten_with_model", lambda *_: (_ for _ in ()).throw(aq.discord_summary.ShortenFailed("x")))
+    monkeypatch.setattr(aq.push_completion, "require_done", lambda *_: None)
     (tmp_path / ".claude").mkdir()
     (tmp_path / ".claude/sessions.json").write_text(json.dumps({"sessions": {}}))
     return tmp_path
@@ -112,7 +114,7 @@ def test_one_of_each_notification_type_is_readable_through_the_connector_cli(sto
     # filter by chat: the usage warning and the ask push mention / run for chat 4b5c74d7
     by_chat = listed(capsys, "--chat", "4b5c74d7")
     assert {e["kind"] for e in by_chat} >= {"ask", "usage"}
-    assert listed(capsys, "--kind", "ask")[0]["preview"].startswith("❓")
+    assert " — ❓ " in listed(capsys, "--kind", "ask")[0]["preview"]
     assert len(listed(capsys, "--since", "1h")) == 10
     assert listed(capsys, "--since", "0m") == []
 
@@ -160,13 +162,47 @@ def test_failed_webhook_does_not_create_a_delivered_question(store):
 
 def test_queue_flush_keeps_original_chat_and_does_not_record_an_unsent_push(store):
     now = time.time()
-    aq.enqueue(store, {"message": "❓ Queued phone preview?", "chat_id": "abc12345",
-                       "title": "Phone preview", "kind": "ask", "due": now + 2})
+    aq.enqueue(store, {"message": "❓ Phone preview: Use the queued preview? Recommendation: Yes",
+                       "chat_id": "abc12345", "title": "Phone preview", "kind": "ask", "due": now + 2,
+                       "asks": "Use the queued preview?", "recommendation": "Yes"})
     assert aq.flush(store, now, post=via_hook) == []
     assert notification_log.list_notifications() == []
     assert aq.flush(store, now + 2, post=via_hook)
     [entry] = notification_log.list_notifications()
     assert (entry["chat_id"], entry["title"]) == ("abc12345", "Phone preview")
+    text = notification_log.read_notification(entry["id"])["text"]
+    assert text == "[Unknown project] Phone preview — ❓ Use the queued preview? Recommendation: Yes"
+
+
+def test_background_question_and_attachment_use_target_chat_project(store, monkeypatch):
+    import codex_chats
+
+    project = store.parent / "example-app"
+    project.mkdir()
+    monkeypatch.setenv("OPENMATES_CODEX_CHATS_DIR", str(store / "codex-chats"))
+    target = codex_chats.new_record("iOS push notifications show missing group", "codex", "medium", str(project), True)
+    codex_chats.save(target)
+    cid = target["chat_id"]
+    prefix = "[example-app] iOS push notifications show… — "
+    sent = []
+
+    def received(request, timeout=0):
+        parsed = notification_log.parse_request(request)
+        assert parsed is not None
+        sent.append(parsed[0])
+        return fake_open(request, timeout)
+
+    now = time.time()
+    aq.enqueue(store, {"message": "❓ iOS push notifications show…: Recheck the app group? Recommendation: Use the existing group",
+                       "chat_id": cid, "title": target["title"], "kind": "ask", "due": now,
+                       "asks": "Recheck the app group?", "recommendation": "Use the existing group"})
+    assert aq.flush(store, now, post=lambda **kwargs: discord_webhook.post_message(opener=received, **kwargs))
+    with notification_log.sending_chat(cid, ""):
+        discord_webhook.post_files(webhook_url=SECRET_URL, payload={"content": "✅ Verified on dev."},
+                                   files=[("proof.txt", b"one"), ("result.txt", b"two")], opener=received)
+    assert sent == [prefix + "❓ Recheck the app group? Recommendation: Use the existing group",
+                    prefix + "✅ Verified on dev."]
+    assert {row["kind"] for row in notification_log.list_notifications()} == {"ask", "done"}
 
 
 def test_backfill_is_idempotent_and_open_questions_use_the_asking_chat(store):
@@ -200,3 +236,25 @@ def test_every_script_that_posts_to_discord_records_it():
         if posts and not any(name in source for name in covered) and path.name not in allowed_elsewhere:
             offenders.append(path.name)
     assert not offenders, f"Discord posters without notification_log: {offenders}"
+
+
+def test_pushes_only_in_the_shared_push_log_are_imported_once(tmp_path):
+    """2026-12-04: another project's push script logged its question only in the push log, so searching
+    the notifications for "spaces" found nothing."""
+    root = tmp_path / "store"
+    now = time.time()
+    own = notification_log.record("agent_question", "✅ Fix: done here", chat_id="c1", root=root, now=now - 60)
+    push_log = tmp_path / "pushes.jsonl"
+    rows = [{"ts": now - 58, "source": "agent_question", "kind": "done", "chat_id": "c1", "text": "✅ Fix: done here"},
+            {"ts": now - 30, "source": "discord_notify", "kind": "ask", "chat_id": "c2", "title": "Example project",
+             "text": "❓ Example project: Which account should publish 19 spaces and 12 events?",
+             "proof": {"files": ["card.png"]}},
+            {"ts": now - 40 * 86400, "source": "discord_notify", "kind": "done", "chat_id": "c3", "text": "✅ old"}]
+    push_log.write_text("".join(json.dumps(r) + "\n" for r in rows) + '{"ts": 1, "half')
+    imported = notification_log.sync_push_logs(root, [push_log], now=now)
+    assert len(imported) == 1
+    found = notification_log.list_notifications(root=root, text="spaces")
+    assert [(f["source"], f["chat_id"], f["kind"], f["attachments"]) for f in found] == [
+        ("discord_notify", "c2", "ask", ["card.png"])]
+    assert notification_log.sync_push_logs(root, [push_log], now=now) == []
+    assert {e["id"] for e in notification_log.list_notifications(root=root)} == {own, imported[0]}

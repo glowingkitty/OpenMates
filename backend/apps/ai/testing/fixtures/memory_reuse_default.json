@@ -1,0 +1,49 @@
+{
+  "fixture_id": "memory_reuse_default",
+  "recorded_at": "2026-11-11T12:00:00Z",
+  "speed_profile": "instant",
+  "initial_delay_ms": 0,
+  "user_message_snippet": "Save my Lantern Workshop call sign.",
+  "preprocessing": {
+    "can_proceed": true,
+    "category": "general_knowledge",
+    "title": "Lantern Workshop",
+    "icon_names": [
+      "brain"
+    ],
+    "selected_model_id": "google/gemini-3-flash-preview",
+    "selected_model_name": "Gemini 3 Flash",
+    "mate_id": "default",
+    "chat_summary": "The user is asking about their Lantern Workshop call sign.",
+    "chat_tags": [
+      "memory"
+    ],
+    "relevant_app_skills": [],
+    "llm_response_temp": 0.7,
+    "complexity": "simple",
+    "steps": []
+  },
+  "typing_started": {
+    "category": "general_knowledge",
+    "model_name": "Gemini 3 Flash",
+    "provider_name": "Google AI Studio",
+    "server_region": "EU"
+  },
+  "memory_writes": [
+    {
+      "action": "create",
+      "title": "LanternCallSign",
+      "when_to_use": "When asked about the Lantern Workshop call sign.",
+      "content": "The Lantern Workshop call sign is copper-kestrel-lantern."
+    }
+  ],
+  "response": "Saved your Lantern Workshop call sign.",
+  "skill_executions": [],
+  "thinking_content": null,
+  "usage": {
+    "prompt_tokens": 32,
+    "completion_tokens": 10,
+    "total_credits": 2,
+    "model_name": "Gemini 3 Flash"
+  }
+}

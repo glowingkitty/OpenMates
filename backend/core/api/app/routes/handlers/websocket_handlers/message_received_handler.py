@@ -15,11 +15,13 @@ import json
 import hashlib # Import hashlib for hashing user_id
 import uuid
 import time # Import time for performance timing
+from backend.shared.python_utils import turn_timeline
+from backend.core.api.app.services.ai_cached_history import load_cached_ai_history
 import os
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timezone
 
-from fastapi import WebSocket
+from fastapi import Request, WebSocket
 
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.directus.directus import DirectusService # Keep if directus_service is used by Celery tasks or future direct calls
@@ -33,7 +35,12 @@ from backend.shared.python_utils.independent_chat_reply import (
     independent_reply_is_active, release_independent_reply, reserve_independent_reply, supports_parallel_chat_turns,
 )
 from backend.shared.python_utils.learning_mode import build_learning_mode_context
-from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import enqueue_chat_turn
+from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import (
+    build_inference_commitment, enqueue_chat_turn,
+)
+from backend.core.api.app.routes.handlers.websocket_handlers.saved_personal_admission import (
+    saved_personal_enqueue_result,
+)
 from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import server_client_capabilities
 from backend.core.api.app.services.chat_recovery_service import ChatRecoveryProtocolError, ChatRecoveryService
 from backend.core.api.app.routes.handlers.websocket_handlers.finished_turn_resend import (
@@ -49,13 +56,16 @@ from backend.core.api.app.services.active_chat_input import (
 )
 from backend.core.api.app.services.team_chat_ai_service import extract_team_ai_context, normalize_team_ai_inference_request, parse_team_message_transport, should_trigger_team_ai
 from backend.core.api.app.services.directus.team_methods import TeamPermissionError, hash_id
+from backend.core.api.app.services.direct_chat_access import team_chat_relay_recipient_hashes
 from backend.core.api.app.services.team_realtime_service import broadcast_team_event
 from backend.core.api.app.services.team_member_mention_service import TeamMemberMentionNotificationSink, notify_team_member_mentions
 from backend.shared.python_utils.team_log_correlation import team_correlation_fields
+from backend.shared.python_utils.voice_call_admission import VoiceCallDelivery
 from backend.shared.python_utils.native_cache_history import (
-    add_history_with_optional_native_context, canonical_content_sha256, canonical_history_content,
+    canonical_content_sha256,
+    replace_ai_history_with_optional_native_context,
     canonical_history_content_sha256,
-    history_message_id, history_sender_name, retained_native_cache_contexts,
+    history_message_id, history_sender_name, prepare_client_history_replacement,
 )
 
 # Import comprehensive ASCII smuggling sanitization
@@ -285,7 +295,8 @@ def _sanitize_benchmark_metadata(value: Any) -> dict[str, str] | None:
 def _sanitize_client_capabilities(value: Any) -> list[str]:
     if not isinstance(value, list):
         return []
-    allowed = {"task_update_jobs", "project_file_jobs", "project_create_requests", "remote_command_jobs", "memory_write_jobs"}
+    allowed = {"task_update_jobs", "project_file_jobs", "project_create_requests", "project_create_location_picker",
+               "remote_command_jobs", "memory_write_jobs"}
     return sorted({item for item in value if isinstance(item, str) and item in allowed})
 
 
@@ -311,6 +322,24 @@ async def _active_project_context(
         for key in ("project_id", "project_id_hash", "team_id", "team_id_hash")
     }
     return current_project, focus
+
+
+def _can_prefetch_saved_personal_turn(
+    *, payload: dict[str, Any], message: dict[str, Any], metadata: dict[str, Any] | None,
+    chat_id: str, user_id: str, protocol_epoch: int, is_incognito: bool, is_team_chat: bool,
+) -> bool:
+    """An admitted user turn in the caller's own saved Personal chat may read ahead."""
+    return (
+        protocol_epoch >= 1
+        and isinstance(payload.get("preflight_id"), str) and bool(payload["preflight_id"])
+        and not is_incognito and not is_team_chat and not payload.get("is_fork")
+        and message.get("role") == "user"
+        and isinstance(metadata, dict)
+        and metadata.get("id") == chat_id
+        and metadata.get("hashed_user_id") == hash_id(user_id)
+        and not metadata.get("hashed_team_id")
+        and isinstance(metadata.get("messages_v"), int) and metadata["messages_v"] > 0
+    )
 
 
 def _can_prefetch_first_personal_turn(
@@ -700,7 +729,7 @@ async def _settle_failed_first_claim(
 
 
 async def handle_message_received( # Renamed from handle_new_message, logic moved here
-    websocket: WebSocket,
+    websocket: WebSocket | Request,
     manager: ConnectionManager,
     cache_service: CacheService,
     directus_service: DirectusService, # Passed but might only be used by Celery task
@@ -713,7 +742,9 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
     client_context_binding_ref: str | None = None,
     client_context_turn_id: str | None = None,
     first_personal_admission: dict[str, Any] | None = None,
-):
+    saved_personal_admission: dict[str, Any] | None = None,
+    durable_voice_delivery: VoiceCallDelivery | None = None,
+) -> str | None:
     """
     Handles a new message sent from the client (now via "chat_message_added" type).
     1. Validates payload.
@@ -724,16 +755,22 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
     6. Broadcasts the new message to other connected devices of the same user.
     """
     # Performance timing: Track total processing time
+    def _mark_recv(name: str) -> None:
+        turn_timeline.mark(name, turn_id=client_context_turn_id or message_id_for_log, user_id=user_id)
+
     handler_start_time = time.time()
     # Extract message_id safely for logging (before message_payload_from_client is assigned)
     message_payload_temp = payload.get("message")
     message_id_for_log = message_payload_temp.get("message_id") if isinstance(message_payload_temp, dict) else "unknown"
     logger.info(f"[PERF] Message handler started for user_id={user_id}, chat_id={payload.get('chat_id')}, message_id={message_id_for_log}")
+    _mark_recv("api_recv_start")
 
     # --- OpenTelemetry span creation via ws_span_helper (migrated from inline) ---
     # ws_span_helper extracts W3C traceparent from payload automatically.
     _otel_span, _otel_token = None, None
     preference_read_task: asyncio.Task | None = None
+    focus_read_task: asyncio.Task | None = None
+    dispatched_task_id: str | None = None
     try:
         from backend.shared.python_utils.tracing.ws_span_helper import start_ws_handler_span
         _otel_span, _otel_token = start_ws_handler_span("message_received", user_id, payload, user_otel_attrs)
@@ -866,6 +903,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         ),
                         include_first_personal_projection=True,
                         expected_wrapped_chat_key=first_personal_admission["wrapped_chat_key"],
+                        admitted_call_task_id=durable_voice_delivery.speech_task_id() if durable_voice_delivery else None,
                     )
             except ChatRecoveryProtocolError as exc:
                 if exc.code in REJECTED_ENQUEUE_CODES and await acknowledge_if_finished(
@@ -913,6 +951,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 read_chat_metadata(),
                 return_exceptions=True,
             )
+            _mark_recv("api_recv_epoch_metadata_read")
             try:
                 # Admission cannot trust Redis because a stale epoch zero would bypass cutover.
                 if isinstance(epoch_result, BaseException):
@@ -1011,6 +1050,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         chat_id, user_id,
                         **({'authoritative_metadata': ownership_metadata} if ownership_metadata else {}),
                     )
+                    _mark_recv("api_recv_ownership_checked")
                     if not is_owner:
                         logger.warning(
                             f"User {user_id} attempted to send message to chat {chat_id} they don't own. "
@@ -1062,6 +1102,20 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             preference_read_task = asyncio.create_task(
                 _read_ai_preference_fields(cache_service, directus_service, user_id)
             )
+        elif _can_prefetch_saved_personal_turn(
+            payload=payload, message=message_payload_from_client, metadata=chat_metadata_from_db,
+            chat_id=chat_id, user_id=user_id, protocol_epoch=protocol_epoch,
+            is_incognito=is_incognito, is_team_chat=is_team_chat,
+        ):
+            # A saved Personal chat's turn: both pure reads start once ownership is
+            # checked and run beside the durable enqueue; the request still waits for both.
+            preference_read_task = asyncio.create_task(
+                _read_ai_preference_fields(cache_service, directus_service, user_id)
+            )
+            focus_read_task = asyncio.create_task(_active_project_context(
+                directus_service=directus_service, cache_service=cache_service,
+                user_id=user_id, chat_id=chat_id,
+            ))
 
         if is_team_chat and not team_should_trigger_ai:
             try:
@@ -1129,6 +1183,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 )
                 return
 
+        _mark_recv("api_recv_embeds_stored")
         if protocol_epoch >= 1 and team_should_trigger_ai and recovery_enqueue_result is None:
             # The commitment canonicalizer replaces live Project focus with null.
             inference_request = _recovery_inference_request(
@@ -1137,13 +1192,23 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             try:
                 if is_team_chat:
                     inference_request = normalize_team_ai_inference_request(inference_request)
-                recovery_enqueue_result = await enqueue_chat_turn(
-                    directus_service=directus_service,
-                    user_id_hash=hashlib.sha256(user_id.encode()).hexdigest(),
-                    device_fingerprint_hash=device_fingerprint_hash,
-                    preflight_id=payload["preflight_id"],
-                    inference_request=inference_request,
-                )
+                # A saved Personal turn whose admission already enqueued it (one transaction).
+                recovery_enqueue_result = saved_personal_enqueue_result(
+                    saved_personal_admission, payload, message_payload_from_client, chat_id=chat_id,
+                    is_team_chat=is_team_chat, is_incognito=is_incognito,
+                    commitment=build_inference_commitment(inference_request),
+                ) if saved_personal_admission is not None else None
+                if recovery_enqueue_result is None:
+                    recovery_enqueue_result = await enqueue_chat_turn(
+                        directus_service=directus_service,
+                        user_id_hash=hashlib.sha256(user_id.encode()).hexdigest(),
+                        device_fingerprint_hash=device_fingerprint_hash,
+                        preflight_id=payload["preflight_id"],
+                        inference_request=inference_request,
+                        admitted_call_task_id=(
+                            durable_voice_delivery.speech_task_id() if durable_voice_delivery else None
+                        ),
+                    )
             except ValueError:
                 await manager.send_personal_message(
                     {"type": "error", "payload": {
@@ -1179,7 +1244,10 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 return
 
         if is_team_chat:
-            active_member_hashes = await directus_service.team.list_active_member_hashes(str(team_id))
+            active_member_hashes = await team_chat_relay_recipient_hashes(
+                directus_service, str(chat_id), str(team_id),
+                await directus_service.team.list_active_member_hashes(str(team_id)),
+            )
             await broadcast_team_event(
                 manager=manager,
                 active_member_user_ids=(),
@@ -1191,6 +1259,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                     "role": message_payload_from_client.get("role"),
                     "hashed_user_id": hash_id(user_id),
                     "encrypted_content": team_transport.encrypted_content,
+                    "encrypted_pii_mappings": team_transport.encrypted_pii_mappings,
                     "encrypted_sender_name": message_payload_from_client.get("encrypted_sender_name"),
                     "created_at": message_payload_from_client.get("created_at"),
                     "encrypted_chat_key": encrypted_chat_key_from_client,
@@ -1423,10 +1492,13 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 queued_turn_pending_key,
             )
 
-            prior_latest_user_turn = await cache_service.get(
-                async_skill_latest_user_turn_key(user_id, chat_id),
+            # Two independent pure cache reads; the write below depends on both.
+            prior_latest_user_turn, active_ai_task = await asyncio.gather(
+                cache_service.get(async_skill_latest_user_turn_key(user_id, chat_id)),
+                cache_service.get_active_ai_task(chat_id),
             )
-            if await cache_service.get_active_ai_task(chat_id):
+            _mark_recv("api_recv_latest_turn_read")
+            if active_ai_task:
                 latest_turn_deferred = True
                 await cache_service.set(
                     queued_turn_pending_key(user_id, chat_id, message_id), QUEUED_TURN_PENDING,
@@ -1476,6 +1548,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 logger.error(f"Failed to delete new chat suggestion for user {user_id}: {e_suggestion_delete}", exc_info=True)
                 # Non-critical error - continue with message processing
 
+        _mark_recv("api_recv_suggestion_handled")
         # Prepare message for cache (content remains plain for cache)
         # Ensure client_timestamp_unix is derived as an integer.
         client_timestamp_unix: int
@@ -1496,6 +1569,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         # SERVER-SIDE ENCRYPTION: Encrypt content with encryption_key_user_server (Vault)
         # This allows server to cache and access for AI while maintaining security
         # Get user's vault_key_id (try cache first, fallback to Directus)
+        _mark_recv("api_recv_pre_persist")
         vault_key_start = time.time()
         user_vault_key_id = await cache_service.get_user_vault_key_id(user_id)
         
@@ -1642,6 +1716,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             # Save to cache first
             # This also updates chat versions (messages_v, last_edited_overall_timestamp)
             # and returns the new versions.
+            _mark_recv("api_recv_message_encrypted")
             cache_save_start = time.time()
             version_update_result = await cache_service.save_chat_message_and_update_versions(
                 user_id=user_id,
@@ -1669,6 +1744,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             
             logger.debug(f"Saved encrypted message {message_id} to cache for chat {chat_id} by user {user_id}. New messages_v: {new_messages_v}")
 
+        _mark_recv("api_recv_message_cached")
         # A separate submission retains the composer draft on every device.
         await clear_sent_message_draft(
             cache_service=cache_service, manager=manager, user_id=user_id,
@@ -1992,6 +2068,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         else:
             logger.debug(f"Skipping broadcast for incognito chat {chat_id} - incognito chats are not synced to other devices")
 
+        _mark_recv("api_recv_origin_confirmed")
         # --- BEGIN AI SKILL INVOCATION ---
         logger.debug(f"Preparing to invoke AI for chat {chat_id} after user message {message_id}")
         
@@ -2052,51 +2129,20 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             if client_provided_history and isinstance(client_provided_history, list):
                 # Client provided full history - use it directly and re-cache
                 logger.info(f"Client provided {len(client_provided_history)} messages for chat {chat_id}. Using client history and re-caching.")
-                retained_native_contexts: Dict[str, str] = {}
-                if not (is_incognito or is_duplication):
-                    try:
-                        previous_ai_rows = await cache_service.get_ai_messages_history(user_id, chat_id)
-                    except Exception:
-                        previous_ai_rows = []
-                    retained_native_contexts = await retained_native_cache_contexts(
-                        client_provided_history, previous_ai_rows,
-                        current_message_id=message_id, chat_id=chat_id,
-                        encryption_service=encryption_service, user_vault_key_id=user_vault_key_id,
-                    )
-                
-                # The current turn was already admitted to the AI cache above.
-                # Preserve that exact ID and Vault ciphertext when replacing the
-                # earlier history supplied by the client.
-                recache_step = "prior_rows_encrypt"
+                # Keep the admitted current row's exact ID and ciphertext. All
+                # preparation must succeed before removing or replacing any rows.
+                recache_step = "prior_rows_prepare"
                 try:
-                    # Prepare one user-scoped Vault batch before replacing the cache.
-                    # The admitted current row keeps its original ciphertext; empty
-                    # content keeps encrypt_with_user_key's ("", "") behavior.
-                    prior_rows = [
-                        (hist_msg, canonical_history_content(hist_msg))
-                        for hist_msg in client_provided_history
-                        if history_message_id(hist_msg) != message_id
-                    ]
-                    nonempty_contents = [content for _, content in prior_rows if content]
-                    encrypted_rows = (
-                        await encryption_service.encrypt_many_with_user_key(
-                            nonempty_contents, user_vault_key_id,
-                        ) if nonempty_contents else []
+                    prior_rows, encrypted_rows, retained_native_contexts = await prepare_client_history_replacement(
+                        client_provided_history, cache_service=cache_service, encryption_service=encryption_service,
+                        user_id=user_id, chat_id=chat_id, current_message_id=message_id,
+                        user_vault_key_id=user_vault_key_id, retain_native=not (is_incognito or is_duplication),
                     )
-                    if len(encrypted_rows) != len(nonempty_contents):
-                        raise RuntimeError("ai_history_encryption_batch_incomplete")
-                    if any(
-                        not isinstance(item, (tuple, list)) or len(item) != 2
-                        or not isinstance(item[0], str) or not item[0].startswith("vault:v")
-                        for item in encrypted_rows
-                    ):
-                        raise RuntimeError("ai_history_encryption_batch_invalid")
                     encrypted_rows_iter = iter(encrypted_rows)
 
-                    recache_step = "delete"
-                    deleted = await cache_service.delete_ai_messages_history(user_id, chat_id)
-                    if not deleted and not is_incognito:
-                        raise RuntimeError("ai_history_delete_failed")
+                    cache_replace_started = time.monotonic()
+                    cache_write_seconds = 0.0
+                    replacement_rows: list[MessageInCache] = []
 
                     for hist_msg, hist_content in prior_rows:
                         recache_step = "prior_row_prepare"
@@ -2157,21 +2203,20 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                             status="delivered"
                         )
                         
-                        recache_step = "prior_row_append"
-                        cached = await add_history_with_optional_native_context(
-                            cache_service, user_id, chat_id, cached_msg,
-                            message_history_for_ai[-1],
-                        )
-                        if not cached:
-                            raise RuntimeError("ai_history_write_failed")
+                        replacement_rows.append(cached_msg)
 
-                    if not is_incognito:
-                        recache_step = "current_row_append"
-                        cached = await cache_service.add_message_to_chat_history(
-                            user_id, chat_id, message_for_cache.model_dump_json(),
-                        )
-                        if not cached:
-                            raise RuntimeError("ai_history_write_failed")
+                    # One locked, atomic replace instead of a delete plus one
+                    # admission round trip per row (about 70 ms each).
+                    recache_step = "replace"
+                    cache_write_started = time.monotonic()
+                    cached = await replace_ai_history_with_optional_native_context(
+                        cache_service, user_id, chat_id, replacement_rows,
+                        message_history_for_ai[-len(replacement_rows):] if replacement_rows else [],
+                        current_row_json=None if is_incognito else message_for_cache.model_dump_json(),
+                    )
+                    cache_write_seconds += time.monotonic() - cache_write_started
+                    if not cached:
+                        raise RuntimeError("ai_history_write_failed")
                 except Exception as e_recache:
                     logger.warning(
                         "Failed to replace AI history for chat %s: %s; operation=%s",
@@ -2187,6 +2232,8 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         logger.warning("Could not deliver AI history cache error for chat %s", chat_id)
                     return
                 
+                logger.info("[PERF] AI history ordered replacement took %.3fs (cache writes %.3fs), chat_id=%s",
+                            time.monotonic() - cache_replace_started, cache_write_seconds, chat_id)
                 logger.info(f"Re-cached client history for chat {chat_id} with current vault key")
                 
             else:
@@ -2226,154 +2273,27 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 # 1. Fetch message history for the chat FROM AI CACHE ONLY (vault-encrypted)
                 # AI cache contains encrypted_content (encrypted with encryption_key_user_server from Vault)
                 # Server decrypts for AI processing, maintaining security
-                cache_fetch_start = time.time()
-                cached_messages_str_list = (
-                    [message_for_cache.model_dump_json()]
-                    if reuse_atomic_first_message
-                    else await cache_service.get_ai_messages_history(user_id, chat_id)
+                cached_history = await load_cached_ai_history(
+                    cache_service=cache_service,
+                    encryption_service=encryption_service,
+                    directus_service=directus_service,
+                    user_id=user_id,
+                    chat_id=chat_id,
+                    user_vault_key_id=user_vault_key_id,
+                    message_id=message_id,
+                    final_sender_name=final_sender_name,
+                    seen_embed_refs=_seen_embed_refs,
+                    embed_file_path_index=_embed_file_path_index,
+                    reuse_atomic_first_message=reuse_atomic_first_message,
+                    atomic_first_message_json=message_for_cache.model_dump_json() if reuse_atomic_first_message else None,
+                    atomic_first_message_plaintext=content_to_encrypt_str if reuse_atomic_first_message else None,
                 )
-                cache_fetch_time = time.time() - cache_fetch_start
-                if reuse_atomic_first_message:
-                    logger.info(
-                        "[PERF] Reused atomic first Personal message for AI history in %.3fs "
-                        "for user_id=%s, chat_id=%s",
-                        cache_fetch_time, user_id, chat_id,
-                    )
-                else:
-                    logger.info(f"[PERF] Cache fetch for AI history took {cache_fetch_time:.3f}s, found {len(cached_messages_str_list) if cached_messages_str_list else 0} messages for user_id={user_id}, chat_id={chat_id}")
-                
-                if cached_messages_str_list:
-                    logger.info(f"Found {len(cached_messages_str_list)} encrypted messages in AI cache for chat {chat_id}. Loading in chronological order (oldest first).")
-                    decryption_failures = 0
-                    # CRITICAL: Cache stores newest first (LPUSH), so we reverse to get chronological order (oldest first)
-                    # This ensures message history is in the correct order for AI processing
-                    for msg_str in reversed(cached_messages_str_list):
-                        try:
-                            msg_cache_data = json.loads(msg_str)
-                            
-                            # Decrypt content using encryption_key_user_server (Vault)
-                            encrypted_content = msg_cache_data.get("encrypted_content")
-                            if not encrypted_content:
-                                logger.debug(f"Cached message missing encrypted_content for chat {chat_id}, skipping for AI history")
-                                continue
-                            
-                            try:
-                                # The atomic one-message row was just encrypted from
-                                # this sanitized plaintext in this request.
-                                decrypted_content = (
-                                    content_to_encrypt_str if reuse_atomic_first_message
-                                    else await encryption_service.decrypt_with_user_key(
-                                        encrypted_content, user_vault_key_id,
-                                    )
-                                )
-                                
-                                if not decrypted_content:
-                                    logger.warning(f"Failed to decrypt cached message content for chat {chat_id} (vault_key: {user_vault_key_id[:20]}...), skipping")
-                                    decryption_failures += 1
-                                    continue
-                                    
-                            except Exception as e_decrypt:
-                                logger.warning(f"Error decrypting cached message for AI history in chat {chat_id} (vault_key: {user_vault_key_id[:20]}...): {e_decrypt}")
-                                decryption_failures += 1
-                                continue
-                        
-                            # Determine role and category for history messages
-                            history_role = msg_cache_data.get("role", "user" if msg_cache_data.get("sender_name") == final_sender_name else "assistant")
-                            history_category = msg_cache_data.get("category")
-                            cached_sender_name = msg_cache_data.get("sender_name", "user" if history_role == "user" else "assistant")
+                message_history_for_ai.extend(cached_history.history)
+                cached_message_count = cached_history.cached_message_count
+                decryption_failures = cached_history.decryption_failures
+                _current_message_resolved_in_history = cached_history.current_message_resolved
 
-                            # Ensure timestamp is an int
-                            history_timestamp_val: int
-                            try:
-                                history_timestamp_val = int(msg_cache_data.get("created_at"))
-                            except (ValueError, TypeError):
-                                logger.warning(f"Cached message for chat {chat_id} has non-integer or missing timestamp '{msg_cache_data.get('created_at')}'. Defaulting to current time.")
-                                history_timestamp_val = int(datetime.now(timezone.utc).timestamp())
-
-                            # CRITICAL: Resolve embed references in message content before adding to AI history
-                            # According to embeds architecture, messages contain embed references (JSON blocks)
-                            # that need to be replaced with actual embed content for LLM context
-                            canonical_content_digest = canonical_content_sha256(decrypted_content)
-                            decrypted_content = sanitize_agent_context_message({
-                                "role": history_role, "category": history_category, "content": decrypted_content,
-                            })["content"]
-                            resolved_content = decrypted_content
-                            try:
-                                from backend.core.api.app.services.embed_service import EmbedService
-                                embed_service = EmbedService(
-                                    cache_service=cache_service,
-                                    directus_service=directus_service,
-                                    encryption_service=encryption_service
-                                )
-                                resolved_content, _msg_fp_index = await embed_service.resolve_embed_references_in_content(
-                                    content=decrypted_content,
-                                    user_vault_key_id=user_vault_key_id,
-                                    log_prefix=f"[Chat {chat_id}]",
-                                    seen_embed_refs=_seen_embed_refs,
-                                )
-                                _embed_file_path_index.update(_msg_fp_index)
-
-                                # If this history entry IS the current user message (matched by
-                                # message_id), record its already-resolved content so we can reuse
-                                # it below instead of resolving the same message a second time.
-                                # Re-resolving after the seen_embed_refs counter was already updated
-                                # would assign "(2)" suffixes to the same embed_refs, creating
-                                # duplicate file_path_index entries → duplicate LLM TOON blocks →
-                                # skills like images.view called once per duplicate entry.
-                                if msg_cache_data.get("id") == message_id:
-                                    _current_message_resolved_in_history = resolved_content
-                                    logger.debug(
-                                        f"[Chat {chat_id}] Current message {message_id} was resolved "
-                                        f"as part of history — will reuse resolved content to avoid "
-                                        f"duplicate embed_ref suffixes."
-                                    )
-
-                                # Log if any embed references were found but not resolved
-                                if "```json" in decrypted_content and "```json" in resolved_content:
-                                    logger.debug(
-                                        f"[Chat {chat_id}] Some embed references may not have been resolved "
-                                        f"(embeds may be missing from cache). Original content length: {len(decrypted_content)}, "
-                                        f"resolved length: {len(resolved_content)}"
-                                    )
-                            except Exception as e_resolve:
-                                logger.error(
-                                    f"Failed to resolve embed references in message for chat {chat_id}: {e_resolve}. "
-                                    f"Using original content. This may cause LLM context issues.",
-                                    exc_info=True
-                                )
-                                # Continue with original content if resolution fails
-
-                            message_history_for_ai.append(
-                                AIHistoryMessage(
-                                    message_id=msg_cache_data.get("id") or msg_cache_data.get("message_id"),
-                                    role=history_role,
-                                    category=history_category,
-                                    sender_name=cached_sender_name,
-                                    content=resolved_content, # Resolved content with embeds replaced
-                                    created_at=history_timestamp_val,
-                                    encrypted_native_cache_context=(
-                                        msg_cache_data.get("encrypted_native_cache_context")
-                                        if history_role == "assistant" else None
-                                    ),
-                                    native_cache_canonical_content_sha256=canonical_content_digest,
-                                )
-                            )
-                        except json.JSONDecodeError:
-                            logger.warning(
-                                f"Could not parse cached message string for chat {chat_id} "
-                                f"(message_length={len(msg_str) if isinstance(msg_str, str) else 0})"
-                            )
-                        except Exception as e_hist_parse:
-                            logger.warning(f"Error processing cached message for AI history: {e_hist_parse}")
-                    
-                    logger.info(
-                        "%s %s messages for AI history in chat %s (failures: %s/%s). "
-                        "Message roles: %s",
-                        "Reused" if reuse_atomic_first_message else "Successfully decrypted",
-                        len(message_history_for_ai), chat_id, decryption_failures,
-                        len(cached_messages_str_list),
-                        [msg.role for msg in message_history_for_ai],
-                    )
+                if cached_message_count:
                     
                     # messages_v is a sync revision, not a row count: queued edits and
                     # dispatch-status changes advance it without adding messages.
@@ -2458,13 +2378,13 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                     if len(message_history_for_ai) < 1:
                         if not is_team_chat and is_existing_chat:
                             # Existing chat with no history at all - request it
-                            logger.warning(f"No messages successfully decrypted from cache for chat {chat_id} ({decryption_failures} decryption failures out of {len(cached_messages_str_list)} cached). Requesting full history from client.")
+                            logger.warning(f"No messages successfully decrypted from cache for chat {chat_id} ({decryption_failures} decryption failures out of {cached_message_count} cached). Requesting full history from client.")
                             await manager.send_personal_message(
                                 {
                                     "type": "request_chat_history",
                                     "payload": {
                                         "chat_id": chat_id,
-                                        "reason": "cache_miss" if len(cached_messages_str_list) == 0 else "decryption_failed",
+                                        "reason": "cache_miss" if cached_message_count == 0 else "decryption_failed",
                                         "message": "Please resend your message with full chat history included"
                                     }
                                 },
@@ -2659,19 +2579,36 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
 
         benchmark_metadata = _sanitize_benchmark_metadata(payload.get("benchmark_metadata"))
         
+        _mark_recv("api_recv_history_ready")
         # 3. Construct AskSkillRequest payload
         # mate_id is set to None here; the AI app's preprocessor will select the appropriate mate.
         # If the user could explicitly select a mate for a chat, that pre-selected mate_id would be passed here.
         
         # Get user's timezone and system language for AI context
         # Fetch user data once from cache to avoid multiple cache lookups
-        if preference_read_task is not None:
-            user_data_for_prefs, cached_user_data_for_prefs, directus_preference_data = await preference_read_task
-            preference_read_task = None
-        else:
-            user_data_for_prefs, cached_user_data_for_prefs, directus_preference_data = (
-                await _read_ai_preference_fields(cache_service, directus_service, user_id)
-            )
+        # The preference read and the server-side Project focus read are
+        # independent pure reads; neither uses the other's result and the
+        # focus check below still runs after both complete.
+        async def _await_preference_fields():
+            if preference_read_task is not None:
+                return await preference_read_task
+            return await _read_ai_preference_fields(cache_service, directus_service, user_id)
+
+        (
+            (user_data_for_prefs, cached_user_data_for_prefs, directus_preference_data),
+            (current_project, active_project_focus),
+        ) = await asyncio.gather(
+            _await_preference_fields(),
+            focus_read_task if focus_read_task is not None else _active_project_context(
+                directus_service=directus_service,
+                cache_service=cache_service,
+                user_id=user_id,
+                chat_id=chat_id,
+            ),
+        )
+        preference_read_task = None
+        focus_read_task = None
+        _mark_recv("api_recv_prefs_and_focus_read")
         if directus_preference_data is not None:
             if directus_preference_data:
                 user_data_for_prefs = {
@@ -2742,17 +2679,32 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         else:
             learning_mode_context = {"enabled": False}
         
-        mentioned_settings_memories_cleartext = message_payload_from_client.get("mentioned_settings_memories_cleartext")
+        # Current clients send explicit Memory context as a turn-level field.
+        mentioned_settings_memories_cleartext = payload.get(
+            "mentioned_settings_memories_cleartext",
+            message_payload_from_client.get("mentioned_settings_memories_cleartext"),
+        ) if not is_incognito else None
         if mentioned_settings_memories_cleartext is not None and not isinstance(mentioned_settings_memories_cleartext, dict):
             mentioned_settings_memories_cleartext = None
             logger.warning("mentioned_settings_memories_cleartext is not a dict, ignoring")
         client_capabilities = server_client_capabilities(manager, user_id, device_fingerprint_hash)
-        current_project, active_project_focus = await _active_project_context(
-            directus_service=directus_service,
-            cache_service=cache_service,
-            user_id=user_id,
-            chat_id=chat_id,
-        )
+        requested_activation = payload.get("explicit_project_activation")
+        if requested_activation is not None and (
+            not isinstance(requested_activation, dict)
+            or not active_project_focus
+            or active_project_focus.get("activation_turn_id") != payload.get("turn_id")
+            or active_project_focus.get("project_id") != requested_activation.get("project_id")
+            or active_project_focus.get("focus_id") != requested_activation.get("focus_id")
+        ):
+            await manager.send_personal_message(
+                {"type": "error", "payload": {
+                    "code": "project_focus_admission_unavailable",
+                    "turn_id": payload.get("turn_id"),
+                    "message": "Project focus changed before this turn started. Reopen the Project and retry.",
+                }},
+                user_id, device_fingerprint_hash,
+            )
+            return
 
         # OPE-265: Pass the current chat title (decrypted by client) to post-processing
         # so the LLM can decide if the title needs updating when the conversation drifts.
@@ -2769,11 +2721,12 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         current_chat_metadata_v_from_client = _optional_int(message_payload_from_client.get("current_chat_metadata_v"))
         auto_speak_response_from_client = message_payload_from_client.get("auto_speak_response") is True
         assistant_speech_lazy_dispatch = message_payload_from_client.get("assistant_speech_lazy_dispatch") is True
+        _mark_recv("api_recv_prefs_read")
         from backend.shared.python_utils.voice_call_admission import admit_voice_call_turn
         voice_delivery = await admit_voice_call_turn(
             cache_service, message=message_payload_from_client, websocket_scope=websocket.scope,
             user_id=user_id, chat_id=chat_id, message_id=message_id,
-        )
+        ) if durable_voice_delivery is None else durable_voice_delivery
         voice_mode = voice_delivery.voice_mode
         voice_call_id = voice_delivery.voice_call_id
         voice_turn_id = voice_delivery.voice_turn_id
@@ -2899,6 +2852,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             recovery_public_key=(payload.get("recovery_public_key") if recovery_enqueue_result else None),
             chat_key_version=(payload.get("chat_key_version") if recovery_enqueue_result else None),
         )
+        _mark_recv("api_recv_request_built")
         logger.debug(f"Constructed AskSkillRequest with {len(message_history_for_ai)} messages in history")
 
         # This shared typed/dictation/call boundary follows scope, content
@@ -3091,7 +3045,6 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 await admit_fixed_active_input_reply(cache_service, ai_request_payload)
             queued_payload = ai_request_payload.model_dump()
             if recovery_enqueue_result:
-                from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import build_inference_commitment
                 committed_request = inference_request if inference_request is not None else _recovery_inference_request(
                     payload, manager, user_id, device_fingerprint_hash,
                 )
@@ -3311,6 +3264,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             fresh_task_claim_id = candidate_id
         if is_incognito:
             ai_request_payload.volatile_dispatch_task_id = fresh_task_claim_id
+        _mark_recv("api_recv_queue_checked")
         if not is_incognito and protocol_epoch == 0:
             legacy_task_identity = hashlib.sha256(
                 f"{user_id}:{chat_id}:{message_id}".encode()
@@ -3369,7 +3323,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         ai_call_start = time.time()
         broker_invoked = False
         try:
-            if voice_mode:
+            if voice_mode and durable_voice_delivery is None:
                 # The call may end during durable admission/context preparation.
                 await admit_voice_call_turn(
                     cache_service, message=message_payload_from_client, websocket_scope=websocket.scope,
@@ -3404,6 +3358,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 )
             if role == "user" and latest_turn_deferred:
                 await cache_service.delete(queued_turn_pending_key(user_id, chat_id, message_id))
+            _mark_recv("api_recv_admission_done")
             request_payload = ai_request_payload.model_dump()
             logger.debug(f"Dispatching ai.ask in-process for chat {chat_id}, message {message_id}")
             if recovery_enqueue_result:
@@ -3415,6 +3370,14 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 )
                 if release.get("status") not in ("released", "already_released"):
                     raise RuntimeError("Durable inference outbox is unavailable")
+                if durable_voice_delivery and ai_request_payload.voice_mode:
+                    from backend.apps.ai.processing.voice_priority_handoff import schedule_first_voice_priority
+                    from backend.shared.providers.typesafe.client import DEFAULT_JEV_MODEL
+
+                    schedule_first_voice_priority(
+                        ai_request_payload, DEFAULT_JEV_MODEL,
+                        getattr(websocket.app.state, "secrets_manager", None),
+                    )
 
             if is_team_chat or is_incognito:
                 from backend.shared.python_utils.ai_task_cancellation import record_cancellation_scope
@@ -3449,10 +3412,21 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 finally:
                     active_authenticated_volatile_ai.reset(volatile_token)
             else:
+                from backend.apps.ai.tasks.warm_project_turn import bind_released_warm_project_turn
                 from backend.shared.python_utils.active_input_authority import authorize_active_input_dispatch
 
-                with authorize_active_input_dispatch(user_id, chat_id, message_id):
+                released_outbox = recovery_enqueue_result or {}
+                with (
+                    authorize_active_input_dispatch(user_id, chat_id, message_id),
+                    bind_released_warm_project_turn(
+                        released_outbox.get("inference_task_id"),
+                        released_outbox.get("outbox_id"),
+                        ai_request_payload.recovery_turn_id,
+                        cache_service,
+                    ),
+                ):
                     broker_invoked = True
+                    _mark_recv("api_recv_pre_dispatch")
                     response_data = await get_global_registry().dispatch_skill(
                         "ai", "ask", request_payload,
                     )
@@ -3506,7 +3480,10 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                     device_fingerprint_hash=device_fingerprint_hash
                 )
                 if is_team_chat:
-                    active_member_hashes = await directus_service.team.list_active_member_hashes(str(team_id))
+                    active_member_hashes = await team_chat_relay_recipient_hashes(
+                        directus_service, str(chat_id), str(team_id),
+                        await directus_service.team.list_active_member_hashes(str(team_id)),
+                    )
                     await broadcast_team_event(
                         manager=manager,
                         active_member_user_ids=(),
@@ -3529,6 +3506,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         ),
                     )
                 logger.debug(f"Sent 'ai_task_initiated' ack to client for task {ai_task_id}")
+                dispatched_task_id = ai_task_id
             else:
                 raise RuntimeError(f"AI dispatcher returned no task_id. Response: {response_data}")
 
@@ -3607,6 +3585,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 _otel_span.set_attribute("ws.result_status", "ok")
             except Exception:
                 pass
+        return dispatched_task_id
 
     except Exception as e: # This is the outer try-except for the whole handler
         handler_total_time = time.time() - handler_start_time
@@ -3633,10 +3612,11 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         failure_identity = f"{payload.get('chat_id')}:{payload.get('message_id')}" if isinstance(payload, dict) and payload.get("message_id") else ""
         await notify_chat_failure(failure_identity, stage="dispatch", category="unexpected_error")
     finally:
-        if preference_read_task is not None:
-            if not preference_read_task.done():
-                preference_read_task.cancel()
-            await asyncio.gather(preference_read_task, return_exceptions=True)
+        for unused_read in (preference_read_task, focus_read_task):
+            if unused_read is not None:
+                if not unused_read.done():
+                    unused_read.cancel()
+                await asyncio.gather(unused_read, return_exceptions=True)
         # End the OTel span and detach context via ws_span_helper
         if _otel_span is not None:
             try:

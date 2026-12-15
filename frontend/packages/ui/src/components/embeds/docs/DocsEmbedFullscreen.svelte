@@ -204,6 +204,13 @@
       && !hasPII && includedOriginalHtmlContent === null
   );
 
+  let openedInEditMode = false;
+  $effect(() => {
+    if (!data.openInEditMode || !canEdit || openedInEditMode) return;
+    openedInEditMode = true;
+    editing = true;
+  });
+
   /** The header Edit button: opens the editor; while editing it is the check mark that saves and closes it. */
   function toggleDocsEdit(): void {
     // A save closes the editor before its saving flag is reset, so start each edit clean.

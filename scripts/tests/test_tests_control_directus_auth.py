@@ -96,8 +96,8 @@ def test_directus_store_falls_back_to_running_compose_api_container(monkeypatch)
         if command[:3] == ["docker", "exec", "api"]:
             return subprocess.CompletedProcess(command, 1, stdout="", stderr="container api is not running")
         if command[:2] == ["docker", "ps"] and "label=com.docker.compose.service=api" in command:
-            return subprocess.CompletedProcess(command, 0, stdout="opendates-api-1\n", stderr="")
-        if command[:3] == ["docker", "exec", "opendates-api-1"]:
+            return subprocess.CompletedProcess(command, 0, stdout="example-api-1\n", stderr="")
+        if command[:3] == ["docker", "exec", "example-api-1"]:
             assert "DIRECTUS_ADMIN_EMAIL" in command[-1]
             assert "DATABASE_ADMIN_EMAIL" in command[-1]
             return subprocess.CompletedProcess(command, 0, stdout="fallback-token\n", stderr="")
@@ -110,7 +110,7 @@ def test_directus_store_falls_back_to_running_compose_api_container(monkeypatch)
     assert store.token == "fallback-token"
     assert calls[2][:3] == ["docker", "exec", "api"]
     assert calls[3][:2] == ["docker", "ps"]
-    assert calls[4][:3] == ["docker", "exec", "opendates-api-1"]
+    assert calls[4][:3] == ["docker", "exec", "example-api-1"]
 
 
 def test_directus_request_refreshes_token_once_after_unauthorized(monkeypatch):

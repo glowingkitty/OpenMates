@@ -18,6 +18,8 @@ import threading
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable, Iterable, Literal
+from backend.shared.providers.e2b_spend import guarded_e2b_call
+
 
 if TYPE_CHECKING:
     from backend.core.api.app.utils.secrets_manager import SecretsManager
@@ -565,7 +567,8 @@ def run_code_in_e2b(
     try:
         _emit(on_output, "status", "Starting sandbox...\n")
         template_options = {"template": os.environ[CODE_RUN_TEMPLATE_ENV]} if os.getenv(CODE_RUN_TEMPLATE_ENV) else {}
-        sandbox = Sandbox.create(
+        sandbox = guarded_e2b_call(
+            Sandbox.create,
             **template_options,
             api_key=api_key,
             secure=True,

@@ -43,10 +43,7 @@ fn chat_id(i: &Invocation) -> Result<String, CliError> {
         .ok()
         .filter(|id| id.to_string() == target.to_ascii_lowercase())
         .map(|id| id.to_string())
-        .ok_or_else(|| CliError::Unsupported {
-            command: i.command_path(),
-            reason: "Use the full hyphenated chat UUID.".into(),
-        })
+        .ok_or_else(|| CliError::Invalid(format!("Chat '{target}' not found.")))
 }
 
 pub(super) async fn execute(

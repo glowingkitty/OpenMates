@@ -21,6 +21,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from backend.shared.providers.e2b_spend import guarded_e2b_call
+
 from backend.shared.providers.e2b_code_runner import (
     CODE_RUN_TEMPLATE_ENV,
     CancelCallback,
@@ -237,15 +239,17 @@ def _connect_or_create(state: WorkspaceState | None, api_key: str, on_output: Ou
 
     if state is not None and time.time() - state.created_at < WORKSPACE_MAX_LIFETIME_SECONDS:
         try:
-            sandbox = Sandbox.connect(state.sandbox_id, api_key=api_key, retries=0)
-            sandbox.set_timeout(WORKSPACE_IDLE_TIMEOUT_SECONDS)
+            sandbox = guarded_e2b_call(Sandbox.connect, state.sandbox_id, api_key=api_key, retries=0)
+            guarded_e2b_call(sandbox.set_timeout, WORKSPACE_IDLE_TIMEOUT_SECONDS,
+                             supplier_runtime_seconds=WORKSPACE_IDLE_TIMEOUT_SECONDS)
             _emit(on_output, "status", "Reusing the Project workspace...\n")
             return sandbox, True
         except SandboxException as exc:  # gone, expired or killed: rebuild from the snapshot
             _emit(on_output, "status", f"Workspace unavailable ({type(exc).__name__}); starting a new one...\n")
     _emit(on_output, "status", "Starting sandbox...\n")
     template = {"template": os.environ[CODE_RUN_TEMPLATE_ENV]} if os.getenv(CODE_RUN_TEMPLATE_ENV) else {}
-    sandbox = Sandbox.create(
+    sandbox = guarded_e2b_call(
+        Sandbox.create,
         **template, api_key=api_key, secure=True, timeout=WORKSPACE_IDLE_TIMEOUT_SECONDS,
         allow_internet_access=True, network={"allow_public_traffic": False},
         metadata={"openmates_purpose": "cloud_project_workspace"},
@@ -361,7 +365,8 @@ def run_workspace_command(
         changes.append(FileChange(path=path, kind="delete", expected_base=snapshot_shas.get(path)))
         current.synced.pop(path, None)
     current.unsynced = unsynced
-    sandbox.set_timeout(WORKSPACE_IDLE_TIMEOUT_SECONDS)
+    guarded_e2b_call(sandbox.set_timeout, WORKSPACE_IDLE_TIMEOUT_SECONDS,
+                             supplier_runtime_seconds=WORKSPACE_IDLE_TIMEOUT_SECONDS)
     return WorkspaceOutcome(
         exit_code=exit_code, duration_seconds=time.monotonic() - started, sandbox_id=sandbox_id,
         reused=reused, state=current, changes=changes, not_synced=not_synced, ready=ready,

@@ -6,7 +6,7 @@
 //! nothing. The page sends the returned frames on its one main socket.
 use super::{BrowserCoreClient, worker_only};
 use openmates_sdk::Error;
-use openmates_sdk::client::{VoiceHeardBoundary, VoiceTurnPrepared};
+use openmates_sdk::client::{VoiceHeardBoundary, VoiceTurnPrepared, VoiceTurnProjectContext};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -26,6 +26,7 @@ struct Entry {
 thread_local! {
     // One wasm instance, one Worker thread: a plain map is the whole store.
     static TURNS: RefCell<HashMap<String, Entry>> = RefCell::new(HashMap::new());
+    static PROJECT_CONTEXT: RefCell<HashMap<String, VoiceTurnProjectContext>> = RefCell::new(HashMap::new());
     static NEXT: RefCell<u64> = const { RefCell::new(0) };
 }
 
@@ -166,6 +167,7 @@ impl BrowserCoreClient {
         heard_boundary_json: &str,
         final_text: &str,
         created_at: f64,
+        defer_project_context: bool,
     ) -> Result<String, JsValue> {
         worker_only()?;
         self.status(handle, generation)?;
@@ -175,7 +177,10 @@ impl BrowserCoreClient {
         let Entry {
             turn_id, prepared, ..
         } = entry;
-        let prepared = prepared.ok_or_else(|| refusal("voice_turn_not_prepared"))?;
+        let mut prepared = prepared.ok_or_else(|| refusal("voice_turn_not_prepared"))?;
+        if defer_project_context {
+            prepared.defer_active_project_context();
+        }
         let boundary = heard_boundary(heard_boundary_json)?;
         if !(created_at.is_finite() && created_at >= 0.0 && created_at.fract() == 0.0)
             || created_at > MAX_SAFE_SECONDS
@@ -192,16 +197,44 @@ impl BrowserCoreClient {
             .await
             .map_err(code)?;
         self.status(handle, generation)?;
-        Ok(
-            json!({"admit": done.admit, "userMessage": done.user_message, "waitAi": done.wait_ai})
-                .to_string(),
-        )
+        let mut result =
+            json!({"admit": done.admit, "userMessage": done.user_message, "waitAi": done.wait_ai});
+        if let Some(project) = done.project_context {
+            result["projectContextRouting"] = project.routing_frame();
+            PROJECT_CONTEXT
+                .with(|pending| pending.borrow_mut().insert(voice_id.to_owned(), project));
+        }
+        Ok(result.to_string())
+    }
+
+    /// Resolve one optional Project context job. Return the bound details or a
+    /// failure frame so the server can settle an admitted turn without a retry.
+    pub async fn voice_turn_project_details(
+        &mut self,
+        handle: &str,
+        generation: f64,
+        voice_id: &str,
+    ) -> Result<String, JsValue> {
+        worker_only()?;
+        self.status(handle, generation)?;
+        let job = PROJECT_CONTEXT
+            .with(|pending| pending.borrow_mut().remove(voice_id))
+            .ok_or_else(|| refusal("voice_turn_unknown"))?;
+        let failure = job.failure_frame();
+        let result = self.client.voice_turn_project_details(job).await;
+        self.status(handle, generation)?;
+        Ok(match result {
+            Ok(frame) => json!({"type": "chat_turn_context_ready", "frame": frame}),
+            Err(_) => json!({"type": "chat_turn_context_failed", "frame": failure}),
+        }
+        .to_string())
     }
 
     /// Drop a begun or prepared turn. Emits nothing; unknown ids are ignored.
     pub fn voice_turn_discard(&mut self, voice_id: &str) -> Result<(), JsValue> {
         worker_only()?;
         TURNS.with(|t| t.borrow_mut().remove(voice_id));
+        PROJECT_CONTEXT.with(|pending| pending.borrow_mut().remove(voice_id));
         Ok(())
     }
 }

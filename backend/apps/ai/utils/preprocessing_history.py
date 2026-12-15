@@ -23,7 +23,7 @@ def normalize_preprocessing_message_history(message_history: List[Dict[str, Any]
         last_role = last_message.get("role") or ("user" if last_message.get("sender_name") == "user" else "assistant")
         if last_role == "user":
             break
-        if str(last_message.get("content") or "").strip() == STANDARDIZED_USER_ERROR_MESSAGE:
+        if str(last_message.get("content") or "").strip().startswith(STANDARDIZED_USER_ERROR_MESSAGE):
             normalized.pop()
             continue
         break

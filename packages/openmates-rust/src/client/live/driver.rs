@@ -7,6 +7,7 @@
 use super::LiveError;
 use super::LiveItemKind;
 use super::engine::SealedUpdate;
+use super::project_preview::PreviewGate;
 use super::session::LiveSession;
 use super::session_types::{Action, CheckpointRequest, CheckpointResult, Event, Status};
 use serde_json::Value;
@@ -101,6 +102,20 @@ pub trait LiveIo {
         version: i64,
     ) -> Result<String, LiveError>;
 
+    /// Reads the two exact versions needed to adopt a durable Project edit.
+    ///
+    /// # Errors
+    /// The authorized Project head or either encrypted revision is unavailable.
+    async fn read_project_commit_text(
+        &mut self,
+        item_id: &str,
+        revision: i64,
+    ) -> Result<(String, String), LiveError> {
+        let base = self.read_version_text(item_id, revision - 1).await?;
+        let edited = self.read_version_text(item_id, revision).await?;
+        Ok((base, edited))
+    }
+
     /// `POST /v1/embeds/{embed_id}/assistant-change-outcome` with `body`.
     ///
     /// # Errors
@@ -122,6 +137,15 @@ pub trait LiveIo {
     fn opened_project(&self, _item_id: &str) -> Option<&str> {
         None
     }
+
+    /// The text of committed `version` this replica already read, if it still holds it.
+    /// Committed versions never change, so it spares reading that version back.
+    fn remembered_text(&self, _item_id: &str, _version: i64) -> Option<String> {
+        None
+    }
+
+    /// Records the text of committed `version` for [`Self::remembered_text`].
+    fn remember_text(&mut self, _item_id: &str, _version: i64, _text: &str) {}
 }
 
 /// A [`LiveSession`] plus the [`LiveIo`] that performs its actions.
@@ -260,6 +284,8 @@ impl<I: LiveIo> LiveDriver<I> {
                 }
             }
         }
+        let preview_settlements = self.session.expire_project_previews(now_ms, &events);
+        events.extend(preview_settlements);
         Ok(events)
     }
 
@@ -420,6 +446,39 @@ impl<I: LiveIo> LiveDriver<I> {
         {
             return Ok(None);
         }
+        if matches!(
+            message_type,
+            "embed_assistant_project_preview" | "embed_assistant_project_preview_resolved"
+        ) {
+            let opening = message_type == "embed_assistant_project_preview";
+            let item = payload["embed_id"].as_str();
+            let project = payload["project_id"]
+                .as_str()
+                .filter(|value| !value.is_empty());
+            let opened = item.and_then(|id| self.io.opened_project(id));
+            let gate = match (opened, project) {
+                (None, _) => Some(PreviewGate::NoOpenProject),
+                (Some(opened), Some(claimed)) if opened == claimed => None,
+                _ => Some(PreviewGate::ProjectMismatch),
+            };
+            let (mut events, gate) = match gate {
+                Some(gate) => (Vec::new(), gate),
+                None => self
+                    .session
+                    .project_preview_outcome(opening, payload, now_ms),
+            };
+            if opening && gate != PreviewGate::Accepted {
+                events.push(Event::ProjectPreviewGate {
+                    item_id: item.unwrap_or_default().to_owned(),
+                    operation_id: payload["operation_id"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    reason: gate.as_str(),
+                });
+            }
+            return Ok(Some(events));
+        }
         if message_type == "embed_assistant_project_commit" {
             let Some((item, project, operation, revision)) = payload["embed_id"]
                 .as_str()
@@ -437,8 +496,23 @@ impl<I: LiveIo> LiveDriver<I> {
             {
                 return Ok(Some(Vec::new()));
             }
-            let base = self.io.read_version_text(item, revision - 1).await?;
-            let committed = self.io.read_version_text(item, revision).await?;
+            // The complete server preview of this operation is the committed text, and the
+            // base is the version this replica holds: adopt without reading either back.
+            let held = self
+                .session
+                .previewed_commit(item, operation, revision)
+                .and_then(|(base_revision, committed)| {
+                    self.io
+                        .remembered_text(item, base_revision)
+                        .map(|base| (base, committed))
+                });
+            let (base, committed) = match held {
+                Some(pair) => {
+                    self.io.remember_text(item, revision, &pair.1);
+                    pair
+                }
+                None => self.io.read_project_commit_text(item, revision).await?,
+            };
             let actions = self
                 .session
                 .adopt_project_commit(item, operation, revision, &base, &committed, now_ms)?;
@@ -446,6 +520,38 @@ impl<I: LiveIo> LiveDriver<I> {
         }
         let actions = self.session.on_frame(message_type, payload, now_ms)?;
         self.run(actions, now_ms).await.map(Some)
+    }
+
+    /// Routes a turn frame the chat handler also receives: `send_embed_data` builds the
+    /// streaming preview, cancel/error frames and a refusal note withdraw it.
+    pub fn on_stream_frame(
+        &mut self,
+        message_type: &str,
+        payload: &Value,
+        now_ms: u64,
+    ) -> Vec<Event> {
+        if message_type == "send_embed_data" {
+            return self.on_embed_stream(payload, now_ms);
+        }
+        if message_type == super::project_preview_stream::PREVIEW_FRAME {
+            return self.session.on_project_preview_frame(payload, now_ms);
+        }
+        if super::project_preview_stream::stream_frame_withdraws(message_type, payload) {
+            return self.withdraw_stream_previews();
+        }
+        Vec::new()
+    }
+
+    /// A `send_embed_data` frame seen by the host (it is not consumed here, unlike live
+    /// frames): builds the streaming Project edit preview from a code embed in progress.
+    pub fn on_embed_stream(&mut self, payload: &Value, now_ms: u64) -> Vec<Event> {
+        self.session.on_project_stream_embed(payload, now_ms)
+    }
+
+    /// The turn errored or was cancelled, or a refusal note arrived: withdraws the
+    /// client-built streaming previews.
+    pub fn withdraw_stream_previews(&mut self) -> Vec<Event> {
+        self.session.withdraw_project_stream_previews()
     }
 
     /// Periodic clock tick (the host calls it every 2 seconds): presence expiry and due
@@ -457,4 +563,10 @@ impl<I: LiveIo> LiveDriver<I> {
         let actions = self.session.tick(now_ms);
         self.run(actions, now_ms).await
     }
+}
+
+/// Whether [`LiveDriver::on_stream_frame`] has something to do with this frame type; the
+/// frame is never consumed.
+pub fn is_stream_frame(message_type: &str) -> bool {
+    super::project_preview_stream::is_stream_frame(message_type)
 }

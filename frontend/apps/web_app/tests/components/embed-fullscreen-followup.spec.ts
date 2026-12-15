@@ -31,6 +31,28 @@ for (const width of [390, 1280]) {
   });
 }
 
+// contract-test: supporting surface=gui.web assertions=projects.items.embed-follow-up
+test('a search-opened result accepts a follow-up for a new Project chat', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/dev/preview/embeds/ResultEmbedFollowupFixture?chrome=0&theme=light&width=390&variant=projectSearch');
+  await waitForComponentPreview(page);
+  const fullscreen = page.getByTestId('embed-fullscreen-overlay');
+  await waitForComponentMotion(fullscreen);
+  const input = fullscreen.getByTestId('apps-request-textarea');
+  await input.click();
+  await expect(input).toBeFocused();
+  await expect(fullscreen.getByRole('img', { name: 'A mountain at sunset' })).toBeVisible();
+  await input.fill('Which route is shown here?');
+  await testInfo.attach('search-follow-up-focused', { body: await fullscreen.screenshot(), contentType: 'image/png' });
+  await fullscreen.getByTestId('apps-request-submit').click();
+  await expect(page.getByTestId('followup-destination')).toBeEmpty();
+  const document = page.getByTestId('followup-document');
+  await expect(document).toContainText('@project:11111111-1111-4111-8111-11111111f012');
+  await expect(document).toContainText('Which route is shown here?');
+  await expect(document).toContainText('"embed_id": "11111111-1111-4111-8111-11111111f011"');
+  await expect(document).toContainText('"reference_only": true');
+});
+
 test.use({
   launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   permissions: ['microphone'],

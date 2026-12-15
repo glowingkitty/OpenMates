@@ -170,7 +170,8 @@ def test_finished_chat_answering_continue_prompts_is_archived_not_woken(tmp_path
 
 
 def test_done_chat_still_holding_a_slot_alerts(monkeypatch):
-    busy = chat(status="shell", pushed_done="done", children=["bash -c eval 'sleep 9999' < /dev/null"],
+    monkeypatch.setattr(lifecycle, "command_usage", lambda _: (0.75, 50))
+    busy = chat(status="shell", pushed_done="done", children=["python build_index.py"],
                 last_activity=NOW - 3600)
     case = collect({CHAT: busy})[CHAT]
     assert case["kind"] == "done_slot" and "running a shell command" in case["reason"]
@@ -192,6 +193,8 @@ def test_watchdog_alerts_coordinator_case_once_and_archives_finished_loop(tmp_pa
     for _ in range(3):
         watchdog.coordinate(CHAT, dict(incident), marks, path, NOW, {}, None, True)
     assert len(sent) == 1
+    assert f"Fix settings ({CHAT[:8]}) is waiting on Marco" in sent[0]
+    assert "Task unlinked" in sent[0] and "Answer it there" in sent[0]
     watchdog.coordinate(CHAT, {**incident, "since": NOW, "scope_step": NOW}, marks, path, NOW, {}, None, True)
     assert len(sent) == 2  # a new dialog is a new occurrence
     loop = {**incident, "kind": "finished_loop", "alert_only": False}

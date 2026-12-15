@@ -32,6 +32,8 @@ pub mod session;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod shell_session;
 pub mod task_order;
+#[cfg(all(not(target_arch = "wasm32"), not(all(target_os = "watchos", target_pointer_width = "32"))))]
+pub mod tls;
 pub mod test_result_embed;
 pub mod toon_decode;
 pub mod view_model;

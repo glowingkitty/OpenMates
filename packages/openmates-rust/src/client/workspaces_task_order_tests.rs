@@ -92,6 +92,8 @@ async fn complete_pagination_keeps_wire_order_and_position_metadata_for_personal
         let mut c = super::delete_tests::client(&api, team, false);
         if team {
             c.team_key = Some((TEAM.into(), zeroize::Zeroizing::new([7; 32])));
+            // A cached Team key whose previous-key chain this process already loaded.
+            c.team_previous_keys = c.team_key.as_ref().map(|(team, _)| (team.clone(), Vec::new()));
         }
         let items = c.list(Workspace::Tasks).await.unwrap();
         assert_eq!(items.len(), 101);

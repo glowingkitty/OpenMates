@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// figma-visual-proof: not-required. This test exercises the pending focus store.
 import { get } from 'svelte/store';
 import { activeChatFocusStore } from '../activeChatFocusStore';
 import { pendingFocusActivationStore } from '../pendingFocusActivationStore';
@@ -28,7 +29,7 @@ describe('pending focus activation lifecycle', () => {
     activeChatFocusStore.clearActiveFocus('chat-one');
     pendingFocusActivationStore.set('embed-one', { ...request, expiresAt: request.expiresAt + 1000 });
     expect(get(pendingFocusActivationStore)['embed-one']).toMatchObject({ confirmed: true, expiresAt: request.expiresAt + 1000 });
-    expect(pendingFocusActivationStore.getSelectedSpecialist('embed-one')).toEqual(specialist);
+    expect(pendingFocusActivationStore.getSelectedSpecialists('embed-one')).toEqual([specialist]);
     expect(pendingFocusActivationStore.getPolicy('embed-one')).toBe('approval');
     vi.advanceTimersByTime(6000);
     expect(get(pendingFocusActivationStore)['embed-one']).toMatchObject({ confirmed: true, expired: false });

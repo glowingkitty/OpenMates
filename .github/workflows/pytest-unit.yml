@@ -100,7 +100,7 @@ jobs:
           name: pytest-results
           path: test-results/
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
       - name: Fail if tests failed
         if: steps.pytest_run.outcome == 'failure' || steps.python_sdk_account_import_tests.outcome == 'failure'
         run: exit 1

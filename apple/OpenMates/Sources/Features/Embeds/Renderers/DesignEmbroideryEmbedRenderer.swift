@@ -386,7 +386,7 @@ struct DesignEmbroideryEmbedRenderer: View {
                             Text("\(index + 1)").font(.omSmall).foregroundStyle(Color.fontSecondary)
                                 .frame(width: 24, alignment: .trailing)
                             thread.swatch(size: 20)
-                            Text(thread.name).font(.omSmall).foregroundStyle(Color.fontPrimary).lineLimit(1)
+                            Text(thread.stage.map { AppStrings.embroideryStageName($0) } ?? thread.name).font(.omSmall).foregroundStyle(Color.fontPrimary).lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Text(thread.threadLengthM.map { "~\(EmbroideryDesignModel.formatThreadLength($0))" }
                                  ?? "\(EmbroideryDesignModel.formatCount(thread.stitchCount)) \(AppStrings.embroideryStitchesUnit)")

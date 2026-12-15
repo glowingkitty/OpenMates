@@ -1,37 +1,6 @@
 # Multi-stage Dockerfile for SvelteKit webapp
 # Stage 1: Build the application using pnpm
-FROM --platform=$BUILDPLATFORM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS builder
-
-# Build arguments for self-hosted deployments
-# VITE_API_URL: The full URL to your API server (e.g., http://192.168.1.100:8000)
-# VITE_UPLOAD_URL: The full URL to the upload server (e.g., https://upload.example.com)
-# These must be set at build time as Vite embeds them into the JavaScript bundle
-ARG VITE_API_URL
-ARG VITE_ENV
-ARG VITE_UPLOAD_URL
-ARG VITE_UPLOAD_URL_DEV
-ARG VITE_UPLOAD_URL_PROD
-ARG BUILD_COMMIT_SHA
-ARG BUILD_COMMIT_MESSAGE
-ARG BUILD_BRANCH
-ARG BUILD_TIMESTAMP
-ARG BUILD_VERSION_TAG
-
-# Set environment variables from build args for Vite to use during build
-ENV VITE_API_URL=${VITE_API_URL}
-ENV VITE_ENV=${VITE_ENV}
-ENV VITE_UPLOAD_URL=${VITE_UPLOAD_URL}
-ENV VITE_UPLOAD_URL_DEV=${VITE_UPLOAD_URL_DEV}
-ENV VITE_UPLOAD_URL_PROD=${VITE_UPLOAD_URL_PROD}
-ENV BUILD_COMMIT_SHA=${BUILD_COMMIT_SHA}
-ENV BUILD_COMMIT_MESSAGE=${BUILD_COMMIT_MESSAGE}
-ENV BUILD_BRANCH=${BUILD_BRANCH}
-ENV BUILD_TIMESTAMP=${BUILD_TIMESTAMP}
-ENV BUILD_VERSION_TAG=${BUILD_VERSION_TAG}
-ENV NODE_OPTIONS=--max-old-space-size=6144
-
-# Install pnpm globally
-RUN corepack enable && corepack prepare pnpm@10.23.0 --activate
+FROM --platform=$BUILDPLATFORM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS rust-builder
 
 # Set working directory
 WORKDIR /app
@@ -60,6 +29,14 @@ RUN apk add --no-cache curl build-base clang lld && \
 # Rust workspace for the client core (members live in packages/ and frontend/packages/)
 COPY Cargo.toml Cargo.lock ./
 COPY packages ./packages
+
+COPY frontend/packages/openmates-tui-native/Cargo.toml ./frontend/packages/openmates-tui-native/Cargo.toml
+COPY frontend/apps/web_app/scripts/build-rust-core-web.mjs ./frontend/apps/web_app/scripts/
+RUN node frontend/apps/web_app/scripts/build-rust-core-web.mjs /app/target/web-rust-core-pkg
+
+FROM --platform=$BUILDPLATFORM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS builder
+WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@10.23.0 --activate
 
 # Copy workspace configuration files
 COPY pnpm-workspace.yaml ./
@@ -95,8 +72,35 @@ RUN cp svelte.config.docker.js svelte.config.js
 # VITE_API_URL will be embedded into the JavaScript bundle during this step
 # serve compresses responses at runtime; avoid the static adapter's unbounded
 # parallel gzip/Brotli precompression after the memory-intensive Vite build.
-# Build the Rust client core package and turn the core on for this build.
-RUN node scripts/build-rust-core-web.mjs /app/target/web-rust-core-pkg
+# Keep the Rust toolchain and compiled dependencies outside the JavaScript build.
+COPY --from=rust-builder /app/target/web-rust-core-pkg /app/target/web-rust-core-pkg
+# Build arguments for self-hosted deployments
+# VITE_API_URL: The full URL to your API server (e.g., http://192.168.1.100:8000)
+# VITE_UPLOAD_URL: The full URL to the upload server (e.g., https://upload.example.com)
+# These must be set at build time as Vite embeds them into the JavaScript bundle
+ARG VITE_API_URL
+ARG VITE_ENV
+ARG VITE_UPLOAD_URL
+ARG VITE_UPLOAD_URL_DEV
+ARG VITE_UPLOAD_URL_PROD
+ARG BUILD_COMMIT_SHA
+ARG BUILD_COMMIT_MESSAGE
+ARG BUILD_BRANCH
+ARG BUILD_TIMESTAMP
+ARG BUILD_VERSION_TAG
+
+# Set environment variables from build args for Vite to use during build
+ENV VITE_API_URL=${VITE_API_URL}
+ENV VITE_ENV=${VITE_ENV}
+ENV VITE_UPLOAD_URL=${VITE_UPLOAD_URL}
+ENV VITE_UPLOAD_URL_DEV=${VITE_UPLOAD_URL_DEV}
+ENV VITE_UPLOAD_URL_PROD=${VITE_UPLOAD_URL_PROD}
+ENV BUILD_COMMIT_SHA=${BUILD_COMMIT_SHA}
+ENV BUILD_COMMIT_MESSAGE=${BUILD_COMMIT_MESSAGE}
+ENV BUILD_BRANCH=${BUILD_BRANCH}
+ENV BUILD_TIMESTAMP=${BUILD_TIMESTAMP}
+ENV BUILD_VERSION_TAG=${BUILD_VERSION_TAG}
+ENV NODE_OPTIONS=--max-old-space-size=6144
 ENV OPENMATES_RUST_CORE_PKG=/app/target/web-rust-core-pkg VITE_OPENMATES_RUST_CORE=1
 
 RUN OPENMATES_CI_PRECOMPRESS=0 pnpm build

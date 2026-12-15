@@ -14,7 +14,7 @@
  * Registration is the single hook in workerRuntime.ts (`registerCoreClientBorrows`).
  */
 import type { WorkerRuntimeState } from '../workerRuntimeState';
-import { retireOriginalClient } from '../workerRuntimeState';
+import { retireOriginalClient, runClientPhase } from '../workerRuntimeState';
 import type { RustClient } from '../workerRuntimeTypes';
 import { drainPendingSocketFrames } from '../workerSocketQueue';
 
@@ -128,6 +128,12 @@ export interface BorrowOptions {
 	 * no dispatcher holds it any more (retired or disposed), any client is lent.
 	 */
 	readonly prefer?: object;
+	/**
+	 * When the dispatcher is busy only with an open send, lend its client as one
+	 * more serialized client phase between the send's own phases. For server
+	 * frames that must not wait for a whole streamed turn (live Project commits).
+	 */
+	readonly betweenSendPhases?: boolean;
 }
 
 function matches(rt: WorkerRuntimeState, principal: string): boolean {
@@ -172,6 +178,33 @@ export function tryBorrowCoreClient(principal: string, observeBusy?: (reason: st
 const RETRY_MS = 20;
 
 /**
+ * Send phases run one at a time through runClientPhase (which holds `reading` and
+ * the auth-refresh lock), so a borrow taken as a phase never enters the send's Rust
+ * operation between its awaits. Returns null when no such dispatcher can lend now.
+ */
+async function borrowBetweenSendPhases(principal: string, options: BorrowOptions): Promise<CoreClientBorrow | null> {
+	const rt = [...sources].find((candidate) => matches(candidate, principal) && busyReason(candidate) === 'sending'
+		&& (options.prefer === undefined || candidate.client === options.prefer));
+	const client = rt?.client;
+	if (!rt || !client) return null;
+	let releasePhase!: () => void;
+	const held = new Promise<void>((resolve) => { releasePhase = resolve; });
+	const entered = await new Promise<boolean>((resolve) => {
+		runClientPhase(rt, client, async () => { resolve(true); await held; }).catch(() => resolve(false));
+	});
+	if (!entered) return null;
+	const status = client.admitted_status();
+	let snapshot: BorrowedCoreStatus | null = null;
+	try {
+		if (status.local_read_only !== true && status.principal.toLowerCase() === principal.toLowerCase()) {
+			snapshot = Object.freeze({ handle: status.handle, generation: status.generation, principal: status.principal });
+		}
+	} finally { status.free(); }
+	if (!snapshot) { releasePhase(); return null; }
+	return Object.freeze({ client, status: snapshot, release: () => releasePhase() });
+}
+
+/**
  * Waits (bounded) for an idle admitted client. Never borrows past `signal`.
  * `observeBusy` is told, per refused attempt, which dispatcher state was busy.
  */
@@ -185,6 +218,10 @@ export async function borrowCoreClient(principal: string, signal: AbortSignal, t
 		if (options.drainSocketFrames === true) await drainIdleSources(principal);
 		if (signal.aborted) throw new Error('cancelled');
 		const outcome = tryBorrowCoreClient(principal, observeBusy, options);
+		if (outcome === 'busy' && options.betweenSendPhases === true && options.drainSocketFrames !== true) {
+			const phase = await borrowBetweenSendPhases(principal, options);
+			if (phase) return phase;
+		}
 		if (outcome !== 'busy' || Date.now() >= deadline) return outcome;
 		await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
 	}

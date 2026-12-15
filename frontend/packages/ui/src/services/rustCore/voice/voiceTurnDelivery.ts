@@ -8,7 +8,8 @@
 import type { VoiceHeardBoundary } from '../../../types/chat';
 import { webSocketService } from '../../websocketService';
 import { waitForPreflightAcknowledgement } from '../../preflightAcknowledgement';
-import { beginVoiceTurn, commitVoiceTurn, discardVoiceTurn, prepareVoiceTurn } from './voiceTurnClient';
+import { beginVoiceTurn, commitVoiceTurn, discardVoiceTurn, prepareVoiceTurn, voiceTurnProjectDetails } from './voiceTurnClient';
+import type { VoicePreparationTiming } from './voiceTurnProtocol';
 
 const SNAPSHOT_TIMEOUT_MS = 10_000;
 
@@ -20,9 +21,10 @@ export interface CoreVoiceTurn {
 	content: string;
 	/** Seconds of the page's optimistic row, so the canonical row matches it. */
 	createdAt: number;
+	deferProjectContext?: boolean;
 	heardBoundary?: VoiceHeardBoundary;
 	/** Fixed-phase progress for content-free delivery evidence. */
-	enter(phase: string): void;
+	enter(phase: string, timing?: VoicePreparationTiming): void;
 	isCurrent(): boolean;
 }
 
@@ -70,7 +72,7 @@ export interface EarlyVoiceTurn {
  * no model and sends no admission; the caller discards an unused result.
  */
 export async function prepareVoiceTurnThroughCore(chatId: string, turnId: string,
-	enter: (phase: string) => void = () => {}, signal?: AbortSignal): Promise<EarlyVoiceTurn> {
+	enter: CoreVoiceTurn['enter'] = () => {}, signal?: AbortSignal): Promise<EarlyVoiceTurn> {
 	if (signal?.aborted) throw new CoreVoiceTurnError('scope_changed');
 	const connection = webSocketService.getConnectionForSend();
 	if (!connection) throw new CoreVoiceTurnError('disconnected');
@@ -81,8 +83,9 @@ export async function prepareVoiceTurnThroughCore(chatId: string, turnId: string
 		const result = await snapshotResult(begun.requestId, begun.frame, connection, signal);
 		if (signal?.aborted) throw new CoreVoiceTurnError('scope_changed');
 		enter('core_preparing');
-		await prepareVoiceTurn(begun.voiceId, result);
+		const timing = await prepareVoiceTurn(begun.voiceId, result);
 		if (signal?.aborted) throw new CoreVoiceTurnError('scope_changed');
+		enter('core_prepared', timing);
 		return { voiceId: begun.voiceId, connection };
 	} catch (error) {
 		void discardVoiceTurn(begun.voiceId);
@@ -129,6 +132,7 @@ export async function deliverVoiceTurnThroughCore(turn: CoreVoiceTurn, early?: P
 	void preparation.catch(() => undefined); // Persistence may finish or fail first.
 	let prepared: EarlyVoiceTurn | undefined;
 	let committed = false;
+	let pendingProjectContext = false;
 	try {
 		if (persistence && !await persistence) return false;
 		if (!turn.isCurrent()) throw new CoreVoiceTurnError('scope_changed');
@@ -158,6 +162,7 @@ export async function deliverVoiceTurnThroughCore(turn: CoreVoiceTurn, early?: P
 		const boundary = turn.heardBoundary;
 		const out = await commitVoiceTurn({
 			voiceId: prepared.voiceId, callId: turn.callId, finalText: turn.content, createdAt: turn.createdAt,
+			...(turn.deferProjectContext ? { deferProjectContext: true } : {}),
 			heardBoundary: boundary ? {
 				assistantMessageId: boundary.assistant_message_id,
 				completedSequences: boundary.completed_sequences,
@@ -166,6 +171,7 @@ export async function deliverVoiceTurnThroughCore(turn: CoreVoiceTurn, early?: P
 			} : null,
 		});
 		committed = true;
+		pendingProjectContext = out.projectContextRouting !== undefined;
 		if (!turn.isCurrent()) throw new CoreVoiceTurnError('scope_changed');
 		// Register before dispatch: the ACK may arrive before sendMessage resolves.
 		const ack = waitForPreflightAcknowledgement(turn.turnId, webSocketService, () => {}, undefined, true);
@@ -173,13 +179,44 @@ export async function deliverVoiceTurnThroughCore(turn: CoreVoiceTurn, early?: P
 		turn.enter('canonical_sending');
 		await webSocketService.sendMessage('chat_turn_admit', out.admit, { expectedConnection: prepared.connection });
 		turn.enter('receipt_reading');
-		await ack;
+		const routing = out.projectContextRouting;
+		if (!routing) {
+			await ack;
+			return true;
+		}
+		// Once admitted, the chat connection owns context delivery even if the
+		// caller hangs up. The Worker and the server both verify account scope.
+		const details = voiceTurnProjectDetails(prepared.voiceId).catch(() => undefined);
+		try {
+			await ack;
+		} catch (error) {
+			void discardVoiceTurn(prepared.voiceId);
+			throw error;
+		}
+		const expectedConnection = prepared.connection;
+		try {
+			await webSocketService.sendMessage('chat_turn_context_ready', routing, { expectedConnection });
+			const resolved = await details;
+			if (resolved) {
+				pendingProjectContext = false;
+				await webSocketService.sendMessage(resolved.type, resolved.frame, { expectedConnection });
+			} else {
+				const identity = { chat_id: routing.chat_id, turn_id: routing.turn_id, message_id: routing.message_id,
+					request_id: routing.request_id, team_id: routing.team_id };
+				await webSocketService.sendMessage('chat_turn_context_failed',
+					{ ...identity, reason: 'context_preparation_failed' }, { expectedConnection });
+			}
+		} catch {
+			// A lost context connection cannot resend the already committed turn.
+			// The server's existing context deadline settles an incomplete handoff.
+			void discardVoiceTurn(prepared.voiceId);
+		}
 		return true;
 	} finally {
 		controller.abort();
 		// Commit consumed the turn. A failed local write may interrupt preparation;
 		// cancel its socket listener, and discard any result that already landed.
-		if (!committed) {
+		if (!committed || pendingProjectContext) {
 			if (prepared) void discardVoiceTurn(prepared.voiceId);
 			else void discardEarlyVoiceTurn(preparation);
 		}

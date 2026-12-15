@@ -1,7 +1,10 @@
 //! One outstanding typed saved-send Client phase. No JSON/foreign constructor,
 //! arbitrary endpoint/callback, replacement Client or socket receive owner.
 use super::*;
-use super::super::send::{prepared_transport::PreparedTurnTransport,prepared_turn::PreparedTurnContext};
+use super::super::send::{
+    prepared_transport::{PreparedTurnMaterial, PreparedTurnTransport},
+    prepared_turn::PreparedTurnContext,
+};
 use super::super::send::turn_runtime::{SavedTurnClientPhases,TurnPhaseFuture};
 use tokio::sync::oneshot;
 #[path="owned_saved_send_catalogue.rs"]
@@ -278,13 +281,34 @@ impl Client {
                         // resource-completion witness, even if no socket was
                         // registered in this context. Keep that case held.
                         context.transport_resources_tracked.store(false,std::sync::atomic::Ordering::Release);
-                        let mut transport=active.prepare_saved_turn_transport(context.admission.chat.as_deref(),&text,&options,&child).await?;
+                        let mut transport = active
+                            .prepare_saved_turn_transport(context.admission.chat.as_deref(), &options, &child)
+                            .await?;
                         if context.socket.set(transport.ws.original_phase_handle()).is_err(){let _=transport.ws.close(None).await;return Err(Error::Cancelled)}
                         context.transport_resources_tracked.store(true,std::sync::atomic::Ordering::Release);
-                        let team=std::mem::take(&mut *transport.team_preparation);
-                        let prepared=active.prepare_turn_on_socket(&mut transport.ws,&transport.id,&transport.turn,&transport.message,
-                            &text,&transport.key,&transport.wrapped,transport.baseline,transport.new_chat,&transport.existing,&transport.chat,
-                            &updates,&child,transport.generation,team,&options,&context.admission.scope.crypto).await;
+                        let material = &mut transport.material;
+                        let team = std::mem::take(&mut *material.team_preparation);
+                        let prepared = active
+                            .prepare_turn_on_socket(
+                                &mut transport.ws,
+                                &material.id,
+                                &material.turn,
+                                &material.message,
+                                &text,
+                                &material.key,
+                                &material.wrapped,
+                                material.baseline,
+                                material.new_chat,
+                                &material.existing,
+                                &material.chat,
+                                &updates,
+                                &child,
+                                material.generation,
+                                team,
+                                &options,
+                                &context.admission.scope.crypto,
+                            )
+                            .await;
                         match prepared {
                             Ok(context)=>Ok(Reply::Prepared(Box::new(PreparedBundle{transport,context}))),
                             Err(error)=>{
@@ -517,7 +541,23 @@ async fn run_protocol(context:Arc<OwnedSendContext>,sender:mpsc::Sender<Envelope
             Reply::Prepared(value)=>value,_=>return Err(crate::client::send::refusal_trace::protocol_at!()),
         };
         let PreparedBundle{transport,context:prepared}=*bundle;
-        let PreparedTurnTransport{generation,id,turn,message,mut chat,new_chat,key,wrapped,baseline,existing:_,team_preparation:_,mut ws,release_scope:_}=transport;
+        let PreparedTurnTransport {
+            material:
+                PreparedTurnMaterial {
+                    generation,
+                    id,
+                    turn,
+                    message,
+                    mut chat,
+                    new_chat,
+                    key,
+                    wrapped,
+                    baseline,
+                    ..
+                },
+            mut ws,
+            ..
+        } = transport;
         let outcome=super::super::send::turn_runtime::receive_turn(&mut phases,&mut ws,prepared,&context.admission.scope.crypto,
             &id,&turn,&message,&text,&key,&wrapped,baseline,new_chat,&mut chat,&updates,&child,generation,&options,&mut trace,&mut task).await;
         let mut outcome=Plain::new(outcome?);

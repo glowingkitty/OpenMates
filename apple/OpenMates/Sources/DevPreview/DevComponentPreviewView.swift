@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (Project Focus review uses the existing Recommendations card).
 // Debug-only, account-independent hosts for production Apple UI components.
 // Fixtures and all editable state live in this view tree; no auth session,
 // draft repository, upload service, or send pipeline is constructed. The
@@ -657,9 +658,8 @@ private struct DevComponentPreviewCanvas: View {
                     createdAt: Date(timeIntervalSince1970: ended ? 1_792_067_580 : 1_792_067_460),
                     activeElapsedSeconds: ended ? 120 : 0)).padding(.spacing5)
             } else if configuration.variant.hasPrefix("agent-context-") {
-                AgentContextNoticeView(event: DevAgentContextFixture.event(configuration.variant), onAuthoring: { recommendation in
-                    lastAction = "authoring-click-" + recommendation.id
-                }).padding(.spacing5)
+                AgentContextNoticeView(event: DevAgentContextFixture.event(configuration.variant))
+                    .padding(.spacing5)
             } else if configuration.variant.hasPrefix("selected-text") {
                 DevMessageSelectionFixture(variant: configuration.variant)
             } else if configuration.variant == "fork-settings" {

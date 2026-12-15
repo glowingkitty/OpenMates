@@ -1,0 +1,7 @@
+var e=new Set([`text`,`plaintext`]);function t(e){return!e||e.trim().length===0}function n(e){return e.replace(/\r\n/g,`
+`).replace(/\r/g,`
+`)}function r(e){let t=e.match(/^([a-zA-Z0-9_+.#-]{1,32}):(.{1,512})$/);if(!t)return null;let n=t[1].trim().toLowerCase(),r=t[2].trim();return n.length===0||r.length===0||r.includes(`
+`)||!/[./\\]/.test(r)||/^\d+$/.test(n)?null:{language:n,filename:r}}function i(i,a={}){let o=n(i||``),s=o.indexOf(`
+`),c=r((s===-1?o:o.slice(0,s)).trimEnd());return{code:c?s===-1?``:o.slice(s+1):o,language:!t(a.language)&&!e.has((a.language||``).toLowerCase())?a.language:c?.language,filename:t(a.filename)?c?.filename:a.filename}}function a(e){if(!e)return 0;let t=n(e),r=t.endsWith(`
+`)?t.slice(0,-1):t;return r?r.split(`
+`).length:0}function o(t){let n=(t||``).trim().toLowerCase();if(!n||e.has(n))return``;let r={js:`JavaScript`,javascript:`JavaScript`,ts:`TypeScript`,typescript:`TypeScript`,py:`Python`,python:`Python`,cpp:`C++`,c:`C`,cs:`C#`,csharp:`C#`,java:`Java`,rust:`Rust`,go:`Go`,ruby:`Ruby`,php:`PHP`,swift:`Swift`,kotlin:`Kotlin`,yaml:`YAML`,yml:`YAML`,json:`JSON`,sql:`SQL`,bash:`Bash`,shell:`Shell`,dockerfile:`Dockerfile`,markdown:`Markdown`,md:`Markdown`,xml:`XML`,html:`HTML`,css:`CSS`,plist:`Property list`,entitlements:`Entitlements`,gradle:`Gradle`,toml:`TOML`,svelte:`Svelte`};return r[n]?r[n]:n.charAt(0).toUpperCase()+n.slice(1)}export{o as n,i as r,a as t};

@@ -179,7 +179,9 @@ export interface ActiveProjectFocus {
   active: true;
   project_id: string;
   focus_id: string;
+  activation_id?: string;
   specialist_focus_id?: string | null;
+  specialist_focus_ids?: string[]; // figma-visual-proof: not-required. Focus metadata returned by the API.
   team_id: string | null;
   activated_at: number;
 }
@@ -1330,23 +1332,87 @@ function logMetadataWarnings(warnings: Array<{ kind: "non_object" | "parse_error
   }
 }
 
-export async function getProjectContents(
-  project: ProjectViewModel,
-  context: ProjectApiContext = {},
-  chatOnly = false,
-): Promise<{
-  folders: ProjectFolderViewModel[];
-  items: ProjectItemViewModel[];
+type EncryptedProjectContents = {
+  folders: ProjectFolderRecord[];
+  items: ProjectItemRecord[];
+};
+
+export interface PreparedPersonalProjectInventory {
+  focus: ActiveProjectFocus;
+  revision: string;
+  project: ProjectViewModel;
+  contents: Awaited<ReturnType<typeof decryptProjectContents>>;
+  settings: ProjectSettingsViewModel;
+}
+
+/** Read only the metadata this browser can already decrypt in its active Personal Project. */
+export async function preparePersonalProjectInventory(chatId: string): Promise<PreparedPersonalProjectInventory | null> {
+  if (projectsAreDisabled()) return null;
+  assertCurrentProjectContext(null);
+  const identity = getWorkspaceCacheIdentity();
+  if (!identity) return null;
+  const query = new URLSearchParams({ chat_id: chatId, include_inventory: "true" });
+  const { focus, inventory, inventory_revision } = await requestJson<{
+    focus: ActiveProjectFocus | null;
+    inventory_revision?: string;
+    inventory?: EncryptedProjectContents & { project: EncryptedProjectRecord; settings: ProjectSettingsRecord };
+  }>(`/v1/projects/focus/current?${query}`, { cache: "no-store" });
+  if (!focus || !inventory || !inventory_revision || identity !== getWorkspaceCacheIdentity()) return null;
+  const project = await decryptProject(inventory.project, null);
+  if (!project || identity !== getWorkspaceCacheIdentity()) return null;
+  const [contents, settings] = await Promise.all([
+    decryptProjectContents(project, inventory),
+    decryptProjectSettings(inventory.settings, project.projectKey),
+  ]);
+  if (identity !== getWorkspaceCacheIdentity()) return null;
+  return { focus, revision: inventory_revision, project, contents, settings };
+}
+
+/** A digest-only verification reads current authorized metadata without resending the inventory. */
+export async function verifyPersonalProjectInventory(chatId: string, revision: string): Promise<{
+  focus: ActiveProjectFocus | null; inventory_revision?: string;
 }> {
-  const data = await requestJson<{
-    folders: ProjectFolderRecord[];
-    items: ProjectItemRecord[];
-  }>(
-    withProjectRemoteQuery(`/v1/projects/${project.project_id}/items`, {
-      team_id: context.teamId ?? project.teamId,
+  const query = new URLSearchParams({ chat_id: chatId, inventory_revision: revision });
+  return requestJson(`/v1/projects/focus/current?${query}`, { cache: "no-store" });
+}
+
+function fetchProjectContents(projectId: string, teamId?: string | null, chatOnly = false) {
+  return requestJson<EncryptedProjectContents>(
+    withProjectRemoteQuery(`/v1/projects/${encodeURIComponent(projectId)}/items`, {
+      team_id: teamId,
       ...(chatOnly ? { chat_only: "true" } : {}),
     }),
   );
+}
+
+export async function getProjectContents(
+  project: ProjectViewModel, context: ProjectApiContext = {}, chatOnly = false,
+) {
+  const encrypted = await fetchProjectContents(project.project_id, context.teamId ?? project.teamId, chatOnly);
+  return decryptProjectContents(project, encrypted);
+}
+
+/** Start the independently authorized ciphertext read without waiting for the Project key. */
+export function beginProjectInventoryRead(projectId: string, teamId: string | null) {
+  const identity = getWorkspaceCacheIdentity();
+  assertCurrentProjectContext(teamId);
+  const project = getProject(projectId, { teamId });
+  const encrypted = fetchProjectContents(projectId, teamId);
+  const contents = Promise.all([project, encrypted]).then(async ([record, data]) => {
+    if (identity !== getWorkspaceCacheIdentity() || record.project_id !== projectId || record.teamId !== teamId) {
+      throw new WorkspaceCacheDiscardedError();
+    }
+    const result = await decryptProjectContents(record, data);
+    if (identity !== getWorkspaceCacheIdentity()) throw new WorkspaceCacheDiscardedError();
+    return result;
+  });
+  return { project, contents };
+}
+
+async function decryptProjectContents(project: ProjectViewModel, data: EncryptedProjectContents): Promise<{
+  folders: ProjectFolderViewModel[];
+  items: ProjectItemViewModel[];
+}> {
   const folderInputs = await Promise.all(
     data.folders.map(async (folder) => ({
       record: folder as unknown as Record<string, unknown>,

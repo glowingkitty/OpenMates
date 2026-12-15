@@ -14,10 +14,6 @@ from celery.exceptions import Ignore, MaxRetriesExceededError
 from backend.core.api.app.services.cache import CacheService # Added for CacheService
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.utils.encryption import EncryptionService
-from backend.core.api.app.services.s3.service import S3UploadService
-from backend.core.api.app.services.pdf.invoice import InvoiceTemplateService
-from backend.core.api.app.services.pdf.credit_note import CreditNoteTemplateService
-from backend.core.api.app.services.email_template import EmailTemplateService
 from backend.core.api.app.utils.secrets_manager import SecretsManager
 from backend.core.api.app.services.translations import TranslationService
 from backend.shared.python_utils.celery_dedup import (
@@ -31,6 +27,10 @@ from backend.shared.python_utils.chat_failure_notifications import (
 )
 
 if TYPE_CHECKING:
+    from backend.core.api.app.services.s3.service import S3UploadService
+    from backend.core.api.app.services.pdf.invoice import InvoiceTemplateService
+    from backend.core.api.app.services.pdf.credit_note import CreditNoteTemplateService
+    from backend.core.api.app.services.email_template import EmailTemplateService
     from backend.core.api.app.services.invoiceninja.invoiceninja import InvoiceNinjaService
     from backend.core.api.app.services.payment.payment_service import PaymentService
 
@@ -431,6 +431,8 @@ class BaseServiceTask(DedupedTask):
         is_production = not is_dev # is_production is true if not development
 
         if self._s3_service is None:
+            from backend.core.api.app.services.s3.service import S3UploadService
+
             logger.debug(f"Initializing S3Service for task {self.request.id}")
             self._s3_service = S3UploadService(
                 secrets_manager=self._secrets_manager,
@@ -445,6 +447,8 @@ class BaseServiceTask(DedupedTask):
              logger.debug(f"S3Service already initialized for task {self.request.id}")
 
         if self._invoice_template_service is None:
+            from backend.core.api.app.services.pdf.invoice import InvoiceTemplateService
+
             logger.debug(f"Initializing InvoiceTemplateService for task {self.request.id}")
             self._invoice_template_service = InvoiceTemplateService(secrets_manager=self._secrets_manager) # Pass SecretsManager
             logger.debug(f"InvoiceTemplateService initialized for task {self.request.id}")
@@ -452,6 +456,8 @@ class BaseServiceTask(DedupedTask):
              logger.debug(f"InvoiceTemplateService already initialized for task {self.request.id}")
 
         if self._credit_note_template_service is None:
+            from backend.core.api.app.services.pdf.credit_note import CreditNoteTemplateService
+
             logger.debug(f"Initializing CreditNoteTemplateService for task {self.request.id}")
             self._credit_note_template_service = CreditNoteTemplateService(secrets_manager=self._secrets_manager) # Pass SecretsManager
             logger.debug(f"CreditNoteTemplateService initialized for task {self.request.id}")
@@ -459,6 +465,8 @@ class BaseServiceTask(DedupedTask):
              logger.debug(f"CreditNoteTemplateService already initialized for task {self.request.id}")
 
         if self._email_template_service is None:
+            from backend.core.api.app.services.email_template import EmailTemplateService
+
             logger.debug(f"Initializing EmailTemplateService for task {self.request.id}")
             self._email_template_service = EmailTemplateService(secrets_manager=self._secrets_manager) # Pass SecretsManager
             # EmailTemplateService might not need async init, depends on its implementation

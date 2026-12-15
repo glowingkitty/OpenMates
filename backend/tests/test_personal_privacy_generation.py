@@ -89,6 +89,7 @@ def test_receipt_one_use_socket_local_with_independent_pending_proofs():
         {"unchanged": True},
         {"turn_id": None},
         {"known_generation": 7},
+        {"omit_project_directory": "true"},
         {"request_id": "bad"},
         {"purpose": "prepare"},
     ],

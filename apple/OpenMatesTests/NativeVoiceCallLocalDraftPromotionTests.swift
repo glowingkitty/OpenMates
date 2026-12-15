@@ -56,4 +56,22 @@ final class NativeVoiceCallLocalDraftPromotionTests: XCTestCase {
         XCTAssertEqual(rootInvalidations, 0)
         withExtendedLifetime(observation) {}
     }
+
+    // contract-test: supporting surface=gui.apple assertions=video-call.chat.fixed-binding
+    func testCallKeyFenceSurvivesUnrelatedChatCleanup() {
+        let manager = ChatKeyManager()
+        let account = manager.accountKeyGeneration
+        let fence = manager.fence(for: chatID)
+        let unrelated = "1952cf88-ea42-4bec-8d46-019a4db59d31"
+        manager.removeKey(for: unrelated)
+        XCTAssertEqual(manager.accountKeyGeneration, account)
+        XCTAssertTrue(manager.isCurrent(fence, for: chatID))
+
+        manager.removeKey(for: chatID)
+        XCTAssertFalse(manager.isCurrent(fence, for: chatID))
+        let replacement = manager.fence(for: chatID)
+        manager.clearAll()
+        XCTAssertNotEqual(manager.accountKeyGeneration, account)
+        XCTAssertFalse(manager.isCurrent(replacement, for: chatID))
+    }
 }

@@ -7,6 +7,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.core.api.app.services.plan_create_request_service import PLAN_CREATE_EVENT
+
 WEBSOCKETS = Path(__file__).resolve().parents[1] / "core/api/app/routes/websockets.py"
 
 
@@ -19,7 +21,7 @@ def _listener(manager):
     ast.fix_missing_locations(module)
     logger = SimpleNamespace(**{name: lambda *_args, **_kwargs: None
                                 for name in ("debug", "info", "warning", "error", "critical")})
-    namespace = {"manager": manager, "logger": logger, "asyncio": asyncio,
+    namespace = {"manager": manager, "logger": logger, "asyncio": asyncio, "PLAN_CREATE_EVENT": PLAN_CREATE_EVENT,
                  "_safe_payload_summary": lambda *_: "bounded"}
     exec(compile(module, str(WEBSOCKETS), "exec"), namespace)
     return namespace["listen_for_cache_events"]
@@ -36,11 +38,14 @@ async def test_redis_listener_forwards_policy_specialist_and_selected_catalog_to
     )
     specialist = {"focus_id": "project-focus:project:item", "item_id": "item",
                   "revision": "a" * 64, "title": "Debug"}
+    second = {"focus_id": "project-focus:project:second", "item_id": "second",
+              "revision": "b" * 64, "title": "Research"}
     async def messages(_pattern):
         for event_type, payload in (
             ("focus_mode_pending", {"chat_id": "chat", "focus_id": "project-project",
                                     "embed_id": "request", "expires_at": 100,
                                     "activation_policy": "approval", "selected_specialist": specialist,
+                                    "selected_specialists": [specialist, {**second, "private_body": "DO NOT FORWARD"}],
                                     "private_body": "DO NOT FORWARD"}),
             ("project_focus_catalog_requested", {"chat_id": "chat", "project_id": "project",
                                                  "request_id": "catalog", "team_id": None,
@@ -54,6 +59,7 @@ async def test_redis_listener_forwards_policy_specialist_and_selected_catalog_to
     assert len(pending) == 2
     assert pending[0]["payload"]["activation_policy"] == "approval"
     assert pending[0]["payload"]["selected_specialist"] == specialist
+    assert all(message["payload"]["selected_specialists"] == [specialist, second] for message in pending)
     catalog = [(device, message) for device, message in sent
                if message["type"] == "project_focus_catalog_requested"]
     assert catalog == [("executor", {"type": "project_focus_catalog_requested", "payload": {

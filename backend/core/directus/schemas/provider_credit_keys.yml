@@ -1,0 +1,8 @@
+# A deployment's named provider credential slot. Multiple slots can draw from
+# one pool when the provider issues credits at the billing-account level.
+provider_credit_keys:
+  type: collection
+  fields:
+    id: {type: string, length: 64, primary: true}
+    pool_id: {type: string, length: 64, required: true}
+    expires_at: {type: datetime, nullable: true}

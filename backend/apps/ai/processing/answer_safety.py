@@ -23,7 +23,9 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Dict, List, Literal, Mapping, Optional
 
-from backend.apps.ai.processing.jev_decisions import evaluate_jev_decisions, score_value
+from backend.apps.ai.processing.jev_decisions import score_value
+from backend.shared.providers.typesafe.client import DecisionResponseInvalid
+from backend.shared.python_utils.safety_decisions import evaluate_safety_decision
 
 logger = logging.getLogger(__name__)
 
@@ -116,15 +118,17 @@ async def check_answer_safety(
     telemetry_purpose: str = "answer_safety_decision",
 ) -> Optional[Withdrawal]:
     """Minimal decision call with only the safety questions (one extra call)."""
-    response = await evaluate_jev_decisions(
+    def decode(response: Any) -> Optional[Withdrawal]:
+        try:
+            return decide_withdrawal(extract_answer_safety_scores(response))
+        except ValueError as exc:
+            raise DecisionResponseInvalid("Invalid answer safety scores") from exc
+
+    return await evaluate_safety_decision(
         state={"user_message": user_message, "assistant_response": assistant_response},
-        questions=ANSWER_SAFETY_QUESTIONS,
-        secrets_manager=secrets_manager,
-        model_id=model_id,
-        telemetry_task_id=telemetry_task_id,
-        telemetry_purpose=telemetry_purpose,
+        questions=ANSWER_SAFETY_QUESTIONS, secrets_manager=secrets_manager,
+        purpose=telemetry_purpose, task_id=telemetry_task_id, decode=decode,
     )
-    return decide_withdrawal(extract_answer_safety_scores(response))
 
 
 def is_risky_chat(
@@ -285,6 +289,29 @@ async def withdraw_answer(
     No strike is recorded here or anywhere on this path.
     """
     notice = withdrawal_notice(withdrawal.reason, language)
+    await replace_shown_answer(
+        reason=withdrawal.reason, notice=notice, cache_service=cache_service,
+        encryption_service=encryption_service, user_vault_key_id=user_vault_key_id, user_id=user_id,
+        user_id_hash=user_id_hash, chat_id=chat_id, task_id=task_id, message_id=message_id,
+    )
+    log_extra_decision_calls(task_id, extra_decision_calls, withdrawn=True)
+    return notice
+
+
+async def replace_shown_answer(
+    *,
+    reason: str,
+    notice: str,
+    cache_service: Any,
+    encryption_service: Any,
+    user_vault_key_id: Optional[str],
+    user_id: str,
+    user_id_hash: str,
+    chat_id: str,
+    task_id: str,
+    message_id: str,
+) -> None:
+    """Replace an answer the user already saw with ``notice``, on every client and in the cache."""
     # Marks this message as withdrawn by the server; the client may then replace
     # the already persisted copy (replace_withdrawn_message_handler).
     if not await cache_service.set(withdrawn_marker_key(chat_id, message_id), "1", ttl=WITHDRAWN_MARKER_TTL_SECONDS):
@@ -298,11 +325,9 @@ async def withdraw_answer(
         f"ai_typing_indicator_events::{user_id_hash}",
         build_withdrawn_event(
             user_id=user_id, user_id_hash=user_id_hash, chat_id=chat_id, task_id=task_id,
-            message_id=message_id, reason=withdrawal.reason, notice_text=notice,
+            message_id=message_id, reason=reason, notice_text=notice,
         ),
     )
-    log_extra_decision_calls(task_id, extra_decision_calls, withdrawn=True)
-    return notice
 
 
 def log_extra_decision_calls(task_id: str, count: int, *, withdrawn: bool) -> None:

@@ -275,7 +275,7 @@ pub(super) fn output(
         Ok(CliOutput::text(text))
     }
 }
-fn item_text(item: &Item) -> String {
+pub(super) fn item_text(item: &Item) -> String {
     let mut text = format!("{}\nID: {}", item.title, item.id);
     if !item.status.is_empty() {
         text.push_str(&format!("\nStatus: {}", item.status));
@@ -972,6 +972,11 @@ async fn execute_inner(
     if cancel.is_cancelled() {
         return Err(Error::Cancelled.into());
     }
+    // A rewritten selector re-enters once through a boxed call, so this large
+    // frame never holds an owned Invocation (a resolved full id returns None).
+    if let Some(selected) = Box::pin(super::chat_selector::rewrite(invocation, client, &cancel)).await? {
+        return Box::pin(execute_inner(&selected, client, cancel, store, recovery, full_read_output)).await;
+    }
     if invocation.command_path() == "embeds share" {
         return Box::pin(super::embed_share::execute(invocation,client,cancel)).await;
     }
@@ -1176,6 +1181,32 @@ async fn execute_context_with_inventory(
             let results = client.search_chats(&query).await?;
             super::history::chat_search_output(invocation, results)
         }
+        "chats usage" => {
+            flags(invocation, &[])?;
+            let id = positional(invocation, 0, "chat ID")?;
+            let report = client.chat_usage_json(id).await?;
+            if invocation.boolean("json") {
+                CliOutput::json(&report)
+            } else {
+                let mut lines = vec![format!("Chat {id} · {} credits", report["total_credits"])];
+                for row in report["entries"].as_array().ok_or(Error::Protocol)? {
+                    lines.push(format!(
+                        "{} / {} · {} credits (Unix time {})",
+                        row["app_id"].as_str().unwrap_or("unknown"),
+                        row["skill_id"].as_str().unwrap_or("unknown"),
+                        row["credits"],
+                        row["created_at"],
+                    ));
+                }
+                Ok(CliOutput::text(lines.join("\n")))
+            }
+        }
+        "apps audio transcribe" => {
+            Box::pin(super::audio_transcribe::execute(invocation, client, cancel)).await
+        }
+        "apps skill-info" if super::audio_transcribe::is_skill_info(invocation) => {
+            Box::pin(super::audio_transcribe::skill_info(invocation, client)).await
+        }
         _ if super::apps_metadata::handles(invocation) => {
             Box::pin(super::apps_metadata::execute(invocation, client)).await
         }
@@ -1268,21 +1299,6 @@ async fn execute_context_with_inventory(
             let item = client
                 .app_detail(positional(invocation, 0, "app ID")?)
                 .await?;
-            let text = item_text(&item);
-            output(
-                invocation,
-                serde_json::to_value(item).map_err(|_| CliError::Client(Error::Protocol))?,
-                text,
-            )
-        }
-        "apps skill-info" => {
-            flags(invocation, &[])?;
-            let id = format!(
-                "skill:{}/{}",
-                positional(invocation, 0, "app ID")?,
-                positional(invocation, 1, "skill ID")?
-            );
-            let item = client.app_detail(&id).await?;
             let text = item_text(&item);
             output(
                 invocation,
@@ -1490,24 +1506,6 @@ async fn execute_context_with_inventory(
                 },
             )
             .await
-        }
-        "chats download" => {
-            flags(invocation, &["output", "overwrite"])?;
-            let id = positional(invocation, 0, "chat ID")?;
-            let destination = required(invocation, "output")?;
-            client
-                .download(
-                    Workspace::Chats,
-                    id,
-                    std::path::Path::new(destination),
-                    invocation.boolean("overwrite"),
-                )
-                .await?;
-            output(
-                invocation,
-                json!({"path":destination,"chat_id":id}),
-                format!("Saved {destination}"),
-            )
         }
         "chats share" => {
             flags(

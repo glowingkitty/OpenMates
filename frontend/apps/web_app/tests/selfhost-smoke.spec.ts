@@ -17,6 +17,10 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { openSignupInterface, loginToTestAccount, startNewChat, sendMessage, waitForAssistantMessage } = require('./helpers/chat-test-helpers');
 const { getE2EDebugUrl, setToggleChecked } = require('./signup-flow-helpers');
+const {
+ readInstallEnv, runOpenMatesServer, sqlString, runDatabaseSql, browserConsole, recordBrowserConsole,
+ completeRequiredInvite, getBrowserSession, waitForUserSession
+} = require('./helpers/selfhost-helpers');
 
 const SELFHOST_API_URL = process.env.SELFHOST_API_URL || 'http://localhost:8000';
 const SELFHOST_APP_URL = process.env.SELFHOST_APP_URL || 'http://localhost:5173';
@@ -24,7 +28,6 @@ const SELFHOST_APP_URL = process.env.SELFHOST_APP_URL || 'http://localhost:5173'
 // explicit loopback default. Browser requests retain the localhost origin above.
 const SELFHOST_CLI_API_URL = 'http://127.0.0.1:8000';
 const SELFHOST_INSTALL_PATH = process.env.SELFHOST_INSTALL_PATH || '/tmp/openmates-selfhost';
-const OPENMATES_CLI_PATH = process.env.OPENMATES_CLI_PATH || '';
 
 test.describe.configure({ retries: 0 });
 // Keep browser warnings so a missing invite field names its cause.
@@ -36,43 +39,6 @@ test.afterEach(async ({ page }: { page: any }, testInfo: any) => {
  const lines = browserConsole.get(page) ?? [];
  console.log(`Browser console for "${testInfo.title}" (${lines.length} lines, last 60):\n${lines.slice(-60).join('\n')}`);
 });
-
-function readInstallEnv(name: string): string {
- const envPath = path.join(SELFHOST_INSTALL_PATH, '.env');
- const content = fs.readFileSync(envPath, 'utf-8');
- const line = content.split('\n').find((entry: string) => entry.startsWith(`${name}=`));
- return line ? line.slice(name.length + 1).trim() : '';
-}
-
-function runOpenMatesServer(args: string[], options: any = {}): string {
- const serverArgs = ['server', ...args, '--path', SELFHOST_INSTALL_PATH];
- if (OPENMATES_CLI_PATH) {
-  return execFileSync(process.execPath, [OPENMATES_CLI_PATH, ...serverArgs], {
-   encoding: options.stdio ? undefined : 'utf-8',
-   maxBuffer: 64 * 1024 * 1024,
-   ...options
-  });
- }
- return execFileSync('openmates', serverArgs, {
-  encoding: options.stdio ? undefined : 'utf-8',
-  maxBuffer: 64 * 1024 * 1024,
-  ...options
- });
-}
-
-function sqlString(value: string): string {
- return `'${value.replace(/'/g, "''")}'`;
-}
-
-function runDatabaseSql(sql: string): string {
- const databaseUser = readInstallEnv('DATABASE_USERNAME') || 'directus';
- const databaseName = readInstallEnv('DATABASE_NAME') || 'directus';
- return execFileSync(
-  'docker',
-  ['exec', 'cms-database', 'psql', '-U', databaseUser, '-d', databaseName, '-tAc', sql],
-  { encoding: 'utf-8' }
- ).trim();
-}
 
 function readRecoveryCode(email: string): string {
  const password = readInstallEnv('DRAGONFLY_PASSWORD');
@@ -86,42 +52,6 @@ function readRecoveryCode(email: string): string {
   env: { ...process.env, REDISCLI_AUTH: password },
   stdio: ['ignore', 'pipe', 'ignore']
  }).trim();
-}
-
-const browserConsole = new WeakMap<object, string[]>();
-
-function recordBrowserConsole(page: any): void {
- if (browserConsole.has(page)) return;
- const lines: string[] = [];
- browserConsole.set(page, lines);
- page.on('console', (m: any) => {
-  if (['error', 'warning'].includes(m.type()) || /AuthSession|requireInviteCode|rust|worker|send|websocket|sync/i.test(m.text())) lines.push(`${m.type()}: ${m.text().slice(0, 300)}`);
- });
- page.on('pageerror', (e: Error) => lines.push(`pageerror: ${String(e).slice(0, 300)}`));
-}
-
-async function expectInviteInput(page: any, timeout: number): Promise<any> {
- const inviteInput = page.locator('input[maxlength="14"]').first();
- try {
-  await expect(inviteInput).toBeVisible({ timeout });
- } catch (error) {
-  // Name the cause: the session answer decides whether the invite field shows.
-  const session = await getBrowserSession(page).catch((e: Error) => ({ error: String(e) }));
-  const logs = (browserConsole.get(page) || []).slice(-25).join('\n');
-  throw new Error(`Invite field missing; /v1/auth/session returned ${JSON.stringify(session).slice(0, 600)}.\nBrowser console:\n${logs}\n${error}`);
- }
- return inviteInput;
-}
-
-async function completeRequiredInvite(page: any, inviteCode: string): Promise<void> {
- const signupForm = page.locator('form').filter({ has: page.locator('input[autocomplete="username"]') });
- // The self-host fixture stays in invite_only mode after admin promotion.
- // Its form can briefly appear before the session response supplies that rule.
- const inviteInput = await expectInviteInput(page, 15000);
- await inviteInput.fill(inviteCode);
- // The invite screen also renders a newsletter email input; wait for the
- // account form after real invite validation.
- await expect(signupForm.locator('input[autocomplete="email"]')).toBeVisible({ timeout: 15000 });
 }
 
 function assertCliDefaultsToInstalledSelfHost(): void {
@@ -165,35 +95,6 @@ function assertCliDefaultsToInstalledSelfHost(): void {
  }
 }
 
-async function getBrowserSession(page: any): Promise<any> {
- return page.evaluate(async (apiUrl: string) => {
-  const sessionId = sessionStorage.getItem('session_id');
-  const response = await fetch(`${apiUrl}/v1/auth/session`, {
-   method: 'POST',
-   headers: {
-    'Content-Type': 'application/json'
-   },
-   body: JSON.stringify({ session_id: sessionId }),
-   credentials: 'include'
-  });
-  return {
-   ok: response.ok,
-   status: response.status,
-   json: await response.json()
-  };
- }, SELFHOST_API_URL);
-}
-
-async function waitForUserSession(page: any, userId?: string): Promise<any> {
- let latestSession: any = null;
- await expect.poll(async () => {
-  latestSession = await getBrowserSession(page);
-  return latestSession.ok && latestSession.json?.success &&
-   (!userId || latestSession.json?.user?.id === userId);
- }, { timeout: 45000, intervals: [500, 1000, 2000] }).toBe(true);
- return latestSession;
-}
-
 async function waitForAdminStatus(page: any, expected: boolean): Promise<any> {
  let latestSession: any = null;
  await expect
@@ -220,25 +121,38 @@ test('self-host update completes setup before target email consumers run', async
  expect(updateStatus.targetImageTag).toBe(tag);
  expect(updateStatus.step).toBe('completion-email');
  expect(updateStatus.runtimeCompletedAt).toBeTruthy();
- const plan = JSON.parse(runOpenMatesServer(['update', '--image-tag', tag, '--services', 'api', '--dry-run', '--json']));
+ const nativeCli = process.env.OPENMATES_NATIVE_CLI_PATH;
+ const nativeStateDir = process.env.OPENMATES_NATIVE_STATE_DIR;
+ if (!nativeCli || !nativeStateDir) throw new Error('The image-mode fixture must provide the native CLI and state directory');
+ const plan = JSON.parse(execFileSync(nativeCli, [
+  '--state-dir', nativeStateDir, 'server', 'update', '--path', SELFHOST_INSTALL_PATH,
+  '--image-tag', tag, '--services', 'api', '--dry-run', '--json'
+ ], { encoding: 'utf-8' }));
+ const worker = 'background-worker';
+ const required = ['api', worker, 'task-scheduler'];
  expect(plan.coreSetupGate).toEqual({
   required: true,
-  stopServices: ['api', 'task-worker', 'task-scheduler'],
+  stopServices: required,
   setupService: 'cms-setup',
   failurePolicy: 'keep-email-consumers-stopped'
  });
- expect(plan.selectedServices).toEqual(['api', 'task-worker', 'task-scheduler']);
+ expect(plan.selectedServices).toEqual(required);
  const setup = JSON.parse(execFileSync('docker', ['inspect', '--format', '{{json .State}}', 'cms-setup'], { encoding: 'utf-8' }));
  expect(setup.Status).toBe('exited');
  expect(setup.ExitCode).toBe(0);
- for (const service of ['api', 'task-worker', 'task-scheduler']) {
-  const state = JSON.parse(execFileSync('docker', ['inspect', '--format', '{{json .State}}', service], { encoding: 'utf-8' }));
-  const image = execFileSync('docker', ['inspect', '--format', '{{.Config.Image}}', service], { encoding: 'utf-8' }).trim();
+ for (const service of required) {
+  const container = service === worker
+   ? execFileSync('docker', ['ps', '-q', '--filter', 'label=com.docker.compose.project=openmates-core', '--filter', `label=com.docker.compose.service=${worker}`], { encoding: 'utf-8' }).trim()
+   : service;
+  expect(container).toBeTruthy();
+  const state = JSON.parse(execFileSync('docker', ['inspect', '--format', '{{json .State}}', container], { encoding: 'utf-8' }));
+  const image = execFileSync('docker', ['inspect', '--format', '{{.Config.Image}}', container], { encoding: 'utf-8' }).trim();
   expect(state.Status, `${service} must run after setup`).toBe('running');
   expect(image, `${service} must use the target image`).toContain(`:${tag}`);
  }
 });
 
+// contract-test: supporting surface=gui.web assertions=self-host-cloud-key.settings.balance-page
 // contract-test: supporting surface=cli assertions=server-management.update.safety-sequence
 test('self-hosted install starts, signs up a user, and promotes admin', async ({ page, request, browser }) => {
 	test.slow();
@@ -464,7 +378,6 @@ test('self-hosted install starts, signs up a user, and promotes admin', async ({
  await page.goto(getE2EDebugUrl('/'));
  const rePromotedSession = await waitForAdminStatus(page, true);
  expect(rePromotedSession.json.user?.id).toBe(userId);
-
  // The account created above must remain accessible from fresh devices. The
  // first new browser encrypts a canary with the unwrapped account key; after
  // logout, a second new browser must independently unwrap and decrypt it.
@@ -474,7 +387,8 @@ test('self-hosted install starts, signs up a user, and promotes admin', async ({
  }, SELFHOST_API_URL);
  expect(originalLogout, 'signup browser logout should succeed').toBe(true);
 
- const firstContext = await browser.newContext();
+ // playwright-determinism: allow (a fresh device with no stored state is the point of this check; it records its own proof video)
+ const firstContext = await browser.newContext({ recordVideo: { dir: test.info().outputPath('fresh-admin-login-video') } });
  let encryptedCanary = '';
  try {
   const firstPage = await firstContext.newPage();
@@ -485,6 +399,24 @@ test('self-hosted install starts, signs up a user, and promotes admin', async ({
   const firstSession = await getBrowserSession(firstPage);
   expect(firstSession.json.success).toBe(true);
   expect(firstSession.json.user?.id).toBe(userId);
+  // The admin sees the OpenMates API key page under Settings > Server. This
+  // keyless CI install has no OpenMates key, so the real admin route reports
+  // "Not set up" and the page offers to create a key, never showing a key hint.
+  await firstPage.getByTestId('profile-container').click();
+  await expect(firstPage.getByTestId('settings-menu')).toBeVisible({ timeout: 15000 });
+  await firstPage.getByRole('menuitem', { name: /server/i }).click();
+  await firstPage.getByTestId('openmates-key-settings-item').click();
+  const keyMenu = firstPage.locator('[data-testid="settings-menu"][data-active-view="server/openmates-key"]');
+  await expect(keyMenu).toBeVisible({ timeout: 15000 });
+  const keyPage = keyMenu.getByTestId('openmates-key-page');
+  await expect(keyPage).toBeVisible({ timeout: 30000 });
+  await expect(keyPage).toContainText('OpenMates API key');
+  await expect(keyPage).toContainText('Not set up');
+  await expect(keyPage.getByTestId('openmates-key-command')).toHaveText('openmates server ai key openmates');
+  await expect(keyPage.getByTestId('openmates-key-action')).toContainText('Create a key on openmates.org');
+  await expect(keyPage).toContainText('Chats, files, memories, accounts and keys stay on this server');
+  await expect(keyPage).not.toContainText('sk-api-');
+  await test.info().attach('openmates-key-page-not-set-up', { body: await keyPage.screenshot(), contentType: 'image/png' });
   encryptedCanary = await firstPage.evaluate(async () => {
    const key = await new Promise<CryptoKey>((resolve, reject) => {
     const dbRequest = indexedDB.open('openmates_crypto');

@@ -126,6 +126,13 @@ pub fn has_new_encrypted_fields(existing: &Value, incoming_encrypted: &Value) ->
         .any(|k| !truthy(field(existing, k)) && truthy(field(incoming_encrypted, k)))
 }
 
+/// A known status that is not a local in-progress copy of a reply.
+fn settled(status: Option<&Value>) -> bool {
+    status.and_then(Value::as_str).is_some_and(|s| {
+        !matches!(s, "sending" | "waiting_for_upload" | "waiting_for_internet" | "processing" | "streaming")
+    })
+}
+
 /// `isContentDuplicate(existing, incoming)`.
 pub fn is_content_duplicate(existing: &Value, incoming: &Value) -> bool {
     let e = |k: &str| field(existing, k);
@@ -137,6 +144,12 @@ pub fn is_content_duplicate(existing: &Value, incoming: &Value) -> bool {
         return false;
     }
     let assistant = is_str(e("role"), "assistant") && is_str(i("role"), "assistant");
+    // Two settled replies with their own ids are two turns, even when a model
+    // answers two questions with the same text in under a minute; only a local
+    // in-progress copy (sending/processing/streaming) can be the same reply.
+    if assistant && settled(e("status")) && settled(i("status")) && !strict_eq(e("message_id"), i("message_id")) {
+        return false;
+    }
     let threshold = if assistant { 60.0 } else { 300.0 };
     let content_match = if truthy(e("encrypted_content")) && truthy(i("encrypted_content")) {
         strict_eq(e("encrypted_content"), i("encrypted_content"))

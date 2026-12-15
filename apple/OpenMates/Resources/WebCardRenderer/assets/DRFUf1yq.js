@@ -1,0 +1,1 @@
+var e=`/store-examples/community-garden-budget.pdf`;function t(t,n=!1){return!n&&t===e?e:void 0}function n(e,n=!1){return t(e,n)?`/store-examples/community-garden-budget-page-1.png`:void 0}export{t as n,n as t};

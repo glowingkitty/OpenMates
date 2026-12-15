@@ -510,8 +510,15 @@ async def _run_mocked_protocol_guard_main_processor(
     )
     request_data.resolved_recovery_inference_task_id = lambda: None
     request_data.__dict__.update(request_overrides or {})
-    request_data.model_dump = lambda **_kwargs: request_data.__dict__.copy()
+    def dump_request(*, include=None, **_kwargs):
+        return {
+            key: value for key, value in vars(request_data).items()
+            if include is None or key in include
+        }
+
+    request_data.model_dump = dump_request
     preprocessing_results = SimpleNamespace(
+        can_proceed=True,
         complexity="medium",
         load_app_settings_and_memories=[],
         rejection_reason=None,
@@ -1133,6 +1140,111 @@ async def test_multiple_project_jobs_dispatch_only_first(monkeypatch) -> None:
     assert [call["operation"] for call in operation_calls] == ["list"]
     cached_context.assert_awaited_once()
     web_execution.assert_not_awaited()
+
+
+# contract-test: supporting surface=gui.web assertions=projects.files.exact-patch,projects.files.hosted-ciphertext-commit
+@pytest.mark.parametrize("committed", [True, False])
+@pytest.mark.parametrize("edit_format", ["exact", "diff"])
+@pytest.mark.parametrize("switch_activation", [False, True])
+async def test_named_project_replacement_needs_only_one_model_call_after_commit(
+    monkeypatch, committed, edit_format, switch_activation,
+):
+    from backend.apps.ai.processing import project_edit_prefetch, project_read_fanout
+    from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
+
+    focus = {
+        "project_id": "project-1", "focus_id": "focus-1", "focus_id_hash": "focus-hash",
+        "activation_id": "activation-1", "team_id": None,
+        "instruction": "Help with work in Kitchen renovation. Follow the user's instructions and the Project's connected source guidance.",
+    }
+    related_started = asyncio.Event()
+    target_started = asyncio.Event()
+    target_finished = asyncio.Event()
+
+    async def active_focus(*_args, **_kwargs):
+        if switch_activation and target_finished.is_set():
+            return {**focus, "activation_id": "activation-2"}
+        return focus
+
+    monkeypatch.setattr(ProjectWriteAuthorizationService, "get_active_focus", active_focus)
+    read = project_edit_prefetch.NamedProjectRead("index.html", "a" * 64, "<h1>draft</h1>\n")
+    async def read_target(**kwargs):
+        target_started.set()
+        await asyncio.wait_for(related_started.wait(), 1)
+        kwargs["history"][-1] = {**kwargs["history"][-1], "content": read.content}
+        target_finished.set()
+        return read
+
+    async def read_related(*_args):
+        related_started.set()
+        await asyncio.wait_for(target_started.wait(), 1)
+        return []
+
+    monkeypatch.setattr(project_edit_prefetch, "prefetch_named_edit", read_target)
+    related = AsyncMock(side_effect=read_related)
+    monkeypatch.setattr(main_processor, "_load_related_candidates", related)
+    sandbox = AsyncMock(return_value={
+        "status": "completed" if committed else "rejected", "path": read.path,
+        "write_back": {"committed": [read.path] if committed else []},
+    })
+    monkeypatch.setattr(project_read_fanout, "run_read_text_in_sandbox", sandbox)
+    client = asyncio.get_running_loop().create_future()
+    client.set_result(None)
+    cache = SimpleNamespace(client=client, get=AsyncMock(return_value=None), set=AsyncMock(return_value=True))
+    directus = SimpleNamespace(
+        project=SimpleNamespace(list_sources=AsyncMock(return_value=[])),
+        get_user_fields_direct=AsyncMock(return_value={}),
+    )
+    prompt = 'Change the heading in index.html to "meal plan".'
+    replacement = {"old_text": "<h1>draft</h1>", "new_text": "<h1>meal plan</h1>"}
+    arguments = {"path": read.path, "expected_base": read.expected_base, **replacement}
+    if edit_format == "diff":
+        arguments = {
+            "path": read.path, "expected_base": read.expected_base,
+            "patch": project_edit_prefetch.replacement_patch(read, arguments),
+        }
+    output, provider_calls = await _run_mocked_protocol_guard_main_processor(
+        monkeypatch,
+        [[{
+            "fake_google_tool_call": "project_update_file", "tool_call_id": "edit-1",
+            "arguments": arguments,
+        }], ["The file still needs a retry."]],
+        cache_service=cache, directus_service=directus,
+        base_instructions={
+            "base_code_block_instruction": "FORMATTING_GUIDE_RENDER_CODE",
+            "base_document_generation_instruction": "FORMATTING_GUIDE_RENDER_DOCUMENT",
+            "base_ethics_instruction": "PRESERVE_ETHICS_REQUIREMENTS",
+        },
+        request_overrides={
+            "client_capabilities": ["project_file_jobs"], "active_project_focus": None,
+            "recovery_task_id": "task-1", "recovery_preflight_id": "admission-1",
+            "preprocessing_resume_ref": "server-snapshot-ref",
+            "current_user_content": prompt, "message_history": [{"role": "user", "content": prompt}],
+            "project_focus_documents": [], "project_context_documents": [],
+            "user_preferences": {"disabled_ai_servers": {"claude-haiku-5-5": ["openrouter"]}},
+        },
+        preprocessing_overrides={
+            "selected_app_ids": ["code"], "selected_main_llm_model_id": "anthropic/claude-haiku-5-5",
+        },
+    )
+    related.assert_awaited_once()
+    if switch_activation:
+        assert not provider_calls
+        sandbox.assert_not_awaited()
+        assert "Project Focus changed" in "".join(chunk for chunk in output if isinstance(chunk, str))
+        return
+    assert sandbox.await_args.kwargs["operation_arguments"]["expected_base"] == read.expected_base
+    assert "+<h1>meal plan</h1>" in sandbox.await_args.kwargs["operation_arguments"]["patch"]
+    assert len(provider_calls) == (1 if committed else 2)
+    assert provider_calls[0]["blocked_server_ids"] == {"openrouter"}
+    assert "PRESERVE_ETHICS_REQUIREMENTS" in provider_calls[0]["system_prompt"]
+    assert [tool["function"]["name"] for tool in provider_calls[0]["tools"]] == ["project_update_file"]
+    assert "FORMATTING_GUIDE_" not in provider_calls[0]["system_prompt"]
+    if not committed:
+        assert "FORMATTING_GUIDE_RENDER_CODE" in provider_calls[1]["system_prompt"]
+        assert "FORMATTING_GUIDE_RENDER_DOCUMENT" in provider_calls[1]["system_prompt"]
+    text = "".join(chunk for chunk in output if isinstance(chunk, str))
+    assert ("Updated `index.html`." if committed else "The file still needs a retry.") in text
 
 
 # contract-test: supporting surface=gui.web assertions=app-skills.execution.registered-validated

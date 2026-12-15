@@ -204,7 +204,8 @@ def test_combined_snapshot_fails_before_private_reads(monkeypatch, mode):
     "mode", ["full", "unchanged", "unsupported", "revoked", "rate_limited"]
 )
 # contract-test: direct surface=rest_api assertions=ai-model-routing.preprocessing.prepared-privacy,auth.session.authoritative-enforcement
-def test_v2_snapshot_durable_equality_or_full_fallback(monkeypatch, mode):
+@pytest.mark.parametrize("omit_directory", [False, True])
+def test_v2_snapshot_durable_equality_or_full_fallback(monkeypatch, mode, omit_directory):
     from backend.core.api.app.services.personal_privacy_snapshot import (
         PersonalPrivacySocketState,
     )
@@ -242,6 +243,8 @@ def test_v2_snapshot_durable_equality_or_full_fallback(monkeypatch, mode):
         "turn_id": REQUEST_ID,
         "known_generation": generation,
     }
+    if omit_directory:
+        request["omit_project_directory"] = True
     asyncio.run(
         websockets.handle_personal_send_context_snapshot_v2(
             websocket=socket,
@@ -261,6 +264,11 @@ def test_v2_snapshot_durable_equality_or_full_fallback(monkeypatch, mode):
     else:
         assert result["success"] is True and result["turn_id"] == REQUEST_ID
         assert result["receipt_id"] == state.pending[result["receipt_id"]]["receipt_id"]
+        if omit_directory:
+            candidates.assert_not_awaited()
+        else:
+            candidates.assert_awaited_once_with(directus, "owner")
+        assert result["project_candidates"] == []
         assert result["unchanged"] == (mode == "unchanged")
         assert ("personal_memories" in result) == (mode != "unchanged")
         assert result["privacy_generation"] == (

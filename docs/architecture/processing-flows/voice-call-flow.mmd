@@ -1,0 +1,58 @@
+---
+title: "Fast voice call (NOT on dev yet, switched off)"
+---
+flowchart TD
+  S(["<b>Call starts</b><br/>🔒 sign-in, consent, credits,<br/>one call per account"])
+  S --> W["<b>Warmed up in parallel</b><br/>speech-to-text · quick model<br/>ElevenLabs voice connection<br/>🔒 account key, small credit hold"]
+  W --> U["<b>You speak</b><br/>Text appears while you talk"]
+  U --> Q["<b>You go quiet · ≈0.4 s</b><br/>Jev: finished speaking?"]
+  Q --> D1
+  Q --> F1
+
+  subgraph OPEN["Quick opener lane"]
+    direction TB
+    D1["Short draft sentence<br/>Mercury, else Haiku"]
+    D2["🔒 Jev checks the draft<br/><i>≈0.7–1.1 s</i>"]
+    D1 --> D2
+  end
+  subgraph ADM["Your words lane"]
+    direction TB
+    F1["Final transcript<br/><i>≈0.8 s</i>"]
+    F2["🔒 Browser sends it encrypted,<br/>server saves it<br/><i>≈1.1–1.5 s</i>"]
+    F3["🔒 Jev checks your words,<br/>picks the Mate (voice)"]
+    F1 --> F2
+    F1 --> F3
+  end
+
+  D2 --> G
+  F2 --> G
+  F3 --> G
+  G["🔒 <b>Gate:</b> draft made for exactly<br/>these words, and all checks passed?"]
+  G -- "no" --> N["No early opener.<br/>Normal path answers<br/>(its checks still apply)"]
+  G -- "yes" --> O["<b>≈1.4–1.8 s · You hear the opener</b><br/>ElevenLabs ≈0.14 s + playback ≈0.1 s"]
+
+  F2 --> M1
+  subgraph MAIN["Real answer lane (runs alongside)"]
+    direction TB
+    M1["🔒 Normal preparation:<br/>Jev, rights, tools, memory<br/><i>done ≈2.3 s and later</i>"]
+    M2["Main model writes,<br/>uses tools"]
+    M1 --> M2
+  end
+
+  M2 --> A["<b>You hear the answer</b><br/>same voice, after the opener"]
+  O --> A
+  N --> M1
+  A --> ONE["<b>One saved chat message</b><br/>opener + answer + cards"]
+  ONE --> H(["<b>Hang up (any time)</b><br/>Mic and voice stop.<br/>Accepted work continues<br/>and is saved in the chat"])
+
+  classDef ai fill:#e3f0ff,stroke:#2f6fd0,color:#111
+  classDef screen fill:#e6f7e6,stroke:#2e8b3d,color:#111
+  classDef sec fill:#fff1d6,stroke:#c62828,stroke-width:4px,color:#111
+  classDef plain fill:#f2f2f2,stroke:#888,color:#111
+  class D1,M2 ai
+  class O,A,ONE screen
+  class S,W,D2,F2,F3,G,M1 sec
+  class U,Q,F1,N,H plain
+  style OPEN fill:#f3f8ff,stroke:#2f6fd0,stroke-width:2px
+  style ADM fill:#fffaf0,stroke:#d08a00,stroke-width:2px
+  style MAIN fill:#f6f0ff,stroke:#7b4fc4,stroke-width:2px

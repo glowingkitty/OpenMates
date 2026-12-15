@@ -17,10 +17,10 @@ GOOD = {"title": "Open source conferences in Europe", "when_to_use": "Recommendi
 
 
 # contract-test: supporting surface=rest_api assertions=app-memories.suggestions.post-processor
-def test_interpret_builds_canonical_ask_first_document():
+def test_interpret_builds_canonical_auto_include_document():
     out = draft_mod.interpret_draft(GOOD)
     assert set(out) == {"title", "when_to_use", "body", "app_id"} and out["app_id"] is None
-    assert "load_mode: ask_first" in out["body"] and "valid_until" in out["body"]
+    assert "load_mode: auto_include" in out["body"] and "valid_until" in out["body"]
 
 
 @pytest.mark.parametrize("bad", [
@@ -161,6 +161,6 @@ async def test_create_draft_returns_document_and_charges(monkeypatch):
     monkeypatch.setattr(route, "run_memory_create_draft", fake_run)
     monkeypatch.setattr(route, "charge_preview", fake_charge)
     out = await route.create_draft.__wrapped__(_request(), None, _body("chat-1"))
-    assert set(out) == {"title", "when_to_use", "body", "app_id"} and "load_mode: ask_first" in out["body"]
+    assert set(out) == {"title", "when_to_use", "body", "app_id"} and "load_mode: auto_include" in out["body"]
     assert out["app_id"] == "travel" and charged["offered"] == ["events", "travel"]
     assert charged["purpose"] == "memory_create_draft" and charged["chat_id"] == "chat-1"

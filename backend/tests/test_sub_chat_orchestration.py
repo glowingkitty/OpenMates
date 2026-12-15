@@ -622,7 +622,7 @@ class _Directus:
         )
 
         class _Chat:
-            async def get_chat_metadata(self, chat_id, admin_required=False):
+            async def get_chat_metadata(self, chat_id, admin_required=False, fields=None):
                 hashed = hashlib.sha256(_USER.encode()).hexdigest()
                 if chat_id == _PARENT:
                     return {"hashed_user_id": hashed}

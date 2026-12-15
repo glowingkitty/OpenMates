@@ -9,7 +9,7 @@ key_files:
 - backend/apps/ai/processing/main_processor.py
 - backend/apps/ai/tasks/ask_skill_task.py
 - backend/shared/python_utils/url_normalizer.py
-- backend/shared/providers/groq/safeguard.py
+- backend/shared/python_utils/safety_decisions.py
 claims:
 - id: arch-ai-hallucination-mitigation-behavior
   type: unit
@@ -94,14 +94,7 @@ Final assistant responses are scanned for plain and Markdown HTTP(S) URLs before
 
 Every assistant URL must match one source URL byte-for-byte. If not, it is removed immediately. The model is not allowed to create a new URL by combining source fragments, decoding instructions, or encoding secrets.
 
-**Batched safeguard gate:** URLs that pass the exact-source gate are sent as a JSON list to `openai/gpt-oss-safeguard-20b` via Groq function/tool calling. The required tool is `report_malicious_urls`, which returns:
-
-- `all_urls_safe`: true only when no supplied URL is unsafe
-- `malicious_urls`: exact URLs to remove, each with a category and reason
-
-The safeguard prompt is optimized for malicious URL detection. It reports URLs containing or suggesting secrets, auth/session tokens, personal data, encoded private data, prompt-injection payloads, ciphertext-like exfiltration, tracking identifiers, phishing/malware, or credential-exfiltration patterns.
-
-**Fail-closed behavior:** if the safeguard call fails, returns malformed arguments, references an unknown URL, or rewrites a URL, all URLs in that batch are removed. The returned model data is never used as a replacement URL; it only identifies which exact supplied URLs to remove.
+**Batched link safety gate.** Jev returns one bounded verdict per source-backed URL. It checks for secrets, tracking identifiers, deceptive domains, phishing, malware and exfiltration. A second typed decision model handles primary unavailability or invalid answers. When both routes fail, the batch's URLs are removed. A model verdict can only keep or remove an exact source token.
 
 ### 4. Tool Preselection
 

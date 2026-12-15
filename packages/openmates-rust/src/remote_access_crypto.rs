@@ -20,6 +20,10 @@ use std::collections::HashSet;
 use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::Zeroizing;
 
+/// Hybrid X-Wing layer over this handshake (plan post-quantum-hybrid D7).
+pub mod pq;
+pub use pq::{CLASSICAL_ACCEPTED_UNTIL, PqAnswer, PqOffer, PqOfferState, classical_allowed};
+
 pub const MAX_PLAINTEXT_BYTES: usize = 200 * 1024;
 pub const MAX_REPLAY_NONCES: usize = 4096;
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;

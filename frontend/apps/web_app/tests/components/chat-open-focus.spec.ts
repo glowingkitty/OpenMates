@@ -9,7 +9,8 @@ const second = 'example-building-maintenance-email';
 for (const width of [390, 1280]) {
   // contract-test: direct surface=gui.web assertions=message-input.actions.visibility,public-example-chats.surface.semantic-parity
   test(`chat navigation waits for deliberate composer focus at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
+    // Wide chat content wraps less. Give the fixture enough history for native scrolling in both directions.
+    await page.setViewportSize({ width, height: width === 1280 ? 760 : 900 });
     await page.goto(`/dev/preview/ActiveChatFocusFixture?theme=light&background=%23dbeafe&width=${width}&chrome=0`);
     await waitForComponentPreview(page);
     const field = page.getByTestId('message-field');

@@ -1,3 +1,4 @@
+<!-- figma-visual-proof: not-required. Quick-create navigation reuses the Projects route. -->
 <script lang="ts">
   import { openGuestAccountEntry } from '@repo/ui/utils/guestAccountEntry';
   import { fitVisualViewport } from '$lib/actions/fitVisualViewport';
@@ -114,6 +115,7 @@
 	import WorkflowsRoute from './workflows/+page.svelte';
 	import AppsRoute from './apps/AppsRoute.svelte';
 	import ProjectsRoute from './projects/+page.svelte';
+	import { readQuickCreateKind } from '$lib/projectQuickCreateRoute';
 	import PlanDetailRoute from './plans/+page.svelte';
 	import TasksRoute from './tasks/+page.svelte';
 	import { isLegacyAppsWorkspaceHash, readWorkspaceHashRoute } from '$lib/workspaceHashRoute';
@@ -285,6 +287,14 @@
 	let workspaceHashRoute = $derived(readWorkspaceHashRoute(workspaceHash));
 	let accountReturnHash = $state<string | null>(null);
 	let retainedWorkspaceRoute = $derived(readWorkspaceHashRoute(accountReturnHash ?? workspaceHash));
+	let quickCreateKind = $derived(readQuickCreateKind(accountReturnHash ?? workspaceHash));
+
+	function closeQuickCreate(projectId?: string): void {
+		const hash = projectId ? `#project-id=${encodeURIComponent(projectId)}` : '#projects';
+		replaceState(`/${hash}`, {});
+		workspaceHash = hash;
+	}
+
 
 	onMount(() => {
 		const openAccount = (event: Event) => {
@@ -4040,7 +4050,11 @@
 {:else if retainedWorkspaceRoute.workspace === 'workflows'}
 	<WorkflowsRoute />
 {:else if retainedWorkspaceRoute.workspace === 'projects'}
-	<ProjectsRoute />
+	<ProjectsRoute quickCreate={quickCreateKind ? {
+		kind: quickCreateKind,
+		ready: authSessionValidated && !$isInSignupProcess,
+		onClose: closeQuickCreate,
+	} : null} />
 {:else if retainedWorkspaceRoute.workspace === 'plan-detail'}
 	{#key retainedWorkspaceRoute.itemId}
 		<PlanDetailRoute planId={retainedWorkspaceRoute.itemId} />

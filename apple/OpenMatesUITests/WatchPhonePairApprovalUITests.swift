@@ -8,6 +8,23 @@ final class WatchPhonePairApprovalUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.iphone-first-fallback,apple-watch.pairing.private-session
+    func testPhoneShowsManualPINAndWaitsForExchangeWithoutConnectivityReceipt() {
+        let app = launch()
+        tap(app.buttons["watch-pair-approve-button"], app)
+        waitForLabel("ABC346", "watch-pair-pin-display", app)
+        XCTAssertEqual(app.staticTexts["fixture-pair-sends"].label, "0")
+        XCTAssertFalse(app.staticTexts["fixture-pair-dismissed"].exists)
+        let evidence = XCTAttachment(screenshot: app.screenshot())
+        evidence.name = "iPhone manual pairing PIN before exchange"
+        evidence.lifetime = .keepAlways
+        add(evidence)
+        tap(app.buttons["fixture-pair-complete"], app)
+        XCTAssertTrue(app.staticTexts["fixture-pair-dismissed"].waitForExistence(timeout: 5))
+        waitForLabel("empty", "fixture-pair-buffer", app)
+        XCTAssertEqual(app.staticTexts["fixture-pair-cancellations"].label, "0")
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.iphone-first-fallback,apple-watch.pairing.private-session
     func testAcceptRetainsPendingUntilPINReceiptAndPAKECompletion() {
         let app = launch()
         tap(app.buttons["watch-pair-approve-button"], app)

@@ -73,6 +73,26 @@ final class AppsWorkspaceStore: ObservableObject {
     var viewer: Bool { TeamWorkspaceContext.shared.selectedTeam?.canContribute == false }
     var guest: Bool { accountID == nil }
 
+    var canFollowUpOnResult: Bool {
+        !guest && !viewer && !usesPreviewData && scope?.matchesContext() == true && CoreChatActions.shared.isAttached
+    }
+
+    func submitEmbedFollowup(_ embed: EmbedRecord, text: String) async -> String? {
+        guard canFollowUpOnResult, let scope, selectedResult?.id == embed.id,
+              let stored = records[embed.id], let reference = stored.fullscreenFollowupReference,
+              let attachment = CoreSendMapping.embedRecord(from: reference) else { return nil }
+        let currentGeneration = generation
+        do { try await scope.check() } catch { return nil }
+        guard generation == currentGeneration, selectedResult?.id == embed.id, canFollowUpOnResult else { return nil }
+        let chatID = UUID().uuidString.lowercased()
+        let options = CoreSendMapping.options(reservedChatId: chatID, embeds: [attachment])
+        let acceptance = await CoreChatActions.shared.startTurn(.send(text: text, options: options), chatId: nil) { _ in }
+        guard acceptance == .accepted, generation == currentGeneration, scope.matchesContext(),
+              selectedResult?.id == embed.id else { return nil }
+        selectedResult = nil
+        return chatID
+    }
+
     func reset(accountId: String?) {
         generation = UUID(); selectionGeneration = UUID()
         metadataTask?.cancel(); executionTask?.cancel(); libraryTask?.cancel(); guestQuoteTask?.cancel()

@@ -11,7 +11,7 @@ scope:
   - A finished chat that answers two lifecycle continue prompts in a row with "finished" is archived through the lifecycle's clean exit.
   - A turn that ends announcing its next step with no waiter gets the fixed continue prompt without a model call.
   - Include daily totals in the existing briefing.
-  - Out of scope for this deploy - the private connector request-status hook (install_chat_coordinator_connector.py); the five cases need no connector change.
+  - Record starts and messages through the private connector status hook, with queue IDs carried through slot launch and request age read from the connector's slot queue.
 audit:
   - Week of 23-29 Nov - a chat sat 19 h at a question dialog after a done push; a safety guard blocked every command of a chat for an hour, so it could not send a push; a question push on a high priority Task waited 13.5 h; finished chats told not to push were woken every 3 minutes for hours.
   - The dialog's selected option line starts with the composer mark, so the lifecycle's prompt check would have accepted typing into it; that check now refuses any dialog.
@@ -24,3 +24,4 @@ acceptance:
 verification:
   - Focused script tests - test_chat_coordinator_checks.py, test_chat_coordinator.py, test_chat_recovery_watchdog.py, test_claude_idle_chats.py, test_claude_chat_waiters.py, test_chat_crash_watch.py.
   - Replay of the real stuck chats and a dry run on the live host after the dev deploy; the installed watchdog timer runs the deployed code.
+  - Record the deployed broker accepting a test request and show the watchdog's fresh snapshot reading the same private state directory.

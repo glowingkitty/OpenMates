@@ -18,6 +18,7 @@ uniffi::setup_scaffolding!();
 mod chat_crypto;
 mod core;
 mod error;
+mod pair_receiver;
 mod pairing;
 mod view_account;
 mod view_adopt;
@@ -64,6 +65,8 @@ mod view_fixture_embeds;
 #[cfg(any(test, feature = "test-support"))]
 mod view_fixture_rows;
 mod view_http;
+mod view_native_http;
+mod view_personal_http_chat;
 mod view_inspiration_snapshot;
 mod view_legacy;
 mod view_login;
@@ -99,7 +102,8 @@ pub use chat_crypto::{
 pub use error::CoreError;
 pub use pairing::{
     ClientLoginFinishRecord, ClientLoginStartRecord, ClientRegistrationStartRecord,
-    OpaqueIdentifiersRecord, PasswordV2KeysRecord, ServerLoginStartRecord,
+    OpaqueIdentifiersRecord, PairApprover, PairApproverBundleRecord, PairApproverSealRecord,
+    PairContextFieldsRecord, PasswordV2KeysRecord, ServerLoginStartRecord,
     create_server_registration_response, create_server_setup, derive_password_v2,
     finish_client_login, finish_client_registration, finish_server_login, start_client_login,
     start_client_registration, start_server_login,
@@ -107,6 +111,8 @@ pub use pairing::{
 pub use view_account::{DeviceVerificationMethodRecord, SessionVerificationRecord, UserProfileRecord};
 pub use view_adopt::{AdoptedSessionRecord, SessionCookieRecord};
 pub use view_core::{CredentialStore, ViewListener, ViewModelCore};
+pub use view_native_http::{ApplePlatformHttp, ApplePlatformHttpCompletion, ApplePlatformHttpFailure, ApplePlatformHttpRequest, ApplePlatformHttpResponse};
+pub use view_personal_http_chat::{ApplePersonalCompletion, ApplePersonalCompletionStage, ApplePersonalTurnReceipt};
 pub use view_draft_versions::{DraftVersionQueryRecord, ServerDraftVersionRecord};
 pub use view_drafts::DraftViewRecord;
 /// Image Enhance records and the socket-frame waker (`view_embed_enhance`).
@@ -157,6 +163,8 @@ pub use view_projects::{
     RemoteCommandOutcomeRecord, RemoteCommandRecord, RemoteCommandResultRecord,
     RemoteRefusalRecord,
 };
+/// Stored, unanswered memory requests and their answer (`view_consent`).
+pub use view_consent::{StoredMemoryAnswerRecord, StoredMemoryRequestRecord};
 /// Project Checks list, detail, run and human confirmation (`view_project_checks`).
 pub use view_project_checks::{
     ProjectCheckDetailRecord, ProjectCheckHeadRecord, ProjectCheckRevisionRecord,

@@ -723,7 +723,7 @@ struct HealthAppointmentModel {
         time.setLocalizedDateFormatFromTemplate("hhmm")
         // Offset-bearing slots preserve their absolute timestamp; unzoned slots
         // retain their provider's local wall-clock time, matching browser Date.
-        let zoned = ISO8601DateFormatter().date(from: value)
+        let zoned = ISODate.parse(value)
         guard let date = zoned ?? input.date(from: String(value.prefix(19))) else { return value }
         return output.string(from: date) + " · " + time.string(from: date)
     }

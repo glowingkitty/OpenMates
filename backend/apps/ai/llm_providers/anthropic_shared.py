@@ -118,6 +118,22 @@ def _prepare_system_with_caching(system_prompt: str, cacheable_system_prefix: Op
         return system_prompt
 
 
+def _is_voice_call_notice(role: str, content: Any) -> bool:
+    """Identify the client's display-only call lifecycle entries."""
+    if role != "system" or not isinstance(content, str) or not content.startswith("{"):
+        return False
+    try:
+        event = json.loads(content)
+    except ValueError:
+        return False
+    return (
+        isinstance(event, dict)
+        and event.get("type") == "voice_call"
+        and event.get("schema_version") == 1
+        and event.get("action") in ("started", "ended")
+    )
+
+
 def _prepare_messages_with_caching(
     messages: List[Dict[str, Any]],
     native_events: Optional[Dict[int, List[Dict[str, Any]]]] = None,
@@ -186,6 +202,11 @@ def _prepare_messages_with_caching(
         original_index = local_index + index_offset
         role = msg.get("role", "user")
         content = msg.get("content", "")
+        # A saved call marker can sit between an assistant and the next user.
+        # It is a chat display event and cannot occupy a Claude system slot.
+        if _is_voice_call_notice(role, content):
+            append_native_events(original_index)
+            continue
         
         # Handle tool responses — convert to Anthropic's tool_result format.
         # Anthropic requires tool results as a user-role message containing a
@@ -312,6 +333,35 @@ def _prepare_messages_with_caching(
     return anthropic_messages
 
 
+_BREAKPOINT_BLOCK_TYPES = {"text", "tool_use", "tool_result"}
+
+
+def _mark_history_breakpoint(anthropic_messages: List[Dict[str, Any]]) -> None:
+    """Cache the conversation history before the newest message.
+
+    Short turns never reach the per-message size threshold, so history was never
+    cached. The message before the last one is identical on the next turn (and on
+    the next tool call of this turn), so a breakpoint there lets later requests
+    read system, tools and history from the provider cache. A prefix below the
+    provider minimum is ignored by the API, so short chats cost nothing extra.
+    """
+    if len(anthropic_messages) < 2:
+        return
+    message = anthropic_messages[-2]
+    content = message.get("content")
+    if isinstance(content, str):
+        if not content:
+            return
+        message["content"] = [{"type": "text", "text": content, "cache_control": {"type": "ephemeral"}}]
+        return
+    if not isinstance(content, list):
+        return
+    for block in reversed(content):
+        if isinstance(block, dict) and block.get("type") in _BREAKPOINT_BLOCK_TYPES:
+            block["cache_control"] = {"type": "ephemeral"}
+            return
+
+
 def _prepare_messages_for_anthropic(
     messages: List[Dict[str, Any]], cacheable_system_prefix: Optional[str] = None,
     native_events: Optional[Dict[int, List[Dict[str, Any]]]] = None,
@@ -331,11 +381,17 @@ def _prepare_messages_for_anthropic(
     anthropic_messages = _prepare_messages_with_caching(
         processed_messages, native_events=native_events, index_offset=index_offset,
     )
+    if native_events is None:
+        _mark_history_breakpoint(anthropic_messages)
     if native_events is not None:
-        # Automatic caching chooses the latest stable breakpoint. The legacy
-        # rolling four-marker policy edits old messages as history grows.
+        # Automatic caching writes at the end of the request, and a later turn
+        # reads only an entry it fully contains. When the newest turn's context
+        # follows the user message, no earlier end is ever a prefix again, so
+        # keep one explicit marker on the segment's immutable system prefix:
+        # tools plus system are then read on every turn. The legacy rolling
+        # four-marker policy on messages stays off: it edits old messages.
         if isinstance(system_prompt, list):
-            for block in system_prompt:
+            for block in system_prompt[:-1]:
                 block.pop("cache_control", None)
         for message in anthropic_messages:
             content = message.get("content")

@@ -555,6 +555,19 @@ def test_memory_request_fixture_replays_reply_in_the_continuation_turn() -> None
 
 
 # contract-test: supporting surface=rest_api assertions=app-memories.load-modes
+def test_visibility_probe_only_replies_with_hidden_memory_content_when_the_client_mentions_it() -> None:
+    fixture = mock_replay.load_fixture("memory_reuse_mode_probe")
+    request = _memory_reuse_request(memory_catalog=[])
+    assert mock_replay._fixture_memory_request_key(fixture, request) is None
+    assert mock_replay._fixture_memory_reply(fixture, request, None) == "UNKNOWN"
+    mentioned = _memory_reuse_request(
+        memory_catalog=[],
+        mentioned_settings_memories_cleartext={"memory:personal:lantern": ["copper-kestrel-lantern"]},
+    )
+    assert mock_replay._fixture_memory_reply(fixture, mentioned, None) == "copper-kestrel-lantern"
+
+
+# contract-test: supporting surface=rest_api assertions=app-memories.load-modes
 def test_memory_request_fixture_issues_request_and_ends_turn_without_reply(monkeypatch) -> None:
     from backend.apps.ai.processing import memory_permission_request as permission
 

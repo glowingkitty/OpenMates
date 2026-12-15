@@ -196,6 +196,54 @@ pub(crate) const SIGNED_OUT: ViewEventRecord = ViewEventRecord::Session {
     event: SessionEventRecord::SignedOut,
 };
 
+struct PlatformSession;
+
+impl ApplePlatformHttp for PlatformSession {
+    fn execute(
+        &self,
+        request: ApplePlatformHttpRequest,
+        completion: Arc<ApplePlatformHttpCompletion>,
+    ) {
+        assert_eq!(request.url, format!("{API}/v1/auth/session"));
+        assert_eq!(request.method, "POST");
+        let body: serde_json::Value = serde_json::from_slice(&request.body.unwrap()).unwrap();
+        assert_eq!(body["session_id"], "synthetic-session");
+        completion.succeed(ApplePlatformHttpResponse {
+            status: 200,
+            headers: vec![crate::view_http::HttpFieldRecord {
+                name: "Set-Cookie".into(),
+                value: "auth_refresh_token=fixture-rotated; Secure; HttpOnly".into(),
+            }],
+            body: serde_json::to_vec(&json!({
+                "success": true,
+                "ws_token": "fixture-grant",
+                "user": {"id": "test-owner", "username": "Fixture"}
+            })).unwrap(),
+        });
+    }
+}
+
+#[tokio::test]
+async fn apple_platform_http_admits_session_and_persists_rotated_cookie() {
+    let dir = private_dir();
+    let keychain = Keychain::holding(&session(), true);
+    let core = ViewModelCore::with_platform_http(
+        config(dir.path()),
+        keychain.clone(),
+        Arc::new(Events::default()),
+        Arc::new(PlatformSession),
+    ).unwrap();
+    keychain.core.set(Arc::downgrade(&core)).unwrap();
+    core.start(None).await.unwrap();
+    let profile = core.user_profile().await.unwrap();
+    assert!(profile.fresh);
+    let user: serde_json::Value = serde_json::from_slice(&profile.json).unwrap();
+    assert_eq!(user["id"], "test-owner");
+    let payload = keychain.payload.lock().unwrap();
+    let stored: Session = serde_json::from_slice(payload.as_deref().unwrap()).unwrap();
+    assert_eq!(stored.cookies["auth_refresh_token"], "fixture-rotated");
+}
+
 #[tokio::test]
 async fn start_with_an_empty_keychain_emits_signed_out() {
     let dir = private_dir();

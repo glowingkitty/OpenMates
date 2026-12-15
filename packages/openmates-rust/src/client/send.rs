@@ -14,6 +14,8 @@ pub(in crate::client) mod turn_stages;
 pub(in crate::client) mod voice_turn;
 #[path="send_prepared_transport.rs"]
 pub(in crate::client) mod prepared_transport;
+#[path="send_personal_http.rs"]
+pub(in crate::client) mod personal_http;
 #[path="refusal_trace.rs"]
 pub(in crate::client) mod refusal_trace;
 #[path="send_turn_runtime.rs"]
@@ -436,8 +438,27 @@ impl Client {
                 .await;
         }
         self.validate_saved_send_request(chat_id,text_input,&options,&cancel)?;
-        let prepared=self.prepare_saved_turn_transport(chat_id,text_input,&options,&cancel).await?;
-        let prepared_transport::PreparedTurnTransport{generation,id,turn,message,mut chat,new_chat,key,wrapped,baseline,existing,team_preparation,mut ws,release_scope}=prepared;
+        let prepared = self
+            .prepare_saved_turn_transport(chat_id, &options, &cancel)
+            .await?;
+        let prepared_transport::PreparedTurnTransport {
+            material:
+                prepared_transport::PreparedTurnMaterial {
+                    generation,
+                    id,
+                    turn,
+                    message,
+                    mut chat,
+                    new_chat,
+                    key,
+                    wrapped,
+                    baseline,
+                    existing,
+                    team_preparation,
+                },
+            mut ws,
+            release_scope,
+        } = prepared;
         let mut trace = SendTrace::new();
         let result = self
             .send_on_socket(
@@ -519,7 +540,8 @@ impl Client {
     fn selected_turn_wrapper(&self,details:Option<&Value>)->Result<Option<String>>{
         let wrapped = match details.filter(|row| !super::sync::draft_only(row)) {
             Some(row) if text(row, "chat_visibility") == "direct" => {
-                // The validated OMDM1 recipient envelope is already canonical.
+                // The server-projected recipient envelope (OMDM1, or OMDM2 once
+                // v1 is retired) is already canonical and is echoed opaquely.
                 required(row, "encrypted_chat_key")?.to_owned()
             }
             Some(row) => {

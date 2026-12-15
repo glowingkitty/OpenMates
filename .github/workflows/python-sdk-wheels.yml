@@ -58,4 +58,4 @@ jobs:
           name: python-sdk-wheel-${{ matrix.target }}
           path: dist/wheels/*.whl
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1

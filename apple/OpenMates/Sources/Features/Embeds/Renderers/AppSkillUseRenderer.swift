@@ -2522,7 +2522,7 @@ private struct RainRadarFrame: Identifiable {
 
     var formattedTimestamp: String? {
         guard let timestamp else { return nil }
-        guard let date = ISO8601DateFormatter().date(from: timestamp) else { return timestamp }
+        guard let date = ISODate.parse(timestamp) else { return timestamp }
         return date.formatted(date: .omitted, time: .shortened)
     }
 }
@@ -3148,17 +3148,17 @@ struct TravelFlightSkillCard: View {
     }
 
     private func formatDate(_ source: String) -> String {
-        guard let date = ISO8601DateFormatter().date(from: source) else { return source }
+        guard let date = ISODate.parse(source) else { return source }
         return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
 
     private func formatTime(_ source: String) -> String {
-        guard let date = ISO8601DateFormatter().date(from: source) else { return source }
+        guard let date = ISODate.parse(source) else { return source }
         return date.formatted(.dateTime.hour().minute())
     }
 
     private func formatDateTime(_ source: String?) -> String {
-        guard let source, let date = ISO8601DateFormatter().date(from: source) else { return "—" }
+        guard let source, let date = ISODate.parse(source) else { return "—" }
         return date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
     }
 }

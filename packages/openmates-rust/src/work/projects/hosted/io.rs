@@ -16,6 +16,14 @@ pub(crate) trait HostedIo {
     async fn list_files(&mut self) -> HostedResult<Vec<HostedFile>>;
     /// The decrypted current head of one linked embed.
     async fn read_head(&mut self, embed_id: &str) -> HostedResult<HostedHead>;
+    /// Location-tagged searchable text extracted inside the cloud workspace.
+    fn document_search_text(&self, _head: &HostedHead) -> Option<Vec<(Value, String)>> {
+        None
+    }
+    /// Text-layer search results from a loaded PDF or other native workspace asset.
+    fn media_search_text(&self, _embed_id: &str) -> Option<Vec<(Value, String)>> {
+        None
+    }
     /// The authorized device's current Team revision key, when the scope has rotated.
     async fn revision_cipher(
         &mut self,

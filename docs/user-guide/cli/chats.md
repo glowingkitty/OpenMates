@@ -178,11 +178,31 @@ Downloads the chat as a folder containing:
 - `.md` -- Markdown-formatted conversation
 - `code/` -- Extracted code embeds (with original filenames when available)
 - `transcripts/` -- Video transcript embeds
+- `calendar/`, `diagrams/` -- Calendar events (`.ics`) and HTML diagrams
+- `files/` -- Decrypted uploaded and generated files, e.g. embroidery machine files (DST, PES, EXP, JEF, VP3), their previews and prepared SVG, generated images and audio
 
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--output <path>` | Current directory | Target directory for the download |
-| `--zip` | Off | Create a `.zip` archive instead of a folder |
+| `--zip` | Off | Create a `.zip` archive instead of a folder (built by the CLI; no `zip` tool needed) |
+
+## Listing and Saving a Chat's Files
+
+```
+openmates chats files last
+openmates chats files 9e4145c3 --download
+openmates chats files 9e4145c3 --download --output ~/embroidery
+```
+
+Lists every uploaded and generated file of a chat, including files referenced by slug (`embed:generated-design-…`). With `--download` the CLI fetches each encrypted file, decrypts it locally and saves it; existing files are never overwritten (`name-2.ext` is used instead). A failed file download exits with status 1.
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--download` | Off | Save the decrypted files instead of listing them |
+| `--output <dir>` | Current directory | Folder for `--download` |
+| `--json` | Off | Machine output (file list, or saved paths with `--download`) |
+
+When the installed CLI is a whole release behind the latest version of its channel, account commands print a warning with `openmates upgrade` on stderr. Set `OPENMATES_NO_UPDATE_CHECK=1` to turn the check off.
 
 ## Deleting Chats
 

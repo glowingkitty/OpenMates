@@ -165,7 +165,7 @@ impl Client {
             *built.timeout_mut() = Some(timeout);
         }
         Ok((
-            reqwest::RequestBuilder::from_parts(http, built),
+            crate::platform::http::RequestBuilder::from_parts(http, built),
             generation,
             monitor_origin,
         ))

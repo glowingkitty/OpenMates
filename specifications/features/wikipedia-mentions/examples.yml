@@ -134,13 +134,13 @@ safety:
 - id: safe-summary-passes
   given:
     ascii_smuggling_detected: false
-    groq_safety_result: passed
+    safety_decision: passed
   expect:
     message_sent: true
     sanitized_reference_in_context: true
-- id: groq-unavailable-fails-message
+- id: decision-models-unavailable-fails-message
   given:
-    groq_safety_result: unavailable
+    safety_decision: unavailable
   expect:
     message_sent: false
     ai_inference_started: false
@@ -148,7 +148,7 @@ safety:
     visible_error: true
 - id: injection-blocked-fails-message
   given:
-    groq_safety_result: blocked
+    safety_decision: blocked
   expect:
     message_sent: false
     ai_inference_started: false
@@ -231,7 +231,7 @@ surface_parity:
   supplemental_negative_cases:
   - disambiguation_blocks_inference
   - fourth_reference_blocks_inference
-  - groq_unavailable_blocks_inference
+  - decision_models_unavailable_blocks_inference
 learning_labels:
 - id: wrong-concept-label
   given: An assistant writes [Fraction](wiki:Mathematics) and [Ada Lovelace](wiki:Ada_Lovelace).

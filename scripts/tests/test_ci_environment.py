@@ -17,6 +17,7 @@ from scripts.ci_environment import (
     POSTGRES_IMAGE,
     SCHEMA_BUNDLE_FORMAT,
     SCHEMA_RESTORE_SEMANTICS,
+    SHARED_DEV_SINK,
     SOURCE,
     apply_prepared_schema,
     ai_fixture_specs,
@@ -48,7 +49,7 @@ def test_profile_is_private_and_source_bound():
     assert profile["name"] == "openmates-ci"
     for service in profile["services"].values():
         assert service["labels"]["org.openmates.source"] == "a" * 40
-        assert service["extra_hosts"]["api.dev.openmates.org"] == "127.0.0.2"
+        assert service["extra_hosts"]["api.dev.openmates.org"] == SHARED_DEV_SINK
         assert not service.get("privileged")
         assert not service.get("env_file")
         assert all(
@@ -1148,7 +1149,9 @@ def test_verify_reads_running_worker_queues_instead_of_planned_profile(tmp_path,
     monkeypatch.setattr(runtime.sys, "argv", ["ci_environment.py", "verify"])
     monkeypatch.setenv("CI_SPECS_JSON", '["voice-call.spec.ts"]')
     monkeypatch.setenv("RUNNER_ENVIRONMENT", "github-hosted")
-    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [(None, None, None, None, ("127.0.0.2", 443))])
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [
+        (None, None, None, None, (SHARED_DEV_SINK, 443))
+    ])
     def reject_connection(*args, **kwargs):
         raise OSError("shared egress rejected")
     monkeypatch.setattr(socket, "create_connection", reject_connection)
@@ -1225,7 +1228,7 @@ def test_voice_fixture_queue_imports_register_the_real_shared_speech_tasks():
                 and isinstance(keyword.value, ast.Constant) and keyword.value.value == task_name
                 for keyword in decorator.keywords) for decorator in node.decorator_list)]
         exec(compile(ast.Module(body=task_functions, type_ignores=[]), str(module), "exec"),
-             {"app": app, "BaseServiceTask": Task, "Any": Any})
+             {"app": app, "BaseServiceTask": Task, "Any": Any, "SPEECH_SEGMENT_QUEUE": "app_music"})
         assert task_name in app.tasks
         assert app.tasks[task_name]._get_exec_options()["queue"] == "app_music"
     app.close()
@@ -1239,3 +1242,25 @@ def test_every_voice_call_spec_selects_the_voice_call_stack():
         assert selects_voice_call_stack([spec]), spec
     for spec in ("voice-input.spec.ts", "chat-voice-call.spec.ts", "voice-call.spec.ts.bak"):
         assert not selects_voice_call_stack([spec]), spec
+
+
+def test_directus_processes_follow_the_candidate_compose_file(tmp_path):
+    from scripts.ci_environment import directus_process_environment, directus_processes
+
+    assert directus_processes(tmp_path) == 1
+    compose = tmp_path / "backend/core/docker-compose.yml"
+    compose.parent.mkdir(parents=True)
+    compose.write_text("  cms:\n    environment:\n      LOG_LEVEL: info\n", encoding="utf-8")
+    assert directus_processes(tmp_path) == 1
+    compose.write_text("  cms:\n    environment:\n      PM2_INSTANCES: ${DIRECTUS_PROCESSES:-2}\n", encoding="utf-8")
+    assert directus_processes(tmp_path) == 2
+    assert directus_process_environment(1, "unused") == {}
+    several = directus_process_environment(2, "cache-secret")
+    assert several["PM2_INSTANCES"] == "2" and several["REDIS_HOST"] == "cache"
+    assert several["REDIS_PASSWORD"] == "cache-secret"
+
+
+def test_container_memory_is_left_out_without_a_readable_cgroup():
+    from scripts.ci_environment import container_memory_peak
+
+    assert container_memory_peak("0" * 64) is None

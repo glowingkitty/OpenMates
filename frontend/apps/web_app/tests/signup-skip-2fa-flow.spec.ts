@@ -51,6 +51,7 @@ const {
 	getTestAccount,
 	getE2EDebugUrl
 } = require('./signup-flow-helpers');
+import { submitQuickCreate } from './helpers/project-quick-create';
 const { openSignupInterface } = require('./helpers/chat-test-helpers');
 const { captureTestThumbnail, defineTestThumbnail } = require('./helpers/test-thumbnail');
 
@@ -113,7 +114,7 @@ test('lookup response does not reveal whether an account exists', async ({ reque
 	expect(missingFirst.user_email_salt).toEqual(missingSecond.user_email_salt);
 });
 
-// contract-test: direct surface=gui.web assertions=auth.signup.current-flow,auth.signup.access-gates,auth.login.method-convergence,auth.session.lifecycle
+// contract-test: direct surface=gui.web assertions=auth.signup.current-flow,auth.signup.access-gates,auth.login.method-convergence,auth.session.lifecycle,projects.items.quick-create
 test('completes password signup, login with password, and delete account via email OTP', async ({
 	page,
 	context,
@@ -189,13 +190,12 @@ test('completes password signup, login with password, and delete account via ema
 		}
 	}
 
-	await takeStepScreenshot(page, 'home');
-
-	await openSignupInterface(page);
-
-	const loginTabs = page.getByTestId('login-tabs');
-	await expect(loginTabs).toBeVisible();
-	await loginTabs.getByRole('button', { name: /sign up/i }).click();
+	// Continue the real signup flow from the public spreadsheet shortcut.
+	await page.goto('/new/sheet', { waitUntil: 'domcontentloaded' });
+	await expect(page.getByTestId('quick-create-auth')).toBeVisible({ timeout: 30_000 });
+	await takeStepScreenshot(page, 'quick-create-signup-entry');
+	await page.getByTestId('quick-create-sign-up').click();
+	await expect(page.getByTestId('login-tabs')).toBeVisible();
 	await captureTestThumbnail(page, testInfo, SIGNUP_THUMBNAIL);
 	await takeStepScreenshot(page, 'signup-first-step');
 	await assertNoMissingTranslations(page);
@@ -241,6 +241,14 @@ test('completes password signup, login with password, and delete account via ema
 	await passwordInputs.nth(1).fill(signupPassword);
 
 	await page.locator('#signup-password-continue').click();
+	const quickCreate = page.getByTestId('project-quick-create');
+	await expect(quickCreate).toBeVisible({ timeout: 60_000 });
+	await expect(quickCreate.getByTestId('quick-create-project').locator('option:checked')).toHaveText('Inbox');
+	await submitQuickCreate(page, 'sheet');
+	await expect(page.getByTestId('project-workspace-header')).toContainText('Inbox');
+	await takeStepScreenshot(page, 'first-sheet-in-inbox');
+	await page.getByTestId('chats-nav-link').click();
+
 	// Signup now finishes immediately after password account creation. The profile
 	// container also exists in guest chrome, so require the authenticated chat editor.
 	await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: 30000 });

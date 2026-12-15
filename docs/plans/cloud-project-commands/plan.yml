@@ -128,7 +128,7 @@ packages:
     ownership: packages/openmates-rust (path_rules, work/projects/hosted, client/project_file_job*, privacy/file_privacy), packages/openmates-browser-bindings, frontend/packages/ui/src/services/rustCore/projects (new unit), chatSyncService wiring; deletes projectFileJobExecutor.ts and browserProjectFileExecutor.ts.
   - id: C4
     outcome: Proof. CLI acceptance first, then the web E2E spec for the full cloud flow with a Playwright video on the personal dev test account.
-    ownership: frontend/apps/web_app/tests/agentic-cloud-project-web-real.spec.ts (new), scripts/agentic_cloud_project_web_real_test.py (new).
+    ownership: frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts (new), scripts/agentic_cloud_project_web_real_test.py (new).
 
 acceptance_criteria:
   - {id: AC-1, required: true, text: "In a cloud Project chat the assistant runs npm install, a build and the tests as code.run commands in E2B; a later turn reuses the same workspace (no fresh install) while it is alive."}

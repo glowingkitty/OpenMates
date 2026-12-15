@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import asyncio
 import json
+import logging
 import re
 import time
 from typing import Any
@@ -15,11 +16,42 @@ from backend.core.api.app.services.project_write_authorization_service import (
     ProjectWriteAuthorizationService,
 )
 
+logger = logging.getLogger(__name__)
+
+
+def _turn_tag(value: Any) -> str:
+    """Short hash of a turn marker for logs; keeps the 'cancelled:' prefix visible, never the raw id."""
+    if value is None:
+        return "missing"
+    text = str(value)
+    prefix = "cancelled:" if text.startswith("cancelled:") else ""
+    return prefix + hashlib.sha256(text.encode()).hexdigest()[:10]
+
 PROJECT_FOCUS_REQUEST_TTL = 20 * 60
 PROJECT_CANDIDATE_LIMIT = 40
 PROJECT_FOCUS_PREFIX = "project-"
 PROJECT_FOCUS_COUNTDOWN_SECONDS = 4
 PROJECT_FOCUS_POLICIES = frozenset({"delayed", "immediate", "approval"})
+SPECIALIST_METADATA_FIELDS = ("focus_id", "item_id", "revision", "title")
+
+
+def project_specialist_selection(value: Any, project_id: str) -> list[dict[str, str]]:
+    """Bound the selected metadata for the exact pending Project consent."""
+    if not isinstance(value, list) or not 1 <= len(value) <= 3:
+        return []
+    selected = []
+    ids = set()
+    for row in value:
+        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) for key in SPECIALIST_METADATA_FIELDS):
+            return []
+        item_id, title, revision = row["item_id"], row["title"], row["revision"]
+        if (row["focus_id"] != f"project-focus:{project_id}:{item_id}"
+                or not item_id or item_id in ids or len(row["focus_id"]) > 128
+                or not 0 < len(title) <= 180 or not re.fullmatch(r"[a-f0-9]{64}", revision)):
+            return []
+        selected.append({key: row[key] for key in SPECIALIST_METADATA_FIELDS})
+        ids.add(item_id)
+    return selected
 
 
 def project_focus_activation_policy(settings: dict[str, Any] | None) -> str:
@@ -117,7 +149,7 @@ async def validated_project_candidates(
                 candidate["auto_selection"] = not settings or settings.get("auto_selection") is not False
                 candidate["focus_activation_policy"] = project_focus_activation_policy(settings)
         await asyncio.gather(*(load_preference(candidate) for candidate in result))
-    return result
+    return [candidate for candidate in result if candidate["auto_selection"]]
 
 
 class ProjectFocusRequestService:
@@ -172,9 +204,14 @@ class ProjectFocusRequestService:
         keys = [pointer + ":" + request_id, pointer,
             async_skill_latest_user_turn_key(user, chat), self.authorization._focus_key(user, chat),
             self.approval_key(user, chat, request_id)]
-        return bool(await self._eval(script, keys,
+        written = bool(await self._eval(script, keys,
             [request_id, user, chat, pending["project_id"], pending["message_id"], time.time(),
              json.dumps(binding), PROJECT_FOCUS_TTL_SECONDS]))
+        if not written:
+            logger.warning("Project focus activation write refused (hashed): activation=%s pending_turn=%s policy=%s",
+                           _turn_tag(request_id), _turn_tag(pending.get("message_id")),
+                           pending.get("activation_policy", "delayed"))
+        return written
 
     async def activation_is_current(self, *, user_id: str, chat_id: str, binding: dict[str, Any]) -> bool:
         request_id = binding.get("activation_request_id")
@@ -239,7 +276,8 @@ class ProjectFocusRequestService:
     async def create_pending(self, *, user_id: str, chat_id: str, request_id: str,
                              project_id: str, message_id: str, team_id: str | None = None,
                              activation_policy: str = "delayed",
-                             selected_specialist: dict[str, Any] | None = None) -> dict[str, Any]:
+                             selected_specialist: dict[str, Any] | None = None,
+                             selected_specialists: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         """Start the policy-specific request; expiry always bounds its lifetime."""
         if activation_policy not in PROJECT_FOCUS_POLICIES:
             raise ValueError("Unsupported Project focus activation policy")
@@ -251,9 +289,11 @@ class ProjectFocusRequestService:
                    "activate_at": None if activation_policy == "approval" else now + (PROJECT_FOCUS_COUNTDOWN_SECONDS if activation_policy == "delayed" else 0),
                    "expires_at": now + PROJECT_FOCUS_REQUEST_TTL,
                    "expected_base_activation_id": previous.get("activation_id", "") if isinstance(previous, dict) else ""}
-        if selected_specialist:
-            pending["selected_specialist"] = {field: selected_specialist[field]
-                for field in ("focus_id", "item_id", "revision", "title") if field in selected_specialist}
+        selected = project_specialist_selection(selected_specialists or [selected_specialist], project_id)
+        if selected:
+            pending["selected_specialist"] = selected[0]
+            if len(selected) > 1:
+                pending["selected_specialists"] = selected
         key = self.key(user_id, chat_id)
         if not await self.cache.set(key + ":" + request_id, pending, ttl=PROJECT_FOCUS_REQUEST_TTL):
             raise ProjectWriteAuthorizationError("PROJECT_FOCUS_CACHE_UNAVAILABLE", status_code=503)
@@ -293,6 +333,11 @@ class ProjectFocusRequestService:
             raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUEST_EXPIRED", status_code=409)
         latest = await self.cache.get(async_skill_latest_user_turn_key(user_id, chat_id))
         if latest != pending.get("message_id"):
+            # Which turn replaced the pending request's turn (TASK-8904 stale activation on dev).
+            logger.warning(
+                "Project focus activation stale (hashed): latest_turn=%s pending_turn=%s activation=%s",
+                _turn_tag(latest), _turn_tag(pending.get("message_id")), _turn_tag(request_id),
+            )
             raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUEST_STALE", status_code=409)
         await self.authorization._require_chat_access(user_id, chat_id, pending.get("team_id"))
         project, _ = await self.authorization._require_project_access(
@@ -326,4 +371,6 @@ class ProjectFocusRequestService:
         }
         if pending.get("selected_specialist"):
             event["selected_specialist"] = pending["selected_specialist"]
+        if pending.get("selected_specialists"):
+            event["selected_specialists"] = pending["selected_specialists"]
         return event

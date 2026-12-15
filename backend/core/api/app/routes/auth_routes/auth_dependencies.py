@@ -19,8 +19,10 @@ from backend.core.api.app.middleware.session_cookie_publication import (
     queue_rotated_session_cookie, set_refresh_cookie as _set_refresh_cookie,
 )
 from backend.core.api.app.services.cache_config import ACCESS_TOKEN_TTL_SECONDS
+from backend.shared.python_utils import read_callers
 from backend.core.api.app.utils.session_refresh import refresh_session_token, complete_refresh_rotation, resolve_session_credential
 from backend.core.api.app.services.session_security_state import (
+    LedgerReads,
     ensure_legacy_session_state,
 )
 from backend.core.api.app.routes.auth_routes.auth_common import preserve_rotated_session_metadata
@@ -267,10 +269,16 @@ async def get_current_user(
     """
     if not refresh_token:
         raise HTTPException(status_code=401, detail="Not authenticated: Missing token")
+    if request is not None:
+        # Development only: which routes authenticate how often (route template, no values).
+        read_callers.count_route("rest_auth", request.scope)
     original_refresh_token = refresh_token
+    # One durable ledger read serves this request's rotation and session checks.
+    ledger_reads = LedgerReads()
     refresh_token = await resolve_session_credential(
         cache_service, directus_service, refresh_token,
         allow_risk=bool(request and getattr(request.state, "allow_session_risk", False)),
+        reads=ledger_reads,
     )
     
     if request is not None:
@@ -300,6 +308,7 @@ async def get_current_user(
             await directus_service.admin.repair_cached_admin_status(cached_user_id, cached_data)
             await ensure_legacy_session_state(
                 directus_service, cache_service, refresh_token, cached_user_id,
+                reads=ledger_reads,
             )
             if refresh_token != original_refresh_token and response is not None:
                 _, grace_cache_ttl = await preserve_rotated_session_metadata(

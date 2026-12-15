@@ -1,0 +1,24 @@
+schema_version: 1
+specification: architecture.dev-server-test-boundary@2
+
+boundary:
+  - id: dev-proof-harness-refused
+    given: A chat runs scripts/agentic_cloud_project_web_real_test.py with --personal-dev-test-account to record a proof on app.dev.
+    then: The Bash guard refuses it and names ci_coordinator.py submit --mode e2e (real-inference group, --runner e2b when CI is full) and the agent_question.py ask path.
+  - id: ci-submit-passes
+    given: A chat submits tests/real-inference-events-question.spec.ts with ci_coordinator.py submit --mode e2e --proof-video-profile web-phone.
+    then: The guard allows it; the job runs on its own isolated stack with the CI keys.
+  - id: pytest-launcher-isolation
+    assertion_ids: [dev-server-test-boundary.device-lane-and-ci-allowed]
+    given: An engineer selects a pytest file during implementation.
+    when: They try to run it with local Python and then submit the same file through the E2B launcher.
+    then: The guard refuses the local command and allows the launcher. If E2B is unavailable the launcher exits with an error without executing pytest on the host.
+  - id: deploy-just-to-test-refused
+    given: A chat deploys with the message "deploy only to test the bench on dev".
+    then: The guard refuses the deploy; an ordinary deploy message ("e2e green in CI job 1a2b") passes.
+  - id: physical-device-lane-passes
+    given: A chat queues an iPad UI test with scripts/mac_testflight_queue.py enqueue-device for the commit already deployed to dev.
+    then: The guard allows it; the Mac queue runs one device test at a time against dev.
+  - id: owner-receipt-allows-once-and-logs
+    given: Marco answers an agent_question.py ask with yes, and the chat reruns the command prefixed OPENMATES_DEV_TEST_APPROVAL=<receipt>.
+    then: owner_message.py verifies the receipt for this chat, the command runs and the use is appended to logs/dev-test-guard/approvals.jsonl; a receipt issued to another chat is refused.

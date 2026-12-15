@@ -1,4 +1,4 @@
-/** Client-to-client pairing v2. OPAQUE's server role lives only on the approving client. */
+/** Client-to-client pairing v2. The web approver moved into the Rust core (`WebPairApprover`); the approver here remains only as the test counterpart of the npm CLI receiver. */
 import { client, ready, server } from '@serenity-kit/opaque';
 
 export const PAIR_PROTOCOL_VERSION = 2 as const;

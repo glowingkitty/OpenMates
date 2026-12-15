@@ -1,0 +1,1 @@
+var e={unlocked:!1,lockoutUntilMs:0,lockoutSeconds(){return this.lockoutUntilMs>Date.now()?Math.ceil((this.lockoutUntilMs-Date.now())/1e3):0}};export{e as t};

@@ -39,9 +39,7 @@ struct ChatCoreWindowBinding {
     var finishedOutcome: CoreChatOpenOutcome?
     /// A core window was placed into the rows.
     var painted = false
-    var startsAtNewestTail = false
     /// An adopted window can render inline previews before legacy keys are ready.
-    var waitsForAdoptedHeader = false
     /// Embed ids already handed to embed hydration for this bind.
     var hydratedEmbedIDs = Set<String>()
     /// The window placement in flight (decrypting its embeds first) and its sequence number.
@@ -56,7 +54,6 @@ extension ChatViewModel {
     }
 
     /// The core reports older messages for the shown chat.
-    var startsAtNewestCoreTail: Bool { coreBinding.startsAtNewestTail }
 
     var coreWindowHasOlderMessages: Bool {
         guard let bound = coreBinding.chatID, bound == chat?.id else { return false }
@@ -71,12 +68,11 @@ extension ChatViewModel {
     /// Binds this view model to `chatId` in the core window under a new
     /// request and follows its changes.
     @discardableResult
-    func beginCoreWindow(chatId: String, adopting startupRequest: UInt64? = nil) -> UInt64 {
+    func beginCoreWindow(chatId: String) -> UInt64 {
         detachCoreWindow(closing: false)
-        let request = startupRequest ?? coreWindow.begin(chatId: chatId)
+        let request = coreWindow.begin(chatId: chatId)
         coreBinding.chatID = chatId
         coreBinding.request = request
-        coreBinding.startsAtNewestTail = startupRequest != nil
         coreBinding.subscription = coreWindow.changes.sink { [weak self] change in
             self?.applyCoreWindowChange(change)
         }
@@ -93,62 +89,29 @@ extension ChatViewModel {
             detachCoreWindow(closing: false)
             return false
         }
-        let adopted = coreWindow.adoptedStartupRequest(for: id)
-        let request = beginCoreWindow(chatId: id, adopting: adopted)
+        let request = beginCoreWindow(chatId: id)
         let token = coreBinding.token
         let window = coreWindow
-        let adoptionScope = adopted.map { _ in
-            (scope: offlineStore.scopeGeneration, deletion: offlineStore.chatDeletionVersion(id),
-             server: ServerProfile.current(), workspaceEpoch: TeamWorkspaceContext.shared.contextEpoch)
-        }
         func isCurrentOpen() -> Bool {
-            guard coreBinding.token == token, generation == loadGeneration else { return false }
-            guard let adoptionScope else { return true }
-            return !Task.isCancelled && coreBinding.request == request
-                && window.adoptedStartupRequest(for: id) == request && window.openRequest == request
-                && offlineStore.scopeGeneration == adoptionScope.scope
-                && offlineStore.chatDeletionVersion(id) == adoptionScope.deletion
-                && ServerProfile.current() == adoptionScope.server
-                && TeamWorkspaceContext.shared.contextEpoch == adoptionScope.workspaceEpoch
+            coreBinding.token == token && generation == loadGeneration
         }
-        if adopted == nil {
-            coreBinding.openTask = Task { @MainActor [weak self] in
-                let outcome = await window.open(request: request, chatId: id)
-                self?.finishCoreOpen(outcome, token: token)
-            }
-        } else {
-            guard isCurrentOpen() else { return true }
-            coreBinding.waitsForAdoptedHeader = true
-            chat = CoreChatList.shared.chat(for: id)
-                ?? initialChat.flatMap { $0.id == id ? $0 : nil }
-                ?? coreShellHeader(for: id)
-            applyCoreWindowChange(.window(chatId: id, reason: .opened))
-            // Let the composed viewport render before a legacy disk/key read.
-            await Task.yield()
-            guard isCurrentOpen() else { return true }
+        coreBinding.openTask = Task { @MainActor [weak self] in
+            let outcome = await window.open(request: request, chatId: id)
+            self?.finishCoreOpen(outcome, token: token)
         }
 
         // The header (title, icon, chat key) still comes from the local chat
         // row, else from the core's chat list row.
-        let supplied = adopted == nil ? initialChat : initialChat.flatMap { $0.id == id ? $0 : nil }
-        if let local = supplied ?? chatStore?.chat(for: id) ?? offlineStore.loadChat(id: id) {
+        if let local = initialChat ?? chatStore?.chat(for: id) ?? offlineStore.loadChat(id: id) {
             if local.encryptedChatKey == nil, let cached = offlineStore.loadChat(id: id) {
                 await ensureChatKey(for: cached)
-                guard adopted == nil || isCurrentOpen() else { return true }
             }
             await ensureChatKey(for: local)
-            guard adopted == nil || isCurrentOpen() else { return true }
             let header = await decryptMetadata(for: local)
             guard isCurrentOpen() else { return true }
             chat = header
         } else if let row = CoreChatList.shared.chat(for: id) {
             chat = row
-        }
-
-        if adopted != nil {
-            guard isCurrentOpen() else { return true }
-            coreBinding.waitsForAdoptedHeader = false
-            hydrateCoreEmbedsIfNeeded(chatId: id)
         }
 
         let outcome: CoreChatOpenOutcome? = await withCheckedContinuation { continuation in
@@ -361,7 +324,7 @@ extension ChatViewModel {
         var current = visibleWindowStartIndex..<visibleWindowEndIndex
         let firstShown = messages.first?.id
         if !coreBinding.painted {
-            destination = coreBinding.startsAtNewestTail ? .latest : .initial(anchor: chat?.lastVisibleMessageId)
+            destination = .initial(anchor: chat?.lastVisibleMessageId)
         } else if reason == .olderPage, let firstShown, let start = source.firstIndex(where: { $0.id == firstShown }) {
             current = start..<min(source.count, start + messages.count)
             destination = .older
@@ -425,7 +388,6 @@ extension ChatViewModel {
 
     /// Embed content still hydrates in Swift (core gap); only new references start it.
     private func hydrateCoreEmbedsIfNeeded(chatId: String) {
-        guard !coreBinding.waitsForAdoptedHeader else { return }
         let referenced = Set(messages.flatMap { $0.embedRefs?.map(\.id) ?? [] })
         guard !referenced.isSubset(of: coreBinding.hydratedEmbedIDs) else { return }
         coreBinding.hydratedEmbedIDs.formUnion(referenced)

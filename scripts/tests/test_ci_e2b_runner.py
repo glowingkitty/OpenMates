@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -35,7 +36,10 @@ class FakeSandbox:
 
     def _run(self, cmd, **_kw):
         if cmd == runner.PROBE:
-            return SimpleNamespace(stdout=self.probes.pop(0) if self.probes else "run noworker 100")
+            probe = self.probes.pop(0) if self.probes else "run noworker 100"
+            if isinstance(probe, Exception):
+                raise probe
+            return SimpleNamespace(stdout=probe)
         return SimpleNamespace(stdout="")
 
     def kill(self):
@@ -138,6 +142,23 @@ def test_launch_cleans_up(tmp_path, env, probes, final):
         assert state["peak_memory_mb"] == 1200
 
 
+@pytest.mark.parametrize("probes,final,timeouts", [
+    (["run worker 900", TimeoutError(), "exit worker 1200"], "done", 1),
+    (["run worker 900", TimeoutError(), TimeoutError()], "timeout", 2),
+])
+def test_monitoring_timeout_grace(tmp_path, env, probes, final, timeouts):
+    box = FakeSandbox(probes)
+    clock = Clock()
+    code = runner.run_launch(launch_args(tmp_path, timeout_minutes=10),
+                             create_sandbox=lambda *_: box, now=clock.now, sleep=clock.sleep)
+    state = runner.read_state("openmates-e2b-t")
+    assert state["state"] == final and state["monitor_probe_timeouts"] == timeouts
+    assert (code == 0) == (final == "done")
+    if final == "timeout":
+        assert state["reason"] == "runner monitoring timed out repeatedly"
+    assert box.killed and env["deleted"] == [7] and env["slot"].released
+
+
 def test_launch_no_slot_fails_and_deletes_registration(tmp_path, env, monkeypatch):
     monkeypatch.setattr(runner.e2b_dev_capacity, "try_acquire", lambda *_a, **_k: None)
     assert runner.run_launch(launch_args(tmp_path)) == 1
@@ -232,6 +253,55 @@ def test_choose_template_on_off_and_fallback():
         raise ValueError("no lockfile")
     assert runner.choose_template("o", "sha", enabled=on, exists=lambda n: True, alias=boom)[0] == runner.TEMPLATE_ALIAS
     assert runner.choose_template("", "sha", enabled=on)[0] == runner.TEMPLATE_ALIAS
+
+
+def test_compatible_prebuilt_stack_is_preferred(monkeypatch):
+    dependencies = "openmates-ci-runner-abcdef012345"
+    stack = "openmates-ci-stack-abcdef012345"
+    monkeypatch.setattr(runner, "read_state", lambda label: {"alias": stack, "dependencies": dependencies})
+    assert runner.choose_template("owner", "sha", alias=lambda *_: dependencies, exists=lambda _: True) == (
+        stack, "prebuilt product stack"
+    )
+
+
+@pytest.mark.parametrize("failure_phase", [None, "snapshot", "restore"])
+def test_image_store_snapshot_verifies_fresh_docker_state_and_keeps_fallback(monkeypatch, failure_phase):
+    class SandboxUnavailable(Exception):
+        pass
+
+    calls = []
+
+    def create_snapshot(**options):
+        calls.append(options)
+        if failure_phase == "snapshot":
+            raise SandboxUnavailable
+        return SimpleNamespace(snapshot_id="stack-snapshot")
+
+    def run(command, **options):
+        calls.append((command, options))
+        if command == tpl.VERIFY_DOCKER_STORE and failure_phase == "restore":
+            raise SandboxUnavailable
+
+    sandbox = SimpleNamespace(
+        commands=SimpleNamespace(run=run),
+        create_snapshot=create_snapshot,
+        kill=lambda: calls.append("killed"),
+    )
+    monkeypatch.setitem(sys.modules, "e2b", SimpleNamespace(
+        CommandExitException=SandboxUnavailable, SandboxException=SandboxUnavailable, TimeoutException=TimeoutError,
+    ))
+    monkeypatch.setattr(runner, "create_e2b_sandbox", lambda *args: sandbox)
+    monkeypatch.setattr(runner.e2b_dev_capacity, "try_acquire", lambda _: nullcontext())
+    monkeypatch.setattr(runner.e2b_dev_capacity, "budget_exhausted", lambda: None)
+    monkeypatch.setattr(runner.e2b_dev_capacity, "record_spend", lambda *args: calls.append("charged"))
+    assert tpl.snapshot_docker_store("archive", "warm") == ("warm" if failure_phase is None else "archive")
+    expected = [
+        (tpl.LOAD_DOCKER_STORE, {"user": "root", "timeout": 360}),
+        {"name": "warm", "mode": "filesystem"}, "killed", "charged",
+    ]
+    if failure_phase != "snapshot":
+        expected[3:3] = [(tpl.VERIFY_DOCKER_STORE, {"user": "root", "timeout": 40}), "killed"]
+    assert calls == expected
 
 
 def test_launch_records_template(tmp_path, env, monkeypatch):

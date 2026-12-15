@@ -101,6 +101,11 @@ binaries are trusted. Alternate tools, local ledger tampering and host identity
 routing require host enforcement. Shared hook architecture remains unchanged;
 Installed hook trust review remains separate from source deployment.
 
+The owner can also clear one stop by its ID after reading its cause. Each such
+ID is listed in `OWNER_CLEARED_STOPS` in `_apple_repository_policy.py`; the old
+record is kept and a later stop of the same task latches again. A chat never
+adds an ID without the owner's own approval naming it.
+
 ## Allowlisted developer cache cleanup (owner policy, 30 Nov 2026)
 
 Well-known Apple/Xcode development caches and build folders may always be

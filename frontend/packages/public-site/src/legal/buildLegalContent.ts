@@ -200,6 +200,7 @@ export function buildPrivacyPolicyContent(
     openrouter: "legal.privacy.providers.ai_models.openrouter.heading",
     typesafe: "legal.privacy.providers.ai_models.typesafe.heading",
     inception: "legal.privacy.providers.ai_models.inception.heading",
+    hetzner_inference: "legal.privacy.providers.ai_models.hetzner.heading",
     baseten: "legal.privacy.providers.ai_models.baseten.heading",
     fal: "legal.privacy.providers.image_generation.fal.heading",
     recraft: "legal.privacy.providers.image_generation.recraft.heading",
@@ -293,6 +294,7 @@ export function buildPrivacyPolicyContent(
   lines.push(t("legal.privacy.providers.ai_models.description_v2"));
   lines.push("");
   renderProvider("legal.privacy.providers.ai_models.mistral_v2", privacyPolicyLinks.mistral);
+  renderProvider("legal.privacy.providers.ai_models.hetzner", privacyPolicyLinks.hetzner);
   renderProvider("legal.privacy.providers.ai_models.aws_bedrock", privacyPolicyLinks.aws);
   renderProvider("legal.privacy.providers.ai_models.anthropic", privacyPolicyLinks.anthropic);
   renderProvider("legal.privacy.providers.ai_models.openai_v2", privacyPolicyLinks.openai);
@@ -331,6 +333,7 @@ export function buildPrivacyPolicyContent(
   lines.push(t("legal.privacy.providers.audio_generation.description"));
   lines.push("");
   renderProvider("legal.privacy.providers.audio_generation.elevenlabs", privacyPolicyLinks.elevenLabs);
+  renderProvider("legal.privacy.providers.audio_generation.assemblyai", privacyPolicyLinks.assemblyAI);
 
   // Group E — 3D model generation
   lines.push(`### ${t("legal.privacy.providers.model_generation_v2.heading")}`);

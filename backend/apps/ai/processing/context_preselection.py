@@ -9,6 +9,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import time
 from typing import Any
 
 from backend.apps.ai.processing.agentic_context import first_party, fresh_project
@@ -222,6 +223,25 @@ async def discover_workflow_metadata(request: Any, cache: Any) -> list[dict]:
     finally:
         if service is not None:
             await _close_workflow_service(service)
+
+
+async def discover_warm_project_metadata(request: Any, directus: Any, cache: Any, log_prefix: str):
+    """Join independently authorized metadata reads for the same detailed turn."""
+    from backend.apps.ai.processing.agentic_context import private_focus_candidates
+
+    async def timed(label, read):
+        started = time.monotonic()
+        try:
+            return await read
+        finally:
+            logger.info("%s [project_edit] stage=%s elapsed_ms=%.1f",
+                        log_prefix, label, (time.monotonic() - started) * 1000)
+
+    return await asyncio.gather(
+        timed("warm_private_focus_metadata", private_focus_candidates(request, directus, cache)),
+        timed("warm_workflow_metadata", discover_workflow_metadata(request, cache)),
+        return_exceptions=True,
+    )
 
 
 async def reload_preselected_workflows(request: Any, cache: Any, selected: list[dict]) -> list[dict]:

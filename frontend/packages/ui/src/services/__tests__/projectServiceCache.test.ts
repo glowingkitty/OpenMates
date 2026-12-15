@@ -33,13 +33,13 @@ vi.mock('../../message_parsing/utils', async (importOriginal) => ({
   computeSHA256: vi.fn(async (value: string) => `hash:${value}`),
 }));
 
-import { createProject, decryptProject, getProject, getActiveProjectFocus, listFreshProjectsForSend, listProjects, peekProjects, updateProjectMetadata, deleteProject } from '../projectService';
+import { beginProjectInventoryRead, createProject, decryptProject, getProject, getActiveProjectFocus, listFreshProjectsForSend, listProjects, peekProjects, updateProjectMetadata, deleteProject } from '../projectService';
 import { featureAvailabilityStore } from '../../stores/appSkillsStore';
 import { invalidateWorkspaceCaches } from '../workspaceCacheLifecycle';
 import { setActiveTeamContext } from '../../stores/teamStore';
 import { computeSHA256 } from '../../message_parsing/utils';
 import { getTeamKey } from '../teamService';
-import { unwrapEmbedKeyWithEmbedKey } from '../cryptoService';
+import { decryptWithEmbedKey, unwrapEmbedKeyWithEmbedKey } from '../cryptoService';
 
 function record(version = 1, name = 'Initial') {
   return { project_id: 'project-a', encrypted_project_key: 'wrapped-key',
@@ -129,6 +129,47 @@ describe('recent Project projections', () => {
     expect(await listProjects()).toBe(first);
     expect((await getProject('project-a')).name).toBe('Initial');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=projects.lifecycle.encrypted-crud,projects.focus.default-owned
+  it('fetches the authorized encrypted inventory before the Project key is available', async () => {
+    const summary = deferred();
+    const decrypt = vi.mocked(decryptWithEmbedKey);
+    const folder = { folder_id: 'folder-a', encrypted_name: 'sealed:Roadmap' };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/projects/project-a') return summary.promise;
+      if (url.pathname === '/v1/projects/project-a/items') return Response.json({ folders: [folder], items: [] });
+      throw new Error('Unexpected Project request');
+    });
+    const read = beginProjectInventoryRead('project-a', null);
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith('https://api.test/v1/projects/project-a/items', expect.anything());
+      expect(fetch).toHaveBeenCalledWith('https://api.test/v1/projects/project-a', expect.anything());
+    });
+    expect(decrypt.mock.calls.some(([value]) => value === folder.encrypted_name)).toBe(false);
+    summary.resolve(Response.json({ project: record() }));
+    expect((await read.contents).folders[0]).toMatchObject({ name: 'Roadmap', encrypted: folder });
+    expect(decrypt).toHaveBeenCalledWith(folder.encrypted_name, (await read.project).projectKey);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=teams.context.full-switch-local,projects.lifecycle.encrypted-crud
+  it('discards the parallel encrypted inventory on a workspace switch', async () => {
+    const items = deferred();
+    const name = 'sealed:Discarded';
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/projects/project-a') return Response.json({ project: record() });
+      if (url.pathname === '/v1/projects/project-a/items') return items.promise;
+      throw new Error('Unexpected Project request');
+    });
+    const read = beginProjectInventoryRead('project-a', null);
+    const stopped = expect(read.contents).rejects.toThrow('superseded');
+    await read.project;
+    setActiveTeamContext({ team_id: 'team-a' } as Parameters<typeof setActiveTeamContext>[0]);
+    items.resolve(Response.json({ folders: [{ folder_id: 'stale-folder', encrypted_name: name }], items: [] }));
+    await stopped;
+    expect(vi.mocked(decryptWithEmbedKey).mock.calls.some(([value]) => value === name)).toBe(false);
   });
 
   // contract-test: supporting surface=gui.web assertions=projects.lifecycle.encrypted-crud

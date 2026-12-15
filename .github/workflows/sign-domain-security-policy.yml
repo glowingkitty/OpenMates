@@ -49,4 +49,4 @@ jobs:
           name: domain-security-policy-signing-artifact
           path: policy-signing-artifact/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1

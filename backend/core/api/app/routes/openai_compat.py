@@ -28,6 +28,7 @@ from backend.core.api.app.routes.apps_api import (
 )
 from backend.core.api.app.utils.config_manager import config_manager
 from backend.shared.python_utils.billing_utils import calculate_total_credits
+from backend.shared.python_utils import gemini_signature_wire
 
 logger = logging.getLogger(__name__)
 
@@ -335,6 +336,12 @@ def _tool_call_to_openai(tool_call: Any) -> Dict[str, Any]:
             "name": getattr(tool_call, "function_name", ""),
             "arguments": raw_args,
         },
+        # Gemini thought signature, in Google's own OpenAI-compatible form: the caller sends it
+        # back with this call, or Gemini refuses the follow-up turn.
+        **gemini_signature_wire.wire_extension(
+            getattr(tool_call, "thought_signature", None),
+            getattr(tool_call, "provider_transport_state", None),
+        ),
     }
 
 
@@ -436,15 +443,19 @@ async def _direct_client_tool_events(
     from backend.apps.ai.utils.llm_utils import call_main_llm_stream
 
     secrets_manager = request_body.get("_openmates_secrets_manager")
+    extra_kwargs: Dict[str, Any] = {}
+    if isinstance(request_body.get("max_tokens"), int):
+        extra_kwargs["max_tokens"] = request_body["max_tokens"]
     async for item in call_main_llm_stream(
         task_id=request_id,
         model_id=request_body["model"],
         system_prompt="",
-        message_history=request_body["messages"],
+        message_history=gemini_signature_wire.messages_from_wire(request_body["messages"]),
         temperature=float(request_body.get("temperature") if request_body.get("temperature") is not None else 0.7),
         secrets_manager=secrets_manager,
         tools=request_body.get("tools"),
         tool_choice=request_body.get("tool_choice"),
+        **extra_kwargs,
     ):
         yield item
 

@@ -76,11 +76,12 @@ async def refused(operation, code, api_key=False):
 
 def expected_source(suite, case):
     if case["operation"] == "create":
-        return case["input"]
+        return {**case["input"], "host_device_hash": None}
     return {
         **copy.deepcopy(suite["seed"]),
         "source_id": case["source_id"],
         **case["input"],
+        "host_device_hash": None,
     }
 
 

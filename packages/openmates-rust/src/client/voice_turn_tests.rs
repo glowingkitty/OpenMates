@@ -136,6 +136,49 @@ async fn prepared(c: &Client) -> PreparedVoiceTurn {
 }
 
 #[tokio::test]
+async fn negotiated_project_context_is_deferred_to_the_same_encrypted_turn() {
+    let (key, wrapped) = keys();
+    let mut c = client("http://127.0.0.1:1");
+    // The local chat row can be missing the server's active Focus.
+    c.chats
+        .insert(CHAT.to_owned(), json!({"chat_id":CHAT,"title_v":1}));
+    let mut prepared = prepared(&c).await;
+    prepared.defer_project_context = true;
+    let transcript = "Create a menu for dinner";
+    let committed = c
+        .commit_voice_turn(
+            prepared,
+            transcript,
+            None,
+            &key,
+            &wrapped,
+            1,
+            false,
+            &[],
+            &options(),
+        )
+        .await
+        .unwrap();
+
+    let request = &committed.admit["inference_request"];
+    assert_eq!(request["message"]["content"], transcript);
+    assert_eq!(request["client_context_pending"], true);
+    assert!(request.get("project_context_documents").is_none());
+    let project = committed.project_context.unwrap();
+    let routing = project.routing_frame();
+    assert_eq!(routing["request_id"], request["client_context_request_id"]);
+    assert_eq!(routing["chat_id"], CHAT);
+    assert_eq!(routing["turn_id"], TURN);
+    assert_eq!(routing["message_id"], TURN);
+    assert_eq!(routing["context"], json!({}));
+    c.user["id"] = json!("08dcd052-4a46-4904-a103-0f8225127040");
+    assert!(matches!(
+        c.voice_turn_project_details(project).await,
+        Err(Error::Cancelled)
+    ));
+}
+
+#[tokio::test]
 async fn commit_builds_same_admit_payload_as_socket_path() {
     let (key, wrapped) = keys();
     let mut expected = socket_admit(&key, &wrapped, "hello there").await;
@@ -427,10 +470,24 @@ async fn commit_from_state_readmits_a_call_chat_dropped_by_navigation() {
         .commit_voice_turn_from_state(turn, "hello again", None, &options())
         .await;
     assert!(
-        !matches!(outcome, Err(Error::Unavailable { code: "voice_turn_chat_unknown", .. })),
+        !matches!(
+            outcome,
+            Err(Error::Unavailable {
+                code: "voice_turn_chat_unknown",
+                ..
+            })
+        ),
         "the dropped call chat must be re-admitted"
     );
-    assert_eq!(c.chats[CHAT]["encrypted_chat_key"], json!(wrapped), "the stored wrapper is reused");
-    assert_eq!(c.active_chat.as_deref(), Some(other), "the chat the user reads stays active");
+    assert_eq!(
+        c.chats[CHAT]["encrypted_chat_key"],
+        json!(wrapped),
+        "the stored wrapper is reused"
+    );
+    assert_eq!(
+        c.active_chat.as_deref(),
+        Some(other),
+        "the chat the user reads stays active"
+    );
     server.await.unwrap();
 }

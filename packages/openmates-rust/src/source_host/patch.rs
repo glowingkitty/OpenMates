@@ -2,9 +2,11 @@
 //! filesystem host's `update_file` / `create_file`.
 //!
 //! Mirrors `applyProjectFilePatch` (`ui/src/utils/projectFilePatch.ts`) and
-//! `createFileDiff` (`openmates-cli/src/remoteFileWrites.ts`): hunks apply only
-//! at their declared positions; context, counts, ordering and final-newline
-//! markers must match exactly, so a stale patch never lands on changed text.
+//! `createFileDiff` (`openmates-cli/src/remoteFileWrites.ts`): context, counts,
+//! ordering and final-newline markers must match exactly, so a stale patch never
+//! lands on changed text. A hunk whose old lines are not at its declared line
+//! moves to the nearest exact match after the previous hunk (as `git apply`
+//! does); a tie between two equally near matches is refused.
 
 /// A rejected patch; the host reports it as `invalid_patch`.
 #[derive(Debug, PartialEq, Eq)]
@@ -190,12 +192,15 @@ pub(crate) fn apply(original: &str, diff: &str, expected_path: &str) -> Result<S
     let source = split_lines(original);
     let mut output: Vec<Line> = Vec::new();
     let (mut index, mut output_line) = (0usize, 1usize);
+    let mut relocated = false;
     for hunk in &hunks {
-        let expected_index = if hunk.old_count == 0 {
+        let declared_index = if hunk.old_count == 0 {
             hunk.old_start
         } else {
             hunk.old_start.wrapping_sub(1)
         };
+        let expected_index = locate_hunk(&source, hunk, declared_index, index)?;
+        relocated |= expected_index != declared_index;
         let expected_output = if hunk.new_count == 0 {
             hunk.new_start + 1
         } else {
@@ -211,7 +216,8 @@ pub(crate) fn apply(original: &str, diff: &str, expected_path: &str) -> Result<S
             index += 1;
             output_line += 1;
         }
-        if output_line != expected_output {
+        // The new-file coordinates restate the old ones; after a moved hunk they shift with it.
+        if !relocated && output_line != expected_output {
             return Err(PatchError("Patch new-file coordinates are inconsistent"));
         }
         for (kind, line) in &hunk.lines {
@@ -245,6 +251,51 @@ pub(crate) fn apply(original: &str, diff: &str, expected_path: &str) -> Result<S
             }
         })
         .collect())
+}
+
+/// Where the hunk's old lines start: the declared index when they match there,
+/// else the nearest exact match at or after `from`.
+fn locate_hunk(source: &[Line], hunk: &Hunk, declared: usize, from: usize) -> Result<usize, PatchError> {
+    let old: Vec<&Line> = hunk
+        .lines
+        .iter()
+        .filter(|(kind, _)| *kind != Kind::Add)
+        .map(|(_, line)| line)
+        .collect();
+    if old.is_empty() {
+        return Ok(declared);
+    }
+    let matches_at = |start: usize| {
+        old.iter()
+            .enumerate()
+            .all(|(offset, line)| source.get(start + offset) == Some(*line))
+    };
+    if declared >= from && matches_at(declared) {
+        return Ok(declared);
+    }
+    let (mut best, mut tie): (Option<usize>, bool) = (None, false);
+    let mut start = from;
+    while start + old.len() <= source.len() {
+        if matches_at(start) {
+            let distance = start.abs_diff(declared);
+            match best {
+                Some(current) if distance == current.abs_diff(declared) => tie = true,
+                Some(current) if distance > current.abs_diff(declared) => {}
+                _ => {
+                    best = Some(start);
+                    tie = false;
+                }
+            }
+        }
+        start += 1;
+    }
+    match (best, tie) {
+        (None, _) => Err(PatchError("Patch context does not match the source exactly")),
+        (Some(_), true) => Err(PatchError(
+            "Patch context matches more than one place in the source",
+        )),
+        (Some(found), false) => Ok(found),
+    }
 }
 
 /// npm `createFileDiff`: the `/dev/null` diff for a new file.

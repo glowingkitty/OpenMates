@@ -6,6 +6,23 @@ import XCTest
 @testable import OpenMates
 
 final class NativePerformanceSignalsTests: XCTestCase {
+    // contract-test: supporting surface=gui.apple assertions=issue-reporting.logs.apple-startup-pilot
+    @MainActor
+    func testStartupPilotEncodesOnlyKnownStepsAndRelativeMilliseconds() throws {
+        let timeline = NativeStartupTimings.Timeline(timings: [
+            .init(step: .cachedProfileReady, elapsedMS: 42),
+            .init(step: .chatFirstMessageAppeared, elapsedMS: 170),
+        ])
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let data = try encoder.encode(timeline)
+        let value = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: [[String: AnyHashable]]])
+        XCTAssertEqual(value, ["timings": [
+            ["step": "cached-profile-ready", "elapsed_ms": 42],
+            ["step": "chat-first-message-appeared", "elapsed_ms": 170],
+        ]])
+    }
+
     override func setUp() {
         super.setUp()
         NativeClientLogCollector.shared.resetForTests()

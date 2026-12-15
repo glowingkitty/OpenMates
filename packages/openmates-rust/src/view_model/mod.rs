@@ -41,6 +41,8 @@ mod project_documents;
 #[cfg(not(target_arch = "wasm32"))]
 mod project_checks;
 #[cfg(not(target_arch = "wasm32"))]
+mod stored_memory_request;
+#[cfg(not(target_arch = "wasm32"))]
 mod project_specifications;
 #[cfg(not(target_arch = "wasm32"))]
 mod project_timeline;
@@ -125,6 +127,12 @@ pub use queued_revision::revise_queued_message;
 /// Answer a consent request a running turn showed.
 #[cfg(not(target_arch = "wasm32"))]
 pub use consent_answer::ConsentAnswerer;
+/// Find and answer a stored, unanswered memory request after its turn ended.
+#[cfg(not(target_arch = "wasm32"))]
+pub use stored_memory_request::{
+    StoredMemoryAnswer, StoredMemoryRequestView, answer_stored_memory_request,
+    pending_memory_request,
+};
 pub use convert::{
     chat_list_row_from_item, chat_window_from_cached, chat_window_from_chat, embed_ref_from_item,
     message_record_from_message, stream_event_from_update,

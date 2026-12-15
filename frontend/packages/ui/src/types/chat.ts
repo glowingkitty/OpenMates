@@ -984,6 +984,8 @@ export interface TeamChatMessageCreatedPayload {
   role: MessageRole;
   hashed_user_id: string;
   encrypted_content: string;
+  /** Sender's placeholder mappings, chat-key ciphertext (absent from older senders). */
+  encrypted_pii_mappings?: string | null;
   encrypted_sender_name?: string;
   created_at?: number;
   encrypted_chat_key?: string;

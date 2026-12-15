@@ -1,10 +1,67 @@
-// Actual DEV pairing and completion delivery. No fixture or push injection.
-// A host browser approves the short URL through the personal DEV account.
+// Actual DEV pairing, saved chats, and completion delivery. The pairing test
+// uses the companion iPhone. The separate notification test uses a host browser.
 import Foundation
 import XCTest
 
 final class WatchLiveNotificationUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
+
+    @MainActor
+    // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.iphone-first-fallback,apple-watch.pairing.private-session,auth.session.lifecycle,apple-watch.chats.new-text-reply,apple-watch.chats.browse-search-open
+    func testPairsWithNativePhoneApprovalOnDev() {
+        let app = XCUIApplication(bundleIdentifier: "org.openmates.app.watch")
+        app.launchArguments = ["--ui-test-watch-pair-on-dev", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let login = app.buttons["watch-guest-login"]
+        XCTAssertTrue(login.waitForExistence(timeout: 30), "Use a fresh Watch simulator without a cached account")
+        for _ in 0..<4 where !login.isHittable { app.swipeUp() }
+        XCTAssertTrue(login.isHittable)
+        login.tap()
+        let hub = app.buttons["watch-hub-section-selector"]
+        XCTAssertTrue(hub.waitForExistence(timeout: 135),
+            "The Watch must reach its authenticated hub through the paired iPhone's native approval")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(hub.waitForExistence(timeout: 30), "The authenticated Watch session must survive relaunch")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Watch authenticated workspace after native iPhone approval and relaunch"
+        shot.lifetime = .keepAlways
+        add(shot)
+
+        app.buttons["watch-hub-select-chat"].tap()
+        let create = app.buttons["watch-new-chat-button"]
+        XCTAssertTrue(create.waitForExistence(timeout: 20))
+        let chatRows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "watch-chat-row-"))
+        let previousRows = Set(chatRows.allElementsBoundByIndex.map(\.identifier))
+        create.tap()
+
+        let editor = app.textFields["watch-message-input"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 15))
+        XCTAssertTrue(editor.value as? String == "" || editor.value as? String == editor.placeholderValue,
+                      "The reserved account must have an empty composer for the new chat")
+        let prompt = "Add 37 and 48. Reply with just the result."
+        enterWatchText("@ai-model:mercury-3:inception \(prompt)", in: editor, app: app)
+        let send = app.buttons["watch-message-send"]
+        XCTAssertTrue(send.isHittable && send.isEnabled)
+        send.tap()
+
+        let sent = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", prompt)).firstMatch
+        let answer = app.staticTexts["85"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 90), "The saved Watch chat must receive the live reply")
+        XCTAssertTrue(sent.exists, "The same conversation must show the submitted message")
+        let conversation = XCTAttachment(screenshot: app.screenshot())
+        conversation.name = "Watch saved chat showing submitted message and live answer"
+        conversation.lifetime = .keepAlways
+        add(conversation)
+
+        app.buttons["watch-chat-back"].tap()
+        let first = chatRows.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 20))
+        XCTAssertFalse(previousRows.contains(first.identifier), "The new chat must be first in the recent list")
+        first.tap()
+        XCTAssertTrue(answer.waitForExistence(timeout: 30), "Reopening the saved chat must restore the answer")
+        XCTAssertTrue(sent.exists, "Reopening must also restore the submitted message")
+    }
 
     @MainActor
     // contract-test: direct surface=gui.apple assertions=apple-notifications.registration.lifecycle,apple-notifications.action.routing-coherent,apple-notifications.payload.privacy-safe

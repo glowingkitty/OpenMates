@@ -62,8 +62,12 @@ def _harness(monkeypatch, tmp_path):
         return 0, "", ""
 
     monkeypatch.setattr(sessions, "_run_cmd", run_cmd)
+    monkeypatch.setattr(sessions, "_prestage_dev_runtime_images", lambda *_args, **_kwargs: ("b" * 40, {}))
+    monkeypatch.setattr(sessions, "_dev_candidate_image_kinds", lambda *_args: {})
+    monkeypatch.setattr(sessions, "_dev_runtime_image_kinds", lambda *_args: {})
 
-    def refresh(*, refresh):
+    def refresh(*, refresh, target=None):
+        assert target == "b" * 40
         assert refresh is True
         events.append("refresh")
         if state["failure"] == "refresh":
@@ -95,11 +99,11 @@ def _harness(monkeypatch, tmp_path):
             state["running"].difference_update(command[3:])
         elif command[0] == "start":
             state["running"].update(command[1:])
-        elif command[:4] == ["run", "--rm", "--no-deps", "--build"] and state["failure"] == "setup":
+        elif command[:5] == ["run", "--rm", "--no-deps", "--pull", "never"] and state["failure"] == "setup":
             return 1, "", "setup failed"
-        elif command[:4] == ["up", "-d", "--no-deps", "--build"]:
+        elif command[:6] == ["up", "-d", "--no-deps", "--no-build", "--pull", "never"]:
             if command[-1] != "cms":
-                state["running"].update(command[4:])
+                state["running"].update(command[6:])
                 if state["failure"] == "consumer_up":
                     return 1, "", "consumer up failed"
         return 0, "", ""
@@ -170,9 +174,9 @@ def test_gate_stops_all_prior_consumers_before_refresh_and_starts_after_setup(mo
     args, events, state = _harness(monkeypatch, tmp_path)
     sessions.cmd_docker_restart(args)
     stop = next(event for event in events if isinstance(event, tuple) and event[0] == "stop")
-    setup = ("run", "--rm", "--no-deps", "--build", "cms-setup")
-    cms_up = ("up", "-d", "--no-deps", "--build", "cms")
-    consumer_up = next(event for event in events if isinstance(event, tuple) and event[:4] == cms_up[:4] and event != cms_up)
+    setup = ("run", "--rm", "--no-deps", "--pull", "never", "cms-setup")
+    cms_up = ("up", "-d", "--no-deps", "--no-build", "--pull", "never", "cms")
+    consumer_up = next(event for event in events if isinstance(event, tuple) and event[:6] == cms_up[:6] and event != cms_up)
     assert events[:3] == ["request", "admitted", "drained"]
     assert events.index("drained") < events.index("snapshot") < events.index(stop)
     recorded_cohort = next(event for event in events if isinstance(event, tuple) and event[:2] == ("status", "restarting"))
@@ -181,8 +185,8 @@ def test_gate_stops_all_prior_consumers_before_refresh_and_starts_after_setup(mo
     assert set(stop[3:]) == {"api", "workflow-worker", "app-ai-worker"}
     assert events.index(stop) < events.index("refresh") < events.index("translations") < events.index(setup)
     assert events.index(setup) < events.index(cms_up) < events.index(("health", ("cms",))) < events.index(consumer_up)
-    assert set(consumer_up[4:]) == {"api", "workflow-worker", "task-worker", "task-scheduler", "app-ai-worker"}
-    assert state["running"] == set(consumer_up[4:])
+    assert set(consumer_up[6:]) == {"api", "workflow-worker", "task-worker", "task-scheduler", "app-ai-worker"}
+    assert state["running"] == set(consumer_up[6:])
     assert "recorded" in events
     assert any(event[:2] == ("status", "completed") for event in events if isinstance(event, tuple))
 
@@ -205,7 +209,7 @@ def test_gate_keeps_refreshed_consumers_stopped_on_failure(monkeypatch, tmp_path
     assert state["running"] == set()
     assert not any(isinstance(event, tuple) and event[0] == "start" for event in events)
     if failure in {"source_drift", "translations", "setup", "cms_before_setup"}:
-        assert not any(isinstance(event, tuple) and event[:4] == ("up", "-d", "--no-deps", "--build") for event in events)
+        assert not any(isinstance(event, tuple) and event[:6] == ("up", "-d", "--no-deps", "--no-build", "--pull", "never") for event in events)
     assert any(event[:2] == ("status", "failed") for event in events if isinstance(event, tuple))
 
 
@@ -245,7 +249,6 @@ def test_gate_preserves_primary_error_when_cleanup_fails(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("setup_service,build,services", [
     ("vault-setup", True, ["cms"]),
-    ("cms-setup", False, ["cms"]),
     ("cms-setup", True, ["api"]),
     ("cms-setup", True, ["cms", "cache"]),
 ])

@@ -1157,6 +1157,7 @@ target_platform = sys.argv[2] if len(sys.argv) > 2 else "ios"
 MIN_TESTFLIGHT_WHATS_NEW_LINES = 5
 testflight_whats_new = ""
 testflight_whats_new_locale = "en-US"
+notes_mode = sys.argv[5] if len(sys.argv) > 5 else ""
 requested_build_number = os.environ.get("OPENMATES_UNIFIED_BUILD_NUMBER")
 if requested_build_number:
     requested_build_number = requested_build_number.strip()
@@ -1220,6 +1221,8 @@ elif target_platform == "macos":
     BUNDLE_IDS = (
         "org.openmates.app",
         "org.openmates.app.sharemacos",
+        "org.openmates.app.widgetmacos",
+        "org.openmates.app.notification-servicemacos",
     )
     REQUIRED_APP_GROUP_BUNDLE_IDS = set(BUNDLE_IDS)
     REQUIRED_KEYCHAIN_GROUP_BUNDLE_IDS = set()
@@ -1400,6 +1403,7 @@ def latest_app_store_build_for_notes(excluded_build_ids=None, wait_for_new=True)
             app_id = app.get("id")
             builds_query = urllib.parse.urlencode({
                 "filter[app]": app_id,
+                **({"filter[version]": requested_build_number} if requested_build_number else {}),
                 "include": "preReleaseVersion",
                 "limit": "20",
                 "sort": "-uploadedDate",
@@ -1413,7 +1417,9 @@ def latest_app_store_build_for_notes(excluded_build_ids=None, wait_for_new=True)
             for build in response.get("data", []):
                 pre_release_id = build.get("relationships", {}).get("preReleaseVersion", {}).get("data", {}).get("id")
                 platform = pre_release_versions.get(pre_release_id, {}).get("platform")
-                if platform == expected_platform and build.get("id") not in excluded_build_ids:
+                number = build.get("attributes", {}).get("version")
+                if (platform == expected_platform and build.get("id") not in excluded_build_ids
+                        and (requested_build_number is None or number == requested_build_number)):
                     return build
         if attempt < attempts - 1:
             time.sleep(30)
@@ -1800,7 +1806,8 @@ def clean_openmates_provisioning_profiles():
                 continue
             target = backup_dir / profile.name
             try:
-                profile.replace(target)
+                # The release TMPDIR can be on a different volume from the Xcode profiles.
+                shutil.move(profile, target)
             except FileNotFoundError:
                 continue
             moved += 1
@@ -1928,7 +1935,7 @@ def restore_latest_openmates_profile_backup():
                 continue
             target = target_dir / profile_path.name
             if not target.exists():
-                profile_path.replace(target)
+                shutil.move(profile_path, target)
                 restored += 1
             restored_identifiers.add(identifier)
         if all(identifier in restored_identifiers for identifier in BUNDLE_IDS):
@@ -1939,31 +1946,21 @@ def restore_latest_openmates_profile_backup():
 def stamp_unsigned_macos_archive_entitlements():
     if target_platform != "macos":
         return
-    app_path = archive_path / "Products" / "Applications" / "OpenMates.app"
-    extension_path = app_path / "Contents" / "PlugIns" / "OpenMatesShareExtension_macOS.appex"
-    targets = (
-        (extension_path, pathlib.Path("apple/OpenMatesShareExtensionMacOS/OpenMatesShareExtensionMacOS.entitlements")),
-        (app_path, pathlib.Path("apple/OpenMates/Resources/OpenMatesPasskey.entitlements")),
-    )
-    for bundle_path, entitlements_path in targets:
-        sign = subprocess.run(
-            [
-                "codesign",
-                "--force",
-                "--sign",
-                "-",
-                "--entitlements",
-                str(entitlements_path),
-                "--timestamp=none",
-                str(bundle_path),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        if sign.returncode != 0:
-            print_tail("archive_entitlements_stamp", sign.stdout + sign.stderr, derived, limit=120)
-            sys.exit(sign.returncode)
+    from contextlib import redirect_stderr
+    from io import StringIO
+
+    sys.path.insert(0, str(pathlib.Path.cwd() / "scripts"))
+    from apple_testflight_release import ReleaseError, stamp_unsigned_macos_archive
+
+    diagnostics = StringIO()
+    try:
+        with redirect_stderr(diagnostics):
+            stamp_unsigned_macos_archive(
+                archive_path, pathlib.Path(derived) / "macos-entitlements.log", export_options["teamID"]
+            )
+    except (ReleaseError, subprocess.TimeoutExpired) as exc:
+        print_tail("archive_entitlements_stamp", f"{diagnostics.getvalue()}\n{exc}", derived, limit=120)
+        sys.exit(1)
     print("archive_entitlements_stamp=passed")
 
 
@@ -2086,6 +2083,12 @@ def assert_ios_archive_watch_thinned_size():
         sys.exit(1)
 
 
+if notes_mode == "notes-only":
+    if not requested_build_number:
+        sys.exit("Notes-only publication requires the exact uploaded build number")
+    upsert_testflight_whats_new()
+    sys.exit(0)
+
 preflight_signing()
 build_translations()
 build_tokens()
@@ -2126,6 +2129,7 @@ with export_options_path.open("wb") as handle:
 common_auth_args = auth_args()
 archive_cmd = [
     "xcodebuild",
+    "-jobs", "2",
     "-project",
     "apple/OpenMates.xcodeproj",
     "-scheme",
@@ -2134,6 +2138,9 @@ archive_cmd = [
     "Release",
     "-destination",
     archive_destination,
+    # Keep processed ONNX inputs and outputs within the checkout, like preflight.
+    "-derivedDataPath",
+    str(pathlib.Path(derived) / "DerivedData"),
     "-archivePath",
     str(archive_path),
     "DEVELOPMENT_TEAM=Z9B2YFKN2X",
@@ -2151,6 +2158,11 @@ if build_keychain_path and not archive_without_signing:
     archive_cmd.insert(-1, f"OTHER_CODE_SIGN_FLAGS=--keychain {build_keychain_path}")
 if requested_build_number:
     archive_cmd.insert(-1, f"CURRENT_PROJECT_VERSION={requested_build_number}")
+if target_platform == "macos":
+    archive_cmd[-1:-1] = [
+        f"AppIdentifierPrefix={export_options['teamID']}.",
+        f"OPENMATES_ONNX_DERIVED_DATA={pathlib.Path(derived).resolve() / 'DerivedData'}",
+    ]
 if target_platform == "watchos":
     watch_profile = profile_names.get("org.openmates.app.watch")
     if not watch_profile:
@@ -2233,7 +2245,7 @@ export_cmd = [
     *common_auth_args,
 ]
 
-if testflight_whats_new and target_platform != "watchos":
+if testflight_whats_new and not requested_build_number and target_platform != "watchos":
     while len(previous_testflight_build_ids) < 20:
         previous_build = latest_app_store_build_for_notes(
             excluded_build_ids=previous_testflight_build_ids,
@@ -2287,7 +2299,8 @@ if target_platform == "watchos":
         print_tail("upload_status", upload.stdout + upload.stderr, derived)
         sys.exit(upload.returncode)
 print("upload_status=passed")
-upsert_testflight_whats_new()
+if notes_mode != "defer-notes":
+    upsert_testflight_whats_new()
 for line in (export.stdout + export.stderr).replace(derived, "<macos-peer-tmp>").splitlines()[-40:]:
     print(line)
 '''
@@ -2317,7 +2330,12 @@ archive_path = pathlib.Path(derived) / archive_filename
 
 def fail(label, result):
     print(f"release_archive_preflight={label}")
-    for line in (result.stdout + result.stderr).replace(derived, "<macos-peer-tmp>").splitlines()[-120:]:
+    lines = (result.stdout + "\n" + result.stderr).replace(derived, "<macos-peer-tmp>").splitlines()
+    tail = lines[-120:]
+    for line in lines[:-120]:
+        if any(marker in line.lower() for marker in ("error:", "fatal error", "signal ", "killed", "stack dump")):
+            print(line)
+    for line in tail:
         print(line)
     sys.exit(result.returncode or 1)
 
@@ -2377,7 +2395,7 @@ def assert_ios_archive_watch_thinned_size():
 
 try:
     archive_cmd = [
-        "xcodebuild", "-project", "apple/OpenMates.xcodeproj", "-scheme", scheme_name,
+        "xcodebuild", "-jobs", "2", "-project", "apple/OpenMates.xcodeproj", "-scheme", scheme_name,
         "-configuration", "Release", "-destination", archive_destination,
         "-derivedDataPath", str(pathlib.Path(derived) / "DerivedData"),
         "-archivePath", str(archive_path),
@@ -2386,6 +2404,8 @@ try:
         "ENABLE_USER_SCRIPT_SANDBOXING=NO",
         "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "archive",
     ]
+    if target_platform == "macos":
+        archive_cmd.insert(-1, f"OPENMATES_ONNX_DERIVED_DATA={pathlib.Path(derived).resolve() / 'DerivedData'}")
     result = subprocess.run(archive_cmd, capture_output=True, text=True, timeout=ARCHIVE_TIMEOUT_SECONDS)
     if result.returncode != 0:
         fail("archive_failed", result)
@@ -4803,6 +4823,13 @@ def build_parser() -> argparse.ArgumentParser:
     add_testflight_notes_args(deploy_testflight_parser)
     add_app_store_connect_api_args(deploy_testflight_parser)
 
+    maintenance_parser = subparsers.add_parser(
+        "mac-maintenance",
+        help="Queue worker only: allowlisted Mac disk cleanup toward a free-space target, with a usage report",
+    )
+    maintenance_parser.add_argument("--target-gib", type=int, default=40,
+                                    help="Free space to reach on the Mac home volume (GiB), default 40")
+
     certificate_parser = subparsers.add_parser(
         "ensure-ios-distribution-certificate",
         help="Check or create the local Apple Distribution certificate needed for TestFlight signing",
@@ -4901,6 +4928,10 @@ def build_parser() -> argparse.ArgumentParser:
     native.add_argument("--bundle", help="Unsupported while native workloads remain closed")
     native.add_argument("--output", required=True, help="Local JSON result file; may contain private Mac paths")
 
+    physical = subparsers.add_parser("physical-device-op", help="Run a typed operation from the shared Mac queue")
+    for field in ("job", "commit", "action", "device", "selector"):
+        physical.add_argument("--" + field, required=True)
+
     reminders = subparsers.add_parser("reminders-op", help="Fixed Apple Reminders read/create/complete/reschedule/move/batch; no delete")
     reminders.add_argument("--request", required=True, help="Local JSON request file (see scripts/mac_reminders.py)")
 
@@ -4960,6 +4991,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         mac_testflight_queue.refuse_mac_test(
             args.command, shell_join(strip_command_separator(getattr(args, "remote_command", None) or getattr(args, "repo_command", None) or [])))
         mac_testflight_queue.require_queue_worker(args.command)
+        if args.command == "physical-device-op":
+            mac_testflight_queue.require_physical_entry(args.job, args.action, args.device, args.commit, args.selector)
     except mac_testflight_queue.QueueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -4972,6 +5005,48 @@ def main(argv: Sequence[str] | None = None) -> int:
             return finalize_local_apple_proof(args.run_id, session_id=args.session)
         local_config = load_local_config()
         config = resolve_remote_config(local_config=local_config)
+        if args.command == "physical-device-op":
+            if not config.repo_path:
+                raise AppleRemoteError("A verified Mac OpenMates checkout is required")
+            request = {"repo": config.repo_path, "job": args.job, "commit": args.commit, "action": args.action,
+                       "device": args.device, "selector": args.selector}
+            if args.action in {"install", "test", "test-without-building"}:
+                options = app_store_connect_api_options(args, local_config)
+                if all(options.values()):
+                    request["signing"] = options
+            result = subprocess.run(ssh_command(config, no_delete_guard.physical_device_command()),
+                                    input=json.dumps(request), text=True, capture_output=True,
+                                    timeout=90 * 60, check=False)
+            for line in result.stdout.splitlines():
+                if args.action == "screenshot" and line.startswith('{"screenshot_png":'):
+                    encoded = json.loads(line)["screenshot_png"]
+                    if len(encoded) > 24 * 1024 * 1024:
+                        raise AppleRemoteError("Physical-device screenshot exceeds the transfer limit")
+                    image = base64.b64decode(encoded, validate=True)
+                    if not image.startswith(b"\x89PNG\r\n\x1a\n"):
+                        raise AppleRemoteError("Invalid physical-device screenshot format")
+                    destination = mac_testflight_queue.state_dir() / f"{args.job}-screenshot.png"
+                    with os.fdopen(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as screenshot:
+                        screenshot.write(image)
+                    print(f"physical_screenshot={destination}")
+                elif args.action in {"crash-logs", "import-app-diagnostics"} and line.startswith('{"app_diagnostic_name":'):
+                    report = json.loads(line)
+                    name = report["app_diagnostic_name"]
+                    encoded = report["app_diagnostic_data"]
+                    if (not re.fullmatch(r"[a-zA-Z0-9_.-]{1,120}\.(ips|hang|spin|crash)(?:\.ca\.synced)?", name, re.I)
+                            or len(encoded) > 17 * 1024 * 1024):  # 12 MB hang reports, base64-encoded
+                        raise AppleRemoteError("Invalid physical-device app diagnostic")
+                    destination = mac_testflight_queue.state_dir() / f"{args.job}-{name}"
+                    with os.fdopen(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as saved:
+                        saved.write(base64.b64decode(encoded, validate=True))
+                    print(f"physical_app_diagnostic={destination}")
+                else:
+                    print(line)
+            if result.returncode == 77:
+                no_delete_guard.block("Physical-device operation failed the verified repository scope")
+            if result.stderr:
+                print(redact_output(result.stderr, config), file=sys.stderr)
+            return result.returncode
         if args.command == "render-diagnostic":
             result = subprocess.run(ssh_command(config, no_delete_guard.diagnostic_command()),
                                     capture_output=True, text=True, timeout=60, check=False)
@@ -5182,13 +5257,28 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
             result = subprocess.run(ssh_command(config, no_delete_guard.release_command()),
                                     input=json.dumps(request), capture_output=True, text=True,
-                                    timeout=7200, check=False)
+                                    timeout=3 * 60 * 60, check=False)
             if result.stdout:
                 print(result.stdout.strip())
             if result.stderr:
                 print(redact_output(result.stderr, config), file=sys.stderr)
             if result.returncode == 77:
                 no_delete_guard.block("Typed release operation encountered a repository-scope stop; retained remote evidence: " + result.stdout[:4000])
+            return result.returncode
+        if args.command == "mac-maintenance":
+            if not config.repo_path:
+                raise AppleRemoteError("Set OPENMATES_APPLE_REPO_PATH or local repo_path for Mac maintenance")
+            request = {"mode": "maintenance", "repo": config.repo_path, "target_free_gib": args.target_gib}
+            result = subprocess.run(ssh_command(config, no_delete_guard.release_command()),
+                                    input=json.dumps(request), capture_output=True, text=True,
+                                    timeout=2 * 60 * 60, check=False)
+            if result.stdout:
+                print(result.stdout.strip())
+            if result.stderr:
+                print(redact_output(result.stderr, config), file=sys.stderr)
+            if result.returncode == 77:
+                no_delete_guard.block("Mac maintenance encountered a repository-scope stop; retained remote evidence: "
+                                      + result.stdout[:4000])
             return result.returncode
         if args.command == "ensure-ios-distribution-certificate":
             return run_remote(

@@ -40,7 +40,7 @@ export async function hasEncryptedChatKeyMismatch(
   if (serverEncryptedKey === localEncryptedKey) return false;
 
   if (serverChat.chat_visibility === 'direct' || localChat?.chat_visibility === 'direct' ||
-      serverEncryptedKey.startsWith('OMDM1.') || localEncryptedKey.startsWith('OMDM1.')) {
+      /^OMDM[12]\./.test(serverEncryptedKey) || /^OMDM[12]\./.test(localEncryptedKey)) {
     if (!serverChat.team_id || !localChat?.team_id || serverChat.team_id !== localChat.team_id) return true;
     try {
       const { unwrapDirectTeamChatKey } = await import('./directChatService');

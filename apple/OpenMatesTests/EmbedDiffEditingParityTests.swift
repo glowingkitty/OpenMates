@@ -403,6 +403,8 @@ final class EmbedHeaderActionLayoutParityTests: XCTestCase {
             "booking_url": .init("https://example.com/fixture")]
         let file = try XCTUnwrap(HealthAppointmentCalendarFile.make(data, now: Date(timeIntervalSince1970: 0)))
         XCTAssertTrue(EmbedHeaderActionPolicy.usesMore(width: 402, actionCount: 1))
+        XCTAssertTrue(EmbedHeaderActionPolicy.projectActionBesideClose(width: 560))
+        XCTAssertFalse(EmbedHeaderActionPolicy.projectActionBesideClose(width: 559))
         XCTAssertFalse(EmbedHeaderActionPolicy.usesMore(width: 860, actionCount: 1))
         XCTAssertEqual(file.filename, "dr-example-cardiology-2026-04-03.ics")
         XCTAssertTrue(file.content.contains("DTSTART:20260403T083000Z\r\nDTEND:20260403T093000Z"))

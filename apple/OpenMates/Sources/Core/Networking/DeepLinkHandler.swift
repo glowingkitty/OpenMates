@@ -10,7 +10,10 @@
 // Assertions: apple-tasks-widget.links
 // Specification: specifications/features/notifications/specification.yml
 // Assertions: notifications.workflow-run.chat-target, notifications.workflow-run.run-target
-// Mirrors the web app's hash-based routing (#chat-id=X, #share-chat-id=X).
+// Specification: specifications/features/projects/specification.yml
+// Assertions: projects.agentic.focus-visible-and-project-link, projects.agentic.card-opens-project-file
+// Mirrors the web app's hash-based routing (#chat-id=X, #share-chat-id=X,
+// #project-id=X&project-file=path).
 
 import Foundation
 import SwiftUI
@@ -106,6 +109,9 @@ final class DeepLinkHandler: ObservableObject {
     @Published var pendingProjectsWorkspace = false
     @Published var pendingWorkflowWidgetRun: WidgetWorkflowRunRoute?
     @Published var pendingProjectID: String?
+    /// Project-relative file path from `#project-id=X&project-file=path`.
+    /// Set before `pendingProjectID` so the Project opener can read it.
+    @Published var pendingProjectFilePath: String?
     @Published var pendingWorkflowID: String?
     @Published var pendingWorkflowCompletion: WorkflowCompletionRoute?
     @Published var pendingWorkflowsWorkspace = false
@@ -133,6 +139,7 @@ final class DeepLinkHandler: ObservableObject {
         pendingWorkflowsWorkspace = false
         pendingControlProject = nil
         pendingProjectsWorkspace = false
+        pendingProjectFilePath = nil
         pendingProjectID = nil
         pendingWorkflowID = nil
         pendingWorkflowCompletion = nil
@@ -250,6 +257,11 @@ final class DeepLinkHandler: ObservableObject {
         let normalizedFragment = fragment.hasPrefix("/") ? String(fragment.dropFirst()) : fragment
         if normalizedFragment == "tasks" { pendingTasksWorkspace = true }
         if let id = params["task-id"], UUID(uuidString: id) != nil { pendingTaskID = id }
+        if let route = Self.projectRoute(params) {
+            pendingProjectFilePath = route.filePath
+            pendingProjectID = route.projectID
+            return
+        }
         if normalizedFragment == "new-task" || normalizedFragment == "newtask" {
             pendingNewTask = true
         } else if normalizedFragment == "apps" || normalizedFragment.hasPrefix("apps/") {
@@ -458,8 +470,33 @@ final class DeepLinkHandler: ObservableObject {
         let fragment = (url.fragment ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         if ["new-task", "newtask", "tasks", "apps"].contains(fragment) || fragment.hasPrefix("apps/") { return true }
         if fragment.isEmpty || fragment == "settings" || fragment.hasPrefix("settings/") { return true }
-        return ["task-id=", "workflow-id=", "chat-id=", "chat_id=", "chatid=", "share-chat-id=", "message=", "pair=", "pair-login=", "settings="]
+        return ["task-id=", "project-id=", "workflow-id=", "chat-id=", "chat_id=", "chatid=", "share-chat-id=", "message=", "pair=", "pair-login=", "settings="]
             .contains { fragment.hasPrefix($0) }
+    }
+
+    /// Parses the web app's Project hash route. The file path must be a safe
+    /// Project-relative path; an unsafe one still opens the Project itself.
+    static func projectRoute(_ params: [String: String]) -> (projectID: String, filePath: String?)? {
+        guard let id = params["project-id"], UUID(uuidString: id) != nil else { return nil }
+        let file = params["project-file"].flatMap(ProjectWorkspacePath.normalized)
+        return (id, file)
+    }
+
+    /// Web `ActiveChat.chatProjectFileLink` + `CodeEmbedFullscreen.openInProject`:
+    /// a code/diff embed in a chat whose active focus is `project-<uuid>` links to
+    /// `#project-id=<uuid>&project-file=<encoded path>` when its filename is a
+    /// safe Project-relative path; otherwise there is no link.
+    static func projectFileURL(activeFocusID: String?, filename: String?, selectedDomain: String) -> URL? {
+        guard let focus = activeFocusID, focus.hasPrefix("project-") else { return nil }
+        let projectID = String(focus.dropFirst("project-".count))
+        guard UUID(uuidString: projectID) != nil,
+              let path = filename.flatMap({ ProjectWorkspacePath.normalized($0.trimmingCharacters(in: .whitespacesAndNewlines)) })
+        else { return nil }
+        // encodeURIComponent's unreserved set.
+        let unreserved = CharacterSet(charactersIn:
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
+        guard let encoded = path.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
+        return URL(string: "https://\(selectedDomain)/#project-id=\(projectID)&project-file=\(encoded)")
     }
 
     private static func isOtherProfileShare(_ url: URL, selectedDomain: String) -> Bool {
@@ -507,6 +544,7 @@ final class DeepLinkHandler: ObservableObject {
         pendingMessageText = nil
         pendingWorkflowTemplate = nil
         pendingWorkflowWidgetRun = nil
+        pendingProjectFilePath = nil
         pendingProjectID = nil
         pendingWorkflowID = nil
         pendingWorkflowCompletion = nil

@@ -1,9 +1,9 @@
 schema_version: 1
 id: feature.video-call
-version: 29
+version: 30
 status: draft
 title: Chat-bound Voice And Video Calls
-summary: Voxtral transcription and Eleven v4 Turbo speech connect authenticated web and supported Apple calls to the existing encrypted chat pre/main/post
+summary: Voxtral transcription and AssemblyAI TTS-1 speech with ElevenLabs fallback connect authenticated web and supported Apple calls to the existing encrypted chat pre/main/post
   pipeline. Normal automatic model and thinking-level routing, app skills and rich embeds are preserved; the old Gemini
   Live calling implementation is removed.
 scope:
@@ -25,7 +25,7 @@ scope:
     chat embeds alongside natural speech.'
   - 'Phase 3: user camera/screen visual input and generated-video skill output that plays during the call and remains
     in chat.'
-  - Voxtral STT and Eleven v4 Turbo TTS use shared provider boundaries; ordinary chat routing and skill authority remain unchanged.
+  - Voxtral STT, AssemblyAI TTS-1 and ElevenLabs fallback use shared provider boundaries; ordinary chat routing and skill authority remain unchanged.
   - Future encrypted whole-call recordings and replay retain their existing draft requirements, but recording delivery
     is deferred beyond phase 1 and requires its own implementation scope.
   excludes:
@@ -119,6 +119,8 @@ assertions:
     processing, admits authenticated owner-scoped calls with enough credits, and exposes connection progress
     accessibly. The call uses Voxtral realtime STT and Eleven v4 Turbo TTS; Google remains eligible as an
     ordinary chat reasoning provider.
+    A targeted call metadata refresh verifies the exact saved chat and its encrypted key wrapper
+    without submitting the chat as part of a bulk inventory reconciliation.
   depends_on:
   - examples.launch
 - id: video-call.chat.fixed-binding
@@ -332,6 +334,82 @@ assertions:
     resources, timers and paid speech work and restores normal controls without deleting saved chat content.
   depends_on:
   - examples.migration_one_call_player
+- id: video-call.audio.authenticated-playback-socket
+  type: privacy
+  must: Signed-in clients that request playback on the call connection receive transient audio only on the exact
+    authenticated socket bound to that owner, session, chat and call. Other sockets receive no audio bytes. A new
+    connection requires a fresh authenticated call binding. Older clients may use a uniquely matched chat connection.
+  depends_on:
+  - examples.authenticated_playback_socket
+- id: video-call.chat.fast-voice-handoff
+  type: behavior
+  must: Fast voice defaults on for web and supported Apple clients in official cloud deployments. Operators can
+    set OPENMATES_FAST_VOICE_ENABLED to 0 to restore the previous path. Self-hosted deployments can opt in by
+    setting it to 1. When enabled, an authorized call may privately draft a brief tool-free opening
+    before the speech transcript is final. Mercury 3 goes first and Haiku 5.5 can take over when no Mercury token
+    arrives within about 500 ms, subject to the caller's provider restrictions. A provisional draft is discarded
+    unless its input matches both the final transcript and the canonically admitted message exactly.
+    A complete, valid opening sentence can enter Jev before the provider's terminal event. For an opening that
+    ends with a period, the model's explicit end marker distinguishes sentence completion from a streamed
+    filename or other identifier containing a dot.
+    If Voxtral revises a completed speech window, the call applies the revision only to its matching transcript
+    span and discards the earlier draft. An unmatched revision cannot submit a user message.
+    A final transcript correction keeps the current endpoint's roughly 500 ms Mercury first-token budget.
+    If the correction arrives after that budget, it can start Haiku immediately when permitted.
+    For an explicit file-creation request, a corrected final transcript may use a bounded local restatement
+    when the voice model has no usable answer promptly. Jev still checks the exact request and the proposed
+    restatement before playback. The restatement only hands off and no provider is credited for its wording.
+    The authenticated call prepares its scoped encryption context, credit reservation, Mate catalogue and
+    synthesis connections before using the fast route. Its provider order is AssemblyAI TTS-1 then ElevenLabs by
+    default. Call startup can prepare connections for the general Mate, the current chat's Mate and the coding
+    Mate for a Project call. It uses a prepared connection only for the selected Mate voice and reply language, and no
+    speech text is sent before the playback gates pass. A completed spoken utterance can use the current
+    call's authorization only when its matching encrypted turn carries the same account, chat, key and source
+    version. The opener can use only the utterance, and it cannot authorize chat processing, tools, or playback.
+    A fast signed-in call can negotiate transient 24 kHz mono signed PCM16 little-endian for its direct reply
+    track. The older audio path and clients without that capability use MP3. The selected format stays fixed for
+    the whole turn, including provider fallback. The general chat socket cannot relay negotiated PCM.
+    The encrypted turn's admission and the opening's Jev checks run concurrently. The call starts its
+    ordered speech track only when Jev passes and the same turn's encrypted admission receipt confirms
+    its committed version. For an eligible first-party Personal voice turn, the live call receives that
+    durable receipt while the ordinary path binds its context and sends the client acknowledgement.
+    The ordinary worker retains its authorization and encryption checks. One internal durable transaction
+    verifies the current recovery protocol, admission pause, account and chat fences, existing wrapped key,
+    and message version before committing. Legacy protocol or an older transaction service uses ordinary preflight.
+    For admitted spoken turns, the main worker runs the whole preprocessor without waiting for a separate routing job.
+    An admitted first turn may prepare the ordinary compact Jev batch during worker startup. The worker can use
+    it only for the current call and identical decision input, including normalized history and question definitions.
+    All required safety and permission checks still apply before speech. The opening and main reply use the same
+    speech track and canonical assistant message. A long reply uses the existing speech projection and attaches
+    the complete cards to that message. Hangup releases the provider context and leaves ordinary work eligible to finish.
+    Provider restrictions and the current turn’s required Jev decisions apply before the opening is used, including
+    in a warmed Project edit. Unambiguous small talk can end
+    with that opening only when ordinary routing agrees. For other requests the approved opening may restate the
+    request without claiming any result or action. Normal processing receives the exact utterance and authorized
+    ordered history. It uses the ordinary model, skill, Focus and Memory selections, with the original permissions.
+    In a web call in a saved chat, the client can admit the encrypted turn while resolving whether there is an active
+    Project and collecting any authorized Project details. The details are bound to that same turn, account and connection. The main pipeline waits for required
+    details, and an admitted turn can receive them after the audio call ends. Even a hangup just after encrypted
+    admission stops speech and leaves the admitted turn eligible to finish in the ordinary chat.
+    The web client can begin the first text-independent privacy snapshot when the authenticated provider is ready.
+    The admitted core can decode its turn-bound snapshot without first draining unrelated queued chat frames.
+    Before the final encrypted commit, the core applies queued chat frames and checks the live key, ordered
+    history and message version. Preparation alone cannot admit a message.
+    Later capture windows may begin it on the first accepted audio frame. The preparation uses no partial content,
+    expires before the underlying receipt, and can never submit a message on its own. Preparing the opaque snapshot
+    request does not read chat state. Using the snapshot and committing the final message still check the current state.
+    An unsafe, inaccurate or conflicting opening is withheld. The default switch state uses ordinary call processing.
+    The call can begin a private draft while it refreshes the wallet. A failed wallet check discards the draft. Frames
+    within a funded rounded transcription credit can continue while that credit settles. Crossing into another
+    credit waits for settlement and a fresh wallet check. Faster endpointing uses Voxtral's 240 ms streaming target and 320 ms minimum silence, with the ordinary Jev pause
+    decisions and conservative fallback available. A signed-in, authorized fast call may negotiate its next Voxtral
+    window early without sending audio. An unused window is closed after eight seconds. Warming the next window does
+    not delay the final transcript of the current window. The microphone forwarder still applies the existing
+    permission and credit checks. In signed-in web and Apple acceptance runs, every greeting, search, Project edit
+    and authorized chat overview sample must start audible assistant speech within two seconds of the end of the
+    user's speech. Call cues do not count as assistant speech.
+  depends_on:
+  - examples.fast_voice_handoff
 - id: video-call.audio.confirmation-sounds
   type: behavior
   must: Web calls play brief, clearly distinct local confirmation sounds when a call successfully connects, its microphone
@@ -372,6 +450,8 @@ assertions:
     startup buffer and sent once in capture order after provider readiness. Nothing is transmitted before authorization
     and readiness. Muting, failure or hangup discards pending startup audio; exhausting the startup bound visibly fails
     the attempt rather than silently trimming a user's words.
+    On Apple, the first available socket write proceeds on the calling task. Concurrent writes wait in order, and
+    each write checks the current call scope before it can send. Closing the writer rejects pending writes.
   depends_on:
   - examples.startup_audio
 - id: video-call.chat.activity-status

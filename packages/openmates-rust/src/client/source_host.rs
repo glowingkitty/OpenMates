@@ -93,12 +93,20 @@ pub struct SourceHostStart {
     bindings: Vec<SourceHostBinding>,
     options: SourceHostOptions,
     lifetime: CancellationToken,
+    authority: Arc<WatchAuthority>,
+    team_id: Option<String>,
+    encrypted_machine_name: Option<String>,
+    credential_expires_at: Option<u64>,
 }
 pub struct SourceHostSession {
     socket: Option<transport::Socket>,
     bindings: Vec<SourceHostBinding>,
     options: SourceHostOptions,
     lifetime: CancellationToken,
+    authority: Arc<WatchAuthority>,
+    team_id: Option<String>,
+    encrypted_machine_name: Option<String>,
+    credential_expires_at: Option<u64>,
     handles: CancellationToken,
     identity: Arc<()>,
     lease: Option<Instant>,
@@ -221,6 +229,27 @@ impl SourceHostHandshake {
             fence: self.fence,
         })
     }
+    /// Finish with the requester's X-Wing offer (plan D7): returns the hybrid
+    /// session and the `source_pq` answer for the result payload.
+    ///
+    /// # Errors
+    /// Fence errors, or `Error::Crypto` for a forged or mismatched offer.
+    pub fn finish_hybrid(
+        self,
+        remote: &crate::remote_access_crypto::Handshake,
+        offer: &crate::remote_access_crypto::PqOffer,
+    ) -> Result<(SourceHostRemoteCrypto, crate::remote_access_crypto::PqAnswer)> {
+        self.fence.check()?;
+        let (state, answer) = self.state.finish_hybrid(remote, offer)?;
+        self.fence.check()?;
+        Ok((
+            SourceHostRemoteCrypto {
+                state,
+                fence: self.fence,
+            },
+            answer,
+        ))
+    }
 }
 impl SourceHostRemoteCrypto {
     pub fn seal(&mut self, plaintext: &[u8]) -> Result<crate::remote_access_crypto::Envelope> {
@@ -314,23 +343,58 @@ impl Client {
         options: SourceHostOptions,
         cancel: CancellationToken,
     ) -> Result<SourceHostStart> {
+        self.prepare_source_host_registration(bindings, options, cancel, None, None)
+    }
+
+    /// Advertise this device as a creation destination, even without attached Projects.
+    pub(crate) fn prepare_creation_machine(
+        &self,
+        bindings: Vec<SourceHostBinding>,
+        options: SourceHostOptions,
+        cancel: CancellationToken,
+        team_id: Option<String>,
+        machine_name: &str,
+    ) -> Result<SourceHostStart> {
+        let label: String = machine_name.trim().chars().take(80).collect();
+        if label.is_empty() {
+            return Err(Error::Invalid("Supply a machine name."));
+        }
+        let encrypted_name = crate::crypto::server_fields::encrypt_bytes(
+            label.as_bytes(),
+            self.native_master_key()?,
+            &[],
+        )?;
+        self.prepare_source_host_registration(bindings, options, cancel, team_id, Some(encrypted_name))
+    }
+
+    fn prepare_source_host_registration(
+        &self,
+        bindings: Vec<SourceHostBinding>,
+        options: SourceHostOptions,
+        cancel: CancellationToken,
+        mut team_id: Option<String>,
+        encrypted_machine_name: Option<String>,
+    ) -> Result<SourceHostStart> {
         self.check_source_host(&bindings)?;
         identifier(&options.source_session_id)?;
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
-        if bindings.is_empty() || bindings.len() > 16 {
+        if (bindings.is_empty() && encrypted_machine_name.is_none()) || bindings.len() > 16 {
             return Err(Error::Invalid("Supply 1 to 16 explicit host bindings."));
         }
-        let first = &bindings[0].scope;
-        let mut seen = std::collections::BTreeSet::new();
-        for b in &bindings {
-            if b.scope.owner != first.owner
-                || b.scope.team != first.team
-                || b.scope.api != first.api
-                || !seen.insert((&b.scope.project, &b.scope.source))
-            {
+        if let Some(first) = bindings.first().map(|binding| &binding.scope) {
+            if encrypted_machine_name.is_some() && team_id != first.team {
                 return Err(Error::Forbidden);
+            }
+            team_id.clone_from(&first.team);
+            let mut seen = std::collections::BTreeSet::new();
+            for binding in &bindings {
+                if binding.scope.team != team_id
+                    || !seen.insert((&binding.scope.project, &binding.scope.source))
+                {
+                    return Err(Error::Forbidden);
+                }
             }
         }
         Ok(SourceHostStart {
@@ -338,6 +402,10 @@ impl Client {
             bindings,
             options,
             lifetime: cancel.child_token(),
+            authority: self.task_watch_authority.clone(),
+            team_id,
+            encrypted_machine_name,
+            credential_expires_at: self.require_credentials()?.paired_session_expires_at,
         })
     }
     pub fn finish_source_host_read(
@@ -371,6 +439,9 @@ impl Client {
         cancel: CancellationToken,
     ) -> Result<SourceHostStart> {
         self.check_source_host(&host.bindings)?;
+        if !Arc::ptr_eq(&host.authority, &self.task_watch_authority) {
+            return Err(Error::Cancelled);
+        }
         let originals = host
             .bindings
             .iter()
@@ -400,7 +471,9 @@ impl Client {
                 .min();
             bindings.push(binding);
         }
-        self.prepare_source_host(bindings, options, cancel)
+        self.prepare_source_host_registration(
+            bindings, options, cancel, host.team_id.clone(), host.encrypted_machine_name.clone(),
+        )
     }
     /// Apply a detached Expired failure only to this exact original Client epoch.
     pub fn finish_source_host_failure(
@@ -409,6 +482,9 @@ impl Client {
         error: Error,
     ) -> Result<()> {
         self.check_source_host(&host.bindings)?;
+        if !Arc::ptr_eq(&host.authority, &self.task_watch_authority) {
+            return Err(Error::Cancelled);
+        }
         if error == Error::Expired {
             self.forget_session();
         }
@@ -495,9 +571,10 @@ impl SourceHostStart {
         let socket = bounded_host_io(
             Duration::from_secs(10),
             &self.lifetime,
-            &self.bindings[0].authority.cancel,
+            &self.authority.cancel,
             &self.lifetime,
-            self.bindings.iter().filter_map(|b| b.expires_at).min(),
+            self.bindings.iter().filter_map(|b| b.expires_at)
+                .chain(self.credential_expires_at).min(),
             None,
             transport::connect_source_host_socket(self.socket),
         )
@@ -508,6 +585,10 @@ impl SourceHostStart {
             bindings: self.bindings,
             options: self.options,
             lifetime: self.lifetime,
+            authority: self.authority,
+            team_id: self.team_id,
+            encrypted_machine_name: self.encrypted_machine_name,
+            credential_expires_at: self.credential_expires_at,
             handles,
             identity: Arc::new(()),
             lease: None,
@@ -536,7 +617,7 @@ impl SourceHostStart {
 impl SourceHostSession {
     fn lifecycle(&self) -> Value {
         let mut v = json!({"source_session_id":self.options.source_session_id});
-        if let Some(team) = &self.bindings[0].scope.team {
+        if let Some(team) = &self.team_id {
             v["team_id"] = json!(team)
         }
         v
@@ -544,6 +625,9 @@ impl SourceHostSession {
     fn registration(&self) -> Value {
         let mut v = self.lifecycle();
         v["confirmed_takeover"] = json!(self.options.confirmed_takeover);
+        if let Some(name) = &self.encrypted_machine_name {
+            v["encrypted_creation_machine_name"] = json!(name);
+        }
         v["bindings"] = Value::Array(
             self.bindings
                 .iter()
@@ -571,10 +655,7 @@ impl SourceHostSession {
     fn check(&self) -> Result<()> {
         if self.terminal
             || self.lifetime.is_cancelled()
-            || self
-                .bindings
-                .iter()
-                .any(|b| b.authority.cancel.is_cancelled())
+            || self.authority.cancel.is_cancelled()
         {
             return Err(Error::Cancelled);
         }
@@ -582,6 +663,7 @@ impl SourceHostSession {
             .bindings
             .iter()
             .any(|b| b.expires_at.is_some_and(|at| at <= now_ms()))
+            || self.credential_expires_at.is_some_and(|at| at <= now_ms())
         {
             return Err(Error::Expired);
         }
@@ -715,7 +797,7 @@ impl SourceHostSession {
     pub(crate) async fn send_job_frame(&mut self, kind: &str, payload: Value) -> Result<()> {
         self.check()?;
         let lifetime = self.lifetime.clone();
-        let owner = self.bindings[0].authority.cancel.clone();
+        let owner = self.authority.cancel.clone();
         let expires_at = self.bindings.iter().filter_map(|b| b.expires_at).min();
         let lease = self.lease;
         let result = bounded_host_io(ACK_TIMEOUT, &CancellationToken::new(), &owner, &lifetime, expires_at, lease, async {
@@ -730,7 +812,7 @@ impl SourceHostSession {
     async fn read_wire(&mut self, cancel: &CancellationToken) -> Result<Option<(String, Value)>> {
         self.check()?;
         let socket = self.socket.as_mut().ok_or(Error::Offline)?;
-        tokio::select! {biased; _=self.lifetime.cancelled()=>Err(Error::Cancelled), _=self.bindings[0].authority.cancel.cancelled()=>Err(Error::Cancelled),_=cancel.cancelled()=>Err(Error::Cancelled),result=crate::platform::time::timeout(Duration::from_millis(250),transport::receive_source_host(socket))=>match result {Ok(value)=>value.map(Some),Err(_)=>Ok(None)}}
+        tokio::select! {biased; _=self.lifetime.cancelled()=>Err(Error::Cancelled), _=self.authority.cancel.cancelled()=>Err(Error::Cancelled),_=cancel.cancelled()=>Err(Error::Cancelled),result=crate::platform::time::timeout(Duration::from_millis(250),transport::receive_source_host(socket))=>match result {Ok(value)=>value.map(Some),Err(_)=>Ok(None)}}
     }
     async fn exchange(
         &mut self,
@@ -741,11 +823,11 @@ impl SourceHostSession {
     ) -> Result<()> {
         self.check()?;
         let lifetime = self.lifetime.clone();
-        let owner = self.bindings[0].authority.cancel.clone();
+        let owner = self.authority.cancel.clone();
         let expires_at = self.bindings.iter().filter_map(|b| b.expires_at).min();
         let lease = self.lease;
         let result=bounded_host_io(ACK_TIMEOUT,cancel,&owner,&lifetime,expires_at,lease,async {
-            tokio::select! {biased;_=self.lifetime.cancelled()=>return Err(Error::Cancelled),_=self.bindings[0].authority.cancel.cancelled()=>return Err(Error::Cancelled),_=cancel.cancelled()=>return Err(Error::Cancelled),result=transport::send(self.socket.as_mut().ok_or(Error::Offline)?,kind,payload.clone())=>result?}
+            tokio::select! {biased;_=self.lifetime.cancelled()=>return Err(Error::Cancelled),_=self.authority.cancel.cancelled()=>return Err(Error::Cancelled),_=cancel.cancelled()=>return Err(Error::Cancelled),result=transport::send(self.socket.as_mut().ok_or(Error::Offline)?,kind,payload.clone())=>result?}
             loop {
                 let Some((received,value))=self.read_wire(cancel).await? else{continue};
                 if received=="project_remote_access_request" {self.queue_request(value)?;continue}
@@ -817,7 +899,7 @@ impl SourceHostSession {
         Ok(SourceHostPoll::Read(SourceHostRead {
             frame: Box::new(frame),
             identity: self.identity.clone(),
-            authority: self.bindings[0].authority.clone(),
+            authority: self.authority.clone(),
             lifetime: self.handles.clone(),
             nonce,
         }))

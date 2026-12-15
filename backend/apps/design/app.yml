@@ -414,7 +414,11 @@ skills:
       file such as DST or PES. The source must be a vector graphic: an SVG made
       by images.generate (output_filetype svg) or images.vectorize, or an SVG
       code block. For a photo or pixel image create the vector graphic first.
-      Pass the exact embed_ref of that graphic as source.
+      Pass the exact embed_ref of that graphic as source. When the user wants
+      to sew ready-made fabric onto the design (appliqué, fabric edge, tack-down,
+      "fix my fabric with a satin edge"), set applique to true: only the outline
+      is sewn, as a tack-down line, one stop, then a satin edge. Afterwards
+      tell the user the manual steps from the result notes.
     class_path: backend.apps.design.skills.embroidery_skill.EmbroiderySkill
     providers:
       - name: E2B
@@ -487,7 +491,28 @@ skills:
             the whole design, sewn last. Set it (typically 3) when the user wants a patch or
             wants to sew the piece onto a garment; leave it out otherwise. width_mm
             stays the design width without the border, so the result is wider by
-            twice this value.
+            twice this value. With applique it is the width of the satin edge
+            instead (2 to 8 mm, 3 when not given).
+        applique:
+          x-ui:
+            basic: false
+          type: boolean
+          default: false
+          description: >
+            Set true on your own when the user asks for an appliqué, wants to
+            fix ready-made fabric onto the design, or mentions a fabric edge or
+            a tack-down line; never ask the user to say "applique". Only the
+            outline is sewn, nothing inside it, in one file with one stop:
+            the user first lays the fabric flat over the outline on the
+            stabilizer; 1) a tack-down line fixes the fabric, then the machine
+            stops and the user takes the hoop off, trims the fabric close outside
+            the tack-down and puts the hoop back; 2) a satin edge centred on the
+            outline covers the tack-down and the cut edge. Tell the user these
+            manual steps (lay the fabric, trim at the stop) in your answer. Use border_mm for the satin
+            width the user names (2 to 8 mm, 3 when not given) and border_colour
+            for its thread colour. width_mm is the width of the outline; the
+            result is wider by the satin width. Combine with fit_hoop to fill
+            the hoop. Leave it out for an ordinary embroidery or a sew-on patch.
         border_colour:
           x-ui:
             basic: false

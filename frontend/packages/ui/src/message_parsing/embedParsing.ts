@@ -378,6 +378,12 @@ export function parseEmbedNodes(
                 embedAttrs.skill_id = embedRef.skill_id;
               }
 
+              // A Project file written as a chat code embed (folder card grouping).
+              if (typeof embedRef.project_path === 'string' && embedRef.project_path) {
+                embedAttrs.project_path = embedRef.project_path;
+                embedAttrs.project_change = embedRef.project_change === 'changed' ? 'changed' : 'new';
+              }
+
               // Copy query if present (for search skills)
               if (embedRef.query) {
                 embedAttrs.query = embedRef.query;

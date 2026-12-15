@@ -19,7 +19,8 @@ from backend.shared.python_utils.memory_loader import MAX_MEMORY_CHARS, parse_me
 MAX_TITLE_CHARS = 120
 MAX_WHEN_TO_USE_CHARS = 400
 MAX_BODY_CHARS = 8_000
-LOAD_MODES = ("auto_include", "ask_first", "mention_only")
+DEFAULT_MEMORY_LOAD_MODE = "auto_include"
+LOAD_MODES = (DEFAULT_MEMORY_LOAD_MODE, "ask_first", "mention_only")
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ][0-9:.+\-Zz]+)?$")
@@ -30,7 +31,7 @@ class MemoryDocumentError(ValueError):
 
 
 def build_memory_document(title: str, when_to_use: str, content: str, valid_from: str = "",
-                          valid_until: str = "", load_mode: str = "ask_first") -> str:
+                          valid_until: str = "", load_mode: str = DEFAULT_MEMORY_LOAD_MODE) -> str:
     """Canonical Markdown memory: YAML frontmatter (title, when_to_use, load_mode, dates) plus body."""
     header: Dict[str, Any] = {"title": title, "when_to_use": when_to_use, "load_mode": load_mode}
     if valid_from:
@@ -41,7 +42,7 @@ def build_memory_document(title: str, when_to_use: str, content: str, valid_from
     return f"---\n{front}\n---\n\n{content.strip()}\n"
 
 
-def validated_memory_document(arguments: Optional[Dict[str, Any]], *, load_mode: str = "ask_first") -> Dict[str, str]:
+def validated_memory_document(arguments: Optional[Dict[str, Any]], *, load_mode: str = DEFAULT_MEMORY_LOAD_MODE) -> Dict[str, str]:
     """Validate fields into {title, when_to_use, body}; raises MemoryDocumentError, never repairs secrets."""
     if not isinstance(arguments, dict):
         raise MemoryDocumentError("no usable fields")

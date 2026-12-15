@@ -1,0 +1,45 @@
+/* Renderer page chrome: transparent, no web app fade-in, no scrolling.
+   Cards keep every style the web app gives them. */
+html, body {
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  overflow: hidden;
+}
+body {
+  opacity: 1 !important;
+  animation: none !important;
+  -webkit-text-size-adjust: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#card-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+#fullscreen-stage {
+  display: none;
+}
+body.fullscreen-active {
+  overflow: auto;
+  -webkit-user-select: text;
+  user-select: text;
+}
+body.fullscreen-active #card-stage {
+  display: none;
+}
+body.fullscreen-active #fullscreen-stage {
+  display: block;
+  position: fixed;
+  inset: 0;
+  background: var(--color-grey-0);
+}
+/* Follow-ups send through the account, which stays native: no web composer. */
+body.fullscreen-active [data-testid="embed-fixed-bottom"]:has([data-testid="embed-followup-composer"]) {
+  display: none;
+}
+/* Reporting, saving searches and workflows need the account, which stays native. */
+#fullscreen-stage [data-workspace-control="report-issue"],
+#fullscreen-stage [data-testid="search-template-save-search"],
+#fullscreen-stage [data-testid="search-template-create-workflow"] { display: none !important; }

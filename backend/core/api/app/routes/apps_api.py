@@ -28,7 +28,7 @@ from backend.core.api.app.services.app_discovery_visibility import (
 
 from pydantic import BaseModel, Field
 
-from backend.core.api.app.services.limiter import limiter
+from backend.core.api.app.services.limiter import api_key_or_remote_address, limiter
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.utils.encryption import EncryptionService
@@ -245,6 +245,9 @@ class SkillMetadata(BaseModel):
     name: str
     description: str
     providers: List[ProviderPricing] = []  # List of all providers with their pricing
+    cli_usage: Optional[str] = Field(default=None, exclude_if=lambda value: value is None)
+    cli_parameters: Optional[List[Dict[str, Any]]] = Field(default=None, exclude_if=lambda value: value is None)
+    credits_per_started_minute: Optional[int] = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class FocusModeMetadata(BaseModel):
@@ -635,6 +638,7 @@ async def check_provider_api_key_available(provider_id: str, secrets_manager: Se
         True if API key is available (or provider needs no key), False otherwise
     """
     # If the provider YAML declares no_api_key: true, it never needs a key — always available.
+    provider_config = None
     if config_manager is not None:
         provider_config = config_manager.get_provider_config(provider_id) if hasattr(config_manager, "get_provider_config") else None
         if provider_config is None and hasattr(config_manager, "get_provider_configs"):
@@ -645,8 +649,10 @@ async def check_provider_api_key_available(provider_id: str, secrets_manager: Se
 
     # Get the Vault path and key name for this provider
     # Standard pattern: kv/data/providers/{provider_id}
-    vault_path = f"kv/data/providers/{provider_id}"
     vault_key = "api_key"
+    configured_key = next((key for key in (provider_config or {}).get("required_keys") or []
+                           if isinstance(key, dict) and key.get("vault_key") == vault_key and key.get("vault_path")), None)
+    vault_path = configured_key["vault_path"] if configured_key else f"kv/data/providers/{provider_id}"
     
     # First, try to get from Vault
     try:
@@ -1022,13 +1028,21 @@ async def call_app_skill(
     if (app_id, skill_id) == ("ai", "decide"):
         # Public developer/session REST surface; existing authentication and
         # API-key scope checks above apply. No account content is loaded.
-        from backend.shared.python_utils.ai_decide import DecideRequest, decision_quote
+        from backend.shared.python_utils.ai_decide import decision_quote
+        from backend.shared.python_utils.ai_decide_selfhost import (
+            decide_request_model, invalid_request_fields, is_self_host_caller,
+        )
         from pydantic import ValidationError
         try:
-            validated = DecideRequest.model_validate(skill_input_data)
+            # Approved self-hosted servers (API key, access type selfhost) get the
+            # larger, still hard-capped batch format; every other caller keeps the public limits.
+            validated = decide_request_model(user_info).model_validate(skill_input_data)
             quote = decision_quote(has_assets=bool(validated.assets))
         except ValidationError as exc:
-            raise HTTPException(status_code=422, detail={"code": "invalid_decision_request", "message": "Provide bounded state and valid typed questions."}) from exc
+            detail = {"code": "invalid_decision_request", "message": "Provide bounded state and valid typed questions."}
+            if is_self_host_caller(user_info):
+                detail["fields"] = invalid_request_fields(exc.errors())
+            raise HTTPException(status_code=422, detail=detail) from exc
         except ValueError as exc:
             raise HTTPException(status_code=503, detail={"code": "decision_pricing_unavailable"}) from exc
         await require_api_key_budget_for_charge(
@@ -1465,12 +1479,14 @@ def get_variable_preflight_reserved_credits(
     app_id: str,
     skill_id: str,
     input_data: Dict[str, Any],
+    user_info: Optional[Dict[str, Any]] = None,
 ) -> int:
     if (app_id, skill_id) == ("ai", "decide"):
-        from backend.shared.python_utils.ai_decide import DecideRequest, decision_quote
+        from backend.shared.python_utils.ai_decide import decision_quote
+        from backend.shared.python_utils.ai_decide_selfhost import decide_request_model
         from pydantic import ValidationError
         try:
-            validated = DecideRequest.model_validate(input_data)
+            validated = decide_request_model(user_info).model_validate(input_data)
             return decision_quote(has_assets=bool(validated.assets))
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail={"code": "invalid_decision_request"}) from exc
@@ -2835,11 +2851,25 @@ def register_app_and_skill_routes(app: FastAPI, discovered_apps: Dict[str, AppYA
                         # Get all providers with their pricing, name, and description
                         providers = await get_skill_providers_with_pricing(captured_skill, captured_app_id, config_mgr)
                         
+                        cli_metadata = {}
+                        if captured_app_id == "audio" and captured_skill.id == "transcribe":
+                            from backend.apps.audio.pricing import BATCH_TRANSCRIPTION_CREDITS_PER_STARTED_MINUTE
+
+                            cli_metadata = {
+                                "cli_usage": "openmates apps audio transcribe --file <path> [--output <path>] [--json]",
+                                "cli_parameters": [
+                                    {"name": "--file", "required": True, "description": "Local audio or video file. FFmpeg extracts and uploads only the audio."},
+                                    {"name": "--output", "required": False, "description": "Write plain transcript text to a new file."},
+                                    {"name": "--json", "required": False, "description": "Return transcript and metadata as JSON."},
+                                ],
+                                "credits_per_started_minute": BATCH_TRANSCRIPTION_CREDITS_PER_STARTED_MINUTE,
+                            }
                         return SkillMetadata(
                             id=captured_skill.id,
                             name=resolved_name,
                             description=resolved_description,
-                            providers=providers
+                            providers=providers,
+                            **cli_metadata,
                         )
                         
                     except Exception as e:
@@ -3168,6 +3198,7 @@ def register_app_and_skill_routes(app: FastAPI, discovered_apps: Dict[str, AppYA
                                 captured_app_id,
                                 captured_skill.id,
                                 request_dict,
+                                user_info,
                             )
                             if preflight_reserved_credits > 0:
                                 await require_api_key_budget_for_charge(
@@ -3544,6 +3575,7 @@ def register_app_and_skill_routes(app: FastAPI, discovered_apps: Dict[str, AppYA
                                 captured_app_id,
                                 captured_skill.id,
                                 request_body,
+                                user_info,
                             )
                             if preflight_reserved_credits > 0:
                                 await require_api_key_budget_for_charge(
@@ -3846,7 +3878,7 @@ def register_app_and_skill_routes(app: FastAPI, discovered_apps: Dict[str, AppYA
             
             app.add_api_route(
                 path=f"/v1/apps/{app_id}/skills/{skill.id}",
-                endpoint=limiter.limit("30/minute")(post_handler),
+                endpoint=limiter.limit("30/minute", key_func=api_key_or_remote_address)(post_handler),
                 methods=["POST"],
                 response_model=response_model,
                 responses=extra_responses, # Add explicit documentation for AI responses

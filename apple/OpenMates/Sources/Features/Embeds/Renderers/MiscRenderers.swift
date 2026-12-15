@@ -1760,6 +1760,18 @@ struct FocusModeRenderer: View {
         }
     }
 
+    /// `project-<uuid>` focus ids open that Project unless the activation is still pending.
+    private var projectURL: URL? {
+        guard isProject, !isPending, appID.isEmpty || appID == "projects" else { return nil }
+        let id = String(focusID.dropFirst("project-".count))
+        guard UUID(uuidString: id) != nil else { return nil }
+        return URL(string: "openmates://projects/\(id)")
+    }
+
+    private func openProject(_ url: URL) {
+        NotificationCenter.default.post(name: .deepLinkReceived, object: nil, userInfo: ["url": url])
+    }
+
     private var focusBody: some View {
         Group {
             if mode == .preview {
@@ -1792,6 +1804,11 @@ struct FocusModeRenderer: View {
                 .background(Color.grey30)
                 .clipShape(RoundedRectangle(cornerRadius: Self.barCornerRadius))
                 .accessibilityIdentifier("focus-mode-bar")
+                // FocusModeActivationEmbed.svelte: an activated Project focus
+                // opens its Project (`#project-id=<uuid>`) instead of fullscreen.
+                .contentShape(RoundedRectangle(cornerRadius: Self.barCornerRadius))
+                .onTapGesture { if let projectURL { openProject(projectURL) } }
+                .accessibilityAddTraits(projectURL == nil ? [] : .isButton)
                 .overlay(alignment: .bottomLeading) {
                     if isPending, let entry {
                         TimelineView(.periodic(from: .now, by: 0.1)) { timeline in

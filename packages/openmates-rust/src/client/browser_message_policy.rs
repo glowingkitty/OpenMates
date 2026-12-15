@@ -99,6 +99,10 @@ pub(in crate::client) fn is_content_duplicate(existing:&Value,incoming:&Value)->
     if existing["chat_id"]!=incoming["chat_id"]||existing["role"]!=incoming["role"]{return Ok(false)}
     if existing["role"]=="user"&&existing["message_id"]!=incoming["message_id"]{return Ok(false)}
     let assistant=existing["role"]=="assistant";
+    // Two settled replies with their own ids are two turns; only a local
+    // in-progress copy can be the same reply (same rule as web_persist::message_policy).
+    let settled=|row:&Value|row["status"].as_str().is_some_and(|s|!matches!(s,"sending"|"waiting_for_upload"|"waiting_for_internet"|"processing"|"streaming"));
+    if assistant&&settled(existing)&&settled(incoming)&&existing["message_id"]!=incoming["message_id"]{return Ok(false)}
     let nonempty=|row:&Value,name:&str|row[name].as_str().is_some_and(|s|!s.is_empty());
     let encrypted=nonempty(existing,"encrypted_content")&&nonempty(incoming,"encrypted_content");
     let same=if encrypted{existing["encrypted_content"]==incoming["encrypted_content"]}else{nonempty(existing,"content")&&nonempty(incoming,"content")&&existing["content"]==incoming["content"]};

@@ -62,39 +62,78 @@ def test_anonymous_code_and_plot_fences_become_local_embeds_without_rewriting_ba
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("primary", "fallback_allowed"), [
+    ("metadata", False), ("empty", True), ("cap", True), ("cap", False), ("metered_failure", True),
+])
 # contract-test: supporting surface=rest_api assertions=billing.anonymous.hard-capped-provider-metering,billing.anonymous.local-only-content
-async def test_anonymous_postprocessor_uses_detected_language_and_actual_usage(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_anonymous_postprocessor_uses_detected_language_and_actual_usage(
+    monkeypatch: pytest.MonkeyPatch, primary: str, fallback_allowed: bool,
+) -> None:
     from backend.apps.ai.processing import main_processor, model_usage_tracker, postprocessor
+    from backend.apps.ai.utils.utility_model_fallbacks import INDEPENDENT_UTILITY_MODEL
 
     calls: list[tuple[str, Any]] = []
 
     class UsageService:
         async def reserve_operation(self, **kwargs: Any) -> AnonymousReservationResult:
             calls.append(("reserve", kwargs))
-            return AnonymousReservationResult(accepted=True, request_id=kwargs["operation_id"])
+            operation_id = kwargs["operation_id"]
+            return AnonymousReservationResult(
+                accepted=not operation_id.endswith(":fallback") or fallback_allowed,
+                request_id=operation_id,
+            )
 
         async def finalize_charge(self, charge_id: str, *, actual_credits: int) -> None:
             calls.append(("finalize", {"charge_id": charge_id, "actual_credits": actual_credits}))
 
-    async def fake_postprocessor(**kwargs: Any) -> postprocessor.PostProcessingResult:
-        assert kwargs["is_incognito"] is False
-        assert kwargs["allow_model_fallbacks"] is False
-        assert kwargs["translate_ui_metadata"] is False
-        assert kwargs["output_language"] == "de"
-        assert kwargs["user_system_language"] == "de"
-        assert kwargs["current_chat_title"] == "Deutscher Titel"
-        assert kwargs["available_app_ids"] == ["web"]
-        assert [skill["id"] for skill in kwargs["available_skills"]] == ["web-search"]
-        return postprocessor.PostProcessingResult(
-            follow_up_request_suggestions=["Erkläre mir den nächsten Schritt"],
-            chat_summary="Wir haben den nächsten Schritt erklärt",
-            updated_chat_title="Ein besserer deutscher Titel",
-            usage_telemetry={"input_tokens": 100, "output_tokens": 30, "inference_host": "google"},
+    async def fake_call_preprocessing_llm(**kwargs: Any) -> postprocessor.LLMPreprocessingCallResult:
+        model_id = kwargs["model_id"]
+        calls.append(("dispatch", model_id))
+        assert kwargs["fallback_models"] == []
+        assert kwargs["max_output_tokens"] == anonymous_routes.ANONYMOUS_POSTPROCESS_MAX_OUTPUT_TOKENS
+        system_prompt = kwargs["message_history"][0]["content"]
+        assert "Generate in 'de' (the conversation language)" in system_prompt
+        assert "Deutscher Titel" in system_prompt
+        assert "Available app IDs in the system: web" in system_prompt
+        assert "\n- web-search:" in system_prompt
+        assert "\n- tasks-search:" not in system_prompt
+        usage = {"input_tokens": 100, "output_tokens": 30}
+        if model_id == postprocessor.POSTPROCESSING_MODEL_ID:
+            if primary == "cap":
+                return postprocessor.LLMPreprocessingCallResult(
+                    error_message="429 RESOURCE_EXHAUSTED: Your billing account has exceeded its monthly spending cap.",
+                )
+            if primary == "metered_failure":
+                return postprocessor.LLMPreprocessingCallResult(
+                    error_message="The provider did not produce the expected tool output.",
+                    usage_telemetry=usage,
+                )
+            if primary == "empty":
+                return postprocessor.LLMPreprocessingCallResult(arguments={}, usage_telemetry=usage)
+
+        return postprocessor.LLMPreprocessingCallResult(
+            arguments={
+                "follow_up_app_skill_suggestions": ["Suche nach verwandten Artikeln"],
+                "follow_up_general_suggestions": ["Erkläre mir den nächsten Schritt"],
+                "chat_summary": "Wir haben den nächsten Schritt erklärt",
+                "updated_chat_title": "Ein besserer deutscher Titel",
+            },
+            usage_telemetry=usage,
         )
 
-    monkeypatch.setattr(main_processor, "_quote_ai_iteration_credits", lambda **kwargs: 10)
-    monkeypatch.setattr(model_usage_tracker, "calculate_model_usage_credits", lambda *args, **kwargs: 2)
-    monkeypatch.setattr(postprocessor, "handle_postprocessing", fake_postprocessor)
+    def quote(**kwargs: Any) -> int:
+        return 10 if kwargs["model_id"] == postprocessor.POSTPROCESSING_MODEL_ID else 20
+
+    def actual_usage(events: list[dict[str, Any]], _: Any) -> int:
+        assert len(events) == 1
+        assert events[0]["input_tokens"] == 100
+        assert events[0]["output_tokens"] == 30
+        calls.append(("price", events[0]["model_id"]))
+        return 2
+
+    monkeypatch.setattr(main_processor, "_quote_ai_iteration_credits", quote)
+    monkeypatch.setattr(model_usage_tracker, "calculate_model_usage_credits", actual_usage)
+    monkeypatch.setattr(postprocessor, "call_preprocessing_llm", fake_call_preprocessing_llm)
 
     class MetadataCache(FakeCache):
         async def get_discovered_apps_metadata(self) -> dict[str, Any]:
@@ -119,14 +158,41 @@ async def test_anonymous_postprocessor_uses_detected_language_and_actual_usage(m
         cache_service=MetadataCache(), usage_service=UsageService(), parent_request_id="parent-1",
     )
 
-    assert event["follow_up_request_suggestions"] == ["Erkläre mir den nächsten Schritt"]
-    assert event["chat_summary"] == "Wir haben den nächsten Schritt erklärt"
-    assert event["updated_chat_title"] == "Ein besserer deutscher Titel"
-    assert calls == [
-        ("reserve", {"parent_request_id": "parent-1", "operation_id": "anonymous-postprocess:task-1",
-                     "charge_id": "anonymous-postprocess:task-1", "quoted_credits": 10}),
-        ("finalize", {"charge_id": "anonymous-postprocess:task-1", "actual_credits": 2}),
+    primary_id = "anonymous-postprocess:task-1"
+    fallback_id = f"{primary_id}:fallback"
+    expected_calls = [
+        ("reserve", {"parent_request_id": "parent-1", "operation_id": primary_id,
+                     "charge_id": primary_id, "quoted_credits": 10}),
+        ("dispatch", postprocessor.POSTPROCESSING_MODEL_ID),
     ]
+    if primary != "cap":
+        expected_calls.extend([
+            ("price", postprocessor.POSTPROCESSING_MODEL_ID),
+            ("finalize", {"charge_id": primary_id, "actual_credits": 2}),
+        ])
+    if primary in {"cap", "metered_failure"}:
+        expected_calls.append(
+            ("reserve", {"parent_request_id": "parent-1", "operation_id": fallback_id,
+                         "charge_id": fallback_id, "quoted_credits": 20}),
+        )
+        if fallback_allowed:
+            expected_calls.extend([
+                ("dispatch", INDEPENDENT_UTILITY_MODEL),
+                ("price", INDEPENDENT_UTILITY_MODEL),
+                ("finalize", {"charge_id": fallback_id, "actual_credits": 2}),
+            ])
+    assert calls == expected_calls
+
+    if primary == "metadata" or (primary in {"cap", "metered_failure"} and fallback_allowed):
+        assert event["follow_up_request_suggestions"] == [
+            "Suche nach verwandten Artikeln", "Erkläre mir den nächsten Schritt",
+        ]
+        assert event["chat_summary"] == "Wir haben den nächsten Schritt erklärt"
+        assert event["updated_chat_title"] == "Ein besserer deutscher Titel"
+    else:
+        assert event["follow_up_request_suggestions"] == []
+        assert event["chat_summary"] == ""
+        assert event["updated_chat_title"] == "Deutscher Titel"
 
 
 @pytest.mark.asyncio

@@ -17,7 +17,24 @@ from typing import Any, Callable
 import urllib.error
 import urllib.request
 
+import discord_chat
 import notification_log
+
+
+def _chat_payload(payload: dict[str, Any], chats: list[str] | None = None) -> dict[str, Any]:
+    chat_id, title, project = notification_log.SENDING_CHAT.get()
+    if not chat_id:
+        targets = list(dict.fromkeys(chats or []))
+        chat_id = targets[0] if len(targets) == 1 else notification_log.current_chat_id()
+    if not chat_id:
+        return payload
+    if not project:
+        project, title = discord_chat.identity(chat_id, title)
+    prefix = discord_chat.header(project, title)
+    content = payload.get("content") or ""
+    if content.startswith(prefix):
+        return payload
+    return {**payload, "content": (prefix + content).rstrip()}
 
 
 def build_multipart_body(
@@ -59,6 +76,7 @@ def post_attachment(
 ) -> dict[str, str] | None:
     if not webhook_url or not content or not filename:
         return None
+    payload = _chat_payload(payload)
     separator = "&" if "?" in webhook_url else "?"
     post_url = webhook_url if "wait=" in webhook_url else f"{webhook_url}{separator}wait=true"
     body, content_type = build_multipart_body(payload, [("files[0]", content, filename)])
@@ -97,6 +115,7 @@ def post_files(
     confirms the message and every attachment."""
     if not webhook_url or not files:
         return None
+    payload = _chat_payload(payload)
     separator = "&" if "?" in webhook_url else "?"
     post_url = webhook_url if "wait=" in webhook_url else f"{webhook_url}{separator}wait=true"
     body, content_type = build_multipart_body(
@@ -132,6 +151,7 @@ def post_message(
 ) -> dict[str, str] | None:
     if not webhook_url or not payload.get("content"):
         return None
+    payload = _chat_payload(payload, chats)
     separator = "&" if "?" in webhook_url else "?"
     post_url = webhook_url if "wait=" in webhook_url else f"{webhook_url}{separator}wait=true"
     request = urllib.request.Request(

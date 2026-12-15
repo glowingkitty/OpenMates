@@ -201,6 +201,36 @@ let privacyMutationEpoch = 0;
 let deferredLoading: { owner: string | null; generation: number; work: Promise<void> } | null = null;
 let privacySyncOwner: string | null = null;
 let loading: { owner: string | null; mutation: number; work: Promise<void> } | null = null;
+/**
+ * Privacy preferences are account data, not Team data: the account sync that
+ * proves they are loaded must still count after the user enters a Team
+ * workspace (the workspace identity adds the Team id and epoch). Without this, a
+ * fresh account's first Team-chat send waited forever for a sync that never
+ * repeats. Fields: endpoint|user|team|teamEpoch|cacheEpoch (workspaceQueryCache);
+ * the cache epoch is in-memory (it resets on reload), so it is not part of the key.
+ */
+function privacyAccountOf(owner: string | null): string | null {
+  if (owner === null) return null;
+  const [endpoint, user] = owner.split('|');
+  return `${endpoint}|${user}`;
+}
+// Team-workspace phased syncs never resend account app settings, so the proof
+// that this browser holds the account's synced privacy entries must survive a
+// reload. Keyed by API endpoint and user.
+// A stale marker only means privacy-first defaults, never weaker protection.
+const PRIVACY_SYNC_MARKER_PREFIX = "openmates:privacy-account-synced:";
+function rememberAccountSync(owner: string | null): void {
+  const account = privacyAccountOf(owner);
+  if (account === null) return;
+  try { localStorage.setItem(PRIVACY_SYNC_MARKER_PREFIX + account, "1"); }
+  catch { /* Storage-restricted browsers keep the in-memory marker only. */ }
+}
+function accountSyncedFor(owner: string | null): boolean {
+  if (owner === null) return false;
+  if (privacySyncOwner !== null && privacyAccountOf(privacySyncOwner) === privacyAccountOf(owner)) return true;
+  try { return localStorage.getItem(PRIVACY_SYNC_MARKER_PREFIX + privacyAccountOf(owner)) === "1"; }
+  catch { return false; }
+}
 function isEnhancementOwnerCurrent(owner: string | null): boolean {
   const auth = get(authStore);
   return auth.isInitialized && owner === getWorkspaceCacheIdentity()
@@ -336,7 +366,7 @@ async function performLoadFromStorage(privacyOwner: string | null): Promise<void
     if (!encryptedEntries || encryptedEntries.length === 0) {
       // A cold cache is not evidence that the account has no opt-out.
       // The initial encrypted sync must first establish the missing default.
-      hydrated = privacySyncOwner === privacyOwner;
+      hydrated = accountSyncedFor(privacyOwner);
       return;
     }
     let settingsFailed = false;
@@ -434,7 +464,7 @@ async function performLoadFromStorage(privacyOwner: string | null): Promise<void
       entryStorageMetadata.set(id, meta);
     });
 
-    hydrated = !settingsFailed && (piiSettingsEntryId !== null || privacySyncOwner === privacyOwner);
+    hydrated = !settingsFailed && (piiSettingsEntryId !== null || accountSyncedFor(privacyOwner));
     console.info(
       `[PersonalDataStore] Loaded ${loadedEntries.length} personal data entries from storage`,
     );
@@ -960,6 +990,7 @@ if (typeof window !== "undefined") {
     // An account-sync notification must not cancel their background warmup.
     if (isEnhancementOwnerCurrent(null)) return;
     privacySyncOwner = getWorkspaceCacheIdentity();
+    rememberAccountSync(privacySyncOwner);
     console.debug(
       "[PersonalDataStore] Sync event received — reloading from storage",
     );

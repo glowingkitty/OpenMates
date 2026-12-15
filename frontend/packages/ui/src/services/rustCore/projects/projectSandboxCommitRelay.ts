@@ -1,4 +1,5 @@
 /**
+ * figma-visual-proof: not-required. This relay forwards commit metadata.
  * Web relay of hosted Project sandbox commits (`embed_revision_committed` with
  * `source: project_sandbox`). The event carries ids only; the Rust core
  * (`Client::describe_project_sandbox_commit`, shared Worker `projectFileJobs`
@@ -42,7 +43,7 @@ export function installProjectSandboxCommitRelay(deps: ProjectSandboxCommitRelay
 	let queue: Promise<void> = Promise.resolve();
 	let stopped = false;
 	const handler = (payload: unknown) => {
-		if (!isRecord(payload) || payload.source !== 'project_sandbox') return;
+		if (!isRecord(payload) || payload.source !== 'project_sandbox' || stopped) return;
 		// In order: cards appear in commit order, one core call at a time.
 		queue = queue.then(async () => {
 			if (stopped) return;

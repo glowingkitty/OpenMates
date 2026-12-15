@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 
 import pytest
 
@@ -14,7 +13,6 @@ from backend.shared.providers.typesafe.models import DecisionResponse
 from backend.shared.python_utils import search_relevance
 from backend.shared.python_utils.internal_llm_policy import (
     InternalLlmPolicy,
-    InternalModelRoute,
     policy_from_skill_kwargs,
 )
 
@@ -169,84 +167,51 @@ async def test_visual_ranking_jev_off_reports_unavailable(monkeypatch):
 LIBS = [{"id": "/a/one", "title": "One", "description": "first"}, {"id": "/b/two", "title": "Two", "description": "second"}]
 
 
-class _Result:
-    def __init__(self, library_id):
-        self.success = True
-        self.tool_calls_made = [object()]
-        self.library_id = library_id
-
-
 @pytest.fixture
-def providers(monkeypatch):
-    calls = []
+def docs_decisions(monkeypatch):
+    from backend.shared.python_utils.safety_decisions import JevDecisionClient
 
-    def fake(name, library_id):
-        async def invoke(**kwargs):
-            calls.append(name)
-            return _Result(library_id)
-        return invoke
+    models = []
 
-    import backend.apps.ai.llm_providers.cerebras_wrapper as cerebras
-    import backend.apps.ai.llm_providers.groq_client as groq
-    from backend.apps.ai.utils import llm_utils
+    async def evaluate(self, *, state, questions):
+        models.append((self._model, self._providers))
+        assert set(questions["library"]["criteria"]) == {"/a/one", "/b/two"}
+        return DecisionResponse(model=self._model, answers={"library": {
+            "type": "choice", "choice": "/b/two", "probabilities": {"/b/two": 1.0}, "confidence": 1.0,
+        }})
 
-    monkeypatch.setattr(groq, "invoke_groq_chat_completions", fake("groq", "/b/two"))
-    monkeypatch.setattr(cerebras, "invoke_cerebras_chat_completions", fake("cerebras", "/b/two"))
-
-    async def gemini(**kwargs):
-        calls.append("gemini")
-        return SimpleNamespace(arguments={"library_id": "/b/two"}, error_message=None)
-
-    monkeypatch.setattr(llm_utils, "call_preprocessing_llm", gemini)
-    monkeypatch.setattr(get_docs_skill, "_extract_library_id_from_response",
-                        lambda result, valid_ids, task_id="", provider="": result.library_id)
-    return calls
+    monkeypatch.setattr(JevDecisionClient, "evaluate", evaluate)
+    return models
 
 
-@pytest.mark.asyncio
 # contract-test: supporting surface=rest_api assertions=ai-model-routing.skills.internal-llm-follows-settings
-async def test_get_docs_default_policy_asks_groq_first(providers):
-    assert await get_docs_skill.select_library_with_llm(LIBS, "q", object()) == "/b/two"
-    assert providers == ["groq"]
-
-
 @pytest.mark.asyncio
+async def test_get_docs_uses_typed_primary_with_or_without_complex_chat_preference(docs_decisions):
+    from backend.shared.providers.typesafe.client import DEFAULT_JEV_MODEL
+
+    for policy in (None, USER_MODEL):
+        assert await get_docs_skill.select_library_with_decision(LIBS, "q", object(), policy=policy) == "/b/two"
+    assert [model for model, _ in docs_decisions] == [DEFAULT_JEV_MODEL, DEFAULT_JEV_MODEL]
+
+
 # contract-test: supporting surface=rest_api assertions=ai-model-routing.skills.internal-llm-follows-settings
-async def test_get_docs_user_model_picks_library(providers, monkeypatch):
-    route = InternalModelRoute(model_id="example/big-model", user_selected=True)
-    monkeypatch.setattr(InternalLlmPolicy, "author_routes", lambda self, *a, **k: [route])
-    seen = {}
-
-    class UserClient:
-        async def evaluate(self, *, state, questions, assets=None):
-            seen["criteria"] = questions["library"]["criteria"]
-            return DecisionResponse(model="example/big-model", answers={"library": {
-                "type": "choice", "choice": "/a/one", "probabilities": {"/a/one": 0.9, "/b/two": 0.1},
-                "confidence": 0.9}})
-
-    monkeypatch.setattr(get_docs_skill, "decision_client_for_policy", lambda policy, **kw: UserClient())
-    assert await get_docs_skill.select_library_with_llm(LIBS, "q", object(), policy=USER_MODEL) == "/a/one"
-    assert set(seen["criteria"]) == {"/a/one", "/b/two"} and providers == []
-
-
 @pytest.mark.asyncio
+async def test_get_docs_turned_off_models_fall_back_to_first_result(docs_decisions):
+    policy = InternalLlmPolicy(disabled_ai_models=frozenset({"jev-1.14", "jev-1.13"}))
+    assert await get_docs_skill.select_library_with_decision(LIBS, "q", object(), policy=policy) == "/a/one"
+    assert docs_decisions == []
+
+
 # contract-test: supporting surface=rest_api assertions=ai-model-routing.skills.internal-llm-follows-settings
-async def test_get_docs_turned_off_models_fall_back_to_first_result(providers):
-    # The user turned off every library selection model.
-    policy = InternalLlmPolicy(disabled_ai_models=frozenset(
-        {"jev-1.14", "openai/gpt-oss-20b", "gpt-oss-120b", "google/gemini-3.5-flash-lite"}))
-    assert await get_docs_skill.select_library_with_llm(LIBS, "q", object(), policy=policy) == "/a/one"
-    assert providers == []
-
-
 @pytest.mark.asyncio
-# contract-test: supporting surface=rest_api assertions=ai-model-routing.skills.internal-llm-follows-settings
-async def test_get_docs_skips_only_the_turned_off_model(providers, monkeypatch):
-    policy = InternalLlmPolicy(disabled_ai_models=frozenset({"openai/gpt-oss-20b"}))
+async def test_get_docs_honors_the_fallback_models_allowed_host(docs_decisions, monkeypatch):
+    from backend.shared.python_utils.safety_decisions import FALLBACK_SAFETY_MODEL
+
+    policy = InternalLlmPolicy(disabled_ai_models=frozenset({"jev-1.14"}))
     monkeypatch.setattr(InternalLlmPolicy, "allowed_servers",
-                        lambda self, ref, cfg=None: frozenset({"cerebras", "google"}) if "gpt-oss-120b" in ref or "gemini" in ref else frozenset())
-    assert await get_docs_skill.select_library_with_llm(LIBS, "q", object(), policy=policy) == "/b/two"
-    assert providers == ["cerebras"]
+                        lambda self, ref, cfg=None: frozenset({"openrouter"}) if ref == FALLBACK_SAFETY_MODEL else frozenset())
+    assert await get_docs_skill.select_library_with_decision(LIBS, "q", object(), policy=policy) == "/b/two"
+    assert docs_decisions == [(FALLBACK_SAFETY_MODEL, ("openrouter",))]
 
 
 # contract-test: supporting surface=rest_api assertions=ai-model-routing.skills.internal-llm-follows-settings

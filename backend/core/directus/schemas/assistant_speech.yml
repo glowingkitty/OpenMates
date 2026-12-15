@@ -47,6 +47,7 @@ assistant_speech_segments:
     generated_asset_id: {type: string, nullable: true}
     duration_seconds: {type: decimal, nullable: true}
     billable_character_count: {type: integer, nullable: true}
+    live_billing_charge_id: {type: string, nullable: true, length: 255}
     pending_generated_asset_id: {type: string, nullable: true}
     pending_duration_seconds: {type: decimal, nullable: true}
     billing_usage_id: {type: string, nullable: true}

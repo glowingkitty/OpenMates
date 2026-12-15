@@ -23,6 +23,7 @@ import {
   type ChatListItem,
   type ChatRewindResult,
   type DecryptedEmbed,
+  type TeamContextOptions,
   type DecryptedMessage,
   type DecryptedMemoryEntry,
   type DailyInspiration,
@@ -104,11 +105,13 @@ import {
 } from "./mentions.js";
 import { APP_SKILL_METADATA } from "./generated/appSkills.js";
 import { OutputRedactor } from "./outputRedactor.js";
+import { embroiderySummary, parseEmbroideryOptions, runDesignEmbroidery } from "./designEmbroidery.js";
 import { processFilesAsync, formatEmbedsForMessage } from "./fileEmbed.js";
 import type { PreparedEmbed } from "./embedCreator.js";
 import type { ShareDuration } from "./shareEncryption.js";
+import { handleLocalTranscription } from "./cliAudioTranscription.js";
 import { adoptUploadEmbedId, transcribeUploadedAudio, uploadFile, type UploadFileResponse } from "./uploadService.js";
-import { createEmbedRef, createEmbedReferenceBlock, toonEncodeContent } from "./embedCreator.js";
+import { createEmbedJsonReferenceBlock, createEmbedRef, createEmbedReferenceBlock, toonEncodeContent } from "./embedCreator.js";
 import { prepareUrlEmbeds } from "./urlEmbed.js";
 import { renderEmbedPreview, renderEmbedFullscreen } from "./embedRenderers.js";
 import { buildCalendarEventFile, sanitizeCalendarFilename } from "../../ui/src/utils/calendarDownload.js";
@@ -148,10 +151,11 @@ import {
   type ExampleChatSkillListItem,
 } from "./exampleChats.js";
 import {
-  extractEmbedIdsFromContent,
   getEmbedFileReferences,
   type ChatFileReference,
 } from "../../ui/src/demo_chats/exampleChatFiles";
+import { collectChatEmbeds } from "./chatEmbedCollection.js";
+import { createUniqueNamer, fetchEmbedFile, listEmbedFiles, type EmbedFileEntry } from "./embedFileDownload.js";
 import {
   formatInteractiveQuestionAnswer,
   parseInteractiveQuestionBlock,
@@ -195,7 +199,8 @@ import {
   enableRemoteCommandWritableGrant,
   listRemoteCommandResourceGrants,
 } from "./remoteCommandResourceGrants.js";
-import { getCliPackageVersion, buildSelfUpdatePlan, checkSelfUpdateStatus, persistSelfUpdateChannel, pinSelfUpdatePlan, runSelfUpdate } from "./selfUpdate.js";
+import { getCliPackageVersion, savedChannel, buildSelfUpdatePlan, checkSelfUpdateStatus, persistSelfUpdateChannel, pinSelfUpdatePlan, runSelfUpdate } from "./selfUpdate.js";
+import { cliOutdatedNotice } from "./cliOutdatedNotice.js";
 import { renderOpenMatesAsciiLogo } from "./branding.js";
 import {
   buildCreateUserTaskInput,
@@ -287,6 +292,9 @@ type CliArgs = {
   flags: Record<string, string | boolean>;
 };
 
+/** Set when this CLI is a release behind; repeated next to command errors. */
+let outdatedNotice: string | null = null;
+
 async function main(): Promise<void> {
   const parsed = parseArgs(process.argv.slice(2));
   const [command, subcommand, ...rest] = parsed.positionals;
@@ -310,6 +318,10 @@ async function main(): Promise<void> {
   const sessionFree = parsed.flags.help === true
     || ["help", "version", "update", "upgrade", "login"].includes(command ?? "")
     || (!command && parsed.flags.version !== undefined);
+  if (!sessionFree && command !== "server") {
+    outdatedNotice = await cliOutdatedNotice(getCliPackageVersion(), savedChannel);
+    if (outdatedNotice) process.stderr.write(`\x1b[33mWarning:\x1b[0m ${outdatedNotice}\n`);
+  }
   const client = OpenMatesClient.load({
     loadStoredSession: !sessionFree,
     apiUrl:
@@ -5621,6 +5633,31 @@ async function handleChats(
     return;
   }
 
+  if (subcommand === "usage") {
+    if (apiKey) throw new Error("Chat usage requires a signed-in CLI session.");
+    const chatId = requiredStringFlag(rest[0], "<chat-id>");
+    const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+    const id = uuid.test(chatId) ? chatId : await client.resolveFullChatId(chatId, teamContext);
+    if (!id) throw new Error("Chat could not be resolved.");
+    const params = new URLSearchParams({chat_id: id, include_archived: "true"});
+    const report = await client.settingsGet(`usage/chat-entries?${params}`) as {
+      total_credits: number;
+      entries: Array<{ app_id: string; skill_id: string; credits: number; created_at: number }>;
+    };
+    if (!Array.isArray(report.entries) || typeof report.total_credits !== "number") {
+      throw new Error("This OpenMates server has not enabled complete chat usage yet.");
+    }
+    if (flags.json === true) {
+      printJson(report);
+    } else {
+      console.log(`Chat ${id} · ${report.total_credits} credits`);
+      for (const row of report.entries) {
+        console.log(`${row.app_id} / ${row.skill_id} · ${row.credits} credits · ${new Date(row.created_at * 1000).toISOString()}`);
+      }
+    }
+    return;
+  }
+
   if (subcommand === "files") {
     const chatId = rest[0];
     if (!chatId) {
@@ -5641,8 +5678,24 @@ async function handleChats(
     }
 
     const { chat, messages } = await client.getChatMessages(resolvedId, teamContext);
-    const result = await loadChatFileReferencesForCli(client, messages);
-    printChatFiles(chat, result.files, flags, { errors: result.errors });
+    const result = await loadChatFileReferencesForCli(client, chat.id, messages, teamContext);
+    if (flags.download !== true) {
+      if (typeof flags.output === "string") throw new Error("--output needs --download. Usage: openmates chats files <chat-id> --download [--output <dir>]");
+      printChatFiles(chat, result.files, flags, { errors: result.errors });
+      return;
+    }
+    const outputDir = (await import("node:path")).resolve(typeof flags.output === "string" ? flags.output : process.cwd());
+    const download = await saveChatEmbedFiles(client, result.downloads, outputDir);
+    const errors = [...result.errors, ...download.errors];
+    if (flags.json === true) {
+      printJson({ chat_id: chat.id, title: chat.title, output_dir: outputDir, saved: download.saved, errors });
+    } else {
+      header(`Downloaded files for ${chat.title ?? chat.shortId ?? chat.id}`);
+      if (download.saved.length === 0) process.stdout.write("\x1b[2mNo downloadable files found for this chat.\x1b[0m\n");
+      for (const path of download.saved) process.stdout.write(`  \x1b[32m\u2713\x1b[0m ${path}\n`);
+      for (const error of errors) process.stderr.write(`Warning: could not download from embed ${error.embed_id}: ${error.message}\n`);
+    }
+    if (download.errors.length > 0) process.exitCode = 1;
     return;
   }
 
@@ -6231,30 +6284,19 @@ async function handleChats(
     }> = [];
     const diagramEmbeds: Array<{ embedId: string; content: string }> = [];
     const calendarEmbeds: Array<{ filename: string; content: string }> = [];
-    const processedEmbedIds = new Set<string>();
 
-    // Collect all embed IDs from messages
-    const allEmbedIds: string[] = [];
-    for (const msg of messages) {
-      const segments = parseMessageSegments(msg.content);
-      const messageEmbedIds = [
-        ...(msg.embedIds ?? []),
-        ...segments.flatMap(seg => seg.type === "embed" ? [seg.value] : []),
-      ];
-      for (const embedId of messageEmbedIds) {
-        if (!processedEmbedIds.has(embedId)) {
-          processedEmbedIds.add(embedId);
-          allEmbedIds.push(embedId);
-        }
-      }
+    // Collect every referenced embed (UUIDs, embed_ref slugs, children, inputs).
+    const collected = await collectChatEmbeds({
+      getEmbed: (id, options) => client.getEmbed(id, { ...teamContext, ...options }),
+      findChatEmbedByRef: (ref, chatId) => client.findChatEmbedByRef(ref, chatId, teamContext),
+    }, chat.id, messages);
+    for (const error of collected.errors) {
+      process.stderr.write(`Could not export embed ${error.embed_id}: ${error.message}\n`);
     }
-
-    // Process embeds (code + transcripts) with recursive child embed handling
-    const embedQueue = [...allEmbedIds];
-    while (embedQueue.length > 0) {
-      const eid = embedQueue.shift()!;
-      try {
-        const embed = await client.getEmbed(eid, { ...teamContext, chatId: chat.id });
+    const embedFileDownloads: Array<{ embed: DecryptedEmbed; entry: EmbedFileEntry }> = [];
+    for (const embed of collected.embeds) {
+      const eid = embed.embedId;
+      for (const entry of listEmbedFiles(embed)) embedFileDownloads.push({ embed, entry });
 
         if (embed.type === "calendar_event" || embed.type === "calendar-event") {
           const file = buildCalendarEventFile(embed.embedId, embed.content);
@@ -6340,175 +6382,74 @@ async function handleChats(
             });
           }
         }
-
-        // Queue child embeds for processing
-        if (embed.content?.embed_ids) {
-          const childIds = Array.isArray(embed.content.embed_ids)
-            ? (embed.content.embed_ids as string[])
-            : typeof embed.content.embed_ids === "string"
-              ? embed.content.embed_ids.split("|").filter(Boolean)
-              : [];
-          for (const childId of childIds) {
-            if (!processedEmbedIds.has(childId)) {
-              processedEmbedIds.add(childId);
-              embedQueue.push(childId);
-            }
-          }
-        }
-      } catch (error) {
-        // A recent browser chat may require a targeted encrypted-embed fetch.
-        // Report failures so a partial archive is never silently complete.
-        process.stderr.write(`Could not export embed ${eid}: ${error instanceof Error ? error.message : String(error)}\n`);
-      }
     }
 
-    // Write files
-    const { mkdir, writeFile } = await import("node:fs/promises");
-    const { join } = await import("node:path");
-
-    if (useZip) {
-      // Zip mode — create temp directory, then shell out to system zip
-      const tmpDir = join(outputDir, `.${filenameBase}_tmp`);
-      await mkdir(tmpDir, { recursive: true });
-      await writeFile(join(tmpDir, `${filenameBase}.yml`), yamlContent);
-      await writeFile(join(tmpDir, `${filenameBase}.md`), mdContent);
-      if (calendarEmbeds.length) {
-        await mkdir(join(tmpDir, "calendar"), { recursive: true });
-        for (const event of calendarEmbeds) await writeFile(join(tmpDir, "calendar", event.filename), event.content);
-      }
-      if (codeEmbeds.length > 0) {
-        for (const ce of codeEmbeds) {
-          const fpath =
-            ce.filePath ??
-            ce.filename ??
-            `${ce.embedId.slice(0, 8)}.${getExtForLang(ce.language)}`;
-          const fullPath = join(tmpDir, "code", fpath);
-          await mkdir(fullPath.substring(0, fullPath.lastIndexOf("/")), {
-            recursive: true,
-          });
-          await writeFile(fullPath, ce.content);
-        }
-      }
-      if (transcriptEmbeds.length > 0) {
-        const tDir = join(tmpDir, "transcripts");
-        await mkdir(tDir, { recursive: true });
-        for (const te of transcriptEmbeds) {
-          await writeFile(join(tDir, te.filename), te.content);
-        }
-      }
-      if (diagramEmbeds.length > 0) {
-        const dDir = join(tmpDir, "diagrams");
-        await mkdir(dDir, { recursive: true });
-        for (const diagram of diagramEmbeds) {
-          await writeFile(join(dDir, `${diagram.embedId}.html`), diagram.content);
-        }
-      }
-      // Create zip using system zip command
-      const zipPath = join(outputDir, `${filenameBase}.zip`);
-      const { execSync } = await import("node:child_process");
+    // Build every output entry once, then write a folder or an in-process ZIP.
+    const { mkdir, writeFile, rename } = await import("node:fs/promises");
+    const { join, dirname, posix } = await import("node:path");
+    const safeRelative = (path: string): string =>
+      posix.normalize(path.replace(/\\/g, "/")).split("/").filter(part => part && part !== "." && part !== "..").join("/");
+    const entries: Array<{ path: string; data: string | Uint8Array }> = [
+      { path: `${filenameBase}.yml`, data: yamlContent },
+      { path: `${filenameBase}.md`, data: mdContent },
+    ];
+    for (const event of calendarEmbeds) entries.push({ path: `calendar/${safeRelative(event.filename)}`, data: event.content });
+    for (const ce of codeEmbeds) {
+      const fpath = safeRelative(ce.filePath ?? ce.filename ?? `${ce.embedId.slice(0, 8)}.${getExtForLang(ce.language)}`)
+        || `${ce.embedId.slice(0, 8)}.${getExtForLang(ce.language)}`;
+      entries.push({ path: `code/${fpath}`, data: ce.content });
+    }
+    for (const te of transcriptEmbeds) entries.push({ path: `transcripts/${safeRelative(te.filename)}`, data: te.content });
+    for (const diagram of diagramEmbeds) entries.push({ path: `diagrams/${diagram.embedId}.html`, data: diagram.content });
+    // Uploaded and generated files (embroidery machine files, images, audio, PDFs).
+    const uniqueFileName = createUniqueNamer();
+    let fileErrors = 0;
+    for (const { embed, entry } of embedFileDownloads) {
       try {
-        execSync(`cd "${tmpDir}" && zip -r "${zipPath}" .`, { stdio: "pipe" });
-        // Clean up temp dir
-        const { rm } = await import("node:fs/promises");
-        await rm(tmpDir, { recursive: true, force: true });
-        if (flags.json !== true) process.stdout.write(`\x1b[32m\u2713\x1b[0m ${zipPath}\n`);
-      } catch {
-        // zip not available — keep the directory as fallback
-        process.stderr.write(
-          `\x1b[33m!\x1b[0m 'zip' command not found — files saved to ${tmpDir}\n`,
-        );
+        const file = await fetchEmbedFile(client, embed, entry);
+        entries.push({ path: `files/${uniqueFileName(file.filename)}`, data: file.bytes });
+      } catch (error) {
+        fileErrors += 1;
+        process.stderr.write(`Could not download ${entry.filename} from embed ${embed.embedId}: ${error instanceof Error ? error.message : String(error)}\n`);
       }
+    }
+    if (fileErrors > 0) process.exitCode = 1;
+
+    const target = useZip ? join(outputDir, `${filenameBase}.zip`) : join(outputDir, filenameBase);
+    if (useZip) {
+      const { default: JSZip } = await import("jszip");
+      const zip = new JSZip();
+      for (const entry of entries) zip.file(entry.path, entry.data);
+      const bytes = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
+      await mkdir(outputDir, { recursive: true });
+      const partial = `${target}.${process.pid}.partial`;
+      await writeFile(partial, bytes, { mode: 0o600 });
+      await rename(partial, target);
+      if (flags.json !== true) process.stdout.write(`\x1b[32m\u2713\x1b[0m ${target} (${entries.length} file(s))\n`);
     } else {
-      // Direct file mode — write files into target directory
-      const chatDir = join(outputDir, filenameBase);
-      await mkdir(chatDir, { recursive: true });
-      const written: string[] = [];
-
-      await writeFile(join(chatDir, `${filenameBase}.yml`), yamlContent);
-      written.push(`${filenameBase}.yml`);
-
-      await writeFile(join(chatDir, `${filenameBase}.md`), mdContent);
-      written.push(`${filenameBase}.md`);
-
-      if (calendarEmbeds.length) {
-        await mkdir(join(chatDir, "calendar"), { recursive: true });
-        for (const event of calendarEmbeds) {
-          await writeFile(join(chatDir, "calendar", event.filename), event.content);
-          written.push(`calendar/${event.filename}`);
-        }
+      for (const entry of entries) {
+        const fullPath = join(target, entry.path);
+        await mkdir(dirname(fullPath), { recursive: true });
+        await writeFile(fullPath, entry.data);
       }
-
-      if (codeEmbeds.length > 0) {
-        for (const ce of codeEmbeds) {
-          const fpath =
-            ce.filePath ??
-            ce.filename ??
-            `${ce.embedId.slice(0, 8)}.${getExtForLang(ce.language)}`;
-          const fullPath = join(chatDir, "code", fpath);
-          await mkdir(fullPath.substring(0, fullPath.lastIndexOf("/")), {
-            recursive: true,
-          });
-          await writeFile(fullPath, ce.content);
-          written.push(`code/${fpath}`);
-        }
-      }
-
-      if (transcriptEmbeds.length > 0) {
-        const tDir = join(chatDir, "transcripts");
-        await mkdir(tDir, { recursive: true });
-        for (const te of transcriptEmbeds) {
-          await writeFile(join(tDir, te.filename), te.content);
-          written.push(`transcripts/${te.filename}`);
-        }
-      }
-      if (diagramEmbeds.length > 0) {
-        const dDir = join(chatDir, "diagrams");
-        await mkdir(dDir, { recursive: true });
-        for (const diagram of diagramEmbeds) {
-          const filename = `${diagram.embedId}.html`;
-          await writeFile(join(dDir, filename), diagram.content);
-          written.push(`diagrams/${filename}`);
-        }
-      }
-
       if (flags.json !== true) {
         const label = chat.title ? `"${chat.title}"` : chatHandle(chat);
-        process.stdout.write(
-          `\x1b[1mDownloaded chat ${label}\x1b[0m → ${chatDir}\n\n`,
-        );
-        for (const f of written) {
-          process.stdout.write(`  \x1b[32m\u2713\x1b[0m ${f}\n`);
-        }
-        process.stdout.write(
-          `\n\x1b[2m${written.length} file(s) written.\x1b[0m\n`,
-        );
+        process.stdout.write(`\x1b[1mDownloaded chat ${label}\x1b[0m → ${target}\n\n`);
+        for (const entry of entries) process.stdout.write(`  \x1b[32m\u2713\x1b[0m ${entry.path}\n`);
+        process.stdout.write(`\n\x1b[2m${entries.length} file(s) written.\x1b[0m\n`);
       }
     }
 
     if (flags.json === true) {
-      const files: string[] = [
-        `${filenameBase}.yml`,
-        `${filenameBase}.md`,
-      ];
-      for (const ce of codeEmbeds) {
-        files.push(
-          `code/${ce.filePath ?? ce.filename ?? ce.embedId.slice(0, 8)}`,
-        );
-      }
-      for (const te of transcriptEmbeds) {
-        files.push(`transcripts/${te.filename}`);
-      }
-      for (const event of calendarEmbeds) files.push(`calendar/${event.filename}`);
       printJson({
         chat_id: chat.id,
         title: chat.title,
-        output_dir: useZip
-          ? join(outputDir, `${filenameBase}.zip`)
-          : join(outputDir, filenameBase),
-        files,
+        output_dir: target,
+        files: entries.map(entry => entry.path),
         code_embeds: codeEmbeds.length,
         transcript_embeds: transcriptEmbeds.length,
         calendar_embeds: calendarEmbeds.length,
+        embed_files: entries.filter(entry => entry.path.startsWith("files/")).length,
       });
     }
     return;
@@ -6930,23 +6871,6 @@ function resolveExampleChatForOpen(target: string): ExampleChatConversation | nu
   return getExampleChatConversation(target);
 }
 
-function collectMessageEmbedIdsForFiles(messages: DecryptedMessage[]): string[] {
-  const ids = new Set<string>();
-  const inlineEmbedRefRe = /embed:([a-zA-Z0-9_.:-]+)/g;
-  for (const message of messages) {
-    for (const embedId of message.embedIds ?? []) {
-      if (embedId) ids.add(embedId);
-    }
-    for (const match of Array.from((message.content ?? "").matchAll(inlineEmbedRefRe))) {
-      if (match[1]) ids.add(match[1]);
-    }
-    for (const segment of parseMessageSegments(message.content ?? "")) {
-      if (segment.type === "embed" && segment.value) ids.add(segment.value);
-    }
-  }
-  return Array.from(ids);
-}
-
 function fileReferenceKey(file: ChatFileReference): string {
   return `${file.embedId}:${file.title}`.toLowerCase();
 }
@@ -6962,42 +6886,86 @@ function chatFileReferenceFromEmbed(embed: DecryptedEmbed): ChatFileReference[] 
   });
 }
 
+/** One row per encrypted file of an embed (embroidery machine files, generated media). */
+function chatFileReferenceFromEntry(embed: DecryptedEmbed, entry: EmbedFileEntry): ChatFileReference {
+  const size = entry.sizeBytes ? `${Math.max(1, Math.round(entry.sizeBytes / 1024))} KB` : "";
+  return {
+    embedId: embed.embedId,
+    contentRef: `embed:${embed.embedId}#${entry.variant}`,
+    title: entry.filename,
+    subtitle: entry.variant,
+    type: entry.format ?? embed.type ?? "file",
+    nodeType: "file",
+    iconName: "file",
+    createdAt: embed.createdAt ?? 0,
+    updatedAt: embed.createdAt ?? 0,
+    metadata: [entry.format?.toUpperCase(), size].filter(Boolean).join(" | "),
+    appId: embed.appId,
+    skillId: embed.skillId,
+    url: null,
+    mimeType: entry.mimeType,
+  };
+}
+
+interface ChatFileListing {
+  files: ChatFileReference[];
+  downloads: Array<{ embed: DecryptedEmbed; entry: EmbedFileEntry }>;
+  errors: Array<{ embed_id: string; message: string }>;
+}
+
 async function loadChatFileReferencesForCli(
   client: OpenMatesClient,
+  chatId: string,
   messages: DecryptedMessage[],
-): Promise<{ files: ChatFileReference[]; errors: Array<{ embed_id: string; message: string }> }> {
-  const queue = collectMessageEmbedIdsForFiles(messages);
-  const visitedEmbeds = new Set<string>();
+  teamContext: TeamContextOptions,
+): Promise<ChatFileListing> {
+  const { embeds, errors } = await collectChatEmbeds({
+    getEmbed: (id, options) => client.getEmbed(id, { ...teamContext, ...options }),
+    findChatEmbedByRef: (ref, chat) => client.findChatEmbedByRef(ref, chat, teamContext),
+  }, chatId, messages);
   const seenFiles = new Set<string>();
   const files: ChatFileReference[] = [];
-  const errors: Array<{ embed_id: string; message: string }> = [];
-
-  while (queue.length > 0) {
-    const embedId = queue.shift();
-    if (!embedId || visitedEmbeds.has(embedId)) continue;
-    visitedEmbeds.add(embedId);
-
-    try {
-      const embed = await client.getEmbed(embedId);
-      for (const file of chatFileReferenceFromEmbed(embed)) {
-        const key = fileReferenceKey(file);
-        if (seenFiles.has(key)) continue;
-        files.push(file);
-        seenFiles.add(key);
-      }
-
-      for (const childId of extractEmbedIdsFromContent(embed.content)) {
-        if (childId && !visitedEmbeds.has(childId)) queue.push(childId);
-      }
-    } catch (error) {
-      errors.push({
-        embed_id: embedId,
-        message: error instanceof Error ? error.message : String(error),
-      });
+  const downloads: ChatFileListing["downloads"] = [];
+  for (const embed of embeds) {
+    const entries = listEmbedFiles(embed);
+    const rows = entries.length > 0
+      ? entries.map((entry) => chatFileReferenceFromEntry(embed, entry))
+      : chatFileReferenceFromEmbed(embed);
+    for (const entry of entries) downloads.push({ embed, entry });
+    for (const file of rows) {
+      const key = fileReferenceKey(file);
+      if (seenFiles.has(key)) continue;
+      files.push(file);
+      seenFiles.add(key);
     }
   }
+  return { files, downloads, errors };
+}
 
-  return { files, errors };
+/** Download, decrypt and save embed files into one folder; returns written paths. */
+async function saveChatEmbedFiles(
+  client: OpenMatesClient,
+  downloads: ChatFileListing["downloads"],
+  outputDir: string,
+): Promise<{ saved: string[]; errors: Array<{ embed_id: string; message: string }> }> {
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  await mkdir(outputDir, { recursive: true });
+  const { readdir } = await import("node:fs/promises");
+  const uniqueName = createUniqueNamer(await readdir(outputDir));
+  const saved: string[] = [];
+  const errors: Array<{ embed_id: string; message: string }> = [];
+  for (const { embed, entry } of downloads) {
+    try {
+      const file = await fetchEmbedFile(client, embed, entry);
+      const target = join(outputDir, uniqueName(file.filename));
+      await writeFile(target, file.bytes, { flag: "wx", mode: 0o600 });
+      saved.push(target);
+    } catch (error) {
+      errors.push({ embed_id: embed.embedId, message: `${entry.filename}: ${error instanceof Error ? error.message : String(error)}` });
+    }
+  }
+  return { saved, errors };
 }
 
 function chatFileToJson(file: ChatFileReference): Record<string, unknown> {
@@ -8419,6 +8387,11 @@ async function handleApps(
     return;
   }
 
+  if (subcommand === "audio" && rest[0] === "transcribe") {
+    await handleLocalTranscription(client, rest.slice(1), flags, apiKey);
+    return;
+  }
+
   if (flags.help === true && subcommand === "images" && (rest[0] === "detect-ai" || rest[0] === "detect_ai")) {
     printImagesDetectAiHelp();
     return;
@@ -8435,6 +8408,10 @@ async function handleApps(
   ) {
     const potentialApp = subcommand;
     const potentialSkill = rest[0];
+    if (potentialApp === "design" && potentialSkill === "embroidery") {
+      printDesignEmbroideryHelp();
+      return;
+    }
     if (potentialSkill) {
       const command = findGeneratedAppSkillCommand(potentialApp, potentialSkill);
       if (command) {
@@ -8620,6 +8597,11 @@ async function handleApps(
 
   if (subcommand === "design" && rest[0] === "export-icon") {
     await handleDesignIconExport(client, rest.slice(1), flags, apiKey);
+    return;
+  }
+
+  if (subcommand === "design" && rest[0] === "embroidery") {
+    await handleDesignEmbroidery(client, rest.slice(1), flags, apiKey);
     return;
   }
 
@@ -12069,6 +12051,7 @@ async function sendMessageStreaming(
   }>;
   acceptedTaskProposals: Array<Record<string, unknown>>;
 } | WaitingForUserResult | SignupRequiredResult> {
+  let newChatId: string | undefined;
   const preparationStartedAt = performance.now();
   let memorySnapshot: DecryptedMemoryEntry[] = [];
   const needsMemorySnapshot = client.hasSession() && (
@@ -12389,12 +12372,26 @@ async function sendMessageStreaming(
           }
         }
 
-        // Upload files that require S3 upload (images, PDFs)
+        // Paid file processing happens before the send. Allocate the same
+        // chat ID the send will use, so its usage is attributed from the start.
+        let uploadChatId: string | undefined;
+        if (!params.incognito && fileResult.embeds.some((entry) => entry.requiresUpload)) {
+          if (params.chatId) {
+            uploadChatId = await client.resolveFullChatId(params.chatId, {
+              teamId: params.teamId,
+              personal: params.personal,
+            });
+            if (!uploadChatId) throw new Error("Chat could not be resolved for upload usage.");
+          } else {
+            newChatId ??= client.preparedNewChatId();
+            uploadChatId = newChatId;
+          }
+        }
         for (const fe of fileResult.embeds) {
           if (fe.requiresUpload && fe.localPath) {
             try {
               const session = client.getSession();
-              const uploadResult = await uploadFile(fe.localPath, session);
+              const uploadResult = await uploadFile(fe.localPath, session, { chatId: uploadChatId });
               adoptUploadEmbedId(fe.embed, uploadResult.embed_id);
 
               const embedType = fe.embed.type;
@@ -12404,7 +12401,7 @@ async function sendMessageStreaming(
                       uploadResult,
                       fe.displayName,
                       session,
-                      { chatId: params.chatId, requestId: fe.embed.embedId },
+                      { chatId: uploadChatId, requestId: fe.embed.embedId },
                     )
                   : null;
               const embedRef = fe.embed.embedRef ?? createEmbedRef(embedType, uploadResult.embed_id);
@@ -12468,7 +12465,9 @@ async function sendMessageStreaming(
               fe.embed.status = embedType === "pdf" ? "processing" : "finished";
               fe.embed.contentHash = uploadResult.content_hash;
 
-              fe.referenceBlock = createEmbedReferenceBlock(embedRef);
+              fe.referenceBlock = embedType === "audio-recording"
+                ? createEmbedJsonReferenceBlock(embedType, uploadResult.embed_id)
+                : createEmbedReferenceBlock(embedRef);
 
               if (!params.json) {
                 process.stderr.write(
@@ -12582,6 +12581,7 @@ async function sendMessageStreaming(
   const result = await client.sendMessage({
       message: finalMessage,
       chatId: params.chatId,
+      newChatId,
       projectId: params.projectId,
       onProjectWriteApproval,
       onProjectReadApproval,
@@ -13141,11 +13141,14 @@ async function printChatConversationRaw(
 // ---------------------------------------------------------------------------
 
 interface SkillMetadata {
+  cli_usage?: string;
+  cli_parameters?: Array<{ name: string; required: boolean; description: string }>;
+  credits_per_started_minute?: number;
   id: string;
   name: string;
   description?: string;
   providers?: Array<{
-    provider: string;
+    provider?: string;
     name?: string;
     description?: string;
     pricing?: unknown;
@@ -13281,6 +13284,12 @@ async function printAppInfo(
   );
 }
 
+/** Skills whose CLI entry point is a dedicated typed command rather than a generated one. */
+const TYPED_SKILL_COMMANDS: Record<string, string> = {
+  "design/embroidery": "openmates apps design embroidery --file <graphic.svg> --width <mm> [--hoop 100x100] [--output <dir>]  (details: --help)",
+  "design/search_icons": "openmates apps design export-icon <prefix:name> --output <path>  (search icons in a chat first)",
+};
+
 async function printSkillInfo(
   client: OpenMatesClient,
   appId: string,
@@ -13298,8 +13307,9 @@ async function printSkillInfo(
   if (providers.length > 0) {
     process.stdout.write(`\x1b[1mProviders\x1b[0m\n`);
     for (const p of providers) {
+      const providerId = p.provider ?? p.name ?? "provider";
       process.stdout.write(
-        `  \x1b[36m${p.provider}\x1b[0m  ${p.name ?? p.provider}\n`,
+        `  \x1b[36m${providerId}\x1b[0m${p.name && p.name !== providerId ? `  ${p.name}` : ""}\n`,
       );
       if (p.description) {
         process.stdout.write(`    \x1b[2m${p.description}\x1b[0m\n`);
@@ -13314,6 +13324,27 @@ async function printSkillInfo(
       }
     }
     console.log();
+  }
+
+  const typedCommand = TYPED_SKILL_COMMANDS[`${appId}/${data.id}`];
+  if (typedCommand) {
+    process.stdout.write(`\x1b[1mRun from the CLI\x1b[0m\n  ${typedCommand}\n\n`);
+  } else if ((data as SkillMetadata & { rest_api?: boolean }).rest_api === false) {
+    process.stdout.write(
+      `\x1b[1mRun from the CLI\x1b[0m\n  This skill runs inside chats: openmates chats new "<request that needs ${data.name ?? data.id}>"\n\n`,
+    );
+  }
+
+  if (data.cli_parameters?.length) {
+    if (data.cli_usage) console.log(data.cli_usage);
+    for (const parameter of data.cli_parameters) {
+      console.log(`  ${parameter.name}${parameter.required ? " (required)" : ""}  ${parameter.description}`);
+    }
+    if (data.credits_per_started_minute !== undefined) {
+      console.log(`
+${data.credits_per_started_minute} credits per started minute.`);
+    }
+    return;
   }
 
   // Fetch input parameter schema from OpenAPI spec
@@ -14818,6 +14849,7 @@ function printChatsHelp(): void {
   openmates chats show <chat-id> [--raw] [--json] [--all]
   openmates chats speak <chat-id> (--message <message-id> | --all) [--json]
   openmates chats messages <chat-id> [--json]
+  openmates chats usage <chat-id> [--json]   Show chat usage history and total credits
   openmates chats files <chat-id> [--json]
   openmates chats <chat-id> add-to-project <project-id> [--folder <folder-id>] [--openmates-only|--repo-copy|--remote-cache-copy|--remote-copy] [--json]
   openmates chats <chat-id> remove-from-project <project-id> [--json]
@@ -14854,6 +14886,9 @@ Options for 'files':
   Lists uploaded and generated files connected to a saved or public example chat.
   Saved chats require an authenticated CLI session so encrypted embeds can be
   decrypted locally. Public examples also work while logged out.
+  --download       Save the decrypted files (e.g. embroidery DST/PES/EXP/JEF/VP3,
+                   generated images, uploads) instead of listing them.
+  --output <dir>   Folder for --download (default: current folder).
 
 Options for 'fork', 'rewind', and 'retry':
   --from-message <id>  Message boundary for non-destructive fork.
@@ -15229,6 +15264,7 @@ function printAppsHelp(): void {
   openmates apps list [--json]
   openmates apps <app-id> [--json]                    App info
   openmates apps info <app-id> [--json]               App info (explicit)
+  openmates apps audio transcribe --file <path> [--output <path>] [--json]
   openmates apps skill-info <app-id> <skill-id> [--json]
   openmates apps examples <app-id> [skill-id] [--json]
   openmates apps <app-id> <skill-id> [value] [options] [--json]
@@ -15239,6 +15275,7 @@ function printAppsHelp(): void {
   openmates apps images detect-ai --file ./image.png [--json]
   openmates apps models3d search --query benchy [--count 10] [--providers SOURCE] [--json]
   openmates apps design export-icon lucide:home --output home.svg [--color '#111827']
+  openmates apps design embroidery --file ./graphic.svg --width 90 [--hoop 100x100] [--output ./dir]
   openmates apps travel booking-link --token "<token>" [--context '<json>']
 
 Authentication:
@@ -15263,6 +15300,146 @@ Examples:
   openmates apps design export-icon lucide:home --format png --size 64 --output home.png
   openmates apps travel booking-link --token "<booking_token from search result>"
   openmates apps skill-info web search`);
+}
+
+function printDesignEmbroideryHelp(): void {
+  console.log(`Design embroidery command:
+  openmates apps design embroidery --file <graphic.svg> --width <mm> [options]
+
+Turns a local SVG into embroidery machine files (DST, PES, EXP, JEF, VP3) plus a
+stitch preview and the prepared SVG, saved decrypted to --output. The graphic is
+uploaded encrypted into a temporary chat that runs design.embroidery (charged like
+the same request in a chat) and the chat is deleted afterwards.
+
+Options:
+  --file <path>          Local .svg graphic (required; vectorize photos first).
+  --width <mm>           Design width in millimetres, 20-400 (required unless --fit-hoop).
+  --hoop <size>          100x100, 130x180, 160x260, 200x300 or none. Default: none.
+  --fit-hoop             Size the design to fill --hoop instead of --width.
+  --fabric <kind>        normal, light or stretchy. Default: normal.
+  --border-mm <mm>       Add a sew-on border, 1-8 mm (with --applique: the satin edge, 2-8 mm, default 3).
+  --applique             Appliqué: tack-down and satin edge in one file, one stop (trim the fabric there).
+  --border-colour <hex>  Border thread colour. Default: #000000.
+  --output <dir>         Folder for the files. Default: ./<file name>-embroidery
+  --timeout <seconds>    Wait limit for the conversion. Default: 900.
+  --keep-chat            Keep the temporary chat instead of deleting it.
+  --json                 Print the result summary and saved paths as JSON.
+
+Examples:
+  openmates apps design embroidery --file ./graphic.svg --width 90 --hoop 100x100
+  openmates apps design embroidery --file ./logo.svg --width 70 --fabric stretchy --border-mm 2 --output ./logo-files --json`);
+}
+
+async function handleDesignEmbroidery(
+  client: OpenMatesClient,
+  positionals: string[],
+  flags: Record<string, string | boolean>,
+  apiKey?: string,
+): Promise<void> {
+  if (flags.help === true) {
+    printDesignEmbroideryHelp();
+    return;
+  }
+  if (apiKey || !client.hasSession()) {
+    console.error(
+      "design embroidery needs a logged-in CLI session (it uploads the graphic into a temporary encrypted chat).\n" +
+        "Run: openmates login",
+    );
+    process.exit(1);
+  }
+  let options;
+  try {
+    options = parseEmbroideryOptions(positionals, flags);
+  } catch (err) {
+    console.error(`\x1b[31m✗ ${err instanceof Error ? err.message : String(err)}\x1b[0m\n`);
+    printDesignEmbroideryHelp();
+    process.exit(1);
+  }
+  const json = flags.json === true;
+  const teamContext = teamContextFromFlags(flags);
+  const { mkdtemp, copyFile, rm } = await import("node:fs/promises");
+  const { join, basename } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  // @file mentions are whitespace-delimited: give paths with spaces a safe temporary name.
+  let tempDir: string | null = null;
+  let fileToken = options.file;
+  if (/\s/.test(fileToken)) {
+    tempDir = await mkdtemp(join(tmpdir(), "openmates-embroidery-"));
+    fileToken = join(tempDir, basename(options.file).replace(/\s+/g, "-"));
+    await copyFile(options.file, fileToken);
+  }
+  try {
+    const outcome = await runDesignEmbroidery(
+      {
+        sendTurn: async (message) => {
+          const result = await sendMessageStreaming(
+            client,
+            { message, chatId: undefined, incognito: false, json: true, ...teamContext },
+            new OutputRedactor(),
+          );
+          if (result.status === "signup_required") throw new Error("This account cannot run app skills yet; finish signup first.");
+          const chatId = "chatId" in result ? result.chatId : result.chat_id;
+          return { chatId, status: result.status };
+        },
+        loadEmbeds: async (chatId) => {
+          const { chat, messages } = await client.getChatMessages(chatId, teamContext);
+          return chatEmbroideryEmbeds(client, chat.id, messages, teamContext);
+        },
+        saveFiles: async (embeds, outputDir) => {
+          const downloads = embeds.flatMap((embed) => listEmbedFiles(embed).map((entry) => ({ embed, entry })));
+          return saveChatEmbedFiles(client, downloads, outputDir);
+        },
+        deleteChat: (chatId) => client.deleteChat(chatId, teamContext),
+        progress: (line) => {
+          if (!json) process.stderr.write(`\x1b[2m${line}\x1b[0m\n`);
+        },
+      },
+      options,
+      fileToken,
+    );
+    const summaries = outcome.results.map(embroiderySummary);
+    if (json) {
+      printJson({
+        status: outcome.errors.length ? "partial" : "completed",
+        output_dir: options.outputDir,
+        files: outcome.saved,
+        results: summaries,
+        errors: outcome.errors,
+        temporary_chat_deleted: outcome.chatDeleted,
+      });
+    } else {
+      for (const summary of summaries) {
+        header(`Embroidery › ${String(summary.title ?? "design")}`);
+        const size = summary.width_mm != null ? `${summary.width_mm} x ${summary.height_mm} mm` : "unknown size";
+        console.log(`  ${size} · ${summary.stitch_count ?? "?"} stitches · ${summary.thread_changes ?? 0} thread changes · ~${summary.estimated_minutes ?? "?"} min`);
+        if (summary.hoop) console.log(`  Hoop ${summary.hoop}: ${summary.fits_hoop ?? "?"}`);
+        for (const note of summary.notes as unknown[]) console.log(`  · ${typeof note === "string" ? note : JSON.stringify(note)}`);
+      }
+      for (const path of outcome.saved) console.log(`Saved ${path}`);
+      if (!outcome.chatDeleted) console.log(`Temporary chat kept: ${outcome.chatId}`);
+    }
+    for (const error of outcome.errors) process.stderr.write(`Could not save ${error.embed_id}: ${error.message}\n`);
+    if (outcome.errors.length) process.exitCode = 1;
+  } catch (err) {
+    console.error(`\x1b[31m✗ ${err instanceof Error ? err.message : String(err)}\x1b[0m`);
+    process.exit(1);
+  } finally {
+    if (tempDir) await rm(tempDir, { recursive: true, force: true });
+  }
+}
+
+/** Embroidery result children referenced by the chat, including those still processing. */
+async function chatEmbroideryEmbeds(
+  client: OpenMatesClient,
+  chatId: string,
+  messages: DecryptedMessage[],
+  teamContext: TeamContextOptions,
+): Promise<DecryptedEmbed[]> {
+  const { embeds } = await collectChatEmbeds({
+    getEmbed: (id, options) => client.getEmbed(id, { ...teamContext, ...options }),
+    findChatEmbedByRef: (ref, chat) => client.findChatEmbedByRef(ref, chat, teamContext),
+  }, chatId, messages);
+  return embeds.filter((embed) => embed.type === "embroidery_design");
 }
 
 function printDesignIconExportHelp(): void {
@@ -15687,6 +15864,7 @@ if (isCliEntrypoint()) {
       process.stderr.write(`${JSON.stringify({ error: { code, message } })}\n`);
     } else {
       console.error(`Error: ${message}`);
+      if (outdatedNotice) console.error(outdatedNotice);
     }
     process.exit(1);
   });

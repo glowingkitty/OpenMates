@@ -810,7 +810,9 @@ actor AudioRealtimeTranscriptionClient {
         guard let url = components.url else { throw AudioRealtimeTranscriptionError.authenticationUnavailable }
         var request = URLRequest(url: url)
         request.timeoutInterval = 30
-        if purpose == .reportIssue || guestID != nil { request.httpShouldHandleCookies = false }
+        // The signed grant comes from the core. The legacy shared cookie jar
+        // can still contain a previous login, which the server would check first.
+        request.httpShouldHandleCookies = false
         request.setValue(authentication.webOrigin, forHTTPHeaderField: "Origin")
         APIClient.nativeClientHeaders.forEach { key, value in
             request.setValue(value, forHTTPHeaderField: key)

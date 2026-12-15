@@ -1,0 +1,1 @@
+import{t as e}from"./BPJNogLc.js";function t(){if(typeof window>`u`)return null;let e=window.location.hash.startsWith(`#`)?window.location.hash.slice(1):window.location.hash;if(!e)return null;let t=new URLSearchParams(e);return t.get(`chat-id`)??t.get(`chat_id`)}function n(n){let r=t();return r===null?typeof window<`u`?!1:e.get()===n:r===n}export{n as t};

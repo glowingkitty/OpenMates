@@ -19,6 +19,7 @@ fn receiver(f: &Value) -> PairReceiver {
         ),
         request: field(f, "request").into(),
         key: None,
+        pq: None,
     }
 }
 

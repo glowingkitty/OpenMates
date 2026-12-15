@@ -7,6 +7,7 @@
 //! Spec: `specifications/features/auth` (`auth.pair-login.single-use-zk`).
 use crate::CoreError;
 use openmates_sdk::pairing;
+use std::sync::Mutex;
 use zeroize::Zeroizing;
 
 /// Transcript identifiers; pairing uses `openmates-pair-v2/client/<context>` and
@@ -250,4 +251,155 @@ pub fn derive_password_v2(
         auth_key: keys.auth_key.to_vec(),
         wrap_key: keys.wrap_key.to_vec(),
     })
+}
+
+/// Fields of the pairing context.
+#[derive(uniffi::Record)]
+pub struct PairContextFieldsRecord {
+    /// Six-character pairing token.
+    pub token: String,
+    /// Relay session id.
+    pub session_id: String,
+    /// Lowercase hex SHA-256 of the receiver capability.
+    pub receiver_token_hash: String,
+    /// Approving account's user id.
+    pub authorizer_user_id: String,
+    /// Optional auto-logout in minutes (30, 60, 240, 480, 1440).
+    pub auto_logout_minutes: Option<u32>,
+}
+
+/// Account data the approver transfers; the core adds the grant secret and the
+/// protocol version and builds the bundle.
+#[derive(uniffi::Record)]
+pub struct PairApproverBundleRecord {
+    /// Base64 master key.
+    pub master_key_exported: String,
+    /// The account's `user_email_salt`.
+    pub user_email_salt: String,
+    /// The account's `hashed_email`.
+    pub hashed_email: String,
+    /// Approving account's user id.
+    pub user_id: String,
+    /// `encrypted_email_with_master_key` envelope for the account context.
+    pub encrypted_email_with_master_key: String,
+}
+
+/// Sealed bundle to post to `/authorize/{token}`: `pq_ct` is set for v3 only and
+/// `grant_hash` is the hash of the grant secret generated inside the core.
+#[derive(uniffi::Record)]
+pub struct PairApproverSealRecord {
+    /// Negotiated version (2 or 3).
+    pub protocol_version: u8,
+    /// AES-256-GCM ciphertext (base64url).
+    pub encrypted_bundle: String,
+    /// 12-byte nonce (base64url).
+    pub iv: String,
+    /// X-Wing ciphertext (base64url), v3 only.
+    pub pq_ct: Option<String>,
+    /// SHA-256 hex of the grant secret.
+    pub grant_hash: String,
+}
+
+/// One approver pairing attempt held by the core: version choice (v3 when the
+/// relay offered a valid receiver X-Wing key, else v2), context, PIN, OPAQUE
+/// server role and bundle sealing. Swift only relays wire values; every secret
+/// stays inside and is zeroized on `abort`, after `seal` or on any error.
+#[derive(uniffi::Object)]
+pub struct PairApprover {
+    session: Mutex<pairing::ApproverSession>,
+}
+
+fn locked(
+    session: &Mutex<pairing::ApproverSession>,
+) -> std::sync::MutexGuard<'_, pairing::ApproverSession> {
+    session
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[uniffi::export]
+impl PairApprover {
+    /// Start an attempt; a malformed offered key fails instead of downgrading.
+    ///
+    /// # Errors
+    /// `Invalid` for invalid fields, `Crypto` for a malformed offered key.
+    #[uniffi::constructor]
+    pub fn new(
+        fields: PairContextFieldsRecord,
+        receiver_pq_public_key: Option<String>,
+    ) -> Result<Self, CoreError> {
+        let fields = pairing::PairContextFields {
+            token: fields.token,
+            session_id: fields.session_id,
+            receiver_token_hash: fields.receiver_token_hash,
+            authorizer_user_id: fields.authorizer_user_id,
+            auto_logout_minutes: fields.auto_logout_minutes,
+        };
+        let session = pairing::ApproverSession::new(&fields, receiver_pq_public_key.as_deref())?;
+        Ok(Self {
+            session: Mutex::new(session),
+        })
+    }
+
+    /// The PIN to show the user.
+    ///
+    /// # Errors
+    /// `Crypto` once the attempt is closed.
+    pub fn pin(&self) -> Result<String, CoreError> {
+        Ok(locked(&self.session).pin()?.to_owned())
+    }
+
+    /// Version to post with the OPAQUE response message (2 or 3).
+    pub fn protocol_version(&self) -> u8 {
+        locked(&self.session).protocol_version()
+    }
+
+    /// Answer the receiver's KE1 with KE2.
+    ///
+    /// # Errors
+    /// `Crypto` when out of order or rejected; closes the attempt.
+    pub fn receive_request(&self, ke1: String) -> Result<String, CoreError> {
+        Ok(locked(&self.session).receive_request(&ke1)?)
+    }
+
+    /// Verify KE3; a wrong PIN fails here.
+    ///
+    /// # Errors
+    /// `Crypto` when out of order or unauthenticated; closes the attempt.
+    pub fn verify_finish(&self, ke3: String) -> Result<(), CoreError> {
+        Ok(locked(&self.session).verify_finish(&ke3)?)
+    }
+
+    /// Seal the account bundle. Single use; closes the attempt.
+    ///
+    /// # Errors
+    /// `Crypto` when the proof was not verified or sealing fails.
+    pub fn seal(
+        &self,
+        bundle: PairApproverBundleRecord,
+    ) -> Result<PairApproverSealRecord, CoreError> {
+        let input = pairing::ApproverBundleInput {
+            master_key_exported: bundle.master_key_exported,
+            user_email_salt: bundle.user_email_salt,
+            hashed_email: bundle.hashed_email,
+            user_id: bundle.user_id,
+            account_context: Some(std::collections::BTreeMap::from([(
+                "encrypted_email_with_master_key".to_owned(),
+                bundle.encrypted_email_with_master_key,
+            )])),
+        };
+        let sealed = locked(&self.session).seal(input)?;
+        Ok(PairApproverSealRecord {
+            protocol_version: sealed.seal.protocol_version,
+            encrypted_bundle: sealed.seal.encrypted_bundle,
+            iv: sealed.seal.iv,
+            pq_ct: sealed.seal.pq_ct,
+            grant_hash: sealed.grant_hash,
+        })
+    }
+
+    /// Drop and zeroize every secret.
+    pub fn abort(&self) {
+        locked(&self.session).abort();
+    }
 }

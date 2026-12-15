@@ -74,6 +74,64 @@ final class BackgroundChatNotificationUITests: XCTestCase {
         waitForExpectations(timeout: 15)
     }
 
+    // Physical device only (cabled iPad/iPhone through the Mac device queue).
+    // The device test runner cannot read the Mac's credential file, so this
+    // reuses the device's existing signed-in DEV session instead of logging in.
+    // A real prompt, real inference and real APNs: the banner must show the
+    // decrypted answer, never the generic fallback. Both outcomes are captured.
+    // contract-test: direct surface=gui.apple assertions=apple-notifications.preview.readable,apple-notifications.payload.privacy-safe
+    func testPhysicalDeviceSignedInDevCompletionShowsDecryptedPreview() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Physical-device proof: run through the Mac device queue on a cabled device")
+        #else
+        RealAccountUITestSupport.installNotificationPermissionHandler(on: self)
+        let app = RealAccountUITestSupport.launchApp(preferPasswordLogin: false,
+            extraArguments: ["--ui-test-fresh-new-chat", "--ui-test-read-only-performance"])
+        let account = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@ AND NOT label CONTAINS %@",
+            "read-only-responsiveness-metrics", "server-kind=development", "account-hash=none;"
+        )).firstMatch
+        guard account.waitForExistence(timeout: 30) else {
+            attachScreenshot(named: "Device not signed in to DEV")
+            throw XCTSkip("The device is not signed in to a DEV account; sign in first")
+        }
+        RealAccountUITestSupport.openNewChatIfNeeded(app: app)
+        guard let editor = RealAccountUITestSupport.waitForMessageEditor(in: app, timeout: 20) else {
+            XCTFail("The DEV chat composer did not open")
+            return
+        }
+        guard RealAccountUITestSupport.focusForTextEntry(editor, in: app, identifier: "message-editor") else { return }
+        guard RealAccountUITestSupport.deferOptionalOfflineModelOffer(app: app, editor: editor) else { return }
+        let marker = "Basil\(UUID().uuidString.prefix(6)) needs bright light"
+        app.typeText("Reply with exactly this sentence and nothing else: \(marker).")
+        let send = app.buttons["send-button"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        send.tap()
+        attachScreenshot(named: "Prompt sent on device")
+        XCUIDevice.shared.press(.home)
+        let board = springBoard()
+        let decrypted = board.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", marker)).firstMatch
+        let generic = board.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", notificationBody)).firstMatch
+        let deadline = Date().addingTimeInterval(150)
+        while Date() < deadline, !decrypted.exists, !generic.exists { usleep(250_000) }
+        // Let the extension finish replacing the content before capturing.
+        _ = decrypted.waitForExistence(timeout: 8)
+        attachScreenshot(named: decrypted.exists ? "Device notification: decrypted preview"
+                                                 : (generic.exists ? "Device notification: generic fallback"
+                                                                   : "Device notification: none"))
+        XCTAssertTrue(decrypted.exists, generic.exists
+            ? "The device showed the generic fallback: the extension did not apply the sealed preview"
+            : "No notification banner appeared within 150 s")
+        if decrypted.exists {
+            for internalMarker in ["```", "app_skill_use", "embed_id", "embed_ref", "json_embed"] {
+                XCTAssertFalse(decrypted.label.contains(internalMarker), "Notification exposed an internal marker")
+            }
+        }
+        #endif
+    }
+
     // Opt-in actual DEV inference, completion and APNs path. Expected display
     // text comes from the operator's approved real skill scenario, never an
     // injected payload or a fabricated provider result. Missing configuration is

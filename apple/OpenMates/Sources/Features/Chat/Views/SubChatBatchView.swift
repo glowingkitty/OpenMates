@@ -44,9 +44,7 @@ struct SubChatBatchDescriptor: Codable, Equatable, Sendable {
     }
 
     private static func parseDate(_ value: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+        ISODate.parse(value)
     }
 
     static func isProtocolMarker(_ code: String, language: String?) -> Bool {

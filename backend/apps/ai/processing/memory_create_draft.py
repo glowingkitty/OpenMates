@@ -2,7 +2,7 @@
 #
 # Explicit-action LLM request: from a recommendation's title and summary plus the
 # previous user message and last assistant response, generate one full canonical
-# memory document (load_mode ask_first). Nothing is saved server-side.
+# memory document with the default load mode. Nothing is saved server-side.
 # Privacy: inputs are cleartext sent by the client for this single action; they are
 # never logged or stored, and only token counts reach usage records.
 # Spec: app-memories.recommendations.create-draft / app-memories.suggestions.billing
@@ -78,7 +78,7 @@ def interpret_draft(arguments: Optional[Dict[str, Any]], app_ids: Iterable[str] 
     app_id is None unless the model chose one of the offered app ids; an unknown id is dropped, never fatal.
     """
     try:
-        draft: Dict[str, Optional[str]] = dict(validated_memory_document(arguments, load_mode="ask_first"))
+        draft: Dict[str, Optional[str]] = dict(validated_memory_document(arguments))
         chosen = arguments.get("app_id") if isinstance(arguments, dict) else None
         draft["app_id"] = chosen if isinstance(chosen, str) and chosen in memory_app_ids(app_ids) else None
         return draft

@@ -46,6 +46,7 @@ async def test_active_members_receive_encrypted_human_message_event() -> None:
         "chat_id": "chat-1",
         "message_id": "message-1",
         "encrypted_content": "client-ciphertext",
+        "encrypted_pii_mappings": "client-mapping-ciphertext",
     }
 
     await broadcast_team_event(

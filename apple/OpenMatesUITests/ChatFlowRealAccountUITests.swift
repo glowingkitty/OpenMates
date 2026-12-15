@@ -14,6 +14,72 @@ final class ChatFlowRealAccountUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    // contract-test: supporting surface=gui.apple assertions=chat-navigation.startup.apple-explicit-open
+    func testLaunchLeavesRecentChatClosedUntilTapped() throws {
+        try assertLaunchLeavesRecentChatClosedUntilTapped(splitView: false)
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=chat-navigation.startup.apple-explicit-open
+    func testSplitViewLaunchLeavesRecentChatClosedUntilTapped() throws {
+        try assertLaunchLeavesRecentChatClosedUntilTapped(splitView: true)
+    }
+
+    private func assertLaunchLeavesRecentChatClosedUntilTapped(splitView: Bool) throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-authenticated-chat-navigation", "--ui-test-workspace-sidebar-fixture",
+                               "--ui-test-launch-with-chat-history", "--ui-test-shell-metrics"]
+        app.launch()
+        app.activate()
+
+        let welcome = app.descendants(matching: .any)["chat-workspace-welcome"].firstMatch
+        let chat = app.descendants(matching: .any)["chat-view-ui-test-current-chat"].firstMatch
+        let currentCard = app.buttons.matching(NSPredicate(format: "identifier IN %@",
+            ["welcome-chat-card-ui-test-current-chat", "welcome-chat-compact-card-ui-test-current-chat"]))
+        let metrics = app.descendants(matching: .any)["chat-navigation-order-metrics"].firstMatch
+        let card = try NativeUITestElementResolution.requireVisible(currentCard, in: app, timeout: 25)
+        XCTAssertTrue(welcome.exists)
+        XCTAssertFalse(chat.exists)
+        XCTAssertTrue(metrics.waitForExistence(timeout: 10))
+        XCTAssertTrue(metrics.label.contains("selected-chat-id=nil;"))
+
+        let target: XCUIElement
+        if splitView {
+            let toggle = try NativeUITestElementResolution.requireVisible(
+                app.buttons.matching(identifier: "sidebar-toggle"), in: app)
+            NativeUITestElementResolution.activate(toggle)
+            let panel = app.descendants(matching: .any)["chat-history-panel"].firstMatch
+            target = try NativeUITestElementResolution.requireVisible(
+                panel.buttons.matching(NSPredicate(format: "label == %@", "Current Chat")), in: app)
+            XCTAssertTrue(NativeUITestElementResolution.isOnScreen(welcome, in: app))
+            XCTAssertTrue(metrics.label.contains("selected-chat-id=nil;"))
+        } else {
+            target = card
+        }
+        attachLaunchScreenshot(app, name: "Launch on the start screen")
+        NativeUITestElementResolution.activate(target)
+        let title = app.staticTexts["chat-header-title"].firstMatch
+        // A short Mac window opens scrolled to the message, above which the header is not built.
+        XCTAssertTrue(chat.waitForExistence(timeout: 12))
+        attachLaunchScreenshot(app, name: "Chat opened after selection")
+
+        app.terminate()
+        app.launch()
+        app.activate()
+        _ = try NativeUITestElementResolution.requireVisible(currentCard, in: app, timeout: 25)
+        XCTAssertTrue(welcome.exists)
+        XCTAssertFalse(title.exists)
+        XCTAssertFalse(chat.exists)
+        XCTAssertTrue(metrics.label.contains("selected-chat-id=nil;"))
+        attachLaunchScreenshot(app, name: "Relaunch on the start screen")
+    }
+
+    private func attachLaunchScreenshot(_ app: XCUIApplication, name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     #if os(iOS)
     private let markerPrompt = "Write four short sentences about Kyoto and Osaka. Start with: Kyoto neighbors Osaka."
     private let anonymousPrompt = "Anonymous native smoke test: answer with one short sentence."
@@ -731,7 +797,7 @@ final class ChatFlowRealAccountUITests: XCTestCase {
     }
     #endif
 
-    // contract-test: supporting surface=gui.apple assertions=chat-navigation.startup.useful-content,chat-navigation.open.local-first-coherent
+    // contract-test: supporting surface=gui.apple assertions=chat-navigation.startup.useful-content,chat-navigation.startup.apple-explicit-open,chat-navigation.open.local-first-coherent
     func testPersonalAccountColdLaunchFirstFrame() throws {
         let credentials = try RealAccountTestCredentials.fromPersonalDevEnvironment()
         RealAccountUITestSupport.installNotificationPermissionHandler(on: self)
@@ -747,7 +813,6 @@ final class ChatFlowRealAccountUITests: XCTestCase {
         // independent transcript or reconciliation assertion fails.
         continueAfterFailure = true
         var openedChatIDs = Set<String>()
-        var previousOpenedChatID: String?
         for sample in 1...3 {
             app.terminate()
             let launch = ProcessInfo.processInfo.systemUptime
@@ -757,17 +822,14 @@ final class ChatFlowRealAccountUITests: XCTestCase {
             ])
             guard authenticatedProbe.waitForExistence(timeout: 15) else {
                 XCTFail("Relaunch must restore the signed-in development account")
-                previousOpenedChatID = nil
                 continue
             }
             try attachStartupTimings("Personal DevTest restored account \(sample)", [
                 "cached_process_launch_to_restored_account_ms": [startupElapsedMS(since: launch)],
             ])
-            #if os(iOS)
-            if let previousOpenedChatID {
-                try recordCompactStartupResume(previousOpenedChatID, in: app, launch: launch, sample: sample)
-            }
-            #endif
+            let openedChat = app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier BEGINSWITH %@", "chat-view-")).firstMatch
+            XCTAssertFalse(openedChat.exists, "A cached account must launch without selecting a chat")
             var sidebarVisible = false
             do {
                 try revealRecentChatsForStartupBenchmark(in: app)
@@ -782,28 +844,13 @@ final class ChatFlowRealAccountUITests: XCTestCase {
             }
             var firstDeliberateSelectionUptimeMS: Int?
             if sidebarVisible {
-                #if !os(iOS)
-                if let previousOpenedChatID {
-                    let resumed = app.descendants(matching: .any).matching(identifier: "chat-view-\(previousOpenedChatID)")
-                    do {
-                        _ = try NativeUITestElementResolution.requireVisible(resumed, in: app, timeout: 30, actionable: false)
-                        try recordCoreWindowStartupTimings(in: app, since: launch, name: "Personal DevTest resumed window \(sample)",
-                                                           metricPrefix: "cached_process_launch_to_resumed")
-                    } catch {
-                        XCTFail("The previously opened cached chat must resume")
-                    }
-                }
-                #endif
-
-                previousOpenedChatID = nil
+                XCTAssertFalse(openedChat.exists, "Recent rows must appear before any chat is selected")
                 do {
-                    previousOpenedChatID = try recordSelectedChatStartup(in: app,
+                    _ = try recordSelectedChatStartup(in: app,
                         excluding: &openedChatIDs, sample: sample, selectionUptimeMS: &firstDeliberateSelectionUptimeMS)
                 } catch {
                     XCTFail("A distinct cached chat must be selectable")
                 }
-            } else {
-                previousOpenedChatID = nil
             }
             // The app retains its shell and row readiness timestamps from
             // launch. Sample them even if navigation or reconciliation failed.
@@ -832,31 +879,6 @@ final class ChatFlowRealAccountUITests: XCTestCase {
             XCTFail("The welcome relaunch must restore the signed-in development account")
         }
     }
-
-    #if os(iOS)
-    private func recordCompactStartupResume(_ chatID: String, in app: XCUIApplication,
-                                            launch: TimeInterval, sample: Int) throws {
-        // The open compact drawer shifts the actual transcript offscreen and
-        // removes its accessibility subtree. Check the resumed route first.
-        let resumed = app.descendants(matching: .any).matching(identifier: "chat-view-\(chatID)").firstMatch
-        let transcript = app.descendants(matching: .any)["chat-history-container"].firstMatch
-        let messages = transcript.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier IN %@", ["message-user", "message-assistant"]))
-        let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            NativeUITestElementResolution.isOnScreen(resumed, in: app)
-                && Self.hasReadableStartupMessage(messages, in: transcript, app: app)
-        }, object: app)
-        guard XCTWaiter.wait(for: [visible], timeout: 30) == .completed else {
-            XCTFail("The previously opened cached chat must resume with an on-screen readable message")
-            return
-        }
-        try attachStartupTimings("Personal DevTest visible resumed message \(sample)", [
-            "cached_process_launch_to_resumed_visible_message_ms": [startupElapsedMS(since: launch)],
-        ])
-        try recordCoreWindowStartupTimings(in: app, since: launch, name: "Personal DevTest resumed window \(sample)",
-                                           metricPrefix: "cached_process_launch_to_resumed", requireCachedStartupWindow: true)
-    }
-    #endif
 
     private func recordSelectedChatStartup(in app: XCUIApplication, excluding openedChatIDs: inout Set<String>,
                                            sample: Int, selectionUptimeMS: inout Int?) throws -> String? {
@@ -922,26 +944,21 @@ final class ChatFlowRealAccountUITests: XCTestCase {
         }
         try attachStartupTimings("Personal DevTest first-content timings \(sample)", firstContent)
         try recordCoreWindowStartupTimings(in: app, since: selection, name: "Personal DevTest selected window \(sample)",
-                                           metricPrefix: "select_to", requireDeliberateOpen: true)
+                                           metricPrefix: "select_to")
         return chatID
     }
 
     private func recordCoreWindowStartupTimings(in app: XCUIApplication, since start: TimeInterval,
-                                                name: String, metricPrefix: String,
-                                                requireDeliberateOpen: Bool = false,
-                                                requireCachedStartupWindow: Bool = false) throws {
+                                                name: String, metricPrefix: String) throws {
         let marker = app.descendants(matching: .any).matching(identifier: "startup-selected-window-metrics").firstMatch
         let startMS = Int(start * 1_000)
-        // Automatic resume explicitly checks the server's latest page. A
-        // deliberate tap may instead settle through an authorized local window.
-        let settlementField = requireDeliberateOpen ? "refreshed-uptime-ms" : "canonical-uptime-ms"
         let refreshed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            Self.startupProbeInteger(settlementField, probe: marker) >= startMS
+            Self.startupProbeInteger("refreshed-uptime-ms", probe: marker) >= startMS
         }, object: app)
         let successfulRefresh = XCTWaiter.wait(for: [refreshed], timeout: 25) == .completed
         var metrics: [String: [Int]] = [:]
         let appOpen = Self.startupProbeInteger("open-started-uptime-ms", probe: marker)
-        if requireDeliberateOpen, appOpen >= startMS {
+        if appOpen >= startMS {
             metrics["select_to_app_open_started_ms"] = [appOpen - startMS]
         }
         for (field, metric) in [
@@ -952,34 +969,24 @@ final class ChatFlowRealAccountUITests: XCTestCase {
         ] {
             let timestamp = Self.startupProbeInteger(field, probe: marker)
             if timestamp >= startMS { metrics[metricPrefix + metric] = [timestamp - startMS] }
-            if requireDeliberateOpen, appOpen >= startMS, timestamp >= appOpen {
+            if appOpen >= startMS, timestamp >= appOpen {
                 metrics["app_open" + metric] = [timestamp - appOpen]
             }
         }
         if !metrics.isEmpty { try attachStartupTimings(name, metrics) }
-        XCTAssertTrue(successfulRefresh, requireDeliberateOpen
-            ? "The authorized selected window must settle independently of offline preparation"
-            : "The resumed window must settle from the canonical server read")
+        XCTAssertTrue(successfulRefresh,
+                      "The authorized selected window must settle independently of offline preparation")
         let canonical = Self.startupProbeInteger("canonical-uptime-ms", probe: marker)
-        if requireCachedStartupWindow {
-            let cached = Self.startupProbeInteger("cached-uptime-ms", probe: marker)
-            XCTAssertGreaterThanOrEqual(cached, startMS, "The resumed window must publish decrypted cached messages")
-            if canonical >= startMS, cached >= startMS {
-                XCTAssertLessThanOrEqual(cached, canonical, "Cached resume must precede the canonical server read")
-            }
-        }
         if canonical >= startMS {
             let firstServerPage = Self.startupProbeInteger("first-server-page-uptime-ms", probe: marker)
             XCTAssertGreaterThanOrEqual(firstServerPage, startMS)
             XCTAssertLessThanOrEqual(firstServerPage, canonical, "The first server page must precede or coincide with canonical settlement")
         }
-        if requireDeliberateOpen {
-            let registration = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                Self.startupProbeInteger("open-settled-uptime-ms", probe: marker) >= startMS
-            }, object: app)
-            XCTAssertEqual(XCTWaiter.wait(for: [registration], timeout: 15), .completed,
-                           "Finish the deliberate open before relaunching to check its persisted selection")
-        }
+        let registration = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            Self.startupProbeInteger("open-settled-uptime-ms", probe: marker) >= startMS
+        }, object: app)
+        XCTAssertEqual(XCTWaiter.wait(for: [registration], timeout: 15), .completed,
+                       "Finish the deliberate open before relaunching to check its persisted selection")
     }
 
     private func recordStartupReadiness(in probe: XCUIElement, launch: TimeInterval, sample: Int,

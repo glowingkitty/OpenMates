@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 
-SafetyCheck = Callable[..., Awaitable[Mapping[str, object]]]
 ProviderGenerate = Callable[..., Awaitable[Mapping[str, object]]]
 StoreEncrypted = Callable[..., Awaitable[Mapping[str, str]]]
 RecordSubmission = Callable[..., Awaitable[None]]
@@ -19,23 +18,13 @@ async def generate_speech_segment(
     *,
     segment: Mapping[str, object],
     voice_profile: Mapping[str, object],
-    safety_check: SafetyCheck,
     provider_generate: ProviderGenerate,
     store_encrypted: StoreEncrypted,
     record_submission: RecordSubmission,
 ) -> dict[str, object]:
-    """Generate and encrypt one approved speech segment for later aggregate billing."""
+    """Generate and encrypt one assistant speech segment for later aggregate billing."""
     segment_id = str(segment["segment_id"])
     speakable_text = str(segment["speakable_text"])
-    safety = await safety_check(text=speakable_text)
-    if not safety.get("approved"):
-        return {
-            "segment_id": segment_id,
-            "status": "error",
-            "error": str(safety.get("safe_error") or "Speech is unavailable for this paragraph."),
-            "retryable": False,
-        }
-
     generated = await provider_generate(text=speakable_text, voice_profile=dict(voice_profile))
     await record_submission(submitted_characters=len(speakable_text))
     audio_bytes = generated["audio_bytes"]

@@ -17,7 +17,12 @@ native_distribution:
   - id: install-an-explicit-development-prerelease
     given: A developer wants the published development CLI rather than stable and a Rust application separately needs the SDK.
     when: They use cargo install for the application crate with an explicit prerelease version and select the separate library crate as a dependency.
-    then: The requested development version is installed and reported truthfully; neither a GitHub prebuilt executable nor an npm/Python CLI fallback is required, and the SDK remains independently reusable.
+    then: The requested development version is installed and reported truthfully; no npm/Python CLI fallback is required, and the SDK remains independently reusable.
+  - id: install-prebuilt-without-rust
+    assertion_ids: [cli.distribution.prebuilt-installer]
+    given: A workshop attendee on macOS or Linux has no Rust toolchain and no sudo rights.
+    when: They run the one-line installer from openmates.org.
+    then: The checksum-verified native binary lands in ~/.local/bin, the script names the PATH line it added, and `openmates --version` reports the release; a tampered download installs nothing.
 
 native_platform_validation:
   - id: real-dev-and-coordinated-mac-proof

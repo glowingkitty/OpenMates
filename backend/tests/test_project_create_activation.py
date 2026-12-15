@@ -20,7 +20,7 @@ from backend.tests.test_project_create_request import CREATED, FOCUS, PROJECT, R
 pytest_plugins = ["backend.tests.test_async_skill_continuation"]
 
 RECORD = {"request_id": REQUEST, "user_id": "owner", "chat_id": "chat", "message_id": "turn", "team_id": None,
-          "project_id": PROJECT, "focus_id": FOCUS, "name": "Recipe Manager"}
+          "project_id": PROJECT, "focus_id": FOCUS, "name": "Recipe Manager", "location": "cloud"}
 BINDING = {"project_id": PROJECT, "team_id": None, "focus_id": FOCUS}
 
 
@@ -97,7 +97,8 @@ async def test_resumed_turn_card_is_an_activated_project_focus_with_creation_fie
     assert kwargs["focus_mode_name"] == "Work on Recipe Manager"
     assert kwargs["chat_id"] == "chat" and kwargs["message_id"] == "turn"
     assert kwargs["extra_fields"] == {"project_created": True, "project_id": PROJECT,
-                                      "project_focus_id": FOCUS, "project_name": "Recipe Manager"}
+                                      "project_focus_id": FOCUS, "project_name": "Recipe Manager",
+                                      "project_location": "cloud"}
     assert cache.values == {}, "the card record is consumed once"
     again, embed, _ = await _card(monkeypatch, _continuation(), cache=cache)
     assert again is None

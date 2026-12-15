@@ -48,6 +48,10 @@ pub(crate) fn personal_inspirations(rows: &[Value], master: &[u8; 32]) -> Vec<In
                 .ok()
                 .and_then(|value| value.as_array().map(|items| strings(items)))
                 .unwrap_or_default();
+            let feature = serde_json::from_str::<Value>(&decrypted(row, "encrypted_feature_metadata", master))
+                .ok()
+                .filter(Value::is_object)
+                .unwrap_or(Value::Null);
             let id = string(row, "daily_inspiration_id");
             let title = decrypted(row, "encrypted_title", master);
             let category = decrypted(row, "encrypted_category", master);
@@ -55,7 +59,7 @@ pub(crate) fn personal_inspirations(rows: &[Value], master: &[u8; 32]) -> Vec<In
                 "id": id, "phrase": phrase, "title": title,
                 "assistant_response": decrypted(row, "encrypted_assistant_response", master),
                 "category": category, "content_type": content_type(row), "video": video,
-                "generated_at": generated_at(row), "follow_up_suggestions": follow_ups,
+                "generated_at": generated_at(row), "follow_up_suggestions": follow_ups, "feature": feature,
                 "is_opened": row.get("is_opened").and_then(Value::as_bool) == Some(true),
             });
             with_surface(&mut legacy, row);
@@ -80,6 +84,7 @@ pub(crate) fn public_inspirations(rows: &[Value]) -> Vec<Inspiration> {
                 "id": string(row, "inspiration_id"), "phrase": string(row, "phrase"), "title": string(row, "title"),
                 "assistant_response": string(row, "assistant_response"), "category": string(row, "category"),
                 "content_type": content_type(row), "video": public_video(row.get("video")),
+                "feature": row.get("feature").filter(|v| v.is_object()).cloned().unwrap_or(Value::Null),
                 "generated_at": generated_at(row),
                 "follow_up_suggestions": row.get("follow_up_suggestions").and_then(Value::as_array).map(|items| strings(items)).unwrap_or_default(),
             });
@@ -194,7 +199,8 @@ mod tests {
         assert_eq!(public[0].legacy_json["content_type"], "video");
         assert_eq!(public[0].legacy_json["video"], Value::Null);
         assert!(public[0].legacy_json.get("surface").is_none());
-        assert!(personal[0].legacy_json.get("feature").is_none());
+        assert_eq!(personal[0].legacy_json["feature"], Value::Null);
+        assert_eq!(public[0].legacy_json["feature"], Value::Null);
         assert_eq!(personal[0].legacy_json["is_opened"], false);
         assert_eq!(personal[1].legacy_json["surface"], "apps");
     }

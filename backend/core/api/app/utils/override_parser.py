@@ -429,3 +429,28 @@ def validate_model_override(
         f"model_id={model_id}, provider_id={provider_id}"
     )
     return True, model_id, provider_id
+
+
+def parse_history_overrides(message_history: List, log_prefix: str = "") -> Tuple[UserOverrides, List[dict]]:
+    """Parse @ overrides from a turn's history messages exactly as the AI task does."""
+    from backend.shared.python_utils.recent_work_summary_client import override_safe_message_dicts
+
+    return parse_overrides_from_messages(override_safe_message_dicts(message_history), log_prefix=log_prefix)
+
+
+def last_user_override_cleaning(message_history: List, cleaned_messages: List[dict]) -> Optional[Tuple[int, str]]:
+    """Index and cleaned content of the user message the model sees without override syntax.
+
+    The AI task and the warm edit's early model call both use this, so the early
+    call's history matches the pipeline's byte for byte.
+    """
+    from backend.shared.python_utils.recent_work_summary_client import history_field
+
+    if not cleaned_messages:
+        return None
+    for index in range(len(message_history) - 1, -1, -1):
+        message = message_history[index]
+        if (history_field(message, "role") == "user"
+                and history_field(message, "sender_name") != "async_tool_result"):
+            return index, cleaned_messages[index]["content"]
+    return None

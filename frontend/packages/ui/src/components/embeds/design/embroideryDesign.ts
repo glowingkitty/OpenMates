@@ -48,10 +48,14 @@ export const EMBROIDERY_FINDINGS = [
 export const EMBROIDERY_NOTE_CODES = [
   'background_removed', 'tiny_details_removed', 'lines_running', 'gradient_flattened', 'effects_ignored',
   'image_left_out', 'text_left_out', 'rotate_for_hoop', 'rework_failed', 'instructions_applied', 'border_added',
-  'sized_to_hoop',
+  'sized_to_hoop', 'applique_added', 'applique_prepare', 'applique_trim',
   ...EMBROIDERY_FINDINGS.map((finding) => `solved_${finding}`),
   ...EMBROIDERY_FINDINGS.map((finding) => `unsolved_${finding}`),
 ] as const;
+
+/** Sewing stages of an appliqué; each is one thread entry, so the machine stops once, after the tack-down. */
+export const EMBROIDERY_STAGES = ['tack_down', 'satin_edge'] as const;
+export type EmbroideryStage = (typeof EMBROIDERY_STAGES)[number];
 
 export interface EmbroideryFile {
   s3_key: string;
@@ -70,6 +74,8 @@ export interface EmbroideryThread {
   estimatedMinutes: number | null;
   /** Rough upper thread of this colour in metres; null for results stored before it existed. */
   threadLengthM: number | null;
+  /** The appliqué stage this thread entry sews; null for an ordinary design. */
+  stage: EmbroideryStage | null;
 }
 
 export interface EmbroideryNote {
@@ -77,7 +83,7 @@ export interface EmbroideryNote {
   text: string;
   /** Whole number some translations insert, for example the left-out detail count. */
   count: number | null;
-  /** Border width in mm of the `border_added` note. */
+  /** Border width in mm of the `border_added` note, the satin edge or trim distance of the appliqué notes. */
   mm: number | null;
 }
 
@@ -96,6 +102,8 @@ export interface EmbroideryDesign {
   fabric: EmbroideryFabric | null;
   /** Sew-on border width in mm; 0 when the result has no border. */
   borderMm: number;
+  /** Tack-down and satin edge with one stop; `borderMm` is then the satin edge. */
+  applique: boolean;
   reworked: boolean;
   threads: EmbroideryThread[];
   notes: EmbroideryNote[];
@@ -136,6 +144,7 @@ function readThreads(value: unknown): EmbroideryThread[] {
       stitchCount: num(row.stitch_count) ?? 0,
       estimatedMinutes: num(row.estimated_minutes),
       threadLengthM: num(row.thread_length_m),
+      stage: oneOf(row.stage, EMBROIDERY_STAGES),
     };
   });
 }
@@ -176,6 +185,7 @@ export function readEmbroideryDesign(
     fitsHoop: oneOf(c.fits_hoop, ['yes', 'no', 'not_checked'] as const) ?? 'not_checked',
     fabric: oneOf(c.fabric, EMBROIDERY_FABRICS),
     borderMm: (num(c.border_mm) ?? 0) > 0 ? Math.round(num(c.border_mm) ?? 0) : 0,
+    applique: c.applique === true,
     reworked: c.reworked === true,
     threads: readThreads(c.threads),
     notes: readNotes(c.notes),

@@ -31,6 +31,8 @@ fn client(api: &str, row: &Value, team: bool) -> Client {
     client.user = json!({"id":OWNER});
     if team {
         client.team_key = Some((TEAM.into(), zeroize::Zeroizing::new([7; 32])));
+        // A cached Team key whose previous-key chain this process already loaded.
+        client.team_previous_keys = client.team_key.as_ref().map(|(team, _)| (team.clone(), Vec::new()));
     }
     client.chats.insert(ID.into(), row.clone());
     client

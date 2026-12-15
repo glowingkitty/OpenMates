@@ -61,6 +61,33 @@ def load_guard():
     return module
 
 
+def test_allows_pytest_arguments_of_isolated_runners() -> None:
+    commands = [
+        "python3 scripts/e2b_repo_run.py --repo . --sandbox-root /work/src -- python3 -m pytest -q backend/tests",
+        "python3 scripts/heavy_slot.py run -- python3 -m pytest -q backend/tests",
+        """timeout 900 python3 scripts/heavy_slot.py run -- bash -c "python3 -m pytest -q backend/tests" """,
+        "python3 scripts/ci_coordinator.py submit --mode pytest --runner e2b",
+    ]
+    for command in commands:
+        result = run_guard(command)
+        assert result.returncode == 0, (command, result.stderr)
+
+
+def test_refuses_pytest_when_the_host_would_execute_it() -> None:
+    commands = [
+        "pytest -q backend/tests",
+        "python3 -m pytest -q backend/tests",
+        "python3 -Im pytest -q backend/tests",
+        "python3 -W ignore -X dev -m pytest -q backend/tests",
+        'bash -c "python3 -m pytest -q backend/tests"',
+        "python3 scripts/e2b_repo_run.py --repo . --sandbox-root /work/src -- pytest && pytest",
+    ]
+    for command in commands:
+        result = run_guard(command)
+        assert result.returncode == 2, command
+        assert "Pytest cannot fall back to the dev host" in result.stderr
+
+
 def test_blocks_direct_docker_compose_lifecycle_mutations() -> None:
     commands = [
         "docker compose restart api",

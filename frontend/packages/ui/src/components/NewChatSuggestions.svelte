@@ -34,6 +34,9 @@
   import Icon from './Icon.svelte';
   import { search as performSearch, type EmbedSearchResult } from '../services/searchService';
   import { searchSavedEmbeds, type SavedEmbedSuggestion } from '../services/embedSuggestionSearch';
+  import { searchProjectEmbedSuggestions, type ProjectEmbedSuggestion } from '../services/projectEmbedSuggestions';
+  import ProjectEmbedSuggestionCards from './ProjectEmbedSuggestionCards.svelte';
+  import { userProfile } from '../stores/userProfile';
   import { activeTeamId } from '../stores/teamStore';
   import { chatMetadataCache } from '../services/chatMetadataCache';
   import { getLucideIcon, getValidIconName, getFallbackIconForCategory, getCategoryGradientColors } from '../utils/categoryUtils';
@@ -80,7 +83,7 @@
     onSuggestionClick: (suggestion: string) => void;
     onChatNavigate: (chatId: string) => void;
     onFileSelect: (file: UploadedFileSearchResult) => void;
-    onEmbedSelect: (embedId: string, settingsPath?: string, embedChatId?: string) => void;
+    onEmbedSelect: (embedId: string, settingsPath?: string, embedChatId?: string, savedEmbed?: boolean, projectEmbed?: ProjectEmbedSuggestion) => void;
     messageInputContent?: string;
     selectedInterestTagIds?: InterestTagId[];
   } = $props();
@@ -185,6 +188,23 @@
   let fileSearchResults = $state<UploadedFileSearchResult[]>([]);
   let savedEmbedResults = $state<SavedEmbedSuggestion[]>([]);
   let recentEmbedResults = $state<EmbedSearchResult[]>([]);
+  let projectEmbedResults = $state<ProjectEmbedSuggestion[]>([]);
+  const unlistedRecentEmbeds = $derived(recentEmbedResults.filter(
+    embed => !projectEmbedResults.some(project => project.embedId === embed.embedId),
+  ));
+  $effect(() => {
+    const query = filterQuery;
+    const teamId = $activeTeamId;
+    projectEmbedResults = [];
+    if (!query || !$authStore.isAuthenticated || !$userProfile.user_id) return;
+    const controller = new AbortController();
+    void searchProjectEmbedSuggestions(query, teamId, controller.signal).then(results => {
+      if (!controller.signal.aborted) projectEmbedResults = results;
+    }).catch(error => {
+      if (!controller.signal.aborted) console.warn('[ComposerSearch] Project files unavailable:', error);
+    });
+    return () => controller.abort();
+  });
 
   function getPublicSearchChats(): Chat[] {
     const translatedPublicChats = translateDemoChats([...INTRO_CHATS]).map(convertDemoChatToChat);
@@ -511,7 +531,7 @@
     // Graceful fallback: if filter matches nothing AND no search results found, show all (not empty).
     // When chat results exist, an empty suggestion filter is fine — the chat cards fill the gap.
     const pool = (filterQuery && filtered.length === 0 && chatSearchResults.length === 0 &&
-      fileSearchResults.length === 0 && savedEmbedResults.length === 0 && recentEmbedResults.length === 0) ? parsed : filtered;
+      fileSearchResults.length === 0 && savedEmbedResults.length === 0 && unlistedRecentEmbeds.length === 0 && projectEmbedResults.length === 0) ? parsed : filtered;
 
     return pool.slice(0, VISIBLE_COUNT);
   });
@@ -523,7 +543,7 @@
     chatSearchResults.length === 0 &&
     fileSearchResults.length === 0 &&
     savedEmbedResults.length === 0 &&
-    recentEmbedResults.length === 0 &&
+    unlistedRecentEmbeds.length === 0 && projectEmbedResults.length === 0 &&
     fullSuggestionsWithEncrypted
       .filter(s => !hiddenSuggestionTexts.has(s.text))
       .every(s => {
@@ -690,7 +710,7 @@
   }
 </script>
 
-{#if !loading && (visibleSuggestions.length > 0 || chatSearchResults.length > 0 || fileSearchResults.length > 0 || savedEmbedResults.length > 0 || recentEmbedResults.length > 0)}
+{#if !loading && (visibleSuggestions.length > 0 || chatSearchResults.length > 0 || fileSearchResults.length > 0 || savedEmbedResults.length > 0 || unlistedRecentEmbeds.length > 0 || projectEmbedResults.length > 0)}
   <div class="suggestions-wrapper" data-testid="suggestions-wrapper" class:fade-out={fadeState === 'fading-out'} class:fade-in={fadeState === 'fading-in'}>
     <div class="suggestions-header">
       {#key currentLocale}
@@ -704,21 +724,24 @@
     <div class="suggestions-scroll">
       {#each savedEmbedResults as embed (embed.embedId)}
         <div class="chat-result-wrapper">
-          <button class="suggestion-card embed-result-card" data-testid="saved-embed-search-result" data-app-id={embed.appId} style:background={getAppGradientBackground(embed.appId)} onclick={() => onEmbedSelect(embed.embedId, embed.settingsPath)}>
+          <button class="suggestion-card embed-result-card" data-testid="saved-embed-search-result" data-app-id={embed.appId} style:background={getAppGradientBackground(embed.appId)} onclick={() => onEmbedSelect(embed.embedId, embed.settingsPath, undefined, true)}>
             <span class="card-icon"><Icon name={embed.appId} type="app" size="24px" noAnimation noMargin /></span>
             <span class="card-text">{embed.title}</span>
           </button>
         </div>
       {/each}
-      {#each recentEmbedResults as embed (embed.embedId)}
+      <ProjectEmbedSuggestionCards entries={projectEmbedResults}
+        onSelect={(embed) => onEmbedSelect(embed.embedId, undefined, undefined, false, embed)} />
+
+      {#each unlistedRecentEmbeds as embed (embed.embedId)}
         <div class="chat-result-wrapper">
           <button class="suggestion-card embed-result-card" data-testid="recent-embed-search-result" data-app-id={embed.appId || ''} style:background={getAppGradientBackground(embed.appId)} onclick={() => onEmbedSelect(embed.embedId, undefined, embed.chatId)}>
             <span class="card-icon"><Icon name={embed.appId || 'search'} type={embed.appId ? 'app' : 'skill'} size="24px" noAnimation noMargin /></span>
-            <span class="card-text">{embed.title}</span>
+            <span class="card-text">{embed.title}{#if embed.subtitle}<br /><small>{embed.subtitle}</small>{/if}</span>
           </button>
         </div>
       {/each}
-      {#if (savedEmbedResults.length > 0 || recentEmbedResults.length > 0) && (chatSearchResults.length > 0 || visibleSuggestions.length > 0 || fileSearchResults.length > 0)}
+      {#if (savedEmbedResults.length > 0 || unlistedRecentEmbeds.length > 0 || projectEmbedResults.length > 0) && (chatSearchResults.length > 0 || visibleSuggestions.length > 0 || fileSearchResults.length > 0)}
         <div class="chat-results-divider"></div>
       {/if}
       <!-- Existing chat search results (shown when user types a search query) -->

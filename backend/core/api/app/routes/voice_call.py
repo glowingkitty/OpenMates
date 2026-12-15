@@ -20,17 +20,26 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect, status
+from httpx import HTTPError
+from redis.exceptions import RedisError
 from backend.apps.audio.pricing import (
     REALTIME_TRANSCRIPTION_CREDITS_PER_MINUTE,
     REALTIME_TRANSCRIPTION_MINIMUM_CREDITS,
     calculate_realtime_transcription_credits,
 )
+from backend.apps.ai.processing.fast_voice_opening import (
+    MERCURY_OPENING_FIRST_TOKEN_SECONDS, VoiceOpening, VoiceOpeningConnections,
+)
+from backend.apps.ai.processing.voice_opening_handoff import prepare_call_opening, transfer_call_opening
+from backend.apps.ai.assistant_speech.warm_call import CallSpeechIdentity, WarmCallSpeech
+from backend.core.api.app.schemas.ai_skill_schemas import ModelRoutingRestrictions
 from backend.core.api.app.routes.audio_realtime import _browser_request_is_allowed
 from backend.core.api.app.routes.auth_ws import get_current_user_ws
 from backend.core.api.app.routes.auth_routes.auth_dependencies import get_current_user, get_directus_service, get_cache_service
 from backend.core.api.app.models.user import User
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.services.cache import CacheService
+from backend.shared.python_utils import turn_timeline
 from backend.shared.python_utils.voice_call_pasted import mark_pasted
 from backend.core.api.app.services.limiter import limiter
 from backend.core.api.app.routes.voice_call_support import (
@@ -41,7 +50,8 @@ from backend.core.api.app.services.direct_chat_access import is_direct_chat
 from backend.core.api.app.utils.server_mode import is_payment_enabled
 from backend.core.api.app.routes.voice_call_terms import parse_terms
 from backend.shared.providers.voxtral_voice import (
-    STREAM_RECEIVE_TIMEOUT, STREAMING_DELAY_MS, VOXTRAL_VOICE_MODEL, VoxtralVoiceSession,
+    FAST_STREAMING_DELAY_MS, LOCAL_TRANSCRIPT_GRACE_SECONDS, STREAM_RECEIVE_TIMEOUT, STREAMING_DELAY_MS,
+    VOXTRAL_VOICE_MODEL, VoxtralVoiceSession,
 )
 from backend.shared.python_utils.voice_pause_decision import (
     PAUSE_WAIT_SECONDS, PauseDecision, as_pause_decision, classify_voice_pause,
@@ -53,6 +63,8 @@ from backend.shared.python_utils.voice_call_visuals import VoiceCallVisuals
 from backend.shared.python_utils.voice_call_registry import (
     ACTIVE_TTL_SECONDS, finalize_active_call, issue_message_id, register_active_call, renew_active_call,
 )
+from backend.shared.python_utils.assistant_speech_audio import CallPlaybackSocket, call_playback_sockets
+from backend.shared.python_utils.fast_voice_settings import fast_voice_model
 from backend.core.api.app.routes.voice_call_orchestration import CallInterpretationGate
 from backend.core.api.app.routes.voice_call_waiting import VoiceWaiting
 from backend.shared.testing.voice_call_fixture import (
@@ -72,6 +84,7 @@ MAX_SUMMARY_CHARS = 48_000
 MAX_TEXT_CHARS = 8_000
 MAX_AUDIO_CHUNK = 128 * 1024
 PCM_INPUT_BYTES_PER_SECOND = 32000
+FIRST_WINDOW_READY_WAIT_SECONDS = 1.0
 MAX_STARTUP_AUDIO_ALLOWANCE_MS = 10_000
 AUDIO_JITTER_SECONDS = 2
 MAX_PENDING_TRANSCRIPTS = 32
@@ -90,7 +103,7 @@ COMPLETION_CHECK_DEADLINE_SECONDS = 0.6  # transport budget; the model call itse
 # A late delta only re-runs the check when this much budget is still left.
 COMPLETION_RECHECK_MIN_BUDGET_SECONDS = 0.15
 # Wait for streamed trailing words after the local VAD has sent its quiet tail.
-LOCAL_ENDPOINT_TRANSCRIPT_GRACE_SECONDS = 0.35
+LOCAL_ENDPOINT_TRANSCRIPT_GRACE_SECONDS = LOCAL_TRANSCRIPT_GRACE_SECONDS
 MESSAGE_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 PROCESSING_ACK_FIELD = "voice_processing_ack_v3_at"
 PROCESSING_ACK_VERSION = 3
@@ -320,16 +333,16 @@ async def _provider(websocket: WebSocket) -> LiveVoiceSession:
     key = await websocket.app.state.secrets_manager.get_secret("kv/data/providers/mistral_ai", "api_key")
     if not key:
         raise RuntimeError("Voice provider unavailable")
-    return VoxtralVoiceSession(key)
+    return VoxtralVoiceSession(key, fast_endpoint=fast_voice_model() is not None)
 
 
-async def _personal_chat(websocket: WebSocket, chat_id: str, user_id: str) -> bool:
+async def _personal_chat(websocket: WebSocket, chat_id: str, user_id: str) -> dict[str, Any] | None:
     chat = await websocket.app.state.directus_service.chat.get_chat_metadata(chat_id, admin_required=True)
     if not isinstance(chat, dict) or chat.get("id") != chat_id or chat.get("storage_state") == "deleting":
-        return False
+        return None
     if chat.get("hashed_team_id") or is_direct_chat(chat):
-        return False
-    return chat.get("hashed_user_id") == hashlib.sha256(user_id.encode()).hexdigest()
+        return None
+    return chat if chat.get("hashed_user_id") == hashlib.sha256(user_id.encode()).hexdigest() else None
 
 
 async def _processing_ack_at(directus: DirectusService, user_id: str) -> int | None:
@@ -459,6 +472,7 @@ class _SpeechTurn:
     drained_endpoint: bool = False
     # A likely end was hinted to the browser, which may prepare the send for it.
     likely_end_sent: bool = False
+    opening_mercury_deadline: float | None = None
 
 
 async def _classify(text: str, assistant_text: str, websocket: WebSocket, language: str,
@@ -569,6 +583,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="voice_ack_required")
         return
     await websocket.accept()
+    opening_model = fast_voice_model()
+    fast_voice = bool(opening_model)
     call_id = uuid.uuid4().hex
     user_hash = hashlib.sha256(user_id.encode()).hexdigest()
     chat_id = ""
@@ -578,6 +594,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     lease_task: asyncio.Task[None] | None = None
     registry_task: asyncio.Task[None] | None = None
     prewarm_task: asyncio.Task[None] | None = None
+    transcription_warmup: asyncio.Task[None] | None = None
     audio: MicAudioForwarder | None = None
     audio_progress = asyncio.Event()
     audio_progress_wait: asyncio.Task[bool] | None = None
@@ -592,9 +609,16 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     cleanup_task: list[asyncio.Task[None] | None] = [None]
     cleanup_ready_exposed = False
     ledger = SpeechUsageLedger()
+    audio_settlement: asyncio.Task[None] | None = None
+    approved_audio_credits = 0
     visuals = VoiceCallVisuals()
     turns: dict[str, _SpeechTurn] = {}
     completion_tasks: set[asyncio.Task[str]] = set()
+    opening_preferences: dict[str, Any] | None = None
+    opening_connections: VoiceOpeningConnections | None = None
+    warm_speech: WarmCallSpeech | None = None
+    opening_drafts: dict[str, tuple[str, asyncio.Task[VoiceOpening | None]]] = {}
+    opening_jobs: set[asyncio.Task[Any]] = set()
     current: _SpeechTurn | None = None
     local_endpoint_bytes: int | None = None
     verified_quiet_frame: int | None = None
@@ -609,6 +633,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     captured_clip_until = 0.0
     language = "auto"
     last_order = 0
+    capture_identity: str | None = None
     started = last_auth_check = time.monotonic()
     last_usage: tuple[int, int] | None = None
     listening = True
@@ -661,19 +686,39 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
             return
         cleanup_eligible = False
 
-    async def issue(message_id: str) -> None:
+    async def issue(message_id: str, *, spoken: bool = False) -> None:
         # The disqualify write runs concurrently, off the transcript's critical
         # path; transcript() awaits it after the frame is sent.
         if cleanup_eligible and cleanup_task[0] is None:
             cleanup_task[0] = asyncio.create_task(disqualify_cleanup())
         await issue_message_id(websocket.app.state.cache_service, user_id=user_id, session_id=session_id,
-                               chat_id=chat_id, call_id=call_id, message_id=message_id, role="user")
+                               chat_id=chat_id, call_id=call_id, message_id=message_id, role="user",
+                               spoken=spoken and fast_voice)
+
+    async def prepare_capture_identity() -> None:
+        nonlocal capture_identity, last_order
+        if (fast_voice and likely_end_hints and playback_on_call_socket and current is None
+                and capture_identity is None and not assistant["speaking"]):
+            # This text-free hint grants no admission. The identity remains
+            # unissued until the call supplies its exact final transcript.
+            capture_identity, last_order = _ordered_message_id(last_order)
+            await send({"type": "turn.prepare", "call_id": call_id, "message_id": capture_identity})
+
+    async def discard_capture_identity() -> None:
+        nonlocal capture_identity
+        if capture_identity is not None:
+            identity, capture_identity = capture_identity, None
+            await send({"type": "transcript.discarded", "call_id": call_id,
+                        "message_id": identity, "reason": "no_transcript"})
 
     async def new_turn() -> _SpeechTurn:
-        nonlocal last_order, captured_clip_text
+        nonlocal last_order, captured_clip_text, capture_identity
         if len(turns) >= MAX_PENDING_TRANSCRIPTS:
             raise TranscriptLimitError("Too many pending speech turns")
-        message_id, last_order = _ordered_message_id(last_order)
+        if capture_identity is None:
+            message_id, last_order = _ordered_message_id(last_order)
+        else:
+            message_id, capture_identity = capture_identity, None
         clip_text = captured_clip_text if time.monotonic() <= captured_clip_until else ""
         captured_clip_text = ""
         turn = _SpeechTurn(message_id, _timestamp(), assistant["assistant_message_id"],
@@ -697,6 +742,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
             return
         if interruption_key:
             interrupted_ids.add(interruption_key)
+        if warm_speech is not None:
+            track_opening(asyncio.create_task(warm_speech.interrupt()))
         logger.info("Voice interruption call_id=%s user_message_id=%s reason=%s", call_id, turn.message_id, reason)
         await send({"type": "audio.interrupted", "call_id": call_id,
                     **({"scope": "playback"} if playback_only_barge_in else {}),
@@ -709,17 +756,66 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         if task is not None:
             await task
 
+    def track_opening(job: asyncio.Task[Any]) -> None:
+        opening_jobs.add(job)
+        job.add_done_callback(opening_jobs.discard)
+        job.add_done_callback(lambda task: task.cancelled() or task.exception())
+
+    def discard_opening(turn: _SpeechTurn) -> None:
+        draft = opening_drafts.pop(turn.message_id, None)
+        if draft:
+            draft[1].cancel()
+
+    def start_opening(turn: _SpeechTurn, *, exact_final: bool = False) -> None:
+        text = turn.text.strip()
+        if (not opening_model or opening_preferences is None or turn.assistant_active
+                or turn.message_id in opening_drafts or not text
+                or is_prerecorded_clip_echo(text, turn.clip_text)):
+            return
+        if turn.opening_mercury_deadline is None:
+            turn.opening_mercury_deadline = asyncio.get_running_loop().time() + MERCURY_OPENING_FIRST_TOKEN_SECONDS
+        job = asyncio.create_task(prepare_call_opening(
+            model=opening_model, text=text, preferences=opening_preferences,
+            secrets=websocket.app.state.secrets_manager, billing=_billing(websocket),
+            user_id=user_id, user_hash=user_hash, message_id=turn.message_id,
+            connections=opening_connections,
+            credit_hold=warm_speech.opening_credit_hold() if warm_speech is not None else None,
+            mercury_deadline=turn.opening_mercury_deadline,
+            exact_final=exact_final,
+        ))
+        opening_drafts[turn.message_id] = (text, job)
+        track_opening(job)
+
+    def transfer_opening(turn: _SpeechTurn) -> None:
+        previous = opening_drafts.get(turn.message_id)
+        if previous is not None and previous[0] != turn.text:
+            turn_timeline.mark("voice_provisional_replaced_at_final", turn_id=turn.message_id, user_id=user_id)
+            discard_opening(turn)
+        start_opening(turn, exact_final=True)
+        draft = opening_drafts.pop(turn.message_id, None)
+        if draft is not None:
+            if warm_speech is not None and draft[0] == turn.text:
+                warm_speech.final_transcript(turn.message_id, turn.text, draft[1])
+            track_opening(asyncio.create_task(transfer_call_opening(
+                task=draft[1], provisional=draft[0], final=turn.text, owner=user_id,
+                call_id=call_id, chat_id=chat_id, message_id=turn.message_id,
+                cache=websocket.app.state.cache_service, encryption=websocket.app.state.encryption_service,
+            )))
+
     async def transcript(
         turn: _SpeechTurn, *, final: bool, feedback: Awaitable[dict[str, object] | None] | None = None,
+        spoken: bool = True,
     ) -> None:
+        if final and spoken:
+            turn_timeline.mark("voice_stt_final_ready", turn_id=turn.message_id, user_id=user_id)
         if final:
             # Partial drafts grant no ordinary ask/tool authority.
             if feedback is None:
-                await issue(turn.message_id)
+                await issue(turn.message_id, spoken=spoken)
             else:
                 # Cache the optional cue in parallel with issuance, but publish
                 # neither the cue nor the transcript until the ID is authorized.
-                issuance = asyncio.create_task(issue(turn.message_id))
+                issuance = asyncio.create_task(issue(turn.message_id, spoken=spoken))
                 try:
                     clip = await feedback
                     await issuance
@@ -735,6 +831,9 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             "user_message_id": turn.message_id, "frame_id": frame.frame_id,
                             "data": frame.data, "captured_at": frame.captured_at,
                             "created_at": turn.created_at, "source": frame.source})
+        if final and spoken:
+            transfer_opening(turn)
+            turn_timeline.mark("voice_transcript_publish", turn_id=turn.message_id, user_id=user_id)
         await send({"type": "transcript", "role": "user", "call_id": call_id,
                     "message_id": turn.message_id, "user_message_id": turn.message_id,
                     "turn_id": turn.message_id, "created_at": turn.created_at,
@@ -808,9 +907,22 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                 turn.text, turn.assistant_text, assistant_speaking=turn.assistant_speaking):
             await interrupt(turn, "barge_in")
 
+    async def offer_likely_end(turn: _SpeechTurn) -> None:
+        # Private drafting grants no chat or playback rights. The browser may
+        # also prepare local encryption if it negotiated the hint.
+        start_opening(turn)
+        if (not likely_end_hints or turn.assistant_active or turn.likely_end_sent
+                or not turn.text.strip() or is_prerecorded_clip_echo(turn.text, turn.clip_text)):
+            return
+        turn.likely_end_sent = True
+        turn_timeline.mark("voice_draft_preparation_hint", turn_id=turn.message_id, user_id=user_id)
+        await send({"type": "turn.likely_end", "call_id": call_id, "message_id": turn.message_id})
+
     async def withdraw_likely_end(turn: _SpeechTurn) -> None:
         # Continued speech withdraws the hint; the browser drops its prepared
         # send without sending anything and may prepare again later.
+        discard_opening(turn)
+        turn.opening_mercury_deadline = None
         if turn.likely_end_sent:
             turn.likely_end_sent = False
             await send({"type": "turn.resumed", "call_id": call_id, "message_id": turn.message_id})
@@ -840,14 +952,20 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
             check = _complete(text, websocket)
         else:
             check = _complete(text, websocket, timeout)
+        timeline = {"turn_id": turn.message_id, "user_id": user_id}
+        turn_timeline.mark("voice_pause_check_start", **timeline)
         turn.completion = asyncio.create_task(check)
         completion_tasks.add(turn.completion)
-        turn.completion.add_done_callback(completion_finished)
+        turn.completion.add_done_callback(lambda task: completion_finished(task, timeline))
 
     def schedule_endpoint(turn: _SpeechTurn, now: float, *, local: bool, drained: bool = False) -> None:
         if local and (turn.deadline is not None or turn.submit_on_silence):
             return
+        turn_timeline.mark("voice_local_endpoint" if local else "voice_provider_endpoint",
+                           turn_timeline.monotonic_to_ms(now), turn_id=turn.message_id, user_id=user_id)
         grace = LOCAL_ENDPOINT_TRANSCRIPT_GRACE_SECONDS if local else STREAMING_DELAY_MS / 1000
+        if fast_voice:
+            grace -= (STREAMING_DELAY_MS - FAST_STREAMING_DELAY_MS) / 1000
         deadline = now if drained else now + grace
         if turn.deadline is not None:
             # Preserve an existing thinking delay. An earlier verified endpoint
@@ -861,10 +979,10 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                 and not is_prerecorded_clip_echo(text, turn.clip_text)):
             start_completion(turn, text)
 
-    def completion_finished(task: asyncio.Task[str]) -> None:
+    def completion_finished(task: asyncio.Task[str], timeline: dict[str, str]) -> None:
         completion_tasks.discard(task)
-        if not task.cancelled():
-            task.exception()
+        if not task.cancelled() and task.exception() is None:
+            turn_timeline.mark("voice_pause_check_end", **timeline)
 
     async def finish_ready_turns(now: float) -> None:
         nonlocal current, closed_local_turn
@@ -991,6 +1109,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     feedback = prepare_voice_feedback(turn, decision) if feedback_enabled else None
                     await transcript(turn, final=True, feedback=feedback)
             if reason is not None:
+                discard_opening(turn)
                 # No transcript text is logged; the reason makes discards diagnosable.
                 logger.info("Voice transcript discarded call_id=%s message_id=%s reason=%s",
                             call_id, turn.message_id, reason)
@@ -1013,21 +1132,30 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         start_options = json.loads(start_message)
         playback_only_barge_in = start_options.get("playback_only_barge_in", False)
         state_cues = start_options.get("voice_state_cues", False)
-        if not isinstance(playback_only_barge_in, bool) or not isinstance(state_cues, bool):
+        playback_on_call_socket = start_options.get("playback_on_call_socket", False)
+        raw_pcm_playback = start_options.get("voice_playback_pcm24", False)
+        if not all(isinstance(value, bool) for value in (
+            playback_only_barge_in, state_cues, playback_on_call_socket, raw_pcm_playback,
+        )):
             raise ValueError("Invalid voice call capability")
+        if fast_voice and playback_on_call_socket and "opening_model_routing_restrictions" in start_options:
+            opening_preferences = ModelRoutingRestrictions.model_validate(
+                start_options["opening_model_routing_restrictions"],
+            ).model_dump()
         state_cues = state_cues or playback_only_barge_in
-        _context_options(start_options.get("context", {}))
+        selected_voice_context = _context_options(start_options.get("context", {}))
         allowance = startup_ms * PCM_INPUT_BYTES_PER_SECOND // 1000
         stage = "personal_chat"
         logger.info("Voice call start stage=%s call_id=%s elapsed_ms=%d", stage, call_id,
                     (time.monotonic() - accepted_at) * 1000)
-        if not await _personal_chat(websocket, chat_id, user_id):
+        personal_chat = await _personal_chat(websocket, chat_id, user_id)
+        if not personal_chat:
             raise ValueError("Chat unavailable")
         # Bind call admission before provider work under the same durable chat
         # lock as automatic cleanup. Older clients disqualify any prior attempt.
         from backend.core.api.app.services.chat_recovery_service import ChatRecoveryService
         cleanup_attempt_id = start_options.get("cleanup_attempt_id")
-        feedback_enabled = instant_feedback_enabled(start_options) and not state_cues
+        feedback_enabled = instant_feedback_enabled(start_options) and not state_cues and not fast_voice
         cleanup_state = await ChatRecoveryService(websocket.app.state.directus_service).execute(
             "update_call_cleanup_candidate", {"protocol_version": 1,
                 "hashed_user_id": user_hash, "chat_id": chat_id, "mode": "start",
@@ -1052,8 +1180,28 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         lease_task = asyncio.create_task(_renew_lock(lock_client, lock_key, lock_token))
         await register_active_call(websocket.app.state.cache_service, user_id=user_id,
                                    session_id=session_id, chat_id=chat_id, call_id=call_id,
-                                   instant_feedback=feedback_enabled, state_cues=state_cues)
+                                   instant_feedback=feedback_enabled, state_cues=state_cues,
+                                   playback_on_call_socket=playback_on_call_socket)
         registered = True
+        if opening_model and opening_preferences is not None:
+            opening_connections = VoiceOpeningConnections()
+            track_opening(asyncio.create_task(opening_connections.open(
+                opening_model, opening_preferences, websocket.app.state.secrets_manager,
+            )))
+        if playback_on_call_socket:
+            call_playback_sockets[call_id] = CallPlaybackSocket(user_id, session_id, chat_id, send)
+            if fast_voice and isinstance(personal_chat, dict) and not isolated_voice_fixture_enabled():
+                state = websocket.app.state
+                user_data = auth_data.get("user_data") or {}
+                warm_speech = WarmCallSpeech(
+                    CallSpeechIdentity(user_id, session_id, chat_id, call_id),
+                    cache=state.cache_service, encryption=state.encryption_service,
+                    directus=state.directus_service, secrets=state.secrets_manager,
+                    chat_key=personal_chat.get("encrypted_chat_key"),
+                    account_language=user_data.get("language") or "en", selected_context=selected_voice_context,
+                    send=send, mate_category=start_options.get("mate_category"), raw_pcm=raw_pcm_playback,
+                )
+                track_opening(asyncio.create_task(warm_speech.open()))
         # Updates from chats this chat started are spoken at quiet moments.
         gate = CallInterpretationGate(
             cache_service=websocket.app.state.cache_service, directus_service=websocket.app.state.directus_service,
@@ -1068,6 +1216,11 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         prewarm_task = asyncio.create_task(_prewarm_completion())
         provider = await _provider(websocket)
         await provider.open()
+        if fast_voice and isinstance(provider, VoxtralVoiceSession):
+            transcription_warmup = asyncio.create_task(provider.prewarm_first_window())
+            # Move the first provider handshake ahead of the ready signal when
+            # possible. A slow prewarm continues alongside buffered capture.
+            await asyncio.wait((transcription_warmup,), timeout=FIRST_WINDOW_READY_WAIT_SECONDS)
         stage = "active"
         logger.info("Voice call start stage=%s call_id=%s elapsed_ms=%d", stage, call_id,
                     (time.monotonic() - accepted_at) * 1000)
@@ -1077,6 +1230,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         cleanup_ready_exposed = True
         await send({"type": "ready", "call_id": call_id, "provider": "mistral", "model": provider.model,
                     **({"verified_endpoint": True} if playback_only_barge_in else {}),
+                    **({"fast_voice_project_context": True} if fast_voice and playback_on_call_socket else {}),
                     "speech_output_transport": SPEECH_OUTPUT_TRANSPORT,
                     "input_sample_rate": 16000, "output_sample_rate": 24000,
                     "billing_basis": "speech_duration_and_chat_usage",
@@ -1086,20 +1240,45 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         "stt_credits_per_started_minute": REALTIME_TRANSCRIPTION_CREDITS_PER_MINUTE,
                     },
                     "camera_available": True})
+        await prepare_capture_identity()
         await activity()
         client_receive = asyncio.create_task(websocket.receive_text())
         provider_receive = asyncio.create_task(provider.receive())
         live_provider = provider
 
+        async def settle_audio() -> None:
+            started = time.monotonic()
+            await _charge_voice(websocket, ledger, user_id=user_id, user_hash=user_hash, call_id=call_id, chat_id=chat_id)
+            elapsed_ms = round((time.monotonic() - started) * 1000)
+            if fast_voice and elapsed_ms >= 1_000:
+                logger.info("Voice audio settlement slow call_id=%s duration_ms=%d", call_id, elapsed_ms)
+
         async def admit_audio(size: int) -> None:
-            # Check headroom before sending a frame that raises the rounded credit total.
-            reserve = ledger.credits_with(size) - ledger.charged
-            if is_payment_enabled() and reserve > 0 and await _authoritative_credits(websocket, user_id) < reserve:
+            nonlocal approved_audio_credits
+            projected = ledger.credits_with(size)
+            if fast_voice and audio_settlement is not None:
+                # The earlier wallet check covered this exact rounded total.
+                # A higher total must wait for that charge and check the wallet again.
+                if audio_settlement.done() or projected > approved_audio_credits:
+                    await asyncio.shield(audio_settlement)
+                if projected <= approved_audio_credits:
+                    return
+            due = projected - ledger.charged
+            if is_payment_enabled() and due > 0 and await _authoritative_credits(websocket, user_id) < due:
                 raise InsufficientCreditsError("Insufficient credits")
+            approved_audio_credits = projected
 
         async def accept_audio(size: int) -> None:
+            nonlocal audio_settlement
+            before = ledger.credits
             ledger.audio_bytes += size
-            await _charge_voice(websocket, ledger, user_id=user_id, user_hash=user_hash, call_id=call_id, chat_id=chat_id)
+            if not fast_voice:
+                await settle_audio()
+            elif is_payment_enabled() and ledger.credits > before:
+                # Bill accepted audio exactly once, concurrent with additional
+                # frames at the same credit total. This task outlives hangup.
+                audio_settlement = asyncio.create_task(settle_audio())
+                audio_settlement.add_done_callback(lambda _: audio_progress.set())
 
         audio = MicAudioForwarder(call_id=call_id, admit=admit_audio, send_audio=live_provider.send_audio,
                                   end_audio=live_provider.end_audio, accepted=accept_audio, progress=audio_progress.set)
@@ -1108,6 +1287,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
             now = time.monotonic()
             if lease_task.done():
                 await lease_task
+            if audio_settlement is not None and audio_settlement.done():
+                audio_settlement.result()
             if audio.task.done():
                 await audio.task
                 raise RuntimeError("Voice audio forwarding stopped")
@@ -1152,6 +1333,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     # Credits, provider write and charge run in order on the
                     # forwarder, so transcript events keep flowing meanwhile.
                     audio.push(event["data"], len(chunk))
+                    if chunk:
+                        await prepare_capture_identity()
                     # Voxtral can return the words after playback has already
                     # switched to the generated answer. Keep the clip on the
                     # audio that was captured while its reference was active.
@@ -1177,7 +1360,10 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     if event.get("call_id") != call_id or type(event.get("active")) is not bool:
                         raise ValueError("Invalid hold event")
                     pending = current.text if current is not None else ""
+                    if event["active"]:
+                        await discard_capture_identity()
                     if event["active"] and current is not None:
+                        discard_opening(current)
                         invalidate_completion(current)
                         turns.pop(current.message_id, None)
                         await send({"type": "transcript.discarded", "call_id": call_id,
@@ -1190,6 +1376,13 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     verified_quiet_frame = None
                     local_endpoint_bytes = None
                     if event.get("verified_silence") is True and audio.queued_bytes:
+                        if current is not None:
+                            turn_timeline.mark("voice_verified_silence_received", turn_id=current.message_id, user_id=user_id)
+                            if fast_voice:
+                                # Private preparation can use the current partial
+                                # while the forwarder drains. Admission still
+                                # needs the matching, complete final transcript.
+                                await offer_likely_end(current)
                         local_endpoint_bytes = audio.queued_bytes
                         verified_quiet_frame = audio.queued_frames
                 elif kind == "assistant_state":
@@ -1230,6 +1423,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             await send({"type": "text_input_rejected", "message_id": identity, "code": "duplicate_message_id"})
                         else:
                             if previous is None:
+                                await discard_capture_identity()
                                 if len(seen_text_ids) >= MAX_TEXT_IDENTITIES:
                                     raise TranscriptLimitError("Too many text identities")
                                 turn = _SpeechTurn(identity, created, assistant["assistant_message_id"],
@@ -1238,7 +1432,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                                 if event.get("pasted") is True:
                                     await mark_pasted(websocket.app.state.cache_service, call_id, identity)
                                 await interrupt(turn, "text_input")
-                                await transcript(turn, final=True)
+                                await transcript(turn, final=True, spoken=False)
                                 seen_text_ids[identity] = (text, created)
                             await send({"type": "text_input.accepted", "call_id": call_id, "message_id": identity})
                 elif kind == "stt_terms":
@@ -1310,6 +1504,31 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             await transcript(current, final=False)
                             await barge_in(current)
                             await classify_latest(current)
+                elif kind == "transcription.text.revision" and fast_voice:
+                    if current is not None:
+                        previous, revised = event.get("previous_text"), event.get("text")
+                        if not isinstance(previous, str) or not previous or not isinstance(revised, str):
+                            raise ValueError("Invalid final transcription revision")
+                        await withdraw_likely_end(current)
+                        invalidate_completion(current)
+                        if current.classifier is not None:
+                            current.classifier.cancel()
+                            current.classifier = None
+                        current.classifier_text = ""
+                        current.verdict = "uncertain"
+                        current.deadline = None
+                        if current.text.endswith(previous):
+                            current.text = _bounded_transcript(current.text[:-len(previous)] + revised)
+                            await transcript(current, final=False)
+                            await classify_latest(current)
+                            turn_timeline.mark("voice_stt_revision", turn_id=current.message_id, user_id=user_id)
+                        else:
+                            # Ambiguous alignment cannot authorize the earlier
+                            # draft or submit any transcription as a new turn.
+                            await send({"type": "transcript.discarded", "call_id": call_id,
+                                        "message_id": current.message_id, "reason": "uncertain"})
+                            turns.pop(current.message_id, None)
+                            current = None
                 elif kind == "turn.end":
                     if current is not None:
                         # Every word in this exact quiet capture window has arrived.
@@ -1317,19 +1536,19 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         # can be skipped. Later microphone input revokes the endpoint.
                         frame = event.get("drained_input_frame")
                         drained = type(frame) is int and frame == verified_quiet_frame
+                        if drained:
+                            turn_timeline.mark("voice_stt_window_drained", turn_id=current.message_id, user_id=user_id)
                         schedule_endpoint(current, time.monotonic(), local=False, drained=drained)
+                        if fast_voice:
+                            await offer_likely_end(current)
                     else:
                         captured_clip_text = ""
+                        await discard_capture_identity()
                 elif kind == "turn.eager_end":
-                    # Eager endpointing never authorizes chat or tools. The
-                    # browser may only prepare the send (no model call) and
-                    # commits it on the final transcript.
-                    if (likely_end_hints and current is not None and current.text.strip()
-                            and not is_prerecorded_clip_echo(current.text, current.clip_text)
-                            and not current.assistant_active and not current.likely_end_sent):
-                        current.likely_end_sent = True
-                        await send({"type": "turn.likely_end", "call_id": call_id,
-                                    "message_id": current.message_id})
+                    # The hint permits reversible preparation. Only final
+                    # transcript admission can authorize chat, speech or tools.
+                    if current is not None:
+                        await offer_likely_end(current)
                 elif kind == "turn.resume":
                     closed_local_turn = False
                     if current is not None:
@@ -1350,6 +1569,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     and current is not None and current.text.strip()):
                 local_endpoint_bytes = None
                 schedule_endpoint(current, now, local=True)
+                if fast_voice:
+                    await offer_likely_end(current)
             await finish_ready_turns(now)
             await gate.tick(assistant_active=bool(assistant["speaking"] or assistant["generating"]),
                             speech_pending=current is not None or bool(turns))
@@ -1377,6 +1598,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         except Exception:
             pass
     finally:
+        call_playback_sockets.pop(call_id, None)
         visuals.close()
         if audio is not None and drain_audio:
             # Frames the client sent before the end still reach the provider in order.
@@ -1387,18 +1609,30 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
             except Exception as exc:
                 logger.warning("Voice audio drain failed call_id=%s category=%s", call_id, type(exc).__name__)
         tasks = [task for task in (client_receive, provider_receive, lease_task, registry_task, prewarm_task,
+                 transcription_warmup,
                  audio.task if audio is not None else None, audio_progress_wait,
-                 *(turn.classifier for turn in turns.values()), *completion_tasks) if task is not None]
+                 *(turn.classifier for turn in turns.values()), *completion_tasks, *opening_jobs) if task is not None]
         for task in tasks:
             task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
+        if opening_connections is not None:
+            await opening_connections.close()
+        if warm_speech is not None:
+            await warm_speech.close()
         if provider is not None:
             try:
                 await provider.close()
             except Exception:
                 logger.warning("Voice provider close failed call_id=%s", call_id)
         cancelled = False
+        if audio_settlement is not None:
+            try:
+                await _finish_accepted_job(audio_settlement)
+            except asyncio.CancelledError:
+                cancelled = True
+            except (HTTPException, HTTPError, RedisError, RuntimeError, ValueError, OSError) as exc:
+                logger.warning("Voice audio settlement retry call_id=%s category=%s", call_id, type(exc).__name__)
         if ledger.audio_bytes:
             try:
                 await _finish_accepted_job(asyncio.create_task(_charge_voice(

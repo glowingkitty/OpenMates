@@ -367,6 +367,16 @@ def generate_tools_from_apps(
             )
             
             if tool_def:
+                if app_id == "code" and skill_def.id == "run":
+                    function = tool_def["function"]
+                    parameters = function.setdefault("parameters", {"type": "object"})
+                    parameters.setdefault("properties", {})["read_only_analysis"] = {
+                        "type": "boolean",
+                        "description": (
+                            "Use only for rg, jq or short scripts in a focused cloud Project. "
+                            "Runs in a read-only view with no network, credentials or writeback."
+                        ),
+                    }
                 tools.append(tool_def)
     
     # Log available skills for debugging

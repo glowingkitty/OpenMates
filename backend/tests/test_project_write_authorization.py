@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from pydantic import ValidationError
 from starlette.requests import Request
 
@@ -26,11 +26,13 @@ from backend.core.api.app.routes.projects import (  # noqa: E402
     ProjectItemMoveRequest,
     activate_project_focus,
     create_project,
+    get_current_project_focus,
     get_project_settings,
     serialize_project_settings,
     update_project_settings,
     move_item_to_folder,
 )
+from backend.core.api.app.services.project_warm_activation import request_warm_project_session  # noqa: E402
 from backend.core.api.app.services.directus.project_methods import ProjectMethods, hash_id  # noqa: E402
 from backend.core.api.app.services.directus.team_methods import TeamPermissionError  # noqa: E402
 from backend.core.api.app.services.project_write_authorization_service import (  # noqa: E402
@@ -52,6 +54,20 @@ def test_deferred_project_policy_stays_unselected_in_response():
         assert result["write_mode"] is None
         assert result["selection_required"] is True
     assert serialize_project_settings({"write_mode": "auto_approve_safe_writes"})["write_mode"] == "apply_and_show"
+
+
+@pytest.fixture(autouse=True)
+def rights_bumps(monkeypatch):
+    """Record warm-rights epoch bumps; the Redis epoch itself is covered in test_warm_project_rights_and_tail."""
+    from backend.core.api.app.services import project_warm_rights_epoch
+
+    bumps: list[str] = []
+
+    async def bump(cache, user_id):
+        bumps.append(user_id)
+
+    monkeypatch.setattr(project_warm_rights_epoch, "bump_user_rights", bump)
+    return bumps
 
 
 class MemoryCache:
@@ -749,6 +765,7 @@ async def test_focus_activation_route_returns_no_plaintext_instruction() -> None
     directus = personal_directus(settings_ref)
     response = await activate_project_focus(
         request=make_request(MemoryCache()),
+        background_tasks=BackgroundTasks(),
         project_id="project-a",
         body=ProjectFocusActivateRequest(
             chat_id="chat-a",
@@ -889,3 +906,109 @@ async def test_project_create_rolls_back_when_settings_cannot_be_persisted() -> 
 
     assert exc_info.value.detail == "Failed to create Project settings"
     project_api.delete_project.assert_awaited_once_with("project-a", "user-1", team_id=None)
+
+
+# contract-test: supporting surface=rest_api assertions=projects.lifecycle.encrypted-crud,projects.memories.active-access
+@pytest.mark.asyncio
+async def test_prepared_personal_inventory_requires_live_scope_and_matching_ciphertext():
+    cache = MemoryCache()
+    directus = personal_directus({"value": project_settings()})
+    directus.project.get_project.return_value.update(encrypted_name="cipher-name", last_opened_at=1)
+    directus.project.list_folders = AsyncMock(return_value=[])
+    item = {"project_item_id": "item", "encrypted_metadata": "cipher-metadata"}
+    directus.project.list_items = AsyncMock(return_value=[item])
+    directus.project.list_project_key_wrappers = AsyncMock(return_value=[])
+    authorization = ProjectWriteAuthorizationService(directus, cache)
+    await authorization.activate_focus(
+        user_id="user-1", chat_id="chat-a", project_id="project-a", focus_id=FOCUS_ID,
+        instruction="Binding instruction must stay out of responses",
+    )
+    directus.project.get_project.reset_mock()
+    directus.project.get_project_settings.reset_mock()
+    background = BackgroundTasks()
+    arguments = dict(
+        request=make_request(cache, "GET"), chat_id="chat-a",
+        current_user=SimpleNamespace(id="user-1"), directus_service=directus,
+        background_tasks=background,
+    )
+    prepared = await get_current_project_focus(**arguments, include_inventory=True)
+    # Reading the live focus (a Project chat opening) asks for the edit session to warm in the background.
+    assert [task.func for task in background.tasks] == [request_warm_project_session]
+    assert prepared["inventory"]["project"]["encrypted_name"] == "cipher-name"
+    assert prepared["inventory"]["settings"]["encrypted_settings"] == "cipher-settings-v1"
+    assert prepared["inventory"]["items"] == [item]
+    assert "instruction" not in prepared["focus"]
+    assert prepared["focus"]["team_id"] is None
+    directus.project.get_project.assert_awaited_once_with("project-a", "user-1", team_id=None)
+    directus.project.get_project_settings.assert_awaited_once_with("project-a", "user-1", team_id=None)
+    directus.project.list_items.assert_awaited_once_with("project-a", "user-1", strict=True)
+    revision = prepared["inventory_revision"]
+    assert len(revision) == 64
+
+    directus.project.get_project.return_value["last_opened_at"] = 2
+    assert await get_current_project_focus(**arguments, inventory_revision=revision) == {
+        "focus": prepared["focus"], "inventory_revision": revision,
+    }
+    item["encrypted_metadata"] = "new-cipher-metadata"
+    assert await get_current_project_focus(**arguments, inventory_revision=revision) == {"focus": prepared["focus"]}
+
+    directus.project.list_items.reset_mock()
+    assert await get_current_project_focus(**arguments) == {"focus": prepared["focus"]}
+    await authorization.deactivate_focus(user_id="user-1", chat_id="chat-a")
+    assert await get_current_project_focus(**arguments, include_inventory=True) == {"focus": None}
+    directus.project.list_items.assert_not_awaited()
+
+
+# contract-test: supporting surface=rest_api assertions=projects.lifecycle.encrypted-crud
+@pytest.mark.asyncio
+async def test_unavailable_inventory_reads_cannot_validate_an_empty_snapshot():
+    directus = SimpleNamespace(get_items=AsyncMock(return_value=None))
+    projects = ProjectMethods(directus)
+    for read in (projects.list_items, projects.list_folders):
+        with pytest.raises(RuntimeError, match="unavailable"):
+            await read("project-a", "user-1", strict=True)
+        assert directus.get_items.await_args.kwargs["raise_on_error"] is True
+        assert await read("project-a", "user-1") == []
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.anyio
+async def test_a_focus_change_invalidates_warm_sessions_kept_rights(rights_bumps) -> None:
+    settings_ref = {"value": project_settings()}
+    service = ProjectWriteAuthorizationService(personal_directus(settings_ref), MemoryCache())
+    await activate(service)
+    # Turning the focus on (or off, or switching it) moves the account's rights epoch,
+    # so the next warm edit checks focus, consent and sources again.
+    assert rights_bumps == ["user-1"]
+
+
+# contract-test: supporting surface=rest_api assertions=projects.files.chat-focus-required,focus-modes.project-write-gate
+@pytest.mark.anyio
+async def test_write_decision_reads_together_and_the_first_failing_check_still_decides() -> None:
+    settings_ref = {"value": project_settings()}
+    directus = personal_directus(settings_ref)
+    service = ProjectWriteAuthorizationService(directus, MemoryCache())
+    await activate(service)
+    started: list[str] = []
+    chat_may_finish = asyncio.Event()
+
+    async def slow_chat(*_args, **_kwargs):
+        started.append("chat")
+        await chat_may_finish.wait()
+        return None  # The chat is gone.
+
+    async def settings_read(*_args, **_kwargs):
+        started.append("settings")
+        chat_may_finish.set()
+        return None  # The policy is missing too.
+
+    directus.chat.get_chat_metadata = AsyncMock(side_effect=slow_chat)
+    directus.project.get_project_settings = AsyncMock(side_effect=settings_read)
+    # The settings read starts while the chat read is still waiting ...
+    with pytest.raises(ProjectWriteAuthorizationError, match="CHAT_NOT_FOUND"):
+        await service.require_write_authorization(
+            requester_user_id="user-1", chat_id="chat-a", project_id="project-a",
+            operation_id="operation-1", proposal_digest=DIGEST_A,
+        )
+    # ... yet the chat check, first in order, is the error that is raised.
+    assert started == ["chat", "settings"]

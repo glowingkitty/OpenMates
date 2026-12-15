@@ -152,6 +152,9 @@ impl Client {
         if !settings.is_object() {
             return Err(Error::Protocol);
         }
+        if settings["auto_selection"] == false {
+            return Ok(None);
+        }
         let key = self.object_key(Workspace::Projects, row, wrapping)?;
         let name = decrypt_optional(row, "encrypted_name", &key)?;
         if name.is_empty() {
@@ -165,7 +168,7 @@ impl Client {
         };
         Ok(Some(
             json!({"project_id":required(row,"project_id")?,"name":truncate_utf16(&name,160),
-            "summary":truncate_utf16(&summary,640),"auto_selection":settings["auto_selection"]!=false,"focus_activation_policy":policy}),
+            "summary":truncate_utf16(&summary,640),"auto_selection":true,"focus_activation_policy":policy}),
         ))
     }
     pub(super) async fn stage_team_preview(
@@ -297,13 +300,13 @@ mod tests {
             "encrypted_description":crypto::encrypt_combined("Team summary",&[8;32]).unwrap(),
             "key_wrappers":[{"key_type":"team","hashed_team_id":sha256(TEAM),"team_key_epoch":1,
             "encrypted_project_key":crypto::encrypt_bytes(&[8;32],&[9;32]).unwrap()}]});
-        let settings = json!({"auto_selection":false,"focus_activation_policy":"approval"});
+        let settings = json!({"focus_activation_policy":"approval"});
         let candidate = client
             .team_project_candidate(&row, &settings, &[9; 32])
             .unwrap()
             .unwrap();
         assert_eq!(candidate["name"], "Private Team Project");
-        assert_eq!(candidate["auto_selection"], false);
+        assert_eq!(candidate["auto_selection"], true);
         assert_eq!(candidate["focus_activation_policy"], "approval");
         let mut wrong = row.clone();
         wrong["key_wrappers"][0]["hashed_team_id"] = json!(sha256("another-team"));
@@ -311,6 +314,11 @@ mod tests {
             client.team_project_candidate(&wrong, &settings, &[9; 32]),
             Err(Error::Forbidden)
         ));
+        let mention_only = json!({"auto_selection":false});
+        assert!(client
+            .team_project_candidate(&wrong, &mention_only, &[9; 32])
+            .unwrap()
+            .is_none());
         let mut personal = row;
         personal["key_wrappers"] = json!([]);
         personal["encrypted_project_key"] =

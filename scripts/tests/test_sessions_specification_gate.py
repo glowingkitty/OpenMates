@@ -116,50 +116,24 @@ def test_gate_allows_changed_infrastructure_test(tmp_path):
 
 
 # contract-test: tooling
-def test_gate_requires_current_exact_hash_approval_for_specification_change(tmp_path):
+def test_gate_lets_specification_updates_ship_without_owner_approval(tmp_path):
+    """Owner rule 6 Dec 2026: Specification text ships with the code, no approval round."""
     module = load_module()
     bundle = write_bundle(tmp_path)
     approvals = tmp_path / "approvals.json"
     changed = ["specifications/features/example/specification.yml"]
 
-    assert any("missing approval" in error for error in module.check_changed_files(tmp_path, changed, session_id="session", approvals_path=approvals))
-
-    loaded = module.validate_bundle(bundle)
-    module.record_approval(
-        approvals,
-        session_id="session",
-        specification_id=loaded.specification_id,
-        fingerprint=loaded.fingerprint,
-        confirmation="explicit_user_confirmation",
-        review_artifact={"fingerprint": loaded.fingerprint, "pdf_sha256": "a" * 64},
-    )
     assert module.check_changed_files(tmp_path, changed, session_id="session", approvals_path=approvals) == []
 
     examples = yaml.safe_load((bundle / "examples.yml").read_text(encoding="utf-8"))
     examples["valid_inputs"][0]["input"]["value"] = "changed"
     (bundle / "examples.yml").write_text(yaml.safe_dump(examples, sort_keys=False), encoding="utf-8")
-    assert any("stale approval" in error for error in module.check_changed_files(tmp_path, changed, session_id="session", approvals_path=approvals))
+    assert module.check_changed_files(tmp_path, changed, session_id="session", approvals_path=approvals) == []
 
-
-# contract-test: tooling
-def test_gate_binds_approval_to_alternate_examples_filename(tmp_path):
-    module = load_module()
-    bundle = write_bundle(tmp_path)
-    specification_path = bundle / "specification.yml"
-    specification = yaml.safe_load(specification_path.read_text(encoding="utf-8"))
-    specification["examples"]["file"] = "specification-examples.yml"
-    specification_path.write_text(yaml.safe_dump(specification, sort_keys=False), encoding="utf-8")
-    (bundle / "examples.yml").rename(bundle / "specification-examples.yml")
-    changed = ["specifications/features/example/specification-examples.yml"]
-
-    errors = module.check_changed_files(
-        tmp_path,
-        changed,
-        session_id="session",
-        approvals_path=tmp_path / "approvals.json",
-    )
-
-    assert any("missing approval" in error for error in errors)
+    specification = yaml.safe_load((bundle / "specification.yml").read_text(encoding="utf-8"))
+    specification["assertions"] = []
+    (bundle / "specification.yml").write_text(yaml.safe_dump(specification, sort_keys=False), encoding="utf-8")
+    assert module.check_changed_files(tmp_path, changed, session_id="session", approvals_path=approvals)
 
 
 # contract-test: tooling

@@ -89,3 +89,21 @@ def test_bad_input_fails_open(monkeypatch, capsys):
     assert capsys.readouterr().out == ""
     assert m.hook_prompt({}) == ""
     assert pre("", "x") == ""
+
+
+
+def test_owner_floor_blocks_the_next_prompt_only_at_the_limit(monkeypatch, tmp_path):
+    import chat_mailbox
+    import claude_weekly_model
+    import owner_usage
+
+    cid = "1b6c7f1e-1111-4222-8333-944455556667"
+    monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path / "usage"))
+    used = 94
+    monkeypatch.setattr(claude_weekly_model, "current", lambda: {"used": used})
+    owner_usage.record(cid, "finish the incident", None)
+    payload = {"session_id": cid, "hook_event_name": "UserPromptSubmit"}
+    assert chat_mailbox._usage_prompt_refusal(payload) == ""
+    used = 95
+    assert "5% hard stop" in chat_mailbox._usage_prompt_refusal(payload)
+    assert chat_mailbox._usage_prompt_refusal({**payload, "hook_event_name": "SessionStart"}) == ""

@@ -1,7 +1,7 @@
 schema_version: 1
 id: feature.focus-modes
-version: 4
-status: approved
+version: 6
+status: draft
 title: Focus Modes — Shared Operation and Display
 summary: Shared lifecycle, full system instruction application, system history, controls, restoration and historical display
   for all focus modes.
@@ -245,10 +245,11 @@ assertions:
     a Project-specific style for such a goal belongs in a Project Memory. An explicit user request to create a Focus is a
     reusable goal that a Memory never covers; the assistant does not save it as a Memory or Project file but points to the
     Create Focus suggestion, and the assessment recommends Create unless a catalog Focus covers it. Improvement proposals for public/app Focuses or
-    personal/global Focuses outside Projects are excluded. Catalog assessment performs no generative authoring. Where the
-    chat Recommendations card is shown, Project Focus Create/Update suggestions appear in it next to Memory
-    recommendations (Workflow suggestions never appear in the open chat view) instead of a separate "Suggested Project improvements" block; the started job's progress and Save step
-    stay in the chat history.
+    personal/global Focuses outside Projects are excluded. Catalog assessment performs no generative authoring.
+    On web and Apple, the existing Recommendations card at the bottom of the chat shows Project Focus Create and Update
+    suggestions as title-and-summary embed previews alongside Memory suggestions. The preview stays compact when a
+    draft is ready. Project Focus suggestions and authoring jobs create no separate block or pinned row in the
+    transcript. Workflow suggestions do not appear in the open chat view.
   depends_on:
   - examples.recommendation_catalog
 - id: focus-modes.project-recommendation-full-assessment
@@ -261,7 +262,8 @@ assertions:
   - examples.recommendation_full
 - id: focus-modes.project-authoring-click
   type: behavior
-  must: Only pressing a validated Create or Update recommendation button starts the scoped background LLM authoring request.
+  must: Only pressing a validated Create or Update recommendation button starts one scoped background LLM authoring request
+    for the full Focus.
     Provide authorized chat history and dedicated Focus creation/update instructions, plus the full target and expected revision
     for updates. Chat continues independently, and no separate regular chat is created. Repeated delivery of the same click
     starts one job. A new Focus is not implicitly activated.
@@ -270,7 +272,12 @@ assertions:
 - id: focus-modes.project-authoring-persistence
   type: privacy
   must: Background authoring validates the Focus document and current Project authority, preserves client-encrypted durable
-    content, and respects existing file-write and base-revision guards. Private chat/instruction text cannot appear in plaintext
+    content, and respects existing file-write and base-revision guards. On web and Apple, the Focus detail view opened
+    from the recommendation shows the authored name, instructions as readable text, and optional steps as a list.
+    The review omits YAML and raw metadata.
+    Create and Update save only after a separate click on Save focus mode or Update focus mode, including in Apply and show
+    changes mode.
+    Private chat/instruction text cannot appear in plaintext
     durable job metadata or notifications. A result is ready only after saved content is reachable in the Project workspace
     and Focus embed; revocation, failure or concurrent edits cannot produce silent overwrite or false success.
   depends_on:

@@ -1,0 +1,1 @@
+import{r as e}from"./BCiCTKAo.js";import{t}from"./BMTKeVvd.js";var n=e({deleteSessionId:()=>a,getSessionId:()=>i}),r=`session_id`;function i(){let e=sessionStorage.getItem(r);return e||(e=t(),sessionStorage.setItem(r,e)),e}function a(){sessionStorage.removeItem(r)}export{i as n,n as r,a as t};

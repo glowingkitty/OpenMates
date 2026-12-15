@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
+# contract-test-file: tooling
 """
 Test script for get_docs_skill.py
-Tests both direct library ID fetch and search-based fetch with LLM function calling.
+Tests both direct library ID fetch and search-based fetch with typed library selection.
 
 Usage:
     docker exec api python /app/backend/scripts/test_get_docs_skill.py
@@ -9,7 +10,6 @@ Usage:
 
 import asyncio
 import sys
-import os
 import logging
 import time
 
@@ -22,16 +22,14 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 
-from backend.apps.code.skills.get_docs_skill import GetDocsSkill
-from backend.core.api.app.utils.secrets_manager import SecretsManager
-
-
 async def test_get_docs():
     """Test the get_docs skill with different inputs."""
+    from backend.apps.code.skills.get_docs_skill import GetDocsSkill
+    from backend.core.api.app.utils.secrets_manager import SecretsManager
     
     print("\n" + "=" * 80)
     print("GET DOCS SKILL INTEGRATION TEST")
-    print("Tests function calling with Groq/Cerebras/Mistral for library selection")
+    print("Tests the typed library decision and Context7 result")
     print("=" * 80)
     
     # Initialize skill (minimal config for testing)
@@ -111,7 +109,7 @@ async def test_get_docs():
             
             elapsed_ms = int((time.time() - start_time) * 1000)
             
-            print(f"\n--- Result ---")
+            print("\n--- Result ---")
             success = result.error is None
             print(f"Success: {'✅ YES' if success else '❌ NO'}")
             print(f"Source: {result.source}")
@@ -123,7 +121,7 @@ async def test_get_docs():
             
             if result.documentation:
                 print(f"Documentation Length: {len(result.documentation)} chars")
-                print(f"\n--- First 300 chars of docs ---")
+                print("\n--- First 300 chars of docs ---")
                 print(result.documentation[:300])
                 print("...")
             

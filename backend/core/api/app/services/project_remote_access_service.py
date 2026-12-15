@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import re
 import secrets
 import time
@@ -20,9 +21,14 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 
+logger = logging.getLogger(__name__)
+
 HEARTBEAT_INTERVAL_SECONDS = 15
 HEARTBEAT_MIN_INTERVAL_SECONDS = 10
 SESSION_TIMEOUT_SECONDS = 45
+CREATION_MACHINE_INDEX_TTL_SECONDS = SESSION_TIMEOUT_SECONDS + HEARTBEAT_INTERVAL_SECONDS
+CREATION_MACHINE_LAST_USED_TTL_SECONDS = 90 * 24 * 3600
+CREATION_RECEIPT_TTL_SECONDS = 10 * 60
 REQUEST_TIMEOUT_SECONDS = 45
 REQUEST_CACHE_TTL_SECONDS = 55
 RESULT_CACHE_TTL_SECONDS = 60
@@ -124,9 +130,10 @@ class ProjectRemoteAccessService:
         now: int,
         team_id: str | None = None,
         stable_device_fingerprint_hash: str | None = None,
+        encrypted_creation_machine_name: str | None = None,
     ) -> dict[str, Any]:
         normalized = [_normalize_binding(item) for item in bindings]
-        if not normalized:
+        if not normalized and encrypted_creation_machine_name is None:
             raise ProjectRemoteAccessError("source_bindings_required")
         if len({(item["project_id"], item["source_id"]) for item in normalized}) != len(normalized):
             raise ProjectRemoteAccessError("duplicate_source_binding")
@@ -159,6 +166,8 @@ class ProjectRemoteAccessService:
                 "in_flight": [],
                 "queued": [],
             }
+            if encrypted_creation_machine_name is not None:
+                session["encrypted_creation_machine_name"] = encrypted_creation_machine_name
             await self.cache.set(
                 self._session_key(context_id, source_session_id, context_type),
                 session,
@@ -208,6 +217,8 @@ class ProjectRemoteAccessService:
             if context_type == "team":
                 await self._append_index(self._member_sessions_key(context_id, user_id), source_session_id)
                 await self._append_index(self._team_sessions_key(context_id), source_session_id)
+            if encrypted_creation_machine_name is not None:
+                await self._renew_creation_presence(context_type, context_id, user_id, source_session_id, now)
 
         return {
             "source_session_id": source_session_id,
@@ -245,6 +256,8 @@ class ProjectRemoteAccessService:
             if context_type == "team":
                 await self._append_index(self._member_sessions_key(context_id, user_id), source_session_id)
                 await self._append_index(self._team_sessions_key(context_id), source_session_id)
+            if session.get("encrypted_creation_machine_name"):
+                await self._renew_creation_presence(context_type, context_id, user_id, source_session_id, now)
             for item in session["bindings"]:
                 owner_key = self._binding_key(context_id, item["project_id"], item["source_id"], context_type)
                 owner = await self.cache.get(owner_key)
@@ -272,7 +285,7 @@ class ProjectRemoteAccessService:
                 self._require_session_actor(session, user_id, device_fingerprint_hash)
             except ProjectRemoteAccessError:
                 return False
-            current = False
+            current = bool(session.get("encrypted_creation_machine_name"))
             for item in session.get("bindings", []):
                 owner_key = self._binding_key(context_id, item["project_id"], item["source_id"], context_type)
                 owner = await self.cache.get(owner_key)
@@ -284,6 +297,70 @@ class ProjectRemoteAccessService:
                 await self._remove_index_value(self._member_sessions_key(context_id, user_id), source_session_id)
                 await self._remove_index_value(self._team_sessions_key(context_id), source_session_id)
             return current
+
+    async def creation_machines(
+        self, *, user_id: str, now: int, team_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return this user's live creation-capable devices in last-used order."""
+        context_type, context_id = _context(user_id, team_id)
+        presence_key = self._creation_presence_key(context_type, context_id, user_id)
+        presence = await self.cache.get(presence_key) or {}
+        machines: dict[str, dict[str, Any]] = {}
+        for session_id, deadline in presence.items():
+            if deadline <= now:
+                continue
+            session = await self.cache.get(self._session_key(context_id, session_id, context_type))
+            if not isinstance(session, dict) or session.get("host_user_id") != user_id:
+                continue
+            device_hash = session["stable_device_fingerprint_hash"]
+            encrypted_name = session.get("encrypted_creation_machine_name")
+            if not encrypted_name or session["deadline_at"] <= now or device_hash in machines:
+                continue
+            last_used = await self.cache.get(self._creation_last_used_key(user_id, device_hash))
+            machines[device_hash] = {
+                "host_device_hash": device_hash,
+                "encrypted_name": encrypted_name,
+                "last_used_at": last_used if isinstance(last_used, (int, float)) else 0,
+            }
+        return sorted(machines.values(), key=lambda row: (-row["last_used_at"], row["host_device_hash"]))
+
+    async def record_creation_machine_use(self, *, user_id: str, device_hash: str, now: float) -> None:
+        """Save recency independently of heartbeats so a reconnect cannot become the default."""
+        await self.cache.set(self._creation_last_used_key(user_id, device_hash), now,
+                             ttl=CREATION_MACHINE_LAST_USED_TTL_SECONDS)
+
+    async def record_machine_source_creation(
+        self, *, user_id: str, project_id: str, source_id: str, device_hash: str,
+    ) -> None:
+        key = self._machine_source_receipt_key(user_id, project_id, source_id)
+        await self.cache.set(key, device_hash, ttl=CREATION_RECEIPT_TTL_SECONDS)
+        await self.record_creation_machine_use(user_id=user_id, device_hash=device_hash, now=time.time())
+
+    async def created_machine_for_source(self, *, user_id: str, project_id: str, source_id: str) -> str | None:
+        key = self._machine_source_receipt_key(user_id, project_id, source_id)
+        result = await self.cache.get(key)
+        return result if isinstance(result, str) else None
+
+    @staticmethod
+    def _machine_source_receipt_key(user_id: str, project_id: str, source_id: str) -> str:
+        return f"project_remote:source_created:{_hash(user_id)}:{_hash(project_id)}:{_hash(source_id)}"
+
+    async def _renew_creation_presence(
+        self, context_type: str, context_id: str, user_id: str, session_id: str, now: int,
+    ) -> None:
+        key = self._creation_presence_key(context_type, context_id, user_id)
+        sessions = await self.cache.get(key) or {}
+        current = {value: deadline for value, deadline in sessions.items() if deadline > now}
+        current[session_id] = now + SESSION_TIMEOUT_SECONDS
+        await self.cache.set(key, current, ttl=CREATION_MACHINE_INDEX_TTL_SECONDS)
+
+    @staticmethod
+    def _creation_presence_key(context_type: str, context_id: str, user_id: str) -> str:
+        return f"{_cache_prefix(context_type)}:creation_presence:{_hash(context_id)}:{_hash(user_id)}"
+
+    @staticmethod
+    def _creation_last_used_key(user_id: str, device_hash: str) -> str:
+        return f"project_remote:creation_last_used:{_hash(user_id)}:{device_hash}"
 
     async def revoke_source(
         self, *, user_id: str, project_id: str, source_id: str, team_id: str | None = None
@@ -491,6 +568,7 @@ class ProjectRemoteAccessService:
                 "key_epoch": key_epoch,
                 "encrypted_envelope": encrypted_envelope,
                 "deadline_at": now + REQUEST_TIMEOUT_SECONDS,
+                "dispatched_at": time.time(),
                 "status": status,
             }
             if operation in WRITE_OPERATIONS:
@@ -682,6 +760,14 @@ class ProjectRemoteAccessService:
                 session,
                 ttl=SESSION_TIMEOUT_SECONDS,
             )
+            dispatched_at = request.get("dispatched_at")
+            if session.get("encrypted_creation_machine_name"):
+                await self.record_creation_machine_use(
+                    user_id=user_id, device_hash=session["stable_device_fingerprint_hash"], now=time.time(),
+                )
+            if request.get("operation") == "update_file" and isinstance(dispatched_at, (int, float)):
+                logger.info("[project_edit] trace=%s executor=machine stage=relay elapsed_ms=%.1f",
+                            request.get("operation_id"), max(0, time.time() - dispatched_at) * 1000)
             return True
 
     async def get_request_result(

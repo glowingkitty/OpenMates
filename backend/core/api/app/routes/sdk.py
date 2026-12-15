@@ -1718,6 +1718,7 @@ async def create_sdk_chat(
                     "message_id": str(request_body.message_id),
                     "role": "user",
                     "encrypted_content": encrypted_user_message["encrypted_content"],
+                    "encrypted_pii_mappings": encrypted_user_message.get("encrypted_pii_mappings"),
                     "encrypted_sender_name": encrypted_user_message.get("encrypted_sender_name"),
                     "created_at": encrypted_user_message.get("created_at"),
                     "encrypted_chat_key": request_body.encrypted_chat_key,

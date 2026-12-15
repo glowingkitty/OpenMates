@@ -394,6 +394,15 @@ struct AppleWatchPairAuthorizeView: View {
                 }
             }
             VStack(alignment: .leading, spacing: .spacing4) {
+                    if let pin = bridge.pendingApprovalPIN {
+                        Text(AppStrings.enterThisPin).font(.omH3)
+                        Text(pin)
+                            .font(.omH1.monospaced())
+                            .foregroundStyle(Color.buttonPrimary)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("watch-pair-pin-display")
+                        Text(AppStrings.pairPinExpires).font(.omXs).foregroundStyle(Color.fontSecondary)
+                    }
                     if let errorMessage { Text(errorMessage).font(.omSmall).foregroundStyle(Color.error) }
                     if needsStepUp {
                         Text(AppStrings.pairStepUpDescription)
@@ -401,6 +410,7 @@ struct AppleWatchPairAuthorizeView: View {
                         if emailChallenge == nil && stepUpMethods?.supports(.passkey) == true {
                             Button(AppStrings.loginWithPasskey) { Task { await submitPasskeyStepUp() } }
                                 .buttonStyle(OMSettingsButtonStyle(secondary: true))
+                                .disabled(isApproving)
                                 .accessibilityIdentifier("watch-pair-step-up-passkey")
                         }
                         if emailChallenge != nil {
@@ -495,10 +505,15 @@ struct AppleWatchPairAuthorizeView: View {
     }
 
     private func submitPasskeyStepUp() async {
-        guard let user = authManager.currentUser else { return }
+        guard !isApproving, let request = bridge.pendingRequest,
+              let user = authManager.currentUser else { return }
         isApproving = true
         do {
             try await PasskeyLoginCoordinator.verifyCurrentSessionAssertion(expectedUserID: user.id)
+            guard bridge.pendingRequest == request, authManager.currentUser?.id == user.id else {
+                isApproving = false
+                return
+            }
             emailChallenge = nil
             emailCode = ""
             needsStepUp = false

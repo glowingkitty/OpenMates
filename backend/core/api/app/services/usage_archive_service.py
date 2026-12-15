@@ -360,6 +360,7 @@ class UsageArchiveService:
                         "app_id": entry.get("app_id"),
                         "skill_id": entry.get("skill_id"),
                         "chat_id": entry.get("chat_id"),
+                        "root_chat_id": entry.get("root_chat_id"),
                         "message_id": entry.get("message_id"),
                         "api_key_hash": entry.get("api_key_hash"),
                         "device_hash": entry.get("device_hash"),

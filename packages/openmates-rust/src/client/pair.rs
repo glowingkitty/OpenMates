@@ -1,5 +1,9 @@
+//! Receiver side of device pairing (CLI, TUI, Apple through the core): initiate,
+//! OPAQUE login against the approving device and bundle decryption. Offers an
+//! X-Wing key for pairing v3 and falls back to v2 with servers or approvers
+//! that predate it (plan post-quantum-hybrid, contract pairing_v3).
 use super::*;
-use crate::pairing::{self, PairContextFields, PairReceiver};
+use crate::pairing::{self, PairContextFields, PairPqOffer, PairReceiver};
 pub struct PairChallenge {
     pub token: String,
     pub login_url: String,
@@ -13,6 +17,11 @@ pub(super) struct PairState {
     expires_at: u64,
     approved: Option<Value>,
     receiver: Option<PairReceiver>,
+    /// Ephemeral X-Wing offer (pairing v3); the approver may still pick v2.
+    /// `None` when the server predates pairing v3 (no offer was accepted).
+    pq_offer: Option<PairPqOffer>,
+    /// Version the approver chose, fixed at the KE2 step.
+    negotiated: Option<u8>,
     finish_sent: bool,
     prepared: bool,
 }
@@ -21,7 +30,32 @@ impl Client {
         self.cancel_pair().await?;
         let (secret, hash) = pairing::generate_receiver_capability();
         let session_id = uuid::Uuid::new_v4().to_string();
-        let r=self.request(Method::POST,"/v1/auth/pair/v2/initiate",Some(json!({"receiver_token_hash":hash,"session_id":session_id,"device_hint":"OpenMates Rust SDK"}))).await?;
+        let offer = PairPqOffer::generate();
+        let body = |offer: Option<&PairPqOffer>| {
+            let mut body = json!({"receiver_token_hash":hash,"session_id":session_id,"device_hint":"OpenMates Rust SDK"});
+            if let Some(offer) = offer {
+                body["receiver_pq_public_key"] = json!(offer.public_key());
+            }
+            body
+        };
+        // A server older than pairing v3 (e.g. a not yet updated self-hosted
+        // instance) refuses the unknown offer field with 422. Pairing then runs
+        // as v2 exactly as before; no offer means v3 cannot be negotiated.
+        let (r, pq_offer) = match self
+            .request(
+                Method::POST,
+                "/v1/auth/pair/v2/initiate",
+                Some(body(Some(&offer))),
+            )
+            .await
+        {
+            Err(Error::Invalid(_)) => (
+                self.request(Method::POST, "/v1/auth/pair/v2/initiate", Some(body(None)))
+                    .await?,
+                None,
+            ),
+            other => (other?, Some(offer)),
+        };
         if r["protocol_version"] != 2 {
             return Err(Error::Protocol);
         }
@@ -42,6 +76,8 @@ impl Client {
             expires_at,
             approved: None,
             receiver: None,
+            pq_offer,
+            negotiated: None,
             finish_sent: false,
             prepared: false,
         });
@@ -112,7 +148,11 @@ impl Client {
             authorizer_user_id: required(approved, "authorizer_user_id")?.to_owned(),
             auto_logout_minutes: approved["auto_logout_minutes"].as_u64().map(|v| v as u32),
         };
-        let receiver = PairReceiver::new(&pairing::create_pair_context(&fields)?, pin)?;
+        let context = pairing::create_pair_context(&fields)?;
+        let receiver = match p.pq_offer.clone() {
+            Some(offer) => PairReceiver::new_with_offer(&context, pin, offer)?,
+            None => PairReceiver::new(&context, pin)?,
+        };
         let (token, secret) = (p.token.clone(), p.secret.clone());
         let body = json!({"stage":"request","message":receiver.request()});
         let response = self
@@ -157,11 +197,13 @@ impl Client {
             "response" => {
                 let pair = self.pair.as_mut().ok_or(Error::Cancelled)?;
                 if !pair.finish_sent {
+                    let version = negotiated_version(&state)?;
+                    pair.negotiated = Some(version);
                     let finish = pair
                         .receiver
                         .as_mut()
                         .ok_or(Error::Protocol)?
-                        .receive_response(required(&state, "message")?)?;
+                        .receive_response_for_version(required(&state, "message")?, version)?;
                     let response = self
                         .request_with(
                             Method::POST,
@@ -179,15 +221,23 @@ impl Client {
             }
             "ready" => {
                 let pair = self.pair.as_mut().ok_or(Error::Cancelled)?;
-                let bundle = pair
-                    .receiver
-                    .as_mut()
-                    .ok_or(Error::Protocol)?
-                    .decrypt_bundle(
-                        required(&state, "encrypted_bundle")?,
-                        required(&state, "iv")?,
-                    )?;
-                if bundle.protocol_version != 2
+                let version = negotiated_version(&state)?;
+                if pair.negotiated != Some(version) {
+                    return Err(Error::Protocol);
+                }
+                let receiver = pair.receiver.as_mut().ok_or(Error::Protocol)?;
+                let (encrypted, iv) = (
+                    required(&state, "encrypted_bundle")?,
+                    required(&state, "iv")?,
+                );
+                let bundle = if version == 3 {
+                    receiver.decrypt_bundle_v3(encrypted, iv, required(&state, "pq_ct")?)?
+                } else if state.get("pq_ct").is_some() {
+                    return Err(Error::Protocol);
+                } else {
+                    receiver.decrypt_bundle(encrypted, iv)?
+                };
+                if bundle.protocol_version != version
                     || bundle.user_id != text(&approved, "authorizer_user_id")
                 {
                     return Err(Error::Authentication);
@@ -298,6 +348,18 @@ impl Client {
         Ok(())
     }
 }
+/// The version the approver chose, as relayed with KE2 and the bundle. Absent
+/// means an old server or approver: v2.
+fn negotiated_version(state: &Value) -> Result<u8> {
+    match state.get("negotiated_protocol_version") {
+        None => Ok(2),
+        Some(v) => match v.as_u64() {
+            Some(2) => Ok(2),
+            Some(3) => Ok(3),
+            _ => Err(Error::Protocol),
+        },
+    }
+}
 fn check_context(approved: &Value, state: &Value) -> Result<()> {
     if ["failed", "expired", "cancelled"].contains(&text(state, "status")) {
         return Err(Error::Expired);
@@ -327,3 +389,7 @@ impl Drop for PairState {
         self.session_id.zeroize();
     }
 }
+
+#[cfg(test)]
+#[path = "pair_tests.rs"]
+mod tests;

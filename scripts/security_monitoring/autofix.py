@@ -261,6 +261,16 @@ def store_fix_transcript(settings: Settings, transcript_id: str | None, complete
                       datetime.now(timezone.utc))
 
 
+def _fix_environment() -> dict[str, str]:
+    """Environment of the fix chat: no webhook secrets, and the user bus that heavy_slot needs under cron."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("DISCORD_WEBHOOK", "SECURITY_REPORTING"))}
+    runtime_dir = Path(f"/run/user/{os.getuid()}")
+    if "XDG_RUNTIME_DIR" not in env and runtime_dir.is_dir():
+        env["XDG_RUNTIME_DIR"] = str(runtime_dir)
+        env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime_dir}/bus")
+    return env
+
+
 def run_fix(*, settings: Settings, request: Mapping[str, Any], runner: Runner = subprocess.run, smoke: Callable[[Settings], bool] | None = None,
             transcript_id: str | None = None) -> FixOutcome:
     """Launch one fix chat, then verify the deployed commit and dev smoke deterministically."""
@@ -272,7 +282,7 @@ def run_fix(*, settings: Settings, request: Mapping[str, Any], runner: Runner = 
         completed = runner(
             build_fix_command(settings), input=build_fix_prompt(request), capture_output=True, text=True,
             cwd=str(settings.project_root), timeout=settings.fix_timeout_seconds, check=False,
-            env={key: value for key, value in os.environ.items() if not key.startswith(("DISCORD_WEBHOOK", "SECURITY_REPORTING"))},
+            env=_fix_environment(),
         )
     except subprocess.TimeoutExpired:
         return FixOutcome("failed", "timeout")

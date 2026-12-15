@@ -112,6 +112,15 @@ test('authenticated account loads its chat model selector without retry errors',
 	}
 	expect(targetToggle).not.toBeNull();
 	const selectionFrameStart = preferenceFrames.length;
+	// A chosen model is known at once: saving it never holds the next Send
+	// (only restoring an unknown saved preference does), so the selector never
+	// enters its loading state while the encrypted preference saves.
+	await selector.evaluate((element: Element) => {
+		const seen: string[] = [];
+		(window as any).__modelSelectorLoadingWhileSaving = seen;
+		new MutationObserver(() => seen.push(element.getAttribute('data-loading') ?? ''))
+			.observe(element, { attributes: true, attributeFilter: ['data-loading'] });
+	});
 	await targetToggle.click();
 	await expect.poll(() => {
 		const frames = preferenceFrames.slice(selectionFrameStart);
@@ -120,6 +129,8 @@ test('authenticated account loads its chat model selector without retry errors',
 		return error ? `error:${error.code ?? 'unknown'}` : 'pending';
 	}, { timeout: 30000 }).toBe('updated');
 	await expect(selector).toHaveAttribute('data-loading', 'false', { timeout: 30000 });
+	expect(await page.evaluate(() => (window as any).__modelSelectorLoadingWhileSaving as string[]),
+		'a chosen model stays usable while it saves').not.toContain('true');
 	const selectedLabel = composer.getByTestId('composer-model-selector-label');
 	await expect(selectedLabel).not.toHaveText('Auto select');
 	const persistedModelLabel = await selectedLabel.textContent();

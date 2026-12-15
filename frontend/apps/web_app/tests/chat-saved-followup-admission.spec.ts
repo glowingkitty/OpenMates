@@ -165,6 +165,16 @@ test('reload restores a leased completed reply before admitting the question-mar
   let held: Record<string, any> | null = null;
   let coldContext: any = null;
   let coldPage: any = null;
+  // Local-store decisions (duplicate merges, deletions) explain a row missing
+  // from a later admission's history; ids and statuses only, no content.
+  const storeLog: string[] = [];
+  // Send-preparation phase names (no content) show whether a send skipped or
+  // stalled before its reply-recovery discovery.
+  await page.addInitScript(() => sessionStorage.setItem('openmates:send-prep-timing', '1'));
+  page.on('console', (message: any) => {
+    const text = message.text();
+    if (storeLog.length < 300 && text.includes('[ChatDatabase]') && /DUPLICATE|[Dd]elet/.test(text)) storeLog.push(text);
+  });
   await page.routeWebSocket(/\/v1\/ws(?:\?|$)/, (socket: any) => {
     const server = socket.connectToServer();
     const capture = (direction: string, raw: unknown) => {
@@ -266,5 +276,8 @@ test('reload restores a leased completed reply before admitting the question-mar
       if (video) await testInfo.attach('cold-login-retains-response-order', { path: await video.path(), contentType: 'video/webm' });
     }
     await testInfo.attach('reload-followup-protocol', { body: JSON.stringify(events), contentType: 'application/json' });
+    await testInfo.attach('reload-followup-store-log', { body: storeLog.join('\n'), contentType: 'text/plain' });
+    const phases = await page.evaluate(() => (window as any).__openmatesSendPrepPhases ?? []).catch(() => []);
+    await testInfo.attach('reload-followup-send-phases', { body: JSON.stringify(phases), contentType: 'application/json' });
   }
 });

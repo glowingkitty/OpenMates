@@ -25,6 +25,8 @@ import json
 import re
 from pathlib import Path
 
+import agent_question
+
 DIALOG_AGE = 10 * 60
 GUARD_AGE = 3 * 60
 QUESTION_AGE = 2 * 3600
@@ -224,7 +226,7 @@ def latest_questions(push_rows: list[dict], now: float) -> dict[str, dict]:
     latest: dict[str, dict] = {}
     for row in push_rows:
         cid, stamp = row.get("chat_id"), row.get("ts")
-        if cid and isinstance(stamp, (int, float)) and row.get("source") == "agent_question":
+        if cid and isinstance(stamp, (int, float)) and row.get("source") in {"agent_question", "agent_question_queue"}:
             if stamp >= (latest.get(cid) or {}).get("ts", 0):
                 latest[cid] = row
     return {cid: row for cid, row in latest.items()
@@ -292,16 +294,17 @@ def alert(incident: dict, now: float, title: str) -> str:
     """One plain Discord line for Marco: what happened, what he must do, where."""
     kind, where_to = incident["kind"], incident["where"]
     waited = age_text(now - incident["since"])
+    question = agent_question.push_line(incident.get("question", ""))
     if kind == "dialog_open":
-        return (f"{title} has waited {waited} at a question in its chat and sent no push: "
-                f"\"{incident['question']}\" Answer it there: {where_to}")
+        return (f"{title} is waiting on Marco at a chat dialog ({waited}): "
+                f"\"{question}\" Answer it there: {where_to}")
     if kind == "guard_stop":
         guard = GUARD_NAMES.get(incident["guard"]) or incident["guard"].removesuffix("_STOP").replace("_", " ").lower()
         return f"{title} is locked by the {guard} safety guard ({waited}). {guard_action(incident['guard'])} Chat: {where_to}"
     if kind == "stale_question":
-        return (f"{title} ({incident['priority']} priority) has waited {waited} for your answer: "
-                f"\"{incident['question']}\" Answer in its chat: {where_to}")
+        return (f"{title} is waiting on Marco ({incident['priority']} priority, {waited}): "
+                f"\"{question}\" Answer in its chat: {where_to}")
     if kind == "done_slot":
-        return (f"{title} reported done but still holds a chat slot ({incident['reason']}). "
+        return (f"{title} reported done but still holds a chat slot ({agent_question.push_line(incident['reason'])}). "
                 f"If it is finished, type /exit in it: {where_to}")
     return f"{title} could not be archived after finishing. Type /exit in it: {where_to}"

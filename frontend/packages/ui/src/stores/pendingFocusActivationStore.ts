@@ -4,12 +4,14 @@
  * Exact embed/chat identities prevent history or another chat from inheriting a timer.
  * Deadlines expire locally without changing authoritative active focus state.
  * Shared contract: specifications/features/focus-modes/.
+ * figma-visual-proof: not-required. This store holds pending consent metadata.
  */
 import { get, writable } from 'svelte/store';
 import { activeChatFocusStore } from './activeChatFocusStore';
 export type SelectedProjectSpecialist = { focus_id: string; item_id: string; revision: string; title: string };
 export type PendingFocus = { chatId: string; focusId: string; expiresAt: number; activationPolicy?: "delayed" | "immediate" | "approval";
-  selectedSpecialist?: SelectedProjectSpecialist; confirmed?: boolean; expired?: boolean };
+  selectedSpecialist?: SelectedProjectSpecialist; selectedSpecialists?: SelectedProjectSpecialist[];
+  confirmed?: boolean; expired?: boolean };
 type PendingFocusInput = Omit<PendingFocus, 'confirmed' | 'expired'>;
 const state = writable<Record<string, PendingFocus>>({});
 const expiryTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -58,8 +60,9 @@ export const pendingFocusActivationStore = {
   getPolicy(id: string): PendingFocus['activationPolicy'] {
     return get(state)[id]?.activationPolicy;
   },
-  getSelectedSpecialist(id: string): SelectedProjectSpecialist | undefined {
-    return get(state)[id]?.selectedSpecialist;
+  getSelectedSpecialists(id: string): SelectedProjectSpecialist[] {
+    const pending = get(state)[id];
+    return pending?.selectedSpecialists ?? (pending?.selectedSpecialist ? [pending.selectedSpecialist] : []);
   },
   set(id: string, pending: PendingFocusInput) {
     if (!id || !pending.chatId || !pending.focusId || !Number.isFinite(pending.expiresAt) || pending.expiresAt <= Date.now()) return;
@@ -70,6 +73,7 @@ export const pendingFocusActivationStore = {
       expiresAt: sameRequest ? Math.max(previous.expiresAt, pending.expiresAt) : pending.expiresAt,
       activationPolicy: pending.activationPolicy ?? (sameRequest ? previous.activationPolicy : undefined),
       selectedSpecialist: pending.selectedSpecialist ?? (sameRequest ? previous.selectedSpecialist : undefined),
+      selectedSpecialists: pending.selectedSpecialists ?? (sameRequest ? previous.selectedSpecialists : undefined),
       confirmed: (sameRequest && previous.confirmed) || get(activeChatFocusStore)[pending.chatId] === pending.focusId,
       expired: sameRequest && previous.expired,
     };

@@ -77,6 +77,38 @@ struct ChatNotificationCatchUpIntent {
 }
 
 enum PushCompletionNoticePolicy {
+    struct PreviewPreferences: Decodable {
+        let alertsEnabled: Bool
+        let includeChatTitle: Bool
+        let includeAnswerText: Bool
+    }
+
+    @MainActor static func display(chat: Chat, message: Message, preferences: PreviewPreferences) -> NotificationPreviewCrypto.Display? {
+        guard preferences.alertsEnabled, chat.id == message.chatId, !chat.isHiddenFromNormalSurfaces,
+              !IncognitoChatSession.isIncognitoChatId(chat.id), message.role == .assistant else { return nil }
+        let title = preferences.includeChatTitle ? chat.title.flatMap(NotificationPreviewCrypto.safeDisplayPreview) : nil
+        let lines = preferences.includeAnswerText ? message.renderDocument?.blocks.compactMap { block -> String? in
+            switch block.kind {
+            case .paragraph, .heading, .blockquote:
+                return block.text.flatMap(NotificationPreviewCrypto.safeDisplayPreview)
+            case .unorderedList, .orderedList:
+                return NotificationPreviewCrypto.safeDisplayPreview(block.items.joined(separator: "\n"))
+            default:
+                return nil
+            }
+        } ?? [] : []
+        let excerpt = String(lines.joined(separator: "\n").prefix(1200))
+        guard !excerpt.isEmpty || title != nil else { return nil }
+        let category = message.category ?? chat.category ?? message.appId
+        let mateName = ChatAssistantIdentityPolicy.explicitDisplayName(message.senderName) ?? category.flatMap { category in
+            let key = "mates.\(category)"
+            let localized = AppStrings.localized(key)
+            return localized == key ? nil : localized
+        }
+        let body = excerpt.isEmpty ? AppStrings.newMessageReceived : [mateName, excerpt].compactMap { $0 }.joined(separator: "\n")
+        return .init(title: title, body: body)
+    }
+
     static func permits(expected: PushRegistrationContext, current: PushRegistrationContext?, notificationsEnabled: Bool) -> Bool {
         notificationsEnabled && expected == current
     }
@@ -1204,14 +1236,35 @@ final class PushNotificationManager: NSObject, ObservableObject {
         NativeDiagnostics.warning("APNs registration failed: domain=\(failure.domain) code=\(failure.code)", category: "push_notifications")
     }
 
-    func showChatMessageNotification(chatId: String, messageID: String? = nil) async {
+    func showChatMessageNotification(chatId: String, message: Message) {
         guard !chatId.isEmpty, let captured = currentAuthenticatedNoticeContext(),
               PushCompletionNoticePolicy.permits(expected: captured, current: currentAuthenticatedNoticeContext(),
                   notificationsEnabled: AuthManager.notificationSession.currentUser?.pushNotificationEnabled == true) else { return }
-        let noticeChat = AppSessionCoordinator.shared.chatStore.chat(for: chatId) ?? OfflineStore.shared.loadChat(id: chatId)
+        let workspace = TeamWorkspaceContext.shared.snapshot
+        let deletionVersion = OfflineStore.shared.chatDeletionVersion(chatId)
+        Task {
+            await scheduleChatMessageNotification(chatId: chatId, message: message, captured: captured,
+                                                  workspace: workspace, deletionVersion: deletionVersion)
+        }
+    }
+
+    private func scheduleChatMessageNotification(
+        chatId: String, message: Message, captured: PushRegistrationContext,
+        workspace: TeamWorkspaceSnapshot, deletionVersion: Int
+    ) async {
+        let messageID = message.id
+        func isCurrent() -> Bool {
+            TeamWorkspaceContext.shared.isCurrent(workspace)
+                && OfflineStore.shared.chatDeletionVersion(chatId) == deletionVersion
+                && PushCompletionNoticePolicy.permits(expected: captured, current: currentAuthenticatedNoticeContext(),
+                    notificationsEnabled: AuthManager.notificationSession.currentUser?.pushNotificationEnabled == true)
+        }
+        guard isCurrent() else { return }
+        let chatStore = AppSessionCoordinator.shared.chatStore
+        let noticeChat = chatStore.chat(for: chatId) ?? OfflineStore.shared.loadChat(id: chatId)
         let readScope = noticeChat.map { PushReadCardPolicy.scopeID(accountID: captured.accountID,
             profile: captured.profile, teamID: $0.teamId) }
-        let identifier = PushCompletionNoticePolicy.receiptID(context: captured, chatID: chatId, messageID: messageID ?? UUID().uuidString)
+        let identifier = PushCompletionNoticePolicy.receiptID(context: captured, chatID: chatId, messageID: messageID)
         let ledger = UserDefaults.standard.stringArray(forKey: Self.completionNoticeLedgerKey) ?? []
         guard !ledger.contains(identifier), schedulingCompletionReceipts.insert(identifier).inserted else { return }
         defer { schedulingCompletionReceipts.remove(identifier) }
@@ -1219,22 +1272,38 @@ final class PushNotificationManager: NSObject, ObservableObject {
         configureChatMessageCategory(center: center)
 
         let settings = await center.notificationSettings()
-        guard (settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional),
-              PushCompletionNoticePolicy.permits(expected: captured, current: currentAuthenticatedNoticeContext(),
-                  notificationsEnabled: AuthManager.notificationSession.currentUser?.pushNotificationEnabled == true) else {
+        guard (settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional), isCurrent() else {
             return
         }
 
+        var display: NotificationPreviewCrypto.Display?
+        var fallback = "chat_unavailable"
+        if let noticeChat, noticeChat.teamId == workspace.teamID,
+           !noticeChat.isHiddenFromNormalSurfaces, !IncognitoChatSession.isIncognitoChatId(chatId) {
+            do {
+                let preferences: PushCompletionNoticePolicy.PreviewPreferences = try await APIClient.shared.request(
+                    .get, path: "/v1/push/preferences", serverProfile: captured.profile,
+                    expectedAccountID: captured.accountID, expectedScope: captured.scope)
+                guard preferences.alertsEnabled else { return }
+                if let currentChat = chatStore.chat(for: chatId), currentChat.teamId == workspace.teamID {
+                    display = PushCompletionNoticePolicy.display(chat: currentChat, message: message, preferences: preferences)
+                    fallback = "no_display_content"
+                }
+            } catch {
+                fallback = "preferences_unavailable"
+            }
+        }
+        guard isCurrent() else { return }
+
         let content = UNMutableNotificationContent()
-        content.title = AppStrings.openMatesName
-        content.body = AppStrings.newMessageReceived
+        content.title = display?.title ?? AppStrings.openMatesName
+        content.body = display?.body ?? AppStrings.newMessageReceived
         content.sound = .default
         content.categoryIdentifier = NotificationAction.chatMessageCategory
         content.threadIdentifier = chatId
-        content.userInfo = ["chat_id": chatId]
-        if let messageID { content.userInfo["message_id"] = messageID }
+        content.userInfo = ["chat_id": chatId, "message_id": messageID]
         if let readScope { content.userInfo[PushReadCardPolicy.scopeKey] = readScope }
-        if let messageID, let noticeChat,
+        if let noticeChat,
            let binding = try? NotificationReplyStore().unlockedBinding(),
            binding.accountID == captured.accountID,
            binding.serverURL == captured.profile.apiBaseURL.absoluteString {
@@ -1258,8 +1327,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
         do {
             try await center.add(request)
-            guard PushCompletionNoticePolicy.permits(expected: captured, current: currentAuthenticatedNoticeContext(),
-                notificationsEnabled: AuthManager.notificationSession.currentUser?.pushNotificationEnabled == true) else {
+            guard isCurrent() else {
                 center.removePendingNotificationRequests(withIdentifiers: [identifier])
                 center.removeDeliveredNotifications(withIdentifiers: [identifier])
                 return
@@ -1268,7 +1336,10 @@ final class PushNotificationManager: NSObject, ObservableObject {
             if !updated.contains(identifier) { updated.append(identifier) }
             UserDefaults.standard.set(Array(updated.suffix(256)), forKey: Self.completionNoticeLedgerKey)
             NativeDiagnostics.event("chat_completion_notice_scheduled", category: "push_notifications",
-                flags: ["stable_message_receipt": messageID != nil])
+                flags: ["local_preview": display != nil])
+            if display == nil {
+                NativeDiagnostics.info("Local chat notification fallback reason=\(fallback)", category: "push_notifications")
+            }
         } catch {
             NativeDiagnostics.warning("Chat notification scheduling failed: \(type(of: error))", category: "push_notifications")
         }

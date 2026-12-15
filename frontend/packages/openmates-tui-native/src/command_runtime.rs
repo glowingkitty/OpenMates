@@ -888,7 +888,10 @@ async fn run_server(
         if !context.json_output
             && let Some(text) = server::human_text(&action, &value)
         {
-            return Ok(CliOutput::text(text));
+            // Human text keeps the JSON path's exit code (failed check -> 1).
+            let mut output = CliOutput::text(text);
+            output.exit_code = server_output(&value, false)?.exit_code;
+            return Ok(output);
         }
         return server_output(&value, context.json_output);
     }
@@ -1120,7 +1123,7 @@ fn server_group_usage(action: &str) -> Option<Result<CliOutput, CliError>> {
             let server = help.find_subcommand_mut("server")?;
             return Some(Ok(CliOutput::text(server.render_long_help().to_string())));
         }
-        "ai" => "Usage: openmates server ai models <add|list|test|remove>",
+        "ai" => "Usage: openmates server ai models <add|list|test|remove> | openmates server ai key <openrouter|openmates> | openmates server ai status",
         "notifications" => {
             "Usage: openmates server notifications test --channel email|discord|webhook|all [--json]"
         }

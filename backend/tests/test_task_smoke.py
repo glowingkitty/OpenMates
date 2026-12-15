@@ -236,11 +236,11 @@ class TestAppHealthChecks:
 
         monkeypatch.setattr(health_check_tasks, "config_manager", SimpleNamespace(
             get_provider_configs=lambda: {"openai": {"models": [
-                {"id": "gpt-oss-safeguard-20b", "servers": [{"id": "groq"}],
+                {"id": "gpt-oss-20b", "servers": [{"id": "groq"}],
                  "costs": {"input_per_million_token": {"price": 0.075}}},
             ]}},
         ))
-        assert health_check_tasks._get_cheapest_model_for_server("groq") == "openai/gpt-oss-safeguard-20b"
+        assert health_check_tasks._get_cheapest_model_for_server("groq") == "openai/gpt-oss-20b"
 
     # contract-test: supporting surface=rest_api assertions=operational-monitoring.providers.current-availability
     def test_groq_health_probe_calls_selected_server_and_model(self, monkeypatch):
@@ -260,17 +260,17 @@ class TestAppHealthChecks:
         monkeypatch.setattr(health_check_tasks, "_get_provider_client", get_client)
         monkeypatch.setattr(health_check_tasks, "config_manager", SimpleNamespace(
             get_provider_configs=lambda: {"openai": {"models": [
-                {"id": "gpt-oss-safeguard-20b", "default_server": "openrouter", "servers": [
-                    {"id": "groq", "model_id": "openai/gpt-oss-safeguard-20b"},
+                {"id": "gpt-oss-20b", "default_server": "openrouter", "servers": [
+                    {"id": "groq", "model_id": "openai/gpt-oss-20b"},
                     {"id": "openrouter", "model_id": "another-model"},
                 ]},
             ]}},
         ))
         success, error, elapsed = asyncio.run(health_check_tasks._check_provider_via_test_request(
-            "groq", "openai/gpt-oss-safeguard-20b", object(),
+            "groq", "openai/gpt-oss-20b", object(),
         ))
         assert success is True and error is None and elapsed is not None
-        assert calls[0]["model_id"] == "openai/gpt-oss-safeguard-20b"
+        assert calls[0]["model_id"] == "openai/gpt-oss-20b"
         assert calls[0]["stream"] is False
 
     # contract-test: supporting surface=rest_api assertions=operational-monitoring.providers.current-availability

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import Any
 
@@ -65,7 +66,8 @@ def _definitions_from_raw_manifests(apps_dir: str = APPS_DIR) -> list[Any]:
 
 @router.get("/availability", response_model=FeatureAvailabilityResponse)
 async def get_feature_availability(request: Request) -> FeatureAvailabilityResponse:
-    definitions = _definitions_from_raw_manifests()
+    # Reading and parsing every app.yml blocks; keep it off the shared event loop.
+    definitions = await asyncio.to_thread(_definitions_from_raw_manifests)
     if len(definitions) == len(PLATFORM_FEATURES):
         discovered_apps = getattr(request.app.state, "discovered_apps_metadata", {}) or {}
         definitions = _definitions_from_discovered_metadata(discovered_apps)

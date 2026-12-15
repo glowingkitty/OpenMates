@@ -7,6 +7,7 @@ receipts) must reach the kept socket immediately, not after a reconnect.
 """
 
 import asyncio
+import json
 
 from starlette.websockets import WebSocket, WebSocketState
 
@@ -78,5 +79,32 @@ def test_ordinary_reconnect_drops_closed_standby_without_touching_route():
         manager.disconnect(third, reason="closed")
         assert ("owner", "route") in manager.grace_period_tasks
         manager.grace_period_tasks.pop(("owner", "route")).cancel()
+
+    asyncio.run(run())
+
+
+# contract-test: supporting surface=rest_api assertions=auth.session.lifecycle
+def test_call_lifecycle_receipt_targets_the_request_socket_on_a_shared_device():
+    async def run():
+        manager = ConnectionManager()
+        request_frames, latest_frames = [], []
+        requester, latest = _socket(request_frames), _socket(latest_frames)
+        await manager.connect(requester, "owner", "device")
+        await manager.connect(latest, "owner", "device")
+        receipt = {"type": "system_message_confirmed", "payload": {"messages_v": 7}}
+
+        assert not await manager.send_request_receipt(receipt, "other-owner", "device", websocket=requester)
+        assert not await manager.send_request_receipt(receipt, "owner", "other-device", websocket=requester)
+        assert not request_frames and not latest_frames
+        assert await manager.send_request_receipt(receipt, "owner", "device", websocket=requester)
+        assert [json.loads(frame["text"]) for frame in request_frames] == [receipt]
+        assert not latest_frames
+
+        _close(requester)
+        assert not await manager.send_request_receipt(receipt, "owner", "device", websocket=requester)
+        assert id(requester) not in manager.standby_lookup
+        assert not latest_frames
+        assert await manager.send_request_receipt(receipt, "owner", "device", websocket=latest)
+        assert [json.loads(frame["text"]) for frame in latest_frames] == [receipt]
 
     asyncio.run(run())

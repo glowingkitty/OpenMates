@@ -18,6 +18,7 @@ protocol NativeVoiceCallAudio: Sendable {
     /// resume from real speech without uploading silence.
     func setInputIdle(_ idle: Bool) async
     func play(_ pcm16: Data, sampleRate: Int) async throws
+    func receiveSpeechFrame(_ text: String) async
     func interruptPlayback() async
     /// Stops capture/player/detector, drains callbacks, releases only this lease.
     func stop() async
@@ -25,6 +26,7 @@ protocol NativeVoiceCallAudio: Sendable {
 
 extension NativeVoiceCallAudio {
     func setInputIdle(_ idle: Bool) async { }
+    func receiveSpeechFrame(_ text: String) async { }
 }
 
 /// Reusable converter for adapters already owning an AVAudioConverter. No

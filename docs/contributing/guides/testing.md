@@ -53,10 +53,21 @@ python3 scripts/ci_coordinator.py wait <id>      # then: result <id> for failure
   to 30) under `frontend/packages/ui/src`, `frontend/apps/web_app/src` or
   `frontend/packages/openmates-cli/tests`; without `--spec` it runs all suites.
 
-## Real-inference checks on the dev server
+## Real-inference checks: isolated CI, not the dev server
 
-Real AI, speech and provider checks run only against dev, after the candidate is
-deployed and the affected services restarted with `sessions.py docker restart`.
+Since 5 Dec 2026 (owner decision, enforced by `scripts/dev_server_test_guard.py`)
+real AI, speech and provider checks, proof recordings and benchmarks run in
+isolated GitHub CI or on the E2B runner: write a `real-inference-*.spec.ts`
+spec in the `real_inference` group of `scripts/ci_coverage_manifest.json` and
+submit it with `ci_coordinator.py submit --mode e2e` (`--runner e2b` when CI is
+full). The job brings its own backend stack and the protected dev-only keys.
+
+The dev server is used only by physical-device tests through
+`scripts/mac_testflight_queue.py enqueue-device`, against what is already
+deployed to dev. Any other run against dev, and any deploy to dev only to test,
+needs the owner's approval first (`agent_question.py ask`, then the command
+prefixed `OPENMATES_DEV_TEST_APPROVAL=<receipt>`). The notes below apply only
+to those approved or device runs.
 
 - **Account:** by default the personal dev test account. Its credentials are the
   three `OPENMATES_PERSONAL_TEST_ACOUNT_{EMAIL,PASSWORD,OTP_KEY}` keys in the

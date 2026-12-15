@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.app-memories@6
+specification: feature.app-memories@7
 catalog:
 - id: no-typed-types
   given: The Code and Travel apps previously declared preferred_tech and trips types.
@@ -221,7 +221,7 @@ visibility_cards:
   given: The user has encrypted personal preferences and an encrypted Project Memory.
   when: The user browses their Memories.
   then: User-created Memory cards show Private and a white lock icon in the same layout. The wording distinguishes personal
-    approval or explicit mentions from automatic relevant Project loading with active Project access.
+    inclusion settings from Project loading with active Project access.
 canonical_shape:
 - id: root-level-free-form-memory
   given: The user opens Settings and chooses Memories, which is a root entry outside any app.
@@ -233,6 +233,12 @@ canonical_shape:
   when: They create "Staging API" with when-to-use "when calling the API".
   then: The same editor and fields are used, and the document is stored encrypted with the Project.
 load_modes:
+- id: relevant-personal-default
+  given: The user saved "Preferred invoice currency" without changing its mode. An older personal Memory about payment
+    terms has no stored mode, and a third Memory about contracts is explicitly set to Ask first.
+  when: The user asks for an invoice draft and both invoicing Memories are selected as relevant.
+  then: The two relevant Memories are used without an approval prompt and the chat indicates that they were included.
+    The contracts Memory retains Ask first.
 - id: auto-and-ask
   given: The memory "Prefer TypeScript" is Auto include and "Treatment schedule" is Ask first; both match the request.
   when: The user sends a message.
@@ -378,8 +384,13 @@ assistant_writes:
   assertion_ids: [app-memories.assistant.direct-write]
   given: In a job-search chat the user agrees to the mate's offer to save their career profile.
   when: The turn finishes.
-  then: A personal Memory "Career profile" exists encrypted with load mode Ask first, and the chat shows "Memory created by
+  then: A personal Memory "Career profile" exists encrypted with load mode Auto include, and the chat shows "Memory created by
     the assistant" with its title, a link and Undo; no review step appeared.
+- id: assistant-keeps-mode
+  assertion_ids: [app-memories.assistant.direct-write]
+  given: The user has shared the Ask first Memory "Career profile" in this conversation.
+  when: The user asks the mate to correct their current job title.
+  then: The profile text changes and the Memory still asks before it is used in a new conversation.
 - id: assistant-undo
   assertion_ids: [app-memories.assistant.direct-write]
   given: The chat shows the assistant's "Memory created" event for "Career profile".

@@ -143,7 +143,7 @@ fn bmp_rebuilds_v3_and_defers_other_variants() {
 }
 
 #[test]
-fn prepare_upload_follows_npm_fallbacks_without_unsanitized_non_native_types() {
+fn prepare_upload_follows_npm_fallbacks_and_refuses_unsanitizable_types() {
     let prepared = prepare_upload(jpeg_fixture(), "a.jpg", "image/jpeg").unwrap();
     assert!(prepared.sanitized);
     assert_eq!(prepared.mime_type, "image/jpeg");
@@ -152,8 +152,11 @@ fn prepare_upload_follows_npm_fallbacks_without_unsanitized_non_native_types() {
     assert_eq!(failed.bytes, vec![0xff, 0xd8, 0, 0]);
     let unknown = prepare_upload(b"plain".to_vec(), "a.bin", "application/octet-stream").unwrap();
     assert!(!unknown.sanitized);
+    // SVG is sanitized natively since the embroidery upload port.
+    let svg = prepare_upload(b"<!-- me --><svg/>".to_vec(), "a.svg", "image/svg+xml").unwrap();
+    assert!(svg.sanitized);
+    assert_eq!(svg.bytes, b"<svg/>".to_vec());
     for (bytes, name, mime) in [
-        (b"<svg/>".to_vec(), "a.svg", "image/svg+xml"),
         (b"%PDF-1.7".to_vec(), "a.pdf", "application/pdf"),
         (vec![0x49, 0x49, 0x2a, 0, 0], "a.tif", "image/tiff"),
         (b"PK\x03\x04".to_vec(), "a.docx", "application/octet-stream"),

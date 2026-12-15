@@ -57,10 +57,24 @@ impl Client {
         chat_id: &str,
         message: &str,
     ) -> Result<Value> {
+        self.scoped_project_context(chat_id, message, None).await
+    }
+
+    pub(super) async fn scoped_project_context(
+        &mut self,
+        chat_id: &str,
+        message: &str,
+        expected_activation: Option<(&str, &str)>,
+    ) -> Result<Value> {
         self.require_canonical_read_profile()?;
         let scope = AsyncCryptoScope::begin(self)?;
         scope.check_chat(self, chat_id)?;
         let active = self.current_project_focus(&scope, chat_id).await?;
+        if expected_activation.is_some_and(|(project_id, activation_id)| {
+            active["project_id"] != project_id || active["activation_id"] != activation_id
+        }) {
+            return Err(Error::Cancelled);
+        }
         if active.is_null() {
             return Ok(json!({}));
         }
@@ -155,17 +169,30 @@ impl Client {
                 .cloned()
                 .ok_or(Error::Protocol)?;
         }
-        let specialist = text(&active, "specialist_focus_id");
-        let specialist = specialist
-            .strip_prefix(&format!("project-focus:{id}:"))
-            .unwrap_or(specialist);
-        if let Some(row) = candidates
+        let specialist_prefix = format!("project-focus:{id}:");
+        let specialist_ids = active["specialist_focus_ids"]
+            .as_array()
+            .map(|ids| {
+                ids.iter()
+                    .filter_map(|focus| focus.as_str()?.strip_prefix(&specialist_prefix))
+                    .take(3)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_else(|| {
+                let focus = text(&active, "specialist_focus_id");
+                vec![focus.strip_prefix(&specialist_prefix).unwrap_or(focus)]
+            });
+        let accepted: Vec<Value> = specialist_ids
             .iter()
-            .find(|v| text(v, "kind") == "focus" && text(v, "id") == specialist)
-            && !selected.iter().any(|v| v["id"] == row["id"])
-        {
-            selected.push(row.clone())
-        }
+            .filter_map(|item_id| {
+                candidates
+                    .iter()
+                    .find(|row| text(row, "kind") == "focus" && text(row, "id") == *item_id)
+            })
+            .cloned()
+            .collect();
+        selected.retain(|row| !accepted.iter().any(|value| row["id"] == value["id"]));
+        selected.0.splice(0..0, accepted);
         let mut focus_docs = ContextValues::default();
         let mut context_docs = ContextValues::default();
         let mut rules = ContextValues::default();

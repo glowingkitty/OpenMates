@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 from typing import Any, Mapping
+from uuid import UUID, uuid5
 
 from backend.shared.python_utils.voice_call_registry import VoiceCallBinding, require_active_call
 
@@ -21,6 +22,17 @@ class VoiceCallDelivery:
     voice_call_id: str | None = None
     voice_turn_id: str | None = None
     state_cues: bool = False
+    warm_speech: bool = False
+
+    def speech_task_id(self) -> str | None:
+        if not self.warm_speech or self.voice_turn_id is None:
+            return None
+        return call_speech_task_id(self.voice_turn_id)
+
+
+def call_speech_task_id(voice_turn_id: str) -> str:
+    """Keep transient audio and durable enqueue on one server-issued UUID."""
+    return str(uuid5(UUID(voice_turn_id), "openmates-voice-inference"))
 
 
 def _value(request: Any, key: str, default: Any = None) -> Any:
@@ -52,7 +64,7 @@ async def admit_voice_call_turn(
     )
     if binding.state != "active":
         raise ValueError("Voice call has ended")
-    return VoiceCallDelivery(True, call_id, turn_id, binding.state_cues)
+    return VoiceCallDelivery(True, call_id, turn_id, binding.state_cues, binding.spoken and binding.warm_speech)
 
 
 def _require_voice_scope(request: Any) -> None:

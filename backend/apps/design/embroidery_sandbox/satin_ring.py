@@ -18,6 +18,11 @@ the stitches gradually from one pair to the next, so only the pairs where the
 stitch direction turns (``KEEP_TURN_DEG``) or at least every ``KEEP_EVERY_MM``
 are kept; on a straight stretch that also keeps the rails straight.
 
+The outline passed in must already have every corner sharper than the column
+is wide rounded (``satin_corners.round_area``, done by the border and the
+appliqué): at a sharper tip the inner rail would end in a spike far inside it
+and the stitches there would get very long.
+
 A ring is not sewn as a satin ring, and its band stays part of the filled
 border, when its inner rail would fall apart (the design has a neck there that
 is narrower than the column), when what it encloses is narrower than
@@ -34,6 +39,7 @@ from shapely.geometry import LinearRing, LineString, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import orient
 from shapely.ops import substring
+
 
 STEP_MM = 0.4
 # Consecutive inner rail points are at least this far apart, so no rail section has zero length.
@@ -161,7 +167,14 @@ def _ring(ring: LinearRing, inner: LinearRing, band: BaseGeometry) -> SatinRing 
 
 
 def satin_rings(outline: BaseGeometry, width: float) -> list[SatinRing]:
-    """One satin ring per outline ring that can carry a column ``width`` wide."""
+    """One satin ring per outline ring that can carry a column ``width`` wide.
+
+    The caller rounds corners too sharp for the column first (``satin_corners``):
+    the border rounds its outline, the appliqué its centre line before growing
+    it by half a width. Rounding here again would round the grown appliqué
+    outline a second time, close notches its tack-down still follows and leave
+    that line outside the satin edge.
+    """
     rings: list[SatinRing] = []
     for part in getattr(outline, "geoms", [outline]):
         if not isinstance(part, Polygon) or part.is_empty:

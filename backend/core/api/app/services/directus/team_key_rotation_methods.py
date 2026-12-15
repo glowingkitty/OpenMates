@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from backend.core.api.app.services import pq_envelope_service as pq
 from backend.core.api.app.services.directus.team_methods import (
     ACTIVE_STATUS,
     TeamMethods,
@@ -26,6 +27,14 @@ TEAM_PROFILE_FIELDS = ("encrypted_name", "encrypted_description", "encrypted_pro
 
 class TeamKeyRotationError(ValueError):
     """The uploaded rotation set is stale, incomplete or inconsistent."""
+
+
+class PqEnvelopeRequiredError(TeamKeyRotationError):
+    """A pq-enrolled member needs an OMTK2 copy (HTTP 409 PQ_ENVELOPE_REQUIRED): after the
+    cut-over, and before it for an uploader that declared the v2 capability."""
+
+
+SEALED_V1 = "OMTK1."
 
 
 class TeamKeyRotationMethods:
@@ -93,8 +102,13 @@ class TeamKeyRotationMethods:
             ],
         }
 
-    async def apply(self, team_id: str, actor_user_id: str, upload: dict[str, Any]) -> int:
-        """Validate and store one rotated key set; returns the new epoch."""
+    async def apply(self, team_id: str, actor_user_id: str, upload: dict[str, Any], pq_client: bool = False) -> int:
+        """Validate and store one rotated key set; returns the new epoch.
+
+        `pq_client` is True when the uploader sent the `pq-envelopes-v2`
+        capability: such a client always seals OMTK2 for X-Wing-enrolled members,
+        so an OMTK1-only copy for one of them is refused even before the cut-over.
+        """
         await self.team.require_team_role(team_id, actor_user_id, ROTATION_ROLES)
         team = await self._team_row(team_id)
         if not team.get("rotation_pending"):
@@ -106,15 +120,22 @@ class TeamKeyRotationMethods:
         wrappers = upload.get("wrappers")
         if not isinstance(wrappers, list):
             raise TeamKeyRotationError("wrappers are required")
-        by_user: dict[str, str] = {}
+        by_user: dict[str, dict[str, Any]] = {}
         for item in wrappers:
-            user_hash = item.get("hashed_user_id") if isinstance(item, dict) else None
-            cipher = item.get("encrypted_team_key") if isinstance(item, dict) else None
-            if not isinstance(user_hash, str) or not isinstance(cipher, str) or not cipher or user_hash in by_user:
+            if not isinstance(item, dict):
                 raise TeamKeyRotationError("Invalid or duplicate Team key wrapper")
-            by_user[user_hash] = cipher
+            user_hash = item.get("hashed_user_id")
+            cipher = item.get("encrypted_team_key") or None
+            cipher_v2 = item.get("encrypted_team_key_v2") or None
+            if (not isinstance(user_hash, str) or user_hash in by_user
+                    or (cipher is None and cipher_v2 is None)
+                    or (cipher is not None and not isinstance(cipher, str))
+                    or (cipher_v2 is not None and not pq.valid_omtk2(cipher_v2))):
+                raise TeamKeyRotationError("Invalid or duplicate Team key wrapper")
+            by_user[user_hash] = {"v1": cipher, "v2": cipher_v2}
         if set(by_user) != members:
             raise TeamKeyRotationError("Wrappers must cover exactly the current active members")
+        await self._check_pq_wrappers(by_user, hash_id(actor_user_id), pq_client)
         existing_projects = await self._project_wrappers(team_id)
         project_uploads = upload.get("project_key_wrappers")
         if not isinstance(project_uploads, list):
@@ -157,8 +178,42 @@ class TeamKeyRotationMethods:
             raise RuntimeError("Team key rotation transaction returned an invalid epoch")
         return current + 1
 
+    async def _check_pq_wrappers(
+        self, by_user: dict[str, dict[str, Any]], actor_hash: str, pq_client: bool = False
+    ) -> None:
+        """OMTK2 only for pq-enrolled members and only to their registered X-Wing key.
+
+        OMTK1-only is refused for an enrolled member after the cut-over, and
+        before it when the uploader declared the v2 capability (a v2 client never
+        needs to send a classical-only copy, so one is a downgrade). The uploader's
+        own copy is wrapped with its master key, not sealed, so it needs no OMTK2.
+        """
+        from backend.core.api.app.services.direct_chat_key_service import get_account_key_by_hash
+        passed = pq.cutoff_passed()
+        for user_hash, copies in by_user.items():
+            if user_hash == actor_hash and copies["v2"] is None:
+                if copies["v1"] is None:
+                    raise TeamKeyRotationError("Invalid or duplicate Team key wrapper")
+                continue
+            if not passed and not pq_client and copies["v2"] is None:
+                if copies["v1"] is None:
+                    raise TeamKeyRotationError("Invalid or duplicate Team key wrapper")
+                continue
+            registered = (await get_account_key_by_hash(self.directus, user_hash) or {}).get("pq_key_id")
+            enrolled = bool(registered)
+            if copies["v2"] is not None and not enrolled:
+                raise TeamKeyRotationError("OMTK2 wrapper for a member without a post-quantum key")
+            if copies["v2"] is not None and pq.envelope_key_id(copies["v2"], "OMTK2.") != registered:
+                raise TeamKeyRotationError("OMTK2 wrapper is not sealed to the member's post-quantum key")
+            if (passed or pq_client) and enrolled and copies["v2"] is None:
+                raise PqEnvelopeRequiredError(pq.PQ_ENVELOPE_REQUIRED)
+            if copies["v1"] is None and copies["v2"] is None:
+                raise TeamKeyRotationError("Invalid or duplicate Team key wrapper")
+            if copies["v1"] is None and not passed:
+                raise TeamKeyRotationError("encrypted_team_key is required before the cut-over")
+
     async def claim(self, team_id: str, user_id: str, epoch: int, encrypted_team_key: str) -> None:
-        """Replace the member's own sealed (`OMTK1.`) wrapper with their master-key wrapper."""
+        """Replace the member's sealed wrappers (OMTK1 and OMTK2) with their master-key wrapper."""
         await self.team.require_team_role(team_id, user_id, {"owner", "admin", "member", "viewer"})
         team = await self._team_row(team_id)
         if epoch != int(team.get("team_key_epoch") or 1):
@@ -169,7 +224,7 @@ class TeamKeyRotationMethods:
                 "filter[hashed_team_id][_eq]": hash_id(team_id),
                 "filter[hashed_user_id][_eq]": hash_id(user_id),
                 "filter[team_key_epoch][_eq]": epoch,
-                "fields": "id,encrypted_team_key",
+                "fields": "id,encrypted_team_key,encrypted_team_key_v2",
                 "limit": 1,
             },
             no_cache=True,
@@ -177,11 +232,15 @@ class TeamKeyRotationMethods:
         )
         if not isinstance(rows, list) or not rows:
             raise TeamPermissionError("Team permission denied")
-        if not str(rows[0].get("encrypted_team_key") or "").startswith("OMTK1."):
+        current = str(rows[0].get("encrypted_team_key") or "")
+        has_sealed = current.startswith(SEALED_V1) or bool(rows[0].get("encrypted_team_key_v2"))
+        if not has_sealed:
             raise TeamKeyRotationError("Team key wrapper is not a sealed rotation wrapper")
-        if encrypted_team_key.startswith("OMTK1."):
+        if encrypted_team_key.startswith((SEALED_V1, "OMTK2.")):
             raise TeamKeyRotationError("Claimed wrapper must be master-key wrapped")
-        if not await self.directus.update_item(
-            "team_key_wrappers", rows[0]["id"], {"encrypted_team_key": encrypted_team_key}, admin_required=True
-        ):
+        # Only the master-key wrapper stays at rest: every sealed copy is cleared.
+        patch: dict[str, Any] = {"encrypted_team_key": encrypted_team_key}
+        if rows[0].get("encrypted_team_key_v2"):
+            patch["encrypted_team_key_v2"] = None
+        if not await self.directus.update_item("team_key_wrappers", rows[0]["id"], patch, admin_required=True):
             raise RuntimeError("Failed to store claimed Team key wrapper")

@@ -19,7 +19,7 @@ test.describe('Assistant response activity', () => {
     await waitForComponentPreview(page);
     const toggle = page.getByTestId('assistant-activity-toggle');
     await expect(toggle).toHaveCount(1);
-    await expect(toggle).toHaveText("Activated 'Deep research' & worked in sub chats.");
+    await expect(toggle).toHaveText("Activated ‘Deep research’ focus mode & worked in sub chats.");
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByText('A concise research answer.')).toBeVisible();
     await toggle.click();

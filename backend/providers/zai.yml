@@ -1,6 +1,6 @@
 # backend/providers/zai.yml
 # Z.ai provider config (GLM models).
-# GLM models use Mistral, OpenRouter, or AWS Bedrock according to their version.
+# GLM models use Mistral, Hetzner, OpenRouter, or AWS Bedrock according to the model.
 ---
 provider_id: "zai"
 name: "Z.ai"
@@ -9,6 +9,12 @@ logo_svg: "logos/zai.svg"
 privacy_policy: "https://docs.z.ai/legal-agreement/privacy-policy"
 
 optional_keys:
+  - env_key: "SECRET__HETZNER__API_KEY"
+    vault_path: "kv/data/providers/hetzner"
+    vault_key: "api_key"
+    description: "Optional Hetzner Inference API token for the EU-hosted GLM models."
+    setup_url: "https://console.hetzner.com/create/inference-token"
+    docs_url: "https://docs.hetzner.com/ai/inference-api/overview"
   - env_key: "SECRET__MISTRAL_AI__API_KEY"
     vault_path: "kv/data/providers/mistral_ai"
     vault_key: "api_key"
@@ -72,6 +78,130 @@ models:
         currency: USD
       output_per_million_token:
         price: 4.40
+        currency: USD
+        max_context: 1048576
+    features:
+      max_output_tokens: 128000
+      tool_use: true
+      streaming: true
+
+  - id: "zai-glm-5.3-hetzner"
+    name: "GLM 5.3 (Hetzner EU)"
+    description: >-
+      Z.ai's long-context reasoning model, hosted by Hetzner on its own servers in the EU with zero data retention.
+    country_origin: "CN"
+    for_app_skill: "ai.ask"
+    release_date: "2026-09-15"
+    capability_level: "high"
+    allow_auto_select: false # An explicit hosting choice; never picked automatically.
+    reasoning: true
+    reasoning_effort: "high"
+    search_aliases: ["hetzner", "eu hosted"]
+    input_types: [text]
+    output_types: [text]
+    default_server: "hetzner"
+    servers:
+      # Only host on purpose: no other server and no external_ids.openrouter, so
+      # a selected request never leaves Hetzner for inference.
+      - id: "hetzner"
+        reasoning_control:
+          parameter: reasoning_effort
+          levels: {LOW: "low", MEDIUM: "high", HIGH: "high", EXTRA_HIGH: "max"}
+          source_url: https://docs.hetzner.com/ai/inference-api/api-usage/compatibility
+        name: "Hetzner (EU)"
+        model_id: "zai-org/GLM-5.3"
+        region: "EU"
+    # Supplier prices in EUR excl. VAT, verified 2026-12-04:
+    # https://docs.hetzner.com/ai/inference-api/billing
+    # Converted at the ECB reference rate of 2026-12-03 (1 EUR = 1.0827 USD), rounded up.
+    pricing:
+      tokens:
+        input:
+          per_credit_unit: 980
+        cache_read:
+          per_credit_unit: 3900
+        output:
+          per_credit_unit: 245
+    cache_pricing:
+      enabled: true
+      write_billing: included_in_input
+      eligible_hosts: [hetzner]
+      source_url: https://docs.hetzner.com/ai/inference-api/billing
+      reviewed_on: "2026-12-04"
+      status: verified_for_activation
+      expires_on: "2027-03-04"
+    costs:
+      input_per_million_token:
+        price: 0.6822
+        currency: USD
+        max_context: 1048576
+      cached_input_per_million_token:
+        price: 0.1711
+        currency: USD
+      output_per_million_token:
+        price: 2.7285
+        currency: USD
+        max_context: 1048576
+    features:
+      max_output_tokens: 128000
+      tool_use: true
+      streaming: true
+
+  - id: "zai-glm-5.3-flash-hetzner"
+    name: "GLM 5.3 Flash (Hetzner EU)"
+    description: >-
+      Z.ai's fast, low-cost GLM model, hosted by Hetzner on its own servers in the EU with zero data retention.
+    country_origin: "CN"
+    for_app_skill: "ai.ask"
+    release_date: "2026-09-15"
+    capability_level: "medium"
+    allow_auto_select: false # An explicit hosting choice; never picked automatically.
+    reasoning: true
+    reasoning_effort: "low"
+    search_aliases: ["hetzner", "eu hosted"]
+    input_types: [text]
+    output_types: [text]
+    default_server: "hetzner"
+    servers:
+      # Only host on purpose: no other server and no external_ids.openrouter, so
+      # a selected request never leaves Hetzner for inference.
+      - id: "hetzner"
+        reasoning_control:
+          parameter: reasoning_effort
+          levels: {LOW: "low", MEDIUM: "low", HIGH: "high", EXTRA_HIGH: "max"}
+          source_url: https://docs.hetzner.com/ai/inference-api/api-usage/compatibility
+        name: "Hetzner (EU)"
+        model_id: "zai-org/GLM-5.3-Flash"
+        region: "EU"
+    # Supplier prices in EUR excl. VAT, verified 2026-12-04:
+    # https://docs.hetzner.com/ai/inference-api/billing
+    # Converted at the ECB reference rate of 2026-12-03 (1 EUR = 1.0827 USD), rounded up.
+    pricing:
+      tokens:
+        input:
+          per_credit_unit: 6160
+        cache_read:
+          per_credit_unit: 24605
+        output:
+          per_credit_unit: 1540
+    cache_pricing:
+      enabled: true
+      write_billing: included_in_input
+      eligible_hosts: [hetzner]
+      source_url: https://docs.hetzner.com/ai/inference-api/billing
+      reviewed_on: "2026-12-04"
+      status: verified_for_activation
+      expires_on: "2027-03-04"
+    costs:
+      input_per_million_token:
+        price: 0.1083
+        currency: USD
+        max_context: 1048576
+      cached_input_per_million_token:
+        price: 0.0271
+        currency: USD
+      output_per_million_token:
+        price: 0.4331
         currency: USD
         max_context: 1048576
     features:

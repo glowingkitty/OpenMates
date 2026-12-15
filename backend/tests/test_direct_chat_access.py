@@ -10,6 +10,7 @@ from backend.core.api.app.services.direct_chat_access import (
     is_personal_retention_chat,
     project_direct_chat_metadata,
     require_direct_chat_access,
+    team_chat_relay_recipient_hashes,
     validate_direct_chat_metadata,
 )
 from backend.core.api.app.services.directus.team_methods import hash_id
@@ -87,3 +88,30 @@ def test_personal_retention_excludes_team_and_direct_chats():
     assert not is_personal_retention_chat(direct_row(), owner)
     assert not is_personal_retention_chat(malformed_direct, owner)
     assert not is_personal_retention_chat(personal, hash_id("bob"))
+
+
+class ChatRowDirectus:
+    def __init__(self, rows):
+        self.rows = rows
+
+    async def get_items(self, collection, params, **_kwargs):
+        assert collection == "chats"
+        return self.rows
+
+
+# contract-test: supporting surface=rest_api assertions=teams.direct-chat.participant-isolation
+@pytest.mark.anyio
+async def test_live_relay_of_a_direct_chat_reaches_only_its_participants():
+    members = {hash_id("alice"), hash_id("bob"), hash_id("owner")}
+    chat_id = "00000000-0000-0000-0000-000000000001"
+    relay = await team_chat_relay_recipient_hashes(ChatRowDirectus([direct_row()]), chat_id, "team", members)
+    assert sorted(relay) == sorted([hash_id("alice"), hash_id("bob")])
+    team_row = {"id": chat_id, "hashed_team_id": hash_id("team"), "chat_visibility": "team",
+                "participant_user_hashes": None, "participant_key_envelopes": None}
+    assert sorted(await team_chat_relay_recipient_hashes(ChatRowDirectus([team_row]), chat_id, "team", members)) == sorted(members)
+    # Fail closed: a malformed or other-Team Direct row, or an unreadable lookup, relays to no one.
+    malformed = {**direct_row(), "participant_key_envelopes": {}}
+    assert await team_chat_relay_recipient_hashes(ChatRowDirectus([malformed]), chat_id, "team", members) == []
+    assert await team_chat_relay_recipient_hashes(ChatRowDirectus([direct_row()]), chat_id, "other-team", members) == []
+    assert await team_chat_relay_recipient_hashes(ChatRowDirectus(None), chat_id, "team", members) == []
+    assert await team_chat_relay_recipient_hashes(ChatRowDirectus([]), chat_id, "team", members) == []

@@ -305,8 +305,10 @@ def test_restart_prepares_after_lease_and_recreates_stale_translation_consumers(
     overlay = tmp_path / "artifact/docker-compose.translations.json"
     monkeypatch.setattr(sessions, "PRODUCT_RUNTIME_CHECKOUT", checkout)
     monkeypatch.setattr(sessions, "_docker_checkout_root", lambda _session: checkout)
-    monkeypatch.setattr(sessions, "_ensure_product_runtime_checkout", lambda *, refresh: checkout)
+    monkeypatch.setattr(sessions, "_ensure_product_runtime_checkout", lambda *, refresh, target=None: checkout)
     monkeypatch.setattr(sessions, "_current_git_sha", lambda _checkout: "a" * 40)
+    monkeypatch.setattr(sessions, "_prestage_dev_runtime_images", lambda *_args, **_kwargs: ("a" * 40, {}))
+    monkeypatch.setattr(sessions, "_dev_runtime_image_kinds", lambda *_args: {})
     monkeypatch.setattr(sessions, "available_docker_services", lambda _checkout: {"api", "workflow-worker"})
     monkeypatch.setattr(sessions, "request_docker_restart", lambda *_args: {"id": "op"})
     monkeypatch.setattr(sessions, "wait_for_docker_operation_admitted", lambda *_args, **_kwargs: events.append("admitted"))
@@ -323,4 +325,4 @@ def test_restart_prepares_after_lease_and_recreates_stale_translation_consumers(
     monkeypatch.setattr(sessions, "_record_product_runtime_services", lambda *_args: None)
     sessions.cmd_docker_restart(argparse.Namespace(session="40fc", service=["api"], timeout=1, poll=1, health_timeout=1, build=False))
     assert events[:3] == ["admitted", "drained", "prepared"]
-    assert ["up", "-d", "--no-deps", "--force-recreate", "api", "workflow-worker"] in events
+    assert ["up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate", "api", "workflow-worker"] in events

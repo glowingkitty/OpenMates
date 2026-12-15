@@ -11,7 +11,9 @@
 # At the end of each stream the reply's embed references are remembered under
 # a short-lived key per user, chat and logical message id; the next stream of
 # the same reply re-emits them first, in their original order. Only reference
-# ids cross this boundary (type, embed_id, app_id, skill_id): never text,
+# ids cross this boundary (type, embed_id, app_id, skill_id), plus the
+# Project-file marker of a code embed (its Project path and new/changed) so the
+# client can still fold the reply's files into one folder card: never text,
 # queries, file contents or results. The embeds themselves stay encrypted.
 
 from __future__ import annotations
@@ -28,6 +30,8 @@ MAX_CARRIED_REFERENCES = 80
 _REFERENCE_KEYS = ("type", "embed_id", "app_id", "skill_id")
 _FENCE = re.compile(r"```json\s*\n(\{.*?\})\s*\n```", re.DOTALL)
 _SAFE_VALUE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+_PROJECT_CHANGES = ("new", "changed")
+_PROJECT_PATH = re.compile(r"^(?!/)[^\x00-\x1f\x7f]{1,512}$")
 
 
 def reply_references_key(user_id: str, chat_id: str, message_id: str) -> str:
@@ -43,6 +47,11 @@ def _clean_reference(raw: Any) -> dict[str, str] | None:
         return None
     if not all(_SAFE_VALUE.match(value) for value in clean.values()):
         return None
+    path, change = raw.get("project_path"), raw.get("project_change")
+    if (clean["type"] == "code" and isinstance(path, str) and _PROJECT_PATH.match(path)
+            and ".." not in path.split("/") and change in _PROJECT_CHANGES):
+        clean["project_path"] = path
+        clean["project_change"] = change
     return clean
 
 

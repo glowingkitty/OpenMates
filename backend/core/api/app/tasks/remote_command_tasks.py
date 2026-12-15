@@ -30,6 +30,38 @@ def schedule_remote_command_review_expiration(
     )
 
 
+# A review event is published once; when the page missed it, the same pending
+# review is offered again so the turn does not wait for an approval it never showed.
+REMOTE_COMMAND_REVIEW_REOFFER_SECONDS = (10, 30, 90)
+
+
+def schedule_remote_command_review_reoffers(*, user_id: str, execution_id: str) -> None:
+    for countdown in REMOTE_COMMAND_REVIEW_REOFFER_SECONDS:
+        app.send_task(
+            "app.tasks.remote_commands.reoffer_review",
+            kwargs={"user_id": user_id, "execution_id": execution_id},
+            queue="persistence",
+            countdown=countdown,
+            task_id=f"remote-command-review-reoffer-{execution_id}-{countdown}",
+        )
+
+
+@app.task(
+    name="app.tasks.remote_commands.reoffer_review",
+    base=BaseServiceTask,
+    bind=True,
+)
+def reoffer_remote_command_review(self: BaseServiceTask, *, user_id: str, execution_id: str) -> bool:
+    return asyncio.run(_reoffer_remote_command_review(self, user_id=user_id, execution_id=execution_id))
+
+
+async def _reoffer_remote_command_review(task: BaseServiceTask, *, user_id: str, execution_id: str) -> bool:
+    await task.initialize_services()
+    return await RemoteCommandService(task.cache_service).reoffer_review(
+        user_id=user_id, execution_id=execution_id, now=int(time.time())
+    )
+
+
 @app.task(
     name="app.tasks.remote_commands.expire_review",
     base=BaseServiceTask,

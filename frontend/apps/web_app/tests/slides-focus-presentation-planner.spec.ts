@@ -120,7 +120,7 @@ test('the presentation planner focus takes a beginner from idea to a reviewed de
 	try {
 		await reply('@focus:slides:plan_presentation I need slides for my hackathon project but I don\'t know how to start', 'p1', 'beginner');
 		// The activated focus shows in the reply's activity summary (assistantActivitySummary.ts).
-		await expect(page.getByTestId('assistant-activity-summary-text').filter({ hasText: "Activated 'Plan a presentation'" }).first())
+		await expect(page.getByTestId('assistant-activity-summary-text').filter({ hasText: "Activated ‘Plan a presentation’ focus mode" }).first())
 			.toBeVisible({ timeout: 60_000 });
 		await expect(last()).toContainText('Three simple questions');
 		await screenshot(page, 'planner-goal-questions');

@@ -273,6 +273,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
   private turnAdmission: Promise<void> = Promise.resolve();
   /** Core builds: the call's chat is loaded into the Worker core (turns are built there). */
   private coreAdmitted = false;
+  private deferProjectContext = false;
   private interruptedSpeechTasks = new Set<string>();
   private assistantMessagesByTask = new Map<string, string>();
   private assistantTasksByMessage = new Map<string, string>();
@@ -446,6 +447,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
     this.turnWrites.clear();
     this.turnAdmission = Promise.resolve();
     this.coreAdmitted = false;
+    this.deferProjectContext = false;
     this.callTurnIds.clear();
     this.sourceReferences.clear();
     this.earlyTurns.clear();
@@ -498,6 +500,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
       // Unlock output in the initiating gesture without requesting microphone
       // permission. Capture and provider connection require the saved profile ack.
       audio.unlock();
+      assistantSpeechController.setCallPcmOutput(audio);
       assistantSpeechController.primeForAutoplay();
       this.background = this.createBackground();
       this.background.prime();
@@ -594,12 +597,29 @@ export class VoiceCallController implements VoiceCallControllerLike {
     url.searchParams.set('token', token);
     const socket = new WebSocket(url);
     this.socket = socket;
-    socket.onopen = () => {
+    socket.onopen = async () => {
+      let openingRouting = {};
+      if (import.meta.env.VITE_OPENMATES_RUST_CORE === '1') {
+        try {
+          const [{ userProfile }, { rustModelRoutingRestrictionsForTurn }] = await Promise.all([
+            import('../stores/userProfile'), import('./rustCore/send/rustRoutingRestrictions'),
+          ]);
+          const profile = get(userProfile);
+          if (profile.user_id) {
+            openingRouting = { opening_model_routing_restrictions: await rustModelRoutingRestrictionsForTurn(profile) };
+          }
+        } catch (error) {
+          console.warn('[VoiceCall] Early opening policy unavailable', error instanceof Error ? error.name : 'unknown');
+        }
+      }
       if (generation !== this.generation || this.socket !== socket) return;
       // A resumed call omits the cleanup attempt: the server then never treats
       // the chat as an empty shell it may retire.
       this.send({ type: 'start', chat_id: chatId, startup_audio_allowance_ms: 10_000,
         instant_feedback: true,
+        playback_on_call_socket: true,
+        ...(this.audio?.playbackAudioTime != null ? { voice_playback_pcm24: true } : {}),
+        ...openingRouting,
         ...(cleanupAttemptId ? { cleanup_attempt_id: cleanupAttemptId } : {}),
         speech_output_transport: SPEECH_OUTPUT_TRANSPORT,
         // Core builds prepare a turn early on `turn.likely_end`; the server sends
@@ -789,9 +809,20 @@ export class VoiceCallController implements VoiceCallControllerLike {
         ((message.type === 'transcript' && typeof message.text === 'string' && !!message.text.trim()) ||
           message.type === 'voice_source_frame')) this.cleanupAttempt.contentAttempted = true;
     switch (message.type) {
+      case 'assistant_speech_audio':
+        if (this.state.status === 'live' && message.call_id === this.state.callId) {
+          assistantSpeechController.handleAudio(message.payload);
+        }
+        break;
+      case 'assistant_speech_status':
+        if (this.state.status === 'live' && message.call_id === this.state.callId) {
+          assistantSpeechController.handleCallStatus(message.payload);
+        }
+        break;
       case 'ready': {
         if (this.state.status !== 'connecting' || typeof message.call_id !== 'string') return;
         if (message.speech_output_transport !== SPEECH_OUTPUT_TRANSPORT) { this.fail('call_unavailable'); return; }
+        this.deferProjectContext = message.fast_voice_project_context === true;
         this.audioGate?.setVerifiedEndpoint(message.verified_endpoint === true);
         this.startedAt = performance.now();
         this.clockUpdatedAt = this.startedAt;
@@ -892,16 +923,21 @@ export class VoiceCallController implements VoiceCallControllerLike {
         if (sameTask && taskId && chatId) void this.canonicalService?.sendCancelAiTask(taskId, chatId).catch(() => {});
         return;
       }
+      case 'turn.prepare':
       case 'turn.likely_end':
       case 'turn.resumed': {
-        // Speech probably ended: the core may prepare the turn's
-        // text-independent half. A resume drops it; nothing is sent either way.
+        // A capture or endpoint hint permits text-independent preparation.
+        // Chat admission still requires a final transcript.
         const { callId, chatId } = this.state;
         const id = message.message_id;
         if (this.state.status !== 'live' || !callId || !chatId || message.call_id !== callId ||
             typeof id !== 'string' || id.length > 128 || this.turnWrites.has(id)) return;
-        if (message.type === 'turn.resumed') this.earlyTurns.withdraw(id);
-        else if (this.coreAdmitted) this.earlyTurns.hint(chatId, id);
+        if (message.type === 'turn.resumed') {
+          if (!this.deferProjectContext) this.earlyTurns.withdraw(id);
+        } else if (this.coreAdmitted && (message.type !== 'turn.prepare' || this.deferProjectContext)) {
+          this.earlyTurns.hint(chatId, id, (phase, timing) =>
+            reportVoiceCallTurnDelivery({ callId, chatId, turnId: id }, `early_${phase}`, undefined, undefined, timing));
+        }
         return;
       }
       case 'transcript': {
@@ -912,7 +948,14 @@ export class VoiceCallController implements VoiceCallControllerLike {
         const id = message.message_id;
         if (message.final !== true) {
           // Partial drafts are display-only; they grant no chat authority.
-          if (!this.turnWrites.has(id)) this.update({ liveTranscript: { messageId: id, text: message.text, submitted: false } });
+          if (!this.turnWrites.has(id)) {
+            if (this.deferProjectContext && this.coreAdmitted && !this.state.assistantSpeaking &&
+                !this.state.assistantGenerating && id.length <= 128) {
+              this.earlyTurns.hint(chatId, id, (phase, timing) =>
+                reportVoiceCallTurnDelivery({ callId, chatId, turnId: id }, `early_${phase}`, undefined, undefined, timing));
+            }
+            this.update({ liveTranscript: { messageId: id, text: message.text, submitted: false } });
+          }
           return;
         }
         if (this.turnWrites.has(id)) return;
@@ -932,6 +975,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
           let early = this.earlyTurns.take(id);
           const writeTurn = () => sendVoiceCallTurn({ callId, chatId, turnId: id, text: message.text as string,
             createdAt: typeof message.created_at === 'number' ? message.created_at : undefined,
+            deferProjectContext: this.deferProjectContext,
             embedReferences: this.sourceReferences.get(id),
             ...(heardBoundary ? { heardBoundary } : {}),
             onVisible: clearLive, early: (() => { const prepared = early; early = undefined; return prepared; })(),
@@ -1012,8 +1056,10 @@ export class VoiceCallController implements VoiceCallControllerLike {
         return;
       case 'transcript.discarded':
         // Echo, backchannel, stop words and empty turns never become messages.
-        if (message.call_id === this.state.callId && typeof message.message_id === 'string' &&
-            this.state.liveTranscript?.messageId === message.message_id) this.update({ liveTranscript: null });
+        if (message.call_id === this.state.callId && typeof message.message_id === 'string') {
+          this.earlyTurns.withdraw(message.message_id);
+          if (this.state.liveTranscript?.messageId === message.message_id) this.update({ liveTranscript: null });
+        }
         return;
       case 'text_input_rejected':
         if (typeof message.message_id === 'string') void this.settleTyped(message.message_id, false);

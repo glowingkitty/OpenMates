@@ -50,3 +50,15 @@ def test_user_revision_commit_is_reachable_for_the_web_app():
         for matcher in ("@webapp_general_options {", "@webapp_actual {"):
             block = text.split(matcher, 1)[1].split("}", 1)[0]
             assert route in block.split(), (name, matcher)
+
+
+def test_encrypted_draft_reads_reach_session_authentication():
+    """Keep the draft route out of developer CORS and preserve credentialed preflight."""
+    for template in ("dev_server/Caddyfile", "prod_server/Caddyfile", "Caddyfile.example"):
+        config = (ROOT / "deployment" / template).read_text()
+        matcher = config.split("@encrypted_draft_read {", 1)[1].split("}", 1)[0]
+        assert matcher.split() == ["path", "/v1/drafts/*", "method", "GET", "OPTIONS"], template
+        handler = config.split("handle @encrypted_draft_read {", 1)[1].split("}", 1)[0]
+        upstream = "<API_UPSTREAM>" if template == "Caddyfile.example" else "localhost:8000"
+        assert handler.split() == ["reverse_proxy", upstream], template
+        assert config.count("/v1/drafts/*") == 1, template

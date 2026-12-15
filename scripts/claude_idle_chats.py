@@ -129,10 +129,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import claude_chat_continue  # noqa: E402  (path set above)
 import claude_chat_pending  # noqa: E402  (path set above)
+import chat_wake_policy  # noqa: E402  (path set above)
 import claude_chat_waiters  # noqa: E402  (path set above)
 import claude_weekly_model  # noqa: E402  (path set above)
 import codex_chats  # noqa: E402  (path set above)
 import host_load_guard  # noqa: E402  (path set above)
+import openmates_pause  # noqa: E402  (path set above)
 import worktree_wip  # noqa: E402  (path set above)
 
 DEFAULTS = {
@@ -155,11 +157,15 @@ DEFAULTS = {
     # than passive_rss_mb only waits (CI, deploy, a Mac lock, a remote build) and holds no slot.
     "passive_cpu_share": 0.05,
     "passive_rss_mb": 400.0,
+    # Owner, 2026-12-04: a chat whose last step is older than this and whose commands are quiet
+    # (a waiter, a stalled CI wait, a forgotten dev server) holds no slot, whatever it still waits for.
+    "stale_slot_minutes": 15.0,
 }
 TERM_WAIT_SECONDS = 20.0
 TAIL_BYTES = 512 * 1024
 WORKER_MARKERS = ("--sdk-url", "/code/sessions/")
 TOOL_SERVER_MARKER = "mcp"
+CODEX_HOST = "codex-code-mode-host"  # Codex's own helper process: lives as long as the chat, not its work
 REFUSED_PREFIX = "UserPromptSubmit operation blocked by hook"
 EXIT_NO_ROOM = 3
 QUESTION_RE = re.compile(
@@ -210,6 +216,8 @@ def admission_limit(config: dict, *, production: bool = False) -> int:
 
     Until 2026-11-28 this was min(max_running=20, 16 CPUs) - 1 = 15, which is why start_chat
     said "admission limit 15" while the process cap said 20."""
+    if config.get("active_slot_policy"):
+        return 20
     limit = min(int(config["max_working"]), os.cpu_count() or 1)
     return limit + 1 if production else limit
 
@@ -238,7 +246,7 @@ class Chat:
     refusal_at: str = ""
     waiters: list = field(default_factory=list)  # claude_chat_waiters.Waiter: disk, CI, handoff, background
     pushed_question: str = ""  # a ❓ push sent after the user's last prompt (open until they answer)
-    pushed_done: str = ""  # "done" (✅ after the last prompt) or "parked" (✅ with --paused-until)
+    pushed_done: str = ""  # "done" (✅ after the last prompt) or "parked" (⏸️)
     agents: list[str] = field(default_factory=list)  # background sub-agents still at work (claude_chat_continue)
     transcript: str = ""  # path of its main transcript
     protected: bool = False
@@ -346,6 +354,8 @@ def decide(chat: Chat, now: float, config: dict, own_session_id: str, idle_minut
     if idle_minutes is not None:
         return Decision("stop", f"idle {idle / 60:.0f} min, host short on memory; reopens in "
                         f"{claude_chat_continue.REOPEN_MINUTES:.0f} min to continue", reopen=True)
+    if config.get("active_slot_policy"):
+        return Decision("stop", f"idle {idle / 60:.0f} min; a message reopens it")
     return Decision("continue", f"idle {idle / 60:.0f} min without ✅, question or waiter: woken to continue")
 
 
@@ -356,6 +366,8 @@ def closable(chat: Chat) -> bool:
 
 def cap_victims(chats: list[Chat], now: float, config: dict, own_session_id: str, room: int = 0) -> list[Chat]:
     """Chats to suspend so that at most max_running - room processes run; longest idle first."""
+    if config.get("active_slot_policy"):
+        return []  # Admission never interrupts another chat to make room.
     excess = len(chats) + room - int(config["max_running"])
     if excess <= 0:
         return []
@@ -425,7 +437,9 @@ def pushed_question(session_id: str, last_prompt_at: float, markers: Path | None
 
 
 def pushed_done(marker: dict) -> str:
-    """'done' or 'parked' for a ✅ marker (from pushed()), else ''."""
+    """Recognize parked chats, including pause markers saved before the icon changed."""
+    if marker.get("kind") == "⏸️":
+        return "parked"
     if marker.get("kind") != "✅":
         return ""
     return "parked" if marker.get("paused_until") else "done"
@@ -799,8 +813,9 @@ def command_usage(pid: int) -> tuple[float, float] | None:
         if child in seen:
             continue
         seen.add(child)
-        if TOOL_SERVER_MARKER in " ".join(_cmdline_args(child)).lower():
-            continue  # MCP servers live as long as the chat; they are not its work
+        command = " ".join(_cmdline_args(child)).lower()
+        if TOOL_SERVER_MARKER in command or CODEX_HOST in command:
+            continue  # MCP servers and Codex's host live as long as the chat; they are not its work
         fields = _read(Path(f"/proc/{child}/stat")).rsplit(")", 1)[-1].split()
         if len(fields) < 22:
             continue
@@ -877,6 +892,31 @@ def drop_spent_timers(waiters: dict[str, list], live: list[Chat], registry: dict
     return dropped
 
 
+def _quiet_commands(pid: int, config: dict) -> bool:
+    """Whether a chat's commands do no real work: their CPU share stays below passive_cpu_share.
+
+    Memory does not count here: a dev server left running for a day holds memory but does no work."""
+    usage = command_usage(pid)
+    return usage is not None and usage[0] < config["passive_cpu_share"]
+
+
+def stale_wait(chat: Chat, now: float, config: dict) -> bool:
+    """Owner, 2026-12-04: only a chat at work holds a slot (a model turn or a command really running).
+
+    0ecd047f held a slot for 60 min inside `ci_coordinator.py wait` on a stalled job whose waiter
+    was already "ready". A chat whose last step is older than stale_slot_minutes, that runs no
+    sub-agent and whose commands are quiet only waits, so it holds no slot. A turn without any
+    command (the model is generating) always holds its slot."""
+    if now - chat.last_activity <= float(config["stale_slot_minutes"]) * 60 or chat.agents:
+        return False
+    if chat.status not in {"idle", "shell", "busy"}:
+        return False
+    commands = [command for command in chat.children if TOOL_SERVER_MARKER not in command.lower()]
+    if not commands:
+        return chat.status != "busy"
+    return _quiet_commands(chat.pid, config)
+
+
 def slot_reason(chat: Chat, now: float, config: dict) -> str:
     """Why this running Claude chat holds an admission slot, or '' when it is idle.
 
@@ -888,7 +928,7 @@ def slot_reason(chat: Chat, now: float, config: dict) -> str:
     a registered CI waiter, a quiet foreground or background command (CI wait, deploy wait,
     Mac lock, remote build).
     """
-    if passive_wait(chat, now, config):
+    if passive_wait(chat, now, config) or stale_wait(chat, now, config):
         return ""
     if chat.status == "waiting":
         # Owner, 2026-11-29: a chat stuck at a question, permission or other dialog (3d0fd39f,
@@ -917,12 +957,21 @@ def slot_reason(chat: Chat, now: float, config: dict) -> str:
 def codex_slot_reason(chat_id: str, pid: int, now: float, config: dict, directory: Path) -> str:
     """Why a running Codex chat holds an admission slot, or '' when it is idle (see slot_reason)."""
     activity, state = codex_chats.turn_activity(chat_id)
+    stale = now - activity > float(config["stale_slot_minutes"]) * 60
     if state != "idle":
-        return "turn running" if state else "no finished turn yet"
+        if state or not stale:
+            return "turn running" if state else "no finished turn yet"
+        return ""  # never finished a turn and silent for longer than stale_slot_minutes: stuck
     if now - activity <= config["idle_stop_minutes"] * 60:
         return f"active {(now - activity) / 60:.0f} min ago"
-    if not codex_can_suspend(chat_id, pid, directory, config):
+    if codex_can_suspend(chat_id, pid, directory, config):
+        return ""
+    if not stale:
         return "a message or background process is pending"
+    # Owner, 2026-12-04: 189fe8b5 and 2e9d64a0 held slots for 37 h as "pending" because a vite dev
+    # server they had started was still running. After stale_slot_minutes only real work counts.
+    if _real_children(pid) and not _quiet_commands(pid, config):
+        return "a background command is running"
     return ""
 
 
@@ -1036,6 +1085,9 @@ def exit_cleanly(chat: Chat) -> bool:
 
 SETUP_OFFER = "Teach auto mode about your environment"  # Claude Code's onboarding offer; Esc declines it
 DEAD_PANE_SECONDS = 120.0
+# The pane listing grows with dead tabs (76 s for 378 tabs on 2026-12-04). With the old 30 s limit
+# every cycle skipped the tidy, so dead tabs were never closed and the listing only got slower.
+LISTING_TIMEOUT = 180.0
 
 
 def close_setup_offer(chat: Chat, directory: Path) -> bool:
@@ -1095,7 +1147,7 @@ def close_dead_panes(sessions: list[str], directory: Path, now: float, owners: d
     marks, seen, closed = load_marks(directory, "dead_panes.json"), {}, []
     for session in sessions:
         try:
-            listing = run(session, "list-panes", "--json", "--tab")
+            listing = run(session, "list-panes", "--json", "--tab", timeout=LISTING_TIMEOUT)
             tabs = run(session, "list-tabs")
         except (OSError, subprocess.TimeoutExpired):
             log_event(directory, {"event": "zellij_tidy_skipped", "session": session,
@@ -1164,6 +1216,80 @@ WAKE_SUBMIT_TRIES = 3  # Enter presses before a typed wake-up counts as unsent
 WAKE_SUBMIT_PAUSE = 0.4  # seconds; grows per try so a long paste can settle before Enter
 HOOK_BLOCK_MARK = "operation blocked by hook"
 _sleep = time.sleep  # tests replace it
+WAKE_CONFIRM_SECONDS = 30  # submit -> transcript record; repository UserPromptSubmit hooks take up to ~15 s
+WAKE_CONFIRM_POLL = 1.0
+_PASTED = re.compile(r'^\s*<pasted_content(?:\s[^>]*)?>\s*', re.S)
+
+
+def unwrap_pasted(text: str) -> str:
+    """A prompt without Claude Code's leading <pasted_content id="…"> wrapper (seen from 2026-12-04)."""
+    text = text or ""
+    if not _PASTED.match(text):
+        return text
+    return _PASTED.sub("", text, count=1).replace("</pasted_content>", "").strip()
+
+
+def _squash(text: str) -> str:
+    return " ".join(_PASTED.sub("", text or "").replace("</pasted_content>", " ").split())
+
+
+def wake_recorded(transcript: str, text: str, since: float) -> str:
+    """'taken' once the chat recorded the wake after `since`, 'refused' when a hook refused it, else ''.
+
+    Taken: a user prompt with the text (also inside Claude Code's <pasted_content> wrapper), or a
+    queued_command attachment / queue enqueue when the turn was still ending. An empty box alone
+    proves nothing (2026-12-05, TASK-352: the connector reported owner messages delivered or lost
+    from the screen and from a reader that skipped wrapped prompts)."""
+    wanted = _squash(text)[:160]
+    if not wanted:
+        return ""
+    try:
+        with open(transcript, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - TAIL_BYTES))
+            lines = handle.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return ""
+    for line in lines[1:] if size > TAIL_BYTES else lines:  # a cut first line is no record
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("isSidechain") or _iso(record.get("timestamp")) < since - 2:
+            continue
+        kind = record.get("type")
+        attachment = record.get("attachment") if isinstance(record.get("attachment"), dict) else {}
+        if kind == "system" and HOOK_BLOCK_MARK in _text(record) and wanted[:60] in _squash(_text(record)):
+            return "refused"
+        if kind == "user" and not record.get("isMeta"):
+            body = _text(record)
+        elif kind == "attachment" and attachment.get("type") == "queued_command":
+            body = str(attachment.get("prompt") or "")
+        elif kind == "queue-operation" and record.get("operation") == "enqueue":
+            body = str(record.get("content") or "")
+        else:
+            continue
+        if wanted in _squash(body):
+            return "taken"
+    return ""
+
+
+def _confirm_wake(chat: "Chat", text: str, since: float) -> bool:
+    """Wait for the transcript to prove the submitted wake; log it when it never shows up."""
+    polls = max(1, int(WAKE_CONFIRM_SECONDS / WAKE_CONFIRM_POLL))
+    for poll in range(polls + 1):
+        seen = wake_recorded(chat.transcript, text, since)
+        if seen == "taken":
+            return True
+        if seen == "refused" or poll == polls:
+            log_event(state_dir(), {"event": "wake_unconfirmed", "session_id": chat.session_id,
+                                    "title": chat.title or chat.name, "text": text[:200],
+                                    "reason": submit_block_reason(chat.transcript) if seen else
+                                    f"the box was empty but the transcript has no record after {WAKE_CONFIRM_SECONDS} s"})
+            return False
+        _sleep(WAKE_CONFIRM_POLL)
+    return False
 
 
 def _box_holds(screen: str, text: str) -> bool:
@@ -1225,6 +1351,13 @@ def accepts_chat_prompt(screen: str) -> bool:
     )
 
 
+def _suggestion_only(session: str, pane: str) -> bool:
+    """True when the box text is only Claude's grey suggestion (it vanishes when a letter is typed)."""
+    import claude_chat_inputs  # noqa: E402  (imports this module)
+
+    return claude_chat_inputs.probe(zellij, session, pane, sleep=_sleep) == "suggestion"
+
+
 def wake(chat: Chat, text: str = "", *, preserve_input: bool = False) -> bool:
     """Type a wake prompt (default: its undelivered results) into the chat's pane; True when submitted.
 
@@ -1234,6 +1367,11 @@ def wake(chat: Chat, text: str = "", *, preserve_input: bool = False) -> bool:
     is now pressed up to WAKE_SUBMIT_TRIES times with growing pauses; text still shown
     afterwards is logged (`wake_unsent`, with the hook's block notice when there is one)
     and returns False. The recovery watchdog owns escalation.
+
+    A box that shows text is probed first (claude_chat_inputs.probe): on 2026-12-04 the
+    finished waits of d87d24c3 and c6c5b663 never arrived because the box showed Claude's
+    grey next-prompt suggestion after the turn ended. Ctrl+U cannot clear a suggestion and
+    `preserve_input` took it for a draft, so every wake was refused for over an hour.
     """
     if (chat.kind != "pane" or not chat.pane_id or chat.protected or waiting_on_billing(chat)
             or claude_weekly_model.needs_handoff(chat.session_id, exemption=chat.reserve_exemption)):
@@ -1247,12 +1385,15 @@ def wake(chat: Chat, text: str = "", *, preserve_input: bool = False) -> bool:
             return False
         if not input_line(screen.stdout):
             break
+        if _suggestion_only(chat.zellij_session, pane):
+            break  # Claude's grey next-prompt suggestion: typing replaces it
         if preserve_input:
             return False
         zellij(chat.zellij_session, "write", "--pane-id", pane, "21")  # Ctrl+U clears one input line
     else:
         return False
     text = text or claude_chat_pending.wake_prompt(chat.undelivered)
+    typed_at = time.time()
     if zellij(chat.zellij_session, "write-chars", "--pane-id", pane, text).returncode:
         return False
     for attempt in range(1, WAKE_SUBMIT_TRIES + 1):
@@ -1262,7 +1403,8 @@ def wake(chat: Chat, text: str = "", *, preserve_input: bool = False) -> bool:
         _sleep(WAKE_SUBMIT_PAUSE)
         screen = zellij(chat.zellij_session, "dump-screen", "--pane-id", pane)
         if screen.returncode or not _box_holds(screen.stdout, text):
-            return True  # submitted (or the pane closed, as after /exit)
+            # Left the box (or the pane closed, as after /exit): delivered only once the transcript has it.
+            return _confirm_wake(chat, text, typed_at) if chat.transcript else True
     reason = submit_block_reason(chat.transcript)
     directory = state_dir()
     log_event(directory, {"event": "wake_unsent", "session_id": chat.session_id, "title": chat.title or chat.name,
@@ -1370,7 +1512,7 @@ FINISH_GRACE_MINUTES = 60.0
 
 
 def guard_unfinished(plan: list[tuple[Chat, Decision]], directory: Path, now: float, *, pressure: bool,
-                     dry_run: bool, finder=None) -> tuple[list[tuple[Chat, Decision]], list[dict]]:
+                     dry_run: bool, finder=None, stop_idle=False) -> tuple[list[tuple[Chat, Decision]], list[dict]]:
     """Before a chat with unfinished worktree work is stopped: wake it once to finish.
 
     Every such worktree is snapshotted first (worktree_wip, refs/openmates/wip/<session>).
@@ -1402,15 +1544,16 @@ def guard_unfinished(plan: list[tuple[Chat, Decision]], directory: Path, now: fl
         trees = [worktree_wip.snapshot(entry, "lifecycle").get("tree", "") for entry in entries]
         key = f"{chat.session_id}:{'+'.join(trees)}"
         woken_at = _iso(marks[key]) if key in marks else 0.0
-        if not pressure and woken_at and now - woken_at < FINISH_GRACE_MINUTES * 60:
+        if not pressure and not stop_idle and woken_at and now - woken_at < FINISH_GRACE_MINUTES * 60:
             continue  # woken to finish; give it the grace period
-        if (not pressure and not woken_at and not waiting_on_billing(chat) and chat.kind == "pane"
+        if (not pressure and not stop_idle and not woken_at and not waiting_on_billing(chat) and chat.kind == "pane"
                 and wake(chat, worktree_wip.finish_prompt(entries))):
             marks[key] = _utc(now)
             log_event(directory, {"event": "woken_to_finish", "session_id": chat.session_id,
                                   "title": chat.title or chat.name, "worktrees": [e["session_id"] for e in entries]})
             continue
-        why = ("host short on memory" if pressure else "no reply within the grace period" if woken_at
+        why = ("idle stop" if stop_idle else "host short on memory" if pressure else
+               "no reply within the grace period" if woken_at
                else "cannot be woken here (no zellij pane)" if chat.kind != "pane" else "wake failed")
         flagged += [{"session_id": chat.session_id, "title": chat.title or chat.name, "worktree": e["session_id"],
                      "files": len(e["files"]), "wip_ref": worktree_wip.wip_ref(e["session_id"]), "why": why}
@@ -1459,16 +1602,33 @@ def codex_can_suspend(chat_id: str, pid: int, directory: Path, config: dict) -> 
     """Keep pinned chats, pending connector messages and real child jobs alive."""
     if chat_id in config.get("protected_chat_ids", []):
         return False
-    if chat_id in claude_chat_waiters._read_json(directory / "connector-deliveries.json"):
+    deliveries = claude_chat_waiters._read_json(directory / "connector-deliveries.json")
+    # Keys are "<chat>:<receipt>" since 2026-12 (one entry per message); older ones are the chat id.
+    if any((key == chat_id or key.startswith(chat_id + ":")) and (entry or {}).get("state", "pending") == "pending"
+           for key, entry in deliveries.items()):
         return False
     if (claude_chat_waiters._read_json(directory / "inputs.json").get(chat_id) or {}).get("verdict") == "typed":
         return False
-    return all(Path(command.split()[0]).name == "codex-code-mode-host" or TOOL_SERVER_MARKER in command.lower()
-               for command in _children(pid))
+    if not _real_children(pid):
+        return True
+    # A stuck "pending" chat (owner, 2026-12-04): idle past stale_slot_minutes with only quiet
+    # commands left (a forgotten dev server). It is stopped like any idle chat; a message reopens it.
+    activity, state = codex_chats.turn_activity(chat_id)
+    return (state == "idle" and time.time() - activity > float(config["stale_slot_minutes"]) * 60
+            and _quiet_commands(pid, config))
 
 
-def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[list[Chat], int]:
-    """One reap pass; returns (chats left running, failures)."""
+def _real_children(pid: int) -> list[str]:
+    """A Codex chat's child commands other than its own host and tool servers."""
+    return [command for command in _children(pid)
+            if Path(command.split()[0]).name != CODEX_HOST and TOOL_SERVER_MARKER not in command.lower()]
+
+
+def run_cycle(args: argparse.Namespace, config: dict, room: int = 0, *, tidy: bool = True) -> tuple[list[Chat], int]:
+    """One reap pass; returns (chats left running, failures).
+
+    `tidy=False` (admission) skips the zellij tidy: it is housekeeping the minute cycle does, and
+    on 2026-12-04 its pane listing alone took 76 s, so every connector start ran out of time."""
     now = time.time()
     own = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     directory = state_dir()
@@ -1489,8 +1649,10 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[li
         for entry in ([] if UNREADABLE in waiters else
                       codex_chats.reap(pushed, config["idle_stop_minutes"], set(waiters), now,
                                        can_suspend=lambda cid, pid: codex_can_suspend(cid, pid, directory, config),
-                                       ready={cid for cid, items in waiters.items() if any(w.ready for w in items)},
-                                       idle_suspend_minutes=float(config["codex_idle_suspend_minutes"]),
+                                       ready={cid for cid, items in waiters.items()
+                                              if config.get("active_slot_policy") or any(w.ready for w in items)},
+                                       idle_suspend_minutes=float(config["idle_stop_minutes"] if config.get("active_slot_policy")
+                                                                  else config["codex_idle_suspend_minutes"]),
                                        reset_at=codex_chats.usage_reset_at)):
             log_event(directory, {"event": "codex_stopped", "session_id": entry["chat_id"], "why": entry["why"]})
             chat_id = entry["chat_id"]
@@ -1507,6 +1669,7 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[li
                     if getattr(args, "pressure", False) else None)
     plan: list[tuple[Chat, Decision]] = []
     continuing: list[Chat] = []
+    owner_paused = worktree_wip.owner_paused_chats()
     for chat in live:
         prior = registry.get(chat.session_id, {})
         if prior.get("reason") == BILLING_QUESTION and waiting_on_billing(chat):
@@ -1518,7 +1681,7 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[li
                   f"{chat.kind}): {decision.reason}")
         elif decision.close:
             plan.append((chat, decision))
-        elif decision.action == "continue":
+        elif decision.action == "continue" and chat.session_id not in owner_paused:
             continuing.append(chat)
     if args.command == "list":
         return live, 0
@@ -1532,13 +1695,22 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[li
         if registry.get(chat.session_id, {}).get("reason") != BILLING_QUESTION:
             plan.append((chat, Decision("stop", f"over the cap of {config['max_running']} running chats")))
     plan, flagged = guard_unfinished(plan, directory, now, pressure=bool(getattr(args, "pressure", False)),
-                                     dry_run=args.dry_run)
+                                     dry_run=args.dry_run, stop_idle=config.get("active_slot_policy", False))
+    fresh = {}
+    if plan and config.get("active_slot_policy") and not args.dry_run:
+        fresh_waiters = gather_waiters(time.time())
+        fresh = {row.session_id: row for row in live_chats(args.claude_home, config, fresh_waiters)}
     failed, stopped, archived = 0, set(), set()
     for chat, decision in plan:
         label = f"{chat.title or chat.name} ({chat.session_id[:8]}, pid {chat.pid})"
         if args.dry_run:
             print(f"would stop {label}: {decision.reason}")
             continue
+        if config.get("active_slot_policy"):
+            current = fresh.get(chat.session_id)
+            if (not current or current.pid != chat.pid or current.process_start != chat.process_start
+                    or current.last_activity > chat.last_activity or hard_blocker(current, own, time.time())):
+                continue
         exited = decision.action == "archive" and exit_cleanly(chat)
         ok = exited or stop(chat)
         failed += 0 if ok else 1
@@ -1566,7 +1738,8 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[li
         for chat in left:
             if chat.pane_id:
                 protected.setdefault(chat.zellij_session, set()).add(chat.pane_id)
-        close_dead_panes(list(config["zellij_sessions"]), directory, now, protected=protected)
+        if tidy:
+            close_dead_panes(list(config["zellij_sessions"]), directory, now, protected=protected)
         waiters.pop(UNREADABLE, None)
         wake_failures = wake_waiting(waiters, left, registry, directory, now, config)
         try:  # chat mailbox: stale messages wake their recipient; an error here never breaks reap
@@ -1579,7 +1752,8 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[li
             chat_usage_watch.maybe_scan(now)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             log_event(directory, {"event": "usage_watch_error", "error": str(error)[:200]})
-        stalled = stalled_chats(left, registry, args.claude_home, now, directory, act=True)
+        stalled = stalled_chats([chat for chat in left if chat.session_id not in owner_paused],
+                                registry, args.claude_home, now, directory, act=True)
         live_map = {chat.session_id: chat for chat in left}
         for entry in (continue_stalled + unfinished_stalled(registry) + wake_failures
                       + claude_chat_waiters.stalled_entries(waiters, live_map, registry, now)):
@@ -1634,11 +1808,14 @@ def wake_waiting(waiters: dict[str, list], left: list[Chat], registry: dict[str,
         return outcome
 
     live_codex = codex_chats.live()
-    free = admission_limit(config, production=True) - len(slot_holders(left, now, config, directory, live_codex)[0])
+    shared = config.get("active_slot_policy")
+    free = (20 if shared else admission_limit(config, production=True)
+            - len(slot_holders(left, now, config, directory, live_codex)[0]))
     reserved = int(config["free_slots"])
-    room = max(0, min(int(config["wake_batch"]), free - max(1, reserved)))
+    room = int(config["wake_batch"]) if shared else max(0, min(int(config["wake_batch"]), free - max(1, reserved)))
     owner_waits = {chat.session_id for chat in left if chat.protected or waiting_on_billing(chat)}
     owner_waits.update(chat_id for chat_id, entry in registry.items() if entry.get("reason") == BILLING_QUESTION)
+    owner_waits.update(worktree_wip.owner_paused_chats())
     handed = load_marks(directory, "handed_off.json")
     active_waiters = {chat_id: items for chat_id, items in waiters.items()
                       if chat_id not in owner_waits and chat_id not in handed}
@@ -1650,11 +1827,16 @@ def wake_waiting(waiters: dict[str, list], left: list[Chat], registry: dict[str,
         eligible = production | running
         active_waiters = {chat_id: items for chat_id, items in active_waiters.items() if chat_id in eligible}
         room = 1
+    wake_tasks = chat_wake_policy.load_tasks(TASKS_CACHE)
+    wake_sessions = chat_wake_policy.load_sessions(worktree_wip.sessions_file())
+    paused = openmates_pause.reason()  # owner, 6 Dec: no OpenMates chat is woken at <=25% Claude left
     delivered, failures = claude_chat_waiters.deliver(
         active_waiters, {chat.session_id: chat for chat in left}, registry, directory, now, type_into=wake,
         resume=reopen, room=room,
         log=lambda event: log_event(directory, event), asks=asks, priority=task_priorities(),
         live_resume=set(live_codex),
+        hold=lambda chat_id, ended_at: (openmates_pause.held(chat_id, paused) or chat_wake_policy.hold_reason(
+            chat_id, ended_at, now, wake_tasks, wake_sessions)),
         resume_archived=lambda chat_id, ready: (
             chat_id in live_codex or any(w.kind in ("handoff", "background", "ci") for w in ready)
             or (reserve and any(codex_handoff_waiter(w) for w in ready))))
@@ -1668,11 +1850,11 @@ def wake_waiting(waiters: dict[str, list], left: list[Chat], registry: dict[str,
     return failures
 
 
-def zellij(session: str, *args: str) -> subprocess.CompletedProcess[str]:
+def zellij(session: str, *args: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
     return subprocess.run(["zellij", "--session", session, "action", *args], capture_output=True, text=True,
-                          timeout=30, env=env, check=False)
+                          timeout=timeout, env=env, check=False)
 
 
 def input_line(screen: str) -> str:
@@ -1693,8 +1875,10 @@ def release(claude_home: Path, config: dict, limit: int) -> int:
     directory = state_dir()
     released = lost = 0
     done = load_marks(directory, "released.json")
+    paused = openmates_pause.reason()
     for chat in held_prompts(live_chats(claude_home, config)):
-        if claude_weekly_model.needs_handoff(chat.session_id, exemption=chat.reserve_exemption):
+        if (claude_weekly_model.needs_handoff(chat.session_id, exemption=chat.reserve_exemption)
+                or openmates_pause.held(chat.session_id, paused)):
             continue
         if released >= limit:
             break
@@ -1780,7 +1964,7 @@ def main(argv: list[str] | None = None) -> int:
         limit = admission_limit(config, production=args.production)
         # One free process for the new chat: the working limit (10) is far below the process cap
         # (20), so `1 + max_running - limit` would now suspend idle chats down to 9 processes.
-        left, _ = run_cycle(args, config, room=1)
+        left, _ = run_cycle(args, config, room=1, tidy=False)
         now = time.time()
         holding, idle = slot_holders(left, now, config, state_dir())
         if len(holding) < limit:

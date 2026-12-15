@@ -2563,6 +2563,7 @@ export async function handleAIResponseStorageConfirmedImpl(
   const accountEpoch = getConnectedAccountMutationEpoch();
   const isCurrent = () => workspace === getWorkspaceCacheIdentity() &&
     accountEpoch === getConnectedAccountMutationEpoch();
+  const deliveredOn = webSocketService.getConnectionForSend();
   try {
     const assistant = await chatDB.getMessage(payload.message_id);
     if (!isCurrent()) return;
@@ -2592,6 +2593,12 @@ export async function handleAIResponseStorageConfirmedImpl(
           : chatAfterRecoveredReply(cached, updated, updated.messages_v, now));
         completePersonalChatMessage(payload.chat_id, assistant.user_message_id, version);
         removePendingAIResponse(payload.message_id);
+        // Live delivery on a still-current connection: the core may let the next
+        // send skip reply discovery. A connection change in between voids the proof.
+        if (RUST_SYNC_BUILD && workspace !== null && deliveredOn && deliveredOn === webSocketService.getConnectionForSend()) {
+          const { markReplySettled } = await import("./rustCore/send/rustReplySettled");
+          markReplySettled(payload.chat_id, workspace, updated.messages_v, payload.message_id);
+        }
       } else {
         return;
       }

@@ -1,0 +1,12 @@
+# One supplier hold per dispatch. No user or chat data.
+provider_credit_attempts:
+  type: collection
+  fields:
+    id: {type: uuid, primary: true}
+    key_id: {type: string, length: 64, required: true}
+    pool_id: {type: string, length: 64, required: true}
+    period_end: {type: datetime, required: true}
+    reserved_microusd: {type: bigInteger, required: true}
+    settled_microusd: {type: bigInteger, nullable: true}
+    finish_by: {type: datetime, required: true}
+    created_at: {type: datetime, required: true}

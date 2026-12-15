@@ -78,10 +78,6 @@ def test_live_mock_marker_context_is_server_validated_and_required_by_the_speech
 async def test_generates_one_encrypted_asset_and_records_exact_submitted_characters_without_segment_billing() -> None:
     calls: list[tuple[str, object]] = []
 
-    async def safety_check(*, text: str) -> dict[str, object]:
-        calls.append(("safety", text))
-        return {"approved": True}
-
     async def provider_generate(*, text: str, voice_profile: dict[str, object]) -> dict[str, object]:
         calls.append(("provider", text))
         assert voice_profile == {"profile_id": "mate-a-v1", "provider": "elevenlabs"}
@@ -104,14 +100,13 @@ async def test_generates_one_encrypted_asset_and_records_exact_submitted_charact
             "speakable_text": "First paragraph.",
         },
         voice_profile={"profile_id": "mate-a-v1", "provider": "elevenlabs"},
-        safety_check=safety_check,
+
         provider_generate=provider_generate,
         store_encrypted=store_encrypted,
         record_submission=record_submission,
     )
 
     assert calls == [
-        ("safety", "First paragraph."),
         ("provider", "First paragraph."),
         ("submission", len("First paragraph.")),
         ("store", b"segment-mp3"),
@@ -298,44 +293,9 @@ async def test_legacy_committed_aggregate_is_not_billed_again() -> None:
     assert manifest["billing_settled_characters"] == 29
 
 
-# contract-test: direct surface=rest_api assertions=assistant-speech.safety.provider-after-approval,assistant-speech.failure.nonblocking-visible-resumable
-@pytest.mark.asyncio
-async def test_safety_rejection_does_not_call_provider_storage_or_billing() -> None:
-    called = False
-
-    async def safety_check(*, text: str) -> dict[str, object]:
-        assert text == "Rejected paragraph."
-        return {"approved": False, "safe_error": "Speech is unavailable for this paragraph."}
-
-    async def must_not_run(**_kwargs):
-        nonlocal called
-        called = True
-        raise AssertionError("rejected speech must not reach a side-effect dependency")
-
-    result = await generate_speech_segment(
-        segment={"segment_id": "segment-1", "speakable_text": "Rejected paragraph."},
-        voice_profile={"profile_id": "mate-a-v1"},
-        safety_check=safety_check,
-        provider_generate=must_not_run,
-        store_encrypted=must_not_run,
-        record_submission=must_not_run,
-    )
-
-    assert called is False
-    assert result == {
-        "segment_id": "segment-1",
-        "status": "error",
-        "error": "Speech is unavailable for this paragraph.",
-        "retryable": False,
-    }
-
-
 # contract-test: direct surface=rest_api assertions=assistant-speech.billing.segment-success-once,assistant-speech.failure.nonblocking-visible-resumable
 @pytest.mark.asyncio
 async def test_provider_failure_records_no_billable_characters() -> None:
-    async def safety_check(**_kwargs) -> dict[str, object]:
-        return {"approved": True}
-
     async def provider_generate(**_kwargs) -> dict[str, object]:
         raise RuntimeError("provider unavailable")
 
@@ -349,7 +309,7 @@ async def test_provider_failure_records_no_billable_characters() -> None:
         await generate_speech_segment(
             segment={"segment_id": "segment-2", "speakable_text": "Bill me."},
             voice_profile={"profile_id": "mate-a-v1"},
-            safety_check=safety_check,
+
             provider_generate=provider_generate,
             store_encrypted=store_encrypted,
             record_submission=record_submission,
@@ -414,8 +374,7 @@ async def test_real_segment_task_reuses_ready_redelivery_and_links_the_decryptab
         return {"files": {"original": {"s3_key": "private/key"}}, "aes_key": "key", "aes_nonce": "nonce", "vault_wrapped_aes_key": "wrapped"}
 
     async def fake_safety(**_kwargs):
-        assert _kwargs["trusted_narration"] is True
-        return type("Decision", (), {"approved": True, "user_facing_message": ""})()
+        raise AssertionError("Assistant speech must not be classified")
 
     class Provider:
         def __init__(self, **_kwargs):
@@ -531,6 +490,55 @@ async def test_persists_owner_scoped_manifest_and_one_plaintext_free_record_per_
         segments=[{"segment_id": "segment-0", "sequence": 0, "source_hash": "hash-0", "speakable_text": "First."}],
     )
     assert repeated["dispatch_segment_ids"] == []
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.segmentation.immutable-source,assistant-speech.playback.fast-call-order
+@pytest.mark.asyncio
+async def test_live_voice_track_is_created_with_one_durable_lease(monkeypatch) -> None:
+    monkeypatch.setenv("OPENMATES_FAST_VOICE_ENABLED", "1")
+    rows = {"assistant_speech_manifests": {}, "assistant_speech_segments": {}}
+
+    class Directus:
+        async def create_item(self, collection, data):
+            records = rows[collection]
+            row_id = data["id"]
+            if row_id in records:
+                return False, None
+            records[row_id] = data.copy()
+            return True, data
+
+        async def get_items(self, collection, *, params, no_cache):
+            field = "manifest_id" if collection == "assistant_speech_manifests" else "segment_id"
+            identity = params[f"filter[{field}][_eq]"]
+            return [record for record in rows[collection].values() if record[field] == identity]
+
+    directus = Directus()
+    arguments = {
+        "user_id": "owner-1",
+        "chat_id": "chat-1",
+        "assistant_message_id": "message-1",
+        "source_version": 1,
+        "voice_profile": {"key": "warm_neutral", "version": 1},
+        "voice_call_id": "call-1",
+        "segments": [{"segment_id": "track-1", "kind": "voice_prose_turn", "sequence": 0, "source_hash": "hash"}],
+    }
+
+    first = await create_manifest_and_segments(directus, **arguments, live_track_lease_id="winner")
+    second = await create_manifest_and_segments(directus, **arguments, live_track_lease_id="retry")
+    track, = rows["assistant_speech_segments"].values()
+    assert first["dispatch_segment_ids"] == ["track-1"]
+    assert first["manifest_id"] == second["manifest_id"] == track["manifest_id"]
+    assert second["dispatch_segment_ids"] == []
+    assert track["status"] == "generating"
+    assert track["execution_version"] == 1
+    assert track["lease_id"] == "winner"
+    assert track["lease_expires_at"]
+
+    track["status"] = "error"
+    failed = await create_manifest_and_segments(directus, **arguments, live_track_lease_id="retry")
+    assert failed["dispatch_segment_ids"] == []
+    assert track["lease_id"] == "winner"
+    assert len(rows["assistant_speech_manifests"]) == 1
 
 
 # contract-test: direct surface=rest_api assertions=assistant-speech.segmentation.immutable-source,assistant-speech.lifecycle.disable-delete-invalidate
@@ -667,7 +675,7 @@ def test_additive_schema_and_tasks_keep_one_upload_backed_object_per_segment_wit
 
 
 # contract-test: supporting surface=rest_api assertions=assistant-speech.execution.text-stream-independent,assistant-speech.lifecycle.disable-delete-invalidate
-def test_celery_segment_billing_and_deletion_tasks_are_registered_on_the_audio_worker_queue() -> None:
+def test_celery_segment_and_maintenance_tasks_have_separate_routing() -> None:
     backend_root = Path(__file__).resolve().parents[1]
     segment_task = (backend_root / "apps/audio/assistant_speech/segment_task.py").read_text(encoding="utf-8")
     delete_task = (backend_root / "apps/audio/assistant_speech/delete_task.py").read_text(encoding="utf-8")
@@ -677,7 +685,7 @@ def test_celery_segment_billing_and_deletion_tasks_are_registered_on_the_audio_w
     assert 'name="apps.audio.tasks.assistant_speech_segment"' in segment_task
     assert 'name="apps.audio.tasks.assistant_speech_delete"' in delete_task
     assert 'name="apps.audio.tasks.assistant_speech_billing"' in billing_task
-    assert 'queue="app_music"' in segment_task
+    assert "queue=SPEECH_SEGMENT_QUEUE" in segment_task
     assert 'queue="app_music"' in delete_task
     assert 'queue="app_music"' in billing_task
     assert "backend.apps.audio.assistant_speech.billing_task" in celery_config
@@ -861,7 +869,7 @@ async def test_cancellation_after_storage_deletes_the_new_upload_before_worker_e
         return {"files": {}}
 
     async def fake_safety(**_kwargs):
-        return type("Decision", (), {"approved": True, "user_facing_message": ""})()
+        raise AssertionError("Assistant speech must not be classified")
 
     class Provider:
         def __init__(self, **_kwargs):
@@ -973,7 +981,7 @@ async def test_final_ready_requires_claim_lease_and_version_and_compensates_when
         return {"files": {}}
 
     async def fake_safety(**_kwargs):
-        return type("Decision", (), {"approved": True, "user_facing_message": ""})()
+        raise AssertionError("Assistant speech must not be classified")
 
     class Provider:
         def __init__(self, **_kwargs):

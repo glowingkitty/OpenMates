@@ -194,7 +194,7 @@ export async function ensureChatKeySafeForWrite(
             );
           }
         : async (wrappedKey) => {
-            if (chat?.chat_visibility === "direct" || wrappedKey.startsWith("OMDM1.")) {
+            if (chat?.chat_visibility === "direct" || /^OMDM[12]\./.test(wrappedKey)) {
               throw new Error("Private chat has no Team context");
             }
             return decryptChatKeyWithMasterKey(wrappedKey);

@@ -929,7 +929,10 @@ export async function saveMessage(
       checkTransaction1,
     );
 
-    if (!existingMessage) {
+    // A user-role row only duplicates a stored row with the SAME message_id
+    // (is_content_duplicate), and getMessage just found none, so the scan that
+    // decrypts the whole chat cannot match: skip it on the send path.
+    if (!existingMessage && message.role !== "user") {
       // Create a fresh transaction for the content duplicate check
       const checkTransaction2 = await dbInstance.getTransaction(
         MESSAGES_STORE_NAME,

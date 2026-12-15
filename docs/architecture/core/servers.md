@@ -98,7 +98,7 @@ Celery queue has a worker.
 | `user-tasks-worker` | Custom (Celery) | AI Task admission and stale-dispatch reconciliation isolated from persistence backlog |
 | `core-worker` | Custom (Celery) | Persistence, deletion, health, and reminder tasks |
 | `task-scheduler` | Custom (Celery Beat) | Scheduled/periodic task dispatch |
-| `cms` | `directus/directus:11.5` | Directus CMS for data management |
+| `cms` | `directus/directus:11.5` | Directus CMS for data management; two PM2 processes on dev and production, one on self-hosting ([directus-processes](../infrastructure/directus-processes.md)) |
 | `cms-database` | `postgres:13-alpine` | PostgreSQL database |
 | `cms-setup` | Custom | Schema migration on startup (runs once) |
 | `cache` | `dragonflydb/dragonfly` | Redis-compatible cache (Dragonfly) |
