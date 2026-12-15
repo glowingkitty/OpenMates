@@ -209,6 +209,9 @@ def heavy_reason(command: str, args: list[str], cwd: Path | None = None) -> str 
     ):
         return f"{command} --headless runs a local browser"
     if command in INTERPRETERS:
+        code_flags = {"-c"} if command.startswith("python") else {"-e", "--eval"}
+        if len(args) > 1 and args[0] in code_flags:
+            return _browser_source_reason(args[1].encode())
         if command.startswith("python") and len(args) >= 2 and args[0] == "-m":
             return _script_path_reason(args[1].replace(".", "/"))
         target, _ = _first_non_option(args, set())
@@ -247,6 +250,10 @@ def _browser_script_reason(target: str, cwd: Path | None) -> str | None:
             body = source.read(64 * 1024)
     except OSError:
         return None
+    return _browser_source_reason(body)
+
+
+def _browser_source_reason(body: bytes) -> str | None:
     if re.search(
             rb"""(?:\bfrom\s+|\b(?:require|import)\s*\(\s*)['"]"""
             rb"""(?:@playwright/test|playwright(?:-core)?|puppeteer(?:-core)?)['"]""",
@@ -254,6 +261,34 @@ def _browser_script_reason(target: str, cwd: Path | None) -> str | None:
     ) or re.search(rb"(?:from|import)\s+playwright\b", body):
         return "browser automation script runs locally"
     return None
+
+
+HEREDOC = re.compile(r"""(?<!<)<<-?\s*(?P<quote>['"]?)(?P<tag>[A-Za-z_]\w*)(?P=quote)\s*$""")
+
+
+def inspect_heredocs(payload: str) -> tuple[str, str | None]:
+    """Keep shell commands separate from data passed on standard input."""
+    from safe_bash_guard import segments, tokenize
+
+    lines = iter(payload.splitlines())
+    shell_lines = []
+    for line in lines:
+        shell_lines.append(line)
+        redirect = HEREDOC.search(line)
+        if redirect is None:
+            continue
+        commands = segments(tokenize(line[:redirect.start()]))
+        executable, args = unwrap_local_invocation(commands[-1] if commands else [])
+        inspect_source = executable in INTERPRETERS and (not args or args[-1] == "-")
+        body = []
+        for source_line in lines:
+            if source_line.lstrip("\t") == redirect["tag"]:
+                break
+            if inspect_source:
+                body.append(source_line)
+        if inspect_source and (reason := _browser_source_reason("\n".join(body).encode())):
+            return "", reason
+    return "\n".join(shell_lines), None
 
 
 def unwrap_local_invocation(argv: list[str]) -> tuple[str, list[str]]:
@@ -273,6 +308,9 @@ def shell_reason(payload: str, cwd: Path) -> str | None:
     """Check each executable with the working directory it will use."""
     from safe_bash_guard import embedded_shell_commands, segments, tokenize
 
+    payload, reason = inspect_heredocs(payload)
+    if reason:
+        return reason
     for embedded in embedded_shell_commands(payload):
         if reason := shell_reason(embedded, cwd):
             return reason

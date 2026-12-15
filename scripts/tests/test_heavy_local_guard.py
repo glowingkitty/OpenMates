@@ -85,6 +85,8 @@ def fake_host_env(tmp_path: Path, *, overloaded: bool) -> dict:
         "node node_modules/vite/bin/vite.js --host 127.0.0.1",
         "taskset -c 0-3 bash -lc 'nice -n 10 npx playwright test foo.spec.ts'",
         "git status && chromium --headless about:blank",
+        "python3 -u - <<'PY'\nfrom playwright.sync_api import sync_playwright\nPY",
+        """node -e 'const { chromium } = require("playwright")'""",
     ],
 )
 def test_heavy_local_commands_are_blocked_with_ci_pointer(command: str, tmp_path: Path) -> None:
@@ -116,6 +118,7 @@ def test_heavy_command_through_slot_wrapper_is_allowed(tmp_path: Path) -> None:
         "pnpm install",
         "python3 scripts/ci_coordinator.py submit --mode rust-check",
         "git status",
+        "cat <<'EOF'\nplaywright test example.spec.ts\nEOF",
     ],
 )
 def test_light_commands_stay_allowed_on_a_healthy_host(command: str, tmp_path: Path) -> None:

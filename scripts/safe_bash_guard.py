@@ -730,6 +730,9 @@ def main(argv: list[str]) -> int:
     pending = [(command, cwd)]
     while pending:
         candidate, candidate_cwd = pending.pop()
+        candidate, heredoc_reason = heavy_local_guard.inspect_heredocs(candidate)
+        if heredoc_reason:
+            return block(heavy_local_guard.block_message(heredoc_reason))
         pending.extend((embedded, candidate_cwd) for embedded in embedded_shell_commands(candidate))
         for segment in segments(tokenize(candidate)):
             executable, args = heavy_local_guard.unwrap_local_invocation(segment)
