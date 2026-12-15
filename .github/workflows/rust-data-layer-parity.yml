@@ -244,6 +244,8 @@ jobs:
             -c 'GRANT om_data_chat_preferences_write TO chat_preferences_writer'
           docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
             < backend/core/data_layer/migrations/0005_chat_cleanup_gate.sql
+          docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
+            < backend/core/data_layer/migrations/0006_chat_cleanup_voice_state.sql
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
             -c 'GRANT om_data_chat_cleanup_disqualify TO chat_cleanup_writer'
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \

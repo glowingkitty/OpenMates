@@ -19,8 +19,9 @@ from backend.core.api.app.services.directus.chat_model_preference_methods import
     ChatModelPreferenceMethods,
     create_chat_preference_reader,
     create_chat_preference_writer,
+    hash_user_id,
 )
-from backend.core.api.app.services.chat_recovery_service import create_chat_cleanup_writer
+from backend.core.api.app.services.chat_recovery_service import ChatRecoveryService, create_chat_cleanup_writer
 from backend.core.api.app.services.directus.health_event_methods import (
     HealthEventMethods,
     create_health_event_reader,
@@ -45,6 +46,7 @@ from backend.core.api.app.services.inspiration_data_client import (
 
 from adapter_fixture import load_adapter
 from chat_preferences_parity import CHAT as PREFERENCE_CHAT, OWNER as PREFERENCE_OWNER
+from chat_preferences_parity import STOP_VOICE_CHAT, VOICE_ATTEMPT
 from upload_image_index_parity import IMAGE as UPLOAD_IMAGE, OWNER as UPLOAD_OWNER
 
 
@@ -148,6 +150,18 @@ async def stop_trial() -> None:
         assert stored["preference_v"] == 1
         assert await preferences.get_preference(PREFERENCE_OWNER, new_chat) == stored
         print("Private writes: disqualified empty-call cleanup and saved an encrypted preference.")
+
+        recovery = ChatRecoveryService(cleanup)
+        operation = "update_call_cleanup_candidate"
+        request = {
+            "protocol_version": 1, "hashed_user_id": hash_user_id(PREFERENCE_OWNER),
+            "chat_id": STOP_VOICE_CHAT, "cleanup_attempt_id": VOICE_ATTEMPT, "call_id": "c" * 32,
+        }
+        assert await recovery.execute(operation, {**request, "mode": "start"}) == {"eligible": True}
+        assert await recovery.execute(operation, {
+            **request, "mode": "finish", "ready_exposed": False,
+        }) == {"eligible": True}
+        print("Voice cleanup bookkeeping: bound a call and recorded its finish before Ready.")
 
 
 if __name__ == "__main__":

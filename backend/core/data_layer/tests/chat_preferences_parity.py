@@ -26,6 +26,8 @@ WRITE_PATH = "/internal/v1/chat-model-preferences/upsert"
 CHAT = "fixture-model-preference-chat"
 OWNER = "fixture-preference-owner"
 MEMBER = "fixture-preference-member"
+STOP_VOICE_CHAT = "bbbbbbbb-7777-4000-8000-000000000057"
+VOICE_ATTEMPT = "bbbbbbbb-7777-4000-8000-000000000033"
 
 
 class DirectusPreferences:
@@ -210,5 +212,55 @@ async def verify_cleanup_switch(directus: httpx.AsyncClient, preference_writer: 
                     assert (error.status_code, error.code) == (status, code)
                 else:
                     raise AssertionError(f"Cleanup should have returned {code}")
-        denied = await preference_writer.post("/internal/v1/chat-cleanup/disqualify", json=payload)
+        denied = await preference_writer.post("/internal/v1/chat-cleanup/update", json=payload)
         assert denied.status_code == 401
+        await verify_voice_transitions(directus, legacy, switched, payload)
+
+
+async def verify_voice_transitions(
+    directus: httpx.AsyncClient, legacy: ChatRecoveryService, switched: ChatRecoveryService, payload: dict,
+) -> None:
+    """Compare attempt bindings and retained call IDs across the two backends."""
+    collection = "/items/chat_call_cleanup_candidates"
+    operation = "update_call_cleanup_candidate"
+    attempt_id = VOICE_ATTEMPT
+    call_id = "a" * 32
+    for case, (finish, expected) in enumerate((
+        ({"ready_exposed": False}, ("FINISHED_UNREADY", None, True)),
+        ({}, ("FINISHED", call_id, True)),
+        ({"call_id": "b" * 32}, ("DISQUALIFIED", call_id, False)),
+    )):
+        for index, service in enumerate((legacy, switched)):
+            # Use separate physical rows to compare identical initial state.
+            number = 40 + 2 * case + index
+            chat_id = f"bbbbbbbb-7777-4000-8000-{number:012d}"
+            row_id = hashlib.sha256(chat_id.encode()).hexdigest()
+            seed = await directus.post(collection, json={
+                "id": row_id, "hashed_user_id": payload["hashed_user_id"], "attempt_id": attempt_id,
+                "state": "CANDIDATE", "created_at": "2026-01-03T00:00:00Z",
+            })
+            seed.raise_for_status()
+            request = {**payload, "chat_id": chat_id, "cleanup_attempt_id": attempt_id, "call_id": call_id}
+            assert await service.execute(operation, {**request, "mode": "start"}) == {"eligible": True}
+            result = await service.execute(operation, {**request, "mode": "finish", **finish})
+            saved = await directus.get(f"{collection}/{row_id}")
+            saved.raise_for_status()
+            row = saved.json()["data"]
+            assert (row["state"], row["call_id"], result["eligible"]) == expected
+
+    missing = {**payload, "chat_id": "bbbbbbbb-7777-4000-8000-000000000049", "mode": "finish",
+               "cleanup_attempt_id": attempt_id, "call_id": call_id}
+    for service in (legacy, switched):
+        assert await service.execute(operation, missing) == {"eligible": False}
+        try:
+            await service.execute(operation, {**missing, "ready_exposed": None})
+        except ChatRecoveryProtocolError as error:
+            assert (error.status_code, error.code) == (400, "invalid_ready_exposure_proof")
+        else:
+            raise AssertionError("Null cannot be used as proof that a call ID was never exposed")
+    stop_fixture = await directus.post(collection, json={
+        "id": hashlib.sha256(STOP_VOICE_CHAT.encode()).hexdigest(),
+        "hashed_user_id": payload["hashed_user_id"], "attempt_id": attempt_id,
+        "state": "CANDIDATE", "created_at": "2026-01-03T00:00:00Z",
+    })
+    stop_fixture.raise_for_status()

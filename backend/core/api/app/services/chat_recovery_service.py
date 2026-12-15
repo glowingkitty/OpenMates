@@ -24,13 +24,8 @@ from backend.core.api.app.services.data_layer_client import create_client
 
 logger = logging.getLogger(__name__)
 
-_CLEANUP_RUST_FIELDS = frozenset({
-    "protocol_version", "hashed_user_id", "chat_id", "hashed_chat_id", "mode",
-})
-
-
 def create_chat_cleanup_writer() -> httpx.AsyncClient | None:
-    """Provision the independently scoped private cleanup disqualification writer."""
+    """Provision the independently scoped private call cleanup writer."""
     return create_client("OPENMATES_CHAT_CLEANUP_BACKEND", "OPENMATES_DATA_CHAT_CLEANUP_TOKEN")
 
 RECOVERY_OPERATIONS = {
@@ -467,10 +462,8 @@ class ChatRecoveryService:
         if (
             isinstance(cleanup_writer, httpx.AsyncClient)
             and operation == "update_call_cleanup_candidate"
-            and data.get("mode") == "disqualify"
-            and data.keys() <= _CLEANUP_RUST_FIELDS
         ):
-            response = await cleanup_writer.post("/internal/v1/chat-cleanup/disqualify", json=dict(data))
+            response = await cleanup_writer.post("/internal/v1/chat-cleanup/update", json=dict(data))
         else:
             internal_token = os.getenv("INTERNAL_API_SHARED_TOKEN")
             if not internal_token:
