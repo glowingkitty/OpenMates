@@ -86,10 +86,33 @@ def create_chat_preference_reader() -> httpx.AsyncClient | None:
     return create_client("OPENMATES_CHAT_PREFERENCES_READ_BACKEND", "OPENMATES_DATA_CHAT_PREFERENCES_TOKEN")
 
 
+def create_chat_preference_writer() -> httpx.AsyncClient | None:
+    """Provision the independently scoped private preference writer."""
+    return create_client(
+        "OPENMATES_CHAT_PREFERENCES_WRITE_BACKEND", "OPENMATES_DATA_CHAT_PREFERENCES_WRITE_TOKEN",
+    )
+
+
+def _checked_rust_record(record: Any, owner_hash: str, chat_id: str) -> dict[str, Any] | None:
+    if record is not None and (
+        not isinstance(record, dict)
+        or record.get("hashed_user_id") != owner_hash
+        or record.get("chat_id") != chat_id
+        or not isinstance(record.get("id"), str)
+        or "encrypted_selected_ai_model" not in record
+    ):
+        raise ValueError("Invalid encrypted chat preference response")
+    return normalize_preference_record(record)
+
+
 class ChatModelPreferenceMethods:
-    def __init__(self, service: DirectusService, reader: httpx.AsyncClient | None = None):
+    def __init__(
+        self, service: DirectusService, reader: httpx.AsyncClient | None = None,
+        writer: httpx.AsyncClient | None = None,
+    ):
         self._service = service
         self._reader = reader
+        self._writer = writer
 
     async def get_preference(self, user_id: str, chat_id: str) -> dict[str, Any] | None:
         hashed_user_id = hash_user_id(user_id)
@@ -99,16 +122,7 @@ class ChatModelPreferenceMethods:
                 json={"owner_hash": hashed_user_id, "chat_id": chat_id},
             )
             response.raise_for_status()
-            record = response.json()
-            if record is not None and (
-                not isinstance(record, dict)
-                or record.get("hashed_user_id") != hashed_user_id
-                or record.get("chat_id") != chat_id
-                or not isinstance(record.get("id"), str)
-                or "encrypted_selected_ai_model" not in record
-            ):
-                raise ValueError("Invalid encrypted chat preference response")
-            return normalize_preference_record(record)
+            return _checked_rust_record(response.json(), hashed_user_id, chat_id)
 
         rows = await self._service.get_items(
             COLLECTION_NAME,
@@ -135,14 +149,38 @@ class ChatModelPreferenceMethods:
         expected_preference_v: int | None = None,
     ) -> dict[str, Any]:
         encrypted_value = validate_encrypted_selected_ai_model(encrypted_selected_ai_model)
+        hashed_user_id = hash_user_id(user_id)
         from backend.core.api.app.services.chat_recovery_service import ChatRecoveryService
         await ChatRecoveryService(self._service).execute("update_call_cleanup_candidate", {
-            "protocol_version": 1, "hashed_user_id": hash_user_id(user_id),
+            "protocol_version": 1, "hashed_user_id": hashed_user_id,
             "chat_id": chat_id, "mode": "disqualify",
         })
+        if self._writer is not None:
+            # Versions are Postgres integers. A larger Python integer still
+            # means "does not match" and must reach the conflict path.
+            wire_version = (
+                None if expected_preference_v is None
+                else max(-(2**31) - 1, min(2**31, expected_preference_v))
+            )
+            response = await self._writer.post("/internal/v1/chat-model-preferences/upsert", json={
+                "owner_hash": hashed_user_id,
+                "chat_id": chat_id,
+                "encrypted_selected_ai_model": encrypted_value,
+                "expected_preference_v": wire_version,
+                "updated_at": int(time.time()),
+            })
+            if response.status_code == 409:
+                raise ChatModelPreferenceConflictError(
+                    _checked_rust_record(response.json(), hashed_user_id, chat_id)
+                )
+            response.raise_for_status()
+            saved = _checked_rust_record(response.json(), hashed_user_id, chat_id)
+            if saved is None or saved["encrypted_selected_ai_model"] != encrypted_value:
+                raise RuntimeError("chat_model_preference_update_failed")
+            return saved
+
         current = await self.get_preference(user_id, chat_id)
         now = int(time.time())
-        hashed_user_id = hash_user_id(user_id)
 
         if current:
             current_version = int(current.get("preference_v") or 0)

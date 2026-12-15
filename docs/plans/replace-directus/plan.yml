@@ -592,6 +592,10 @@ phase_3:
         GitHub CI applied and verified versioned SQL, accepted an exact retry,
         rejected a sequence gap and changed applied SQL, and rolled back DDL on
         both a SQL error and an attempted explicit commit.
+    atomic_schema_batch:
+      source: 2de3d673a2b2462d9b27fba9e5c87701425955ba
+      github_run: 49117598346
+      observed: Applying the packaged migrations committed matching receipts and rolled back earlier DDL when a later file failed.
     lite_directus_smoke:
       source: e505d07468dd88a8b7b029fc70fbf8397f9ce4cf
       github_run: 49101796273
@@ -720,6 +724,10 @@ phase_3:
       source: b6476bf70a1a664101ff5d24bc61525a030b7a37
       github_run: 49117177525
       observed: Both architectures returned byte-identical ciphertext and versions for the same owner and chat, isolated owners and denied unrelated credentials.
+    private_reads_with_cms_stopped:
+      source: 8017cec16ef08797e420b6e5e485e13163c8888b
+      github_run: 49118320073
+      observed: Both architectures restored an encrypted preference and classified an owned image after the Directus container stopped.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -991,8 +999,19 @@ phase_3:
       hash and chat ID. Its role can read only the preference projection.
     safeguards: >-
       The response carries the existing client ciphertext and version.
-      The Python adapter checks both returned identifiers. Writes and recovery
-      coordination use the existing paths.
+      The Python adapter checks both returned identifiers.
+  chat_model_preference_writes:
+    switch: OPENMATES_CHAT_PREFERENCES_WRITE_BACKEND
+    operations: [Create and update the authorized user's encrypted model preference with version checking.]
+    authorization: >-
+      The app preserves chat and Team policy and calls the existing cleanup
+      fencing extension before any write. The writer has a distinct credential.
+      Its role can change only ciphertext, version and timestamp on this collection.
+    safeguards: >-
+      The Rust writer checks the client ciphertext format, locks the row scoped
+      to the owner and chat, and uses the existing unique index for concurrent
+      creation. The old adapter can read the committed row. The recovery
+      extension must still be running for writes.
   upload_image_index:
     switch: OPENMATES_UPLOAD_IMAGE_INDEX_BACKEND
     operations: [Classify an uploaded file as an image for a caller who owns the embed.]

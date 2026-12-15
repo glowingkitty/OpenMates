@@ -32,6 +32,7 @@ from backend.core.api.app.services.directus.chat_key_wrapper_methods import Chat
 from backend.core.api.app.services.directus.chat_model_preference_methods import (
     ChatModelPreferenceMethods,
     create_chat_preference_reader,
+    create_chat_preference_writer,
 )
 # from backend.core.api.app.services.directus.app_memory_methods import AppMemoryMethods # Old import, replaced
 from backend.core.api.app.services.directus.app_settings_and_memories_methods import AppSettingsAndMemoriesMethods # New import
@@ -232,7 +233,10 @@ class DirectusService:
         self.chat = ChatMethods(self) # Initialize ChatMethods
         self.chat_key_wrapper = ChatKeyWrapperMethods(self) # Initialize chat key wrapper migration/read helpers
         self._chat_preference_reader = create_chat_preference_reader()
-        self.chat_model_preference = ChatModelPreferenceMethods(self, self._chat_preference_reader)
+        self._chat_preference_writer = create_chat_preference_writer()
+        self.chat_model_preference = ChatModelPreferenceMethods(
+            self, self._chat_preference_reader, self._chat_preference_writer,
+        )
         self.embed = EmbedMethods(self) # Initialize EmbedMethods
         self.project = ProjectMethods(self) # Initialize ProjectMethods
         self.project_commit = ProjectCommitMethods(self) # Native Project commits (append-only snapshots)
@@ -329,6 +333,8 @@ class DirectusService:
             await self._user_existence_reader.aclose()
         if self._chat_preference_reader is not None:
             await self._chat_preference_reader.aclose()
+        if self._chat_preference_writer is not None:
+            await self._chat_preference_writer.aclose()
         if self._upload_image_index_reader is not None:
             await self._upload_image_index_reader.aclose()
         await self._client.aclose()

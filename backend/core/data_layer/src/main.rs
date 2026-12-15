@@ -345,6 +345,14 @@ async fn run() -> Result<(), StartupError> {
             UPLOAD_IMAGE_CONNECTIONS as usize,
         ));
     }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_PREFERENCES_WRITE_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_CHAT_PREFERENCES_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(chat_model_preferences::writer(pool, token));
+    }
     if workload_tokens.is_empty() {
         return Err(StartupError::NoWorkloads);
     }

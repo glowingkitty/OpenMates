@@ -1,5 +1,6 @@
 """Compare scoped encrypted preference reads against the real Directus fixture."""
 
+import asyncio
 import base64
 import json
 import os
@@ -10,10 +11,12 @@ from backend.core.api.app.services.directus.chat_model_preference_methods import
     COLLECTION_NAME,
     ChatModelPreferenceMethods,
     create_chat_preference_reader,
+    create_chat_preference_writer,
     hash_user_id,
 )
 
 PATH = "/internal/v1/chat-model-preferences/get"
+WRITE_PATH = "/internal/v1/chat-model-preferences/upsert"
 CHAT = "fixture-model-preference-chat"
 OWNER = "fixture-preference-owner"
 MEMBER = "fixture-preference-member"
@@ -65,3 +68,56 @@ async def verify_chat_preferences(directus: httpx.AsyncClient, public_reader: ht
         payload = {"owner_hash": hash_user_id(OWNER), "chat_id": CHAT}
         assert (await public_reader.post(PATH, json=payload)).status_code == 401
         assert (await reader.post(PATH, json={**payload, "owner_hash": OWNER})).status_code == 422
+        await verify_preference_writes(directus, reader, old)
+
+
+async def verify_preference_writes(
+    directus: httpx.AsyncClient, reader: httpx.AsyncClient, old: ChatModelPreferenceMethods,
+) -> None:
+    """Compare writes on the shared database, including a racing expected version."""
+    os.environ["OPENMATES_CHAT_PREFERENCES_WRITE_BACKEND"] = "rust"
+    writer = create_chat_preference_writer()
+    assert writer is not None
+    ciphertext = base64.b64encode(bytes([9]) * 32).decode()
+    payload = {
+        "owner_hash": hash_user_id(OWNER),
+        "chat_id": "fixture-preference-write",
+        "encrypted_selected_ai_model": ciphertext,
+        "expected_preference_v": 0,
+        "updated_at": 1767398500,
+    }
+    async with writer:
+        assert (await reader.post(WRITE_PATH, json=payload)).status_code == 401
+        assert (await writer.post(PATH, json={"owner_hash": payload["owner_hash"], "chat_id": CHAT})).status_code == 401
+        assert (await writer.post(WRITE_PATH, json={**payload, "encrypted_selected_ai_model": "plaintext"})).status_code == 422
+        assert (await writer.post(WRITE_PATH, json={**payload, "expected_preference_v": 1})).status_code == 409
+        first, second = await asyncio.gather(
+            writer.post(WRITE_PATH, json=payload), writer.post(WRITE_PATH, json=payload),
+        )
+        assert sorted((first.status_code, second.status_code)) == [200, 409]
+        assert first.json() == second.json() == await old.get_preference(OWNER, payload["chat_id"])
+        stored = first.json()
+        assert stored["encrypted_selected_ai_model"] == ciphertext and stored["preference_v"] == 1
+        assert await old.get_preference(MEMBER, payload["chat_id"]) is None
+
+        updated_payload = {
+            **payload, "expected_preference_v": 1, "updated_at": 1767398600,
+            "encrypted_selected_ai_model": base64.b64encode(bytes([10]) * 32).decode(),
+        }
+        response = await writer.post(WRITE_PATH, json=updated_payload)
+        response.raise_for_status()
+        updated = response.json()
+        assert updated == await old.get_preference(OWNER, payload["chat_id"])
+        assert updated["id"] == stored["id"] and updated["preference_v"] == 2
+        assert updated["encrypted_selected_ai_model"] == updated_payload["encrypted_selected_ai_model"]
+        stale = await writer.post(WRITE_PATH, json=updated_payload)
+        assert stale.status_code == 409 and stale.json() == updated
+
+        # A legacy edit remains immediately visible to Rust on the same connection target.
+        legacy = await directus.patch(f"/items/{COLLECTION_NAME}/{stored['id']}", json={
+            "encrypted_selected_ai_model": ciphertext, "preference_v": 3, "updated_at": 1767398700,
+        })
+        legacy.raise_for_status()
+        new = ChatModelPreferenceMethods(None, reader)
+        assert await new.get_preference(OWNER, payload["chat_id"]) == await old.get_preference(OWNER, payload["chat_id"])
+        assert (await writer.post(WRITE_PATH, json={**payload, "expected_preference_v": 3})).json()["preference_v"] == 4
