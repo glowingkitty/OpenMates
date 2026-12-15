@@ -991,6 +991,7 @@ struct ChatView: View {
             #if DEBUG
             NativeStartupBenchmark.historyTaskStarted(chatID: chatId)
             #endif
+            NativeStartupTimings.markChat(.chatHistoryTaskStarted, chatID: chatId)
             await handleChatTask()
         }
         .task(id: authManager.currentUser?.id) {
@@ -1201,6 +1202,7 @@ struct ChatView: View {
         #if DEBUG
         NativeStartupBenchmark.loadChatStarted(chatID: chatId)
         #endif
+        NativeStartupTimings.markChat(.chatLoadStarted, chatID: chatId)
         ChatOpenTiming.shared.mark("loadStart", chatId: chatId)
         await viewModel.loadChat(id: chatId, initialChat: initialChat, initialMessages: initialMessages, initialEmbeds: initialEmbeds)
         ChatOpenTiming.shared.mark("loadEnd", chatId: chatId)
@@ -6360,6 +6362,11 @@ struct MessageBubble: View {
         .accessibilityValue(parityRenderManifestValue(presentation))
         .onAppear { if !isSystem { NativeStartupBenchmark.messageAppeared(chatID: chatId) } }
         #endif
+        .onAppear {
+            if !isSystem, NativeStartupTimings.isCapturing {
+                DispatchQueue.main.async { NativeStartupTimings.markChat(.chatFirstMessageAppeared, chatID: chatId) }
+            }
+        }
     }
 }
 

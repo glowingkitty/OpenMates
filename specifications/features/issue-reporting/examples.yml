@@ -96,3 +96,13 @@ native_performance_metadata:
     given: The operating system delivers a hang and launch-time report for the app.
     when: The app receives it.
     then: The buffer gains entries with the hang count and duration and the launch-time figures, without any symbol names, file paths or user data.
+
+apple_startup_pilot:
+  - id: opted-in-apple-launch-reports-durations
+    given: The permitted development account has opted in and opened the Apple app once to receive its consent grant.
+    when: The user relaunches the app and taps a saved chat.
+    then: The private timing sample includes fixed step names and elapsed milliseconds. It contains no account, chat, or device information and expires after seven days.
+  - id: revoked-apple-consent-stops-uploads
+    given: The account turned off startup timing while an app launch was being measured.
+    when: The app tries to send its startup timings.
+    then: The development API rejects the submission and stores no sample for that attempt.

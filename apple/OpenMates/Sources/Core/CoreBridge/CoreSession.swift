@@ -154,6 +154,9 @@ final class CoreSession: ObservableObject {
     /// Restore the stored session (`ViewModelCore.start`): the core reports
     /// `signedOut`, or `restored` then `admitted`, through `state`.
     func start() async throws {
+        #if !os(watchOS)
+        NativeStartupTimings.mark(.coreStartInvoked)
+        #endif
         #if DEBUG && !os(watchOS)
         NativeStartupBenchmark.mark(.coreStartInvoked)
         #endif
@@ -433,9 +436,12 @@ final class CoreSession: ObservableObject {
     }
 
     private func apply(_ event: ViewEventRecord) {
-        #if DEBUG && !os(watchOS)
+        #if !os(watchOS)
         if case .chatList(_, .cached, _) = event {
+            NativeStartupTimings.mark(.cachedChatListReceived)
+            #if DEBUG
             NativeStartupBenchmark.mark(.cachedChatListReceived)
+            #endif
         }
         #endif
         if case .session(let session) = event {

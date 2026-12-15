@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B07DC1CEB2F94215A2D8269B /* NativeStartupTimings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8837F029E054BF19764CE15 /* NativeStartupTimings.swift */; };
+		B47679D145C14C9EAC6C80B3 /* NativeStartupTimings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8837F029E054BF19764CE15 /* NativeStartupTimings.swift */; };
 		5090CA7C0000000000000004 /* WatchPlatformHTTP.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5090CA7C0000000000000001 /* WatchPlatformHTTP.swift */; };
 		5090CA7C0000000000000005 /* WatchPersonalHTTPSChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5090CA7C0000000000000002 /* WatchPersonalHTTPSChat.swift */; };
 		5090CA7C0000000000000006 /* WatchChatRequestContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5090CA7C0000000000000003 /* WatchChatRequestContext.swift */; };
@@ -2188,6 +2190,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		E8837F029E054BF19764CE15 /* NativeStartupTimings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeStartupTimings.swift; sourceTree = "<group>"; };
 		5090CA7C0000000000000001 /* WatchPlatformHTTP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchPlatformHTTP.swift; sourceTree = "<group>"; };
 		5090CA7C0000000000000002 /* WatchPersonalHTTPSChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchPersonalHTTPSChat.swift; sourceTree = "<group>"; };
 		5090CA7C0000000000000003 /* WatchChatRequestContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchChatRequestContext.swift; sourceTree = "<group>"; };
@@ -3883,6 +3886,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 			isa = PBXGroup;
 			children = (
 				A3B5EBE7BCE8EF800B3E21E3 /* NativeDiagnostics.swift */,
+				E8837F029E054BF19764CE15 /* NativeStartupTimings.swift */,
 				3047347D726509D60445E9E3 /* NativePerformanceSignals.swift */,
 			);
 			path = Diagnostics;
@@ -6657,6 +6661,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				D3FBB64A5CD7FE15DC4EAF62 /* OfflineStore.swift in Sources */,
 				BD39ADEB1143AFB7A91C5EB4 /* OfflineSyncBridge.swift in Sources */,
 				F2862F8645CA164C75FA6A04 /* OpenMatesApp.swift in Sources */,
+				B07DC1CEB2F94215A2D8269B /* NativeStartupTimings.swift in Sources */,
 				2E51F79FF7643FEB7867E21B /* OpenMatesControlIntents.swift in Sources */,
 				1231339FF700FD02EDC36528 /* OpenMatesLiveActivityAttributes.swift in Sources */,
 				60648E65A03DA89373DFBB9D /* OpenMatesSharedEnvironment.swift in Sources */,
@@ -7605,6 +7610,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				25468B39379E6020F76E58A4 /* OfflineStore.swift in Sources */,
 				02C2F9D9D1747B51FD08AF8F /* OfflineSyncBridge.swift in Sources */,
 				F24AABC9FF504F337AE8A394 /* OpenMatesApp.swift in Sources */,
+				B47679D145C14C9EAC6C80B3 /* NativeStartupTimings.swift in Sources */,
 				49DE9A169C52120BF1CA44E2 /* OpenMatesControlIntents.swift in Sources */,
 				DA7D2D797412A0F455F8C4A1 /* OpenMatesLiveActivityAttributes.swift in Sources */,
 				8EF96D6DF01E60DD1D952AAA /* OpenMatesSharedEnvironment.swift in Sources */,

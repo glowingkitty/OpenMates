@@ -227,6 +227,11 @@ struct ChatListRow: View {
         #if DEBUG
         .onAppear { if accessibilityScope == "user-chat" { NativeStartupBenchmark.rowAppeared() } }
         #endif
+        .onAppear {
+            if accessibilityScope == "user-chat", NativeStartupTimings.isCapturing {
+                DispatchQueue.main.async { NativeStartupTimings.mark(.firstRowAppeared) }
+            }
+        }
     }
 }
 

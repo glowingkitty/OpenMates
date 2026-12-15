@@ -914,7 +914,7 @@ specifications:
     version: 1
     status: draft
     path: features/issue-reporting
-    fingerprint: 048add46e837aa11d927a86dde7c4b8d058551727f755d7b8162f50c58fe50b3
+    fingerprint: 0da3b02a6f702d423f0e99c7c13d76fd282c8c76a8c5c6b9948f849b66c2aa3b
     required_applies_to:
     - rest_api
     - gui.web
@@ -12288,6 +12288,15 @@ assertions:
     specification_id: feature.issue-reporting
     type: behavior
     fingerprint: a9fc74c0414a925a97dc27adc984c248645b0f4644388b10a9c6596c91e56483
+    required_applies_to:
+    - rest_api
+    - gui.web
+    - gui.apple
+  issue-reporting.logs.apple-startup-pilot:
+    specification: feature.issue-reporting@1
+    specification_id: feature.issue-reporting
+    type: privacy
+    fingerprint: f25e1c34423f23fc01c8716937e3ad64d14c4004ea6c1b1f7c8b94cc1a2b62d4
     required_applies_to:
     - rest_api
     - gui.web

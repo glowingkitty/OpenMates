@@ -62,6 +62,7 @@ from backend.core.api.app.routes import inference_api  # noqa: E402 # Self-host 
 from backend.core.api.app.routes import code_execution  # noqa: E402 # Import Code Run web-app execution router
 from backend.core.api.app.routes import audio_realtime  # noqa: E402 # Authenticated realtime audio transcription proxy
 from backend.core.api.app.routes import e2b_upload_consent as e2b_upload_consent_routes  # noqa: E402 # First-party E2B upload consent settings
+from backend.core.api.app.routes import apple_startup_timings  # noqa: E402
 from backend.core.api.app.routes import voice_call  # noqa: E402 # First-party chat-bound voice calls
 from backend.core.api.app.routes import voice_call_guest, anonymous_speech  # noqa: E402 # Credential-free guest call socket and spoken reply
 from backend.core.api.app.routes import code_notebook_execution  # noqa: E402 # Import Code notebook execution router
@@ -1461,6 +1462,7 @@ def create_app() -> FastAPI:
     from backend.core.api.app.routes import pdf_pages
     from backend.core.api.app.routes import profile_api
     app.include_router(settings.router, include_in_schema=False)  # Settings contain sensitive account actions; expose narrow API docs via dedicated routers only
+    app.include_router(apple_startup_timings.router)
     app.include_router(account_exports.router, include_in_schema=True)  # Account Export V1 - CLI/SDK first, web and Apple later
     app.include_router(account_imports.router, include_in_schema=True)  # Account Import V1 - encrypted client persistence after transient scan
     app.include_router(sdk.router, include_in_schema=True)  # SDK bootstrap endpoints - API-key authenticated

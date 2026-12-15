@@ -1,0 +1,23 @@
+schema_version: 2
+profile: concise
+id: apple-startup-timings
+title: Apple startup timings and physical-device fixes
+status: implementing
+goal: >-
+  Ship opt-in startup logging for Marco only in the next TestFlight, with
+  timings and step names only. Use his iPhone and the cabled iPad to identify
+  and fix the slowest startup and chat-open steps. Reproduce and fix the
+  message input recording bug on a real device.
+scope:
+  in:
+    - Development-only consent for the single opted-in account and a fixed timing payload.
+    - Signed TestFlight delivery on iOS, iPadOS, and macOS.
+    - Source-matched measurements and real microphone checks using the personal dev account.
+  out:
+    - Automatic chat opening, push notifications, and wider tester enrollment.
+    - Collection of content, identifiers, dynamic diagnostic strings, or general console logs.
+acceptance_criteria:
+  - The pilot rejects anonymous users, other accounts, expired consent and arbitrary payload fields.
+  - The phone and iPad provide startup and deliberate chat-open timings from the real account.
+  - Exact-revision before and after runs identify the measured performance improvement.
+  - The composer records and plays real microphone audio on a physical device.

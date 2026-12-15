@@ -460,6 +460,7 @@ struct MainAppView: View {
 
     init(launchCommand: AppWindowLaunchCommand? = nil) {
         self.launchCommand = launchCommand
+        NativeStartupTimings.mark(.mainShellInit)
         #if DEBUG
         NativeStartupBenchmark.mark(.mainShellInit)
         #endif
@@ -4497,6 +4498,7 @@ struct MainAppView: View {
                     apiBaseURL: ServerProfile.current().apiBaseURL, teamID: teamContext.teamID), teamID: teamContext.teamID)
             return
         }
+        NativeStartupTimings.beginChat(chat.id)
         #if DEBUG
         NativeStartupBenchmark.chatTapped(chat.id)
         #endif
@@ -6925,7 +6927,9 @@ struct MainAppView: View {
             switch type {
             case "phase_1_last_chat_ready":
                 let start = NativeSyncPerfLog.now()
+                NativeStartupTimings.mark(.firstSyncBatchStarted)
                 let envelope = try await NativeSyncPayloadDecoder.shared.decode(WSEnvelope<Phase1SyncPayload>.self, from: raw).value
+                NativeStartupTimings.mark(.firstSyncBatchDecoded)
                 traceNativeStartupSync("phase=phase1Decoded")
                 guard expectedScope == OfflineStore.shared.scopeGeneration,
                       expectedTransport == wsManager.transportGeneration,
@@ -6937,6 +6941,7 @@ struct MainAppView: View {
                 )
                 traceNativeStartupSync("phase=phase1ChatsUpserted")
                 await updateSyncedSuggestions(payload.newChatSuggestions ?? [])
+                NativeStartupTimings.mark(.firstSyncBatchPublished)
                 traceNativeStartupSync("phase=phase1SuggestionsUpdated")
                 NativeSyncPerfLog.info(
                     "phase=phase1a recent=\(payload.recentChatMetadata?.count ?? 0) suggestions=\(payload.newChatSuggestions?.count ?? 0) processMs=\(NativeSyncPerfLog.ms(since: start))"
@@ -7053,6 +7058,7 @@ struct MainAppView: View {
                     await flushBackgroundSyncedContent(reason: "syncComplete")
                 }
                 appSession.isInitialSyncComplete = true
+                NativeStartupTimings.mark(.initialSyncComplete)
                 traceNativeStartupSync("phase=startupMarkerComplete marker=true")
                 syncBridge?.startOfflinePrefetchIfEligible(reason: "startupSyncComplete")
                 maintainOfflineWorkspaces()

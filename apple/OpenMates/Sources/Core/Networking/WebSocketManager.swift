@@ -271,6 +271,9 @@ final class WebSocketManager: NSObject, ObservableObject, URLSessionWebSocketDel
                 return
             }
 
+            #if !os(watchOS)
+            NativeStartupTimings.mark(.socketOpened)
+            #endif
             traceNativeStartupSync("phase=socketOpened")
             connectionState = .connected
             reconnectAttempts = 0
