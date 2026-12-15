@@ -3,197 +3,204 @@ status: draft
 last_verified: 2026-12-15
 ---
 
-# A helping hand
 
-Ten original OpenMates mascot ideas · Round two · December 2026
+# A face for OpenMates
 
-[Open the illustrated twelve-page PDF](mascot-ideas-round2.pdf).
+[Illustrated round two (PDF)](mascot-ideas-round2.pdf) · [Round one](mascot-ideas.md) · [Earlier round-two study and drawings](https://github.com/glowingkitty/OpenMates/blob/8d9fd93625315db1e80f82714c0b38f9ef89382e/docs/reports/mascot-ideas-round2.md)
 
-## The brief
+Ten original workshop characters. Each earns its place by doing something a person can recognise. The three favourites are Notchkin, Trestlet and Bellowsby.
 
-The site promises actionable chats, model choice and privacy. The app opens with “Hey there!” and its design guide calls for everyday language. Give the mascot a job you could explain with your hands. It represents the platform across specialist Mates. The drawings use the OpenMates blues, coral and response-glow colours. All illustrations and mock-ups were drawn for this report.
+## Design language
 
-Round one explored five creatures and a folded character. These ten start with a different question: what can the mascot *do* that someone might remember after a demo?
+| Role | Light | Dark |
+|---|---|---|
+| Canvas · grey-0 | #FFFFFF | #171717 |
+| Subtle · grey-10 | #F9F9F9 | #1C1C1C |
+| Panel · grey-20 | #F3F3F3 | #212121 |
+| Preview · grey-25 | #E8E8E8 | #252525 |
+| Divider · grey-30 | #E3E3E3 | #2C2C2C |
+| User bubble · grey-blue | #E6EAFF | #2D2F35 |
+| Text · primary | #000000 | #E6E6E6 |
+| Text · secondary | #6B6B6B | #CFCFCF |
+| Text · tertiary | #6B6B6B | #C0C0C0 |
 
-## 1. Crimpkin · First choice
+**Brand blue and action orange.** The OpenMates and chat gradient runs from #4867CD to #5A85EB at 135°, with stops at 9.04% and 90.06%. Orange #FF553B marks global actions and focus; hover is #FF6B54 and pressed is #FF4422.
 
-**“Hold this a second?” is Crimpkin’s whole job.**
+**Illustration and icons.** App tiles put white icon masks over category gradients. The character drawings borrow their broad shapes and spare detail. Small accents come from the chat response glow: pink #FF6882, amber #FFCC73, mint #76DCA2, sky #80C8F5 and lilac #C7A3EE.
 
-![Crimpkin in front view, holds a route card, and a chat mock-up](mascot-round2-art/crimpkin.svg)
+**Type and corners.** Lexend Deca uses 500 for text, 700 for emphasis and 800 for large display. Desktop body is 16 px and H2 is 30 px. Small cards have 8 px corners, settings cards 12, chat headers 14, buttons 20, example cards 30 and pills 9999.
 
-**Look** · An open blue clamp with a mint upper jaw. The little brass screw doubles as a footrest. Its eye lives on the outside, leaving the space between the jaws clear.
+**Depth and composition.** Small shadow: 0 2px 8px black at 5%. Medium: 0 4px 12px at 15%. The website uses large sentence-case headlines and direct invitations. In the app, side panels leave a quiet centre for chat; example cards supply the colour.
 
-**Personality** · The workshop friend who holds a board steady while you make the cut. Releases it the instant you reach for it.
+**One screen for comparison.** Each mock-up redraws the guest welcome crop: workspace identity, greeting, prompt and a 300 × 200 example card, scaled together with its 30 px corners. The proposed mascot occupies the identity position. Light and dark alternate.
 
-**Why it fits** · A result in chat has a life after the answer. Slide a timetable, a map or a piece of code into the same jaw. What people see first is the thing they came to make.
+The public site calls them “AI team mates”. The app welcomes visitors with “Hey there!” and opens real example chats. The README describes client-encrypted storage, provider choice, self-hosting and editable results. A mascot can hold the work, show a choice or yield the floor.
 
-**In use** · Chat  /  Train Search — “Two ways to Leipzig” / “Open timetable”.
+## 1. Notchkin · Favourite 1
 
-**Risk** · A clamp can suggest lock-in. Always draw the open side and a loose grip. A plain C and a screw are common hardware motifs; preserve the flat mint jaw and low-set eye.
+A little print mask that lets you choose what shows through.
 
-## 2. Marginel · Second choice
+**Look.** A clipped paper corner sits above an open window. An amber bar slides down its face on one lavender thumb grip.
 
-**A little hand in the margin asks, “Where did that come from?”**
+**Personality.** Discreet and exact. Before sharing a draft, it pauses with a finger on the line you might want to cover.
 
-![Marginel in front view, finds the footnote, and a docs mock-up](mascot-round2-art/marginel.svg)
+**Why it fits.** OpenMates can replace selected personal details on-device before a prompt leaves. A movable bar can demonstrate that choice on a made-up address, one line at a time.
 
-**Look** · A lavender printer’s pointing hand walks on its cuff. The coral seam stays behind when the long index finger stretches alongside a line of type.
+**Risks.** A folded corner can read as a file icon. Preserve the open window in silhouette. In privacy docs, label what is sent and what is stored; the bar alone cannot explain encryption.
 
-**Personality** · An affectionate stickler. It will interrupt a grand claim to ask which page you found it on.
+[Front view, “Cover one line” pose and guest welcome mock-up, PDF p. 3](mascot-ideas-round2.pdf#page=3)
 
-**Why it fits** · Source-linked research deserves a character that points out of the conversation. Its fingertip can lead straight from a claim to the document a reader can inspect.
+## 2. Trestlet · Favourite 2
 
-**In use** · Docs  /  Research — “Where did this come from?” / “[1]  Read the source”.
+A workbench that holds the job steady while you make it yours.
 
-**Risk** · Pointing at a person feels accusatory. Aim at the line. Pointing hands have a long print history and can resemble cursors; the stitched cuff and walking stance matter.
+**Look.** A low carpenter’s trestle has splayed feet, a sky-blue brace and two amber bench stops. One stop rises to catch a board.
 
-## 3. Hushgus · Third choice
+**Personality.** The workshop friend who finds you a free corner of the bench and holds the far end while you cut.
 
-**A pocket bellows that knows when to leave a little air.**
+**Why it fits.** A user can take an answer and work on its table, code or document inside chat. The bench puts the editable object in the foreground. An empty bench also makes sense in a self-hosting guide.
 
-![Hushgus in front view, takes a breath, and a voice mock-up](mascot-round2-art/hushgus.svg)
+**Risks.** A small trestle looks like a stool. Keep the two stops visible against the sky rail. The name echoes a common workshop noun, so its verbal identity needs checking.
 
-**Look** · Two blue boards enclose amber pleats. A coral nozzle holds one side-set eye. Open the boards and the whole profile takes a breath.
+[Front view, “Catch the board” pose and guest welcome mock-up, PDF p. 4](mascot-ideas-round2.pdf#page=4)
 
-**Personality** · A good conversation partner. It gives a short answer, then leaves enough silence for a second thought.
+## 3. Bellowsby · Favourite 3
 
-**Why it fits** · Speech is a turn-taking activity. A character with a convincing resting pose gives voice calls a friendly presence even when animation is disabled.
+A pocket concertina that leaves room for the other voice.
 
-**In use** · Voice  /  Call Card — “Microphone muted” / “Unmute”.
+**Look.** Two blue end blocks hold three lilac pleats. Its amber thumb rest stays on the right, even when the body opens wide.
 
-**Risk** · The nozzle can look like a beak, and movement could imply a live microphone. Keep the bellows an avatar. The call control and its text carry the actual mic state.
+**Personality.** An unhurried listener. It waits through a thinking pause and opens up when invited to answer.
 
-## 4. Cupkin Trio
+**Why it fits.** The give and take has a physical rhythm people can read across a room. In call art, a single still pose can introduce the conversation while the actual controls communicate call state.
 
-**Three measures travel together. Pull out the one that fits.**
+**Risks.** Pleats can resemble an audio meter. Keep the still pose in a live call; reserve expansion for editorial animation. The name shares a root with an instrument and a tool.
 
-![Cupkin Trio in front view, offers the set, and a guide mock-up](mascot-round2-art/cupkin-trio.svg)
+[Front view, “Take a breath” pose and guest welcome mock-up, PDF p. 5](mascot-ideas-round2.pdf#page=5)
 
-**Look** · Three measuring spoons share a deep-blue bowl silhouette. The handles fan out from behind it, each with a little hanging hole.
+## 4. Spoolstep
 
-**Personality** · An unfussy cook who reaches for the right measure without making a production of it.
+A walking bobbin that leaves you a thread to pick up tomorrow.
 
-**Why it fits** · Model choice is easier to explain with familiar tools. Fan the handles beside a provider guide, then show the user where to change the selection.
+**Look.** A slightly tipsy reel wears a blue cap at each end. A loose amber tail curls away from a band of tightly wound thread.
 
-**In use** · Guide  /  Model Choice — “Choose a model” / “Automatic   /   Choose one”.
+**Personality.** The colleague who leaves a neat handover and just enough loose end for the next person to find.
 
-**Risk** · Measuring suggests exact cost or quality. Avoid numbered capacities. Kitchenware names are crowded, and at avatar size the spoons can collapse into one.
+**Why it fits.** A thread tail makes a good marker beside a recently opened chat. In a docs sequence it can lead the eye from a question to its saved result.
 
-## 5. Tocktuck
+**Risks.** Thread imagery is common in messaging. A spool can also imply continuous recording. Keep it away from microphone indicators and keep the oversize caps in every crop.
 
-**One uneven wheel gives an ordinary routine its rhythm.**
+[Front view, “Pay out a loop” pose and guest welcome mock-up, PDF p. 6](mascot-ideas-round2.pdf#page=6)
 
-![Tocktuck in front view, turns the next cycle, and a workflow mock-up](mascot-round2-art/tocktuck.svg)
+## 5. Pocklet
 
-**Look** · An egg-shaped amber cam turns on a coral pin above a steel-blue base. A little mint follower peeks over the wheel.
+A workshop apron with a pocket for the thing you just made.
 
-**Personality** · The colleague who remembers the recurring job and enjoys the clunk when it comes round again.
+**Look.** The neck loop is part of the silhouette. Two sagging sky pockets meet at a seam, and a single amber slip peeks out.
 
-**Why it fits** · A daily briefing consists of a repeated turn followed by a useful result. A cam turns repetition into something you can demonstrate with one piece of cardboard.
+**Personality.** A generous maker who always returns the pencil to the same pocket.
 
-**In use** · Workflow  /  Briefing — “Morning reading” / “Every weekday”.
+**Why it fits.** OpenMates keeps useful results with their conversation. The apron can pull out a source or a table while the surrounding text names where the user can actually find it.
 
-**Risk** · A cam needs two frames to explain itself, a handicap on stickers. Clock-like names are common in scheduling software. Keep the eccentric axle visible.
+**Risks.** An apron suggests cooking and the name sounds close to ‘pocket’. At small sizes keep the neck loop open and the two pockets visible.
 
-## 6. Peelpost
+[Front view, “Offer the slip” pose and guest welcome mock-up, PDF p. 7](mascot-ideas-round2.pdf#page=7)
 
-**A label roll lends you a stand-in for a personal detail.**
+## 6. Siftskip
 
-![Peelpost in front view, lifts a stand-in, and a guide mock-up](mascot-round2-art/peelpost.svg)
+A sieve that shakes a long search down to a handful of sources.
 
-**Look** · A lilac reel wears its eye in the hollow core. A butter-yellow strip peels away from the pink backing, always leaving the backing visible.
+**Look.** A broad blue bowl has three tapered rows of holes and a short amber handle. Two grains drop out on the tilt.
 
-**Personality** · Discreet and exact. It will happily use a nickname when the real name serves no purpose.
+**Personality.** Patient about reading the pile. Delighted when it finds the source that answers your question.
 
-**Why it fits** · Supported details can be replaced on-device before sending. A removable label lets a guide show a made-up detail and its stand-in side by side.
+**Why it fits.** A useful web search ends with sources a person can inspect. On a docs page the falling grains could land beside the citations in a worked example.
 
-**In use** · Guide  /  Before Sending — “Example street address” / “Replace with placeholder”.
+**Risks.** A sieve implies that rejected information was worthless or that the remaining results are verified. Put the actual sources in view and leave judgment to the reader.
 
-**Risk** · A sticker alone cannot explain who processes the rest of a prompt. Label the sending step. Label printers and mailing services are obvious naming neighbours.
+[Front view, “Shake twice” pose and guest welcome mock-up, PDF p. 8](mascot-ideas-round2.pdf#page=8)
 
-## 7. Spurble
+## 7. Scullpin
 
-**A tiny lock keeper tips the water toward the chosen channel.**
+A pivot that keeps the boat yours, whichever way you row.
 
-![Spurble in front view, opens the left channel, and a setup mock-up](mascot-round2-art/spurble.svg)
+**Look.** A blue U-shaped oarlock balances on a single pin. One honey-coloured blade swings through the empty fork.
 
-**Look** · A mint Y-shaped flume stands on two stubby piers. The coral gate swings visibly across the fork; a blue groove traces the open channel.
+**Personality.** It offers leverage, waits for your direction and never demands the helm.
 
-**Personality** · Likes offering a choice and stepping aside. Never minds if you take the other fork.
+**Why it fits.** One stable pivot and a movable oar make provider choice easy to stage. The web and self-hosted options could share the same pivot in a conference illustration.
 
-**Why it fits** · Hosted and self-hosted paths begin with the same project. A signpost in the setup guide can show where their instructions diverge.
+**Risks.** An oar changes direction continuously while a model picker has discrete choices. Its blade can read as a spoon at avatar size. Preserve the open fork.
 
-**In use** · Setup  /  Start Here — “Where will you run it?” / “Hosted   /   Your server”.
+[Front view, “Change stroke” pose and guest welcome mock-up, PDF p. 9](mascot-ideas-round2.pdf#page=9)
 
-**Risk** · The flume can read as plumbing or a cactus. A fork also hides the many choices within each setup. Keep it at the first decision in the guide.
+## 8. Rimlet
 
-## 8. Mottlewick
+A stack of measures that brings just enough help for the job.
 
-**A small print roller leaves a result you can carry away.**
+**Look.** Three nested measures share one handle. The small amber cup rises high enough to leave daylight between the rims.
 
-![Mottlewick in front view, pulls a proof, and a social mock-up](mascot-round2-art/mottlewick.svg)
+**Personality.** A practical cook who reaches for the smallest measure that will do.
 
-**Look** · Wavy coral bands wrap a blue cylinder. One sky-blue end cap looks out over a bent mint handle that walks behind the roller.
+**Why it fits.** OpenMates can choose models according to the request. The nested sizes introduce that idea before a real example explains cost and capability.
 
-**Personality** · A printmaker who would rather hand you the proof and let you decide whether it works.
+**Risks.** Cup size can wrongly suggest that larger always means better. Avoid assigning the sizes to named providers. Stacked cups are a familiar kitchenware silhouette.
 
-**Why it fits** · A useful answer can become a document or table. The rolling gesture makes a clean transition from conversation to the thing a user can reuse.
+[Front view, “Lift the smallest” pose and guest welcome mock-up, PDF p. 10](mascot-ideas-round2.pdf#page=10)
 
-**In use** · Social  /  Two-Panel Post — “From question to table” / “Swipe to see the result”.
+## 9. Rifflet
 
-**Risk** · A roller can imply a paint app. A repeating pattern suggests identical answers. Vary what it prints; keep the two wavy bands on the cylinder itself.
+An index that keeps a finger on the place you want to revisit.
 
-## 9. Knucklebow
+**Look.** Three rounded leaves fan into offset tabs. A long amber ribbon flicks up from the top page.
 
-**A folding rule walks you through one joint at a time.**
+**Personality.** An orderly reader with a habit of leaving the best paragraph marked for a friend.
 
-![Knucklebow in front view, reaches the next step, and a cli mock-up](mascot-round2-art/knucklebow.svg)
+**Why it fits.** An annotated example chat can lead into the exact source or artifact worth revisiting. The tab gives documentation a quiet recurring margin character.
 
-**Look** · Four coloured slats meet at pale rivets. The last rivet has an eye. Its bent, four-beat outline turns into a pointing arm when it straightens.
+**Risks.** A tabbed rectangle can disappear among folder and project icons. Use the bookmark swing and walking feet whenever it appears beside real controls.
 
-**Personality** · A patient bench mate. When someone loses their place, it folds back to the last hinge.
+[Front view, “Flick the ribbon” pose and guest welcome mock-up, PDF p. 11](mascot-ideas-round2.pdf#page=11)
 
-**Why it fits** · A CLI quickstart has discrete steps a reader may revisit. The eye can sit beside the current command while the other joints show how far they have come.
+## 10. Throwpin
 
-**In use** · Cli  /  Quickstart — “Explore the available apps” / “openmates apps list”.
+A railway lever that puts the next route in your hands.
 
-**Risk** · Tick marks can imply measurement or grading. Avoid scales in learning contexts. A plain zigzag is difficult to distinguish from many geometric marks.
+**Look.** A short trapezoid supports an amber-tipped lever. A pale arc behind the pivot makes both end positions legible.
 
-## 10. Skidseed
+**Personality.** A cheerful signal operator who shows the available route, then stands by for your choice.
 
-**A winged seed lands beside a question worth following.**
+**Why it fits.** Automatic model selection and an explicit override are easier to discuss when there is a visible act of switching. A talk can use the two positions to introduce two real runs.
 
-![Skidseed in front view, banks into a landing, and a web mock-up](mascot-round2-art/skidseed.svg)
+**Risks.** A two-position lever can imply there are only two models, or look like an on/off control. Keep the illustration outside interactive settings rows.
 
-**Look** · One long mint sail and one short amber blade meet at a blue seed with a single eye. Fine veins lean into the direction of travel.
+[Front view, “Throw the lever” pose and guest welcome mock-up, PDF p. 12](mascot-ideas-round2.pdf#page=12)
 
-**Personality** · A curious drifter. It brings a prompt, lands quietly and waits to see whether you pick it up.
+## The three favourites
 
-**Why it fits** · Daily Inspirations and public examples give people a way into an unfamiliar tool. A seed landing beside a real question makes that invitation feel optional.
+**1. Notchkin.** The window is the memory hook: draw one clipped rectangle and a sliding bar and someone can reconstruct it. On the web or in docs it can cover a fictional address. The same cut-out survives as a call portrait or a die-cut sticker. Move the bar between social panels or slide a paper strip on an overhead camera at 40C3. It expresses a specific OpenMates choice more precisely than the sieve or the cups. The clipped-file outline is familiar; the open window and thumb grip must stay together.
 
-**In use** · Web  /  Daily Inspiration — “What can I repair myself?” / “Explore an example”.
+**2. Trestlet.** The squat stance and two pegs give it a recognisable profile across a lecture hall. It can hold a real result on the web, carry a code sample in the docs, or sit empty as a call avatar. A single die-cut bench works as a sticker; swap the workpiece for a weekly social post or put an actual trestle on the 40C3 stage. It covers more of the product than the apron. Its weak point is the everyday furniture outline and the descriptive sound of its name.
 
-**Risk** · Winged seeds are familiar in ecological branding. A leaf can imply environmental claims. Use the unequal blades and the sideways landing; skip sustainability language.
+**3. Bellowsby.** One expanding gesture gives voice a character without borrowing a microphone or robot face. Use the folded portrait on a call and in a web welcome, the pleats as panel breaks in docs, a two-pose sticker pair, or a looping social clip. A speaker at 40C3 can open a paper concertina to invite the room to respond. It beats the spool for expressiveness, but carries less of the privacy story. Preserve the asymmetric thumb rest to distinguish it from instrument clip art.
 
-## Three to take to the workshop
+These are visual and naming judgments. No candidate has had a trademark clearance search. Check similar names and silhouettes in the intended territories for software, events and merchandise before adoption. [EUIPO availability guidance](https://www.euipo.europa.eu/en/trade-marks/before-applying/availability).
 
-### First choice · Crimpkin
+## Repository sources
 
-People can draw the open jaw from memory, and the gap has a job. In the web app it frames the actual result; in docs it holds a worked example. Crop to the eye and jaw for a still call avatar. Cut the gap through a sticker, swap a result into it for social, or slide a real train ticket between two cardboard jaws at 40C3. Peelpost and Mottlewick also carry results, but only Crimpkin leaves the result in view while holding it. Its hardware ancestry makes the name and silhouette worth checking together.
-
-### Second choice · Marginel
-
-A finger finding a footnote makes the promise of inspectable answers legible in a second. Put it beside a web citation, in a docs margin, or resting on its cuff in a call tile. A sticker can point at a laptop port; a social crop can point at a source; a 40C3 speaker can follow the same finger from a slide into a live document. It has a clearer editorial voice than Knucklebow. The historical hand shape is familiar territory, so retain the cuff and check cursor and publishing marks.
-
-### Third choice · Hushgus
-
-The only candidate whose body can take a conversational pause. Use a still bellows in calls, paired open and closed drawings in voice docs, and a quiet resting portrait on the web. The pleated edge makes a strong sticker; two poses make a social loop or a paper prop a 40C3 audience can operate. Tocktuck also moves well, but its axle needs explanation. Hushgus has the narrowest product story of the three. Check accordion and audio-device marks and try saying the name aloud in English and German.
-
-Trademark risk is a visual and naming judgement. All ten names are provisional. Before adoption, search the shortlisted words, sound-alikes and silhouettes in the intended markets. No registry clearance was performed. [WIPO Global Brand Database](https://www.wipo.int/en/web/global-brand-database).
-
-### Repository references
-
-- [First-round study](mascot-ideas.md) and [illustrated PDF](mascot-ideas.pdf)
-- [Product overview and privacy model](../../README.md) and [self-hosting guide](../self-hosting/setup.md)
-- [Website copy](../../frontend/packages/public-site/src/i18n/landing.yml), [app greeting](../../frontend/packages/ui/src/i18n/sources/chat/welcome.yml) and [call copy](../../frontend/packages/ui/src/i18n/sources/voicecall.yml)
-- [Design guide](../design-guide/README.md), [colour tokens](../../frontend/packages/ui/src/tokens/sources/colors.yml) and [gradients](../../frontend/packages/ui/src/tokens/sources/gradients.yml)
+- [README.md](../../README.md)
+- [DESIGN.md](../../DESIGN.md)
+- [docs/design-guide/README.md](../../docs/design-guide/README.md)
+- [frontend/packages/ui/src/tokens/sources/colors.yml](../../frontend/packages/ui/src/tokens/sources/colors.yml)
+- [frontend/packages/ui/src/tokens/sources/gradients.yml](../../frontend/packages/ui/src/tokens/sources/gradients.yml)
+- [frontend/packages/ui/src/tokens/sources/typography.yml](../../frontend/packages/ui/src/tokens/sources/typography.yml)
+- [frontend/packages/ui/src/tokens/sources/radii.yml](../../frontend/packages/ui/src/tokens/sources/radii.yml)
+- [frontend/packages/ui/src/tokens/sources/shadows.yml](../../frontend/packages/ui/src/tokens/sources/shadows.yml)
+- [frontend/packages/ui/src/styles/fonts.css](../../frontend/packages/ui/src/styles/fonts.css)
+- [frontend/packages/public-site/src/i18n/landing.yml](../../frontend/packages/public-site/src/i18n/landing.yml)
+- [frontend/packages/ui/src/components/ActiveChat.svelte](../../frontend/packages/ui/src/components/ActiveChat.svelte)
+- [frontend/packages/ui/src/components/welcome/StartScreenChatCard.svelte](../../frontend/packages/ui/src/components/welcome/StartScreenChatCard.svelte)
+- [frontend/packages/ui/src/i18n/sources/chat/welcome.yml](../../frontend/packages/ui/src/i18n/sources/chat/welcome.yml)
+- [frontend/packages/ui/src/i18n/sources/chats.yml](../../frontend/packages/ui/src/i18n/sources/chats.yml)
+- [frontend/packages/ui/src/i18n/sources/example_chats/habit_garden_web_application.yml](../../frontend/packages/ui/src/i18n/sources/example_chats/habit_garden_web_application.yml)
+- [frontend/packages/chatCategoryTheme.ts](../../frontend/packages/chatCategoryTheme.ts)
