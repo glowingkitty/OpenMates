@@ -46,6 +46,7 @@ on:
       - "backend/core/directus/schemas/app_analytics_daily.yml"
       - "backend/core/directus/schemas/reminders.yml"
       - "backend/core/directus/schemas/user_chat_preferences.yml"
+      - "backend/core/directus/extensions/chat-recovery-transaction/src/**"
       - "backend/core/directus/schemas/upload_files.yml"
       - "backend/tests/test_health_event_*.py"
 
@@ -125,10 +126,20 @@ jobs:
         run: |
           cms_key="$(openssl rand -hex 32)"
           cms_secret="$(openssl rand -hex 32)"
+          export INTERNAL_API_SHARED_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$cms_key"
           echo "::add-mask::$cms_secret"
+          echo "::add-mask::$INTERNAL_API_SHARED_TOKEN"
+          printf 'INTERNAL_API_SHARED_TOKEN=%s\n' "$INTERNAL_API_SHARED_TOKEN" >>"$GITHUB_ENV"
+          recovery_source=backend/core/directus/extensions/chat-recovery-transaction
+          recovery_extension="$RUNNER_TEMP/directus-chat-recovery"
+          install -d -m 755 "$recovery_extension/dist"
+          install -m 644 "$recovery_source/package.json" "$recovery_extension/package.json"
+          install -m 644 "$recovery_source"/src/*.js "$recovery_extension/dist/"
           docker run --detach --name parity-directus --network host --entrypoint /bin/sh \
             -e "KEY=$cms_key" -e "SECRET=$cms_secret" -e "PUBLIC_URL=$OM_PARITY_DIRECTUS_URL" \
+            -e INTERNAL_API_SHARED_TOKEN \
+            --mount "type=bind,src=$recovery_extension,dst=/directus/extensions/chat-recovery-transaction,readonly" \
             -e "ADMIN_EMAIL=$DATABASE_ADMIN_EMAIL" -e "ADMIN_PASSWORD=$DATABASE_ADMIN_PASSWORD" \
             -e HOST=127.0.0.1 -e DB_CLIENT=pg -e DB_HOST=127.0.0.1 -e DB_PORT=5432 \
             -e DB_DATABASE=directus -e DB_USER=directus -e DB_PASSWORD=local_fixture_password \

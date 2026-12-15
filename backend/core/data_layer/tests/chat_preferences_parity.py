@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import hashlib
 import json
 import os
 
@@ -14,6 +15,7 @@ from backend.core.api.app.services.directus.chat_model_preference_methods import
     create_chat_preference_writer,
     hash_user_id,
 )
+from backend.core.api.app.services.chat_recovery_service import ChatRecoveryProtocolError
 
 PATH = "/internal/v1/chat-model-preferences/get"
 WRITE_PATH = "/internal/v1/chat-model-preferences/upsert"
@@ -27,6 +29,10 @@ class DirectusPreferences:
 
     def __init__(self, client: httpx.AsyncClient):
         self.client = client
+        self.base_url = str(client.base_url)
+
+    async def _make_api_request(self, method: str, url: str, **kwargs) -> httpx.Response:
+        return await self.client.request(method, url, **kwargs)
 
     async def get_items(self, name: str, *, params: dict, admin_required: bool,
                         no_cache: bool, raise_on_error: bool) -> list:
@@ -121,3 +127,33 @@ async def verify_preference_writes(
         new = ChatModelPreferenceMethods(None, reader)
         assert await new.get_preference(OWNER, payload["chat_id"]) == await old.get_preference(OWNER, payload["chat_id"])
         assert (await writer.post(WRITE_PATH, json={**payload, "expected_preference_v": 3})).json()["preference_v"] == 4
+        await verify_real_cleanup(directus, reader, writer, ciphertext)
+
+
+async def verify_real_cleanup(
+    directus: httpx.AsyncClient, reader: httpx.AsyncClient, writer: httpx.AsyncClient, ciphertext: str,
+) -> None:
+    """Run the actual Python writer with the existing cleanup extension mounted."""
+    chat_id = "bbbbbbbb-7777-4000-8000-000000000010"
+    change = {"user_id": OWNER, "chat_id": chat_id, "encrypted_selected_ai_model": ciphertext}
+    service = ChatModelPreferenceMethods(DirectusPreferences(directus), reader, writer)
+    stored = await service.upsert_preference(**change, expected_preference_v=0)
+    assert stored["encrypted_selected_ai_model"] == ciphertext and stored["preference_v"] == 1
+    chat_hash = hashlib.sha256(chat_id.encode()).hexdigest()
+    candidate = await directus.get(f"/items/chat_call_cleanup_candidates/{chat_hash}")
+    candidate.raise_for_status()
+    assert candidate.json()["data"]["state"] == "DISQUALIFIED"
+    assert candidate.json()["data"]["hashed_user_id"] == hash_user_id(OWNER)
+
+    fenced_owner = "fixture-fenced-preference-owner"
+    fence = await directus.post("/items/chat_recovery_account_fences", json={
+        "id": hash_user_id(fenced_owner), "fenced_at": "2026-01-03T00:00:00Z",
+    })
+    fence.raise_for_status()
+    try:
+        await service.upsert_preference(**{**change, "user_id": fenced_owner}, expected_preference_v=0)
+    except ChatRecoveryProtocolError as error:
+        assert error.status_code == 409 and error.code == "account_recovery_fenced"
+    else:
+        raise AssertionError("A fenced account reached preference persistence")
+    assert await service.get_preference(fenced_owner, chat_id) is None
