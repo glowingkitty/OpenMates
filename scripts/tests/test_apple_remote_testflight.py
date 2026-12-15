@@ -10,11 +10,13 @@ intended source of truth.
 
 from __future__ import annotations
 
+import ast
 import base64
 import importlib.util
 import re
 import subprocess
 import sys
+import urllib.parse
 from argparse import Namespace
 from pathlib import Path
 
@@ -257,6 +259,32 @@ def test_release_scripts_are_the_embedded_release_constants() -> None:
     assert scripts["TESTFLIGHT_IOS_SCRIPT"] is apple_remote.TESTFLIGHT_IOS_SCRIPT
     assert "whats_new_status=skipped_watchos" in scripts["TESTFLIGHT_IOS_SCRIPT"]
     assert not hasattr(apple_remote, "deploy_latest_testflight_command")
+
+
+def test_unified_notes_select_the_exact_build_and_platform() -> None:
+    tree = ast.parse(load_apple_remote().TESTFLIGHT_IOS_SCRIPT)
+    lookup = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                  and node.name == "latest_app_store_build_for_notes")
+    requested_filters = []
+
+    def request(path):
+        if path.startswith("apps?"):
+            return {"data": [{"id": "app"}]}
+        requested_filters.append(urllib.parse.parse_qs(path.partition("?")[2]))
+        data = [
+            {"id": key, "attributes": {"version": number},
+             "relationships": {"preReleaseVersion": {"data": {"id": platform}}}}
+            for key, number, platform in [("newer", "112", "IOS"), ("other", "111", "MAC_OS"), ("expected", "111", "IOS")]
+        ]
+        return {"data": data, "included": [
+            {"id": platform, "type": "preReleaseVersions", "attributes": {"platform": platform}}
+            for platform in ("IOS", "MAC_OS")
+        ]}
+
+    namespace = {"urllib": urllib, "asc_request": request, "target_platform": "ios", "requested_build_number": "111"}
+    exec(compile(ast.Module(body=[lookup], type_ignores=[]), "<notes lookup>", "exec"), namespace)
+    assert namespace[lookup.name](wait_for_new=False)["id"] == "expected"
+    assert requested_filters[0]["filter[version]"] == ["111"]
 
 
 def test_ios_testflight_archive_requires_embedded_watch_companion() -> None:

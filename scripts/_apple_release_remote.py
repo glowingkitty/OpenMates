@@ -264,9 +264,12 @@ def release(root, request):
         before = {child.name for child in tmp.iterdir()}
         run_script(root, env, 'RELEASE_ARCHIVE_PREFLIGHT_SCRIPT', platform)
         run_script(root, env, 'TESTFLIGHT_IOS_SCRIPT', '1' if request['internal_only'] else '0', platform,
-                   request['whats_new_b64'], request['whats_new_locale'])
+                   request['whats_new_b64'], request['whats_new_locale'], 'defer-notes')
         clear_platform_work(tmp, before)
     wait_for_processing(root, env, number)
+    for platform in ('ios', 'macos'):
+        run_script(root, env, 'TESTFLIGHT_IOS_SCRIPT', '0', platform,
+                   request['whats_new_b64'], request['whats_new_locale'], 'notes-only')
 
 
 RUN_WORK_PREFIXES = ('openmates-testflight-', 'openmates-release-preflight-')

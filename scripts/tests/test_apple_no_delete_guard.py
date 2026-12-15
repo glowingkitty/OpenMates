@@ -292,6 +292,7 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
             assert installs, 'UI dependencies are restored before any release script'
             if len(argv) > 3 and argv[3] == helper.BUNDLE_ID and argv[-1] == '0':
                 assert len(platforms) == 2, 'processing is checked after both platform uploads'
+                release_events.append('processed')
                 return types.SimpleNamespace(returncode=0, stdout=(
                     'build=ios appVersion=0.36.0 buildNumber=7 processingState=VALID '
                     'uploadedDate=2026-12-04 platform=IOS train=0.36.0\n'
@@ -302,9 +303,12 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
                 platforms.append((argv[3], len(cleanups)))
                 work = Path(kwargs['env']['TMPDIR']) / f'openmates-testflight-{argv[3]}{len(platforms)}'
                 (work / 'DerivedData').mkdir(parents=True)
+            if argv[-1] in ('defer-notes', 'notes-only'):
+                release_events.append((argv[4], argv[-1]))
         return types.SimpleNamespace(returncode=0, stdout='7')
 
     platforms = []
+    release_events = []
     root = repo.resolve()
     tmp = root / 'build/testflight-tmp'
     (tmp / 'openmates-testflight-older').mkdir(parents=True)
@@ -331,6 +335,10 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
     assert (root / 'build/testflight-tmp').is_dir()
     assert cleanups == [root, root], 'the cleanup runs again before macOS'
     assert platforms == [('ios', 1), ('macos', 2)], 'preflights: iOS after one cleanup, macOS after two'
+    assert release_events == [
+        ('ios', 'defer-notes'), ('macos', 'defer-notes'), 'processed',
+        ('ios', 'notes-only'), ('macos', 'notes-only'),
+    ]
     assert sorted(child.name for child in tmp.iterdir()) == [
         'openmates-testflight-link', 'openmates-testflight-older'], 'only this run\'s work folders are cleared'
     assert outside.is_dir()

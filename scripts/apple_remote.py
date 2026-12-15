@@ -1157,6 +1157,7 @@ target_platform = sys.argv[2] if len(sys.argv) > 2 else "ios"
 MIN_TESTFLIGHT_WHATS_NEW_LINES = 5
 testflight_whats_new = ""
 testflight_whats_new_locale = "en-US"
+notes_mode = sys.argv[5] if len(sys.argv) > 5 else ""
 requested_build_number = os.environ.get("OPENMATES_UNIFIED_BUILD_NUMBER")
 if requested_build_number:
     requested_build_number = requested_build_number.strip()
@@ -1402,6 +1403,7 @@ def latest_app_store_build_for_notes(excluded_build_ids=None, wait_for_new=True)
             app_id = app.get("id")
             builds_query = urllib.parse.urlencode({
                 "filter[app]": app_id,
+                **({"filter[version]": requested_build_number} if requested_build_number else {}),
                 "include": "preReleaseVersion",
                 "limit": "20",
                 "sort": "-uploadedDate",
@@ -1415,7 +1417,9 @@ def latest_app_store_build_for_notes(excluded_build_ids=None, wait_for_new=True)
             for build in response.get("data", []):
                 pre_release_id = build.get("relationships", {}).get("preReleaseVersion", {}).get("data", {}).get("id")
                 platform = pre_release_versions.get(pre_release_id, {}).get("platform")
-                if platform == expected_platform and build.get("id") not in excluded_build_ids:
+                number = build.get("attributes", {}).get("version")
+                if (platform == expected_platform and build.get("id") not in excluded_build_ids
+                        and (requested_build_number is None or number == requested_build_number)):
                     return build
         if attempt < attempts - 1:
             time.sleep(30)
@@ -2079,6 +2083,12 @@ def assert_ios_archive_watch_thinned_size():
         sys.exit(1)
 
 
+if notes_mode == "notes-only":
+    if not requested_build_number:
+        sys.exit("Notes-only publication requires the exact uploaded build number")
+    upsert_testflight_whats_new()
+    sys.exit(0)
+
 preflight_signing()
 build_translations()
 build_tokens()
@@ -2235,7 +2245,7 @@ export_cmd = [
     *common_auth_args,
 ]
 
-if testflight_whats_new and target_platform != "watchos":
+if testflight_whats_new and not requested_build_number and target_platform != "watchos":
     while len(previous_testflight_build_ids) < 20:
         previous_build = latest_app_store_build_for_notes(
             excluded_build_ids=previous_testflight_build_ids,
@@ -2289,7 +2299,8 @@ if target_platform == "watchos":
         print_tail("upload_status", upload.stdout + upload.stderr, derived)
         sys.exit(upload.returncode)
 print("upload_status=passed")
-upsert_testflight_whats_new()
+if notes_mode != "defer-notes":
+    upsert_testflight_whats_new()
 for line in (export.stdout + export.stderr).replace(derived, "<macos-peer-tmp>").splitlines()[-40:]:
     print(line)
 '''
