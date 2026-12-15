@@ -119,6 +119,7 @@ def test_heavy_command_through_slot_wrapper_is_allowed(tmp_path: Path) -> None:
         "python3 scripts/ci_coordinator.py submit --mode rust-check",
         "git status",
         "cat <<'EOF'\nplaywright test example.spec.ts\nEOF",
+        "python3 - <<'PY'\nprint('from playwright.sync_api import sync_playwright')\nPY",
     ],
 )
 def test_light_commands_stay_allowed_on_a_healthy_host(command: str, tmp_path: Path) -> None:

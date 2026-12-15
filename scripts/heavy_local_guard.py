@@ -11,7 +11,9 @@ from __future__ import annotations
 import os
 import re
 import stat
+from io import BytesIO
 from pathlib import Path
+import tokenize as python_tokenize
 
 OVERRIDE_ENV = "OPENMATES_ALLOW_LOCAL_HEAVY"
 OVERRIDE_VALUE = "real-inference"
@@ -211,7 +213,7 @@ def heavy_reason(command: str, args: list[str], cwd: Path | None = None) -> str 
     if command in INTERPRETERS:
         code_flags = {"-c"} if command.startswith("python") else {"-e", "--eval"}
         if len(args) > 1 and args[0] in code_flags:
-            return _browser_source_reason(args[1].encode())
+            return _browser_source_reason(args[1].encode(), python=command.startswith("python"))
         if command.startswith("python") and len(args) >= 2 and args[0] == "-m":
             return _script_path_reason(args[1].replace(".", "/"))
         target, _ = _first_non_option(args, set())
@@ -250,15 +252,28 @@ def _browser_script_reason(target: str, cwd: Path | None) -> str | None:
             body = source.read(64 * 1024)
     except OSError:
         return None
-    return _browser_source_reason(body)
+    return _browser_source_reason(body, python=path.suffix == ".py")
 
 
-def _browser_source_reason(body: bytes) -> str | None:
+def _browser_source_reason(body: bytes, *, python: bool) -> str | None:
+    if python:
+        # A Python proof harness may store another program's source in a string.
+        # Only inspect import tokens in the program that will actually execute.
+        previous = ""
+        try:
+            for token in python_tokenize.tokenize(BytesIO(body).readline):
+                name = token.string if token.type == python_tokenize.NAME else ""
+                if name == "playwright" and previous in {"from", "import"}:
+                    return "browser automation script runs locally"
+                previous = name
+        except (SyntaxError, UnicodeDecodeError, python_tokenize.TokenError):
+            return None
+        return None
     if re.search(
             rb"""(?:\bfrom\s+|\b(?:require|import)\s*\(\s*)['"]"""
             rb"""(?:@playwright/test|playwright(?:-core)?|puppeteer(?:-core)?)['"]""",
             body,
-    ) or re.search(rb"(?:from|import)\s+playwright\b", body):
+    ):
         return "browser automation script runs locally"
     return None
 
@@ -286,7 +301,9 @@ def inspect_heredocs(payload: str) -> tuple[str, str | None]:
                 break
             if inspect_source:
                 body.append(source_line)
-        if inspect_source and (reason := _browser_source_reason("\n".join(body).encode())):
+        if inspect_source and (
+                reason := _browser_source_reason("\n".join(body).encode(), python=executable.startswith("python"))
+        ):
             return "", reason
     return "\n".join(shell_lines), None
 
