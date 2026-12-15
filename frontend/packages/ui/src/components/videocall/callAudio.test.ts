@@ -17,7 +17,7 @@ class FakeSource extends FakeNode {
   start = vi.fn();
   stop = vi.fn();
 }
-class FakeContext {
+class FakeContext extends EventTarget {
   state = 'running';
   currentTime = 10;
   destination = new FakeNode();
@@ -35,6 +35,11 @@ class FakeContext {
   createBufferSource = vi.fn(() => { const source = new FakeSource(); this.sources.push(source); return source; });
 }
 
+function microphoneStream(stop: () => void, getSettings?: () => unknown): MediaStream {
+  const track = Object.assign(new EventTarget(), { stop, getSettings, muted: false, readyState: 'live' });
+  return { getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream;
+}
+
 describe('call audio lifecycle', () => {
   let context: FakeContext;
   let trackStop: ReturnType<typeof vi.fn>;
@@ -42,7 +47,7 @@ describe('call audio lifecycle', () => {
     context = new FakeContext();
     trackStop = vi.fn();
     vi.stubGlobal('AudioContext', class { constructor() { return context; } });
-    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: trackStop }] })) } });
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => microphoneStream(trackStop)) } });
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -93,14 +98,14 @@ describe('call audio lifecycle', () => {
 
   // contract-test: direct surface=gui.web assertions=video-call.experiment.user-stop,video-call.experiment.privacy
   it('unlocks audio before microphone permission and releases a late grant after hangup', async () => {
-    let grant!: (stream: { getTracks: () => { stop: typeof trackStop }[] }) => void;
+    let grant!: (stream: MediaStream) => void;
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(() => new Promise((resolve) => { grant = resolve; })) } });
     const audio = new CallAudio(vi.fn(), vi.fn());
     const starting = audio.start();
     expect(context.resume).not.toHaveBeenCalled();
     expect(context.createMediaStreamSource).not.toHaveBeenCalled();
     audio.stop();
-    grant({ getTracks: () => [{ stop: trackStop }] });
+    grant(microphoneStream(trackStop));
     await starting;
     expect(trackStop).toHaveBeenCalledTimes(1);
     expect(context.createMediaStreamSource).not.toHaveBeenCalled();
@@ -144,8 +149,8 @@ describe('call audio lifecycle', () => {
 
   // contract-test: supporting surface=gui.web assertions=video-call.audio.single-owner,video-call.audio.startup-buffer,video-call.lifecycle.recovery-and-billing
   it.each(['suspended', 'interrupted'])('resumes %s microphone capture again after permission before delivering nonzero PCM', async (state) => {
-    let grant!: (stream: {getTracks: () => {stop: typeof trackStop}[]}) => void;
-    vi.mocked(navigator.mediaDevices.getUserMedia).mockImplementationOnce(() => new Promise(resolve => { grant = resolve as typeof grant; }));
+    let grant!: (stream: MediaStream) => void;
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockImplementationOnce(() => new Promise(resolve => { grant = resolve; }));
     const onMic = vi.fn();
     const audio = new CallAudio(onMic, vi.fn());
     context.state = 'suspended';
@@ -156,7 +161,7 @@ describe('call audio lifecycle', () => {
     context.state = state;
     let resume!: () => void;
     context.resume.mockImplementationOnce(() => new Promise<void>(resolve => { resume = () => {context.state = 'running'; resolve();}; }));
-    grant({getTracks: () => [{stop: trackStop}]});
+    grant(microphoneStream(trackStop));
     await Promise.resolve();
     expect(context.resume).toHaveBeenCalledTimes(2);
     expect(context.createMediaStreamSource).not.toHaveBeenCalled();
@@ -174,7 +179,7 @@ describe('call audio lifecycle', () => {
     vi.mocked(navigator.mediaDevices.getUserMedia).mockImplementationOnce(async () => {
       context.state = 'interrupted';
       context.resume.mockRejectedValueOnce(new Error('Audio interrupted'));
-      return {getTracks: () => [{stop: trackStop}]} as unknown as MediaStream;
+      return microphoneStream(trackStop);
     });
     const audio = new CallAudio(vi.fn(),vi.fn());
     await expect(audio.start()).rejects.toThrow('Audio interrupted');
@@ -189,7 +194,7 @@ describe('call audio lifecycle', () => {
     vi.mocked(navigator.mediaDevices.getUserMedia).mockImplementationOnce(async () => {
       context.state = 'interrupted';
       context.resume.mockImplementationOnce(() => new Promise<void>(resolve => { resume = resolve; }));
-      return {getTracks: () => [{stop: trackStop}]} as unknown as MediaStream;
+      return microphoneStream(trackStop);
     });
     const onMic=vi.fn();const audio = new CallAudio(onMic,vi.fn());
     const starting=audio.start();await Promise.resolve();
@@ -255,12 +260,10 @@ describe('microphone processing diagnostics', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const context = new FakeContext();
     const stop = vi.fn();
-    const track = { stop, getSettings: vi.fn(() => ({ echoCancellation,
-      noiseSuppression: true, autoGainControl: false, deviceId: 'PRIVATE_DEVICE', groupId: 'PRIVATE_GROUP' })) };
+    const getSettings = vi.fn(() => ({ echoCancellation,
+      noiseSuppression: true, autoGainControl: false, deviceId: 'PRIVATE_DEVICE', groupId: 'PRIVATE_GROUP' }));
     vi.stubGlobal('AudioContext', class { constructor() { return context; } });
-    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => ({
-      getTracks: () => [track], getAudioTracks: () => [track],
-    })) } });
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => microphoneStream(stop, getSettings)) } });
     const audio = new CallAudio(vi.fn(), vi.fn());
     try {
       await audio.start();

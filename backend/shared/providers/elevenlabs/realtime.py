@@ -24,12 +24,14 @@ from backend.shared.providers.voice_websocket_proxy import isolated_voice_websoc
 
 if TYPE_CHECKING:
     from backend.core.api.app.utils.secrets_manager import SecretsManager
+    from backend.shared.providers.elevenlabs.call_realtime import ElevenLabsCallSocket
 
 ELEVENLABS_REALTIME_MODEL = "eleven_v4_turbo"
 ELEVENLABS_REALTIME_URL = (
     "wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input"
     "?model_id=eleven_v4_turbo&output_format=mp3_44100_128&sync_alignment=true"
 )
+ELEVENLABS_REALTIME_PCM_URL = ELEVENLABS_REALTIME_URL.replace("mp3_44100_128", "pcm_24000")
 MAX_EVENT_BYTES = 1024 * 1024
 MAX_AUDIO_CHUNK_BYTES = 512 * 1024
 MAX_ALIGNMENT_CHARACTERS = 4096
@@ -96,7 +98,8 @@ class ElevenLabsRealtimeSession:
                  connect_timeout_seconds: float = 10, send_timeout_seconds: float = 10,
                  receive_timeout_seconds: float = 30, keepalive_seconds: float = 10,
                  max_session_seconds: float = 300, max_input_characters: int = 20000,
-                 max_input_count: int = 1024, max_audio_bytes: int = 20 * 1024 * 1024) -> None:
+                 max_input_count: int = 1024, max_audio_bytes: int = 20 * 1024 * 1024,
+                 call_socket: ElevenLabsCallSocket | None = None, raw_pcm: bool = False) -> None:
         if (not isinstance(voice_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", voice_id)
                 or not all(type(number) in (int, float) and math.isfinite(number) and number > 0
                            for number in (connect_timeout_seconds, send_timeout_seconds, receive_timeout_seconds,
@@ -112,6 +115,12 @@ class ElevenLabsRealtimeSession:
         self._max_characters, self._max_inputs, self._max_audio = max_input_characters, max_input_count, max_audio_bytes
         self._http: aiohttp.ClientSession | None = None
         self._socket: aiohttp.ClientWebSocketResponse | None = None
+        self._call_socket = call_socket
+        self._url = ELEVENLABS_REALTIME_PCM_URL if raw_pcm else ELEVENLABS_REALTIME_URL
+        self.mime_type = "audio/pcm" if raw_pcm else "audio/mpeg"
+        self._call_context: str | None = None
+        self._call_events: asyncio.Queue[str | None] | None = None
+        self._call_context_draining = False
         self._keepalive_task: asyncio.Task | None = None
         self._open_task: asyncio.Task | None = None
         self._send_lock = asyncio.Lock()
@@ -122,7 +131,7 @@ class ElevenLabsRealtimeSession:
         self._started = self._last_sent = 0.0
         self.submitted_characters = self.input_count = self.audio_bytes_received = 0
 
-    async def _credentials(self) -> str:
+    async def credentials(self) -> str:
         # Same Vault-first source as ElevenLabsClient, with safe exception handling.
         key = self._api_key
         if not key and self._secrets_manager is not None:
@@ -142,16 +151,21 @@ class ElevenLabsRealtimeSession:
         self._state = "opening"
         self._open_task = asyncio.current_task()
         try:
-            proxy = isolated_voice_websocket_proxy()
-            key = await self._credentials()
-            self._http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None))
-            self._socket = await asyncio.wait_for(self._http.ws_connect(
-                ELEVENLABS_REALTIME_URL, headers={"xi-api-key": key},
-                max_msg_size=MAX_EVENT_BYTES, autoclose=True, proxy=proxy), self._connect_timeout)
+            if self._call_socket is not None:
+                await self._call_socket.open(self.credentials)
+                self._call_context, self._call_events = await self._call_socket.create_context(self._voice_id)
+                self._last_sent = monotonic()
+            else:
+                proxy = isolated_voice_websocket_proxy()
+                key = await self.credentials()
+                self._http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None))
+                self._socket = await asyncio.wait_for(self._http.ws_connect(
+                    self._url, headers={"xi-api-key": key},
+                    max_msg_size=MAX_EVENT_BYTES, autoclose=True, proxy=proxy), self._connect_timeout)
+                async with self._send_lock:
+                    await self._send({"voices": [self._voice_id]})
             self._started = monotonic()
             self._state = "open"
-            async with self._send_lock:
-                await self._send({"voices": [self._voice_id]})
             self._keepalive_task = asyncio.create_task(self._keepalive())
         except asyncio.CancelledError:
             await self.cancel()
@@ -169,16 +183,19 @@ class ElevenLabsRealtimeSession:
     def _require_open(self) -> None:
         if self._failure:
             raise ElevenLabsRealtimeError(self._failure)
-        if self._state != "open" or self._socket is None:
+        if self._state != "open" or (self._socket is None and self._call_context is None):
             raise ElevenLabsRealtimeError("invalid_state")
         if monotonic() - self._started >= self._max_session_seconds:
             raise ElevenLabsRealtimeError("session_timeout")
 
     async def _send(self, payload: dict) -> None:
         try:
-            if self._socket is None:
+            if self._call_socket is not None and self._call_context is not None:
+                await self._call_socket.send(self._call_context, payload)
+            elif self._socket is not None:
+                await asyncio.wait_for(self._socket.send_json(payload), self._send_timeout)
+            else:
                 raise ElevenLabsRealtimeError("invalid_state")
-            await asyncio.wait_for(self._socket.send_json(payload), self._send_timeout)
             self._last_sent = monotonic()
         except asyncio.CancelledError:
             await self.cancel()
@@ -209,7 +226,11 @@ class ElevenLabsRealtimeSession:
         async with self._send_lock:
             self._require_open()
             self._state = "draining"
-            await self._send({"close_socket": True})
+            if self._call_context:
+                await self._send({"close_context": True})
+                self._call_context_draining = True
+            else:
+                await self._send({"close_socket": True})
 
     async def _keepalive(self) -> None:
         try:
@@ -256,8 +277,7 @@ class ElevenLabsRealtimeSession:
                 key: shape(alignment_fields[key]) for key in ("chars", "char_start_times_ms", "char_durations_ms")
                 if key in alignment_fields}
         if any(value.get(key) is not None for key in ("error", "error_message")):
-            quota = any(value.get(key) == "quota_exceeded" for key in ("error", "error_message"))
-            raise ElevenLabsRealtimeError("quota_exceeded" if quota else "provider_error")
+            raise ElevenLabsRealtimeError("provider_error")
         for flag in ("is_final", "is_final_audio_for_turn"):
             if flag in value and type(value[flag]) is not bool:
                 raise ElevenLabsRealtimeError("invalid_event")
@@ -295,24 +315,34 @@ class ElevenLabsRealtimeSession:
             raise ElevenLabsRealtimeError("concurrent_receive")
         if self._failure:
             raise ElevenLabsRealtimeError(self._failure)
-        if self._state not in ("open", "draining") or self._socket is None:
+        if self._state not in ("open", "draining") or (self._socket is None and self._call_events is None):
             raise ElevenLabsRealtimeError("invalid_state")
         self._reading = True
         try:
             remaining = self._max_session_seconds - (monotonic() - self._started)
             if remaining <= 0:
                 raise ElevenLabsRealtimeError("session_timeout")
-            message = await asyncio.wait_for(self._socket.receive(), min(self._receive_timeout, remaining))
+            timeout = min(self._receive_timeout, remaining)
+            if self._call_events is not None:
+                raw = await asyncio.wait_for(self._call_events.get(), timeout)
+                if raw is None:
+                    raise ElevenLabsRealtimeError("truncated_stream")
+            else:
+                assert self._socket is not None
+                message = await asyncio.wait_for(self._socket.receive(), timeout)
+                if message.type != aiohttp.WSMsgType.TEXT:
+                    self.last_event_shape = {
+                        "wire_type": "binary" if message.type == aiohttp.WSMsgType.BINARY else "closed_or_error",
+                    }
+                    raise ElevenLabsRealtimeError("truncated_stream")
+                raw = message.data
             if monotonic() - self._started >= self._max_session_seconds:
                 raise ElevenLabsRealtimeError("session_timeout")
             if self._failure:
                 raise ElevenLabsRealtimeError(self._failure)
             if self._state == "cancelled":
                 raise ElevenLabsRealtimeError("cancelled")
-            if message.type != aiohttp.WSMsgType.TEXT:
-                self.last_event_shape = {"wire_type": "binary" if message.type == aiohttp.WSMsgType.BINARY else "closed_or_error"}
-                raise ElevenLabsRealtimeError("truncated_stream")
-            event = self._normalize(message.data)
+            event = self._normalize(raw)
             if event.final:
                 self._state = "final"
                 await self._close()
@@ -356,6 +386,11 @@ class ElevenLabsRealtimeSession:
                 await task
         socket, self._socket = self._socket, None
         http, self._http = self._http, None
+        call_context, self._call_context = self._call_context, None
+        self._call_events = None
+        if call_context is not None and self._call_socket is not None:
+            with suppress(ElevenLabsRealtimeError):
+                await self._call_socket.release(call_context, closing=self._call_context_draining)
         for resource in (socket, http):
             if resource is not None:
                 with suppress(Exception):

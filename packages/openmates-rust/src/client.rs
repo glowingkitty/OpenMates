@@ -225,7 +225,7 @@ mod send_observations;
 mod send_options;
 mod voice_turn_public;
 mod pending_storage_rows;
-pub use voice_turn_public::{VoiceTurnCommit, VoiceTurnFrame, VoiceTurnPrepared};
+pub use voice_turn_public::{VoiceTurnCommit, VoiceTurnFrame, VoiceTurnPrepared, VoiceTurnProjectContext};
 // Caller-reserved chat and message ids of a turn (Apple and web shells).
 mod send_reserved_ids;
 mod sync;

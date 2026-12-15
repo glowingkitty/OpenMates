@@ -1,9 +1,9 @@
 """Single-turn AssemblyAI streaming text-to-speech transport.
 
 Official API: https://www.assemblyai.com/docs/tts/api-reference/websocket-api
-The socket returns raw PCM only, so a per-turn ffmpeg process encodes it to the
-MP3 format call playback already uses (44.1 kHz mono, 128 kbit/s). Pure provider
-mechanics: audio is yielded, never accumulated or persisted.
+The socket returns raw PCM. The caller can receive native 24 kHz mono PCM16 or
+use the existing 44.1 kHz MP3 encoder for clients that need it. Audio is yielded
+without persistence.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import json
 import os
 from contextlib import suppress
 from dataclasses import dataclass, field
+from time import time_ns
 from typing import Any, AsyncIterator
 from urllib.parse import urlencode
 
@@ -24,6 +25,7 @@ ASSEMBLYAI_TTS_MODEL = "assemblyai-tts-1"
 # EU endpoint: the servers are in the EU. Override with ASSEMBLYAI_TTS_URL.
 ASSEMBLYAI_TTS_URL = "wss://tts.eu.assemblyai.com/v1/ws"
 SAMPLE_RATE = 44_100
+NATIVE_SAMPLE_RATE = 24_000
 MAX_GENERATE_CHARACTERS = 2000
 MAX_EVENT_BYTES = 1024 * 1024
 # The MP3 encoder holds back about a quarter second until more input arrives.
@@ -63,6 +65,7 @@ class AssemblyAIWordTimings:
 class AssemblyAIRealtimeEvent:
     audio_bytes: bytes = field(default=b"", repr=False)
     final: bool = False
+    first_pcm_at_ms: int | None = None
     # Exact submitted characters whose audio is complete (set after a flush).
     covered_characters: int | None = None
     alignment: AssemblyAIWordTimings | None = None
@@ -84,10 +87,13 @@ class AssemblyAIRealtimeSession:
     mime_type = "audio/mpeg"
 
     def __init__(self, *, voice_id: str, language: str | None = None, api_key: str | None = None,
-                 secrets_manager: Any = None, connect_timeout_seconds: float = 5) -> None:
+                 secrets_manager: Any = None, connect_timeout_seconds: float = 5,
+                 raw_pcm: bool = False) -> None:
         self._voice_id, self._language = voice_id, language
         self._api_key, self._secrets_manager = api_key, secrets_manager
         self._connect_timeout = connect_timeout_seconds
+        self._raw_pcm = raw_pcm
+        self.mime_type = "audio/pcm" if raw_pcm else "audio/mpeg"
         self._http: aiohttp.ClientSession | None = None
         self._socket: aiohttp.ClientWebSocketResponse | None = None
         self._encoder: asyncio.subprocess.Process | None = None
@@ -95,6 +101,7 @@ class AssemblyAIRealtimeSession:
         self._events: asyncio.Queue[AssemblyAIRealtimeEvent | AssemblyAIRealtimeError] = asyncio.Queue()
         self._flush_marks: list[int] = []
         self._padding_before: dict[Any, int] = {}
+        self._first_pcm_at_ms: int | None = None
         self.submitted_characters = 0
 
     async def _credentials(self) -> str:
@@ -110,7 +117,8 @@ class AssemblyAIRealtimeSession:
     async def open(self) -> None:
         key = await self._credentials()
         query = {"voice_id": self._voice_id, "model_id": ASSEMBLYAI_TTS_MODEL,
-                 "sample_rate": SAMPLE_RATE, "encoding": "pcm_s16le", "word_boundaries": "true"}
+                 "sample_rate": NATIVE_SAMPLE_RATE if self._raw_pcm else SAMPLE_RATE,
+                 "encoding": "pcm_s16le", "word_boundaries": "true"}
         if self._language:
             query["language"] = self._language
         url = (os.getenv("ASSEMBLYAI_TTS_URL") or ASSEMBLYAI_TTS_URL) + "?" + urlencode(query)
@@ -123,9 +131,10 @@ class AssemblyAIRealtimeSession:
                 begin = self._parse(await self._socket.receive())
                 if begin.get("type") != "Begin":
                     raise AssemblyAIRealtimeError(_error_code(begin))
-                self._encoder = await asyncio.create_subprocess_exec(
-                    *ENCODER_COMMAND, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.DEVNULL)
+                if not self._raw_pcm:
+                    self._encoder = await asyncio.create_subprocess_exec(
+                        *ENCODER_COMMAND, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.DEVNULL)
         except asyncio.CancelledError:
             await self.cancel()
             raise
@@ -135,7 +144,9 @@ class AssemblyAIRealtimeSession:
         except TRANSPORT_ERRORS:
             await self.cancel()
             raise AssemblyAIRealtimeError("handshake_failed") from None
-        self._tasks = [asyncio.create_task(self._pump_socket()), asyncio.create_task(self._pump_encoder())]
+        self._tasks = [asyncio.create_task(self._pump_socket())]
+        if self._encoder is not None:
+            self._tasks.append(asyncio.create_task(self._pump_encoder()))
 
     @staticmethod
     def _parse(message: aiohttp.WSMessage) -> dict[str, Any]:
@@ -171,19 +182,35 @@ class AssemblyAIRealtimeSession:
             char_durations_ms=tuple(end - start for _, start, end in rows))
 
     async def _pump_socket(self) -> None:
-        assert self._socket is not None and self._encoder is not None and self._encoder.stdin
-        pipe = self._encoder.stdin
+        assert self._socket is not None
+        pipe = self._encoder.stdin if self._encoder is not None else None
         try:
             while True:
                 value = self._parse(await self._socket.receive())
                 kind = value.get("type")
                 if kind == "Audio":
-                    pipe.write(base64.b64decode(str(value.get("audio") or ""), validate=True))
-                    await pipe.drain()
+                    pcm = base64.b64decode(str(value.get("audio") or ""), validate=True)
+                    if not pcm:
+                        continue
+                    if len(pcm) % 2:
+                        raise AssemblyAIRealtimeError("invalid_audio")
+                    first = self._first_pcm_at_ms is None
+                    if first:
+                        self._first_pcm_at_ms = time_ns() // 1_000_000
+                    if pipe is None:
+                        self._events.put_nowait(AssemblyAIRealtimeEvent(
+                            pcm, first_pcm_at_ms=self._first_pcm_at_ms if first else None,
+                        ))
+                    else:
+                        pipe.write(pcm)
+                        await pipe.drain()
                 elif kind == "FlushDone":
-                    self._padding_before[value.get("flush_id")] = len(self._padding_before) * FLUSH_PADDING_MS
-                    pipe.write(FLUSH_PADDING)
-                    await pipe.drain()
+                    self._padding_before[value.get("flush_id")] = len(self._padding_before) * (
+                        FLUSH_PADDING_MS if pipe is not None else 0
+                    )
+                    if pipe is not None:
+                        pipe.write(FLUSH_PADDING)
+                        await pipe.drain()
                     index = value.get("flush_id")
                     if isinstance(index, int) and 0 <= index < len(self._flush_marks):
                         self._events.put_nowait(AssemblyAIRealtimeEvent(
@@ -193,7 +220,10 @@ class AssemblyAIRealtimeSession:
                     if timings is not None:
                         self._events.put_nowait(AssemblyAIRealtimeEvent(alignment=timings))
                 elif kind == "Termination":
-                    pipe.close()
+                    if pipe is None:
+                        self._events.put_nowait(AssemblyAIRealtimeEvent(final=True))
+                    else:
+                        pipe.close()
                     return
                 elif kind == "Error":
                     raise AssemblyAIRealtimeError(_error_code(value))
@@ -206,8 +236,12 @@ class AssemblyAIRealtimeSession:
 
     async def _pump_encoder(self) -> None:
         assert self._encoder is not None and self._encoder.stdout
+        first_chunk = True
         while chunk := await self._encoder.stdout.read(65_536):
-            self._events.put_nowait(AssemblyAIRealtimeEvent(chunk))
+            self._events.put_nowait(AssemblyAIRealtimeEvent(
+                chunk, first_pcm_at_ms=self._first_pcm_at_ms if first_chunk else None,
+            ))
+            first_chunk = False
         if await self._encoder.wait() == 0:
             self._events.put_nowait(AssemblyAIRealtimeEvent(final=True))
         else:

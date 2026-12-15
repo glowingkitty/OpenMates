@@ -1,5 +1,31 @@
 schema_version: 1
-specification: feature.video-call@29
+specification: feature.video-call@30
+authenticated_playback_socket:
+- id: two-tabs-one-call
+  given: Maya is signed in to two browser tabs with the same session and starts a voice call in the first tab.
+  when: Her Mate replies and she then disconnects that call.
+  then: Only the authenticated call connection receives audio, and late packets cannot play in either tab or in a new call.
+fast_voice_handoff:
+- id: exact-project-handoff
+  given: Maya has fast voice enabled and a writable Project open on an authorized device.
+  when: She says "Make the heading blue and leave the body alone."
+  then: Any approved opening is brief and neutral. Ordinary Project processing gets those exact words, selects the
+    permitted tools and records the result and file card in one assistant reply. Encrypted admission and Project
+    context collection overlap, and required Project details arrive before the main answer.
+- id: prepare-during-speech
+  given: Maya is in a signed-in browser call with fast voice enabled.
+  when: The call receives her first audio frame, before the transcription service returns any words.
+  then: The browser starts preparing a fresh privacy snapshot without using the partial words. Only the final
+    transcript can submit an encrypted turn, and an expired preparation is discarded.
+- id: discard-wrong-or-unsafe-solo
+  given: Maya pauses after saying "Make the heading blue," and Mercury takes too long to start its private draft.
+  when: Haiku takes over and Maya adds "Actually, make it green."
+  then: The draft based on blue is discarded. Only an opening matching the exact final utterance can be approved for speech.
+- id: first-audible-voice-reply
+  given: Maya is in a signed-in fast call on the web or an Apple app.
+  when: She finishes speaking a greeting, search, Project edit or authorized chat overview request.
+  then: The first non-silent assistant reply plays within two seconds in every measured sample. A connection sound
+    or an audio packet that has yet to play does not satisfy the timing bound.
 launch:
 - id: start-in-existing-chat
   given: Maya is signed in with enough credits and her ramen chat open.
@@ -433,6 +459,13 @@ complete_turn:
   given: The caller pauses after a question and the provider delivers its final words for that quiet window.
   when: The semantic decision confirms completion while the socket close handshake is still pending.
   then: The question can enter chat immediately. A final frame from an older window cannot shorten the wait.
+- id: final-speech-window-revises-draft
+  given: The fast voice model privately drafted a response while Maya asked about Berlin.
+  when: Voxtral's full transcript changes the city to Paris before the turn is admitted.
+  then: The call discards the Berlin draft, checks the revised request, and only submits the confirmed Paris transcript.
+  assertion_ids:
+  - video-call.chat.fast-voice-handoff
+  - video-call.audio.complete-turn-admission
 audible_feedback:
 - id: quick-answer-in-a-connected-call
   given: Maya is already in a call with a fast model and asks what the capital of France is.

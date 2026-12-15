@@ -49,6 +49,22 @@ describe('VoiceCallEarlyTurns', () => {
 		expect(early.take('turn-3')).toBeUndefined();
 	});
 
+	// contract-test: supporting surface=gui.web assertions=video-call.chat.fast-voice-handoff,video-call.audio.complete-turn-admission
+	it('discards stale preparation before the final turn and can refresh while speech continues', async () => {
+		let now = 0;
+		const early = new VoiceCallEarlyTurns(true, async () => delivery, () => now);
+		early.hint(CHAT, 'long-turn');
+		now = 12_000;
+		expect(early.take('long-turn')).toBeUndefined();
+		await vi.waitFor(() => expect(delivery.discardEarlyVoiceTurn).toHaveBeenCalledTimes(1));
+		early.hint(CHAT, 'another-long-turn');
+		now = 24_000;
+		early.hint(CHAT, 'another-long-turn');
+		await expect(early.take('another-long-turn')).resolves.toMatchObject({ voiceId: 'voice-another-long-turn' });
+		expect(delivery.prepareVoiceTurnThroughCore).toHaveBeenCalledTimes(3);
+		await vi.waitFor(() => expect(delivery.discardEarlyVoiceTurn).toHaveBeenCalledTimes(2));
+	});
+
 	// contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
 	it('stays inert in builds without the Rust core', () => {
 		const early = create(false);

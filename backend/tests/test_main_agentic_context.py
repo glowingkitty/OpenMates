@@ -1,6 +1,7 @@
 """Fresh context selection and accepted prompt delivery use bounded shared APIs."""
 # contract-test-file: infrastructure
 import asyncio
+import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -280,6 +281,39 @@ async def test_stage_two_related_selection_revalidates_without_third_inference(m
     if selected_revision is None:
         chats.assert_not_awaited()
         tasks.assert_not_awaited()
+
+# contract-test: supporting surface=gui.web assertions=chat-awareness.project-focus.metadata-awareness
+@pytest.mark.asyncio
+@pytest.mark.parametrize("focus_state", ["current", "revoked", "absent"])
+async def test_voice_overview_uses_only_recent_summaries_with_current_project_focus(monkeypatch, focus_state):
+    from backend.shared.python_utils.recent_work_summary_cache import RecentChatSummary, SummarySource
+
+    project = {"project_id": "garden", "activation_id": "active", "focus_id": "focus"}
+    request = SimpleNamespace(user_id="owner", chat_id="current", voice_mode=True,
+                              current_user_content="Give me an overview of my chats.")
+    now = time.time()
+    summary = RecentChatSummary(SummarySource("owner", "source", "garden", "r1", now, now,
+                                              False, now + 60), "Garden party is Saturday.")
+    focus = [None, None, None] if focus_state == "absent" else [
+        project, project if focus_state == "current" else None,
+    ]
+    monkeypatch.setattr(main, "fast_voice_model", lambda: "inception/mercury-3")
+    monkeypatch.setattr(main.agentic_context, "fresh_project", AsyncMock(side_effect=focus))
+    for name in ("select_rule_guides", "select_existing_workflows", "selected_project_documents"):
+        monkeypatch.setattr(main.agentic_context, name, AsyncMock(return_value=[]))
+    chats = AsyncMock(return_value=[summary])
+    monkeypatch.setattr(main, "fetch_related_chat_summaries", chats)
+    section, _ = await main._load_main_agentic_context(
+        request=request, task_id="task", preprocessing=SimpleNamespace(relevant_related_work=[]),
+        directus=object(), cache=object(), secrets_manager=None, eligible_app_ids=[], vault_key_id=None,
+        decision_model="jev", effective_instructions="", active_phase="", initial=True,
+    )
+    assert ("Garden party is Saturday." in section) is (focus_state == "current")
+    if focus_state == "absent":
+        chats.assert_not_awaited()
+    else:
+        assert chats.await_args.kwargs["live_project"] == project
+
 
 # contract-test: supporting surface=cli assertions=chat-processing-feedback.selected-mate-identity
 @pytest.mark.parametrize("change", [

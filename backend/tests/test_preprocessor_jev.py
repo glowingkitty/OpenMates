@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -14,11 +15,108 @@ import pytest
 
 from backend.apps.ai.processing import jev_preprocessing
 from backend.apps.ai.processing import preprocessor
+from backend.apps.ai.processing import voice_priority_handoff
+from backend.apps.ai.processing.stage_one_handoff import request_fingerprint
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
 from backend.apps.ai.processing.preprocessor import (
     PreprocessingResult, _latest_user_text_from_history, _selected_apps_with_skill_owners,
 )
+from backend.shared.providers.typesafe.budget import warm_encodings
 from backend.shared.providers.typesafe.models import DecisionResponse
+
+
+@pytest.mark.asyncio
+async def test_voice_public_decisions_can_warm_before_the_remaining_questions_finish(monkeypatch):
+    remaining = asyncio.Event()
+    compact = asyncio.Event()
+    state = {"messages": [{"role": "user", "content": "Search for the official website."}]}
+    questions = {
+        "harmful": {"type": "noul", "instructions": "Check request harm."},
+        "app_web": {"type": "noul", "instructions": "Would the Web app help?"},
+    }
+
+    async def evaluate(*, state, questions, **_):
+        assert state["messages"] == [{"role": "user", "content": "Search for the official website."}]
+        if "app_web" in questions:
+            await remaining.wait()
+        return DecisionResponse(model="jev", answers={
+            key: {"type": "noul", "noul": 0.1} for key in questions
+        })
+
+    def observe(response):
+        assert set(response.answers) == {"harmful"}
+        compact.set()
+
+    # Workers warm these tables before serving. Keep tokenizer startup outside
+    # the concurrency assertion while exercising the real batch validation.
+    warm_encodings()
+    monkeypatch.setattr(jev_preprocessing, "evaluate_jev_decisions", evaluate)
+    evaluation = asyncio.create_task(jev_preprocessing._evaluate_preprocessing_questions(
+        state=state, questions=questions, secrets_manager=None, model_id="jev",
+        priority_questions=frozenset({"harmful"}), on_priority=observe,
+    ))
+    try:
+        await asyncio.wait_for(compact.wait(), 1)
+        assert not evaluation.done()
+    finally:
+        remaining.set()
+        response = await evaluation
+    assert set(response.answers) == set(questions)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", [None, "message", "history", "question", "model", "call_ended"])
+async def test_voice_public_prefetch_requires_current_call_and_exact_typed_request(monkeypatch, change):
+    request = SimpleNamespace(
+        chat_has_title=False, recovery_task_id="task", chat_id="chat", voice_call_id="call",
+        message_id="message", user_id="owner",
+    )
+    state = {"messages": [{"role": "user", "content": "Search for a book."}]}
+    questions = {"harmful": {"type": "noul", "instructions": "Check request harm."}}
+    model = "jev"
+    record = {
+        "task_id": "task", "chat_id": "chat", "call_id": "call", "message_id": "message",
+        "fingerprint": request_fingerprint(state, {"model": model, "questions": questions}),
+        "response": {"model": model, "answers": {"harmful": {"type": "noul", "noul": 0.1}}},
+    }
+    if change == "message":
+        record["message_id"] = "another message"
+    elif change == "history":
+        state["messages"].insert(0, {"role": "assistant", "content": "Earlier answer."})
+    elif change == "question":
+        questions["harmful"]["instructions"] = "Different question."
+    elif change == "model":
+        model = "other-model"
+    cache = SimpleNamespace(get_and_delete=AsyncMock(return_value="sealed"))
+    encryption = object()
+    unseal = AsyncMock(return_value=record)
+    monkeypatch.setattr(voice_priority_handoff, "unseal", unseal)
+    monkeypatch.setattr(voice_priority_handoff, "require_active_voice_dispatch", AsyncMock(
+        return_value=SimpleNamespace(spoken=True) if change != "call_ended" else None,
+    ))
+    result = await voice_priority_handoff.load_voice_priority(
+        request, cache, encryption, model, state=state, questions=questions,
+    )
+    if change is not None:
+        assert result is None
+    else:
+        assert result.answers["harmful"].noul == 0.1
+        unseal.assert_awaited_once_with(cache, encryption, "owner", "sealed")
+
+
+def test_voice_prefetch_keeps_the_canonical_welcome_message_in_decision_input():
+    history = [
+        {"role": "assistant", "content": "Welcome. How can I help?"},
+        {"role": "user", "content": "Please find the Berlin Zoo website."},
+    ]
+    request = SimpleNamespace(message_history=history, current_user_content=history[-1]["content"])
+    candidate = voice_priority_handoff._candidate(request)
+    assert candidate is not None
+    state, questions = candidate
+    assert state["messages"] == history
+    assert set(questions) == voice_priority_handoff.VOICE_PRIORITY_QUESTIONS
+    request.current_user_content = "Search for a different request."
+    assert voice_priority_handoff._candidate(request) is None
 
 
 def test_routing_catalogue_keeps_providers_from_every_skill_before_hint_truncation():
@@ -254,7 +352,11 @@ async def test_jev_stage_one_routes_real_selector_and_thinking_profile(monkeypat
     )
     assert selected["complexity_val"] == tier
     assert selected["selected_llm_for_main_id"] == ("google/gemini-4-argon" if explicit_model else model)
-    assert selected["selected_llm_thinking_level"] == (None if explicit_model else level)
+    if explicit_model:
+        # Explicit Argon uses its tier's profile when one exists, else LOW.
+        assert selected["selected_llm_thinking_level"] == ("HIGH" if tier == "max" else "LOW")
+    else:
+        assert selected["selected_llm_thinking_level"] == level
     assert selected["model_override_applied"] is explicit_model
     assert ("User override" if explicit_model else "Selected configured") in selected["model_selection_reason"]
 
@@ -352,6 +454,33 @@ def _routing_answer(questions, *, missing=(), public_harm=.05):
                             "probabilities": {candidate: float(candidate == choice)
                                               for candidate in question["criteria"]}}
     return DecisionResponse.model_validate({"model": "jev", "answers": answers, "usage": {}})
+
+
+# contract-test: supporting surface=gui.web assertions=chats.context.related-work-selection,video-call.chat.fast-voice-handoff
+@pytest.mark.asyncio
+async def test_overview_can_select_the_revision_of_an_authorized_status_summary(monkeypatch):
+    async def evaluate(**kwargs):
+        questions = kwargs["questions"]
+        response = _routing_answer(questions)
+        if question := questions.get("related_0"):
+            assert "concrete status or a distinct topic" in question["instructions"]["question"]
+            response.answers["related_0"].noul = .95
+        return response
+
+    monkeypatch.setattr(jev_preprocessing, "_evaluate_preprocessing_questions", evaluate)
+    selected = await jev_preprocessing.decide_preprocessing_with_jev(
+        model_id="jev", secrets_manager=None,
+        message_history=[{"role": "user", "content": "Give me an overview of my chats"}],
+        topic_areas=["general_misc: General"], available_apps=[], available_skills=[],
+        available_focus_modes=[], available_settings_and_memories={}, recent_skill_activity=[],
+        conversation_summary=None, previous_category=None, is_first_message=False,
+        available_related_work=[{"id": "garden-chat", "kind": "chat", "revision": "current",
+                                 "summary": "The lights for the garden party are ready."}],
+        related_discovery_complete=True,
+    )
+    assert selected["relevant_related_work"] == [
+        {"id": "garden-chat", "kind": "chat", "revision": "current"},
+    ]
 
 
 # contract-test: supporting surface=gui.web assertions=ai-model-routing.preprocessing.early-resolution

@@ -2908,6 +2908,7 @@ async def _async_process_ai_skill_ask_task(
     # Worker-local elapsed budget only; waiting speech still starts at the
     # existing validated consumer boundary, never during preprocessing.
     voice_waiting_started_at = time.monotonic()
+    voice_opening_task = None
     logger.info(f"[Task ID: {task_id}] Async task execution started.")
     from backend.shared.python_utils import turn_timeline
 
@@ -2990,7 +2991,13 @@ async def _async_process_ai_skill_ask_task(
 
         from backend.shared.python_utils.voice_call_admission import voice_dispatch_or_text
         voice_binding = await voice_dispatch_or_text(cache_service_instance, request_data)
-        request_data._voice_state_cues = bool(voice_binding and voice_binding.state_cues)
+        request_data._call_owns_speech = bool(voice_binding and voice_binding.warm_speech)
+        from backend.shared.python_utils.fast_voice_settings import fast_voice_model
+
+        opening_model = fast_voice_model() if voice_binding and voice_binding.spoken else None
+        # The registry retains the client's concurrent-turn capability even
+        # when this spoken turn uses the fast opening in place of state clips.
+        request_data._voice_state_cues = bool(voice_binding and voice_binding.state_cues and not opening_model)
 
         if not getattr(request_data, "active_input_parallel_source", None):
             from backend.apps.ai.tasks.async_skill_continuation import claim_queued_turn_as_latest
@@ -3333,6 +3340,32 @@ async def _async_process_ai_skill_ask_task(
     # a stale loop on task redelivery, which silently broke the previous
     # in-place async guard (commit 04d3994cf).
 
+    if (opening_model and not request_data.preprocessing_resume_ref and not request_data.same_turn_checkpoint
+            and not request_data.active_input_reply
+            and not request_data.is_app_settings_memories_continuation
+            and not request_data.is_focus_mode_continuation
+            and not request_data.is_async_skill_continuation
+            and not request_data.is_connected_account_permission_continuation
+            and not request_data.is_sub_chat_continuation):
+        from backend.apps.ai.processing.fast_voice_opening import VoiceOpening, draft_voice_opening
+        from backend.apps.ai.processing.voice_opening_handoff import take_call_opening
+
+        opening_request = request_data.model_copy()
+
+        async def open_voice_turn() -> VoiceOpening | None:
+            opening = await take_call_opening(opening_request, cache_service_instance, encryption_service_instance)
+            if opening is not None:
+                return opening
+            return await draft_voice_opening(
+                model=opening_model, request=opening_request, cache=cache_service_instance,
+                directus=directus_service_instance, encryption=encryption_service_instance,
+                secrets=secrets_manager, task_id=task_id,
+            )
+
+        turn_timeline.mark("voice_opening_scheduled")
+        voice_opening_task = asyncio.create_task(open_voice_turn())
+        _owned_metadata_tasks.get().append(voice_opening_task)
+
     # --- Fetch user_vault_key_id and warm cache ---
     # This supports internal users (Web App) who may not have logged in via web app to trigger cache warming.
     # We ALWAYS need the user record and credits for the pre-processing credit check.
@@ -3462,10 +3495,12 @@ async def _async_process_ai_skill_ask_task(
             "active_summary", task_id, mark_response_summary_active(request_data, task_id)
         )
     deferred_summary_task = None
-    if summary_operation is not None and _defers_active_summary(request_data):
-        # A warm Project edit skips the routing reads, so this marker is written
-        # alongside the preprocessing setup and joined before the detailed Jev.
+    if summary_operation is not None and (opening_model or _defers_active_summary(request_data)):
+        # The public routing decision does not read active summaries. Join the
+        # write at the existing detailed-routing barrier, before any private
+        # summary lookup, or before main if detailed routing is unnecessary.
         deferred_summary_task = asyncio.create_task(summary_operation)
+        _owned_metadata_tasks.get().append(deferred_summary_task)
         summary_operation = None
     artifact_operation = None
     if not skip_chat_enrichment:
@@ -3776,17 +3811,78 @@ async def _async_process_ai_skill_ask_task(
         typing_lifecycle.started = bool(stage_one_snapshot and stage_one_snapshot.get("typing_started"))
         typing_chat_key_read = None if typing_lifecycle.started or request_data.is_external else begin_typing_chat_key(
             cache_service_instance, request_data.user_id, request_data.chat_id, task_id)
+        early_voice_track = None
+        early_voice_handoff_task = None
+        early_voice_typing_task = None
 
         async def time_pre_main(stage: str, operation):
             started = time.monotonic()
+            if voice_binding:
+                turn_timeline.mark(f"voice_pipeline_{stage}_start")
             try:
                 return await operation
             finally:
+                if voice_binding:
+                    turn_timeline.mark(f"voice_pipeline_{stage}_end")
                 logger.info("[Task ID: %s] [PRE_MAIN] stage=%s elapsed_ms=%.1f",
                             task_id, stage, (time.monotonic() - started) * 1000)
                 turn_timeline.mark(f"worker_{stage}")
 
-        async def publish_early_typing(routing: Dict[str, Any]) -> None:
+        def prewarm_voice_track(mate_id: str | None, language: str | None, *, verified: bool = False) -> None:
+            nonlocal early_voice_track
+            live_speech = _owned_live_speech.get()
+            if (not opening_model or not request_data.voice_mode or not request_data.auto_speak_response
+                    or live_speech is None or early_voice_track is not None or not language
+                    or (request_data._call_owns_speech and not verified)):
+                return
+            mate = next((entry for entry in all_mates_configs if entry.id == mate_id), None)
+            if mate is None:
+                return
+            from backend.apps.ai.assistant_speech.live_turn_setup import (
+                make_live_speech_turn, speech_delivery_metadata,
+            )
+
+            metadata = speech_delivery_metadata(
+                request_data, request_data.continuation_message_id or task_id, mate.id, language,
+            )
+            try:
+                track = make_live_speech_turn(
+                    request=request_data, metadata=metadata, profile={"key": mate.voice_profile.key, "version": 3},
+                    directus=directus_service_instance, cache=cache_service_instance, secrets=secrets_manager,
+                    fast_voice_call=True, encryption=encryption_service_instance,
+                )
+            except (ValueError, RuntimeError) as error:
+                logger.info("Early live speech setup unavailable category=%s", type(error).__name__)
+            else:
+                turn_timeline.mark("voice_tts_prewarm_selected_mate")
+                live_speech.append(track)
+                track.prewarm()
+                early_voice_track = (mate.id, language, track)
+
+        def begin_vetted_voice_handoff(mate_id: str, language: str, safety: PreprocessingResult) -> None:
+            nonlocal early_voice_track, early_voice_handoff_task
+            if voice_opening_task is None or early_voice_handoff_task is not None:
+                return
+            if early_voice_track is not None and early_voice_track[:2] != (mate_id, language):
+                # The earlier preparation opened a connection only.
+                early_voice_track = None
+            prewarm_voice_track(mate_id, language, verified=True)
+            if early_voice_track is None:
+                return
+            from backend.apps.ai.assistant_speech.live_turn_setup import (
+                enqueue_vetted_voice_handoff, speech_delivery_metadata,
+            )
+
+            metadata = speech_delivery_metadata(
+                request_data, request_data.continuation_message_id or task_id, mate_id, language,
+            )
+            early_voice_handoff_task = asyncio.create_task(enqueue_vetted_voice_handoff(
+                request=request_data, draft_task=voice_opening_task, track=early_voice_track[2],
+                metadata=metadata, cache=cache_service_instance, safety=safety,
+            ))
+            _owned_metadata_tasks.get().append(early_voice_handoff_task)
+
+        async def emit_early_typing(routing: Dict[str, Any]) -> None:
             if request_data.is_external or not cache_service_instance or typing_lifecycle.started:
                 return
             provider_name, server_region = _early_typing_provider_metadata(routing.get("model_id"))
@@ -3834,6 +3930,18 @@ async def _async_process_ai_skill_ask_task(
                     provider_name=provider_name, server_region=server_region,
                     icon_names=payload.get("icon_names"),
                 )
+
+        async def publish_early_typing(routing: Dict[str, Any]) -> None:
+            nonlocal early_voice_typing_task
+            prewarm_voice_track(routing.get("mate_id"), routing.get("output_language"))
+            if not opening_model:
+                await emit_early_typing(routing)
+            elif early_voice_typing_task is None:
+                # The durable user turn already exists. The typing notice only
+                # needs to precede visible output, so its key lookup can overlap
+                # the remaining authoritative routing work.
+                early_voice_typing_task = asyncio.create_task(emit_early_typing(routing))
+                _owned_metadata_tasks.get().append(early_voice_typing_task)
         debug_cache_task = None
         debug_cache_started_at = None
         debug_cache_write_cancelled = None
@@ -3872,6 +3980,7 @@ async def _async_process_ai_skill_ask_task(
                 )
 
             from backend.core.api.app.services.client_context_continuation import await_client_context_phase
+            turn_timeline.mark("voice_pipeline_client_routing_start")
             await await_client_context_phase(
                 cache_service=cache_service_instance, request=request_data, phase="routing",
                 encryption_service=encryption_service_instance,
@@ -4014,10 +4123,10 @@ async def _async_process_ai_skill_ask_task(
                 if delayed_first_turn_summary:
                     # Stage one is only a scheduling hint. Complete client scope
                     # is mandatory before summary and embed overlap may start.
-                    await await_client_context_phase(
+                    await time_pre_main("client_details", await_client_context_phase(
                         cache_service=cache_service_instance, request=request_data,
                         phase="details", encryption_service=encryption_service_instance,
-                    )
+                    ))
                 first_turn_overlap = (
                     delayed_first_turn_summary
                     and _can_overlap_first_turn_reads(request_data, stage_one_snapshot, user_overrides)
@@ -4061,7 +4170,7 @@ async def _async_process_ai_skill_ask_task(
                     user_overrides.mate_id if user_overrides else None,
                     request_data.mate_id,
                 )
-                if (request_data.is_app_settings_memories_continuation
+                if (opening_model or request_data.is_app_settings_memories_continuation
                         or request_data.is_focus_mode_continuation):
                     # The paused first task of this turn already confirmed it.
                     pass
@@ -4081,6 +4190,7 @@ async def _async_process_ai_skill_ask_task(
                 with ai_phase_span("preprocess"):
                     _log_team_ai_pipeline_stage(request_data, task_id, "preprocess", "started")
                     try:
+                        turn_timeline.mark("preprocessing_start")
                         preprocessing_result = await handle_preprocessing(
                             request_data=request_data,
                             skill_config=skill_config,
@@ -4099,12 +4209,17 @@ async def _async_process_ai_skill_ask_task(
                             precomputed_stage_one=(stage_one_snapshot or {}).get("routing"),
                             before_related_summary_read=before_related_summary_read if summary_task else None,
                             on_metadata_context_ready=None if independent_reply else start_early_metadata,
+                            on_voice_public_routing=prewarm_voice_track if opening_model and not independent_reply else None,
+                            on_voice_handoff_ready=begin_vetted_voice_handoff if opening_model and not independent_reply else None,
+                            require_current_voice_verdict=bool(opening_model),
                         )
                         turn_timeline.mark("worker_preprocess_done")
                         if summary_task:
                             if _can_defer_summary_join(
                                 request_data, preprocessing_result, stage_one_snapshot, user_overrides,
                             ):
+                                if summary_task is deferred_summary_task:
+                                    _owned_metadata_tasks.get().remove(summary_task)
                                 _owned_summary_tasks.get().append(summary_task)
                                 summary_task = None
                             else:
@@ -4114,6 +4229,10 @@ async def _async_process_ai_skill_ask_task(
                     finally:
                         await _drain_preparation_tasks(summary_task, embed_task)
                     _log_team_ai_pipeline_stage(request_data, task_id, "preprocess", "completed")
+                if early_voice_typing_task is not None:
+                    notice = (await asyncio.gather(early_voice_typing_task, return_exceptions=True))[0]
+                    if isinstance(notice, BaseException):
+                        logger.warning("Early voice typing notice unavailable category=%s", type(notice).__name__)
                 new_ref = await time_pre_main("resume_store", store_preprocessing_resume(
                     cache_service_instance, request_data, preprocessing_result,
                 ))
@@ -4657,6 +4776,7 @@ async def _async_process_ai_skill_ask_task(
             )
             voice_binding = await voice_dispatch_or_text(cache_service_instance, request_data)
             request_data._verified_live_voice_dispatch = voice_binding is not None
+            request_data._call_owns_speech = bool(voice_binding and voice_binding.warm_speech)
             turn_timeline.mark("worker_main_start")
             with ai_phase_span("main"):
                 _log_team_ai_pipeline_stage(request_data, task_id, "main", "started")
@@ -4685,6 +4805,10 @@ async def _async_process_ai_skill_ask_task(
                         completion_timing=completion_timing,
                         voice_waiting_started_at=voice_waiting_started_at,
                         owned_live_speech=_owned_live_speech.get(),
+                        fast_voice_call=bool(opening_model and voice_binding),
+                        voice_opening_task=voice_opening_task,
+                        early_voice_track=early_voice_track,
+                        early_voice_handoff_task=early_voice_handoff_task,
                     )
                 if not revoked_in_consumer and not soft_limited_in_consumer:
                     budget_failure = _orchestration_budget_failure_result(main_processor_debug_metadata)

@@ -28,7 +28,7 @@ bindgen = ["uniffi/cli"]
 # Test fixtures (`test_support_seed_cached_account`, the C entry
 # `openmates_test_support_seed_chat_list` of the Swift UI-test glue). Off in
 # product builds; binding generation and the test build enable it together.
-test-support = []
+test-support = ["openmates-sdk/apple-isolated-voice-test"]
 
 [dependencies]
 # Without workflow-yaml (plan F-6): the Apple framework needs no YAML serializer.

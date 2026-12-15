@@ -281,6 +281,36 @@ enum ServerConfiguration {
     /// figma-visual-proof: not-required (no visible UI; backend host selection only)
     static let backendDomainOverrideKey = "OPENMATES_SERVER_DOMAIN"
 
+    #if DEBUG && os(iOS) && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+    // Test transport only. A private sandbox token never follows a redirect
+    // or leaves the exact HTTPS/WSS origin selected by the isolated runner.
+    static func isolatedVoiceIngress(_ request: URLRequest) -> URLRequest? {
+        let environment = ProcessInfo.processInfo.environment
+        guard let host = environment[backendDomainOverrideKey],
+              host.range(of: #"^[0-9]{2,5}-[a-z0-9]{8,40}\.e2b\.app$"#,
+                         options: .regularExpression) != nil,
+              let url = request.url, url.host == host,
+              url.scheme == "https" || url.scheme == "wss",
+              (url.port ?? 443) == 443, url.user == nil, url.password == nil,
+              let token = environment["OPENMATES_ISOLATED_VOICE_TRAFFIC_TOKEN"],
+              !token.isEmpty, token.utf8.count <= 2048,
+              token.utf8.allSatisfy({ (33...126).contains($0) })
+        else { return nil }
+        var authorized = request
+        authorized.setValue(token, forHTTPHeaderField: "E2B-Traffic-Access-Token")
+        return authorized
+    }
+
+    final class IsolatedVoiceNoRedirect: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest,
+                        completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+    #endif
+
     static var current: ServerEndpointConfiguration {
         get {
             #if DEBUG

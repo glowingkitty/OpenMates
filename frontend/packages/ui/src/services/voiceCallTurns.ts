@@ -6,6 +6,7 @@ import { getWorkspaceCacheIdentity } from './workspaceQueryCache';
 import { getWorkspaceCacheEpoch } from './workspaceCacheLifecycle';
 import { formatVoiceArtifactReference, type VoiceArtifactReference } from './voiceCallArtifactReferences';
 import type { EarlyVoiceTurn } from './rustCore/voice/voiceTurnDelivery';
+import type { VoicePreparationTiming } from './rustCore/voice/voiceTurnProtocol';
 
 /** Rust core builds send the turn through the Worker core (voiceTurn unit). */
 const VOICE_TURN_RUST_ENABLED: boolean = import.meta.env.VITE_OPENMATES_RUST_CORE === '1';
@@ -16,6 +17,7 @@ export interface VoiceCallTurn {
   turnId: string;
   text: string;
   createdAt?: number;
+  deferProjectContext?: boolean;
   embedReferences?: VoiceArtifactReference[];
   heardBoundary?: VoiceHeardBoundary;
   isCurrent?: () => boolean;
@@ -121,6 +123,7 @@ export function reportVoiceCallTurnDelivery(
   phase: string,
   reason?: string,
   failure?: VoiceCallDeliveryFailure,
+  preparation?: VoicePreparationTiming,
 ): void {
   if (typeof window === 'undefined') return;
   // Reasons are fixed categories (never content), so issue reports can show
@@ -129,6 +132,7 @@ export function reportVoiceCallTurnDelivery(
   window.dispatchEvent(new CustomEvent('voiceCallTurnDelivery', { detail: {
     callId: turn.callId, chatId: turn.chatId, turnId: turn.turnId, phase,
     ...(reason ? { reason } : {}), ...(failure ? { failure } : {}),
+    ...(preparation ? { preparation } : {}),
   } }));
 }
 
@@ -192,7 +196,10 @@ export async function admitVoiceCallChat(chatId: string): Promise<boolean> {
 
 export async function sendVoiceCallTurn(turn: VoiceCallTurn): Promise<boolean> {
   let phase = 'validating';
-  const enter = (next: string) => { phase = next; reportVoiceCallTurnDelivery(turn, next); };
+  const enter = (next: string, timing?: VoicePreparationTiming) => {
+    phase = next;
+    reportVoiceCallTurnDelivery(turn, next, undefined, undefined, timing);
+  };
   const refuse = (reason: string) => { reportVoiceCallTurnDelivery(turn, 'refused', reason); return false; };
   enter(phase);
   let earlyHandedOff = false;
@@ -263,7 +270,9 @@ export async function sendVoiceCallTurn(turn: VoiceCallTurn): Promise<boolean> {
       const accepted = await deliverVoiceTurnThroughCore({
         callId: turn.callId, chatId: turn.chatId, turnId: turn.turnId, content: message.content ?? '', createdAt: message.created_at,
         heardBoundary: turn.heardBoundary,
-        enter: (next) => persistencePending ? reportVoiceCallTurnDelivery(turn, next) : enter(next),
+        deferProjectContext: turn.deferProjectContext,
+        enter: (next, timing) => persistencePending
+          ? reportVoiceCallTurnDelivery(turn, next, undefined, undefined, timing) : enter(next, timing),
         isCurrent: current,
       }, turn.early, persistence);
       if (!accepted) return false;

@@ -2,6 +2,7 @@
 """Inception transport and application contract without paid inference."""
 import asyncio
 import json
+from datetime import date
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -43,6 +44,25 @@ def test_auth_errors_never_expose_body_or_key():
     with pytest.raises(InceptionError, match="HTTP 401") as error:
         run(client.complete(InceptionRequest(messages=[])))
     assert "secret-key" not in str(error.value) and "private" not in str(error.value)
+
+
+async def test_call_scope_reuses_transport_and_closes_it_once():
+    def handler(request):
+        requests.append(request)
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Hello!"}}]})
+
+    requests = []
+    transport = httpx.MockTransport(handler)
+    transport.aclose = AsyncMock()
+    async with InceptionClient("test-key", transport=transport) as client:
+        await client.models()
+        await client.complete(InceptionRequest(messages=[{"role": "user", "content": "Hello"}]))
+        transport.aclose.assert_not_awaited()
+
+    transport.aclose.assert_awaited_once()
+    assert [request.url.path for request in requests] == ["/v1/models", "/v1/chat/completions"]
 
 
 def test_bounded_rate_limit_retry(monkeypatch):
@@ -232,9 +252,22 @@ def test_adapter_finish_reason_handling(monkeypatch, reason, success):
         assert "cut short" in result.direct_message_content
 
 
-def test_launch_tariff_discounts_customer_and_supplier_and_freezes_attempt():
+@pytest.fixture
+def mercury_launch_date(monkeypatch):
+    """Admit a tariff on the historical date covered by these billing checks."""
+    from backend.shared.python_utils import billing_utils
+
+    class LaunchDate(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 10, 20)
+
+    monkeypatch.setattr(billing_utils, "date", LaunchDate)
+    return LaunchDate.today()
+
+
+def test_launch_tariff_discounts_customer_and_supplier_and_freezes_attempt(mercury_launch_date):
     import copy
-    from datetime import date
     from pathlib import Path
     import yaml
     from backend.shared.python_utils.billing_utils import snapshot_model_tariff
@@ -243,7 +276,7 @@ def test_launch_tariff_discounts_customer_and_supplier_and_freezes_attempt():
     original = copy.deepcopy(model)
     validate_temporary_prices(model)
     before = resolve_model_tariff(model, on_date=date(2026, 10, 18), inference_host="inception")
-    launch = resolve_model_tariff(model, on_date=date(2026, 10, 20), inference_host="inception")
+    launch = resolve_model_tariff(model, on_date=mercury_launch_date, inference_host="inception")
     assert before["pricing"]["tokens"] == {"input": {"per_credit_unit": 3335}, "cache_read": {"per_credit_unit": 33335}, "output": {"per_credit_unit": 955}}
     assert launch["pricing"]["tokens"] == {"input": {"per_credit_unit": 6670}, "cache_read": {"per_credit_unit": 66670}, "output": {"per_credit_unit": 1905}}
     assert model == original
@@ -260,8 +293,9 @@ def test_launch_tariff_discounts_customer_and_supplier_and_freezes_attempt():
 
 
 @pytest.mark.parametrize("promotional,input_unit,cache_unit", [(False, 3335, 33335), (True, 6670, 66670)])
-def test_mercury_cache_read_and_launch_discounts_compose_without_double_counting(promotional, input_unit, cache_unit):
-    from datetime import date
+def test_mercury_cache_read_and_launch_discounts_compose_without_double_counting(
+    promotional, input_unit, cache_unit, mercury_launch_date,
+):
     from pathlib import Path
     from fractions import Fraction
     import yaml
@@ -273,7 +307,7 @@ def test_mercury_cache_read_and_launch_discounts_compose_without_double_counting
     model = yaml.safe_load((Path(__file__).resolve().parents[1] / "providers/inception.yml").read_text())["models"][0]
     if not promotional:
         model["temporary_prices"] = []
-    tariff = snapshot_model_tariff(resolve_model_tariff(model, on_date=date(2026, 10, 20), inference_host="inception"))
+    tariff = snapshot_model_tariff(resolve_model_tariff(model, on_date=mercury_launch_date, inference_host="inception"))
     assert tariff["pricing"]["tokens"]["cache_read"]["per_credit_unit"] == cache_unit
     result = normalize_provider_usage(
         {"input_tokens": 33000, "output_tokens": 950, "cache_read_input_tokens": 29700},

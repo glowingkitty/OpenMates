@@ -264,6 +264,32 @@ async def test_api_owner_index_authorizes_before_final_cap_and_keeps_cross_proje
     assert owned == {"current", "related"}
 
 
+# contract-test: supporting surface=rest_api assertions=chat-awareness.project-focus.metadata-awareness
+@pytest.mark.asyncio
+@pytest.mark.parametrize("focus_state", ["current", "revoked", "absent"])
+async def test_project_overview_filters_before_decryption_and_rechecks_focus(monkeypatch, focus_state):
+    from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
+    from unittest.mock import AsyncMock
+
+    app, _tasks, owned, encryption = runtime_app(monkeypatch)
+    owned.add("other")
+    now = time.time()
+    cache = recent_work_internal.recent_work_summary_cache
+    for chat_id, project in (("related", "garden"), ("other", "private-other-project")):
+        assert await cache.put(owner_id="owner", chat_id=chat_id, project_id=project, revision="r1",
+                               text="recent summary", vault_key_id="owner-key", encryption=encryption,
+                               authorized=True, assistant_completed_at=now)
+    active = {"project_id": "garden", "activation_id": "activation"}
+    bindings = [None] if focus_state == "absent" else [active, active if focus_state == "current" else None]
+    monkeypatch.setattr(ProjectWriteAuthorizationService, "get_active_focus", AsyncMock(side_effect=bindings))
+    ipc = RecentWorkSummaryClient(base_url="http://runtime", token=internal_auth.INTERNAL_API_SHARED_TOKEN,
+                                  transport=httpx.ASGITransport(app=app))
+    result = await ipc.read(owner_id="owner", current_chat_id="current", task_id="task-current",
+                            current_project_id="garden", project_scope_only=True)
+    assert [item.source.chat_id for item in result] == (["related"] if focus_state == "current" else [])
+    assert encryption.decrypt_calls == (0 if focus_state == "absent" else 1)
+
+
 @pytest.mark.asyncio
 async def test_api_owner_index_rechecks_team_membership_and_active_task(monkeypatch):
     app, tasks, owned, encryption = runtime_app(monkeypatch)

@@ -1,5 +1,21 @@
 schema_version: 1
-specification: feature.assistant-response-speech@11
+specification: feature.assistant-response-speech@12
+
+fast_call_order:
+  - id: opening-then-result
+    given: Maya asks for Berlin Zoo's official website in a signed-in call with fast voice enabled.
+    when: The main answer is ready while the short opening is playing.
+    then: The same Mate voice continues with the answer after the opening. Reloading the chat shows one reply
+      containing both texts and the Web card, with no call recording.
+  - id: brief-summary-of-long-project-output
+    given: Maya's spoken Project request produces a long answer with a code card.
+    when: Fast voice plays the opening and the main reply starts arriving.
+    then: Maya hears the brief verified outcome in the same Mate voice. The full answer and code card are
+      saved under that single assistant message.
+  - id: hangup-during-project-edit
+    given: Project processing has durably accepted Maya's spoken file edit.
+    when: She hangs up during the opening.
+    then: Playback stops. The authorized edit finishes and its diff card and answer appear in the original reply.
 
 speech_queue_isolation:
   - id: speak-while-music-is-running

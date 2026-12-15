@@ -193,11 +193,16 @@ async def read(turn_id: str, user_id: str, *, _following: bool = False) -> dict[
     if owner is None or owner != owner_digest(user_id):
         return None
     target = fields.pop(TURN_FIELD, None)
+    marks = {name: int(value) for name, value in fields.items()}
     if target is not None and not _following:
-        # Only one hop: an alias never points at another alias.
+        # Voice records endpoint and transcription under the server-issued
+        # message id before the client admits the turn under its own id.
         target = target.decode() if isinstance(target, bytes) else target
-        return await read(target, user_id, _following=True)
-    return {name: int(value) for name, value in fields.items()}
+        turn_marks = await read(target, user_id, _following=True)
+        if turn_marks is None:
+            return None
+        return {**turn_marks, **{name: min(stamp, turn_marks.get(name, stamp)) for name, stamp in marks.items()}}
+    return marks
 
 
 async def flush() -> None:

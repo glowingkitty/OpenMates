@@ -124,7 +124,7 @@ assertions:
     depends_on: [models.DraftSyncUpdate, examples.sync_reconciliation]
   - id: drafts.draft-only.lifecycle
     type: behavior
-    must: The first successful non-empty save for a blank authenticated composer creates one draft-only chat shell at #chat-id=<UUID>; send promotes the same ID to normal chat processing, and clear deletes an unsent shell and returns to the focused blank composer.
+    must: The first successful non-empty save for a blank authenticated composer creates one draft-only chat shell at #chat-id=<UUID>; send promotes the same ID to normal chat processing, and clear deletes an unsent shell and returns to the focused blank composer. A chat prepared with its wrapped chat key, including a new voice call before its first message, retains its chat and key when the composer draft is cleared.
     depends_on: [models.DraftOnlyChat, examples.draft_only_lifecycle]
   - id: drafts.draft-only.presentation
     type: behavior

@@ -11,6 +11,7 @@ import time
 import certifi
 import httpx
 
+from backend.shared.python_utils import turn_timeline
 from backend.shared.python_utils.recent_work_summary_cache import RecentChatSummary, SummarySource, PRIVATE_CONTEXT_FIELDS
 
 PRIVATE_ASYNC_TOOL_RESULT_PLACEHOLDER = (
@@ -232,7 +233,10 @@ class RecentWorkSummaryClient:
         self._transport = transport
 
     async def _post(self, path: str, payload: dict) -> dict | None:
+        summary_trace = turn_timeline.enabled() and path in {"active", "completion", "write", "read"}
         if not self._token:
+            if summary_trace:
+                logger.info("Recent-work summary route=%s status=unconfigured", path)
             return None
         # A private context handoff carries required turn content (Project file results).
         # It waits longer than an optional summary call, and a miss is never silent:
@@ -246,13 +250,23 @@ class RecentWorkSummaryClient:
                     f"{self._base_url}/internal/recent-work/{path}", json=payload,
                     headers={"X-Internal-Service-Token": self._token},
                 )
-                if response.status_code != 200:
+                status_code = response.status_code
+                if status_code != 200:
+                    if summary_trace:
+                        logger.info("Recent-work summary route=%s status=%d", path, status_code)
                     if handoff:
-                        logger.warning("Private context %s refused with status %s", path, response.status_code)
+                        logger.warning("Private context %s refused with status %s", path, status_code)
                     return None
                 result = response.json()
+                if summary_trace and isinstance(result, dict):
+                    summaries = result.get("summaries")
+                    logger.info("Recent-work summary route=%s status=200 stored=%s sources=%d",
+                                path, result.get("stored") is True,
+                                len(summaries) if isinstance(summaries, list) else 0)
                 return result if isinstance(result, dict) else None
-        except Exception as error:  # IPC miss stays a cache miss; handoffs are logged by type only.
+        except Exception as error:  # IPC miss stays a cache miss; diagnostics are logged by type only.
+            if summary_trace:
+                logger.info("Recent-work summary route=%s category=%s", path, type(error).__name__)
             if handoff:
                 logger.warning("Private context %s unavailable: %s", path, type(error).__name__)
             return None
@@ -315,6 +329,7 @@ class RecentWorkSummaryClient:
     async def read(
         self, *, owner_id: str, current_chat_id: str, task_id: str,
         authorized_chat_ids: list[str] | None = None, current_project_id: str | None = None,
+        project_scope_only: bool = False,
     ) -> list[RecentChatSummary]:
         payload = {
             "owner_id": owner_id, "current_chat_id": current_chat_id, "task_id": task_id,
@@ -322,6 +337,8 @@ class RecentWorkSummaryClient:
         }
         if authorized_chat_ids is not None:
             payload["authorized_chat_ids"] = authorized_chat_ids[:128]
+        if project_scope_only:
+            payload["project_scope_only"] = True
         result = await self._post("read", payload)
         if not result or not isinstance(result.get("summaries"), list):
             return []
@@ -331,6 +348,7 @@ class RecentWorkSummaryClient:
                 source = SummarySource(**item["source"])
                 if (source.owner_id != owner_id or not source.chat_id or source.chat_id == current_chat_id
                         or authorized_chat_ids is not None and source.chat_id not in authorized_chat_ids
+                        or project_scope_only and source.project_id != current_project_id
                         or not source.revision or source.expires_at <= time.time()):
                     continue
                 if isinstance(item["text"], str):

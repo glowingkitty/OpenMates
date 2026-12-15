@@ -12,7 +12,7 @@ import hashlib
 import hmac
 import logging
 import re
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 
 from backend.apps.ai.assistant_speech.projection import (
     project_streaming_speech_segment, voice_speech_source_boundaries,
@@ -25,6 +25,7 @@ ReportSpeechStatus = Callable[[dict[str, object]], Awaitable[None]]
 FinalizeSpeech = Callable[[dict[str, object]], Awaitable[None]]
 SAFE_DISPATCH_ERROR = "Speech is temporarily unavailable."
 MAX_AUTOMATIC_PARAGRAPH_LENGTH = 2_000
+FAST_CALL_SPOKEN_CHARACTER_LIMIT = 440
 logger = logging.getLogger(__name__)
 
 
@@ -41,9 +42,11 @@ class ImmutableSpeechBoundaryTracker:
         finalize_speech: FinalizeSpeech | None = None,
         enabled: bool = True,
         sequence_offset: int = 0,
+        fast_call: bool = False,
     ) -> None:
         self._voice_mode = metadata.get("voice_mode") is True
         self._voice_committed_source = ""
+        self._voice_character_budget = FAST_CALL_SPOKEN_CHARACTER_LIMIT if fast_call and self._voice_mode else None
         self._metadata = dict(metadata)
         self._dispatch_speech = dispatch_speech
         self._invalidate_speech = invalidate_speech
@@ -120,23 +123,39 @@ class ImmutableSpeechBoundaryTracker:
     def _voice_boundaries(self, content: str, *, is_final: bool) -> list[tuple[int, str]]:
         """Freeze only append-only source spans, never revised already-spoken text."""
         committed = self._voice_committed_source
-        if not content.startswith(committed):
+        if self._voice_character_budget == 0 or not content.startswith(committed):
             return []
         offset = len(committed)
         return [(offset + end, raw) for end, raw in voice_speech_source_boundaries(
             content[offset:], is_final=is_final)]
 
-    def _observe_voice(self, content: str, *, is_final: bool) -> None:
+    def _voice_segments(self, content: str, *, is_final: bool) -> Iterator[tuple[int, dict[str, object]]]:
         for end, raw in self._voice_boundaries(content, is_final=is_final):
             self._voice_committed_source = content[:end]
             projected = project_streaming_speech_segment(raw, voice_mode=True)
             if projected is None:
                 continue
             _, text = projected
+            if self._voice_character_budget is not None:
+                # Match the provider's text accounting, including the clause join.
+                # Stop at an immutable boundary instead of cutting a spoken sentence.
+                next_budget = self._voice_character_budget - len(text) - 1
+                self._voice_character_budget = max(0, next_budget)
+                if next_budget < 0:
+                    break
             kind = "voice_prose_clause"
             sequence = self._sequence_offset + sum(sequence >= 0 for sequence in self._dispatched)
             segment = self._segment(sequence, text, kind=kind)
             self._dispatched[sequence] = segment
+            yield sequence, segment
+
+    async def enqueue_call_opening(self, content: str) -> None:
+        """Hand an already-vetted opener to its live track in the current task."""
+        for _, segment in self._voice_segments(content, is_final=False):
+            await self._dispatch_speech(segment)
+
+    def _observe_voice(self, content: str, *, is_final: bool) -> None:
+        for sequence, segment in self._voice_segments(content, is_final=is_final):
             self._schedule(self._dispatch_speech(segment), sequence)
         if is_final and self._finalize_speech is not None and self._finalization_task is None:
             self._finalization_task = asyncio.create_task(self._finalize_after_dispatch())

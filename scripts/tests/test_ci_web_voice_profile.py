@@ -48,6 +48,7 @@ def test_provider_credentials_need_all_four_separate_names_and_live_speech_worke
     assert not (LEGACY_KEYS | NARROW_KEYS) & set(vault)
     assert services["speech-worker"]["environment"]["CELERY_QUEUES"] == "app_music"
     assert ci.verify_web_voice_services(services)
+    assert services["ai-worker"]["environment"]["OPENMATES_CI_REAL_WEB_VOICE"] == "1"
     assert "images-worker" not in services
     assert profile["networks"]["default"]["internal"] is True
     supplied = {**SELECTED, **dict.fromkeys(KEY_NAMES, "synthetic-protected-credential")}

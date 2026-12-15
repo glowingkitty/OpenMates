@@ -45,16 +45,20 @@ def speech_window(*events):
     return Socket({"type": "session.created"}, {"type": "session.updated"}, *events)
 
 
-def open_transport(monkeypatch, *sockets):
+def open_transport(monkeypatch, *sockets, fast_endpoint=False):
     http = HTTP(*sockets)
     monkeypatch.setattr(provider.aiohttp, "ClientSession", lambda **_: http)
-    return provider.VoxtralVoiceSession("server-secret"), http
+    return provider.VoxtralVoiceSession("server-secret", fast_endpoint=fast_endpoint), http
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.provider.boundary,video-call.audio.complete-turn-admission
-async def test_first_audio_negotiates_voxtral_turn_detection_and_hints(monkeypatch):
+@pytest.mark.parametrize("fast_endpoint, delay, turn_detection", [
+    (False, 480, {}),
+    (True, 240, {"min_silence_ms": 320}),
+])
+async def test_first_audio_negotiates_voxtral_turn_detection_and_hints(monkeypatch, fast_endpoint, delay, turn_detection):
     socket = speech_window()
-    session, http = open_transport(monkeypatch, socket)
+    session, http = open_transport(monkeypatch, socket, fast_endpoint=fast_endpoint)
     await session.open()
     await session.set_context_bias(["Kyiv"])
     assert not http.connections
@@ -65,12 +69,87 @@ async def test_first_audio_negotiates_voxtral_turn_detection_and_hints(monkeypat
     assert socket.sent == [
         {"type": "session.update", "session": {
             "audio_format": {"encoding": "pcm_s16le", "sample_rate": 16000},
-            "target_streaming_delay_ms": 480, "turn_detection": {}, "context_bias": ["Kyiv"],
+            "target_streaming_delay_ms": delay, "turn_detection": turn_detection, "context_bias": ["Kyiv"],
         }},
         {"type": "input_audio.append", "audio": "first-captured-frame"},
     ]
     await session.close()
     assert socket.closed and http.closed and session._key == ""
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.provider.boundary,video-call.chat.fast-voice-handoff
+@pytest.mark.parametrize("change_terms", [False, True])
+async def test_first_window_can_warm_without_uploading_or_reusing_stale_context(monkeypatch, change_terms):
+    now = 0.0
+    monkeypatch.setattr(provider, "monotonic", lambda: now)
+    warmed = speech_window()
+    replacement = speech_window()
+    session, http = open_transport(monkeypatch, warmed, replacement, fast_endpoint=True)
+    await session.open()
+    try:
+        await session.prewarm_first_window()
+        now = 7.0
+        await session.end_audio()
+        assert len(warmed.sent) == 1
+        assert len(http.connections) == 1
+        if change_terms:
+            await session.set_context_bias(["Kyiv"])
+            assert session._next_warmup is not None
+            await session._next_warmup
+            assert len(http.connections) == 2 and len(replacement.sent) == 1
+        await session.send_audio("captured-frame")
+        if change_terms:
+            assert len(http.connections) == 2
+            assert len(warmed.sent) == 1
+            assert replacement.sent[0]["session"]["context_bias"] == ["Kyiv"]
+            socket = replacement
+        else:
+            assert len(http.connections) == 1
+            socket = warmed
+        assert socket.sent[1] == {"type": "input_audio.append", "audio": "captured-frame"}
+    finally:
+        await session.close()
+    assert warmed.closed
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.provider.boundary,video-call.chat.fast-voice-handoff
+async def test_fast_followup_prewarms_without_holding_the_final_transcript(monkeypatch):
+    first = speech_window({"type": "transcription.done", "text": "Hello."})
+    next_window = Socket({"type": "session.created"})
+    session, http = open_transport(monkeypatch, first, next_window, fast_endpoint=True)
+    await session.open()
+    try:
+        await session.send_audio("first-speech")
+        await session.end_audio()
+        assert await asyncio.wait_for(session.receive(), 1) == {"type": "transcription.text.delta", "text": "Hello."}
+        assert await session.receive() == {"type": "turn.end", "drained_input_frame": 1}
+        next_window.events.put_nowait(SimpleNamespace(type=aiohttp.WSMsgType.TEXT,
+                                                      data=json.dumps({"type": "session.updated"})))
+        await session._next_warmup
+        assert len(http.connections) == 2 and len(next_window.sent) == 1
+        await session.send_audio("user-followup")
+        assert len(http.connections) == 2
+        assert next_window.sent[1] == {"type": "input_audio.append", "audio": "user-followup"}
+    finally:
+        await session.close()
+    assert first.closed and next_window.closed
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.chat.fast-voice-handoff,video-call.audio.complete-turn-admission
+async def test_fast_voxtral_exposes_the_revised_full_transcript_before_drain(monkeypatch):
+    first = speech_window({"type": "transcription.text.delta", "text": "Search Berlin."},
+                          {"type": "transcription.done", "text": "Search Paris."})
+    session, _ = open_transport(monkeypatch, first, speech_window(), fast_endpoint=True)
+    await session.open()
+    try:
+        await session.send_audio("speech")
+        await session.end_audio()
+        assert await session.receive() == {"type": "transcription.text.delta", "text": "Search Berlin."}
+        assert await session.receive() == {"type": "transcription.text.revision",
+                                          "previous_text": "Search Berlin.", "text": "Search Paris."}
+        assert await session.receive() == {"type": "turn.end", "drained_input_frame": 1}
+    finally:
+        await session.close()
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.lifecycle.recovery-and-billing,video-call.usage.provider-metering

@@ -136,6 +136,10 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
             })
         return NativeVoiceCallEnvironment(isCurrent: { [weak self] scope in await self?.current(scope) == true },
             ensureConsent: base.ensureConsent, authentication: base.authentication, context: base.context,
+            openingRouting: { [weak self] scope in
+                guard let self else { throw NativeVoiceCallError.scopeChanged }
+                return try await self.openingRouting(scope)
+            },
             prepare: { [weak self] scope in
                 guard let self else { throw NativeVoiceCallError.scopeChanged }; try await self.confirm(scope)
             }, submitTurn: { [weak self] scope, transcript in
@@ -146,6 +150,19 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
                 try await self.interruptAssistant(scope: scope, messageID: id, taskID: taskID)
             }, now: base.now, sleep: base.sleep)
     }()
+
+    private func openingRouting(_ scope: NativeVoiceCallScope) throws -> NativeVoiceCallFrame {
+        try check(scope)
+        let preferences = NativeModelDisabledPreferences().read(
+            server: profile.apiBaseURL.absoluteString, user: scope.accountID)
+        return [
+            "disabled_ai_models": .array(preferences.disabled_ai_models.sorted().map(NativeVoiceCallJSON.string)),
+            "disabled_ai_servers": .object(preferences.disabled_ai_servers.mapValues {
+                .array($0.sorted().map(NativeVoiceCallJSON.string))
+            }),
+            "server_region_preference": .string(ServerRegionSetting.storedText(ServerRegionSetting.shared.preference)),
+        ]
+    }
     private let sourceFrames = NativeVoiceCallSourceFrames.live()
     private lazy var controller: NativeVoiceCallController = NativeVoiceCallController(environment: environment, audio: audio, persistence: outbox,
         transportFactory: { NativeVoiceCallURLSessionTransport(cookieStorage: OpenMatesSharedEnvironment.cookieStorage) },
@@ -292,8 +309,10 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
         }
     }
     private func freshMetadata(_ scope: NativeVoiceCallScope) async throws -> NativeVoiceCallFrame {
+        // A call requests an exact refresh, not a bulk inventory comparison.
+        // A just-admitted chat can be absent from an older catalog snapshot.
         let frame = try await request(scope, frame: ["type": .string("phased_sync_request"), "phase": .string("phase2"),
-            "refresh_chat_ids": .array([.string(scope.chatID)]), "client_chat_ids": .array([.string(scope.chatID)]),
+            "refresh_chat_ids": .array([.string(scope.chatID)]), "client_chat_ids": .array([]),
             "client_chat_versions": .object([:]), "team_id": .null,
             "context_epoch": .number(Double(binding?.team.epoch ?? 0))], response: "phase_2_last_20_chats_ready")
         let rows: [NativeVoiceCallFrame]

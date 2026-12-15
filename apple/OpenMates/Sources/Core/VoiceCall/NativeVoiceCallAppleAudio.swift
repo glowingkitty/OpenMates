@@ -34,7 +34,7 @@ final class NativeVoiceCallAppleAudio: NativeVoiceCallAudio {
     private let permission: @MainActor @Sendable () async -> Bool
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
-    /// Assistant speech of the call (`assistant_speech_audio` MP3 on the chat socket).
+    /// Assistant speech of the call using ephemeral MP3 frames.
     private let speechOutput = NativeVoiceCallSpeechEngineOutput()
     private var reservation: UUID?
     private var playbackGeneration = UUID()
@@ -62,6 +62,18 @@ final class NativeVoiceCallAppleAudio: NativeVoiceCallAudio {
         #if os(iOS)
         self.sessionLifecycle = NativeVoiceCallAudioSessionLifecycle()
         #endif
+    }
+
+    func receiveSpeechFrame(_ text: String) async {
+        guard let reservation, runtime.isLiveCallReservationCurrent(reservation),
+              let data = text.data(using: .utf8),
+              let envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let payload = envelope["payload"] as? [String: Any] else { return }
+        if envelope["type"] as? String == "assistant_speech_status" {
+            runtime.liveSpeech.receiveStatus(payload)
+        } else {
+            runtime.liveSpeech.receiveAudio(payload)
+        }
     }
 
     func reserve(scope: NativeVoiceCallScope) async throws {
@@ -152,7 +164,11 @@ final class NativeVoiceCallAppleAudio: NativeVoiceCallAudio {
         continuation: AsyncStream<Data>.Continuation,
         failure: @escaping @Sendable (NativeVoiceCallError) async -> Void
     ) -> AVAudioNodeTapBlock {
-        { buffer, _ in
+        #if DEBUG && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+        // Keep OS permission and capture active. Only the fixture supplies PCM.
+        if NativeVoiceCallSimulatorProbe.fixtureRequested { return { _, _ in } }
+        #endif
+        return { buffer, _ in
             // Muted or stopped microphone contributes no level.
             meter.submit(.microphone, level: converter.isEnabled ? level(of: buffer) : 0)
             do {

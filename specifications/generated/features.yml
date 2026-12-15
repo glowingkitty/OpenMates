@@ -12,8 +12,8 @@ summary:
       live: 4
       partial: 21
       failing: 54
-      not_run: 17
-      implemented: 19
+      not_run: 18
+      implemented: 18
       not_planned: 19
     apple:
       tested: 12
@@ -48,11 +48,10 @@ summary:
     rest_api:
       live: 5
       tested: 2
-      partial: 34
+      partial: 35
       failing: 16
       not_run: 32
       implemented: 14
-      planned: 1
       unverified: 1
       not_planned: 29
     sdk_npm:
@@ -1219,7 +1218,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 32
+  assertions: 33
   surfaces:
     web:
       status: failing
@@ -1228,9 +1227,9 @@ features:
       assertions:
         passing: 11
         failing: 3
-        not_run: 9
+        not_run: 10
         missing: 10
-        counted: 33
+        counted: 34
       failing_tests:
       - frontend/apps/web_app/tests/component-message-input.spec.ts › moves from minimized to expanded interactive states
       - frontend/apps/web_app/tests/example-chat-speech.spec.ts › plays reviewed immutable fixtures while logged out
@@ -1245,6 +1244,7 @@ features:
       - frontend/apps/web_app/tests/component-message-input.spec.ts
       - frontend/apps/web_app/tests/components/assistant-speech-action.spec.ts
       - frontend/apps/web_app/tests/example-chat-speech.spec.ts
+      - frontend/apps/web_app/tests/real-inference-fast-voice-call.spec.ts
       - frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
       - frontend/apps/web_app/tests/voice-call.spec.ts
       - frontend/apps/web_app/tests/voice-first-preflight-order.spec.ts
@@ -1254,21 +1254,22 @@ features:
       - frontend/packages/ui/src/services/__tests__/assistantSpeechLiveStream.test.ts
       - backend/tests/test_websocket_metadata_dispatch.py
       - frontend/packages/ui/src/services/__tests__/assistantSpeechStream.test.ts
-      unit_test_files: 14
+      unit_test_files: 17
     apple:
       status: partial
       source: tests
       intent: implemented
       assertions:
-        passing: 4
+        passing: 5
         failing: 0
         not_run: 0
         missing: 28
-        counted: 32
+        counted: 33
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/AssistantSpeechBarParityUITests.swift
       - apple/OpenMatesUITests/AssistantSpeechPlayerParityUITests.swift
+      - apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
       - apple/OpenMatesUITests/PublicAssistantSpeechParityUITests.swift
       key_unit_tests:
       - apple/OpenMatesTests/AssistantSpeechPlaybackParityTests.swift
@@ -1288,8 +1289,8 @@ features:
         passing: 0
         failing: 0
         not_run: 3
-        missing: 29
-        counted: 32
+        missing: 30
+        counted: 33
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -1314,11 +1315,11 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 8
+        passing: 9
         failing: 1
         not_run: 13
         missing: 12
-        counted: 34
+        counted: 35
       failing_tests:
       - frontend/apps/web_app/tests/billing-reservation-summary.spec.ts › completed media helpers debit the real ledger once
         per output including speech
@@ -1333,7 +1334,7 @@ features:
       - backend/tests/test_assistant_speech_streaming.py
       - backend/tests/test_assistant_speech_asset_publication.py
       - backend/tests/test_assistant_speech_projection.py
-      unit_test_files: 21
+      unit_test_files: 22
     sdk_npm:
       status: not_planned
       source: intent
@@ -1934,20 +1935,22 @@ features:
   assertions: 11
   surfaces:
     web:
-      status: implemented
-      source: intent
+      status: not_run
+      source: tests
       intent: implemented
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
-        missing: 11
+        not_run: 1
+        missing: 10
         counted: 11
       key_tests: []
       evidence: enter_message/services/mentionSearchService.ts, ActiveChat.svelte (@chat mentions)
-      e2e_tests: []
-      key_unit_tests: []
-      unit_test_files: 0
+      e2e_tests:
+      - frontend/apps/web_app/tests/real-inference-fast-voice-call.spec.ts
+      key_unit_tests:
+      - backend/tests/test_main_agentic_context.py
+      unit_test_files: 1
     apple:
       status: not_planned
       source: intent
@@ -1996,19 +1999,20 @@ features:
       key_unit_tests: []
       unit_test_files: 0
     rest_api:
-      status: planned
-      source: intent
+      status: partial
+      source: tests
       intent: planned
       assertions:
-        passing: 0
+        passing: 1
         failing: 0
         not_run: 0
-        missing: 11
+        missing: 10
         counted: 11
       key_tests: []
       e2e_tests: []
-      key_unit_tests: []
-      unit_test_files: 0
+      key_unit_tests:
+      - backend/tests/test_recent_work_summary_cache.py
+      unit_test_files: 1
     sdk_npm:
       status: not_planned
       source: intent
@@ -3227,9 +3231,9 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 12
+        passing: 13
         failing: 15
-        not_run: 7
+        not_run: 6
         missing: 3
         counted: 37
       failing_tests:
@@ -3449,7 +3453,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/sendersChatMessagesAIResponse.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersChatUpdates.test.ts
-      unit_test_files: 165
+      unit_test_files: 166
     apple:
       status: failing
       source: tests
@@ -4295,9 +4299,9 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 1
+          passing: 2
           failing: 0
-          not_run: 2
+          not_run: 1
           missing: 1
           counted: 4
       apple:
@@ -10469,18 +10473,18 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 61
+  assertions: 63
   surfaces:
     web:
       status: failing
       source: tests
       intent: implemented
       assertions:
-        passing: 33
+        passing: 34
         failing: 7
-        not_run: 16
+        not_run: 19
         missing: 10
-        counted: 66
+        counted: 70
       failing_tests:
       - frontend/apps/web_app/tests/components/voice-call-audio-gate.spec.ts › keeps continuous upload after an actual model
         fetch failure
@@ -10499,6 +10503,8 @@ features:
       - frontend/apps/web_app/tests/voice-call.spec.ts
       - frontend/apps/web_app/tests/voice-call-existing-chat.spec.ts
       - frontend/apps/web_app/tests/voice-call-real.spec.ts
+      - frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
+      - frontend/apps/web_app/tests/real-inference-fast-voice-call.spec.ts
       - frontend/apps/web_app/tests/voice-call-opening.spec.ts
       - frontend/apps/web_app/tests/voice-call-guest.spec.ts
       e2e_tests:
@@ -10528,6 +10534,7 @@ features:
       - frontend/apps/web_app/tests/components/voice-call-speech-rendering.spec.ts
       - frontend/apps/web_app/tests/components/voice-call-waiting.spec.ts
       - frontend/apps/web_app/tests/focus-mode-ui-after-activation.spec.ts
+      - frontend/apps/web_app/tests/real-inference-fast-voice-call.spec.ts
       - frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
       - frontend/apps/web_app/tests/voice-call-ambient-sounds.spec.ts
       - frontend/apps/web_app/tests/voice-call-existing-chat.spec.ts
@@ -10544,17 +10551,17 @@ features:
       - frontend/packages/ui/src/services/__tests__/voiceCallMessages.test.ts
       - frontend/packages/ui/src/components/videocall/callAudio.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
-      unit_test_files: 79
+      unit_test_files: 82
     apple:
       status: partial
       source: tests
       intent: implemented
       assertions:
-        passing: 31
+        passing: 33
         failing: 0
         not_run: 0
         missing: 23
-        counted: 54
+        counted: 56
       key_tests:
       - apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
       e2e_tests:
@@ -10567,7 +10574,7 @@ features:
       - apple/OpenMatesTests/NativeVoiceCallAdmissionTests.swift
       - apple/OpenMatesTests/NativeVoiceCallArtifactAssociationTests.swift
       - apple/OpenMatesTests/NativeVoiceCallCanonicalAdmissionTests.swift
-      unit_test_files: 17
+      unit_test_files: 18
       platforms:
       - ios
       - ipados
@@ -10626,14 +10633,15 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 15
+        passing: 17
         failing: 0
-        not_run: 8
+        not_run: 9
         missing: 0
-        counted: 23
+        counted: 26
       key_tests:
       - backend/tests/test_voice_call_protocol.py
       - backend/tests/test_voice_call_admission.py
+      - backend/tests/test_assistant_speech_audio_routing.py
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_voice_realtime_turn.py
@@ -10641,7 +10649,7 @@ features:
       - backend/tests/test_call_message_completed_handler.py
       - backend/tests/test_guest_voice_call.py
       - backend/tests/test_preprocessing_voice_delivery.py
-      unit_test_files: 30
+      unit_test_files: 35
     sdk_npm:
       status: not_planned
       source: intent
@@ -24155,9 +24163,9 @@ features:
       - apple/OpenMatesUITests/HistoryWelcomeComponentUITests.swift
       - apple/OpenMatesUITests/NativeComposerDraftEditUITests.swift
       key_unit_tests:
+      - apple/OpenMatesTests/NativeComposerDraftEncryptionTests.swift
       - apple/OpenMatesTests/ChatSyncParityTests.swift
       - apple/OpenMatesTests/CoreDraftsTests.swift
-      - apple/OpenMatesTests/NativeComposerDraftEncryptionTests.swift
       - apple/OpenMatesTests/ChatSidebarDisplayPolicyTests.swift
       unit_test_files: 4
       platforms:

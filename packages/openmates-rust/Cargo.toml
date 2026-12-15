@@ -20,6 +20,8 @@ browser-metadata-prototype = []
 workflow-yaml = ["dep:serde_yaml"]
 # Plaintext Project working tree for the hosted E2B sandbox host (native only).
 sandbox-host = ["workflow-yaml", "dep:httparse"]
+# Exact-origin private ingress for signed-in voice proof on a CI iPhone simulator.
+apple-isolated-voice-test = []
 
 [dependencies]
 # HTTP/1.1 request parser of the sandbox host daemon (already in the lockfile via hyper).

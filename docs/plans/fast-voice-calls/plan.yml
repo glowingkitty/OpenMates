@@ -1,0 +1,31 @@
+schema_version: 2
+profile: concise
+id: fast-voice-calls
+title: Fast signed-in voice calls
+status: implementing
+goal: Release fast signed-in calls on web and Apple, with the previous voice path available through an operator rollback switch.
+approved_by_user: true
+approval_basis: Marco approved the warm call design and exact-final drafting in TASK-1406 on 2026-12-12, and approved enabling web and Apple on 2026-12-15 with signed-in web proof on the deployed dev release. The independent iPhone proof and latency investigation continue.
+specifications: [feature.video-call, feature.assistant-response-speech, feature.chats]
+scope:
+  in:
+    - Establish the authenticated call's playback and credit authority at call start. Warm the bounded authorized context, provider connections and prompt cache for that call.
+    - Run encrypted admission beside the opening's safety checks. Require the exact turn's admission and both Jev decisions before speech, while saving and worker delivery continue independently.
+    - Draft privately in the authenticated call before final transcription when eligible. Start with Mercury 3 and fall back to Haiku 5.5 if Mercury misses its 500 ms first-token budget.
+    - Share only a matching, Jev-approved opening with the normal worker. Keep the durable speech ledger off the first-audio path using an exclusive claim scoped to the live call.
+    - Preopen a bounded set of AssemblyAI TTS-1 sessions at call start for the general Mate, the chat's current Mate and the coding Mate for a Project call. Use an exact match for the authorized Mate and language, and warm the next session during playback. Keep ElevenLabs available as a fallback and queue the accepted opening before the main answer in the same speech turn.
+    - Negotiate native 24 kHz mono PCM on the authenticated direct call socket for clients that can play it. Keep the existing MP3 path and bind the chosen format to the stream throughout provider fallback.
+    - Keep the canonical user message and authorized ordered history as the input to ordinary processing. Release speech only after the required Jev decisions.
+    - Preserve one assistant message and its cards, sequence audio in the same Mate voice, and let admitted chat work finish after hangup.
+    - Measure the 320 ms verified quiet window and the 240 ms Voxtral streaming target with the conservative endpoint available.
+    - Enable the fast path on official cloud web and Apple. Verify first audio, interruption and hangup in the signed-in dev web app. Continue isolated iPhone verification independently.
+  out:
+    - Direct agent publication to production, guest calls, and visual changes.
+required_checks:
+  - Prove signed-in web and Apple playback with the real stack and dev provider keys on isolated GitHub CI or E2B.
+  - Verify a simple reply, a search, a saved Sonnet Project edit with a diff card, an authorized chat overview, interruption, and hangup during admitted work.
+  - Verify that another signed-in tab or device cannot receive call audio and that reconnect requires a new authenticated binding.
+  - Verify that a missing or negative Jev decision withholds the draft and that routing disagreement yields one coherent reply.
+  - Record synchronized audio and compare the baseline and fast path on the same revision, with several samples per case.
+  - Trace one signed-in turn from the end of microphone speech through Voxtral, admission, Jev preprocessing, Mercury or Haiku, AssemblyAI synthesis and client playback. Record stage timestamps with no audio, transcript or provider credentials in the trace.
+  - Continue measuring the 1–1.5 second target and 2-second maximum from the end of speech to the first audible reply as an ongoing performance objective. Measure at least three samples each for greetings, search, a saved Sonnet Project edit and an authorized chat overview.

@@ -51,6 +51,39 @@ const beginAudio = async (overrides: Parameters<typeof audioEvent>[0] = {}) => {
 };
 const sealedMember = (segment_id: string, sequence: number) => ({ segment_id, sequence, kind: "voice_prose_clause", source_version: 1 });
 
+// contract-test: supporting surface=gui.web assertions=video-call.audio.spoken-rich-response,video-call.audio.intentional-interruption
+it("plays direct PCM in order and resumes only the unsounded part of a paused packet", async () => {
+  const { AssistantSpeechPcmPlayer } = await import("../assistantSpeechPcmPlayer");
+  let time = 0;
+  const played: { next?: () => void } = {};
+  const output = {
+    get playbackAudioTime() { return time; },
+    playPcmSamples: vi.fn((samples: Float32Array, sampleRate: number, done: () => void) => {
+      played.next = done;
+      return { startTime: time, sampleRate, duration: samples.length / sampleRate };
+    }),
+    interrupt: vi.fn(() => { played.next = undefined; }),
+  };
+  const player = new AssistantSpeechPcmPlayer(
+    output as unknown as ConstructorParameters<typeof AssistantSpeechPcmPlayer>[0], vi.fn(),
+  );
+  const ended = vi.fn();
+  player.addEventListener("ended", ended);
+  const beginning = player.play();
+  player.append(Uint8Array.from([0, 0, 0, 64, 0, 128, 0, 192]));
+  await beginning;
+  time = 2.5 / 24_000;
+  player.pause();
+  expect(player.currentTime).toBe(2 / 24_000);
+  await player.play();
+  expect(output.playPcmSamples.mock.calls.map(([samples]) => [...samples])).toEqual([[0, .5, -1, -.5], [-1, -.5]]);
+  player.finish();
+  expect(ended).not.toHaveBeenCalled();
+  played.next?.();
+  expect(player.currentTime).toBe(4 / 24_000);
+  expect(ended).toHaveBeenCalledOnce();
+});
+
 // contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption,video-call.privacy
 it("reports the first reply's projected prose from the start of live playback", async () => {
   const { assistantSpeechController: controller } = await import("../assistantSpeechController");

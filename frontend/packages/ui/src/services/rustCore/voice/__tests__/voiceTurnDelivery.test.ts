@@ -25,7 +25,7 @@ const ws = vi.hoisted(() => {
 	};
 });
 const unit = vi.hoisted(() => ({
-	begin: vi.fn(), prepare: vi.fn(), commit: vi.fn(), discard: vi.fn(),
+	begin: vi.fn(), prepare: vi.fn(), commit: vi.fn(), discard: vi.fn(), projectDetails: vi.fn(),
 }));
 
 vi.mock('../../../websocketService', () => ({
@@ -53,6 +53,7 @@ vi.mock('../../../websocketService', () => ({
 vi.mock('../voiceTurnClient', () => ({
 	beginVoiceTurn: unit.begin, prepareVoiceTurn: unit.prepare,
 	commitVoiceTurn: unit.commit, discardVoiceTurn: unit.discard,
+	voiceTurnProjectDetails: unit.projectDetails,
 }));
 
 const shell = vi.hoisted(() => ({
@@ -108,12 +109,40 @@ beforeEach(() => {
 	shell.legacySend.mockReset();
 	shell.dispatch.mockReset();
 	unit.begin.mockReset().mockResolvedValue({ voiceId: 'voice-turn-1', requestId: 'r1', frame: { request_id: 'r1', purpose: 'send', turn_id: TURN } });
-	unit.prepare.mockReset().mockResolvedValue(undefined);
+	unit.prepare.mockReset().mockResolvedValue({ borrowMs: 120, prepareMs: 30 });
 	unit.commit.mockReset().mockResolvedValue({ admit: { turn_id: TURN, message_id: TURN }, userMessage: {}, waitAi: true });
 	unit.discard.mockReset().mockResolvedValue(undefined);
+	unit.projectDetails.mockReset();
 });
 
 describe('deliverVoiceTurnThroughCore', () => {
+	// contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
+	it('sends encrypted Project admission and routing before details, including after hangup', async () => {
+		let live = true;
+		const { input } = turn(() => live);
+		const identity = { chat_id: CHAT, turn_id: TURN, message_id: TURN, request_id: 'context-1', team_id: null };
+		const routing = { ...identity, phase: 'routing', context: {} };
+		const result = { ...identity, phase: 'details', context: { project_focus_documents: [] } };
+		const details = deferred<{ type: string; frame: typeof result }>();
+		unit.projectDetails.mockReturnValue(details.promise);
+		unit.commit.mockResolvedValue({
+			admit: { turn_id: TURN }, userMessage: {}, waitAi: true, projectContextRouting: routing,
+		});
+		const accepted = deliverVoiceTurnThroughCore({ ...input, deferProjectContext: true });
+
+		await vi.waitFor(() => expect(ws.sent.map(({ type }) => type)).toEqual([
+			'personal_send_context_snapshot', 'chat_turn_admit', 'chat_turn_context_ready',
+		]));
+		live = false;
+		details.resolve({ type: 'chat_turn_context_ready', frame: result });
+		await expect(accepted).resolves.toBe(true);
+
+		expect(ws.sent[2].payload).toEqual(routing);
+		expect(ws.sent[3]).toMatchObject({ type: 'chat_turn_context_ready', payload: result,
+			options: { expectedConnection: ws.connection } });
+		expect(unit.commit).toHaveBeenCalledTimes(1);
+	});
+
 	// contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission,video-call.audio.complete-turn-admission
 	it('sends the core snapshot then the core admit on the receipt connection and resolves on the turn ACK', async () => {
 		const { input, phases } = turn();
@@ -127,7 +156,8 @@ describe('deliverVoiceTurnThroughCore', () => {
 			heardBoundary: { assistantMessageId: 'a1', completedSequences: [0, 1], activeSequence: 2, activeOffsetMs: 400 },
 		});
 		expect(unit.discard).not.toHaveBeenCalled();
-		expect(phases).toEqual(['core_beginning', 'core_snapshot', 'core_preparing', 'core_committing', 'canonical_sending', 'receipt_reading']);
+		expect(phases).toEqual(['core_beginning', 'core_snapshot', 'core_preparing', 'core_prepared',
+			'core_committing', 'canonical_sending', 'receipt_reading']);
 	});
 
 	// contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission

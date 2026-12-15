@@ -4,7 +4,45 @@ import copy
 
 import pytest
 
-from backend.apps.ai.llm_providers.anthropic_shared import _prepare_messages_with_caching
+from backend.apps.ai.llm_providers.anthropic_shared import (
+    _prepare_messages_for_anthropic,
+    _prepare_messages_with_caching,
+)
+
+
+@pytest.mark.parametrize("native_events", [None, {4: [{"system_suffix": "Use the selected Project tools."}]}])
+def test_sonnet_call_keeps_user_and_assistant_history_in_provider_order(native_events) -> None:
+    """Client call notices in a saved Project chat are display metadata."""
+    notice = '{"schema_version":1,"type":"voice_call","action":"started","call_id":"public-test"}'
+    history = [
+        {"role": "system", "content": "Project instructions."},
+        {"role": "user", "content": "Create a Project menu."},
+        {"role": "assistant", "content": "The Project is ready."},
+        {"role": "system", "content": notice},
+        {"role": "user", "content": "Create menu.html with the dinner title."},
+    ]
+    original = copy.deepcopy(history)
+    system, converted = _prepare_messages_for_anthropic(history, native_events=native_events)
+
+    assert history == original
+    assert system == "Project instructions."
+    previous_reply = history[2]
+    if native_events is None:
+        previous_reply = {
+            "role": "assistant",
+            "content": [{
+                "type": "text",
+                "text": history[2]["content"],
+                "cache_control": {"type": "ephemeral"},
+            }],
+        }
+    assert converted[:3] == [history[1], previous_reply, history[4]]
+    if native_events:
+        assert converted[3:] == [
+            {"role": "system", "content": [{"type": "text", "text": "Use the selected Project tools."}]},
+        ]
+    else:
+        assert len(converted) == 3
 
 
 def test_anthropic_tool_continuation_preserves_calls_and_groups_parallel_results() -> None:

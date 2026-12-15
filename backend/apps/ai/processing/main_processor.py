@@ -135,8 +135,9 @@ from backend.apps.ai.processing.memory_write_tool import (
 from backend.shared.python_utils.rule_loader import applied_rule_set_key
 from backend.apps.ai.processing.related_work import (
     RelatedWorkCandidate, fetch_related_chat_summaries, fetch_related_task_candidates, select_related_work,
-    fetch_direction_task_context,
+    fetch_direction_task_context, bounded_candidates, requests_chat_overview, MAX_SELECTED_RELATED_WORK,
 )
+from backend.shared.python_utils.fast_voice_settings import fast_voice_model
 from backend.apps.ai.processing.chat_direction import (
     DirectionAuthority, CorrectionDeliveryReceipt,
     assemble_direction_context, assess_chat_direction, chat_direction_correction_coordinator,
@@ -724,6 +725,17 @@ async def _load_main_agentic_context(
     async def related():
         if not agentic_context.first_party(request):
             return []
+        if project_overview:
+            summaries = await fetch_related_chat_summaries(
+                request, task_id, cache, directus, live_project=initial_binding,
+            )
+            candidates = [
+                RelatedWorkCandidate.from_chat_summary(summary, authorized=True) for summary in summaries
+            ]
+            return [candidate.as_context() for candidate in bounded_candidates(
+                candidates, owner_id=request.user_id, current_project_id=initial_binding["project_id"],
+                current_chat_id=request.chat_id,
+            )[:MAX_SELECTED_RELATED_WORK]]
         snapshots = getattr(preprocessing, "relevant_related_work", None) if initial else None
         if snapshots == [] and not explicit_dependency_task_ids:
             return []
@@ -735,9 +747,7 @@ async def _load_main_agentic_context(
             return []
         project = request.current_project or {}
         if snapshots is not None:
-            from backend.apps.ai.processing.related_work import (
-                bounded_candidates, MAX_CROSS_PROJECT_SELECTIONS, MAX_SELECTED_RELATED_WORK,
-            )
+            from backend.apps.ai.processing.related_work import MAX_CROSS_PROJECT_SELECTIONS
             identities = {(row.get("kind"), row.get("id"), row.get("revision"))
                           for row in snapshots if isinstance(row, dict)}
             selected = []
@@ -769,6 +779,12 @@ async def _load_main_agentic_context(
         )
         return [item.as_context() for item in selected]
     initial_binding = await timed("initial_binding", agentic_context.fresh_project(request, directus, cache))
+    project_overview = bool(
+        getattr(request, "voice_mode", False) and fast_voice_model() and initial_binding
+        and initial_binding.get("project_id") and initial_binding.get("activation_id")
+        and not getattr(request, "team_id", None)
+        and requests_chat_overview(getattr(request, "current_user_content", None) or "")
+    )
     if (initial and getattr(preprocessing, "context_fast_path", False)
             and not initial_binding and not effective_instructions and not active_phase
             and not explicit_dependency_task_ids):
@@ -794,6 +810,8 @@ async def _load_main_agentic_context(
     from backend.shared.python_utils.memory_loader import MemoryDefinition
     import hashlib
     current_binding = await timed("final_binding", agentic_context.fresh_project(request, directus, cache))
+    if project_overview and _project_activation(current_binding) != _project_activation(initial_binding):
+        references = []
     if (current_binding or {}).get("activation_id") != (initial_binding or {}).get("activation_id"):
         documents = []
         guides = [guide for guide in guides if guide.source == "app"]
@@ -839,8 +857,14 @@ async def _load_main_agentic_context(
         if graph_chars + size <= 32_000:
             bounded_graphs.append(graph)
             graph_chars += size
-    return agentic_context.context_prompt(rules=guides, workflows=bounded_graphs,
-                                          documents=documents, related=references), guides
+    context = agentic_context.context_prompt(rules=guides, workflows=bounded_graphs,
+                                              documents=documents, related=references)
+    if project_overview and references:
+        context += (
+            "\n\nAnswer the chat overview from the selected summaries of the active Project. "
+            "Describe the scope as the recent Project chats available here. Do not claim access to all account chats."
+        )
+    return context, guides
 
 
 _DIRECTION_DELIVERY_CAS = """
@@ -4306,6 +4330,7 @@ async def handle_main_processing(
     on_reasoning_dispatch: Optional[Callable[[], Awaitable[None]]] = None,
     read_steerable_artifact: Optional[Callable[..., Awaitable[Optional[ArtifactSnapshot]]]] = None,
     publish_artifact_revision: Optional[Callable[[ArtifactSnapshot, str], Awaitable[bool]]] = None,
+    fast_voice_call: bool = False,
 ) -> AsyncIterator[Union[str, MistralUsage, GoogleUsageMetadata, AnthropicUsageMetadata, OpenAIUsageMetadata]]:
     """
     Handles the main processing of an AI skill request after preprocessing.
@@ -6139,6 +6164,13 @@ async def handle_main_processing(
     )
     if voice_main_instruction:
         prompt_parts.append(voice_main_instruction)
+    if fast_voice_call and getattr(request_data, "voice_mode", False):
+        prompt_parts.append(
+            "For long or code-heavy results, keep all requested content in the usual chat cards and artifacts. "
+            "Start your prose with the verified outcome and any next action in at most two short sentences, "
+            "so those sentences serve as the spoken summary. Put expanded material in the cards. "
+            "Begin directly with useful information and omit greetings and progress statements."
+        )
     prompt_parts.extend(volatile_prompt_tail)
     full_system_prompt = "\n\n".join(filter(None, prompt_parts))
     answer_recovery_system_prompt = "\n\n".join(

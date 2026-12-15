@@ -214,6 +214,15 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
     phase('frontend_version_verified');
 
     phase('sign_in_started');
+    let otherTabAudioFrames = 0;
+    loginPage.on('websocket', socket => {
+      socket.on('framereceived', ({ payload }) => {
+        if (typeof payload !== 'string') return;
+        try {
+          if (JSON.parse(payload).type === 'assistant_speech_audio') otherTabAudioFrames += 1;
+        } catch { /* The voice frames are JSON. */ }
+      });
+    });
     await loginToTestAccount(loginPage);
     phase('signed_in');
     // Sign-in cookies and the persisted client key remain in this browser
@@ -330,12 +339,13 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
           const owner = { callId, chatId, messageId: replyId, userMessageId: voiceId };
           for (const observation of voicePcmProgress(snapshot, owner)) phase(observation);
           timings = qualifiedVoiceTiming(snapshot, owner);
-          return timings !== null;
-        }, { timeout: budget(), message: 'Only non-silent playback of the owned prose stream qualifies' }).toBe(true);
+          return timings?.milestones.lastVoicedToPlaybackEndMs !== undefined;
+        }, { timeout: budget(), message: 'The owned prose must play non-silent audio through its native end event' }).toBe(true);
       });
       const timing = timings as ReturnType<typeof qualifiedVoiceTiming>;
       if (!timing) throw new Error('Owned non-silent speech was not measured');
       if (timing.cueMs !== null) expect(timing.cueMs).toBeLessThanOrEqual(timing.substantiveMs);
+      expect(otherTabAudioFrames).toBe(0);
       phase('pcm_verified');
       await timeline.checkpoint('audible-answer');
       budget();
@@ -486,6 +496,6 @@ if (TEXT_ONLY && BENCHMARK === 'baseline') {
   // contract-test: tooling
   test('worker benchmark standard', exerciseVoice);
 } else {
-  // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,video-call.audio.complete-turn-admission,assistant-speech.safety.provider-after-approval
+  // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,video-call.audio.complete-turn-admission,video-call.audio.authenticated-playback-socket,assistant-speech.safety.provider-after-approval
   test('a real signed-in web voice turn plays audible speech and keeps its encrypted chat for the typed follow-up', exerciseVoice);
 }

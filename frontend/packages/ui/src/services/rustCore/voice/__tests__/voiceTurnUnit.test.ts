@@ -19,8 +19,9 @@ function setup(client: Partial<VoiceTurnClient>, refusal?: 'none' | 'busy' | 'lo
 	const borrow = {
 		client, release, status: { handle: 'h1', generation: 3, principal: 'p' }
 	} as unknown as CoreClientBorrow;
-	const handlers = createVoiceTurnHandlers('p', { borrow: async () => refusal ?? borrow }, new AbortController().signal);
-	return { handlers, release };
+	const acquire = vi.fn(async () => refusal ?? borrow);
+	const handlers = createVoiceTurnHandlers('p', { borrow: acquire }, new AbortController().signal);
+	return { handlers, release, acquire };
 }
 
 describe('voiceTurn handlers', () => {
@@ -29,13 +30,15 @@ describe('voiceTurn handlers', () => {
 			voice_turn_begin: vi.fn(() => JSON.stringify({ voiceId: 'voice-turn-1', requestId: 'r1', frame: { purpose: 'send' } })),
 			voice_turn_prepare: vi.fn(async () => undefined),
 			voice_turn_commit: vi.fn(async () => JSON.stringify({ admit: { chat_id: CHAT }, userMessage: { id: TURN }, waitAi: true })),
+			voice_turn_project_details: vi.fn(),
 			voice_turn_discard: vi.fn()
 		};
-		const { handlers, release } = setup(client);
+		const { handlers, release, acquire } = setup(client);
 		const begun = await handlers.begin({ chatId: CHAT, turnId: TURN }, SIGNAL);
 		expect(begun).toEqual({ voiceId: 'voice-turn-1', requestId: 'r1', frame: { purpose: 'send' } });
 		expect(client.voice_turn_begin).toHaveBeenCalledWith('h1', 3, CHAT, TURN);
-		await expect(handlers.prepare({ voiceId: 'voice-turn-1', snapshotResult: { request_id: 'r1' } }, SIGNAL)).resolves.toEqual({});
+		await expect(handlers.prepare({ voiceId: 'voice-turn-1', snapshotResult: { request_id: 'r1' } }, SIGNAL))
+			.resolves.toEqual({ borrowMs: expect.any(Number), prepareMs: expect.any(Number) });
 		expect(client.voice_turn_prepare).toHaveBeenCalledWith('h1', 3, 'voice-turn-1', '{"request_id":"r1"}');
 		const done = await handlers.commit({
 			voiceId: 'voice-turn-1', callId: 'call-1', finalText: 'hello', createdAt: 1_700_000_123,
@@ -43,8 +46,11 @@ describe('voiceTurn handlers', () => {
 		}, SIGNAL);
 		expect(done).toEqual({ admit: { chat_id: CHAT }, userMessage: { id: TURN }, waitAi: true });
 		expect(client.voice_turn_commit).toHaveBeenCalledWith('h1', 3, 'voice-turn-1', 'call-1',
-			'{"assistantMessageId":"a1","completedSequences":[0,1],"activeSequence":2,"activeOffsetMs":400}', 'hello', 1_700_000_123);
+			'{"assistantMessageId":"a1","completedSequences":[0,1],"activeSequence":2,"activeOffsetMs":400}', 'hello', 1_700_000_123, false);
 		expect(release).toHaveBeenCalledTimes(3);
+		expect(acquire).toHaveBeenNthCalledWith(1, 'p', expect.any(AbortSignal), expect.any(Number), false);
+		expect(acquire).toHaveBeenNthCalledWith(2, 'p', expect.any(AbortSignal), expect.any(Number), false);
+		expect(acquire).toHaveBeenNthCalledWith(3, 'p', expect.any(AbortSignal), expect.any(Number), true);
 	});
 
 	it('discards without sending and passes an absent boundary as empty', async () => {
@@ -56,7 +62,7 @@ describe('voiceTurn handlers', () => {
 		await expect(handlers.discard({ voiceId: 'voice-turn-1' }, SIGNAL)).resolves.toEqual({});
 		expect(client.voice_turn_discard).toHaveBeenCalledWith('voice-turn-1');
 		await handlers.commit({ voiceId: 'v', callId: 'c', finalText: 'x' }, SIGNAL);
-		expect(client.voice_turn_commit).toHaveBeenCalledWith('h1', 3, 'v', 'c', '', 'x', 0);
+		expect(client.voice_turn_commit).toHaveBeenCalledWith('h1', 3, 'v', 'c', '', 'x', 0, false);
 		await expect(handlers.commit({ voiceId: 'v', callId: 'c', finalText: 'x', createdAt: 1.5 }, SIGNAL))
 			.rejects.toMatchObject({ code: 'voice_turn_bad_time' });
 	});

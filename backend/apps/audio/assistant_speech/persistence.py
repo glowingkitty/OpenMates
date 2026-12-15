@@ -11,8 +11,10 @@ import hashlib
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from uuid import NAMESPACE_URL, uuid5
 
 from backend.apps.audio.pricing import ASSISTANT_RESPONSE_SPEECH_MODEL
+from backend.shared.python_utils.fast_voice_settings import fast_voice_model
 
 MANIFEST_COLLECTION = "assistant_speech_manifests"
 SEGMENT_COLLECTION = "assistant_speech_segments"
@@ -52,8 +54,12 @@ async def create_manifest_and_segments(
     voice_profile: Mapping[str, object],
     segments: Sequence[Mapping[str, object]],
     voice_call_id: str | None = None,
+    live_track_lease_id: str | None = None,
 ) -> dict[str, object]:
     """Create idempotent owner-scoped metadata without storing segment plaintext."""
+    if live_track_lease_id and (not voice_call_id or len(segments) != 1
+                               or segments[0].get("kind") != "voice_prose_turn"):
+        raise ValueError("An initial speech lease requires one live call track")
     voice_key = str(voice_profile["key"])
     voice_version = int(voice_profile["version"])
     speech_model = ASSISTANT_RESPONSE_SPEECH_MODEL
@@ -86,22 +92,25 @@ async def create_manifest_and_segments(
         "billing_settled_characters": 0,
         "execution_version": 0,
     }
-    existing_manifest = await _items(
-        directus,
-        MANIFEST_COLLECTION,
-        {"filter[manifest_id][_eq]": manifest_id, "limit": 1},
-    )
-    if not existing_manifest:
-        created, _ = await directus.create_item(MANIFEST_COLLECTION, manifest)
-        if not created:
-            existing_manifest = await _items(
-                directus, MANIFEST_COLLECTION, {"filter[manifest_id][_eq]": manifest_id, "limit": 1},
-            )
-            if not existing_manifest:
+    use_voice_primary_key = bool(voice_call_id and fast_voice_model())
+    if use_voice_primary_key:
+        # Concurrent clause and track registration must share one manifest,
+        # including instances whose older schema has only the primary index.
+        manifest["id"] = str(uuid5(NAMESPACE_URL, f"openmates:voice-manifest:{manifest_id}"))
+    manifest_query = {"filter[manifest_id][_eq]": manifest_id, "limit": 1}
+    current_rows = await _items(directus, MANIFEST_COLLECTION, manifest_query)
+    if not current_rows:
+        created, stored = await directus.create_item(MANIFEST_COLLECTION, manifest)
+        if created and use_voice_primary_key:
+            current_rows = [stored or manifest]
+        elif not created:
+            current_rows = await _items(directus, MANIFEST_COLLECTION, manifest_query)
+            if not current_rows:
                 raise RuntimeError("Unable to persist assistant speech manifest")
 
     for _attempt in range(MANIFEST_UPDATE_RETRIES):
-        current_rows = await _items(directus, MANIFEST_COLLECTION, {"filter[manifest_id][_eq]": manifest_id, "limit": 1})
+        if not use_voice_primary_key or _attempt:
+            current_rows = await _items(directus, MANIFEST_COLLECTION, manifest_query)
         if not current_rows:
             raise RuntimeError("Assistant speech manifest disappeared during update")
         current = current_rows[0]
@@ -149,7 +158,7 @@ async def create_manifest_and_segments(
             {"filter[segment_id][_eq]": segment_id, "limit": 1},
         )
         if existing:
-            if str(existing[0].get("status") or "") in {"error", "cancelled"}:
+            if not live_track_lease_id and str(existing[0].get("status") or "") in {"error", "cancelled"}:
                 dispatch_segment_ids.append(segment_id)
             continue
         record = {
@@ -166,12 +175,20 @@ async def create_manifest_and_segments(
             "voice_profile_version": voice_version,
             "live_mock_mode": segment.get("live_mock_mode"),
             "live_mock_group": segment.get("live_mock_group"),
+            **({"live_billing_charge_id": segment["live_billing_charge_id"]}
+               if live_track_lease_id and segment.get("live_billing_charge_id") else {}),
             "live_mock_required": segment.get("live_mock_required"),
             "status": str(segment.get("dispatch_status") or "queued"),
             "execution_version": 0,
             "lease_id": None,
             "lease_expires_at": None,
         }
+        if live_track_lease_id:
+            record.update(
+                id=str(uuid5(NAMESPACE_URL, f"openmates:voice-track:{segment_id}")),
+                status="generating", execution_version=1, lease_id=live_track_lease_id,
+                lease_expires_at=(datetime.now(timezone.utc) + timedelta(seconds=LEASE_TTL_SECONDS)).isoformat(),
+            )
         created, _ = await directus.create_item(SEGMENT_COLLECTION, record)
         if not created:
             concurrent = await _items(
@@ -332,6 +349,7 @@ async def prepare_next_segment_billing(directus: Any, manifest_id: str) -> dict[
         return {
             "manifest_row_id": row_id, "manifest_id": manifest_id, "segment_id": claim_id,
             "segment_row_id": str(segment.get("id") or claim_id), "execution_version": version,
+            "live_billing_charge_id": segment.get("live_billing_charge_id"),
             "user_id": str(manifest["user_id"]), "chat_id": str(manifest["chat_id"]),
             "assistant_message_id": str(manifest["assistant_message_id"]),
             "model": str(manifest.get("model") or ""), "settled_characters": settled_characters,

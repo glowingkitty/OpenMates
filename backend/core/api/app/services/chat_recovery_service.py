@@ -44,6 +44,7 @@ RECOVERY_OPERATIONS = {
     "claim_metadata_job",
     "persist_metadata_job",
     "prepare_preflight",
+    "prepare_personal_voice_preflight",
     "admit_first_personal",
     "admit_saved_personal",
     "verify_committed_team_message",

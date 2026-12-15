@@ -9,6 +9,9 @@ use std::future::Future;
 pub(crate) mod http;
 pub(crate) mod socket;
 
+#[cfg(any(test, all(target_os = "ios", target_abi = "sim", feature = "apple-isolated-voice-test")))]
+pub(crate) mod isolated_voice_ingress;
+
 #[cfg(target_arch = "wasm32")]
 #[path = "platform/browser_recovery_port.rs"]
 pub(crate) mod browser_recovery_port;

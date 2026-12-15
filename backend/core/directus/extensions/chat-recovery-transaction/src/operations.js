@@ -5,6 +5,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { metadataOperations } from './metadata_operations.js';
 import { savedAdmissionOperations } from './saved_admission.js';
+import { preparePersonalVoiceAdmission } from './personal_voice_preflight.js';
 
 const PREFLIGHTS = 'chat_turn_preflights';
 const ROUTING_PROOFS = 'chat_routing_proofs';
@@ -2561,7 +2562,8 @@ async function preparePreflight(database, raw, now, timing = null) {
   });
 }
 
-async function preparePreflightInTransaction(trx, data, now, { accountAlreadyLocked = false, timing = null } = {}) {
+async function preparePreflightInTransaction(trx, data, now,
+  { accountAlreadyLocked = false, personalVoiceOnly = false, timing = null } = {}) {
   const { ownerHash, teamHash, chatId, turnId, userMessageId, deviceHash, keyVersion,
     wrappedKey, recoveryKey, commitment, commitmentVersion, expectedVersion,
     chatMetadata, message, values, queuedAfterTaskId } = data;
@@ -2581,6 +2583,7 @@ async function preparePreflightInTransaction(trx, data, now, { accountAlreadyLoc
     let chat = await trx(CHATS).where({ id: chatId }).forUpdate().first();
     if (chat && (teamHash ? chat.hashed_team_id !== teamHash : chat.hashed_user_id !== ownerHash || chat.hashed_team_id)) fail(404, 'chat_not_found');
     if (chat?.storage_state === 'deleting') fail(404, 'chat_not_found');
+    if (personalVoiceOnly && (!chat || directChatMarked(chat) || !chat.encrypted_chat_key)) fail(404, 'chat_not_found');
     const directChat = requireDirectParticipant(chat, ownerHash, wrappedKey);
     if (teamHash) await authorizedTeamWriter(trx, teamHash, ownerHash, true, directChat);
     const existing = await trx(PREFLIGHTS).where({ hashed_user_id: ownerHash, chat_id: chatId, turn_id: turnId }).forUpdate().first();
@@ -6168,6 +6171,9 @@ export const operations = Object.freeze({
   ...metadataOperations({ fail, exactKeys, string, uuid, integer, validateEnvelope, digest, ownedChat,
     JOB_TTL_MS, TOMBSTONE_TTL_MS }),
   prepare_preflight: preparePreflight, verify_committed_team_message: verifyCommittedTeamMessage,
+  prepare_personal_voice_preflight: (database, body, now, timing) => preparePersonalVoiceAdmission(
+    database, parsePreflightData(body), now, { fail, account: requireUnfencedRecoveryAccount,
+      protocol: sharedAdmissionProtocolState, prepare: preparePreflightInTransaction }, timing),
   register_personal_chat_draft: registerPersonalChatDraft,
   update_call_cleanup_candidate: updateCallCleanupCandidate,
   disqualify_call_cleanup_owner: disqualifyCallCleanupOwner,

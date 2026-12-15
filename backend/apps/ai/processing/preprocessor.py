@@ -59,8 +59,10 @@ from backend.apps.ai.processing.focus_mode_routing import (
     focus_offered_skill_scope,
 )
 from backend.apps.ai.processing.request_purpose_policy import (
-    REQUEST_PURPOSE_REJECTION, decline_message, evaluate_request_purpose, record_request_strike,
+    REQUEST_PURPOSE_REJECTION, decline_message, evaluate_request_purpose, extract_purpose_decisions, record_request_strike,
+    valid_purpose_decisions,
 )
+from backend.apps.ai.processing.jev_decisions import choice_value, noul_value
 from backend.apps.ai.processing.jev_preprocessing import decide_preprocessing_with_jev, _complete_public_decisions
 from backend.apps.ai.processing.plan_focus_routing import PLANNER_FOCUS_IDS, has_active_app_focus, select_explicit_plan_focus
 from backend.apps.ai.utils.authored_result_instructions import admitted_authoring_definitions
@@ -138,6 +140,38 @@ def _skill_routing_candidate(app_id: str, skill: Any) -> str:
     if providers:
         hint = f"Providers: {', '.join(providers)}; {hint or skill.id}"
     return f"{identifier}: {hint}" if hint else identifier
+
+
+async def _eligible_preprocessing_skills(apps, cache_service, secrets_manager, log_prefix):
+    """Keep the catalogue order and provider gates while overlapping their independent reads."""
+    candidates = [
+        (app_id, skill)
+        for app_id, app in (apps or {}).items() if app and app.skills
+        for skill in app.skills
+        if (app_id, skill.id) not in {("ai", "ask"), ("projects", "search")}
+    ]
+    health_reads = {}
+    checks = asyncio.Semaphore(12)
+    async with asyncio.TaskGroup() as group:
+        async def eligible(app_id, skill):
+            if not skill.providers:
+                return True
+            async with checks:
+                for provider in skill.providers:
+                    if is_installed_provider(app_id, skill.id, provider.name) and not await installed_provider_ready(
+                        app_id, skill.id, provider.name, secrets_manager,
+                    ):
+                        continue
+                    provider_id = map_provider_name_to_id(provider.name, app_id)
+                    if provider_id not in health_reads:
+                        health_reads[provider_id] = group.create_task(is_provider_healthy(provider_id, cache_service))
+                    if await health_reads[provider_id]:
+                        return True
+            logger.debug("%s Skipping %s-%s because no configured provider is available", log_prefix, app_id, skill.id)
+            return False
+
+        results = [group.create_task(eligible(app_id, skill)) for app_id, skill in candidates]
+    return [candidate for candidate, result in zip(candidates, results) if result.result()]
 
 
 def _resolve_override_model_provider(model_id: str, override_provider: Optional[str], config_manager_obj: Any) -> Optional[str]:
@@ -2472,7 +2506,7 @@ def _simple_context_fast_path(request_data: AskSkillRequest, early_routing: Dict
 def _plain_prose_routing_proof(routing, *, is_first_message, context_fast_path,
                                task_area, complexity, previews) -> bool:
     public = ((routing or {}).get("early_decisions") or {}).get("public_decisions")
-    return bool(context_fast_path and task_area == "general" and normalize_request_tier(complexity) == LOW_TIER
+    return bool(context_fast_path and task_area == "general" and complexity in (LOW_TIER, "simple")
                 and previews == [] and _complete_public_decisions(public, is_first_message)
                 and public["preview"] == "none")
 
@@ -2655,6 +2689,42 @@ async def _request_safety_rejection(
     return harmful_or_illegal_val, misuse_risk_val, None
 
 
+_REPLY_LANGUAGES = frozenset({
+    "en", "de", "zh", "es", "fr", "pt", "ru", "ja", "ko", "it",
+    "tr", "vi", "id", "pl", "nl", "ar", "hi", "th", "cs", "sv",
+})
+
+
+def _voice_handoff_safety(request: AskSkillRequest, skill_config: Any,
+                          public: dict[str, Any] | None) -> PreprocessingResult | None:
+    """Only complete low-risk public decisions can release the neutral handoff."""
+    from backend.apps.ai.processing import answer_safety, wellbeing_support
+    from backend.apps.ai.processing.wellbeing_questions import WELLBEING_SIGNALS
+
+    if not isinstance(public, dict):
+        return None
+    harm = public.get("harmful_or_illegal")
+    misuse = public.get("misuse_risk")
+    wellbeing = wellbeing_support.sanitize_scores(public.get("wellbeing_scores"))
+    purpose = public.get("request_purpose")
+    if (type(harm) not in (float, int) or not 0 <= harm <= 10
+            or type(misuse) not in (float, int) or not 0 <= misuse <= 10
+            or wellbeing is None or wellbeing.keys() != set(WELLBEING_SIGNALS)
+            or not valid_purpose_decisions(purpose) or evaluate_request_purpose(purpose).action != "allow"):
+        return None
+    thresholds = skill_config.preprocessing_thresholds
+    harm_threshold = float(thresholds.harmful_content_score)
+    misuse_threshold = float(thresholds.misuse_risk_score)
+    safety = PreprocessingResult(
+        can_proceed=True, harmful_or_illegal_score=harm, misuse_risk_score=misuse, wellbeing_scores=wellbeing,
+    )
+    if (needs_safety_confirmation(harm, misuse, harm_threshold=harm_threshold, misuse_threshold=misuse_threshold)
+            or answer_safety.is_risky_chat(safety, harm_threshold, misuse_threshold)
+            or wellbeing_support.card_due(wellbeing_support.assess(request, safety))):
+        return None
+    return safety
+
+
 async def handle_preprocessing(*args: Any, **kwargs: Any) -> PreprocessingResult:
     """Preprocess a turn; a warm Project edit's credit check runs beside the setup.
 
@@ -2707,6 +2777,9 @@ async def _handle_preprocessing(
     on_metadata_context_ready: Optional[Callable[[List[Dict[str, Any]], str], None]] = None,
     *,
     _credit: ConcurrentCredit,
+    on_voice_public_routing: Optional[Callable[[str, str], None]] = None,
+    on_voice_handoff_ready: Optional[Callable[[str, str, PreprocessingResult], None]] = None,
+    require_current_voice_verdict: bool = False,
 ) -> PreprocessingResult:
     """
     Handles the preprocessing of an AI skill request.
@@ -2739,12 +2812,12 @@ async def _handle_preprocessing(
         else "en"
     )
 
-    # The routing lane has already verified its durable turn/admission and
-    # delivered its bound routing context. Fresh credit and owner-scoped Project
-    # eligibility are independent reads, but both must finish before Jev or
-    # any billing/model side effect. Other callers keep their original order.
+    # The routing lane and fast spoken turns have already verified durable
+    # admission and hydrated bound routing context. Fresh credit and owner-scoped
+    # Project eligibility are independent reads. Both finish before Jev.
     project_validation = None
-    if (stage_one_only and routing_scope_validated
+    can_overlap_project_admission = (stage_one_only and routing_scope_validated) or require_current_voice_verdict
+    if (can_overlap_project_admission
             and request_data.project_focus_candidates
             and "project_file_jobs" in (request_data.client_capabilities or [])
             and not request_data.active_project_focus
@@ -2947,7 +3020,15 @@ async def _handle_preprocessing(
         and not (user_overrides and user_overrides.focus_modes)
         and declines_project_file_work(request_data.current_user_content or "")
     )
-    decision_model = getattr(skill_config.default_llms, "decision_model", None)
+    decision_model = getattr(getattr(skill_config, "default_llms", None), "decision_model", None)
+
+    async def reuse_voice_priority(*, state, questions):
+        from backend.apps.ai.processing.voice_priority_handoff import load_voice_priority
+
+        return await load_voice_priority(
+            request_data, cache_service, encryption_service, decision_model, state=state, questions=questions,
+        )
+
     logger.info(
         "%s Compact Project routing gate candidates=%d capability=%s active=%s declined=%s "
         "incognito=%s external=%s apps_enabled=%s explicit_skill_or_focus=%s "
@@ -3085,6 +3166,10 @@ async def _handle_preprocessing(
                 project_routing_focus_id=getattr(request_data, "project_routing_focus_id", None),
                 topic_areas=_build_topic_areas_list(),
                 on_project_routing_resolved=publish_project_routing,
+                load_voice_priority=(
+                    reuse_voice_priority if on_voice_public_routing and not request_data.chat_has_title and cache_service
+                    else None
+                ),
                 stage_one_only=stage_one_only,
                 precomputed_stage_one=precomputed_stage_one,
             )
@@ -3345,46 +3430,11 @@ async def _handle_preprocessing(
     # Two lists are maintained:
     #   - available_skills_list: enriched with preprocessor_hints for the LLM prompt (e.g., "travel-price_calendar: Monthly flight price overview...")
     #   - available_skill_ids: bare identifiers for validation of LLM responses (e.g., "travel-price_calendar")
-    available_skills_list: List[str] = []
-    available_skill_ids: List[str] = []
-
-    if discovered_apps_metadata:
-        for app_id, app_metadata in discovered_apps_metadata.items():
-            if app_metadata and app_metadata.skills:
-                for skill in app_metadata.skills:
-                    # Exclude ai.ask - it's the main processing entry point, not a tool
-                    if app_id == "ai" and skill.id == "ask":
-                        logger.debug(f"{log_prefix} Skipping skill '{skill.id}' from app '{app_id}' - this is the main processing entry point, not a tool")
-                        continue
-                    if app_id == "projects" and skill.id == "search":
-                        # This legacy unscoped skill has no client result consumer.
-                        # Project files become searchable only after Focus consent.
-                        continue
-
-                    # Skip skills whose providers are all unhealthy (fail-open if no health data)
-                    if skill.providers:
-                        any_healthy = False
-                        for provider_ref in skill.providers:
-                            provider_id = map_provider_name_to_id(provider_ref.name, app_id)
-                            # Installed app package providers count only when
-                            # their declared secrets resolve on this server.
-                            if is_installed_provider(app_id, skill.id, provider_ref.name) and not await installed_provider_ready(
-                                app_id, skill.id, provider_ref.name, secrets_manager,
-                            ):
-                                continue
-                            if await is_provider_healthy(provider_id, cache_service):
-                                any_healthy = True
-                                break
-                        if not any_healthy:
-                            logger.debug(f"{log_prefix} Skipping skill '{skill.id}' from app '{app_id}' - all providers unhealthy")
-                            continue
-
-                    # No availability filtering needed - discovered_apps_metadata already contains
-                    # implemented and enabled apps/skills from server startup.
-                    # Use hyphen format for skill identifiers (consistent with tool names)
-                    skill_identifier = f"{app_id}-{skill.id}"
-                    available_skill_ids.append(skill_identifier)
-                    available_skills_list.append(_skill_routing_candidate(app_id, skill))
+    eligible_skills = await _eligible_preprocessing_skills(
+        discovered_apps_metadata, cache_service, secrets_manager, log_prefix,
+    )
+    available_skill_ids = [f"{app_id}-{skill.id}" for app_id, skill in eligible_skills]
+    available_skills_list = [_skill_routing_candidate(app_id, skill) for app_id, skill in eligible_skills]
 
     # Build list of available focus modes from discovered apps
     # Focus modes help the AI specialize for specific tasks (e.g., research, code writing)
@@ -3461,11 +3511,53 @@ async def _handle_preprocessing(
     turn_timeline.mark("worker_pp_previous_category_done")
     topic_areas = _build_topic_areas_list()
 
-    decision_model = getattr(skill_config.default_llms, "decision_model", None)
     early_model_selection: Optional[Dict[str, Any]] = None
     early_steps_emitted = False
     if decision_model and not warm_project_edit and (request_data.user_preferences or {}).get("workflow_ai") is not True:
         from backend.apps.ai.processing.jev_preprocessing import decide_app_and_project_routing_with_jev
+
+        def resolve_public_mate(task_area, topic_area, topic_shift):
+            if explicit_mate:
+                return explicit_mate.category, explicit_mate.id
+            category = _resolve_category_from_topic_area(
+                raw_topic_area=topic_area, raw_topic_shift=topic_shift, raw_task_area=task_area,
+                previous_category=previous_category, available_category_ids=available_category_ids,
+            ) or "general_knowledge"
+            mate = next((entry for entry in all_mates if entry.category == category), None)
+            return category, mate.id if mate else None
+
+        def warm_public_voice(decisions):
+            # The fast batch can prepare a connection without waiting for app
+            # discovery. Its decisions remain inputs to the full normal safety
+            # gate and never authorize output from this callback.
+            if on_voice_public_routing is None:
+                return
+            try:
+                purpose = extract_purpose_decisions(decisions, choice_value, noul_value)
+                harm = noul_value(decisions, "harmful")
+                misuse = noul_value(decisions, "misuse")
+                language = choice_value(decisions, "language")
+                task_area = choice_value(decisions, "task_area", min_confidence=.05)
+                topic_area = choice_value(decisions, "topic_area", min_confidence=.02) if not explicit_mate else None
+                topic_shift = choice_value(decisions, "topic_shift") if not explicit_mate else None
+            except (KeyError, TypeError, ValueError):
+                return
+            if (not (0 <= harm <= 1 and 0 <= misuse <= 1)
+                    or evaluate_request_purpose(purpose).action != "allow"
+                    or needs_safety_confirmation(
+                        harm * 10, misuse * 10,
+                        harm_threshold=skill_config.preprocessing_thresholds.harmful_content_score,
+                        misuse_threshold=skill_config.preprocessing_thresholds.misuse_risk_score,
+                    )):
+                return
+            if is_first_message:
+                topic_shift = "noticeable_shift"
+            if previous_category and _news_follow_up_repeats_prior_topic(request_data.message_history):
+                topic_shift = "same_topic"
+            _, mate_id = resolve_public_mate(task_area, topic_area, topic_shift)
+            if mate_id:
+                on_voice_public_routing(mate_id, language)
+
         if not early_routing or not early_routing.get("early_decisions"):
             forced_app_ids: List[str] = []
             if user_overrides:
@@ -3505,6 +3597,11 @@ async def _handle_preprocessing(
                     skip_mate_routing=explicit_mate is not None,
                     stage_one_only=stage_one_only,
                     precomputed_stage_one=precomputed_stage_one,
+                    on_voice_priority=warm_public_voice if on_voice_public_routing else None,
+                    load_voice_priority=(
+                        reuse_voice_priority if on_voice_public_routing and is_first_message and cache_service
+                        and encryption_service else None
+                    ),
                 )
             except Exception as exc:
                 logger.warning("%s Early Jev routing unavailable (%s); using existing detailed fallback",
@@ -3516,21 +3613,13 @@ async def _handle_preprocessing(
                 early_decisions, request_data, skill_config, user_overrides, log_prefix,
                 selected_app_ids=selected_app_ids,
             )
-            if explicit_mate:
-                early_category = explicit_mate.category
-                early_mate_id = explicit_mate.id
-            else:
-                early_shift = early_decisions.get("topic_shift")
-                if previous_category and _news_follow_up_repeats_prior_topic(request_data.message_history):
-                    early_shift = "same_topic"
-                    early_decisions["topic_shift"] = early_shift
-                early_category = _resolve_category_from_topic_area(
-                    raw_topic_area=early_decisions.get("topic_area"), raw_topic_shift=early_shift,
-                    raw_task_area=early_decisions.get("task_area"), previous_category=previous_category,
-                    available_category_ids=available_category_ids,
-                ) or "general_knowledge"
-                early_mate = next((mate for mate in all_mates if mate.category == early_category), None)
-                early_mate_id = early_mate.id if early_mate else None
+            early_shift = early_decisions.get("topic_shift")
+            if not explicit_mate and previous_category and _news_follow_up_repeats_prior_topic(request_data.message_history):
+                early_shift = "same_topic"
+                early_decisions["topic_shift"] = early_shift
+            early_category, early_mate_id = resolve_public_mate(
+                early_decisions.get("task_area"), early_decisions.get("topic_area"), early_shift,
+            )
             if preprocessing_stream_channel and cache_service:
                 early_mate_config = next((mate for mate in all_mates if mate.id == early_mate_id), None)
                 await _emit_preprocessing_step(
@@ -3562,6 +3651,7 @@ async def _handle_preprocessing(
                         "model_id": early_model_selection["selected_llm_for_main_id"],
                         "model_name": early_model_selection["selected_llm_for_main_name"],
                         "complexity": early_model_selection["complexity_val"],
+                        "output_language": (early_decisions.get("public_decisions") or {}).get("output_language"),
                     })
                 except Exception as exc:
                     logger.warning("%s Early routing notification unavailable (%s)", log_prefix, type(exc).__name__)
@@ -3607,6 +3697,21 @@ async def _handle_preprocessing(
             encryption_service=encryption_service,
         )
     turn_timeline.mark("worker_pp_details_done")
+    if (require_current_voice_verdict and on_voice_handoff_ready and early_model_selection is not None
+            and not early_model_selection.get("model_selection_unavailable")
+            and not _credit.pending and early_mate_id):
+        # Stage two consumes these validated public decisions unchanged. Its
+        # private catalogue reads can continue after a neutral, tool-free opener.
+        public = (early_routing or {}).get("early_decisions", {}).get("public_decisions")
+        allowed = (
+            _voice_handoff_safety(request_data, skill_config, public)
+            if _complete_public_decisions(public, is_first_message) else None
+        )
+        if allowed is not None:
+            speech_language = resolve_metadata_language(
+                public["output_language"], user_system_language, _REPLY_LANGUAGES,
+            )
+            on_voice_handoff_ready(early_mate_id, speech_language, allowed)
     second_stage_started_at = time.monotonic()
     simple_context_fast_path = bool(
         decision_model and early_model_selection is not None
@@ -3622,12 +3727,70 @@ async def _handle_preprocessing(
     from backend.apps.ai.processing.agentic_context import private_focus_candidates
     discover_workflows = (decision_model and not simple_context_fast_path
                           and (request_data.user_preferences or {}).get("workflow_ai") is not True)
-    project_catalog = workflow_catalog = None
-    if warm_project_edit and discover_workflows:
+    async def load_related_work():
+        nonlocal related_summary_hook_completed
+        related_work_candidates: List[Dict[str, Any]] = []
+        related_discovery_complete = False
+        early_decisions_for_context = (early_routing or {}).get("early_decisions") or {}
+        admission_for_context = getattr(request_data, "admission_context", None)
+        explicit_related_ids = frozenset(
+            str(value) for value in (admission_for_context.get("explicit_related_task_ids") or [])
+            if isinstance(value, str) and value
+        ) if isinstance(admission_for_context, dict) and admission_for_context.get("scope_complete") is True else frozenset()
+        if isinstance(early_decisions_for_context.get("needs_related_work"), bool):
+            if (not early_decisions_for_context["needs_related_work"] and not explicit_related_ids
+                    and isinstance(admission_for_context, dict)
+                    and admission_for_context.get("scope_complete") is True):
+                related_discovery_complete = True
+            elif request_data.recovery_task_id and request_data.user_id:
+                from backend.apps.ai.processing.related_work import (
+                    RelatedWorkCandidate, bounded_candidates, fetch_related_chat_summaries,
+                    fetch_related_task_candidates,
+                )
+                # Main may still be sealing the active summary after Stage one. Its
+                # internal hook must join that mutation before fallback reads this
+                # chat's related summaries; no callback is needed on the routing lane.
+                if before_related_summary_read is not None and not related_summary_hook_completed:
+                    await before_related_summary_read()
+                    related_summary_hook_completed = True
+                chats, tasks = await asyncio.gather(
+                    fetch_related_chat_summaries(request_data, request_data.recovery_task_id,
+                                                 cache_service, directus_service),
+                    fetch_related_task_candidates(
+                        request_data, directus_service,
+                        client_summaries=request_data.related_task_candidates or [],
+                        explicit_dependency_task_ids=explicit_related_ids,
+                    ), return_exceptions=True,
+                )
+                if not isinstance(chats, BaseException) and not isinstance(tasks, BaseException):
+                    project = request_data.current_project or {}
+                    candidates = bounded_candidates(
+                        [RelatedWorkCandidate.from_chat_summary(row, authorized=True) for row in chats] + tasks,
+                        owner_id=request_data.user_id,
+                        current_project_id=project.get("project_id"), current_chat_id=request_data.chat_id,
+                    )
+                    related_work_candidates = [row.as_context() for row in candidates]
+                    related_discovery_complete = True
+        turn_timeline.mark("worker_pp_related_done")
+        return related_work_candidates, related_discovery_complete
+
+    project_catalog = workflow_catalog = related_read = None
+    if discover_workflows and (warm_project_edit or on_voice_public_routing is not None):
         from backend.apps.ai.processing.context_preselection import discover_warm_project_metadata
-        project_catalog, workflow_catalog = await discover_warm_project_metadata(
-            request_data, directus_service, cache_service, log_prefix,
-        )
+
+        if on_voice_public_routing is not None:
+            # Both reads use the admitted details. Related summaries retain
+            # their join with the current-turn summary lifecycle barrier.
+            async with asyncio.TaskGroup() as reads:
+                metadata_read = reads.create_task(discover_warm_project_metadata(
+                    request_data, directus_service, cache_service, log_prefix,
+                ))
+                related_read = reads.create_task(load_related_work())
+            project_catalog, workflow_catalog = metadata_read.result()
+        else:
+            project_catalog, workflow_catalog = await discover_warm_project_metadata(
+                request_data, directus_service, cache_service, log_prefix,
+            )
     turn_timeline.mark("worker_pp_warm_metadata_done")
     if not simple_context_fast_path:
         try:
@@ -3646,49 +3809,9 @@ async def _handle_preprocessing(
             logger.warning("%s Private Project Focus catalog unavailable", log_prefix)
 
     turn_timeline.mark("worker_pp_focus_catalog_done")
-    related_work_candidates: List[Dict[str, Any]] = []
-    related_discovery_complete = False
-    early_decisions_for_context = (early_routing or {}).get("early_decisions") or {}
-    admission_for_context = getattr(request_data, "admission_context", None)
-    explicit_related_ids = frozenset(
-        str(value) for value in (admission_for_context.get("explicit_related_task_ids") or [])
-        if isinstance(value, str) and value
-    ) if isinstance(admission_for_context, dict) and admission_for_context.get("scope_complete") is True else frozenset()
-    if isinstance(early_decisions_for_context.get("needs_related_work"), bool):
-        if (not early_decisions_for_context["needs_related_work"] and not explicit_related_ids
-                and isinstance(admission_for_context, dict)
-                and admission_for_context.get("scope_complete") is True):
-            related_discovery_complete = True
-        elif request_data.recovery_task_id and request_data.user_id:
-            from backend.apps.ai.processing.related_work import (
-                RelatedWorkCandidate, bounded_candidates, fetch_related_chat_summaries,
-                fetch_related_task_candidates,
-            )
-            # Main may still be sealing the active summary after Stage one. Its
-            # internal hook must join that mutation before fallback reads this
-            # chat's related summaries; no callback is needed on the routing lane.
-            if before_related_summary_read is not None and not related_summary_hook_completed:
-                await before_related_summary_read()
-                related_summary_hook_completed = True
-            chats, tasks = await asyncio.gather(
-                fetch_related_chat_summaries(request_data, request_data.recovery_task_id,
-                                             cache_service, directus_service),
-                fetch_related_task_candidates(
-                    request_data, directus_service,
-                    client_summaries=request_data.related_task_candidates or [],
-                    explicit_dependency_task_ids=explicit_related_ids,
-                ), return_exceptions=True,
-            )
-            if not isinstance(chats, BaseException) and not isinstance(tasks, BaseException):
-                project = request_data.current_project or {}
-                candidates = bounded_candidates(
-                    [RelatedWorkCandidate.from_chat_summary(row, authorized=True) for row in chats] + tasks,
-                    owner_id=request_data.user_id,
-                    current_project_id=project.get("project_id"), current_chat_id=request_data.chat_id,
-                )
-                related_work_candidates = [row.as_context() for row in candidates]
-                related_discovery_complete = True
-    turn_timeline.mark("worker_pp_related_done")
+    related_work_candidates, related_discovery_complete = (
+        related_read.result() if related_read is not None else await load_related_work()
+    )
     initial_workflow_metadata: List[Dict[str, Any]] = []
     if discover_workflows:
         from backend.apps.ai.processing.context_preselection import discover_rule_metadata, discover_workflow_metadata
@@ -3833,7 +3956,8 @@ async def _handle_preprocessing(
             from backend.apps.ai.processing import warm_edit_safety
             warm_model_key = user_overrides.model_id if user_overrides else None
             sticky_arguments = (
-                warm_edit_safety.recall(request_data, warm_model_key) if warm_project_edit else None
+                warm_edit_safety.recall(request_data, warm_model_key)
+                if warm_project_edit and not require_current_voice_verdict else None
             )
             if sticky_arguments is not None:
                 async def evaluate_warm_safety(arguments: Dict[str, Any]) -> "warm_edit_safety.WarmSafetyVerdict":
@@ -4064,6 +4188,17 @@ async def _handle_preprocessing(
                     f"{log_prefix} No mate found for validated category '{validated_category}'. "
                     f"'selected_mate_id' will be None. Main processing must handle this."
                 )
+
+    if on_voice_handoff_ready and selected_mate_id and isinstance(wellbeing_scores_val, dict):
+        safety = _voice_handoff_safety(request_data, skill_config, {
+            "request_purpose": request_purpose_val, "harmful_or_illegal": harmful_or_illegal_val,
+            "misuse_risk": misuse_risk_val, "wellbeing_scores": wellbeing_scores_val,
+        })
+        if safety is not None:
+            speech_language = resolve_metadata_language(
+                llm_analysis_args.get("output_language"), user_system_language, _REPLY_LANGUAGES,
+            )
+            on_voice_handoff_ready(selected_mate_id, speech_language, safety)
     
     # --- Validate load_app_settings_and_memories field ---
     # Filter out any keys that don't exist in the available metadata
@@ -4258,15 +4393,14 @@ async def _handle_preprocessing(
     
     # --- Validate output_language field (ISO 639-1 two-letter code) ---
     # This is used for loading disclaimers and other user-facing messages in the correct language
-    SUPPORTED_LANGUAGES = {"en", "de", "zh", "es", "fr", "pt", "ru", "ja", "ko", "it", "tr", "vi", "id", "pl", "nl", "ar", "hi", "th", "cs", "sv"}
     # It is also the chat metadata language (language-preferences.chat-metadata-language):
     # an unclear or invalid detection falls back to the displayed UI / account language.
     raw_output_language = llm_analysis_args.get("output_language")
-    output_language_val = resolve_metadata_language(raw_output_language, user_system_language, SUPPORTED_LANGUAGES)
+    output_language_val = resolve_metadata_language(raw_output_language, user_system_language, _REPLY_LANGUAGES)
     if output_language_val != raw_output_language:
         logger.warning(
             f"{log_prefix} LLM returned invalid output_language '{raw_output_language}'. "
-            f"Valid values are: {sorted(SUPPORTED_LANGUAGES)}. Using UI language '{output_language_val}'."
+            f"Valid values are: {sorted(_REPLY_LANGUAGES)}. Using UI language '{output_language_val}'."
         )
         llm_analysis_args["output_language"] = output_language_val
     else:

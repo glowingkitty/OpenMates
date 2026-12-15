@@ -1,0 +1,469 @@
+"""Own the persistent synthesis socket and ordered turns of one authenticated call."""
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+import hmac
+import logging
+import re
+from time import monotonic
+from typing import Any
+from uuid import UUID
+from fastapi import HTTPException
+from redis.exceptions import RedisError
+
+from backend.apps.ai.assistant_speech.call_mailbox import CallSpeechMailbox
+from backend.apps.ai.assistant_speech.streaming import ImmutableSpeechBoundaryTracker
+from backend.apps.ai.processing.fast_voice_opening import VoiceOpening
+from backend.apps.ai.processing.voice_opening_handoff import record_call_prefix
+from backend.apps.ai.utils.mate_utils import load_mates_config
+from backend.apps.audio.assistant_speech.call_credit import CallSpeechCredit
+from backend.apps.audio.assistant_speech.realtime_turn import (
+    RealtimeSpeechTurn, create_realtime_call_provider, create_realtime_speech_turn,
+)
+from backend.apps.audio.assistant_speech.voice_profiles import resolve_assistant_voice_profile
+from backend.core.api.app.services.sub_chat_orchestration_service import SubChatOrchestrationProtocolError
+from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
+from backend.core.api.app.utils.server_mode import is_payment_enabled
+from backend.shared.providers.elevenlabs.call_realtime import ElevenLabsCallSocket
+from backend.shared.providers.typesafe.client import DecisionProviderError
+from backend.shared.python_utils import turn_timeline
+from backend.shared.python_utils.assistant_speech_audio import validate_assistant_speech_audio_event
+from backend.shared.python_utils.voice_call_admission import call_speech_task_id
+from backend.shared.python_utils.voice_call_registry import require_active_call
+
+_ASSISTANT_ID = re.compile(r"[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+_LANGUAGE = re.compile(r"[a-z]{2}")
+_WARM_PROVIDER_MAX_AGE = 45
+_MAX_PREPARED_PROVIDERS = 3
+active_warm_speech: dict[str, WarmCallSpeech] = {}
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class CallSpeechIdentity:
+    user_id: str
+    session_id: str
+    chat_id: str
+    call_id: str
+
+
+@dataclass(frozen=True)
+class _PreparedProvider:
+    session: Any
+    opening: asyncio.Task[None]
+    started_at: float
+
+    def usable(self) -> bool:
+        return (
+            monotonic() - self.started_at < _WARM_PROVIDER_MAX_AGE
+            and not (self.opening.done() and
+                     (self.opening.cancelled() or self.opening.exception() is not None))
+        )
+
+    async def close(self) -> None:
+        self.opening.cancel()
+        await asyncio.gather(self.opening, return_exceptions=True)
+        await self.session.cancel()
+
+
+class WarmCallSpeech:
+    """Keep provider and key preparation outside the bound turn."""
+
+    def __init__(self, identity: CallSpeechIdentity, *, cache: Any, encryption: Any,
+                 directus: Any, secrets: Any, chat_key: str | None,
+                 account_language: str, selected_context: dict[str, Any],
+                 send: Callable[[dict[str, Any]], Awaitable[None]], mate_category: str | None = None,
+                 raw_pcm: bool = False) -> None:
+        self.identity = identity
+        self._cache, self._directus, self._secrets, self._encryption = cache, directus, secrets, encryption
+        self._raw_pcm = raw_pcm
+        self._socket = ElevenLabsCallSocket(raw_pcm=raw_pcm)
+        self._mailbox = CallSpeechMailbox(
+            cache=cache, encryption=encryption, user_id=identity.user_id,
+            session_id=identity.session_id, chat_id=identity.chat_id, call_id=identity.call_id,
+            dispatch=self._dispatch,
+        )
+        self._profiles: dict[str, str] = {}
+        self._mates: dict[str, str] = {}
+        self._chat_key = chat_key
+        self._language = account_language
+        self._initial_mate_category = mate_category
+        self._prepared_providers: dict[tuple[str, str], _PreparedProvider] = {}
+        self._retired_providers: set[asyncio.Task[None]] = set()
+        self._send = send
+        self._selected_focus = selected_context.get("active_focus")
+        self._memory_categories = tuple(selected_context.get("app_settings_memories_metadata", [])[:8])
+        self._project_focus: dict[str, Any] | None = None
+        self._final: dict[str, tuple[str, asyncio.Task[VoiceOpening | None]]] = {}
+        self._pending_opening: dict[str, asyncio.Task[None]] = {}
+        self._admission_receipts: dict[str, asyncio.Future[int | None]] = {}
+        self._openings: set[asyncio.Task[None]] = set()
+        self._active: tuple[str, str, RealtimeSpeechTurn] | None = None
+        self._draining: set[asyncio.Task[None]] = set()
+        self._turn_lock = asyncio.Lock()
+        self._funding: asyncio.Task[CallSpeechCredit | None] | None = None
+        self._credits: dict[str, CallSpeechCredit] = {}
+
+    def _refill_credit(self) -> None:
+        if self._funding is None and is_payment_enabled():
+            self._funding = asyncio.create_task(CallSpeechCredit.reserve(
+                user_id=self.identity.user_id, call_id=self.identity.call_id,
+                cache=self._cache, encryption=self._encryption, directus=self._directus,
+            ))
+            self._funding.add_done_callback(lambda task: task.cancelled() or task.exception())
+
+    def opening_credit_hold(self) -> asyncio.Task[CallSpeechCredit | None] | None:
+        """Share the call's existing authoritative reservation with the private draft."""
+        return self._funding
+
+    async def open(self) -> None:
+        from backend.apps.ai.processing.warm_call_decisions import _decision_config
+
+        self._refill_credit()
+        mates, key_id, project_focus, _ = await asyncio.gather(
+            asyncio.to_thread(load_mates_config), self._cache.get_user_vault_key_id(self.identity.user_id),
+            ProjectWriteAuthorizationService(self._directus, self._cache).get_active_focus(
+                user_id=self.identity.user_id, chat_id=self.identity.chat_id,
+            ),
+            asyncio.to_thread(_decision_config),
+        )
+        if not key_id or not mates:
+            raise RuntimeError("Warm speech needs the scoped account key and Mate catalogue")
+        self._profiles = {mate.id: mate.voice_profile.key for mate in mates}
+        self._mates = {mate.category: mate.id for mate in mates}
+        self._project_focus = project_focus
+        await self._mailbox.open()
+        active_warm_speech[self.identity.call_id] = self
+        language = re.split("[-_]", self._language.lower(), maxsplit=1)[0]
+        categories = ("general_knowledge", self._initial_mate_category)
+        if project_focus:
+            categories += ("software_development",)
+        for category in categories:
+            if category is not None and (mate := self._mates.get(category)) is not None:
+                self._prepare_provider(self._profiles[mate], language)
+
+    def _prepare_provider(self, profile: str, language: str) -> None:
+        identity = (profile, language)
+        if (existing := self._prepared_providers.get(identity)) is not None:
+            if existing.usable():
+                return
+            self._retire_provider(self._prepared_providers.pop(identity))
+        if len(self._prepared_providers) == _MAX_PREPARED_PROVIDERS:
+            self._retire_provider(self._prepared_providers.pop(next(iter(self._prepared_providers))))
+        session = create_realtime_call_provider(
+            resolve_assistant_voice_profile(profile, version=3), language, self._secrets, self._socket,
+            raw_pcm=self._raw_pcm,
+        )
+        opening = asyncio.create_task(session.open())
+        opening.add_done_callback(lambda task: task.cancelled() or task.exception())
+        self._prepared_providers[identity] = _PreparedProvider(session, opening, monotonic())
+
+    def _take_provider(self, profile: str, language: str) -> Any:
+        prepared = self._prepared_providers.pop((profile, language), None)
+        if prepared is None:
+            return None
+        if prepared.usable():
+            # The failover session serializes both openers on its own lock.
+            turn_timeline.mark("voice_tts_call_provider_warm_reused")
+            return prepared.session
+        self._retire_provider(prepared)
+        return None
+
+    def _retire_provider(self, prepared: _PreparedProvider) -> None:
+        cleanup = asyncio.create_task(prepared.close())
+        self._retired_providers.add(cleanup)
+        cleanup.add_done_callback(self._retired_providers.discard)
+        cleanup.add_done_callback(lambda task: task.cancelled() or task.exception())
+
+    def offer(self, turn_id: str, operation: str, fields: dict[str, Any]) -> None:
+        task = asyncio.create_task(self._dispatch(turn_id, operation, fields))
+        self._openings.add(task)
+        task.add_done_callback(self._openings.discard)
+        task.add_done_callback(lambda completed: completed.cancelled() or completed.exception())
+
+    def final_transcript(self, turn_id: str, utterance: str, draft: asyncio.Task[VoiceOpening | None]) -> None:
+        # Only the authenticated STT loop can add exact finished words here.
+        if len(self._final) >= 8:
+            self._final.pop(next(iter(self._final)))
+        self._final[turn_id] = (utterance, draft)
+
+    def _admission_receipt(self, turn_id: str) -> asyncio.Future[int | None]:
+        receipt = self._admission_receipts.get(turn_id)
+        if receipt is None:
+            if len(self._admission_receipts) >= 8:
+                self._admission_receipts.pop(next(iter(self._admission_receipts))).cancel()
+            receipt = asyncio.get_running_loop().create_future()
+            self._admission_receipts[turn_id] = receipt
+        return receipt
+
+    async def _speak_opening(self, turn_id: str, fields: dict[str, Any]) -> None:
+        from backend.apps.ai.processing.warm_call_decisions import decide_call_opening, prepare_history
+
+        turn_timeline.bind_turn(turn_id, self.identity.user_id)
+        final = self._final.pop(turn_id, None)
+        offered_key = fields.get("chat_key")
+        # Match the authorized call-start key and the static admission scope before
+        # any output. Durable persistence still validates the same encrypted turn.
+        if (final is None or fields.get("utterance") != final[0]
+                or not isinstance(self._chat_key, str) or not isinstance(offered_key, str)
+                or not hmac.compare_digest(self._chat_key.encode(), offered_key.encode())
+                or type(fields.get("expected_version")) is not int
+                or not isinstance(fields.get("history"), list)):
+            turn_timeline.mark("voice_call_scope_unavailable")
+            return
+        expected_version = fields["expected_version"]
+        if expected_version < 0:
+            return
+        history = prepare_history(fields["history"], final[0])
+        if history is None:
+            turn_timeline.mark("voice_call_scope_history_requires_preprocessing")
+            return
+        turn_timeline.mark("voice_call_scope_admitted")
+        try:
+            turn_timeline.mark("voice_call_opening_jev_start")
+            async with asyncio.timeout(1):
+                # Lifecycle notices and earlier replies can advance the chat
+                # after call startup. Accept only this turn's encrypted
+                # preflight receipt, independently of the catalog/cache.
+                decision, opening, committed_version = await asyncio.gather(
+                    decide_call_opening(
+                        history=history, previous_category=fields.get("mate_category"), mates_by_category=self._mates,
+                        language=self._language, wellbeing_scores=fields.get("wellbeing_scores"),
+                        secrets=self._secrets, telemetry_id=turn_id,
+                    ),
+                    asyncio.shield(final[1]),
+                    self._admission_receipt(turn_id),
+                )
+        except (DecisionProviderError, TimeoutError, ValueError, RuntimeError, OSError):
+            turn_timeline.mark("voice_call_opening_jev_unavailable")
+            return
+        finally:
+            turn_timeline.mark("voice_call_opening_jev_end")
+        if committed_version != expected_version + 1:
+            turn_timeline.mark("voice_call_scope_version_unavailable")
+            return
+        turn_timeline.mark("voice_call_encrypted_admission_verified")
+        if decision is None:
+            turn_timeline.mark("voice_call_opening_jev_withheld")
+            return
+        if opening is None:
+            turn_timeline.mark("voice_call_opening_draft_unavailable")
+            return
+        if opening.alone and (
+            self._project_focus or self._selected_focus or self._memory_categories
+            or fields.get("has_focus") or fields.get("has_model_or_skill_override")
+        ):
+            return
+        assistant_id = call_speech_task_id(turn_id)
+        version = fields.get("source_version")
+        track = await self.start_turn(
+            turn_id, assistant_id=assistant_id, mate_id=decision.mate_id,
+            language=decision.language, source_version=version, require_funded=True,
+        )
+        if track is None:
+            turn_timeline.mark("voice_call_opening_track_unavailable")
+            return
+        tracker = ImmutableSpeechBoundaryTracker(metadata={
+            "chat_id": self.identity.chat_id, "assistant_message_id": assistant_id, "source_version": version,
+            "selected_mate_id": decision.mate_id, "language": decision.language, "voice_mode": True,
+            "voice_call_id": self.identity.call_id, "voice_turn_id": turn_id,
+        }, dispatch_speech=track.enqueue, fast_call=True)
+        await tracker.enqueue_call_opening(f"{opening.text}\n\n")
+        if track.has_queued_speech():
+            turn_timeline.mark("voice_call_opening_enqueued")
+            await record_call_prefix(
+                cache=self._cache, encryption=self._encryption, user_id=self.identity.user_id,
+                chat_id=self.identity.chat_id, message_id=turn_id, task_id=assistant_id,
+                utterance=final[0], opening=opening,
+            )
+
+    async def start_turn(
+        self, turn_id: str, *, assistant_id: str, mate_id: str, language: str, source_version: int,
+        require_funded: bool = False,
+    ) -> RealtimeSpeechTurn | None:
+        """Bind one validated answer to the live call without opening a new socket."""
+        profile = self._profiles.get(mate_id)
+        if (profile is None or not _ASSISTANT_ID.fullmatch(assistant_id) or not _LANGUAGE.fullmatch(language)
+                or type(source_version) is not int or source_version < 1):
+            return None
+        identity = self.identity
+        binding = await require_active_call(
+            self._cache, user_id=identity.user_id, session_id=identity.session_id,
+            chat_id=identity.chat_id, call_id=identity.call_id, message_id=turn_id, role="user",
+        )
+        if binding.state != "active" or not binding.spoken:
+            return None
+        async with self._turn_lock:
+            return await self._replace_turn(turn_id, assistant_id, mate_id, language, source_version, profile, require_funded)
+
+    async def _replace_turn(self, turn_id: str, assistant_id: str, mate_id: str,
+                            language: str, source_version: int, profile: str,
+                            require_funded: bool) -> RealtimeSpeechTurn | None:
+        identity = self.identity
+        grant = None
+        if self._active is not None:
+            active_turn, active_answer, track = self._active
+            if active_turn == turn_id:
+                # The worker may join a turn whose first sentence is already queued.
+                return track if active_answer == assistant_id else None
+            if UUID(turn_id).int <= UUID(active_turn).int:
+                # Delayed main work from an interrupted turn can still finish
+                # as text. It cannot replace a newer live playback.
+                return None
+            # A replacement gets a new provider context. Stop the old one before
+            # any bytes of the replacement are published.
+            await track.cancel()
+            await self._release_credit(active_turn)
+            self._active = None
+        if self._funding is not None and self._funding.done():
+            funding, self._funding = self._funding, None
+            try:
+                grant = funding.result()
+            except (HTTPException, SubChatOrchestrationProtocolError, RedisError, OSError, RuntimeError, ValueError):
+                pass
+        if require_funded and is_payment_enabled() and grant is None:
+            self._refill_credit()
+            return None
+        if grant is not None:
+            self._credits[turn_id] = grant
+        provider = self._take_provider(profile, language)
+        track = create_realtime_speech_turn(
+            metadata={
+                "chat_id": identity.chat_id, "assistant_message_id": assistant_id, "source_version": source_version,
+                "selected_mate_id": mate_id, "language": language, "voice_mode": True,
+                "voice_call_id": identity.call_id, "voice_turn_id": turn_id,
+            },
+            user_id=identity.user_id, voice_profile={"key": profile, "version": 3},
+            directus=self._directus, cache=self._cache, secrets_manager=self._secrets,
+            admit_before_store=True, call_socket=self._socket, call_credit=grant, prepared_provider=provider,
+            publish_call_event=self._publish, raw_pcm=self._raw_pcm,
+        )
+        self._active = (turn_id, assistant_id, track)
+        track.prewarm()
+        self._prepare_provider(profile, language)
+        self._refill_credit()
+        return track
+
+    async def _publish(self, envelope: dict[str, Any]) -> None:
+        payload = envelope["payload"]
+        if (payload.get("chat_id"), payload.get("voice_call_id")) != (self.identity.chat_id, self.identity.call_id):
+            raise ValueError("Speech envelope does not belong to this call")
+        if envelope["type"] == "assistant_speech_audio":
+            payload = validate_assistant_speech_audio_event(
+                envelope, channel=f"chat_stream::{self.identity.chat_id}", allow_raw_pcm=self._raw_pcm,
+            )
+        await self._send({
+            "type": envelope["type"], "call_id": self.identity.call_id,
+            "payload": payload,
+        })
+
+    async def _release_credit(self, turn_id: str) -> None:
+        grant = self._credits.pop(turn_id, None)
+        if grant is not None:
+            await self._release_unused_grant(grant)
+
+    @staticmethod
+    async def _release_unused_grant(grant: CallSpeechCredit) -> None:
+        try:
+            await grant.release_unused()
+        except (SubChatOrchestrationProtocolError, RedisError, OSError, RuntimeError, ValueError) as error:
+            logger.warning("Warm speech credit release unavailable category=%s", type(error).__name__)
+
+    async def _drain_turn(self, turn_id: str, owner: RealtimeSpeechTurn) -> None:
+        await owner.wait()
+        await self._release_credit(turn_id)
+
+    async def _dispatch(self, turn_id: str, operation: str, fields: dict[str, Any]) -> None:
+        if operation == "commit":
+            version = fields.get("version")
+            receipt = self._admission_receipt(turn_id)
+            if not receipt.done():
+                receipt.set_result(version if type(version) is int else None)
+            return
+        if operation == "admit":
+            if turn_id in self._pending_opening:
+                return
+            if len(self._pending_opening) >= 8:
+                self._pending_opening.pop(next(iter(self._pending_opening)))
+            task = asyncio.create_task(self._speak_opening(turn_id, fields))
+            self._pending_opening[turn_id] = task
+            self._openings.add(task)
+            task.add_done_callback(self._openings.discard)
+            task.add_done_callback(lambda completed: completed.cancelled() or completed.exception())
+            return
+        assistant_id = fields.get("assistant_id")
+        if not isinstance(assistant_id, str):
+            return
+        if operation == "open":
+            pending = self._pending_opening.pop(turn_id, None)
+            if pending is not None:
+                await asyncio.gather(pending, return_exceptions=True)
+            mate_id, language = fields.get("mate_id"), fields.get("language")
+            if isinstance(mate_id, str) and isinstance(language, str):
+                await self.start_turn(
+                    turn_id, assistant_id=assistant_id, mate_id=mate_id,
+                    language=language, source_version=fields.get("source_version"),
+                )
+            return
+        active = self._active
+        if active is None or active[:2] != (turn_id, assistant_id):
+            return
+        owner = active[2]
+        if operation == "finish":
+            owner.finish_input()
+            task = asyncio.create_task(self._drain_turn(turn_id, owner))
+            self._draining.add(task)
+            task.add_done_callback(self._draining.discard)
+            task.add_done_callback(lambda completed: completed.cancelled() or completed.exception())
+        elif operation == "cancel":
+            await owner.cancel()
+            await self._release_credit(turn_id)
+        elif operation == "clause":
+            segment = fields.get("segment")
+            if (not isinstance(segment, dict) or not isinstance(segment.get("segment_id"), str)
+                    or not isinstance(segment.get("speakable_text"), str)
+                    or segment.get("chat_id") != self.identity.chat_id
+                    or segment.get("assistant_message_id") != assistant_id
+                    or segment.get("kind") not in {"voice_prose_clause", "voice_status"}):
+                return
+            await owner.enqueue(segment)
+
+    async def interrupt(self) -> None:
+        """Stop audio immediately while leaving the canonical work untouched."""
+        for task in tuple(self._pending_opening.values()):
+            if not task.done():
+                task.cancel()
+        if self._active is not None:
+            await self._active[2].cancel()
+            await self._release_credit(self._active[0])
+
+    async def close(self) -> None:
+        if active_warm_speech.get(self.identity.call_id) is self:
+            active_warm_speech.pop(self.identity.call_id, None)
+        await self._mailbox.close()
+        for task in tuple(self._openings):
+            task.cancel()
+        if self._openings:
+            await asyncio.gather(*self._openings, return_exceptions=True)
+        self._final.clear()
+        self._pending_opening.clear()
+        for receipt in self._admission_receipts.values():
+            receipt.cancel()
+        self._admission_receipts.clear()
+        if self._active is not None:
+            await self._active[2].cancel()
+            await self._release_credit(self._active[0])
+        if self._draining:
+            await asyncio.gather(*self._draining, return_exceptions=True)
+        if self._funding is not None:
+            result = (await asyncio.gather(self._funding, return_exceptions=True))[0]
+            if isinstance(result, CallSpeechCredit):
+                await self._release_unused_grant(result)
+        for prepared in self._prepared_providers.values():
+            self._retire_provider(prepared)
+        self._prepared_providers.clear()
+        if self._retired_providers:
+            await asyncio.gather(*self._retired_providers, return_exceptions=True)
+        await self._socket.close()

@@ -12,7 +12,9 @@ from unittest.mock import AsyncMock
 import pytest
 
 from backend.shared.python_utils.assistant_speech_audio import (
+    CallPlaybackSocket,
     MAX_AUDIO_CHUNK_BYTES,
+    call_playback_sockets,
     route_assistant_speech_audio,
     validate_assistant_speech_audio_event,
     validate_assistant_speech_sealed_segments,
@@ -111,6 +113,20 @@ class Manager:
 def test_valid_payload_phases_and_bounds(phase, index, kind, sequence):
     original = event(phase, chunk_index=index, kind=kind, sequence=sequence)
     assert validate_assistant_speech_audio_event(original, channel=CHANNEL) == original["payload"]
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.playback.live-call-streaming,assistant-speech.access.first-party-owner-scoped
+def test_pcm_requires_the_negotiated_direct_turn_and_complete_samples():
+    original = event(kind="voice_prose_turn", mime_type="audio/pcm", audio_data="AAABAA==")
+    assert validate_assistant_speech_audio_event(original, channel=CHANNEL, allow_raw_pcm=True) == original["payload"]
+    with pytest.raises(ValueError, match="invalid_audio_kind"):
+        validate_assistant_speech_audio_event(original, channel=CHANNEL)
+    original["payload"]["kind"] = "voice_prose_clause"
+    with pytest.raises(ValueError, match="invalid_audio_kind"):
+        validate_assistant_speech_audio_event(original, channel=CHANNEL, allow_raw_pcm=True)
+    original["payload"].update(kind="voice_prose_turn", audio_data=base64.b64encode(b"odd").decode())
+    with pytest.raises(ValueError, match="invalid_audio_size"):
+        validate_assistant_speech_audio_event(original, channel=CHANNEL, allow_raw_pcm=True)
 
 
 @pytest.mark.parametrize("message_id", [MESSAGE, "22222222-2222-4222-8222-222222222222"])
@@ -236,8 +252,8 @@ async def test_audio_authority_fails_closed(scenario, expected, kind, sequence):
 # contract-test: supporting surface=rest_api assertions=assistant-speech.playback.live-call-streaming,assistant-speech.access.first-party-owner-scoped
 async def test_real_registry_missing_ended_or_wrong_owner_chat_cannot_route(row):
     class Redis:
-        async def hmget(self, *_args):
-            return row
+        async def hmget(self, _key, *fields):
+            return [*row, None] if "playback_on_call_socket" in fields else row
 
     class Cache:
         @property
@@ -250,6 +266,33 @@ async def test_real_registry_missing_ended_or_wrong_owner_chat_cannot_route(row)
     manager.send_personal_message.assert_not_awaited()
 
 
+@pytest.mark.parametrize("connected", [True, False])
+# contract-test: supporting surface=gui.web assertions=video-call.audio.authenticated-playback-socket,video-call.audio.single-owner,video-call.privacy
+async def test_bound_call_audio_bypasses_ambiguous_chat_sockets(monkeypatch, connected):
+    class Redis:
+        async def hmget(self, key, *_fields):
+            assert key == f"voice:call:{CALL}"
+            return [OWNER, "owning-session", CHAT, "active", "1"]
+
+    class Cache:
+        @property
+        async def client(self):
+            return Redis()
+
+    send = AsyncMock()
+    if connected:
+        monkeypatch.setitem(call_playback_sockets, CALL, CallPlaybackSocket(OWNER, "owning-session", CHAT, send))
+    manager = Manager(duplicate=True)
+    original = event()
+    outcome = await route_assistant_speech_audio(envelope=original, channel=CHANNEL, manager=manager, cache=Cache())
+    assert outcome == ("delivered" if connected else "owner_connection_unavailable")
+    manager.send_personal_message.assert_not_awaited()
+    if connected:
+        send.assert_awaited_once_with({"type": "assistant_speech_audio", "payload": original["payload"], "call_id": CALL})
+    else:
+        send.assert_not_awaited()
+
+
 # contract-test: supporting surface=rest_api assertions=assistant-speech.playback.live-call-streaming,assistant-speech.access.first-party-owner-scoped
 async def test_real_listener_branch_survives_malformed_audio_then_routes_valid_owner(caplog):
     """Execute the actual listener AST, avoiding unrelated API dependency imports."""
@@ -260,9 +303,9 @@ async def test_real_listener_branch_survives_malformed_audio_then_routes_valid_o
     manager = Manager()
 
     class Redis:
-        async def hmget(self, key, *_fields):
+        async def hmget(self, key, *fields):
             assert key == f"voice:call:{CALL}"
-            return [OWNER, "owning-session", CHAT, "active"]
+            return [OWNER, "owning-session", CHAT, "active", *([None] if "playback_on_call_socket" in fields else [])]
 
     class Cache:
         @property

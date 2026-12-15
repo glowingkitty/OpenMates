@@ -2,9 +2,11 @@ import type { Page } from '@playwright/test';
 
 export type VoiceSpeechIdentity = { callId: string; chatId: string; messageId: string; trackId: string };
 type Signal = { first: number; last: number; samples: number };
-type OutputSignal = Signal & { source: string; since: number; currentTime: number };
+type OutputSignal = Signal & { source: string; since: number; currentTime: number; ended?: number };
 type VoiceTurnOwner = { callId: string; chatId: string; userMessageId: string };
-type AdmissionMark = VoiceTurnOwner & { sentFrame: number; ackFrame?: number };
+type AdmissionMark = VoiceTurnOwner & { sentFrame: number; ackFrame?: number; deferredProjectContext?: boolean };
+type DeliveryMark = { callId: string; userMessageId: string; phase: string; frame: number;
+  preparation?: { borrowMs: number; prepareMs: number } };
 type ProseWireObservation = {
   identity: VoiceSpeechIdentity;
   started?: true;
@@ -19,24 +21,32 @@ export const VOICE_PCM_PHASES = [
 type VoicePcmPhase = (typeof VOICE_PCM_PHASES)[number];
 
 type VoiceMilestones = {
+  lastVoicedToVerifiedSilenceMs?: number | null;
   lastVoicedToFinalTranscriptMs: number | null;
   lastVoicedToAdmissionMs: number | null;
   lastVoicedToAdmissionAckMs: number | null;
   lastVoicedToProseStartMs: number | null;
   lastVoicedToMatchingAudioBytesMs: number | null;
+  lastVoicedToMediaAppendMs?: number | null;
+  lastVoicedToMediaPlayingMs?: number | null;
   lastVoicedToPlaybackMs: number;
+  lastVoicedToPlaybackEndMs?: number;
 };
 
 export interface RealVoicePlayback {
   playQuestion(): Promise<void>;
+  playInterruption?(): Promise<void>;
   snapshot(): {
     sampleRate: number; input: Signal | null; output: OutputSignal[];
+    inputEndEpochMs?: number;
     turns: { callId: string; messageId: string }[];
     cueSources: { callId: string; source: string }[];
-    proseSources: { source: string; identity: VoiceSpeechIdentity; startFrame?: number; bytesFrame?: number }[];
+    proseSources: { source: string; identity: VoiceSpeechIdentity; startFrame?: number; bytesFrame?: number; appendFrame?: number }[];
     proseWire?: ProseWireObservation[];
     transcriptFrames?: (VoiceTurnOwner & { frame: number })[];
+    verifiedSilenceFrames?: { callId: string; frame: number }[];
     admissionFrames?: AdmissionMark[];
+    deliveryFrames?: DeliveryMark[];
     stt: { callId: string; provider: string; model: string }[];
     observerErrorCount: number;
   };
@@ -67,8 +77,8 @@ registerProcessor('openmates-voice-proof-meter', class extends AudioWorkletProce
 `;
 
 /** Both the microphone and playback use the same browser audio sample clock. */
-export async function installRealVoicePlayback(page: Page, capitalFlac: Buffer): Promise<void> {
-  await page.addInitScript(({ encodedFixture, meterSource }) => {
+export async function installRealVoicePlayback(page: Page, utterance: Buffer, interruption?: Buffer): Promise<void> {
+  await page.addInitScript(({ encodedFixture, interruptionFixture, meterSource }) => {
     const decode = (encoded: string) => Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
     const audio = new AudioContext();
     const silent = audio.createGain();
@@ -81,12 +91,28 @@ export async function installRealVoicePlayback(page: Page, capitalFlac: Buffer):
     const turns: ReturnType<RealVoicePlayback['snapshot']>['turns'] = [];
     const stt: ReturnType<RealVoicePlayback['snapshot']>['stt'] = [];
     const starts = new Map<string, number>();
+    const finishedPcmTurns = new Set<string>();
     const wireSamples = new Map<string, { identity: VoiceSpeechIdentity; frame: number } | null>();
+    // Keep evidence for the entire allowed realtime track. A Project response
+    // can exceed 256 transport chunks even with a short spoken summary.
+    const maxObservedAudioChunks = 4096;
     const transcriptFrames: NonNullable<ReturnType<RealVoicePlayback['snapshot']>['transcriptFrames']> = [];
     const admissionFrames: AdmissionMark[] = [];
+    const deliveryFrames: DeliveryMark[] = [];
+    const verifiedSilenceFrames: { callId: string; frame: number }[] = [];
     const clockFrame = () => Math.round(audio.currentTime * audio.sampleRate);
     const isId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
-    const appendHashes = new Map<string, Set<string>>();
+    window.addEventListener('voiceCallTurnDelivery', (event) => {
+      const { callId, turnId, phase, preparation } = (event as CustomEvent).detail ?? {};
+      if (deliveryFrames.length < 128 && isId(callId) && isId(turnId) &&
+          typeof phase === 'string' && /^[a-z_]{1,48}$/.test(phase)) {
+        const validTiming = preparation && [preparation.borrowMs, preparation.prepareMs]
+          .every(value => Number.isSafeInteger(value) && value >= 0);
+        deliveryFrames.push({ callId, userMessageId: turnId, phase, frame: clockFrame(),
+          ...(validTiming ? { preparation: { borrowMs: preparation.borrowMs, prepareMs: preparation.prepareMs } } : {}) });
+      }
+    });
+    const appendHashes = new Map<string, Map<string, number>>();
     const proseWire = new Map<string, ProseWireObservation>();
     function observeProse(key: string, identity: VoiceSpeechIdentity, field: 'started' | 'chunked' | 'failed') {
       const prior = proseWire.get(key);
@@ -95,6 +121,7 @@ export async function installRealVoicePlayback(page: Page, capitalFlac: Buffer):
     }
     let microphone: MediaStreamAudioDestinationNode | null = null;
     let played = false;
+    let interrupted = false;
 
     // Observe samples in the render graph, not play() promises, incoming bytes,
     // a timer, or a playback event with a silent priming buffer.
@@ -130,7 +157,7 @@ export async function installRealVoicePlayback(page: Page, capitalFlac: Buffer):
       await audio.resume();
       microphone = audio.createMediaStreamDestination();
       for (const track of microphone.stream.getAudioTracks()) attach(track, (samples) => {
-        if (!played) return;
+        if (!played || interrupted) return;
         input = input ? { ...input, last: samples.last, samples: input.samples + samples.samples } : samples;
       });
       return microphone.stream;
@@ -153,6 +180,58 @@ export async function installRealVoicePlayback(page: Page, capitalFlac: Buffer):
     const digest = async (bytes: Uint8Array<ArrayBuffer>) =>
       Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), byte =>
         byte.toString(16).padStart(2, '0')).join('');
+    const pcmTaps = new WeakMap<AudioContext, {
+      id: string; destination: MediaStreamAudioDestinationNode; pending: number; since: number;
+    }>();
+    let pcmTapCount = 0;
+    const startBuffer = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (when?: number, offset?: number, duration?: number) {
+      const buffer = this.buffer;
+      const context = this.context;
+      if (context instanceof AudioContext && context !== audio && buffer?.sampleRate === 24_000
+          && buffer.numberOfChannels === 1 && buffer.length <= 64 * 1024) {
+        let tap = pcmTaps.get(context);
+        if (!tap) {
+          const entry = { id: `pcm-render-${++pcmTapCount}`, destination: context.createMediaStreamDestination(),
+            pending: 0, since: clockFrame() };
+          tap = entry;
+          pcmTaps.set(context, entry);
+          for (const track of entry.destination.stream.getAudioTracks()) attach(track, samples => {
+            const previous = output.get(entry.id);
+            output.set(entry.id, { source: entry.id, since: entry.since, currentTime: context.currentTime,
+              first: previous?.first ?? samples.first, last: samples.last,
+              samples: (previous?.samples ?? 0) + samples.samples,
+              ...(entry.pending === 0 ? { ended: samples.last } : {}) });
+          });
+        }
+        const entry = tap;
+        const frame = clockFrame();
+        const samples = buffer.getChannelData(0);
+        const bytes = new Uint8Array(samples.length * 2);
+        const words = new DataView(bytes.buffer);
+        for (let index = 0; index < samples.length; index += 1) {
+          words.setInt16(index * 2, Math.round(samples[index] * 32768), true);
+        }
+        this.connect(entry.destination);
+        entry.pending += 1;
+        const previous = output.get(entry.id);
+        if (previous) delete previous.ended;
+        this.addEventListener('ended', () => {
+          entry.pending -= 1;
+          const signal = output.get(entry.id);
+          if (entry.pending === 0 && signal) signal.ended = signal.last;
+        }, { once: true });
+        void digest(bytes).then(hash => {
+          const hashes = appendHashes.get(entry.id) ?? new Map<string, number>();
+          if (hashes.size >= maxObservedAudioChunks && !hashes.has(hash)) return;
+          hashes.set(hash, Math.min(hashes.get(hash) ?? frame, frame));
+          appendHashes.set(entry.id, hashes);
+        }).catch(() => { observerErrorCount++; });
+      }
+      if (duration !== undefined) startBuffer.call(this, when, offset, duration);
+      else if (offset !== undefined) startBuffer.call(this, when, offset);
+      else startBuffer.call(this, when);
+    };
     const append = SourceBuffer.prototype.appendBuffer;
     SourceBuffer.prototype.appendBuffer = function (data) {
       const owner = sourceOwners.get(this);
@@ -161,10 +240,11 @@ export async function installRealVoicePlayback(page: Page, capitalFlac: Buffer):
         ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice() : new Uint8Array(data).slice();
       append.call(this, data);
       if (!url || bytes.byteLength > 128 * 1024) return;
+      const frame = clockFrame();
       void digest(bytes).then((hash) => {
-        const hashes = appendHashes.get(url) ?? new Set<string>();
-        if (hashes.size >= 256) return;
-        hashes.add(hash);
+        const hashes = appendHashes.get(url) ?? new Map<string, number>();
+        if (hashes.size >= maxObservedAudioChunks && !hashes.has(hash)) return;
+        hashes.set(hash, Math.min(hashes.get(hash) ?? frame, frame));
         appendHashes.set(url, hashes);
       }).catch(() => { observerErrorCount++; });
     };
@@ -194,6 +274,10 @@ export async function installRealVoicePlayback(page: Page, capitalFlac: Buffer):
             if (outgoing.type === 'start' && voiceChatId === undefined && isId(outgoing.chat_id)) {
               voiceChatId = outgoing.chat_id;
             }
+            if (played && voiceCallId && outgoing.type === 'audio_stream_end' && outgoing.verified_silence === true
+                && verifiedSilenceFrames.length < 32) {
+              verifiedSilenceFrames.push({ callId: voiceCallId, frame: clockFrame() });
+            }
             return;
           }
           if (!played || outgoing.type !== 'chat_turn_admit' || admissionFrames.length >= 32) return;
@@ -208,7 +292,8 @@ export async function installRealVoicePlayback(page: Page, capitalFlac: Buffer):
             || frame.encrypted_user_message?.chat_id !== frame.chat_id
             || typeof frame.encrypted_user_message?.encrypted_content !== 'string') return;
           const mark = { callId: message.voice_call_id, chatId: frame.chat_id,
-            userMessageId: frame.message_id, sentFrame: clockFrame() };
+            userMessageId: frame.message_id, sentFrame: clockFrame(),
+            deferredProjectContext: request.client_context_pending === true };
           admissionFrames.push(mark);
           pending.set(frame.turn_id, mark);
         } catch { /* Optional diagnostics. */ }
@@ -251,8 +336,7 @@ export async function installRealVoicePlayback(page: Page, capitalFlac: Buffer):
             const source = safePath(event.clip.asset_url);
             if (source) cueSources.push({ callId: event.call_id, source });
           }
-          if (path !== '/v1/ws') return;
-          if (event.type === 'assistant_speech_acknowledgement' &&
+          if (path === '/v1/ws' && event.type === 'assistant_speech_acknowledgement' &&
               typeof event.payload?.voice_call_id === 'string' && typeof event.payload?.audio_url === 'string') {
             const source = safePath(event.payload.audio_url);
             if (source) cueSources.push({ callId: event.payload.voice_call_id, source });
@@ -262,8 +346,12 @@ export async function installRealVoicePlayback(page: Page, capitalFlac: Buffer):
           if ((!statusError && event.type !== 'assistant_speech_audio') || frame?.kind !== 'voice_prose_turn') return;
           const identity = { callId: frame.voice_call_id, chatId: frame.chat_id,
             messageId: frame.message_id, trackId: frame.segment_id };
+          if (path === '/v1/voice-call' && (event.call_id !== voiceCallId ||
+              identity.callId !== voiceCallId || identity.chatId !== voiceChatId)) return;
           if (!Object.values(identity).every(id => typeof id === 'string' && id.length > 0 && id.length <= 128)) return;
           const key = JSON.stringify(identity);
+          if (frame.phase === 'end' && frame.mime_type === 'audio/pcm'
+              && starts.has(key) && finishedPcmTurns.size < 32) finishedPcmTurns.add(key);
           if (statusError || frame.phase === 'error') observeProse(key, identity, 'failed');
           if (statusError) return;
           if (frame.phase === 'start') {
@@ -281,7 +369,7 @@ export async function installRealVoicePlayback(page: Page, capitalFlac: Buffer):
             void digest(bytes).then((hash) => {
               const earlier = wireSamples.get(hash);
               if (earlier === null || earlier && JSON.stringify(earlier.identity) !== key) wireSamples.set(hash, null);
-              else if (earlier || wireSamples.size < 256) {
+              else if (earlier || wireSamples.size < maxObservedAudioChunks) {
                 wireSamples.set(hash, { identity, frame: Math.min(earlier?.frame ?? arrival, arrival) });
               }
             }).catch(() => { observerErrorCount++; });
@@ -291,65 +379,88 @@ export async function installRealVoicePlayback(page: Page, capitalFlac: Buffer):
       return socket;
     } });
 
-    const media = new WeakSet<HTMLMediaElement>();
-    const audibleSince = new WeakMap<HTMLMediaElement, number>();
+    const media = new WeakSet<HTMLAudioElement>();
     const nativePlay = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
       if (this instanceof HTMLAudioElement && !media.has(this)) {
         media.add(this);
-        this.addEventListener('playing', () => audibleSince.set(this, Math.round(audio.currentTime * audio.sampleRate)));
-        this.addEventListener('emptied', () => audibleSince.delete(this));
-        try {
-          const stream = (this as HTMLAudioElement & { captureStream(): MediaStream }).captureStream();
-          const inspect = (track: MediaStreamTrack) => attach(track, (samples) => {
-            const since = audibleSince.get(this);
-            if (since === undefined || samples.last < since || this.muted || this.volume === 0 || this.paused) return;
-            const url = this.currentSrc;
-            const source = url.startsWith('blob:') ? url : safePath(url);
-            if (!source) return;
-            const previous = output.get(source);
-            output.set(source, { source, since: previous?.since ?? since, currentTime: this.currentTime,
-              first: previous?.first ?? Math.max(samples.first, since),
-              last: samples.last, samples: (previous?.samples ?? 0) + samples.samples });
-          });
-          stream.getAudioTracks().forEach(inspect);
-          stream.addEventListener('addtrack', (event) => inspect(event.track));
-        } catch { observerErrorCount++; }
+        let activeSource: string | null = null;
+        let activeCapture: MediaStream | null = null;
+        let since = 0;
+        this.addEventListener('playing', () => {
+          const url = this.currentSrc;
+          const source = url.startsWith('blob:') ? url : safePath(url);
+          if (!source || activeSource === source) return;
+          activeCapture?.getAudioTracks().forEach((track) => track.stop());
+          activeSource = source;
+          since = clockFrame();
+          // The app reuses its primed Audio element, so capture the currently
+          // playing MediaSource instead of keeping the silent priming track.
+          try {
+            activeCapture = (this as HTMLAudioElement & { captureStream(): MediaStream }).captureStream();
+            const inspect = (track: MediaStreamTrack) => attach(track, (samples) => {
+              if (activeSource !== source || samples.last < since || this.muted || this.volume === 0 || this.paused) return;
+              const previous = output.get(source);
+              output.set(source, { source, since, currentTime: this.currentTime,
+                first: previous?.first ?? Math.max(samples.first, since), last: samples.last,
+                samples: (previous?.samples ?? 0) + samples.samples });
+            });
+            activeCapture.getAudioTracks().forEach(inspect);
+            activeCapture.addEventListener('addtrack', (event) => inspect(event.track));
+          } catch { observerErrorCount++; }
+        });
+        this.addEventListener('ended', () => {
+          const observed = activeSource && output.get(activeSource);
+          if (observed) observed.ended = clockFrame();
+        }, { capture: true });
       }
       return nativePlay.call(this);
     };
 
-    const probe: RealVoicePlayback = {
-      async playQuestion() {
-        if (!microphone || played || audio.state !== 'running') throw new Error('Microphone is not ready');
+    async function playSyntheticSpeech(fixture: string, isInterruption: boolean) {
+        if (!microphone || played !== isInterruption || interrupted || audio.state !== 'running') {
+          throw new Error('Microphone is not ready for this utterance');
+        }
         const clip = audio.createBufferSource();
-        clip.buffer = await audio.decodeAudioData(decode(encodedFixture).buffer);
+        clip.buffer = await audio.decodeAudioData(decode(fixture).buffer);
         clip.connect(microphone);
         // Include the approved synthetic utterance in the proof video only.
         clip.connect(audio.destination);
         played = true;
+        interrupted = isInterruption;
         clip.start();
-      },
+    }
+
+    const probe: RealVoicePlayback = {
+      playQuestion: () => playSyntheticSpeech(encodedFixture, false),
+      ...(interruptionFixture ? { playInterruption: () => playSyntheticSpeech(interruptionFixture, true) } : {}),
       snapshot() {
         const proseSources: ReturnType<RealVoicePlayback['snapshot']>['proseSources'] = [];
+        const pcmPlaybackStillOpen = new Set<string>();
         for (const [source, hashes] of appendHashes) {
-          const linked = [...hashes].map(hash => wireSamples.get(hash));
+          const linked = [...hashes.keys()].map(hash => wireSamples.get(hash));
           const first = linked.find(value => value !== undefined);
           if (first) {
             const key = JSON.stringify(first.identity);
             const matched = linked.filter(value => value && JSON.stringify(value.identity) === key);
             if (matched.length === linked.length) {
               proseSources.push({ source, identity: first.identity, startFrame: starts.get(key),
-                bytesFrame: Math.min(...matched.map(value => value!.frame)) });
+                bytesFrame: Math.min(...matched.map(value => value!.frame)), appendFrame: Math.min(...hashes.values()) });
+              if (source.startsWith('pcm-render-') && !finishedPcmTurns.has(key)) pcmPlaybackStillOpen.add(source);
             }
           }
         }
-        return { sampleRate: audio.sampleRate, input, output: [...output.values()], turns, cueSources,
-          proseSources, proseWire: [...proseWire.values()], transcriptFrames, admissionFrames, stt, observerErrorCount };
+        const inputEndEpochMs = input === null ? undefined : Math.round(performance.timeOrigin + performance.now()
+          - (clockFrame() - input.last) * 1000 / audio.sampleRate);
+        const observedOutput = [...output.values()].map(segment => pcmPlaybackStillOpen.has(segment.source)
+          ? { ...segment, ended: undefined } : segment);
+        return { sampleRate: audio.sampleRate, input, inputEndEpochMs, output: observedOutput, turns, cueSources,
+          proseSources, proseWire: [...proseWire.values()], transcriptFrames, admissionFrames, deliveryFrames, verifiedSilenceFrames,
+          stt, observerErrorCount };
       },
     };
     Object.assign(window, { __omRealVoicePlayback: probe });
-  }, { encodedFixture: capitalFlac.toString('base64'), meterSource: METER_SOURCE });
+  }, { encodedFixture: utterance.toString('base64'), interruptionFixture: interruption?.toString('base64'), meterSource: METER_SOURCE });
 }
 
 /** Fixed receipt labels only. This diagnosis does not certify or alter playback proof. */
@@ -404,6 +515,8 @@ export function qualifiedVoiceTiming(
     cueMs: cues.length ? ms(Math.min(...cues.map(span => span.first))) : null,
     substantiveMs: playbackMs, sampleRate: proof.sampleRate,
     milestones: {
+      ...(proof.verifiedSilenceFrames ? { lastVoicedToVerifiedSilenceMs: earliest(proof.verifiedSilenceFrames
+        .filter(row => row.callId === owner.callId).map(row => row.frame)) } : {}),
       lastVoicedToFinalTranscriptMs: earliest((proof.transcriptFrames ?? []).filter(ownsTurn).map(row => row.frame)),
       lastVoicedToAdmissionMs: earliest(admission.map(row => row.sentFrame)),
       lastVoicedToAdmissionAckMs: earliest(admission.map(row =>
@@ -411,7 +524,12 @@ export function qualifiedVoiceTiming(
           ? row.ackFrame : undefined)),
       lastVoicedToProseStartMs: earliest([track?.startFrame]),
       lastVoicedToMatchingAudioBytesMs: earliest([track?.bytesFrame]),
+      ...(track?.appendFrame === undefined ? {} : {
+        lastVoicedToMediaAppendMs: earliest([track.appendFrame]),
+        lastVoicedToMediaPlayingMs: earliest([playback.since]),
+      }),
       lastVoicedToPlaybackMs: playbackMs,
+      ...(playback.ended === undefined ? {} : { lastVoicedToPlaybackEndMs: ms(playback.ended) }),
     },
   };
 }

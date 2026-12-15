@@ -91,12 +91,12 @@ export default {
         return res.status(401).json({ error: { code: 'internal_auth_failed' } });
       }
       const timingEnabled = env.CHAT_RECOVERY_ADMISSION_TIMING_ENABLED !== 'false';
+      const personalAdmission = operation === 'admit_first_personal' || operation === 'prepare_preflight'
+        || operation === 'prepare_personal_voice_preflight' || operation === 'admit_saved_personal';
       const timing = timingEnabled && operation === 'verify_routing_admission' ? createAdmissionTimer()
-        : timingEnabled && (operation === 'admit_first_personal' || operation === 'prepare_preflight'
-          || operation === 'admit_saved_personal')
+        : timingEnabled && personalAdmission
           ? createAdmissionTimer(() => performance.now(), FIRST_PERSONAL_PHASES, handlerStarted) : null;
-      if (operation === 'admit_first_personal' || operation === 'prepare_preflight'
-          || operation === 'admit_saved_personal') timing?.enter('validation');
+      if (personalAdmission) timing?.enter('validation');
       let failed = true;
       try {
         const data = await executeOperation(database, operation, req.body?.data, new Date(), timing);
@@ -113,16 +113,11 @@ export default {
         return res.status(500).json({ error: { code: 'transaction_failed' } });
       } finally {
         if (timing) {
-          try {
-            const fields = timing.finish(failed);
-            const label = operation === 'admit_first_personal'
-              ? 'First Personal admission timing'
-              : operation === 'prepare_preflight' || operation === 'admit_saved_personal'
-                ? 'Saved chat admission timing' : 'Routing admission timing';
-            // The CMS log format prints only the message: the numbers go into it
-            // (stage names and integers only, never ids or content).
-            logger.info(fields, `${label} ${Object.entries(fields).map(([name, value]) => `${name}=${Math.round(value)}`).join(' ')}`);
-          } catch { /* observability only */ }
+          const label = operation === 'prepare_personal_voice_preflight' ? 'Personal voice admission timing'
+            : (operation === 'prepare_preflight' || operation === 'admit_saved_personal')
+              ? 'Saved chat admission timing'
+              : personalAdmission ? 'First Personal admission timing' : 'Routing admission timing';
+          try { logger.info(timing.finish(failed), label); } catch { /* observability only */ }
         }
       }
     });

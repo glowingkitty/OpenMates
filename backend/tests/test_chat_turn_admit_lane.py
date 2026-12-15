@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from backend.core.api.app.routes.handlers.websocket_handlers import chat_turn_admit_handler as handler
+from backend.shared.python_utils.voice_call_admission import VoiceCallDelivery
 
 
 @pytest.fixture
@@ -64,6 +65,125 @@ def context_frame(payload, message_type):
         **({"phase": "initial", "context": {}} if message_type == "chat_turn_context_ready"
            else {"reason": "unavailable"}),
     }}
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff,chats.persistence.client-encrypted
+@pytest.mark.asyncio
+@pytest.mark.parametrize("authorized", [True, False])
+async def test_voice_admission_carries_the_authenticated_turn_past_hangup(
+    lane_admission, monkeypatch, authorized,
+):
+    args, preflight, dispatch, started, release, _ = lane_admission
+    args["websocket"].scope = {"voice_call_session_id": "session"}
+    message = args["payload"]["inference_request"]["message"]
+    message.update(role="user", voice_mode=True, voice_call_id="a" * 32,
+                   voice_turn_id=message["message_id"])
+    delivery = VoiceCallDelivery(True, message["voice_call_id"], message["message_id"])
+    active = True
+
+    async def verify(*_, **kwargs):
+        assert kwargs["websocket_scope"]["voice_call_session_id"] == "session"
+        assert kwargs["message_id"] == delivery.voice_turn_id
+        if not authorized or not active:
+            raise ValueError("Call ended or not authorized")
+        return delivery
+
+    async def commit_and_hang_up(**_):
+        nonlocal active
+        active = False
+        return preflight.return_value
+
+    admit = AsyncMock(side_effect=verify)
+    monkeypatch.setattr(handler, "fast_voice_model", lambda: "inception/mercury-3")
+    monkeypatch.setattr(handler, "admit_voice_call_turn", admit)
+    preflight.side_effect = commit_and_hang_up
+    lanes = []
+    await handler.handle_chat_turn_admit(**args, schedule_context_dispatch=lanes.append)
+    if not authorized:
+        preflight.assert_not_called()
+        dispatch.assert_not_called()
+        return
+    await asyncio.wait_for(started.wait(), 1)
+    assert dispatch.call_args.kwargs["durable_voice_delivery"] == delivery
+    admit.assert_awaited_once()
+    release.set()
+    await lanes[0].task
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff,chats.persistence.client-encrypted
+@pytest.mark.asyncio
+@pytest.mark.parametrize("inner_key,offers_audio", [(None, True), ("wrapped", True), ("other", False)])
+async def test_saved_voice_chat_admits_speech_with_the_outer_encrypted_key(
+    lane_admission, monkeypatch, inner_key, offers_audio,
+):
+    args, _, _, started, release, _ = lane_admission
+    args["websocket"].scope = {"voice_call_session_id": "session"}
+    request = args["payload"]["inference_request"]
+    request["wellbeing_scores"] = {"isolation": 0.8}
+    message = request["message"]
+    message.update(role="user", voice_mode=True, voice_call_id="a" * 32,
+                   voice_turn_id=message["message_id"])
+    args["payload"].update(encrypted_chat_key="wrapped", encrypted_user_message={"encrypted_content": "ciphertext"})
+    if inner_key is not None:
+        request["encrypted_chat_key"] = inner_key
+    monkeypatch.setattr(handler, "fast_voice_model", lambda: "inception/mercury-3")
+    monkeypatch.setattr(handler, "admit_voice_call_turn", AsyncMock(return_value=VoiceCallDelivery(
+        True, message["voice_call_id"], message["message_id"], warm_speech=True,
+    )))
+    offers = []
+    monkeypatch.setattr(handler, "_offer_call_speech", lambda **offer: offers.append(offer))
+    lanes = []
+    await handler.handle_chat_turn_admit(**args, schedule_context_dispatch=lanes.append)
+    await asyncio.wait_for(started.wait(), 1)
+    release.set()
+    await lanes[0].task
+
+    admission_offers = [offer for offer in offers if offer["operation"] == "admit"]
+    assert len(admission_offers) == int(offers_audio)
+    if offers_audio:
+        assert admission_offers[0]["fields"]["chat_key"] == "wrapped"
+        assert admission_offers[0]["fields"]["utterance"] == message["content"]
+        assert admission_offers[0]["fields"]["wellbeing_scores"] == request["wellbeing_scores"]
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff,chats.persistence.client-encrypted
+@pytest.mark.asyncio
+async def test_voice_commit_reaches_the_call_while_main_context_binding_is_pending(lane_admission, monkeypatch):
+    from backend.core.api.app.services import client_context_continuation
+
+    args, preflight, dispatch, _, _, _ = lane_admission
+    args["websocket"].scope = {"voice_call_session_id": "session"}
+    payload = args["payload"]
+    message = payload["inference_request"]["message"]
+    message.update(role="user", voice_mode=True, voice_call_id="a" * 32,
+                   voice_turn_id=message["message_id"])
+    payload.update(encrypted_chat_key="wrapped", encrypted_user_message={"encrypted_content": "ciphertext"})
+    monkeypatch.setattr(handler, "fast_voice_model", lambda: "inception/mercury-3")
+    monkeypatch.setattr(handler, "admit_voice_call_turn", AsyncMock(return_value=VoiceCallDelivery(
+        True, message["voice_call_id"], message["message_id"], warm_speech=True,
+    )))
+    offers = []
+    monkeypatch.setattr(handler, "_offer_call_speech", lambda **offer: offers.append(offer))
+
+    async def bind(**_):
+        assert [offer["operation"] for offer in offers] == ["admit", "commit"]
+        assert offers[-1]["fields"] == {"version": 8}
+        dispatch.assert_not_called()
+        return "server-binding"
+
+    monkeypatch.setattr(client_context_continuation, "register_client_context", bind)
+
+    async def committed_preflight(**kwargs):
+        assert [offer["operation"] for offer in offers] == ["admit"]
+        admission = {**preflight.return_value, "committed_messages_v": 8}
+        admission["client_context_binding_ref"] = await kwargs["atomic_before_ack"](admission)
+        return admission
+
+    preflight.side_effect = committed_preflight
+    lanes = []
+    await handler.handle_chat_turn_admit(**args, schedule_context_dispatch=lanes.append)
+    assert [offer["operation"] for offer in offers] == ["admit", "commit"]
+    await lanes[0].close()
 
 
 # contract-test: supporting surface=rest_api assertions=chats.persistence.client-encrypted

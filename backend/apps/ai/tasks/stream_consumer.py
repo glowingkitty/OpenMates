@@ -6404,6 +6404,16 @@ async def _with_leading_text(text: str, stream: AsyncIterator[Any]) -> AsyncIter
         yield item
 
 
+async def _with_voice_opening(opening, stream: AsyncIterator[Any]) -> AsyncIterator[Any]:
+    """Keep accepted speech in the canonical assistant response stream."""
+    if opening is not None:
+        yield opening.text if opening.alone else f"{opening.text}\n\n"
+        if opening.alone:
+            return
+    async for item in stream:
+        yield item
+
+
 async def _with_chunks_after_closing_fence(
     stream: AsyncIterator[Any],
     chunks_after_closing_fence: Deque[str],
@@ -7094,6 +7104,10 @@ async def _consume_main_processing_stream(
     before_first_chunk_publish: Optional[Callable[[], Awaitable[None]]] = None,
     voice_waiting_started_at: float | None = None,
     owned_live_speech: Optional[List[Any]] = None,
+    fast_voice_call: bool = False,
+    voice_opening_task: Optional[asyncio.Task] = None,
+    early_voice_track: tuple[str, str, Any] | None = None,
+    early_voice_handoff_task: Optional[asyncio.Task] = None,
 ) -> tuple[str, bool, bool, list, Optional[Dict[str, Any]]]:
     """
     Consumes the async stream from handle_main_processing, aggregates the response,
@@ -7411,9 +7425,10 @@ async def _consume_main_processing_stream(
         always_include_skills=always_include_skills,  # Pass always-include skills from config
         user_overrides=user_overrides,  # Pass user overrides for skip-permission logic
         skill_config_dict=skill_config_dict,
-        on_reasoning_dispatch=announce_voice_reasoning if _speaks_call_confirmations(request_data) else None,
+        on_reasoning_dispatch=announce_voice_reasoning if not fast_voice_call and _speaks_call_confirmations(request_data) else None,
         read_steerable_artifact=read_artifact if artifact_steering_enabled else None,
         publish_artifact_revision=publish_artifact_revision if artifact_steering_enabled else None,
+        fast_voice_call=fast_voice_call,
     )
 
     stream_chunk_count = int((request_data.same_turn_checkpoint or {}).get("published_stream_chunk_count") or 0)
@@ -7500,7 +7515,7 @@ async def _consume_main_processing_stream(
                 )
             instant_ack_played = False
             categorized_call = False
-            if request_data.voice_mode and request_data.auto_speak_response:
+            if request_data.voice_mode and request_data.auto_speak_response and not fast_voice_call:
                 categorized_call = await _cached_voice_feedback(request_data, cache_service) is not None
                 if cache_service is not None and request_data.voice_call_id and _speaks_call_confirmations(request_data):
                     from backend.shared.python_utils.voice_call_registry import active_call_session
@@ -7572,16 +7587,9 @@ async def _consume_main_processing_stream(
                         log_prefix,
                         "assistant speech acknowledgement",
                     )
-            speech_metadata = {
-                "chat_id": request_data.chat_id,
-                "assistant_message_id": assistant_message_id,
-                "source_version": request_data.assistant_response_source_revision,
-                "selected_mate_id": preprocessing_result.selected_mate_id or request_data.mate_id,
-                "language": speech_language,
-                "voice_mode": request_data.voice_mode,
-                "voice_call_id": request_data.voice_call_id,
-                "voice_turn_id": request_data.voice_turn_id,
-            }
+            from backend.apps.ai.assistant_speech.live_turn_setup import make_live_speech_turn, speech_delivery_metadata
+
+            speech_metadata = speech_delivery_metadata(request_data, assistant_message_id, selected_mate.id, speech_language)
             app_use_announcement = None if request_data.voice_mode else build_app_use_announcement(
                 preprocessing_result.relevant_app_skills,
                 speech_language,
@@ -7599,24 +7607,21 @@ async def _consume_main_processing_stream(
                     )
 
             if request_data.voice_mode and request_data.auto_speak_response:
-                from backend.apps.audio.assistant_speech.realtime_turn import create_realtime_speech_turn
-
-                realtime_speech_turn = create_realtime_speech_turn(
-                    metadata=speech_metadata, user_id=request_data.user_id,
-                    voice_profile=voice_profile, directus=directus_service,
-                    cache=cache_service, secrets_manager=secrets_manager,
-                    on_first_audio=stop_waiting_speech,
-                    live_mock_context={
-                        "live_mock_mode": voice_speech_fixture.get("live_mock_mode", request_data.live_mock_mode),
-                        "live_mock_group": voice_speech_fixture.get("live_mock_group", request_data.live_mock_group),
-                    },
-                )
-                if owned_live_speech is not None:
-                    owned_live_speech.append(realtime_speech_turn)
-                    # The provider handshake overlaps model generation instead of
-                    # delaying the first spoken clause. Only an owned turn is
-                    # prewarmed: its owner cancels it on every exit path.
-                    realtime_speech_turn.prewarm()
+                if (fast_voice_call and early_voice_track is not None
+                        and early_voice_track[:2] == (selected_mate.id, speech_language)
+                        and (early_voice_track[2].reusable_prewarm() or early_voice_track[2].has_queued_speech())):
+                    realtime_speech_turn = early_voice_track[2]
+                    turn_timeline.mark("voice_tts_prewarm_reused")
+                else:
+                    realtime_speech_turn = make_live_speech_turn(
+                        request=request_data, metadata=speech_metadata, profile=voice_profile,
+                        directus=directus_service, cache=cache_service, secrets=secrets_manager,
+                        on_first_audio=stop_waiting_speech, fast_voice_call=fast_voice_call,
+                        encryption=encryption_service,
+                    )
+                    if owned_live_speech is not None:
+                        owned_live_speech.append(realtime_speech_turn)
+                        realtime_speech_turn.prewarm()
 
             async def dispatch_speech_segment(segment):
                 nonlocal waiting_speech_segment
@@ -7655,6 +7660,8 @@ async def _consume_main_processing_stream(
                 if realtime_speech_turn is not None:
                     # EOS queues behind handoffs but never waits for synthesis.
                     realtime_speech_turn.finish_input()
+                    if not await realtime_speech_turn.finish_registration():
+                        return
                 await _seal_automatic_assistant_speech_manifest(
                     metadata=metadata, directus_service=directus_service,
                     voice_profile=voice_profile, cache_service=cache_service,
@@ -7686,8 +7693,10 @@ async def _consume_main_processing_stream(
                 ),
                 finalize_speech=finalize_speech_segments,
                 sequence_offset=1 if app_use_announcement else 0,
+                fast_call=fast_voice_call,
             )
-            if request_data.voice_mode and request_data.auto_speak_response and not instant_ack_played and not categorized_call:
+            if (request_data.voice_mode and request_data.auto_speak_response and not fast_voice_call
+                    and not instant_ack_played and not categorized_call):
                 from backend.apps.ai.assistant_speech.voice_waiting import DelayedVoiceWaiting
 
                 voice_waiting = DelayedVoiceWaiting(
@@ -7861,6 +7870,39 @@ async def _consume_main_processing_stream(
     # The message that replaces a warm Project edit its safety verdict refused.
     warm_edit_withdrawal_notice: Optional[str] = None
     wellbeing_assessment = await publish_wellbeing(cache_service, request_data, preprocessing_result)
+    voice_opening = None
+    if not live_answer_gate.enabled and not wellbeing_card_due(wellbeing_assessment):
+        from backend.apps.ai.processing.fast_voice_opening import VoiceOpening, approved_voice_opening
+        from backend.apps.ai.processing.voice_opening_handoff import read_call_prefix
+        from backend.shared.python_utils.fast_voice_settings import fast_voice_model
+
+        recorded = None
+        if cache_service is not None and encryption_service is not None and fast_voice_model():
+            recorded = await read_call_prefix(cache_service, encryption_service, request_data, task_id)
+
+        if (early_voice_handoff_task is not None and early_voice_track is not None
+                and realtime_speech_turn is early_voice_track[2]):
+            voice_opening = await early_voice_handoff_task
+        if (voice_opening is None and fast_voice_call and voice_opening_task is not None
+                and realtime_speech_turn is not None):
+            voice_opening = await approved_voice_opening(
+                draft_task=voice_opening_task, request=request_data, preprocessing=preprocessing_result,
+                cache=cache_service,
+                explicit_route=bool(user_overrides and user_overrides.has_overrides),
+            )
+        if recorded is not None:
+            standalone = bool(
+                voice_opening is not None and voice_opening.text == recorded.text and voice_opening.alone,
+            )
+            # The already accepted clause stays in the same canonical message.
+            # Only ordinary routing can decide to omit the main response.
+            voice_opening = VoiceOpening(recorded.text, standalone, recorded.model)
+        if voice_opening is not None and voice_opening.alone:
+            provider_id, model_id = voice_opening.model.split("/", 1)
+            settings = celery_config.config_manager
+            voice_model_name = settings.get_model_display_name(model_id, provider_id) if settings else None
+            stream_model_name = voice_model_name or model_id
+            successful_model_id = voice_opening.model
     wellbeing_card_ref = ""
     if (not independent_reply and wellbeing_card_due(wellbeing_assessment)
             and directus_service and encryption_service and user_vault_key_id):
@@ -7874,7 +7916,7 @@ async def _consume_main_processing_stream(
     pre_main_open = True
     try:
         async for chunk in _with_leading_text(wellbeing_card_ref, _with_chunks_after_closing_fence(
-            main_processing_stream, chunks_after_closing_fence
+            _with_voice_opening(voice_opening, main_processing_stream), chunks_after_closing_fence
         )):
             # Internal setup frames do not publish answer content. Let the
             # provider run while sealed metadata persists, then join before
@@ -7951,7 +7993,7 @@ async def _consume_main_processing_stream(
             if isinstance(chunk, dict) and "__voice_skill_phase__" in chunk:
                 if work_cues:
                     work_cues.clear()
-                if speech_tracker is not None and request_data.voice_mode:
+                if speech_tracker is not None and request_data.voice_mode and not fast_voice_call:
                     from backend.apps.ai.assistant_speech.voice_status import (
                         build_skill_recap, build_voice_app_use_announcement,
                     )

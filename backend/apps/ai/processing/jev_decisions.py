@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Optional
 
+import httpx
+
 from backend.core.api.app.utils.secrets_manager import SecretsManager
 from backend.shared.providers.typesafe.client import DecisionResponseInvalid, JevDecisionClient
 from backend.shared.providers.typesafe.models import ChoiceAnswer, DecisionResponse, NoulAnswer, ScoreAnswer
@@ -19,6 +21,7 @@ async def evaluate_jev_decisions(
     max_retries: int = 1,
     telemetry_task_id: Optional[str] = None,
     telemetry_purpose: Optional[str] = None,
+    http_client: httpx.AsyncClient | None = None,
 ) -> DecisionResponse:
     if telemetry_purpose == "preprocess_decision":
         from backend.apps.ai.testing.voice_pipeline_fixture import jev_response
@@ -33,10 +36,11 @@ async def evaluate_jev_decisions(
 
         return await evaluate_safety_decision(
             state=state, questions=questions, secrets_manager=secrets_manager,
-            task_id=telemetry_task_id, purpose=telemetry_purpose, decode=decode,
+            task_id=telemetry_task_id, purpose=telemetry_purpose, decode=decode, http_client=http_client,
         )
     client = JevDecisionClient(secrets_manager=secrets_manager, model=model_id, max_retries=max_retries,
-                               telemetry_task_id=telemetry_task_id, telemetry_purpose=telemetry_purpose)
+                               telemetry_task_id=telemetry_task_id, telemetry_purpose=telemetry_purpose,
+                               http_client=http_client)
     return await client.evaluate(state=state, questions=questions)
 
 

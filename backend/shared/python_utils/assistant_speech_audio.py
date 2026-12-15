@@ -13,10 +13,56 @@ import binascii
 import hashlib
 import re
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
 from backend.shared.python_utils.voice_call_registry import active_call_session
+
+LIVE_PCM_MIME_TYPE = "audio/pcm"
+LIVE_PCM_BYTES_PER_MS = 48  # Mono signed PCM16 little-endian at 24 kHz.
+
+
+@dataclass(frozen=True)
+class CallPlaybackSocket:
+    """The authenticated call endpoint's local send callback and authority."""
+
+    user_id: str
+    session_id: str
+    chat_id: str
+    send: Callable[[dict[str, Any]], Awaitable[None]]
+
+
+# The only API process that can send to the call is the one holding its socket.
+# No packets or callbacks are registered on reconnect under an old call ID.
+call_playback_sockets: dict[str, CallPlaybackSocket] = {}
+
+
+async def _call_socket_delivery(
+    payload: dict[str, object], owner_hash: str, cache: Any,
+) -> str | None:
+    """Return None only for calls using the legacy chat socket transport."""
+    call_id = str(payload["voice_call_id"])
+    client = await cache.client
+    if client is None:
+        return "authority_unavailable"
+    values = await client.hmget(
+        f"voice:call:{call_id}", "user", "session", "chat", "state", "playback_on_call_socket",
+    )
+    owner, session, chat, state, direct = [
+        value.decode() if isinstance(value, bytes) else value for value in values
+    ]
+    if direct != "1":
+        return None
+    if (state != "active" or chat != payload["chat_id"] or not isinstance(owner, str)
+            or hashlib.sha256(owner.encode()).hexdigest() != owner_hash):
+        return "inactive_call"
+    socket = call_playback_sockets.get(call_id)
+    if socket is None or (socket.user_id, socket.session_id, socket.chat_id) != (owner, session, chat):
+        return "owner_connection_unavailable"
+    await socket.send({"type": "assistant_speech_audio", "payload": payload, "call_id": call_id})
+    return "delivered"
+
 
 MAX_AUDIO_CHUNK_BYTES = 32 * 1024
 MAX_AUDIO_CHUNKS = 4096
@@ -79,7 +125,7 @@ def validate_assistant_speech_sealed_segments(payload: Mapping[str, object]) -> 
 
 
 def validate_assistant_speech_audio_event(
-    envelope: object, *, channel: object,
+    envelope: object, *, channel: object, allow_raw_pcm: bool = False,
 ) -> dict[str, object]:
     """Return only an exact valid wire payload or raise a content-free category.
 
@@ -131,7 +177,8 @@ def validate_assistant_speech_audio_event(
         raise ValueError("invalid_audio_kind_sequence")
     if not all(_integer(payload[field], 1) for field in ("source_version", "execution_version")):
         raise ValueError("invalid_version")
-    if payload["mime_type"] != "audio/mpeg":
+    raw_pcm = payload["mime_type"] == LIVE_PCM_MIME_TYPE
+    if payload["mime_type"] != "audio/mpeg" and not (raw_pcm and allow_raw_pcm and kind == "voice_prose_turn"):
         raise ValueError("invalid_audio_kind")
     index_limit = MAX_AUDIO_CHUNKS - 1 if phase == "chunk" else MAX_AUDIO_CHUNKS
     if not _integer(payload["chunk_index"], 0, index_limit) or phase == "start" and payload["chunk_index"] != 0:
@@ -173,7 +220,7 @@ def validate_assistant_speech_audio_event(
             decoded = base64.b64decode(encoded, validate=True)
         except (ValueError, binascii.Error):
             raise ValueError("invalid_audio_encoding") from None
-        if not 1 <= len(decoded) <= MAX_AUDIO_CHUNK_BYTES:
+        if not 1 <= len(decoded) <= MAX_AUDIO_CHUNK_BYTES or (raw_pcm and len(decoded) % 2):
             raise ValueError("invalid_audio_size")
         if base64.b64encode(decoded).decode("ascii") != encoded:
             raise ValueError("invalid_audio_encoding")
@@ -196,6 +243,10 @@ async def route_assistant_speech_audio(
     except ValueError:
         return "invalid_event"
     try:
+        if session_lookup is active_call_session:
+            direct = await _call_socket_delivery(payload, envelope["user_id_hash"], cache)
+            if direct is not None:
+                return direct
         owners = [
             user_id for user_id in manager.active_connections
             if isinstance(user_id, str)

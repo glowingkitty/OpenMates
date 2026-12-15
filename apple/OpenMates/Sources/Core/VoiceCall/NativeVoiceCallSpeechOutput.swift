@@ -128,8 +128,12 @@ final class NativeVoiceCallSpeechEngineOutput: NativeVoiceCallSpeechSink {
     private let node = AVAudioPlayerNode()
     private let tempo = AVAudioUnitTimePitch()
     private let format: AVAudioFormat?
+    private let pcmInputFormat = AVAudioFormat(
+        commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false
+    )
     private weak var engine: AVAudioEngine?
     private var decoder: NativeVoiceCallMP3StreamDecoder?
+    private var pcmConverter: AVAudioConverter?
     private var events: (@MainActor (NativeVoiceCallSpeechSinkEvent) -> Void)?
     private var generation = UUID()
     private var started = false
@@ -138,6 +142,9 @@ final class NativeVoiceCallSpeechEngineOutput: NativeVoiceCallSpeechSink {
     private var scheduledFrames: AVAudioFramePosition = 0
     private var scheduledEnd: AVAudioFramePosition = 0
     private var starvedFrames: AVAudioFramePosition = 0
+    #if DEBUG && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+    private var proofBufferScheduled = false
+    #endif
 
     init() {
         format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44_100, channels: 1, interleaved: false)
@@ -160,22 +167,52 @@ final class NativeVoiceCallSpeechEngineOutput: NativeVoiceCallSpeechSink {
         self.events = events
     }
 
-    func append(_ mp3: Data) throws {
-        guard let decoder else { throw NativeVoiceCallError.audioUnavailable }
-        for buffer in try decoder.append(mp3) { try schedule(buffer) }
+    func openPCM(_ events: @escaping @MainActor (NativeVoiceCallSpeechSinkEvent) -> Void) throws {
+        stop()
+        guard let format, let pcmInputFormat, engine?.isRunning == true,
+              let converter = AVAudioConverter(from: pcmInputFormat, to: format)
+        else { throw NativeVoiceCallError.audioUnavailable }
+        converter.primeMethod = .none
+        pcmConverter = converter
+        self.events = events
+    }
+
+    func append(_ audio: Data) throws {
+        #if DEBUG && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+        if !audio.isEmpty { NativeVoiceCallSimulatorProbe.audioArrived() }
+        #endif
+        if let pcmConverter, let pcmInputFormat {
+            let samples = try NativeVoiceCallPCM.decode(audio)
+            let count = AVAudioFrameCount(samples.count)
+            guard count > 0, let input = AVAudioPCMBuffer(pcmFormat: pcmInputFormat, frameCapacity: count),
+                  let channel = input.floatChannelData?[0] else { throw NativeVoiceCallError.audioUnavailable }
+            input.frameLength = count
+            samples.withUnsafeBufferPointer { source in
+                if let base = source.baseAddress { channel.update(from: base, count: samples.count) }
+            }
+            try convertPCM(pcmConverter, input: input)
+        } else if let decoder {
+            for buffer in try decoder.append(audio) { try schedule(buffer) }
+        } else {
+            throw NativeVoiceCallError.audioUnavailable
+        }
     }
 
     func finish() throws {
-        guard let decoder else { throw NativeVoiceCallError.audioUnavailable }
-        for buffer in try decoder.finish() { try schedule(buffer) }
+        if let pcmConverter { try convertPCM(pcmConverter, input: nil) }
+        else if let decoder { for buffer in try decoder.finish() { try schedule(buffer) } }
+        else { throw NativeVoiceCallError.audioUnavailable }
         finished = true
         if outstanding == 0 { complete() }
     }
 
     func stop() {
         generation = UUID()
-        events = nil; decoder = nil
+        events = nil; decoder = nil; pcmConverter = nil
         started = false; finished = false; outstanding = 0
+        #if DEBUG && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+        proofBufferScheduled = false
+        #endif
         scheduledFrames = 0; scheduledEnd = 0; starvedFrames = 0
         if engine != nil { node.stop() }
     }
@@ -195,6 +232,28 @@ final class NativeVoiceCallSpeechEngineOutput: NativeVoiceCallSpeechSink {
         return milliseconds.isFinite ? Int(min(3_600_000, max(0, milliseconds))) : 0
     }
 
+    private func convertPCM(_ converter: AVAudioConverter, input: AVAudioPCMBuffer?) throws {
+        guard let format, let pcmInputFormat else { throw NativeVoiceCallError.audioUnavailable }
+        let ratio = format.sampleRate / pcmInputFormat.sampleRate
+        let capacity = AVAudioFrameCount(ceil(Double(input?.frameLength ?? 0) * ratio)) + 256
+        var supplied = false
+        while true {
+            guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity)
+            else { throw NativeVoiceCallError.audioUnavailable }
+            var error: NSError?
+            let state = converter.convert(to: output, error: &error) { _, flag in
+                guard let input else { flag.pointee = .endOfStream; return nil }
+                guard !supplied else { flag.pointee = .noDataNow; return nil }
+                supplied = true
+                flag.pointee = .haveData
+                return input
+            }
+            guard error == nil, state != .error else { throw NativeVoiceCallError.audioUnavailable }
+            if output.frameLength > 0 { try schedule(output) }
+            if state != .haveData || output.frameLength == 0 { return }
+        }
+    }
+
     private func schedule(_ buffer: AVAudioPCMBuffer) throws {
         guard let engine, engine.isRunning else { throw NativeVoiceCallError.audioUnavailable }
         let frames = AVAudioFramePosition(buffer.frameLength)
@@ -207,9 +266,16 @@ final class NativeVoiceCallSpeechEngineOutput: NativeVoiceCallSpeechSink {
         }
         scheduledEnd += frames; scheduledFrames += frames; outstanding += 1
         let token = generation
+        #if DEBUG && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+        let isFirstAudibleProofBuffer = !proofBufferScheduled && NativeVoiceCallSimulatorProbe.isAudible(buffer)
+        if isFirstAudibleProofBuffer { proofBufferScheduled = true }
+        #endif
         node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack,
                             completionHandler: NativeAudioCallbacks.playedBack { [weak self] in
             guard let self, self.generation == token else { return }
+            #if DEBUG && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+            if isFirstAudibleProofBuffer { NativeVoiceCallSimulatorProbe.audioPlayed() }
+            #endif
             self.outstanding = max(0, self.outstanding - 1)
             if self.finished, self.outstanding == 0 { self.complete() }
         })
@@ -223,7 +289,146 @@ final class NativeVoiceCallSpeechEngineOutput: NativeVoiceCallSpeechSink {
     private func complete() {
         let events = events
         self.events = nil
+        #if DEBUG && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+        if events != nil { NativeVoiceCallSimulatorProbe.audioCompleted() }
+        #endif
         events?(.drained)
     }
 }
+
+#if DEBUG && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+/// Timing probe for an explicit, signed-in XCUITest on the isolated backend.
+/// Only a played, non-silent assistant PCM buffer counts. System cues use a
+/// different player and cannot satisfy the probe.
+enum NativeVoiceCallSimulatorProbe {
+    static var fixtureRequested: Bool {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["OPENMATES_SERVER_DOMAIN"]?.hasSuffix(".e2b.app") == true
+            && environment["OPENMATES_TEST_VOICE_PCM_CHUNKS"] != nil
+    }
+
+    static var fixture: Data? {
+        guard fixtureRequested else { return nil }
+        let environment = ProcessInfo.processInfo.environment
+        guard let count = environment["OPENMATES_TEST_VOICE_PCM_CHUNKS"].flatMap(Int.init),
+              (1...27).contains(count) else { return nil }
+        var encoded = ""
+        for index in 0..<count {
+            guard let chunk = environment["OPENMATES_TEST_VOICE_PCM_\(index)"],
+                  (1...4_096).contains(chunk.utf8.count) else { return nil }
+            encoded += chunk
+        }
+        guard let pcm = Data(base64Encoded: encoded), !pcm.isEmpty, pcm.count <= 80_000,
+              pcm.count.isMultiple(of: 2) else { return nil }
+        return pcm
+    }
+
+    @MainActor private static var speechEnd: ContinuousClock.Instant?
+    @MainActor private static var firstBufferPlayed = false
+    @MainActor private static var firstAudioArrived = false
+
+    static func send(_ pcm: Data, append: @Sendable (Data) async -> Bool) async {
+        let clock = ContinuousClock()
+        NativeDiagnostics.event("isolated_voice_input_started", category: "voice_call", counts: ["bytes": pcm.count])
+        do {
+            try await clock.sleep(for: .milliseconds(1200))
+            let start = clock.now
+            // Send real-time 20 ms frames, including silence for endpointing.
+            let samplesPerFrame = 320
+            let bytesPerFrame = samplesPerFrame * 2
+            let spokenFrames = (pcm.count + bytesPerFrame - 1) / bytesPerFrame
+            let silence = Data(count: bytesPerFrame)
+            for frame in 0..<(spokenFrames + 60) {
+                let offset = frame * bytesPerFrame
+                let scheduled = start.advanced(by: .milliseconds(frame * 20))
+                try await clock.sleep(until: scheduled, tolerance: .zero)
+                let dispatched = clock.now
+                let payload = offset < pcm.count ? pcm.subdata(in: offset..<min(pcm.count, offset + bytesPerFrame)) : silence
+                if frame == spokenFrames - 1 {
+                    await MainActor.run {
+                        let finalFrameMilliseconds = payload.count / 32
+                        speechEnd = clock.now.advanced(by: .milliseconds(finalFrameMilliseconds))
+                        firstBufferPlayed = false
+                        firstAudioArrived = false
+                        let endEpochMilliseconds = Int64(Date().timeIntervalSince1970 * 1_000)
+                            + Int64(finalFrameMilliseconds)
+                        NativeDiagnostics.info("isolated_voice_input_end_epoch_ms=\(endEpochMilliseconds)",
+                                               category: "voice_call")
+                    }
+                }
+                let accepted = await append(payload)
+                let dispatchDelay = milliseconds(scheduled.duration(to: dispatched))
+                let sendDelay = milliseconds(dispatched.duration(to: clock.now))
+                if frame < 5 || sendDelay >= 100 || !accepted {
+                    NativeDiagnostics.info("isolated_voice_input_frame=\(frame) accepted=\(accepted) " +
+                                           "dispatch_ms=\(dispatchDelay) send_ms=\(sendDelay)", category: "voice_call")
+                }
+                guard accepted else {
+                    NativeDiagnostics.event("isolated_voice_input_stopped", category: "voice_call", counts: ["frames": frame])
+                    return
+                }
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            NativeDiagnostics.warning("Isolated voice fixture clock failed", category: "voice_call")
+        }
+    }
+
+    static func isAudible(_ buffer: AVAudioPCMBuffer) -> Bool {
+        guard fixtureRequested,
+              let channel = buffer.floatChannelData?[0] else { return false }
+        return UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)).contains { abs($0) >= 0.003 }
+    }
+
+    @MainActor static func transcriptFinal() {
+        guard let milliseconds = playbackMilliseconds() else { return }
+        NativeDiagnostics.info("isolated_voice_final_transcript_ms=\(milliseconds)", category: "voice_call")
+    }
+
+    @MainActor static func admissionAccepted() {
+        guard let milliseconds = playbackMilliseconds() else { return }
+        NativeDiagnostics.info("isolated_voice_admission_accepted_ms=\(milliseconds)", category: "voice_call")
+    }
+
+    @MainActor static func audioArrived() {
+        guard !firstAudioArrived, let milliseconds = playbackMilliseconds() else { return }
+        firstAudioArrived = true
+        NativeDiagnostics.info("isolated_voice_first_audio_received_ms=\(milliseconds)", category: "voice_call")
+    }
+
+    @MainActor static func audioPlayed() {
+        guard !firstBufferPlayed, let milliseconds = playbackMilliseconds() else { return }
+        firstBufferPlayed = true
+        NativeDiagnostics.info("isolated_voice_first_non_silent_buffer_played_ms=\(milliseconds)", category: "voice_call")
+    }
+
+    @MainActor static func audioCompleted() {
+        guard firstBufferPlayed, let milliseconds = playbackMilliseconds() else { return }
+        speechEnd = nil
+        firstBufferPlayed = false
+        NativeDiagnostics.info("isolated_voice_last_buffer_played_ms=\(milliseconds)", category: "voice_call")
+    }
+
+    static func writerTiming(_ frame: Int, contended: Bool, queued: Duration, scope: Duration, socket: Duration) {
+        NativeDiagnostics.info("isolated_voice_writer_frame=\(frame) queue_ms=\(milliseconds(queued)) " +
+                               "scope_ms=\(milliseconds(scope)) socket_ms=\(milliseconds(socket)) contended=\(contended)",
+                               category: "voice_call")
+    }
+
+    @MainActor private static func playbackMilliseconds() -> Int64? {
+        guard let end = speechEnd else { return nil }
+        let duration = end.duration(to: ContinuousClock().now)
+        guard duration > .zero else { return nil }
+        return milliseconds(duration)
+    }
+
+    private static func milliseconds(_ duration: Duration) -> Int64 {
+        let elapsed = duration.components
+        let attosecondsPerMillisecond: Int64 = 1_000_000_000_000_000
+        return elapsed.seconds * 1_000
+            + (elapsed.attoseconds + attosecondsPerMillisecond - 1) / attosecondsPerMillisecond
+    }
+}
+#endif
 #endif

@@ -1,6 +1,6 @@
 //! Socket-free voice-call turn preparation for the web shared Worker. The page
 //! sends the frames on its one main socket; the core builds them. A call
-//! prepares the text-independent half when speech probably ended and commits
+//! prepares the text-independent half during capture and commits
 //! the text-dependent half on the final transcript. Wraps the sans-IO stages of
 //! `send_turn_stages.rs`, so the payload equals the socket path's.
 //! Voice admission requires `turn_id == message_id`, so one id serves both.
@@ -17,6 +17,8 @@ pub(in crate::client) struct PreparedVoiceTurn {
     turn_id: String,
     generation: u64,
     context: TurnSnapshotContext,
+    /// The call negotiated the existing two-phase Project context protocol.
+    pub(in crate::client) defer_project_context: bool,
 }
 
 /// Result of committing the final transcript. Nothing has been sent: the page
@@ -28,6 +30,8 @@ pub(in crate::client) struct CommittedVoiceTurn {
     pub(in crate::client) user_message: Plain<Value>,
     /// Whether the turn asks for an AI reply.
     pub(in crate::client) wait_ai: bool,
+    pub(in crate::client) project_context:
+        Option<super::super::voice_turn_public::VoiceTurnProjectContext>,
 }
 
 impl Client {
@@ -74,6 +78,7 @@ impl Client {
             turn_id: turn_id.into(),
             generation: self.generation,
             context,
+            defer_project_context: false,
         })
     }
 
@@ -175,7 +180,11 @@ impl Client {
             .get(chat_id)
             .and_then(|row| row["messages_v"].as_u64())
             .unwrap_or(0);
-        messages == 0 || self.history.get(chat_id).is_some_and(|rows| !rows.is_empty())
+        messages == 0
+            || self
+                .history
+                .get(chat_id)
+                .is_some_and(|rows| !rows.is_empty())
     }
 
     /// Loads the call chat again from the server: its stored row with the key
@@ -238,6 +247,7 @@ impl Client {
             turn_id,
             generation,
             context,
+            defer_project_context,
         } = prepared;
         if self.generation != generation {
             return Err(Error::Cancelled);
@@ -251,18 +261,55 @@ impl Client {
         if let Some(created) = created_at.filter(|created| *created > 0) {
             stage.created = created;
         }
+        // A saved chat's authoritative Focus is resolved by the deferred
+        // read. The local encrypted display state can lag a Focus change.
+        let use_deferred_context = defer_project_context && !new_chat && stage.wait_ai;
+        let deferred_request_id = use_deferred_context.then(|| uuid::Uuid::new_v4().to_string());
+        let personal_catalog_chars = context.personal_chars;
         let (admit, turn) = self
             .finish_turn_admission(
-                context, stage, &chat_id, &turn_id, &turn_id, final_text, key, wrapped, baseline,
-                new_chat, &cancel, generation, options, false, None, &scope,
+                context,
+                stage,
+                &chat_id,
+                &turn_id,
+                &turn_id,
+                final_text,
+                key,
+                wrapped,
+                baseline,
+                new_chat,
+                &cancel,
+                generation,
+                options,
+                false,
+                None,
+                deferred_request_id.as_deref(),
+                &scope,
             )
             .await?;
+        let project_context = deferred_request_id.map(|request_id| {
+            let inference = &admit["inference_request"];
+            super::super::voice_turn_public::VoiceTurnProjectContext {
+                identity: json!({"chat_id":chat_id,"turn_id":turn_id,"message_id":turn_id,
+                    "request_id":request_id,"team_id":null}),
+                scope,
+                final_text: Plain::new(text(&inference["message"], "content").to_owned()),
+                personal_catalog: Plain::new(
+                    inference["memory_catalog"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default(),
+                ),
+                personal_catalog_chars,
+            }
+        });
         let user_message = Plain::new(admit["encrypted_user_message"].clone());
         self.remember_voice_user_row(&chat_id, &turn_id, &user_message);
         Ok(CommittedVoiceTurn {
             admit,
             user_message,
             wait_ai: turn.wait_ai,
+            project_context,
         })
     }
 }

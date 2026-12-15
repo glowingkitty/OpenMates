@@ -87,14 +87,19 @@ export function beginVoiceTurn(chatId: string, turnId: string): Promise<VoiceTur
 }
 
 /** Hand the socket's snapshot result to the core (text-independent stage). */
-export async function prepareVoiceTurn(voiceId: string, snapshotResult: Record<string, unknown>): Promise<void> {
-	await call('prepare', { voiceId, snapshotResult });
+export function prepareVoiceTurn(voiceId: string, snapshotResult: Record<string, unknown>): Promise<VoiceTurnProtocol['prepare']['response']> {
+	return call('prepare', { voiceId, snapshotResult });
 }
 
 /** Final transcript: the core returns the encrypted admit payload. */
 export function commitVoiceTurn(request: VoiceTurnProtocol['commit']['request']): Promise<VoiceTurnProtocol['commit']['response']> {
 	rustVoiceTurnStats.commits++;
 	return call('commit', request);
+}
+
+/** Resolve the deferred Project job owned by this committed turn. */
+export function voiceTurnProjectDetails(voiceId: string): Promise<VoiceTurnProtocol['projectDetails']['response']> {
+	return call('projectDetails', { voiceId });
 }
 
 /** Drop a begun or prepared turn; nothing is sent. Never throws. */

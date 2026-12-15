@@ -94,6 +94,7 @@ async def charge_audio_generation_credits(
     log_prefix: str,
     raise_on_failure: bool = False,
     team_id: Optional[str] = None,
+    reservation_charge_id: str | None = None,
 ) -> Optional[dict[str, Any]]:
     """Charge generated-audio usage after successful provider output."""
     if credits <= 0:
@@ -120,7 +121,7 @@ async def charge_audio_generation_credits(
             "credits": credits,
             "skill_id": skill_id,
             "app_id": app_id,
-            "idempotency_key": f"audio:{task_id}:{request_id}",
+            "idempotency_key": reservation_charge_id or f"audio:{task_id}:{request_id}",
             "usage_details": usage_details,
             "api_key_hash": api_key_hash,
             "device_hash": device_hash,

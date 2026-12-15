@@ -492,6 +492,55 @@ async def test_persists_owner_scoped_manifest_and_one_plaintext_free_record_per_
     assert repeated["dispatch_segment_ids"] == []
 
 
+# contract-test: supporting surface=rest_api assertions=assistant-speech.segmentation.immutable-source,assistant-speech.playback.fast-call-order
+@pytest.mark.asyncio
+async def test_live_voice_track_is_created_with_one_durable_lease(monkeypatch) -> None:
+    monkeypatch.setenv("OPENMATES_FAST_VOICE_ENABLED", "1")
+    rows = {"assistant_speech_manifests": {}, "assistant_speech_segments": {}}
+
+    class Directus:
+        async def create_item(self, collection, data):
+            records = rows[collection]
+            row_id = data["id"]
+            if row_id in records:
+                return False, None
+            records[row_id] = data.copy()
+            return True, data
+
+        async def get_items(self, collection, *, params, no_cache):
+            field = "manifest_id" if collection == "assistant_speech_manifests" else "segment_id"
+            identity = params[f"filter[{field}][_eq]"]
+            return [record for record in rows[collection].values() if record[field] == identity]
+
+    directus = Directus()
+    arguments = {
+        "user_id": "owner-1",
+        "chat_id": "chat-1",
+        "assistant_message_id": "message-1",
+        "source_version": 1,
+        "voice_profile": {"key": "warm_neutral", "version": 1},
+        "voice_call_id": "call-1",
+        "segments": [{"segment_id": "track-1", "kind": "voice_prose_turn", "sequence": 0, "source_hash": "hash"}],
+    }
+
+    first = await create_manifest_and_segments(directus, **arguments, live_track_lease_id="winner")
+    second = await create_manifest_and_segments(directus, **arguments, live_track_lease_id="retry")
+    track, = rows["assistant_speech_segments"].values()
+    assert first["dispatch_segment_ids"] == ["track-1"]
+    assert first["manifest_id"] == second["manifest_id"] == track["manifest_id"]
+    assert second["dispatch_segment_ids"] == []
+    assert track["status"] == "generating"
+    assert track["execution_version"] == 1
+    assert track["lease_id"] == "winner"
+    assert track["lease_expires_at"]
+
+    track["status"] = "error"
+    failed = await create_manifest_and_segments(directus, **arguments, live_track_lease_id="retry")
+    assert failed["dispatch_segment_ids"] == []
+    assert track["lease_id"] == "winner"
+    assert len(rows["assistant_speech_manifests"]) == 1
+
+
 # contract-test: direct surface=rest_api assertions=assistant-speech.segmentation.immutable-source,assistant-speech.lifecycle.disable-delete-invalidate
 @pytest.mark.asyncio
 async def test_rewritten_segment_is_invalidated_and_replaces_only_its_manifest_entry() -> None:

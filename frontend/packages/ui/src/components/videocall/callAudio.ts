@@ -314,8 +314,11 @@ export class CallAudio {
   get playbackAudioTime(): number | null { return this.context?.currentTime ?? null; }
 
   playPcm16(data: string, sampleRate = 24_000): CallAudioPlaybackSchedule | null {
+    return this.playPcmSamples(decodePcm16(data), sampleRate);
+  }
+
+  playPcmSamples(samples: Float32Array, sampleRate: number, played?: () => void): CallAudioPlaybackSchedule | null {
     if (this.stopped || !this.context) return null;
-    const samples = decodePcm16(data);
     if (!samples.length) return null;
     const buffer = this.context.createBuffer(1, samples.length, sampleRate);
     const channel = new Float32Array(samples.length);
@@ -332,6 +335,7 @@ export class CallAudio {
       this.playback.delete(source);
       source.disconnect();
       if (this.playback.size === 0) this.onSpeaking(false, false);
+      played?.();
     };
     source.start(start);
     return { startTime: start, duration: buffer.duration, sampleRate };

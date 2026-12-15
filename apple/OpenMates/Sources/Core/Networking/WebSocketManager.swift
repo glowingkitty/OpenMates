@@ -137,9 +137,14 @@ final class WebSocketManager: NSObject, ObservableObject, URLSessionWebSocketDel
     /// any refresh cookie precedence over that query token, so automatic cookie
     /// aliases must not shadow it. Nil/empty tokens retain legacy cookie auth.
     func connectionRequest(profile: ServerProfile, sessionID: String, token: String?, origin: String) -> URLRequest? {
-        canonicalStorageConfiguration.socketRequest(profile: profile, sessionID: sessionID, token: token, origin: origin,
+        let request = canonicalStorageConfiguration.socketRequest(profile: profile, sessionID: sessionID, token: token, origin: origin,
             headers: APIClient.nativeClientHeaders,
             additionalCapabilities: metadataRecoveryCoordinator == nil ? [] : ["chat_metadata_recovery"])
+        #if DEBUG && os(iOS) && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+        return request.map { ServerConfiguration.isolatedVoiceIngress($0) ?? $0 }
+        #else
+        return request
+        #endif
     }
 
     func configureSyncStateProvider(_ provider: @escaping () -> SyncClientState) {
@@ -1601,6 +1606,16 @@ final class WebSocketManager: NSObject, ObservableObject, URLSessionWebSocketDel
             self.handleDisconnect(authenticationRejected: closeCode == .policyViolation)
         }
     }
+
+    #if DEBUG && os(iOS) && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
+                                willPerformHTTPRedirection response: HTTPURLResponse,
+                                newRequest request: URLRequest,
+                                completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        let isIsolated = task.originalRequest?.value(forHTTPHeaderField: "E2B-Traffic-Access-Token") != nil
+        completionHandler(isIsolated ? nil : request)
+    }
+    #endif
 
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
                                 didCompleteWithError error: Error?) {

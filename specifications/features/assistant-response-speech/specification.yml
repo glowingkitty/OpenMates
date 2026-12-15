@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.assistant-response-speech
-version: 11
+version: 12
 status: approved
 title: Assistant Response Speech
 summary: >
@@ -463,6 +463,19 @@ assertions:
       shared pre/main/post decisions, automatic model and thinking routing, permissions, ethics, Learning
       Mode, skills and rich embeds remain intact; ordinary independent message listening resumes after hangup.
     depends_on: [models.SpeechSegment, models.PlaybackQueue, examples.live_call_streaming]
+  - id: assistant-speech.playback.fast-call-order
+    type: behavior
+    must: >-
+      An approved fast-voice opening plays first. Main-answer speech follows it in the same Mate voice
+      without overlap. For longer results, the main response starts with a short outcome summary and keeps
+      the expanded result in its chat content and cards. Fast-call speech stays within 440 submitted characters
+      and ends at a complete clause. Both texts and all cards belong to one encrypted assistant message. Call audio is
+      transient. Permission, credit, encryption and Jev checks precede playback. The warm call holds an exclusive
+      playback claim and a scoped wallet reservation. It streams each reply through its own context on the same
+      ElevenLabs connection. The speech ledger can settle that reservation after playback starts.
+      Hangup and interruption discard pending playback while authorized work continues unless
+      explicitly cancelled through the normal controls.
+    depends_on: [models.SpeechSegment, models.PlaybackQueue, examples.fast_call_order]
   - id: assistant-speech.execution.web-paragraph-demand
     type: invariant
     must: For web voice-message replies, Auto speak response, and manual Speak, registering all immutable paragraph identities and chapter labels makes no Mistral request for later paragraphs. The first needed paragraph is requested alone. During playback, only the immediate next missing paragraph is requested once when the current paragraph has at most six seconds of audible playback left; the following paragraph waits until playback progresses through its predecessor. Selecting an unready chapter requests that chapter immediately. A paragraph with a matching ready encrypted audio file is replayed without a new Mistral request or charge, and stopping before the threshold leaves later paragraphs unrequested and uncharged.

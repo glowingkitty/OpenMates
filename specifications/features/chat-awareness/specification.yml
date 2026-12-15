@@ -227,7 +227,8 @@ assertions:
   type: behavior
   must: After the regular-chat slice is verified, a live authoritative Project focus gives automatic metadata awareness
     of that Project's accessible chats only; other Projects and unscoped chats stay excluded. Ending the focus removes
-    future automatic access.
+    future automatic access. An explicit chat overview during a fast voice call can summarize the bounded,
+    still-authorized recent Project chat summaries and identifies that scope in the answer.
   depends_on:
   - models.ChatAwarenessGrant.source
   - examples.project_focus

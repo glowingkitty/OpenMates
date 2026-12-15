@@ -94,7 +94,10 @@ quick_answers:
     receive personal-data placeholder substitution. Completed user transcripts and
     submitted text enter the normal OpenMates encrypted chat pipeline, including
     eligible text privacy protections, automatic AI routing, skills and
-    permissions. ElevenLabs v4 Turbo receives speakable assistant reply text and
+    permissions. When fast voice is enabled, Inception Mercury or its Anthropic
+    Claude Haiku fallback can receive a provisional transcript before it is final
+    to draft a short opening. This request contains only the transcript and opening
+    instructions. A draft based on words that change is discarded. ElevenLabs v4 Turbo receives speakable assistant reply text and
     curated voice settings to generate spoken replies; it does not receive
     microphone audio on this path. User and rich assistant messages are encrypted
     before durable synchronization or storage. Generated call audio is streamed
@@ -487,9 +490,11 @@ provider_groups:
         used_for:
           - Mercury model inference when selected
           - Voice transcript correction and title generation when the Inception correction route is enabled
+          - Brief openings for signed-in voice calls when fast voice is enabled
         data_shared:
           - Chat text and context needed for selected Mercury model requests; eligible typed messages use client-side PII placeholders
           - Raw voice transcript and language hint for correction; audio is not sent to Inception and raw transcripts do not receive typed-message placeholder substitution
+          - Provisional or final utterance and opening instructions for fast voice
           - "Training: Inception's terms permit training on submissions unless the API Platform account opts out. The account owner confirmed the OpenMates API account opt-out on 2026-10-20; training may apply if the setting is reenabled."
           - "Retention: purpose- and law-based, with no fixed public maximum; OpenMates does not guarantee zero retention."
       mistral:
@@ -521,8 +526,10 @@ provider_groups:
         location: US
         used_for:
           - Anthropic Claude model inference (fallback path used if AWS Bedrock is unreachable)
+          - Brief opening for signed-in voice calls when fast voice is enabled
         data_shared:
           - Chat messages with PII placeholders substituted client-side
+          - Provisional or final utterance and opening instructions for fast voice fallback
       openai:
         privacy_policy: https://openai.com/policies/privacy-policy
         location: US

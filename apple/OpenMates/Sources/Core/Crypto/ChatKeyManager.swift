@@ -448,7 +448,12 @@ final class ChatKeyManager: ObservableObject {
     // MARK: - Cleanup
 
     /// Remove a single chat key (on chat delete).
-    func removeKey(for chatId: String) {
+    func removeKey(for chatId: String, source: StaticString = #function) {
+        #if DEBUG
+        if chatKeys[chatId] != nil {
+            NativeDiagnostics.info("event=chat_key_revoked source=\(source)", category: "voice_call")
+        }
+        #endif
         revocations[chatId] = UUID()
         materialGeneration = UUID()
         chatKeys.removeValue(forKey: chatId)
@@ -458,6 +463,11 @@ final class ChatKeyManager: ObservableObject {
 
     /// Clear all keys (on logout).
     func clearAll() {
+        #if DEBUG
+        if !chatKeys.isEmpty {
+            NativeDiagnostics.info("event=account_chat_keys_revoked", category: "voice_call")
+        }
+        #endif
         generation = UUID()
         materialGeneration = UUID()
         revocations.removeAll()

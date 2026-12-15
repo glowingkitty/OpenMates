@@ -693,7 +693,11 @@ final class DraftService: ObservableObject {
     }
 
     private func removeDraftOnlyChatIfNeeded(_ chatId: String) {
-        guard let chatStore, let chat = chatStore.chat(for: chatId), isDraftOnlyChat(chat) else { return }
+        // The core clears only the draft. This local cleanup also removes key
+        // material, so it must leave prepared chats with a wrapped key intact,
+        // including a voice call awaiting its first committed message.
+        guard let chatStore, let chat = chatStore.chat(for: chatId),
+              chat.encryptedChatKey == nil, isDraftOnlyChat(chat) else { return }
         chatStore.performWithoutPersistence { chatStore.removeChat(chatId) }
         draftOnlyCleanup?.cascadeDeleteDraftOnlyChat(chatId: chatId)
     }

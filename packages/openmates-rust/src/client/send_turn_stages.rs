@@ -264,6 +264,7 @@ impl Client {
         options: &SendOptions,
         bound_project: bool,
         project_admission: Option<&Value>,
+        deferred_project_context: Option<&str>,
         turn_scope: &AsyncCryptoScope,
     ) -> Result<(Plain<Value>, PreparedTurnContext)> {
         let TurnSnapshotContext {
@@ -283,7 +284,8 @@ impl Client {
         } = stage;
         let master = self.master_capability()?;
         let has_title = self.turn_chat_has_title(id, new_chat);
-        let mut project_context = Plain::new(if project_admission.is_some() || (new_chat && !bound_project) || !wait_ai {
+        let mut project_context = Plain::new(if project_admission.is_some() || deferred_project_context.is_some()
+            || (new_chat && !bound_project) || !wait_ai {
             json!({})
         } else {
             self.active_project_context(id, &prepared.text).await?
@@ -315,6 +317,10 @@ impl Client {
             inference["client_context_pending"] = json!(true);
             inference["client_context_request_id"] = admission["request_id"].clone();
             inference.as_object_mut().ok_or(Error::Protocol)?.remove("project_focus_candidates");
+        }
+        if let Some(request_id) = deferred_project_context {
+            inference["client_context_pending"] = json!(true);
+            inference["client_context_request_id"] = json!(request_id);
         }
         if let Some(call) = &options.voice_call {
             for (name, value) in call.message_fields() {

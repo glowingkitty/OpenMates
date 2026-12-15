@@ -118,6 +118,22 @@ def _prepare_system_with_caching(system_prompt: str, cacheable_system_prefix: Op
         return system_prompt
 
 
+def _is_voice_call_notice(role: str, content: Any) -> bool:
+    """Identify the client's display-only call lifecycle entries."""
+    if role != "system" or not isinstance(content, str) or not content.startswith("{"):
+        return False
+    try:
+        event = json.loads(content)
+    except ValueError:
+        return False
+    return (
+        isinstance(event, dict)
+        and event.get("type") == "voice_call"
+        and event.get("schema_version") == 1
+        and event.get("action") in ("started", "ended")
+    )
+
+
 def _prepare_messages_with_caching(
     messages: List[Dict[str, Any]],
     native_events: Optional[Dict[int, List[Dict[str, Any]]]] = None,
@@ -186,6 +202,11 @@ def _prepare_messages_with_caching(
         original_index = local_index + index_offset
         role = msg.get("role", "user")
         content = msg.get("content", "")
+        # A saved call marker can sit between an assistant and the next user.
+        # It is a chat display event and cannot occupy a Claude system slot.
+        if _is_voice_call_notice(role, content):
+            append_native_events(original_index)
+            continue
         
         # Handle tool responses — convert to Anthropic's tool_result format.
         # Anthropic requires tool results as a user-role message containing a

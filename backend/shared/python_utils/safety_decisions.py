@@ -44,6 +44,7 @@ async def evaluate_safety_decision(
     enable_test_fixtures: bool = True,
     allowed_providers: Mapping[str, set[str]] | None = None,
     accounting: list[dict[str, Any]] | None = None,
+    http_client: httpx.AsyncClient | None = None,
 ) -> T:
     """Try primary Jev, then a different typed decision model if no verdict was usable."""
     for model in (DEFAULT_JEV_MODEL, FALLBACK_SAFETY_MODEL):
@@ -71,6 +72,7 @@ async def evaluate_safety_decision(
                 else:
                     client = JevDecisionClient(
                         secrets_manager=secrets_manager, model=model, max_retries=0,
+                        **({"http_client": http_client} if http_client is not None else {}),
                         allow_gemini=False, timeout_seconds=timeout_seconds,
                         enable_test_fixtures=enable_test_fixtures,
                         provider=next(iter(providers)) if len(providers) == 1 else None,

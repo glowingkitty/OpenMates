@@ -6,7 +6,7 @@ import pytest
 
 from backend.apps.audio.assistant_speech import speech_failover, speech_providers
 from backend.apps.audio.assistant_speech.voice_profiles import ASSISTANT_VOICE_PROVIDER_IDS
-from backend.shared.providers.assemblyai.realtime import AssemblyAIRealtimeSession
+from backend.shared.providers.assemblyai.realtime import AssemblyAIRealtimeEvent, AssemblyAIRealtimeSession
 
 
 class ProviderError(RuntimeError):
@@ -98,6 +98,16 @@ async def test_healthy_primary_is_used_alone_and_quota_demotes_it_for_later_turn
 async def test_every_provider_failing_is_reported():
     with pytest.raises(speech_failover.SpeechFailoverError):
         await speak(FakeSession("a", open_error="handshake_failed"), FakeSession("b", open_error="handshake_failed"))
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover
+async def test_first_provider_pcm_time_survives_the_failover_event_adapter():
+    provider = FakeSession("assemblyai")
+    provider.events.put_nowait(AssemblyAIRealtimeEvent(audio_bytes=b"audio", first_pcm_at_ms=123))
+    provider.events.put_nowait(AssemblyAIRealtimeEvent(final=True))
+    turn = speech_failover.FailoverSpeechSession([("assemblyai", lambda: provider)])
+    observed = [event async for event in turn.audio_events()]
+    assert [event.first_pcm_at_ms for event in observed] == [123, None]
 
 
 # contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover

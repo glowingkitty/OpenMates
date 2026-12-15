@@ -13,14 +13,22 @@ import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from time import monotonic
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from backend.apps.ai.assistant_speech.projection import VOICE_DELIVERY_CUES
+from backend.shared.python_utils import turn_timeline
+from backend.shared.python_utils.assistant_speech_audio import LIVE_PCM_BYTES_PER_MS, LIVE_PCM_MIME_TYPE
+from backend.shared.python_utils.fast_voice_settings import fast_voice_model
+
+if TYPE_CHECKING:
+    from backend.apps.audio.assistant_speech.call_credit import CallSpeechCredit
+    from backend.shared.providers.elevenlabs.call_realtime import ElevenLabsCallSocket
 
 MAX_TURN_CHARACTERS = 10_000
 MAX_TURN_AUDIO_BYTES = 16 * 1024 * 1024
 MAX_TURN_SECONDS = 600
+MAX_TURN_PCM_BYTES = MAX_TURN_SECONDS * 1000 * LIVE_PCM_BYTES_PER_MS
 MAX_PENDING_SPANS = 64
 AUTHORITY_INTERVAL_SECONDS = 0.5
 PUBLISH_TIMEOUT_SECONDS = 1.0
@@ -90,15 +98,18 @@ class RealtimeSpeechTurn:
                  publish_event: Callable[[str, dict[str, object]], Awaitable[object]],
                  finalize: Callable[[bool, int], Awaitable[None]],
                  max_seconds: float = MAX_TURN_SECONDS,
-                 on_first_audio: Callable[[], Awaitable[None]] | None = None) -> None:
+                 on_first_audio: Callable[[], Awaitable[None]] | None = None,
+                 admit_live_playback: Callable[[], Awaitable[None]] | None = None,
+                 verify_live_call: Callable[[], Awaitable[None]] | None = None, raw_pcm: bool = False) -> None:
         self.context = dict(context)
         self.track_id = str(context["segment_id"])
         self._provider_factory, self._prepare = provider_factory, prepare
         self._ensure_active, self._credit_check = ensure_active, credit_check
         self._publish, self._finalize = publish_event, finalize
         self._queue: asyncio.Queue[tuple[str, bool, asyncio.Future[bool] | None] | None] = asyncio.Queue(MAX_PENDING_SPANS + 1)
-        # The durable claim starts at the first handoff, concurrently with the
-        # first credit check and synthesis; the first audio waits for it (replay guard).
+        self._admit_live_playback = admit_live_playback
+        self._verify_live_call = verify_live_call
+        self._live_admission: asyncio.Task[None] | None = None
         self._prepare_task: asyncio.Task[int] | None = None
         self._credit_checks: list[asyncio.Task[None]] = []
         self._first_released = False
@@ -109,7 +120,11 @@ class RealtimeSpeechTurn:
         self._closed = False
         self._queued_characters = 0
         self._seen: set[str] = set()
+        self._unregistered_clauses: set[str] = set()
         self._chunk_index = self._audio_bytes = 0
+        self._mime_type = LIVE_PCM_MIME_TYPE if raw_pcm else "audio/mpeg"
+        self._audio_limit = MAX_TURN_PCM_BYTES if raw_pcm else MAX_TURN_AUDIO_BYTES
+        self._audio_bytes_per_ms = LIVE_PCM_BYTES_PER_MS if raw_pcm else MP3_BYTES_PER_MS
         self._audio_started = False
         self._attempt_id = str(uuid4())
         self._max_seconds = max_seconds
@@ -140,8 +155,26 @@ class RealtimeSpeechTurn:
         if self._provider is not None or self._closed:
             return
         self._provider = self._provider_factory()
-        self._open_task = asyncio.create_task(self._provider.open())
+        self._open_task = asyncio.create_task(self._open_provider(self._provider))
         self._open_task.add_done_callback(lambda task: task.cancelled() or task.exception())
+
+    def reusable_prewarm(self) -> bool:
+        """A failed speculative connection should not replace a fresh attempt."""
+        task = self._open_task
+        return (not self._closed and task is not None
+                and (not task.done() or (not task.cancelled() and task.exception() is None)))
+
+    def has_queued_speech(self) -> bool:
+        """The owner has accepted at least one authorised text span."""
+        return bool(self._seen)
+
+    async def _open_provider(self, provider: Any) -> None:
+        turn_timeline.mark("voice_tts_connect_start")
+        await provider.open()
+        turn_timeline.mark("voice_tts_connected")
+        name = getattr(provider, "provider_name", None)
+        if name in ("assemblyai", "elevenlabs"):
+            turn_timeline.mark(f"voice_tts_provider_{name}")
 
     async def _close_unused_prewarm(self) -> None:
         if self._task is not None or self._provider is None:
@@ -165,9 +198,18 @@ class RealtimeSpeechTurn:
 
     def _start_prepare(self) -> None:
         """Start the durable claim once; its failure is surfaced at first-audio release."""
-        if self._prepare_task is None:
-            self._prepare_task = asyncio.create_task(self._prepare())
-            self._prepare_task.add_done_callback(lambda task: task.cancelled() or task.exception())
+        if self._prepare_task is not None:
+            return
+        if self._admit_live_playback is not None:
+            self._live_admission = asyncio.create_task(self._admit_live_playback())
+
+        async def persist() -> int:
+            if self._live_admission is not None:
+                await asyncio.shield(self._live_admission)
+            return await self._prepare()
+
+        self._prepare_task = asyncio.create_task(persist())
+        self._prepare_task.add_done_callback(lambda task: task.cancelled() or task.exception())
 
     async def _run_first_audio_hook(self) -> None:
         if self._on_first_audio is None:
@@ -178,26 +220,33 @@ class RealtimeSpeechTurn:
             logger.warning("Realtime speech waiting-speech stop failed", exc_info=True)
 
     async def _await_first_release(self) -> None:
-        """First audio requires credit headroom and the durable claim."""
+        """First audio requires credit headroom and exclusive playback authority."""
         if self._first_released:
             return
         await self._credit_checks[0]
         assert self._prepare_task is not None
-        self._execution_version = await self._prepare_task
+        if self._live_admission is not None:
+            await asyncio.shield(self._live_admission)
+        else:
+            self._execution_version = await self._prepare_task
         self._first_released = True
 
     async def _ensure_recently_active(self) -> None:
         """Authority check for hot paths; the watcher re-checks every interval.
 
-        Authority needs the durable claim; until the background write finished
-        the in-memory state is authoritative.
+        Fast playback checks the call while its durable record is pending.
         """
-        if not self._sync_prepare():
-            return
         now = monotonic()
         if self._authority_checked_at is not None and now - self._authority_checked_at < AUTHORITY_INTERVAL_SECONDS:
             return
-        await self._ensure_active()
+        if self._live_admission is not None and not self._audio_started and self._verify_live_call is not None:
+            await self._verify_live_call()
+        elif self._sync_prepare():
+            await self._ensure_active()
+        elif self._verify_live_call is not None:
+            await self._verify_live_call()
+        else:
+            return
         self._authority_checked_at = monotonic()
 
     async def prepare(self) -> None:
@@ -212,6 +261,17 @@ class RealtimeSpeechTurn:
             raise RealtimeTurnUnavailable("Speech turn is closed")
         identity = str(segment["segment_id"])
         if identity in self._seen:
+            if register is not None and identity in self._unregistered_clauses:
+                # The canonical text publisher can register the exact early
+                # clause after it was already accepted by this live owner.
+                self._unregistered_clauses.remove(identity)
+                registered = False
+                try:
+                    await register()
+                    registered = True
+                finally:
+                    if not registered:
+                        self._unregistered_clauses.add(identity)
             return
         text = str(segment["speakable_text"])
         # Preserve exact submitted characters; the space separates independently
@@ -223,6 +283,8 @@ class RealtimeSpeechTurn:
             await self.cancel()
             raise RealtimeTurnUnavailable("Speech input bound exceeded")
         self._seen.add(identity)
+        if register is None and segment.get("kind") == "voice_prose_clause":
+            self._unregistered_clauses.add(identity)
         self._queued_characters += len(submitted)
         # Status lines (acknowledgements, recaps) are spoken but are not part of
         # the written answer, so they never advance its word highlighting.
@@ -251,11 +313,18 @@ class RealtimeSpeechTurn:
         # One extra reserved queue slot guarantees EOS never waits on paid work.
         self._queue.put_nowait(None)
 
+    async def finish_registration(self) -> bool:
+        """Let the async speech lease join before the durable manifest is sealed."""
+        if self._live_admission is not None and self._prepare_task is not None:
+            outcome = (await asyncio.gather(asyncio.shield(self._prepare_task), return_exceptions=True))[0]
+            return not isinstance(outcome, BaseException)
+        return True
+
     async def _emit(self, phase: str, audio: bytes | None = None,
                     word_starts: list[list[int]] | None = None) -> None:
         payload = {**self.context, "execution_version": self._execution_version,
                    "attempt_id": self._attempt_id, "phase": phase,
-                   "chunk_index": self._chunk_index, "mime_type": "audio/mpeg"}
+                   "chunk_index": self._chunk_index, "mime_type": self._mime_type}
         owner = payload.pop("user_id_hash")
         if audio is not None:
             payload["audio_data"] = base64.b64encode(audio).decode("ascii")
@@ -282,7 +351,7 @@ class RealtimeSpeechTurn:
                 await self._provider.finish_input()
                 return
             text, hidden, registered = item
-            if registered is not None:
+            if registered is not None and self._live_admission is None:
                 # Registration also orders the browser's status before any audio.
                 # The existing track claim fences a retry from further paid input.
                 assert self._prepare_task is not None
@@ -290,8 +359,12 @@ class RealtimeSpeechTurn:
                 if not await asyncio.shield(registered):
                     raise RealtimeTurnUnavailable("Speech clause registration unavailable")
             await self._ensure_recently_active()
-            if index > 0:
+            if index == 0 and self._live_admission is not None:
+                await self._await_first_release()
+            elif index > 0:
                 await self._credit_checks[index]
+            if index == 0:
+                turn_timeline.mark("voice_tts_first_text")
             index += 1
             await self._provider.append_text(text)
             offset = len(self._spoken_source)
@@ -303,18 +376,27 @@ class RealtimeSpeechTurn:
                 )
             self._spoken_source += text
             await self._provider.flush()
+            if index == 1:
+                turn_timeline.mark("voice_tts_first_flush")
 
     async def _read(self) -> None:
         completed = False
         async for event in self._provider.audio_events():
+            if event.audio_bytes and not self._audio_started:
+                pcm_at = getattr(event, "first_pcm_at_ms", None)
+                if pcm_at is not None:
+                    turn_timeline.mark("voice_tts_first_provider_pcm", pcm_at)
+                turn_timeline.mark("voice_tts_first_byte")
             await self._ensure_recently_active()
             await self._await_first_release()
             self._event_audio_bytes = len(event.audio_bytes or b"")
             if event.audio_bytes:
                 audio = event.audio_bytes
-                if not isinstance(audio, bytes) or self._audio_bytes + len(audio) > MAX_TURN_AUDIO_BYTES:
+                if (not isinstance(audio, bytes) or self._audio_bytes + len(audio) > self._audio_limit
+                        or (self._mime_type == LIVE_PCM_MIME_TYPE and len(audio) % 2)):
                     raise RealtimeTurnUnavailable("Speech audio bound exceeded")
                 if not self._audio_started:
+                    turn_timeline.mark("voice_tts_first_publish")
                     await self._emit("start")
                     self._audio_started = True
                 self._audio_bytes += len(audio)
@@ -336,6 +418,8 @@ class RealtimeSpeechTurn:
         # The turn is only complete once its background writes landed.
         if self._first_audio_task is not None:
             await self._first_audio_task
+        if not await self.finish_registration():
+            raise RealtimeTurnUnavailable("Speech track lease unavailable")
         await self._ensure_active()
         await self._emit("end")
 
@@ -353,7 +437,7 @@ class RealtimeSpeechTurn:
         # "turn" times already count from the turn's first audio; other events restart at 0.
         absolute = getattr(alignment, "timebase", "") == "turn"
         if self._alignment_timeline_ms is None:
-            self._alignment_timeline_ms = (self._audio_bytes - self._event_audio_bytes) / MP3_BYTES_PER_MS
+            self._alignment_timeline_ms = (self._audio_bytes - self._event_audio_bytes) / self._audio_bytes_per_ms
         base = 0 if absolute else self._alignment_timeline_ms
         source, cursor, rows = self._spoken_source, self._alignment_cursor, []
         for char, start in zip(chars, starts):
@@ -387,7 +471,7 @@ class RealtimeSpeechTurn:
                 stage = "provider_setup"
                 if self._provider is None:
                     self._provider = self._provider_factory()
-                    self._open_task = asyncio.create_task(self._provider.open())
+                    self._open_task = asyncio.create_task(self._open_provider(self._provider))
                 authority = asyncio.create_task(self._watch_authority())
                 opening = self._open_task
                 children = [opening, authority]
@@ -425,10 +509,11 @@ class RealtimeSpeechTurn:
                        "audio_started=%s chunks=%d input_finished=%s",
                        track, stage, cause, code, self._audio_started,
                        self._chunk_index, self._input_finished)
-            try:
-                await self._emit("error")
-            except RealtimeTurnUnavailable:
-                pass
+            if self._live_admission is None or self._first_released:
+                try:
+                    await self._emit("error")
+                except RealtimeTurnUnavailable:
+                    pass
         finally:
             self._closed = True
             for child in children:
@@ -469,11 +554,15 @@ class RealtimeSpeechTurn:
 
     async def cancel(self, *, timed_out: bool = False) -> None:
         """Stop the provider without draining or granting completion/heard state."""
+        was_closed = self._closed
         self._closed = True
         self._cancelled_for_timeout = self._cancelled_for_timeout or timed_out
         if self._task is not None:
-            self._task.cancel()
-            await asyncio.gather(self._task, return_exceptions=True)
+            if not was_closed:
+                self._task.cancel()
+            # Another stop or an expiring waiter must not cancel the durable
+            # finalizer while it decides whether to settle the credit hold.
+            await asyncio.gather(asyncio.shield(self._task), return_exceptions=True)
         elif self._prepare_task is not None and self._prepare_task.done() and not self._finalized:
             # Registration may succeed before a later semantic handoff fails.
             # Release the durable claim even though no provider was opened.
@@ -501,11 +590,31 @@ class RealtimeSpeechTurn:
                 raise
 
 
+def create_realtime_call_provider(profile: Any, language: str, secrets_manager: Any,
+                                  call_socket: ElevenLabsCallSocket | None = None, *, raw_pcm: bool = False) -> Any:
+    """Create the configured live-call provider with the same bounds for warm and cold turns."""
+    from backend.apps.audio.assistant_speech.speech_providers import create_call_speech_session
+
+    return create_call_speech_session(
+        profile=profile, language=language, secrets_manager=secrets_manager,
+        max_session_seconds=MAX_TURN_SECONDS, max_input_characters=MAX_TURN_CHARACTERS,
+        max_audio_bytes=MAX_TURN_PCM_BYTES if raw_pcm else MAX_TURN_AUDIO_BYTES,
+        call_socket=call_socket, raw_pcm=raw_pcm,
+    )
+
+
 def create_realtime_speech_turn(*, metadata: Mapping[str, object], user_id: str,
                                 voice_profile: Mapping[str, object], directus: Any,
                                 cache: Any, secrets_manager: Any,
                                 live_mock_context: Mapping[str, object] | None = None,
-                                on_first_audio: Callable[[], Awaitable[None]] | None = None) -> RealtimeSpeechTurn:
+                                on_first_audio: Callable[[], Awaitable[None]] | None = None,
+                                admit_before_store: bool = False,
+                                call_socket: ElevenLabsCallSocket | None = None,
+                                prepared_provider: Any = None,
+                                call_credit: CallSpeechCredit | None = None,
+                                publish_call_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+                                raw_pcm: bool = False,
+                                ) -> RealtimeSpeechTurn:
     """Bind the in-request owner to the existing audio authority and ledger."""
     from datetime import datetime, timedelta, timezone
     from backend.apps.audio.assistant_speech.persistence import (
@@ -513,11 +622,14 @@ def create_realtime_speech_turn(*, metadata: Mapping[str, object], user_id: str,
         finalize_speech_segment_execution, get_speech_segment,
     )
     from backend.apps.audio.assistant_speech.voice_profiles import resolve_assistant_voice_profile
+    from backend.shared.python_utils.voice_call_registry import claim_live_playback
     from backend.apps.audio.pricing import calculate_assistant_response_speech_credits, estimate_speech_duration_seconds
     from backend.shared.python_utils.voice_call_admission import require_active_voice_dispatch
 
     from backend.apps.audio.assistant_speech.live_mock import assistant_speech_live_mock_audio
     mock_audio = assistant_speech_live_mock_audio(dict(live_mock_context or {}))
+    if raw_pcm and (publish_call_event is None or mock_audio is not None):
+        raise ValueError("PCM needs a negotiated direct call owner")
     profile = resolve_assistant_voice_profile(str(voice_profile["key"]), version=int(voice_profile["version"]))
     if profile.version != 3 or profile.provider != "elevenlabs":
         raise ValueError("Realtime call profile unavailable")
@@ -534,13 +646,17 @@ def create_realtime_speech_turn(*, metadata: Mapping[str, object], user_id: str,
     }
 
     async def status(state: str, *, error: bool = False) -> None:
-        result = await cache.publish_event(f"chat_stream::{context['chat_id']}", {
+        event = {
             "type": "assistant_speech_status", "chat_id": context["chat_id"],
             "message_id": context["message_id"], "user_id_hash": context["user_id_hash"],
             "payload": {**{key: value for key, value in context.items() if key != "user_id_hash"},
                         "execution_version": int(claim.get("execution_version") or 1), "status": state,
                         **({"error": SAFE_ERROR, "retryable": False} if error else {})},
-        })
+        }
+        if publish_call_event is not None:
+            await publish_call_event(event)
+            return
+        result = await cache.publish_event(f"chat_stream::{context['chat_id']}", event)
         if result is False:
             raise RealtimeTurnUnavailable("Speech status delivery unavailable")
 
@@ -551,24 +667,43 @@ def create_realtime_speech_turn(*, metadata: Mapping[str, object], user_id: str,
             "voice_call_id": metadata["voice_call_id"],
         })
 
+    async def admit_live_playback() -> None:
+        await active_call()
+        if not await claim_live_playback(
+            cache, user_id=user_id, chat_id=str(context["chat_id"]), call_id=str(context["voice_call_id"]),
+            message_id=str(metadata["voice_turn_id"]), track_id=track_id,
+        ):
+            raise RealtimeTurnUnavailable("Speech track already owned")
+        # Announce the same call-scoped track before sending its first bytes.
+        await active_call()
+        await status("queued")
+
     async def prepare() -> int:
         await active_call()
-        if await get_speech_segment(directus, track_id) is not None:
+        initial_lease = lease_id if fast_voice_model() else None
+        if not initial_lease and await get_speech_segment(directus, track_id) is not None:
             # A prior delivery/continuation is not permission for an automatic
             # paid replay, including after a failed or cancelled provider call.
             raise RealtimeTurnUnavailable("Speech track already attempted")
-        await create_manifest_and_segments(
+        registered = await create_manifest_and_segments(
             directus, user_id=user_id, chat_id=str(context["chat_id"]),
             assistant_message_id=str(context["message_id"]), source_version=int(context["source_version"]),
             voice_profile=voice_profile, voice_call_id=str(context["voice_call_id"]),
             segments=[{"segment_id": track_id, "sequence": 0, "kind": "voice_prose_turn",
-                       "source_hash": hashlib.sha256(identity.encode()).hexdigest()}],
+                       "source_hash": hashlib.sha256(identity.encode()).hexdigest(),
+                       **({"live_billing_charge_id": call_credit.key} if call_credit else {})}],
+            live_track_lease_id=initial_lease,
         )
-        acquired = await claim_speech_segment_execution(directus, track_id, lease_id=lease_id)
+        if initial_lease:
+            acquired = ({"manifest_id": registered["manifest_id"], "execution_version": 1}
+                        if track_id in registered["dispatch_segment_ids"] else None)
+        else:
+            acquired = await claim_speech_segment_execution(directus, track_id, lease_id=lease_id)
         if acquired is None:
             raise RealtimeTurnUnavailable("Speech track already owned")
         claim.update(acquired)
-        await status("queued")
+        if not admit_before_store:
+            await status("queued")
         return int(claim["execution_version"])
 
     async def ensure_active() -> None:
@@ -592,21 +727,25 @@ def create_realtime_speech_turn(*, metadata: Mapping[str, object], user_id: str,
     async def credits(characters: int) -> None:
         if mock_audio is not None:
             return
+        estimate = calculate_assistant_response_speech_credits(submitted_characters=characters, model=profile.model)
+        if call_credit is not None:
+            if estimate > call_credit.quoted_credits:
+                raise RealtimeTurnUnavailable("Speech exceeded its scoped credit reserve")
+            return
         from backend.apps.audio.tasks.common import ensure_audio_credit_headroom
         await ensure_audio_credit_headroom(
             user_id=user_id,
-            estimated_credits=calculate_assistant_response_speech_credits(submitted_characters=characters, model=profile.model),
+            estimated_credits=estimate,
             operation_name="assistant response speech", log_prefix="[assistant-speech turn]",
         )
 
     def provider_factory() -> Any:
         if mock_audio is not None:
             return _ReplayTurnSession(mock_audio)
-        from backend.apps.audio.assistant_speech.speech_providers import create_call_speech_session
-        return create_call_speech_session(
-            profile=profile, language=str(metadata.get("language") or ""), secrets_manager=secrets_manager,
-            max_session_seconds=MAX_TURN_SECONDS, max_input_characters=MAX_TURN_CHARACTERS,
-            max_audio_bytes=MAX_TURN_AUDIO_BYTES,
+        if prepared_provider is not None:
+            return prepared_provider
+        return create_realtime_call_provider(
+            profile, str(metadata.get("language") or ""), secrets_manager, call_socket, raw_pcm=raw_pcm,
         )
 
     async def finalize(success: bool, characters: int) -> None:
@@ -620,6 +759,8 @@ def create_realtime_speech_turn(*, metadata: Mapping[str, object], user_id: str,
             lease_id=lease_id, execution_version=int(claim["execution_version"]), completed_live=success,
         )
         if finalized and success and mock_audio is None:
+            if call_credit is not None and characters > 0:
+                call_credit.durable_usage = True
             # Existing durable metadata and idempotent billing sweep recover a
             # queue-send failure; no audio or source text enters the ledger.
             app.send_task("apps.audio.tasks.assistant_speech_billing",
@@ -632,10 +773,19 @@ def create_realtime_speech_turn(*, metadata: Mapping[str, object], user_id: str,
         except (ValueError, RuntimeError):
             pass
 
+    async def publish_audio(channel: str, envelope: dict[str, Any]) -> bool | None:
+        if publish_call_event is not None:
+            await publish_call_event(envelope)
+            return True
+        return await cache.publish_event(channel, envelope)
+
     owner = RealtimeSpeechTurn(
         context=context, provider_factory=provider_factory, prepare=prepare, ensure_active=ensure_active,
-        credit_check=credits, publish_event=cache.publish_event, finalize=finalize,
+        credit_check=credits, publish_event=publish_audio, finalize=finalize,
         on_first_audio=on_first_audio,
+        admit_live_playback=admit_live_playback if admit_before_store else None,
+        verify_live_call=active_call if admit_before_store else None,
+        raw_pcm=raw_pcm,
     )
     owner.is_mock = mock_audio is not None
     return owner

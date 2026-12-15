@@ -1,4 +1,7 @@
-// Transient MP3 transport. No plaintext audio is cached or persisted here.
+// Transient audio transport. No plaintext audio is cached or persisted here.
+import type { CallAudio } from '../components/videocall/callAudio';
+import { AssistantSpeechPcmPlayer } from './assistantSpeechPcmPlayer';
+
 export interface AssistantSpeechAudioEvent {
   chat_id: string;
   message_id: string;
@@ -15,7 +18,7 @@ export interface AssistantSpeechAudioEvent {
   word_starts?: [number, number][];
   chunk_index: number;
   audio_data?: string;
-  mime_type: "audio/mpeg";
+  mime_type: "audio/mpeg" | "audio/pcm";
 }
 
 export interface AssistantSpeechClauseTiming {
@@ -26,6 +29,7 @@ export interface AssistantSpeechStreamSource {
   readonly url: string;
   readonly complete: boolean;
   readonly requiresRemotePlaybackDisabled?: boolean;
+  readonly audio?: AssistantSpeechPcmPlayer;
   dispose(): void;
   fail(): void;
 }
@@ -36,6 +40,7 @@ export const MAX_SPEECH_STREAM_CHUNK_BYTES = 128 * 1024;
 export const MAX_SPEECH_STREAM_RETAINED_BYTES = 16 * 1024 * 1024;
 const STREAM_IDLE_MS = 15_000;
 export const MAX_TURN_STREAM_BYTES = 16 * 1024 * 1024;
+const MAX_PCM_STREAM_BYTES = 600 * 24_000 * 2;
 const MAX_TURN_LIFETIME_MS = 600_000;
 
 export function validClauseTimings(value: unknown): value is AssistantSpeechClauseTiming[] {
@@ -88,7 +93,8 @@ export function isAssistantSpeechAudioEvent(value: unknown): value is AssistantS
   const event = value as Partial<AssistantSpeechAudioEvent>;
   return [event.chat_id, event.message_id, event.voice_call_id, event.segment_id].every(
     (id) => typeof id === "string" && id.length > 0 && id.length <= 128,
-  ) && ["voice_prose_clause", "waiting_confirmation", "voice_prose_turn"].includes(event.kind ?? "") && event.mime_type === "audio/mpeg"
+  ) && ["voice_prose_clause", "waiting_confirmation", "voice_prose_turn"].includes(event.kind ?? "")
+    && (event.mime_type === "audio/mpeg" || (event.mime_type === "audio/pcm" && event.kind === "voice_prose_turn"))
     && typeof event.attempt_id === "string"
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(event.attempt_id)
     && Number.isSafeInteger(event.sequence)
@@ -114,6 +120,7 @@ export class AssistantSpeechStream implements AssistantSpeechStreamSource {
   complete = false;
   private media: MediaSource | null;
   readonly requiresRemotePlaybackDisabled: boolean;
+  readonly audio?: AssistantSpeechPcmPlayer;
   private buffer: SourceBuffer | null = null;
   private chunks: Uint8Array<ArrayBuffer>[] = [];
   private pendingBytes = 0;
@@ -128,13 +135,21 @@ export class AssistantSpeechStream implements AssistantSpeechStreamSource {
 
   get active(): boolean { return !this.disposed; }
 
-  constructor(private readonly onFailure: () => void, turn = false) {
+  constructor(private readonly onFailure: () => void, turn = false, pcmOutput?: CallAudio) {
+    this.turn = turn;
+    if (turn) this.lifetimeTimer = setTimeout(() => this.fail(), MAX_TURN_LIFETIME_MS);
+    if (pcmOutput) {
+      this.audio = new AssistantSpeechPcmPlayer(pcmOutput, () => this.fail());
+      this.url = `voice-pcm:${crypto.randomUUID()}`;
+      this.media = null;
+      this.requiresRemotePlaybackDisabled = false;
+      this.touch();
+      return;
+    }
     const selected = speechMediaSource();
     if (!selected) throw new Error("Live speech playback is not supported in this browser.");
     this.media = new selected.constructor();
     this.requiresRemotePlaybackDisabled = selected.managed;
-    this.turn = turn;
-    if (turn) this.lifetimeTimer = setTimeout(() => this.fail(), MAX_TURN_LIFETIME_MS);
     const media = this.media!;
     this.url = URL.createObjectURL(media);
     media.addEventListener("sourceopen", () => {
@@ -152,6 +167,7 @@ export class AssistantSpeechStream implements AssistantSpeechStreamSource {
 
   accept(event: AssistantSpeechAudioEvent): void {
     if (this.disposed || this.failed) return;
+    if (event.mime_type !== (this.audio ? "audio/pcm" : "audio/mpeg")) { this.fail(); return; }
     if (this.providerEnded || event.phase === "error") { this.fail(); return; }
     if (event.phase === "start") { if (event.chunk_index !== 0 || this.nextIndex !== 0) this.fail(); return; }
     if (event.chunk_index !== this.nextIndex) { this.fail(); return; }
@@ -163,7 +179,10 @@ export class AssistantSpeechStream implements AssistantSpeechStreamSource {
       // element reaches it. All transport bytes are present now, so playback
       // queue time must not be mistaken for an idle provider connection.
       clearTimeout(this.timer);
-      this.drain();
+      if (this.audio) {
+        this.complete = true;
+        this.audio.finish();
+      } else this.drain();
       return;
     }
     try {
@@ -172,6 +191,15 @@ export class AssistantSpeechStream implements AssistantSpeechStreamSource {
         this.fail(); return;
       }
       const raw = atob(encoded);
+      if (this.audio) {
+        if (!raw.length || raw.length % 2 !== 0 || raw.length > MAX_SPEECH_STREAM_CHUNK_BYTES
+          || this.totalBytes + raw.length > MAX_PCM_STREAM_BYTES) { this.fail(); return; }
+        this.totalBytes += raw.length;
+        this.nextIndex += 1;
+        this.touch();
+        this.audio.append(Uint8Array.from(raw, (character) => character.charCodeAt(0)));
+        return;
+      }
       if (!raw.length || raw.length > MAX_SPEECH_STREAM_CHUNK_BYTES
         || this.pendingBytes + raw.length > MAX_SPEECH_STREAM_PENDING_BYTES
         || this.totalBytes + raw.length > (this.turn ? MAX_TURN_STREAM_BYTES : MAX_SPEECH_STREAM_BYTES)
@@ -199,12 +227,13 @@ export class AssistantSpeechStream implements AssistantSpeechStreamSource {
     clearTimeout(this.lifetimeTimer);
     this.chunks = [];
     this.pendingBytes = 0;
-    AssistantSpeechStream.retainedBytes -= this.totalBytes;
+    if (!this.audio) AssistantSpeechStream.retainedBytes -= this.totalBytes;
     this.totalBytes = 0;
     try { if (this.buffer?.updating) this.buffer.abort(); } catch { /* Already detached. */ }
     this.buffer = null;
     this.media = null;
-    URL.revokeObjectURL(this.url);
+    if (this.audio) this.audio.dispose();
+    else URL.revokeObjectURL(this.url);
   }
 
   private touch(): void {

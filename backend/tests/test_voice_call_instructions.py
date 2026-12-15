@@ -82,8 +82,9 @@ def test_old_cached_mates_require_reload_instead_of_silently_losing_voice_policy
 @pytest.mark.parametrize("voice_mode", [False, True])
 @pytest.mark.parametrize("learning_mode", [False, True])
 @pytest.mark.parametrize("focus_id", [None, "study-learn_topic"])
+@pytest.mark.parametrize("fast_voice_call", [False, True])
 def test_actual_main_prompt_blocks_select_voice_without_removing_canonical_safeguards(
-    voice_mode, learning_mode, focus_id,
+    voice_mode, learning_mode, focus_id, fast_voice_call,
 ):
     """Execute actual assembly blocks without importing provider/runtime services.
 
@@ -125,6 +126,8 @@ def test_actual_main_prompt_blocks_select_voice_without_removing_canonical_safeg
         "selected_mate_config": mate,
         "learning_mode_active": learning_mode,
         "collaborative_build_active": False,
+        "fast_voice_call": fast_voice_call,
+        "volatile_prompt_tail": ["Current time guidance"],
         "request_data": SimpleNamespace(voice_mode=voice_mode, active_focus_id=focus_id),
         "select_mate_system_prompt": select_mate_system_prompt,
         "build_voice_main_instruction": build_voice_main_instruction,
@@ -137,8 +140,12 @@ def test_actual_main_prompt_blocks_select_voice_without_removing_canonical_safeg
     assert select_mate_system_prompt(mate, voice_mode=voice_mode, learning_mode=learning_mode) in prompt
     voice_source = instructions[VOICE_MAIN_INSTRUCTION_KEY]
     assert (voice_source in prompt) is voice_mode
+    assert prompt.endswith("Current time guidance")
+    fast_delivery = "For long or code-heavy results, keep all requested content in the usual chat cards and artifacts."
+    assert (fast_delivery in prompt) is (voice_mode and fast_voice_call)
     if voice_mode:
-        assert prompt.endswith(voice_source)
+        expected_tail = fast_delivery if fast_voice_call else "Current time guidance"
+        assert prompt.index(voice_source) < prompt.index(expected_tail)
     # The spoken Learning Mode / focus rules appear only for voice with either
     # mode active, and always before the final delivery block.
     focus_source = build_voice_learning_focus_instruction(

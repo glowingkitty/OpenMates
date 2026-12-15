@@ -1485,6 +1485,10 @@
     }
   },
   "holds": {
+    "real-inference-fast-voice-call.spec.ts": {
+      "dependency": "isolated_voice_provider_and_project_fixtures",
+      "next_action": "Run on a disposable E2B stack with provider keys from dev Vault. Run the exact source once with fast voice off and once with it on, using a writable Project and a separate Project with recent authorized chat summaries."
+    },
     "personal-devtest-chat-timings.spec.ts": {
       "next_action": "Run against the populated development account only through the private Personal DevTest web workflow. It uses GitHub secrets and encrypts browser logs and recordings before upload."
     },

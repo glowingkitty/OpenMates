@@ -26,6 +26,30 @@ final class NativeVoiceCallTests: XCTestCase {
             [.init(name: "sessionId", value: "fixture-session"), .init(name: "token", value: grant)])
     }
 
+    // contract-test: supporting surface=gui.apple assertions=video-call.audio.startup-buffer
+    func testClosingWriterDuringScopeValidationPreventsThePendingWireWrite() async throws {
+        let transport = VoiceCallTransportFixture()
+        let checking = expectation(description: "Writer entered the live scope check")
+        let release = VoiceCallDeadlineFixture()
+        let writer = NativeVoiceCallOrderedWriter(transport: transport, isCurrent: {
+            checking.fulfill()
+            await release.wait()
+            return true
+        })
+        let pending = Task { try await writer.send(["type": .string("audio_stream_end")]) }
+        await fulfillment(of: [checking], timeout: 2)
+        await writer.close()
+        await release.release()
+        do {
+            try await pending.value
+            XCTFail("Closing the call must stop an in-flight scope check from writing")
+        } catch {
+            XCTAssertEqual(error as? NativeVoiceCallError, .connectionLost)
+        }
+        let frames = try await transport.frames()
+        XCTAssertTrue(frames.isEmpty)
+    }
+
     // contract-test: supporting surface=gui.apple assertions=video-call.privacy.first-call-warning,video-call.audio.single-owner
     func testDeclinedConsentNeverReservesAudioOrOpensSocket() async throws {
         let transport = VoiceCallTransportFixture()
@@ -52,6 +76,23 @@ final class NativeVoiceCallTests: XCTestCase {
         XCTAssertEqual(start?["type"]?.string, "start")
         XCTAssertEqual(start?["playback_only_barge_in"]?.bool, true)
         await controller.hangup()
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=video-call.audio.authenticated-playback-socket
+    func testAuthenticatedCallSocketOnlyForwardsItsOwnSpeechFrames() async throws {
+        let transport = VoiceCallTransportFixture(), audio = VoiceCallAudioFixture()
+        let delivered = expectation(description: "Bound audio is delivered once")
+        delivered.assertForOverFulfill = true
+        let controller = try await startLiveCall(transport: transport, audio: audio)
+        await audio.observeSpeech(delivered)
+        let frames = try await transport.frames()
+        XCTAssertEqual(frames.first?["playback_on_call_socket"]?.bool, true)
+        try await transport.push(["type": .string("assistant_speech_audio"), "call_id": .string("old-call")])
+        try await transport.push(["type": .string("assistant_speech_audio"), "call_id": .string("fixture-call")])
+        await fulfillment(of: [delivered], timeout: 2)
+        await controller.hangup()
+        let received = await audio.speechFrames
+        XCTAssertEqual(received, 1)
     }
 
     // contract-test: supporting surface=gui.apple assertions=video-call.audio.startup-buffer,video-call.audio.automatic-idle
@@ -778,12 +819,19 @@ private actor VoiceCallAudioFixture: NativeVoiceCallAudio {
     private var failure: (@Sendable (NativeVoiceCallError) async -> Void)?
     private(set) var reservations = 0
     private(set) var stops = 0
+    private(set) var speechFrames = 0
+    private var speechDelivered: XCTestExpectation?
     func reserve(scope: NativeVoiceCallScope) { reservations += 1 }
     func start(input: @escaping @Sendable (Data) async -> Void,
                failure: @escaping @Sendable (NativeVoiceCallError) async -> Void) { self.input = input; self.failure = failure }
     func report(_ error: NativeVoiceCallError) async { await failure?(error) }
     func setMicrophoneEnabled(_ enabled: Bool) {}
     func play(_ pcm16: Data, sampleRate: Int) {}
+    func observeSpeech(_ event: XCTestExpectation) { speechDelivered = event }
+    func receiveSpeechFrame(_ text: String) {
+        speechFrames += 1
+        speechDelivered?.fulfill()
+    }
     func interruptPlayback() {}
     func stop() { stops += 1 }
     func emit(_ data: Data) async { await input?(data) }

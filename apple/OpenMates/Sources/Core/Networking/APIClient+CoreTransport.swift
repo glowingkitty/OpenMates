@@ -135,6 +135,15 @@ extension APIClient {
     private func executePreSession(_ request: URLRequest) async throws -> Data {
         var request = request
         request.httpShouldHandleCookies = true
+        #if DEBUG && os(iOS) && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+        if let isolated = ServerConfiguration.isolatedVoiceIngress(request) {
+            let (data, response) = try await preSessionSession.data(
+                for: isolated, delegate: ServerConfiguration.IsolatedVoiceNoRedirect())
+            guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
+            return try checkedBody(status: http.statusCode, body: data,
+                                   method: isolated.httpMethod ?? "unknown", transport: "isolated_voice")
+        }
+        #endif
         let (data, response) = try await preSessionSession.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else { throw APIError.invalidResponse }
         return try checkedBody(status: httpResponse.statusCode, body: data,

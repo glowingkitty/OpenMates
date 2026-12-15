@@ -80,17 +80,21 @@ class _PlainTextAssemblyAI(AssemblyAIRealtimeSession):
 
 def create_call_speech_session(*, profile: Any, language: str | None, secrets_manager: Any,
                                max_session_seconds: float, max_input_characters: int,
-                               max_audio_bytes: int) -> FailoverSpeechSession:
+                               max_audio_bytes: int, call_socket: Any = None, raw_pcm: bool = False) -> FailoverSpeechSession:
     def elevenlabs() -> Any:
         from backend.shared.providers.elevenlabs.realtime import ElevenLabsRealtimeSession
         return ElevenLabsRealtimeSession(
             voice_id=str(profile.elevenlabs_request()["voice_id"]), secrets_manager=secrets_manager,
             max_session_seconds=max_session_seconds, max_input_characters=max_input_characters,
-            max_audio_bytes=max_audio_bytes)
+            max_audio_bytes=max_audio_bytes, call_socket=call_socket, raw_pcm=raw_pcm)
 
     def assemblyai() -> Any:
         voice_id, language_name = assemblyai_voice(profile.key, language)
-        return _PlainTextAssemblyAI(voice_id=voice_id, language=language_name, secrets_manager=secrets_manager)
+        return _PlainTextAssemblyAI(
+            voice_id=voice_id, language=language_name, secrets_manager=secrets_manager, raw_pcm=raw_pcm,
+        )
 
     factories = {"elevenlabs": elevenlabs, "assemblyai": assemblyai}
-    return FailoverSpeechSession([(name, factories[name]) for name in provider_order()])
+    return FailoverSpeechSession(
+        [(name, factories[name]) for name in provider_order()], audio_bytes_per_ms=48 if raw_pcm else 16,
+    )

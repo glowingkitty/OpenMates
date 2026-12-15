@@ -1,5 +1,6 @@
 """Pure asynchronous Inception transport; never log response bodies or credentials."""
 import asyncio
+from contextlib import asynccontextmanager
 import json
 import math
 import os
@@ -133,12 +134,32 @@ class InceptionClient:
         self._transport = transport
         self._timeout = timeout
         self._max_retries = max(0, min(2, max_retries))
+        self._session: httpx.AsyncClient | None = None
 
     def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
             base_url=BASE_URL + "/", transport=self._transport,
             headers={"Authorization": "Bearer " + self._api_key}, timeout=self._timeout,
         )
+
+    async def __aenter__(self) -> "InceptionClient":
+        if self._session is not None:
+            raise RuntimeError("Inception session is already open")
+        self._session = self._client()
+        return self
+
+    async def __aexit__(self, *_: Any) -> None:
+        session, self._session = self._session, None
+        if session is not None:
+            await session.aclose()
+
+    @asynccontextmanager
+    async def _connection(self) -> AsyncIterator[httpx.AsyncClient]:
+        if self._session is not None:
+            yield self._session
+        else:
+            async with self._client() as client:
+                yield client
 
     @staticmethod
     def _check(response: httpx.Response) -> None:
@@ -147,7 +168,7 @@ class InceptionClient:
                                  status_code=response.status_code, kind="http")
 
     async def complete(self, request: InceptionRequest) -> InceptionResult:
-        async with self._client() as client:
+        async with self._connection() as client:
             for attempt in range(self._max_retries + 1):
                 try:
                     response = await client.post("chat/completions", json=request.model_dump(exclude_none=True))
@@ -168,7 +189,7 @@ class InceptionClient:
 
     async def stream(self, request: InceptionRequest) -> AsyncIterator[InceptionResult]:
         payload = {**request.model_dump(exclude_none=True), "stream": True, "stream_options": {"include_usage": True}}
-        async with self._client() as client:
+        async with self._connection() as client:
             for attempt in range(self._max_retries + 1):
                 try:
                     async with client.stream("POST", "chat/completions", json=payload) as response:
@@ -200,7 +221,7 @@ class InceptionClient:
 
     async def models(self) -> list[dict[str, Any]]:
         """Nonbilling connectivity probe."""
-        async with self._client() as client:
+        async with self._connection() as client:
             try:
                 response = await client.get("models")
                 self._check(response)

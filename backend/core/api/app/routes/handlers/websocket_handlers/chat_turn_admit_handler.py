@@ -18,8 +18,14 @@ from uuid import UUID
 
 import httpx
 from fastapi import HTTPException
+from redis.exceptions import RedisError
 
+from backend.apps.ai.assistant_speech.call_mailbox import send_call_speech_command
+from backend.apps.ai.assistant_speech.warm_call import CallSpeechIdentity, active_warm_speech
+from backend.shared.python_utils.chat_orchestration_spawns import OrchestrationError
 from backend.shared.python_utils import turn_timeline
+from backend.shared.python_utils.fast_voice_settings import fast_voice_model
+from backend.shared.python_utils.voice_call_admission import admit_voice_call_turn
 from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import (
     handle_chat_turn_preflight,
 )
@@ -34,6 +40,37 @@ from backend.core.api.app.services.project_write_authorization_service import (
 
 logger = logging.getLogger(__name__)
 _warm_tasks: set[asyncio.Task] = set()
+
+
+def _offer_call_speech(*, cache: Any, encryption: Any, identity: CallSpeechIdentity,
+                        message_id: str, operation: str, fields: dict[str, Any]) -> None:
+    """Run speech preparation alongside the normal encrypted transaction."""
+    local = active_warm_speech.get(identity.call_id)
+    if operation == "admit":
+        turn_timeline.mark(
+            "voice_call_admit_local_dispatch" if local is not None and local.identity == identity
+            else "voice_call_admit_mailbox_dispatch",
+            turn_id=message_id, user_id=identity.user_id,
+        )
+    if local is not None and local.identity == identity:
+        local.offer(message_id, operation, fields)
+        return
+    if len(_warm_tasks) >= 32:
+        return
+
+    async def forward() -> None:
+        try:
+            await send_call_speech_command(
+                cache=cache, encryption=encryption, owner=identity.user_id,
+                chat_id=identity.chat_id, call_id=identity.call_id,
+                turn_id=message_id, operation=operation, contents=fields,
+            )
+        except (OrchestrationError, TimeoutError, ValueError, RuntimeError, RedisError) as error:
+            logger.info("Live call speech preparation unavailable (%s)", type(error).__name__)
+
+    pending = asyncio.create_task(forward())
+    _warm_tasks.add(pending)
+    pending.add_done_callback(_warm_tasks.discard)
 
 
 @dataclass
@@ -158,6 +195,7 @@ async def handle_chat_turn_admit(
     admit_started = time.perf_counter()
     request = payload.get("inference_request")
     message = request.get("message") if isinstance(request, dict) else None
+    voice_delivery = None
     explicit_project = None
     try:
         if payload.get("protocol_version") != 1 or not isinstance(message, dict):
@@ -208,12 +246,60 @@ async def handle_chat_turn_admit(
             for field in ("project_id", "focus_id"):
                 if str(UUID(explicit_project[field])) != explicit_project[field]:
                     raise ValueError("Invalid Project activation identifier")
+        # Validate this signed-in call while the socket still owns it. A later
+        # hangup must not revoke the already admitted ordinary encrypted turn.
+        if message.get("voice_mode") is True and fast_voice_model():
+            if payload.get("team_id") is not None or message.get("role") != "user":
+                raise ValueError("Invalid call turn")
+            turn_timeline.mark("voice_call_admit_registry_start", turn_id=message_id, user_id=user_id)
+            voice_delivery = await admit_voice_call_turn(
+                cache_service, message=message, websocket_scope=websocket.scope,
+                user_id=user_id, chat_id=payload["chat_id"], message_id=message_id,
+            )
+            turn_timeline.mark("voice_call_admit_registry_end", turn_id=message_id, user_id=user_id)
     except (KeyError, TypeError, ValueError, AttributeError):
         await websocket.send_json({"type": "error", "payload": {
             "code": "invalid_chat_turn_admission", "turn_id": payload.get("turn_id"),
             "message": "The encrypted chat turn did not match its request.",
         }})
         return
+
+    speech_identity = None
+    encrypted_message = payload.get("encrypted_user_message")
+    # Saved chats carry their wrapped key in the encrypted admission envelope.
+    # The inference request repeats it only when it creates a chat.
+    envelope_key = payload.get("encrypted_chat_key")
+    request_key_matches = "encrypted_chat_key" not in request or request["encrypted_chat_key"] == envelope_key
+    if (voice_delivery and voice_delivery.warm_speech and isinstance(message.get("content"), str)
+            and isinstance(encrypted_message, dict)
+            and isinstance(encrypted_message.get("encrypted_content"), str) and encrypted_message["encrypted_content"]
+            and isinstance(envelope_key, str) and envelope_key and request_key_matches):
+        speech_identity = CallSpeechIdentity(
+            user_id, websocket.scope["voice_call_session_id"], payload["chat_id"], voice_delivery.voice_call_id,
+        )
+        history = request.get("message_history")
+        # Leave the main request and its ordered history untouched. The bounded
+        # speech check receives only role and content from this same request.
+        if history is None or isinstance(history, list):
+            recent = [
+                {key: item.get(key) for key in ("role", "content", "message_id", "sender_name")}
+                for item in (history or [])[-10:] if isinstance(item, dict)
+            ]
+            if not recent or recent[-1].get("message_id") != message_id:
+                recent.append({"role": "user", "content": message["content"], "message_id": message_id})
+            _offer_call_speech(
+                cache=cache_service, encryption=encryption_service, identity=speech_identity,
+                message_id=message_id, operation="admit",
+                fields={
+                    "utterance": message["content"], "history": recent,
+                    "chat_key": envelope_key, "expected_version": payload.get("expected_messages_v"),
+                    "source_version": message.get("assistant_response_source_revision", 1),
+                    "mate_category": request.get("current_mate_category"),
+                    "wellbeing_scores": request.get("wellbeing_scores"),
+                    "has_focus": bool(explicit_project or request.get("active_focus_id") or message.get("active_focus_id")),
+                    "has_model_or_skill_override": "@" in message["content"],
+                },
+            )
 
     async def bind_atomic_context_before_ack(_admission: dict[str, Any]) -> str:
         from backend.core.api.app.services.client_context_continuation import register_client_context
@@ -245,8 +331,26 @@ async def handle_chat_turn_admit(
             # A cache hint never grants durable routing authority.
             logger.warning("Active-task hint unavailable for durable queue proof", exc_info=True)
 
+    speech_commit_offered = False
+
+    def offer_speech_commit(admission: dict[str, Any]) -> None:
+        nonlocal speech_commit_offered
+        if speech_identity is None or speech_commit_offered:
+            return
+        _offer_call_speech(
+            cache=cache_service, encryption=encryption_service, identity=speech_identity,
+            message_id=message_id, operation="commit", fields={"version": admission.get("committed_messages_v")},
+        )
+        speech_commit_offered = True
+
     async def activate_and_bind_before_ack(admission: dict[str, Any]) -> str | None:
         turn_timeline.mark("api_admit_atomic_start", turn_id=payload["turn_id"], user_id=user_id)
+        if explicit_project is None and admission.get("preflight_id") and admission.get("state") == "PREPARED":
+            # The exact encrypted turn already committed. Ordinary context binding
+            # and the client ACK do not grant any additional speech authority.
+            offer_speech_commit(admission)
+            if speech_commit_offered:
+                turn_timeline.mark("api_admit_voice_receipt_offered", turn_id=payload["turn_id"], user_id=user_id)
         binding = None
         if explicit_project is not None and admission.get("state") == "LEGACY":
             logger.warning("Project focus admission refused reason=legacy_admission")
@@ -331,10 +435,12 @@ async def handle_chat_turn_admit(
             stable_device_fingerprint_hash=stable_device_fingerprint_hash,
             payload=payload, user_otel_attrs=user_otel_attrs,
             atomic_before_ack=(activate_and_bind_before_ack
-                               if explicit_project is not None or request.get("client_context_pending") is True
+                               if speech_identity is not None or explicit_project is not None
+                               or request.get("client_context_pending") is True
                                else None),
-            allow_atomic_first_personal=True,
+            allow_atomic_first_personal=not (voice_delivery and voice_delivery.warm_speech),
             server_queued_after_task_id=queued_after_task_id,
+            allow_atomic_personal_voice=speech_identity is not None and explicit_project is None,
         )
     finally:
         if early_focus is not None:
@@ -347,6 +453,7 @@ async def handle_chat_turn_admit(
                 hashlib.sha256(str(payload.get("turn_id")).encode()).hexdigest()[:16])
     if not acknowledgement or not acknowledgement.get("preflight_id"):
         return
+    offer_speech_commit(acknowledgement)
     turn_timeline.mark("api_admitted", turn_id=payload["turn_id"], user_id=user_id)
     turn_timeline.alias(payload["message_id"], payload["turn_id"], user_id)
 
@@ -471,6 +578,8 @@ async def handle_chat_turn_admit(
             client_context_turn_id=payload["turn_id"] if binding_ref else None,
             first_personal_admission=first_personal_admission,
             saved_personal_admission=saved_personal_admission,
+            **({"durable_voice_delivery": voice_delivery}
+               if voice_delivery is not None and acknowledgement.get("state") != "LEGACY" else {}),
         )
         # Metadata refresh is best-effort and never precedes dispatch. Keep a
         # bounded strong reference while fresh-scoped renewal completes.

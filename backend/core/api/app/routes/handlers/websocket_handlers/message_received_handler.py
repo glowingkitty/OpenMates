@@ -60,6 +60,7 @@ from backend.core.api.app.services.direct_chat_access import team_chat_relay_rec
 from backend.core.api.app.services.team_realtime_service import broadcast_team_event
 from backend.core.api.app.services.team_member_mention_service import TeamMemberMentionNotificationSink, notify_team_member_mentions
 from backend.shared.python_utils.team_log_correlation import team_correlation_fields
+from backend.shared.python_utils.voice_call_admission import VoiceCallDelivery
 from backend.shared.python_utils.native_cache_history import (
     canonical_content_sha256,
     replace_ai_history_with_optional_native_context,
@@ -742,6 +743,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
     client_context_turn_id: str | None = None,
     first_personal_admission: dict[str, Any] | None = None,
     saved_personal_admission: dict[str, Any] | None = None,
+    durable_voice_delivery: VoiceCallDelivery | None = None,
 ) -> str | None:
     """
     Handles a new message sent from the client (now via "chat_message_added" type).
@@ -901,6 +903,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         ),
                         include_first_personal_projection=True,
                         expected_wrapped_chat_key=first_personal_admission["wrapped_chat_key"],
+                        admitted_call_task_id=durable_voice_delivery.speech_task_id() if durable_voice_delivery else None,
                     )
             except ChatRecoveryProtocolError as exc:
                 if exc.code in REJECTED_ENQUEUE_CODES and await acknowledge_if_finished(
@@ -1202,6 +1205,9 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         device_fingerprint_hash=device_fingerprint_hash,
                         preflight_id=payload["preflight_id"],
                         inference_request=inference_request,
+                        admitted_call_task_id=(
+                            durable_voice_delivery.speech_task_id() if durable_voice_delivery else None
+                        ),
                     )
             except ValueError:
                 await manager.send_personal_message(
@@ -2720,7 +2726,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         voice_delivery = await admit_voice_call_turn(
             cache_service, message=message_payload_from_client, websocket_scope=websocket.scope,
             user_id=user_id, chat_id=chat_id, message_id=message_id,
-        )
+        ) if durable_voice_delivery is None else durable_voice_delivery
         voice_mode = voice_delivery.voice_mode
         voice_call_id = voice_delivery.voice_call_id
         voice_turn_id = voice_delivery.voice_turn_id
@@ -3317,7 +3323,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         ai_call_start = time.time()
         broker_invoked = False
         try:
-            if voice_mode:
+            if voice_mode and durable_voice_delivery is None:
                 # The call may end during durable admission/context preparation.
                 await admit_voice_call_turn(
                     cache_service, message=message_payload_from_client, websocket_scope=websocket.scope,
@@ -3364,6 +3370,14 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 )
                 if release.get("status") not in ("released", "already_released"):
                     raise RuntimeError("Durable inference outbox is unavailable")
+                if durable_voice_delivery and ai_request_payload.voice_mode:
+                    from backend.apps.ai.processing.voice_priority_handoff import schedule_first_voice_priority
+                    from backend.shared.providers.typesafe.client import DEFAULT_JEV_MODEL
+
+                    schedule_first_voice_priority(
+                        ai_request_payload, DEFAULT_JEV_MODEL,
+                        getattr(websocket.app.state, "secrets_manager", None),
+                    )
 
             if is_team_chat or is_incognito:
                 from backend.shared.python_utils.ai_task_cancellation import record_cancellation_scope

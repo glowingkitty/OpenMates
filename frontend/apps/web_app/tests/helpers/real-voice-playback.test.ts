@@ -81,14 +81,15 @@ test('attributes every relative milestone to the owned utterance and audible tra
     { ...scope, userMessageId: 'another-utterance', sentFrame: 48200, ackFrame: 48300 },
     { ...scope, sentFrame: 57600, ackFrame: 62400 },
   ];
-  proof.proseSources[0] = { source: speech, identity, startFrame: 72000, bytesFrame: 76800 };
+  proof.proseSources[0] = { source: speech, identity, startFrame: 72000, bytesFrame: 76800, appendFrame: 79200 };
   proof.proseSources.push({ source: 'silent-other-track', identity: { ...identity, trackId: 'foreign-track' },
     startFrame: 48400, bytesFrame: 48500 });
   const timing = qualifiedVoiceTiming(proof, owner);
   assert.deepEqual(timing?.milestones, {
     lastVoicedToFinalTranscriptMs: 100, lastVoicedToAdmissionMs: 200,
     lastVoicedToAdmissionAckMs: 300, lastVoicedToProseStartMs: 500,
-    lastVoicedToMatchingAudioBytesMs: 600, lastVoicedToPlaybackMs: 1000,
+    lastVoicedToMatchingAudioBytesMs: 600, lastVoicedToMediaAppendMs: 650,
+    lastVoicedToMediaPlayingMs: 979, lastVoicedToPlaybackMs: 1000,
   });
   assert.ok(Object.values(timing!.milestones).every(value => value === null || typeof value === 'number'));
 });

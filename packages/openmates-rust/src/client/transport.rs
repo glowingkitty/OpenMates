@@ -1195,6 +1195,10 @@ impl Client {
             .as_str()
             .into_client_request()
             .map_err(|_| crate::client::send::refusal_trace::protocol_at!())?;
+        #[cfg(all(target_os = "ios", target_abi = "sim", feature = "apple-isolated-voice-test"))]
+        if let Some(value) = crate::platform::isolated_voice_ingress::header(&url) {
+            req.headers_mut().insert(crate::platform::isolated_voice_ingress::HEADER, value);
+        }
         req.headers_mut().insert(
             "User-Agent",
             USER_AGENT.parse().map_err(|_| crate::client::send::refusal_trace::protocol_at!())?,
@@ -1926,6 +1930,10 @@ impl Client {
             .as_str()
             .into_client_request()
             .map_err(|_| crate::client::send::refusal_trace::protocol_at!())?;
+        #[cfg(all(target_os = "ios", target_abi = "sim", feature = "apple-isolated-voice-test"))]
+        if let Some(value) = crate::platform::isolated_voice_ingress::header(&url) {
+            request.headers_mut().insert(crate::platform::isolated_voice_ingress::HEADER, value);
+        }
         for (name, value) in [
             ("User-Agent", USER_AGENT.to_owned()),
             ("Cookie", cookie_header(&self.cookies)?),

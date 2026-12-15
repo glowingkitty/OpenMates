@@ -196,6 +196,7 @@ impl Client {
                 &options,
                 false,
                 None,
+                None,
                 &scope,
             )
             .await?;

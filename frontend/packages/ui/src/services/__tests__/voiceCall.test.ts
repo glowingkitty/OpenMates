@@ -24,8 +24,13 @@ vi.mock('../workspaceCacheLifecycle', () => ({getWorkspaceCacheEpoch:()=>cleanup
 const heard = vi.hoisted(() => ({ value: null as {assistant_message_id:string;completed_sequences:number[];active_sequence:number|null;active_offset_ms:number}|null }));
 const canonical = vi.hoisted(() => ({ send: vi.fn(async (_turn: unknown) => true), cancel: vi.fn(async () => {}), tasks: new Map<string,{taskId:string;userMessageId:string}>(),
   secondaries: vi.fn(() => [] as Array<{taskId:string;userMessageId:string}>),
-  admit: vi.fn(async (_chatId: string) => true) }));
-vi.mock('../voiceCallTurns', () => ({ sendVoiceCallTurn: canonical.send, reportVoiceCallTurnDelivery: vi.fn(), admitVoiceCallChat: canonical.admit }));
+  admit: vi.fn(async (_chatId: string) => true), markUndelivered: vi.fn(async () => {}) }));
+vi.mock('../voiceCallTurns', () => ({
+  sendVoiceCallTurn: canonical.send,
+  reportVoiceCallTurnDelivery: vi.fn(),
+  admitVoiceCallChat: canonical.admit,
+  markVoiceTurnUndelivered: canonical.markUndelivered,
+}));
 const privacy = vi.hoisted(() => ({ ensure: vi.fn(async (_signal:AbortSignal, _gesture:()=>void) => true) }));
 vi.mock('../voiceCallPrivacy', () => ({ ensureVoiceCallPrivacyAcknowledgement: privacy.ensure }));
 const streaming = vi.hoisted(() => ({ supported: vi.fn(() => true) }));
@@ -129,7 +134,7 @@ vi.mock('../../utils/cookies', () => ({ getWebSocketToken: () => 'test-token' })
 vi.mock('../../utils/sessionId', () => ({ getSessionId: () => 'test-session' }));
 vi.mock('../assistantSpeechController', async () => { const { writable } = await import('svelte/store'); return { assistantSpeechController: {
   get playbackBoundary() { return heard.value; },
-  setCallerSpeaking: vi.fn(), interruptCallReply: vi.fn(), stop: vi.fn(async () => {}), setCallOwner: vi.fn(), primeForAutoplay: vi.fn(), registerCallSource: vi.fn(),
+  setCallerSpeaking: vi.fn(), interruptCallReply: vi.fn(), stop: vi.fn(async () => {}), setCallOwner: vi.fn(), setCallPcmOutput: vi.fn(), primeForAutoplay: vi.fn(), registerCallSource: vi.fn(),
   activity: writable({ chatId:null as string|null, messageId:null as string|null,text:'',speaking:false,language:'en' }),
 } }; });
 import { assistantSpeechController } from '../assistantSpeechController';
@@ -1078,6 +1083,36 @@ describe('integrated voice call typed turns', () => {
     expect(get(controller).liveTranscript).toBeNull();
   });
 
+  // contract-test: supporting surface=gui.web assertions=video-call.chat.fast-voice-handoff,video-call.audio.complete-turn-admission
+  it('prepares only the current call from a text-free capture hint and discards it without sending', () => {
+    const { controller, harness } = liveController();
+    const fast = controller as unknown as {
+      coreAdmitted: boolean;
+      deferProjectContext: boolean;
+      earlyTurns: { hint: (chat: string, id: string, enter?: (phase: string) => void) => void;
+        withdraw: (id: string) => void };
+    };
+    const prepare = vi.spyOn(fast.earlyTurns, 'hint').mockImplementation(() => {});
+    const withdraw = vi.spyOn(fast.earlyTurns, 'withdraw').mockImplementation(() => {});
+    fast.coreAdmitted = true;
+    const hint = { type: 'turn.prepare', call_id: 'call-1', message_id: 'user-capture' };
+    harness.handleMessage(hint);
+    expect(prepare).not.toHaveBeenCalled();
+
+    fast.deferProjectContext = true;
+    harness.handleMessage({ ...hint, call_id: 'other-call' });
+    expect(prepare).not.toHaveBeenCalled();
+    harness.handleMessage(hint);
+    expect(prepare).toHaveBeenCalledExactlyOnceWith('chat-1', 'user-capture', expect.any(Function));
+    expect(get(controller).liveTranscript).toBeNull();
+    expect(canonical.send).not.toHaveBeenCalled();
+
+    harness.handleMessage({ ...hint, type: 'transcript.discarded', reason: 'no_transcript' });
+    expect(withdraw).toHaveBeenCalledWith('user-capture');
+    expect(canonical.send).not.toHaveBeenCalled();
+    controller.hangup();
+  });
+
   // contract-test: direct surface=gui.web assertions=video-call.chat.typed-input,video-call.audio.complete-turn-admission
   it('retains typed draft acceptance on canonical failure, server refusal and connection end', async () => {
     for (const reason of ['canonical','refused','closed']) {
@@ -1091,6 +1126,7 @@ describe('integrated voice call typed turns', () => {
         await vi.advanceTimersByTimeAsync(6_000);
         // Every retry was refused: the first send plus two retries, then the call stops.
         expect(canonical.send).toHaveBeenCalledTimes(3);
+        expect(canonical.markUndelivered).toHaveBeenCalledWith('chat-1', id);
         vi.useRealTimers(); canonical.send.mockResolvedValue(true);
       }
       else if(reason==='refused') harness.handleMessage({type:'text_input_rejected',message_id:id});

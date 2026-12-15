@@ -8,7 +8,7 @@ import fakeredis.aioredis
 import pytest
 
 from backend.shared.python_utils.voice_call_registry import (
-    active_call_session, finalize_active_call, issue_message_id, register_active_call,
+    active_call_session, claim_live_playback, finalize_active_call, issue_message_id, register_active_call,
     require_active_call, renew_active_call,
 )
 
@@ -91,3 +91,18 @@ async def test_state_cue_capability_is_bound_to_registered_call():
     await issue_message_id(cache, **base, message_id="turn", role="user")
     binding = await require_active_call(cache, **base, message_id="turn", role="user")
     assert binding.state_cues is True
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.authenticated-playback-socket,assistant-speech.playback.fast-call-order
+@pytest.mark.asyncio
+async def test_fast_track_claim_requires_issued_user_turn_and_cannot_repeat() -> None:
+    cache = Cache()
+    base = dict(user_id="owner", session_id="session", chat_id="chat", call_id=uuid.uuid4().hex)
+    await register_active_call(cache, **base)
+    claim = {key: base[key] for key in ("user_id", "chat_id", "call_id")}
+    assert not await claim_live_playback(cache, **claim, message_id="turn", track_id="a" * 64)
+    await issue_message_id(cache, **base, message_id="turn", role="user", spoken=True)
+    assert await claim_live_playback(cache, **claim, message_id="turn", track_id="a" * 64)
+    assert not await claim_live_playback(cache, **claim, message_id="turn", track_id="a" * 64)
+    await finalize_active_call(cache, **base)
+    assert not await claim_live_playback(cache, **claim, message_id="turn", track_id="b" * 64)

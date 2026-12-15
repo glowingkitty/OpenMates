@@ -13284,7 +13284,10 @@ quick_answers.voice_calls.answer:
   en: During a voice call, microphone audio travels over TLS through OpenMates to Mistral Voxtral for realtime transcription.
     Raw microphone audio does not receive personal-data placeholder substitution. Completed user transcripts and submitted
     text enter the normal OpenMates encrypted chat pipeline, including eligible text privacy protections, automatic AI routing,
-    skills and permissions. ElevenLabs v4 Turbo receives speakable assistant reply text and curated voice settings to generate
+    skills and permissions. When fast voice is enabled, Inception Mercury or its Anthropic Claude Haiku fallback can receive
+    a provisional transcript and instructions to draft a brief opening. A draft based on words that change is discarded.
+    ElevenLabs v4 Turbo receives
+    speakable assistant reply text and curated voice settings to generate
     spoken replies; it does not receive microphone audio on this path. User and rich assistant messages are encrypted before
     durable synchronization or storage. Generated call audio is streamed transiently and is not saved as an OpenMates audio
     asset; voice calls do not save a microphone recording. OpenMates does not durably retain plaintext call audio or transcripts.
@@ -13292,7 +13295,9 @@ quick_answers.voice_calls.answer:
   de: Während eines Sprachanrufs wird Mikrofon-Audio über TLS durch OpenMates an Mistral Voxtral zur Echtzeit-Transkription
     übertragen. Bei rohem Mikrofon-Audio erfolgt keine Ersetzung personenbezogener Daten durch Platzhalter. Abgeschlossene
     Nutzertranskripte und gesendeter Text durchlaufen die normale verschlüsselte Chat-Verarbeitung von OpenMates, einschließlich
-    geeigneter Text-Datenschutzfunktionen, automatischer KI-Auswahl, Skills und Berechtigungen. ElevenLabs v4 Turbo erhält
+    geeigneter Text-Datenschutzfunktionen, automatischer KI-Auswahl, Skills und Berechtigungen. Bei aktivierter schneller
+    Sprachverarbeitung kann Inception Mercury oder ersatzweise Anthropic Claude Haiku ein vorläufiges Transkript und
+    Anweisungen für eine kurze Eröffnung erhalten. Ändert sich der Wortlaut, wird der Entwurf verworfen. ElevenLabs v4 Turbo erhält
     vorlesbaren Assistententext und kuratierte Stimmeinstellungen zur Erzeugung gesprochener Antworten; Mikrofon-Audio erhält
     ElevenLabs auf diesem Verarbeitungspfad nicht. Nutzer- und vollständige Assistentennachrichten werden vor der dauerhaften
     Synchronisierung oder Speicherung verschlüsselt. Erzeugtes Anrufaudio wird vorübergehend gestreamt und nicht als OpenMates-Audiodatei

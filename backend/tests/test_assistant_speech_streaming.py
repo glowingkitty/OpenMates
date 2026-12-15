@@ -18,6 +18,38 @@ from backend.apps.ai.tasks import stream_consumer
 from backend.core.api.app.utils.override_parser import UserOverrides
 
 
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff,assistant-speech.segmentation.immutable-source
+def test_vetted_opener_hands_off_on_its_own_task_with_canonical_segment_identity() -> None:
+    metadata = {
+        "chat_id": "chat-1", "assistant_message_id": "assistant-1", "source_version": 1,
+        "voice_mode": True, "voice_call_id": "call-1", "selected_mate_id": "george", "language": "en",
+    }
+    direct: list[dict[str, object]] = []
+    scheduled: list[dict[str, object]] = []
+    source = "I’ll check your chats.\n\n"
+
+    async def exercise() -> None:
+        opening_task = asyncio.current_task()
+
+        async def enqueue_opener(segment: dict[str, object]) -> None:
+            assert asyncio.current_task() is opening_task
+            direct.append(segment)
+
+        async def enqueue_stream(segment: dict[str, object]) -> None:
+            scheduled.append(segment)
+
+        opener = ImmutableSpeechBoundaryTracker(metadata=metadata, dispatch_speech=enqueue_opener, fast_call=True)
+        stream = ImmutableSpeechBoundaryTracker(metadata=metadata, dispatch_speech=enqueue_stream, fast_call=True)
+        await opener.enqueue_call_opening(source)
+        stream.observe(source)
+        await stream.wait_for_handoff()
+
+    asyncio.run(exercise())
+
+    assert len(direct) == 1
+    assert direct == scheduled
+
+
 # contract-test: direct surface=rest_api assertions=assistant-speech.execution.text-stream-independent,assistant-speech.execution.first-segment-progressive
 def test_dispatches_an_immutable_segment_without_waiting_for_later_text() -> None:
     dispatched: list[dict[str, object]] = []
@@ -274,6 +306,46 @@ def test_oversized_paragraphs_prefer_complete_sentences_and_preserve_text() -> N
     assert " ".join(chunks) == paragraph
     assert all(len(chunk) <= 2_000 and chunk.endswith(".") for chunk in chunks)
     assert [len(chunk) for chunk in _split_automatic_paragraph("x" * 4001)] == [2000, 2000, 1]
+
+
+# contract-test: supporting surface=gui.web assertions=assistant-speech.playback.fast-call-order
+def test_fast_call_keeps_complete_summary_clauses_and_leaves_later_prose_in_chat() -> None:
+    from backend.apps.ai.assistant_speech.streaming import FAST_CALL_SPOKEN_CHARACTER_LIMIT
+
+    opening = "You wanted the heading changed."
+    summary = "I saved the verified Project result in the chat card."
+    detail = "The full implementation and the verification details are available in the Project."
+    tail = "This final sentence remains in the chat."
+    prefix = f"{opening}\n\n{summary}\n\n"
+    content = prefix + "\n\n".join([detail] * 8 + [tail])
+
+    async def exercise(fast_call: bool) -> list[str]:
+        dispatched: list[str] = []
+        completed = asyncio.Event()
+
+        async def dispatch(segment: dict[str, object]) -> None:
+            dispatched.append(str(segment["speakable_text"]))
+
+        async def finish(_metadata: dict[str, object]) -> None:
+            completed.set()
+
+        tracker = ImmutableSpeechBoundaryTracker(
+            metadata={"chat_id": "chat-1", "assistant_message_id": "assistant-1", "source_version": 1,
+                      "voice_call_id": "call", "voice_mode": True},
+            dispatch_speech=dispatch, finalize_speech=finish, fast_call=fast_call,
+        )
+        tracker.observe(prefix)
+        tracker.observe(content, is_final=True)
+        await tracker.wait_for_handoff()
+        assert completed.is_set()
+        return dispatched
+
+    quick = asyncio.run(exercise(True))
+    ordinary = asyncio.run(exercise(False))
+    assert ordinary[-1] == tail
+    assert quick[:2] == [opening, summary]
+    assert quick == ordinary[:len(quick)] and len(quick) < len(ordinary)
+    assert sum(len(clause) + 1 for clause in quick) <= FAST_CALL_SPOKEN_CHARACTER_LIMIT
 
 
 # contract-test: direct surface=rest_api assertions=assistant-speech.segmentation.immutable-source

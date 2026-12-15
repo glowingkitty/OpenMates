@@ -1500,6 +1500,37 @@ test('prepare_preflight atomically writes chat, user message, and preflight', as
   assert.equal(database.rows.chat_turn_preflights[0].state, 'PREPARED');
 });
 
+// contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff,video-call.audio.complete-turn-admission
+test('Personal voice preflight checks the live scope and commits an exact retry once', async () => {
+  const body = prepareBody({ expected_messages_v: 3 });
+  delete body.encrypted_chat_metadata;
+  const chat = { id: CHAT_ID, hashed_user_id: OWNER, encrypted_chat_key: 'wrapped-key-1', messages_v: 3 };
+  const database = (protocol, chatChanges = {}) => fakeDatabase({
+    ...protocolSeed(protocol), chats: [{ ...chat, ...chatChanges }], messages: [], chat_turn_preflights: [],
+  });
+  const legacy = database({ epoch: 0 });
+  assert.deepEqual(await executeOperation(legacy, 'prepare_personal_voice_preflight', body), { atomic_fallback: true });
+  assert.equal(legacy.rows.messages.length, 0);
+
+  for (const [options, changes, error] of [
+    [{ epoch: 1, paused: true }, {}, 'inference_temporarily_paused'],
+    [{ epoch: 1 }, { chat_visibility: 'direct' }, 'chat_not_found'],
+    [{ epoch: 1 }, { encrypted_chat_key: 'other-wrapper' }, 'immutable_chat_key_mismatch'],
+    [{ epoch: 1 }, { messages_v: 4 }, 'version_conflict'],
+  ]) {
+    const refused = database(options, changes);
+    await assert.rejects(executeOperation(refused, 'prepare_personal_voice_preflight', body), new RegExp(error));
+    assert.equal(refused.rows.messages.length, 0);
+    assert.equal(refused.rows.chat_turn_preflights.length, 0);
+  }
+  const allowed = database({ epoch: 1 });
+  const receipt = await executeOperation(allowed, 'prepare_personal_voice_preflight', body);
+  assert.equal(receipt.state, 'PREPARED');
+  assert.equal(receipt.committed_messages_v, 4);
+  assert.deepEqual(await executeOperation(allowed, 'prepare_personal_voice_preflight', body), receipt);
+  assert.equal(allowed.rows.messages.length, 1);
+});
+
 // contract-test: supporting surface=rest_api assertions=teams.workspace.surface-parity,chats.persistence.client-encrypted
 test('prepare_preflight creates team chat wrapper for new team chats', async () => {
   const database = fakeDatabase({ chats: [], messages: [], chat_turn_preflights: [], chat_key_wrappers: [],

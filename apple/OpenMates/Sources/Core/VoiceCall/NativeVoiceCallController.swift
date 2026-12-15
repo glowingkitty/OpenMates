@@ -25,6 +25,7 @@ actor NativeVoiceCallController {
     private var generation = UUID()
     private var writer: NativeVoiceCallOrderedWriter?
     private var receiver: Task<Void, Never>?
+    private var turnSubmission: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
     private var scopeMonitor: Task<Void, Never>?
     private var startup: [NativeVoiceCallFrame] = []
@@ -96,6 +97,7 @@ actor NativeVoiceCallController {
         state = .init(status: .connecting, scope: scope)
         startup.removeAll(); startupBytes = 0; startupSpentBytes = 0
         pausedInputs.removeAll(); pausedBytes = 0; checkpointID = nil
+        turnSubmission = nil
         submittedTurns.removeAll(); orchestrationTurns.removeAll(); pendingTyped.removeAll(); issuedArtifacts.removeAll(); streamOpen = false; drainingStartup = false
         modelName = nil; mateName = nil; clock = VoiceCallActivityClockHandle()
         assistantTaskID = nil; assistantMessageID = nil; assistantActive = false; providerProcessing = false
@@ -124,7 +126,7 @@ actor NativeVoiceCallController {
                 }
             }
             try await audio.start(input: { [weak self] pcm in
-                await self?.appendPCM(pcm, token: token)
+                _ = await self?.appendPCM(pcm, token: token)
             }, failure: { [weak self] error in await self?.fail(error, token: token) })
             try await requireCurrent(token, scope)
             // Genuine capture now owns the route, with at most ten seconds of
@@ -141,6 +143,12 @@ actor NativeVoiceCallController {
                 "speech_output_transport": .string(NativeVoiceCallWire.speechOutputTransport)]
             #if !os(watchOS)
             startFrame["voice_state_cues"] = .bool(true)
+            startFrame["playback_on_call_socket"] = .bool(true)
+            startFrame["voice_playback_pcm24"] = .bool(true)
+            if let routing = try await environment.openingRouting(scope) {
+                try await requireCurrent(token, scope)
+                startFrame["opening_model_routing_restrictions"] = .object(routing)
+            }
             #endif
             // Talking over the assistant only stops its speech; the answer keeps
             // generating and stays in the chat as text (feature.video-call, as on web).
@@ -191,8 +199,8 @@ actor NativeVoiceCallController {
         await finish(error: error, sendHangup: error == .endedInBackground)
     }
 
-    private func appendPCM(_ pcm: Data, token: UUID) async {
-        guard let scope = state.scope, await current(token, scope), !state.muted, !state.inputIdle else { return }
+    private func appendPCM(_ pcm: Data, token: UUID) async -> Bool {
+        guard let scope = state.scope, await current(token, scope), !state.muted, !state.inputIdle else { return false }
         do {
             let frame = try NativeVoiceCallWire.audio(pcm)
             if state.status == .connecting || drainingStartup {
@@ -201,12 +209,16 @@ actor NativeVoiceCallController {
                 }
                 startup.append(frame); startupBytes += pcm.count; startupSpentBytes += pcm.count
                 streamOpen = true
-                return
+                return true
             }
-            guard state.status == .live else { return }
+            guard state.status == .live else { return false }
             streamOpen = true
             try await input(frame, token: token, scope: scope)
-        } catch { await fail((error as? NativeVoiceCallError) ?? .connectionLost, token: token) }
+            return true
+        } catch {
+            await fail((error as? NativeVoiceCallError) ?? .connectionLost, token: token)
+            return false
+        }
     }
 
     /// Only a verified/warmed detector may assert idle. Detector failure must
@@ -363,6 +375,27 @@ actor NativeVoiceCallController {
         }
     }
 
+    private func submitCompletedTranscript(_ value: NativeVoiceCallTranscript,
+                                           scope: NativeVoiceCallScope, token: UUID) async {
+        do {
+            try await requireCurrent(token, scope)
+            try await environment.submitTurn(scope, value)
+            try await requireCurrent(token, scope)
+            #if DEBUG && os(iOS) && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+            await NativeVoiceCallSimulatorProbe.admissionAccepted()
+            #endif
+            pendingTyped.removeValue(forKey: value.messageID)
+            await event(.transcript(value))
+            if state.liveTranscript?.messageID == value.messageID {
+                state.liveTranscript = nil
+                await publish()
+            }
+        } catch {
+            guard await current(token, scope) else { return }
+            await fail((error as? NativeVoiceCallError) ?? .connectionLost, token: token)
+        }
+    }
+
     private func receive(_ text: String, token: UUID) async throws {
         guard let scope = state.scope else { return }
         try await requireCurrent(token, scope)
@@ -370,6 +403,10 @@ actor NativeVoiceCallController {
         let kind = frame["type"]?.string ?? ""
         if let callID = frame["call_id"]?.string, let expected = state.callID, callID != expected { return }
         switch kind {
+        case "assistant_speech_audio", "assistant_speech_status":
+            guard state.status == .live, let callID = state.callID,
+                  frame["call_id"]?.string == callID else { return }
+            await audio.receiveSpeechFrame(text)
         case "ready":
             guard state.status == .connecting, let callID = frame["call_id"]?.string, !callID.isEmpty,
                   frame["input_sample_rate"]?.number == 16_000,
@@ -398,6 +435,22 @@ actor NativeVoiceCallController {
             }
             startupBytes = 0; drainingStartup = false
             await publish()
+            #if DEBUG && os(iOS) && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+            // The isolated XCUITest substitutes paced PCM for the microphone.
+            // It enters the same authenticated, mute-aware input path after ready.
+            if NativeVoiceCallSimulatorProbe.fixtureRequested {
+                guard let fixture = NativeVoiceCallSimulatorProbe.fixture else {
+                    NativeDiagnostics.event("isolated_voice_input_invalid", category: "voice_call")
+                    throw NativeVoiceCallError.audioUnavailable
+                }
+                Task.detached(priority: .userInitiated) { [weak self] in
+                    await NativeVoiceCallSimulatorProbe.send(fixture) { [weak self] pcm in
+                        guard let self else { return false }
+                        return await self.appendPCM(pcm, token: token)
+                    }
+                }
+            }
+            #endif
         case "audio.interrupted":
             // Only server-confirmed intentional interruption reaches this path.
             // Backchannels keep both generation and encrypted speech playing.
@@ -437,14 +490,18 @@ actor NativeVoiceCallController {
                 return
             }
             guard submittedTurns.insert(id).inserted else { return }
+            #if DEBUG && os(iOS) && targetEnvironment(simulator) && OPENMATES_CORE_TEST_SUPPORT
+            await NativeVoiceCallSimulatorProbe.transcriptFinal()
+            #endif
             state.liveTranscript = .init(messageID: id, text: String(text.suffix(4_000)), submitted: true)
             await publish()
-            try await environment.submitTurn(scope, value)
-            try await requireCurrent(token, scope)
-            pendingTyped.removeValue(forKey: id)
-            await event(.transcript(value))
-            // The accepted turn is now an ordinary chat row.
-            if state.liveTranscript?.messageID == id { state.liveTranscript = nil; await publish() }
+            // The socket must keep reading speech while encrypted admission
+            // runs through the shared core on its own ordered submission path.
+            let previous = turnSubmission
+            turnSubmission = Task { [weak self] in
+                await previous?.value
+                await self?.submitCompletedTranscript(value, scope: scope, token: token)
+            }
         case "orchestration_turn":
             // The server started an interpreting turn for updates from chats this
             // chat spawned. Its answer and speech belong to this call (web

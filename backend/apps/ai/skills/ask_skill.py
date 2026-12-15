@@ -621,6 +621,22 @@ class AskSkill(BaseSkill):
                 eligible_for_routing_lane, process_ai_stage_one_task,
             )
             use_routing_lane = eligible_for_routing_lane(request_data_dict)
+            if request.voice_mode:
+                from redis.exceptions import RedisError
+                from backend.core.api.app.services.cache import CacheService
+                from backend.shared.python_utils.fast_voice_settings import fast_voice_model
+                from backend.shared.python_utils.voice_call_admission import require_active_voice_dispatch
+
+                if fast_voice_model():
+                    try:
+                        binding = await require_active_voice_dispatch(CacheService(), request)
+                    except (ValueError, RuntimeError, RedisError) as error:
+                        logger.info("Using ordinary routing for a voice turn: %s", type(error).__name__)
+                    else:
+                        # The main worker still runs the complete preprocessor.
+                        # A second broker hop would put routing in front of the opener.
+                        if binding and binding.spoken:
+                            use_routing_lane = False
             dispatch = process_ai_stage_one_task if use_routing_lane else process_ai_skill_ask_task
             from backend.shared.python_utils import turn_timeline
 

@@ -47,6 +47,7 @@ def assistant_speech_billing_task(self: BaseServiceTask, arguments: dict[str, An
                         model_ref=f"{'mistral' if model == ASSISTANT_RESPONSE_SPEECH_MODEL else 'elevenlabs'}/{model}", duration_seconds=float(billing["duration_seconds"]),
                         chat_id=str(billing["chat_id"]), message_id=str(billing["assistant_message_id"]), external_request=False,
                         api_key_hash=None, device_hash=None, api_key_name=None, log_prefix="[assistant-speech billing]", raise_on_failure=True,
+                        reservation_charge_id=billing.get("live_billing_charge_id"),
                     )
                     usage_id = str((result or {}).get("usage_id") or "")
                     if not usage_id:

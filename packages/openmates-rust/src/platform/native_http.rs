@@ -212,6 +212,25 @@ impl RequestBuilder {
     }
 
     pub(crate) async fn send(self) -> Result<reqwest::Response> {
+        #[cfg(all(target_os = "ios", target_abi = "sim", feature = "apple-isolated-voice-test"))]
+        let this = {
+            use crate::platform::isolated_voice_ingress as ingress;
+            let (client, request) = self.default.build_split();
+            let mut request = request?;
+            if let Some(value) = ingress::header(request.url()) {
+                request.headers_mut().insert(ingress::HEADER, value);
+            }
+            Self {
+                default: reqwest::RequestBuilder::from_parts(client, request),
+                port: self.port,
+            }
+        };
+        #[cfg(not(all(target_os = "ios", target_abi = "sim", feature = "apple-isolated-voice-test")))]
+        let this = self;
+        this.send_prepared().await
+    }
+
+    async fn send_prepared(self) -> Result<reqwest::Response> {
         let Some(port) = self.port else {
             return self.default.send().await.map_err(Error::from);
         };

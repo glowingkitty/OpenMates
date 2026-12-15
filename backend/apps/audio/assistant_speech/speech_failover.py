@@ -39,18 +39,21 @@ class FailoverEvent:
     audio_bytes: bytes = b""
     alignment: Any = None
     final: bool = False
+    first_pcm_at_ms: int | None = None
 
 
 class FailoverSpeechSession:
     def __init__(self, candidates: list[tuple[str, Callable[[], Any]]], *,
                  connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
-                 first_audio_timeout: float = FIRST_AUDIO_TIMEOUT_SECONDS) -> None:
+                 first_audio_timeout: float = FIRST_AUDIO_TIMEOUT_SECONDS,
+                 audio_bytes_per_ms: int = MP3_BYTES_PER_MS) -> None:
         if not candidates:
             raise ValueError("No speech provider configured")
         now = monotonic()
         # Stable sort: cooling providers move to the end but remain available.
         self._candidates = sorted(candidates, key=lambda item: _cooldown_until.get(item[0], 0) > now)
         self._connect_timeout, self._first_audio_timeout = connect_timeout, first_audio_timeout
+        self._audio_bytes_per_ms = audio_bytes_per_ms
         self._next = 0
         self._active: Any = None
         self.provider_name = ""
@@ -206,14 +209,17 @@ class FailoverSpeechSession:
                             self._aligned += len(alignment.chars)
                         elif self._audio_before:
                             # Words are timed from this provider's first audio; earlier audio precedes it.
-                            shift = self._audio_before // MP3_BYTES_PER_MS
+                            shift = self._audio_before // self._audio_bytes_per_ms
                             alignment = replace(alignment, char_start_times_ms=tuple(
                                 start + shift for start in alignment.char_start_times_ms))
                     covered = getattr(event, "covered_characters", None)
                     if covered is not None:
                         self._covered = self._base + covered
                     completed = event.final
-                    yield FailoverEvent(event.audio_bytes, alignment, event.final)
+                    yield FailoverEvent(
+                        audio_bytes=event.audio_bytes, alignment=alignment, final=event.final,
+                        first_pcm_at_ms=getattr(event, "first_pcm_at_ms", None),
+                    )
                     if completed:
                         break
                 if receive is not None:

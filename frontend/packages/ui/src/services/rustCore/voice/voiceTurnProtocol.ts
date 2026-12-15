@@ -14,6 +14,11 @@ export interface VoiceHeardBoundary {
 	activeOffsetMs?: number;
 }
 
+export interface VoicePreparationTiming {
+	borrowMs: number;
+	prepareMs: number;
+}
+
 export type VoiceTurnProtocol = {
 	/** Start a turn; `turnId` doubles as the user message id. */
 	begin: {
@@ -23,14 +28,20 @@ export type VoiceTurnProtocol = {
 	/** Feed the socket's snapshot result; runs the text-independent stage. */
 	prepare: {
 		request: { voiceId: string; snapshotResult: Record<string, unknown> };
-		response: Record<string, never>;
+		response: VoicePreparationTiming;
 	};
 	/** Final transcript: returns the admit payload (ciphertext) and the encrypted user message. */
 	commit: {
 		request: { voiceId: string; callId: string; finalText: string; heardBoundary?: VoiceHeardBoundary | null;
 			/** Seconds of the page's optimistic row; the admitted row keeps it. */
-			createdAt?: number };
-		response: { admit: Record<string, unknown>; userMessage: Record<string, unknown>; waitAi: boolean };
+			createdAt?: number; deferProjectContext?: boolean };
+		response: { admit: Record<string, unknown>; userMessage: Record<string, unknown>; waitAi: boolean;
+			projectContextRouting?: Record<string, unknown> };
+	};
+	/** Complete the admitted Project's optional context in the bound Worker. */
+	projectDetails: {
+		request: { voiceId: string };
+		response: { type: 'chat_turn_context_ready' | 'chat_turn_context_failed'; frame: Record<string, unknown> };
 	};
 	/** Drop a begun or prepared turn; nothing is sent. */
 	discard: {

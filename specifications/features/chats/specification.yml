@@ -494,7 +494,8 @@ assertions:
     changed within thirty minutes. Other chats' summaries are candidates only under a live authoritative Project focus,
     limited to that Project's chats, or when the current turn explicitly grants them under feature.chat-awareness;
     without such consent no other chat summary is read or selected. Prefer same-Project candidates without injecting
-    all. Explicitly linked dependencies remain eligible outside discovery freshness. Preserve source, status and
+    all. For a requested overview, an eligible summary can be relevant when it contributes concrete status or a distinct
+    topic. Explicitly linked dependencies remain eligible outside discovery freshness. Preserve source, status and
     revision/freshness; navigation cannot manufacture activity. Selected context does not activate another Project,
     expose its full files/instructions or claim Tasks.
   depends_on:

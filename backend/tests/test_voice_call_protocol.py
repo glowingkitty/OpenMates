@@ -228,7 +228,8 @@ async def runtime(monkeypatch):
     monkeypatch.setattr(route, "CallInterpretationGate", QuietInterpretationGate)
 
     async def start(*, context=None, startup_ms=0, auth=None, wait_ready=True, transport=route.SPEECH_OUTPUT_TRANSPORT,
-                    likely_end_hints=None, chat_id=None, instant_feedback=False, playback_only=False):
+                    likely_end_hints=None, chat_id=None, instant_feedback=False, playback_only=False,
+                    playback_on_call_socket=False):
         socket, provider = Socket(), Provider()
         sockets.append(socket)
         providers.append(provider)
@@ -251,6 +252,8 @@ async def runtime(monkeypatch):
             start_event["likely_end_hints"] = likely_end_hints
         if playback_only:
             start_event["playback_only_barge_in"] = True
+        if playback_on_call_socket:
+            start_event["playback_on_call_socket"] = True
         if instant_feedback:
             start_event["instant_feedback"] = True
         socket.push(start_event)
@@ -377,6 +380,26 @@ async def test_low_credit_and_foreign_chat_never_open_provider(runtime, monkeypa
     socket, provider, task = await runtime.start(wait_ready=False)
     await task
     assert not provider.opened and (await socket.event("error"))["stage"] == "personal_chat"
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission,video-call.chat.transcripts
+@pytest.mark.parametrize("aligned", [True, False])
+async def test_fast_final_transcript_uses_only_a_matching_provider_revision(runtime, monkeypatch, aligned):
+    monkeypatch.setattr(route, "fast_voice_model", lambda: "inception/mercury-3")
+    socket, provider, _ = await runtime.start()
+    provider.push("turn.start")
+    provider.push("transcription.text.delta", text="Search Berlin.")
+    await socket.event("transcript")
+    provider.push("transcription.text.revision",
+                  previous_text="Search Berlin." if aligned else "Unknown preceding speech.", text="Search Paris.")
+    provider.push("turn.end")
+    if aligned:
+        await socket.until(lambda _: socket.finals())
+        assert [event["text"] for event in socket.finals()] == ["Search Paris."]
+        assert runtime.completion_texts[-1] == "Search Paris."
+    else:
+        await socket.event("transcript.discarded")
+        assert not socket.finals() and not runtime.issued
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission,video-call.chat.transcripts
@@ -572,6 +595,32 @@ async def test_connected_call_keeps_two_hours_of_quiet_free(runtime, monkeypatch
     assert [event["credits_accrued"] for event in socket.sent if event["type"] == "usage"] == [0]
     assert not any(event["type"] in {"error", "speech_idle_warning"} for event in socket.sent)
     assert [event["reason"] for event in socket.sent if event["type"] == "ended"] == ["user"]
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.chat.fast-voice-handoff,video-call.audio.complete-turn-admission
+async def test_fast_capture_can_prepare_privacy_before_transcription(runtime, monkeypatch):
+    monkeypatch.setattr(route, "fast_voice_model", lambda: "inception/mercury-3")
+    socket, provider, _ = await runtime.start(likely_end_hints=True, playback_on_call_socket=True)
+    audio = {"type": "mic_audio", "data": base64.b64encode(b"\x02\x00" * 320).decode()}
+
+    hint = await socket.event("turn.prepare")
+    assert set(hint) == {"type", "call_id", "message_id"}
+    assert not provider.audio and not runtime.issued and not socket.finals()
+
+    socket.push(audio)
+    provider.push("turn.end")
+    discarded = await socket.event("transcript.discarded")
+    assert discarded["message_id"] == hint["message_id"]
+    assert not runtime.issued
+
+    socket.push(audio)
+    await socket.until(lambda events: sum(event["type"] == "turn.prepare" for event in events) == 2)
+    identity = [event for event in socket.sent if event["type"] == "turn.prepare"][-1]["message_id"]
+    provider.push("transcription.text.delta", text="Hello there")
+    provider.push("turn.end")
+    final, = await socket.until(lambda _: socket.finals())
+    assert final["message_id"] == identity and final["text"] == "Hello there"
+    assert len(runtime.issued) == 1
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
@@ -1271,6 +1320,21 @@ async def test_typed_request_accepted_once_and_identical_retry_does_not_repeat_f
     assert (await socket.event("text_input_rejected"))["code"] == "duplicate_message_id"
 
 
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption,video-call.chat.fast-voice-handoff
+async def test_fast_openings_keep_the_call_capability_for_a_barge_in_followup(runtime, monkeypatch):
+    registration = AsyncMock()
+    monkeypatch.setattr(route, "register_active_call", registration)
+    monkeypatch.setattr(route, "fast_voice_model", lambda: "inception/mercury-3")
+
+    socket, _, task = await runtime.start(playback_only=True, instant_feedback=True)
+    try:
+        assert registration.call_args.kwargs["state_cues"] is True
+        assert registration.call_args.kwargs["instant_feedback"] is False
+    finally:
+        socket.push({"type": "hangup"})
+        await task
+
+
 # contract-test: supporting surface=gui.web assertions=video-call.privacy,video-call.chat.transcripts
 async def test_call_turn_admission_survives_refresh_rotation_on_the_chat_socket(runtime, monkeypatch):
     async with fakeredis.aioredis.FakeRedis() as redis:
@@ -1362,7 +1426,8 @@ async def test_mute_keeps_provider_open_and_resumed_pcm_in_order(runtime):
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.complete-turn-admission,video-call.usage.provider-metering
-async def test_consecutive_turns_deliver_every_word_while_a_minute_charge_is_slow(runtime, monkeypatch):
+@pytest.mark.parametrize("fast_voice", [False, True])
+async def test_consecutive_turns_deliver_every_word_while_a_charge_is_slow(runtime, monkeypatch, fast_voice):
     """Turn 2 began as the call's next minute was charged: the slow charge froze
     the loop, so the live transcript stalled and the turn came out cut off."""
     release, charges = asyncio.Event(), []
@@ -1374,6 +1439,7 @@ async def test_consecutive_turns_deliver_every_word_while_a_minute_charge_is_slo
             await release.wait()
             return {"charged_credits": kwargs["credits_to_deduct"]}
     monkeypatch.setattr(route, "is_payment_enabled", lambda: True)
+    monkeypatch.setattr(route, "fast_voice_model", lambda: "inception/mercury-3" if fast_voice else None)
     monkeypatch.setattr(route, "_authoritative_credits", credits)
     monkeypatch.setattr(route, "_billing", lambda _: SlowBilling())
     socket, provider, task = await runtime.start(startup_ms=1000)
@@ -1382,8 +1448,7 @@ async def test_consecutive_turns_deliver_every_word_while_a_minute_charge_is_slo
              ["It runs", " on my own", " server", " in Germany."]]
     socket.push({"type": "mic_audio", "data": frames[0]})
     await socket.until(lambda _: charges)
-    # The charge for the started minute is still pending: later frames and every
-    # turn's words must keep arriving instead of waiting behind it.
+    # Live transcripts continue while the first rounded credit settles.
     for frame in frames[1:]:
         socket.push({"type": "mic_audio", "data": frame})
     for number, words in enumerate(turns, start=1):
@@ -1394,7 +1459,11 @@ async def test_consecutive_turns_deliver_every_word_while_a_minute_charge_is_slo
                 event["type"] == "transcript" and event["text"].endswith(word.strip()) for event in events))
         provider.push("turn.end", time_s=number + 0.5, end_reason="threshold")
         await socket.until(lambda _, number=number: len(socket.finals()) == number)
-    assert not release.is_set() and provider.audio == frames[:1] and not task.done()
+    assert not release.is_set() and not task.done()
+    if fast_voice:
+        await socket.until(lambda _: provider.audio == frames)
+    else:
+        assert provider.audio == frames[:1]
     release.set()
     await socket.until(lambda _: provider.audio == frames)
     assert [event["text"] for event in socket.finals()] == ["".join(words) for words in turns]
@@ -1402,6 +1471,43 @@ async def test_consecutive_turns_deliver_every_word_while_a_minute_charge_is_slo
     socket.push({"type": "hangup"})
     await task
     assert len(set(charges)) == 1
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.usage.provider-metering,video-call.lifecycle.recovery-and-billing
+async def test_fast_capture_requires_fresh_funding_before_next_rounded_credit(runtime, monkeypatch):
+    charge_started, release = asyncio.Event(), asyncio.Event()
+    balance = AsyncMock(side_effect=[1, 1, 0])
+
+    async def charge(**kwargs):
+        assert kwargs["credits_to_deduct"] == 1
+        charge_started.set()
+        await release.wait()
+        return {"charged_credits": 1}
+
+    monkeypatch.setattr(route, "is_payment_enabled", lambda: True)
+    monkeypatch.setattr(route, "fast_voice_model", lambda: "inception/mercury-3")
+    monkeypatch.setattr(route, "_authoritative_credits", balance)
+    monkeypatch.setattr(route, "_billing", lambda _: SimpleNamespace(charge_user_credits=charge))
+    socket, provider, task = await runtime.start(startup_ms=4_000)
+    first = base64.b64encode(bytes(32_000)).decode()
+    remainder = base64.b64encode(bytes(96_000)).decode()
+    excess = base64.b64encode(bytes(320)).decode()
+
+    try:
+        socket.push({"type": "mic_audio", "data": first})
+        await asyncio.wait_for(charge_started.wait(), 2)
+        socket.push({"type": "mic_audio", "data": remainder})
+        await socket.until(lambda events: any(e.get("stt_duration_seconds") == 4 for e in events))
+        socket.push({"type": "mic_audio", "data": excess})
+        await asyncio.sleep(0)
+        assert provider.audio == [first, remainder] and balance.await_count == 2
+
+        release.set()
+        assert (await socket.event("error"))["code"] == "insufficient_credits"
+        await task
+        assert provider.audio == [first, remainder] and balance.await_count == 3
+    finally:
+        release.set()
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.lifecycle.recovery-and-billing,video-call.usage.provider-metering
