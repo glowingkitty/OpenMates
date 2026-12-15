@@ -9729,22 +9729,22 @@ assertions:
     supporting_tests:
     - &id1224
       path: scripts/tests/test_heavy_remote_plan.py
-      line: 208
+      line: 210
       name: test_playwright_proof_reads_env_named_tmp_folders_in_the_sandbox
       surface: cli
     - &id1225
       path: scripts/tests/test_heavy_remote_plan.py
-      line: 244
+      line: 246
       name: test_eligible_run_goes_to_e2b_without_waiting_for_host_memory
       surface: cli
     - &id1226
       path: scripts/tests/test_heavy_remote_plan.py
-      line: 254
+      line: 256
       name: test_every_fallback_to_the_host_is_logged
       surface: cli
     - &id1227
       path: scripts/tests/test_heavy_remote_plan.py
-      line: 266
+      line: 268
       name: test_real_browser_proof_harness_routes_playwright_through_e2b
       surface: cli
     tests:

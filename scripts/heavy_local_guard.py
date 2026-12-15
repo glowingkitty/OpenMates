@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 from pathlib import Path
 
 OVERRIDE_ENV = "OPENMATES_ALLOW_LOCAL_HEAVY"
@@ -18,8 +19,8 @@ OVERRIDE_TOKEN = f"{OVERRIDE_ENV}={OVERRIDE_VALUE}"
 
 CI_HINT = (
     "Run builds and test suites in E2B using python3 scripts/heavy_slot.py run -- <command> "
-    "or ci_coordinator.py submit for isolated GitHub CI. Apple checks go through the macOS CI queue, with TestFlight "
-    "and physical devices on the build Mac."
+    "or ci_coordinator.py submit (for example, --mode rust-check) for isolated GitHub CI. "
+    "Apple checks go through the macOS CI queue, with TestFlight and physical devices on the build Mac."
 )
 
 
@@ -38,13 +39,16 @@ INFO_FLAGS = {"--version", "-V", "--help", "-h", "help"}
 RUST_COMPILERS = {"rustc", "wasm-pack", "wasm-bindgen", "cross", "cargo-nextest", "cargo-llvm-cov"}
 MATURIN_HEAVY = {"build", "develop", "publish"}
 PACKAGE_MANAGERS = {"pnpm", "npm", "yarn"}
+SWIFT_COMPILERS = {"swiftc", "swift-frontend", "swift-build", "swift-test", "swift-run"}
+FRONTEND_TOOLS = {"tsc", "tsserver", "tsup", "vite", "vitest", "webpack", "jest", "playwright",
+                  "svelte-kit", "svelte-check", "wasm-pack", "next", "esbuild", "rollup"}
 PACKAGE_MANAGER_OPTIONS_WITH_VALUES = {
     # pnpm's -w means --workspace-root (no value); npm/yarn's -w takes a workspace name.
     "pnpm": {"-C", "--dir", "--prefix", "--filter", "-F"},
     "npm": {"-C", "--prefix", "-w", "--workspace"},
     "yarn": {"--cwd"},
 }
-HEAVY_SCRIPT_NAME = re.compile(r"^(build|test|t|bench|benchmark|e2e|playwright|vitest)(:|$)")
+HEAVY_SCRIPT_NAME = re.compile(r"^(build|test|t|bench|benchmark|e2e|playwright|vitest|dev|preview|typecheck|type-check|check-types)(:|$)")
 BROWSERS = {"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome", "chrome-headless-shell"}
 BENCH_SCRIPT = re.compile(r"(^|[/_.-])(web_rust_bench|rust_bench|bench|benchmark)([/_.-]|$)", re.IGNORECASE)
 INTERPRETERS = {"node", "python", "python3", "bun", "deno", "tsx", "ts-node"}
@@ -95,7 +99,7 @@ def _package_manager_reason(command: str, args: list[str]) -> str | None:
     if action and HEAVY_SCRIPT_NAME.match(action):
         return f"{command} {action} runs a build/test script locally"
     # Bare binaries via `pnpm vitest` / `yarn playwright`.
-    return heavy_reason(action, rest) if action in {"jest", "vitest", "playwright", "vite", "svelte-kit", "svelte-check", "wasm-pack"} else None
+    return heavy_reason(action, rest) if action in FRONTEND_TOOLS else None
 
 
 def _script_path_reason(path: str) -> str | None:
@@ -150,7 +154,7 @@ PYTEST_CI_HINT = ("Run pytest on an isolated runner. Use e2b_repo_run.py or heav
                   "for the product test environment. Pytest cannot fall back to the dev host.")
 
 
-def heavy_reason(command: str, args: list[str]) -> str | None:
+def heavy_reason(command: str, args: list[str], cwd: Path | None = None) -> str | None:
     """Return why `command args` is heavy local work, or None when allowed."""
     if not command or _info_only(args):
         return None
@@ -159,6 +163,10 @@ def heavy_reason(command: str, args: list[str]) -> str | None:
     if command in {"docker", "podman", "buildctl"} and (
             set(args) & {"build", "buildx", "bake"}):
         return "container builds must run off the dev server; openmates server uses prebuilt images"
+    if command in SWIFT_COMPILERS or (
+            command == "swift" and args and args[0] not in {"package", "format", "sdk", "help"}
+    ):
+        return "Swift compilation and tests require E2B or the macOS CI queue"
     if command == "xcodebuild":
         return "Apple builds and tests require the macOS CI queue or the build Mac"
     if command in {"jest", "mocha", "ava"} or (command == "node" and "--test" in args):
@@ -178,8 +186,12 @@ def heavy_reason(command: str, args: list[str]) -> str | None:
     if command == "svelte-check":
         # Three parallel lanes running it directly held ~8 GB and froze the host (2026-11-11).
         return "svelte-check type-checks the whole UI package locally (several GB)"
-    if command == "vite" and _first_non_option(args, set())[0] == "build":
-        return "vite build runs locally"
+    if command in {"tsc", "tsserver", "tsup"}:
+        return f"{command} compiles or type-checks TypeScript locally"
+    if command in {"vite", "webpack", "esbuild", "rollup"}:
+        return f"{command} builds or serves frontend code locally"
+    if command == "next" and _first_non_option(args, set())[0] in {"build", "dev", "start"}:
+        return "Next.js builds or serves frontend code locally"
     if command == "svelte-kit" and _first_non_option(args, set())[0] == "build":
         return "svelte-kit build runs locally"
     if command == "turbo":
@@ -187,23 +199,28 @@ def heavy_reason(command: str, args: list[str]) -> str | None:
         if task and HEAVY_SCRIPT_NAME.match(task):
             return f"turbo {task} runs a build/test task locally"
         return None
-    if command == "npx":
+    if command in {"npx", "bunx"}:
         binary, index = _first_non_option(args, {"-p", "--package", "-c", "--call"})
         return heavy_reason(Path(binary).name, args[index + 1 :]) if binary else None
     if command in PACKAGE_MANAGERS:
         return _package_manager_reason(command, args)
-    if command in BROWSERS and any(arg.startswith("--headless") for arg in args):
+    if command.startswith("playwright_chromium") or command == "chrome-headless-shell" or (
+            command in BROWSERS and any(arg.startswith("--headless") for arg in args)
+    ):
         return f"{command} --headless runs a local browser"
     if command in INTERPRETERS:
         if command.startswith("python") and len(args) >= 2 and args[0] == "-m":
             return _script_path_reason(args[1].replace(".", "/"))
         target, _ = _first_non_option(args, set())
-        if target and command == "node":
-            normalized = Path(target).as_posix()
-            if (any(f"/{tool}/" in f"/{normalized}" for tool in ("playwright", "vitest", "jest", "webpack"))
-                    or ("build" in args and any(f"/{tool}/" in f"/{normalized}" for tool in ("vite", "next")))):
-                return f"{Path(target).name} runs a Node build or test suite locally"
-        return _script_path_reason(target) if target else None
+        if target and command in {"node", "bun", "deno", "tsx", "ts-node"}:
+            tool = Path(target).stem
+            if tool in FRONTEND_TOOLS:
+                return heavy_reason(tool, args[args.index(target) + 1:])
+            if "/playwright/" in target or "/@playwright/test/" in target:
+                return "Playwright runs browsers locally"
+        if target:
+            return _script_path_reason(target) or _browser_script_reason(target, cwd)
+        return None
     if "/" in command or command.endswith((".sh", ".py", ".cjs", ".mjs", ".js")):
         return _script_path_reason(command)
     return None
@@ -219,11 +236,70 @@ def block_message(reason: str) -> str:
     return f"BLOCKED: {reason}. {CI_HINT}"
 
 
-def command_reason(argv: list[str]) -> str | None:
-    """Classify the effective program inside wrappers and nested shell -c commands."""
-    from safe_bash_guard import SHELL_EXECUTABLES, segments, shell_command_payload, tokenize, unwrap_invocation
+def _browser_script_reason(target: str, cwd: Path | None) -> str | None:
+    if cwd is None or Path(target).suffix not in {".js", ".cjs", ".mjs", ".ts", ".py"}:
+        return None
+    path = cwd / target
+    try:
+        if not stat.S_ISREG(path.stat().st_mode):
+            return None
+        with path.open("rb") as source:
+            body = source.read(64 * 1024)
+    except OSError:
+        return None
+    if re.search(
+            rb"""(?:\bfrom\s+|\b(?:require|import)\s*\(\s*)['"]"""
+            rb"""(?:@playwright/test|playwright(?:-core)?|puppeteer(?:-core)?)['"]""",
+            body,
+    ) or re.search(rb"(?:from|import)\s+playwright\b", body):
+        return "browser automation script runs locally"
+    return None
+
+
+def unwrap_local_invocation(argv: list[str]) -> tuple[str, list[str]]:
+    from safe_bash_guard import unwrap_invocation
 
     executable, args = unwrap_invocation(argv)
+    while executable in {"exec", "nohup", "setsid", "taskset", "nice", "ionice", "xvfb-run"}:
+        options = {"-n", "-c", "-p", "-s", "--nice", "--server-args"} if executable != "taskset" else set()
+        _, index = _first_non_option(args, options)
+        if executable == "taskset":
+            index += 1  # CPU list/mask
+        executable, args = unwrap_invocation(args[index:])
+    return executable, args
+
+
+def shell_reason(payload: str, cwd: Path) -> str | None:
+    """Check each executable with the working directory it will use."""
+    from safe_bash_guard import embedded_shell_commands, segments, tokenize
+
+    for embedded in embedded_shell_commands(payload):
+        if reason := shell_reason(embedded, cwd):
+            return reason
+    for segment in segments(tokenize(payload)):
+        executable, args = unwrap_local_invocation(segment)
+        if executable == "cd" and args:
+            cwd /= args[-1]
+        elif reason := command_reason(segment, cwd):
+            return reason
+    return None
+
+
+def command_reason(argv: list[str], cwd: Path | None = None) -> str | None:
+    """Classify the effective program inside wrappers and nested shell -c commands."""
+    from safe_bash_guard import SHELL_EXECUTABLES, shell_command_payload
+
+    executable, args = unwrap_local_invocation(argv)
     if executable in SHELL_EXECUTABLES and (payload := shell_command_payload(args)):
-        return next((reason for segment in segments(tokenize(payload)) if (reason := command_reason(segment))), None)
-    return heavy_reason(executable, args)
+        return shell_reason(payload, cwd or Path.cwd())
+    return heavy_reason(executable, args, cwd)
+
+
+if __name__ == "__main__":
+    import sys
+
+    from safe_bash_guard import tokenize
+
+    if not override_requested(tokenize(sys.argv[1])) and (reason := shell_reason(sys.argv[1], Path(sys.argv[2]))):
+        print(block_message(reason), file=sys.stderr)
+        raise SystemExit(2)

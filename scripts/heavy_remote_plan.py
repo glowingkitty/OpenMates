@@ -47,7 +47,7 @@ VITEST_UPDATE_FLAGS = frozenset({"-u", "--update"})
 PIPE_FILTERS = frozenset({"tail", "head", "grep", "wc", "cut", "sort", "uniq", "tr"})
 NOOP_COMMANDS = frozenset({"echo", "true", "date"})
 NODE_SCRIPTS = frozenset({"build:translations"})
-NODE_TOOLS = frozenset({"svelte-check", "svelte-kit"})
+NODE_TOOLS = frozenset({"svelte-check", "svelte-kit", "tsc", "vite", "tsup"})
 SHELL_OPERATORS = frozenset({"&&", "||", ";", "|"})
 MAX_SYNC_FILE_BYTES = 20 * 1024 * 1024
 # A /tmp folder copied into the sandbox (playwright proof folders) must stay small.
@@ -118,12 +118,12 @@ def command_kind(argv: list[str]) -> str | None:
         return "pytest"
     if tool == "cargo":
         return _cargo_kind(argv)
-    if tool in {"npx", "pnpm", "npm", "node", "vitest", "svelte-check"}:
+    if tool in {"npx", "pnpm", "npm", "node", "vitest", *NODE_TOOLS}:
         if "vitest" in argv or tool == "vitest":
             return _vitest_kind(argv)
         if _is_playwright_test(argv):
             return "playwright"
-        if tool in {"npm", "pnpm"} and NODE_SCRIPTS & set(argv):
+        if tool in {"npm", "pnpm"} and (NODE_SCRIPTS | {"check-types"}) & set(argv):
             return "node"
         if tool == "node" and len(argv) >= 2 and os.path.basename(argv[1]) == "build-translations.js":
             return "node"

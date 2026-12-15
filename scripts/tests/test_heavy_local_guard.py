@@ -75,6 +75,16 @@ def fake_host_env(tmp_path: Path, *, overloaded: bool) -> dict:
         # benchmark_chat_latency_web.cjs targets the dev server: the earlier dev-server
         # test guard refuses it (test_dev_server_test_guard.py BLOCKED list).
         "chromium --headless=new about:blank",
+        "/tmp/toolchain/bin/swift build --package-path apple",
+        "/tmp/toolchain/bin/swift-frontend -frontend -c Main.swift",
+        "pnpm exec tsc --noEmit",
+        "pnpm --dir frontend/apps/web_app check-types",
+        "node node_modules/typescript/bin/tsc --noEmit",
+        "node node_modules/typescript/lib/tsc.js --noEmit",
+        "pnpm --dir frontend/apps/web_app dev",
+        "node node_modules/vite/bin/vite.js --host 127.0.0.1",
+        "taskset -c 0-3 bash -lc 'nice -n 10 npx playwright test foo.spec.ts'",
+        "git status && chromium --headless about:blank",
     ],
 )
 def test_heavy_local_commands_are_blocked_with_ci_pointer(command: str, tmp_path: Path) -> None:
@@ -101,6 +111,8 @@ def test_heavy_command_through_slot_wrapper_is_allowed(tmp_path: Path) -> None:
         "cargo tree -p openmates_sdk",
         "rustfmt src/lib.rs",
         "cargo --version",
+        "swift --version",
+        "tsc --version",
         "pnpm install",
         "python3 scripts/ci_coordinator.py submit --mode rust-check",
         "git status",
@@ -144,3 +156,15 @@ def test_host_pytest_points_to_an_isolated_runner(tmp_path: Path, command: str) 
 def test_isolated_pytest_launcher_passes_the_bash_hook(tmp_path: Path, command: str) -> None:
     result = run_bash_guard(command, fake_host_env(tmp_path, overloaded=False))
     assert result.returncode == 0, result.stderr
+
+
+def test_shared_hook_catches_a_standalone_browser_proof(tmp_path: Path) -> None:
+    script = tmp_path / "profile-proof.mjs"
+    script.write_text('import { chromium } from "playwright";', encoding="utf-8")
+    payload = {"tool_name": "Bash", "tool_input": {"command": "node profile-proof.mjs", "workdir": str(tmp_path)}}
+    result = subprocess.run(
+        ["bash", str(BASH_GUARD)], input=json.dumps(payload), text=True, capture_output=True,
+        cwd=PROJECT_ROOT, check=False,
+    )
+    assert result.returncode == 2, result.stderr
+    assert "browser automation script" in json.loads(result.stderr)["reason"]
