@@ -418,3 +418,24 @@ def test_physical_device_checks_accept_the_configured_build_folder():
     helper = (Path(__file__).resolve().parents[1] / '_apple_physical_device.py').read_text()
     for checked in ('source', 'app'):
         assert f'policy.require_descendant({checked}, [root, *EXTRA_ROOTS])' in helper
+
+
+@pytest.mark.parametrize('external', [False, True])
+def test_physical_device_creates_lane_inside_verified_build_root(tmp_path, monkeypatch, external):
+    helper = importlib.import_module('_apple_physical_device')
+    root = tmp_path / 'OpenMates'
+    root.mkdir()
+    ssd = tmp_path / 'Photos & More' / 'Xcode Data'
+    ssd.mkdir(parents=True)
+    monkeypatch.setattr(helper.policy, 'data_root', lambda *_: ssd if external else None)
+    monkeypatch.setattr(helper, 'EXTRA_ROOTS', [])
+    reports = []
+    monkeypatch.setattr(helper, 'build_report', lambda lane, selector: reports.append((lane, selector)))
+
+    helper.run(root, {'action': 'build-report', 'selector': '12345678'})
+
+    output = ssd / 'openmates-build' if external else root / 'build'
+    assert reports == [(output / 'physical-device', '12345678')]
+    assert (output / 'physical-device').is_dir()
+    with pytest.raises(helper.policy.ScopeError):
+        helper.make_directory(root, ssd / 'outside-cache')

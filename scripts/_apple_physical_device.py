@@ -257,7 +257,9 @@ def symbolicate(root: Path, lane: Path, selector: str) -> None:
 def run(root: Path, request: dict) -> None:
     output = policy.build_output_dir(root)  # DataRootError when the configured SSD is missing
     EXTRA_ROOTS[:] = [] if output == root / "build" else [output]
-    parent = make_directory(root, output)
+    # build_output_dir already verified and created the external cache root.
+    # Only its children go through the descendant-only write check.
+    parent = output if EXTRA_ROOTS else make_directory(root, output)
     lane = make_directory(root, parent / "physical-device")
     if request["action"] == "build-report":
         build_report(lane, request["selector"])
