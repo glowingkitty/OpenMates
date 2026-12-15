@@ -59,9 +59,12 @@ struct Candidate {
     state: String,
 }
 
-type Failure = (StatusCode, &'static str);
-const DATABASE: Failure = (StatusCode::SERVICE_UNAVAILABLE, "transaction_failed");
-const NOT_FOUND: Failure = (StatusCode::NOT_FOUND, "chat_not_found");
+/// The legacy recovery protocol's status and stable failure code.
+pub(crate) type Failure = (StatusCode, &'static str);
+/// Sanitize database failures without exposing identifiers or query text.
+pub(crate) const DATABASE: Failure = (StatusCode::SERVICE_UNAVAILABLE, "transaction_failed");
+/// Hide absent, deleted and inaccessible chats behind the same response.
+pub(crate) const NOT_FOUND: Failure = (StatusCode::NOT_FOUND, "chat_not_found");
 
 /// Register cleanup transitions with an independent credential and database role.
 pub(crate) fn router(pool: PgPool, token: Zeroizing<String>) -> Router {
@@ -75,7 +78,8 @@ pub(crate) fn router(pool: PgPool, token: Zeroizing<String>) -> Router {
         })
 }
 
-fn canonical_chat_id(id: &str) -> bool {
+/// Match the recovery protocol's canonical lowercase UUIDs.
+pub(crate) fn canonical_chat_id(id: &str) -> bool {
     let bytes = id.as_bytes();
     bytes.len() == 36
         && matches!(bytes[14], b'1'..=b'8')
@@ -183,12 +187,11 @@ async fn lock(connection: &mut PgConnection, key: String) -> Result<(), Failure>
     Ok(())
 }
 
-async fn transition(
+/// Lock the actor before inspecting the account fence or taking a chat lock.
+pub(crate) async fn require_live_account(
     connection: &mut PgConnection,
-    request: Request,
-    mode: Mode,
-) -> Result<Outcome, Failure> {
-    let owner = &request.hashed_user_id;
+    owner: &str,
+) -> Result<(), Failure> {
     lock(connection, format!("account-recovery:{owner}")).await?;
     let fenced = sqlx::query_scalar(
         "SELECT EXISTS (
@@ -202,21 +205,52 @@ async fn transition(
     if fenced {
         return Err((StatusCode::CONFLICT, "account_recovery_fenced"));
     }
+    Ok(())
+}
 
-    let chat_hash: String = if let Some(chat_id) = &request.chat_id {
-        lock(connection, format!("chat-recovery-delete:{chat_id}")).await?;
-        let deleted = sqlx::query_scalar(
-            "SELECT EXISTS (
+/// Lock the chat identity after the actor and reject deletion fences, even for an absent row.
+pub(crate) async fn require_live_chat(
+    connection: &mut PgConnection,
+    chat_id: &str,
+) -> Result<(), Failure> {
+    lock(connection, format!("chat-recovery-delete:{chat_id}")).await?;
+    let deleted = sqlx::query_scalar(
+        "SELECT EXISTS (
             SELECT 1 FROM public.chat_recovery_chat_deletion_fences WHERE id = $1::uuid
         )",
-        )
+    )
+    .bind(chat_id)
+    .fetch_one(connection)
+    .await
+    .map_err(|_| DATABASE)?;
+    if deleted {
+        return Err(NOT_FOUND);
+    }
+    Ok(())
+}
+
+/// Read the same SHA-256 identity that the legacy extension uses for a cleanup candidate.
+pub(crate) async fn cleanup_chat_hash(
+    connection: &mut PgConnection,
+    chat_id: &str,
+) -> Result<String, Failure> {
+    sqlx::query_scalar("SELECT encode(sha256(convert_to($1, 'UTF8')), 'hex')")
         .bind(chat_id)
-        .fetch_one(&mut *connection)
+        .fetch_one(connection)
         .await
-        .map_err(|_| DATABASE)?;
-        if deleted {
-            return Err(NOT_FOUND);
-        }
+        .map_err(|_| DATABASE)
+}
+
+async fn transition(
+    connection: &mut PgConnection,
+    request: Request,
+    mode: Mode,
+) -> Result<Outcome, Failure> {
+    let owner = &request.hashed_user_id;
+    require_live_account(connection, owner).await?;
+
+    let chat_hash: String = if let Some(chat_id) = &request.chat_id {
+        require_live_chat(connection, chat_id).await?;
         let scope: Option<String> =
             sqlx::query_scalar("SELECT public.openmates_lock_chat_cleanup_scope($1::uuid, $2)")
                 .bind(chat_id)
@@ -234,11 +268,7 @@ async fn transition(
             Some("personal") | None => {}
             Some(_) => return Err(DATABASE),
         }
-        sqlx::query_scalar("SELECT encode(sha256(convert_to($1, 'UTF8')), 'hex')")
-            .bind(chat_id)
-            .fetch_one(&mut *connection)
-            .await
-            .map_err(|_| DATABASE)?
+        cleanup_chat_hash(connection, chat_id).await?
     } else {
         request.hashed_chat_id.clone().ok_or(DATABASE)?
     };

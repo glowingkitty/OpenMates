@@ -98,7 +98,7 @@ def configure_schema() -> None:
     assert token
     for collection in (
         COLLECTION, POOL_COLLECTION, USER_COLLECTION, USECASE_COLLECTION, PREFERENCE_COLLECTION, UPLOAD_COLLECTION,
-        "chats", "chat_call_cleanup_candidates", "chat_recovery_account_fences", "chat_recovery_chat_deletion_fences",
+        "chats", "drafts", "chat_call_cleanup_candidates", "chat_recovery_account_fences", "chat_recovery_chat_deletion_fences",
     ):
         schema = ROOT / f"backend/core/directus/schemas/{collection}.yml"
         ok, _ = setup_schemas.create_collection(token, schema)

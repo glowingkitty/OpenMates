@@ -28,6 +28,11 @@ def create_chat_cleanup_writer() -> httpx.AsyncClient | None:
     """Provision the independently scoped private call cleanup writer."""
     return create_client("OPENMATES_CHAT_CLEANUP_BACKEND", "OPENMATES_DATA_CHAT_CLEANUP_TOKEN")
 
+
+def create_personal_chat_draft_writer() -> httpx.AsyncClient | None:
+    """Provision the independently scoped immutable chat draft writer."""
+    return create_client("OPENMATES_PERSONAL_CHAT_DRAFT_BACKEND", "OPENMATES_DATA_PERSONAL_CHAT_DRAFT_TOKEN")
+
 RECOVERY_OPERATIONS = {
     "register_personal_chat_draft",
     "update_call_cleanup_candidate",
@@ -459,11 +464,14 @@ class ChatRecoveryService:
         if not isinstance(data, Mapping):
             raise TypeError("Chat recovery operation data must be a mapping")
         cleanup_writer = getattr(self._directus, "_chat_cleanup_writer", None)
+        draft_writer = getattr(self._directus, "_personal_chat_draft_writer", None)
         if (
             isinstance(cleanup_writer, httpx.AsyncClient)
             and operation == "update_call_cleanup_candidate"
         ):
             response = await cleanup_writer.post("/internal/v1/chat-cleanup/update", json=dict(data))
+        elif isinstance(draft_writer, httpx.AsyncClient) and operation == "register_personal_chat_draft":
+            response = await draft_writer.post("/internal/v1/personal-chat-draft/register", json=dict(data))
         else:
             internal_token = os.getenv("INTERNAL_API_SHARED_TOKEN")
             if not internal_token:

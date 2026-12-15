@@ -21,7 +21,11 @@ from backend.core.api.app.services.directus.chat_model_preference_methods import
     create_chat_preference_writer,
     hash_user_id,
 )
-from backend.core.api.app.services.chat_recovery_service import ChatRecoveryService, create_chat_cleanup_writer
+from backend.core.api.app.services.chat_recovery_service import (
+    ChatRecoveryService,
+    create_chat_cleanup_writer,
+    create_personal_chat_draft_writer,
+)
 from backend.core.api.app.services.directus.health_event_methods import (
     HealthEventMethods,
     create_health_event_reader,
@@ -58,7 +62,7 @@ async def stop_trial() -> None:
         "HEALTH_EVENTS_READ", "HEALTH_EVENTS_WRITE", "ONBOARDING_WRITE",
         "ANALYTICS_READ", "ANALYTICS_WRITE", "ANALYTICS_ROLLUP",
         "CHAT_PREFERENCES_READ", "UPLOAD_IMAGE_INDEX",
-        "CHAT_PREFERENCES_WRITE", "CHAT_CLEANUP",
+        "CHAT_PREFERENCES_WRITE", "CHAT_CLEANUP", "PERSONAL_CHAT_DRAFT",
     ):
         os.environ[f"OPENMATES_{switch}_BACKEND"] = "rust"
 
@@ -137,7 +141,10 @@ async def stop_trial() -> None:
         assert not await uploads.is_owned_image(embed_id=UPLOAD_IMAGE, user_id="isolated-other-owner")
         print("Private reads: restored an owner-scoped chat preference and classified an owned image.")
 
-        cleanup = SimpleNamespace(_chat_cleanup_writer=await open_client(create_chat_cleanup_writer))
+        cleanup = SimpleNamespace(
+            _chat_cleanup_writer=await open_client(create_chat_cleanup_writer),
+            _personal_chat_draft_writer=await open_client(create_personal_chat_draft_writer),
+        )
         preferences = ChatModelPreferenceMethods(
             cleanup, await open_client(create_chat_preference_reader),
             await open_client(create_chat_preference_writer),
@@ -152,6 +159,12 @@ async def stop_trial() -> None:
         print("Private writes: disqualified empty-call cleanup and saved an encrypted preference.")
 
         recovery = ChatRecoveryService(cleanup)
+        shell = await recovery.register_personal_chat_draft(
+            hashed_user_id=hash_user_id(PREFERENCE_OWNER), chat_id=STOP_VOICE_CHAT,
+            encrypted_chat_key="opaque-cutover-wrapped-key==", created_at=int(now.timestamp()),
+            cleanup_attempt_id=VOICE_ATTEMPT,
+        )
+        assert shell == {"chat_id": STOP_VOICE_CHAT, "created": True, "cleanup_attempt_id": VOICE_ATTEMPT}
         operation = "update_call_cleanup_candidate"
         request = {
             "protocol_version": 1, "hashed_user_id": hash_user_id(PREFERENCE_OWNER),
@@ -161,7 +174,7 @@ async def stop_trial() -> None:
         assert await recovery.execute(operation, {
             **request, "mode": "finish", "ready_exposed": False,
         }) == {"eligible": True}
-        print("Voice cleanup bookkeeping: bound a call and recorded its finish before Ready.")
+        print("Voice cleanup bookkeeping: registered a key shell, bound a call and recorded its finish before Ready.")
 
 
 if __name__ == "__main__":

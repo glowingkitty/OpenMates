@@ -732,6 +732,10 @@ phase_3:
       source: 56e9ad30c6fc3e1c814debb4c95e16917461790e
       github_run: 49445563430
       observed: Both architectures matched cleanup disqualification and saved an encrypted preference with Directus stopped.
+    voice_cleanup_candidate:
+      source: 78c3d0f9d1d1ef0fadb1cb4e89b13314581edd37
+      github_run: 49446392319
+      observed: Both architectures matched attempt and call ID transitions and recorded a finish before Ready with Directus stopped.
     private_reads_with_cms_stopped:
       source: 8017cec16ef08797e420b6e5e485e13163c8888b
       github_run: 49118320073
@@ -1033,6 +1037,18 @@ phase_3:
       require the matching attempt and call IDs. Only explicit no-Ready proof
       clears a matching running call ID. The rest of the recovery protocol
       continues through the existing extension.
+  personal_chat_draft:
+    switch: OPENMATES_PERSONAL_CHAT_DRAFT_BACKEND
+    operations: [Register or confirm the immutable personal chat key shell before a voice call.]
+    authorization: >-
+      The first-party WebSocket handler passes the authenticated actor. The
+      private writer takes the account and chat locks before checking fences and
+      rejects foreign and shared chat rows. Its role can insert only the shell
+      projection and compare the existing key inside Postgres.
+    safeguards: >-
+      Retry confirms the same opaque key byte for byte. Shell creation and
+      cleanup candidate initialization commit together. Existing drafts and
+      prior exclusions prevent new cleanup eligibility.
   upload_image_index:
     switch: OPENMATES_UPLOAD_IMAGE_INDEX_BACKEND
     operations: [Classify an uploaded file as an image for a caller who owns the embed.]

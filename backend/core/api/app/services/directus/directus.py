@@ -34,7 +34,10 @@ from backend.core.api.app.services.directus.chat_model_preference_methods import
     create_chat_preference_reader,
     create_chat_preference_writer,
 )
-from backend.core.api.app.services.chat_recovery_service import create_chat_cleanup_writer
+from backend.core.api.app.services.chat_recovery_service import (
+    create_chat_cleanup_writer,
+    create_personal_chat_draft_writer,
+)
 # from backend.core.api.app.services.directus.app_memory_methods import AppMemoryMethods # Old import, replaced
 from backend.core.api.app.services.directus.app_settings_and_memories_methods import AppSettingsAndMemoriesMethods # New import
 from backend.core.api.app.services.directus.usage import UsageMethods # Corrected import
@@ -236,6 +239,7 @@ class DirectusService:
         self._chat_preference_reader = create_chat_preference_reader()
         self._chat_preference_writer = create_chat_preference_writer()
         self._chat_cleanup_writer = create_chat_cleanup_writer()
+        self._personal_chat_draft_writer = create_personal_chat_draft_writer()
         self.chat_model_preference = ChatModelPreferenceMethods(
             self, self._chat_preference_reader, self._chat_preference_writer,
         )
@@ -339,6 +343,8 @@ class DirectusService:
             await self._chat_preference_writer.aclose()
         if self._chat_cleanup_writer is not None:
             await self._chat_cleanup_writer.aclose()
+        if self._personal_chat_draft_writer is not None:
+            await self._personal_chat_draft_writer.aclose()
         if self._upload_image_index_reader is not None:
             await self._upload_image_index_reader.aclose()
         await self._client.aclose()

@@ -15,6 +15,7 @@ mod inspiration_pool;
 mod inspiration_pool_write;
 mod inspiration_write;
 mod onboarding_usecases;
+mod personal_chat_draft;
 mod postgres;
 mod reminder_create;
 mod reminder_owner_write;
@@ -358,6 +359,14 @@ async fn run() -> Result<(), StartupError> {
         let token = register_token("OPENMATES_DATA_CHAT_CLEANUP_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(chat_cleanup_gate::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_PERSONAL_CHAT_DRAFT_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_PERSONAL_CHAT_DRAFT_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(personal_chat_draft::router(pool, token));
     }
     if workload_tokens.is_empty() {
         return Err(StartupError::NoWorkloads);

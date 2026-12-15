@@ -19,6 +19,7 @@ from backend.core.api.app.services.chat_recovery_service import (
     ChatRecoveryProtocolError,
     ChatRecoveryService,
     create_chat_cleanup_writer,
+    create_personal_chat_draft_writer,
 )
 
 PATH = "/internal/v1/chat-model-preferences/get"
@@ -215,6 +216,7 @@ async def verify_cleanup_switch(directus: httpx.AsyncClient, preference_writer: 
         denied = await preference_writer.post("/internal/v1/chat-cleanup/update", json=payload)
         assert denied.status_code == 401
         await verify_voice_transitions(directus, legacy, switched, payload)
+        await verify_personal_draft_registration(directus, legacy, preference_writer)
 
 
 async def verify_voice_transitions(
@@ -258,9 +260,57 @@ async def verify_voice_transitions(
             assert (error.status_code, error.code) == (400, "invalid_ready_exposure_proof")
         else:
             raise AssertionError("Null cannot be used as proof that a call ID was never exposed")
-    stop_fixture = await directus.post(collection, json={
-        "id": hashlib.sha256(STOP_VOICE_CHAT.encode()).hexdigest(),
-        "hashed_user_id": payload["hashed_user_id"], "attempt_id": attempt_id,
-        "state": "CANDIDATE", "created_at": "2026-01-03T00:00:00Z",
-    })
-    stop_fixture.raise_for_status()
+
+
+async def verify_personal_draft_registration(
+    directus: httpx.AsyncClient, legacy: ChatRecoveryService, unrelated_writer: httpx.AsyncClient,
+) -> None:
+    """Compare immutable shell creation, repeat registration and a cleared draft."""
+    os.environ["OPENMATES_PERSONAL_CHAT_DRAFT_BACKEND"] = "rust"
+    writer = create_personal_chat_draft_writer()
+    assert writer is not None
+    backend = DirectusPreferences(directus)
+    backend._personal_chat_draft_writer = writer
+    switched = ChatRecoveryService(backend)
+    projection = "hashed_user_id,encrypted_chat_key,created_at,messages_v,title_v,metadata_v,is_shared,is_private"
+    expected_shell = {
+        "hashed_user_id": hash_user_id(OWNER), "encrypted_chat_key": "opaque-wrapped-draft-key+/=",
+        "created_at": 1767398500, "messages_v": 0, "title_v": 0, "metadata_v": 0,
+        "is_shared": False, "is_private": True,
+    }
+    async with writer:
+        for index, service in enumerate((legacy, switched)):
+            chat_id = f"bbbbbbbb-7777-4000-8000-{60 + index:012d}"
+            params = {
+                "hashed_user_id": expected_shell["hashed_user_id"], "chat_id": chat_id,
+                "encrypted_chat_key": expected_shell["encrypted_chat_key"], "created_at": expected_shell["created_at"],
+                "cleanup_attempt_id": VOICE_ATTEMPT,
+            }
+            receipt = {"chat_id": chat_id, "created": True, "cleanup_attempt_id": VOICE_ATTEMPT}
+            assert await service.register_personal_chat_draft(**params) == receipt
+            assert await service.register_personal_chat_draft(**params) == {**receipt, "created": False}
+            for change, expected in (
+                ({"encrypted_chat_key": "different-key"}, (409, "immutable_chat_key_mismatch")),
+                ({"hashed_user_id": hash_user_id(MEMBER)}, (404, "chat_not_found")),
+                ({"hashed_user_id": hash_user_id("fixture-fenced-preference-owner")},
+                 (409, "account_recovery_fenced")),
+            ):
+                try:
+                    await service.register_personal_chat_draft(**{**params, **change})
+                except ChatRecoveryProtocolError as error:
+                    assert (error.status_code, error.code) == expected
+                else:
+                    raise AssertionError(f"Draft registration should have rejected {expected[1]}")
+            stored = await directus.get(f"/items/chats/{chat_id}", params={"fields": projection})
+            stored.raise_for_status()
+            assert stored.json()["data"] == expected_shell
+            prior_draft = f"bbbbbbbb-7777-4000-8000-{62 + index:012d}"
+            draft = await directus.post("/items/drafts", json={
+                "chat_id": prior_draft, "hashed_user_id": params["hashed_user_id"], "encrypted_content": None,
+            })
+            draft.raise_for_status()
+            assert await service.register_personal_chat_draft(**{**params, "chat_id": prior_draft}) == {
+                "chat_id": prior_draft, "created": True,
+            }
+        denied = await unrelated_writer.post("/internal/v1/personal-chat-draft/register", json=params)
+        assert denied.status_code == 401
