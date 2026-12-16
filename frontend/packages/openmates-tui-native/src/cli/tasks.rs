@@ -3,9 +3,7 @@ use super::{CliError, CliOutput, Invocation, codex, task_input as input};
 use crate::{client::Client, error::Error};
 use openmates_sdk::{
     OpenMates,
-    work::{
-        TaskActivityInput, TaskActivityQuery, TaskAskOptions, TaskCaller, Tasks,
-    },
+    work::{TaskActivityInput, TaskActivityQuery, TaskAskOptions, TaskCaller, Tasks},
 };
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -280,7 +278,9 @@ fn ask_input(invocation: &Invocation) -> Result<(String, TaskAskOptions), CliErr
         // npm requiredAskInstruction: a runtime failure (exit 1), not a usage error.
         return Err(CliError::Contract {
             code: "command_failed",
-            message: "Missing ask instruction. Example: openmates tasks ask \"Prepare launch copy\"".into(),
+            message:
+                "Missing ask instruction. Example: openmates tasks ask \"Prepare launch copy\""
+                    .into(),
         });
     }
     let mut fields = invocation.flags.clone();
@@ -624,7 +624,9 @@ fn execute_command<'a>(
                     _ => {
                         codex::guard_release(&mut service, id()?).await?;
                         let current = service.show(id()?).await?;
-                        if current["primary_chat_id"].is_null() && current["external_chat"].is_null() {
+                        if current["primary_chat_id"].is_null()
+                            && current["external_chat"].is_null()
+                        {
                             // npm returns an unlinked Task unchanged instead of writing a new version.
                             current
                         } else {

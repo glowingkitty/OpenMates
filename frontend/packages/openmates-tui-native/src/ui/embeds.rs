@@ -42,13 +42,20 @@ pub(super) enum Segment<'a> {
 }
 
 fn meta_text<'a>(meta: &'a Value, key: &str) -> &'a str {
-    meta.get(key).and_then(Value::as_str).map(str::trim).unwrap_or("")
+    meta.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("")
 }
 
 impl EmbedRef {
     fn from_meta(id: &str, meta: &Value) -> Self {
         let first = |keys: &[&str]| {
-            keys.iter().map(|key| meta_text(meta, key)).find(|v| !v.is_empty()).unwrap_or("").to_owned()
+            keys.iter()
+                .map(|key| meta_text(meta, key))
+                .find(|v| !v.is_empty())
+                .unwrap_or("")
+                .to_owned()
         };
         Self {
             id: id.into(),
@@ -114,7 +121,9 @@ pub(super) fn segments(content: &str) -> Vec<Segment<'_>> {
         if language != "json" && language != "json_embed" {
             continue;
         }
-        let Ok(meta) = serde_json::from_str::<Value>(body.trim()) else { continue };
+        let Ok(meta) = serde_json::from_str::<Value>(body.trim()) else {
+            continue;
+        };
         let id = meta_text(&meta, "embed_id");
         if !meta.is_object() || id.is_empty() {
             continue;
@@ -202,11 +211,19 @@ fn short_part(value: &str) -> String {
 /// TS `embedAliasPrefix`: three letters of the app plus skill initials.
 fn alias_prefix(app: &str, skill: &str) -> String {
     let app: String = short_part(app).chars().take(3).collect();
-    let skill: Vec<String> = short_part(skill).split('_').filter_map(|w| w.chars().next()).map(String::from).collect();
+    let skill: Vec<String> = short_part(skill)
+        .split('_')
+        .filter_map(|w| w.chars().next())
+        .map(String::from)
+        .collect();
     format!(
         "{}-{}",
         if app.is_empty() { "emb" } else { &app },
-        if skill.is_empty() { "v".into() } else { skill.join("_") }
+        if skill.is_empty() {
+            "v".into()
+        } else {
+            skill.join("_")
+        }
     )
 }
 
@@ -222,11 +239,23 @@ pub(super) fn register(chat: &Chat) {
                 continue;
             }
             let prefix = alias_prefix(
-                if found.app.is_empty() { "embed" } else { &found.app },
-                if found.skill.is_empty() { "view" } else { &found.skill },
+                if found.app.is_empty() {
+                    "embed"
+                } else {
+                    &found.app
+                },
+                if found.skill.is_empty() {
+                    "view"
+                } else {
+                    &found.skill
+                },
             );
             let mut count = 1;
-            while state.1.iter().any(|(_, alias)| *alias == format!("{prefix}-{count}")) {
+            while state
+                .1
+                .iter()
+                .any(|(_, alias)| *alias == format!("{prefix}-{count}"))
+            {
                 count += 1;
             }
             state.1.push((found.id, format!("{prefix}-{count}")));
@@ -236,10 +265,15 @@ pub(super) fn register(chat: &Chat) {
 
 /// The command shortcut shown for an embed; ids outside the opened chat stay whole.
 pub(super) fn short_id(id: &str) -> String {
-    ALIASES.with(|cell| {
-        cell.borrow().1.iter().find(|(known, _)| known == id).map(|(_, alias)| alias.clone())
-    })
-    .unwrap_or_else(|| id.to_owned())
+    ALIASES
+        .with(|cell| {
+            cell.borrow()
+                .1
+                .iter()
+                .find(|(known, _)| known == id)
+                .map(|(_, alias)| alias.clone())
+        })
+        .unwrap_or_else(|| id.to_owned())
 }
 
 /// `/embed <shortcut>` accepts the displayed alias of an opened-chat reference.
@@ -251,7 +285,13 @@ pub(super) fn resolve_alias(chat: Option<&Chat>, value: &str) -> String {
         register(chat);
     }
     ALIASES
-        .with(|cell| cell.borrow().1.iter().find(|(_, alias)| alias == value).map(|(id, _)| id.clone()))
+        .with(|cell| {
+            cell.borrow()
+                .1
+                .iter()
+                .find(|(_, alias)| alias == value)
+                .map(|(id, _)| id.clone())
+        })
         .unwrap_or_else(|| value.into())
 }
 
@@ -261,7 +301,10 @@ fn pretty(value: &str) -> String {
         .filter(|word| !word.is_empty())
         .map(|word| {
             let mut chars = word.chars();
-            chars.next().map(|c| c.to_uppercase().chain(chars).collect::<String>()).unwrap_or_default()
+            chars
+                .next()
+                .map(|c| c.to_uppercase().chain(chars).collect::<String>())
+                .unwrap_or_default()
         })
         .collect::<Vec<_>>()
         .join(" ")
@@ -272,7 +315,11 @@ fn fit(text: &str, width: usize) -> String {
     let mut used = 0;
     let clean = markdown::clean(text).replace(['\n', '\t'], " ");
     let truncate = clean.width() > width;
-    let limit = if truncate { width.saturating_sub(1) } else { width };
+    let limit = if truncate {
+        width.saturating_sub(1)
+    } else {
+        width
+    };
     for g in clean.graphemes(true) {
         if used + g.width() > limit {
             break;
@@ -292,16 +339,36 @@ fn fit(text: &str, width: usize) -> String {
 fn card(found: &EmbedRef, width: usize) -> Vec<Row> {
     let inner = width.saturating_sub(4);
     let link = Some(Link::Embed(found.id.clone()));
-    let category = if found.app.is_empty() { found.kind.as_str() } else { found.app.as_str() };
+    let category = if found.app.is_empty() {
+        found.kind.as_str()
+    } else {
+        found.app.as_str()
+    };
     let color = super::app_color(category);
     let border = Style::default().fg(BORDER);
-    let part = |text: String, style: Style| Part { text, style, link: link.clone() };
-    let row = |text: &str, style: Style| vec![part("│ ".into(), border), part(fit(text, inner), style), part(" │".into(), border)];
+    let part = |text: String, style: Style| Part {
+        text,
+        style,
+        link: link.clone(),
+    };
+    let row = |text: &str, style: Style| {
+        vec![
+            part("│ ".into(), border),
+            part(fit(text, inner), style),
+            part(" │".into(), border),
+        ]
+    };
     let title = [&found.title, &found.query]
         .into_iter()
         .find(|v| !v.is_empty())
         .cloned()
-        .unwrap_or_else(|| pretty(if found.kind.is_empty() { "result" } else { &found.kind }));
+        .unwrap_or_else(|| {
+            pretty(if found.kind.is_empty() {
+                "result"
+            } else {
+                &found.kind
+            })
+        });
     let detail = if !found.query.is_empty() && found.query != title {
         found.query.clone()
     } else if !found.status.is_empty() && found.status != "finished" {
@@ -309,15 +376,34 @@ fn card(found: &EmbedRef, width: usize) -> Vec<Row> {
     } else {
         String::new()
     };
-    let app = pretty(if found.app.is_empty() { "embed" } else { &found.app });
-    let skill = pretty(if !found.skill.is_empty() { &found.skill } else if !found.kind.is_empty() { &found.kind } else { "view" });
+    let app = pretty(if found.app.is_empty() {
+        "embed"
+    } else {
+        &found.app
+    });
+    let skill = pretty(if !found.skill.is_empty() {
+        &found.skill
+    } else if !found.kind.is_empty() {
+        &found.kind
+    } else {
+        "view"
+    });
     vec![
         vec![part(format!("╭{}╮", "─".repeat(width - 2)), border)],
-        row(&title, Style::default().fg(TEXT).add_modifier(Modifier::BOLD)),
+        row(
+            &title,
+            Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+        ),
         row(&detail, Style::default().fg(MUTED)),
         vec![part(format!("├{}┤", "─".repeat(width - 2)), border)],
-        row(&format!("{app} · {skill}"), Style::default().fg(color).add_modifier(Modifier::BOLD)),
-        row(&format!("/embed {}", short_id(&found.id)), Style::default().fg(color)),
+        row(
+            &format!("{app} · {skill}"),
+            Style::default().fg(color).add_modifier(Modifier::BOLD),
+        ),
+        row(
+            &format!("/embed {}", short_id(&found.id)),
+            Style::default().fg(color),
+        ),
         vec![part(format!("╰{}╯", "─".repeat(width - 2)), border)],
     ]
 }
@@ -336,7 +422,11 @@ fn crop(row: &Row, from: usize, len: usize) -> Row {
             column += w;
         }
         if !text.is_empty() {
-            out.push(Part { text, style: source.style, link: source.link.clone() });
+            out.push(Part {
+                text,
+                style: source.style,
+                link: source.link.clone(),
+            });
         }
     }
     out
@@ -360,7 +450,11 @@ fn carousel(cards: &[Vec<Row>], width: usize, selected: usize, card_width: usize
                 let start = left.max(0) as usize;
                 let end = (right as usize).min(width);
                 if start > column {
-                    out.push(Part { text: " ".repeat(start - column), style: Style::default(), link: None });
+                    out.push(Part {
+                        text: " ".repeat(start - column),
+                        style: Style::default(),
+                        link: None,
+                    });
                 }
                 if let Some(row) = rows.get(line) {
                     out.extend(crop(row, (start as i64 - left) as usize, end - start));
@@ -376,8 +470,16 @@ fn centered(text: String, width: usize, link: Link) -> Row {
     let text = fit(&text, width).trim_end().to_owned();
     let pad = width.saturating_sub(text.width()) / 2;
     vec![
-        Part { text: " ".repeat(pad), style: Style::default(), link: None },
-        Part { text, style: Style::default().fg(MUTED), link: Some(link) },
+        Part {
+            text: " ".repeat(pad),
+            style: Style::default(),
+            link: None,
+        },
+        Part {
+            text,
+            style: Style::default().fg(MUTED),
+            link: Some(link),
+        },
     ]
 }
 
@@ -385,7 +487,11 @@ fn centered(text: String, width: usize, link: Link) -> Row {
 /// share one carousel; the group holding the selected reference shows the
 /// TS "Embed n/N · ←/→ choose · Enter open" line. Returns the first row of that
 /// group so the caller can scroll a newly chosen embed into view.
-pub(super) fn message_rows(message: &Message, width: usize, selected: Option<&str>) -> (Vec<Row>, Option<usize>) {
+pub(super) fn message_rows(
+    message: &Message,
+    width: usize,
+    selected: Option<&str>,
+) -> (Vec<Row>, Option<usize>) {
     let text_width = width.saturating_sub(2);
     if message.embeds.is_empty() && !message.content.contains("embed_id") {
         return (markdown::render(&message.content, text_width), None);
@@ -454,7 +560,11 @@ pub(super) fn message_rows(message: &Message, width: usize, selected: Option<&st
             Segment::Text(_) => {}
         }
     }
-    for item in message.embeds.iter().filter(|item| !inline.contains(&item.id)) {
+    for item in message
+        .embeds
+        .iter()
+        .filter(|item| !inline.contains(&item.id))
+    {
         if !pending.iter().any(|known| known.id == item.id) {
             pending.push(EmbedRef::from_item(item));
         }
@@ -478,7 +588,9 @@ impl super::Ui {
             self.scroll = row.saturating_sub(2);
             self.follow_tail = false;
         }
-        let Some(found) = self.selected_embed() else { return };
+        let Some(found) = self.selected_embed() else {
+            return;
+        };
         let target = Link::Embed(found.id);
         let mut links: Vec<&Link> = vec![];
         for link in rows.iter().flatten().filter_map(|part| part.link.as_ref()) {
@@ -491,17 +603,31 @@ impl super::Ui {
         }
     }
     /// ←/→ choose and Enter opens, when the opened chat has references.
-    pub(super) fn embed_carousel_key(&mut self, code: crossterm::event::KeyCode) -> Option<Vec<super::UiCommand>> {
+    pub(super) fn embed_carousel_key(
+        &mut self,
+        code: crossterm::event::KeyCode,
+    ) -> Option<Vec<super::UiCommand>> {
         use crossterm::event::KeyCode;
         let refs = chat_refs(self.chat.as_ref()?);
         if refs.is_empty() {
             return None;
         }
-        let index = self.embed_offsets.get(SELECTED).copied().unwrap_or(0).min(refs.len() - 1);
+        let index = self
+            .embed_offsets
+            .get(SELECTED)
+            .copied()
+            .unwrap_or(0)
+            .min(refs.len() - 1);
         match code {
-            KeyCode::Enter => Some(self.activate(super::HitAction::Link(Link::Embed(refs[index].id.clone())))),
+            KeyCode::Enter => {
+                Some(self.activate(super::HitAction::Link(Link::Embed(refs[index].id.clone()))))
+            }
             KeyCode::Left | KeyCode::Right => {
-                let next = if code == KeyCode::Left { index.saturating_sub(1) } else { (index + 1).min(refs.len() - 1) };
+                let next = if code == KeyCode::Left {
+                    index.saturating_sub(1)
+                } else {
+                    (index + 1).min(refs.len() - 1)
+                };
                 self.embed_offsets.insert(SELECTED.into(), next);
                 self.embed_offsets.insert(FOLLOW.into(), 1);
                 self.chat_layout = None;
@@ -514,7 +640,10 @@ impl super::Ui {
 }
 
 fn text<'a>(value: &'a Value, keys: &[&str]) -> &'a str {
-    keys.iter().filter_map(|key| value.get(key)).find_map(|v| v.as_str().map(str::trim).filter(|v| !v.is_empty())).unwrap_or("")
+    keys.iter()
+        .filter_map(|key| value.get(key))
+        .find_map(|v| v.as_str().map(str::trim).filter(|v| !v.is_empty()))
+        .unwrap_or("")
 }
 
 fn scalar(value: &Value, keys: &[&str]) -> String {
@@ -530,8 +659,17 @@ fn scalar(value: &Value, keys: &[&str]) -> String {
 
 fn child_ids(content: &Value) -> Vec<String> {
     match content.get("embed_ids") {
-        Some(Value::Array(ids)) => ids.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
-        Some(Value::String(ids)) => ids.split(['|', ',']).map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned).collect(),
+        Some(Value::Array(ids)) => ids
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        Some(Value::String(ids)) => ids
+            .split(['|', ','])
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned)
+            .collect(),
         _ => vec![],
     }
 }
@@ -547,27 +685,51 @@ pub(super) fn detail_rows(item: &Item, width: usize) -> Option<Vec<Row>> {
     let skill = text(content, &["skill_id"]);
     let mut rows: Vec<Row> = vec![];
     let label = if !app.is_empty() {
-        format!("{} · {}", pretty(app), pretty(if skill.is_empty() { kind } else { skill }))
+        format!(
+            "{} · {}",
+            pretty(app),
+            pretty(if skill.is_empty() { kind } else { skill })
+        )
     } else {
         pretty(if kind.is_empty() { "embed" } else { kind })
     };
     let status = text(content, &["status"]);
-    let status = if status.is_empty() { item.status.as_str() } else { status };
+    let status = if status.is_empty() {
+        item.status.as_str()
+    } else {
+        status
+    };
     let mut header = format!("{label}  ·  {}", short_id(&item.id));
     if !status.is_empty() && status != "finished" {
         header.push_str(&format!("  ·  {}", pretty(status)));
     }
-    rows.push(markdown::styled(header, Style::default().fg(super::app_color(if app.is_empty() { kind } else { app })).bold()));
+    rows.push(markdown::styled(
+        header,
+        Style::default()
+            .fg(super::app_color(if app.is_empty() { kind } else { app }))
+            .bold(),
+    ));
     let title = text(content, &["title", "name", "filename"]);
     if !title.is_empty() {
-        rows.extend(markdown::wrap(markdown::styled(title, Style::default().fg(TEXT).bold()), width));
+        rows.extend(markdown::wrap(
+            markdown::styled(title, Style::default().fg(TEXT).bold()),
+            width,
+        ));
     }
     let field = |rows: &mut Vec<Row>, name: &str, value: &str| {
         if !value.is_empty() {
             rows.extend(markdown::wrap(
                 vec![
-                    Part { text: format!("{name}: "), style: Style::default().fg(MUTED), link: None },
-                    Part { text: markdown::clean(value), style: Style::default().fg(TEXT), link: None },
+                    Part {
+                        text: format!("{name}: "),
+                        style: Style::default().fg(MUTED),
+                        link: None,
+                    },
+                    Part {
+                        text: markdown::clean(value),
+                        style: Style::default().fg(TEXT),
+                        link: None,
+                    },
                 ],
                 width,
             ));
@@ -576,7 +738,11 @@ pub(super) fn detail_rows(item: &Item, width: usize) -> Option<Vec<Row>> {
     let url_row = |rows: &mut Vec<Row>, url: &str| {
         if url.starts_with("https://") || url.starts_with("http://") {
             rows.extend(markdown::wrap(
-                vec![Part { text: markdown::clean(url), style: Style::default().fg(super::BLUE), link: Some(Link::Url(url.into())) }],
+                vec![Part {
+                    text: markdown::clean(url),
+                    style: Style::default().fg(super::BLUE),
+                    link: Some(Link::Url(url.into())),
+                }],
                 width,
             ));
         }
@@ -608,39 +774,93 @@ pub(super) fn detail_rows(item: &Item, width: usize) -> Option<Vec<Row>> {
             field(&mut rows, "Framework", text(content, &["framework"]));
             field(&mut rows, "Runtime", text(content, &["runtime"]));
         }
-        ("image" | "images-image-result" | "file" | "pdf" | "upload" | "document" | "audio" | "video", _)
+        (
+            "image"
+            | "images-image-result"
+            | "file"
+            | "pdf"
+            | "upload"
+            | "document"
+            | "audio"
+            | "video",
+            _,
+        )
         | (_, "images") => {
             field(&mut rows, "Prompt", text(content, &["prompt"]));
-            field(&mut rows, "Type", text(content, &["mime_type", "content_type", "file_type", "format"]));
+            field(
+                &mut rows,
+                "Type",
+                text(
+                    content,
+                    &["mime_type", "content_type", "file_type", "format"],
+                ),
+            );
             let size = scalar(content, &["size_bytes", "file_size", "size"]);
-            field(&mut rows, "Size", &if size.chars().all(|c| c.is_ascii_digit()) && !size.is_empty() { format!("{size} bytes") } else { size });
+            field(
+                &mut rows,
+                "Size",
+                &if size.chars().all(|c| c.is_ascii_digit()) && !size.is_empty() {
+                    format!("{size} bytes")
+                } else {
+                    size
+                },
+            );
             let (w, h) = (scalar(content, &["width"]), scalar(content, &["height"]));
             if !w.is_empty() && !h.is_empty() {
                 field(&mut rows, "Dimensions", &format!("{w} × {h}"));
             }
             field(&mut rows, "Model", text(content, &["model", "model_name"]));
-            url_row(&mut rows, text(content, &["url", "source_page_url", "image_url"]));
+            url_row(
+                &mut rows,
+                text(content, &["url", "source_page_url", "image_url"]),
+            );
         }
         ("web-website" | "news-article" | "videos-video", _) => {
-            field(&mut rows, "Source", text(content, &["source", "channel", "author", "provider"]));
-            field(&mut rows, "Published", text(content, &["page_age", "published_at", "date"]));
+            field(
+                &mut rows,
+                "Source",
+                text(content, &["source", "channel", "author", "provider"]),
+            );
+            field(
+                &mut rows,
+                "Published",
+                text(content, &["page_age", "published_at", "date"]),
+            );
             url_row(&mut rows, text(content, &["url", "link"]));
-            body(&mut rows, text(content, &["description", "snippet", "summary"]));
+            body(
+                &mut rows,
+                text(content, &["description", "snippet", "summary"]),
+            );
         }
         ("events-event" | "calendar-event" | "calendar_event", _) => {
-            let when = [text(content, &["date", "start_date", "start_time", "dateTime"]), text(content, &["end_date", "end_time"])]
-                .into_iter()
-                .filter(|v| !v.is_empty())
-                .collect::<Vec<_>>()
-                .join(" → ");
+            let when = [
+                text(content, &["date", "start_date", "start_time", "dateTime"]),
+                text(content, &["end_date", "end_time"]),
+            ]
+            .into_iter()
+            .filter(|v| !v.is_empty())
+            .collect::<Vec<_>>()
+            .join(" → ");
             field(&mut rows, "When", &when);
-            field(&mut rows, "Where", text(content, &["venue_name", "venue", "location", "address"]));
+            field(
+                &mut rows,
+                "Where",
+                text(content, &["venue_name", "venue", "location", "address"]),
+            );
             url_row(&mut rows, text(content, &["url", "link"]));
             body(&mut rows, text(content, &["description", "summary"]));
         }
         (_, "reminder") => {
-            field(&mut rows, "Message", text(content, &["prompt", "message", "reminder_text"]));
-            field(&mut rows, "Time", text(content, &["trigger_at_formatted", "trigger_at"]));
+            field(
+                &mut rows,
+                "Message",
+                text(content, &["prompt", "message", "reminder_text"]),
+            );
+            field(
+                &mut rows,
+                "Time",
+                text(content, &["trigger_at_formatted", "trigger_at"]),
+            );
             let target = match text(content, &["target_type"]) {
                 "new_chat" => "Opens new chat",
                 "same_chat" => "Continues this chat",
@@ -652,7 +872,11 @@ pub(super) fn detail_rows(item: &Item, width: usize) -> Option<Vec<Row>> {
             }
         }
         ("app_skill_use", _) | ("app-skill-use", _) => {
-            field(&mut rows, "Query", text(content, &["query", "search_query", "question"]));
+            field(
+                &mut rows,
+                "Query",
+                text(content, &["query", "search_query", "question"]),
+            );
             field(&mut rows, "Provider", text(content, &["provider"]));
             let when = [text(content, &["start_date"]), text(content, &["end_date"])]
                 .into_iter()
@@ -673,7 +897,10 @@ pub(super) fn detail_rows(item: &Item, width: usize) -> Option<Vec<Row>> {
                 rows.extend(results);
             } else if !children.is_empty() {
                 rows.push(vec![]);
-                rows.push(markdown::styled(format!("{} {noun}", children.len()), Style::default().fg(MUTED)));
+                rows.push(markdown::styled(
+                    format!("{} {noun}", children.len()),
+                    Style::default().fg(MUTED),
+                ));
                 for (index, id) in children.iter().enumerate() {
                     rows.push(vec![Part {
                         text: format!("  {}. Open result · /embed {}", index + 1, short_id(id)),
@@ -682,7 +909,10 @@ pub(super) fn detail_rows(item: &Item, width: usize) -> Option<Vec<Row>> {
                     }]);
                 }
             } else if status == "finished" && skill.contains("search") {
-                rows.push(markdown::styled(format!("No {noun}"), Style::default().fg(MUTED)));
+                rows.push(markdown::styled(
+                    format!("No {noun}"),
+                    Style::default().fg(MUTED),
+                ));
             }
         }
         _ => {}
@@ -692,7 +922,10 @@ pub(super) fn detail_rows(item: &Item, width: usize) -> Option<Vec<Row>> {
     }
     if !error.is_empty() {
         rows.push(vec![]);
-        rows.push(markdown::styled(format!("Error: {error}"), Style::default().fg(ACCENT)));
+        rows.push(markdown::styled(
+            format!("Error: {error}"),
+            Style::default().fg(ACCENT),
+        ));
     }
     Some(rows)
 }
@@ -705,7 +938,10 @@ mod tests {
     const ID2: &str = "9b4f1c2e-0000-4000-8000-000000000002";
 
     fn text_of(rows: &[Row]) -> String {
-        rows.iter().map(|row| row.iter().map(|p| p.text.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
+        rows.iter()
+            .map(|row| row.iter().map(|p| p.text.as_str()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     #[test]
@@ -714,12 +950,27 @@ mod tests {
             "Intro\n```json\n{{\"type\": \"code\", \"embed_id\": \"{ID}\"}}\n```\n\n```json\n{{\"a\":1}}\n```\n````md\n```json\n{{\"embed_id\":\"inner\"}}\n```\n````\nEnd"
         );
         let found = segments(&content);
-        let refs: Vec<_> = found.iter().filter_map(|s| match s { Segment::Embed(r) => Some(r.id.as_str()), _ => None }).collect();
+        let refs: Vec<_> = found
+            .iter()
+            .filter_map(|s| match s {
+                Segment::Embed(r) => Some(r.id.as_str()),
+                _ => None,
+            })
+            .collect();
         assert_eq!(refs, [ID]);
-        let text: String = found.iter().filter_map(|s| match s { Segment::Text(t) => Some(*t), _ => None }).collect();
+        let text: String = found
+            .iter()
+            .filter_map(|s| match s {
+                Segment::Text(t) => Some(*t),
+                _ => None,
+            })
+            .collect();
         assert!(text.starts_with("Intro\n"));
         assert!(text.contains("{\"a\":1}"), "non-reference fences stay text");
-        assert!(text.contains("\"inner\""), "fences inside a fence are not scanned");
+        assert!(
+            text.contains("\"inner\""),
+            "fences inside a fence are not scanned"
+        );
         assert!(!text.contains(ID));
         assert_eq!(segments("plain"), vec![Segment::Text("plain")]);
     }
@@ -738,7 +989,10 @@ mod tests {
             ),
             ..Default::default()
         };
-        register(&Chat { messages: vec![message.clone()], ..Default::default() });
+        register(&Chat {
+            messages: vec![message.clone()],
+            ..Default::default()
+        });
         let (rows, at) = message_rows(&message, 100, Some(ID2));
         let text = text_of(&rows);
         assert!(!text.contains("embed_id"), "{text}");
@@ -748,7 +1002,11 @@ mod tests {
         assert!(text.contains("Embed 2/2 · ←/→ choose · Enter open · /embed web-s-1"));
         let at = at.expect("selected group row");
         assert!(text_of(&rows[at..at + 1]).contains('╭'));
-        assert!(rows.iter().flatten().any(|p| p.link == Some(Link::Embed(ID.into()))));
+        assert!(
+            rows.iter()
+                .flatten()
+                .any(|p| p.link == Some(Link::Embed(ID.into())))
+        );
         // The first card is centered when it is selected.
         let (rows, _) = message_rows(&message, 100, Some(ID));
         assert!(text_of(&rows).contains("Embed · Code"));
@@ -762,7 +1020,13 @@ mod tests {
 
     #[test]
     fn carousel_centers_selected_card_and_rows_fit_width() {
-        let refs: Vec<EmbedRef> = (0..3).map(|i| EmbedRef { id: format!("id-{i}"), title: format!("Card {i}"), ..Default::default() }).collect();
+        let refs: Vec<EmbedRef> = (0..3)
+            .map(|i| EmbedRef {
+                id: format!("id-{i}"),
+                title: format!("Card {i}"),
+                ..Default::default()
+            })
+            .collect();
         let cards: Vec<_> = refs.iter().map(|r| card(r, 30)).collect();
         let rows = carousel(&cards, 80, 1, 30);
         for row in &rows {
@@ -779,8 +1043,14 @@ mod tests {
 
     #[test]
     fn narrow_width_falls_back_to_plain_refs() {
-        let message = Message { content: format!("```json\n{{\"embed_id\":\"{ID}\"}}\n```"), ..Default::default() };
-        register(&Chat { messages: vec![message.clone()], ..Default::default() });
+        let message = Message {
+            content: format!("```json\n{{\"embed_id\":\"{ID}\"}}\n```"),
+            ..Default::default()
+        };
+        register(&Chat {
+            messages: vec![message.clone()],
+            ..Default::default()
+        });
         let (rows, _) = message_rows(&message, 6, Some(ID));
         assert_eq!(text_of(&rows), "/embed emb-v-1");
     }
@@ -788,7 +1058,10 @@ mod tests {
     #[test]
     fn short_ids_resolve_within_the_opened_chat() {
         let chat = Chat {
-            messages: vec![Message { content: format!("```json\n{{\"embed_id\":\"{ID}\"}}\n```"), ..Default::default() }],
+            messages: vec![Message {
+                content: format!("```json\n{{\"embed_id\":\"{ID}\"}}\n```"),
+                ..Default::default()
+            }],
             ..Default::default()
         };
         assert_eq!(resolve_alias(Some(&chat), "emb-v-1"), ID);
@@ -804,22 +1077,46 @@ mod tests {
         assert_eq!(alias_prefix("embed", "view"), "emb-v");
         assert_eq!(alias_prefix("", ""), "emb-v");
         assert_eq!(alias_prefix("travel", "search_connections"), "tra-s_c");
-        let body = |id: &str, app: &str| format!("```json\n{{\"embed_id\":\"{id}\",\"app_id\":\"{app}\",\"skill_id\":\"search\"}}\n```\n");
+        let body = |id: &str, app: &str| {
+            format!(
+                "```json\n{{\"embed_id\":\"{id}\",\"app_id\":\"{app}\",\"skill_id\":\"search\"}}\n```\n"
+            )
+        };
         let chat = Chat {
-            messages: vec![Message { content: format!("{}{}{}", body(ID, "web"), body(ID2, "web"), body("c", "web")), ..Default::default() }],
+            messages: vec![Message {
+                content: format!(
+                    "{}{}{}",
+                    body(ID, "web"),
+                    body(ID2, "web"),
+                    body("c", "web")
+                ),
+                ..Default::default()
+            }],
             ..Default::default()
         };
         register(&chat);
-        assert_eq!((short_id(ID), short_id(ID2), short_id("c")), ("web-s-1".into(), "web-s-2".into(), "web-s-3".into()));
+        assert_eq!(
+            (short_id(ID), short_id(ID2), short_id("c")),
+            ("web-s-1".into(), "web-s-2".into(), "web-s-3".into())
+        );
     }
 
     fn embed(kind: &str, content: Value) -> Item {
-        Item { id: ID.into(), title: "t".into(), category: kind.into(), fields: serde_json::json!({"type": kind, "content": content}), ..Default::default() }
+        Item {
+            id: ID.into(),
+            title: "t".into(),
+            category: kind.into(),
+            fields: serde_json::json!({"type": kind, "content": content}),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn code_detail_shows_file_language_and_code_block() {
-        let item = embed("code", serde_json::json!({"language":"tsx","filename":"App.tsx","line_count":3,"code":"export const A = () => <div/>;"}));
+        let item = embed(
+            "code",
+            serde_json::json!({"language":"tsx","filename":"App.tsx","line_count":3,"code":"export const A = () => <div/>;"}),
+        );
         let text = text_of(&detail_rows(&item, 80).unwrap());
         assert!(text.starts_with(&format!("Code  ·  {ID}")));
         assert!(text.contains("File: App.tsx"));
@@ -831,17 +1128,30 @@ mod tests {
 
     #[test]
     fn search_detail_lists_query_and_child_results() {
-        let item = embed("app_skill_use", serde_json::json!({"app_id":"web","skill_id":"search","query":"night trains","provider":"Brave","status":"finished","embed_ids":format!("{ID2}|{ID}")}));
+        let item = embed(
+            "app_skill_use",
+            serde_json::json!({"app_id":"web","skill_id":"search","query":"night trains","provider":"Brave","status":"finished","embed_ids":format!("{ID2}|{ID}")}),
+        );
         let rows = detail_rows(&item, 80).unwrap();
         let text = text_of(&rows);
         assert!(text.starts_with("Web · Search"));
         assert!(text.contains("Query: night trains"));
         assert!(text.contains("Provider: Brave"));
         assert!(text.contains("2 results"));
-        assert!(rows.iter().flatten().any(|p| p.link == Some(Link::Embed(ID2.into()))));
+        assert!(
+            rows.iter()
+                .flatten()
+                .any(|p| p.link == Some(Link::Embed(ID2.into())))
+        );
         // Non-search skills never claim an empty result list.
-        let create = embed("app_skill_use", serde_json::json!({"app_id":"projects","skill_id":"create","title":"Recipe Web App","status":"finished"}));
-        assert_eq!(text_of(&detail_rows(&create, 80).unwrap()), format!("Projects · Create  ·  {ID}\nRecipe Web App"));
+        let create = embed(
+            "app_skill_use",
+            serde_json::json!({"app_id":"projects","skill_id":"create","title":"Recipe Web App","status":"finished"}),
+        );
+        assert_eq!(
+            text_of(&detail_rows(&create, 80).unwrap()),
+            format!("Projects · Create  ·  {ID}\nRecipe Web App")
+        );
     }
 
     #[test]
@@ -851,14 +1161,26 @@ mod tests {
         assert!(image.contains("Dimensions: 640 × 480"));
         assert!(image.contains("Size: 2048 bytes"));
         let event = text_of(&detail_rows(&embed("events-event", serde_json::json!({"name":"Jazz night","date":"2026-11-08","venue":"Club","url":"https://example.org/e"})), 80).unwrap());
-        assert!(event.contains("Jazz night") && event.contains("When: 2026-11-08") && event.contains("Where: Club"));
+        assert!(
+            event.contains("Jazz night")
+                && event.contains("When: 2026-11-08")
+                && event.contains("Where: Club")
+        );
         let reminder = text_of(&detail_rows(&embed("app_skill_use", serde_json::json!({"app_id":"reminder","skill_id":"set-reminder","prompt":"Call mom","trigger_at_formatted":"Fri 9:00","target_type":"same_chat","is_repeating":false})), 80).unwrap());
-        assert!(reminder.contains("Message: Call mom") && reminder.contains("Time: Fri 9:00") && reminder.contains("Continues this chat") && reminder.contains("Repeating: No"));
+        assert!(
+            reminder.contains("Message: Call mom")
+                && reminder.contains("Time: Fri 9:00")
+                && reminder.contains("Continues this chat")
+                && reminder.contains("Repeating: No")
+        );
     }
 
     #[test]
     fn unknown_types_get_a_short_card_never_raw_json() {
-        let item = embed("mindmap", serde_json::json!({"title":"Plan","nodes":[{"id":"x","secret":"value"}]}));
+        let item = embed(
+            "mindmap",
+            serde_json::json!({"title":"Plan","nodes":[{"id":"x","secret":"value"}]}),
+        );
         let text = text_of(&detail_rows(&item, 80).unwrap());
         assert_eq!(text, format!("Mindmap  ·  {ID}\nPlan"));
         assert!(detail_rows(&Item::default(), 80).is_none());

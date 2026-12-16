@@ -8,43 +8,113 @@ fn routes_every_ported_command_and_nothing_else() {
         vec!["openmates", "settings", "mates", "list"],
         vec!["openmates", "settings", "mates", "info", "finance"],
         vec!["openmates", "settings", "mates", "consent", "--yes"],
-        vec!["openmates", "settings", "report-issue", "create", "--title", "T", "--body", "B"],
+        vec![
+            "openmates",
+            "settings",
+            "report-issue",
+            "create",
+            "--title",
+            "T",
+            "--body",
+            "B",
+        ],
         vec!["openmates", "settings", "report-issue", "status", "i-1"],
-        vec!["openmates", "settings", "privacy", "auto-delete", "chats", "set", "90d"],
-        vec!["openmates", "settings", "privacy", "debug-logs", "share", "--confirm"],
-        vec!["openmates", "settings", "ai", "models", "set-defaults", "--simple", "auto"],
+        vec![
+            "openmates",
+            "settings",
+            "privacy",
+            "auto-delete",
+            "chats",
+            "set",
+            "90d",
+        ],
+        vec![
+            "openmates",
+            "settings",
+            "privacy",
+            "debug-logs",
+            "share",
+            "--confirm",
+        ],
+        vec![
+            "openmates",
+            "settings",
+            "ai",
+            "models",
+            "set-defaults",
+            "--simple",
+            "auto",
+        ],
     ] {
         let invocation = parsed(&args);
         assert!(supported(&invocation), "{args:?}");
-        assert!(super::super::super::handlers::requirements(&invocation).supported, "{args:?}");
+        assert!(
+            super::super::super::handlers::requirements(&invocation).supported,
+            "{args:?}"
+        );
     }
-    assert!(!supported(&parsed(&["openmates", "settings", "billing", "overview"])));
+    assert!(!supported(&parsed(&[
+        "openmates",
+        "settings",
+        "billing",
+        "overview"
+    ])));
 }
 
 #[tokio::test]
 async fn mates_render_npm_text_and_json() {
     let (mut client, _server) = mock(vec![]).await;
-    let out = execute(&parsed(&["openmates", "settings", "mates", "list"]), &mut client).await.ok().unwrap();
+    let out = execute(
+        &parsed(&["openmates", "settings", "mates", "list"]),
+        &mut client,
+    )
+    .await
+    .ok()
+    .unwrap();
     assert!(out.stdout.starts_with("\x1b[1mMates\x1b[0m\n"));
-    assert!(out.stdout.contains(&format!("{:<28} {:<10} @mate:finance", "finance", "Finn")));
-    let out = execute(&parsed(&["openmates", "settings", "mates", "info", "finance", "--json"]), &mut client)
-        .await
-        .ok()
-        .unwrap();
+    assert!(
+        out.stdout
+            .contains(&format!("{:<28} {:<10} @mate:finance", "finance", "Finn"))
+    );
+    let out = execute(
+        &parsed(&[
+            "openmates",
+            "settings",
+            "mates",
+            "info",
+            "finance",
+            "--json",
+        ]),
+        &mut client,
+    )
+    .await
+    .ok()
+    .unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&out.stdout).unwrap(),
         json!({"id":"finance","name":"Finn","mention":"@mate:finance"})
     );
-    let out = execute(&parsed(&["openmates", "settings", "mates", "info", "finance"]), &mut client)
-        .await
-        .ok()
-        .unwrap();
+    let out = execute(
+        &parsed(&["openmates", "settings", "mates", "info", "finance"]),
+        &mut client,
+    )
+    .await
+    .ok()
+    .unwrap();
     assert_eq!(
         out.stdout,
         "\x1b[1mFinn (finance)\x1b[0m\nMention: @mate:finance\nUse: openmates chats send \"@mate:finance <message>\"\n"
     );
-    match execute(&parsed(&["openmates", "settings", "mates", "info", "nope"]), &mut client).await {
-        Err(CliError::Invalid(m)) => assert_eq!(m, "Unknown mate 'nope'. Run 'openmates settings mates list'."),
+    match execute(
+        &parsed(&["openmates", "settings", "mates", "info", "nope"]),
+        &mut client,
+    )
+    .await
+    {
+        Err(CliError::Invalid(m)) => assert_eq!(
+            m,
+            "Unknown mate 'nope'. Run 'openmates settings mates list'."
+        ),
         _ => panic!("expected unknown mate"),
     }
 }
@@ -58,7 +128,16 @@ async fn report_issue_and_defaults_post_the_npm_payloads() {
     ])
     .await;
     let out = execute(
-        &parsed(&["openmates", "settings", "report-issue", "create", "--title", "T", "--body", "B"]),
+        &parsed(&[
+            "openmates",
+            "settings",
+            "report-issue",
+            "create",
+            "--title",
+            "T",
+            "--body",
+            "B",
+        ]),
         &mut client,
     )
     .await
@@ -69,14 +148,35 @@ async fn report_issue_and_defaults_post_the_npm_payloads() {
         "\x1b[32m✓\x1b[0m Issue reported\nIssue reference: OM-7\nInternal issue ID: long-id\nThanks\n"
     );
     execute(
-        &parsed(&["openmates", "settings", "ai", "models", "set-defaults", "--simple", "auto", "--complex", "a/b", "--json"]),
+        &parsed(&[
+            "openmates",
+            "settings",
+            "ai",
+            "models",
+            "set-defaults",
+            "--simple",
+            "auto",
+            "--complex",
+            "a/b",
+            "--json",
+        ]),
         &mut client,
     )
     .await
     .ok()
     .unwrap();
     execute(
-        &parsed(&["openmates", "settings", "privacy", "debug-logs", "share", "--confirm", "--duration", "2h", "--json"]),
+        &parsed(&[
+            "openmates",
+            "settings",
+            "privacy",
+            "debug-logs",
+            "share",
+            "--confirm",
+            "--duration",
+            "2h",
+            "--json",
+        ]),
         &mut client,
     )
     .await
@@ -93,8 +193,21 @@ async fn report_issue_and_defaults_post_the_npm_payloads() {
 async fn missing_arguments_use_npm_messages_before_network() {
     let (mut client, _server) = mock(vec![]).await;
     for (args, message) in [
-        (vec!["openmates", "settings", "report-issue", "create", "--title", "T"], "Provide --title and --body."),
-        (vec!["openmates", "settings", "report-issue", "status"], "Missing issue ID."),
+        (
+            vec![
+                "openmates",
+                "settings",
+                "report-issue",
+                "create",
+                "--title",
+                "T",
+            ],
+            "Provide --title and --body.",
+        ),
+        (
+            vec!["openmates", "settings", "report-issue", "status"],
+            "Missing issue ID.",
+        ),
     ] {
         match execute(&parsed(&args), &mut client).await {
             Err(CliError::Invalid(m)) => assert_eq!(m, message, "{args:?}"),
@@ -102,8 +215,11 @@ async fn missing_arguments_use_npm_messages_before_network() {
         }
     }
     assert!(
-        execute(&parsed(&["openmates", "settings", "ai", "models", "set-defaults"]), &mut client)
-            .await
-            .is_err()
+        execute(
+            &parsed(&["openmates", "settings", "ai", "models", "set-defaults"]),
+            &mut client
+        )
+        .await
+        .is_err()
     );
 }

@@ -14,9 +14,6 @@ from typing import Awaitable, Callable
 from backend.apps.ai.llm_providers.openai_openrouter import (
     invoke_openrouter_chat_completions,
 )
-from backend.apps.ai.llm_providers.together_wrapper import (
-    invoke_together_chat_completions,
-)
 from backend.core.api.app.utils.config_manager import config_manager
 from backend.core.api.app.utils.secrets_manager import SecretsManager
 
@@ -85,10 +82,9 @@ def verify_config() -> None:
     flash = config_manager.get_model_pricing("deepseek", "deepseek-v4-flash")
     assert pro is not None, "missing deepseek-v4-pro config"
     assert flash is not None, "missing deepseek-v4-flash config"
-    assert pro["default_server"] == "together"
-    assert [server["id"] for server in pro["servers"]] == ["together", "openrouter"]
-    assert pro["servers"][0]["model_id"] == "deepseek-ai/DeepSeek-V4-Pro-0813"
-    assert pro["servers"][1]["model_id"] == "deepseek/deepseek-v4-pro"
+    assert pro["default_server"] == "openrouter"
+    assert [server["id"] for server in pro["servers"]] == ["openrouter"]
+    assert pro["servers"][0]["model_id"] == "deepseek/deepseek-v4-pro"
     assert flash["default_server"] == "openrouter"
 
 
@@ -99,18 +95,6 @@ async def main() -> int:
     await secrets_manager.initialize()
 
     cases = [
-        (
-            "DeepSeek V4 Pro - Together direct",
-            lambda: invoke_together_chat_completions(
-                task_id="bench_deepseek_v4_pro_together",
-                model_id="deepseek-ai/DeepSeek-V4-Pro-0813",
-                messages=BENCHMARK_MESSAGES,
-                secrets_manager=secrets_manager,
-                temperature=0,
-                max_tokens=512,
-                stream=False,
-            ),
-        ),
         (
             "DeepSeek V4 Pro - OpenRouter fallback",
             lambda: invoke_openrouter_chat_completions(

@@ -34,7 +34,9 @@ pub(super) fn npm_message(command: &str, method: &str, status: u16) -> String {
         "billing bank-transfer status" => {
             format!("Failed to fetch bank transfer status (HTTP {status})")
         }
-        "billing buy-credits bank-transfer" => format!("Bank transfer order failed (HTTP {status})"),
+        "billing buy-credits bank-transfer" => {
+            format!("Bank transfer order failed (HTTP {status})")
+        }
         "billing gift-card buy bank-transfer" => {
             format!("Gift card bank transfer order failed (HTTP {status})")
         }

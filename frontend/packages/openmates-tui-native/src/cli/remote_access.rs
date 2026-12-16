@@ -9,9 +9,9 @@ use super::{CliError, CliOutput, Invocation};
 use crate::client::Client;
 use crate::error::Error;
 use openmates_sdk::source_host::{
-    AttachContext, AttachError, CredentialSync, ProjectChoice, SourceHostEvent, SourceHostRun, attach_root,
-    hosting_candidates, load_new_projects_dir, npm_state_dir, prepare_source, resolve_roots, run_source_host,
-    selectable_projects, stored_attachments,
+    AttachContext, AttachError, CredentialSync, ProjectChoice, SourceHostEvent, SourceHostRun,
+    attach_root, hosting_candidates, load_new_projects_dir, npm_state_dir, prepare_source,
+    resolve_roots, run_source_host, selectable_projects, stored_attachments,
 };
 use openmates_sdk::work::ProjectWriteMode;
 use serde_json::json;
@@ -68,7 +68,8 @@ pub(super) fn preflight(i: &Invocation) -> Option<Result<CliOutput, CliError>> {
 fn check(i: &Invocation) -> Result<(), CliError> {
     if !i.positionals.is_empty() {
         return Err(CliError::Invalid(
-            "openmates remote-access uses --path <folder>; positional paths are not supported.".into(),
+            "openmates remote-access uses --path <folder>; positional paths are not supported."
+                .into(),
         ));
     }
     let internal: Vec<String> = INTERNAL_FLAGS
@@ -84,13 +85,21 @@ fn check(i: &Invocation) -> Result<(), CliError> {
         )));
     }
     if let Some(unknown) = i.flags.keys().find(|k| !FLAGS.contains(&k.as_str())) {
-        return Err(CliError::Invalid(format!("Unknown option --{unknown} for remote-access.")));
+        return Err(CliError::Invalid(format!(
+            "Unknown option --{unknown} for remote-access."
+        )));
     }
     if i.has("publish-landed") && !i.boolean("publish-landed") {
-        return Err(contract("invalid_publish_landed", "--publish-landed does not accept a value."));
+        return Err(contract(
+            "invalid_publish_landed",
+            "--publish-landed does not accept a value.",
+        ));
     }
     if i.has("enable-commands") && !i.boolean("enable-commands") {
-        return Err(contract("invalid_enable_commands", "--enable-commands does not accept a value."));
+        return Err(contract(
+            "invalid_enable_commands",
+            "--enable-commands does not accept a value.",
+        ));
     }
     if i.has("task-cache") {
         return Err(contract(
@@ -114,8 +123,14 @@ fn write_policy(i: &Invocation) -> Result<Option<ProjectWriteMode>, CliError> {
         Some(value) => match value.as_str() {
             Some("apply_and_show") => Ok(Some(ProjectWriteMode::ApplyAndShow)),
             Some("always_ask") => Ok(Some(ProjectWriteMode::AlwaysAsk)),
-            Some(_) => Err(contract("invalid_write_policy", "--write-policy must be apply_and_show or always_ask.")),
-            None => Err(contract("invalid_write_policy", "--write-policy requires apply_and_show or always_ask.")),
+            Some(_) => Err(contract(
+                "invalid_write_policy",
+                "--write-policy must be apply_and_show or always_ask.",
+            )),
+            None => Err(contract(
+                "invalid_write_policy",
+                "--write-policy requires apply_and_show or always_ask.",
+            )),
         },
     }
 }
@@ -149,7 +164,9 @@ fn attach_error(error: AttachError) -> CliError {
 async fn hosting_team(i: &Invocation, client: &Client) -> Result<Option<String>, CliError> {
     let team = i.text("team").or(i.text("team-id")).map(str::to_owned);
     if i.boolean("personal") && team.is_some() {
-        return Err(CliError::Invalid("Choose --personal or --team, not both.".into()));
+        return Err(CliError::Invalid(
+            "Choose --personal or --team, not both.".into(),
+        ));
     }
     if i.boolean("personal") {
         return Ok(None);
@@ -164,8 +181,12 @@ async fn hosting_team(i: &Invocation, client: &Client) -> Result<Option<String>,
         ));
     }
     let active = client.session().and_then(|s| s.active_team_id.clone());
-    let label = active.as_ref().map_or_else(|| "Personal".to_owned(), |t| format!("Team {t}"));
-    let answer = prompt(&format!("Host Project sources in {label}? [Y/n/change] ")).await?.to_lowercase();
+    let label = active
+        .as_ref()
+        .map_or_else(|| "Personal".to_owned(), |t| format!("Team {t}"));
+    let answer = prompt(&format!("Host Project sources in {label}? [Y/n/change] "))
+        .await?
+        .to_lowercase();
     match answer.as_str() {
         "" | "y" | "yes" => Ok(active),
         "n" | "no" | "cancel" => Err(contract(
@@ -192,7 +213,11 @@ async fn choose_write_mode(i: &Invocation, root: &str) -> Result<ProjectWriteMod
     println!("Choose how OpenMates may change files in {}:", json!(root));
     println!("  1. Apply and show changes (recommended)");
     println!("  2. Always ask before writes");
-    match prompt("Write policy (1 or 2): ").await?.to_lowercase().as_str() {
+    match prompt("Write policy (1 or 2): ")
+        .await?
+        .to_lowercase()
+        .as_str()
+    {
         "1" | "apply_and_show" => Ok(ProjectWriteMode::ApplyAndShow),
         "2" | "always_ask" => Ok(ProjectWriteMode::AlwaysAsk),
         _ => Err(contract(
@@ -208,8 +233,13 @@ async fn choose_project(
     context: &AttachContext,
     root: &str,
 ) -> Result<ProjectChoice, CliError> {
-    let mut answer = i.text("project").map(|p| p.trim().to_owned()).unwrap_or_default();
-    let available = selectable_projects(client, context).await.map_err(attach_error)?;
+    let mut answer = i
+        .text("project")
+        .map(|p| p.trim().to_owned())
+        .unwrap_or_default();
+    let available = selectable_projects(client, context)
+        .await
+        .map_err(attach_error)?;
     if answer.is_empty() {
         println!("Choose the OpenMates Project for {root}:");
         for (index, (id, name)) in available.iter().enumerate() {
@@ -231,7 +261,9 @@ async fn choose_project(
         .ok()
         .filter(|n| !answer.starts_with('0') && *n >= 1)
         .and_then(|n| available.get(n - 1));
-    Ok(ProjectChoice::Existing(numbered.map_or(answer.clone(), |(id, _)| id.clone())))
+    Ok(ProjectChoice::Existing(
+        numbered.map_or(answer.clone(), |(id, _)| id.clone()),
+    ))
 }
 
 pub(super) fn state_dir(i: &Invocation) -> Result<PathBuf, CliError> {
@@ -239,7 +271,9 @@ pub(super) fn state_dir(i: &Invocation) -> Result<PathBuf, CliError> {
         .text("profile")
         .map(str::to_owned)
         .or_else(|| std::env::var("OPENMATES_PROFILE").ok());
-    let home = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
+    let home = std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from);
     npm_state_dir(
         std::env::var("OPENMATES_STATE_DIR").ok().as_deref(),
         profile.as_deref(),
@@ -250,7 +284,9 @@ pub(super) fn state_dir(i: &Invocation) -> Result<PathBuf, CliError> {
 
 fn lifecycle(json_output: bool, event: &SourceHostEvent) {
     let value = match event {
-        SourceHostEvent::Connecting { attempt } => json!({"state": "connecting", "attempt": attempt}),
+        SourceHostEvent::Connecting { attempt } => {
+            json!({"state": "connecting", "attempt": attempt})
+        }
         SourceHostEvent::Connected => json!({"state": "connected"}),
         SourceHostEvent::Reconnecting { attempt, delay_ms } => {
             json!({"state": "reconnecting", "attempt": attempt, "delayMs": delay_ms})
@@ -258,7 +294,10 @@ fn lifecycle(json_output: bool, event: &SourceHostEvent) {
         SourceHostEvent::Disconnected => json!({"state": "disconnected"}),
         SourceHostEvent::Request { summary } => {
             if json_output {
-                println!("{}", json!({"type": "remote_access_request", "summary": summary}));
+                println!(
+                    "{}",
+                    json!({"type": "remote_access_request", "summary": summary})
+                );
             }
             return;
         }
@@ -273,7 +312,9 @@ fn lifecycle(json_output: bool, event: &SourceHostEvent) {
     }
     match event {
         SourceHostEvent::Connected => println!("Remote access connected."),
-        SourceHostEvent::Reconnecting { delay_ms, .. } => println!("Remote access reconnecting in {delay_ms}ms."),
+        SourceHostEvent::Reconnecting { delay_ms, .. } => {
+            println!("Remote access reconnecting in {delay_ms}ms.")
+        }
         SourceHostEvent::Disconnected => println!("Remote access disconnected."),
         _ => {}
     }
@@ -299,20 +340,29 @@ pub(super) async fn execute(
     let creation_only = i.boolean("creation-only");
     let roots = if creation_only {
         if !paths.is_empty() || i.has("project") {
-            return Err(CliError::Invalid("--creation-only cannot attach an existing Project or path.".into()));
+            return Err(CliError::Invalid(
+                "--creation-only cannot attach an existing Project or path.".into(),
+            ));
         }
         if !load_new_projects_dir(&state_dir).is_ok_and(|folder| folder.is_some()) {
-            return Err(CliError::Invalid("Configure a destination with remote-access new-projects-folder set.".into()));
+            return Err(CliError::Invalid(
+                "Configure a destination with remote-access new-projects-folder set.".into(),
+            ));
         }
         Vec::new()
     } else {
         let cwd = std::env::current_dir().map_err(|_| CliError::Client(Error::Io))?;
         resolve_roots(&paths, &cwd, &state_dir).map_err(|e| CliError::Invalid(e.message))?
     };
-    let discovery = hosting_candidates(&roots, !paths.is_empty()).map_err(|e| CliError::Invalid(e.message))?;
-    let context = AttachContext { team_id, state_dir: state_dir.clone() };
-    let (mut attachments, unresolved) =
-        stored_attachments(client, &context, &discovery.roots).await.map_err(attach_error)?;
+    let discovery =
+        hosting_candidates(&roots, !paths.is_empty()).map_err(|e| CliError::Invalid(e.message))?;
+    let context = AttachContext {
+        team_id,
+        state_dir: state_dir.clone(),
+    };
+    let (mut attachments, unresolved) = stored_attachments(client, &context, &discovery.roots)
+        .await
+        .map_err(attach_error)?;
     if !unresolved.is_empty() && !interactive(i) {
         if !i.has("write-policy") {
             return Err(contract(
@@ -331,28 +381,48 @@ pub(super) async fn execute(
         let label = root.to_string_lossy().into_owned();
         let choice = choose_project(i, client, &context, &label).await?;
         let mode = choose_write_mode(i, &label).await?;
-        attachments.push(attach_root(client, &context, &root, &choice, mode).await.map_err(attach_error)?);
+        attachments.push(
+            attach_root(client, &context, &root, &choice, mode)
+                .await
+                .map_err(attach_error)?,
+        );
     }
     if attachments.is_empty() && !creation_only {
-        return Err(CliError::Invalid("No Project folders were approved for remote access.".into()));
+        return Err(CliError::Invalid(
+            "No Project folders were approved for remote access.".into(),
+        ));
     }
     let mut sources = Vec::with_capacity(attachments.len());
     for attachment in &attachments {
-        sources.push(prepare_source(client, &context, attachment).await.map_err(attach_error)?);
+        sources.push(
+            prepare_source(client, &context, attachment)
+                .await
+                .map_err(attach_error)?,
+        );
     }
     if !json_output {
         let count = sources.len();
-        println!("Remote access connecting {count} Project source{}.", if count == 1 { "" } else { "s" });
-        println!("Keep this terminal open. For long-running work, start it inside zellij, tmux, or screen.");
+        println!(
+            "Remote access connecting {count} Project source{}.",
+            if count == 1 { "" } else { "s" }
+        );
+        println!(
+            "Keep this terminal open. For long-running work, start it inside zellij, tmux, or screen."
+        );
         let denied = discovery.permission_denied.len();
         if denied > 0 {
-            eprintln!("Skipped {denied} unreadable folder{}.", if denied == 1 { "" } else { "s" });
+            eprintln!(
+                "Skipped {denied} unreadable folder{}.",
+                if denied == 1 { "" } else { "s" }
+            );
         }
     }
     // The host runs for hours: other `openmates` commands on this state
     // directory must keep working, so only individual store operations lock it.
     if let Some(store) = store {
-        store.scope_runtime_lock_to_operations().map_err(CliError::Client)?;
+        store
+            .scope_runtime_lock_to_operations()
+            .map_err(CliError::Client)?;
     }
     // Another command may rotate and store the session while the host runs:
     // adopt it before reconnecting, and never overwrite it on exit.
@@ -384,9 +454,13 @@ pub(super) async fn execute(
                         "Another remote-access process owns one of these sources; rerun interactively to confirm takeover.".into(),
                     ));
                 }
-                let answer = prompt("Another process owns one of these sources. Take over? [y/N] ").await?.to_lowercase();
+                let answer = prompt("Another process owns one of these sources. Take over? [y/N] ")
+                    .await?
+                    .to_lowercase();
                 if answer != "y" && answer != "yes" {
-                    return Err(CliError::Invalid("Remote access takeover cancelled.".into()));
+                    return Err(CliError::Invalid(
+                        "Remote access takeover cancelled.".into(),
+                    ));
                 }
                 confirmed_takeover = true;
             }

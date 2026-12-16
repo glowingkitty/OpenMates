@@ -146,8 +146,13 @@ async def generate_and_deliver_inspirations_for_user(
     inspirations = policy_checked_inspirations
 
     if not inspirations:
-        logger.error(
-            f"[DailyInspiration][{task_id}] Generation returned empty results for user {user_id[:8]}..."
+        # Expected outcome: every candidate was rejected by the age/content/policy
+        # reviews (each rejection is logged upstream), so there is nothing to deliver.
+        logger.warning(
+            "[DailyInspiration][%s] No approved inspirations for user %s... "
+            "(videos=%d, wiki=%d, rejected_by_final_policy=%d)",
+            task_id, user_id[:8], len(video_inspirations), len(wiki_inspirations),
+            len(video_inspirations) + len(wiki_inspirations) - len(policy_checked_inspirations),
         )
         return False
 

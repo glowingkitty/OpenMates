@@ -21,7 +21,10 @@ fn validates_the_sk_api_prefix() {
 
 #[test]
 fn saved_key_drops_the_local_decryption_suffix() {
-    assert_eq!(bearer_part("sk-api-abc123.localSetupSuffix").as_str(), "sk-api-abc123");
+    assert_eq!(
+        bearer_part("sk-api-abc123.localSetupSuffix").as_str(),
+        "sk-api-abc123"
+    );
     assert_eq!(bearer_part("sk-api-abc123").as_str(), "sk-api-abc123");
 }
 

@@ -1787,7 +1787,9 @@ async fn handoff_settled_show_scope(personal: bool) -> R<()> {
         .map_err(|_| "next list fresh admission")?;
         // Match command_runtime's real saved-read dispatch; the list's own
         // inventory socket consumes the fresh-auth handoff.
-        fresh.prepare_recovery().map_err(|_| "next list durable auth handoff")?;
+        fresh
+            .prepare_recovery()
+            .map_err(|_| "next list durable auth handoff")?;
         let listed = execute_with_foreground_recovery(
             &list,
             &mut restarted,
@@ -1822,8 +1824,8 @@ async fn settled_show_uses_one_fresh_command_auth_and_no_sync_then_list_syncs_on
 }
 
 #[tokio::test]
-async fn explicit_personal_settled_show_uses_one_fresh_command_auth_and_no_sync_then_list_syncs_once() -> R<()>
-{
+async fn explicit_personal_settled_show_uses_one_fresh_command_auth_and_no_sync_then_list_syncs_once()
+-> R<()> {
     handoff_settled_show_scope(true).await
 }
 
@@ -1969,7 +1971,8 @@ async fn complete_history_final_save_failure_wipes_output_and_keeps_disk_revoked
         // This test exercises failed publication AFTER a real global proof was
         // minted. Selected-only discovery intentionally cannot supply that proof.
         let inventory_before = peer.get("/__test/status")?["phase2_inventory_syncs"]
-            .as_u64().ok_or("global inventory counter")?;
+            .as_u64()
+            .ok_or("global inventory counter")?;
         // Boxed like the production handler (handlers.rs): the unboxed
         // futures of this full read exceed a 2 MiB test-thread stack in debug.
         let (admission, proof) = Box::pin(recover_saved_read(
@@ -1982,8 +1985,10 @@ async fn complete_history_final_save_failure_wipes_output_and_keeps_disk_revoked
         .await
         .map_err(|_| "complete no effects discovery")?;
         need(proof.is_some())?;
-        need(peer.get("/__test/status")?["phase2_inventory_syncs"].as_u64()
-            == Some(inventory_before + 1))?;
+        need(
+            peer.get("/__test/status")?["phase2_inventory_syncs"].as_u64()
+                == Some(inventory_before + 1),
+        )?;
         let mut output = Box::pin(execute_context_with_inventory(
             &command(&["openmates", "chats", "show", id, "--json", "--all"]),
             &mut client,
@@ -2133,12 +2138,20 @@ impl crate::completion_recovery_adapter::CanonicalRecoveryPersistence for TuiBat
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), Error>> + Send + 'a>> {
         use crate::completion_recovery_adapter::CanonicalRecoveryPersistence;
         Box::pin(async move {
-            self.inner.persist_reconciled_canonical(client, chat_id, cancel).await?;
+            self.inner
+                .persist_reconciled_canonical(client, chat_id, cancel)
+                .await?;
             self.calls += 1;
             match self.mode {
                 "io-after-durable-save" => Err(Error::Io),
-                "cancel-after-durable-save" => { cancel.cancel(); Err(Error::Cancelled) },
-                "owner-cleared-after-durable-save" => { client.forget_session(); Err(Error::Cancelled) },
+                "cancel-after-durable-save" => {
+                    cancel.cancel();
+                    Err(Error::Cancelled)
+                }
+                "owner-cleared-after-durable-save" => {
+                    client.forget_session();
+                    Err(Error::Cancelled)
+                }
                 _ => Ok(()),
             }
         })
@@ -2146,33 +2159,68 @@ impl crate::completion_recovery_adapter::CanonicalRecoveryPersistence for TuiBat
 }
 async fn tui_batch_case(selected: bool, empty: bool, mode: &'static str) -> R<()> {
     let (peer, mut client, store, _directory, suite) = fixture().await?;
-    if empty { peer.get("/__test/control?action=no-recovery")?; }
+    if empty {
+        peer.get("/__test/control?action=no-recovery")?;
+    }
     let cancel = CancellationToken::new();
     client.set_operation_cancel(cancel.clone());
-    client.set_foreground_completion_recovery(true).map_err(|_| "explicit TUI foreground")?;
-    let admission = RecoveryReadAdmission::capture(&client, &store, &cancel).map_err(|_| "TUI owner scope")?;
+    client
+        .set_foreground_completion_recovery(true)
+        .map_err(|_| "explicit TUI foreground")?;
+    let admission =
+        RecoveryReadAdmission::capture(&client, &store, &cancel).map_err(|_| "TUI owner scope")?;
     let context = ApplicationRecoveryContext::new(&store, secret());
     let mut canonical = TuiBatchPersistence {
-        inner: CanonicalReadPersistence { context: &context, admission: &admission, after_persist: None },
+        inner: CanonicalReadPersistence {
+            context: &context,
+            admission: &admission,
+            after_persist: None,
+        },
         mode,
         calls: 0,
     };
-    let id = if selected { "22222222-2222-4222-8222-222222222222" } else { "66666666-6666-4666-8666-666666666666" };
+    let id = if selected {
+        "22222222-2222-4222-8222-222222222222"
+    } else {
+        "66666666-6666-4666-8666-666666666666"
+    };
     let result = crate::completion_recovery_adapter::pump_selected_and_global_completion_recovery(
-        &mut client, &store, id.into(), &cancel, &mut canonical,
-    ).await;
+        &mut client,
+        &store,
+        id.into(),
+        &cancel,
+        &mut canonical,
+    )
+    .await;
     let status = peer.get("/__test/status")?;
     need(status["failure"].is_null() && status["admissions"] == 0)?;
-    if matches!(mode, "cancel-after-durable-save" | "owner-cleared-after-durable-save") {
+    if matches!(
+        mode,
+        "cancel-after-durable-save" | "owner-cleared-after-durable-save"
+    ) {
         need(matches!(result, Err(Error::Cancelled)))?;
         need(status["inventory_syncs"] == 1 && status["claims"] == 1 && status["persists"] == 1)?;
         need(canonical.calls == 1)?;
         if mode == "cancel-after-durable-save" {
-            need(crate::completion_recovery_adapter::load_pending(&client, &store).await.map_err(|_| "cancelled accepted checkpoint preserved")?.len() == 1)?;
+            need(
+                crate::completion_recovery_adapter::load_pending(&client, &store)
+                    .await
+                    .map_err(|_| "cancelled accepted checkpoint preserved")?
+                    .len()
+                    == 1,
+            )?;
         } else {
             need(client.session().is_none())?;
-            crate::session_runtime::persist(&mut client, &store, secret()).await.map_err(|_| "cleared owner durable revocation")?;
-            need(store.load(secret()).await.map_err(|_| "owner cannot resurrect")?.is_none())?;
+            crate::session_runtime::persist(&mut client, &store, secret())
+                .await
+                .map_err(|_| "cleared owner durable revocation")?;
+            need(
+                store
+                    .load(secret())
+                    .await
+                    .map_err(|_| "owner cannot resurrect")?
+                    .is_none(),
+            )?;
         }
         return Ok(());
     }
@@ -2180,109 +2228,233 @@ async fn tui_batch_case(selected: bool, empty: bool, mode: &'static str) -> R<()
     // Empty evidence is consumed locally, never returned for cache promotion.
     need(outcome.fresh_inventory.is_none())?;
     if empty {
-        need(outcome.attempted == 0 && outcome.completed == 0 && outcome.deferred == 0 && !outcome.canonical_changed)?;
+        need(
+            outcome.attempted == 0
+                && outcome.completed == 0
+                && outcome.deferred == 0
+                && !outcome.canonical_changed,
+        )?;
         need(canonical.calls == 0)?;
-        need(status["auth_checks"] == 2 && status["inventory_syncs"] == 1
-            && status["inventory_discovery"] == 1 && status["metadata_discovery"] == 1
-            && status["task_inventory_discovery"] == 1 && status["claims"] == 0 && status["persists"] == 0)?;
-        need(client.try_cached_default_chat_list(false).map_err(|_| "no cache authority from empty reuse")?.is_none())?;
+        need(
+            status["auth_checks"] == 2
+                && status["inventory_syncs"] == 1
+                && status["inventory_discovery"] == 1
+                && status["metadata_discovery"] == 1
+                && status["task_inventory_discovery"] == 1
+                && status["claims"] == 0
+                && status["persists"] == 0,
+        )?;
+        need(
+            client
+                .try_cached_default_chat_list(false)
+                .map_err(|_| "no cache authority from empty reuse")?
+                .is_none(),
+        )?;
     } else if mode == "io-after-durable-save" {
         // Resume still needs its fresh authoritative TERMINAL claim. There is
         // one accepted persistence effect, not one claim request in total.
         need(status["inventory_syncs"] == 2 && status["claims"] == 2 && status["persists"] == 1)?;
         need(outcome.completed == 0 && outcome.deferred == 2 && outcome.attempted == 2)?;
         need(canonical.calls == 2)?;
-        need(crate::completion_recovery_adapter::load_pending(&client, &store).await.map_err(|_| "ambiguous durable checkpoint retained")?.len() == 1)?;
+        need(
+            crate::completion_recovery_adapter::load_pending(&client, &store)
+                .await
+                .map_err(|_| "ambiguous durable checkpoint retained")?
+                .len()
+                == 1,
+        )?;
     } else {
         need(status["inventory_syncs"] == 2 && status["claims"] == 1 && status["persists"] == 1)?;
-        need(outcome.completed == 1 && outcome.attempted == 1 && outcome.deferred == 0 && outcome.canonical_changed)?;
+        need(
+            outcome.completed == 1
+                && outcome.attempted == 1
+                && outcome.deferred == 0
+                && outcome.canonical_changed,
+        )?;
         need(canonical.calls == 1)?;
-        need(crate::completion_recovery_adapter::load_pending(&client, &store).await.map_err(|_| "completed checkpoint cleared")?.is_empty())?;
+        need(
+            crate::completion_recovery_adapter::load_pending(&client, &store)
+                .await
+                .map_err(|_| "completed checkpoint cleared")?
+                .is_empty(),
+        )?;
     }
-    client.set_foreground_completion_recovery(false).map_err(|_| "end TUI foreground")?;
-    let chat = client.open_chat("22222222-2222-4222-8222-222222222222").await.map_err(|_| "unchanged selected canonical read")?;
+    client
+        .set_foreground_completion_recovery(false)
+        .map_err(|_| "end TUI foreground")?;
+    let chat = client
+        .open_chat("22222222-2222-4222-8222-222222222222")
+        .await
+        .map_err(|_| "unchanged selected canonical read")?;
     if empty {
         need(chat.messages.is_empty())?;
     } else {
         let expected = field(&suite["protocol"], "sealed_content")?;
-        need(chat.messages.iter().any(|message| message.content.contains(expected)))?;
+        need(
+            chat.messages
+                .iter()
+                .any(|message| message.content.contains(expected)),
+        )?;
     }
     let after = peer.get("/__test/status")?;
-    need(after["inventory_syncs"] == status["inventory_syncs"] && after["claims"] == status["claims"] && after["persists"] == status["persists"])?;
+    need(
+        after["inventory_syncs"] == status["inventory_syncs"]
+            && after["claims"] == status["claims"]
+            && after["persists"] == status["persists"],
+    )?;
     Ok(())
 }
 // contract-test: supporting surface=cli assertions=chats.messages.client-encrypted,auth.session.authoritative-enforcement
 #[tokio::test]
 async fn tui_empty_batch_uses_one_real_correlated_discovery_without_cache_promotion() -> R<()> {
-    tokio::time::timeout(Duration::from_secs(15), tui_batch_case(true, true, "normal")).await.map_err(|_| "one-discovery TUI deadline")?
+    tokio::time::timeout(
+        Duration::from_secs(15),
+        tui_batch_case(true, true, "normal"),
+    )
+    .await
+    .map_err(|_| "one-discovery TUI deadline")?
 }
 #[tokio::test]
 async fn tui_selected_recovery_retains_global_pump_and_exactly_one_accepted_effect() -> R<()> {
-    tokio::time::timeout(Duration::from_secs(15), tui_batch_case(true, false, "normal")).await.map_err(|_| "selected/global TUI deadline")?
+    tokio::time::timeout(
+        Duration::from_secs(15),
+        tui_batch_case(true, false, "normal"),
+    )
+    .await
+    .map_err(|_| "selected/global TUI deadline")?
 }
 #[tokio::test]
 async fn tui_other_chat_recovery_is_not_hidden_by_empty_selected_work() -> R<()> {
-    tokio::time::timeout(Duration::from_secs(15), tui_batch_case(false, false, "normal")).await.map_err(|_| "global fairness TUI deadline")?
+    tokio::time::timeout(
+        Duration::from_secs(15),
+        tui_batch_case(false, false, "normal"),
+    )
+    .await
+    .map_err(|_| "global fairness TUI deadline")?
 }
 #[tokio::test]
 async fn tui_ambiguous_durability_keeps_checkpoint_and_both_recovery_passes() -> R<()> {
-    tokio::time::timeout(Duration::from_secs(15), tui_batch_case(true, false, "io-after-durable-save")).await.map_err(|_| "durability TUI deadline")?
+    tokio::time::timeout(
+        Duration::from_secs(15),
+        tui_batch_case(true, false, "io-after-durable-save"),
+    )
+    .await
+    .map_err(|_| "durability TUI deadline")?
 }
 #[tokio::test]
 async fn tui_cancel_after_accepted_durable_effect_cannot_admit_global_work() -> R<()> {
-    tokio::time::timeout(Duration::from_secs(15), tui_batch_case(true, false, "cancel-after-durable-save")).await.map_err(|_| "cancel TUI deadline")?
+    tokio::time::timeout(
+        Duration::from_secs(15),
+        tui_batch_case(true, false, "cancel-after-durable-save"),
+    )
+    .await
+    .map_err(|_| "cancel TUI deadline")?
 }
 #[tokio::test]
 async fn tui_owner_clear_after_accepted_durable_effect_cannot_admit_global_work() -> R<()> {
-    tokio::time::timeout(Duration::from_secs(15), tui_batch_case(true, false, "owner-cleared-after-durable-save")).await.map_err(|_| "owner clear TUI deadline")?
+    tokio::time::timeout(
+        Duration::from_secs(15),
+        tui_batch_case(true, false, "owner-cleared-after-durable-save"),
+    )
+    .await
+    .map_err(|_| "owner clear TUI deadline")?
 }
 #[tokio::test]
 async fn tui_precancelled_batch_does_not_open_a_discovery_socket() -> R<()> {
     tokio::time::timeout(Duration::from_secs(10), async {
         let (peer, mut client, store, _directory, _suite) = fixture().await?;
         let cancel = CancellationToken::new();
-        client.set_foreground_completion_recovery(true).map_err(|_| "foreground")?;
-        let admission = RecoveryReadAdmission::capture(&client, &store, &cancel).map_err(|_| "admission")?;
+        client
+            .set_foreground_completion_recovery(true)
+            .map_err(|_| "foreground")?;
+        let admission =
+            RecoveryReadAdmission::capture(&client, &store, &cancel).map_err(|_| "admission")?;
         let context = ApplicationRecoveryContext::new(&store, secret());
-        let mut canonical = CanonicalReadPersistence { context: &context, admission: &admission, after_persist: None };
+        let mut canonical = CanonicalReadPersistence {
+            context: &context,
+            admission: &admission,
+            after_persist: None,
+        };
         cancel.cancel();
-        need(matches!(crate::completion_recovery_adapter::pump_selected_and_global_completion_recovery(&mut client, &store,
-            "22222222-2222-4222-8222-222222222222".into(), &cancel, &mut canonical).await, Err(Error::Cancelled)))?;
+        need(matches!(
+            crate::completion_recovery_adapter::pump_selected_and_global_completion_recovery(
+                &mut client,
+                &store,
+                "22222222-2222-4222-8222-222222222222".into(),
+                &cancel,
+                &mut canonical
+            )
+            .await,
+            Err(Error::Cancelled)
+        ))?;
         let status = peer.get("/__test/status")?;
         need(status["inventory_syncs"] == 0 && status["claims"] == 0 && status["persists"] == 0)?;
         Ok(())
-    }).await.map_err(|_| "pre-cancel TUI deadline")?
+    })
+    .await
+    .map_err(|_| "pre-cancel TUI deadline")?
 }
 #[tokio::test]
 async fn tui_malformed_pending_record_cannot_be_covered_by_empty_network_discovery() -> R<()> {
     tokio::time::timeout(Duration::from_secs(15), async {
         let (peer, mut client, store, _directory, _suite) = fixture().await?;
         peer.get("/__test/control?action=no-recovery")?;
-        client.set_foreground_completion_recovery(true).map_err(|_| "foreground")?;
+        client
+            .set_foreground_completion_recovery(true)
+            .map_err(|_| "foreground")?;
         let cancel = CancellationToken::new();
         let session = client.session().ok_or("session")?;
         let owner = session.hashed_email.clone();
         let master = session.master_key.clone();
-        let key = format!("completion-pending-{}", crate::session_runtime::cache_key(session));
+        let key = format!(
+            "completion-pending-{}",
+            crate::session_runtime::cache_key(session)
+        );
         let bad = json!({"not-a-checkpoint":"preserve"});
-        store.write_cache(owner.clone(), key.clone(), master.clone(), bad.clone()).await.map_err(|_| "synthetic malformed encrypted pending record")?;
-        let admission = RecoveryReadAdmission::capture(&client, &store, &cancel).map_err(|_| "admission")?;
+        store
+            .write_cache(owner.clone(), key.clone(), master.clone(), bad.clone())
+            .await
+            .map_err(|_| "synthetic malformed encrypted pending record")?;
+        let admission =
+            RecoveryReadAdmission::capture(&client, &store, &cancel).map_err(|_| "admission")?;
         let context = ApplicationRecoveryContext::new(&store, secret());
-        let mut canonical = CanonicalReadPersistence { context: &context, admission: &admission, after_persist: None };
-        need(matches!(crate::completion_recovery_adapter::pump_selected_and_global_completion_recovery(&mut client, &store,
-            "22222222-2222-4222-8222-222222222222".into(), &cancel, &mut canonical).await,
-            Err(Error::Unavailable {code:"completion_recovery_checkpoint_invalid", ..})))?;
-        need(store.read_cache(owner, key, master).await.map_err(|_| "preserved pending read")? == Some(bad))?;
+        let mut canonical = CanonicalReadPersistence {
+            context: &context,
+            admission: &admission,
+            after_persist: None,
+        };
+        need(matches!(
+            crate::completion_recovery_adapter::pump_selected_and_global_completion_recovery(
+                &mut client,
+                &store,
+                "22222222-2222-4222-8222-222222222222".into(),
+                &cancel,
+                &mut canonical
+            )
+            .await,
+            Err(Error::Unavailable {
+                code: "completion_recovery_checkpoint_invalid",
+                ..
+            })
+        ))?;
+        need(
+            store
+                .read_cache(owner, key, master)
+                .await
+                .map_err(|_| "preserved pending read")?
+                == Some(bad),
+        )?;
         let status = peer.get("/__test/status")?;
         need(status["inventory_syncs"] == 1 && status["claims"] == 0 && status["persists"] == 0)?;
         Ok(())
-    }).await.map_err(|_| "malformed pending TUI deadline")?
+    })
+    .await
+    .map_err(|_| "malformed pending TUI deadline")?
 }
 
 // Original full-read policy across the actual native durable output boundary.
-#[path="full_chat_read_policy_tests.rs"]
+#[path = "full_chat_read_policy_tests.rs"]
 mod full_chat_read_policy;
-
 
 #[test]
 fn list_stage_observer_default_none_cannot_run_a_callback() {
@@ -2300,7 +2472,11 @@ fn list_stage_observer_panic_does_not_escape_or_replace_the_original_result() {
 #[test]
 fn list_stage_observer_drop_panicking_payload_cannot_replace_original_result() {
     struct DropPanic;
-    impl Drop for DropPanic { fn drop(&mut self) { panic!("synthetic payload drop refusal"); } }
+    impl Drop for DropPanic {
+        fn drop(&mut self) {
+            panic!("synthetic payload drop refusal");
+        }
+    }
     let callback = |_: ListReadDiagnosticStage| std::panic::panic_any(DropPanic);
     let original: Result<&str, &str> = Err("original-operation-error");
     notify_list_stage(Some(&callback), ListReadDiagnosticStage::ForegroundStarted);

@@ -36,9 +36,11 @@ pub(super) async fn execute_admitted(
         .first()
         .ok_or_else(|| CliError::Invalid("Missing chat ID.".into()))?;
     let mut read = match inventory {
-        Some(proof) => client
-            .read_chat_details_and_fresh_inventory(id, options(invocation), proof, cancel)
-            .await?,
+        Some(proof) => {
+            client
+                .read_chat_details_and_fresh_inventory(id, options(invocation), proof, cancel)
+                .await?
+        }
         None => client.read_chat_details(id, options(invocation)).await?,
     };
     let mut output = output(&read, client)?;
@@ -58,7 +60,10 @@ pub(super) fn output(
 ) -> Result<CliOutput, CliError> {
     read.check(client)?;
     let output = serialize_parts(
-        &read.chat, &read.messages, &read.follow_up_suggestions, read.has_more_before,
+        &read.chat,
+        &read.messages,
+        &read.follow_up_suggestions,
+        read.has_more_before,
     )?;
     // Restrict both before and AFTER serialization; refused bytes are wiped.
     let mut stdout = zeroize::Zeroizing::new(output.stdout);
@@ -86,11 +91,20 @@ fn serialize_parts(
         has_more_before: Option<bool>,
     }
     // Borrow the admitted headless data; no cloned plaintext JSON tree.
-    let value = MachineOutput { chat, messages, follow_up_suggestions, has_more_before };
-    let mut stdout = serde_json::to_string_pretty(&value)
-        .map_err(|_| CliError::Client(Error::Protocol))?;
+    let value = MachineOutput {
+        chat,
+        messages,
+        follow_up_suggestions,
+        has_more_before,
+    };
+    let mut stdout =
+        serde_json::to_string_pretty(&value).map_err(|_| CliError::Client(Error::Protocol))?;
     stdout.push('\n');
-    Ok(CliOutput { stdout, stderr: String::new(), exit_code: 0 })
+    Ok(CliOutput {
+        stdout,
+        stderr: String::new(),
+        exit_code: 0,
+    })
 }
 #[cfg(test)]
 #[path = "full_chat_read_tests.rs"]

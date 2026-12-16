@@ -17,15 +17,18 @@ const METADATA_WARNING: &str =
 /// against the working directory.
 fn resolve(raw: &str) -> Result<PathBuf, CliError> {
     if let Some(rest) = raw.strip_prefix("~/") {
-        let home = std::env::var_os("HOME")
-            .ok_or_else(|| file_error(format!("{raw}: File not found")))?;
+        let home =
+            std::env::var_os("HOME").ok_or_else(|| file_error(format!("{raw}: File not found")))?;
         return Ok(PathBuf::from(home).join(rest));
     }
     std::path::absolute(raw).map_err(|_| file_error(format!("{raw}: File not found")))
 }
 
 fn file_error(message: String) -> CliError {
-    CliError::Contract { code: "command_failed", message }
+    CliError::Contract {
+        code: "command_failed",
+        message,
+    }
 }
 
 fn cli_error(error: AudioCaptureError) -> CliError {

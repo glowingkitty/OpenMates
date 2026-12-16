@@ -27,7 +27,9 @@ pub(super) fn supported(i: &Invocation) -> bool {
 /// Authenticated commands that run on an opened session client.
 pub(super) async fn execute(i: &Invocation, client: &mut Client) -> Result<CliOutput, CliError> {
     match i.command_path().as_str() {
-        design_icon::COMMAND => design_icon::execute(i, design_icon::SvgSource::Session(client)).await,
+        design_icon::COMMAND => {
+            design_icon::execute(i, design_icon::SvgSource::Session(client)).await
+        }
         _ => Err(CliError::Unsupported {
             command: i.command_path(),
             reason: "This command runs on a credential-free profile.".into(),

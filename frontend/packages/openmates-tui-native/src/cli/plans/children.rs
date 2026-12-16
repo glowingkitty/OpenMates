@@ -242,7 +242,10 @@ fn count_fields(v: &mut Value, fields: &[&str]) -> Result<(), CliError> {
                 .as_str()
                 .and_then(|s| s.parse::<u32>().ok())
                 .ok_or_else(|| {
-                    CliError::Invalid(format!("--{} requires a non-negative integer.", field.replace('_', "-")))
+                    CliError::Invalid(format!(
+                        "--{} requires a non-negative integer.",
+                        field.replace('_', "-")
+                    ))
                 })?;
             v[*field] = json!(number);
         }
@@ -797,7 +800,9 @@ mod tests {
         assert_eq!(wire["waiver_reason"], "accepted risk");
         assert_eq!(wire["coverage_status"], "covered");
         assert_eq!(wire["verification_scope"], Value::Null);
-        for flag in ["id", "type", "text", "required", "optional", "task", "tasks"] {
+        for flag in [
+            "id", "type", "text", "required", "optional", "task", "tasks",
+        ] {
             assert!(
                 criterion(
                     &typed_flags(&["plans", "criteria", "update"], &[(flag, json!("x"))]),

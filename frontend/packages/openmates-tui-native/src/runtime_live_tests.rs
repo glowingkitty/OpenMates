@@ -107,7 +107,10 @@ async fn live_peer_observed(
 }
 async fn live_peer_observed_with_hold(
     reject_validation: bool,
-    held_auth: Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>,
+    held_auth: Option<(
+        std::sync::Arc<tokio::sync::Notify>,
+        std::sync::Arc<tokio::sync::Notify>,
+    )>,
 ) -> (
     String,
     tokio::sync::oneshot::Sender<()>,
@@ -118,7 +121,10 @@ async fn live_peer_observed_with_hold(
 }
 async fn live_peer_observed_config(
     reject_validation: bool,
-    held_auth: Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>,
+    held_auth: Option<(
+        std::sync::Arc<tokio::sync::Notify>,
+        std::sync::Arc<tokio::sync::Notify>,
+    )>,
     complete_inventory: bool,
 ) -> (
     String,
@@ -126,15 +132,27 @@ async fn live_peer_observed_config(
     tokio::task::JoinHandle<()>,
     std::sync::Arc<std::sync::atomic::AtomicUsize>,
 ) {
-    live_peer_observed_config_with_cache(reject_validation, held_auth, complete_inventory, None).await
+    live_peer_observed_config_with_cache(reject_validation, held_auth, complete_inventory, None)
+        .await
 }
 async fn live_peer_observed_config_with_cache(
     reject_validation: bool,
-    mut held_auth: Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>,
+    mut held_auth: Option<(
+        std::sync::Arc<tokio::sync::Notify>,
+        std::sync::Arc<tokio::sync::Notify>,
+    )>,
     complete_inventory: bool,
     warm_snapshot: Option<Value>,
-) -> (String, tokio::sync::oneshot::Sender<()>, tokio::task::JoinHandle<()>, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
-    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+) -> (
+    String,
+    tokio::sync::oneshot::Sender<()>,
+    tokio::task::JoinHandle<()>,
+    std::sync::Arc<std::sync::atomic::AtomicUsize>,
+) {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let (release, mut trigger) = tokio::sync::oneshot::channel();
@@ -207,16 +225,19 @@ async fn live_peer_observed_config_with_cache(
                         json!({"type":"recovery_jobs_available","payload":{"jobs":[]}}),
                         json!({"type":"metadata_jobs_available","payload":{"jobs":[]}}),
                     ] {
-                        sync.send(Frame::Text(frame.to_string().into())).await.unwrap();
+                        sync.send(Frame::Text(frame.to_string().into()))
+                            .await
+                            .unwrap();
                     }
                     while let Some(Ok(frame)) = sync.next().await {
-                        if matches!(frame, Frame::Close(_)) { break; }
+                        if matches!(frame, Frame::Close(_)) {
+                            break;
+                        }
                     }
                     continue;
                 };
                 let mut request: Value =
-                    serde_json::from_str(&next.unwrap().unwrap().into_text().unwrap())
-                        .unwrap();
+                    serde_json::from_str(&next.unwrap().unwrap().into_text().unwrap()).unwrap();
                 if request["type"] == "set_active_chat" {
                     request = serde_json::from_str(
                         &sync.next().await.unwrap().unwrap().into_text().unwrap(),
@@ -234,16 +255,22 @@ async fn live_peer_observed_config_with_cache(
                 if complete_inventory {
                     let nonce = request["payload"]["inventory_request_id"].as_str();
                     if let Some(nonce) = nonce {
-                    assert_eq!(uuid::Uuid::parse_str(nonce).unwrap().get_version_num(), 4);
+                        assert_eq!(uuid::Uuid::parse_str(nonce).unwrap().get_version_num(), 4);
                     }
-                    let snapshot = warm_snapshot.clone().unwrap_or_else(|| owned_cached_snapshot(6));
-                    frames[0]["payload"]["chats"] = json!([{"chat_details":snapshot["chats"][CHAT].clone()}]);
+                    let snapshot = warm_snapshot
+                        .clone()
+                        .unwrap_or_else(|| owned_cached_snapshot(6));
+                    frames[0]["payload"]["chats"] =
+                        json!([{"chat_details":snapshot["chats"][CHAT].clone()}]);
                     frames[1]["payload"]["status"] = json!("completed");
-                    frames[4]["payload"]["phase"] = json!(request["payload"]["phase"].as_str().unwrap_or("all"));
+                    frames[4]["payload"]["phase"] =
+                        json!(request["payload"]["phase"].as_str().unwrap_or("all"));
                     frames.push(json!({"type":"task_update_jobs_available","payload":{"jobs":[],"complete":true}}));
                     frames.insert(0,json!({"type":"server_capabilities","payload":{"capabilities":["task_update_jobs_inventory_v1"]}}));
                     if let Some(nonce) = nonce {
-                        for frame in &mut frames { frame["payload"]["inventory_request_id"] = json!(nonce); }
+                        for frame in &mut frames {
+                            frame["payload"]["inventory_request_id"] = json!(nonce);
+                        }
                     }
                 }
                 for frame in frames {
@@ -262,8 +289,16 @@ async fn live_peer_observed_config_with_cache(
             } else if request == "GET /v1/chats/startup-opened HTTP/1.1" {
                 respond_http(&mut http, json!({"chat_ids":[CHAT]})).await;
             } else if request.starts_with(&format!("GET /v1/chats/{CHAT}/messages/window?")) {
-                assert!(warm_snapshot.is_none(), "warm Actor::dispatch must settle cache without any history-window request");
-                assert_eq!(request, format!("GET /v1/chats/{CHAT}/messages/window?direction=latest&limit=100&respect_compression_boundary=false HTTP/1.1"));
+                assert!(
+                    warm_snapshot.is_none(),
+                    "warm Actor::dispatch must settle cache without any history-window request"
+                );
+                assert_eq!(
+                    request,
+                    format!(
+                        "GET /v1/chats/{CHAT}/messages/window?direction=latest&limit=100&respect_compression_boundary=false HTTP/1.1"
+                    )
+                );
                 let snapshot = owned_cached_snapshot(6);
                 respond_http(&mut http, json!({"messages":snapshot["history"][CHAT].clone(),
                     "has_more_before":false,"has_more_after":false,"messages_v":1,"server_message_count":6})).await;
@@ -372,7 +407,8 @@ async fn durable_revocation_failure_has_no_plaintext_publication_or_old_state_re
     // existing actor error/persistence policy; no stale snapshot rollback.
     assert_eq!(
         actor
-            .core.client_mut()
+            .core
+            .client_mut()
             .clone_session()
             .unwrap()
             .cookies
@@ -512,7 +548,8 @@ async fn foreground_recovery_grant_is_removed_when_future_is_dropped() {
     drop(operation);
     assert!(matches!(
         actor
-            .core.client_mut()
+            .core
+            .client_mut()
             .completion_recovery_jobs(&CancellationToken::new())
             .await,
         Err(Error::Unavailable {
@@ -659,30 +696,44 @@ fn owned_cached_snapshot(count: usize) -> Value {
     let rows: Vec<Value>=(0..count).map(|index|json!({"id":format!("20000000-0000-4000-8000-{index:012}"),"chat_id":CHAT,
         "role":if index%2==0 {"user"}else{"assistant"},"created_at":index,
         "encrypted_content":openmates_sdk::crypto::encrypt_combined("CACHED_RENDER_READY",&[9;32]).unwrap()})).collect();
-    let row=json!({"id":CHAT,"messages_v":count,"last_edited_overall_timestamp":1,
+    let row = json!({"id":CHAT,"messages_v":count,"last_edited_overall_timestamp":1,
         "encrypted_chat_key":openmates_sdk::crypto::encrypt_bytes(&[9;32],&[7;32]).unwrap(),
         "encrypted_title":openmates_sdk::crypto::encrypt_combined("Owned cached title",&[9;32]).unwrap()});
-    let chats=std::collections::BTreeMap::from([(CHAT.to_owned(),row)]);
-    let history=std::collections::BTreeMap::from([(CHAT.to_owned(),rows)]);
+    let chats = std::collections::BTreeMap::from([(CHAT.to_owned(), row)]);
+    let history = std::collections::BTreeMap::from([(CHAT.to_owned(), rows)]);
     json!({"chats":chats,"wrappers":[],"history":history,"embeds":{},"embed_keys":[],"team_wrapped_key":null})
 }
-async fn stage_owned_cached_actor(actor: &mut Actor) -> watch::Receiver<Option<NativeCachedChatViews>> {
-    actor.core.client_mut().restore_ciphertext_snapshot(&owned_cached_snapshot(6)).unwrap();
+async fn stage_owned_cached_actor(
+    actor: &mut Actor,
+) -> watch::Receiver<Option<NativeCachedChatViews>> {
+    actor
+        .core
+        .client_mut()
+        .restore_ciphertext_snapshot(&owned_cached_snapshot(6))
+        .unwrap();
     actor.persist().await.unwrap();
     actor.stage_cached_views(Stamp::default());
-    let receiver=actor.cached_views.subscribe();
+    let receiver = actor.cached_views.subscribe();
     assert!(receiver.borrow().is_some());
     receiver
 }
 fn apply_owned_cached_reply(ui: &mut Ui, current: Stamp, reply: Reply) {
-    if current.accepts(&reply) && let View::CachedChat(publication)=reply.view {
-        apply_cached_chat(ui,publication);
+    if current.accepts(&reply)
+        && let View::CachedChat(publication) = reply.view
+    {
+        apply_cached_chat(ui, publication);
     }
 }
 fn cached_frame(ui: &mut Ui) -> String {
-    let mut terminal=Terminal::new(ratatui::backend::TestBackend::new(120,38)).unwrap();
-    terminal.draw(|frame|ui.draw(frame)).unwrap();
-    terminal.backend().buffer().content().iter().map(|cell|cell.symbol()).collect()
+    let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(120, 38)).unwrap();
+    terminal.draw(|frame| ui.draw(frame)).unwrap();
+    terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect()
 }
 // contract-test: supporting surface=cli assertions=chats.messages.client-encrypted,auth.session.authoritative-enforcement
 #[tokio::test]
@@ -720,72 +771,162 @@ async fn cached_frame_paints_while_real_background_auth_is_still_pending() {
 }
 #[tokio::test]
 async fn native_store_revocation_rejects_already_queued_cached_plaintext() {
-    tokio::time::timeout(Duration::from_secs(10),async {
-        let (_directory,mut actor,server)=prepared_actor().await;
-        let receiver=stage_owned_cached_actor(&mut actor).await;
-        let lane=receiver.borrow().clone().unwrap();
-        let reply=lane.publish(CHAT,Stamp::default(),CancellationToken::new()).await.unwrap().unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let (_directory, mut actor, server) = prepared_actor().await;
+        let receiver = stage_owned_cached_actor(&mut actor).await;
+        let lane = receiver.borrow().clone().unwrap();
+        let reply = lane
+            .publish(CHAT, Stamp::default(), CancellationToken::new())
+            .await
+            .unwrap()
+            .unwrap();
         actor.store.revoke().await.unwrap();
-        let View::CachedChat(publication)=reply.view else {panic!("cached view")};
-        assert!(matches!(publication.into_window(),Err(Error::Cancelled)));
-        assert!(matches!(lane.publish(CHAT,Stamp::default(),CancellationToken::new()).await,Err(Error::Cancelled)));
+        let View::CachedChat(publication) = reply.view else {
+            panic!("cached view")
+        };
+        assert!(matches!(publication.into_window(), Err(Error::Cancelled)));
+        assert!(matches!(
+            lane.publish(CHAT, Stamp::default(), CancellationToken::new())
+                .await,
+            Err(Error::Cancelled)
+        ));
         actor.core.set_chat_monitor(None);
-        tokio::time::timeout(Duration::from_secs(4),server).await.unwrap().unwrap();
-    }).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(4), server)
+            .await
+            .unwrap()
+            .unwrap();
+    })
+    .await
+    .unwrap();
 }
 #[tokio::test]
 async fn queued_cached_reply_requires_current_view_security_and_request_lifetime() {
-    tokio::time::timeout(Duration::from_secs(10),async {
-        let (_directory,mut actor,server)=prepared_actor().await;
-        let receiver=stage_owned_cached_actor(&mut actor).await;
-        let lane=receiver.borrow().clone().unwrap();
-        let current=Stamp{security:0,view:4};
-        let old=lane.publish(CHAT,Stamp{security:0,view:3},CancellationToken::new()).await.unwrap().unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let (_directory, mut actor, server) = prepared_actor().await;
+        let receiver = stage_owned_cached_actor(&mut actor).await;
+        let lane = receiver.borrow().clone().unwrap();
+        let current = Stamp {
+            security: 0,
+            view: 4,
+        };
+        let old = lane
+            .publish(
+                CHAT,
+                Stamp {
+                    security: 0,
+                    view: 3,
+                },
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
         assert!(!current.accepts(&old));
-        assert!(matches!(lane.publish(CHAT,Stamp{security:1,view:4},CancellationToken::new()).await,Err(Error::Cancelled)));
-        let cancel=CancellationToken::new();
-        let reply=lane.publish(CHAT,current,cancel.clone()).await.unwrap().unwrap();cancel.cancel();
-        let mut ui=Ui::new();ui.set_authenticated(true);apply_owned_cached_reply(&mut ui,current,reply);
+        assert!(matches!(
+            lane.publish(
+                CHAT,
+                Stamp {
+                    security: 1,
+                    view: 4
+                },
+                CancellationToken::new()
+            )
+            .await,
+            Err(Error::Cancelled)
+        ));
+        let cancel = CancellationToken::new();
+        let reply = lane
+            .publish(CHAT, current, cancel.clone())
+            .await
+            .unwrap()
+            .unwrap();
+        cancel.cancel();
+        let mut ui = Ui::new();
+        ui.set_authenticated(true);
+        apply_owned_cached_reply(&mut ui, current, reply);
         assert!(!ui.is_cached_chat_refreshing());
         actor.core.set_chat_monitor(None);
-        tokio::time::timeout(Duration::from_secs(4),server).await.unwrap().unwrap();
-    }).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(4), server)
+            .await
+            .unwrap()
+            .unwrap();
+    })
+    .await
+    .unwrap();
 }
 #[tokio::test]
 async fn retired_reader_cannot_demote_a_later_canonical_view_or_cancel_actor_work() {
-    tokio::time::timeout(Duration::from_secs(10),async {
-        let (_directory,mut actor,server)=prepared_actor().await;
-        let receiver=stage_owned_cached_actor(&mut actor).await;
-        let old=receiver.borrow().clone().unwrap();
-        let current=Stamp{security:0,view:1};
-        let queued=old.publish(CHAT,current,CancellationToken::new()).await.unwrap().unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let (_directory, mut actor, server) = prepared_actor().await;
+        let receiver = stage_owned_cached_actor(&mut actor).await;
+        let old = receiver.borrow().clone().unwrap();
+        let current = Stamp {
+            security: 0,
+            view: 1,
+        };
+        let queued = old
+            .publish(CHAT, current, CancellationToken::new())
+            .await
+            .unwrap()
+            .unwrap();
         actor.stage_cached_views(current);
         assert!(!actor.live_cancel.is_cancelled());
         assert!(actor.core.chat_monitor().unwrap().is_valid());
-        let mut ui=Ui::new();ui.set_authenticated(true);
-        ui.set_chat(Chat{id:CHAT.into(),title:"Owned cached title".into(),messages:vec![Message{content:"CANONICAL_STAYS".into(),..Default::default()}],..Default::default()});
-        apply_owned_cached_reply(&mut ui,current,queued);
+        let mut ui = Ui::new();
+        ui.set_authenticated(true);
+        ui.set_chat(Chat {
+            id: CHAT.into(),
+            title: "Owned cached title".into(),
+            messages: vec![Message {
+                content: "CANONICAL_STAYS".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        apply_owned_cached_reply(&mut ui, current, queued);
         assert!(!ui.is_cached_chat_refreshing());
         assert!(cached_frame(&mut ui).contains("CANONICAL_STAYS"));
         actor.core.set_chat_monitor(None);
-        tokio::time::timeout(Duration::from_secs(4),server).await.unwrap().unwrap();
-    }).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(4), server)
+            .await
+            .unwrap()
+            .unwrap();
+    })
+    .await
+    .unwrap();
 }
 #[tokio::test]
 async fn fresh_owner_reset_invalidates_independent_cached_lane_without_waiting_for_actor() {
-    tokio::time::timeout(Duration::from_secs(10),async {
-        let (_directory,mut actor,server)=prepared_actor().await;
-        let receiver=stage_owned_cached_actor(&mut actor).await;
-        let lane=receiver.borrow().clone().unwrap();
-        let queued=lane.publish(CHAT,Stamp::default(),CancellationToken::new()).await.unwrap().unwrap();
-        let mut replacement=actor.core.client_mut().clone_session().unwrap();replacement.master_key=Zeroizing::new([8;32]);replacement.api_url="https://different.example.invalid".into();
-        actor.core.client_mut().reset("https://different.example.invalid",Some(replacement)).unwrap();
-        let View::CachedChat(publication)=queued.view else {panic!("cached view")};
-        assert!(matches!(publication.into_window(),Err(Error::Cancelled)));
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let (_directory, mut actor, server) = prepared_actor().await;
+        let receiver = stage_owned_cached_actor(&mut actor).await;
+        let lane = receiver.borrow().clone().unwrap();
+        let queued = lane
+            .publish(CHAT, Stamp::default(), CancellationToken::new())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut replacement = actor.core.client_mut().clone_session().unwrap();
+        replacement.master_key = Zeroizing::new([8; 32]);
+        replacement.api_url = "https://different.example.invalid".into();
+        actor
+            .core
+            .client_mut()
+            .reset("https://different.example.invalid", Some(replacement))
+            .unwrap();
+        let View::CachedChat(publication) = queued.view else {
+            panic!("cached view")
+        };
+        assert!(matches!(publication.into_window(), Err(Error::Cancelled)));
         assert!(!lane.views.is_owner_current());
         actor.core.set_chat_monitor(None);
-        tokio::time::timeout(Duration::from_secs(4),server).await.unwrap().unwrap();
-    }).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(4), server)
+            .await
+            .unwrap()
+            .unwrap();
+    })
+    .await
+    .unwrap();
 }
 
 // contract-test: supporting surface=cli assertions=cli.runtime.native-rust,chats.messages.client-encrypted
@@ -793,16 +934,25 @@ async fn fresh_owner_reset_invalidates_independent_cached_lane_without_waiting_f
 async fn native_dispatch_future_keeps_request_state_within_one_stack_page() {
     let (_directory, mut actor) = super::tests::fixture().await;
     let (send, _receive) = mpsc::channel(4);
-    let operation = actor.dispatch(Request {
-        epoch: Stamp { security: 0, view: 1 },
-        work: Work::Command(UiCommand::Open(Workspace::Chats, CHAT.into())),
-        cancel: CancellationToken::new(),
-    }, &send);
+    let operation = actor.dispatch(
+        Request {
+            epoch: Stamp {
+                security: 0,
+                view: 1,
+            },
+            work: Work::Command(UiCommand::Open(Workspace::Chats, CHAT.into())),
+            cancel: CancellationToken::new(),
+        },
+        &send,
+    );
     // A regression that embeds process's large match state into this future
     // multiplies that state across caller/timeout/poll stack frames. The real
     // disconnected-owner case below retains its original offline/output rules.
     let bytes = std::mem::size_of_val(&operation);
-    assert!(bytes <= 4096, "native dispatch inline future uses {bytes} bytes");
+    assert!(
+        bytes <= 4096,
+        "native dispatch inline future uses {bytes} bytes"
+    );
     drop(operation);
 }
 
@@ -812,37 +962,89 @@ async fn native_process_selection_is_inert_and_has_bounded_inline_future_for_eve
     let (_directory, mut actor) = super::tests::fixture().await;
     let checks = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let observed = checks.clone();
-    actor.core.client_mut().set_private_operation_gate(Some(std::sync::Arc::new(move || {
-        observed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Err(Error::Forbidden)
-    })));
+    actor
+        .core
+        .client_mut()
+        .set_private_operation_gate(Some(std::sync::Arc::new(move || {
+            observed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Err(Error::Forbidden)
+        })));
     let before = actor.core.client_mut().ciphertext_snapshot();
-    let owner = actor.core.client_mut().session().unwrap().session_id.clone();
+    let owner = actor
+        .core
+        .client_mut()
+        .session()
+        .unwrap()
+        .session_id
+        .clone();
     let generation = actor.store.generation_guard();
     let (send, mut receive) = mpsc::channel(4);
     let commands = vec![
-        UiCommand::Login { email: "synthetic@example.invalid".into(),
-            password: Zeroizing::new("synthetic password".into()), tfa: None },
-        UiCommand::Unlock { passphrase: Zeroizing::new("synthetic passphrase".into()) },
-        UiCommand::Logout, UiCommand::Cancel, UiCommand::BeginPair,
-        UiCommand::PairPin { pin: Zeroizing::new("123456".into()), vault_passphrase: None },
+        UiCommand::Login {
+            email: "synthetic@example.invalid".into(),
+            password: Zeroizing::new("synthetic password".into()),
+            tfa: None,
+        },
+        UiCommand::Unlock {
+            passphrase: Zeroizing::new("synthetic passphrase".into()),
+        },
+        UiCommand::Logout,
+        UiCommand::Cancel,
+        UiCommand::BeginPair,
+        UiCommand::PairPin {
+            pin: Zeroizing::new("123456".into()),
+            vault_passphrase: None,
+        },
         UiCommand::SwitchTeam(Some("33333333-3333-4333-8333-333333333333".into())),
-        UiCommand::Refresh(Workspace::Chats), UiCommand::Open(Workspace::Chats, CHAT.into()),
-        UiCommand::Mutate(Mutation::Delete { workspace: Workspace::Chats, id: CHAT.into() }),
-        UiCommand::Share { chat_id: CHAT.into(), expires_in: 3600,
-            password: Zeroizing::new(String::new()), include_sensitive: false },
-        UiCommand::Download { workspace: Workspace::Chats, id: CHAT.into(),
-            destination: std::path::PathBuf::from("synthetic-unused-output"), overwrite: false },
+        UiCommand::Refresh(Workspace::Chats),
+        UiCommand::Open(Workspace::Chats, CHAT.into()),
+        UiCommand::Mutate(Mutation::Delete {
+            workspace: Workspace::Chats,
+            id: CHAT.into(),
+        }),
+        UiCommand::Share {
+            chat_id: CHAT.into(),
+            expires_in: 3600,
+            password: Zeroizing::new(String::new()),
+            include_sensitive: false,
+        },
+        UiCommand::Download {
+            workspace: Workspace::Chats,
+            id: CHAT.into(),
+            destination: std::path::PathBuf::from("synthetic-unused-output"),
+            overwrite: false,
+        },
         UiCommand::Quit,
     ];
-    let mut work = vec![Work::Boot, Work::PairPoll, Work::Monitor, Work::Live, Work::Inspirations];
-    work.push(Work::Send { request: RequestId(1), chat_id: Some(CHAT.into()), text: "synthetic text".into(), turn_cancel: CancellationToken::new() });
+    let mut work = vec![
+        Work::Boot,
+        Work::PairPoll,
+        Work::Monitor,
+        Work::Live,
+        Work::Inspirations,
+    ];
+    work.push(Work::Send {
+        request: RequestId(1),
+        chat_id: Some(CHAT.into()),
+        text: "synthetic text".into(),
+        turn_cancel: CancellationToken::new(),
+    });
     work.extend(commands.into_iter().map(Work::Command));
     for work in work {
         let cancel = CancellationToken::new();
-        let operation = actor.process(Request { epoch: Stamp::default(), work, cancel: cancel.clone() }, &send);
+        let operation = actor.process(
+            Request {
+                epoch: Stamp::default(),
+                work,
+                cancel: cancel.clone(),
+            },
+            &send,
+        );
         let bytes = std::mem::size_of_val(&operation);
-        assert!(bytes <= 4096, "native process inline future uses {bytes} bytes");
+        assert!(
+            bytes <= 4096,
+            "native process inline future uses {bytes} bytes"
+        );
         // Construction/drop must neither run the selected action nor cancel its
         // request: the original dispatch gate controls when polling starts.
         drop(operation);
@@ -867,7 +1069,11 @@ async fn fresh_vault_relaunch_reports_original_failure_and_offers_retry() {
         owner.core.client_mut().reset(&api, Some(saved)).unwrap();
         let (send, _receive) = mpsc::channel(16);
         owner.monitor(&send, Stamp::default()).await.unwrap();
-        owner.core.client_mut().restore_ciphertext_snapshot(&owned_cached_snapshot(6)).unwrap();
+        owner
+            .core
+            .client_mut()
+            .restore_ciphertext_snapshot(&owned_cached_snapshot(6))
+            .unwrap();
         owner.persist().await.unwrap();
         owner.core.set_chat_monitor(None);
         drop(release);
@@ -897,17 +1103,37 @@ async fn fresh_vault_relaunch_reports_original_failure_and_offers_retry() {
             BackgroundReadPreempt::default(),
         ));
         let epoch = Stamp::default();
-        send.send(Request { epoch, work: Work::Boot, cancel: CancellationToken::new() }).await.unwrap();
+        send.send(Request {
+            epoch,
+            work: Work::Boot,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
         assert!(matches!(receive.recv().await.unwrap().view, View::Unlock));
         assert!(matches!(receive.recv().await.unwrap().view, View::Done));
 
         for (index, (passphrase, expected)) in [
             ("incorrect passphrase", Error::Crypto),
             ("fixture passphrase", Error::Offline),
-        ].into_iter().enumerate() {
-            let epoch = Stamp { security: index as u64 + 1, view: index as u64 + 1 };
-            let work = Work::Command(UiCommand::Unlock { passphrase: Zeroizing::new(passphrase.into()) });
-            send.send(Request { epoch, work, cancel: CancellationToken::new() }).await.unwrap();
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let epoch = Stamp {
+                security: index as u64 + 1,
+                view: index as u64 + 1,
+            };
+            let work = Work::Command(UiCommand::Unlock {
+                passphrase: Zeroizing::new(passphrase.into()),
+            });
+            send.send(Request {
+                epoch,
+                work,
+                cancel: CancellationToken::new(),
+            })
+            .await
+            .unwrap();
             let mut offered_retry = false;
             let mut observed_error = false;
             loop {
@@ -920,7 +1146,9 @@ async fn fresh_vault_relaunch_reports_original_failure_and_offers_retry() {
                         assert_eq!(error, expected);
                         observed_error = true;
                     }
-                    View::AdmittedAuth(_) | View::Window(_) => panic!("failed unlock granted private content"),
+                    View::AdmittedAuth(_) | View::Window(_) => {
+                        panic!("failed unlock granted private content")
+                    }
                     View::Done => break,
                     _ => {}
                 }
@@ -929,89 +1157,221 @@ async fn fresh_vault_relaunch_reports_original_failure_and_offers_retry() {
         }
         stop.cancel();
         worker.await.unwrap();
-    }).await.unwrap();
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
 async fn genuine_disconnected_owner_keeps_cached_offline_read_only_without_canonical_promotion() {
-    tokio::time::timeout(Duration::from_secs(10),async {
-        let (_directory,mut actor,server)=prepared_actor().await;
-        let _receiver=stage_owned_cached_actor(&mut actor).await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let (_directory, mut actor, server) = prepared_actor().await;
+        let _receiver = stage_owned_cached_actor(&mut actor).await;
         actor.core.chat_monitor().unwrap().close();
         // Close the actual peer listener before the selected read. This is a
         // genuine transport failure after authenticated owner admission, not
         // an injected success or a fabricated cached publication.
-        tokio::time::timeout(Duration::from_secs(4),server).await.unwrap().unwrap();
-        let current=Stamp{security:0,view:1};
-        let (send,mut receive)=mpsc::channel(4);
-        actor.dispatch(Request{epoch:current,work:Work::Command(UiCommand::Open(Workspace::Chats,CHAT.into())),cancel:CancellationToken::new()},&send).await.unwrap();
-        let mut offline=None;
-        while let Ok(reply)=receive.try_recv() {
-            if let View::Window(window)=reply.view {
-                assert!(!matches!(window.value.source,core_view::ChatWindowSource::Canonical|core_view::ChatWindowSource::CacheSettled),"Offline cannot be normal canonical Chat");
-                if window.value.source==core_view::ChatWindowSource::CachedOffline {offline=Some(window);}
+        tokio::time::timeout(Duration::from_secs(4), server)
+            .await
+            .unwrap()
+            .unwrap();
+        let current = Stamp {
+            security: 0,
+            view: 1,
+        };
+        let (send, mut receive) = mpsc::channel(4);
+        actor
+            .dispatch(
+                Request {
+                    epoch: current,
+                    work: Work::Command(UiCommand::Open(Workspace::Chats, CHAT.into())),
+                    cancel: CancellationToken::new(),
+                },
+                &send,
+            )
+            .await
+            .unwrap();
+        let mut offline = None;
+        while let Ok(reply) = receive.try_recv() {
+            if let View::Window(window) = reply.view {
+                assert!(
+                    !matches!(
+                        window.value.source,
+                        core_view::ChatWindowSource::Canonical
+                            | core_view::ChatWindowSource::CacheSettled
+                    ),
+                    "Offline cannot be normal canonical Chat"
+                );
+                if window.value.source == core_view::ChatWindowSource::CachedOffline {
+                    offline = Some(window);
+                }
             }
         }
-        let mut ui=Ui::new();ui.set_authenticated(true);
-        apply_window(&mut ui,offline.expect("a disconnected owner gets the read-only offline window"));
+        let mut ui = Ui::new();
+        ui.set_authenticated(true);
+        apply_window(
+            &mut ui,
+            offline.expect("a disconnected owner gets the read-only offline window"),
+        );
         assert!(ui.is_cached_chat_read_only());
         assert!(!ui.is_cached_chat_refreshing());
-        let frame=cached_frame(&mut ui);
+        let frame = cached_frame(&mut ui);
         assert!(frame.contains("CACHED_RENDER_READY"));
         assert!(frame.to_ascii_lowercase().contains("offline"));
-        assert!(actor.core.client_mut().try_cached_default_chat_list(false).unwrap().is_none());
-        assert_eq!(actor.core.client_mut().ciphertext_snapshot()["history"][CHAT].as_array().unwrap().len(),6);
-    }).await.unwrap();
+        assert!(
+            actor
+                .core
+                .client_mut()
+                .try_cached_default_chat_list(false)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            actor.core.client_mut().ciphertext_snapshot()["history"][CHAT]
+                .as_array()
+                .unwrap()
+                .len(),
+            6
+        );
+    })
+    .await
+    .unwrap();
 }
 #[test]
 fn old_open_failure_cannot_hide_new_cached_navigation_but_security_and_send_errors_are_retained() {
-    let current=Stamp{security:3,view:8};
-    let old=Stamp{security:3,view:7};
-    assert!(!current.accepts(&Reply{epoch:old,view:View::ChatOpenFailed(Error::Offline)}));
-    assert!(!current.accepts(&Reply{epoch:old,view:View::ChatOpenFailed(Error::Cancelled)}));
-    assert!(current.accepts(&Reply{epoch:old,view:View::ChatOpenFailed(Error::Expired)}));
-    assert!(current.accepts(&Reply{epoch:old,view:View::ChatOpenFailed(Error::Forbidden)}));
-    assert!(current.accepts(&Reply{epoch:old,view:View::Failed(Error::Io)}),"owned send/mutation uncertainty handling is not suppressed");
+    let current = Stamp {
+        security: 3,
+        view: 8,
+    };
+    let old = Stamp {
+        security: 3,
+        view: 7,
+    };
+    assert!(!current.accepts(&Reply {
+        epoch: old,
+        view: View::ChatOpenFailed(Error::Offline)
+    }));
+    assert!(!current.accepts(&Reply {
+        epoch: old,
+        view: View::ChatOpenFailed(Error::Cancelled)
+    }));
+    assert!(current.accepts(&Reply {
+        epoch: old,
+        view: View::ChatOpenFailed(Error::Expired)
+    }));
+    assert!(current.accepts(&Reply {
+        epoch: old,
+        view: View::ChatOpenFailed(Error::Forbidden)
+    }));
+    assert!(
+        current.accepts(&Reply {
+            epoch: old,
+            view: View::Failed(Error::Io)
+        }),
+        "owned send/mutation uncertainty handling is not suppressed"
+    );
 }
 
 #[tokio::test]
-async fn real_canonical_save_queue_checks_sdk_request_owner_and_native_generation_at_ui_consumption() {
+async fn real_canonical_save_queue_checks_sdk_request_owner_and_native_generation_at_ui_consumption()
+ {
     tokio::time::timeout(Duration::from_secs(15), async {
         for change in ["request", "owner-key", "store", "none"] {
-            let (_directory,mut actor,server)=prepared_actor().await;
-            let _receiver=stage_owned_cached_actor(&mut actor).await;
-            let request=CancellationToken::new();actor.core.client_mut().set_operation_cancel(request.clone());
+            let (_directory, mut actor, server) = prepared_actor().await;
+            let _receiver = stage_owned_cached_actor(&mut actor).await;
+            let request = CancellationToken::new();
+            actor
+                .core
+                .client_mut()
+                .set_operation_cancel(request.clone());
             // The monitor is lent to the read (disjoint from the client borrow).
-            let monitor=actor.core.set_chat_monitor(None);
-            let read=actor.core.client_mut().read_chat_view(monitor.as_ref(),CHAT,request.clone()).await.unwrap();
+            let monitor = actor.core.set_chat_monitor(None);
+            let read = actor
+                .core
+                .client_mut()
+                .read_chat_view(monitor.as_ref(), CHAT, request.clone())
+                .await
+                .unwrap();
             actor.core.set_chat_monitor(monitor);
-            let ChatViewRead::Canonical(candidate)=read else {panic!("real metadata/history success cannot use cached provenance")};
-            actor.core.client_mut().validate_chat_view(&candidate).unwrap();
-            let receipt=ChatRefreshDurableReceipt{ciphertext_sha256:candidate.ciphertext_sha256().unwrap(),credential_revision:candidate.credential_revision()};
-            let generation=actor.store.generation_guard();actor.persist().await.unwrap();
-            let chat=actor.core.client_mut().commit_chat_view(candidate,receipt).unwrap().into_chat().unwrap();
-            let record=core_view::chat_window_from_chat(&chat,core_view::ChatWindowSource::Canonical,Some(false),true,false,core_view::PiiRestoration::AllCachedUserRows).unwrap();
-            let (replies,_queued)=mpsc::channel(1);
-            let publication=core_host::TerminalSink::new(&replies,Stamp::default(),generation,&request).owned_by(&actor.core,Some(CHAT)).window_for(record);
-            let mut ui=Ui::new();ui.set_authenticated(true);
-            let cached=actor.cached_views.borrow().clone().unwrap().views.clone().read(CHAT.to_owned(),CancellationToken::new()).await.unwrap().unwrap().into_window().unwrap();
+            let ChatViewRead::Canonical(candidate) = read else {
+                panic!("real metadata/history success cannot use cached provenance")
+            };
+            actor
+                .core
+                .client_mut()
+                .validate_chat_view(&candidate)
+                .unwrap();
+            let receipt = ChatRefreshDurableReceipt {
+                ciphertext_sha256: candidate.ciphertext_sha256().unwrap(),
+                credential_revision: candidate.credential_revision(),
+            };
+            let generation = actor.store.generation_guard();
+            actor.persist().await.unwrap();
+            let chat = actor
+                .core
+                .client_mut()
+                .commit_chat_view(candidate, receipt)
+                .unwrap()
+                .into_chat()
+                .unwrap();
+            let record = core_view::chat_window_from_chat(
+                &chat,
+                core_view::ChatWindowSource::Canonical,
+                Some(false),
+                true,
+                false,
+                core_view::PiiRestoration::AllCachedUserRows,
+            )
+            .unwrap();
+            let (replies, _queued) = mpsc::channel(1);
+            let publication =
+                core_host::TerminalSink::new(&replies, Stamp::default(), generation, &request)
+                    .owned_by(&actor.core, Some(CHAT))
+                    .window_for(record);
+            let mut ui = Ui::new();
+            ui.set_authenticated(true);
+            let cached = actor
+                .cached_views
+                .borrow()
+                .clone()
+                .unwrap()
+                .views
+                .clone()
+                .read(CHAT.to_owned(), CancellationToken::new())
+                .await
+                .unwrap()
+                .unwrap()
+                .into_window()
+                .unwrap();
             ui.set_cached_chat(cached.chat);
             match change {
-                "request"=>request.cancel(),
-                "owner-key"=>{
-                    let mut session=actor.core.client_mut().clone_session().unwrap();session.master_key=zeroize::Zeroizing::new([8;32]);
-                    let api=session.api_url.clone();actor.core.client_mut().reset(&api,Some(session)).unwrap();
-                },
-                "store"=>actor.store.revoke().await.unwrap(),
-                "none"=>{},_=>unreachable!(),
+                "request" => request.cancel(),
+                "owner-key" => {
+                    let mut session = actor.core.client_mut().clone_session().unwrap();
+                    session.master_key = zeroize::Zeroizing::new([8; 32]);
+                    let api = session.api_url.clone();
+                    actor.core.client_mut().reset(&api, Some(session)).unwrap();
+                }
+                "store" => actor.store.revoke().await.unwrap(),
+                "none" => {}
+                _ => unreachable!(),
             }
-            apply_window(&mut ui,publication);
+            apply_window(&mut ui, publication);
             assert!(!ui.is_cached_chat_read_only());
-            if change=="none" {assert!(cached_frame(&mut ui).contains("CACHED_RENDER_READY"));}
-            else {assert!(!cached_frame(&mut ui).contains("CACHED_RENDER_READY"),"rejected canonical must not reopen content: {change}");}
-            actor.core.set_chat_monitor(None);server.await.unwrap();
+            if change == "none" {
+                assert!(cached_frame(&mut ui).contains("CACHED_RENDER_READY"));
+            } else {
+                assert!(
+                    !cached_frame(&mut ui).contains("CACHED_RENDER_READY"),
+                    "rejected canonical must not reopen content: {change}"
+                );
+            }
+            actor.core.set_chat_monitor(None);
+            server.await.unwrap();
         }
-    }).await.unwrap();
+    })
+    .await
+    .unwrap();
 }
 
 // contract-test: supporting surface=cli assertions=cli.runtime.native-rust,chats.messages.client-encrypted
@@ -1042,9 +1402,15 @@ async fn delayed_boot_inventory_keeps_followup_bound_to_the_selected_chat() {
         };
         ui.set_items(Workspace::Chats, vec![selected.clone(), other.clone()]);
 
-        let current = Stamp { security: 4, view: 9 };
+        let current = Stamp {
+            security: 4,
+            view: 9,
+        };
         let boot_reply = Reply {
-            epoch: Stamp { security: 4, view: 8 },
+            epoch: Stamp {
+                security: 4,
+                view: 8,
+            },
             view: View::Items(Workspace::Chats, vec![other, selected], None),
         };
         assert!(current.accepts(&boot_reply));
@@ -1061,7 +1427,10 @@ async fn delayed_boot_inventory_keeps_followup_bound_to_the_selected_chat() {
         // Resolve that ID against the loopback peer's canonical encrypted
         // history. No cached chat is installed in the actor or the terminal.
         let request = CancellationToken::new();
-        actor.core.client_mut().set_operation_cancel(request.clone());
+        actor
+            .core
+            .client_mut()
+            .set_operation_cancel(request.clone());
         let monitor = actor.core.set_chat_monitor(None);
         let read = actor
             .core
@@ -1073,7 +1442,11 @@ async fn delayed_boot_inventory_keeps_followup_bound_to_the_selected_chat() {
         let ChatViewRead::Canonical(candidate) = read else {
             panic!("the selected chat must resolve to canonical history");
         };
-        actor.core.client_mut().validate_chat_view(&candidate).unwrap();
+        actor
+            .core
+            .client_mut()
+            .validate_chat_view(&candidate)
+            .unwrap();
         let receipt = ChatRefreshDurableReceipt {
             ciphertext_sha256: candidate.ciphertext_sha256().unwrap(),
             credential_revision: candidate.credential_revision(),
@@ -1101,7 +1474,9 @@ async fn delayed_boot_inventory_keeps_followup_bound_to_the_selected_chat() {
 
         actor.core.set_chat_monitor(None);
         server.await.unwrap();
-    }).await.unwrap();
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -1157,42 +1532,74 @@ async fn boot_admits_real_username_and_cached_home_before_pending_first_global_s
 }
 #[tokio::test]
 async fn queued_initial_auth_is_negative_fenced_without_extending_cache_reader_lifetime() {
-    tokio::time::timeout(Duration::from_secs(20),async {
-        for change in ["cancel","owner-key","store","closed-reader-only","none"] {
-            let (_directory,mut actor,server)=prepared_actor().await;
-            let receiver=stage_owned_cached_actor(&mut actor).await;
-            let owner=receiver.borrow().clone().unwrap();
-            let request=CancellationToken::new();
-            let publication=NativeAuthPublication{owner:owner.clone(),request:request.clone(),username:"FixtureOwner".into(),expires_at:None};
+    tokio::time::timeout(Duration::from_secs(20), async {
+        for change in ["cancel", "owner-key", "store", "closed-reader-only", "none"] {
+            let (_directory, mut actor, server) = prepared_actor().await;
+            let receiver = stage_owned_cached_actor(&mut actor).await;
+            let owner = receiver.borrow().clone().unwrap();
+            let request = CancellationToken::new();
+            let publication = NativeAuthPublication {
+                owner: owner.clone(),
+                request: request.clone(),
+                username: "FixtureOwner".into(),
+                expires_at: None,
+            };
             match change {
-                "cancel"=>request.cancel(),
-                "owner-key"=>{let mut session=actor.core.client_mut().clone_session().unwrap();session.master_key=Zeroizing::new([8;32]);let api=session.api_url.clone();actor.core.client_mut().reset(&api,Some(session)).unwrap();},
-                "store"=>actor.store.revoke().await.unwrap(),
-                "closed-reader-only"=>owner.views.close(),
-                "none"=>{},_=>unreachable!(),
+                "cancel" => request.cancel(),
+                "owner-key" => {
+                    let mut session = actor.core.client_mut().clone_session().unwrap();
+                    session.master_key = Zeroizing::new([8; 32]);
+                    let api = session.api_url.clone();
+                    actor.core.client_mut().reset(&api, Some(session)).unwrap();
+                }
+                "store" => actor.store.revoke().await.unwrap(),
+                "closed-reader-only" => owner.views.close(),
+                "none" => {}
+                _ => unreachable!(),
             }
-            if matches!(change,"closed-reader-only"|"none") {
-                assert_eq!(publication.into_auth().unwrap().0,"FixtureOwner");
-                if change=="closed-reader-only"{assert!(owner.views.clone().read(CHAT.to_owned(),CancellationToken::new()).await.is_err(),"negative observer cannot reopen cache model lifetime");}
-            } else {assert!(publication.into_auth().is_err(),"{change}");}
-            actor.core.set_chat_monitor(None);server.await.unwrap();
+            if matches!(change, "closed-reader-only" | "none") {
+                assert_eq!(publication.into_auth().unwrap().0, "FixtureOwner");
+                if change == "closed-reader-only" {
+                    assert!(
+                        owner
+                            .views
+                            .clone()
+                            .read(CHAT.to_owned(), CancellationToken::new())
+                            .await
+                            .is_err(),
+                        "negative observer cannot reopen cache model lifetime"
+                    );
+                }
+            } else {
+                assert!(publication.into_auth().is_err(), "{change}");
+            }
+            actor.core.set_chat_monitor(None);
+            server.await.unwrap();
         }
-    }).await.unwrap();
+    })
+    .await
+    .unwrap();
 }
 #[tokio::test]
 async fn known_initial_monitor_denial_never_issues_auth_even_before_global_recovery() {
-    tokio::time::timeout(Duration::from_secs(15),async {
-        let (_directory,mut actor,server)=prepared_actor_mode(true).await;
-        let (send,mut receive)=mpsc::channel(16);
-        assert!(actor.authorized(&send,Stamp::default()).await.is_err());
-        let mut denial=false;
-        while let Ok(reply)=receive.try_recv(){
-            assert!(!matches!(reply.view,View::AdmittedAuth(_)));
-            denial|=matches!(reply.view,View::Monitor(Error::Expired|Error::Forbidden|Error::Authentication,_));
+    tokio::time::timeout(Duration::from_secs(15), async {
+        let (_directory, mut actor, server) = prepared_actor_mode(true).await;
+        let (send, mut receive) = mpsc::channel(16);
+        assert!(actor.authorized(&send, Stamp::default()).await.is_err());
+        let mut denial = false;
+        while let Ok(reply) = receive.try_recv() {
+            assert!(!matches!(reply.view, View::AdmittedAuth(_)));
+            denial |= matches!(
+                reply.view,
+                View::Monitor(Error::Expired | Error::Forbidden | Error::Authentication, _)
+            );
         }
         assert!(denial);
-        actor.core.set_chat_monitor(None);server.await.unwrap();
-    }).await.unwrap();
+        actor.core.set_chat_monitor(None);
+        server.await.unwrap();
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -1227,30 +1634,60 @@ async fn boot_consumes_one_current_empty_inventory_for_the_same_final_list_witho
 }
 #[tokio::test]
 async fn real_monitor_traffic_after_boot_inventory_forces_the_original_final_list_sync() {
-    tokio::time::timeout(Duration::from_secs(15),async {
-        let (api,release_hint,server,requests)=live_peer_observed_config(false,None,true).await;
-        let (_directory,mut actor)=super::tests::fixture().await;
-        let mut session=actor.core.client_mut().clone_session().unwrap();session.api_url=api.clone();
-        actor.core.client_mut().reset(&api,Some(session)).unwrap();
-        actor.core.client_mut().set_interactive(true);actor.core.client_mut().set_identity(openmates_sdk::ClientIdentity::Cli);
-        actor.core.client_mut().restore_ciphertext_snapshot(&owned_cached_snapshot(6)).unwrap();actor.persist().await.unwrap();
-        let (send,_receive)=mpsc::channel(32);
-        let proof=actor.authorized_with_inventory(&send,Stamp::default(),true).await.unwrap().expect("actual complete empty peer inventory");
-        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst),2);
-        let monitor=actor.core.chat_monitor().unwrap();
-        assert!(monitor.take_pending().unwrap().is_some());
-        release_hint.send(()).unwrap();monitor.changed().await.unwrap();
-        let items=actor.core.client_mut().list_with_fresh_chat_inventory(Workspace::Chats,proof,&actor.live_cancel).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(15), async {
+        let (api, release_hint, server, requests) =
+            live_peer_observed_config(false, None, true).await;
+        let (_directory, mut actor) = super::tests::fixture().await;
+        let mut session = actor.core.client_mut().clone_session().unwrap();
+        session.api_url = api.clone();
+        actor.core.client_mut().reset(&api, Some(session)).unwrap();
+        actor.core.client_mut().set_interactive(true);
+        actor
+            .core
+            .client_mut()
+            .set_identity(openmates_sdk::ClientIdentity::Cli);
+        actor
+            .core
+            .client_mut()
+            .restore_ciphertext_snapshot(&owned_cached_snapshot(6))
+            .unwrap();
         actor.persist().await.unwrap();
-        assert_eq!(items.len(),1);assert_eq!(items[0].id,CHAT);
-        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst),3,"real keyless monitor frame invalidates reuse while Client stays exclusively owned");
-        actor.core.set_chat_monitor(None);server.await.unwrap();
-    }).await.unwrap();
+        let (send, _receive) = mpsc::channel(32);
+        let proof = actor
+            .authorized_with_inventory(&send, Stamp::default(), true)
+            .await
+            .unwrap()
+            .expect("actual complete empty peer inventory");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 2);
+        let monitor = actor.core.chat_monitor().unwrap();
+        assert!(monitor.take_pending().unwrap().is_some());
+        release_hint.send(()).unwrap();
+        monitor.changed().await.unwrap();
+        let items = actor
+            .core
+            .client_mut()
+            .list_with_fresh_chat_inventory(Workspace::Chats, proof, &actor.live_cancel)
+            .await
+            .unwrap();
+        actor.persist().await.unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, CHAT);
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            3,
+            "real keyless monitor frame invalidates reuse while Client stays exclusively owned"
+        );
+        actor.core.set_chat_monitor(None);
+        server.await.unwrap();
+    })
+    .await
+    .unwrap();
 }
 
 // contract-test: supporting surface=cli assertions=chats.messages.client-encrypted
 #[tokio::test]
-async fn cache_settlement_native_final_save_and_delayed_consumption_keep_store_request_and_key_fences() {
+async fn cache_settlement_native_final_save_and_delayed_consumption_keep_store_request_and_key_fences()
+ {
     tokio::time::timeout(Duration::from_secs(20),async {
         for change in ["request","owner-key","store","none"] {
             let (_directory,mut actor)=super::tests::fixture().await;
@@ -1300,61 +1737,140 @@ async fn cache_settlement_native_final_save_and_delayed_consumption_keep_store_r
 }
 
 #[tokio::test]
-async fn actor_dispatch_open_runs_recovery_then_saves_and_queues_warm_settlement_without_history_io() {
-    tokio::time::timeout(Duration::from_secs(20),async {
-        let (_directory,mut actor)=super::tests::fixture().await;
-        let snapshot=owned_cached_snapshot(70);
-        let (api,release,server,requests)=live_peer_observed_config_with_cache(false,None,true,Some(snapshot.clone())).await;
-        let mut session=actor.core.client_mut().clone_session().unwrap();session.api_url=api.clone();
-        actor.core.client_mut().reset(&api,Some(session)).unwrap();
-        let (send,mut receive)=mpsc::channel(32);
-        actor.monitor(&send,Stamp::default()).await.unwrap();
+async fn actor_dispatch_open_runs_recovery_then_saves_and_queues_warm_settlement_without_history_io()
+ {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        let (_directory, mut actor) = super::tests::fixture().await;
+        let snapshot = owned_cached_snapshot(70);
+        let (api, release, server, requests) =
+            live_peer_observed_config_with_cache(false, None, true, Some(snapshot.clone())).await;
+        let mut session = actor.core.client_mut().clone_session().unwrap();
+        session.api_url = api.clone();
+        actor.core.client_mut().reset(&api, Some(session)).unwrap();
+        let (send, mut receive) = mpsc::channel(32);
+        actor.monitor(&send, Stamp::default()).await.unwrap();
         actor.core.chat_monitor().unwrap().take_pending().unwrap();
-        actor.core.client_mut().restore_ciphertext_snapshot(&snapshot).unwrap();actor.persist().await.unwrap();
+        actor
+            .core
+            .client_mut()
+            .restore_ciphertext_snapshot(&snapshot)
+            .unwrap();
+        actor.persist().await.unwrap();
         while receive.try_recv().is_ok() {}
-        let before=requests.load(std::sync::atomic::Ordering::SeqCst);
+        let before = requests.load(std::sync::atomic::Ordering::SeqCst);
         assert!(actor.recovery_start_needed);
         let cancelled_boot = CancellationToken::new();
-        actor.core.client_mut().set_operation_cancel(cancelled_boot.clone());
+        actor
+            .core
+            .client_mut()
+            .set_operation_cancel(cancelled_boot.clone());
         cancelled_boot.cancel();
         assert!(matches!(
-            actor.core.client().chat_owner_lease(actor.core.chat_monitor(), Some(CHAT)),
+            actor
+                .core
+                .client()
+                .chat_owner_lease(actor.core.chat_monitor(), Some(CHAT)),
             Err(Error::Cancelled)
         ));
-        let epoch=Stamp{security:3,view:7};let cancel=CancellationToken::new();
-        actor.dispatch(Request{epoch,work:Work::Command(UiCommand::Open(Workspace::Chats,CHAT.into())),cancel:cancel.clone()},&send).await.unwrap();
-        assert!(!actor.recovery_start_needed && !actor.recovery_blocked,"Open must run its existing recovery gate before settling");
-        assert_eq!(actor.core.open_chat_id(),Some(CHAT));
-        assert!(requests.load(std::sync::atomic::Ordering::SeqCst)>before+1,"recovery discovery and selected authorization must both run");
-        let mut settlement=None;
-        while let Ok(reply)=receive.try_recv() {
-            if let View::Window(window)=reply.view {
-                assert!(window.value.source!=core_view::ChatWindowSource::Canonical,"warm cache may not become canonical history");
-                if window.value.source==core_view::ChatWindowSource::CacheSettled {assert!(reply.epoch==epoch);settlement=Some(window);}
+        let epoch = Stamp {
+            security: 3,
+            view: 7,
+        };
+        let cancel = CancellationToken::new();
+        actor
+            .dispatch(
+                Request {
+                    epoch,
+                    work: Work::Command(UiCommand::Open(Workspace::Chats, CHAT.into())),
+                    cancel: cancel.clone(),
+                },
+                &send,
+            )
+            .await
+            .unwrap();
+        assert!(
+            !actor.recovery_start_needed && !actor.recovery_blocked,
+            "Open must run its existing recovery gate before settling"
+        );
+        assert_eq!(actor.core.open_chat_id(), Some(CHAT));
+        assert!(
+            requests.load(std::sync::atomic::Ordering::SeqCst) > before + 1,
+            "recovery discovery and selected authorization must both run"
+        );
+        let mut settlement = None;
+        while let Ok(reply) = receive.try_recv() {
+            if let View::Window(window) = reply.view {
+                assert!(
+                    window.value.source != core_view::ChatWindowSource::Canonical,
+                    "warm cache may not become canonical history"
+                );
+                if window.value.source == core_view::ChatWindowSource::CacheSettled {
+                    assert!(reply.epoch == epoch);
+                    settlement = Some(window);
+                }
             }
         }
-        let publication=settlement.expect("actual dispatch must route a sealed cache-settlement reply");
-        let session=actor.core.client_mut().clone_session().unwrap();
-        let persisted=actor.store.read_cache(session.hashed_email.clone(),cache_key(&session),session.master_key.clone()).await.unwrap().unwrap();
-        assert_eq!(persisted["history"][CHAT].as_array().unwrap().len(),70);
+        let publication =
+            settlement.expect("actual dispatch must route a sealed cache-settlement reply");
+        let session = actor.core.client_mut().clone_session().unwrap();
+        let persisted = actor
+            .store
+            .read_cache(
+                session.hashed_email.clone(),
+                cache_key(&session),
+                session.master_key.clone(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(persisted["history"][CHAT].as_array().unwrap().len(), 70);
         assert!(!persisted.to_string().contains("CACHED_RENDER_READY"));
-        let stored=actor.store.load(actor.passphrase.get()).await.unwrap().unwrap();
-        assert_eq!(stored.cookies,session.cookies,"publication must follow the exact final credential save/ACK");
-        assert_eq!(publication.value.messages.len(),70);assert!(!publication.value.history_complete);
-        let mut ui=Ui::new();ui.set_authenticated(true);apply_window(&mut ui,publication);
-        assert!(!ui.is_cached_chat_read_only());assert!(cached_frame(&mut ui).contains("CACHED_RENDER_READY"));
-        actor.core.set_chat_monitor(None);drop(release);server.await.unwrap();
-    }).await.unwrap();
+        let stored = actor
+            .store
+            .load(actor.passphrase.get())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            stored.cookies, session.cookies,
+            "publication must follow the exact final credential save/ACK"
+        );
+        assert_eq!(publication.value.messages.len(), 70);
+        assert!(!publication.value.history_complete);
+        let mut ui = Ui::new();
+        ui.set_authenticated(true);
+        apply_window(&mut ui, publication);
+        assert!(!ui.is_cached_chat_read_only());
+        assert!(cached_frame(&mut ui).contains("CACHED_RENDER_READY"));
+        actor.core.set_chat_monitor(None);
+        drop(release);
+        server.await.unwrap();
+    })
+    .await
+    .unwrap();
 }
 
 // contract-test: supporting surface=cli assertions=cli.runtime.native-rust
 #[test]
 fn chat_open_refresh_and_send_preempt_optional_reads_but_background_work_does_not() {
-    assert!(preempts_background_read(&UiCommand::Open(Workspace::Chats, CHAT.into())));
-    assert!(preempts_background_read(&UiCommand::Refresh(Workspace::Chats)));
-    assert!(preempts_background_read(&UiCommand::Send { chat_id: None, text: "synthetic".into() }));
-    assert!(!preempts_background_read(&UiCommand::Refresh(Workspace::Apps)));
-    assert!(!preempts_background_read(&UiCommand::Open(Workspace::Projects, CHAT.into())));
+    assert!(preempts_background_read(&UiCommand::Open(
+        Workspace::Chats,
+        CHAT.into()
+    )));
+    assert!(preempts_background_read(&UiCommand::Refresh(
+        Workspace::Chats
+    )));
+    assert!(preempts_background_read(&UiCommand::Send {
+        chat_id: None,
+        text: "synthetic".into()
+    }));
+    assert!(!preempts_background_read(&UiCommand::Refresh(
+        Workspace::Apps
+    )));
+    assert!(!preempts_background_read(&UiCommand::Open(
+        Workspace::Projects,
+        CHAT.into()
+    )));
     assert!(!preempts_background_read(&UiCommand::Logout));
 }
 
@@ -1389,7 +1905,12 @@ async fn open_defers_stalled_selected_recovery_without_cancelling_the_selected_r
     let (send, _receive) = mpsc::channel(16);
     actor.monitor(&send, Stamp::default()).await.unwrap();
     let request = actor.live_cancel.clone();
-    let sink = core_host::TerminalSink::new(&send, Stamp::default(), actor.store.generation_guard(), &request);
+    let sink = core_host::TerminalSink::new(
+        &send,
+        Stamp::default(),
+        actor.store.generation_guard(),
+        &request,
+    );
 
     tokio::time::timeout(Duration::from_secs(6), async {
         let mut recovery = actor.recover_after_cold_open(&sink, CHAT);
@@ -1417,13 +1938,15 @@ async fn cold_open_persists_read_only_content_before_recovery_and_denial_prevent
     let (_directory, mut actor) = super::tests::fixture().await;
     let started = Arc::new(tokio::sync::Notify::new());
     let release_auth = Arc::new(tokio::sync::Notify::new());
-    let (api, release, server, _) = live_peer_observed_with_hold(
-        true,
-        Some((started.clone(), release_auth.clone())),
-    ).await;
+    let (api, release, server, _) =
+        live_peer_observed_with_hold(true, Some((started.clone(), release_auth.clone()))).await;
     let mut session = actor.core.client_mut().clone_session().unwrap();
     session.api_url = api.clone();
-    actor.core.client_mut().reset(&api, Some(session.clone())).unwrap();
+    actor
+        .core
+        .client_mut()
+        .reset(&api, Some(session.clone()))
+        .unwrap();
     let (send, mut receive) = mpsc::channel(16);
     actor.monitor(&send, Stamp::default()).await.unwrap();
     while receive.try_recv().is_ok() {}
@@ -1436,24 +1959,35 @@ async fn cold_open_persists_read_only_content_before_recovery_and_denial_prevent
     preempt_background_read(&preempt);
     assert!(actor.core.monitor_valid());
     assert!(matches!(
-        actor.core.client().chat_owner_lease(actor.core.chat_monitor(), Some(CHAT)),
+        actor
+            .core
+            .client()
+            .chat_owner_lease(actor.core.chat_monitor(), Some(CHAT)),
         Err(Error::Cancelled)
     ));
 
     let store = actor.store.clone();
-    let epoch = Stamp { security: 0, view: 1 };
-    let mut opened = Box::pin(actor.dispatch(Request {
-        epoch,
-        work: Work::Command(UiCommand::Open(Workspace::Chats, CHAT.into())),
-        cancel: CancellationToken::new(),
-    }, &send));
+    let epoch = Stamp {
+        security: 0,
+        view: 1,
+    };
+    let mut opened = Box::pin(actor.dispatch(
+        Request {
+            epoch,
+            work: Work::Command(UiCommand::Open(Workspace::Chats, CHAT.into())),
+            cancel: CancellationToken::new(),
+        },
+        &send,
+    ));
 
     tokio::time::timeout(Duration::from_secs(2), async {
         tokio::select! {
             _ = started.notified() => {},
             result = &mut opened => panic!("recovery must still be pending: {result:?}"),
         }
-    }).await.unwrap();
+    })
+    .await
+    .unwrap();
     let View::Window(window) = receive.try_recv().unwrap().view else {
         panic!("durable read-only first page must be queued before recovery");
     };
@@ -1465,8 +1999,15 @@ async fn cold_open_persists_read_only_content_before_recovery_and_denial_prevent
     assert!(ui.is_cached_chat_read_only());
     assert!(cached_frame(&mut ui).contains("CACHED_RENDER_READY"));
 
-    let cache = store.read_cache(session.hashed_email.clone(), cache_key(&session), session.master_key.clone())
-        .await.unwrap().unwrap();
+    let cache = store
+        .read_cache(
+            session.hashed_email.clone(),
+            cache_key(&session),
+            session.master_key.clone(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
     assert!(cache["history"][CHAT].is_array());
     assert!(!cache.to_string().contains("CACHED_RENDER_READY"));
 
@@ -1479,7 +2020,8 @@ async fn cold_open_persists_read_only_content_before_recovery_and_denial_prevent
         match reply.view {
             View::Window(_) => panic!("denial must not promote a writable window"),
             View::Monitor(Error::Expired, lifetime) => {
-                cleared |= apply_monitor_denial(&mut ui, epoch, reply.epoch, Error::Expired, &lifetime);
+                cleared |=
+                    apply_monitor_denial(&mut ui, epoch, reply.epoch, Error::Expired, &lifetime);
             }
             _ => {}
         }
@@ -1495,25 +2037,48 @@ async fn cold_open_persists_read_only_content_before_recovery_and_denial_prevent
 // contract-test: supporting surface=cli assertions=auth.session.authoritative-enforcement
 #[test]
 fn stale_monitor_denials_do_not_clear_a_newly_admitted_owner() {
-    let old = Stamp { security: 3, view: 8 };
-    let current = Stamp { security: 4, view: 9 };
+    let old = Stamp {
+        security: 3,
+        view: 8,
+    };
+    let current = Stamp {
+        security: 4,
+        view: 9,
+    };
     let lifetime = CancellationToken::new();
     let mut ui = Ui::new();
     ui.set_authenticated(true);
     let id = "11111111-1111-4111-8111-111111111111".to_owned();
-    ui.set_cached_chat(Chat { id: id.clone(), title: "Synthetic new account".into(),
-        category: String::new(), messages: vec![] });
+    ui.set_cached_chat(Chat {
+        id: id.clone(),
+        title: "Synthetic new account".into(),
+        category: String::new(),
+        messages: vec![],
+    });
 
-    assert!(!apply_monitor_denial(&mut ui, current, old, Error::Expired, &lifetime));
+    assert!(!apply_monitor_denial(
+        &mut ui,
+        current,
+        old,
+        Error::Expired,
+        &lifetime
+    ));
     assert_eq!(ui.selected_chat_id(), Some(id.as_str()));
     lifetime.cancel();
-    assert!(!apply_monitor_denial(&mut ui, current, current, Error::Expired, &lifetime));
+    assert!(!apply_monitor_denial(
+        &mut ui,
+        current,
+        current,
+        Error::Expired,
+        &lifetime
+    ));
     assert_eq!(ui.selected_chat_id(), Some(id.as_str()));
 }
 
 // contract-test: supporting surface=cli assertions=chat-navigation.startup.useful-content,chats.messages.client-encrypted
 #[tokio::test]
-async fn startup_resume_paints_cached_chat_then_refreshes_exactly_once_and_remains_available_offline() {
+async fn startup_resume_paints_cached_chat_then_refreshes_exactly_once_and_remains_available_offline()
+ {
     tokio::time::timeout(Duration::from_secs(12), async {
         let (_directory, mut actor) = super::tests::fixture().await;
         let (api, release, server, requests) = live_peer_observed(false).await;
@@ -1582,12 +2147,23 @@ async fn personal_offline_receipt_fresh_actor_reads_only_cached_chat_and_retires
         let mut session = owner.core.client().clone_session().unwrap();
         session.api_url = api.clone();
         owner.core.client_mut().reset(&api, Some(session)).unwrap();
-        owner.core.client_mut().set_identity(openmates_sdk::ClientIdentity::Cli);
+        owner
+            .core
+            .client_mut()
+            .set_identity(openmates_sdk::ClientIdentity::Cli);
         let mut snapshot = owned_cached_snapshot(70);
-        snapshot["recently_opened_chats_v1"] = json!({"remote":[CHAT],"retained":[CHAT],"pending":[]});
-        owner.core.client_mut().restore_ciphertext_snapshot(&snapshot).unwrap();
+        snapshot["recently_opened_chats_v1"] =
+            json!({"remote":[CHAT],"retained":[CHAT],"pending":[]});
+        owner
+            .core
+            .client_mut()
+            .restore_ciphertext_snapshot(&snapshot)
+            .unwrap();
         let (transaction, initial_replies) = mpsc::channel(16);
-        owner.authorized_admission(&transaction, Stamp::default()).await.unwrap();
+        owner
+            .authorized_admission(&transaction, Stamp::default())
+            .await
+            .unwrap();
         // Queued online presentations carry a cloned store. Drop that old UI
         // channel as a complete process exit would release the runtime lock.
         drop(initial_replies);
@@ -1611,10 +2187,19 @@ async fn personal_offline_receipt_fresh_actor_reads_only_cached_chat_and_retires
                 profile: None,
                 trusted_account: false,
             },
-            requests, controls, decisions, replies, watch::channel(None).0,
-            stop.clone(), BackgroundReadPreempt::default(),
+            requests,
+            controls,
+            decisions,
+            replies,
+            watch::channel(None).0,
+            stop.clone(),
+            BackgroundReadPreempt::default(),
         ));
-        let request = |work| Request { epoch: Stamp::default(), work, cancel: CancellationToken::new() };
+        let request = |work| Request {
+            epoch: Stamp::default(),
+            work,
+            cancel: CancellationToken::new(),
+        };
         send.send(request(Work::Boot)).await.unwrap();
         match receive.recv().await.unwrap().view {
             View::Unlock => {}
@@ -1624,7 +2209,9 @@ async fn personal_offline_receipt_fresh_actor_reads_only_cached_chat_and_retires
         assert!(matches!(receive.recv().await.unwrap().view, View::Done));
         send.send(request(Work::Command(UiCommand::Unlock {
             passphrase: Zeroizing::new("fixture passphrase".into()),
-        }))).await.unwrap();
+        })))
+        .await
+        .unwrap();
         let mut saw_offline = false;
         let mut window = None;
         loop {
@@ -1652,37 +2239,69 @@ async fn personal_offline_receipt_fresh_actor_reads_only_cached_chat_and_retires
         listener.bind(address).unwrap();
         let listener = listener.listen(1).unwrap();
 
-        send.send(request(Work::Command(UiCommand::Open(Workspace::Chats, CHAT.into())))).await.unwrap();
-        let View::OfflineWindow(stale) = receive.recv().await.unwrap().view else { panic!("cached open") };
+        send.send(request(Work::Command(UiCommand::Open(
+            Workspace::Chats,
+            CHAT.into(),
+        ))))
+        .await
+        .unwrap();
+        let View::OfflineWindow(stale) = receive.recv().await.unwrap().view else {
+            panic!("cached open")
+        };
         assert!(matches!(receive.recv().await.unwrap().view, View::Done));
 
-        send.send(request(Work::Command(UiCommand::SwitchTeam(Some(CHAT.into()))))).await.unwrap();
-        assert!(matches!(receive.recv().await.unwrap().view, View::Failed(Error::Unavailable {
-            code: "native_offline_read_only", ..
-        })));
+        send.send(request(Work::Command(UiCommand::SwitchTeam(Some(
+            CHAT.into(),
+        )))))
+        .await
+        .unwrap();
+        assert!(matches!(
+            receive.recv().await.unwrap().view,
+            View::Failed(Error::Unavailable {
+                code: "native_offline_read_only",
+                ..
+            })
+        ));
         assert!(matches!(receive.recv().await.unwrap().view, View::Done));
 
-        assert!(tokio::time::timeout(Duration::from_millis(30), listener.accept()).await.is_err(),
-            "offline chat selection and Team refusal must not connect");
+        assert!(
+            tokio::time::timeout(Duration::from_millis(30), listener.accept())
+                .await
+                .is_err(),
+            "offline chat selection and Team refusal must not connect"
+        );
         let rejecting_peer = tokio::spawn(async move {
             let (mut http, _) = listener.accept().await.unwrap();
             assert_eq!(read_http(&mut http).await, "POST /v1/auth/session HTTP/1.1");
             respond_http_status(&mut http, 401, json!({"detail":"expired"})).await;
         });
         send.send(request(Work::Monitor)).await.unwrap();
-        assert!(matches!(receive.recv().await.unwrap().view, View::SignedOut));
+        assert!(matches!(
+            receive.recv().await.unwrap().view,
+            View::SignedOut
+        ));
         assert!(stale.into_window().is_err());
-        assert!(matches!(receive.recv().await.unwrap().view, View::Failed(Error::Expired)));
+        assert!(matches!(
+            receive.recv().await.unwrap().view,
+            View::Failed(Error::Expired)
+        ));
         assert!(matches!(receive.recv().await.unwrap().view, View::Done));
         rejecting_peer.await.unwrap();
         stop.cancel();
         drop((send, control, consent));
         worker.await.unwrap();
 
-        let marker: Value = serde_json::from_slice(&std::fs::read(profile.join("revocation.json")).unwrap()).unwrap();
-        assert_eq!(marker["revoked"], true, "another process must observe the durable denial");
+        let marker: Value =
+            serde_json::from_slice(&std::fs::read(profile.join("revocation.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            marker["revoked"], true,
+            "another process must observe the durable denial"
+        );
         assert!(!profile.join("session.json").exists());
-    }).await.unwrap();
+    })
+    .await
+    .unwrap();
 }
 
 #[test]
@@ -1696,15 +2315,22 @@ fn enqueued_foreground_request_preempts_boot_sync_on_either_side_of_token_regist
         }
 
         let user_cancel = CancellationToken::new();
-        assert!(requests.try_send(Request {
-            epoch: Stamp::default(),
-            work: Work::Command(UiCommand::Open(Workspace::Chats, CHAT.into())),
-            cancel: user_cancel.clone(),
-        }).is_ok());
+        assert!(
+            requests
+                .try_send(Request {
+                    epoch: Stamp::default(),
+                    work: Work::Command(UiCommand::Open(Workspace::Chats, CHAT.into())),
+                    cancel: user_cancel.clone(),
+                })
+                .is_ok()
+        );
         preempt_background_read(&slot);
 
         let boot = registered.unwrap_or_else(|| register_boot_sync(&slot, &pending));
-        assert!(boot.is_cancelled(), "boot sync must yield to the queued request");
+        assert!(
+            boot.is_cancelled(),
+            "boot sync must yield to the queued request"
+        );
         assert!(matches!(
             pending.try_recv().unwrap().work,
             Work::Command(UiCommand::Open(Workspace::Chats, id)) if id == CHAT

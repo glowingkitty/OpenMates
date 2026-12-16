@@ -12,8 +12,10 @@ const CHAT_ID_COMMANDS: &[&str] = &["chats show", "chats messages", "chats downl
 
 /// The SDK's generic not-found (and, for chats, forbidden) mapping.
 fn is_unavailable(error: &CliError, include_forbidden: bool) -> bool {
-    matches!(error, CliError::Client(Error::Invalid("The requested item is unavailable.")))
-        || (include_forbidden && matches!(error, CliError::Client(Error::Forbidden)))
+    matches!(
+        error,
+        CliError::Client(Error::Invalid("The requested item is unavailable."))
+    ) || (include_forbidden && matches!(error, CliError::Client(Error::Forbidden)))
 }
 
 /// Build a not-found error with exit code 1 (`Invalid` would exit 2, the usage code).
@@ -29,7 +31,10 @@ fn app_skill(command_path: &str) -> Option<(&str, &str)> {
     let parts: Vec<&str> = command_path.split_whitespace().collect();
     match parts[..] {
         ["apps", app, skill]
-            if !matches!(command_path, "apps travel booking-link" | "apps design export-icon") =>
+            if !matches!(
+                command_path,
+                "apps travel booking-link" | "apps design export-icon"
+            ) =>
         {
             Some((app, skill))
         }
@@ -57,10 +62,16 @@ pub fn unknown_id(
     error: CliError,
 ) -> CliError {
     match (command_path, first_positional) {
-        (path, Some(id)) if CHAT_ID_COMMANDS.contains(&path) && !json && is_unavailable(&error, true) => not_found(
-            "not_found",
-            format!("Chat '{id}' not found. Try 'openmates chats search \"{id}\"' to browse matches."),
-        ),
+        (path, Some(id))
+            if CHAT_ID_COMMANDS.contains(&path) && !json && is_unavailable(&error, true) =>
+        {
+            not_found(
+                "not_found",
+                format!(
+                    "Chat '{id}' not found. Try 'openmates chats search \"{id}\"' to browse matches."
+                ),
+            )
+        }
         ("workflows add-to-project" | "workflows remove-from-project", _)
             if is_unavailable(&error, false) =>
         {
@@ -74,7 +85,8 @@ pub fn unknown_id(
         ("projects show", Some(id)) if is_unavailable(&error, false) => {
             not_found("command_failed", format!("Project '{id}' not found."))
         }
-        ("projects settings focus activate", _) if is_unavailable(&error, false) => match chat_flag {
+        ("projects settings focus activate", _) if is_unavailable(&error, false) => match chat_flag
+        {
             Some(chat) => not_found("chat_not_found", format!("Chat '{chat}' not found.")),
             None => error,
         },
@@ -84,7 +96,10 @@ pub fn unknown_id(
         ),
         (path, _) if app_skill(path).is_some() && is_unavailable(&error, false) => {
             let (app, skill) = app_skill(path).expect("guard checked app_skill is Some");
-            not_found("not_found", format!("{app}/{skill} failed: Skill execution failed: Not Found"))
+            not_found(
+                "not_found",
+                format!("{app}/{skill} failed: Skill execution failed: Not Found"),
+            )
         }
         _ => error,
     }

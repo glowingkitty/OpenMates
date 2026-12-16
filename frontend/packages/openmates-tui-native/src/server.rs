@@ -1404,7 +1404,11 @@ pub async fn execute_cancellable(
                     match monitoring_host::skip_reason() {
                         Some(reason) => eprintln!("{reason}"),
                         None => {
-                            if let Err(error) = monitoring::execute("monitoring install-service", &installed, &Flags::new()) {
+                            if let Err(error) = monitoring::execute(
+                                "monitoring install-service",
+                                &installed,
+                                &Flags::new(),
+                            ) {
                                 eprintln!("{}", monitoring_host::failed_text(&error));
                             }
                         }

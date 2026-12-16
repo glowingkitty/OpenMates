@@ -9,7 +9,11 @@ fn screen(ui: &mut Ui) -> String {
     terminal.draw(|frame| ui.draw(frame)).unwrap();
     let buffer = terminal.backend().buffer().clone();
     (0..38)
-        .map(|y| (0..120).map(|x| buffer[(x, y)].symbol().to_owned()).collect::<String>())
+        .map(|y| {
+            (0..120)
+                .map(|x| buffer[(x, y)].symbol().to_owned())
+                .collect::<String>()
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -27,7 +31,18 @@ fn settings_menu_lists_the_ts_pages_with_web_markers_and_key_hints() {
     ui.set_settings_restricted(true);
     ui.settings_toggle();
     let text = screen(&mut ui);
-    for label in ["AI", "Privacy", "Projects ↗", "Mates", "Notifications", "Interface", "Developers", "Support & Community ↗", "Log out", "Esc back/close"] {
+    for label in [
+        "AI",
+        "Privacy",
+        "Projects ↗",
+        "Mates",
+        "Notifications",
+        "Interface",
+        "Developers",
+        "Support & Community ↗",
+        "Log out",
+        "Esc back/close",
+    ] {
         assert!(text.contains(label), "{label}\n{text}");
     }
     // The identity header wraps inside the fixed-width panel: "… · Paired" / "session".
@@ -37,14 +52,19 @@ fn settings_menu_lists_the_ts_pages_with_web_markers_and_key_hints() {
         .position(|line| line.contains("Glowingkitty · Personal · Paired"))
         .unwrap_or_else(|| panic!("identity header missing\n{text}"));
     assert!(lines[header + 1].contains("│session"), "{text}");
-    assert!(!text.contains("Profile") && !text.contains("Billing"), "{text}");
+    assert!(
+        !text.contains("Profile") && !text.contains("Billing"),
+        "{text}"
+    );
 }
 
 // contract-test: supporting surface=cli assertions=terminal-settings.navigation.web-hierarchy-and-capabilities
 #[test]
 fn log_out_row_issues_the_logout_command() {
     let mut ui = signed_in();
-    let commands = ui.activate(HitAction::SettingsRoute(settings_catalog::LOGOUT_ROUTE.into()));
+    let commands = ui.activate(HitAction::SettingsRoute(
+        settings_catalog::LOGOUT_ROUTE.into(),
+    ));
     assert!(matches!(&commands[..], [UiCommand::Logout]));
 }
 
@@ -61,7 +81,10 @@ fn project_composer_names_a_new_project_instead_of_sending_a_chat() {
     let commands = ui.key(key(KeyCode::Enter));
     assert!(commands.is_empty());
     let form = ui.form.as_ref().expect("create form");
-    assert!(matches!(form.purpose, FormPurpose::Create(Workspace::Projects)));
+    assert!(matches!(
+        form.purpose,
+        FormPurpose::Create(Workspace::Projects)
+    ));
     assert_eq!(form.fields[0].editor.text.to_string(), "Kitchen remodel");
 }
 

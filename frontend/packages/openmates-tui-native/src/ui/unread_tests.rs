@@ -10,7 +10,13 @@ fn key(code: KeyCode) -> KeyEvent {
 fn render(ui: &mut Ui, width: u16, height: u16) -> String {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| ui.draw(frame)).unwrap();
-    terminal.backend().buffer().content().iter().map(|cell| cell.symbol()).collect()
+    terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect()
 }
 fn chat_item(unread: u64) -> Item {
     Item {
@@ -21,15 +27,27 @@ fn chat_item(unread: u64) -> Item {
     }
 }
 fn long_reply_chat() -> Chat {
-    let mut reply: Vec<String> = (1..=60).map(|n| format!("Step {n} of the explanation.")).collect();
+    let mut reply: Vec<String> = (1..=60)
+        .map(|n| format!("Step {n} of the explanation."))
+        .collect();
     reply.push(LAST_LINE.into());
     Chat {
         id: CHAT.into(),
         title: "Rainbows".into(),
         category: String::new(),
         messages: vec![
-            Message { id: "u1".into(), role: "user".into(), content: "Explain rainbows".into(), ..Message::default() },
-            Message { id: "a1".into(), role: "assistant".into(), content: reply.join("\n\n"), ..Message::default() },
+            Message {
+                id: "u1".into(),
+                role: "user".into(),
+                content: "Explain rainbows".into(),
+                ..Message::default()
+            },
+            Message {
+                id: "a1".into(),
+                role: "assistant".into(),
+                content: reply.join("\n\n"),
+                ..Message::default()
+            },
         ],
     }
 }
@@ -49,7 +67,10 @@ fn unread_chat_opens_at_the_newest_reply_and_reads_only_once_its_last_line_is_sh
     let mut ui = signed_in(1);
     ui.set_chat(long_reply_chat());
     let screen = render(&mut ui, 120, 30);
-    assert!(screen.contains("Step 1 of the explanation."), "opens at the reply start");
+    assert!(
+        screen.contains("Step 1 of the explanation."),
+        "opens at the reply start"
+    );
     assert!(!screen.contains(LAST_LINE));
     assert!(ui.take_deferred_commands().is_empty());
     assert_eq!(unread::unread_count(&ui.items[0][0]), 1);
@@ -80,11 +101,17 @@ fn an_unread_cached_chat_opens_at_the_newest_reply_and_the_refresh_keeps_it() {
     let mut ui = signed_in(1);
     ui.set_cached_chat(long_reply_chat());
     let screen = render(&mut ui, 120, 30);
-    assert!(screen.contains("Step 1 of the explanation."), "cached view opens at the reply start");
+    assert!(
+        screen.contains("Step 1 of the explanation."),
+        "cached view opens at the reply start"
+    );
     assert!(!screen.contains(LAST_LINE));
     ui.set_chat(long_reply_chat());
     let screen = render(&mut ui, 120, 30);
-    assert!(screen.contains("Step 1 of the explanation."), "refresh keeps the reply start");
+    assert!(
+        screen.contains("Step 1 of the explanation."),
+        "refresh keeps the reply start"
+    );
     assert!(!screen.contains(LAST_LINE));
     assert!(ui.take_deferred_commands().is_empty());
     assert_eq!(unread::unread_count(&ui.items[0][0]), 1);
@@ -123,7 +150,10 @@ fn counters_show_on_continue_cards_and_sidebar_rows_capped_at_nine_plus() {
     let mut ui = signed_in(2);
     ui.sidebar = true;
     let screen = render(&mut ui, 160, 40);
-    assert!(screen.matches("●2 Rainbows").count() >= 2, "sidebar row and Continue card");
+    assert!(
+        screen.matches("●2 Rainbows").count() >= 2,
+        "sidebar row and Continue card"
+    );
     ui.set_items(Workspace::Chats, vec![chat_item(12)]);
     let screen = render(&mut ui, 160, 40);
     assert!(screen.contains("●9+ Rainbows"));
@@ -139,10 +169,23 @@ fn a_refresh_with_a_newer_reply_moves_an_unmoved_unread_anchor_to_that_reply() {
     ui.set_cached_chat(long_reply_chat());
     render(&mut ui, 120, 30);
     let mut refreshed = long_reply_chat();
-    refreshed.messages.push(Message { id: "u2".into(), role: "user".into(), content: "Hello".into(), ..Message::default() });
-    refreshed.messages.push(Message { id: "a2".into(), role: "assistant".into(), content: "NEWER_REPLY_FIRST_LINE".into(), ..Message::default() });
+    refreshed.messages.push(Message {
+        id: "u2".into(),
+        role: "user".into(),
+        content: "Hello".into(),
+        ..Message::default()
+    });
+    refreshed.messages.push(Message {
+        id: "a2".into(),
+        role: "assistant".into(),
+        content: "NEWER_REPLY_FIRST_LINE".into(),
+        ..Message::default()
+    });
     ui.set_chat(refreshed);
     let screen = render(&mut ui, 120, 30);
-    assert!(screen.contains("NEWER_REPLY_FIRST_LINE"), "refresh follows the newest reply");
+    assert!(
+        screen.contains("NEWER_REPLY_FIRST_LINE"),
+        "refresh follows the newest reply"
+    );
     assert!(!screen.contains("Step 1 of the explanation."));
 }

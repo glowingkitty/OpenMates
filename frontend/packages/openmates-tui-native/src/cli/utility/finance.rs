@@ -260,7 +260,10 @@ pub(super) async fn execute_key(
         message_id: Some(format!("cli-finance-message-{}", uuid::Uuid::new_v4())),
         ..Default::default()
     };
-    let result = sdk.finance().check_accounts(input(i, &csv, None), options).await?;
+    let result = sdk
+        .finance()
+        .check_accounts(input(i, &csv, None), options)
+        .await?;
     if i.boolean("json") {
         return CliOutput::json(&result);
     }

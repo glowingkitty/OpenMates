@@ -5,9 +5,13 @@
 //! Other credentials, payments and account destruction retain their dedicated gates.
 //! Public support and assistant feedback remain in the existing public handler.
 mod billing;
+#[path = "connected_accounts.rs"]
+pub(super) mod connected_accounts;
 mod export_archive;
 mod export_start;
 mod http_errors;
+#[path = "ideabucket.rs"]
+mod ideabucket;
 mod imports;
 mod imports_zip;
 mod learning_mode;
@@ -17,15 +21,11 @@ mod notifications;
 mod reminders;
 mod settings_extra;
 mod settings_more;
-mod transfers;
 #[path = "teams.rs"]
 mod teams;
-#[path = "ideabucket.rs"]
-mod ideabucket;
 #[path = "teams_billing.rs"]
 mod teams_billing;
-#[path = "connected_accounts.rs"]
-pub(super) mod connected_accounts;
+mod transfers;
 
 use super::{CliError, CliOutput, Invocation, handlers};
 use crate::client::Client;
@@ -65,35 +65,35 @@ pub(super) fn supported(invocation: &Invocation) -> bool {
         || connected_accounts::supported(invocation)
         || teams_billing::supported(invocation)
         || matches!(
-        path(invocation).as_str(),
-        "whoami"
-            | "credits"
-            | "account info"
-            | "account username set"
-            | "account timezone set"
-            | "account interests list"
-            | "account interests set"
-            | "account interests clear"
-            | "account chats stats"
-            | "account storage overview"
-            | "account storage files"
-            | "interface language set"
-            | "interface dark-mode set"
-            | "interface font set"
-            | "billing overview"
-            | "billing usage"
-            | "billing usage summaries"
-            | "billing usage daily"
-            | "billing usage export"
-            | "billing usage overview"
-            | "billing usage details"
-            | "billing usage chat-total"
-            | "developers api-keys list"
-            | "developers api-keys create"
-            | "developers api-keys revoke"
-            | "developers devices"
-            | "security sessions"
-    )
+            path(invocation).as_str(),
+            "whoami"
+                | "credits"
+                | "account info"
+                | "account username set"
+                | "account timezone set"
+                | "account interests list"
+                | "account interests set"
+                | "account interests clear"
+                | "account chats stats"
+                | "account storage overview"
+                | "account storage files"
+                | "interface language set"
+                | "interface dark-mode set"
+                | "interface font set"
+                | "billing overview"
+                | "billing usage"
+                | "billing usage summaries"
+                | "billing usage daily"
+                | "billing usage export"
+                | "billing usage overview"
+                | "billing usage details"
+                | "billing usage chat-total"
+                | "developers api-keys list"
+                | "developers api-keys create"
+                | "developers api-keys revoke"
+                | "developers devices"
+                | "security sessions"
+        )
 }
 fn arguments(invocation: &Invocation, count: usize, allowed: &[&str]) -> Result<(), CliError> {
     handlers::flags(invocation, allowed)?;
@@ -183,25 +183,135 @@ fn interest_timestamp() -> Result<String, CliError> {
 /// Legacy SETTINGS_INFO_COMMANDS: (path, description, web section, reason,
 /// examples). Informational only, never an SDK operation or approval.
 const INFO: &[(&str, &str, Option<&str>, &str, &[&str])] = &[
-    ("account email", "Email changes are web-only", Some("account/email"), "Email changes require a guided identity verification flow.", &["openmates settings account email"]),
-    ("security", "Security settings are web-only", Some("account/security"), "Security settings require browser APIs or high-risk reauthentication.", &["openmates settings security"]),
-    ("security passkeys", "Passkeys are web-only", Some("account/security/passkeys"), "Passkeys require WebAuthn browser APIs.", &["openmates settings security passkeys"]),
-    ("security password", "Password changes are web-only", Some("account/security/password"), "The CLI never asks for account credentials.", &["openmates settings security password"]),
-    ("security 2fa", "2FA setup and changes are web-only", Some("account/security/2fa"), "2FA setup requires a guided browser verification flow.", &["openmates settings security 2fa"]),
-    ("security recovery-key", "Recovery key settings are web-only", Some("account/security/recovery-key"), "Recovery keys are a high-risk account recovery surface.", &["openmates settings security recovery-key"]),
-    ("security sessions", "Session management is web-only", Some("account/security/sessions"), "The CLI is a paired restricted session; approval and revocation stay in the browser.", &["openmates settings security sessions"]),
-    ("billing buy-credits", "Credit purchase is web-only", Some("billing/buy-credits"), "Payment checkout must use the browser/payment provider UI.", &["openmates settings billing buy-credits"]),
-    ("billing gift-card buy", "Gift card purchase is web-only", Some("billing/gift-cards/buy"), "Payment checkout must use the browser/payment provider UI.", &["openmates settings billing gift-card buy"]),
-    ("billing auto-topup monthly", "Monthly auto top-up is web-only for now", Some("billing/auto-topup/monthly"), "Recurring payment setup needs a payment-flow audit before CLI support.", &["openmates settings billing auto-topup monthly"]),
-    ("privacy personal-data", "Personal data management is not CLI-ready yet", Some("privacy/hide-personal-data"), "The CLI needs a dedicated encrypted personal-data UX before exposing writes.", &["openmates settings privacy personal-data"]),
-    ("shared tip", "Tips are web-only", Some("shared/tip"), "Payment checkout must use the browser/payment provider UI.", &["openmates settings shared tip"]),
-    ("developers devices", "Developer devices are web-only", Some("developers/devices"), "Device approvals and revocations are sensitive.", &["openmates settings developers devices"]),
-    ("developers webhooks", "Developer webhooks are not CLI-ready yet", Some("developers/webhooks"), "Webhook CRUD needs a backend/API audit before CLI support.", &["openmates settings developers webhooks"]),
-    ("support", "Support payments are web-only", Some("support"), "Payment flows must use the browser/payment provider UI.", &["openmates settings support"]),
-    ("incognito info", "Explain incognito mode", None, "Incognito chats are sent without saving chat history. The CLI stores no incognito transcript.", &["openmates chats incognito \"Private question\""]),
-    ("server", "Server admin settings are web/admin-only", Some("server"), "Use `openmates server --help` for self-hosted terminal server management.", &["openmates server status"]),
+    (
+        "account email",
+        "Email changes are web-only",
+        Some("account/email"),
+        "Email changes require a guided identity verification flow.",
+        &["openmates settings account email"],
+    ),
+    (
+        "security",
+        "Security settings are web-only",
+        Some("account/security"),
+        "Security settings require browser APIs or high-risk reauthentication.",
+        &["openmates settings security"],
+    ),
+    (
+        "security passkeys",
+        "Passkeys are web-only",
+        Some("account/security/passkeys"),
+        "Passkeys require WebAuthn browser APIs.",
+        &["openmates settings security passkeys"],
+    ),
+    (
+        "security password",
+        "Password changes are web-only",
+        Some("account/security/password"),
+        "The CLI never asks for account credentials.",
+        &["openmates settings security password"],
+    ),
+    (
+        "security 2fa",
+        "2FA setup and changes are web-only",
+        Some("account/security/2fa"),
+        "2FA setup requires a guided browser verification flow.",
+        &["openmates settings security 2fa"],
+    ),
+    (
+        "security recovery-key",
+        "Recovery key settings are web-only",
+        Some("account/security/recovery-key"),
+        "Recovery keys are a high-risk account recovery surface.",
+        &["openmates settings security recovery-key"],
+    ),
+    (
+        "security sessions",
+        "Session management is web-only",
+        Some("account/security/sessions"),
+        "The CLI is a paired restricted session; approval and revocation stay in the browser.",
+        &["openmates settings security sessions"],
+    ),
+    (
+        "billing buy-credits",
+        "Credit purchase is web-only",
+        Some("billing/buy-credits"),
+        "Payment checkout must use the browser/payment provider UI.",
+        &["openmates settings billing buy-credits"],
+    ),
+    (
+        "billing gift-card buy",
+        "Gift card purchase is web-only",
+        Some("billing/gift-cards/buy"),
+        "Payment checkout must use the browser/payment provider UI.",
+        &["openmates settings billing gift-card buy"],
+    ),
+    (
+        "billing auto-topup monthly",
+        "Monthly auto top-up is web-only for now",
+        Some("billing/auto-topup/monthly"),
+        "Recurring payment setup needs a payment-flow audit before CLI support.",
+        &["openmates settings billing auto-topup monthly"],
+    ),
+    (
+        "privacy personal-data",
+        "Personal data management is not CLI-ready yet",
+        Some("privacy/hide-personal-data"),
+        "The CLI needs a dedicated encrypted personal-data UX before exposing writes.",
+        &["openmates settings privacy personal-data"],
+    ),
+    (
+        "shared tip",
+        "Tips are web-only",
+        Some("shared/tip"),
+        "Payment checkout must use the browser/payment provider UI.",
+        &["openmates settings shared tip"],
+    ),
+    (
+        "developers devices",
+        "Developer devices are web-only",
+        Some("developers/devices"),
+        "Device approvals and revocations are sensitive.",
+        &["openmates settings developers devices"],
+    ),
+    (
+        "developers webhooks",
+        "Developer webhooks are not CLI-ready yet",
+        Some("developers/webhooks"),
+        "Webhook CRUD needs a backend/API audit before CLI support.",
+        &["openmates settings developers webhooks"],
+    ),
+    (
+        "support",
+        "Support payments are web-only",
+        Some("support"),
+        "Payment flows must use the browser/payment provider UI.",
+        &["openmates settings support"],
+    ),
+    (
+        "incognito info",
+        "Explain incognito mode",
+        None,
+        "Incognito chats are sent without saving chat history. The CLI stores no incognito transcript.",
+        &["openmates chats incognito \"Private question\""],
+    ),
+    (
+        "server",
+        "Server admin settings are web/admin-only",
+        Some("server"),
+        "Use `openmates server --help` for self-hosted terminal server management.",
+        &["openmates server status"],
+    ),
 ];
-fn info(invocation: &Invocation) -> Option<&'static (&'static str, &'static str, Option<&'static str>, &'static str, &'static [&'static str])> {
+fn info(
+    invocation: &Invocation,
+) -> Option<&'static (
+    &'static str,
+    &'static str,
+    Option<&'static str>,
+    &'static str,
+    &'static [&'static str],
+)> {
     // Only the settings namespace (and the `account email` alias) is
     // informational; top-level `support`/`server` keep their own commands.
     let settings = invocation.path.first().is_some_and(|p| p == "settings");
@@ -220,7 +330,11 @@ pub(super) async fn execute_public(
 ) -> Result<CliOutput, CliError> {
     client.clear_http_failure();
     match notifications::execute(invocation, client).await {
-        Err(error) => Err(http_errors::present(invocation, client.http_failure(), error)),
+        Err(error) => Err(http_errors::present(
+            invocation,
+            client.http_failure(),
+            error,
+        )),
         ok => ok,
     }
 }
@@ -236,8 +350,8 @@ pub(super) fn web_only(
     let (command, description, section, reason, examples) = info(invocation)?;
     Some((|| {
         arguments(invocation, 0, &[])?;
-        let web_url = section
-            .map(|section| format!("{}/#settings/{section}", app_url.trim_end_matches('/')));
+        let web_url =
+            section.map(|section| format!("{}/#settings/{section}", app_url.trim_end_matches('/')));
         let mut text = format!("{description}\n\n{reason}");
         if let Some(url) = &web_url {
             text.push_str(&format!("\n\nOpen in web app:\n  {url}"));
@@ -306,7 +420,11 @@ pub(super) async fn execute(
 ) -> Result<CliOutput, CliError> {
     client.clear_http_failure();
     match execute_command(invocation, client).await {
-        Err(error) => Err(http_errors::present(invocation, client.http_failure(), error)),
+        Err(error) => Err(http_errors::present(
+            invocation,
+            client.http_failure(),
+            error,
+        )),
         ok => ok,
     }
 }
@@ -314,7 +432,9 @@ async fn execute_command(
     invocation: &Invocation,
     client: &mut Client,
 ) -> Result<CliOutput, CliError> {
-    if transfers::supported(invocation) { return transfers::execute(invocation, client).await; }
+    if transfers::supported(invocation) {
+        return transfers::execute(invocation, client).await;
+    }
     if imports::supported(invocation) {
         return imports::execute(invocation, client).await;
     }
@@ -593,10 +713,7 @@ mod tests {
         ] {
             assert!(supported(&invocation(command, &[], &[])), "{command}");
         }
-        for command in [
-            "settings get",
-            "signup",
-        ] {
+        for command in ["settings get", "signup"] {
             assert!(!supported(&invocation(command, &[], &[])), "{command}");
         }
     }
@@ -790,7 +907,11 @@ mod tests {
         ));
         assert!(matches!(
             execute(
-                &invocation("account delete", &[], &[("yes", json!(true)), ("email-code", json!("1"))]),
+                &invocation(
+                    "account delete",
+                    &[],
+                    &[("yes", json!(true)), ("email-code", json!("1"))]
+                ),
                 &mut client
             )
             .await,

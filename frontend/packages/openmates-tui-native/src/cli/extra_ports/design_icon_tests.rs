@@ -312,6 +312,10 @@ async fn api_key_export_uses_the_sdk_route_with_bearer_and_rasterizes_png_locall
     assert_eq!(&std::fs::read(&png_out).unwrap()[..4], b"\x89PNG");
     let request = server.await.unwrap();
     assert!(request.starts_with("GET /v1/apps/design/icons/iconify/lucide/home.svg "));
-    assert!(request.to_ascii_lowercase().contains("authorization: bearer sk-api-synthetic"));
+    assert!(
+        request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer sk-api-synthetic")
+    );
     assert!(!request.to_ascii_lowercase().contains("cookie:"));
 }

@@ -28,7 +28,9 @@ pub(super) fn help(i: &Invocation) -> Option<Result<CliOutput, CliError>> {
         current = match current.find_subcommand_mut(segment) {
             Some(next) => next,
             None => {
-                return Some(Err(CliError::Invalid(format!("Unknown command '{segment}'. Run 'openmates help'."))));
+                return Some(Err(CliError::Invalid(format!(
+                    "Unknown command '{segment}'. Run 'openmates help'."
+                ))));
             }
         };
     }
@@ -57,11 +59,23 @@ pub(super) fn inspirations_text(
     if rows.is_empty() {
         return "No inspirations available for today.".into();
     }
-    let suffix = if lang == "en" { String::new() } else { format!(", {lang}") };
+    let suffix = if lang == "en" {
+        String::new()
+    } else {
+        format!(", {lang}")
+    };
     let mut out = format!("Daily Inspirations  (personalized{suffix})\n\n");
     for (n, r) in rows.iter().enumerate() {
-        let label = if r.title.is_empty() { &r.phrase } else { &r.title };
-        let category = if r.category.is_empty() { String::new() } else { format!(" [{}]", r.category) };
+        let label = if r.title.is_empty() {
+            &r.phrase
+        } else {
+            &r.title
+        };
+        let category = if r.category.is_empty() {
+            String::new()
+        } else {
+            format!(" [{}]", r.category)
+        };
         out.push_str(&format!("{}. {label}{category}\n", n + 1));
         if !r.title.is_empty() && !r.phrase.is_empty() {
             out.push_str(&format!("   {}\n", r.phrase));
@@ -128,7 +142,11 @@ pub(super) fn render_booking(i: &Invocation, result: Value) -> Result<CliOutput,
     let url = result.get("booking_url").and_then(Value::as_str);
     if result.get("success") == Some(&Value::Bool(true)) && url.is_some() {
         let mut text = String::from("Travel > Booking Link");
-        if let Some(c) = result.get("credits_charged").and_then(Value::as_u64).filter(|c| *c > 0) {
+        if let Some(c) = result
+            .get("credits_charged")
+            .and_then(Value::as_u64)
+            .filter(|c| *c > 0)
+        {
             text.push_str(&format!("  ({c} credits)"));
         }
         text.push_str(&format!("\nURL: {}\n", url.unwrap_or_default()));
@@ -141,8 +159,13 @@ pub(super) fn render_booking(i: &Invocation, result: Value) -> Result<CliOutput,
     if i.boolean("json") {
         return CliOutput::json(&result);
     }
-    let reason = result.get("error").and_then(Value::as_str).unwrap_or("no booking URL available for this flight");
-    Err(CliError::Invalid(format!("Booking link not found: {reason}")))
+    let reason = result
+        .get("error")
+        .and_then(Value::as_str)
+        .unwrap_or("no booking URL available for this flight");
+    Err(CliError::Invalid(format!(
+        "Booking link not found: {reason}"
+    )))
 }
 
 #[cfg(test)]

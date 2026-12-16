@@ -7,7 +7,10 @@ use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, VecDeque},
     process::Stdio,
-    sync::{Arc, Mutex, atomic::{AtomicU8, Ordering}},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU8, Ordering},
+    },
     time::{Duration, Instant},
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -27,7 +30,10 @@ impl Fixture {
     async fn new(responses: Vec<(u16, &str)>) -> Self {
         // Own synthetic response strings before spawning; shared raw-wire fixture
         // bodies remain unmodified and no production parser is duplicated here.
-        let responses = responses.into_iter().map(|(status, body)| (status, body.to_owned())).collect::<Vec<_>>();
+        let responses = responses
+            .into_iter()
+            .map(|(status, body)| (status, body.to_owned()))
+            .collect::<Vec<_>>();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let api = format!("http://{}", listener.local_addr().unwrap());
         let mut state_builder = tempfile::Builder::new();
@@ -148,9 +154,19 @@ impl Fixture {
     async fn run(&self, json: bool, cancel_wait: bool) -> (std::process::ExitStatus, String) {
         self.run_with_vector(json, cancel_wait, "non-numeric").await
     }
-    async fn run_with_vector(&self, json: bool, cancel_wait: bool, vector: &str) -> (std::process::ExitStatus, String) {
+    async fn run_with_vector(
+        &self,
+        json: bool,
+        cancel_wait: bool,
+        vector: &str,
+    ) -> (std::process::ExitStatus, String) {
         // Fixed synthetic fixture IDs only; never log wire bodies, output or secrets.
-        assert!(vector.len() <= 64 && vector.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
+        assert!(
+            vector.len() <= 64
+                && vector
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        );
         eprintln!("settings_fixture vector={vector} json={json} stage=spawn");
         fn quote(value: &str) -> String {
             format!("'{}'", value.replace('\'', "'\\''"))
@@ -245,20 +261,42 @@ impl Fixture {
         if waited.is_err() {
             let (auth_requests, settings_requests) = {
                 let requests = self.requests.lock().unwrap();
-                (requests.iter().filter(|v| v.starts_with("POST /v1/auth/session ")).count(),
-                 requests.iter().filter(|v| v.starts_with("GET /v1/settings/reminders ")).count())
+                (
+                    requests
+                        .iter()
+                        .filter(|v| v.starts_with("POST /v1/auth/session "))
+                        .count(),
+                    requests
+                        .iter()
+                        .filter(|v| v.starts_with("GET /v1/settings/reminders "))
+                        .count(),
+                )
             };
             let child_state = match child.try_wait() {
-                Ok(Some(status)) => if status.success() { "exited-success" } else { "exited-failure" },
+                Ok(Some(status)) => {
+                    if status.success() {
+                        "exited-success"
+                    } else {
+                        "exited-failure"
+                    }
+                }
                 Ok(None) => "running",
                 Err(_) => "status-unavailable",
             };
-            eprintln!("settings_fixture vector={vector} json={json} stage=child-timeout child={child_state} server_phase={} auth_requests={auth_requests} settings_requests={settings_requests} server_finished={} output_finished={} stderr_finished={}",
-                self.phase.load(Ordering::SeqCst), self.task.is_finished(), output.is_finished(), err.is_finished());
+            eprintln!(
+                "settings_fixture vector={vector} json={json} stage=child-timeout child={child_state} server_phase={} auth_requests={auth_requests} settings_requests={settings_requests} server_finished={} output_finished={} stderr_finished={}",
+                self.phase.load(Ordering::SeqCst),
+                self.task.is_finished(),
+                output.is_finished(),
+                err.is_finished()
+            );
         }
         // Preserve the original deadline, panic and kill-on-drop cleanup after diagnostics.
         let status = waited.expect("bounded actual native command").unwrap();
-        eprintln!("settings_fixture vector={vector} json={json} stage=child-exited success={}", status.success());
+        eprintln!(
+            "settings_fixture vector={vector} json={json} stage=child-exited success={}",
+            status.success()
+        );
         drop(stdin);
         let output = output.await.unwrap();
         let output = output.strip_prefix('\n').unwrap_or(&output).to_owned();
@@ -404,13 +442,20 @@ async fn actual_ctrl_c_cancels_production_retry_without_second_request_or_succes
 
 // contract-test: supporting surface=cli assertions=cli.surface.semantic-parity,cli.runtime.native-rust,sdk.encryption.local-only
 #[tokio::test]
-async fn actual_command_refuses_shared_valid_json_limits_without_empty_success_or_private_diagnostics() {
+async fn actual_command_refuses_shared_valid_json_limits_without_empty_success_or_private_diagnostics()
+ {
     let fixture: Value = serde_json::from_str(include_str!(
         "fixtures/session-settings-reminders-read.json"
-    )).unwrap();
+    ))
+    .unwrap();
     assert_eq!(fixture["cases"].as_array().unwrap().len(), 28);
     for id in ["valid-depth129-refuses", "valid-numeric-range-refuses"] {
-        let case = fixture["cases"].as_array().unwrap().iter().find(|case| case["id"] == id).unwrap();
+        let case = fixture["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["id"] == id)
+            .unwrap();
         let body = case["responses"][0]["body"].as_str().unwrap();
         let message = case["expected"]["message"].as_str().unwrap();
         assert_eq!(case["expected"]["ok"], false);
@@ -436,7 +481,10 @@ async fn actual_command_refuses_shared_valid_json_limits_without_empty_success_o
             {
                 let store = Store::encrypted_vault(f.state.path().to_path_buf()).unwrap();
                 let saved = store.load_session(Some(PASSWORD)).unwrap().unwrap();
-                assert_eq!(saved.cookies.get("auth_refresh_token").map(String::as_str), Some("rotated"));
+                assert_eq!(
+                    saved.cookies.get("auth_refresh_token").map(String::as_str),
+                    Some("rotated")
+                );
             }
             f.finish().await;
         }
@@ -446,15 +494,25 @@ async fn actual_command_refuses_shared_valid_json_limits_without_empty_success_o
 // contract-test: supporting surface=cli assertions=cli.surface.semantic-parity,cli.runtime.native-rust,sdk.encryption.local-only
 #[tokio::test]
 async fn actual_command_matches_original_node_number_oracles_in_json_and_ordinary_output() {
-    let fixture: Value = serde_json::from_str(include_str!("fixtures/settings-reminders-numeric.json")).unwrap();
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/settings-reminders-numeric.json")).unwrap();
     assert_eq!(fixture["cases"].as_array().unwrap().len(), 10);
     for case in fixture["cases"].as_array().unwrap() {
         let body = case["wire_body"].as_str().unwrap();
         for json in [true, false] {
             let f = Fixture::new(vec![(200, body)]).await;
-            let (status, text) = f.run_with_vector(json, false, case["id"].as_str().unwrap()).await;
+            let (status, text) = f
+                .run_with_vector(json, false, case["id"].as_str().unwrap())
+                .await;
             assert_eq!(status.code(), Some(0), "{}", case["id"]);
-            assert_eq!(text, case[if json { "json" } else { "ordinary" }].as_str().unwrap(), "{}", case["id"]);
+            assert_eq!(
+                text,
+                case[if json { "json" } else { "ordinary" }]
+                    .as_str()
+                    .unwrap(),
+                "{}",
+                case["id"]
+            );
             assert_eq!(f.settings_count(), 1);
             f.finish().await;
         }

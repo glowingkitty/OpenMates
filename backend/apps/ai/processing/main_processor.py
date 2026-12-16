@@ -8538,7 +8538,7 @@ async def handle_main_processing(
                 break
             except AuthenticatedReservationLimitError:
                 logger.warning("%s Authenticated inference capacity exhausted before provider dispatch", log_prefix)
-                preparation_failure_reason = "stream_error"
+                preparation_failure_reason = "insufficient_credits"
                 break
             except AuthenticatedReservationError:
                 logger.error("%s Authenticated inference reservation failed before provider dispatch", log_prefix, exc_info=True)
@@ -9373,7 +9373,11 @@ async def handle_main_processing(
             logger.warning("%s Authenticated provider dispatch stopped by reservation: %s", log_prefix, type(admission_error).__name__)
             for billing_event in await terminal_billing_usage_events():
                 yield billing_event
-            yield main_processing_failure("stream_error")
+            yield main_processing_failure(
+                "insufficient_credits"
+                if isinstance(admission_error, AuthenticatedReservationLimitError)
+                else "stream_error"
+            )
             break
         except AllServersFailedError as asf_err:
             # All servers for the current model failed before yielding any content.

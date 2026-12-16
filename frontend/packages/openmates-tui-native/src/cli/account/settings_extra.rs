@@ -25,13 +25,19 @@ fn missing(message: &str) -> CliError {
     CliError::Invalid(message.into())
 }
 fn positional(i: &Invocation, index: usize) -> Option<&str> {
-    i.positionals.get(index).map(String::as_str).filter(|v| !v.trim().is_empty())
+    i.positionals
+        .get(index)
+        .map(String::as_str)
+        .filter(|v| !v.trim().is_empty())
 }
 fn mate_json(id: &str, name: &str) -> Value {
     json!({"id":id,"name":name,"mention":format!("@mate:{id}")})
 }
 fn mates_list(json_output: bool) -> Result<CliOutput, CliError> {
-    let mates: Vec<Value> = MATE_NAMES.iter().map(|(id, name)| mate_json(id, name)).collect();
+    let mates: Vec<Value> = MATE_NAMES
+        .iter()
+        .map(|(id, name)| mate_json(id, name))
+        .collect();
     if json_output {
         return CliOutput::json(&Value::Array(mates));
     }
@@ -46,7 +52,11 @@ fn mate_info(id: &str, json_output: bool) -> Result<CliOutput, CliError> {
         .iter()
         .find(|(candidate, _)| *candidate == id)
         .map(|(_, name)| *name)
-        .ok_or_else(|| missing(&format!("Unknown mate '{id}'. Run 'openmates settings mates list'.")))?;
+        .ok_or_else(|| {
+            missing(&format!(
+                "Unknown mate '{id}'. Run 'openmates settings mates list'."
+            ))
+        })?;
     if json_output {
         return CliOutput::json(&mate_json(id, name));
     }
@@ -63,7 +73,10 @@ fn report_created(i: &Invocation, value: &Value) -> Result<CliOutput, CliError> 
     let (issue, short) = (text("issue_id"), text("short_issue_id"));
     let mut out = "\x1b[32m✓\x1b[0m Issue reported\n".to_owned();
     if !short.is_empty() || !issue.is_empty() {
-        out.push_str(&format!("Issue reference: {}\n", if short.is_empty() { issue } else { short }));
+        out.push_str(&format!(
+            "Issue reference: {}\n",
+            if short.is_empty() { issue } else { short }
+        ));
     }
     if !issue.is_empty() && !short.is_empty() && issue != short {
         out.push_str(&format!("Internal issue ID: {issue}\n"));
@@ -77,10 +90,12 @@ fn report_created(i: &Invocation, value: &Value) -> Result<CliOutput, CliError> 
 fn model_default(i: &Invocation, flag: &str) -> Result<Option<Option<String>>, CliError> {
     match i.flags.get(flag) {
         None => Ok(None),
-        Some(Value::String(value)) if !value.is_empty() => {
-            Ok(Some((value != "auto" && value != "null").then(|| value.clone())))
-        }
-        Some(_) => Err(missing(&format!("Missing value for --{flag}. Use a provider/model-id or auto."))),
+        Some(Value::String(value)) if !value.is_empty() => Ok(Some(
+            (value != "auto" && value != "null").then(|| value.clone()),
+        )),
+        Some(_) => Err(missing(&format!(
+            "Missing value for --{flag}. Use a provider/model-id or auto."
+        ))),
     }
 }
 
@@ -102,7 +117,9 @@ pub(super) async fn execute(i: &Invocation, client: &mut Client) -> Result<CliOu
         "mates list" => mates_list(i.boolean("json")),
         "mates info" => mate_info(
             positional(i, 0).ok_or_else(|| {
-                missing("Missing mate ID. Example: openmates settings mates info software_development")
+                missing(
+                    "Missing mate ID. Example: openmates settings mates info software_development",
+                )
             })?,
             i.boolean("json"),
         ),
@@ -127,7 +144,9 @@ pub(super) async fn execute(i: &Invocation, client: &mut Client) -> Result<CliOu
         }
         "privacy auto-delete chats set" => {
             let period = positional(i, 0).ok_or_else(|| {
-                missing("Missing period. Example: openmates settings privacy auto-delete chats set 90d")
+                missing(
+                    "Missing period. Example: openmates settings privacy auto-delete chats set 90d",
+                )
             })?;
             mutation(i, &client.account().set_chat_auto_delete(period).await?)
         }
@@ -148,7 +167,11 @@ pub(super) async fn execute(i: &Invocation, client: &mut Client) -> Result<CliOu
                 i,
                 &client
                     .account()
-                    .set_ai_model_defaults(borrowed(&simple), borrowed(&complex), borrowed(&demanding))
+                    .set_ai_model_defaults(
+                        borrowed(&simple),
+                        borrowed(&complex),
+                        borrowed(&demanding),
+                    )
                     .await?,
             )
         }

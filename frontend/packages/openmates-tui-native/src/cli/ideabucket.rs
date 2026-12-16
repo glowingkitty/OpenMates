@@ -44,7 +44,12 @@ pub(super) async fn execute(i: &Invocation, client: &mut Client) -> Result<CliOu
         _ => &[],
     };
     handlers::flags(i, allowed)?;
-    let bucket_arg = || i.positionals.first().map(String::as_str).or(i.text("bucket"));
+    let bucket_arg = || {
+        i.positionals
+            .first()
+            .map(String::as_str)
+            .or(i.text("bucket"))
+    };
     let mut account = client.account();
     let value = match command.as_str() {
         "ideabucket add" => {

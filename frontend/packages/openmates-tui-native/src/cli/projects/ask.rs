@@ -123,7 +123,9 @@ fn input(i: &Invocation) -> Result<(String, Intent), CliError> {
         // npm requiredAskInstruction: a runtime failure (exit 1), not a usage error.
         return Err(CliError::Contract {
             code: "command_failed",
-            message: "Missing ask instruction. Example: openmates projects ask \"Launch workspace\"".into(),
+            message:
+                "Missing ask instruction. Example: openmates projects ask \"Launch workspace\""
+                    .into(),
         });
     }
     if instruction.chars().count() > 20_000 {

@@ -64,7 +64,10 @@ impl Ui {
         // A cached view that is still refreshing is replaced by the canonical
         // read; marking now would persist underneath that in-flight handoff and
         // close the chat. The next paint after the refresh settles marks it.
-        if self.visible_chat_streaming() || self.open_at_latest_reply || self.is_cached_chat_refreshing() {
+        if self.visible_chat_streaming()
+            || self.open_at_latest_reply
+            || self.is_cached_chat_refreshing()
+        {
             return;
         }
         let (Some((_, last)), Some(id)) = (

@@ -254,9 +254,13 @@ async fn delete_account(
     if !i.boolean("json") {
         use std::io::Write;
         let mut stdout = std::io::stdout();
-        write!(stdout, "\x1b[1mDelete Account Preview\x1b[0m\n{}", ordinary(&preview)?)
-            .and_then(|()| stdout.flush())
-            .map_err(|_| CliError::Client(crate::error::Error::Io))?;
+        write!(
+            stdout,
+            "\x1b[1mDelete Account Preview\x1b[0m\n{}",
+            ordinary(&preview)?
+        )
+        .and_then(|()| stdout.flush())
+        .map_err(|_| CliError::Client(crate::error::Error::Io))?;
     }
     if !confirm(i, "Delete this account and all associated data? [y/N] ").await? {
         return Ok(aborted());

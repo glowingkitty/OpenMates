@@ -1,8 +1,8 @@
 //! CI-only synthetic profile fixture. No production flags or cache-file writes.
 //! Explicit loopback credentials use the actual encrypted RuntimeStore boundary;
 //! subsequent actual native reads must authenticate and populate their own cache.
-use openmates_sdk::{Client, Session};
 use openmates::runtime_store::RuntimeStore;
+use openmates_sdk::{Client, Session};
 use serde_json::{Value, json};
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;

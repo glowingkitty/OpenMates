@@ -321,7 +321,16 @@ fn versions_list_names_who_made_each_version_and_the_action() {
         {"version_number":2,"created_at":0,"revision_origin":"user","revision_action":"enhance"},
         {"version_number":1,"created_at":0,"revision_origin":"assistant","revision_action":null}]});
     let out = versions_output(&i, value).unwrap_or_else(|_| panic!("synthetic versions"));
-    assert!(out.stdout.contains("v3 (current)  1970-01-01T00:00:00.000Z  by you · restore\n"));
-    assert!(out.stdout.contains("v2  1970-01-01T00:00:00.000Z  by you · enhance\n"));
-    assert!(out.stdout.contains("v1  1970-01-01T00:00:00.000Z  by the assistant\n"));
+    assert!(
+        out.stdout
+            .contains("v3 (current)  1970-01-01T00:00:00.000Z  by you · restore\n")
+    );
+    assert!(
+        out.stdout
+            .contains("v2  1970-01-01T00:00:00.000Z  by you · enhance\n")
+    );
+    assert!(
+        out.stdout
+            .contains("v1  1970-01-01T00:00:00.000Z  by the assistant\n")
+    );
 }

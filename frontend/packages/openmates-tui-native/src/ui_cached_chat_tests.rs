@@ -448,40 +448,81 @@ fn cached_other_chat_never_displays_original_turn_content_question_or_stream_con
 
 #[test]
 fn online_cache_settlement_preserves_uncertain_delivery_and_exposes_existing_strict_actions() {
-    let mut ui=ui();
-    ui.uncertain_turns.insert("a".into(),UncertainTurn{message_id:"canonical-user".into(),text:Zeroizing::new("keep uncertain".into()),admitted:true});
-    ui.last_uncertain=Some("a".into());
-    ui.set_cached_chat(chat("a","all loaded cached messages"));
-    ui.set_settled_chat(chat("a","all loaded cached messages"));
-    assert!(!ui.is_cached_chat_read_only());assert!(!ui.is_cached_chat_refreshing());
-    assert!(ui.uncertain_turns.contains_key("a"),"cached rows cannot settle delivery uncertainty");
+    let mut ui = ui();
+    ui.uncertain_turns.insert(
+        "a".into(),
+        UncertainTurn {
+            message_id: "canonical-user".into(),
+            text: Zeroizing::new("keep uncertain".into()),
+            admitted: true,
+        },
+    );
+    ui.last_uncertain = Some("a".into());
+    ui.set_cached_chat(chat("a", "all loaded cached messages"));
+    ui.set_settled_chat(chat("a", "all loaded cached messages"));
+    assert!(!ui.is_cached_chat_read_only());
+    assert!(!ui.is_cached_chat_refreshing());
+    assert!(
+        ui.uncertain_turns.contains_key("a"),
+        "cached rows cannot settle delivery uncertainty"
+    );
     assert!(render(&mut ui).contains("Showing all cached messages"));
-    assert!(!ui.cached_action_blocked(),"copy/share/download return to ordinary command admission");
-    ui.share_form();assert!(matches!(&ui.form.as_ref().unwrap().purpose,FormPurpose::Share(id) if id=="a"));
-    ui.form=None;ui.download_form();assert!(matches!(&ui.form.as_ref().unwrap().purpose,FormPurpose::Download(..)));
+    assert!(
+        !ui.cached_action_blocked(),
+        "copy/share/download return to ordinary command admission"
+    );
+    ui.share_form();
+    assert!(matches!(&ui.form.as_ref().unwrap().purpose,FormPurpose::Share(id) if id=="a"));
+    ui.form = None;
+    ui.download_form();
+    assert!(matches!(
+        &ui.form.as_ref().unwrap().purpose,
+        FormPurpose::Download(..)
+    ));
     // The runtime handlers retain strict share_chat/download; cache state does
     // not become their full-history proof. Losing live admission closes controls.
-    ui.form=None;ui.mark_cached_chat_offline();assert!(ui.is_cached_chat_read_only());
+    ui.form = None;
+    ui.mark_cached_chat_offline();
+    assert!(ui.is_cached_chat_read_only());
     assert!(ui.cached_action_blocked());
 }
 #[test]
 fn bounded_preview_cannot_replace_settled_cached_history_and_denial_hides_it() {
-    let mut ui=ui();ui.set_settled_chat(chat("a","all cached rows"));
-    ui.set_cached_chat(chat("a","older bounded preview"));
-    assert_eq!(ui.chat.as_ref().unwrap().messages[0].content,"all cached rows");
+    let mut ui = ui();
+    ui.set_settled_chat(chat("a", "all cached rows"));
+    ui.set_cached_chat(chat("a", "older bounded preview"));
+    assert_eq!(
+        ui.chat.as_ref().unwrap().messages[0].content,
+        "all cached rows"
+    );
     assert!(!ui.is_cached_chat_read_only());
-    ui.hide_cached_chat();assert!(ui.chat.is_none());
+    ui.hide_cached_chat();
+    assert!(ui.chat.is_none());
 }
 
 #[test]
-fn authorized_same_id_settlement_replaces_canonical_rows_for_render_and_copy_without_settling_delivery() {
-    let mut ui=ui();ui.set_chat(chat("a","STALE_CANONICAL_BODY"));
-    ui.uncertain_turns.insert("a".into(),UncertainTurn{message_id:"canonical-user".into(),text:Zeroizing::new("uncertain remains".into()),admitted:true});
-    ui.last_uncertain=Some("a".into());
-    ui.set_settled_chat(chat("a","AUTHORIZED_CACHE_BODY"));
-    assert!(ui.uncertain_turns.contains_key("a"));assert_eq!(ui.last_uncertain.as_deref(),Some("a"));
+fn authorized_same_id_settlement_replaces_canonical_rows_for_render_and_copy_without_settling_delivery()
+ {
+    let mut ui = ui();
+    ui.set_chat(chat("a", "STALE_CANONICAL_BODY"));
+    ui.uncertain_turns.insert(
+        "a".into(),
+        UncertainTurn {
+            message_id: "canonical-user".into(),
+            text: Zeroizing::new("uncertain remains".into()),
+            admitted: true,
+        },
+    );
+    ui.last_uncertain = Some("a".into());
+    ui.set_settled_chat(chat("a", "AUTHORIZED_CACHE_BODY"));
+    assert!(ui.uncertain_turns.contains_key("a"));
+    assert_eq!(ui.last_uncertain.as_deref(), Some("a"));
     assert!(!ui.is_cached_chat_read_only());
-    let frame=render(&mut ui);assert!(frame.contains("AUTHORIZED_CACHE_BODY"));assert!(!frame.contains("STALE_CANONICAL_BODY"));
-    let commands=ui.activate(HitAction::Copy);
-    assert!(matches!(&commands[..],[UiCommand::Copy(value)] if value.contains("AUTHORIZED_CACHE_BODY") && !value.contains("STALE_CANONICAL_BODY")));
+    let frame = render(&mut ui);
+    assert!(frame.contains("AUTHORIZED_CACHE_BODY"));
+    assert!(!frame.contains("STALE_CANONICAL_BODY"));
+    let commands = ui.activate(HitAction::Copy);
+    assert!(
+        matches!(&commands[..],[UiCommand::Copy(value)] if value.contains("AUTHORIZED_CACHE_BODY") && !value.contains("STALE_CANONICAL_BODY"))
+    );
 }

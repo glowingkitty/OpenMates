@@ -9,6 +9,7 @@ MAIN_PROCESSING_FAILURE_MARKER: Final = "__main_processing_failure__"
 MAIN_PROCESSING_FAILURE_REASONS: Final = frozenset(
     {
         "anonymous_usage_limit",
+        "insufficient_credits",
         "orchestration_budget_limit",
         "orchestration_output_limit",
         "provider_exhausted",

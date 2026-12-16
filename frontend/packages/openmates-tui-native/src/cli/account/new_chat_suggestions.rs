@@ -128,11 +128,15 @@ mod tests {
         };
         assert_eq!(key_limit(&with(&[])).ok().unwrap(), Some(10));
         assert_eq!(
-            key_limit(&with(&[("limit", serde_json::json!("5"))])).ok().unwrap(),
+            key_limit(&with(&[("limit", serde_json::json!("5"))]))
+                .ok()
+                .unwrap(),
             Some(5)
         );
         assert_eq!(
-            key_limit(&with(&[("limit", serde_json::json!("abc"))])).ok().unwrap(),
+            key_limit(&with(&[("limit", serde_json::json!("abc"))]))
+                .ok()
+                .unwrap(),
             None
         );
         assert!(key_limit(&with(&[("limit", serde_json::json!("-1"))])).is_err());

@@ -121,9 +121,12 @@ pub(super) async fn remove(
         None => {
             use std::io::Write;
             let mut stdout = std::io::stdout();
-            write!(stdout, "Project source removal. Type {source} to continue: ")
-                .and_then(|()| stdout.flush())
-                .map_err(|_| Error::Io)?;
+            write!(
+                stdout,
+                "Project source removal. Type {source} to continue: "
+            )
+            .and_then(|()| stdout.flush())
+            .map_err(|_| Error::Io)?;
             let answer = tokio::task::spawn_blocking(|| {
                 let mut line = String::new();
                 std::io::stdin().read_line(&mut line).map(|_| line)
@@ -143,6 +146,8 @@ pub(super) async fn remove(
     if cancel.is_cancelled() {
         return Err(Error::Cancelled.into());
     }
-    let value = service.delete_source(selector, source, &confirmation).await?;
+    let value = service
+        .delete_source(selector, source, &confirmation)
+        .await?;
     output(i, value, format!("Project source removed: {source}"))
 }

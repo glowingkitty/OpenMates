@@ -19,37 +19,65 @@ pub(super) fn supported(i: &Invocation) -> bool {
 pub(super) fn normalize_refresh_arguments(arguments: &mut Vec<std::ffi::OsString>) {
     let mut at = 1;
     while at < arguments.len() {
-        let Some(token) = arguments[at].to_str() else { return; };
-        if token == "--" { return; }
+        let Some(token) = arguments[at].to_str() else {
+            return;
+        };
+        if token == "--" {
+            return;
+        }
         if let Some(option) = token.strip_prefix("--") {
             let key = option.split('=').next().unwrap_or("");
-            if !super::catalog().global_flags.iter().any(|name| name == key) { return; }
-            let switch = super::catalog().flags.iter().find(|flag| flag.long == key)
+            if !super::catalog().global_flags.iter().any(|name| name == key) {
+                return;
+            }
+            let switch = super::catalog()
+                .flags
+                .iter()
+                .find(|flag| flag.long == key)
                 .is_some_and(|flag| flag.arity == "switch");
-            at += if !option.contains('=') && !switch { 2 } else { 1 };
-        } else if token == "drafts" { break; }
-        else { return; }
+            at += if !option.contains('=') && !switch {
+                2
+            } else {
+                1
+            };
+        } else if token == "drafts" {
+            break;
+        } else {
+            return;
+        }
     }
-    if at >= arguments.len() { return; }
+    if at >= arguments.len() {
+        return;
+    }
     at += 1;
     while at < arguments.len() {
-        if arguments[at] == "--" { break; }
+        if arguments[at] == "--" {
+            break;
+        }
         if arguments[at] == "--refresh" {
-            if let Some(value) = arguments.get(at + 1).and_then(|value| value.to_str())
-                .filter(|value| !value.is_empty() && !value.starts_with("--")) {
+            if let Some(value) = arguments
+                .get(at + 1)
+                .and_then(|value| value.to_str())
+                .filter(|value| !value.is_empty() && !value.starts_with("--"))
+            {
                 // Separated scalar values retain any equals signs verbatim.
                 let value = value.to_owned();
                 arguments[at] = format!("--refresh={value}").into();
                 arguments.remove(at + 1);
             }
-        } else if let Some(value) = arguments[at].to_str().and_then(|arg| arg.strip_prefix("--refresh=")) {
+        } else if let Some(value) = arguments[at]
+            .to_str()
+            .and_then(|arg| arg.strip_prefix("--refresh="))
+        {
             let value = value.split('=').next().unwrap_or("").to_owned();
             arguments[at] = format!("--refresh={value}").into();
         }
         at += 1;
     }
 }
-fn force_refresh(i: &Invocation) -> bool { i.flags.get("refresh") == Some(&Value::Bool(true)) }
+fn force_refresh(i: &Invocation) -> bool {
+    i.flags.get("refresh") == Some(&Value::Bool(true))
+}
 fn legacy_error(message: impl Into<String>) -> CliError {
     CliError::Contract {
         code: "command_failed",
