@@ -867,6 +867,28 @@ run_svelte_check() {
     pkg_svelte_files["${pkg}"]=1
   done
 
+  # svelte-check needs several GB. On the restricted dev host it runs in E2B through
+  # heavy_slot (TASK-1761: a local run is stopped by the workload watchdog, which
+  # used to pass the gate silently). Elsewhere heavy_slot runs it locally.
+  svelte_check_output() {
+    local pkg="$1" pm="$2" out rc=0
+    if [[ "${pm}" == "pnpm" && -f "${repo_root}/scripts/heavy_slot.py" ]]; then
+      # The UI package needs more than node's default heap (CI uses the same 6 GB).
+      out="$(cd "${repo_root}" && NODE_OPTIONS=--max-old-space-size=6144 OPENMATES_HEAVY_REMOTE_ENV=NODE_OPTIONS \
+        timeout 600 python3 scripts/heavy_slot.py run -- bash -c \
+        "cd ${pkg} && pnpm exec svelte-kit sync 2>&1 | tail -1; pnpm exec svelte-check --tsconfig ./tsconfig.json 2>&1 | tail -400" 2>&1)" || rc=$?
+    elif [[ "${pm}" == "pnpm" ]]; then
+      out="$(cd "${pkg}" && { pnpm exec svelte-kit sync >/dev/null 2>&1; timeout 300 pnpm exec svelte-check --tsconfig ./tsconfig.json 2>&1; })" || rc=$?
+    else
+      out="$(timeout 300 npm --prefix "${pkg}" exec -- svelte-check --tsconfig "${pkg}/tsconfig.json" 2>&1)" || rc=$?
+    fi
+    if ! grep -q "svelte-check found" <<<"${out}"; then
+      echo "NOT-RUN: exit ${rc}, $(grep -v '^[[:space:]]*$' <<<"${out}" | tail -1 | cut -c1-160)"
+      return 0
+    fi
+    printf '%s\n' "${out}"
+  }
+
   # Run svelte-check for each package with changed Svelte files
   # Note: We check the entire package but filter output to only show errors in changed files
   local pkg
@@ -894,10 +916,10 @@ run_svelte_check() {
     if [[ "${pnpm_cmd}" == "pnpm" ]]; then
       local check_output=""
       # Try the check script first (for SvelteKit apps), then fall back to svelte-check directly
-      if grep -q '"check"' "${pkg}/package.json" 2>/dev/null; then
-        check_output="$(timeout 60 pnpm -C "${pkg}" run check --if-present 2>&1 || true)"
-      else
-        check_output="$(timeout 60 pnpm -C "${pkg}" exec svelte-check --tsconfig "${pkg}/tsconfig.json" 2>&1 || true)"
+      check_output="$(svelte_check_output "${pkg}" "${pnpm_cmd}")"
+      if [[ "${check_output}" == "NOT-RUN:"* ]]; then
+        echo "Svelte: NOT RUN for ${pkg#${repo_root}/} (${check_output#NOT-RUN: })" >&2
+        continue
       fi
       
       if [[ -z "${check_output}" ]] || echo "${check_output}" | grep -qi "no issues found\|no errors\|✓" >/dev/null 2>&1; then
@@ -921,10 +943,10 @@ run_svelte_check() {
       fi
     else
       local check_output=""
-      if grep -q '"check"' "${pkg}/package.json" 2>/dev/null; then
-        check_output="$(timeout 60 npm --prefix "${pkg}" run check --if-present 2>&1 || true)"
-      else
-        check_output="$(timeout 60 npm --prefix "${pkg}" exec -- svelte-check --tsconfig "${pkg}/tsconfig.json" 2>&1 || true)"
+      check_output="$(svelte_check_output "${pkg}" "${pnpm_cmd}")"
+      if [[ "${check_output}" == "NOT-RUN:"* ]]; then
+        echo "Svelte: NOT RUN for ${pkg#${repo_root}/} (${check_output#NOT-RUN: })" >&2
+        continue
       fi
       
       if [[ -z "${check_output}" ]] || echo "${check_output}" | grep -qi "no issues found\|no errors\|✓" >/dev/null 2>&1; then

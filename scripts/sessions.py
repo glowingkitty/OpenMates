@@ -11158,7 +11158,7 @@ def _wait_and_acquire_session_lock(
         time.sleep(min(poll, max(1, int(deadline - now))))
 
 
-LINT_TIMEOUT = 300  # Lint can be slow for tsc/svelte-check across many files
+LINT_TIMEOUT = 600  # svelte-check runs in E2B, about 2 min per package (TASK-1761)
 
 
 def _get_lint_flags(files: list[str]) -> list[str]:
