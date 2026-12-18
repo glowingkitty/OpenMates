@@ -27,6 +27,7 @@ OTHER_CHAT = CHAT_IDS[5]
 LONG_CHAT_MESSAGES = 130
 SKIP_SPECIALS = {"date-created", "date-updated", "user-created", "user-updated", "alias", "no-data", "group"}
 SQL_FALLBACKS: list[str] = []
+SQL_REJECTIONS: list[str] = []
 
 
 def sha(value: str) -> str:
@@ -137,7 +138,12 @@ def post(client: httpx.Client, collection: str, rows: list[dict]) -> tuple[list[
 
 
 def sql_insert(collection: str, row: dict) -> bool:
-    """Fallback insert for a row Directus refuses; JSON values as json, lists as csv."""
+    """Fallback insert for a row Directus refuses; JSON values as json, lists as csv.
+
+    A row the table's own constraints reject (e.g. an owner check needing a
+    real owner) is recorded in SQL_REJECTIONS and skipped: both backends then
+    read the same, smaller table, so the comparison itself is unchanged.
+    """
     url = os.environ.get("OM_PARITY_DATABASE_URL")
     if not url:
         return False
@@ -149,7 +155,11 @@ def sql_insert(collection: str, row: dict) -> bool:
     columns = ", ".join(f'"{key}"' for key in values)
     marks = ", ".join(["%s"] * len(values))
     with psycopg.connect(url, autocommit=True) as connection:
-        connection.execute(f'INSERT INTO "{collection}" ({columns}) VALUES ({marks})', list(values.values()))
+        try:
+            connection.execute(f'INSERT INTO "{collection}" ({columns}) VALUES ({marks})', list(values.values()))
+        except psycopg.errors.IntegrityError as error:
+            SQL_REJECTIONS.append(f"{collection}: {error.diag.constraint_name or type(error).__name__}")
+            return False
     SQL_FALLBACKS.append(collection)
     return True
 
@@ -177,7 +187,8 @@ def seed_schema_sweep(client: httpx.Client, schema: Schema, collections: list[di
         pending = later
         if not pending:
             break
-    return {"errors": {k: v for k, v in errors.items() if v}, "unseeded": pending, "sql_fallbacks": SQL_FALLBACKS}
+    return {"errors": {k: v for k, v in errors.items() if v}, "unseeded": pending, "sql_fallbacks": SQL_FALLBACKS,
+            "sql_rejections": SQL_REJECTIONS}
 
 
 def hot_rows(schema: Schema) -> dict[str, list[dict]]:
