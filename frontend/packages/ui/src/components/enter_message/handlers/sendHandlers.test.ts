@@ -169,6 +169,8 @@ describe('shouldAwaitAITaskStart', () => {
 
 describe('createKeyboardHandlingExtension', () => {
   // contract-test: direct surface=gui.web assertions=message-input.send.ownership,message-input.drafts.preview-persistence
+  // The first import of ./sendHandlers loads the whole send module graph (about 5 s cold
+  // in CI sandboxes); the timeout covers that import, not the behavior under test.
   it('lets plain Enter insert a newline instead of dispatching send events', async () => {
     const { createKeyboardHandlingExtension } = await import('./sendHandlers');
     const fakeEditor = {
@@ -191,5 +193,5 @@ describe('createKeyboardHandlingExtension', () => {
 
     expect(handled).toBe(false);
     expect(fakeEditor.view.dom.dispatchEvent).not.toHaveBeenCalled();
-  });
+  }, 30_000);
 });

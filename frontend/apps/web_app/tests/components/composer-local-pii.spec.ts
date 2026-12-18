@@ -330,6 +330,36 @@ test.describe('Local PII composer integration', () => {
     await finishOutboundAudit(page, testInfo);
   });
 
+  // Downloads and runs the real pinned model. The model drops names next to the
+  // employer sentence unless the composer scans overlapping short windows.
+  // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,pii.web.local-bounded-inference
+  test('highlights every name in a longer mail', async ({ page, context }, testInfo) => {
+    test.setTimeout(150_000);
+    const finishOutboundAudit = auditOutboundRequests(context);
+    // Content-free detector lifecycle lines ([webPII] ...), attached for diagnosis.
+    const detectorLines: string[] = [];
+    page.on('console', message => { if (message.text().startsWith('[webPII]')) detectorLines.push(`${message.type()}: ${message.text()}`); });
+    const editor = await openComposer(page);
+    const names = page.locator('[data-testid="pii-highlight"][data-pii-type="PERSON_NAME"]');
+    const mail = 'Hallo Herr Neumann,\n\n'
+      + 'mein Name ist Markus Behrens, ich arbeite seit 2019 als Backend-Entwickler bei der '
+      + 'Nordwerk Software GmbH in Hamburg. Seit März liegen die Kundendaten unseres '
+      + 'Zahlungsdienstes (Namen, IBANs, Adressen) unverschlüsselt auf einem Testserver, der aus '
+      + 'dem Internet erreichbar ist. Mein Teamleiter Stefan Albrecht weiß davon und will es nicht melden.\n\n'
+      + 'Bitte nur über Signal: +49 151 23456789. Meine private Adresse ist m.behrens@example.org. '
+      + 'Nicht an meine Firmenmail schreiben.';
+    try {
+      await editor.fill(mail);
+      await expect(editor).toContainText('Stefan Albrecht');
+      await expect.poll(async () => (await names.allTextContents()).join(' '), { timeout: MODEL_TIMEOUT })
+        .toMatch(/Neumann[\s\S]*Behrens[\s\S]*Albrecht/);
+      await testInfo.attach('long-mail-names', { body: await page.getByTestId('message-editor').screenshot(), contentType: 'image/png' });
+    } finally {
+      await testInfo.attach('detector-lifecycle', { body: detectorLines.join('\n') || '(none)', contentType: 'text/plain' });
+    }
+    await finishOutboundAudit(page, testInfo);
+  });
+
   // A deliberately nonresponsive worker verifies the latency guard; the case
   // above independently verifies actual model inference and warm recovery.
   // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude

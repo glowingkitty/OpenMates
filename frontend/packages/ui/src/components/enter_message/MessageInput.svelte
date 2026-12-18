@@ -164,7 +164,7 @@
     
     // PII Detection
     import { detectPII, restorePIIInText, type PIIMatch, type PIIDetectionOptions, type PersonalDataForDetection } from './services/piiDetectionService';
-    import { createWebPIIScanContext, detectPIIForWeb, preloadWebPIIDetector, resetWebPIIDetector, isWebPIIModelEnabled, isWebPIIModelSupported, webPIIDetectorState, type WebPIIScanContext } from './services/webPIIDetectionService';
+    import { WebPIIResetError, createWebPIIScanContext, detectPIIForWeb, preloadWebPIIDetector, resetWebPIIDetector, isWebPIIModelEnabled, isWebPIIModelSupported, webPIIDetectorState, type WebPIIScanContext } from './services/webPIIDetectionService';
     import { mergeWebPIIMatches } from './services/webPIIMatches';
     import { piiScanText } from './services/piiScanText';
     import { claimWebPIIFallbackNotice } from './services/webPIIFallbackNotice';
@@ -1312,6 +1312,9 @@
                 detectedPII = [];
                 currentPIIDecorations = [];
                 lastPIIText = '';
+                // The reset dropped the running scan and its highlights: scan the
+                // current draft again now, not only after the next keystroke.
+                if (editor && !editor.isDestroyed) void runPIIDetectionImmediate(editor);
             }
             piiModelOwner = owner;
         });
@@ -3436,9 +3439,11 @@
         if (piiScanText(editor) !== scanText) return true;
         if (!scanText.trim()) return false;
         const options = buildPIIDetectionOptions();
-        // The exact send-time scan (reused by the send itself), then positions in the composer text.
+        // The exact send-time scan, reused by the send itself: what it finds is what the send
+        // replaces, so it alone decides. Only when it does not run (guest, model off, long text)
+        // does the composer scan the text itself; never both, each is a full model pass.
         const sendFound = await scanComposerTextForSend(editor.getJSON(), new Set(piiExclusions), modelSelection);
-        const atSend = await detectPIIForWeb(scanText, options, createWebPIIScanContext());
+        const atSend = sendFound === null ? await detectPIIForWeb(scanText, options, createWebPIIScanContext()) : [];
         if (editor.isDestroyed || piiScanText(editor) !== scanText) return false;
         const shownIds = new Set(shown.map((match) => match.id));
         const shownTexts = new Set(shown.map((match) => match.match));
@@ -3562,10 +3567,20 @@
                 // background and show those spans once they are known.
                 publish(await detectPIIForWeb(scanText, detectionOptions, { purpose: 'document' }));
             }
-        } catch {
+        } catch (error) {
             // Final send independently verifies this snapshot and blocks on model
-            // failure. A preview must never log the SDK exception or private text.
-            if (stillCurrent()) lastPIIText = '';
+            // failure. A preview must never log the SDK exception or private text:
+            // only the error kind, so a stopped preview is visible in logs.
+            console.info('[webPII] Preview scan stopped:', (error as Error)?.name ?? 'unknown', stillCurrent());
+            if (stillCurrent()) {
+                lastPIIText = '';
+                // A reset (settings, account or retry) dropped this scan. Other store
+                // subscribers may still be resetting in this tick, so scan the
+                // unchanged draft again once they have settled.
+                if (error instanceof WebPIIResetError) setTimeout(() => {
+                    if (stillCurrent() && lastPIIText === '') void runPIIDetectionImmediate(editor);
+                }, 0);
+            }
         }
     }
 
