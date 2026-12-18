@@ -32,6 +32,7 @@ from backend.shared.providers.typesafe.client import DecisionRequestTooLarge
 from backend.shared.providers.typesafe.batching import (
     MAX_DECISION_BATCHES, DecisionRequest, evaluate_batches, question_batches,
 )
+from backend.shared.providers.typesafe.budget import sizing_cache
 from backend.shared.providers.typesafe.models import ChoiceAnswer, DecisionResponse
 
 from backend.shared.python_utils import turn_timeline
@@ -351,7 +352,14 @@ def _question_batches(state: dict[str, Any], questions: dict[str, dict[str, Any]
     return [dict(batch.questions) for batch in question_batches(state, questions)]
 
 
-async def _evaluate_preprocessing_questions(*, state: dict[str, Any], questions: dict[str, dict[str, Any]],
+async def _evaluate_preprocessing_questions(**kwargs: Any) -> DecisionResponse:
+    # One sizing scope per decision: packing and the client's own request check
+    # count each text once instead of re-tokenizing the catalogue per pass.
+    with sizing_cache():
+        return await _evaluate_sized_preprocessing_questions(**kwargs)
+
+
+async def _evaluate_sized_preprocessing_questions(*, state: dict[str, Any], questions: dict[str, dict[str, Any]],
                                            secrets_manager: Optional[SecretsManager], model_id: str,
                                            telemetry_task_id: Optional[str] = None,
                                            priority_questions: frozenset[str] = frozenset(),

@@ -2914,6 +2914,9 @@ async def _async_process_ai_skill_ask_task(
 
     turn_timeline.bind_request(request_data)
     turn_timeline.mark("worker_task_started")
+    # Open the turn's decision connection while context loads (no user content).
+    from backend.apps.ai.processing.jev_decisions import start_turn_decision_warmup
+    start_turn_decision_warmup()
     from backend.apps.ai.processing.stage_one_handoff import request_fingerprint, load_stage_one
     routing_fingerprint = (request_fingerprint(request_data.model_dump(mode="json"), skill_config.model_dump(mode="json"))
                            if stage_one_routing_ref else "")
@@ -6644,6 +6647,12 @@ def process_ai_skill_ask_task(
         # Latency marks written in the background finish before the loop closes.
         from backend.shared.python_utils import turn_timeline
         loop.run_until_complete(turn_timeline.flush())
+        import httpx
+        from backend.apps.ai.processing.jev_decisions import close_turn_decision_http_client
+        try:
+            loop.run_until_complete(close_turn_decision_http_client())
+        except (httpx.HTTPError, OSError, RuntimeError):
+            logger.warning("Decision connection cleanup failed", exc_info=True)
         # Provider transports belong to this task's event loop. Close them while
         # that loop is alive; cleanup must never replace the task outcome.
         try:

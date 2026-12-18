@@ -53,7 +53,15 @@ def estimate_text_tokens(text: str) -> int:
 
 @contextmanager
 def sizing_cache():
-    """Reuse estimates only during one synchronous packing operation."""
+    """Reuse estimates within one decision request's packing and validation.
+
+    A nested scope reuses the outer cache, so packing a request and validating
+    the packed batches count the same text once. The cache lives only for that
+    request; nothing outlives the scope.
+    """
+    if _sizing_cache.get() is not None:
+        yield
+        return
     token = _sizing_cache.set({})
     try:
         yield

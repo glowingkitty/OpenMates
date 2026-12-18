@@ -51,6 +51,18 @@ def _pack_batches(
             raise DecisionRequestTooLarge("batch state exceeds its serialized bound")
         JevDecisionClient._validate_request(request.state, request.questions)
 
+    # Every bound is monotonic in the rows, so when the whole set fits, greedy
+    # packing would return exactly this one batch. Validate it once instead of
+    # re-validating each growing prefix (quadratic tokenizer work per turn).
+    if items:
+        whole = build(list(items))
+        try:
+            validate(whole)
+        except DecisionRequestTooLarge:
+            pass  # Fall back to the greedy partition below.
+        else:
+            return [whole]
+
     for item in items:
         proposed = build([*current, item])
         try:
