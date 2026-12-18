@@ -4,6 +4,7 @@ use serde_json::json;
 
 use super::{
     catalog::{Column, Kind, Special, Table},
+    error::GatewayError,
     query::{Query, parse_qs},
     serialize::{encode, js_number, reserialize_json},
     sql::plan,
@@ -130,21 +131,23 @@ fn rejects_unknown_fields_and_operators() {
 }
 
 #[test]
-fn empty_in_list_matches_nothing_and_empty_nin_everything() {
-    let none = Query::from_value(&json!({"filter": {"status": {"_in": []}}})).expect("parses");
-    assert!(
-        plan(&table(), &none, 100, None)
-            .expect("plans")
-            .sql
-            .contains("WHERE ((FALSE))")
-    );
-    let all = Query::from_value(&json!({"filter": {"status": {"_nin": []}}})).expect("parses");
-    assert!(
-        plan(&table(), &all, 100, None)
-            .expect("plans")
-            .sql
-            .contains("WHERE ((TRUE))")
-    );
+fn empty_json_list_operators_are_invalid_queries_like_directus() {
+    // Directus validate-query `validateList`: an empty array for a list
+    // operator is a 400 INVALID_QUERY, never an empty or full match.
+    for operator in ["_in", "_nin", "_between", "_nbetween"] {
+        let query =
+            Query::from_value(&json!({"filter": {"status": {operator: []}}})).expect("parses");
+        match plan(&table(), &query, 100, None) {
+            Err(GatewayError::InvalidQuery(reason)) => {
+                assert_eq!(
+                    reason,
+                    format!("\"{operator}\" has to be an array of values")
+                );
+            }
+            Err(other) => panic!("{operator}: expected InvalidQuery, got {other:?}"),
+            Ok(_) => panic!("{operator}: empty list was accepted"),
+        }
+    }
 }
 
 #[test]

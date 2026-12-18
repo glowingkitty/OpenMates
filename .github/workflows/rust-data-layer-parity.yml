@@ -629,6 +629,8 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/parity-python"
           "$RUNNER_TEMP/parity-python/bin/pip" install 'httpx==0.28.1' 'PyYAML==6.0.3' 'requests==2.32.5' 'python-dotenv==1.2.2' 'psycopg[binary]==3.2.9' 'redis' 'pydantic'
+          # The adapter layer imports the real DirectusService and its dependencies.
+          "$RUNNER_TEMP/parity-python/bin/pip" install --quiet -r backend/core/api/requirements.txt
           OM_PARITY_ITEMS_SUMMARY="$RUNNER_TEMP/items-gateway-summary.json" \
             "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/items_gateway_parity.py
       - name: Compare the message window and sync feed with the extensions

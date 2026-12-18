@@ -88,7 +88,9 @@ def send(client: httpx.Client, case: Case, *, bearer: str | None = None) -> http
     """Issue the case on one client."""
     headers = {}
     if case.token is not None:
-        headers["Authorization"] = f"Bearer {case.token}"
+        # An empty token is sent as "Bearer" alone: HTTP header values cannot
+        # end in whitespace, so "Bearer " never reaches a server either.
+        headers["Authorization"] = f"Bearer {case.token}" if case.token else "Bearer"
     elif bearer == "":
         headers["Authorization"] = ""
     return client.request(case.method, case.path, params=encode_params(case.params),
@@ -141,7 +143,8 @@ def compare_responses(case: Case, directus: httpx.Response, gateway: httpx.Respo
     if case.status_only:
         return None
     if directus.status_code != gateway.status_code:
-        return f"status directus={directus.status_code} gateway={gateway.status_code}: {gateway.text[:160]}"
+        return (f"status directus={directus.status_code} gateway={gateway.status_code}: "
+                f"directus={directus.text[:300]} gateway={gateway.text[:160]}")
     try:
         left, right = directus.json(), gateway.json()
     except ValueError:

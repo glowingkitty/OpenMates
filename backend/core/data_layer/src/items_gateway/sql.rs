@@ -353,6 +353,14 @@ impl Builder<'_> {
                 true,
                 true,
             ),
+            // Directus' validate-query (validateList) refuses an empty JSON
+            // array for list operators before any SQL; a query-string `""`
+            // was already split into `[""]` by parseFilter and passes.
+            "_in" | "_nin" | "_between" | "_nbetween" if matches!(value, Value::Array(items) if items.is_empty()) => {
+                Err(invalid(format!(
+                    "\"{operator}\" has to be an array of values"
+                )))
+            }
             "_in" => Ok(match self.bind_list(column, value)? {
                 Some(list) => format!("{reference} = ANY ({list})"),
                 None => "FALSE".to_owned(),
