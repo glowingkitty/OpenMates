@@ -1,4 +1,5 @@
 /** Local model detector. Input/results exist only in worker/page memory. */
+import { currentWebPIIModelLabels } from './webPIIModelLabels';
 import { get, writable } from 'svelte/store';
 import { personalDataStore } from '../../../stores/personalDataStore';
 import { detectPII, type PIIDetectionOptions, type PIIMatch } from './piiDetectionService';
@@ -48,7 +49,7 @@ export function isWebPIIModelEnabled(): boolean {
   if (!isWebPIIModelSupported()) return false;
   installPreferenceLifecycle();
   const settings = get(personalDataStore.settings);
-  return get(personalDataStore.enhancementReady) && settings.masterEnabled && settings.enhancedEnabled !== false;
+  return get(personalDataStore.enhancementReady) && settings.masterEnabled;
 }
 
 let worker: Worker | undefined;
@@ -65,7 +66,7 @@ let preferenceLifecycleInstalled = false;
 let previousPreferenceState: string | undefined;
 function synchronizePreferences(): void {
   const settings = get(personalDataStore.settings);
-  const current = JSON.stringify([settings.masterEnabled, settings.enhancedEnabled !== false,
+  const current = JSON.stringify([settings.masterEnabled, true,
     get(personalDataStore.enhancementReady)]);
   const changed = previousPreferenceState !== undefined && previousPreferenceState !== current;
   // Publish the authority first: reset notifications can synchronously read it.
@@ -87,6 +88,7 @@ function installPreferenceLifecycle(): void {
 function failWorker(expectedGeneration = generation, failureCode?: WebPIIBrokerFailure): void {
   if (expectedGeneration !== generation) return;
   const error = new Error('Enhanced private data detection is unavailable. Basic protection remains active.');
+  console.warn('[webPII] Local model stopped; pattern check continues.', failureCode ?? '');
   failure = error;
   broker?.dispose(); broker = undefined; brokerReady = undefined;
   worker?.terminate(); worker = undefined; ready = undefined;
@@ -149,10 +151,17 @@ function request(kind: 'load' | 'scan', text?: string): Promise<WebPIIEntity[]> 
       pending.set(id, { resolve, reject, timer: setTimeout(() => failWorker(requestGeneration), kind === 'load' ? 180_000 : 60_000) });
       void brokerReady!.then(() => {
         if (requestGeneration === generation && worker === target && !failure && isWebPIIModelEnabled()) {
-          target.postMessage({ id, kind, ...(text === undefined ? {} : { text }) });
+          target.postMessage({ id, kind, ...(text === undefined ? {} : { text, labels: currentWebPIIModelLabels() }) });
         }
-      }).catch(() => failWorker(requestGeneration));
-    } catch { failWorker(requestGeneration); reject(new Error('The private data detector could not start.')); }
+      }).catch((error: unknown) => {
+        console.error('[webPII] Scan could not be handed to the detector:', (error as Error)?.name ?? 'unknown');
+        failWorker(requestGeneration);
+      });
+    } catch (error) {
+      console.error('[webPII] Detector could not start:', (error as Error)?.name ?? 'unknown');
+      failWorker(requestGeneration);
+      reject(new Error('The private data detector could not start.'));
+    }
   });
 }
 
@@ -315,6 +324,7 @@ export async function detectPIIForWeb(text: string, options: PIIDetectionOptions
     excludedIds: options.excludedIds ? new Set(options.excludedIds) : undefined,
     disabledCategories: options.disabledCategories ? new Set(options.disabledCategories) : undefined,
     personalDataEntries: options.personalDataEntries?.map(entry => ({ ...entry, additionalTexts: entry.additionalTexts ? [...entry.additionalTexts] : undefined })),
+    neverFlag: options.neverFlag ? [...options.neverFlag] : undefined,
   };
   // Capture the complete existing detector result with the same options before
   // asynchronous model work. If basic detection itself fails, propagate it.

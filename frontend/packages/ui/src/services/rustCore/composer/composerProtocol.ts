@@ -15,7 +15,7 @@ export interface ComposerPersonalEntry {
 	id: string; textToHide?: string; replaceWith: string; additionalTexts?: string[]; type?: string;
 }
 export interface ComposerDetectOptions {
-	excludedIds?: string[]; disabledCategories?: string[]; personalDataEntries?: ComposerPersonalEntry[];
+	excludedIds?: string[]; disabledCategories?: string[]; neverFlag?: string[]; personalDataEntries?: ComposerPersonalEntry[];
 }
 /** A detected span without its text; `text.substring(startIndex, endIndex)` is the match. */
 export interface ComposerMatch { type: string; startIndex: number; endIndex: number; placeholder: string; id: string }

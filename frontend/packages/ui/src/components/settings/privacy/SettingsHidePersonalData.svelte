@@ -20,10 +20,14 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
 <script lang="ts">
     import { createEventDispatcher, onMount } from 'svelte';
     import { text } from '@repo/ui';
+    import { notificationStore } from '../../../stores/notificationStore';
     import { getApiEndpoint, apiEndpoints } from '../../../config/api';
     import { SettingsItem, SettingsSectionHeading } from '../../settings/elements';
     import SecurityAuth from '../security/SecurityAuth.svelte';
-    import { personalDataStore, type PersonalDataEntry } from '../../../stores/personalDataStore';
+    import { personalDataStore, isPIICategoryOn, type PersonalDataEntry, type NeverFlagWord } from '../../../stores/personalDataStore';
+    import { webPIIDetectorState } from '../../enter_message/services/webPIIDetectionService';
+    import SettingsInfoBox from './../elements/SettingsInfoBox.svelte';
+    import SettingsInput from './../elements/SettingsInput.svelte';
     import { isSensitiveAuthValid, recordSensitiveAuthSuccess } from '../../../stores/sensitiveAuthStore';
 
     const dispatch = createEventDispatcher();
@@ -97,18 +101,19 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
 
     // ─── Store Subscriptions ─────────────────────────────────────────────────
 
-    let piiSettings = $state({ masterEnabled: true, enhancedEnabled: true, categories: {} as Record<string, boolean> });
+    let piiSettings = $state({ masterEnabled: true, enhancedEnabled: true, neverFlag: [] as NeverFlagWord[], categories: {} as Record<string, boolean> });
     personalDataStore.settings.subscribe((s) => { piiSettings = s; });
 
     let enhancementReady = $state(false);
     const unsubscribeEnhancementReady = personalDataStore.enhancementReady.subscribe(value => { enhancementReady = value; });
     onMount(() => unsubscribeEnhancementReady);
 
-    function handleEnhancedToggle() {
-        void personalDataStore.toggleEnhanced().catch(() => {
-            console.error("[SettingsHidePersonalData] Failed to save enhanced privacy preference");
-        });
-    }
+    /** The on-device check fell back to the quick check (slow device). */
+    let slowDevice = $state(false);
+    const unsubscribeDetector = webPIIDetectorState.subscribe((state) => {
+        slowDevice = state.fallbackReason !== undefined;
+    });
+    onMount(() => unsubscribeDetector);
 
     let allEntries: PersonalDataEntry[] = $state([]);
     personalDataStore.subscribe((entries) => { allEntries = entries; });
@@ -129,11 +134,27 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
     // ─── Category Toggles ────────────────────────────────────────────────────
 
     function isCategoryOn(category: string): boolean {
-        return piiSettings.categories[category] ?? true;
+        return isPIICategoryOn(piiSettings.categories, category);
     }
 
-    function handleCategoryToggle(category: string) {
-        personalDataStore.toggleCategory(category);
+    /** A privacy choice that could not be saved stays visible as an error; nothing fails silently. */
+    function savePrivacyChoice(saving: Promise<void>): void {
+        saving.catch(() => notificationStore.error($text('common.try_again')));
+    }
+
+    /** One row can cover several detector keys (e.g. passports, ID cards and driving licences). */
+    function handleCategoryToggle(...categories: string[]) {
+        savePrivacyChoice(personalDataStore.setCategoriesEnabled(categories, !isCategoryOn(categories[0])));
+    }
+
+    let addingWord = $state(false);
+    let newWord = $state('');
+
+    function submitNewWord() {
+        const word = newWord.trim();
+        if (word) savePrivacyChoice(personalDataStore.addNeverFlagWord(word));
+        newWord = '';
+        addingWord = false;
     }
 
     // ─── Icon Helpers ─────────────────────────────────────────────────────────
@@ -250,12 +271,12 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
     />
 {/if}
 
-<!-- Master Toggle: Hide personal data on/off -->
+<!-- Master toggle: Privacy protection on/off -->
 <div class="master-toggle-row">
     <SettingsItem
         type="heading"
         icon="subsetting_icon anonym"
-        title={$text('settings.privacy.hide_personal_data')}
+        title={$text('settings.privacy.privacy_protection')}
         hasToggle={true}
         checked={masterEnabled}
         disabled={!enhancementReady}
@@ -264,16 +285,11 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
     />
 </div>
 
-<SettingsItem
-    type="subsubmenu"
-    icon="subsetting_icon anonym"
-    title={$text('settings.privacy.enhanced_protection')}
-    hasToggle={true}
-    checked={piiSettings.enhancedEnabled}
-    disabled={!enhancementReady}
-    onClick={handleEnhancedToggle}
-    data-testid="enhanced-personal-data-protection"
-/>
+<div data-testid="personal-data-protection-note">
+    <SettingsInfoBox type="info" plain={false}>
+        <p>{slowDevice ? $text('settings.privacy.privacy_protection_slow_device') : $text('settings.privacy.privacy_protection_info')}</p>
+    </SettingsInfoBox>
+</div>
 
 <!-- ─── Contacts Section (unified Names, Addresses, Birthdays) ─────────────── -->
 <SettingsSectionHeading title={$text('settings.privacy.contacts')} icon="contact" />
@@ -319,8 +335,18 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
     />
 </div>
 
-<!-- ─── For Everyone Section (Auto-detected patterns) ─────────────────────── -->
-<SettingsSectionHeading title={$text('settings.privacy.for_everyone')} icon="user" />
+<!-- ─── What counts as personal ───────────────────────────────────────────── -->
+<SettingsSectionHeading title={$text('settings.privacy.what_counts_as_personal')} icon="user" />
+
+<SettingsItem
+    type="subsubmenu"
+    icon="user"
+    title={$text('settings.privacy.names')}
+    hasToggle={true}
+    checked={isCategoryOn('names')}
+    onClick={() => handleCategoryToggle('names')}
+    data-testid="personal-data-category-names"
+/>
 
 <SettingsItem
     type="subsubmenu"
@@ -329,6 +355,7 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
     hasToggle={true}
     checked={isCategoryOn('email_addresses')}
     onClick={() => handleCategoryToggle('email_addresses')}
+    data-testid="personal-data-category-email_addresses"
 />
 
 <SettingsItem
@@ -338,6 +365,18 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
     hasToggle={true}
     checked={isCategoryOn('phone_numbers')}
     onClick={() => handleCategoryToggle('phone_numbers')}
+    data-testid="personal-data-category-phone_numbers"
+/>
+
+<SettingsItem
+    type="subsubmenu"
+    icon="maps"
+    title={$text('settings.privacy.street_addresses')}
+    subtitleBottom={$text('settings.privacy.street_addresses_subtitle')}
+    hasToggle={true}
+    checked={isCategoryOn('addresses')}
+    onClick={() => handleCategoryToggle('addresses')}
+    data-testid="personal-data-category-addresses"
 />
 
 <SettingsItem
@@ -347,6 +386,7 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
     hasToggle={true}
     checked={isCategoryOn('credit_card_numbers')}
     onClick={() => handleCategoryToggle('credit_card_numbers')}
+    data-testid="personal-data-category-credit_card_numbers"
 />
 
 <SettingsItem
@@ -356,6 +396,7 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
     hasToggle={true}
     checked={isCategoryOn('iban_bank_account')}
     onClick={() => handleCategoryToggle('iban_bank_account')}
+    data-testid="personal-data-category-iban_bank_account"
 />
 
 <SettingsItem
@@ -365,33 +406,38 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
     hasToggle={true}
     checked={isCategoryOn('tax_id_vat')}
     onClick={() => handleCategoryToggle('tax_id_vat')}
-/>
-
-<SettingsItem
-    type="subsubmenu"
-    icon="coins"
-    title={$text('settings.privacy.crypto_wallets')}
-    hasToggle={true}
-    checked={isCategoryOn('crypto_wallets')}
-    onClick={() => handleCategoryToggle('crypto_wallets')}
+    data-testid="personal-data-category-tax_id_vat"
 />
 
 <SettingsItem
     type="subsubmenu"
     icon="lock"
-    title={$text('settings.privacy.social_security_numbers')}
-    hasToggle={true}
-    checked={isCategoryOn('social_security_numbers')}
-    onClick={() => handleCategoryToggle('social_security_numbers')}
-/>
-
-<SettingsItem
-    type="subsubmenu"
-    icon="lock"
-    title={$text('settings.privacy.passport_numbers')}
+    title={$text('settings.privacy.passport_and_id_numbers')}
     hasToggle={true}
     checked={isCategoryOn('passport_numbers')}
-    onClick={() => handleCategoryToggle('passport_numbers')}
+    onClick={() => handleCategoryToggle('passport_numbers', 'government_ids', 'drivers_licenses')}
+    data-testid="personal-data-category-passport_numbers"
+/>
+
+<SettingsItem
+    type="subsubmenu"
+    icon="maps"
+    title={$text('settings.privacy.city_names')}
+    subtitleBottom={$text('settings.privacy.city_names_subtitle')}
+    hasToggle={true}
+    checked={isCategoryOn('cities')}
+    onClick={() => handleCategoryToggle('cities')}
+    data-testid="personal-data-category-cities"
+/>
+
+<SettingsItem
+    type="subsubmenu"
+    icon="business"
+    title={$text('settings.privacy.companies_and_organisations')}
+    hasToggle={true}
+    checked={isCategoryOn('organisations')}
+    onClick={() => handleCategoryToggle('organisations')}
+    data-testid="personal-data-category-organisations"
 />
 
 <!-- ─── For Developers Section ────────────────────────────────────────────── -->
@@ -400,37 +446,11 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
 <SettingsItem
     type="subsubmenu"
     icon="secret"
-    title={$text('settings.privacy.api_keys')}
+    title={$text('settings.privacy.api_keys_and_secrets')}
     hasToggle={true}
     checked={isCategoryOn('api_keys')}
-    onClick={() => handleCategoryToggle('api_keys')}
-/>
-
-<SettingsItem
-    type="subsubmenu"
-    icon="secret"
-    title={$text('settings.privacy.jwt_tokens')}
-    hasToggle={true}
-    checked={isCategoryOn('jwt_tokens')}
-    onClick={() => handleCategoryToggle('jwt_tokens')}
-/>
-
-<SettingsItem
-    type="subsubmenu"
-    icon="lock"
-    title={$text('settings.privacy.private_keys')}
-    hasToggle={true}
-    checked={isCategoryOn('private_keys')}
-    onClick={() => handleCategoryToggle('private_keys')}
-/>
-
-<SettingsItem
-    type="subsubmenu"
-    icon="secret"
-    title={$text('settings.privacy.generic_secrets')}
-    hasToggle={true}
-    checked={isCategoryOn('generic_secrets')}
-    onClick={() => handleCategoryToggle('generic_secrets')}
+    onClick={() => handleCategoryToggle('api_keys', 'jwt_tokens', 'private_keys', 'generic_secrets')}
+    data-testid="personal-data-category-api_keys"
 />
 
 <SettingsItem
@@ -440,34 +460,46 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
     hasToggle={true}
     checked={isCategoryOn('ip_addresses')}
     onClick={() => handleCategoryToggle('ip_addresses')}
+    data-testid="personal-data-category-ip_addresses"
 />
 
-<SettingsItem
-    type="subsubmenu"
-    icon="server"
-    title={$text('settings.privacy.mac_addresses')}
-    hasToggle={true}
-    checked={isCategoryOn('mac_addresses')}
-    onClick={() => handleCategoryToggle('mac_addresses')}
-/>
+<!-- ─── Never flagged ─────────────────────────────────────────────────────── -->
+<SettingsSectionHeading title={$text('settings.privacy.never_flagged')} icon="anonym" />
 
-<SettingsItem
-    type="subsubmenu"
-    icon="laptop"
-    title={$text('settings.privacy.user_at_hostname')}
-    hasToggle={true}
-    checked={isCategoryOn('user_at_hostname')}
-    onClick={() => handleCategoryToggle('user_at_hostname')}
-/>
+{#each piiSettings.neverFlag as entry (entry.word)}
+    <SettingsItem
+        type="subsubmenu"
+        icon="text"
+        title={entry.word}
+        hasToggle={true}
+        checked={entry.enabled}
+        onClick={() => savePrivacyChoice(personalDataStore.setNeverFlagWordEnabled(entry.word, !entry.enabled))}
+        data-testid="personal-data-never-flag-word"
+    />
+{/each}
 
-<SettingsItem
-    type="subsubmenu"
-    icon="home"
-    title={$text('settings.privacy.home_folder')}
-    hasToggle={true}
-    checked={isCategoryOn('home_folder')}
-    onClick={() => handleCategoryToggle('home_folder')}
-/>
+{#if addingWord}
+    <div class="never-flag-input" data-testid="personal-data-never-flag-input">
+        <SettingsInput
+            bind:value={newWord}
+            placeholder={$text('settings.privacy.add_word_placeholder')}
+            ariaLabel={$text('settings.privacy.add_word')}
+            onKeydown={(event) => { if (event.key === 'Enter') submitNewWord(); }}
+            onBlur={submitNewWord}
+            dataTestid="personal-data-never-flag-field"
+        />
+    </div>
+{:else}
+    <div class="add-entry-row">
+        <SettingsItem
+            type="subsubmenu"
+            icon="create"
+            title={$text('settings.privacy.add_word')}
+            onClick={() => { addingWord = true; }}
+            data-testid="personal-data-add-never-flag-word"
+        />
+    </div>
+{/if}
 
 <!-- ─── Custom Section ────────────────────────────────────────────────────── -->
 <SettingsSectionHeading title={$text('common.custom')} icon="create" />
@@ -508,6 +540,10 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
         -webkit-text-fill-color: transparent;
         background-clip: text;
         font-weight: 700;
+    }
+
+    .never-flag-input {
+        padding: var(--spacing-3) var(--spacing-8);
     }
 
     .encryption-note {

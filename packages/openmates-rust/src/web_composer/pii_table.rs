@@ -130,6 +130,8 @@ pub(crate) fn category(kind: &str) -> Option<&'static str> {
     Some(match kind {
         "EMAIL" => "email_addresses",
         "ADDRESS" => "addresses",
+        "CITY" => "cities",
+        "ORGANISATION" => "organisations",
         "PERSON_NAME" => "names",
         "BANK_ACCOUNT" | "IBAN" => "iban_bank_account",
         "GOVERNMENT_ID" => "government_ids",
@@ -142,9 +144,9 @@ pub(crate) fn category(kind: &str) -> Option<&'static str> {
         "PASSPORT" => "passport_numbers",
         "CRYPTO_WALLET" => "crypto_wallets",
         "VEHICLE_PLATE" => "vehicle_plate",
-        "AWS_ACCESS_KEY" | "AWS_SECRET_KEY" | "OPENAI_KEY" | "ANTHROPIC_KEY" | "GITHUB_PAT" | "STRIPE_KEY"
-        | "GOOGLE_API_KEY" | "SLACK_TOKEN" | "TWILIO_KEY" | "SENDGRID_KEY" | "AZURE_KEY" | "HUGGINGFACE_KEY"
-        | "DATABRICKS_TOKEN" | "FIREBASE_KEY" => "api_keys",
+        "AWS_ACCESS_KEY" | "AWS_SECRET_KEY" | "OPENAI_KEY" | "ANTHROPIC_KEY" | "GITHUB_PAT"
+        | "STRIPE_KEY" | "GOOGLE_API_KEY" | "SLACK_TOKEN" | "TWILIO_KEY" | "SENDGRID_KEY"
+        | "AZURE_KEY" | "HUGGINGFACE_KEY" | "DATABRICKS_TOKEN" | "FIREBASE_KEY" => "api_keys",
         "GENERIC_SECRET" => "generic_secrets",
         "PRIVATE_KEY" => "private_keys",
         "JWT" => "jwt_tokens",
@@ -158,23 +160,62 @@ pub(crate) fn category(kind: &str) -> Option<&'static str> {
 
 /// Every key of `PII_TYPE_TO_CATEGORY` (used to build the generated-placeholder pattern).
 pub(crate) const CATEGORY_KEYS: &[&str] = &[
-    "EMAIL", "ADDRESS", "PERSON_NAME", "BANK_ACCOUNT", "GOVERNMENT_ID", "DRIVERS_LICENSE", "IMEI", "PHONE",
-    "CREDIT_CARD", "SSN", "IBAN", "TAX_ID", "PASSPORT", "CRYPTO_WALLET", "VEHICLE_PLATE", "AWS_ACCESS_KEY",
-    "AWS_SECRET_KEY", "OPENAI_KEY", "ANTHROPIC_KEY", "GITHUB_PAT", "STRIPE_KEY", "GOOGLE_API_KEY", "SLACK_TOKEN",
-    "TWILIO_KEY", "SENDGRID_KEY", "AZURE_KEY", "HUGGINGFACE_KEY", "DATABRICKS_TOKEN", "FIREBASE_KEY",
-    "GENERIC_SECRET", "PRIVATE_KEY", "JWT", "IPV4", "IPV6", "HOME_FOLDER", "USER_AT_HOSTNAME", "MAC_ADDRESS",
+    "EMAIL",
+    "ADDRESS",
+    "CITY",
+    "ORGANISATION",
+    "PERSON_NAME",
+    "BANK_ACCOUNT",
+    "GOVERNMENT_ID",
+    "DRIVERS_LICENSE",
+    "IMEI",
+    "PHONE",
+    "CREDIT_CARD",
+    "SSN",
+    "IBAN",
+    "TAX_ID",
+    "PASSPORT",
+    "CRYPTO_WALLET",
+    "VEHICLE_PLATE",
+    "AWS_ACCESS_KEY",
+    "AWS_SECRET_KEY",
+    "OPENAI_KEY",
+    "ANTHROPIC_KEY",
+    "GITHUB_PAT",
+    "STRIPE_KEY",
+    "GOOGLE_API_KEY",
+    "SLACK_TOKEN",
+    "TWILIO_KEY",
+    "SENDGRID_KEY",
+    "AZURE_KEY",
+    "HUGGINGFACE_KEY",
+    "DATABRICKS_TOKEN",
+    "FIREBASE_KEY",
+    "GENERIC_SECRET",
+    "PRIVATE_KEY",
+    "JWT",
+    "IPV4",
+    "IPV6",
+    "HOME_FOLDER",
+    "USER_AT_HOSTNAME",
+    "MAC_ADDRESS",
 ];
 
 /// `getPIILabel`: the model labels first, then the pattern label, then the type itself.
 pub(crate) fn label(kind: &str) -> String {
     match kind {
         "ADDRESS" => "Address".into(),
+        "CITY" => "City".into(),
+        "ORGANISATION" => "Organisation".into(),
         "PERSON_NAME" => "Name".into(),
         "BANK_ACCOUNT" => "Bank account".into(),
         "GOVERNMENT_ID" => "Government ID".into(),
         "DRIVERS_LICENSE" => "Driver\u{2019}s license".into(),
         "IMEI" => "Device identifier".into(),
-        _ => patterns().iter().find(|p| p.kind == kind).map_or_else(|| kind.to_string(), |p| p.label.to_string()),
+        _ => patterns()
+            .iter()
+            .find(|p| p.kind == kind)
+            .map_or_else(|| kind.to_string(), |p| p.label.to_string()),
     }
 }
 
@@ -189,7 +230,10 @@ pub(crate) fn secret_suffix(matched: &str) -> String {
 }
 
 fn digits(value: &str) -> Vec<u32> {
-    value.chars().filter_map(|c| c.to_digit(10).filter(|_| c.is_ascii_digit())).collect()
+    value
+        .chars()
+        .filter_map(|c| c.to_digit(10).filter(|_| c.is_ascii_digit()))
+        .collect()
 }
 
 fn fixed(pattern: &str) -> Regex {
@@ -213,7 +257,11 @@ fn phone_valid(value: &str) -> bool {
 }
 
 fn iban_valid(value: &str) -> bool {
-    let cleaned: String = value.chars().filter(|c| !is_js_ws(*c)).collect::<String>().to_uppercase();
+    let cleaned: String = value
+        .chars()
+        .filter(|c| !is_js_ws(*c))
+        .collect::<String>()
+        .to_uppercase();
     if !(15..=34).contains(&len16(&cleaned)) {
         return false;
     }
@@ -235,30 +283,71 @@ pub(crate) fn valid(kind: &str, value: &str) -> bool {
         "CREDIT_CARD" => {
             let d = digits(value);
             (13..=19).contains(&d.len())
-                && d.iter().rev().enumerate().map(|(i, &x)| if i % 2 == 1 { let n = x * 2; if n > 9 { n - 9 } else { n } } else { x }).sum::<u32>() % 10 == 0
+                && d.iter()
+                    .rev()
+                    .enumerate()
+                    .map(|(i, &x)| {
+                        if i % 2 == 1 {
+                            let n = x * 2;
+                            if n > 9 { n - 9 } else { n }
+                        } else {
+                            x
+                        }
+                    })
+                    .sum::<u32>()
+                    % 10
+                    == 0
         }
         "SSN" => {
             let d = digits(value);
             d.len() == 9 && {
                 let area = d[0] * 100 + d[1] * 10 + d[2];
-                area != 0 && area != 666 && area < 900 && (d[3] * 10 + d[4]) != 0 && d[5..].iter().any(|v| *v != 0)
+                area != 0
+                    && area != 666
+                    && area < 900
+                    && (d[3] * 10 + d[4]) != 0
+                    && d[5..].iter().any(|v| *v != 0)
             }
         }
         "PHONE" => phone_valid(value),
-        "IPV4" => value != "127.0.0.1" && value != "0.0.0.0" && !["192.168.", "10.", "172."].iter().any(|p| value.starts_with(p)),
+        "IPV4" => {
+            value != "127.0.0.1"
+                && value != "0.0.0.0"
+                && !["192.168.", "10.", "172."]
+                    .iter()
+                    .any(|p| value.starts_with(p))
+        }
         "IBAN" => iban_valid(value),
         "HOME_FOLDER" => {
             static PREFIX: OnceLock<Regex> = OnceLock::new();
-            let prefix = PREFIX.get_or_init(|| fixed(&format!(r"(?i-u:^(?:PS(?u:[{WS_CLASS}])+)?(?:/home/|/Users/|[A-Z]:\\Users\\))")));
+            let prefix = PREFIX.get_or_init(|| {
+                fixed(&format!(
+                    r"(?i-u:^(?:PS(?u:[{WS_CLASS}])+)?(?:/home/|/Users/|[A-Z]:\\Users\\))"
+                ))
+            });
             let user = prefix.replace(value, "").to_lowercase();
-            !["root", "admin", "shared", "public", "default", "guest", "nobody", "daemon", "www-data", "ubuntu"].contains(&user.as_str())
+            ![
+                "root", "admin", "shared", "public", "default", "guest", "nobody", "daemon",
+                "www-data", "ubuntu",
+            ]
+            .contains(&user.as_str())
         }
         "USER_AT_HOSTNAME" => {
             let lower = value.to_lowercase();
             let mut parts = lower.split('@');
             let (user, host) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-            !["github.com", "gitlab.com", "bitbucket.org", "ssh.dev.azure.com"].contains(&host)
-                && !["root", "admin", "guest", "nobody", "daemon", "www-data", "noreply", "no-reply", "git", "svn", "user", "test", "ubuntu"].contains(&user)
+            ![
+                "github.com",
+                "gitlab.com",
+                "bitbucket.org",
+                "ssh.dev.azure.com",
+            ]
+            .contains(&host)
+                && ![
+                    "root", "admin", "guest", "nobody", "daemon", "www-data", "noreply",
+                    "no-reply", "git", "svn", "user", "test", "ubuntu",
+                ]
+                .contains(&user)
         }
         "MAC_ADDRESS" => {
             let n = value.replace([':', '-'], "").to_uppercase();
@@ -274,13 +363,21 @@ pub(crate) fn fit(kind: &str, text: &str, start: usize, end: usize) -> Option<us
     match kind {
         "HOME_FOLDER" => {
             let matched = &text[start..end];
-            let close: &[char] = if matched.starts_with("PS /") { &['/', '>'] } else if matched.starts_with("PS ") { &['\\', '>'] } else { &['/', '\\'] };
+            let close: &[char] = if matched.starts_with("PS /") {
+                &['/', '>']
+            } else if matched.starts_with("PS ") {
+                &['\\', '>']
+            } else {
+                &['/', '\\']
+            };
             let min_end = user_start(matched) + start + 1;
             let mut at = end;
             loop {
                 let prev = text[..at].chars().next_back()?;
                 let next = text[at..].chars().next();
-                if next.is_some_and(|c| close.contains(&c)) || next.map_or(is_word(prev), |c| is_word(prev) != is_word(c)) {
+                if next.is_some_and(|c| close.contains(&c))
+                    || next.map_or(is_word(prev), |c| is_word(prev) != is_word(c))
+                {
                     return Some(at);
                 }
                 at -= prev.len_utf8();
@@ -289,12 +386,20 @@ pub(crate) fn fit(kind: &str, text: &str, start: usize, end: usize) -> Option<us
                 }
             }
         }
-        "USER_AT_HOSTNAME" => text[end..].chars().next().filter(|c| is_js_ws(*c) || *c == ':' || *c == '~').map(|_| end),
+        "USER_AT_HOSTNAME" => text[end..]
+            .chars()
+            .next()
+            .filter(|c| is_js_ws(*c) || *c == ':' || *c == '~')
+            .map(|_| end),
         _ => Some(end),
     }
 }
 
 /// Byte offset inside a HOME_FOLDER match where the user-name class starts.
 fn user_start(matched: &str) -> usize {
-    ["/home/", "/Users/", "\\Users\\"].iter().filter_map(|p| matched.find(p).map(|i| i + p.len())).min().unwrap_or(0)
+    ["/home/", "/Users/", "\\Users\\"]
+        .iter()
+        .filter_map(|p| matched.find(p).map(|i| i + p.len()))
+        .min()
+        .unwrap_or(0)
 }

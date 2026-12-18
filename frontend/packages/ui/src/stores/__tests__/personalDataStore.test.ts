@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   profile: null as unknown as Writable<{ user_id: string | null }>,
   read: vi.fn(), decrypt: vi.fn(async (value: string) => value),
   encrypt: vi.fn(async (value: string) => value), save: vi.fn(),
-  storageGet: vi.fn(), storageSet: vi.fn(),
+  storageGet: vi.fn(), storageSet: vi.fn(), storageRemove: vi.fn(),
   sync: vi.fn(async () => true), invalidators: [] as Array<() => void>,
 }));
 vi.mock('../../services/workspaceQueryCache', () => ({ getWorkspaceCacheIdentity: () => mocks.owner }));
@@ -50,7 +50,11 @@ function row(data: Record<string, unknown>) {
     created_at: 1, encrypted_item_json: JSON.stringify(data) };
 }
 
-describe('enhanced personal-data preference hydration', () => {
+// The persisted mutation used to exercise owner fences and write ordering is the never-flag list.
+const words = (store: { settings: Parameters<typeof get>[0] }) => (get(store.settings) as { neverFlag: Array<{ word: string }> }).neverFlag.map(entry => entry.word);
+const hasAcme = (settings: { neverFlag: Array<{ word: string }> }) => settings.neverFlag.some(entry => entry.word === 'Acme');
+
+describe('personal-data preference hydration', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
   beforeEach(() => {
     vi.resetModules(); vi.clearAllMocks(); mocks.invalidators.length = 0; mocks.owner = 'account-a';
@@ -60,13 +64,13 @@ describe('enhanced personal-data preference hydration', () => {
     mocks.encrypt.mockImplementation(async value => value);
     mocks.save.mockReset().mockResolvedValue(undefined);
     mocks.sync.mockReset().mockResolvedValue(true);
-    mocks.read.mockResolvedValue([row({ masterEnabled: true, enhancedEnabled: false })]);
+    mocks.read.mockResolvedValue([row({ masterEnabled: true, neverFlag: [{ word: 'Acme', enabled: true }] })]);
     mocks.storageGet.mockReturnValue(null);
-    vi.stubGlobal("localStorage", { getItem: mocks.storageGet, setItem: mocks.storageSet });
+    vi.stubGlobal("localStorage", { getItem: mocks.storageGet, setItem: mocks.storageSet, removeItem: mocks.storageRemove });
   });
 
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,pii.web.local-bounded-inference
-  it('keeps anonymous readiness stable through account sync and still reloads local opt-out', async () => {
+  it('keeps anonymous readiness stable through account sync and drops the stale local opt-out', async () => {
     mocks.owner = null;
     const { personalDataStore } = await import('../personalDataStore');
     await personalDataStore.ensureEnhancementReady();
@@ -78,7 +82,8 @@ describe('enhanced personal-data preference hydration', () => {
     expect(readiness).toEqual([true]);
     mocks.storageGet.mockReturnValue('false');
     await personalDataStore.loadFromStorage();
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(false);
+    expect(get(personalDataStore.settings).enhancedEnabled).toBe(true);
+    expect(mocks.storageRemove).toHaveBeenCalledWith('openmates:anonymous:enhanced-pii');
     expect(get(personalDataStore.enhancementReady)).toBe(true);
     stop();
   });
@@ -93,19 +98,19 @@ describe('enhanced personal-data preference hydration', () => {
     expect(get(personalDataStore.enhancementReady)).toBe(false);
     finish(''); await load;
     expect(get(personalDataStore.enhancementReady)).toBe(true);
-    expect(get(personalDataStore.settings)).toMatchObject({ masterEnabled: true, enhancedEnabled: false,
+    expect(get(personalDataStore.settings)).toMatchObject({ masterEnabled: true, enhancedEnabled: true, neverFlag: [{ word: 'Acme', enabled: true }],
       categories: { email_addresses: true, api_keys: true } });
   });
 
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out
-  it('defaults legacy encrypted preferences to enhanced on and persists opt-out in the encrypted singleton', async () => {
+  it('defaults legacy encrypted preferences to an empty never-flag list and persists a word in the encrypted singleton', async () => {
     mocks.read.mockResolvedValue([row({ masterEnabled: true, categories: { phone_numbers: false } })]);
     const { personalDataStore } = await import('../personalDataStore');
     await personalDataStore.ensureEnhancementReady();
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(true);
-    await personalDataStore.setEnhancedEnabled(false);
+    expect(words(personalDataStore)).toEqual([]);
+    await personalDataStore.addNeverFlagWord('Acme');
     expect(JSON.parse(mocks.encrypt.mock.calls[0][0])).toMatchObject({
-      masterEnabled: true, enhancedEnabled: false, categories: { phone_numbers: false },
+      masterEnabled: true, enhancedEnabled: true, neverFlag: [{ word: 'Acme', enabled: true }], categories: { phone_numbers: false },
     });
     expect(await personalDataStore.waitForPrivacyMutations()).toBe(true);
   });
@@ -136,7 +141,7 @@ describe('enhanced personal-data preference hydration', () => {
     window.dispatchEvent(new CustomEvent('appSettingsMemoriesSyncReady'));
     await personalDataStore.loadFromStorage();
     expect(get(personalDataStore.enhancementReady)).toBe(true);
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(true);
+    expect(words(personalDataStore)).toEqual([]);
   });
 
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out
@@ -190,107 +195,106 @@ describe('enhanced personal-data preference hydration', () => {
     finish(); await load;
     await personalDataStore.ensureEnhancementReady();
     expect(get(personalDataStore.enhancementReady)).toBe(false);
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(true);
+    expect(words(personalDataStore)).toEqual([]);
   });
 
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,pii.web.local-bounded-inference
   it('restarts an in-flight hydration for a remote opt-out and discards the older enabled result', async () => {
-    mocks.read.mockResolvedValue([row({ masterEnabled: true, enhancedEnabled: true })]);
+    mocks.read.mockResolvedValue([row({ masterEnabled: true })]);
     let finishOlderRead!: () => void;
     mocks.decrypt.mockImplementationOnce(value => new Promise(resolve => { finishOlderRead = () => resolve(value); }));
     const { personalDataStore } = await import('../personalDataStore');
     const oldLoad = personalDataStore.ensureEnhancementReady();
     await vi.waitFor(() => expect(mocks.decrypt).toHaveBeenCalled());
-    mocks.read.mockResolvedValue([row({ masterEnabled: true, enhancedEnabled: false })]);
+    mocks.read.mockResolvedValue([row({ masterEnabled: true, neverFlag: [{ word: 'Acme', enabled: true }] })]);
     window.dispatchEvent(new CustomEvent('appSettingsMemoriesEntrySynced'));
     expect(get(personalDataStore.enhancementReady)).toBe(false);
     await personalDataStore.loadFromStorage();
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(false);
+    expect(words(personalDataStore)).toEqual(['Acme']);
     expect(get(personalDataStore.enhancementReady)).toBe(true);
     finishOlderRead(); await oldLoad;
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(false);
+    expect(words(personalDataStore)).toEqual(['Acme']);
     expect(get(personalDataStore.enhancementReady)).toBe(true);
   });
 
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out
   it('can hydrate from inside an initializing mutator without waiting for its own mutation', async () => {
-    mocks.read.mockResolvedValue([row({ masterEnabled: true, enhancedEnabled: true })]);
+    mocks.read.mockResolvedValue([row({ masterEnabled: true })]);
     const { personalDataStore } = await import('../personalDataStore');
-    await personalDataStore.setEnhancedEnabled(false);
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(false);
+    await personalDataStore.addNeverFlagWord('Acme');
+    expect(words(personalDataStore)).toEqual(['Acme']);
     expect(await personalDataStore.waitForPrivacyMutations()).toBe(true);
   });
 
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,pii.web.local-bounded-inference
   it('defers old sync authority until a held local opt-out write finishes, then reads the persisted opt-out', async () => {
-    mocks.read.mockResolvedValue([row({ masterEnabled: true, enhancedEnabled: true })]);
+    mocks.read.mockResolvedValue([row({ masterEnabled: true })]);
     const { personalDataStore } = await import('../personalDataStore');
     await personalDataStore.ensureEnhancementReady();
     let releaseWrite!: () => void;
     mocks.save.mockImplementationOnce(() => new Promise(resolve => { releaseWrite = () => {
-      mocks.read.mockResolvedValue([row({ masterEnabled: true, enhancedEnabled: false })]);
+      mocks.read.mockResolvedValue([row({ masterEnabled: true, neverFlag: [{ word: 'Acme', enabled: true }] })]);
       resolve(undefined);
     }; }));
-    const writing = personalDataStore.setEnhancedEnabled(false);
+    const writing = personalDataStore.addNeverFlagWord('Acme');
     await vi.waitFor(() => expect(mocks.save).toHaveBeenCalled());
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(false);
+    expect(words(personalDataStore)).toEqual(['Acme']);
     const published: boolean[] = [];
-    const stop = personalDataStore.settings.subscribe(settings => published.push(settings.enhancedEnabled));
+    const stop = personalDataStore.settings.subscribe(settings => published.push(hasAcme(settings)));
     window.dispatchEvent(new CustomEvent('appSettingsMemoriesEntrySynced'));
     const refreshing = personalDataStore.loadFromStorage();
     await Promise.resolve(); await Promise.resolve();
     expect(get(personalDataStore.enhancementReady)).toBe(false);
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(false);
+    expect(words(personalDataStore)).toEqual(['Acme']);
     releaseWrite(); await writing; await refreshing;
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(false);
+    expect(words(personalDataStore)).toEqual(['Acme']);
     expect(get(personalDataStore.enhancementReady)).toBe(true);
-    expect(published).not.toContain(true);
+    expect(published).not.toContain(false);
     stop();
   });
 
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,pii.web.local-bounded-inference
   it('cannot bypass a pending opt-out through another initializing settings mutation', async () => {
-    mocks.read.mockResolvedValue([row({ masterEnabled: true, enhancedEnabled: true })]);
+    mocks.read.mockResolvedValue([row({ masterEnabled: true })]);
     const { personalDataStore } = await import('../personalDataStore');
     await personalDataStore.ensureEnhancementReady();
     let releaseWrite!: () => void;
     mocks.save.mockImplementationOnce(() => new Promise(resolve => { releaseWrite = () => resolve(undefined); }));
-    const writing = personalDataStore.setEnhancedEnabled(false);
+    const writing = personalDataStore.addNeverFlagWord('Acme');
     await vi.waitFor(() => expect(mocks.save).toHaveBeenCalled());
     window.dispatchEvent(new CustomEvent('appSettingsMemoriesEntrySynced'));
     await expect(personalDataStore.toggleCategory('phone_numbers')).rejects.toThrow('not ready');
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(false);
+    expect(words(personalDataStore)).toEqual(['Acme']);
     expect(get(personalDataStore.enhancementReady)).toBe(false);
     releaseWrite(); await writing;
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(false);
+    expect(words(personalDataStore)).toEqual(['Acme']);
     expect(get(personalDataStore.enhancementReady)).toBe(false);
   });
 
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,pii.web.local-bounded-inference
   it('preserves optimistic opt-out with readiness closed when its held write fails and sync still contains enabled', async () => {
-    mocks.read.mockResolvedValue([row({ masterEnabled: true, enhancedEnabled: true })]);
+    mocks.read.mockResolvedValue([row({ masterEnabled: true })]);
     const { personalDataStore } = await import('../personalDataStore');
     await personalDataStore.ensureEnhancementReady();
     let failWrite!: () => void;
     mocks.save.mockImplementationOnce(() => new Promise((_resolve, reject) => { failWrite = () => reject(new Error('storage unavailable')); }));
-    const writing = personalDataStore.setEnhancedEnabled(false);
-    const rejected = expect(writing).rejects.toThrow('storage unavailable');
+    const writing = personalDataStore.addNeverFlagWord('Acme');
     await vi.waitFor(() => expect(mocks.save).toHaveBeenCalled());
     const published: boolean[] = [];
-    const stop = personalDataStore.settings.subscribe(settings => published.push(settings.enhancedEnabled));
+    const stop = personalDataStore.settings.subscribe(settings => published.push(hasAcme(settings)));
     window.dispatchEvent(new CustomEvent('appSettingsMemoriesEntrySynced'));
     const refreshing = personalDataStore.loadFromStorage();
     expect(get(personalDataStore.enhancementReady)).toBe(false);
-    failWrite(); await rejected; await refreshing;
+    failWrite(); await expect(writing).rejects.toThrow('storage unavailable'); await refreshing;
     await personalDataStore.loadFromStorage();
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(false);
+    expect(words(personalDataStore)).toEqual(['Acme']);
     expect(get(personalDataStore.enhancementReady)).toBe(false);
-    expect(published).not.toContain(true);
+    expect(published).not.toContain(false);
     stop();
   });
 
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out
-  it('hydrates anonymous opt-out before readiness and persists further anonymous changes without account writes', async () => {
+  it('keeps the on-device model on for anonymous users even with an old stored opt-out', async () => {
     mocks.owner = null;
     mocks.auth?.set({ isInitialized: true, isAuthenticated: false });
     mocks.profile?.set({ user_id: null });
@@ -298,10 +302,39 @@ describe('enhanced personal-data preference hydration', () => {
     const { personalDataStore } = await import('../personalDataStore');
     await personalDataStore.ensureEnhancementReady();
     expect(get(personalDataStore.enhancementReady)).toBe(true);
-    expect(get(personalDataStore.settings).enhancedEnabled).toBe(false);
-    await personalDataStore.setEnhancedEnabled(true);
-    expect(localStorage.setItem).toHaveBeenCalledWith('openmates:anonymous:enhanced-pii', 'true');
+    expect(get(personalDataStore.settings).enhancedEnabled).toBe(true);
     expect(mocks.encrypt).not.toHaveBeenCalled();
     expect(mocks.sync).not.toHaveBeenCalled();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=pii.web.enhanced-default-and-opt-out
+  it('keeps an old stored enhancedEnabled:false from turning the model off', async () => {
+    mocks.read.mockResolvedValue([row({ masterEnabled: true, enhancedEnabled: false })]);
+    const { personalDataStore } = await import('../personalDataStore');
+    await personalDataStore.ensureEnhancementReady();
+    expect(get(personalDataStore.settings).enhancedEnabled).toBe(true);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=pii.composer.highlight-choices
+  it('persists never-flag words inside the encrypted settings item and supports toggle and remove', async () => {
+    mocks.read.mockResolvedValue([row({ masterEnabled: true, categories: { phone_numbers: false } })]);
+    const { personalDataStore } = await import('../personalDataStore');
+    await personalDataStore.ensureEnhancementReady();
+    await personalDataStore.addNeverFlagWord('  Acme  ');
+    await personalDataStore.addNeverFlagWord('acme');
+    expect(get(personalDataStore.settings).neverFlag).toEqual([{ word: 'Acme', enabled: true }]);
+    // The word travels only in the encrypted payload, never in the unencrypted entry fields.
+    const [entries] = mocks.save.mock.calls.at(-1)!;
+    const entry = (Array.isArray(entries) ? entries[0] : entries) as Record<string, unknown>;
+    expect(JSON.parse(mocks.encrypt.mock.calls.at(-1)![0])).toMatchObject({
+      neverFlag: [{ word: 'Acme', enabled: true }], categories: { phone_numbers: false },
+    });
+    const { encrypted_item_json: _cipher, ...plainFields } = entry;
+    expect(JSON.stringify(plainFields)).not.toContain('Acme');
+    await personalDataStore.setNeverFlagWordEnabled('Acme', false);
+    expect(get(personalDataStore.settings).neverFlag).toEqual([{ word: 'Acme', enabled: false }]);
+    expect(JSON.parse(mocks.encrypt.mock.calls.at(-1)![0]).neverFlag).toEqual([{ word: 'Acme', enabled: false }]);
+    await personalDataStore.removeNeverFlagWord('acme');
+    expect(get(personalDataStore.settings).neverFlag).toEqual([]);
   });
 });

@@ -280,6 +280,7 @@ test.describe('Local PII composer integration', () => {
     await expect(page.getByTestId('pii-model-status')).toHaveCount(0);
 
     await name.click();
+    await page.getByTestId('pii-keep-this').click();
     await expect(name).toHaveCount(0);
     await fillDraft(editor, `${CUSTOMER_DRAFT} Please reply to case.reference@example.net.`);
     await expect(highlights.filter({ hasText: 'case.reference@example.net' })).toHaveAttribute('data-pii-type', 'EMAIL');
@@ -298,6 +299,7 @@ test.describe('Local PII composer integration', () => {
     await expect(iban).toHaveAttribute('data-pii-type', 'BANK_ACCOUNT');
     await expect(iban).toHaveText(FIXTURE_IBAN);
     await iban.click();
+    await page.getByTestId('pii-keep-this').click();
     await expect(iban).toHaveCount(0);
     await fillDraft(editor, `${ibanDraft} Please confirm receipt.`);
     await expect(iban).toHaveCount(0);
@@ -430,6 +432,7 @@ test.describe('Local PII composer integration', () => {
     await expect(protectedEmail).toHaveAttribute('data-pii-type', 'EMAIL');
     await expect(highlights.filter({ hasText: /Amina/ })).toHaveCount(0);
     await excludedEmail.click();
+    await page.getByTestId('pii-keep-this').click();
     await expect(excludedEmail).toHaveCount(0);
     await expect(protectedEmail).toHaveAttribute('data-pii-type', 'EMAIL');
     await fillDraft(editor, `${CUSTOMER_DRAFT} Reply to keep.reference@example.net or protected.reference@example.net. Updated draft.`);
@@ -463,8 +466,14 @@ test.describe('Local PII composer integration', () => {
       await expect(highlights).toHaveCount(2);
       // The count sits in the headline so off-screen detections stay noticeable.
       await expect(title).toHaveText(/^2× /);
-      await expect(banner.getByTestId('banner-description')).toHaveText(/send the original instead/);
+      await expect(banner.getByTestId('banner-description')).toHaveText(/Tap it to choose/);
       await highlights.filter({ hasText: 'keep.reference@example.net' }).tap();
+      // A tap opens the menu; nothing is excluded until "Keep this" is chosen.
+      await expect(page.getByTestId('pii-highlight-menu')).toBeVisible();
+      await expect(page.getByTestId('pii-never-flag')).toBeVisible();
+      await expect(highlights).toHaveCount(2);
+      await page.getByTestId('pii-keep-this').tap();
+      await expect(page.getByTestId('pii-highlight-menu')).toHaveCount(0);
       await expect(highlights).toHaveCount(1);
       await expect(title).toHaveText(/^1× /);
       await expect(field, 'Keeping one original must not collapse the draft').toHaveAttribute('data-focused', 'true');

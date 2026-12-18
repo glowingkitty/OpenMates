@@ -29,6 +29,7 @@ private enum ApplePrivacySettingsContract {
     static let locationItemKey = "location_settings"
 
     static let defaultCategories: [String: Bool] = [
+        "names": true, "addresses": true, "cities": false, "organisations": false,
         "email_addresses": true, "phone_numbers": true,
         "credit_card_numbers": true, "iban_bank_account": true,
         "tax_id_vat": true, "crypto_wallets": true,
@@ -97,13 +98,36 @@ enum ApplePersonalDataType: String, CaseIterable, Codable, Identifiable, Sendabl
     }
 }
 
+/// One "never flagged" word. Stored in the encrypted settings JSON under `neverFlag`, same as web.
+struct ApplePrivacyNeverFlagWord: Codable, Equatable, Identifiable, Sendable {
+    var word: String
+    var enabled: Bool = true
+    var id: String { word.lowercased() }
+}
+
 struct ApplePIIDetectionSettings: Codable, Equatable, Sendable {
     var masterEnabled: Bool = true
     var categories: [String: Bool] = ApplePrivacySettingsContract.defaultCategories
+    var neverFlag: [ApplePrivacyNeverFlagWord] = []
 
-    init(masterEnabled: Bool = true, categories: [String: Bool] = ApplePrivacySettingsContract.defaultCategories) {
+    init(masterEnabled: Bool = true, categories: [String: Bool] = ApplePrivacySettingsContract.defaultCategories,
+         neverFlag: [ApplePrivacyNeverFlagWord] = []) {
         self.masterEnabled = masterEnabled
         self.categories = ApplePrivacySettingsContract.defaultCategories.merging(categories) { _, new in new }
+        self.neverFlag = neverFlag
+    }
+
+    /// Decodes the decrypted `pii_detection_settings` JSON. Older items without
+    /// `neverFlag`, `cities` or `organisations` get the defaults (cities and organisations off).
+    static func decode(fromJSON data: Data) throws -> ApplePIIDetectionSettings {
+        let payload = try JSONDecoder().decode(PrivacySettingsPayload.self, from: data)
+        return ApplePIIDetectionSettings(masterEnabled: payload.masterEnabled, categories: payload.categories,
+                                         neverFlag: payload.neverFlag ?? [])
+    }
+
+    /// Active words, trimmed and lowercased; the only ones detection uses.
+    var activeNeverFlagWords: Set<String> {
+        Set(neverFlag.filter(\.enabled).map { $0.word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
     }
 
     var disabledCategories: Set<String> {
@@ -158,7 +182,8 @@ struct ApplePrivacySettingsState: Equatable, Sendable {
         PIIPrivacySettings(
             masterEnabled: detectionSettings.masterEnabled,
             disabledCategories: detectionSettings.disabledCategories,
-            personalDataEntries: entries.compactMap { $0.detectionEntry() }
+            personalDataEntries: entries.compactMap { $0.detectionEntry() },
+            neverFlagWords: detectionSettings.activeNeverFlagWords
         )
     }
 
@@ -249,12 +274,14 @@ private struct PrivacyMemoryRecord: Decodable, Equatable {
 private struct PrivacySettingsPayload: Codable {
     let masterEnabled: Bool
     let categories: [String: Bool]
+    let neverFlag: [ApplePrivacyNeverFlagWord]?
     let originalItemKey: String?
     let settingsGroup: String?
 
     enum CodingKeys: String, CodingKey {
         case masterEnabled
         case categories
+        case neverFlag
         case originalItemKey = "_original_item_key"
         case settingsGroup = "settings_group"
     }
@@ -342,11 +369,7 @@ final class ApplePrivacySettingsService: ObservableObject {
                     let data = Data(decrypted.utf8)
                     switch record.itemType {
                     case ApplePrivacySettingsContract.piiSettingsItemType:
-                        let payload = try decoder.decode(PrivacySettingsPayload.self, from: data)
-                        nextSettings = ApplePIIDetectionSettings(
-                            masterEnabled: payload.masterEnabled,
-                            categories: ApplePrivacySettingsContract.defaultCategories.merging(payload.categories) { _, new in new }
-                        )
+                        nextSettings = try ApplePIIDetectionSettings.decode(fromJSON: data)
                         nextSettingsRecord = record
                     case ApplePrivacySettingsContract.personalDataItemType:
                         let payload = try decoder.decode(PrivacyPersonalDataPayload.self, from: data)
@@ -392,6 +415,39 @@ final class ApplePrivacySettingsService: ObservableObject {
     func setMasterEnabled(_ enabled: Bool) async {
         var settings = state.detectionSettings
         settings.masterEnabled = enabled
+        await save(settings: settings)
+    }
+
+    /// Adds a word to the never-flag list (or re-enables it). Loads the stored settings first
+    /// so saving never overwrites them with defaults.
+    #if DEBUG
+    /// Seeds the settings state for dev previews and UI tests (no account or network).
+    func seedPreviewState(_ preview: ApplePrivacySettingsState) { publish(preview) }
+    #endif
+
+    func addNeverFlagWord(_ word: String) async {
+        let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if settingsRecord == nil, !PrivacySettingsUITestFixture.enabled { await load() }
+        var settings = state.detectionSettings
+        if let index = settings.neverFlag.firstIndex(where: { $0.id == trimmed.lowercased() }) {
+            settings.neverFlag[index].enabled = true
+        } else {
+            settings.neverFlag.append(ApplePrivacyNeverFlagWord(word: trimmed))
+        }
+        await save(settings: settings)
+    }
+
+    func setNeverFlagWord(_ word: ApplePrivacyNeverFlagWord, enabled: Bool) async {
+        var settings = state.detectionSettings
+        guard let index = settings.neverFlag.firstIndex(where: { $0.id == word.id }) else { return }
+        settings.neverFlag[index].enabled = enabled
+        await save(settings: settings)
+    }
+
+    func removeNeverFlagWord(_ word: ApplePrivacyNeverFlagWord) async {
+        var settings = state.detectionSettings
+        settings.neverFlag.removeAll { $0.id == word.id }
         await save(settings: settings)
     }
 
@@ -493,6 +549,7 @@ final class ApplePrivacySettingsService: ObservableObject {
             let payload = PrivacySettingsPayload(
                 masterEnabled: settings.masterEnabled,
                 categories: settings.categories,
+                neverFlag: settings.neverFlag,
                 originalItemKey: ApplePrivacySettingsContract.settingsItemKey,
                 settingsGroup: ApplePrivacySettingsContract.piiSettingsItemType
             )
@@ -606,10 +663,6 @@ final class ApplePrivacySettingsService: ObservableObject {
 
 struct SettingsHidePersonalDataView: View {
     @StateObject private var privacyService = ApplePrivacySettingsService.shared
-    @ObservedObject private var modelStore = LocalModelStore.shared
-    #if DEBUG
-    @ObservedObject private var activityCoordinator = LocalModelLiveActivityCoordinator.shared
-    #endif
     @State private var showPrivacyDiagnostics = false
     @StateObject private var enhancedPIIModelController = EnhancedPIIModelDownloadController.shared
     @State private var addEntryType: ApplePersonalDataType = .custom
@@ -648,30 +701,31 @@ struct SettingsHidePersonalDataView: View {
 
                     OMSettingsSection {
                         OMSettingsToggleRow(
-                            title: AppStrings.privacyHidePersonalData,
-                            subtitle: AppStrings.privacyHidePersonalDataChats,
+                            title: PrivacyProtectionCopy.title,
                             icon: "anonym",
-                            isOn: masterBinding
+                            isOn: masterBinding,
+                            toggleIdentifier: "settings-hide-personal-data-toggle"
                         )
-                        .accessibilityIdentifier("settings-hide-personal-data-toggle")
-
-                        Text(AppStrings.privacyHidePersonalDataDescription)
-                            .font(.omP)
-                            .foregroundStyle(Color.grey100)
-                            .lineSpacing(3)
-                            .padding(.horizontal, .spacing8)
-                            .padding(.vertical, .spacing4)
                     }
 
-                    enhancedPIIModelSection
+                    PrivacyProtectionInfoBoxes(
+                        modelInUse: PrivacyProtectionSettingsModel.isOnDeviceModelInUse(enhancedPIIModelController.status))
 
                     if privacyService.state.detectionSettings.masterEnabled {
                         contactsSection
-                        categorySection(title: AppStrings.privacyForEveryone, icon: "user", rows: Self.everyoneCategories)
-                        categorySection(title: AppStrings.privacyForDevelopers, icon: "coding", rows: Self.developerCategories)
+                        categorySection(title: PrivacyProtectionCopy.whatCountsAsPersonal, icon: "user", rows: Self.everyoneCategories)
+                        categorySection(title: PrivacyProtectionCopy.forDevelopers, icon: "coding", rows: Self.developerCategories)
+                        PrivacyNeverFlagSection(service: privacyService)
                         customSection
                         encryptionNote
                     }
+
+                    #if DEBUG
+                    // Only remaining diagnostics entry; LocalModelLabUITests opens the model lab through it.
+                    Button(AppStrings.enhancedPIIModelDiagnosticTitle) { showPrivacyDiagnostics = true }
+                        .buttonStyle(OMSettingsButtonStyle(secondary: true))
+                        .accessibilityIdentifier("settings-enhanced-pii-model-diagnostics")
+                    #endif
 
                     if let error = privacyService.errorMessage {
                         OMSettingsSection(AppStrings.error, icon: "report_issue") {
@@ -685,6 +739,11 @@ struct SettingsHidePersonalDataView: View {
                 }
                 .task {
                     await enhancedPIIModelController.refresh()
+                    // The on-device check is on by default: fetch the model quietly, never ask up front.
+                    if !PrivacySettingsUITestFixture.enabled, enhancedPIIModelController.isDownloadConfigured,
+       enhancedPIIModelController.status == .notDownloaded {
+                        await enhancedPIIModelController.download()
+                    }
                     if !PrivacySettingsUITestFixture.enabled { await privacyService.load() }
                 }
 
@@ -757,90 +816,16 @@ struct SettingsHidePersonalDataView: View {
             .padding(.vertical, .spacing5)
     }
 
-    private var enhancedPIIModelSection: some View {
-        OMSettingsSection(AppStrings.enhancedPIIModelTitle, icon: "shield") {
-            VStack(alignment: .leading, spacing: .spacing4) {
-                Text(AppStrings.enhancedPIIModelDescription)
-                    .font(.omSmall)
-                    .foregroundStyle(Color.fontSecondary)
-                    .lineSpacing(3)
-
-                if !enhancedPIIModelController.sizeCopy.isEmpty {
-                    Text(enhancedPIIModelController.sizeCopy)
-                        .font(.omXs.weight(.semibold))
-                        .foregroundStyle(Color.grey60)
-                }
-
-                Text(AppStrings.enhancedPIIModelRegexFallback)
-                    .font(.omSmall).foregroundStyle(Color.fontSecondary)
-                    .accessibilityIdentifier("settings-enhanced-pii-model-regex-fallback")
-
-                Text(enhancedModelStatusCopy)
-                    .font(.omXs)
-                    .foregroundStyle(Color.grey60)
-                    .lineSpacing(2)
-                    .accessibilityIdentifier("settings-enhanced-pii-model-status")
-
-                if let progress = enhancedDownloadProgress {
-                    ProgressView(value: progress).tint(Color.buttonPrimary)
-                        .accessibilityIdentifier("settings-enhanced-pii-model-progress")
-                    Button(AppStrings.cancel) { enhancedPIIModelController.cancelDownload() }
-                        .buttonStyle(OMSettingsButtonStyle(secondary: true))
-                        .accessibilityIdentifier("settings-enhanced-pii-model-cancel-download")
-                }
-                #if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("--ui-test-local-lab-live-activity") {
-                    Text(activityCoordinator.diagnosticReceipt).font(.omSmall)
-                        .accessibilityIdentifier("settings-enhanced-pii-model-live-activity-receipt")
-                }
-                #endif
-
-                Button {
-                    Task { await enhancedPIIModelController.performPrimaryAction() }
-                } label: {
-                    Text(enhancedPIIModelController.actionTitle)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(OMPrimaryButtonStyle())
-                .disabled(enhancedPIIModelController.isActionDisabled)
-                .accessibilityIdentifier("settings-enhanced-pii-model-action")
-                Button(AppStrings.enhancedPIIModelDiagnosticTitle) { showPrivacyDiagnostics = true }
-                    .buttonStyle(OMSettingsButtonStyle(secondary: true))
-                    .accessibilityIdentifier("settings-enhanced-pii-model-diagnostics")
-            }
-            .padding(.horizontal, .spacing8)
-            .padding(.vertical, .spacing5)
-        }
-    }
-
-    private var enhancedModelStatusCopy: String {
-        let percent = Int(max(0, min(1, enhancedDownloadProgress ?? 0)) * 100)
-        switch modelStore.state(for: .privacyFilter) {
-        case .downloading: return AppStrings.localLabDownloading(percent: percent)
-        case .waitingForConnection: return AppStrings.localLabWaitingForConnection(percent: percent)
-        case .retrying: return AppStrings.localLabRetrying(percent: percent)
-        case .verifying: return AppStrings.localLabVerifyingProgress(percent: percent)
-        default: return enhancedPIIModelController.statusCopy
-        }
-    }
-
-    private var enhancedDownloadProgress: Double? {
-        switch modelStore.state(for: .privacyFilter) {
-        case .downloading(let progress), .waitingForConnection(let progress), .retrying(let progress), .verifying(let progress):
-            return progress
-        default: return nil
-        }
-    }
-
     private func categorySection(title: String, icon: String, rows: [PrivacyCategoryRow]) -> some View {
         OMSettingsSection(title, icon: icon) {
             ForEach(rows) { row in
                 OMSettingsToggleRow(
                     title: row.title,
+                    subtitle: row.subtitle,
                     icon: row.icon,
-                    isOn: categoryBinding(row.id)
+                    isOn: categoryBinding(row.id),
+                    toggleIdentifier: "privacy-category-\(row.id)"
                 )
-                .accessibilityIdentifier("settings-pii-category-\(row.id)")
             }
         }
     }
@@ -913,20 +898,24 @@ struct SettingsHidePersonalDataView: View {
         )
     }
 
-    private struct PrivacyCategoryRow: Identifiable { let id: String; let title: String; let icon: String }
+    private struct PrivacyCategoryRow: Identifiable { let id: String; let title: String; let icon: String; var subtitle: String? = nil }
 
     @MainActor private static var everyoneCategories: [PrivacyCategoryRow] { [
-        .init(id: "email_addresses", title: AppStrings.privacyEmailAddresses, icon: "mail"), .init(id: "phone_numbers", title: AppStrings.privacyPhoneNumbers, icon: "phone"),
-        .init(id: "credit_card_numbers", title: AppStrings.privacyCreditCardNumbers, icon: "billing"), .init(id: "iban_bank_account", title: AppStrings.privacyIbanBankAccount, icon: "money"),
-        .init(id: "tax_id_vat", title: AppStrings.privacyTaxIdVat, icon: "billing"), .init(id: "crypto_wallets", title: AppStrings.privacyCryptoWallets, icon: "coins"),
-        .init(id: "social_security_numbers", title: AppStrings.privacySocialSecurityNumbers, icon: "lock"), .init(id: "passport_numbers", title: AppStrings.privacyPassportNumbers, icon: "lock"),
+        .init(id: "names", title: PrivacyProtectionCopy.names, icon: "user"),
+        .init(id: "email_addresses", title: AppStrings.privacyEmailAddresses, icon: "mail"),
+        .init(id: "phone_numbers", title: AppStrings.privacyPhoneNumbers, icon: "phone"),
+        .init(id: "addresses", title: PrivacyProtectionCopy.streetAddresses, icon: "maps", subtitle: PrivacyProtectionCopy.streetWithNumber),
+        .init(id: "credit_card_numbers", title: AppStrings.privacyCreditCardNumbers, icon: "billing"),
+        .init(id: "iban_bank_account", title: AppStrings.privacyIbanBankAccount, icon: "money"),
+        .init(id: "tax_id_vat", title: AppStrings.privacyTaxIdVat, icon: "billing"),
+        .init(id: "passport_numbers", title: PrivacyProtectionCopy.passportAndId, icon: "lock"),
+        .init(id: "cities", title: PrivacyProtectionCopy.cityNames, icon: "maps", subtitle: PrivacyProtectionCopy.cityOffHint),
+        .init(id: "organisations", title: PrivacyProtectionCopy.organisations, icon: "team"),
     ] }
 
     @MainActor private static var developerCategories: [PrivacyCategoryRow] { [
-        .init(id: "api_keys", title: AppStrings.privacyApiKeys, icon: "secret"), .init(id: "jwt_tokens", title: AppStrings.privacyJwtTokens, icon: "secret"),
-        .init(id: "private_keys", title: AppStrings.privacyPrivateKeys, icon: "lock"), .init(id: "generic_secrets", title: AppStrings.privacyGenericSecrets, icon: "secret"),
-        .init(id: "ip_addresses", title: AppStrings.privacyIpAddresses, icon: "server"), .init(id: "mac_addresses", title: AppStrings.privacyMacAddresses, icon: "server"),
-        .init(id: "user_at_hostname", title: AppStrings.privacyUserAtHostname, icon: "laptop"), .init(id: "home_folder", title: AppStrings.privacyHomeFolder, icon: "home"),
+        .init(id: "api_keys", title: PrivacyProtectionCopy.apiKeysAndSecrets, icon: "secret"),
+        .init(id: "ip_addresses", title: AppStrings.privacyIpAddresses, icon: "server"),
     ] }
 }
 

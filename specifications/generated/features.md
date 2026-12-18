@@ -82,13 +82,13 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | &nbsp;&nbsp;↳ Suggestions | **FAIL** 2/6 | partial 2/6 |  | ? | ? | ? | — | — | | | |
 | &nbsp;&nbsp;↳ Focus and send | **FAIL** 0/5 | partial 3/5 |  | ? | ? | ? | — | — | | | |
 | &nbsp;&nbsp;↳ Layout and actions | **FAIL** 1/3 | **FAIL** 1/3 |  | ? | ? | ? | — | — | | | |
-| &nbsp;&nbsp;↳ PII highlighting | **FAIL** 3/5 | partial 2/5 |  | not run 0/5 | ? | not run 0/1 | — | — | | | |
+| &nbsp;&nbsp;↳ Privacy protection highlights | **FAIL** 6/8 | partial 2/8 |  | not run 0/8 | ? | not run 0/1 | — | — | | | |
 | &nbsp;&nbsp;↳ Mentions | not run 0/2 | ? |  | not run 0/2 | ? | not run 0/2 | — | — | | | |
 | [Newsletter Campaign Automation](#newsletter-campaigns) | **FAIL** 0/2 | — |  | **FAIL** 2/4 | — | partial 2/4 | — | — | on (no flag) | on (no flag) | v0.19.0 |
 | [Newsletter Subscription](#newsletter) | **FAIL** 2/6 | impl |  | impl | impl | not run 0/6 | — | — | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Notifications](#notifications) | **FAIL** 15/28 | partial 8/28 |  | not run 0/28 | impl | partial 5/28 | impl | impl | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [OpenMates Terminal UI](#terminal-ui) | — | — |  | **FAIL** 0/14 | **FAIL** 1/11 | — | — | — | on (no flag) | on (no flag) | untagged-main |
-| [PII Placeholder Protection](#pii-protection) | **FAIL** 9/13 | partial 4/13 |  | partial 2/13 | **live** 1/1 | not run 0/1 | not run 0/1 | not run 0/1 | on (no flag) | on (no flag) | v0.5.0-alpha |
+| [Privacy Protection (personal data placeholders)](#pii-protection) | **FAIL** 12/16 | partial 4/16 |  | partial 2/16 | **live** 1/1 | not run 0/1 | not run 0/1 | not run 0/1 | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Public Example Chats](#public-example-chats) | **FAIL** 4/9 | tested 1/1 |  | not run 0/1 | — | not run 0/2 | — | — | on (no flag) | on (no flag) | v0.8.0-alpha |
 | [Public News, Blog, Press, and Social Publications](#public-publications) | **FAIL** 1/9 | — |  | — | — | — | — | — | on (no flag) | on (no flag) | v0.19.0 |
 | [Queued Chat Follow-ups and Steering](#chat-queued-followups) | **FAIL** 4/7 | **FAIL** 3/7 |  | partial 1/7 | not run 0/1 | partial 6/7 | — | — | on (no flag) | on (no flag) | untagged-main |
@@ -2414,28 +2414,6 @@ Upload PDFs and read or search their content.
 
 </details>
 
-### PII Placeholder Protection
-<a id="pii-protection"></a>
-
-Personal data in a message is replaced with placeholders before it reaches the server or a model.
-
-- Specifications: [feature.pii-protection](../../specifications/features/pii-protection/specification.yml) (approved) · 13 assertion(s)
-- Flags: none · dev on (no flag) · prod on (no flag) · release v0.5.0-alpha
-
-<details><summary>Tests per surface</summary>
-
-| Surface | Status | Assertions | Proof |
-|---|---|---|---|
-| Web | **FAIL** 9/13 | 9 pass · 2 fail · 1 not run · 1 no test | [apps-workspace.spec.ts](../../frontend/apps/web_app/tests/apps-workspace.spec.ts)<br>[audio-recording-compact-send.spec.ts](../../frontend/apps/web_app/tests/components/audio-recording-compact-send.spec.ts)<br>[composer-local-pii.spec.ts](../../frontend/apps/web_app/tests/components/composer-local-pii.spec.ts)<br>[notification-grouping.spec.ts](../../frontend/apps/web_app/tests/components/notification-grouping.spec.ts)<br>[privacy-enhanced-pii.spec.ts](../../frontend/apps/web_app/tests/components/privacy-enhanced-pii.spec.ts)<br>[read-only-message-pii-labels.spec.ts](../../frontend/apps/web_app/tests/components/read-only-message-pii-labels.spec.ts)<br>[file-attachment-code-flow.spec.ts](../../frontend/apps/web_app/tests/file-attachment-code-flow.spec.ts)<br>[pii-detection-flow.spec.ts](../../frontend/apps/web_app/tests/pii-detection-flow.spec.ts)<br>[pii-placeholder-rewrite.spec.ts](../../frontend/apps/web_app/tests/pii-placeholder-rewrite.spec.ts)<br>[pii-slow-detector-send.spec.ts](../../frontend/apps/web_app/tests/pii-slow-detector-send.spec.ts)<br>[plumber-privacy-example.spec.ts](../../frontend/apps/web_app/tests/plumber-privacy-example.spec.ts)<br>[projects-flow.spec.ts](../../frontend/apps/web_app/tests/projects-flow.spec.ts)<br>[settings-privacy-pii-deep-link.spec.ts](../../frontend/apps/web_app/tests/settings-privacy-pii-deep-link.spec.ts)<br>[upload-metadata-privacy.spec.ts](../../frontend/apps/web_app/tests/upload-metadata-privacy.spec.ts)<br>[web-rust-core-composer.spec.ts](../../frontend/apps/web_app/tests/web-rust-core-composer.spec.ts)<br>23 unit test file(s), e.g. [webPIIDetectionService.test.ts](../../frontend/packages/ui/src/components/enter_message/services/__tests__/webPIIDetectionService.test.ts), [webPIIMatches.test.ts](../../frontend/packages/ui/src/components/enter_message/services/__tests__/webPIIMatches.test.ts)<br>❌ [plumber-privacy-example.spec.ts › ${profile.device} protects approved fictional plumber contacts](../../frontend/apps/web_app/tests/plumber-privacy-example.spec.ts › ${profile.device} protects approved fictional plumber contacts) |
-| Apple | partial 4/13 | 4 pass · 0 fail · 0 not run · 9 no test | [ChatOpeningScalabilityUITests.swift](../../apple/OpenMatesUITests/ChatOpeningScalabilityUITests.swift)<br>[ComposerPIIDetectionUITests.swift](../../apple/OpenMatesUITests/ComposerPIIDetectionUITests.swift)<br>[MessageInputAttachmentUITests.swift](../../apple/OpenMatesUITests/MessageInputAttachmentUITests.swift)<br>[SettingsPrivacyParityUITests.swift](../../apple/OpenMatesUITests/SettingsPrivacyParityUITests.swift)<br>7 unit test file(s), e.g. [NativeComposerMentionPIITests.swift](../../apple/OpenMatesTests/NativeComposerMentionPIITests.swift), [ChatSendPipelineParityTests.swift](../../apple/OpenMatesTests/ChatSendPipelineParityTests.swift) |
-| CLI | partial 2/13 | 2 pass · 0 fail · 0 not run · 11 no test | [cli-privacy.spec.ts](../../frontend/apps/web_app/tests/cli-privacy.spec.ts)<br>[upload-metadata-privacy.spec.ts](../../frontend/apps/web_app/tests/upload-metadata-privacy.spec.ts)<br>10 unit test file(s), e.g. [privacy.test.ts](../../frontend/packages/openmates-cli/tests/privacy.test.ts), [tuiAppsRequests.test.ts](../../frontend/packages/openmates-cli/tests/tuiAppsRequests.test.ts) |
-| TUI | **live** 1/1 | 1 pass · 0 fail · 0 not run · 0 no test | [cli-tui-startup.spec.ts](../../frontend/apps/web_app/tests/cli-tui-startup.spec.ts) |
-| REST API | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | 1 unit test file(s), e.g. [test_apps_workspace_requests.py](../../backend/tests/test_apps_workspace_requests.py) |
-| npm SDK | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | 1 unit test file(s), e.g. [sdk-privacy.test.ts](../../frontend/packages/openmates-cli/tests/sdk-privacy.test.ts) |
-| PyPI SDK | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | 1 unit test file(s), e.g. [test_privacy.py](../../packages/openmates-python/tests/test_privacy.py) |
-
-</details>
-
 ### Plans
 <a id="plans"></a>
 
@@ -2502,6 +2480,28 @@ Prepare for civic and political discussions with facts, questions, and balanced 
 | REST API | — | — | — |
 | npm SDK | impl | — | — |
 | PyPI SDK | wip | — | — |
+
+</details>
+
+### Privacy Protection (personal data placeholders)
+<a id="pii-protection"></a>
+
+Personal data the user saw highlighted is replaced with placeholders before it reaches the server or a model; users choose what counts as personal and which words are never flagged.
+
+- Specifications: [feature.pii-protection](../../specifications/features/pii-protection/specification.yml) (approved) · 16 assertion(s)
+- Flags: none · dev on (no flag) · prod on (no flag) · release v0.5.0-alpha
+
+<details><summary>Tests per surface</summary>
+
+| Surface | Status | Assertions | Proof |
+|---|---|---|---|
+| Web | **FAIL** 12/16 | 12 pass · 2 fail · 1 not run · 1 no test | [apps-workspace.spec.ts](../../frontend/apps/web_app/tests/apps-workspace.spec.ts)<br>[audio-recording-compact-send.spec.ts](../../frontend/apps/web_app/tests/components/audio-recording-compact-send.spec.ts)<br>[composer-local-pii.spec.ts](../../frontend/apps/web_app/tests/components/composer-local-pii.spec.ts)<br>[notification-grouping.spec.ts](../../frontend/apps/web_app/tests/components/notification-grouping.spec.ts)<br>[privacy-enhanced-pii.spec.ts](../../frontend/apps/web_app/tests/components/privacy-enhanced-pii.spec.ts)<br>[privacy-settings.spec.ts](../../frontend/apps/web_app/tests/components/privacy-settings.spec.ts)<br>[read-only-message-pii-labels.spec.ts](../../frontend/apps/web_app/tests/components/read-only-message-pii-labels.spec.ts)<br>[file-attachment-code-flow.spec.ts](../../frontend/apps/web_app/tests/file-attachment-code-flow.spec.ts)<br>[pii-detection-flow.spec.ts](../../frontend/apps/web_app/tests/pii-detection-flow.spec.ts)<br>[pii-placeholder-rewrite.spec.ts](../../frontend/apps/web_app/tests/pii-placeholder-rewrite.spec.ts)<br>[pii-slow-detector-send.spec.ts](../../frontend/apps/web_app/tests/pii-slow-detector-send.spec.ts)<br>[plumber-privacy-example.spec.ts](../../frontend/apps/web_app/tests/plumber-privacy-example.spec.ts)<br>[projects-flow.spec.ts](../../frontend/apps/web_app/tests/projects-flow.spec.ts)<br>[settings-privacy-pii-deep-link.spec.ts](../../frontend/apps/web_app/tests/settings-privacy-pii-deep-link.spec.ts)<br>[upload-metadata-privacy.spec.ts](../../frontend/apps/web_app/tests/upload-metadata-privacy.spec.ts)<br>[web-rust-core-composer.spec.ts](../../frontend/apps/web_app/tests/web-rust-core-composer.spec.ts)<br>25 unit test file(s), e.g. [webPIIDetectionService.test.ts](../../frontend/packages/ui/src/components/enter_message/services/__tests__/webPIIDetectionService.test.ts), [webPIIMatches.test.ts](../../frontend/packages/ui/src/components/enter_message/services/__tests__/webPIIMatches.test.ts)<br>❌ [plumber-privacy-example.spec.ts › ${profile.device} protects approved fictional plumber contacts](../../frontend/apps/web_app/tests/plumber-privacy-example.spec.ts › ${profile.device} protects approved fictional plumber contacts) |
+| Apple | partial 4/16 | 4 pass · 0 fail · 4 not run · 8 no test | [ChatOpeningScalabilityUITests.swift](../../apple/OpenMatesUITests/ChatOpeningScalabilityUITests.swift)<br>[ComposerPIIDetectionUITests.swift](../../apple/OpenMatesUITests/ComposerPIIDetectionUITests.swift)<br>[MessageInputAttachmentUITests.swift](../../apple/OpenMatesUITests/MessageInputAttachmentUITests.swift)<br>[PrivacyProtectionUITests.swift](../../apple/OpenMatesUITests/PrivacyProtectionUITests.swift)<br>8 unit test file(s), e.g. [PrivacyProtectionDetectionTests.swift](../../apple/OpenMatesTests/PrivacyProtectionDetectionTests.swift), [NativeComposerMentionPIITests.swift](../../apple/OpenMatesTests/NativeComposerMentionPIITests.swift) |
+| CLI | partial 2/16 | 2 pass · 0 fail · 0 not run · 14 no test | [cli-privacy.spec.ts](../../frontend/apps/web_app/tests/cli-privacy.spec.ts)<br>[upload-metadata-privacy.spec.ts](../../frontend/apps/web_app/tests/upload-metadata-privacy.spec.ts)<br>10 unit test file(s), e.g. [privacy.test.ts](../../frontend/packages/openmates-cli/tests/privacy.test.ts), [tuiAppsRequests.test.ts](../../frontend/packages/openmates-cli/tests/tuiAppsRequests.test.ts) |
+| TUI | **live** 1/1 | 1 pass · 0 fail · 0 not run · 0 no test | [cli-tui-startup.spec.ts](../../frontend/apps/web_app/tests/cli-tui-startup.spec.ts) |
+| REST API | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | 1 unit test file(s), e.g. [test_apps_workspace_requests.py](../../backend/tests/test_apps_workspace_requests.py) |
+| npm SDK | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | 1 unit test file(s), e.g. [sdk-privacy.test.ts](../../frontend/packages/openmates-cli/tests/sdk-privacy.test.ts) |
+| PyPI SDK | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | 1 unit test file(s), e.g. [test_privacy.py](../../packages/openmates-python/tests/test_privacy.py) |
 
 </details>
 

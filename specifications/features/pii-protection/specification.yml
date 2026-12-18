@@ -1,8 +1,8 @@
 schema_version: 1
 id: feature.pii-protection
-version: 5
+version: 6
 status: approved
-title: PII Placeholder Protection
+title: Privacy protection (personal data placeholders)
 summary: >
   OpenMates first-party clients detect configured personal data before chat send,
   replace active detections with placeholders before server or model exposure,
@@ -11,15 +11,17 @@ summary: >
 scope:
   includes:
     - Web composer detection for supported PII patterns such as email addresses and phone numbers.
-    - Default-on enhanced personal data protection in the official production web app, with a persistent Privacy setting that switches back to complete basic detection.
+    - One Privacy protection switch with no detection modes: the on-device check is on by default with the quick pattern check underneath; slow or unsupported devices quietly use the pattern check and Privacy settings say so.
+    - User choice of what counts as personal (categories), with city names and companies/organisations off by default, and an encrypted, editable never-flag word list.
+    - Nothing is replaced unseen: every detection is highlighted before sending, and a send-time check that finds something not yet highlighted stops the send and highlights it.
     - Local enhanced detection for message inputs and existing recording/transcript text fields, with bounded work, restricted licensing traffic and privacy-policy disclosure.
     - Optional Apple local enhanced detection using verified pinned assets, foreground warming, latest-only debounced snapshots and basic-pattern fallback.
-    - Per-value manual exclusion before send, preserving the user's current-send visibility choice.
+    - Per-value choice before send through the highlight menu: Keep this (current send only) or Never flag this word (saved encrypted, never readable by the server).
     - Message-level and embed-level placeholder mappings that default hidden in chat, previews, and fullscreen embeds.
     - Owner-local reveal/hide controls that synchronize between the chat header and embed fullscreen surfaces.
     - Follow-up send rewrite using previously decrypted owner-only mappings, as approved in docs/plans/pii-placeholder-rewrite-v1/plan.yml.
   excludes:
-    - Redesigning detector categories, detector confidence, or placeholder token format.
+    - Detector confidence or placeholder token format.
     - Server-side restoration of original PII values.
     - Sharing owner-only originals with public or non-owner viewers.
     - SDK-owned consumer UI controls for PII reveal/hide.
@@ -52,6 +54,18 @@ models:
       required: true
       constraints: {content_forbidden: true, installation_identifier_not_account_identifier: true, protocol_changes_require_review: true}
 
+  PrivacyChoices:
+    categories:
+      type: object
+      required: true
+      constraints: {defaults_on: [names, email_addresses, phone_numbers, addresses, credit_card_numbers, iban_bank_account, tax_id_vat, passport_numbers, government_ids, drivers_licenses, api_keys, generic_secrets, private_keys, jwt_tokens, ip_addresses], defaults_off: [cities, organisations], missing_legacy_keys_use_defaults: true}
+    neverFlag:
+      type: array
+      required: true
+      default: []
+      items: {word: string, enabled: boolean}
+      constraints: {stored_in: encrypted pii_detection_settings app-settings item, server_plaintext: forbidden, mandatory_secrets_never_suppressed: true}
+
   ComposerDetection:
     detected_values:
       type: array
@@ -80,8 +94,20 @@ assertions:
     depends_on: [models.ComposerDetection, models.PIIMapping, examples.composer_detection]
   - id: pii.composer.city-not-personal
     type: privacy
-    must: Web enhanced detection does not treat a city or state name on its own as personal data, so ordinary questions such as the history of Berlin are not highlighted or replaced. A city or state that is part of an address next to a detected street, building number, unit or postal code remains protected. Configured personal entries are unchanged.
+    must: An address counts as personal only when it has a street and a house number. A city, state, landmark or famous place on its own (for example "Berlin" or "Brandenburger Tor") is never highlighted or replaced while City names is off, which is the default; a street name without a house number is not an address. A city, postal code or unit next to a detected street with house number stays protected as part of that address. Configured personal entries are unchanged. Web and Apple behave the same.
     depends_on: [models.ComposerDetection, examples.city_names]
+  - id: pii.composer.category-choices
+    type: privacy
+    must: Privacy settings list what counts as personal with one switch per category. Names, email addresses, phone numbers, street addresses, credit card numbers, IBAN / bank accounts, tax IDs, passport and ID numbers, API keys and other secrets and IP addresses are on by default; city names and companies/organisations are off by default, also for saved settings created before these categories existed. The on-device model is always asked for its full tuned label set (narrowing it measurably cost names in long text), plus the organisation label only while organisations are on; detections of a disabled category are dropped after the scan and are never highlighted or replaced. API keys, private keys, tokens and other secrets are always protected while Privacy protection is on. Visible text uses plain words (no "PII", "regex" or "enhanced").
+    depends_on: [models.PrivacyChoices, models.ComposerDetection, examples.category_choices]
+  - id: pii.composer.highlight-choices
+    type: privacy
+    must: Tapping a highlight opens a menu with "Keep this", which sends that value unchanged in the current message only, and "Never flag this word", which adds the exact text to the never-flag list and keeps it in the current message. Words on the active never-flag list are not highlighted or replaced in later messages; mandatory secrets are never suppressed by the list. The never-flag list is shown and editable (add, switch off, switch on) in Privacy settings and is stored only inside the encrypted privacy settings item, so the server never reads it.
+    depends_on: [models.PrivacyChoices, models.ComposerDetection, examples.highlight_choices]
+  - id: pii.composer.nothing-replaced-unseen
+    type: privacy
+    must: Every value that will be replaced is highlighted in the composer before the message is sent. If the check is still running when the user presses send, the send waits for it. If the send-time check finds a value that was not highlighted when the user pressed send (or the user typed while the check was running), nothing is sent; the value is highlighted as new, a notice says the message was not sent yet and how many more items were found, and the draft stays unchanged. Pressing send again sends with all highlighted values replaced by placeholders. A highlight choice made just before send ("Keep this", "Never flag this word", a category switch) finishes saving before the send takes its privacy snapshot; if it cannot be saved, nothing is sent, the draft stays and the user is told to try again. A sent message is never swapped for a different text afterwards.
+    depends_on: [models.ComposerDetection, models.PIIMapping, examples.nothing_replaced_unseen]
   - id: pii.composer.mention-labels-not-scanned
     type: privacy
     must: The composer's sensitive-data preview does not scan the labels of mention chips (Projects, Project folders and files, skills, models, mates, memories), because they are app-provided references sent as ids, not text the user wrote. A Project whose name contains a number is not highlighted, and highlights in text after a chip stay on the detected characters. Text the user types next to a chip is scanned as before.
@@ -92,7 +118,7 @@ assertions:
     depends_on: [models.ComposerDetection, examples.embed_references]
   - id: pii.web.enhanced-default-and-opt-out
     type: privacy
-    must: The official production web app enables Enhanced personal data protection by default, including for existing preferences without an enhanced flag. Its Privacy switch persists the user's choice. With the master protection switch on, turning enhancement off retains complete basic patterns, configured private entries and current-send exclusions. A restored off preference is respected before model initialization or licensing starts. Turning it off releases the worker and stops subsequent model downloads, scans and licensing requests; it cannot retract requests already sent. Changes invalidate obsolete previews and prepared sends without clearing newer typing. Existing master-off behavior remains unchanged.
+    must: The official production web app has one Privacy protection switch and no detection modes or up-front question. With it on, the on-device model runs by default together with the quick pattern check (emails, phone numbers, card and bank numbers, secrets); their results are merged without duplicate or colliding highlights. On a device that is too slow for the model or cannot run it, only the pattern check runs and Privacy settings say so in plain words. Signed out, turning Privacy protection off is remembered in this browser only; other choices then apply for the visit. Turning Privacy protection off stops detection, releases the worker and stops subsequent model downloads, scans and licensing requests; it cannot retract requests already sent. Settings changes invalidate obsolete previews and prepared sends without clearing newer typing.
     depends_on: [models.WebEnhancedProtection, models.ComposerDetection, examples.web_enhanced_preference]
   - id: pii.web.local-bounded-inference
     type: privacy
@@ -104,11 +130,11 @@ assertions:
     depends_on: [models.WebEnhancedProtection, examples.web_licensing_boundary]
   - id: pii.web.provider-disclosure
     type: privacy
-    must: Privacy settings show the Hide personal data and Enhanced personal data protection switches as labelled toggles without explanatory text below them. The published privacy policy names Redact and Desert Ant Labs, explains local text inference and direct mandatory licensing traffic, describes the installation identifier and model/SDK/platform/application metadata plus unavoidable IP/header/timing exposure, and explains the enhanced-off basic-detection option. The policy links the provider's privacy notice, identifies its independent-controller role for licensing telemetry, and does not invent retention periods or imply that the provider receives no data. Required linked attribution remains discoverable in the published privacy policy. The notice distinguishes processed text from existing audio/file/provider flows.
+    must: Privacy settings show the Privacy protection switch with a short note that everything is checked on the device. The published privacy policy names Redact and Desert Ant Labs, explains local text inference and direct mandatory licensing traffic, describes the installation identifier and model/SDK/platform/application metadata plus unavoidable IP/header/timing exposure, and explains the enhanced-off basic-detection option. The policy links the provider's privacy notice, identifies its independent-controller role for licensing telemetry, and does not invent retention periods or imply that the provider receives no data. Required linked attribution remains discoverable in the published privacy policy. The notice distinguishes processed text from existing audio/file/provider flows.
     depends_on: [models.WebEnhancedProtection, examples.web_provider_disclosure]
   - id: pii.apple.enhanced-local-detection
     type: privacy
-    must: Apple offers the optional enhanced anonymization model through Privacy settings. Opening an active foreground composer warms an already downloaded model without forcing a download or blocking input. Basic patterns and configured personal entries remain immediate; enhanced detection uses a 400-600 ms debounce, one in-flight native operation and only the latest pending snapshot. Highlights publish only for the exact current text, settings, account generation and route. Disable, removal, leaving, logout and memory pressure invalidate obsolete publication, drain native ownership and release the loaded model when no active composer remains. Final send verifies its immutable document, settings and exclusion snapshot before preserving the existing encrypted mapping pipeline; typing during verification cannot be cleared or overwritten by an older completion. Final verification waits for an installed model to finish restoration, cleanup and warming; previews use basic detection during warming. Missing, unsupported or failed inference uses clearly described basic detection; private input never persists in detector caches, logs or network inference.
+    must: Apple follows the same Privacy protection choices as web (one switch, categories with city names and organisations off by default, the encrypted never-flag list, the highlight menu and the not-sent-yet check at send); its on-device model is used where installed and supported, without an up-front question. Opening an active foreground composer warms an already downloaded model without forcing a download or blocking input. Basic patterns and configured personal entries remain immediate; enhanced detection uses a 400-600 ms debounce, one in-flight native operation and only the latest pending snapshot. Highlights publish only for the exact current text, settings, account generation and route. Disable, removal, leaving, logout and memory pressure invalidate obsolete publication, drain native ownership and release the loaded model when no active composer remains. Final send verifies its immutable document, settings and exclusion snapshot before preserving the existing encrypted mapping pipeline; typing during verification cannot be cleared or overwritten by an older completion. Final verification waits for an installed model to finish restoration, cleanup and warming; previews use basic detection during warming. Missing, unsupported or failed inference uses clearly described basic detection; private input never persists in detector caches, logs or network inference.
     depends_on: [models.ComposerDetection, models.PIIMapping, examples.apple_enhanced_detection]
 
   - id: pii.message.owner-local-reveal
@@ -152,10 +178,12 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [apple_enhanced_detection, composer_detection, city_names, message_reveal, embed_reveal_sync, followup_rewrite, surface_parity, web_enhanced_preference, web_bounded_inference, web_licensing_boundary, web_provider_disclosure]
+  required_groups: [apple_enhanced_detection, composer_detection, city_names, category_choices, highlight_choices, nothing_replaced_unseen, message_reveal, embed_reveal_sync, followup_rewrite, surface_parity, web_enhanced_preference, web_bounded_inference, web_licensing_boundary, web_provider_disclosure]
 
 approval_source:
   instruction: >-
+    Version 6: Marco (owner) designed the privacy protection choices on 2026-12-16 (TASK-3289) and approved the UI on /dev/preview/compare/privacy-protection-choices on 2026-12-18 through the authenticated dev connector (receipt 2be6f6eb8667a7b6).
+    Earlier: 
     Marco (owner) approved this draft (sends wait for the detector, a failed check blocks the send) on 2026-11-21 through the authenticated dev
     connector (receipt 9912bf0f9b412848), after the TASK-2134 changes were deployed and proven on dev.
-  date: '2026-11-21'
+  date: '2026-12-18'

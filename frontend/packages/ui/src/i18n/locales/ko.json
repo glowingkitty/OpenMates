@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "민감한 데이터 {count}× 감지됨"
+        "text": "개인 데이터 {count}건 발견"
       },
       "banner_description": {
-        "text": "전송 전에 자리 표시자로 교체됩니다. 강조된 텍스트를 클릭하면 원본을 보냅니다."
+        "text": "강조 표시된 텍스트는 보내기 전에 숨겨집니다. 탭해서 선택하세요."
       },
       "undo_all": {
-        "text": "모든 교체 실행 취소"
+        "text": "강조 표시된 텍스트를 모두 그대로 두기"
       },
       "undo_all_short": {
-        "text": "모두 실행 취소"
+        "text": "모두 유지"
       },
       "click_to_restore": {
         "text": "클릭하여 원본 유지"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "암호화폐 지갑"
+      },
+      "banner_title_not_sent_one": {
+        "text": "아직 보내지 않음: {count}개 더 발견됨"
+      },
+      "banner_title_not_sent_other": {
+        "text": "아직 보내지 않음: {count}개 더 발견됨"
+      },
+      "banner_description_not_sent": {
+        "text": "새로 강조 표시된 부분을 확인하세요. 탭하면 그대로 두고, 보내기를 다시 누르면 숨겨집니다."
+      },
+      "menu_keep_this": {
+        "text": "이 항목 유지"
+      },
+      "menu_never_flag": {
+        "text": "이 단어는 다시 표시하지 않기"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,51 @@
             "text": "{count}일 남음"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "개인정보 보호"
+      },
+      "privacy_protection_info": {
+        "text": "모든 검사는 이 기기에서 이루어집니다. 입력한 내용은 검사를 위해 어디로도 전송되지 않습니다."
+      },
+      "privacy_protection_slow_device": {
+        "text": "이 기기는 기기 내 검사를 실행하기에 다소 느려서 빠른 검사(이메일, 전화번호, 카드·계좌번호, 비밀 정보)만 실행됩니다. 입력은 계속 빠르게 유지됩니다."
+      },
+      "what_counts_as_personal": {
+        "text": "개인 정보로 보는 항목"
+      },
+      "street_addresses": {
+        "text": "도로명 주소"
+      },
+      "street_addresses_subtitle": {
+        "text": "번지가 포함된 도로명"
+      },
+      "passport_and_id_numbers": {
+        "text": "여권 및 신분증 번호"
+      },
+      "city_names": {
+        "text": "도시 이름"
+      },
+      "city_names_subtitle": {
+        "text": "끄면 “Berlin”만으로는 개인 정보가 아닙니다"
+      },
+      "companies_and_organisations": {
+        "text": "회사 및 단체"
+      },
+      "api_keys_and_secrets": {
+        "text": "API 키 및 기타 비밀 정보"
+      },
+      "never_flagged": {
+        "text": "표시하지 않음"
+      },
+      "add_word": {
+        "text": "단어 추가"
+      },
+      "add_word_placeholder": {
+        "text": "단어를 입력하고 Enter를 누르세요"
+      },
+      "remove_word": {
+        "text": "단어 삭제"
       }
     },
     "terms_and_conditions": {

@@ -38,100 +38,100 @@ enhanced_scan_failed:
   verified_by_human: []
 
 banner_title:
-  context: Headline of the PII warning banner. {count} is the number of detected sensitive entries, shown as e.g. "2×".
-  en: "{count}× sensitive data detected"
-  de: "{count}× sensible Daten erkannt"
-  zh: "检测到 {count}× 敏感数据"
-  es: "{count}× datos sensibles detectados"
-  fr: "{count}× données sensibles détectées"
-  pt: "{count}× dados sensíveis detectados"
-  ru: "Обнаружено конфиденциальных данных: {count}×"
-  ja: "機密データを {count}× 検出"
-  ko: "민감한 데이터 {count}× 감지됨"
-  it: "{count}× dati sensibili rilevati"
-  tr: "{count}× hassas veri tespit edildi"
-  vi: "Phát hiện {count}× dữ liệu nhạy cảm"
-  id: "{count}× data sensitif terdeteksi"
-  pl: "Wykryto {count}× dane wrażliwe"
-  nl: "{count}× gevoelige gegevens gedetecteerd"
-  ar: "تم اكتشاف {count}× بيانات حساسة"
-  hi: "{count}× संवेदनशील डेटा पाया गया"
-  th: "ตรวจพบข้อมูลที่ละเอียดอ่อน {count}×"
-  cs: "Detekováno {count}× citlivých dat"
-  sv: "{count}× känsliga uppgifter hittades"
-  he: "זוהו {count}× נתונים רגישים"
+  context: Headline of the composer personal-data banner. {count} is the number of highlighted items.
+  en: "{count}× personal data found"
+  de: "{count}× persönliche Daten gefunden"
+  zh: "发现 {count} 处个人数据"
+  es: "{count}× datos personales encontrados"
+  fr: "{count}× données personnelles trouvées"
+  pt: "{count}× dados pessoais encontrados"
+  ru: "Найдено личных данных: {count}"
+  ja: "個人データを{count}件検出"
+  ko: "개인 데이터 {count}건 발견"
+  it: "{count}× dati personali trovati"
+  tr: "{count}× kişisel veri bulundu"
+  vi: "Đã tìm thấy {count} dữ liệu cá nhân"
+  id: "{count}× data pribadi ditemukan"
+  pl: "Znaleziono danych osobistych: {count}"
+  nl: "{count}× persoonlijke gegevens gevonden"
+  ar: "تم العثور على {count} من البيانات الشخصية"
+  hi: "{count}× व्यक्तिगत डेटा मिला"
+  th: "พบข้อมูลส่วนตัว {count} รายการ"
+  cs: "Nalezeno osobních údajů: {count}×"
+  sv: "{count}× personuppgifter hittades"
+  he: "נמצאו {count} פריטי מידע אישי"
   verified_by_human: []
 banner_description:
-  context: Short hint under the PII banner headline explaining placeholders and how to keep an original value.
-  en: "These will be replaced with placeholders before sending. Click highlighted text to send the original instead."
-  de: "Diese werden vor dem Senden durch Platzhalter ersetzt. Klicke auf markierten Text, um stattdessen das Original zu senden."
-  zh: "发送前将替换为占位符。点击高亮文本即可改为发送原文。"
-  es: "Se reemplazarán con marcadores antes de enviar. Haz clic en el texto resaltado para enviar el original."
-  fr: "Ils seront remplacés par des espaces réservés avant l'envoi. Cliquez sur le texte surligné pour envoyer l'original."
-  pt: "Serão substituídos por marcadores antes do envio. Clique no texto destacado para enviar o original."
-  ru: "Перед отправкой они будут заменены заполнителями. Нажмите на выделенный текст, чтобы отправить оригинал."
-  ja: "送信前にプレースホルダーに置き換えられます。ハイライトされたテキストをクリックすると元のまま送信します。"
-  ko: "전송 전에 자리 표시자로 교체됩니다. 강조된 텍스트를 클릭하면 원본을 보냅니다."
-  it: "Verranno sostituiti con segnaposto prima dell'invio. Clicca sul testo evidenziato per inviare l'originale."
-  tr: "Göndermeden önce yer tutucularla değiştirilecek. Orijinali göndermek için vurgulanan metne tıklayın."
-  vi: "Chúng sẽ được thay bằng ký tự giữ chỗ trước khi gửi. Nhấp vào văn bản được đánh dấu để gửi bản gốc."
-  id: "Ini akan diganti dengan placeholder sebelum dikirim. Klik teks yang disorot untuk mengirim aslinya."
-  pl: "Przed wysłaniem zostaną zastąpione symbolami zastępczymi. Kliknij wyróżniony tekst, aby wysłać oryginał."
-  nl: "Deze worden vóór verzending vervangen door tijdelijke aanduidingen. Klik op gemarkeerde tekst om het origineel te verzenden."
-  ar: "سيتم استبدالها بعناصر نائبة قبل الإرسال. انقر على النص المميز لإرسال النص الأصلي بدلاً من ذلك."
-  hi: "भेजने से पहले इन्हें प्लेसहोल्डर से बदला जाएगा। मूल भेजने के लिए हाइलाइट किए गए टेक्स्ट पर क्लिक करें।"
-  th: "จะถูกแทนที่ด้วย placeholder ก่อนส่ง คลิกข้อความที่ไฮไลต์เพื่อส่งต้นฉบับแทน"
-  cs: "Před odesláním budou nahrazeny zástupnými symboly. Klikněte na zvýrazněný text a odešlete originál."
-  sv: "Dessa ersätts med platshållare innan de skickas. Klicka på markerad text för att skicka originalet i stället."
-  he: "אלו יוחלפו בממלאי מקום לפני השליחה. לחץ על הטקסט המודגש כדי לשלוח את המקור במקום."
+  context: Hint under the composer personal-data banner headline.
+  en: "Highlighted text is hidden before sending. Tap it to choose."
+  de: "Markierter Text wird vor dem Senden versteckt. Tippe darauf, um zu wählen."
+  zh: "高亮文字会在发送前被隐藏。点按即可选择。"
+  es: "El texto resaltado se oculta antes de enviar. Tócalo para elegir."
+  fr: "Le texte surligné est masqué avant l'envoi. Touche-le pour choisir."
+  pt: "O texto destacado é ocultado antes do envio. Toque nele para escolher."
+  ru: "Выделенный текст будет скрыт перед отправкой. Нажми на него, чтобы выбрать."
+  ja: "ハイライトされたテキストは送信前に非表示になります。タップして選択できます。"
+  ko: "강조 표시된 텍스트는 보내기 전에 숨겨집니다. 탭해서 선택하세요."
+  it: "Il testo evidenziato viene nascosto prima dell'invio. Toccalo per scegliere."
+  tr: "Vurgulanan metin göndermeden önce gizlenir. Seçmek için üzerine dokun."
+  vi: "Văn bản được tô sáng sẽ bị ẩn trước khi gửi. Chạm vào để chọn."
+  id: "Teks yang disorot disembunyikan sebelum dikirim. Ketuk untuk memilih."
+  pl: "Podświetlony tekst zostanie ukryty przed wysłaniem. Dotknij go, aby wybrać."
+  nl: "Gemarkeerde tekst wordt verborgen voor het verzenden. Tik erop om te kiezen."
+  ar: "يتم إخفاء النص المميّز قبل الإرسال. اضغط عليه للاختيار."
+  hi: "हाइलाइट किया गया टेक्स्ट भेजने से पहले छिपा दिया जाता है। चुनने के लिए उस पर टैप करें।"
+  th: "ข้อความที่ไฮไลต์จะถูกซ่อนก่อนส่ง แตะที่ข้อความเพื่อเลือก"
+  cs: "Zvýrazněný text se před odesláním skryje. Klepnutím si vyberete."
+  sv: "Markerad text döljs innan den skickas. Tryck på den för att välja."
+  he: "טקסט מסומן יוסתר לפני השליחה. הקש עליו כדי לבחור."
   verified_by_human: []
 undo_all:
-  context: Tooltip/title for the Undo All button
-  en: Undo all replacements
-  de: Alle Ersetzungen rückgängig machen
-  zh: 撤销所有替换
-  es: Deshacer todos los reemplazos
-  fr: Annuler tous les remplacements
-  pt: Desfazer todas as substituições
-  ru: Отменить все замены
-  ja: すべての置き換えを元に戻す
-  ko: 모든 교체 실행 취소
-  it: Annulla tutte le sostituzioni
-  tr: Tüm değiştirmeleri geri al
-  vi: Hoàn tác tất cả thay thế
-  id: Batalkan semua penggantian
-  pl: Cofnij wszystkie zamiany
-  nl: Alle vervangingen ongedaan maken
-  ar: التراجع عن كل الاستبدالات
-  hi: सभी प्रतिस्थापन पूर्ववत करें
-  th: เลิกทำการแทนที่ทั้งหมด
-  cs: Vrátit zpět všechny náhrady
-  sv: Ångra alla ersättningar
-  he: בטל את כל ההחלפות
+  context: Tooltip of the Keep all link in the composer personal-data banner.
+  en: "Keep all highlighted text as written"
+  de: "Allen markierten Text unverändert lassen"
+  zh: "保持所有高亮文字的原样"
+  es: "Mantener todo el texto resaltado tal como está"
+  fr: "Garder tout le texte surligné tel quel"
+  pt: "Manter todo o texto destacado como está"
+  ru: "Оставить весь выделенный текст как есть"
+  ja: "ハイライトされたテキストをすべてそのままにする"
+  ko: "강조 표시된 텍스트를 모두 그대로 두기"
+  it: "Mantieni tutto il testo evidenziato così com'è"
+  tr: "Vurgulanan tüm metni olduğu gibi bırak"
+  vi: "Giữ nguyên tất cả văn bản được tô sáng"
+  id: "Biarkan semua teks yang disorot apa adanya"
+  pl: "Zostaw cały podświetlony tekst bez zmian"
+  nl: "Alle gemarkeerde tekst laten staan zoals geschreven"
+  ar: "إبقاء كل النص المميّز كما هو"
+  hi: "हाइलाइट किए गए सभी टेक्स्ट को जैसा है वैसा रखें"
+  th: "คงข้อความที่ไฮไลต์ทั้งหมดไว้ตามเดิม"
+  cs: "Ponechat veškerý zvýrazněný text beze změny"
+  sv: "Behåll all markerad text som den är"
+  he: "השאר את כל הטקסט המסומן כפי שנכתב"
   verified_by_human: []
 undo_all_short:
-  context: Short button label for Undo All
-  en: "Undo all"
-  de: "Alle rückgängig"
-  zh: 全部撤销
-  es: Deshacer todo
-  fr: Tout annuler
-  pt: Desfazer tudo
-  ru: Отменить всё
-  ja: すべて元に戻す
-  ko: 모두 실행 취소
-  it: Annulla tutto
-  tr: Tümünü geri al
-  vi: Hoàn tác tất cả
-  id: Batalkan semua
-  pl: Cofnij wszystko
-  nl: Alles ongedaan maken
-  ar: التراجع عن الكل
-  hi: सब पूर्ववत करें
-  th: เลิกทำทั้งหมด
-  cs: Vrátit vše zpět
-  sv: Ångra allt
-  he: בטל הכל
+  context: Short link in the composer personal-data banner that keeps every original value.
+  en: "Keep all"
+  de: "Alle behalten"
+  zh: "全部保留"
+  es: "Mantener todo"
+  fr: "Tout garder"
+  pt: "Manter tudo"
+  ru: "Оставить всё"
+  ja: "すべて残す"
+  ko: "모두 유지"
+  it: "Mantieni tutto"
+  tr: "Hepsini koru"
+  vi: "Giữ tất cả"
+  id: "Biarkan semua"
+  pl: "Zostaw wszystko"
+  nl: "Alles laten staan"
+  ar: "إبقاء الكل"
+  hi: "सब रखें"
+  th: "เก็บทั้งหมด"
+  cs: "Ponechat vše"
+  sv: "Behåll alla"
+  he: "השאר הכול"
   verified_by_human: []
 click_to_restore:
   context: Tooltip shown when hovering over highlighted PII text
@@ -542,4 +542,124 @@ type_crypto_wallet:
   cs: krypto peněženka
   sv: kryptoplånbok
   he: ארנק קריפטו
+  verified_by_human: []
+banner_title_not_sent_one:
+  context: Banner headline when the final check at send found one item the user had not seen. The message is not sent yet. {count} is 1.
+  en: "Not sent yet: {count} more item found"
+  de: "Noch nicht gesendet: {count} weiterer Eintrag gefunden"
+  zh: "尚未发送:又发现 {count} 项"
+  es: "Aún no enviado: se encontró {count} elemento más"
+  fr: "Pas encore envoyé : {count} élément de plus trouvé"
+  pt: "Ainda não enviado: mais {count} item encontrado"
+  ru: "Ещё не отправлено: найден ещё {count} элемент"
+  ja: "まだ送信されていません:さらに{count}件見つかりました"
+  ko: "아직 보내지 않음: {count}개 더 발견됨"
+  it: "Non ancora inviato: trovato {count} elemento in più"
+  tr: "Henüz gönderilmedi: {count} öğe daha bulundu"
+  vi: "Chưa gửi: tìm thấy thêm {count} mục"
+  id: "Belum terkirim: ditemukan {count} item lagi"
+  pl: "Jeszcze nie wysłano: znaleziono jeszcze {count} element"
+  nl: "Nog niet verzonden: nog {count} item gevonden"
+  ar: "لم يتم الإرسال بعد: تم العثور على {count} عنصر إضافي"
+  hi: "अभी भेजा नहीं गया: {count} और आइटम मिला"
+  th: "ยังไม่ได้ส่ง: พบเพิ่มอีก {count} รายการ"
+  cs: "Ještě neodesláno: nalezena další {count} položka"
+  sv: "Inte skickat än: {count} objekt till hittades"
+  he: "עדיין לא נשלח: נמצא עוד {count} פריט"
+  verified_by_human: []
+banner_title_not_sent_other:
+  context: Banner headline when the final check at send found several items the user had not seen. The message is not sent yet. {count} is the number of new items.
+  en: "Not sent yet: {count} more items found"
+  de: "Noch nicht gesendet: {count} weitere Einträge gefunden"
+  zh: "尚未发送:又发现 {count} 项"
+  es: "Aún no enviado: se encontraron {count} elementos más"
+  fr: "Pas encore envoyé : {count} éléments de plus trouvés"
+  pt: "Ainda não enviado: mais {count} itens encontrados"
+  ru: "Ещё не отправлено: найдено ещё элементов: {count}"
+  ja: "まだ送信されていません:さらに{count}件見つかりました"
+  ko: "아직 보내지 않음: {count}개 더 발견됨"
+  it: "Non ancora inviato: trovati {count} elementi in più"
+  tr: "Henüz gönderilmedi: {count} öğe daha bulundu"
+  vi: "Chưa gửi: tìm thấy thêm {count} mục"
+  id: "Belum terkirim: ditemukan {count} item lagi"
+  pl: "Jeszcze nie wysłano: znaleziono jeszcze {count} elementów"
+  nl: "Nog niet verzonden: nog {count} items gevonden"
+  ar: "لم يتم الإرسال بعد: تم العثور على {count} عناصر إضافية"
+  hi: "अभी भेजा नहीं गया: {count} और आइटम मिले"
+  th: "ยังไม่ได้ส่ง: พบเพิ่มอีก {count} รายการ"
+  cs: "Ještě neodesláno: nalezeno dalších {count} položek"
+  sv: "Inte skickat än: {count} objekt till hittades"
+  he: "עדיין לא נשלח: נמצאו עוד {count} פריטים"
+  verified_by_human: []
+banner_description_not_sent:
+  context: Hint under the Not sent yet banner headline; the new items are outlined in the message.
+  en: "Check the new highlight. Tap it to keep it, or press send again to hide it."
+  de: "Prüfe die neue Markierung. Tippe darauf, um sie zu behalten, oder sende erneut, um sie zu verstecken."
+  zh: "请查看新的高亮。点按可保留原文,或再按一次发送来隐藏它。"
+  es: "Revisa el nuevo resaltado. Tócalo para conservarlo o pulsa enviar otra vez para ocultarlo."
+  fr: "Vérifie le nouveau surlignage. Touche-le pour le garder, ou appuie de nouveau sur envoyer pour le masquer."
+  pt: "Confira o novo destaque. Toque nele para mantê-lo ou pressione enviar de novo para ocultá-lo."
+  ru: "Проверь новое выделение. Нажми на него, чтобы оставить текст, или нажми «Отправить» ещё раз, чтобы скрыть."
+  ja: "新しいハイライトを確認してください。タップするとそのまま残せます。もう一度送信を押すと非表示になります。"
+  ko: "새로 강조 표시된 부분을 확인하세요. 탭하면 그대로 두고, 보내기를 다시 누르면 숨겨집니다."
+  it: "Controlla la nuova evidenziazione. Toccala per mantenerla, oppure premi di nuovo invia per nasconderla."
+  tr: "Yeni vurguyu kontrol et. Korumak için dokun veya gizlemek için gönder'e tekrar bas."
+  vi: "Hãy xem phần tô sáng mới. Chạm vào để giữ lại, hoặc nhấn gửi lần nữa để ẩn."
+  id: "Periksa sorotan baru. Ketuk untuk mempertahankannya, atau tekan kirim lagi untuk menyembunyikannya."
+  pl: "Sprawdź nowe podświetlenie. Dotknij go, aby zachować tekst, lub naciśnij wyślij ponownie, aby go ukryć."
+  nl: "Bekijk de nieuwe markering. Tik erop om hem te behouden, of druk nogmaals op verzenden om hem te verbergen."
+  ar: "راجع التمييز الجديد. اضغط عليه للإبقاء عليه، أو اضغط إرسال مرة أخرى لإخفائه."
+  hi: "नया हाइलाइट देखें। उसे रखने के लिए टैप करें, या छिपाने के लिए फिर से भेजें दबाएँ।"
+  th: "ตรวจดูส่วนที่ไฮไลต์ใหม่ แตะเพื่อเก็บไว้ หรือกดส่งอีกครั้งเพื่อซ่อน"
+  cs: "Zkontroluj nové zvýraznění. Klepnutím ho ponecháš, nebo dalším stisknutím odeslání ho skryješ."
+  sv: "Kolla den nya markeringen. Tryck på den för att behålla den, eller tryck på skicka igen för att dölja den."
+  he: "בדוק את הסימון החדש. הקש עליו כדי לשמור אותו, או לחץ על שלח שוב כדי להסתיר אותו."
+  verified_by_human: []
+menu_keep_this:
+  context: Menu item on a highlighted personal-data span in the composer; keeps the original text in this message only.
+  en: "Keep this"
+  de: "Das behalten"
+  zh: "保留这个"
+  es: "Mantener esto"
+  fr: "Garder ceci"
+  pt: "Manter este"
+  ru: "Оставить это"
+  ja: "これを残す"
+  ko: "이 항목 유지"
+  it: "Mantieni questo"
+  tr: "Bunu koru"
+  vi: "Giữ mục này"
+  id: "Pertahankan ini"
+  pl: "Zachowaj to"
+  nl: "Dit behouden"
+  ar: "إبقاء هذا"
+  hi: "इसे रखें"
+  th: "เก็บส่วนนี้ไว้"
+  cs: "Ponechat toto"
+  sv: "Behåll detta"
+  he: "השאר את זה"
+  verified_by_human: []
+menu_never_flag:
+  context: Menu item on a highlighted span in the composer; keeps the text now and never highlights this word again on this device.
+  en: "Never flag this word"
+  de: "Dieses Wort nie markieren"
+  zh: "不再标记这个词"
+  es: "No marcar nunca esta palabra"
+  fr: "Ne jamais signaler ce mot"
+  pt: "Nunca sinalizar esta palavra"
+  ru: "Больше не отмечать это слово"
+  ja: "この単語を今後マークしない"
+  ko: "이 단어는 다시 표시하지 않기"
+  it: "Non segnalare mai questa parola"
+  tr: "Bu kelimeyi bir daha işaretleme"
+  vi: "Không bao giờ đánh dấu từ này"
+  id: "Jangan pernah tandai kata ini"
+  pl: "Nigdy nie oznaczaj tego słowa"
+  nl: "Dit woord nooit markeren"
+  ar: "عدم تمييز هذه الكلمة أبدًا"
+  hi: "इस शब्द को कभी चिह्नित न करें"
+  th: "ไม่ต้องทำเครื่องหมายคำนี้อีก"
+  cs: "Toto slovo už nikdy neoznačovat"
+  sv: "Markera aldrig detta ord"
+  he: "לעולם אל תסמן את המילה הזו"
   verified_by_human: []

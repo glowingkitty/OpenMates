@@ -1,0 +1,84 @@
+id: privacy-protection-choices
+title: "Privacy protection: fewer false alarms and nothing replaced unseen"
+status: implementing
+
+goal: >
+  Owner design of 16 Dec 2026 (TASK-3289), same behavior on web and the Apple app.
+  1. One detector, no modes, no question up front: the on-device model stays on by
+  default with the quick pattern check underneath (emails, phone numbers, card and
+  bank numbers, API keys and other secrets); the two never collide or double-flag.
+  Slow or older devices quietly fall back to the pattern check so typing never lags,
+  and Privacy settings say so.
+  2. Users choose what counts as personal. On by default: names, emails, phone
+  numbers, street addresses (street with house number), bank and card details,
+  secrets/API keys. Off by default: city names, company/organisation names. The
+  model's label list is built from these choices; an address counts only with a
+  street and a house number, a lone city, landmark or famous place never counts.
+  3. Nothing is replaced without the user seeing it first. Everything found is
+  highlighted before sending; a scan still running at send is awaited briefly; if
+  the send-time check finds anything not highlighted, the message is not sent, the
+  new item is highlighted and the user decides. A message is never swapped out
+  after the fact.
+  4. Tapping a highlight offers "Keep this" (this message only) and "Never flag
+  this word". The never-flag list is visible and editable in Privacy settings and
+  stored client-side encrypted like the other personal data settings.
+  5. Plain language: no "PII", "regex" or "enhanced" in the UI; it is called
+  "Privacy protection".
+
+scope:
+  in:
+    - Category list and never-flag list in the encrypted privacy settings item (web personalDataStore, Apple equivalent).
+    - Model label list derived from category choices (web worker, Rust core twin, Apple runtime).
+    - Post-filters in the shared merge (Rust core web_pii.rs and its TypeScript twin) for address anchors, lone places and never-flag words.
+    - Send path that refuses to send when the final check finds unseen items, on web and Apple.
+    - Highlight menu with the two choices, settings UI, plain-language strings.
+    - Specification feature.pii-protection and docs/architecture/privacy/pii-protection.md.
+  out:
+    - Placeholder token format, encrypted mappings and owner-only reveal (unchanged).
+    - Server-side access to originals or to the never-flag list.
+
+decisions:
+  - id: D-UI-APPROVAL
+    rule: New and changed UI is built only after the owner approves /dev/preview/compare/privacy-protection-choices.
+  - id: D-ENCRYPTED-LIST
+    rule: The never-flag list lives inside the existing master-key-encrypted pii_detection_settings item; the server never receives it in plaintext.
+  - id: D-NO-SILENT-REPLACE
+    rule: The send-time check may only replace items that were highlighted when the user pressed send; anything new blocks the send and is highlighted.
+
+verification:
+  - id: T-UNIT-MERGE
+    check: Rust core and TypeScript merge tests for lone cities, landmarks, street+number addresses, org opt-in and never-flag words.
+  - id: T-WEB-E2E
+    check: Isolated CI web spec proving Berlin is not flagged, a new item at send blocks the send with a highlight, and Keep this / Never flag this word work.
+  - id: T-APPLE-DEVICE
+    check: Apple build through the Mac TestFlight queue, proven on the owner's iPhone.
+
+approval:
+  status: approved
+  source: Owner design 2026-12-16 (TASK-3289); UI approved on /dev/preview/compare/privacy-protection-choices 2026-12-18 via the authenticated dev connector (receipt 2be6f6eb8667a7b6).
+specification: specifications/features/pii-protection/specification.yml (v6)
+demonstration:
+  eligibility:
+    status: required
+    surface: web and Apple composer + Privacy settings
+    reason: Changed user-facing flow; proof recording on web (isolated CI) and the owner's iPhone (TestFlight).
+tasks:
+  - id: L1
+    title: Shared merge rules in the Rust core and TypeScript twin (address anchors, CITY/ORGANISATION kinds, neverFlag)
+    status: in_progress
+  - id: L2
+    title: Web settings, encrypted never-flag list, category defaults, model labels from choices
+    status: in_progress
+  - id: L3
+    title: Web composer highlight menu and not-sent-yet check at send
+    status: in_progress
+  - id: L4
+    title: Apple parity (settings, rules, menu, send check)
+    status: in_progress
+  - id: L5
+    title: Spec v6, architecture doc, CI proof, dev deploy, TestFlight proof
+    status: in_progress
+handoff:
+  current_task_id: L1
+  next_action: Integrate the four lanes, run focused component specs, composer E2E, Rust and vitest suites, apple-unit/apple-ui in isolated CI, then deploy with the UI-Approved trailers and queue TestFlight.
+  blocker: null

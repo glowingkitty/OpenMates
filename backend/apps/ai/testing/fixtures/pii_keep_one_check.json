@@ -1,0 +1,61 @@
+{
+  "fixture_id": "pii_keep_one_check",
+  "recorded_at": "2026-12-18T19:30:00Z",
+  "speed_profile": "instant",
+  "user_message_snippet": "Message with one personal detail kept and the others hidden.",
+  "preprocessing": {
+    "can_proceed": true,
+    "category": "general_knowledge",
+    "title": "Privacy Protection Test",
+    "icon_names": [
+      "shield-check"
+    ],
+    "selected_model_id": "anthropic/claude-sonnet-4-20250514",
+    "selected_model_name": "Claude Sonnet",
+    "mate_id": "default",
+    "chat_summary": "Testing privacy protection highlights",
+    "chat_tags": [
+      "test",
+      "pii"
+    ],
+    "relevant_app_skills": [],
+    "llm_response_temp": 0.7,
+    "complexity": "simple",
+    "steps": [
+      {
+        "step": "title_generated",
+        "data": {
+          "title": "Privacy Protection Test"
+        }
+      },
+      {
+        "step": "mate_selected",
+        "data": {
+          "mate_id": "default"
+        }
+      },
+      {
+        "step": "model_selected",
+        "data": {
+          "model_name": "Claude Sonnet",
+          "provider_name": "Anthropic"
+        }
+      }
+    ]
+  },
+  "typing_started": {
+    "category": "general_knowledge",
+    "model_name": "Claude Sonnet",
+    "provider_name": "Anthropic",
+    "server_region": "EU"
+  },
+  "response": "I received your message. The hidden details reached me as placeholders.",
+  "skill_executions": [],
+  "thinking_content": null,
+  "usage": {
+    "prompt_tokens": 120,
+    "completion_tokens": 40,
+    "total_credits": 5,
+    "model_name": "Claude Sonnet"
+  }
+}

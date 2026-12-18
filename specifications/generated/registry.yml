@@ -1019,10 +1019,10 @@ specifications:
     - gui.web
     - gui.apple
   feature.pii-protection:
-    version: 5
+    version: 6
     status: approved
     path: features/pii-protection
-    fingerprint: 1b6b050eaa4346e47de91a6c4d209134e6159a115f99a1f2a9cf8a6e3a99600f
+    fingerprint: ed1b637407baa4159e26e0df2f2428cfbfa8371c4f6d270dac28062e20f1550c
     required_applies_to:
     - cli
     - gui.web
@@ -13657,7 +13657,7 @@ assertions:
     - gui.web
     - gui.apple
   pii.composer.detect-redact-exclude:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 1b025eee5975202c5778db2f3c39c0c3b91af15708638086729da27c6cab7213
@@ -13666,16 +13666,43 @@ assertions:
     - gui.web
     - gui.apple
   pii.composer.city-not-personal:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
-    fingerprint: 2245d40326a223c58bd9d84013a353b79d515a8fd2d68b368db51602a94501b8
+    fingerprint: 7f49c836e3bf5ac4f251c357b59403cb496aeec4c645009472b95d7e3515221b
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  pii.composer.category-choices:
+    specification: feature.pii-protection@6
+    specification_id: feature.pii-protection
+    type: privacy
+    fingerprint: c582967218a2079fce8a52184cd5f3d51b17729e4279942f70530ca64f492c09
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  pii.composer.highlight-choices:
+    specification: feature.pii-protection@6
+    specification_id: feature.pii-protection
+    type: privacy
+    fingerprint: b6bec243ec0966e398a73173d07394c405fc9195b4bf7c22b8e2a6be483fc3d8
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  pii.composer.nothing-replaced-unseen:
+    specification: feature.pii-protection@6
+    specification_id: feature.pii-protection
+    type: privacy
+    fingerprint: 363c35b9611ec104a6d15b549da44ea47a57194de91677c7fe1be66c353dcd58
     required_applies_to:
     - cli
     - gui.web
     - gui.apple
   pii.composer.mention-labels-not-scanned:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 00a73af3564b2f78b5c5076a69befc9407fb12346e8250747c05405e7ea25a3d
@@ -13684,7 +13711,7 @@ assertions:
     - gui.web
     - gui.apple
   pii.composer.embed-references-not-scanned:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 45a4afe0dbd98ef7b48b7a2b28c686fd11edc3cb4fdcb9420351193b15b6da20
@@ -13693,16 +13720,16 @@ assertions:
     - gui.web
     - gui.apple
   pii.web.enhanced-default-and-opt-out:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
-    fingerprint: 087a2c5b6ddb938a55bb32c8a41a9f7cc80c36a5d2e30cad56f23af90bd6da7c
+    fingerprint: 2614842c459d81f1e5b1ca25edc16e7f7ca2d33c3d0cbff91b4cb096a2f0da18
     required_applies_to:
     - cli
     - gui.web
     - gui.apple
   pii.web.local-bounded-inference:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 912e657fab186538d47f6112eb5ddf125213b01b39ca7463a3958c8ce44701fd
@@ -13711,7 +13738,7 @@ assertions:
     - gui.web
     - gui.apple
   pii.web.licensing-egress-boundary:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 5bf5ae4f71a562f95f2e451e3b1d5541bff1a59123449492c4840f313aa66256
@@ -13720,25 +13747,25 @@ assertions:
     - gui.web
     - gui.apple
   pii.web.provider-disclosure:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
-    fingerprint: 665ba051591d550763d35b4b492580206849b043068fda951ec570718ef67822
+    fingerprint: 43963af77db4be4dbc2f09f5dbab30e045dba0d9b61a8cb42be5a0f54e60e4e3
     required_applies_to:
     - cli
     - gui.web
     - gui.apple
   pii.apple.enhanced-local-detection:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
-    fingerprint: e8c3afc56c795579c76f35f7c9ff8164fcc3e51ca08b5a242fedf3643cc73521
+    fingerprint: 35a3ea747081bf8ee719254b37b38cbd27448c94cc5b4acfd66a9b94c91f3b78
     required_applies_to:
     - cli
     - gui.web
     - gui.apple
   pii.message.owner-local-reveal:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 6ec4ad5e9a77acef7d27640949c1df23d3e0e5aa3ca76c53da3dc8210d20daba
@@ -13747,7 +13774,7 @@ assertions:
     - gui.web
     - gui.apple
   pii.embed.owner-local-reveal-sync:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 3ebb728ea3853a3594ed0a1099a154d4d81a3b801ea3dc05092b3148f44607e8
@@ -13756,7 +13783,7 @@ assertions:
     - gui.web
     - gui.apple
   pii.outbound.known-original-rewrite:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 2798e6a6691a473c30383372aafe7f8c0b4b1299b5de6aa53060007d373be005
@@ -13765,7 +13792,7 @@ assertions:
     - gui.web
     - gui.apple
   pii.surface.semantic-parity:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: parity
     fingerprint: 7094578ec4fc94e3b7b3b3073b2f30f05991abb1e215e452da4020eb0756dbeb

@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "{count}× संवेदनशील डेटा पाया गया"
+        "text": "{count}× व्यक्तिगत डेटा मिला"
       },
       "banner_description": {
-        "text": "भेजने से पहले इन्हें प्लेसहोल्डर से बदला जाएगा। मूल भेजने के लिए हाइलाइट किए गए टेक्स्ट पर क्लिक करें।"
+        "text": "हाइलाइट किया गया टेक्स्ट भेजने से पहले छिपा दिया जाता है। चुनने के लिए उस पर टैप करें।"
       },
       "undo_all": {
-        "text": "सभी प्रतिस्थापन पूर्ववत करें"
+        "text": "हाइलाइट किए गए सभी टेक्स्ट को जैसा है वैसा रखें"
       },
       "undo_all_short": {
-        "text": "सब पूर्ववत करें"
+        "text": "सब रखें"
       },
       "click_to_restore": {
         "text": "मूल रखने के लिए क्लिक करें"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "क्रिप्टो वॉलेट"
+      },
+      "banner_title_not_sent_one": {
+        "text": "अभी भेजा नहीं गया: {count} और आइटम मिला"
+      },
+      "banner_title_not_sent_other": {
+        "text": "अभी भेजा नहीं गया: {count} और आइटम मिले"
+      },
+      "banner_description_not_sent": {
+        "text": "नया हाइलाइट देखें। उसे रखने के लिए टैप करें, या छिपाने के लिए फिर से भेजें दबाएँ।"
+      },
+      "menu_keep_this": {
+        "text": "इसे रखें"
+      },
+      "menu_never_flag": {
+        "text": "इस शब्द को कभी चिह्नित न करें"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,51 @@
             "text": "{count} दिन शेष"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "गोपनीयता सुरक्षा"
+      },
+      "privacy_protection_info": {
+        "text": "सब कुछ इसी डिवाइस पर जाँचा जाता है। आप जो भी टाइप करते हैं, वह जाँच के लिए कहीं नहीं भेजा जाता।"
+      },
+      "privacy_protection_slow_device": {
+        "text": "इस डिवाइस पर डिवाइस-पर जाँच थोड़ी धीमी है, इसलिए केवल तेज़ जाँच चलती है (ईमेल, फ़ोन नंबर, कार्ड और बैंक नंबर, गोपनीय कुंजियाँ)। टाइपिंग तेज़ बनी रहती है।"
+      },
+      "what_counts_as_personal": {
+        "text": "क्या व्यक्तिगत माना जाता है"
+      },
+      "street_addresses": {
+        "text": "सड़क के पते"
+      },
+      "street_addresses_subtitle": {
+        "text": "मकान नंबर सहित सड़क"
+      },
+      "passport_and_id_numbers": {
+        "text": "पासपोर्ट और पहचान पत्र नंबर"
+      },
+      "city_names": {
+        "text": "शहरों के नाम"
+      },
+      "city_names_subtitle": {
+        "text": "बंद: अकेला “Berlin” व्यक्तिगत नहीं है"
+      },
+      "companies_and_organisations": {
+        "text": "कंपनियाँ और संगठन"
+      },
+      "api_keys_and_secrets": {
+        "text": "API कुंजियाँ और अन्य गोपनीय जानकारी"
+      },
+      "never_flagged": {
+        "text": "कभी चिह्नित नहीं"
+      },
+      "add_word": {
+        "text": "शब्द जोड़ें"
+      },
+      "add_word_placeholder": {
+        "text": "एक शब्द लिखें और Enter दबाएँ"
+      },
+      "remove_word": {
+        "text": "शब्द हटाएँ"
       }
     },
     "terms_and_conditions": {

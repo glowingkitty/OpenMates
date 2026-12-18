@@ -9126,16 +9126,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "{count}× datos sensibles detectados"
+        "text": "{count}× datos personales encontrados"
       },
       "banner_description": {
-        "text": "Se reemplazarán con marcadores antes de enviar. Haz clic en el texto resaltado para enviar el original."
+        "text": "El texto resaltado se oculta antes de enviar. Tócalo para elegir."
       },
       "undo_all": {
-        "text": "Deshacer todos los reemplazos"
+        "text": "Mantener todo el texto resaltado tal como está"
       },
       "undo_all_short": {
-        "text": "Deshacer todo"
+        "text": "Mantener todo"
       },
       "click_to_restore": {
         "text": "Haz clic para conservar el original"
@@ -9187,6 +9187,21 @@
       },
       "type_crypto_wallet": {
         "text": "billetera cripto"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Aún no enviado: se encontró {count} elemento más"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Aún no enviado: se encontraron {count} elementos más"
+      },
+      "banner_description_not_sent": {
+        "text": "Revisa el nuevo resaltado. Tócalo para conservarlo o pulsa enviar otra vez para ocultarlo."
+      },
+      "menu_keep_this": {
+        "text": "Mantener esto"
+      },
+      "menu_never_flag": {
+        "text": "No marcar nunca esta palabra"
       }
     },
     "placeholder": {
@@ -19085,6 +19100,51 @@
             "text": "Faltan {count} d"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Protección de privacidad"
+      },
+      "privacy_protection_info": {
+        "text": "Todo se comprueba en este dispositivo. Nada de lo que escribes se envía a ningún sitio para comprobarlo."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Este dispositivo es un poco lento para la comprobación en el dispositivo, así que solo se ejecuta la comprobación rápida (correos, teléfonos, números de tarjeta y de cuenta, secretos). Escribir sigue siendo fluido."
+      },
+      "what_counts_as_personal": {
+        "text": "Qué cuenta como personal"
+      },
+      "street_addresses": {
+        "text": "Direcciones postales"
+      },
+      "street_addresses_subtitle": {
+        "text": "Calle con número de casa"
+      },
+      "passport_and_id_numbers": {
+        "text": "Números de pasaporte y de identificación"
+      },
+      "city_names": {
+        "text": "Nombres de ciudades"
+      },
+      "city_names_subtitle": {
+        "text": "Desactivado: «Berlin» por sí solo no es personal"
+      },
+      "companies_and_organisations": {
+        "text": "Empresas y organizaciones"
+      },
+      "api_keys_and_secrets": {
+        "text": "Claves de API y otros secretos"
+      },
+      "never_flagged": {
+        "text": "Nunca marcadas"
+      },
+      "add_word": {
+        "text": "Añadir palabra"
+      },
+      "add_word_placeholder": {
+        "text": "Escribe una palabra y pulsa Intro"
+      },
+      "remove_word": {
+        "text": "Quitar palabra"
       }
     },
     "terms_and_conditions": {

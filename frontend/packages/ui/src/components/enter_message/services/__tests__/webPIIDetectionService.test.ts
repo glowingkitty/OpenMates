@@ -21,7 +21,8 @@ vi.mock('../../../../stores/personalDataStore', async () => {
   enhancementReady.subscribe(value => preferences.beforeReady?.(value));
   preferences.set = value => settings.set({ ...value, categories: value.categories ?? {} });
   preferences.ready = value => enhancementReady.set(value);
-  return { personalDataStore: { settings, enhancementReady } };
+  const { isPIICategoryOn } = await import('../../../../services/privacyChoices');
+  return { isPIICategoryOn, personalDataStore: { settings, enhancementReady } };
 });
 vi.mock('../webPIINetworkBroker', () => ({ createWebPIINetworkBroker: (_worker: unknown, options: { onViolation: () => void }) => {
   network.onViolation = options.onViolation;
@@ -77,10 +78,16 @@ describe('browser PII runtime lifecycle', () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=pii.web.enhanced-default-and-opt-out
-  it('keeps full basic options without creating a worker when opted out or preferences have not hydrated', async () => {
+  it('ignores an old stored enhancedEnabled:false and still uses the model', () => {
+    preferences.set({ masterEnabled: true, enhancedEnabled: false });
+    expect(isWebPIIModelEnabled()).toBe(true);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=pii.web.enhanced-default-and-opt-out
+  it('keeps full basic options without creating a worker when the master switch is off or preferences have not hydrated', async () => {
     const text = 'Amina anna@example.com +1 202-555-0183';
     const options = { personalDataEntries: [{ id: 'name', textToHide: 'Amina', replaceWith: 'MY_NAME' }], disabledCategories: new Set(['phone_numbers']) };
-    preferences.set({ masterEnabled: true, enhancedEnabled: false });
+    preferences.set({ masterEnabled: false, enhancedEnabled: true });
     expect(isWebPIIModelSupported()).toBe(true);
     expect(isWebPIIModelEnabled()).toBe(false);
     await preloadWebPIIDetector();
@@ -95,12 +102,12 @@ describe('browser PII runtime lifecycle', () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,pii.web.licensing-egress-boundary
-  it('terminates and disposes active inference immediately on opt-out and rejects obsolete results', async () => {
+  it('terminates and disposes active inference immediately when the master switch turns off and rejects obsolete results', async () => {
     const scan = detectPIIForWeb('anna@example.com');
     const rejected = expect(scan).rejects.toThrow('reset');
     const active = FakeWorker.workers[0];
     await tick(); active.respond(0); await tick();
-    preferences.set({ masterEnabled: true, enhancedEnabled: false });
+    preferences.set({ masterEnabled: false, enhancedEnabled: true });
     await rejected;
     expect(active.terminated).toBe(true);
     expect(network.dispose).toHaveBeenCalled();
@@ -121,13 +128,13 @@ describe('browser PII runtime lifecycle', () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,pii.web.licensing-egress-boundary
-  it('cannot post a load after opt-out interrupts broker initialization', async () => {
+  it('cannot post a load after switching protection off interrupts broker initialization', async () => {
     let initialized!: () => void;
     network.initialize.mockReturnValueOnce(new Promise<void>(resolve => { initialized = resolve; }));
     const loading = preloadWebPIIDetector();
     const rejected = expect(loading).rejects.toThrow('reset');
     const original = FakeWorker.workers[0];
-    preferences.set({ masterEnabled: true, enhancedEnabled: false });
+    preferences.set({ masterEnabled: false, enhancedEnabled: true });
     initialized();
     await rejected; await tick();
     expect(original.messages).toEqual([]);

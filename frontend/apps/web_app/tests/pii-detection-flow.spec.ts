@@ -316,12 +316,12 @@ test('pii detection with 3 entries, click-to-exclude 1, send with 2 placeholders
 	logCheckpoint(`Banner description: "${bannerDescText}"`);
 	// Description explains placeholders and how to send an original instead
 	expect(bannerDescText).toBeTruthy();
-	expect(bannerDescText.toLowerCase()).toContain('placeholders');
+	expect(bannerDescText.toLowerCase()).toContain('hidden before sending');
 
 	await takeStepScreenshot(page, 'pii-banner-verified');
 
 	// ======================================================================
-	// STEP 6: Click email PII highlight to exclude it (3 → 2 highlights)
+	// STEP 6: Tap email PII highlight, choose Keep this (3 → 2 highlights)
 	// ======================================================================
 	logCheckpoint('Clicking email PII highlight to exclude it from replacement...');
 
@@ -343,6 +343,10 @@ test('pii detection with 3 entries, click-to-exclude 1, send with 2 placeholders
 		}
 	});
 	logCheckpoint('Dispatched click on email PII highlight via page.evaluate.');
+	// A tap opens the menu; "Keep this" excludes this one match for this message only.
+	await expect(page.getByTestId('pii-highlight-menu')).toBeVisible({ timeout: 5000 });
+	await page.getByTestId('pii-keep-this').click();
+	await expect(page.getByTestId('pii-highlight-menu')).toHaveCount(0);
 
 	// Wait for PII re-detection to remove the highlight
 	await page.waitForTimeout(2000);
@@ -909,6 +913,16 @@ test('pii enhanced detection highlights every name in a long journalist-style ma
 	test.setTimeout(300000);
 
 	const logCheckpoint = createSignupLogger('PII_LONG_MAIL');
+	const detectorLogs: string[] = [];
+	const keepDetectorLog = (source: string, line: string) => {
+		if (/pii|private data|redact|litert|worker|privacy/i.test(line)) detectorLogs.push(`${source}: ${line.slice(0, 300)}`);
+	};
+	page.on('console', (message) => keepDetectorLog(`page.${message.type()}`, message.text()));
+	page.on('pageerror', (error) => keepDetectorLog('pageerror', String(error)));
+	page.on('worker', (worker) => {
+		keepDetectorLog('worker.start', worker.url());
+		worker.on('close', () => keepDetectorLog('worker.close', worker.url()));
+	});
 	const takeStepScreenshot = createStepScreenshotter(logCheckpoint, {
 		filenamePrefix: 'pii-long-mail'
 	});
@@ -937,12 +951,17 @@ test('pii enhanced detection highlights every name in a long journalist-style ma
 
 	// The first scan also downloads the local model, so allow a long first wait.
 	const personHighlights = page.locator('[data-testid="pii-highlight"][data-pii-type="PERSON_NAME"]');
-	await expect
-		.poll(
-			async () => (await personHighlights.allTextContents()).join(' '),
-			{ timeout: 120000, message: 'Names should be highlighted by the local model' }
-		)
-		.toMatch(/Neumann[\s\S]*Behrens[\s\S]*Albrecht/);
+	try {
+		await expect
+			.poll(
+				async () => (await personHighlights.allTextContents()).join(' '),
+				{ timeout: 120000, message: 'Names should be highlighted by the local model' }
+			)
+			.toMatch(/Neumann[\s\S]*Behrens[\s\S]*Albrecht/);
+	} finally {
+		// Diagnostics only: why the local model found no names (load, scan or merge).
+		logCheckpoint(`Detector console lines: ${JSON.stringify(detectorLogs.slice(-40))}`);
+	}
 
 	const highlightedNames = (await personHighlights.allTextContents()).join(' ');
 	logCheckpoint(`Highlighted person names: "${highlightedNames}"`);
@@ -1026,6 +1045,7 @@ test('pii keeping one highlight original keeps the other highlights and the bann
 			.querySelector('[data-testid="pii-highlight"][data-pii-type="EMAIL"]')
 			?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 	});
+	await page.getByTestId('pii-keep-this').click();
 	await expect.poll(async () => emailHighlights.count(), { timeout: 10000 }).toBe(1);
 	// Let any re-scan settle, then the other highlights must still be there.
 	await page.waitForTimeout(3000);
@@ -1050,4 +1070,127 @@ test('pii keeping one highlight original keeps the other highlights and the bann
 	await attachShot('pii-keep-one-3-after-send');
 
 	await deleteActiveChat(page, logCheckpoint, takeStepScreenshot, 'pii-keep-one-cleanup');
+});
+
+// ---------------------------------------------------------------------------
+// Test: highlight menu (Keep this / Never flag this word) and the send-time check
+// that never replaces anything the user has not seen
+// ---------------------------------------------------------------------------
+
+// contract-test: direct surface=gui.web assertions=pii.composer.highlight-choices,pii.composer.nothing-replaced-unseen,pii.composer.detect-redact-exclude
+test('pii highlight menu keeps or never flags a word, and a send-time finding blocks the send once', async ({
+	page
+}: {
+	page: any;
+}, testInfo: any) => {
+	test.slow();
+	test.setTimeout(360000);
+
+	const logCheckpoint = createSignupLogger('PII_MENU_SEND_CHECK');
+	const takeStepScreenshot = createStepScreenshotter(logCheckpoint, {
+		filenamePrefix: 'pii-menu-send-check'
+	});
+	const attachShot = async (name: string) => {
+		await testInfo.attach(name, {
+			body: await page.screenshot({ fullPage: false }),
+			contentType: 'image/png'
+		});
+	};
+
+	skipWithoutCredentials(test, TEST_EMAIL, TEST_PASSWORD, TEST_OTP_KEY);
+
+	await archiveExistingScreenshots(logCheckpoint);
+	await loginToTestAccount(page, logCheckpoint, takeStepScreenshot);
+	await startNewChat(page, logCheckpoint);
+
+	// The never-flag list is stored on the leased test account, so each run uses its own word.
+	const neverAddress = `never.flag.${Date.now().toString(36)}@posteo.de`;
+	const messageEditor = page.getByTestId('message-editor');
+	await expect(messageEditor).toBeVisible({ timeout: 10000 });
+	const highlights = page.getByTestId('pii-highlight');
+	const emailHighlights = page.locator('[data-testid="pii-highlight"][data-pii-type="EMAIL"]');
+	const menu = page.getByTestId('pii-highlight-menu');
+	const banner = page.getByTestId('pii-warning-banner');
+	const sendButton = page.locator('[data-action="send-message"]');
+
+	// 1. Tapping a highlight opens the menu (it no longer excludes at once).
+	await insertComposerText(
+		page,
+		messageEditor,
+		withMockMarker('Please write to menu.keep@posteo.de about the broken heater.', 'pii_menu_keep'),
+		['menu.keep@posteo.de']
+	);
+	await expect.poll(async () => emailHighlights.count(), { timeout: 30000 }).toBe(1);
+	await expect(banner.getByTestId('banner-title')).toHaveText(/^1× personal data found/);
+	await emailHighlights.first().click();
+	await expect(menu).toBeVisible();
+	await expect(page.getByTestId('pii-keep-this')).toBeVisible();
+	await expect(page.getByTestId('pii-never-flag')).toBeVisible();
+	await expect(emailHighlights).toHaveCount(1);
+	await attachShot('pii-menu-open');
+
+	// Escape closes the menu without changing anything.
+	await page.keyboard.press('Escape');
+	await expect(menu).toHaveCount(0);
+	await expect(emailHighlights).toHaveCount(1);
+
+	// 2. Keep this: the original stays in the sent message.
+	await emailHighlights.first().click();
+	await page.getByTestId('pii-keep-this').click();
+	await expect(emailHighlights).toHaveCount(0);
+	await expect(sendButton).toBeEnabled();
+	await sendButton.click();
+	const sentMessage = page.getByTestId('message-user').last();
+	await expect(sentMessage).toContainText('menu.keep@posteo.de', { timeout: 30000 });
+	await expect(sentMessage).not.toContainText('[EMAIL_', { timeout: 5000 });
+
+	// 3. Never flag this word: also kept now, and not highlighted again in a new message.
+	await insertComposerText(
+		page,
+		messageEditor,
+		withMockMarker(`Write to ${neverAddress} please.`, 'pii_menu_never'),
+		[neverAddress]
+	);
+	await expect.poll(async () => emailHighlights.count(), { timeout: 30000 }).toBe(1);
+	await emailHighlights.first().click();
+	await page.getByTestId('pii-never-flag').click();
+	await expect(emailHighlights).toHaveCount(0);
+	await sendButton.click();
+	await expect(page.getByTestId('message-user').last()).toContainText(neverAddress, {
+		timeout: 30000
+	});
+	await insertComposerText(
+		page,
+		messageEditor,
+		withMockMarker(`Again: ${neverAddress} is fine, copy control.check@posteo.de.`, 'pii_menu_never_again'),
+		[neverAddress, 'control.check@posteo.de']
+	);
+	// The control address proves the scan of this text has run; the never-flagged one stays plain.
+	await expect(highlights.filter({ hasText: 'control.check@posteo.de' })).toHaveCount(1, { timeout: 30000 });
+	await expect(highlights.filter({ hasText: neverAddress })).toHaveCount(0);
+	await messageEditor.click();
+	await page.keyboard.press('Control+A');
+	await page.keyboard.press('Delete');
+
+	// 4. A finding at send time that was not highlighted yet blocks the send once.
+	// The address is typed and Send is pressed before the typing-time scan runs.
+	await messageEditor.click();
+	await page.keyboard.type('Contact late.finding@posteo.de', { delay: 5 });
+	await sendButton.click();
+	await expect(banner.getByTestId('banner-title')).toHaveText(/^Not sent yet: 1 more item found/, {
+		timeout: 30000
+	});
+	await expect(banner.getByTestId('banner-description')).toContainText('press send again');
+	await expect(page.locator('[data-testid="pii-highlight"][data-pii-new="true"]')).toHaveCount(1);
+	await expect(messageEditor).toContainText('Contact late.finding@posteo.de');
+	await attachShot('pii-not-sent-yet');
+
+	// 5. A second send, with nothing new, proceeds with the shown highlight hidden.
+	await sendButton.click();
+	await expect(banner).toBeHidden({ timeout: 30000 });
+	await expect(page.getByTestId('message-user').last()).not.toContainText('late.finding@posteo.de', {
+		timeout: 30000
+	});
+
+	await deleteActiveChat(page, logCheckpoint, takeStepScreenshot, 'pii-menu-send-check-cleanup');
 });

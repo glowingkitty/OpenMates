@@ -7758,25 +7758,29 @@ features:
           missing: 0
           counted: 0
   - id: pii-highlighting
-    name: PII highlighting
-    description: Detect, redact or exclude personal data in the composer
+    name: Privacy protection highlights
+    description: Highlight personal data before sending; Keep this, Never flag this word, and a send that stops on anything
+      not yet shown
     assertion_ids:
     - message-input.privacy-context
+    - pii.composer.category-choices
     - pii.composer.city-not-personal
     - pii.composer.detect-redact-exclude
     - pii.composer.embed-references-not-scanned
+    - pii.composer.highlight-choices
     - pii.composer.mention-labels-not-scanned
+    - pii.composer.nothing-replaced-unseen
     surfaces:
       web:
         status: failing
         source: tests
         intent: unverified
         assertions:
-          passing: 3
+          passing: 6
           failing: 1
           not_run: 1
           missing: 0
-          counted: 5
+          counted: 8
         failing_tests:
         - frontend/apps/web_app/tests/components/anonymous-usage-limit.spec.ts › guest limit replaces Send with Sign up and
           a notification at ${width}px
@@ -7787,9 +7791,9 @@ features:
         assertions:
           passing: 2
           failing: 0
-          not_run: 0
-          missing: 3
-          counted: 5
+          not_run: 4
+          missing: 2
+          counted: 8
       cli:
         status: not_run
         source: tests
@@ -7798,8 +7802,8 @@ features:
           passing: 0
           failing: 0
           not_run: 1
-          missing: 4
-          counted: 5
+          missing: 7
+          counted: 8
       tui:
         status: unverified
         source: intent
@@ -8391,9 +8395,10 @@ features:
       key_unit_tests: []
       unit_test_files: 0
 - id: pii-protection
-  name: PII Placeholder Protection
+  name: Privacy Protection (personal data placeholders)
   kind: core
-  description: Personal data in a message is replaced with placeholders before it reaches the server or a model.
+  description: Personal data the user saw highlighted is replaced with placeholders before it reaches the server or a model;
+    users choose what counts as personal and which words are never flagged.
   specifications:
   - id: feature.pii-protection
     status: approved
@@ -8406,18 +8411,18 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 13
+  assertions: 16
   surfaces:
     web:
       status: failing
       source: tests
       intent: implemented
       assertions:
-        passing: 9
+        passing: 12
         failing: 2
         not_run: 1
         missing: 1
-        counted: 13
+        counted: 16
       failing_tests:
       - frontend/apps/web_app/tests/plumber-privacy-example.spec.ts › ${profile.device} protects approved fictional plumber
         contacts
@@ -8428,6 +8433,7 @@ features:
       - frontend/apps/web_app/tests/components/composer-local-pii.spec.ts
       - frontend/apps/web_app/tests/components/notification-grouping.spec.ts
       - frontend/apps/web_app/tests/components/privacy-enhanced-pii.spec.ts
+      - frontend/apps/web_app/tests/components/privacy-settings.spec.ts
       - frontend/apps/web_app/tests/components/read-only-message-pii-labels.spec.ts
       - frontend/apps/web_app/tests/file-attachment-code-flow.spec.ts
       - frontend/apps/web_app/tests/pii-detection-flow.spec.ts
@@ -8442,9 +8448,9 @@ features:
       - frontend/packages/ui/src/components/enter_message/services/__tests__/webPIIDetectionService.test.ts
       - frontend/packages/ui/src/components/enter_message/services/__tests__/webPIIMatches.test.ts
       - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.lifecycle.test.ts
+      - frontend/packages/ui/src/stores/__tests__/personalDataStore.test.ts
       - frontend/packages/ui/src/components/enter_message/services/__tests__/embedContentRedaction.test.ts
-      - frontend/packages/ui/src/services/__tests__/piiDisplayAliases.test.ts
-      unit_test_files: 23
+      unit_test_files: 25
     apple:
       status: partial
       source: tests
@@ -8452,22 +8458,22 @@ features:
       assertions:
         passing: 4
         failing: 0
-        not_run: 0
-        missing: 9
-        counted: 13
+        not_run: 4
+        missing: 8
+        counted: 16
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ChatOpeningScalabilityUITests.swift
       - apple/OpenMatesUITests/ComposerPIIDetectionUITests.swift
       - apple/OpenMatesUITests/MessageInputAttachmentUITests.swift
-      - apple/OpenMatesUITests/SettingsPrivacyParityUITests.swift
+      - apple/OpenMatesUITests/PrivacyProtectionUITests.swift
       key_unit_tests:
+      - apple/OpenMatesTests/PrivacyProtectionDetectionTests.swift
       - apple/OpenMatesTests/NativeComposerMentionPIITests.swift
       - apple/OpenMatesTests/ChatSendPipelineParityTests.swift
       - apple/OpenMatesTests/ComposerPIIDetectionCoordinatorTests.swift
       - apple/OpenMatesTests/StreamingClientFanoutTests.swift
-      - apple/OpenMatesTests/BackgroundChatSenderParityTests.swift
-      unit_test_files: 7
+      unit_test_files: 8
       platforms:
       - ios
       - ipados
@@ -8480,8 +8486,8 @@ features:
         passing: 2
         failing: 0
         not_run: 0
-        missing: 11
-        counted: 13
+        missing: 14
+        counted: 16
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-privacy.spec.ts

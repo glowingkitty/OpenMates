@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "检测到 {count}× 敏感数据"
+        "text": "发现 {count} 处个人数据"
       },
       "banner_description": {
-        "text": "发送前将替换为占位符。点击高亮文本即可改为发送原文。"
+        "text": "高亮文字会在发送前被隐藏。点按即可选择。"
       },
       "undo_all": {
-        "text": "撤销所有替换"
+        "text": "保持所有高亮文字的原样"
       },
       "undo_all_short": {
-        "text": "全部撤销"
+        "text": "全部保留"
       },
       "click_to_restore": {
         "text": "点击保留原始内容"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "加密钱包"
+      },
+      "banner_title_not_sent_one": {
+        "text": "尚未发送:又发现 {count} 项"
+      },
+      "banner_title_not_sent_other": {
+        "text": "尚未发送:又发现 {count} 项"
+      },
+      "banner_description_not_sent": {
+        "text": "请查看新的高亮。点按可保留原文,或再按一次发送来隐藏它。"
+      },
+      "menu_keep_this": {
+        "text": "保留这个"
+      },
+      "menu_never_flag": {
+        "text": "不再标记这个词"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,51 @@
             "text": "剩余 {count} 天"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "隐私保护"
+      },
+      "privacy_protection_info": {
+        "text": "所有内容都在此设备上检查。你输入的任何内容都不会被发送到别处进行检查。"
+      },
+      "privacy_protection_slow_device": {
+        "text": "此设备运行设备端检查有点慢,因此只运行快速检查(电子邮件、电话号码、银行卡和银行账号、密钥)。输入依然流畅。"
+      },
+      "what_counts_as_personal": {
+        "text": "哪些算个人信息"
+      },
+      "street_addresses": {
+        "text": "街道地址"
+      },
+      "street_addresses_subtitle": {
+        "text": "街道名加门牌号"
+      },
+      "passport_and_id_numbers": {
+        "text": "护照和证件号码"
+      },
+      "city_names": {
+        "text": "城市名称"
+      },
+      "city_names_subtitle": {
+        "text": "关闭:单独的“Berlin”不算个人信息"
+      },
+      "companies_and_organisations": {
+        "text": "公司和组织"
+      },
+      "api_keys_and_secrets": {
+        "text": "API 密钥和其他机密"
+      },
+      "never_flagged": {
+        "text": "从不标记"
+      },
+      "add_word": {
+        "text": "添加词语"
+      },
+      "add_word_placeholder": {
+        "text": "输入词语后按回车"
+      },
+      "remove_word": {
+        "text": "移除词语"
       }
     },
     "terms_and_conditions": {

@@ -1,6 +1,7 @@
 /** Client-decrypted Personal context, retained only in this document's RAM. */
 import { get } from 'svelte/store';
 import { authStore } from '../stores/authState';
+import { activeNeverFlagWords, disabledPIICategories } from './privacyChoices';
 import { userProfile } from '../stores/userProfile';
 import { personalDataStore } from '../stores/personalDataStore';
 import { getWorkspaceCacheIdentity } from './workspaceQueryCache';
@@ -73,7 +74,7 @@ function installMutationObservers(): void {
   });
   let settingsRevision: string | undefined;
   personalDataStore.settings.subscribe(settings => {
-    const revision = JSON.stringify([settings.masterEnabled, settings.enhancedEnabled,
+    const revision = JSON.stringify([settings.masterEnabled, settings.neverFlag,
       Object.entries(settings.categories).sort(([a], [b]) => a.localeCompare(b))]);
     if (settingsRevision !== revision) { settingsRevision = revision; invalidatePreparedPrivacy(); }
   });
@@ -131,9 +132,10 @@ export async function compilePersonalPrivacy(snapshot: MemorySnapshot): Promise<
   const categories = preferences?.categories as Record<string, boolean> | undefined;
   return {
     enabled: preferences?.masterEnabled !== false,
-    enhancedEnabled: preferences?.enhancedEnabled !== false,
+    enhancedEnabled: true, // the on-device model is always on; old stored false is ignored
     options: {
-      disabledCategories: new Set(Object.entries(categories ?? {}).filter(([, enabled]) => enabled === false).map(([key]) => key)),
+      disabledCategories: disabledPIICategories(categories),
+      neverFlag: activeNeverFlagWords(preferences?.neverFlag),
       personalDataEntries: memories.filter(row => row.app_id === 'privacy' && row.item_type === 'personal_data_entry').flatMap(row => {
         const data = row.data;
         if (data.enabled === false || typeof data.textToHide !== 'string' || typeof data.replaceWith !== 'string') return [];

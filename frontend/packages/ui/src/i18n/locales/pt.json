@@ -9126,16 +9126,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "{count}× dados sensíveis detectados"
+        "text": "{count}× dados pessoais encontrados"
       },
       "banner_description": {
-        "text": "Serão substituídos por marcadores antes do envio. Clique no texto destacado para enviar o original."
+        "text": "O texto destacado é ocultado antes do envio. Toque nele para escolher."
       },
       "undo_all": {
-        "text": "Desfazer todas as substituições"
+        "text": "Manter todo o texto destacado como está"
       },
       "undo_all_short": {
-        "text": "Desfazer tudo"
+        "text": "Manter tudo"
       },
       "click_to_restore": {
         "text": "Clique para manter o original"
@@ -9187,6 +9187,21 @@
       },
       "type_crypto_wallet": {
         "text": "carteira cripto"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Ainda não enviado: mais {count} item encontrado"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Ainda não enviado: mais {count} itens encontrados"
+      },
+      "banner_description_not_sent": {
+        "text": "Confira o novo destaque. Toque nele para mantê-lo ou pressione enviar de novo para ocultá-lo."
+      },
+      "menu_keep_this": {
+        "text": "Manter este"
+      },
+      "menu_never_flag": {
+        "text": "Nunca sinalizar esta palavra"
       }
     },
     "placeholder": {
@@ -19085,6 +19100,51 @@
             "text": "{count}d restantes"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Proteção de privacidade"
+      },
+      "privacy_protection_info": {
+        "text": "Tudo é verificado neste dispositivo. Nada do que você digita é enviado para outro lugar para ser verificado."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Este dispositivo é um pouco lento para a verificação no dispositivo, então só a verificação rápida é executada (e-mails, telefones, números de cartão e de conta, segredos). Digitar continua rápido."
+      },
+      "what_counts_as_personal": {
+        "text": "O que conta como pessoal"
+      },
+      "street_addresses": {
+        "text": "Endereços"
+      },
+      "street_addresses_subtitle": {
+        "text": "Rua com número da casa"
+      },
+      "passport_and_id_numbers": {
+        "text": "Números de passaporte e de documentos"
+      },
+      "city_names": {
+        "text": "Nomes de cidades"
+      },
+      "city_names_subtitle": {
+        "text": "Desativado: “Berlin” sozinho não é pessoal"
+      },
+      "companies_and_organisations": {
+        "text": "Empresas e organizações"
+      },
+      "api_keys_and_secrets": {
+        "text": "Chaves de API e outros segredos"
+      },
+      "never_flagged": {
+        "text": "Nunca sinalizadas"
+      },
+      "add_word": {
+        "text": "Adicionar palavra"
+      },
+      "add_word_placeholder": {
+        "text": "Digite uma palavra e pressione Enter"
+      },
+      "remove_word": {
+        "text": "Remover palavra"
       }
     },
     "terms_and_conditions": {

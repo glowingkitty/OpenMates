@@ -493,8 +493,8 @@ features:
         description: "Action visibility, responsive parity, workspace controls"
         assertions: ["message-input.actions.*", "message-input.layout.*", "message-input.workspace.*"]
       - id: pii-highlighting
-        name: "PII highlighting"
-        description: "Detect, redact or exclude personal data in the composer"
+        name: "Privacy protection highlights"
+        description: "Highlight personal data before sending; Keep this, Never flag this word, and a send that stops on anything not yet shown"
         assertions: ["message-input.privacy-context", "pii.composer.*"]
       - id: mentions
         name: "Mentions"
@@ -530,9 +530,9 @@ features:
       sdk_npm: "OpenMatesNotifications in sdk.ts and sdk.py"
       sdk_pypi: "OpenMatesNotifications in sdk.ts and sdk.py"
   - id: pii-protection
-    name: "PII Placeholder Protection"
+    name: "Privacy Protection (personal data placeholders)"
     kind: core
-    description: "Personal data in a message is replaced with placeholders before it reaches the server or a model."
+    description: "Personal data the user saw highlighted is replaced with placeholders before it reaches the server or a model; users choose what counts as personal and which words are never flagged."
     specifications: [feature.pii-protection]
     product_features: [pii-detection]
     release: v0.5.0-alpha
