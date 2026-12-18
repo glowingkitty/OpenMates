@@ -145534,13 +145534,13 @@ assertions:
     direct_tests:
     - &id18375
       path: apple/OpenMatesTests/NativePerformanceSignalsTests.swift
-      line: 65
+      line: 76
       name: testAdminPayloadCarriesEveryLevelWithoutSecretsAndDefaultTelemetryKeepsWarningsOnly
       surface: gui.apple
     supporting_tests:
     - &id18376
       path: apple/OpenMatesTests/NativePerformanceSignalsTests.swift
-      line: 90
+      line: 101
       name: testAdminForwardingStartsOnceStopsAndReportsItsStatus
       surface: gui.apple
     tests:
@@ -145559,23 +145559,23 @@ assertions:
     direct_tests:
     - &id18377
       path: apple/OpenMatesTests/NativePerformanceSignalsTests.swift
-      line: 103
+      line: 114
       name: testStallIsRecordedWithDurationButNormalFramesAndSuspensionsAreNot
       surface: gui.apple
     - &id18378
       path: apple/OpenMatesTests/NativePerformanceSignalsTests.swift
-      line: 115
+      line: 126
       name: testFrameWindowReportsHitchRateWorstFrameAndMemoryOncePerMinute
       surface: gui.apple
     - &id18379
       path: apple/OpenMatesTests/NativePerformanceSignalsTests.swift
-      line: 134
+      line: 145
       name: testMetricKitReportsBecomeScalarEntriesAndSummaries
       surface: gui.apple
     supporting_tests:
     - &id18380
       path: apple/OpenMatesTests/NativePerformanceSignalsTests.swift
-      line: 167
+      line: 178
       name: testHistogramWithoutSamplesAddsNothing
       surface: gui.apple
     tests:

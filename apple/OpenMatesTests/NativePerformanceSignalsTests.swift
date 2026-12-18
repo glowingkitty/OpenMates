@@ -43,6 +43,17 @@ final class NativePerformanceSignalsTests: XCTestCase {
         let encoded = try encoder.encode(frames)
         let decoded = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [[String: Any]])
         XCTAssertEqual(decoded.map { Set($0.keys) }, Array(repeating: ["binary_uuid", "offset", "depth"], count: 2))
+
+        // MXCallStackTree.jsonRepresentation() returns the tree without the payload wrapper;
+        // build 113 sent empty stacks because only the wrapped form was parsed.
+        let bare = Data("""
+        {"callStackPerThread":true,"callStacks":[
+          {"threadAttributed":true,"callStackRootFrames":[
+            {"binaryUUID":"1C14E66D-6030-4BA1-A462-751C5284FE13","offsetIntoBinaryTextSegment":7,"sampleCount":12}
+          ]}
+        ]}
+        """.utf8)
+        XCTAssertEqual(NativePilotMetricReport.stack(from: bare).map(\.offset), [7])
     }
 
     override func setUp() {

@@ -727,6 +727,13 @@ final class NativeMetricKitReporter: NSObject, @unchecked Sendable {
 
         #if canImport(MetricKit)
         MXMetricManager.shared.add(self)
+        #if os(iOS) || os(macOS)
+        // A report lost before upload (app killed, server rejection) is still in the
+        // system's recent payloads; forward those not yet forwarded once per launch.
+        if NativeStartupTimings.canCollectMetricKit() {
+            forwardPilotDiagnostics(MXMetricManager.shared.pastDiagnosticPayloads)
+        }
+        #endif
         #endif
     }
 
@@ -788,14 +795,28 @@ extension NativeMetricKitReporter: MXMetricManagerSubscriber {
     func didReceive(_ payloads: [MXDiagnosticPayload]) {
         for payload in payloads {
             recordMetricKitCounts(type: "diagnostic", counts: NativePerformanceSignals.record(payload))
-            #if os(iOS) || os(macOS)
-            if NativeStartupTimings.canCollectMetricKit() {
-                let report = NativePilotMetricReport(payload)
-                Task { @MainActor in NativeStartupTimings.receiveMetricKit(report) }
-            }
-            #endif
         }
+        #if os(iOS) || os(macOS)
+        if NativeStartupTimings.canCollectMetricKit() { forwardPilotDiagnostics(payloads) }
+        #endif
     }
+
+    #if os(iOS) || os(macOS)
+    /// Forwards each diagnostic payload to the pilot once, keyed by its end time, so the
+    /// live delivery and the launch-time replay of past payloads never send it twice.
+    private func forwardPilotDiagnostics(_ payloads: [MXDiagnosticPayload]) {
+        let key = "native_pilot_forwarded_diagnostic_ends"
+        var forwarded = UserDefaults.standard.array(forKey: key) as? [Double] ?? []
+        for payload in payloads where !(payload.hangDiagnostics ?? []).isEmpty {
+            let end = payload.timeStampEnd.timeIntervalSince1970
+            guard !forwarded.contains(end) else { continue }
+            forwarded.append(end)
+            let report = NativePilotMetricReport(payload)
+            Task { @MainActor in NativeStartupTimings.receiveMetricKit(report) }
+        }
+        UserDefaults.standard.set(Array(forwarded.suffix(32)), forKey: key)
+    }
+    #endif
 
     private func recordMetricKitCounts(type: String, counts: [String: Int]) {
         var summary: [String: Any] = [

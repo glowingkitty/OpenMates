@@ -324,8 +324,8 @@ struct NativePilotMetricReport: Encodable, Sendable {
     static func stack(from data: Data) -> [Frame] {
         guard data.count <= 512_000,
               let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let tree = root["callStackTree"] as? [String: Any],
-              let threads = tree["callStacks"] as? [[String: Any]],
+              // MXCallStackTree.jsonRepresentation() is the tree itself; full payload JSON nests it.
+              let threads = ((root["callStackTree"] as? [String: Any]) ?? root)["callStacks"] as? [[String: Any]],
               let thread = threads.first(where: { $0["threadAttributed"] as? Bool == true }) ?? threads.first,
               let roots = thread["callStackRootFrames"] as? [[String: Any]] else { return [] }
         var frames: [Frame] = []
