@@ -4883,7 +4883,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 16
+  assertions: 18
   surfaces:
     web:
       status: partial
@@ -4893,8 +4893,8 @@ features:
         passing: 9
         failing: 0
         not_run: 6
-        missing: 1
-        counted: 16
+        missing: 3
+        counted: 18
       key_tests: []
       evidence: Continue keeps established chats ordered by chat activity when they have an unsent draft.
       e2e_tests:
@@ -4931,8 +4931,8 @@ features:
         passing: 9
         failing: 0
         not_run: 4
-        missing: 3
-        counted: 16
+        missing: 5
+        counted: 18
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/AppleParityScreensUITests.swift
@@ -4987,9 +4987,11 @@ features:
         passing: 0
         failing: 0
         not_run: 4
-        missing: 12
-        counted: 16
+        missing: 14
+        counted: 18
       key_tests: []
+      evidence: The optional Rust curation writer atomically replaces a date and language set. Audit reads use stable batches,
+        and removal requires a separate audit credential.
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_daily_inspiration_public_defaults.py

@@ -2714,20 +2714,7 @@ async def get_server_stats(
 
     # ── Data Health ──────────────────────────────────────────────────────
     try:
-        today_items = await directus_service.get_items(
-            "daily_inspiration_defaults",
-            {"filter": {"date": {"_eq": today_str}}, "fields": ["id"], "limit": 100},
-            admin_required=True,
-        )
-        all_items = await directus_service.get_items(
-            "daily_inspiration_defaults",
-            {"fields": ["id"], "limit": 500},
-            admin_required=True,
-        )
-        result["sections"]["data_health"] = {
-            "daily_inspiration_today": len(today_items) if today_items else 0,
-            "daily_inspiration_total": len(all_items) if all_items else 0,
-        }
+        result["sections"]["data_health"] = await directus_service.inspiration_defaults.get_data_health(today_str)
     except Exception as e:
         logger.error(f"Data health query failed: {e}", exc_info=True)
         result["sections"]["data_health"] = {"error": str(e)}
@@ -2759,7 +2746,7 @@ async def get_inspiration_audit(
     directus_service: DirectusService = Depends(get_directus_service),
 ) -> Dict[str, Any]:
     """
-    Run the daily inspiration keyword audit against this server's Directus.
+    Run the daily inspiration keyword audit against this server's current records.
 
     Returns pool + defaults entries with pass/reject verdicts so the
     daily-meeting script can audit prod inspirations remotely (mirrors
@@ -2769,20 +2756,9 @@ async def get_inspiration_audit(
 
     logger.info(f"Admin {admin_user.id} running inspiration audit (include_defaults={include_defaults})")
 
-    async def audit_collection(collection: str) -> List[Dict[str, Any]]:
-        sort_key = "-generated_at" if collection == "daily_inspiration_pool" else "-date"
-        items = await directus_service.get_items(
-            collection,
-            {"sort": [sort_key], "limit": 200},
-            admin_required=True,
-        )
-        if not items:
-            return []
-        return [check_entry(entry) for entry in items]
-
     result: Dict[str, Any] = {"success": True, "sections": {}}
     try:
-        pool_results = await audit_collection("daily_inspiration_pool")
+        pool_results = [check_entry(entry) for entry in await directus_service.inspiration_pool.get_audit_entries()]
         result["sections"]["pool"] = {
             "total": len(pool_results),
             "pass": len([r for r in pool_results if r["verdict"] == "PASS"]),
@@ -2795,7 +2771,9 @@ async def get_inspiration_audit(
 
     if include_defaults:
         try:
-            defaults_results = await audit_collection("daily_inspiration_defaults")
+            defaults_results = [
+                check_entry(entry) for entry in await directus_service.inspiration_defaults.get_audit_entries()
+            ]
             result["sections"]["defaults"] = {
                 "total": len(defaults_results),
                 "pass": len([r for r in defaults_results if r["verdict"] == "PASS"]),

@@ -330,6 +330,7 @@ features:
     evidence:
       web: "Continue keeps established chats ordered by chat activity when they have an unsent draft."
       cli: "openmates inspirations"
+      rest_api: "The optional Rust curation writer atomically replaces a date and language set. Audit reads use stable batches, and removal requires a separate audit credential."
       sdk_npm: "sdk.inspirations facade (both)"
       sdk_pypi: "sdk.inspirations facade (both)"
   - id: embed-user-edits

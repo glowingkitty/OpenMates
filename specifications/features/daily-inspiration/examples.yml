@@ -100,6 +100,32 @@ public_defaults:
     fallback_sources:
     - static_wiki
     deterministic_shuffle_seed: date_and_language
+- id: public-defaults-transaction-rejection
+  given:
+    rust_curation_writer: enabled
+    existing_default_count: 2
+    requested_default_count: 2
+    second_pool_entry: invalid
+  expect:
+    written: 0
+    preserves_previous_ordered_set: true
+    preserves_other_dates_and_languages: true
+- id: public-defaults-audit-order
+  given:
+    two_default_rows_share_a_date: true
+    audit_limit: 1
+  expect:
+    selection: first_row_by_identity
+    same_candidate_when_read_again: true
+- id: public-defaults-audit-removal
+  given:
+    rust_audit_writer: enabled
+    rejected_row: identified_by_audit
+    same_removal_requested_twice: true
+  expect:
+    total_deleted: 1
+    other_rows_preserved: true
+    read_credential_can_delete: false
 encrypted_persistence:
 - id: indexeddb-encrypts-content
   given:

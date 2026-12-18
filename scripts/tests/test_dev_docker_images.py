@@ -106,3 +106,13 @@ def test_failed_image_preflight_does_not_acquire_runtime_lease(monkeypatch, tmp_
     monkeypatch.setattr(sessions, "request_docker_restart", lambda *_args: pytest.fail("dev stack was drained"))
     with pytest.raises(RuntimeError, match="image unavailable"):
         sessions.cmd_docker_restart(argparse.Namespace(session="abc1", service=["api"]))
+
+
+def test_dev_data_layer_service_uses_the_published_data_layer_recipe(tmp_path):
+    services = {"data-layer": {"build": {"context": str(tmp_path / "backend/core/data_layer"), "dockerfile": "Dockerfile"}}}
+    kinds = images.compose_image_kinds({"services": services}, tmp_path, list(services))
+    assert kinds == {"data-layer": "data-layer"}
+    build = images.bake_config(SOURCE, ["data-layer"])["target"]["data-layer"]
+    assert build["context"] == "backend/core/data_layer"
+    assert build["tags"] == [f"ghcr.io/glowingkitty/openmates-data-layer:dev-runtime-data-layer-sha-{SOURCE}"]
+    assert build["args"] == {}

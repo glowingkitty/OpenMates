@@ -802,7 +802,7 @@ specifications:
     version: 3
     status: approved
     path: features/daily-inspiration
-    fingerprint: 64f80cbcac75e55218c7d98ad6b06c766a0a748cdeef573b4b76f4489ee488e4
+    fingerprint: 4b02cdeb5bba394409b2fb64f3a4829c5eb30bad3786aa48785805b95f5f191c
     required_applies_to:
     - rest_api
     - gui.web
@@ -11155,7 +11155,25 @@ assertions:
     specification: feature.daily-inspiration@3
     specification_id: feature.daily-inspiration
     type: behavior
-    fingerprint: a4d78a7044c31c27743e580b07faa8dbc9e94580ecfdd279804329c51817f745
+    fingerprint: 2c375b1dea7da8e644f9aea8454841e87309d81535435f5da228ae7d409e2da0
+    required_applies_to:
+    - rest_api
+    - gui.web
+    - gui.apple
+  daily-inspiration.default-set-replacement:
+    specification: feature.daily-inspiration@3
+    specification_id: feature.daily-inspiration
+    type: invariant
+    fingerprint: a908eff6eed5c5c0341c35aa4618223ca7b2a48e9dbc9ed3495f3d4129443a60
+    required_applies_to:
+    - rest_api
+    - gui.web
+    - gui.apple
+  daily-inspiration.audit-batch-order:
+    specification: feature.daily-inspiration@3
+    specification_id: feature.daily-inspiration
+    type: invariant
+    fingerprint: 529850e6cc5c9ba9d72e7a552149c6df235c338592bcd3636556acf86eda1272
     required_applies_to:
     - rest_api
     - gui.web

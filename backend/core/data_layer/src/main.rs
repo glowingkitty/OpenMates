@@ -1,0 +1,496 @@
+//! Private Rust data service for OpenMates backend workloads.
+//! Each enabled workload has a separate credential, permission scope and Postgres pool.
+//! Python continues to own public routes, policy, caching and encryption.
+
+mod app_analytics;
+mod app_analytics_rollup;
+mod chat_cleanup_gate;
+mod chat_message_window;
+mod chat_model_preferences;
+mod chat_sync_changes;
+mod chat_sync_feed;
+mod health_event_write;
+mod health_events;
+mod inspiration_audit;
+mod inspiration_defaults;
+mod inspiration_interactions;
+mod inspiration_pool;
+mod inspiration_pool_write;
+mod inspiration_write;
+mod items_gateway;
+mod onboarding_usecases;
+mod personal_chat_draft;
+mod pg_json;
+mod postgres;
+mod reminder_create;
+mod reminder_owner_write;
+mod reminder_system_write;
+mod reminders;
+mod upload_image_index;
+mod user_existence;
+mod user_inspiration_opened;
+mod user_inspiration_write;
+mod user_inspirations;
+
+use std::{env, io, net::SocketAddr, sync::Arc, time::Duration};
+
+use axum::{
+    Router,
+    http::{HeaderMap, StatusCode, header},
+    routing::get,
+};
+use serde::Deserialize;
+use subtle::ConstantTimeEq;
+use thiserror::Error;
+use tokio::{net::TcpListener, signal, sync::Semaphore};
+use zeroize::Zeroizing;
+
+const MAX_DATABASE_CONNECTIONS: u32 = 8;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Deserialize)]
+struct ReadLimit {
+    limit: u16,
+}
+
+impl ReadLimit {
+    fn checked(self) -> Result<i64, StatusCode> {
+        (1..=500)
+            .contains(&self.limit)
+            .then_some(i64::from(self.limit))
+            .ok_or(StatusCode::BAD_REQUEST)
+    }
+}
+
+#[derive(Clone)]
+struct State {
+    pool: sqlx::PgPool,
+    read_token: Arc<Zeroizing<String>>,
+    permits: Arc<Semaphore>,
+}
+
+impl State {
+    fn authorize(&self, headers: &HeaderMap) -> Result<(), StatusCode> {
+        authorize(headers, &self.read_token)
+    }
+}
+
+fn authorize(headers: &HeaderMap, token: &str) -> Result<(), StatusCode> {
+    let supplied = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.as_bytes().strip_prefix(b"Bearer "))
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    if !bool::from(supplied.ct_eq(token.as_bytes())) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    Ok(())
+}
+
+fn valid_language(language: &str) -> bool {
+    (2..=10).contains(&language.len()) && language.bytes().all(|byte| byte.is_ascii_lowercase())
+}
+
+/// Validate the canonical lowercase SHA-256 form shared by the existing owner lookups.
+fn valid_owner_hash(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+#[derive(Error, Debug)]
+enum StartupError {
+    #[error("required configuration {0} is missing")]
+    Missing(&'static str),
+    #[error("invalid configuration {0}")]
+    Invalid(&'static str),
+    #[error("no data layer workloads are configured")]
+    NoWorkloads,
+    #[error("Postgres is unavailable to the configured data role")]
+    Database,
+    #[error("data layer listener failed: {0}")]
+    Listener(#[from] io::Error),
+}
+
+fn env_secret(name: &'static str) -> Result<Zeroizing<String>, StartupError> {
+    env::var(name)
+        .map(Zeroizing::new)
+        .map_err(|_| StartupError::Missing(name))
+}
+
+fn scoped_token(name: &'static str) -> Result<Zeroizing<String>, StartupError> {
+    let token = env_secret(name)?;
+    if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(StartupError::Invalid(name));
+    }
+    Ok(token)
+}
+
+fn optional_secret(name: &'static str) -> Result<Option<Zeroizing<String>>, StartupError> {
+    match env::var(name) {
+        Ok(value) => Ok(Some(Zeroizing::new(value))),
+        Err(env::VarError::NotPresent) => Ok(None),
+        Err(env::VarError::NotUnicode(_)) => Err(StartupError::Invalid(name)),
+    }
+}
+
+#[tokio::main(worker_threads = 2)]
+async fn main() {
+    if let Err(error) = run().await {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<(), StartupError> {
+    let bind: SocketAddr = match env::var("OPENMATES_DATA_BIND") {
+        Ok(value) => value
+            .parse()
+            .map_err(|_| StartupError::Invalid("OPENMATES_DATA_BIND"))?,
+        Err(env::VarError::NotPresent) => SocketAddr::from(([127, 0, 0, 1], 8073)),
+        Err(env::VarError::NotUnicode(_)) => {
+            return Err(StartupError::Invalid("OPENMATES_DATA_BIND"));
+        }
+    };
+    let mut router = Router::new();
+    let mut workload_tokens = Vec::new();
+    if let Some(url) = optional_secret("OPENMATES_DATA_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_INSPIRATIONS_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect(&url).await?;
+        router = router.merge(public_inspirations(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_WRITER_DATABASE_URL")? {
+        let write_token = register_token(
+            "OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let writer_pool = postgres::connect_writer(&url).await?;
+        router = router.merge(inspiration_write::router(writer_pool, write_token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_AUDIT_DATABASE_URL")? {
+        let audit_token = register_token(
+            "OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let audit_pool = postgres::connect_auditor(&url).await?;
+        router = router.merge(inspiration_audit::router(audit_pool, audit_token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_COUNTER_DATABASE_URL")? {
+        let counter_token = register_token(
+            "OPENMATES_DATA_INSPIRATIONS_COUNTER_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let counter_pool = postgres::connect_counter(&url).await?;
+        router = router.merge(inspiration_interactions::router(
+            counter_pool,
+            counter_token,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_POOL_WRITER_DATABASE_URL")? {
+        let pool_token = register_token(
+            "OPENMATES_DATA_INSPIRATIONS_POOL_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool_writer = postgres::connect_pool_writer(&url).await?;
+        router = router.merge(inspiration_pool_write::router(pool_writer, pool_token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_USER_INSPIRATIONS_DATABASE_URL")? {
+        const USER_INSPIRATIONS_CONNECTIONS: u32 = 2;
+        let token = register_token(
+            "OPENMATES_DATA_USER_INSPIRATIONS_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, USER_INSPIRATIONS_CONNECTIONS).await?;
+        router = router.merge(user_inspirations::router(
+            pool,
+            token,
+            USER_INSPIRATIONS_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_USER_INSPIRATIONS_OPEN_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(user_inspiration_opened::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_USER_INSPIRATIONS_WRITE_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_USER_INSPIRATIONS_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(user_inspiration_write::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_HEALTH_DATABASE_URL")? {
+        const HEALTH_CONNECTIONS: u32 = 2;
+        let token = register_token("OPENMATES_DATA_HEALTH_READ_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_workload(&url, HEALTH_CONNECTIONS).await?;
+        router = router.merge(health_events::router(
+            pool,
+            token,
+            HEALTH_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_HEALTH_WRITE_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_HEALTH_WRITE_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(health_event_write::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ONBOARDING_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_ONBOARDING_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(onboarding_usecases::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ANALYTICS_READ_DATABASE_URL")? {
+        const ANALYTICS_CONNECTIONS: u32 = 2;
+        let token = register_token("OPENMATES_DATA_ANALYTICS_READ_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_workload(&url, ANALYTICS_CONNECTIONS).await?;
+        router = router.merge(app_analytics::reader(
+            pool,
+            token,
+            ANALYTICS_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ANALYTICS_WRITE_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_ANALYTICS_WRITE_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(app_analytics::writer(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ANALYTICS_ROLLUP_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_ANALYTICS_ROLLUP_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(app_analytics_rollup::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_REMINDERS_READ_DATABASE_URL")? {
+        const REMINDER_CONNECTIONS: u32 = 2;
+        let token = register_token("OPENMATES_DATA_REMINDERS_READ_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_workload(&url, REMINDER_CONNECTIONS).await?;
+        router = router.merge(reminders::router(
+            pool,
+            token,
+            REMINDER_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_REMINDERS_SYSTEM_DATABASE_URL")? {
+        const REMINDER_SYSTEM_CONNECTIONS: u32 = 2;
+        let token = register_token(
+            "OPENMATES_DATA_REMINDERS_SYSTEM_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, REMINDER_SYSTEM_CONNECTIONS).await?;
+        router = router.merge(reminders::system_reader(
+            pool,
+            token,
+            REMINDER_SYSTEM_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_REMINDERS_CREATE_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_REMINDERS_CREATE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(reminder_create::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_REMINDERS_OWNER_WRITE_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(reminder_owner_write::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(reminder_system_write::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL")? {
+        const USER_EXISTENCE_CONNECTIONS: u32 = 2;
+        let token = register_token("OPENMATES_DATA_USER_EXISTENCE_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_workload(&url, USER_EXISTENCE_CONNECTIONS).await?;
+        router = router.merge(user_existence::router(
+            pool,
+            token,
+            USER_EXISTENCE_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_PREFERENCES_DATABASE_URL")? {
+        const CHAT_PREFERENCE_CONNECTIONS: u32 = 2;
+        let token = register_token(
+            "OPENMATES_DATA_CHAT_PREFERENCES_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, CHAT_PREFERENCE_CONNECTIONS).await?;
+        router = router.merge(chat_model_preferences::router(
+            pool,
+            token,
+            CHAT_PREFERENCE_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_UPLOAD_IMAGE_INDEX_DATABASE_URL")? {
+        const UPLOAD_IMAGE_CONNECTIONS: u32 = 2;
+        let token = register_token(
+            "OPENMATES_DATA_UPLOAD_IMAGE_INDEX_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, UPLOAD_IMAGE_CONNECTIONS).await?;
+        router = router.merge(upload_image_index::router(
+            pool,
+            token,
+            UPLOAD_IMAGE_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_PREFERENCES_WRITE_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_CHAT_PREFERENCES_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(chat_model_preferences::writer(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_CLEANUP_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_CHAT_CLEANUP_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(chat_cleanup_gate::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_PERSONAL_CHAT_DRAFT_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_PERSONAL_CHAT_DRAFT_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(personal_chat_draft::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ITEMS_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_ITEMS_TOKEN", &mut workload_tokens)?;
+        let default_limit = match optional_secret("OPENMATES_DATA_ITEMS_LIMIT_DEFAULT")? {
+            Some(value) => value
+                .parse::<i64>()
+                .ok()
+                .filter(|limit| *limit >= 0)
+                .ok_or(StartupError::Invalid("OPENMATES_DATA_ITEMS_LIMIT_DEFAULT"))?,
+            // Directus QUERY_LIMIT_DEFAULT.
+            None => 100,
+        };
+        let pool = postgres::connect_read_workload(&url, items_gateway::CONNECTIONS).await?;
+        // Mutations are a separate workload: own login, pool and token.
+        let writer = match optional_secret("OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL")? {
+            Some(write_url) => {
+                let write_token =
+                    register_token("OPENMATES_DATA_ITEMS_WRITE_TOKEN", &mut workload_tokens)?;
+                let write_pool =
+                    postgres::connect_items_writer(&write_url, items_gateway::WRITE_CONNECTIONS)
+                        .await?;
+                Some((write_pool, write_token))
+            }
+            None => None,
+        };
+        router = router.merge(items_gateway::router(pool, token, default_limit, writer).await?);
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL")? {
+        const MESSAGE_WINDOW_CONNECTIONS: u32 = 4;
+        let token = register_token(
+            "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, MESSAGE_WINDOW_CONNECTIONS).await?;
+        router = router.merge(chat_message_window::router(
+            pool,
+            token,
+            MESSAGE_WINDOW_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL")? {
+        const SYNC_FEED_CONNECTIONS: u32 = 4;
+        let token = register_token("OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN", &mut workload_tokens)?;
+        // Not a read-only pool: the first read of a scope inserts its clock row (grant-limited).
+        let pool = postgres::connect_read_write_workload(&url, SYNC_FEED_CONNECTIONS).await?;
+        router = router.merge(chat_sync_feed::router(
+            pool,
+            token,
+            SYNC_FEED_CONNECTIONS as usize,
+        ));
+    }
+    if workload_tokens.is_empty() {
+        return Err(StartupError::NoWorkloads);
+    }
+    drop(workload_tokens);
+    let listener = TcpListener::bind(bind).await?;
+    axum::serve(listener, router)
+        .with_graceful_shutdown(shutdown())
+        .await?;
+    Ok(())
+}
+
+fn public_inspirations(pool: sqlx::PgPool, token: Zeroizing<String>) -> Router {
+    Router::new()
+        .route(
+            "/internal/v1/inspiration-defaults",
+            get(inspiration_defaults::list),
+        )
+        .route("/internal/v1/inspiration-pool", get(inspiration_pool::list))
+        .route(
+            "/internal/v1/inspiration-pool/by-video",
+            get(inspiration_pool::by_video),
+        )
+        .route(
+            "/internal/v1/inspiration-pool/audit",
+            get(inspiration_pool::audit),
+        )
+        .route(
+            "/internal/v1/inspiration-defaults/audit",
+            get(inspiration_defaults::audit),
+        )
+        .route(
+            "/internal/v1/inspiration-defaults/health",
+            get(inspiration_defaults::health),
+        )
+        .route(
+            "/internal/v1/inspiration-pool/languages",
+            get(inspiration_pool::languages),
+        )
+        .with_state(State {
+            pool,
+            read_token: Arc::new(token),
+            permits: Arc::new(Semaphore::new(MAX_DATABASE_CONNECTIONS as usize)),
+        })
+}
+
+fn register_token(
+    name: &'static str,
+    existing: &mut Vec<Zeroizing<String>>,
+) -> Result<Zeroizing<String>, StartupError> {
+    let token = scoped_token(name)?;
+    if existing
+        .iter()
+        .any(|other| bool::from(other.as_bytes().ct_eq(token.as_bytes())))
+    {
+        return Err(StartupError::Invalid(name));
+    }
+    existing.push(token.clone());
+    Ok(token)
+}
+
+async fn shutdown() {
+    #[cfg(unix)]
+    if let Ok(mut term) = signal::unix::signal(signal::unix::SignalKind::terminate()) {
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = signal::ctrl_c() => {}
+        }
+        return;
+    }
+    let _ = signal::ctrl_c().await;
+}

@@ -34,6 +34,7 @@ IMAGES = {
     "vault-setup": ("backend/core/vault/setup", "Dockerfile", "openmates-vault-setup"),
     "admin": (".", "backend/admin_sidecar/Dockerfile", "openmates-admin-sidecar"),
     "webapp": (".", "frontend/apps/web_app/Dockerfile", "openmates-webapp"),
+    "data-layer": ("backend/core/data_layer", "Dockerfile", "openmates-data-layer"),
 }
 
 WEB_ARGS = {

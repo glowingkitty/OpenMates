@@ -15,6 +15,14 @@ import time
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional, TYPE_CHECKING
 
+import httpx
+
+from backend.core.api.app.services.inspiration_data_client import (
+    read_inspiration_records,
+    write_inspiration_count,
+    write_inspiration_record,
+)
+
 if TYPE_CHECKING:
     from backend.core.api.app.services.directus.directus import DirectusService
 
@@ -22,13 +30,25 @@ logger = logging.getLogger(__name__)
 
 COLLECTION = "daily_inspiration_pool"
 MAX_POOL_SIZE = 500
+POOL_PRUNE_BATCH = 50
 
 
 class DailyInspirationPoolMethods:
     """Directus CRUD for the daily_inspiration_pool collection."""
 
-    def __init__(self, directus_service_instance: "DirectusService") -> None:
+    def __init__(
+        self,
+        directus_service_instance: "DirectusService",
+        data_client: httpx.AsyncClient | None = None,
+        audit_client: httpx.AsyncClient | None = None,
+        counter_client: httpx.AsyncClient | None = None,
+        pool_writer: httpx.AsyncClient | None = None,
+    ) -> None:
         self.directus_service = directus_service_instance
+        self._data_client = data_client
+        self._audit_client = audit_client
+        self._counter_client = counter_client
+        self._pool_writer = pool_writer
 
     # ──────────────────────────────────────────────────────────────────────────
     # Write: add inspiration to pool (called after personalized generation)
@@ -66,13 +86,14 @@ class DailyInspirationPoolMethods:
         """
         try:
             # Check for existing video entry with same youtube_id (deduplication)
-            existing = await self._get_by_youtube_id(youtube_id) if youtube_id else None
-            if existing and (content_type or "video") == "video":
-                logger.debug(
-                    "[InspirationPool] Skipping duplicate youtube_id=%s (pool entry already exists)",
-                    youtube_id,
-                )
-                return existing
+            if self._pool_writer is None and youtube_id and (content_type or "video") == "video":
+                existing = await self._get_by_youtube_id(youtube_id)
+                if existing:
+                    logger.debug(
+                        "[InspirationPool] Skipping duplicate youtube_id=%s (pool entry already exists)",
+                        youtube_id,
+                    )
+                    return existing
 
             now_iso = datetime.now(timezone.utc).isoformat()
             payload: Dict[str, Any] = {
@@ -93,12 +114,17 @@ class DailyInspirationPoolMethods:
                 "wiki_metadata": json.dumps(wiki_metadata or {}) if wiki_metadata else None,
                 "feature_metadata": json.dumps(feature_metadata or {}) if feature_metadata else None,
                 "follow_up_suggestions": json.dumps(follow_up_suggestions or []),
-                "interaction_count": 0,
                 "generated_at": generated_at or int(time.time()),
                 "created_at": now_iso,
             }
 
-            success, result = await self.directus_service.create_item(COLLECTION, payload)
+            if self._pool_writer is not None:
+                return await write_inspiration_record(
+                    self._pool_writer, "/internal/v1/inspiration-pool/add", payload,
+                )
+            success, result = await self.directus_service.create_item(
+                COLLECTION, {**payload, "interaction_count": 0},
+            )
             if not success:
                 logger.error(
                     "[InspirationPool] Failed to create pool entry for youtube_id=%s: %s",
@@ -143,6 +169,11 @@ class DailyInspirationPoolMethods:
 
         Used by the daily defaults selection job to score and pick top 3.
         """
+        if self._data_client is not None:
+            return await read_inspiration_records(
+                self._data_client, "/internal/v1/inspiration-pool", {"language": language, "limit": limit}, limit,
+            )
+
         try:
             items = await self.directus_service.get_items(
                 COLLECTION,
@@ -166,15 +197,7 @@ class DailyInspirationPoolMethods:
     async def get_all_pool_entries(self, limit: int = 100) -> List[Dict[str, Any]]:
         """Get all pool entries, ordered newest first."""
         try:
-            items = await self.directus_service.get_items(
-                COLLECTION,
-                {
-                    "sort": ["-generated_at"],
-                    "limit": limit,
-                },
-                admin_required=True,
-            )
-            return items or []
+            return await self.get_audit_entries(limit)
         except Exception as exc:
             logger.error(
                 "[InspirationPool] get_all_pool_entries failed: %s",
@@ -183,6 +206,16 @@ class DailyInspirationPoolMethods:
             )
             return []
 
+    async def get_audit_entries(self, limit: int = 200) -> list[dict[str, Any]]:
+        """Return recent pool entries in stable order for the Python audit."""
+        if self._data_client is not None:
+            return await read_inspiration_records(
+                self._data_client, "/internal/v1/inspiration-pool/audit", {"limit": limit}, limit,
+            )
+        return await self.directus_service.get_items(
+            COLLECTION, {"sort": ["-generated_at", "id"], "limit": limit}, admin_required=True,
+        ) or []
+
     async def get_pool_languages(self) -> List[str]:
         """
         Get a list of distinct languages present in the pool.
@@ -190,6 +223,12 @@ class DailyInspirationPoolMethods:
         Uses a GROUP BY query via Directus aggregate.
         Falls back to fetching all entries and extracting unique languages.
         """
+        if self._data_client is not None:
+            items = await read_inspiration_records(
+                self._data_client, "/internal/v1/inspiration-pool/languages", {}, 100,
+            )
+            return [item["language"] for item in items if isinstance(item.get("language"), str)]
+
         try:
             items = await self.directus_service.get_items(
                 COLLECTION,
@@ -221,6 +260,14 @@ class DailyInspirationPoolMethods:
 
         return []
 
+    async def delete_audit_entry(self, entry_id: str) -> bool:
+        """Remove one pool candidate already rejected by the Python audit."""
+        if self._audit_client is not None:
+            return await write_inspiration_count(
+                self._audit_client, "/internal/v1/inspiration-pool/audit/delete", {"id": entry_id}, "deleted", 1,
+            ) == 1
+        return await self.directus_service.delete_item(COLLECTION, entry_id)
+
     # ──────────────────────────────────────────────────────────────────────────
     # Interaction counter (aggregate, no user association)
     # ──────────────────────────────────────────────────────────────────────────
@@ -234,6 +281,8 @@ class DailyInspirationPoolMethods:
 
         Returns True on success, False on failure.
         """
+        if self._counter_client is not None:
+            return await self._increment_with_rust(self._counter_client, "row", pool_entry_id)
         try:
             # Fetch current count
             items = await self.directus_service.get_items(
@@ -277,6 +326,8 @@ class DailyInspirationPoolMethods:
         Convenience method used when we only know the video ID (from the
         inspiration the user opened), not the pool entry's Directus UUID.
         """
+        if self._counter_client is not None:
+            return await self._increment_with_rust(self._counter_client, "video", youtube_id)
         try:
             entry = await self._get_by_youtube_id(youtube_id)
             if not entry:
@@ -294,6 +345,14 @@ class DailyInspirationPoolMethods:
             )
             return False
 
+    @staticmethod
+    async def _increment_with_rust(client: httpx.AsyncClient, by: str, identifier: str) -> bool:
+        """Report success only if the service updated one pool row."""
+        return await write_inspiration_count(
+            client, "/internal/v1/inspiration-pool/increment",
+            {"by": by, "id": identifier}, "updated", 1,
+        ) == 1
+
     # ──────────────────────────────────────────────────────────────────────────
     # Cap enforcement
     # ──────────────────────────────────────────────────────────────────────────
@@ -305,14 +364,18 @@ class DailyInspirationPoolMethods:
 
         Returns the number of deleted entries.
         """
+        if self._pool_writer is not None:
+            return await write_inspiration_count(
+                self._pool_writer, "/internal/v1/inspiration-pool/prune", {}, "deleted", POOL_PRUNE_BATCH,
+            )
         try:
-            # Fetch all entries ordered oldest first
+            # Fetch the newest rows plus a bounded overflow batch.
             items = await self.directus_service.get_items(
                 COLLECTION,
                 {
                     "fields": ["id", "generated_at"],
-                    "sort": ["-generated_at"],
-                    "limit": MAX_POOL_SIZE + 50,  # fetch a few extra to find overflow
+                    "sort": ["-generated_at", "id"],
+                    "limit": MAX_POOL_SIZE + POOL_PRUNE_BATCH,
                 },
                 admin_required=True,
             )
@@ -361,12 +424,18 @@ class DailyInspirationPoolMethods:
 
     async def _get_by_youtube_id(self, youtube_id: str) -> Optional[Dict[str, Any]]:
         """Fetch a pool entry by its YouTube video ID."""
+        if self._data_client is not None:
+            items = await read_inspiration_records(
+                self._data_client, "/internal/v1/inspiration-pool/by-video", {"youtube_id": youtube_id}, 1,
+            )
+            return items[0] if items else None
         try:
             items = await self.directus_service.get_items(
                 COLLECTION,
                 {
                     "filter": {"youtube_id": {"_eq": youtube_id}},
                     "limit": 1,
+                    "sort": ["id"],
                 },
                 admin_required=True,
             )
