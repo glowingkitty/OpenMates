@@ -34,6 +34,8 @@ from backend.shared.providers.typesafe.batching import (
 )
 from backend.shared.providers.typesafe.models import ChoiceAnswer, DecisionResponse
 
+from backend.shared.python_utils import turn_timeline
+
 logger = logging.getLogger(__name__)
 
 
@@ -678,6 +680,7 @@ async def decide_app_and_project_routing_with_jev(
                 f"project-{row['project_id']}": f"{row['name']!r}. {row.get('summary', '')!r}"
                 for row in candidates}},
         }
+    turn_timeline.mark("worker_pp_stage1_decision_start")
     response = await _evaluate_preprocessing_questions(
         state=state, questions=questions, secrets_manager=secrets_manager,
         model_id=model_id, telemetry_task_id=telemetry_task_id,
@@ -687,6 +690,7 @@ async def decide_app_and_project_routing_with_jev(
             "load_priority": load_voice_priority,
         } if on_voice_priority or load_voice_priority else {}),
     ) if questions and project_routing_focus_id is None and precomputed_stage_one is None else None
+    turn_timeline.mark("worker_pp_stage1_decision_done")
     if latest_request_has_upload is None:
         latest_request_has_upload = _latest_request_has_upload(message_history)
     threshold = APP_SELECTION_THRESHOLD_WITH_UPLOAD if latest_request_has_upload else APP_SELECTION_THRESHOLD

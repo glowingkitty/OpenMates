@@ -3095,6 +3095,7 @@ async def _handle_preprocessing(
                 )
             )
             project_candidates_validated = True
+            turn_timeline.mark("worker_pp_stage1_candidates_checked")
             logger.info("%s Compact Project routing validated eligible_count=%d",
                         log_prefix, sum(row.get("auto_selection", True) is True
                             for row in request_data.project_focus_candidates))
@@ -3145,8 +3146,10 @@ async def _handle_preprocessing(
                         model_id=model["selected_llm_for_main_id"], model_name=model["selected_llm_for_main_name"],
                         complexity=model["complexity_val"],
                     )
+                    turn_timeline.mark("worker_pp_stage1_model_resolved")
                     if on_early_routing:
                         await on_early_routing(project_early_feedback)
+                    turn_timeline.mark("worker_pp_stage1_feedback_published")
                     logger.info("%s preprocess_stage1_project_feedback elapsed_ms=%.1f", log_prefix,
                                 (time.monotonic() - first_stage_started_at) * 1000)
                 except Exception as exc:
