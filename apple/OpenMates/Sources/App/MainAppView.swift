@@ -8586,6 +8586,17 @@ enum WelcomeScreenState {
             .filter { isContinuationPreviewReady($0, draftPreview: draftPreview($0.id)) }
     }
 
+    /// Web `loadRecentChats` reads up to 100 persisted chats; the core list may hold
+    /// only its first page. True while the row has room for more and the core
+    /// still knows chats it has not listed (the core owns the page offset).
+    static func startRowNeedsMoreHistory(chats: [Chat], resumeChatId: String?, activeChatId: String?,
+                                         remainingChatCount: Int,
+                                         draftPreview: (String) -> String? = { _ in nil }) -> Bool {
+        guard remainingChatCount > 0 else { return false }
+        let ready = recentRowChats(from: chats, excluding: resumeChatId, activeChatId: activeChatId, draftPreview: draftPreview)
+        return ready.count < recentChatLimit - (resumeChatId == nil ? 0 : 1)
+    }
+
     static func cardData(for chat: Chat, draftPreview: String? = nil, previewIsFormatted: Bool = false) -> WelcomeChatCardData {
         let category = chat.category ?? category(for: chat)
         let formatted: String? = chat.hasNonEmptyDraft == false ? nil : draftPreview.map {
@@ -8989,6 +9000,13 @@ struct NewChatWelcomeView: View {
     }
 
     private var resumeChat: Chat? { resumeChat(in: teamScopedChats) }
+
+    private var startRowNeedsMoreHistory: Bool {
+        guard isAuthenticated else { return false }
+        return WelcomeScreenState.startRowNeedsMoreHistory(chats: teamScopedChats, resumeChatId: resumeChat?.id,
+            activeChatId: activeChatID, remainingChatCount: CoreChatList.shared.remainingChatCount,
+            draftPreview: { welcomeDraftService.displayDraftPreviews[$0] })
+    }
 
     private var teamScopedChats: [Chat] { chats.filter { $0.teamId == composerSearchTeam.teamID } }
 
@@ -10726,6 +10744,11 @@ struct NewChatWelcomeView: View {
             containerSize: containerSize, onOpenChat: openWelcomeContinuationCard, onShowChatActions: onShowChatActions,
             embedRecords: welcomeContinueEmbedRecords, inspirations: rowInspirations,
             onOpenInspiration: { createChatWith(message: $0.text) }, actions: rowActions)
+            .task(id: "startRowHistory|\(startRowNeedsMoreHistory)|\(chats.count)") {
+                // Fill the start row to its web size of 10 from the core's next metadata page.
+                guard startRowNeedsMoreHistory else { return }
+                _ = await CoreChatList.shared.loadMoreMetadata()
+            }
         #if DEBUG
             .overlay { continuationDiagnosticsProbe }
         #endif
