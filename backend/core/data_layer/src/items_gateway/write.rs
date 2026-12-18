@@ -8,6 +8,8 @@
 //! `PATCH {keys,data}` applies its URL `filter` only to that re-read, never to the
 //! UPDATE. No `directus_activity`/`directus_revisions` rows are written.
 
+use crate::permits::BoundedAcquire;
+
 use std::{collections::HashMap, sync::Arc};
 
 use axum::{
@@ -374,7 +376,7 @@ pub(super) async fn collection(
     let work = async {
         let permit = gateway
             .permits
-            .try_acquire()
+            .acquire_bounded().await
             .map_err(|_| GatewayError::Unavailable)?;
         let mut tx = writer
             .pool
@@ -524,7 +526,7 @@ pub(super) async fn item(
     let work = async {
         let permit = gateway
             .permits
-            .try_acquire()
+            .acquire_bounded().await
             .map_err(|_| GatewayError::Unavailable)?;
         let mut tx = writer
             .pool

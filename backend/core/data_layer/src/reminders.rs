@@ -1,6 +1,9 @@
 //! Owner-scoped reads for reminder settings, skills and sync.
 //! Vault ciphertext and decryption policy remain owned by the existing Python callers.
 
+use crate::permits::BoundedAcquire;
+use crate::permits::BoundedAcquireOwned;
+
 use std::{io, sync::Arc};
 
 use axum::{
@@ -172,7 +175,7 @@ async fn window(
     let Json(selection) = body.map_err(|rejection| rejection.status())?;
     let permit = state
         .permits
-        .try_acquire_owned()
+        .acquire_owned_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let (sender, receiver) = mpsc::channel(16);
     tokio::spawn(async move {
@@ -200,7 +203,7 @@ async fn pending_count(
     state.authorize(&headers)?;
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let pending = tokio::time::timeout(
         REQUEST_TIMEOUT,
@@ -267,7 +270,7 @@ async fn fetch(
 ) -> Result<Json<Vec<Reminder>>, StatusCode> {
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let rows = tokio::time::timeout(
         REQUEST_TIMEOUT,

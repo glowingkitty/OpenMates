@@ -1,6 +1,8 @@
 //! Private existence check for workers that must distinguish deleted users from outages.
 //! The role can read only the existing Directus user table's primary key.
 
+use crate::permits::BoundedAcquire;
+
 use std::sync::Arc;
 
 use axum::{
@@ -48,7 +50,7 @@ async fn exists(
     let Json(lookup) = body.map_err(|rejection| rejection.status())?;
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let exists = tokio::time::timeout(
         REQUEST_TIMEOUT,

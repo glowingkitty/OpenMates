@@ -2,6 +2,8 @@
 //! The private API mirrors DailyInspirationDefaultsMethods.get_defaults_for_date.
 //! The caller retains the feature.daily-inspiration visibility and provenance checks.
 
+use crate::permits::BoundedAcquire;
+
 use axum::{
     Json,
     extract::{Query, State},
@@ -126,7 +128,7 @@ pub(crate) async fn health(
     }
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let counts = tokio::time::timeout(
         REQUEST_TIMEOUT,
@@ -154,7 +156,7 @@ async fn fetch_defaults(
 ) -> Result<Json<Vec<InspirationDefault>>, StatusCode> {
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let rows = tokio::time::timeout(
         REQUEST_TIMEOUT,

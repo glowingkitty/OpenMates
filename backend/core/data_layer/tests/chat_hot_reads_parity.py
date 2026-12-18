@@ -8,6 +8,7 @@ Scenarios follow chat-sync/test/db_scenarios.mjs plus paging, ties and Team scop
 Directus rows are created through /items so the sync triggers record the change log.
 """
 
+import asyncio
 import base64
 import hashlib
 import os
@@ -18,6 +19,8 @@ import httpx
 WINDOW_PATH = "/internal/v1/chat-message-window/read"
 SYNC_PATH = "/internal/v1/chat-sync-feed/"
 MESSAGE_COUNT = 130
+# More concurrent reads than the message-window workload has connections (4).
+BURST_READS = 24
 BASE_TIME = 1_767_398_400
 CIPHER_FIELDS = (
     "encrypted_content", "encrypted_title", "encrypted_chat_key", "encrypted_item_json",
@@ -257,6 +260,17 @@ async def verify_sync(h: Harness, admin: httpx.AsyncClient, user_id: str) -> dic
     return {"personal": personal, "team": team_scope, "team_visible": team_visible}
 
 
+async def verify_burst(h: Harness, chat: str) -> None:
+    """A burst above the pool size queues like Directus does; no read is refused with 503."""
+    body = {"operation": "hot_message_window", "data": {"chat_id": chat, "direction": "latest", "limit": 101}}
+    headers = {"Authorization": f"Bearer {h.tokens['window']}"}
+    responses = await asyncio.gather(*(h.data.post(WINDOW_PATH, json=body, headers=headers) for _ in range(BURST_READS)))
+    assert [r.status_code for r in responses] == [200] * BURST_READS, [r.text[:200] for r in responses if r.status_code != 200]
+    first = responses[0].json()
+    assert all(r.json() == first for r in responses), "burst reads returned different pages"
+    h.compared += 1
+
+
 async def verify_refusals(h: Harness, scopes: dict) -> None:
     personal, team = scopes["personal"], scopes["team"]
     foreign_user = {"scope": personal["scope"], "user_scope": "user:" + sha("someone-else")}
@@ -295,6 +309,7 @@ async def verify_chat_hot_reads(directus_url: str, internal_token: str, data_url
         await seed(admin, "chats", [chat_row(chat, sha("owner-a"), "window chat", 50),
                                     chat_row(other, sha("owner-c"), "other window chat", 51)])
         await verify_windows(h, admin, chat, other)
+        await verify_burst(h, chat)
         scopes = await verify_sync(h, admin, user_id)
         await verify_refusals(h, scopes)
         return h.compared

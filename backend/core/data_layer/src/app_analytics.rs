@@ -1,6 +1,8 @@
 //! Write anonymous app events and read bounded popularity counts from Postgres.
 //! Python retains public caching, rate limits and the fallback app list.
 
+use crate::permits::BoundedAcquire;
+
 use std::sync::Arc;
 
 use axum::{
@@ -84,7 +86,7 @@ async fn most_used(
     let limit = ReadLimit { limit: query.limit }.checked()?;
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     // The legacy query returns rows in primary-key order. Its stable sort puts
     // tied apps in order of their first row after filtering by the same cutoff.

@@ -5,6 +5,8 @@
 //! `directus/extensions/chat-archive-transaction/src/hot-message-window.js`, including
 //! validation, cursor ordering and error codes. Spec: architecture.sync.
 
+use crate::permits::BoundedAcquire;
+
 use std::sync::Arc;
 
 use axum::{
@@ -249,7 +251,7 @@ async fn read(
         .and_then(Value::as_str)
         .filter(|id| !id.is_empty() && id.chars().count() <= 256)
         .ok_or(Failure(StatusCode::BAD_REQUEST, "invalid_identity"))?;
-    let _permit = state.permits.try_acquire().map_err(|_| {
+    let _permit = state.permits.acquire_bounded().await.map_err(|_| {
         Failure(
             StatusCode::SERVICE_UNAVAILABLE,
             "hot_message_window_query_failed",

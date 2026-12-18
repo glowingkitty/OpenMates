@@ -4,6 +4,8 @@
 //! reaches this workload with its own service token. Mutations (POST/PATCH/DELETE,
 //! `write.rs`) use a second pool and token and reuse the catalog and error envelope. Spec: Directus 11.5 REST `/items` behaviour (see serialize.rs).
 
+use crate::permits::BoundedAcquire;
+
 mod catalog;
 mod error;
 mod now;
@@ -224,7 +226,7 @@ async fn read(
     let plan = sql::plan(table, query, gateway.default_limit, key)?;
     let _permit = gateway
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| GatewayError::Unavailable)?;
     let work = async {
         let rows = bind_all(sqlx::query(&plan.sql), &plan.binds)

@@ -5,6 +5,8 @@
 //! relay and change-log pruning stay in the extension. Messages, embeds and plaintext
 //! are never read here.
 
+use crate::permits::BoundedAcquire;
+
 use std::sync::Arc;
 
 use axum::{
@@ -437,7 +439,7 @@ async fn dispatch(
     let owner = validate_scopes(input)?;
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| Failure::Unavailable)?;
     let data = tokio::time::timeout(REQUEST_TIMEOUT, async {
         // READ COMMITTED like the extension: every read is bounded by the clock values read first.

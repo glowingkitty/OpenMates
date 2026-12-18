@@ -2,8 +2,9 @@
 name: Rust data layer parity
 
 on:
+  workflow_dispatch:
   push:
-    branches: [feat/rust-data-layer]
+    branches: [dev]
     paths:
       - ".github/workflows/rust-data-layer-parity.yml"
       - "backend/core/data_layer/Cargo.*"

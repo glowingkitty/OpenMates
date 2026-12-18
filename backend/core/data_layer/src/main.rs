@@ -19,6 +19,7 @@ mod inspiration_pool_write;
 mod inspiration_write;
 mod items_gateway;
 mod onboarding_usecases;
+mod permits;
 mod personal_chat_draft;
 mod pg_json;
 mod postgres;

@@ -2,6 +2,8 @@
 //! The Python API or sync worker derives the owner from its trusted user context.
 //! SQL binds that owner's existing hash and returns the content ciphertext verbatim.
 
+use crate::permits::BoundedAcquire;
+
 use std::sync::Arc;
 
 use axum::{
@@ -95,7 +97,7 @@ async fn list(
         .push_bind(i64::from(selection.limit));
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let rows = tokio::time::timeout(
         REQUEST_TIMEOUT,

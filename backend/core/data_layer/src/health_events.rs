@@ -1,6 +1,8 @@
 //! Private reads for operational health history and transition checks.
 //! Python applies the existing time window and owns public status redaction.
 
+use crate::permits::BoundedAcquire;
+
 use std::sync::Arc;
 
 use axum::{
@@ -134,7 +136,7 @@ where
 {
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let rows = tokio::time::timeout(
         REQUEST_TIMEOUT,

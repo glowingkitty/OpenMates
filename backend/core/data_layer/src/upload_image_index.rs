@@ -2,6 +2,8 @@
 //! The file index supplies only a boolean before the Python Enhance route checks
 //! the requested chat or Project scope, source object and billing.
 
+use crate::permits::BoundedAcquire;
+
 use std::sync::Arc;
 
 use axum::{
@@ -54,7 +56,7 @@ async fn classify(
 
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let is_image = tokio::time::timeout(
         REQUEST_TIMEOUT,

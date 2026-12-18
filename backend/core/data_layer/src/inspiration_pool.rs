@@ -1,6 +1,8 @@
 //! Language-scoped candidate reads for feature.daily-inspiration.
 //! Python still checks whether a candidate may be published or used for provenance.
 
+use crate::permits::BoundedAcquire;
+
 use axum::{
     Json,
     extract::{Query, State},
@@ -140,7 +142,7 @@ async fn fetch_pool(
 ) -> Result<Json<Vec<PoolEntry>>, StatusCode> {
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let rows = tokio::time::timeout(
         REQUEST_TIMEOUT,
@@ -160,7 +162,7 @@ pub(crate) async fn languages(
     state.authorize(&headers)?;
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let rows = tokio::time::timeout(
         REQUEST_TIMEOUT,

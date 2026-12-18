@@ -2,6 +2,8 @@
 //! The Python WebSocket handler authorizes access before using this private workload.
 //! The repository returns the stored client ciphertext without interpreting it.
 
+use crate::permits::BoundedAcquire;
+
 use std::sync::Arc;
 
 use axum::{
@@ -99,7 +101,7 @@ async fn get(
 
     let _permit = state
         .permits
-        .try_acquire()
+        .acquire_bounded().await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let preference = tokio::time::timeout(
         REQUEST_TIMEOUT,
