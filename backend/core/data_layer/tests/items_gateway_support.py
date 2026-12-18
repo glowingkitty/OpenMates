@@ -136,6 +136,29 @@ def ciphertext_digests(payload: Any, path: str = "$") -> dict[str, str]:
     return found
 
 
+def align_database_rejection(directus: Any, gateway: Any) -> Any:
+    """Return the Directus body with a database rejection's SQL prefix removed, else unchanged.
+
+    For a Postgres error it does not translate, Directus answers admin callers with
+    knex's ``<rendered sql> - <postgres message>``; the gateway renders no SQL and
+    returns ``<postgres message>``. Only that exact shape is aligned: one error, code
+    INTERNAL_SERVER_ERROR on both sides, and the Directus message ending in
+    `` - `` plus the gateway's full message. Status, code, extensions and the
+    Postgres text itself stay strictly compared by the caller.
+    """
+    try:
+        (left,), (right,) = directus["errors"], gateway["errors"]
+    except (KeyError, TypeError, ValueError):
+        return directus
+    codes = (left.get("extensions", {}).get("code"), right.get("extensions", {}).get("code"))
+    message, gateway_message = left.get("message"), right.get("message")
+    if (codes == ("INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR") and isinstance(message, str)
+            and isinstance(gateway_message, str) and gateway_message
+            and message.endswith(f" - {gateway_message}")):
+        return {**directus, "errors": [{**left, "message": gateway_message}]}
+    return directus
+
+
 def compare_responses(case: Case, directus: httpx.Response, gateway: httpx.Response) -> str | None:
     """Return None when identical, else a one-line description of the first difference."""
     if case.expect_gateway_status is not None and gateway.status_code != case.expect_gateway_status:
@@ -151,6 +174,8 @@ def compare_responses(case: Case, directus: httpx.Response, gateway: httpx.Respo
         return None if directus.content == gateway.content else "non-JSON bodies differ"
     if ciphertext_digests(left) != ciphertext_digests(right):
         return "ciphertext sha256 differs"
+    if directus.status_code == 500:
+        left = align_database_rejection(left, right)
     return first_difference(left, right)
 
 

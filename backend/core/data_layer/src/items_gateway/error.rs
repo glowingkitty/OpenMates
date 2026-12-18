@@ -23,8 +23,14 @@ pub(crate) enum GatewayError {
     InvalidQuery(String),
     /// Malformed primary key (Directus InvalidPayloadError).
     InvalidPayload(String),
-    /// SQL failed on the database (Directus returns INTERNAL_SERVER_ERROR).
+    /// The gateway itself failed (Directus returns INTERNAL_SERVER_ERROR).
     Internal,
+    /// Postgres refused a statement with an error Directus does not translate
+    /// (a trigger's RAISE, a bad cast). Directus answers its admin callers with
+    /// knex's `<sql> - <postgres message>`; the gateway's callers are all
+    /// service tokens, so it returns the Postgres message, the part callers and
+    /// logs can act on, without rendering SQL text.
+    DatabaseRejected(String),
     /// Pool exhausted or timeout; Python retries reads on 503 like for Directus load shedding.
     Unavailable,
     /// One or more translated Directus errors with their own status and extensions
@@ -70,7 +76,9 @@ impl GatewayError {
     /// Map a database failure: data errors are 500 as in Directus, outages are 503.
     pub(crate) fn from_sqlx(error: &sqlx::Error) -> Self {
         match error {
-            sqlx::Error::Database(_) => Self::Internal,
+            sqlx::Error::Database(database) => {
+                Self::DatabaseRejected(database.message().to_owned())
+            }
             _ => Self::Unavailable,
         }
     }
@@ -127,6 +135,12 @@ impl IntoResponse for GatewayError {
             Self::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "An unexpected error occurred.".to_owned(),
+                "INTERNAL_SERVER_ERROR",
+                None,
+            ),
+            Self::DatabaseRejected(message) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                message,
                 "INTERNAL_SERVER_ERROR",
                 None,
             ),

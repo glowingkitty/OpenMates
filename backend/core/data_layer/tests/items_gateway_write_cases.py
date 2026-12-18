@@ -119,7 +119,7 @@ def run_side(client: httpx.Client, steps: list[tuple[str, str, dict]]) -> list[s
 
 def step_difference(directus: list[str], gateway: list[str]) -> str | None:
     """Name the first differing step and the JSON path inside it, or None when all steps match."""
-    from items_gateway_support import first_difference
+    from items_gateway_support import align_database_rejection, first_difference
 
     left, right = comparable(directus), comparable(gateway)
     if left == right:
@@ -129,6 +129,8 @@ def step_difference(directus: list[str], gateway: list[str]) -> str | None:
     for index, ((d_status, d_body), (g_status, g_body)) in enumerate(zip(left, right)):
         if d_status != g_status:
             return f"step {index}: status {d_status} != {g_status}: directus={directus[index][:400]} gateway={gateway[index][:400]}"
+        if d_status == 500:
+            d_body = align_database_rejection(d_body, g_body)
         problem = first_difference(d_body, g_body)
         if problem:
             return f"step {index} ({d_status}): {problem}"

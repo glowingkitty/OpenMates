@@ -269,3 +269,24 @@ fn unknown_fields_fail_like_directus_process_ast() {
         "You don't have permission to access fields \"nope\", \"gone\" in collection \"embeds\" or they do not exist. Queried in root.",
     );
 }
+
+#[tokio::test]
+async fn database_rejections_return_the_postgres_message_like_directus_admin_errors() {
+    use axum::response::IntoResponse;
+
+    let response =
+        GatewayError::DatabaseRejected("embed_key_parent_unavailable".to_owned()).into_response();
+    assert_eq!(
+        response.status(),
+        axum::http::StatusCode::INTERNAL_SERVER_ERROR
+    );
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("an in-memory body is always readable");
+    let body: serde_json::Value = serde_json::from_slice(&bytes).expect("the envelope is JSON");
+    assert_eq!(
+        body,
+        json!({"errors": [{"message": "embed_key_parent_unavailable",
+                           "extensions": {"code": "INTERNAL_SERVER_ERROR"}}]})
+    );
+}
