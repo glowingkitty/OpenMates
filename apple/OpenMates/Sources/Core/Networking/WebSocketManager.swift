@@ -980,6 +980,12 @@ final class WebSocketManager: NSObject, ObservableObject, URLSessionWebSocketDel
             let modelName = msg.stringField("model_name")
             let rejectionReason = msg.stringField("rejection_reason")
             if !ChatStreamFinalityPolicy.continuesTurn(msg.fields) { recoveryCoordinator?.handleTerminalStream(msg.fields) }
+            if isFinal, !ChatStreamFinalityPolicy.continuesTurn(msg.fields), rejectionReason == nil,
+               let ghost = msg.stringField("suggested_followup_message")?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !ghost.isEmpty, ghost.utf16.count <= 400 {
+                NotificationCenter.default.post(name: .composerGhostSuggestion, object: nil,
+                    userInfo: ["chatId": chatId, "messageId": messageId, "text": ghost])
+            }
             if isFinal {
                 streamEventDispatcher.enqueue(.messageFinality(chatId: chatId, messageId: messageId,
                     taskId: msg.stringField("task_id"), continuesTurn: ChatStreamFinalityPolicy.continuesTurn(msg.fields)), for: chatId)
@@ -3056,6 +3062,7 @@ struct WebSocketResponse: @unchecked Sendable {
 
 extension Notification.Name {
     static let compressionCheckpointPersisted = Notification.Name("openmates.compressionCheckpointPersisted")
+    static let composerGhostSuggestion = Notification.Name("openmates.composerGhostSuggestion")
     static let wsMessageReceived = Notification.Name("openmates.wsMessageReceived")
     static let wsSyncEvent = Notification.Name("openmates.wsSyncEvent")
     static let wsEmbedUpdate = Notification.Name("openmates.wsEmbedUpdate")

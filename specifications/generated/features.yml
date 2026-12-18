@@ -6932,10 +6932,10 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 12
+        passing: 13
         failing: 1
         not_run: 1
-        missing: 13
+        missing: 12
         counted: 27
       failing_tests:
       - apple/OpenMatesUITests/ChatHistoryFullParityUITests.swift › testStreamingThinkingAndComposerStopMatchWebContract
@@ -6966,10 +6966,10 @@ features:
       - apple/OpenMatesUITests/WorkflowsParityUITests.swift
       - apple/OpenMatesUITests/WorkspaceContinuationLayoutUITests.swift
       key_unit_tests:
+      - apple/OpenMatesTests/MessageComposerConfigurationTests.swift
       - apple/OpenMatesTests/NativeComposerSessionTests.swift
       - apple/OpenMatesTests/NativeComposerTextViewAdapterTests.swift
       - apple/OpenMatesTests/ChatSendPipelineParityTests.swift
-      - apple/OpenMatesTests/MessageComposerConfigurationTests.swift
       - apple/OpenMatesTests/AudioRealtimeTranscriptionClientTests.swift
       unit_test_files: 33
       platforms:
@@ -7503,10 +7503,10 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 1
+          passing: 2
           failing: 0
           not_run: 0
-          missing: 5
+          missing: 4
           counted: 6
       cli:
         status: unverified

@@ -55,6 +55,7 @@ final class NativeComposerTextView: NSObject {
     var onCanonicalMarkdownChange: @MainActor (String) -> Void
     var onFocusChange: @MainActor (Bool) -> Void
     var onSubmit: @MainActor () -> Void
+    var onTabKey: @MainActor () -> Bool = { false }
     /// The host's focus binding, mirrored before each UIKit reconciliation.
     var focusRequested = false
     private var actionsByEmbedID: [String: [AccessibilityAction]] = [:]
@@ -479,6 +480,7 @@ extension NativeComposerTextView: UITextViewDelegate {
         shouldChangeTextIn range: NSRange,
         replacementText text: String
     ) -> Bool {
+        if text == "\t", onTabKey() { return false }
         // UIKit owns the edit transaction, including autocorrection and its cursor.
         // Mutating textStorage here and returning false cancels that transaction
         // while the keyboard still has an outstanding replacement range.
@@ -527,6 +529,7 @@ extension NativeComposerTextView: NSTextViewDelegate {
         shouldChangeTextIn affectedCharRange: NSRange,
         replacementString: String?
     ) -> Bool {
+        if replacementString == "\t", onTabKey() { return false }
         if replacementString == "\n",
            NSApp.currentEvent?.modifierFlags.contains(.shift) != true,
            controller.canSubmit {

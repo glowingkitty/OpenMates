@@ -444,6 +444,8 @@ struct ChatView: View {
 
     @Environment(\.nativeVoiceCallRuntime) private var voiceCallRuntime
     @State private var voiceCallEditorID = UUID()
+    @State private var composerGhost: (chatId: String, messageId: String, text: String)?
+    @State private var dismissedGhostMessageId: String?
     @StateObject private var viewModel = ChatViewModel()
     @StateObject private var handoffManager = HandoffManager()
     @StateObject private var piiPrivacySettingsStore = PIIPrivacySettingsStore.shared
@@ -577,6 +579,20 @@ struct ChatView: View {
     private var messageText: String {
         get { composerSession.canonicalMarkdown }
         nonmutating set { composerSession.replaceMarkdown(newValue) }
+    }
+
+    /// Same visibility rules as ActiveChat.visibleComposerGhostText: no stale turn, never while streaming.
+    private var composerGhostText: String? {
+        guard let ghost = composerGhost, ghost.chatId == chatId, !viewModel.isStreaming,
+              viewModel.messages.last?.role == .assistant, dismissedGhostMessageId != ghost.messageId,
+              !isDemoOrLegalChat else { return nil }
+        return ghost.text
+    }
+
+    private func acceptComposerGhost() {
+        guard let ghost = composerGhost, composerGhostText != nil, messageText.isEmpty else { return }
+        dismissedGhostMessageId = ghost.messageId
+        messageText = ghost.text
     }
 
     private var composerHasEmbed: Bool {
@@ -876,6 +892,14 @@ struct ChatView: View {
         }
         .onChange(of: EmbedUpdatedPlacement.candidateKey(displayedChatMessages), initial: true) { _, _ in
             embedUpdates = EmbedUpdatedPlacement(messages: displayedChatMessages)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .composerGhostSuggestion)) { note in
+            guard let info = note.userInfo, let cid = info["chatId"] as? String, cid == chatId,
+                  let mid = info["messageId"] as? String, let text = info["text"] as? String else { return }
+            composerGhost = (cid, mid, text)
+        }
+        .onChange(of: viewModel.isStreaming) { _, streaming in
+            if streaming { composerGhost = nil }
         }
         .onReceive(NotificationCenter.default.publisher(for: .embedVersionHeadChanged)) { _ in
             Task { await viewModel.refreshEmbedsAfterVersionChange() }
@@ -3623,6 +3647,8 @@ struct ChatView: View {
                 onSubmit: sendMessage,
                 inlineFieldContent: nil,
                 overlayAtBottom: recordingOverlayActive && composerSession.isDictating,
+                ghostSuggestion: composerGhostText,
+                onAcceptGhost: acceptComposerGhost,
                 idleFieldContent: compact && !overlayActive ? idleFieldControls : nil,
                 showsDraftPreview: draftPreview,
                 draftPreviewMicrophone: AnyView(recordGestureButton),

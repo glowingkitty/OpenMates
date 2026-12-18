@@ -107,6 +107,12 @@ enum MessageComposerMetric {
 }
 
 enum MessageComposerPresentation {
+    /// Web parity (MessageInput.svelte visibleGhostSuggestion): shown only in an empty, focused composer;
+    /// typing hides it and clearing the field shows the same suggestion again.
+    static func showsGhostSuggestion(markdown: String, isFocused: Bool, suggestion: String?) -> Bool {
+        isFocused && markdown.isEmpty && !(suggestion?.isEmpty ?? true)
+    }
+
     static func showsPlaceholder(markdown: String, isFocused: Bool) -> Bool {
         markdown.isEmpty && !isFocused
     }
@@ -267,6 +273,8 @@ struct MessageComposerView<PreFieldContent: View, OverlayContent: View, ActionBu
     var onSubmit: () -> Void
     var inlineFieldContent: AnyView? = nil
     var overlayAtBottom = false
+    var ghostSuggestion: String? = nil
+    var onAcceptGhost: () -> Void = { }
     var idleFieldContent: AnyView? = nil
     // Hosts explicitly opt in after evaluating focus, fullscreen and active overlays.
     var showsDraftPreview = false
@@ -303,6 +311,8 @@ struct MessageComposerView<PreFieldContent: View, OverlayContent: View, ActionBu
                 idleFieldContent: idleFieldContent,
                 overlayContent: AnyView(overlayContent()),
                 overlayAtBottom: overlayAtBottom,
+                ghostSuggestion: ghostSuggestion,
+                onAcceptGhost: onAcceptGhost,
                 onSubmit: onSubmit
             ) {
                 actionButtons()

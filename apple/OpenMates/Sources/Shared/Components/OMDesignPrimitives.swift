@@ -206,8 +206,16 @@ struct OMMessageInputField<ActionButtons: View>: View {
     var idleFieldContent: AnyView? = nil
     var overlayContent: AnyView? = nil
     var overlayAtBottom = false
+    /// Follow-up proposal shown in the empty, focused editor (MessageInput.svelte ghost suggestion).
+    var ghostSuggestion: String? = nil
+    var onAcceptGhost: () -> Void = { }
     var onSubmit: () -> Void
     @ViewBuilder var actionButtons: () -> ActionButtons
+
+    private var ghostVisible: Bool {
+        MessageComposerPresentation.showsGhostSuggestion(
+            markdown: session.canonicalMarkdown, isFocused: isFocused.wrappedValue, suggestion: ghostSuggestion)
+    }
 
     private let expandedHorizontalPadding: CGFloat = 16
     // Text and media share the trailing control lane. Narrow media previews
@@ -342,6 +350,38 @@ struct OMMessageInputField<ActionButtons: View>: View {
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
                 .padding(.trailing, rowActionsInset)
                 .accessibilityIdentifier(editorIdentifier)
+                .onChange(of: ghostVisible, initial: true) { _, visible in
+                    session.onTabKey = visible ? { onAcceptGhost(); return true } : nil
+                }
+                .overlay(alignment: .topLeading) {
+                    if ghostVisible, let ghostSuggestion {
+                        VStack(alignment: .leading, spacing: .spacing2) {
+                            Text(ghostSuggestion)
+                                .font(.omP)
+                                .foregroundStyle(Color.fontSecondary)
+                                .lineLimit(3)
+                                .allowsHitTesting(false)
+                                .accessibilityIdentifier("composer-ghost-suggestion")
+                            HStack(spacing: .spacing3) {
+                                Text(AppStrings.composerGhostPressTab)
+                                    .font(.omXs)
+                                    .foregroundStyle(Color.fontSecondary)
+                                    .allowsHitTesting(false)
+                                Button(action: onAcceptGhost) {
+                                    Text(AppStrings.composerGhostUseSuggestion)
+                                        .font(.omXs.weight(.semibold))
+                                        .foregroundStyle(Color.buttonPrimary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("composer-ghost-use")
+                            }
+                        }
+                        .padding(.horizontal, .spacing4)
+                        .padding(.vertical, compact ? .spacing2 : .spacing6)
+                        .padding(.trailing, reservesControlLane ? MessageComposerMetric.plaintextControlRightInset : 0)
+                        .transition(.opacity)
+                    }
+                }
                 .overlay(alignment: compact ? .center : .topLeading) {
                     if MessageComposerPresentation.showsPlaceholder(
                         markdown: session.canonicalMarkdown,
