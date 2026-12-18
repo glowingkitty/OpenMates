@@ -314,3 +314,55 @@ async def test_inline_reply_workspace_requires_committed_canonical_personal_chat
     if persisted:
         d.chat.get_chat_metadata.return_value["chat_visibility"] = "direct"
         assert (await authority(d))[0] == "unauthorized"
+
+
+@pytest.mark.anyio
+# contract-test: supporting surface=rest_api assertions=apple-notifications.preview.readable,notifications.workflow-run.chat-target
+@pytest.mark.parametrize("persisted", [False, True])
+async def test_workflow_push_seals_chat_title_and_answer_start_from_vault_output(monkeypatch, persisted):
+    d = Directus(run_status="completed", persisted=persisted)
+    d.user["vault_key_id"] = "vault-key"
+    d.delivery["encrypted_payload"] = json.dumps({"ciphertext": "vault-ciphertext"})
+    decrypt = AsyncMock(return_value=json.dumps({"title": "Morning briefing",
+                                                  "message": "**Good morning!**\nThree meetings today."}))
+    task = SimpleNamespace(directus_service=d, cache_service=object(), secrets_manager=object(),
+                           encryption_service=SimpleNamespace(decrypt_with_user_key=decrypt))
+    monkeypatch.setattr(service, "has_active_human", AsyncMock(return_value=False))
+    monkeypatch.setattr(service, "is_message_viewed", AsyncMock(return_value=False))
+    monkeypatch.setattr(service.push_notification_service, "initialize", AsyncMock())
+    monkeypatch.setattr(service.push_notification_service, "is_apns_ready", lambda: True)
+    attempts = []
+    monkeypatch.setattr(service.push_notification_service, "send_push_notification", lambda **kwargs: attempts.append(kwargs) or True)
+    assert await service._push(task, d.row) == "accepted"
+    assert len(attempts) == 2
+    for call in attempts:
+        assert call["encrypted_title"] == "Morning briefing" and call["title"] == "Morning briefing"
+        assert "Good morning!" in call["body"] and "Three meetings today." in call["body"]
+        assert "**" not in call["body"]
+        assert call["category"] == "OPENMATES_CHAT_MESSAGE"
+    # One Vault read per dispatch, always with the freshly authorized user's key.
+    decrypt.assert_awaited_once_with("vault-ciphertext", "vault-key")
+
+    # Account preferences still decide what a device may show.
+    d.row["push_target_states"] = {}
+    d.user["push_notification_preferences"] = {"aiResponses": True, "includeChatTitle": False, "includeAnswerText": False}
+    attempts.clear()
+    assert await service._push(task, d.row) == "accepted"
+    assert all(call["encrypted_title"] is None and call["body"] == "" and call["title"] == "OpenMates" for call in attempts)
+
+
+@pytest.mark.anyio
+# contract-test: supporting surface=rest_api assertions=apple-notifications.payload.privacy-safe
+async def test_workflow_push_without_readable_vault_output_stays_generic(monkeypatch):
+    d = Directus(run_status="completed")
+    d.user["vault_key_id"] = "vault-key"
+    task = SimpleNamespace(directus_service=d, cache_service=object(), secrets_manager=object(),
+                           encryption_service=SimpleNamespace(decrypt_with_user_key=AsyncMock()))
+    monkeypatch.setattr(service, "has_active_human", AsyncMock(return_value=False))
+    monkeypatch.setattr(service, "is_message_viewed", AsyncMock(return_value=False))
+    monkeypatch.setattr(service.push_notification_service, "initialize", AsyncMock())
+    monkeypatch.setattr(service.push_notification_service, "is_apns_ready", lambda: True)
+    attempts = []
+    monkeypatch.setattr(service.push_notification_service, "send_push_notification", lambda **kwargs: attempts.append(kwargs) or True)
+    assert await service._push(task, d.row) == "accepted"
+    assert attempts and all(call["encrypted_title"] is None and call["body"] == "" for call in attempts)

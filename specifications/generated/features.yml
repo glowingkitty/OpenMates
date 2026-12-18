@@ -21151,9 +21151,10 @@ features:
       key_unit_tests:
       - backend/tests/test_completion_push_cache_fallback.py
       - backend/tests/test_unified_notifications.py
+      - backend/tests/test_workflow_chat_notifications.py
+      - backend/tests/test_auth_session_security_isolation.py
       - backend/tests/test_push_notification_preview_pq.py
-      - scripts/tests/test_apple_notification_contract_test.py
-      unit_test_files: 4
+      unit_test_files: 6
     sdk_npm:
       status: not_planned
       source: intent

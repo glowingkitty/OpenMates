@@ -556,7 +556,7 @@ Apple push and background completion notifications with private previews and ope
 | Watch | partial 3/4 | 3 pass · 0 fail · 1 not run · 0 no test | [WatchChatLayoutUITests.swift](../../apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift)<br>[WatchLiveNotificationUITests.swift](../../apple/OpenMatesWatchUITests/WatchLiveNotificationUITests.swift)<br>2 unit test file(s), e.g. [WatchChatRuntimeTests.swift](../../apple/OpenMatesTests/WatchChatRuntimeTests.swift), [WatchPushLifecycleTests.swift](../../apple/OpenMatesTests/WatchPushLifecycleTests.swift) |
 | CLI | — | — | — |
 | TUI | — | — | — |
-| REST API | partial 3/8 | 3 pass · 0 fail · 3 not run · 2 no test | [push-subscription-lifecycle.spec.ts](../../frontend/apps/web_app/tests/push-subscription-lifecycle.spec.ts)<br>4 unit test file(s), e.g. [test_completion_push_cache_fallback.py](../../backend/tests/test_completion_push_cache_fallback.py), [test_unified_notifications.py](../../backend/tests/test_unified_notifications.py) |
+| REST API | partial 3/8 | 3 pass · 0 fail · 3 not run · 2 no test | [push-subscription-lifecycle.spec.ts](../../frontend/apps/web_app/tests/push-subscription-lifecycle.spec.ts)<br>6 unit test file(s), e.g. [test_completion_push_cache_fallback.py](../../backend/tests/test_completion_push_cache_fallback.py), [test_unified_notifications.py](../../backend/tests/test_unified_notifications.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 

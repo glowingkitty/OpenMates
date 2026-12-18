@@ -4,7 +4,8 @@
 // APNs receives only safe fallback alert text from the backend.
 // This extension decrypts optional device-targeted preview ciphertext from the
 // payload and replaces the visible body locally before the notification is shown.
-// If decryption fails, the safe fallback body remains unchanged.
+// If decryption fails, the safe fallback body remains unchanged. A Reply target
+// that cannot be stored disables only inline Reply, never the decrypted preview.
 
 import UserNotifications
 import Foundation
@@ -31,7 +32,10 @@ final class NotificationService: UNNotificationServiceExtension {
 
         do {
             let preview = try NotificationPreviewCrypto.previewForDelivery(
-                userInfo: request.content.userInfo, category: request.content.categoryIdentifier, requestID: request.identifier)
+                userInfo: request.content.userInfo, category: request.content.categoryIdentifier, requestID: request.identifier,
+                onReplyUnavailable: { failure in
+                    Self.logger.warning("Notification reply unavailable reason=\(failure.reason, privacy: .public)")
+                })
             if let title = preview.title { content.title = title }
             content.body = preview.body
             if finish(with: content) {

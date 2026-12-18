@@ -146,7 +146,8 @@ async def _visible(task: Any, row: dict[str, Any]) -> bool:
 
 async def _push(task: Any, row: dict[str, Any]) -> str:
     user_id = row["owner_user_id"]
-    fields = ["id", "status", "language", "push_notification_enabled", "push_notification_preferences", "push_notification_subscription"]
+    fields = ["id", "status", "language", "vault_key_id", "push_notification_enabled", "push_notification_preferences",
+              "push_notification_subscription"]
     user = await load_workflow_notification_user(task.directus_service, user_id, fields)
     prefs = user.get("push_notification_preferences") or {} if isinstance(user, dict) else {}
     if isinstance(prefs, str):
@@ -161,6 +162,7 @@ async def _push(task: Any, row: dict[str, Any]) -> str:
     if isinstance(states, str):
         states = json.loads(states)
     states = dict(states)
+    content = None
     for target in targets:
         key = push_target_id(target)
         if not key or key in states:
@@ -186,9 +188,12 @@ async def _push(task: Any, row: dict[str, Any]) -> str:
             return "suppressed"
         states[key] = "attempting"
         await _update(task.directus_service, row, push_target_states=states)
+        if content is None:
+            content = await _push_content(task, fresh, fresh_prefs, current_delivery)
         result: list[str] = []
         accepted = await asyncio.to_thread(push_notification_service.send_push_notification,
-            subscription_json=json.dumps(target), title="OpenMates", body="You received a new message.",
+            subscription_json=json.dumps(target), title=content.title, body=content.body,
+            encrypted_title=content.sealed_title, language=str(fresh.get("language") or "en"),
             url=message_url({**row, "workflow_delivery_pending": not bool(current_delivery.get("client_persisted_at"))}), tag=row["notification_id"], chat_id=row["chat_id"], message_id=row["message_id"],
             category="OPENMATES_CHAT_MESSAGE", recipient_account_id=user_id,
             workspace=current_delivery.get("_notification_reply_workspace") if current_delivery.get("client_persisted_at") else None,
@@ -205,6 +210,42 @@ async def _push(task: Any, row: dict[str, Any]) -> str:
     if any(push_target_id(target) not in states for target in targets):
         return "pending"
     return "accepted" if "accepted" in states.values() else "uncertain" if "attempting" in states.values() else "failed"
+
+
+async def _workflow_output(task: Any, user: dict[str, Any], delivery: dict[str, Any] | None) -> tuple[str | None, str | None]:
+    """Chat title and message of a Workflow output, read from its pending Vault ciphertext.
+
+    Always uses the freshly authorized user's Vault key, never an envelope-controlled
+    key or a normal chat key. Committed outputs without Vault ciphertext stay generic.
+    """
+    if not isinstance(delivery, dict) or not delivery.get("encrypted_payload") or not user.get("vault_key_id"):
+        return None, None
+    try:
+        envelope = json.loads(delivery["encrypted_payload"])
+        plaintext = await task.encryption_service.decrypt_with_user_key(envelope["ciphertext"], user["vault_key_id"])
+        content = json.loads(plaintext)
+    except (ValueError, KeyError, TypeError):
+        logger.warning("Workflow chat notification preview unavailable reason=payload_unreadable")
+        return None, None
+    if not isinstance(content, dict):
+        return None, None
+    title, message = content.get("title"), content.get("message")
+    return (title if isinstance(title, str) else None), (message if isinstance(message, str) else None)
+
+
+async def _push_content(task: Any, user: dict[str, Any], prefs: dict[str, Any], delivery: dict[str, Any] | None) -> Any:
+    """Chat title and answer start for the device-sealed push, like normal chat replies.
+
+    The plaintext only leaves this process sealed to each device key; APNs sees
+    the generic alert text (`PushNotificationService._send_apns_notification`).
+    """
+    from backend.core.api.app.services.push_notification_content import compose_push_content
+    from backend.core.api.app.services.push_notification_service import notification_preview_text
+
+    language = str(user.get("language") or "en")
+    title, message = await _workflow_output(task, user, delivery)
+    return compose_push_content(preferences=prefs, chat_title=title, hidden=False, language=language,
+                                preview_text=notification_preview_text(message, lang=language) if message else "")
 
 
 async def _email(task: Any, row: dict[str, Any], delivery: dict[str, Any]) -> str:

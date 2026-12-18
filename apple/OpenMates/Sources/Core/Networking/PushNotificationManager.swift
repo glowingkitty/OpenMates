@@ -625,7 +625,11 @@ final class PushNotificationManager: NSObject, ObservableObject {
                 "device_id": Self.installationID
             ]
             body["alerts_enabled"] = self.permissionAuthorized && context.notificationsEnabled
-            body["preview_enabled"] = context.notificationsEnabled
+            // The device can always open sealed previews. What a preview may show
+            // (chat title, answer text) is the account's choice, applied by the
+            // server before sealing. Tying this to the alert switch turned every
+            // preview off whenever the session profile reported alerts as off.
+            body["preview_enabled"] = true
             var replyBinding: NotificationReplyBinding?
             if let publicKey {
                 body["notification_public_key"] = publicKey

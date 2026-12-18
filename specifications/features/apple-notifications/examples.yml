@@ -46,6 +46,13 @@ payload_privacy:
   - id: invalid-preview-falls-back-safely
     given: {encrypted_preview: invalid-ciphertext, service_extension_key_available: true}
     expect: {device_preview_visible: false, generic_localized_text: true, private_content_leaked: false}
+  - id: workflow-chat-shows-title-and-output-start
+    given: The Morning briefing workflow finishes while the TestFlight iPhone is locked and both preview options are enabled.
+    when: The server dispatches the workflow chat notification.
+    then: The iPhone shows Morning briefing as the title and the first lines of the briefing as the body. APNs receives only the generic OpenMates alert and ciphertext sealed to the device key.
+  - id: reply-binding-failure-keeps-preview
+    given: {encrypted_preview: valid-ciphertext, reply_registration: missing}
+    expect: {device_preview_visible: true, reply_editor_enabled: false, private_content_leaked: false}
 
 action_routing:
   - id: terminated-app-tap-hydrates-target-chat

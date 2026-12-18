@@ -292,6 +292,16 @@ def test_pending_risk_leaves_sibling_authorized_and_only_verified_session_resume
     assert state.cache.values["user_tokens:user-2"] == other_metadata
 
 
+# contract-test: supporting surface=rest_api assertions=apple-notifications.preview.readable
+@pytest.mark.parametrize("stored", [True, False])
+def test_session_returns_the_stored_push_notification_switch(durable_session, stored):
+    # Native apps register previews from this flag; an omitted field read as "off".
+    durable_session.user["push_notification_enabled"] = stored
+    result = asyncio.run(durable_session.call("sibling-token"))
+    assert result.success is True
+    assert result.user.push_notification_enabled is stored
+
+
 # contract-test: direct surface=rest_api assertions=auth.session.risk-reauth,auth.session.isolation
 def test_session_risk_state_must_belong_to_authenticated_user(durable_session):
     with pytest.raises(HTTPException) as exc:
