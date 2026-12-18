@@ -1,0 +1,142 @@
+//! Translation of Postgres failures into Directus errors, mirroring
+//! `database/errors/dialects/postgres.js` of Directus 11.5.1 (`extractError`).
+//! Callers detect duplicate inserts through `RECORD_NOT_UNIQUE` with the
+//! `collection` and `field` extensions, so those values must match exactly;
+//! anything Directus does not translate stays a plain 500.
+
+use axum::http::StatusCode;
+use serde_json::{Value, json};
+use sqlx::postgres::PgDatabaseError;
+
+use super::error::{DirectusError, GatewayError};
+
+/// First `(...)` group of `text` without the parentheses (JS `/\(([^)]+)\)/g` match 0).
+fn first_parens(text: &str) -> Option<&str> {
+    let start = text.find('(')?;
+    let end = text[start + 1..].find(')')? + start + 1;
+    let inner = &text[start + 1..end];
+    (!inner.is_empty()).then_some(inner)
+}
+
+/// First `"..."` group of `text` without quotes (JS `/"(.*?)"/g` match 0).
+fn first_quoted(text: &str) -> Option<&str> {
+    let start = text.find('"')?;
+    let end = text[start + 1..].find('"')? + start + 1;
+    Some(&text[start + 1..end])
+}
+
+fn located(
+    code: &'static str,
+    message: String,
+    collection: &str,
+    field: Option<&str>,
+) -> GatewayError {
+    GatewayError::Directus(vec![DirectusError::new(
+        StatusCode::BAD_REQUEST,
+        code,
+        message,
+        &[
+            ("collection", json!(collection)),
+            ("field", field.map_or(Value::Null, |field| json!(field))),
+        ],
+    )])
+}
+
+fn sentence(prefix: &str, collection: &str, field: Option<&str>, tail: &str) -> String {
+    let mut message = prefix.to_owned();
+    if let Some(field) = field {
+        message.push_str(&format!("for field \"{field}\" "));
+    }
+    message.push_str(&format!("in collection \"{collection}\" {tail}"));
+    message
+}
+
+/// Map a failed write statement to the error Directus would answer with.
+pub(crate) fn translate(error: &sqlx::Error) -> GatewayError {
+    let Some(database) = error
+        .as_database_error()
+        .and_then(|failure| failure.try_downcast_ref::<PgDatabaseError>())
+    else {
+        return GatewayError::from_sqlx(error);
+    };
+    let table = database.table().unwrap_or_default();
+    let message = database.message();
+    match database.code() {
+        "23505" => database
+            .detail()
+            .and_then(first_parens)
+            .map(|field| {
+                located(
+                    "RECORD_NOT_UNIQUE",
+                    sentence("Value ", table, Some(field), "has to be unique."),
+                    table,
+                    Some(field),
+                )
+            })
+            .unwrap_or(GatewayError::Internal),
+        "22003" => first_quoted(message)
+            .map(|collection| {
+                located(
+                    "VALUE_OUT_OF_RANGE",
+                    sentence("Numeric value ", collection, None, "is out of range."),
+                    collection,
+                    None,
+                )
+            })
+            .unwrap_or(GatewayError::Internal),
+        "22001" => first_quoted(message)
+            .map(|collection| {
+                located(
+                    "VALUE_TOO_LONG",
+                    sentence("Value ", collection, None, "is too long."),
+                    collection,
+                    None,
+                )
+            })
+            .unwrap_or(GatewayError::Internal),
+        "23502" => match database.column() {
+            None => GatewayError::Internal,
+            Some(column) if message.ends_with("contains null values") => located(
+                "CONTAINS_NULL_VALUES",
+                format!("Field \"{column}\" in collection \"{table}\" contains null values."),
+                table,
+                Some(column),
+            ),
+            Some(column) => located(
+                "NOT_NULL_VIOLATION",
+                sentence("Value ", table, Some(column), "can't be null."),
+                table,
+                Some(column),
+            ),
+        },
+        "23503" => database
+            .detail()
+            .and_then(first_parens)
+            .map(|field| {
+                located(
+                    "INVALID_FOREIGN_KEY",
+                    format!("Invalid foreign key for field \"{field}\" in collection \"{table}\"."),
+                    table,
+                    Some(field),
+                )
+            })
+            .unwrap_or(GatewayError::Internal),
+        _ => GatewayError::Internal,
+    }
+}
+
+/// `FAILED_VALIDATION` for a required (`kind = "required"`) or non-null field,
+/// as thrown by `processPayload` (`permissions/modules/process-payload`).
+pub(crate) fn failed_validation(field: &str, kind: &'static str) -> DirectusError {
+    let tail = if kind == "required" {
+        "Value is required."
+    } else {
+        "Value can't be null."
+    };
+    DirectusError::new(
+        StatusCode::BAD_REQUEST,
+        "FAILED_VALIDATION",
+        format!("Validation failed for field \"{field}\". {tail}"),
+        &[("field", json!(field)), ("type", json!(kind))],
+    )
+}

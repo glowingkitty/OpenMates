@@ -24,6 +24,43 @@ pub(crate) enum GatewayError {
     Internal,
     /// Pool exhausted or timeout; Python retries reads on 503 like for Directus load shedding.
     Unavailable,
+    /// One or more translated Directus errors with their own status and extensions
+    /// (RECORD_NOT_UNIQUE, NOT_NULL_VIOLATION, FAILED_VALIDATION, ...). The response
+    /// status is the first error's status, as in Directus' error handler.
+    Directus(Vec<DirectusError>),
+}
+
+/// One `errors[]` entry of a translated Directus error.
+#[derive(Debug)]
+pub(crate) struct DirectusError {
+    /// HTTP status of the error class.
+    pub(crate) status: StatusCode,
+    /// Directus' exact message text.
+    pub(crate) message: String,
+    /// Stable `extensions.code`.
+    pub(crate) code: &'static str,
+    /// Extra `extensions` keys (`collection`, `field`, `type`), `code` is appended.
+    pub(crate) extensions: serde_json::Map<String, serde_json::Value>,
+}
+
+impl DirectusError {
+    /// Build an error whose extensions are the given `(key, value)` pairs.
+    pub(crate) fn new(
+        status: StatusCode,
+        code: &'static str,
+        message: String,
+        extensions: &[(&str, serde_json::Value)],
+    ) -> Self {
+        Self {
+            status,
+            message,
+            code,
+            extensions: extensions
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), value.clone()))
+                .collect(),
+        }
+    }
 }
 
 impl GatewayError {
@@ -39,6 +76,26 @@ impl GatewayError {
 impl IntoResponse for GatewayError {
     fn into_response(self) -> Response {
         let (status, message, code, reason) = match self {
+            Self::Directus(errors) => {
+                let status = errors
+                    .first()
+                    .map_or(StatusCode::INTERNAL_SERVER_ERROR, |error| error.status);
+                let entries: Vec<serde_json::Value> = errors
+                    .into_iter()
+                    .map(|mut error| {
+                        error
+                            .extensions
+                            .insert("code".to_owned(), json!(error.code));
+                        json!({ "message": error.message, "extensions": error.extensions })
+                    })
+                    .collect();
+                return (
+                    status,
+                    [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+                    json!({ "errors": entries }).to_string(),
+                )
+                    .into_response();
+            }
             Self::Unauthorized => return StatusCode::UNAUTHORIZED.into_response(),
             Self::Forbidden => (
                 StatusCode::FORBIDDEN,

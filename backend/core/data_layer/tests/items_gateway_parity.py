@@ -29,6 +29,7 @@ import httpx  # noqa: E402
 
 import items_gateway_seed as seed  # noqa: E402
 from items_gateway_cases import edge_cases, hot_path_cases  # noqa: E402
+from items_gateway_write_cases import run_write_cases, write_token_configured  # noqa: E402
 from items_gateway_support import (  # noqa: E402
     ROOT, Case, admin_token, ciphertext_digests, compare_responses, first_difference, make_clients, send, time_case,
 )
@@ -160,6 +161,11 @@ def main() -> int:
         timings: dict = {}
         results = run_cases(directus, gateway, hot_path_cases() + edge_cases(), timings)
         results += run_sweep(directus, gateway, collections, schema)
+        if write_token_configured():
+            # Writes use their own workload token; Directus stays the reference.
+            with httpx.Client(base_url=gateway.base_url, timeout=30, trust_env=False, headers={
+                "Authorization": f"Bearer {os.environ['OPENMATES_DATA_ITEMS_WRITE_TOKEN']}"}) as writer:
+                results += run_write_cases(directus, writer)
         if not options.skip_adapter:
             results += run_adapter_layer(token)
     groups: dict[str, dict] = {}

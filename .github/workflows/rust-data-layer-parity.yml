@@ -528,6 +528,7 @@ jobs:
       OM_PARITY_DATABASE_URL: postgres://directus:local_fixture_password@127.0.0.1:5432/directus
       OPENMATES_DATA_URL: http://127.0.0.1:8073
       OPENMATES_DATA_ITEMS_DATABASE_URL: postgres://items_gateway_reader:local_fixture_items_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL: postgres://items_gateway_writer:local_fixture_items_write_password@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL: postgres://chat_window_reader:local_fixture_window_password@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL: postgres://chat_sync_reader:local_fixture_sync_password@127.0.0.1:5432/directus
       PYTHONPATH: .
@@ -588,6 +589,8 @@ jobs:
           docker exec -i "${{ job.services.postgres.id }}" psql -U directus -d directus -v ON_ERROR_STOP=1 <<SQL
           CREATE ROLE items_gateway_reader LOGIN PASSWORD 'local_fixture_items_password';
           GRANT $group TO items_gateway_reader;
+          CREATE ROLE items_gateway_writer LOGIN PASSWORD 'local_fixture_items_write_password';
+          GRANT om_data_items_write TO items_gateway_writer;
           CREATE ROLE chat_window_reader LOGIN PASSWORD 'local_fixture_window_password';
           GRANT om_data_chat_message_window_read TO chat_window_reader;
           CREATE ROLE chat_sync_reader LOGIN PASSWORD 'local_fixture_sync_password';
@@ -598,6 +601,9 @@ jobs:
           items_token="$(openssl rand -hex 32)"
           echo "::add-mask::$items_token"
           printf 'OPENMATES_DATA_ITEMS_TOKEN=%s\n' "$items_token" >>"$GITHUB_ENV"
+          items_write_token="$(openssl rand -hex 32)"
+          echo "::add-mask::$items_write_token"
+          printf 'OPENMATES_DATA_ITEMS_WRITE_TOKEN=%s\n' "$items_write_token" >>"$GITHUB_ENV"
           window_token="$(openssl rand -hex 32)"; sync_token="$(openssl rand -hex 32)"
           echo "::add-mask::$window_token"; echo "::add-mask::$sync_token"
           printf 'OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=%s\nOPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=%s\n' \
@@ -605,6 +611,7 @@ jobs:
           docker run --detach --name parity-data --network host --read-only --cap-drop=ALL \
             --security-opt=no-new-privileges -e OPENMATES_DATA_BIND=127.0.0.1:8073 \
             -e OPENMATES_DATA_ITEMS_DATABASE_URL -e "OPENMATES_DATA_ITEMS_TOKEN=$items_token" \
+            -e OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL -e "OPENMATES_DATA_ITEMS_WRITE_TOKEN=$items_write_token" \
             -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \
             -e OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL -e "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=$sync_token" \
             openmates-data-parity:local

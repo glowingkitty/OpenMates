@@ -37,7 +37,7 @@ pub(crate) struct Plan {
     pub(crate) cols: Vec<OutCol>,
 }
 
-fn quote(name: &str) -> String {
+pub(super) fn quote(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
@@ -82,6 +82,17 @@ fn is_false(value: &Value) -> bool {
 
 impl Builder<'_> {
     fn bind(&mut self, column: &Column, value: &Value) -> Result<String, GatewayError> {
+        // Directus' parseFilter turns `$NOW` into a JS Date before the query is built.
+        if let Value::String(text) = value
+            && let Some(now) = super::now::expression(text)?
+        {
+            match column.kind {
+                Kind::Timestamp => return Ok(format!("({now})")),
+                Kind::DateTime => return Ok(format!("(({now}) AT TIME ZONE 'UTC')")),
+                Kind::Date => return Ok(format!("(({now}) AT TIME ZONE 'UTC')::date")),
+                _ => {}
+            }
+        }
         let text = coerce(column.kind, value)?;
         self.binds.push(Bind::Text(text));
         Ok(format!("${}::{}", self.binds.len(), column.cast))
@@ -410,7 +421,7 @@ fn select_columns(table: &Table, query: &Query) -> Result<Vec<OutCol>, GatewayEr
 }
 
 /// Check a primary key before it reaches SQL (Directus `validateKeys`).
-fn valid_key(kind: Kind, key: &str) -> bool {
+pub(super) fn valid_key(kind: Kind, key: &str) -> bool {
     match kind {
         Kind::Uuid => key.len() == 36 && key.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'),
         Kind::Int | Kind::BigInt => key.parse::<i64>().is_ok(),

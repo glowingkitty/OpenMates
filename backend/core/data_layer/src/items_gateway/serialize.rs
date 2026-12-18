@@ -152,7 +152,12 @@ pub(crate) fn encode(kind: Kind, specials: &[Special], text: Option<String>) -> 
 
 fn apply_special(special: Special, fragment: String) -> String {
     match special {
-        Special::Hash => fragment,
+        // Write-only specials never change what a read returns.
+        Special::Hash
+        | Special::Uuid
+        | Special::DateCreated
+        | Special::DateUpdated
+        | Special::Accountability => fragment,
         Special::Conceal => match fragment.as_str() {
             "null" | "\"\"" | "0" | "false" => "null".to_owned(),
             _ => "\"**********\"".to_owned(),

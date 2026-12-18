@@ -15,6 +15,10 @@ fn table() -> Table {
         kind,
         cast,
         specials: Vec::new(),
+        nullable: true,
+        has_default: false,
+        generated: false,
+        write_cast: cast,
     };
     Table {
         name: "embeds".to_owned(),
@@ -24,6 +28,7 @@ fn table() -> Table {
             column("created_at", Kind::Int, "int4"),
         ],
         primary: Some("id".to_owned()),
+        has_validation: false,
     }
 }
 

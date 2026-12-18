@@ -1,17 +1,22 @@
 //! Directus-compatible read gateway (`GET`/`SEARCH` on `/items/{collection}`,
 //! `GET /items/{collection}/{id}`, `GET /users[/{id}]`) answered straight from Postgres.
 //! One credential and one SELECT-only pool; Python keeps all authorization and only
-//! reaches this workload with its own service token. Mutations (POST/PATCH/DELETE)
-//! slot in as further handlers next to `read_collection`, reusing the catalog and
-//! the error envelope. Spec: Directus 11.5 REST `/items` behaviour (see serialize.rs).
+//! reaches this workload with its own service token. Mutations (POST/PATCH/DELETE,
+//! `write.rs`) use a second pool and token and reuse the catalog and error envelope. Spec: Directus 11.5 REST `/items` behaviour (see serialize.rs).
 
 mod catalog;
 mod error;
+mod now;
 mod query;
 mod serialize;
 mod sql;
 #[cfg(test)]
 mod tests;
+mod write;
+mod write_error;
+mod write_payload;
+#[cfg(test)]
+mod write_tests;
 
 use std::sync::Arc;
 
@@ -41,10 +46,15 @@ struct Gateway {
     catalog: Arc<Catalog>,
     permits: Arc<Semaphore>,
     default_limit: i64,
+    /// Mutation workload (`POST`/`PATCH`/`DELETE`); `None` leaves the gateway read-only.
+    writer: Option<write::Writer>,
 }
 
 /// Connection budget of the gateway pool.
 pub(crate) const CONNECTIONS: u32 = 8;
+
+/// Connection budget of the mutation pool (one transaction per request).
+pub(crate) const WRITE_CONNECTIONS: u32 = 4;
 
 /// Build the gateway router; loads the catalog from the gateway's own pool.
 ///
@@ -54,6 +64,7 @@ pub(crate) async fn router(
     pool: PgPool,
     token: Zeroizing<String>,
     default_limit: i64,
+    writer: Option<(PgPool, Zeroizing<String>)>,
 ) -> Result<Router, StartupError> {
     let catalog = catalog::load(&pool).await?;
     let state = Gateway {
@@ -62,13 +73,17 @@ pub(crate) async fn router(
         catalog: Arc::new(catalog),
         permits: Arc::new(Semaphore::new(CONNECTIONS as usize)),
         default_limit,
+        writer: writer.map(|(pool, token)| write::Writer {
+            pool,
+            token: Arc::new(token),
+        }),
     };
     Ok(Router::new()
         .route("/items/{collection}", any(collection_route))
         .route("/items/{collection}/{id}", any(item_route))
         .route("/users", any(users_route))
         .route("/users/{id}", any(user_route))
-        .layer(DefaultBodyLimit::max(256 * 1024))
+        .layer(DefaultBodyLimit::max(1024 * 1024))
         .with_state(state))
 }
 
@@ -85,6 +100,24 @@ fn request_query(method: &Method, uri: &Uri, body: &Bytes) -> Result<Query, Gate
     Err(GatewayError::Forbidden)
 }
 
+fn is_mutation(method: &Method) -> bool {
+    matches!(*method, Method::POST | Method::PATCH | Method::DELETE)
+}
+
+/// Check the read token for reads and the separate write token for mutations; a
+/// mutation without a configured writer is FORBIDDEN, never silently read-only.
+fn authorize_for(
+    gateway: &Gateway,
+    headers: &HeaderMap,
+    mutating: bool,
+) -> Result<(), GatewayError> {
+    if !mutating {
+        return authorize(headers, &gateway.token).map_err(|_| GatewayError::Unauthorized);
+    }
+    let writer = gateway.writer.as_ref().ok_or(GatewayError::Forbidden)?;
+    authorize(headers, &writer.token).map_err(|_| GatewayError::Unauthorized)
+}
+
 async fn collection_route(
     State(gateway): State<Gateway>,
     method: Method,
@@ -93,11 +126,15 @@ async fn collection_route(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, GatewayError> {
-    authorize(&headers, &gateway.token).map_err(|_| GatewayError::Unauthorized)?;
+    let mutating = is_mutation(&method);
+    authorize_for(&gateway, &headers, mutating)?;
     let table = gateway
         .catalog
         .items_table(&collection)
         .ok_or(GatewayError::Forbidden)?;
+    if let (true, Some(writer)) = (mutating, &gateway.writer) {
+        return write::collection(&gateway, writer, table, &method, &uri, &body).await;
+    }
     let query = request_query(&method, &uri, &body)?;
     read(&gateway, table, &query, None).await
 }
@@ -108,12 +145,17 @@ async fn item_route(
     Path((collection, id)): Path<(String, String)>,
     uri: Uri,
     headers: HeaderMap,
+    body: Bytes,
 ) -> Result<Response, GatewayError> {
-    authorize(&headers, &gateway.token).map_err(|_| GatewayError::Unauthorized)?;
+    let mutating = is_mutation(&method);
+    authorize_for(&gateway, &headers, mutating)?;
     let table = gateway
         .catalog
         .items_table(&collection)
         .ok_or(GatewayError::Forbidden)?;
+    if let (true, Some(writer)) = (mutating, &gateway.writer) {
+        return write::item(&gateway, writer, table, &method, &id, &uri, &body).await;
+    }
     let query = request_query(&method, &uri, &Bytes::new())?;
     read(&gateway, table, &query, Some(&id)).await
 }

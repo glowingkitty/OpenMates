@@ -385,7 +385,21 @@ async fn run() -> Result<(), StartupError> {
             None => 100,
         };
         let pool = postgres::connect_read_workload(&url, items_gateway::CONNECTIONS).await?;
-        router = router.merge(items_gateway::router(pool, token, default_limit).await?);
+        // Mutations are a separate workload: own login, pool and token.
+        let writer = match optional_secret("OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL")? {
+            Some(write_url) => {
+                let write_token =
+                    register_token("OPENMATES_DATA_ITEMS_WRITE_TOKEN", &mut workload_tokens)?;
+                let write_pool = postgres::connect_read_write_workload(
+                    &write_url,
+                    items_gateway::WRITE_CONNECTIONS,
+                )
+                .await?;
+                Some((write_pool, write_token))
+            }
+            None => None,
+        };
+        router = router.merge(items_gateway::router(pool, token, default_limit, writer).await?);
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL")? {
         const MESSAGE_WINDOW_CONNECTIONS: u32 = 4;

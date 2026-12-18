@@ -22,6 +22,15 @@ pub(crate) enum Special {
     CastBoolean,
     /// `cast-csv`: strings split on `,`.
     CastCsv,
+    /// `uuid`: generated on create when the value is falsy.
+    Uuid,
+    /// `date-created`: set to the current time on create.
+    DateCreated,
+    /// `date-updated`: set to the current time on update.
+    DateUpdated,
+    /// `user-created` / `user-updated` / `role-created` / `role-updated`: need the
+    /// caller's accountability, which the gateway does not have; writes refuse them.
+    Accountability,
 }
 
 /// Postgres type family; decides SQL projection, filter coercion and JSON form.
@@ -65,6 +74,26 @@ pub(crate) struct Column {
     pub(crate) cast: &'static str,
     /// Directus special handlers in the configured order.
     pub(crate) specials: Vec<Special>,
+    /// Column may be NULL (`NOT attnotnull`), the `nullable` flag of Directus' schema.
+    pub(crate) nullable: bool,
+    /// Column has a default or identity, i.e. Directus' `defaultValue` is not null.
+    pub(crate) has_default: bool,
+    /// Generated column; Directus never requires a submitted value for these.
+    pub(crate) generated: bool,
+    /// Type name for `$n::type` casts of written values (adds json/jsonb to `cast`).
+    pub(crate) write_cast: &'static str,
+}
+
+impl Column {
+    /// Directus `isFieldNullable`: nullable, generated, or filled by a generate special.
+    pub(crate) fn effectively_nullable(&self) -> bool {
+        self.nullable
+            || self.generated
+            || self
+                .specials
+                .iter()
+                .any(|special| matches!(special, Special::Uuid | Special::DateCreated))
+    }
 }
 
 /// One exposed collection.
@@ -76,6 +105,9 @@ pub(crate) struct Table {
     pub(crate) columns: Vec<Column>,
     /// Single-column primary key, when the table has one.
     pub(crate) primary: Option<String>,
+    /// Some field carries a `directus_fields.validation` rule; the write path refuses
+    /// such tables because it does not evaluate arbitrary validation filters.
+    pub(crate) has_validation: bool,
 }
 
 impl Table {
@@ -153,6 +185,15 @@ fn cast_for(typname: &str) -> &'static str {
         .unwrap_or("text")
 }
 
+/// Cast used when writing a value of this pg type (`cast_for` plus json/jsonb).
+fn write_cast_for(typname: &str) -> &'static str {
+    match typname {
+        "json" => "json",
+        "jsonb" => "jsonb",
+        other => cast_for(other),
+    }
+}
+
 fn parse_special(name: &str) -> Option<Special> {
     match name.trim() {
         "hash" => Some(Special::Hash),
@@ -160,6 +201,12 @@ fn parse_special(name: &str) -> Option<Special> {
         "cast-json" => Some(Special::CastJson),
         "cast-boolean" => Some(Special::CastBoolean),
         "cast-csv" => Some(Special::CastCsv),
+        "uuid" => Some(Special::Uuid),
+        "date-created" => Some(Special::DateCreated),
+        "date-updated" => Some(Special::DateUpdated),
+        "user-created" | "user-updated" | "role-created" | "role-updated" => {
+            Some(Special::Accountability)
+        }
         _ => None,
     }
 }
@@ -181,7 +228,10 @@ fn system_user_specials(field: &str) -> &'static [Special] {
 /// [`StartupError::Database`] when the gateway role cannot read the catalog.
 pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
     let columns = sqlx::query(
-        "SELECT c.relname::text AS rel, a.attname::text AS col, t.typname::text AS typ
+        "SELECT c.relname::text AS rel, a.attname::text AS col, t.typname::text AS typ,
+                NOT a.attnotnull AS nullable,
+                (a.atthasdef OR a.attidentity <> '') AS has_default,
+                (a.attgenerated <> '') AS generated
          FROM pg_catalog.pg_class c
          JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
          JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
@@ -211,6 +261,18 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
     .await
     .map_err(|_| StartupError::Database)?;
 
+    let validated = sqlx::query(
+        "SELECT DISTINCT collection::text AS rel FROM public.directus_fields
+         WHERE validation IS NOT NULL AND validation::text NOT IN ('{}', 'null')",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|_| StartupError::Database)?;
+    let validated: Vec<String> = validated
+        .iter()
+        .filter_map(|row| row.try_get("rel").ok())
+        .collect();
+
     let mut specials: HashMap<(String, String), Vec<Special>> = HashMap::new();
     for row in &fields {
         let (rel, col, raw): (String, String, String) = (
@@ -237,16 +299,28 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
         if rel == "directus_users" && column_specials.is_empty() {
             column_specials = system_user_specials(&name).to_vec();
         }
+        let rel_name = rel.clone();
         let table = catalog.tables.entry(rel.clone()).or_insert_with(|| Table {
             name: rel,
             columns: Vec::new(),
             primary: None,
+            has_validation: validated.contains(&rel_name),
         });
         table.columns.push(Column {
             name,
             kind: kind_for(&typ),
             cast: cast_for(&typ),
             specials: column_specials,
+            nullable: row
+                .try_get("nullable")
+                .map_err(|_| StartupError::Database)?,
+            has_default: row
+                .try_get("has_default")
+                .map_err(|_| StartupError::Database)?,
+            generated: row
+                .try_get("generated")
+                .map_err(|_| StartupError::Database)?,
+            write_cast: write_cast_for(&typ),
         });
     }
     for row in &keys {
