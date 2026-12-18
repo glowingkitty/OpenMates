@@ -53,11 +53,20 @@ async fn connect_with_policy(
     max_connections: u32,
     read_only: &str,
 ) -> Result<PgPool, StartupError> {
+    connect_with_options(url, max_connections, read_only, "pg_catalog").await
+}
+
+async fn connect_with_options(
+    url: &str,
+    max_connections: u32,
+    read_only: &str,
+    search_path: &str,
+) -> Result<PgPool, StartupError> {
     let connection = PgConnectOptions::from_str(url)
         .map_err(|_| StartupError::Invalid("OPENMATES_DATA_DATABASE_URL"))?
         .application_name("openmates-data-layer")
         .options([
-            ("search_path", "pg_catalog"),
+            ("search_path", search_path),
             ("default_transaction_read_only", read_only),
             ("statement_timeout", "3000"),
             ("idle_in_transaction_session_timeout", "5000"),
@@ -93,4 +102,22 @@ pub(crate) async fn connect_read_write_workload(
     max_connections: u32,
 ) -> Result<PgPool, StartupError> {
     connect_with_policy(url, max_connections, "off").await
+}
+
+/// Open the `/items` gateway's write pool.
+///
+/// Unlike every other pool this one resolves `public` after `pg_catalog`:
+/// the application tables carry invoker-rights triggers (sync clocks, sync
+/// changes, embed-key parent checks) written for Directus' default
+/// `search_path`, so they name `chats` or `chat_sync_scope(...)` unqualified.
+/// With `pg_catalog` listed first, built-ins cannot be shadowed. This is the
+/// same resolution Directus uses for these triggers, so it adds no new object
+/// a caller could plant: on Postgres 13 `PUBLIC` still holds CREATE on
+/// `public` for every role, which the dev switch plan revokes separately.
+/// The gateway's own SQL stays schema-qualified.
+pub(crate) async fn connect_items_writer(
+    url: &str,
+    max_connections: u32,
+) -> Result<PgPool, StartupError> {
+    connect_with_options(url, max_connections, "off", "pg_catalog, public").await
 }

@@ -390,11 +390,9 @@ async fn run() -> Result<(), StartupError> {
             Some(write_url) => {
                 let write_token =
                     register_token("OPENMATES_DATA_ITEMS_WRITE_TOKEN", &mut workload_tokens)?;
-                let write_pool = postgres::connect_read_write_workload(
-                    &write_url,
-                    items_gateway::WRITE_CONNECTIONS,
-                )
-                .await?;
+                let write_pool =
+                    postgres::connect_items_writer(&write_url, items_gateway::WRITE_CONNECTIONS)
+                        .await?;
                 Some((write_pool, write_token))
             }
             None => None,
