@@ -84,4 +84,46 @@ Even with 1-3 done the first word lands around 2.5-3 s. ~1 s needs the main
 answer to start before routing has finished, which changes how safety and
 skill decisions gate the answer.
 
-Note: the dev probe created about 25 new chats on the Personal DevTest account.
+## Round two (owner order, 18 Dec evening)
+
+The owner kept the order "preprocessing first, then the main reply" and asked
+for four steps, measured after each (dev, 20 sends / 10 opens, medians):
+
+| | Dev before | After c0bd467 | Step 1 (1d2a05d) | Step 2a (af48e7c) |
+|---|---|---|---|---|
+| Typing indicator | 2756 ms | 2336 ms | 2180 ms | **1789 ms** |
+| First reply chunk received | 5406 ms | 5171 ms | 4280 ms | **3607 ms** |
+| First visible word | 5556 ms | 5346 ms | 4479 ms | **3759 ms** |
+| Open chat → text readable | 764 ms | 522 ms | 535 ms | **483 ms** |
+
+- Step 1, 1d2a05d: a chat turn runs preprocessing and the main model in one
+  worker task, like a voice call turn. No hand-off to a second task and no
+  second load of the turn's data.
+- Step 2a, af48e7c: timing marks (5fbd62d) showed each decision call spent
+  more time preparing than waiting on the decision service. Stage one took
+  ~610 ms for a ~290 ms request; stage two ~390 ms for a ~220 ms request.
+  Packing re-tokenized every growing prefix of the question set. Now a set
+  that fits is checked once, one token-count cache spans each decision, and
+  each turn opens one keep-alive connection to the decision service while its
+  context loads (no user content). Stage one fell to ~300 ms, stage two to
+  ~257 ms, and the server reached "model selected" at 1467 ms instead of
+  1993 ms.
+- Step 2, merging the two decision calls: not done. Stage two asks only about
+  the skills of the apps stage one shortlisted. Private Project, Rule and
+  memory catalogues enter only after stage one has authorized the Project.
+  One merged call would have to send those catalogues before authorization.
+  The remaining gap between the calls is ~110 ms.
+
+Server now, ms after the server receives the admit frame: admitted 153,
+worker started 368, routing context in 595, stage one 706 → 1007, stage two
+1210 → 1467, model request 1679, first chunk 2887 (Mercury 3 first token
+~1.2 s).
+
+Browser side (from click): admit frame leaves at ~490 ms (privacy scan, local
+store), admission ack arrives at ~830 ms, routing context leaves at ~890 ms,
+details context at ~1400 ms. The browser's API requests take 300-650 ms each,
+while the server spans are 20-200 ms. The rest is network and browser queueing
+between the E2B browser and the dev server. Production users close to the
+server see less of it.
+
+Note: the dev probe created about 65 new chats on the Personal DevTest account.
