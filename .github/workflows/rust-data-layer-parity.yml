@@ -638,17 +638,18 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           "$RUNNER_TEMP/parity-python/bin/python" - <<'PY'
-          import os, sys
+          import asyncio, os, sys
           sys.path.insert(0, "backend/core/data_layer/tests")
           from chat_hot_reads_parity import verify_chat_hot_reads
           from items_gateway_support import admin_token
-          pairs = verify_chat_hot_reads(
+          pairs = asyncio.run(verify_chat_hot_reads(
               os.environ["OM_PARITY_DIRECTUS_URL"], os.environ["INTERNAL_API_SHARED_TOKEN"],
               os.environ["OPENMATES_DATA_URL"],
               {"window": os.environ["OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN"],
                "sync": os.environ["OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN"]},
               admin_token=admin_token(),
-          )
+          ))
+          assert isinstance(pairs, int) and pairs > 0, f"hot-read comparison returned {pairs!r}"
           print(f"chat hot reads: {pairs} response pairs identical")
           PY
       - name: Show gateway and Directus logs on failure

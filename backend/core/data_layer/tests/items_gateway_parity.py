@@ -139,7 +139,11 @@ def run_adapter_layer(token: str) -> list[dict]:
         # A None on either side usually means the service call itself failed; show
         # why, so a harness or login failure is never mistaken for a parity result.
         for backend, text in logs.items():
-            notable = [line for line in text.splitlines() if "ERROR" in line or "WARNING" in line or "Traceback" in line]
+            lines = text.splitlines()
+            # A traceback's last unindented line is the exception itself; keep it with the markers.
+            notable = [line for index, line in enumerate(lines)
+                       if "ERROR" in line or "WARNING" in line
+                       or (line and not line.startswith(" ") and index > 0 and lines[index - 1].startswith("  "))]
             print(f"adapter {backend} log ({len(notable)} notable lines):")
             for line in notable[-25:]:
                 print(f"  {line[:400]}")
