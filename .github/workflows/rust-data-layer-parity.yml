@@ -634,6 +634,8 @@ jobs:
           OM_PARITY_ITEMS_SUMMARY="$RUNNER_TEMP/items-gateway-summary.json" \
             "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/items_gateway_parity.py
       - name: Compare the message window and sync feed with the extensions
+        # Independent of the /items comparison: report it even when that step failed.
+        if: ${{ !cancelled() }}
         run: |
           "$RUNNER_TEMP/parity-python/bin/python" - <<'PY'
           import os, sys
