@@ -58,6 +58,13 @@ def test_pull_checks_architecture_and_source_label(monkeypatch):
     assert commands[1][0:4] == ("docker", "pull", "--platform", "linux/arm64")
 
 
+def test_pull_treats_unpublished_package_as_missing(monkeypatch):
+    results = iter([CompletedProcess([], 1, "", "missing"),
+                    CompletedProcess([], 1, "", 'Error response from daemon: Head "https://ghcr.io/v2/x": denied')])
+    monkeypatch.setattr(images, "_run", lambda *_args, **_kwargs: next(results))
+    assert images._pull("data-layer", SOURCE) is False
+
+
 def test_staging_builds_only_missing_images_and_pulls_again(tmp_path, monkeypatch):
     results = {"worker": iter([True]), "heavy": iter([False, True])}
     builds = []
