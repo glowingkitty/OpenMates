@@ -549,7 +549,9 @@ jobs:
           install -m 644 "$recovery_source/package.json" "$recovery_extension/package.json"
           install -m 644 "$recovery_source"/src/*.js "$recovery_extension/dist/"
           extension_mounts=(--mount "type=bind,src=$recovery_extension,dst=/directus/extensions/chat-recovery-transaction,readonly")
-          for name in chat-archive-transaction chat-sync; do
+          for dir in backend/core/directus/extensions/*/; do
+            name="$(basename "$dir")"
+            [ "$name" = chat-recovery-transaction ] && continue
             install -d -m 755 "$RUNNER_TEMP/directus-$name/dist"
             install -m 644 "backend/core/directus/extensions/$name/package.json" "$RUNNER_TEMP/directus-$name/package.json"
             install -m 644 "backend/core/directus/extensions/$name"/src/*.js "$RUNNER_TEMP/directus-$name/dist/"
