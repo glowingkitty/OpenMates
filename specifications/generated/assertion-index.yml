@@ -173758,38 +173758,38 @@ assertions:
       surface: rest_api
     - &id21930
       path: backend/tests/test_projects.py
-      line: 67
+      line: 66
       name: test_project_workflow_target_resolves_only_with_matching_team
       surface: rest_api
     - &id21931
       path: backend/tests/test_projects.py
-      line: 88
+      line: 87
       name: test_project_chat_target_requires_matching_team_and_personal_ownership
       surface: rest_api
     - &id21932
       path: backend/tests/test_projects.py
-      line: 109
+      line: 108
       name: test_project_create_item_passes_authorized_team_to_target_lookup
       surface: rest_api
     - &id21933
       path: backend/tests/test_projects.py
-      line: 131
+      line: 130
       name: test_project_upload_target_requires_owned_unambiguous_identity
       surface: rest_api
     - &id21934
       path: backend/tests/test_projects.py
-      line: 175
+      line: 174
       name: test_project_upload_target_fails_closed_when_lookup_is_unavailable
       surface: rest_api
     - &id21935
       path: backend/tests/test_projects.py
       line: 257
-      name: test_project_list_projections_are_bounded_ordered_and_freshly_scoped
+      name: test_project_list_reads_all_wrappers_in_one_scoped_batch_and_keeps_order
       surface: rest_api
     - &id21936
       path: backend/tests/test_projects.py
-      line: 320
-      name: test_project_list_fails_as_a_whole_if_one_fresh_wrapper_read_fails
+      line: 291
+      name: test_project_list_fails_as_a_whole_if_the_wrapper_read_fails
       surface: rest_api
     - &id21947
       path: frontend/apps/web_app/tests/projects-remote-sources.spec.ts
@@ -176551,33 +176551,33 @@ assertions:
       surface: gui.apple
     - &id22262
       path: backend/tests/test_projects.py
-      line: 67
+      line: 66
       name: test_project_workflow_target_resolves_only_with_matching_team
       surface: rest_api
     - &id22263
       path: backend/tests/test_projects.py
-      line: 88
+      line: 87
       name: test_project_chat_target_requires_matching_team_and_personal_ownership
       surface: rest_api
     - &id22264
       path: backend/tests/test_projects.py
-      line: 109
+      line: 108
       name: test_project_create_item_passes_authorized_team_to_target_lookup
       surface: rest_api
     - &id22265
       path: backend/tests/test_projects.py
-      line: 131
+      line: 130
       name: test_project_upload_target_requires_owned_unambiguous_identity
       surface: rest_api
     - &id22266
       path: backend/tests/test_projects.py
-      line: 175
+      line: 174
       name: test_project_upload_target_fails_closed_when_lookup_is_unavailable
       surface: rest_api
     - &id22267
       path: backend/tests/test_projects.py
       line: 257
-      name: test_project_list_projections_are_bounded_ordered_and_freshly_scoped
+      name: test_project_list_reads_all_wrappers_in_one_scoped_batch_and_keeps_order
       surface: rest_api
     - &id22273
       path: frontend/apps/web_app/tests/components/project-chat-previews.spec.ts
@@ -180857,7 +180857,7 @@ assertions:
     supporting_tests:
     - &id22806
       path: backend/tests/test_projects.py
-      line: 348
+      line: 341
       name: test_project_list_reports_the_real_item_count_per_project
       surface: rest_api
     tests:

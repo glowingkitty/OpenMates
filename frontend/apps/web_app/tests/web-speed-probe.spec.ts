@@ -65,10 +65,12 @@ test('web speed probe: reply start and chat open', async ({ page }: { page: any 
 
 	const inbound: { at: number; type: string; chat_id?: string; model?: string | null; final?: boolean }[] = [];
 	const outbound: { at: number; type: string }[] = [];
+	const anyInbound: { at: number; type: string }[] = [];
 	page.on('websocket', (socket: any) => {
 		socket.on('framereceived', (frame: any) => {
 			try {
 				const data = JSON.parse(String(frame.payload));
+				if (typeof data.type === 'string' && /^[a-z_]{1,60}$/.test(data.type)) anyInbound.push({ at: Date.now(), type: data.type });
 				if (!STREAM_TYPES.has(data.type)) return;
 				const p = data.payload || {};
 				inbound.push({ at: Date.now(), type: data.type, chat_id: p.chat_id,
@@ -118,6 +120,9 @@ test('web speed probe: reply start and chat open', async ({ page }: { page: any 
 		await page.evaluate(() => {
 			const w = window as any;
 			w.__speedAnswerAt = null; w.__speedClickAt = null;
+			w.__openmatesSendPrepPhases = [];
+			performance.clearResourceTimings(); performance.setResourceTimingBufferSize(2000);
+			try { window.sessionStorage.setItem('openmates:send-prep-timing', '1'); } catch { /* Storage blocked: no phase trace. */ }
 			const known = new Set([...document.querySelectorAll('[data-testid="message-assistant"]')]
 				.map(e => e.closest('[data-message-id]')?.getAttribute('data-message-id')).filter(Boolean));
 			document.addEventListener('click', e => {
@@ -158,6 +163,24 @@ test('web speed probe: reply start and chat open', async ({ page }: { page: any 
 		while (Date.now() < deadline && !inbound.slice(inboundFrom).some(e => e.type === 'ai_message_update' && e.final)) await page.waitForTimeout(100); // playwright-determinism: allow (timing probe: fixed settle/poll between measured samples)
 		const marks = await page.evaluate(() => ({ click: (window as any).__speedClickAt, answer: (window as any).__speedAnswerAt }));
 		const mine = inbound.slice(inboundFrom);
+		// Client send-preparation phases (opt-in recorder) and every frame type in the first 8 s,
+		// so the browser's share of the critical path is visible per sample.
+		const prep = await page.evaluate(() => ((window as any).__openmatesSendPrepPhases ?? [])
+			.map((p: { phase: string; ms: number }) => ({ phase: p.phase, at: Math.round(performance.timeOrigin + p.ms) })));
+		const net = await page.evaluate(() => performance.getEntriesByType('resource')
+			.filter(e => /\/v1\/(projects|chats|settings|users)/.test(e.name) || e.duration > 300)
+			.map(e => ({ name: new URL(e.name).pathname, start: Math.round(performance.timeOrigin + e.startTime),
+				end: Math.round(performance.timeOrigin + e.responseEnd), ttfb: Math.round((e as PerformanceResourceTiming).responseStart - e.startTime),
+				bytes: (e as PerformanceResourceTiming).transferSize })));
+		const within = (t: number) => t >= marks.click && t - marks.click < 8000;
+		const trace = [
+			...prep.filter((p: { at: number }) => within(p.at)).map((p: { phase: string; at: number }) => ['prep:' + p.phase, p.at - marks.click]),
+			...outbound.filter(e => within(e.at)).map(e => ['out:' + e.type, e.at - marks.click]),
+			...anyInbound.filter(e => within(e.at)).map(e => ['in:' + e.type, e.at - marks.click]),
+			...net.filter(e => within(e.start)).flatMap(e => [
+				[`net:${e.name} start`, e.start - marks.click],
+				[`net:${e.name} end ttfb=${e.ttfb} bytes=${e.bytes}`, e.end - marks.click]]),
+		].sort((a, b) => (a[1] as number) - (b[1] as number));
 		const firstOut = outbound.slice(outboundFrom).find(e => e.at >= marks.click);
 		const at = (type: string, final = false) => mine.find(e => e.type === type && (!final || e.final))?.at;
 		const rel = (t?: number) => (t && marks.click ? t - marks.click : null);
@@ -171,6 +194,7 @@ test('web speed probe: reply start and chat open', async ({ page }: { page: any 
 			click_to_first_chunk_frame_ms: rel(at('ai_message_update')),
 			click_to_first_visible_word_ms: rel(marks.answer),
 			click_to_final_chunk_ms: rel(at('ai_message_update', true)),
+			trace,
 		});
 		await page.waitForTimeout(3000); // playwright-determinism: allow (timing probe: fixed settle/poll between measured samples)
 	}
