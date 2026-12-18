@@ -126,4 +126,28 @@ while the server spans are 20-200 ms. The rest is network and browser queueing
 between the E2B browser and the dev server. Production users close to the
 server see less of it.
 
-Note: the dev probe created about 65 new chats on the Personal DevTest account.
+### Step 4: privacy scan at send
+
+The first message frame carries the redacted text, so it cannot leave before
+the scan ends without sending unredacted content. Only ~70 ms of other
+preparation could overlap the scan.
+
+- Paste and click at once (the default probe): the scan holds the send ~260 ms.
+- Typed (new probe mode `WEB_SPEED_TYPE_DELAY_MS=40`,
+  `WEB_SPEED_PAUSE_BEFORE_SEND_MS=300`): the typing-time scan is reused, and
+  the send-time scan takes ~26 ms.
+
+Two regressions appeared on dev late on 18 Dec, both reported to their owners:
+
+1. The privacy change 28795cb (TASK-3289) runs a check before every send
+   that waits for the preview scan and then scans the text twice more:
+   ~390 ms from click to send start, against 4 ms before.
+2. The Rust data layer switch (TASK-5733): the worker's first chat read of
+   every turn fails with a `RuntimeError` (pooled client bound to the previous
+   task's closed event loop) and retries after a 1 s sleep. Worker start went
+   from ~370 ms to ~1380 ms after queueing.
+
+With both, the typed run measured 4979 ms to the first visible word. Without
+them the same code measured 3759 ms (paste mode).
+
+Note: the dev probe created about 85 new chats on the Personal DevTest account.

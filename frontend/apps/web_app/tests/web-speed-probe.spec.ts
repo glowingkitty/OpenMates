@@ -27,6 +27,10 @@ const ORIGIN = process.env.WEB_SPEED_ORIGIN || '';
 const SENDS = Number(process.env.WEB_SPEED_SENDS || '6');
 const OPENS = Number(process.env.WEB_SPEED_OPENS || '8');
 const OUT = process.env.WEB_SPEED_OUTPUT || 'test-results/web-speed-probe.json';
+// Typed mode: type each prompt key by key and pause before Send, like a person,
+// so the typing-time privacy scan can finish. Default: paste and click at once.
+const TYPE_DELAY_MS = Number(process.env.WEB_SPEED_TYPE_DELAY_MS || '0');
+const PAUSE_BEFORE_SEND_MS = Number(process.env.WEB_SPEED_PAUSE_BEFORE_SEND_MS || '0');
 const PROMPTS = ['What is the capital of Spain?', 'Give me three tips for sleeping better.',
 	'Explain in two sentences why the sky is blue.', 'Find AI events in Berlin this month.'];
 const ROW_SELECTOR = '[data-testid="activity-history-wrapper"] [data-testid="chat-item-wrapper"][data-chat-id]';
@@ -111,7 +115,10 @@ test('web speed probe: reply start and chat open', async ({ page }: { page: any 
 		const button = page.getByTestId('new-chat-button').filter({ visible: true }).first();
 		if (await button.count()) await button.click();
 		await focusMessageEditor(page.getByTestId('message-editor').filter({ visible: true }).first());
-		await page.keyboard.insertText(PROMPTS[i % PROMPTS.length]);
+		if (TYPE_DELAY_MS > 0) await page.keyboard.type(PROMPTS[i % PROMPTS.length], { delay: TYPE_DELAY_MS });
+		else await page.keyboard.insertText(PROMPTS[i % PROMPTS.length]);
+		// playwright-determinism: allow (the measured human pause before Send, not a wait for state)
+		if (PAUSE_BEFORE_SEND_MS > 0) await page.waitForTimeout(PAUSE_BEFORE_SEND_MS);
 		const send = page.getByTestId('composer-send-button').filter({ visible: true }).first();
 		await send.waitFor({ state: 'visible', timeout: 15000 });
 		const before = await page.evaluate(() => new Set([...document.querySelectorAll('[data-testid="message-assistant"]')]
