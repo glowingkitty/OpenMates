@@ -1,3 +1,4 @@
+// contract-test-file: infrastructure
 // frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersConnectedAccounts.test.ts
 //
 // Regression coverage for connected-account permission request handling.
@@ -152,7 +153,7 @@ describe('chatSyncServiceHandlersConnectedAccounts', () => {
 			}
 		);
 		const service = {
-			activeAITasks: new Map([['chat-1', { taskId: 'task-1' }]]),
+			activeAITasks: new Map([['chat-1', { taskId: 'task-1', userMessageId: 'message-1' }]]),
 			dispatchEvent: vi.fn()
 		} as unknown as ChatSynchronizationService;
 

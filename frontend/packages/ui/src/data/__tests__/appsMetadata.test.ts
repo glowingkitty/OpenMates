@@ -40,10 +40,11 @@ describe("appsMetadata generated catalog", () => {
     expect(skill?.providers).toEqual(["Google", "E2B"]);
     expect(skill?.pricing).toEqual({
       tokens: {
-        input: { per_credit_unit: 200 },
-        output: { per_credit_unit: 45 },
+        input: { per_credit_unit: 445 },
+        output: { per_credit_unit: 90 },
       },
-      per_minute: 5,
+      tokens_model: "google/gemini-3.7-flash",
+      per_minute: 3,
     });
   });
 });

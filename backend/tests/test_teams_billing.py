@@ -15,8 +15,74 @@ from backend.core.api.app.services.directus.team_methods import TeamMethods, Tea
 from backend.core.api.app.services.team_billing_service import TeamBillingService, TeamInsufficientCreditsError
 from backend.core.api.app.services import team_billing_service
 from backend.shared.python_utils.team_skill_billing import ensure_team_skill_credit_headroom
-from backend.tests.test_teams_lifecycle import FakeDirectus, team_payload
+from backend.tests.test_teams_lifecycle import FakeDirectus as _LifecycleDirectus, team_payload
 from backend.tests.test_usage_entries import _llm_receipt, RoundTripEncryption
+
+
+
+class FakeDirectus(_LifecycleDirectus):
+    """Lifecycle fake plus the sub-chat orchestration transaction's team credit operations.
+
+    Mirrors ``commit_team_credit_add`` and ``commit_team_charge`` of the Directus
+    extension (version check, idempotent event ids, held credits, usage event).
+    """
+
+    _TRANSACTION_URL = "http://directus.test/sub-chat-orchestration-transaction"
+
+    async def _make_api_request(self, method, url, *, headers, json):
+        if url != self._TRANSACTION_URL:
+            return await super()._make_api_request(method, url, headers=headers, json=json)
+        assert method == "POST"
+        assert headers == {"X-Internal-Service-Token": "test-internal-token"}
+        data = json["data"]
+        operation = json["operation"]
+        assert operation in {"commit_team_credit_add", "commit_team_charge"}
+        account = next(row for row in self.rows["team_credit_accounts"]
+                       if row["hashed_team_id"] == data["hashed_team_id"])
+        version = account.get("version") or 0
+        if version != data["expected_version"]:
+            return self._failure(409, "stale_team_credit_balance")
+        charge = operation == "commit_team_charge"
+        credits = data["credits"]
+        if charge:
+            held = sum(
+                row["quoted_credits"] for row in self.rows["billing_reservations"]
+                if row.get("subject_kind") == "team" and row.get("subject_hash") == data["hashed_team_id"]
+                and row.get("state") == "reserved"
+            )
+            if account["balance_credits"] - held < credits:
+                return self._failure(402, "insufficient_team_credits")
+        amount = -credits if charge else credits
+        account.update(
+            balance_credits=account["balance_credits"] + amount, encrypted_balance=data["encrypted_balance"],
+            version=version + 1, updated_at=data["occurred_at"],
+        )
+        _ok, credit_event = await self.create_item("team_credit_events", {
+            "event_id": data["event_id"], "hashed_team_id": data["hashed_team_id"],
+            "actor_user_hash": data["actor_user_hash"],
+            "event_type": "deduction" if charge else data["event_type"], "amount": amount,
+            "encrypted_metadata": data["encrypted_metadata"], "created_at": data["occurred_at"],
+        }, admin_required=True)
+        result = {"account": dict(account), "credit_event": credit_event, "idempotent": False}
+        if charge:
+            _ok, result["usage_event"] = await self.create_item("team_usage_events", {
+                "event_id": data["event_id"], "hashed_team_id": data["hashed_team_id"],
+                "actor_user_hash": data["actor_user_hash"], "workspace_type": data["workspace_type"],
+                "object_id_hash": data["object_id_hash"], "credit_amount": credits,
+                "encrypted_llm_usage_breakdown": data["encrypted_llm_usage_breakdown"],
+                "llm_usage_vault_key_id": data["llm_usage_vault_key_id"], "created_at": data["occurred_at"],
+            }, admin_required=True)
+        return SimpleNamespace(status_code=200, json=lambda: {"data": result})
+
+    @staticmethod
+    def _failure(status: int, code: str):
+        return SimpleNamespace(status_code=status, json=lambda: {"error": {"code": code}})
+
+
+@pytest.fixture(autouse=True)
+def _internal_token_for_orchestrated_charges(monkeypatch) -> None:
+    """Team credit changes run through the sub-chat orchestration service, which needs the internal token."""
+    monkeypatch.setenv("INTERNAL_API_SHARED_TOKEN", "test-internal-token")
 
 
 @pytest.mark.anyio

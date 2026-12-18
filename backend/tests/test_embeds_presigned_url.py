@@ -6,9 +6,11 @@ which contains both the S3 object key and AES material. These tests call the
 route function directly so auth middleware does not hide the route contract.
 """
 
+import hashlib
 import importlib
 import sys
 import types
+from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
@@ -28,8 +30,11 @@ auth_deps_stub.get_current_user_optional = lambda: None
 auth_deps_stub.get_current_user_or_api_key = lambda: None
 directus_stub = types.ModuleType("backend.core.api.app.services.directus")
 directus_stub.DirectusService = object
+# Package-like so real submodules (embed_methods) stay importable.
+directus_stub.__path__ = [str(Path(__file__).resolve().parents[1] / "core/api/app/services/directus")]
 team_methods_stub = types.ModuleType("backend.core.api.app.services.directus.team_methods")
 team_methods_stub.TeamPermissionError = type("TeamPermissionError", (PermissionError,), {})
+team_methods_stub.hash_id = lambda value: hashlib.sha256(value.encode()).hexdigest()
 project_auth_stub = types.ModuleType("backend.core.api.app.services.project_write_authorization_service")
 project_auth_stub.ProjectWriteAuthorizationError = type("ProjectWriteAuthorizationError", (Exception,), {})
 project_auth_stub.ProjectWriteAuthorizationService = object

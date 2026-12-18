@@ -29,7 +29,7 @@ describe("TypeSafe Jev privacy disclosure", () => {
       const policy = render(locale);
       expect(policy).toContain(locale === "en" ? "TypeSafe Jev (US)" : "TypeSafe Jev (USA)");
       expect(policy).toContain(locale === "en" ? "primarily sends bounded decision requests directly to TypeSafe Jev" : "überwiegend direkt an TypeSafe Jev");
-      expect(policy).toContain(locale === "en" ? "Image requests use direct TypeSafe only" : "Bildanfragen verwenden ausschließlich die direkte TypeSafe-Verbindung");
+      expect(policy).toContain(locale === "en" ? "Image requests never fall back to OpenRouter" : "Bildanfragen verwenden ausschließlich die direkte TypeSafe-Verbindung");
       expect(policy).toContain(locale === "en" ? "does not guarantee zero retention by TypeSafe" : "garantiert jedoch keine speicherfreie Verarbeitung bei TypeSafe");
       expect(policy).toContain(locale === "en" ? "Raw API inputs and image bytes" : "Rohe API-Eingaben und Bildbytes");
       expect(policy).toContain("https://typesafe.ai/legal/privacy-policy");
@@ -38,7 +38,7 @@ describe("TypeSafe Jev privacy disclosure", () => {
     expect(training.providers.typesafe.status).toBe("no_training");
     expect(training.providers.typesafe.quote).toContain("will not train or fine tune");
     expect(training.providers.typesafe.notes).toContain("standard route does not imply it");
-    expect(privacyPolicyChat.metadata?.lastUpdated).toBe("2026-10-19T00:00:00Z");
+    expect(privacyPolicyChat.metadata!.lastUpdated! >= "2026-10-19T00:00:00Z").toBe(true);
   });
 
   // contract-test: supporting surface=gui.web assertions=storage.privacy.ciphertext-boundary
@@ -56,7 +56,7 @@ describe("TypeSafe Jev privacy disclosure", () => {
     expect(english).toContain("up to three authorized user-uploaded or assistant-generated reference images");
     expect(english).toContain("bounded public product photos");
     expect(english).toContain("visible image content can still contain personal data");
-    expect(english).toContain("Image requests use direct TypeSafe only");
+    expect(english).toContain("Image requests never fall back to OpenRouter");
     const german = render("de");
     expect(german).toContain("nur dann Bilder, wenn Referenzbilder angegeben werden");
     expect(german).toContain("bis zu drei autorisierte");

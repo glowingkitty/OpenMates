@@ -363,7 +363,7 @@ def test_fixed_ciphertext_projection_matches_existing_window_fields():
     )
     projection_fields = projection.split(", ")
     queue_fields = {
-        "queue_revision", "queue_dispatch_status", "queue_dispatch_task_id",
+        "queue_dispatch_status", "queue_dispatch_task_id",
         "queue_dispatch_mode", "queue_pause_reason",
     }
     expected_fields = set(MESSAGE_ALL_FIELDS.split(",")) - queue_fields

@@ -254,6 +254,9 @@ def test_cmd_untrack_no_args_exits_nonzero(sessions_module):
 def test_cmd_start_captures_zellij_session_name(sessions_module, monkeypatch):
     """The whole fix hinges on cmd_start writing zellij_session into the record."""
     monkeypatch.setenv("ZELLIJ_SESSION_NAME", "claude7")
+    # Host load is unrelated to the identity capture and a busy CI runner must
+    # not turn this into a refusal.
+    monkeypatch.setattr(sessions_module, "_refuse_new_session_when_host_overloaded", lambda: None)
     _seed(sessions_module, {})
 
     # cmd_start does a lot — print contexts, lookup tags, etc. We only need

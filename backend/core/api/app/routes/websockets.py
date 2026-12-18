@@ -4085,6 +4085,7 @@ async def websocket_endpoint(
                 from .handlers.websocket_handlers.client_context_ready_handler import handle_client_context_ready
 
                 await handle_client_context_ready(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager, cache_service=cache_service,
                     directus_service=directus_service, encryption_service=encryption_service,
                     user_id=user_id, device_fingerprint_hash=device_fingerprint_hash,
@@ -4100,6 +4101,7 @@ async def websocket_endpoint(
                 from .handlers.websocket_handlers.client_context_ready_handler import handle_client_context_failed
 
                 await handle_client_context_failed(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager, cache_service=cache_service,
                     directus_service=directus_service, encryption_service=encryption_service,
                     user_id=user_id, device_fingerprint_hash=device_fingerprint_hash,
@@ -4124,6 +4126,7 @@ async def websocket_endpoint(
 
             elif message_type == "assistant_speech":
                 await handle_assistant_speech_event(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager,
                     directus_service=directus_service,
                     cache_service=cache_service,
@@ -4161,6 +4164,7 @@ async def websocket_endpoint(
                     # post-processing write before it, without holding reads.
                     persist_payload = payload
                     metadata_lane.submit(lambda persist_payload=persist_payload: handle_metadata_recovery(
+                        user_otel_attrs=user_otel_attrs,
                         manager=manager, cache_service=cache_service, directus_service=directus_service,
                         user_id=user_id, user_id_hash=user_id_hash,
                         device_fingerprint_hash=device_fingerprint_hash, payload=persist_payload,
@@ -4168,6 +4172,7 @@ async def websocket_endpoint(
                     ))
                 else:
                     await handle_metadata_recovery(
+                        user_otel_attrs=user_otel_attrs,
                         manager=manager, cache_service=cache_service, directus_service=directus_service,
                         user_id=user_id, user_id_hash=user_id_hash,
                         device_fingerprint_hash=device_fingerprint_hash, payload=payload,
@@ -4256,11 +4261,13 @@ async def websocket_endpoint(
                     continue
                 if message_type == "chat_orchestration_job_claim":
                     await handle_chat_orchestration_job_claim(
+                        user_otel_attrs=user_otel_attrs,
                         manager=manager, cache_service=cache_service, user_id=user_id,
                         device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                     )
                 else:
                     await handle_chat_orchestration_job_result(
+                        user_otel_attrs=user_otel_attrs,
                         manager=manager, cache_service=cache_service, encryption_service=encryption_service,
                         user_id=user_id, device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                     )
@@ -4272,6 +4279,7 @@ async def websocket_endpoint(
                 memory_write_handler = (handle_memory_write_job_claim if message_type == "memory_write_job_claim"
                                         else handle_memory_write_job_result)
                 await memory_write_handler(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager,
                     cache_service=cache_service,
                     user_id=user_id,
@@ -4435,6 +4443,7 @@ async def websocket_endpoint(
                     continue
                 queued_revision_request_times.append(now)
                 await handle_revise_queued_message(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager, cache_service=cache_service,
                     directus_service=directus_service,
                     encryption_service=encryption_service,
@@ -4603,6 +4612,7 @@ async def websocket_endpoint(
 
             elif message_type == "replace_withdrawn_assistant_message":
                 await handle_replace_withdrawn_message(
+                    user_otel_attrs=user_otel_attrs,
                     websocket=websocket,
                     manager=manager,
                     cache_service=cache_service,
@@ -4927,6 +4937,7 @@ async def websocket_endpoint(
             elif message_type == "chat_message_viewed":
                 try:
                     viewed = await handle_notification_read_receipt(
+                        user_otel_attrs=user_otel_attrs,
                         directus_service=directus_service, cache_service=cache_service,
                         user_id=user_id, payload=payload,
                     )
@@ -4944,12 +4955,14 @@ async def websocket_endpoint(
                     )
             elif message_type == "team_notification_preview_capabilities":
                 await handle_team_notification_preview_capabilities(
+                    user_otel_attrs=user_otel_attrs,
                     websocket=websocket, manager=manager, directus_service=directus_service,
                     cache_service=cache_service, user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                 )
             elif message_type == "team_notification_preview_stage":
                 await handle_team_notification_preview_stage(
+                    user_otel_attrs=user_otel_attrs,
                     websocket=websocket, manager=manager, directus_service=directus_service,
                     cache_service=cache_service, encryption_service=encryption_service,
                     user_id=user_id, device_fingerprint_hash=device_fingerprint_hash, payload=payload,
@@ -4991,18 +5004,21 @@ async def websocket_endpoint(
                 )
             elif message_type == "project_focus_decision":
                 await handle_project_focus_decision(
+                    user_otel_attrs=user_otel_attrs,
                     websocket=websocket, manager=manager, user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                     cache_service=cache_service, directus_service=directus_service,
                 )
             elif message_type == "project_focus_catalog_result":
                 await handle_project_focus_catalog_result(
+                    user_otel_attrs=user_otel_attrs,
                     websocket=websocket, manager=manager, user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                     cache_service=cache_service, directus_service=directus_service,
                 )
             elif message_type == "project_create_result":
                 await handle_project_create_result(
+                    user_otel_attrs=user_otel_attrs,
                     websocket=websocket, manager=manager, user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                     cache_service=cache_service, directus_service=directus_service,
@@ -5090,6 +5106,7 @@ async def websocket_endpoint(
 
             elif message_type == "call_message_completed":
                 await handle_call_message_completed(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager, cache_service=cache_service,
                     directus_service=directus_service, user_id=user_id,
                     user_id_hash=user_id_hash, session_id=logical_session_id,
@@ -5145,6 +5162,7 @@ async def websocket_endpoint(
 
             elif message_type == "encrypted_suggested_followup_message":
                 await handle_suggested_followup_metadata(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager,
                     cache_service=cache_service,
                     directus_service=directus_service,
@@ -5435,6 +5453,7 @@ async def websocket_endpoint(
                 ))
             elif message_type == "slides_present_state":
                 await handle_slides_present_state(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager,
                     directus_service=directus_service,
                     user_id=user_id,

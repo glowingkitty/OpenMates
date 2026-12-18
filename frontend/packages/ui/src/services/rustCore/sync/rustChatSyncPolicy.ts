@@ -65,7 +65,11 @@ export const METADATA_CHAT_KEYS = [
 /** Rebuilds the TS object shape: Rust omits `undefined` members, the literal declares every key. */
 export function restoreChatShape(keys: readonly string[], json: JsonRecord): Chat {
 	const chat: JsonRecord = {};
-	for (const key of keys) chat[key] = json[key];
+	for (const key of keys) {
+		// The TS literals spread this key in only when it has a value; declaring it as undefined would add a member.
+		if (key === 'creator_chat_id' && !json[key]) continue;
+		chat[key] = json[key];
+	}
 	return chat as unknown as Chat;
 }
 

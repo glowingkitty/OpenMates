@@ -5264,7 +5264,7 @@ async def handle_main_processing(
             return None, ""
 
     early_task_context_read = asyncio.ensure_future(read_task_context()) if (
-        task_tools_enabled and not request_data.is_incognito
+        task_tools_enabled and not request_data.is_incognito and not skip_empty_task_runtime
     ) else None
     if early_task_context_read is None and getattr(request_data, "_early_task_context", None) is not None:
         request_data._early_task_context.cancel()

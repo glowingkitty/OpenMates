@@ -1,3 +1,4 @@
+# contract-test-file: tooling
 # backend/tests/test_tracing/test_handler_instrumentation.py
 """
 Audit test: Verify all WebSocket handler files have OTel instrumentation.
@@ -16,6 +17,7 @@ Bug history this test suite guards against:
 """
 
 import pathlib
+import re
 
 import pytest
 
@@ -24,10 +26,13 @@ _HANDLERS_DIR = pathlib.Path(__file__).resolve().parents[2] / (
     "core/api/app/routes/handlers/websocket_handlers"
 )
 
-# Discover all handler .py files, excluding __init__.py
+# Discover handler modules: every .py file that defines a `handle_*` entrypoint.
+# Helper modules in the same directory (draft scope, sync hints, ...) dispatch
+# nothing themselves and are not WebSocket handlers.
+_ENTRYPOINT_RE = re.compile(r"^(?:async )?def handle_\w+\(", re.MULTILINE)
 _HANDLER_FILES = sorted(
     f for f in _HANDLERS_DIR.glob("*.py")
-    if f.name != "__init__.py"
+    if f.name != "__init__.py" and _ENTRYPOINT_RE.search(f.read_text())
 )
 
 

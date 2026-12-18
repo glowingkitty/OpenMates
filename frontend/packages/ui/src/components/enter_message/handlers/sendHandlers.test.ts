@@ -13,6 +13,19 @@ import {
   shouldDispatchDraftChatAsNewChat,
 } from './sendClassification';
 
+// Module-level listeners in the sync services need a real emitter; these suites cover pure routing logic only.
+vi.mock('../../../services/chatSyncService', () => ({
+  chatSyncService: {
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+    sendNewMessage: vi.fn(),
+  },
+  recordSendPreparationPhase: vi.fn(),
+}));
+vi.mock('../../../services/preparedPrivacyForSend', () => ({ registerPersonalPrivacyExclusions: vi.fn() }));
+vi.mock('../../../services/sendersChatMessages', () => ({ isPreflightAcknowledgementTimeout: vi.fn(() => false) }));
+
 vi.mock('../../../utils/platform', () => ({
   isDesktop: vi.fn(() => true),
 }));

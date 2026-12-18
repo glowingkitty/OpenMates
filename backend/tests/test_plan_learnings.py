@@ -1,3 +1,4 @@
+# contract-test-file: tooling
 """Tests for Plans V1 execution learnings.
 
 Plan learnings are encrypted child records used to capture bounded workflow or
@@ -125,7 +126,7 @@ async def test_create_tasks_from_learnings_materializes_provenance_and_is_idempo
     assert task_payload["source_learning_id"] == "LRN-1"
     assert task_payload["status"] == "backlog"
     assert task_payload["task_type"] == "work"
-    assert task_payload["encrypted_task_key"] == "cipher-plan-key"
+    assert "encrypted_task_key" not in task_payload  # keys travel only in wrappers
     assert task_payload["key_wrappers"] == [{"key_type": "master", "encrypted_task_key": "cipher-plan-key"}]
     assert task_payload["encrypted_title"] == "cipher-title"
     assert task_payload["encrypted_description"] == "cipher-task-draft"

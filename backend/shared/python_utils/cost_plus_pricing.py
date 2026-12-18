@@ -16,7 +16,9 @@ round numbers. Items with no external supplier cost charge
 
 Settings live in ``backend/config/backend_config.yml`` under ``pricing``.
 ``OPENMATES_PRICING_MARGIN_PERCENT`` overrides the margin for the derivation
-tool. Stored catalog prices are regenerated with
+tool. A skill may keep a deliberate, recorded deviation from the derived price
+with ``price_override`` (see ``apply_price_override``); undeclared drift still fails.
+Stored catalog prices are regenerated with
 ``scripts/derive_customer_prices.py`` and checked for drift by tests.
 """
 
@@ -285,3 +287,28 @@ def derive_declared_pricing(pricing: Mapping[str, Any], supplier_costs: Mapping[
         credits = as_number(credits_for_cost(usd, settings, per_call=key in PER_CALL_UNITS))
         derived[key] = {**value, "credits": credits} if key == "per_unit" else credits
     return derived
+
+
+_OVERRIDE_FIELDS = ("pricing", "reason", "approved_by", "recorded_on")
+
+
+def apply_price_override(derived: dict[str, Any], override: Mapping[str, Any] | None, *, item: str) -> dict[str, Any]:
+    """Return the price a skill is deliberately kept at instead of its derivation.
+
+    ``override`` is the skill's ``price_override`` block: ``pricing`` (same shape as the
+    derived pricing), a non-empty ``reason``, ``approved_by`` (who decided, or that the
+    decision is pending) and ``recorded_on``. Without a block the derived pricing is
+    returned unchanged. A block that is incomplete, has a different pricing shape, or
+    equals the derivation (stale) raises ``CostPlusPricingError``.
+    """
+    if override is None:
+        return derived
+    missing = [name for name in _OVERRIDE_FIELDS if not override.get(name)]
+    if missing:
+        raise CostPlusPricingError(f"{item}: price_override is missing {', '.join(missing)}")
+    pinned = override["pricing"]
+    if not isinstance(pinned, dict) or set(pinned) != set(derived):
+        raise CostPlusPricingError(f"{item}: price_override.pricing must declare exactly {sorted(derived)}")
+    if pinned == derived:
+        raise CostPlusPricingError(f"{item}: price_override equals the derived price; remove the override")
+    return pinned

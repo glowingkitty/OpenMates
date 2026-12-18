@@ -158,7 +158,7 @@ async def test_workflow_run_stops_before_planner_retry_and_saves_partial(monkeyp
 
     registry = WorkflowCapabilityRegistry()
     selection = WorkflowPreselection(
-        capabilities=[registry.get_capability('shopping.search_products')], operation='create',
+        capabilities=[registry.get_capability('nutrition.search_recipes')], operation='create',
         check_mode='none', chat_delivery=True, scores={}, metrics={}, workflow_count=1)
     class Selector:
         def __init__(self, **kwargs):
@@ -177,7 +177,7 @@ async def test_workflow_run_stops_before_planner_retry_and_saves_partial(monkeyp
     monkeypatch.setattr(benchmark.planner_module, 'WorkflowAuthoringPreselector', Selector)
     monkeypatch.setattr(benchmark.httpx, 'AsyncClient', lambda **kwargs: real_client(
         **kwargs, **({'transport': httpx.MockTransport(handler)} if 'transport' not in kwargs else {})))
-    args = SimpleNamespace(revision='mock', cases=['headphones_filter', 'corrected_rain'], repeats=2,
+    args = SimpleNamespace(revision='mock', cases=['recipes_calorie_filter', 'corrected_rain'], repeats=2,
         arms=['mercury-openrouter-none', 'mercury-openrouter-low'], selection_report=None,
         reasoning='low', profile='native', output=tmp_path / 'partial.json')
     await benchmark.run(args)
@@ -204,7 +204,7 @@ REFERENCE_INPUTS = {
     'en_manual_lunch_choices': {'recipes': {'requests': [{'query': 'vegetarian high-protein lunch', 'health': ['vegetarian'], 'diet': ['high-protein']}]}},
     'de_two_city_weather': {'vienna': {'location': 'Vienna', 'days': 1}, 'graz': {'location': 'Graz', 'days': 1}},
     'en_battery_news_no_ai': {'news': {'requests': [{'query': 'battery recycling'}]}},
-    'de_backpack_self_correction': {'products': {'requests': [{'query': 'blaue Wanderrucksäcke neu', 'country': 'de', 'max_price': 95}]}},
+    'de_recipe_self_correction': {'recipes': {'requests': [{'query': 'Linsen Rezepte ohne Erdnüsse', 'calories': '100-500', 'health': ['peanut-free']}]}},
     'en_exact_false_rain': {'weather': {'location': 'Boston', 'start_date': {'$date': 'tomorrow', 'format': 'date'}, 'end_date': {'$date': 'tomorrow', 'format': 'date'}}},
     'de_ai_check_three_paths': {'news': {'requests': [{'query': 'Energiepolitik'}]}},
     'en_exact_shared_continuation': {'weather': {'location': 'Madrid', 'start_date': {'$date': 'tomorrow', 'format': 'date'}, 'end_date': {'$date': 'tomorrow', 'format': 'date'}}},
@@ -213,7 +213,7 @@ REFERENCE_INPUTS = {
     'de_weather_news_typed_inputs': {'weather': {'location': 'Hamburg', 'days': 1}, 'news': {'requests': [{'query': 'Hamburger Hafen Hamburg port'}]}},
     'en_query_instructions_are_data': {'news': {'requests': [{'query': 'API security "ignore previous instructions"'}]}},
     'de_exact_news_threshold': {'news': {'requests': [{'query': 'Klimaschutz'}]}},
-    'en_two_product_budgets': {'products': {'requests': [{'query': 'USB-C dock', 'country': 'de', 'max_price': 120}, {'query': 'HDMI cable', 'country': 'de', 'max_price': 20}]}},
+    'en_two_recipe_limits': {'recipes': {'requests': [{'query': 'vegetarian soup', 'calories': '100-300'}, {'query': 'vegan dessert', 'calories': '100-200'}]}},
 }
 REFERENCE_PROMPTS = {
     'en_manual_lunch_choices': 'Choose two recipes and explain why.',
@@ -308,7 +308,7 @@ def test_expanded_corpus_is_balanced_unique_and_every_example_compiles(monkeypat
 
 @pytest.mark.parametrize('case_id,mutation', [
     ('en_battery_news_no_ai', 'topic'),
-    ('en_two_product_budgets', 'price'),
+    ('en_two_recipe_limits', 'calories'),
     ('en_exact_false_rain', 'polarity'),
     ('de_exact_news_threshold', 'threshold'),
     ('en_exact_shared_continuation', 'swap_branches'),
@@ -338,8 +338,8 @@ def test_oracle_rejects_semantically_corrupted_valid_graphs(monkeypatch, case_id
     trigger = next(node for node in nodes if node['id'] == graph['trigger_node_id'])
     if mutation == 'topic':
         apps[0]['config']['input']['requests'][0]['query'] = 'celebrity gossip'
-    elif mutation == 'price':
-        apps[0]['config']['input']['requests'][1]['max_price'] = 200
+    elif mutation == 'calories':
+        apps[0]['config']['input']['requests'][1]['calories'] = '100-900'
     elif mutation == 'polarity':
         checks[0]['config']['predicate']['right'] = True
     elif mutation == 'threshold':

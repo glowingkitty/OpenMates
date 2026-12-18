@@ -161,7 +161,7 @@ async def test_chat_admission_denials_are_429_signup_for_both_transports(monkeyp
     from backend.core.api.app.routes import anonymous
     monkeypatch.setattr(anonymous.limiter, "enabled", False, raising=False)
     monkeypatch.setattr(anonymous, "_require_official_cloud", lambda request: None)
-    service = SimpleNamespace(open_request=AsyncMock(return_value=SimpleNamespace(accepted=False, reason=reason)), consume_local_rate_limit=AsyncMock(return_value=True))
+    service = SimpleNamespace(request_identity=lambda anonymous_id, ip: anonymous_id or "anon-test", open_request=AsyncMock(return_value=SimpleNamespace(accepted=False, reason=reason)), consume_local_rate_limit=AsyncMock(return_value=True))
     monkeypatch.setattr(anonymous, "_anonymous_usage_service", lambda *args: service)
     with pytest.raises(HTTPException) as caught:
         await anonymous.anonymous_chat_stream(request=_request(accept), payload=anonymous.AnonymousChatStreamRequest(
@@ -188,7 +188,7 @@ async def test_anonymous_decision_reserves_envelope_and_settles_only_actual_usag
     if not result_valid:
         result["usage"] = {}
     registry = SimpleNamespace(get_metadata=lambda app: metadata, is_skill_available=lambda *args: True, dispatch_skill=AsyncMock(return_value=result))
-    service = SimpleNamespace(open_request=AsyncMock(return_value=SimpleNamespace(accepted=True)),
+    service = SimpleNamespace(request_identity=lambda anonymous_id, ip: anonymous_id or "anon-test", open_request=AsyncMock(return_value=SimpleNamespace(accepted=True)),
         consume_local_rate_limit=AsyncMock(return_value=True), reserve_operation=AsyncMock(return_value=SimpleNamespace(accepted=True)),
         finalize_charge=AsyncMock(), release_reservation=AsyncMock())
     monkeypatch.setattr(anonymous.limiter, "enabled", False, raising=False)

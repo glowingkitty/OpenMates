@@ -329,7 +329,7 @@ def validate_embeds_contract(contract: dict[str, Any]) -> list[str]:
         registry_surfaces = []
 
     if isinstance(dimension, dict) and dimension.get("id") in REQUIRED_EMBED_REGISTRY_DIMENSIONS:
-        registry_source = _read_repo_file("frontend/packages/ui/src/data/embedRegistry.generated.ts")
+        registry_source = _embed_registry_source(REPO_ROOT)
         preview_keys = _extract_ts_object_keys(registry_source, "EMBED_PREVIEW_COMPONENTS")
         fullscreen_keys = _extract_ts_object_keys(registry_source, "EMBED_FULLSCREEN_COMPONENTS")
         expected = {(key, "preview") for key in preview_keys} | {

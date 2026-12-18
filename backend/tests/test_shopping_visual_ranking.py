@@ -308,7 +308,11 @@ async def test_visual_provider_usage_telemetry_is_correlated_and_keeps_inputs_pr
 
 # contract-test: supporting surface=rest_api assertions=shopping-search.privacy.minimized
 @pytest.mark.asyncio
-async def test_typesafe_image_wire_contract_keeps_current_model_and_no_router_fallback():
+async def test_typesafe_image_wire_contract_keeps_current_model_and_no_router_fallback(monkeypatch):
+    # The fake secret store answers every key; without this the OpenMates cloud
+    # fallback looks configured and sends its own (model-less) request.
+    monkeypatch.setattr("backend.shared.providers.openmates_cloud.client.cloud_enabled", lambda: False)
+    monkeypatch.setattr("backend.shared.providers.typesafe.client.cloud_enabled", lambda: False, raising=False)
     reference = str(uuid4())
     prepared = visual.prepare_image(image_bytes())
     calls = []

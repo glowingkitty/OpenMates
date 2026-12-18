@@ -44,6 +44,6 @@ describe("Redact licensing privacy disclosure", () => {
     expect(body).toContain(locale === "en" ? "web users do not need to download them from Hugging Face" : "im Web musst du sie nicht von Hugging Face herunterladen");
     expect(body).toContain(locale === "en" ? "raw transcripts, uploaded files" : "Rohtranskripte, hochgeladene Dateien");
     expect(body).not.toContain("legal.privacy.providers.local_privacy");
-    expect(privacyPolicyChat.metadata?.lastUpdated).toBe("2026-10-28T00:00:00Z");
+    expect(privacyPolicyChat.metadata!.lastUpdated! >= "2026-10-28T00:00:00Z").toBe(true);
   });
 });

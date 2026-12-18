@@ -105,11 +105,26 @@ async def test_design_icon_svg_route_coalesces_failures_then_allows_recovery() -
                 raise IconifyProviderError("Iconify", "provider_error", "Iconify returned HTTP 429")
             return self.svg
 
+    all_arrived = asyncio.Event()
+
+    class CountingCache(design_icons._IconSvgCache):
+        arrived = 0
+
+        async def get_svg(self, *args, **kwargs) -> str:
+            self.arrived += 1
+            if self.arrived == 6:
+                all_arrived.set()
+            return await super().get_svg(*args, **kwargs)
+
     fake = RecoveringClient()
     app = _app(fake)
+    app.state.iconify_svg_cache = CountingCache()
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         pending = [asyncio.create_task(client.get("/v1/apps/design/icons/iconify/tabler/home.svg")) for _ in range(6)]
         await asyncio.wait_for(started.wait(), timeout=1)
+        # Release only once every request has joined the in-flight load, so a
+        # slow runner cannot start a second load after the first one failed.
+        await asyncio.wait_for(all_arrived.wait(), timeout=1)
         release.set()
         responses = await asyncio.wait_for(asyncio.gather(*pending), timeout=1)
         assert all(response.status_code == 502 and response.json()["detail"]["code"] == "provider_error" for response in responses)

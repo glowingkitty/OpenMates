@@ -24,9 +24,15 @@ if "redis.asyncio" not in sys.modules:
 
     redis_asyncio_module.Redis = FakeRedis
     redis_module.asyncio = redis_asyncio_module
-    redis_module.exceptions = SimpleNamespace(RedisError=Exception, ConnectionError=Exception, TimeoutError=Exception)
+    redis_exceptions_module = types.ModuleType("redis.exceptions")
+    redis_exceptions_module.RedisError = Exception
+    redis_exceptions_module.ConnectionError = Exception
+    redis_exceptions_module.TimeoutError = Exception
+    redis_module.__path__ = []  # `from redis.exceptions import ...` needs a package.
+    redis_module.exceptions = redis_exceptions_module
     sys.modules["redis"] = redis_module
     sys.modules["redis.asyncio"] = redis_asyncio_module
+    sys.modules["redis.exceptions"] = redis_exceptions_module
 
 import pytest
 

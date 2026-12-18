@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 """Workflow contract tests for Business company financials.
 
 The skill is read-only, no-key, and workflow-safe. These tests make sure the
@@ -13,6 +14,10 @@ import pytest
 
 from backend.core.api.app.services.workflow_app_skill_adapter import WorkflowAppSkillAdapter
 from backend.core.api.app.services.workflow_capability_registry import WorkflowCapabilityRegistry
+
+
+def _schema_property(kind: str, *, basic: bool) -> dict[str, Any]:
+    return {"type": kind, "x-ui": {"basic": basic}}
 
 
 def test_business_company_financials_is_workflow_capability() -> None:
@@ -37,10 +42,29 @@ def test_business_company_financials_is_workflow_capability() -> None:
         "output_schema": {
             "type": "object",
             "properties": {
-                "summary": {"type": "string"},
-                "result_count": {"type": "integer"},
-                "provider": {"type": "string"},
-                "results": {"type": "array"},
+                "summary": _schema_property("string", basic=False),
+                "result_count": _schema_property("integer", basic=False),
+                "provider": _schema_property("string", basic=False),
+                "results": {
+                    **_schema_property("array", basic=True),
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            **{name: _schema_property(kind, basic=True) for name, kind in (
+                                ("company", "string"), ("ticker", "string"), ("period_type", "string"),
+                                ("fiscal_year", "integer"), ("revenue", "number"), ("net_income", "number"),
+                                ("source_url", "string"),
+                            )},
+                            **{name: _schema_property(kind, basic=False) for name, kind in (
+                                ("cik", "string"), ("country", "string"), ("exchange", "string"),
+                                ("fiscal_quarter", "string"), ("period_start", "string"), ("period_end", "string"),
+                                ("currency", "string"), ("gross_profit", "number"), ("operating_income", "number"),
+                                ("operating_cash_flow", "number"), ("assets", "number"), ("liabilities", "number"),
+                                ("equity", "number"),
+                            )},
+                        },
+                    },
+                },
             },
         },
     }
@@ -86,7 +110,12 @@ async def test_workflow_adapter_exposes_company_financials_output_summary() -> N
         (
             "business",
             "company_financials",
-            {"companies": [{"query": "CALM"}], "period": "latest_annual", "metric_group": "summary"},
+            {
+                "companies": [{"query": "CALM"}],
+                "period": "latest_annual",
+                "metric_group": "summary",
+                "_external_request": True,
+            },
         )
     ]
     assert output["summary"] == "SEC EDGAR latest annual financials for CALM"

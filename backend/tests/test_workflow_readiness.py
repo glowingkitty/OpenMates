@@ -62,7 +62,7 @@ def test_zero_triggers_cannot_enable() -> None:
     service = workflow_service()
     workflow = service.create_workflow(USER_ID, "Incomplete draft", _graph([], []), enabled=False)
 
-    with pytest.raises(ValueError, match="exactly one trigger"):
+    with pytest.raises(ValueError, match="requires a time/date trigger"):
         service.update_workflow(workflow.id, USER_ID, enabled=True)
 
 
@@ -94,7 +94,7 @@ def test_schedule_workflow_without_a_qualifying_effect_cannot_enable(node: dict[
     service = workflow_service()
     workflow = service.create_workflow(USER_ID, "No visible effect", _schedule_graph_with(node), enabled=False)
 
-    with pytest.raises(ValueError, match="reachable.*effect"):
+    with pytest.raises(ValueError, match="reachable.*effect|not executable in Workflows V1"):
         service.update_workflow(workflow.id, USER_ID, enabled=True)
 
 

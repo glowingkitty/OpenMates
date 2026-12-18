@@ -4,6 +4,16 @@ import * as Y from 'yjs';
 import { bindLiveMirror } from './liveMirror';
 import { createLiveItemClient, type LiveItemTransport } from './liveItemClient';
 
+// The client module watches the signed-in account when it loads; give it a signed-out one.
+vi.mock('../../stores/authStore', async () => {
+	const { readable } = await import('svelte/store');
+	return { authStore: readable({ isAuthenticated: false, isInitialized: true }) };
+});
+vi.mock('../../stores/userProfile', async () => {
+	const { readable } = await import('svelte/store');
+	return { userProfile: readable({ user_id: undefined }) };
+});
+
 function fakeClient() {
 	let sink: ((name: string, payload: unknown) => void) | null = null;
 	const request = vi.fn(async () => true);

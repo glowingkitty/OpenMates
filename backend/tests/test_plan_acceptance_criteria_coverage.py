@@ -1,3 +1,4 @@
+# contract-test-file: tooling
 """Tests for Plans V1 acceptance-criteria coverage and check evidence gates."""
 
 from types import SimpleNamespace
@@ -65,7 +66,7 @@ async def test_ai_validation_and_runnable_checks_store_distinct_metadata() -> No
 async def test_verification_run_details_return_run_and_artifacts() -> None:
     directus = SimpleNamespace()
     directus.get_items = AsyncMock(side_effect=[
-        [{"id": "plan-row", "plan_id": "plan-1"}],
+        [{"id": "plan-row", "plan_id": "plan-1", "key_wrappers": []}],
         [{"run_id": "run-1", "runner_kind": "internal_sandbox", "status": "failed"}],
         [{"artifact_id": "artifact-1", "artifact_kind": "stdout"}],
     ])

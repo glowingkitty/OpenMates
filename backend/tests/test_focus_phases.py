@@ -707,10 +707,19 @@ def test_main_transition_preserves_mate_permissions_and_recovery_prompt(assigned
         return changed, full_system_prompt, answer_recovery_system_prompt, available_tools_for_llm
 """)
     wrapper.body[0].body[0] = helper
+    from backend.apps.ai.processing.focus_mode_routing import gate_tools_for_spec_handoff
+    spec_phase_fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                         and n.name == "_spec_handoff_phase_id")
+    spec_scope: dict = {}
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[spec_phase_fn], type_ignores=[])),
+                 str(source), "exec"), spec_scope)
+    _spec_handoff_phase_id = spec_scope["_spec_handoff_phase_id"]
     scope = dict(focus_phase_runtimes=[runtime], request_data=request, secrets_manager=None,
         phase_prompt=phase_prompt, active_project_focus=project_focus, active_project_sources=[],
         project_code_fences=False,
         build_project_focus_prompt=build_project_focus_prompt,
+        gate_tools_for_spec_handoff=gate_tools_for_spec_handoff,
+        _spec_handoff_phase_id=_spec_handoff_phase_id, chat_depth=0,
         without_unscoped_project_search=without_unscoped_project_search,
         user_requested_skills_only=False, baseline_skills={"web-search", "images-search"},
         assigned_app_ids=assigned_apps, discovered_apps_metadata={app: SimpleNamespace(

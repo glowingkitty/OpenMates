@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 """Rotation and replacement sequencing tests for key wrapper rows.
 
 Object moves and key-context changes must add replacement wrapper rows before
@@ -56,7 +57,7 @@ class FakeDirectusService:
             "task_id": "task-1",
             "hashed_user_id": _hash("user-1"),
             "version": 4,
-            "linked_project_hashes": [],
+            "linked_project_hashes": [_hash("project-1")],
         }
         self.wrappers = [
             {
@@ -101,10 +102,9 @@ def _replacement_wrappers() -> list[dict]:
     return [
         {"key_type": "master", "encrypted_task_key": "new-master-cipher"},
         {
-            "key_type": "team",
-            "hashed_team_id": _hash("team-1"),
-            "team_key_epoch": 2,
-            "encrypted_task_key": "new-team-cipher",
+            "key_type": "project",
+            "hashed_project_id": _hash("project-1"),
+            "encrypted_task_key": "new-project-cipher",
         },
     ]
 
@@ -120,8 +120,8 @@ async def test_task_wrapper_replacement_adds_new_wrappers_before_deleting_old_on
     operation_names = [operation[0] for operation in directus.operations]
     assert operation_names[:3] == ["create", "create", "delete"]
     assert operation_names[-1] == "update"
-    assert [wrapper["key_type"] for wrapper in created] == ["master", "team"]
-    assert created[1]["team_key_epoch"] == 2
+    assert [wrapper["key_type"] for wrapper in created] == ["master", "project"]
+    assert created[1]["hashed_project_id"] == _hash("project-1")
     assert all(wrapper.get("id") != "old-wrapper-1" for wrapper in directus.wrappers)
     assert directus.task["version"] == 5
 
@@ -138,4 +138,4 @@ async def test_task_wrapper_replacement_restores_old_wrappers_if_version_commit_
     assert operation_names[:4] == ["create", "create", "delete", "update"]
     assert operation_names[-1] == "create"
     assert any(wrapper.get("encrypted_task_key") == "old-master-cipher" for wrapper in directus.wrappers)
-    assert all(wrapper.get("encrypted_task_key") not in {"new-master-cipher", "new-team-cipher"} for wrapper in directus.wrappers)
+    assert all(wrapper.get("encrypted_task_key") not in {"new-master-cipher", "new-project-cipher"} for wrapper in directus.wrappers)

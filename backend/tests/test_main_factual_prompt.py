@@ -445,4 +445,4 @@ def test_legacy_or_missing_positive_response_requirements_keep_full_guidance():
 def test_compact_prose_tracks_current_low_tier_and_safe_legacy_alias(tier):
     request, preprocessing = _proven_turn()
     preprocessing.complexity = tier
-    assert main._omit_fact_question_format_guidance(request, preprocessing, None, []) is (tier in {"low", "simple"})
+    assert main._omit_fact_question_format_guidance(request, preprocessing, None, []) is (tier in {"low", "simple", "unknown", None})  # uncertain tiers route as the safe LOW tier

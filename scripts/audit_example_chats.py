@@ -633,12 +633,18 @@ def has_non_empty_toon_field(content: str, key: str) -> bool:
     return bool(value and value.strip() and value.strip().lower() not in {"null", "none", "[]"})
 
 
+def has_toon_table_rows(content: str, key: str) -> bool:
+    """Return whether TOON content holds a non-empty tabular array such as ``key[7]{step,text}:``."""
+    match = re.search(rf"(?:^|\n){re.escape(key)}\[(\d+)\]\{{[^}}\n]*\}}:", content)
+    return bool(match and int(match.group(1)) > 0)
+
+
 def audit_recipe_embed(chat_id: str, block: str, content: str) -> list[str]:
     embed_id = parse_ts_string_field(block, "embed_id") or "<unknown>"
     issues: list[str] = []
     if not has_non_empty_toon_field(content, "image_url"):
         issues.append(f"{chat_id}: recipe embed {embed_id} is missing a public image_url")
-    if not has_non_empty_toon_field(content, "instructions"):
+    if not has_non_empty_toon_field(content, "instructions") and not has_toon_table_rows(content, "instructions"):
         issues.append(f"{chat_id}: recipe embed {embed_id} is missing renderable instructions")
     return issues
 

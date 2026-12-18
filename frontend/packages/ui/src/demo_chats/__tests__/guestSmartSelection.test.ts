@@ -51,7 +51,16 @@ describe("guestSmartSelection", () => {
     );
 
     expect(unknownMappings).toEqual([]);
-    expect(INTEREST_TAGS.filter((tag) => tag.exampleChats.length === 0)).toEqual([]);
+    // Tags whose examples were withdrawn with removed providers may be empty; they must
+    // still personalise through related tags or suggestions instead of being dead ends.
+    expect(
+      INTEREST_TAGS.filter(
+        (tag) =>
+          tag.exampleChats.length === 0 &&
+          tag.related.length === 0 &&
+          tag.suggestions.length === 0,
+      ),
+    ).toEqual([]);
   });
 
   // contract-test: supporting surface=gui.web assertions=public-example-chats.catalog.discoverable
@@ -166,9 +175,9 @@ describe("guestSmartSelection", () => {
     const exampleIds = [
       "example-gigantic-airplanes",
       "example-svelte-runes-docs",
-      "example-python-squares-code-run",
+      "example-screenshot-to-html-pricing",
       "example-habit-garden-web-application",
-      "example-python-squares-code-run",
+      "example-screenshot-to-html-pricing",
       "example-private-plumber-email",
     ];
 
@@ -180,7 +189,7 @@ describe("guestSmartSelection", () => {
     expect(new Set(first.slice(0, 4))).toEqual(new Set([
       "example-habit-garden-web-application",
       "example-svelte-runes-docs",
-      "example-python-squares-code-run",
+      "example-screenshot-to-html-pricing",
       "example-private-plumber-email",
     ]));
   });

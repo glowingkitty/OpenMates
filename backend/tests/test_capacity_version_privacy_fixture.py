@@ -23,12 +23,15 @@ function moduleUrl(path, rewrite) {
 }
 async function run() {
   const identifier = moduleUrl('/frontend/packages/secret-scanner/src/identifierRanges.ts');
+  const references = moduleUrl('/frontend/packages/secret-scanner/src/embedReferenceRanges.ts');
   const pii = moduleUrl('/frontend/packages/ui/src/components/enter_message/services/piiDetectionService.ts',
     source => source.replace(/import \{ codingIdentifierRanges \} from "[^"]+";/,
-      'import { codingIdentifierRanges } from "' + identifier + '";'));
+      'import { codingIdentifierRanges } from "' + identifier + '";')
+      .replace(/from "[^"]*embedReferenceRanges";/, 'from "' + references + '";'));
   const protocol = moduleUrl('/frontend/packages/ui/src/utils/projectFileMutationProtocol.ts');
   const privacy = moduleUrl('/frontend/packages/ui/src/services/projectFilePrivacy.ts',
     source => source.replace(/from "[^"]*piiDetectionService";/, 'from "' + pii + '";')
+      .replace(/from "[^"]*embedReferenceRanges";/, 'from "' + references + '";')
       .replace(/from "[^"]*projectFileMutationProtocol";/, 'from "' + protocol + '";'));
   const { ProjectFilePrivacy } = await import(privacy);
   const input = JSON.parse(fs.readFileSync(0, 'utf8'));

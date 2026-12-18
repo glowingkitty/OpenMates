@@ -1,3 +1,4 @@
+# contract-test-file: tooling
 # backend/tests/test_code_quality_guard.py
 #
 # Unit coverage for the staged maintainability guard used by git hooks. The
@@ -5,6 +6,7 @@
 # Architecture context: scripts/code_quality_guard.py
 
 import sys
+import types
 from pathlib import Path
 
 
@@ -56,14 +58,29 @@ def test_guard_strict_mode_blocks_warnings(monkeypatch) -> None:
     assert code_quality_guard.main() == 1
 
 
+def _stage_compose(monkeypatch, path: str, text: str) -> None:
+    """Stage one compose file with no previous HEAD version."""
+
+    monkeypatch.setattr(code_quality_guard, "_staged_files", lambda: [path])
+    monkeypatch.setattr(code_quality_guard, "_added_lines", lambda: [])
+    monkeypatch.setattr(code_quality_guard, "_staged_file_text", lambda _path: text)
+    monkeypatch.setattr(code_quality_guard, "_reviewed_compose_copies", lambda _files: set())
+    monkeypatch.setattr(
+        code_quality_guard,
+        "_git",
+        lambda *_args, **_kwargs: types.SimpleNamespace(returncode=1, stdout=""),
+    )
+    monkeypatch.setattr(code_quality_guard, "_staged_file_line_count", lambda _path: 10)
+    monkeypatch.setattr(code_quality_guard, "_is_new_file", lambda _path: False)
+
+
 def test_guard_blocks_public_compose_port_publish(monkeypatch) -> None:
     """Compose host ports should not be exposed on every interface by default."""
 
-    monkeypatch.setattr(code_quality_guard, "_staged_files", lambda: [])
-    monkeypatch.setattr(
-        code_quality_guard,
-        "_added_lines",
-        lambda: [("backend/core/docker-compose.yml", '      - "8000:8000"')],
+    _stage_compose(
+        monkeypatch,
+        "backend/core/docker-compose.yml",
+        'services:\n  api:\n    ports:\n      - "8000:8000"\n',
     )
 
     assert code_quality_guard.main() == 1
@@ -72,11 +89,10 @@ def test_guard_blocks_public_compose_port_publish(monkeypatch) -> None:
 def test_guard_blocks_variable_compose_port_publish(monkeypatch) -> None:
     """Variable host ports are still public unless they include a host bind."""
 
-    monkeypatch.setattr(code_quality_guard, "_staged_files", lambda: [])
-    monkeypatch.setattr(
-        code_quality_guard,
-        "_added_lines",
-        lambda: [("docker-compose.yml", '      - "${API_PUBLIC_PORT:-18001}:8000"')],
+    _stage_compose(
+        monkeypatch,
+        "docker-compose.yml",
+        'services:\n  api:\n    ports:\n      - "${API_PUBLIC_PORT:-18001}:8000"\n',
     )
 
     assert code_quality_guard.main() == 1

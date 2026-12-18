@@ -2,6 +2,8 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import hashlib
+
 import pytest
 
 from backend.apps.ai.assistant_speech.projection import project_final_voice_clauses
@@ -29,13 +31,16 @@ async def test_manual_replay_resolves_all_clauses_and_generate_targets_one_exact
         source_markdown=text, action='request')
     resolved = await resolve_registered_voice_segments(directus, **kwargs)
     assert [s['speakable_text'] for s in resolved] == ['First sentence.', 'Read the guide.', 'Last words']
-    assert [s['segment_id'] for s in resolved] == ['clause-0', 'clause-1', 'clause-2']
+    # Manual cache ids are derived server-side from the exact message, version, sequence and source hash.
+    manual_ids = [hashlib.sha256(f"chat:message:1:{row['sequence']}:{row['source_hash']}".encode()).hexdigest()
+                  for row in rows]
+    assert [s['segment_id'] for s in resolved] == manual_ids
     filters = directus.get_items.call_args.kwargs['params']
     assert filters['filter[user_id][_eq]'] == 'owner'
     assert filters['filter[chat_id][_eq]'] == 'chat'
     assert filters['filter[assistant_message_id][_eq]'] == 'message'
     assert filters['filter[kind][_eq]'] == 'voice_prose_clause'
-    kwargs.update(action='generate', segments=[dict(segment_id='clause-2', source_version=1)])
+    kwargs.update(action='generate', segments=[dict(segment_id=manual_ids[2], source_version=1)])
     assert [s['speakable_text'] for s in await resolve_registered_voice_segments(directus, **kwargs)] == ['Last words']
 
 

@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import yaml
+
 # contract-test-file: tooling
 
 
@@ -18,8 +20,9 @@ def test_work_control_migration_removes_retired_plan_storage():
 
 
 def test_dev_cms_setup_mounts_required_work_control_migration():
-    compose = (Path(__file__).resolve().parents[1] / "core/docker-compose.yml").read_text()
+    compose = yaml.safe_load((Path(__file__).resolve().parents[1] / "core/docker-compose.yml").read_text())
+    setup = compose["services"]["cms-setup"]
     migration = "migrate_user_work_control_indexes.sql"
 
-    assert f'USER_WORK_CONTROL_MIGRATION_PATH: "/usr/src/app/migrations/{migration}"' in compose
-    assert f"./directus/setup/{migration}:/usr/src/app/migrations/{migration}:ro" in compose
+    assert setup["environment"]["USER_WORK_CONTROL_MIGRATION_PATH"] == f"/usr/src/app/migrations/{migration}"
+    assert f"./directus/setup/{migration}:/usr/src/app/migrations/{migration}:ro" in setup["volumes"]

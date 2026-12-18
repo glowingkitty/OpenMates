@@ -211,6 +211,7 @@ def durable_session(monkeypatch):
         get_user_device_hashes=AsyncMock(return_value=["known-device"]),
         get_user_passkeys=AsyncMock(return_value=[{"id": "passkey"}]),
         add_user_device_hash=AsyncMock(), update_user=AsyncMock(),
+        get_user_fields_direct=AsyncMock(return_value={}),
     )
 
     async def verify(request, *_args, **_kwargs):

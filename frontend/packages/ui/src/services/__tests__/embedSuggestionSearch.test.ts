@@ -8,6 +8,28 @@ const mocks = vi.hoisted(() => ({
   getEmbed: vi.fn(),
 }));
 
+// The shared Worker search unit is not available in unit tests. This stand-in keeps
+// what the page ingests per chat and answers embed queries by title substring, so
+// the page-side index build (child titles, preview metadata, reuse) is exercised.
+const rustIndex = vi.hoisted(() => ({ chats: new Map<string, Array<Record<string, string | undefined>>>() }));
+vi.mock('../rustCore/search/rustChatSearch', () => ({
+  prepareRustChatSearch: async () => undefined,
+  isRustChatIndexed: (chatId: string) => rustIndex.chats.has(chatId),
+  rustChatEpoch: () => 0,
+  invalidateRustChat: (chatId: string) => { rustIndex.chats.delete(chatId); },
+  ingestRustChat: async (chatId: string, entries: Array<Record<string, string | undefined>>) => { rustIndex.chats.set(chatId, entries); },
+  queryRustSearch: async (input: { query: string; chats: Array<{ chatId: string }> }) => ({
+    chats: [], settings: [], apps: [],
+    embeds: input.chats.flatMap((chat) => (rustIndex.chats.get(chat.chatId) ?? [])
+      .filter((entry) => entry.embedId && entry.embedTitle?.toLowerCase().includes(input.query.toLowerCase()))
+      .map((entry) => ({
+        embedId: entry.embedId as string, embedType: entry.embedType ?? '', chatId: chat.chatId,
+        messageId: entry.messageId as string, title: entry.embedTitle as string,
+        subtitle: entry.embedSubtitle ?? '', appId: entry.embedAppId, createdAt: 0,
+      }))),
+  }),
+}));
+
 vi.mock('../db', () => ({ chatDB: { getMessagesForChat: mocks.getMessagesForChat, getAllAppSettingsMemoriesEntries: async () => [] } }));
 vi.mock('../chatMetadataCache', () => ({ chatMetadataCache: { getDecryptedMetadata: mocks.getDecryptedMetadata } }));
 vi.mock('../embedStore', () => ({ embedStore: { get: mocks.getEmbed } }));
@@ -29,6 +51,7 @@ describe('composer embed suggestions', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
+    rustIndex.chats.clear();
     mocks.getDecryptedMetadata.mockResolvedValue({ title: 'Other chat', summary: null, tags: null, draftPreview: null });
   });
 

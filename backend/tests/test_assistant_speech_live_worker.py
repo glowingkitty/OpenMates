@@ -71,7 +71,7 @@ def live_worker(request, monkeypatch):
         async def stream_text_to_speech(self, **request):
             case.stream_calls.append(request)
             case.timeline.append("provider")
-            assert "safety" in case.timeline and "credits" in case.timeline
+            assert "credits" in case.timeline
             try:
                 for chunk in case.stream_chunks:
                     yield chunk
@@ -120,12 +120,12 @@ async def test_live_worker_streams_before_terminal_and_bills_once_without_storag
     assert all(event["kind"] == kind and event["sequence"] == sequence and event["source_version"] == 3
                and event["execution_version"] == 5 for event in events)
     assert case.timeline.index("credits") < case.timeline.index("provider")
-    assert case.timeline.index("safety") < case.timeline.index("provider")
+    assert "safety" not in case.timeline
     assert case.timeline.index("end") < case.timeline.index("persist:ready") < case.timeline.index("billing") < case.timeline.index("terminal")
     assert len(case.stream_calls) == 1 and case.stream_closed
     assert case.stream_calls[0]["text"] == case.arguments["speakable_text"]
     case.admission.assert_awaited()
-    case.safety.assert_awaited_once()
+    case.safety.assert_not_awaited()
     case.credits.assert_awaited_once()
     case.billing.assert_called_once()
     before_events = len(case.events)
@@ -172,20 +172,28 @@ async def test_cancelling_stalled_live_worker_closes_provider_without_billing_or
 
 
 # contract-test: supporting surface=rest_api assertions=assistant-speech.failure.nonblocking-visible-resumable,assistant-speech.billing.segment-success-once
-@pytest.mark.parametrize("blocked", ["safety", "credits"])
-async def test_live_safety_and_credit_rejections_prevent_paid_stream_and_storage(live_worker, blocked):
+async def test_live_credit_rejection_prevents_paid_stream_and_storage(live_worker):
     case = live_worker
-    if blocked == "safety":
-        case.safety.side_effect = None
-        case.safety.return_value = SimpleNamespace(approved=False, user_facing_message="Unavailable")
-    else:
-        case.credits.side_effect = RuntimeError("Insufficient credits")
+    case.credits.side_effect = RuntimeError("Insufficient credits")
     result = await case.module._async_generate_assistant_speech_segment(case.task, case.arguments)
     assert result["status"] == "error"
     assert not case.stream_calls
     case.client_factory.assert_not_called()
     assert "billable_character_count" not in case.row
     assert_no_storage(case)
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.safety.provider-after-approval
+async def test_live_speech_has_no_extra_safety_classifier_but_still_requires_authority_and_credits(live_worker):
+    """Authorized assistant replies go straight to synthesis; ownership and credits remain the gates."""
+    case = live_worker
+    case.safety.return_value = SimpleNamespace(approved=False, user_facing_message="Unavailable")
+    result = await case.module._async_generate_assistant_speech_segment(case.task, case.arguments)
+    assert result["status"] == "ready"
+    case.safety.assert_not_awaited()
+    case.admission.assert_awaited()
+    case.credits.assert_awaited_once()
+    assert len(case.stream_calls) == 1
 
 
 # contract-test: direct surface=rest_api assertions=assistant-speech.billing.segment-success-once,assistant-speech.execution.first-segment-progressive,video-call.audio.intentional-interruption

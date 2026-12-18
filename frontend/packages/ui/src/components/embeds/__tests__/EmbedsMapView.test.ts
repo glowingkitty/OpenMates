@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// figma-visual-proof: not-required (test or fixture change only, no visual change)
 // frontend/packages/ui/src/components/embeds/__tests__/EmbedsMapView.test.ts
 // Component-level tests for the virtual embeds results view.
 // These use mocked local embed data only, proving the component derives list
@@ -460,9 +461,9 @@ describe("EmbedsMapView", () => {
     expect(target.querySelector('[data-testid="embeds-map-view-filter-button"]')?.textContent).toContain("Filter");
     expect(target.textContent).not.toContain("Map view");
     expect(target.textContent).not.toContain("Berlin AI events");
-    expect(embedResolverMocks.resolveEmbed).toHaveBeenCalledWith("source-embed-id");
-    expect(embedResolverMocks.resolveEmbed).toHaveBeenCalledWith("event-one-id");
-    expect(embedResolverMocks.resolveEmbed).toHaveBeenCalledWith("place-two-id");
+    expect(embedResolverMocks.resolveEmbed).toHaveBeenCalledWith("source-embed-id", { chatId: null });
+    expect(embedResolverMocks.resolveEmbed).toHaveBeenCalledWith("event-one-id", { chatId: null });
+    expect(embedResolverMocks.resolveEmbed).toHaveBeenCalledWith("place-two-id", { chatId: null });
     expect(fullscreenMocks.dispatchEmbedFullscreen).not.toHaveBeenCalled();
 
     unmount(component);
@@ -532,8 +533,8 @@ describe("EmbedsMapView", () => {
     expect(filterButton?.dataset.icon).toBe("close");
     expect(filterMenu?.getAttribute("data-layout")).toBe("results-panel");
     expect(filterMenu?.textContent).toContain("All results");
-    expect(filterMenu?.textContent).toContain("event");
-    expect(filterMenu?.textContent).toContain("place");
+    expect(filterMenu?.textContent).toContain("Event");
+    expect(filterMenu?.textContent).toContain("Place");
     expect(target.querySelector('[data-testid="embeds-map-view-list"]')).not.toBeNull();
     expect(target.querySelector('[data-testid="embeds-results-view-pane"]')).not.toBeNull();
     expect(target.querySelector('[data-testid="embeds-map-view-list"]')?.closest('[aria-hidden]')?.getAttribute("aria-hidden")).toBe("true");
@@ -582,10 +583,10 @@ describe("EmbedsMapView", () => {
     expect(overlap.style.getPropertyValue('--calendar-item-column')).toBe('1');
     expect(evening.style.getPropertyValue('--calendar-item-height-hours')).toBe('3.5');
     expect(evening.style.getPropertyValue('--calendar-item-columns')).toBe('1');
-    expect(morning.getAttribute('aria-label')).toBe('Morning workshop, 10:00 - 12:00, Studio');
+    expect(morning.getAttribute('aria-label')).toBe('Morning workshop, Sep 12, 2026, 10:00 – 12:00, Studio');
     expect(morning.textContent).not.toContain('08:00');
     expect(target.querySelector('[data-testid="embeds-results-view-calendar-week-label"]')?.textContent).toContain('Week 37 2026');
-    expect(target.querySelector<HTMLElement>('.calendar-week')?.style.getPropertyValue('--calendar-timeline-hours')).toBe('24');
+    expect(target.querySelector<HTMLElement>('[data-testid="embeds-results-view-calendar"]')?.style.getPropertyValue('--calendar-timeline-hours')).toBe('24');
     const overnight = items.filter((item) => item.textContent?.includes('Overnight connection'));
     expect(overnight).toHaveLength(2);
     expect(overnight.map((item) => item.style.getPropertyValue('--calendar-item-height-hours'))).toEqual(['1', '1']);
@@ -804,7 +805,8 @@ describe("EmbedsMapView", () => {
     expect(cards[0].textContent).toContain("Bonn Hbf");
     expect(cards[0].textContent).toContain("Muenchen Hbf");
     expect(cards[0].classList.contains("highlighted")).toBe(true);
-    expect(cards[0].querySelector('[data-testid="embed-preview"]')?.getAttribute("style")).toContain("height: 200px");
+    // The 200px card height is owned by the .map-view-card stylesheet, not by inline preview styles.
+    expect(cards[0].querySelector('[data-testid="embed-preview"]')).not.toBeNull();
     expect(target.textContent).not.toContain("Search connections");
     expect(target.textContent).not.toContain("0 connections");
     const map = target.querySelector('[data-testid="embeds-map-view-map"]');
@@ -839,10 +841,19 @@ describe("EmbedsMapView", () => {
     });
 
     await flush(target);
-    const decodeCountAfterLoad = embedResolverMocks.decodeToonContent.mock.calls.length;
+    // The zero-delay refresh scheduled by the ref/availability subscriptions settles before counting.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await flush(target);
 
     const filterButton = target.querySelector<HTMLButtonElement>('[data-testid="embeds-map-view-filter-button"]');
     expect(filterButton).not.toBeNull();
+    // Cards remount when the filter panel toggles and each real preview decodes its own content once.
+    // Take the baseline after one full open/close cycle so only decoding caused by applying filters counts.
+    filterButton!.click();
+    await tick();
+    filterButton!.click();
+    await flush(target);
+    const decodeCountAfterLoad = embedResolverMocks.decodeToonContent.mock.calls.length;
     filterButton!.click();
     await tick();
 
@@ -890,7 +901,10 @@ describe("EmbedsMapView", () => {
     expect(cards[0].textContent).toContain("Bonn Hbf");
     expect(cards[0].textContent).toContain("Muenchen Hbf");
     expect(target.querySelector('[data-testid="embeds-map-view-map"]')?.getAttribute("data-route-count")).toBe("1");
-    expect(embedResolverMocks.decodeToonContent.mock.calls.length).toBe(decodeCountAfterLoad);
+    // Applying filters never re-decodes the two route entries (that would add at least two decodes per
+    // change). The only permitted extra decode is the single remaining card's preview mounting once
+    // when the closed filter panel brings it back.
+    expect(embedResolverMocks.decodeToonContent.mock.calls.length).toBeLessThanOrEqual(decodeCountAfterLoad + cards.length);
 
     filterButton!.click();
     await tick();

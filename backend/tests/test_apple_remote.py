@@ -1,3 +1,4 @@
+# contract-test-file: tooling
 """Tests for the redacted Apple remote command wrapper.
 
 The wrapper is a local automation guardrail for Tailscale/SSH access to a trusted
@@ -9,13 +10,20 @@ destructive command refusal.
 from __future__ import annotations
 
 import base64
+import importlib
 import importlib.util
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+# The script imports sibling helpers by bare name, so scripts/ must be importable.
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
 APPLE_REMOTE_PATH = REPO_ROOT / "scripts" / "apple_remote.py"
 spec = importlib.util.spec_from_file_location("apple_remote", APPLE_REMOTE_PATH)
 assert spec and spec.loader
@@ -30,6 +38,15 @@ VALID_WHATS_NEW = "\n".join([
     "Updates TestFlight deployment guardrails.",
     "Documents verification evidence for releases.",
 ])
+
+
+@pytest.fixture
+def guard(tmp_path, monkeypatch):
+    """Bind the Mac no-delete guard to a task identity and a temporary stop store."""
+    module = importlib.import_module("apple_no_delete_guard")
+    monkeypatch.setattr(module, "STATE_PATH", tmp_path / "stops.sqlite3")
+    monkeypatch.setenv("CODEX_THREAD_ID", "test-thread")
+    return module
 
 
 def completed(stdout: str = "", stderr: str = "", returncode: int = 0) -> subprocess.CompletedProcess[str]:
@@ -96,19 +113,23 @@ def test_redacts_macos_temporary_build_paths() -> None:
     assert "<macos-peer-tmp>" in redacted
 
 
-def test_refuses_destructive_remote_command_without_flag() -> None:
+def test_refuses_destructive_remote_command_even_with_legacy_flag(guard) -> None:
     config = apple_remote.RemoteConfig(target="operator@macos-peer.example.invalid", repo_path=None, source="test")
+    dispatched: list[list[str]] = []
 
-    try:
-        apple_remote.run_remote(config, "rm -rf /tmp/example", runner=lambda _: completed())
-    except apple_remote.AppleRemoteError as exc:
-        assert "destructive" in str(exc)
-    else:
-        raise AssertionError("Expected AppleRemoteError")
+    with pytest.raises(guard.MacDeletionStop):
+        apple_remote.run_remote(
+            config,
+            "rm -rf /tmp/example",
+            runner=lambda command: dispatched.append(command) or completed(),
+            allow_destructive=True,
+        )
+
+    assert dispatched == []
 
 
-def test_destructive_guard_does_not_match_substrings() -> None:
-    assert not apple_remote.has_destructive_token("xcodebuild -destination 'platform=iOS Simulator,name=iPhone 17' build")
+def test_destructive_guard_does_not_match_substrings(guard) -> None:
+    assert not guard.explicit_deletion("xcodebuild -destination 'platform=iOS Simulator,name=iPhone 17' build")
 
 
 def test_repo_command_quotes_repo_path() -> None:
@@ -142,7 +163,7 @@ def test_strips_optional_command_separator() -> None:
     assert apple_remote.strip_command_separator(["git", "status"]) == ["git", "status"]
 
 
-def test_cleanup_allows_simulator_shutdown_command() -> None:
+def test_cleanup_simulator_shutdown_is_not_dispatched_without_audited_implementation(guard) -> None:
     config = apple_remote.RemoteConfig(target="operator@macos-peer.example.invalid", repo_path=None, source="test")
     commands: list[list[str]] = []
 
@@ -150,15 +171,14 @@ def test_cleanup_allows_simulator_shutdown_command() -> None:
         commands.append(command)
         return completed()
 
-    exit_code = apple_remote.run_remote(
-        config,
-        apple_remote.shell_join(["xcrun", "simctl", "shutdown", "booted"]),
-        runner=runner,
-        allow_destructive=True,
-    )
+    with pytest.raises(guard.UnsupportedRemoteOperation):
+        apple_remote.run_remote(
+            config,
+            apple_remote.shell_join(["xcrun", "simctl", "shutdown", "booted"]),
+            runner=runner,
+        )
 
-    assert exit_code == 0
-    assert commands[0][-1] == "xcrun simctl shutdown booted"
+    assert commands == []
 
 
 def test_install_ios_device_command_uses_configuration_and_provisioning_flag() -> None:
@@ -244,7 +264,7 @@ def test_upload_testflight_macos_command_uses_mac_app_store_export() -> None:
     assert "installerSigningCertificate" in script
     assert "distribution_identity_sha1 if target_platform == \"macos\"" in script
     assert "archive_entitlements_stamp=passed" in script
-    assert "OpenMatesPasskey.entitlements" in script
+    assert "stamp_unsigned_macos_archive" in script
     assert "bundle_id_create=passed" in script
     assert '"platform": bundle_id_platform' in script
     assert "CODE_SIGNING_ALLOWED=NO" in script

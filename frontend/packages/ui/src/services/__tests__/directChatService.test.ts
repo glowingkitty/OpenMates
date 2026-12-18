@@ -36,7 +36,7 @@ vi.mock('../userDB', () => ({ userDB: {
   setAccountChatKeyCache: (...args: unknown[]) => testState.cacheWrite(...args),
 } }));
 vi.mock('../../stores/userProfile', () => ({ userProfile: testState.profile }));
-vi.mock('../../stores/authStore', () => ({ authStore: testState.auth }));
+vi.mock('../../stores/authState', () => ({ authStore: testState.auth }));
 vi.mock('../../stores/teamStore', () => ({
   getActiveTeamContextSnapshot: () => testState.context,
   isActiveTeamContext: (id: string, epoch: number) => id === testState.context.teamId && epoch === testState.context.epoch,

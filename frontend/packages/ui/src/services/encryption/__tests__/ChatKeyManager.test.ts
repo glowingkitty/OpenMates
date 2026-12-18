@@ -1,3 +1,4 @@
+// contract-test-file: infrastructure
 // frontend/packages/ui/src/services/encryption/__tests__/ChatKeyManager.test.ts
 // @privacy-promise: client-side-chat-encryption
 // Integration tests for ChatKeyManager — covers every known bug pattern from git history.
@@ -974,6 +975,7 @@ describe("ChatKeyManager -- key-before-content guarantee (KEYS-04)", () => {
 
   afterEach(() => {
     mgr.clearAll();
+    vi.useRealTimers();
   });
 
   it("KEYS-04: withKey buffers operation and flushes when key arrives via injectKey", async () => {
@@ -1029,12 +1031,14 @@ describe("ChatKeyManager -- key-before-content guarantee (KEYS-04)", () => {
 
     // Queue a withKey operation -- key never arrives
     const opPromise = mgr.withKey("chat-1", "decrypt-timeout-test", callback);
+    // Attach the rejection handler before the timer fires so it is never unhandled
+    const timeoutAssertion = expect(opPromise).rejects.toThrow(/not available.*within.*30000ms/i);
 
     // Advance time past the 30s timeout
     await vi.advanceTimersByTimeAsync(31_000);
 
     // The promise should reject with a timeout error
-    await expect(opPromise).rejects.toThrow(/not available.*within.*30000ms/i);
+    await timeoutAssertion;
 
     // Callback should never have been called
     expect(callback).not.toHaveBeenCalled();

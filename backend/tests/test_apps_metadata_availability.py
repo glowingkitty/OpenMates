@@ -66,7 +66,9 @@ def test_skill_metadata_response_preserves_providers() -> None:
 
     payload = item.model_dump()
 
-    assert payload["providers"] == [{"name": "Google", "display_name": None, "no_api_key": True}]
+    assert payload["providers"] == [
+        {"name": "Google", "display_name": None, "no_api_key": True, "installed": False}
+    ]
 
 
 # contract-test: supporting surface=rest_api assertions=ai-model-routing.catalog.capability-recommendation-variants

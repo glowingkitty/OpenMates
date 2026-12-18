@@ -11,6 +11,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import importlib
+
 import pytest
 
 from backend.core.api.app.tasks import workflow_tasks
@@ -50,14 +52,15 @@ async def test_workflow_tasks_initialize_only_core_services(monkeypatch: pytest.
         def __init__(self, *_args: object, **_kwargs: object) -> None:
             raise AssertionError("workflow task initialized a non-core service")
 
-    for service_name in (
-        "S3UploadService",
-        "InvoiceTemplateService",
-        "CreditNoteTemplateService",
-        "EmailTemplateService",
-        "TranslationService",
+    # base_task imports these services lazily, so patch the defining modules.
+    for module_path, service_name in (
+        ("backend.core.api.app.services.s3.service", "S3UploadService"),
+        ("backend.core.api.app.services.pdf.invoice", "InvoiceTemplateService"),
+        ("backend.core.api.app.services.pdf.credit_note", "CreditNoteTemplateService"),
+        ("backend.core.api.app.services.email_template", "EmailTemplateService"),
     ):
-        monkeypatch.setattr(base_task, service_name, ForbiddenService)
+        monkeypatch.setattr(importlib.import_module(module_path), service_name, ForbiddenService)
+    monkeypatch.setattr(base_task, "TranslationService", ForbiddenService)
 
     async def initialize_all_services(_task: base_task.BaseServiceTask) -> None:
         raise AssertionError("workflow task called the full service initializer")

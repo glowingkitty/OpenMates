@@ -97,10 +97,14 @@ def test_workflow_list_prioritizes_next_scheduled_runs_then_recent_remaining_ent
     scheduled_earlier = service.create_workflow("alice", "Scheduled earlier", ready_scheduled_graph(), enabled=True)
     disabled = service.create_workflow("alice", "Disabled", scheduled_title_draft_graph())
     draft = service.create_workflow("alice", "Draft", manual_title_draft_graph())
-    manual = service.create_workflow("alice", "Manual", ready_manual_graph(), enabled=True)
+    manual = service.create_workflow("alice", "Manual", ready_manual_graph())
 
-    repository.workflows[scheduled_later.id].update({"next_run_at": 300, "updated_at": 10})
-    repository.workflows[scheduled_earlier.id].update({"next_run_at": 100, "updated_at": 20})
+    # The list projects next_run_at from the durable trigger, never from record JSON.
+    for workflow_id, next_run_at in ((scheduled_later.id, 300), (scheduled_earlier.id, 100)):
+        trigger = next(item for item in repository.triggers.values() if item["workflow_id"] == workflow_id)
+        trigger.update({"enabled": True, "next_run_at": next_run_at})
+    repository.workflows[scheduled_later.id]["updated_at"] = 10
+    repository.workflows[scheduled_earlier.id]["updated_at"] = 20
     repository.workflows[disabled.id]["updated_at"] = 400
     repository.workflows[draft.id].update({"status": WorkflowStatus.DRAFT.value, "updated_at": 300})
     repository.workflows[manual.id]["updated_at"] = 200

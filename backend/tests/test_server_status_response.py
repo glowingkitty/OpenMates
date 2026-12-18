@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 """Regression tests for self-host server-status response shape.
 
 Self-hosted installs must not surface cloud payment state. The UI hides billing
@@ -7,6 +8,7 @@ payment_enabled for their existing settings behavior.
 
 import importlib
 import sys
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -27,11 +29,16 @@ def _install_settings_route_dependency_stubs() -> dict[str, ModuleType | None]:
         module = ModuleType(name)
         for key, value in attrs.items():
             setattr(module, key, value)
+        if name == "backend.core.api.app.services.directus":
+            # The stub stands in for a package: its real submodules (team_methods) stay importable.
+            module.__path__ = [str(Path(__file__).parents[1] / "core/api/app/services/directus")]
         sys.modules[name] = module
 
     _stub_module(
         "backend.core.api.app.services.directus",
         DirectusService=type("DirectusService", (), {}),
+        # Keep it a package so submodule imports such as ``.team_methods`` resolve.
+        __path__=[str(Path(__file__).resolve().parents[1] / "core/api/app/services/directus")],
     )
     _stub_module(
         "backend.core.api.app.services.cache",
@@ -58,6 +65,12 @@ def _install_settings_route_dependency_stubs() -> dict[str, ModuleType | None]:
     _stub_module(
         "backend.core.api.app.routes.auth_routes.auth_utils",
         validate_username=lambda username: username,
+        validate_password=lambda password: (True, ""),
+        verify_allowed_origin=lambda *_args, **_kwargs: None,
+        verify_auth_client=lambda *_args, **_kwargs: None,
+        get_cookie_domain=lambda *_args, **_kwargs: None,
+        clear_auth_cookie=lambda *_args, **_kwargs: None,
+        get_token_hash=lambda token: token,
     )
     _stub_module(
         "backend.core.api.app.services.directus.user.user_lookup",

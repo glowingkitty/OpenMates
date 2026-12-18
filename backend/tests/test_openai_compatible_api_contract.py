@@ -411,19 +411,19 @@ def test_public_current_promotions_use_real_provider_yaml_and_live_config_resolv
     }
     monkeypatch.setattr(config_module, "utc_today", lambda: date(2026, 10, 14))
     client = _client(config=config, secrets_manager=FakeSecretsManager(
-        configured={"google_ai_studio", "mistral"}), override_auth=False)
+        configured={"google_ai_studio", "mistral_ai"}), override_auth=False)
     response = client.get("/v1/models")
     assert response.status_code == 200
     catalog = {model["id"]: model for model in response.json()["data"]}
     argon = catalog["google/gemini-4-argon"]
     mistral = catalog["mistral/mistral-large-4"]
-    for key, value in {"input": 160, "cache_read": 3200, "output": 30}.items():
+    for key, value in {"input": 335, "cache_read": 6670, "output": 70}.items():
         assert argon["openmates"]["pricing"][key] == value
     assert argon["openmates"]["active_temporary_price"]["expires_on"] == "2026-11-30"
     assert argon["openmates"]["active_temporary_price"]["eligible_hosts"] == ["google_ai_studio"]
-    for key, value in {"input": 490, "cache_read": 4760, "output": 158}.items():
+    for key, value in {"input": 985, "cache_read": 9525, "output": 320}.items():
         assert mistral["openmates"]["pricing"][key] == value
-    assert "expires_on" not in mistral["openmates"]["active_temporary_price"]
+    assert mistral["openmates"]["active_temporary_price"]["expires_on"] == "2026-11-08"
     for model in (argon, mistral):
         metadata = model["openmates"]["active_temporary_price"]
         assert "costs" not in metadata

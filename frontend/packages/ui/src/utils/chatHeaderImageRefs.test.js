@@ -2,11 +2,11 @@
  * Regression for assistant-linked chat header image priority.
  * Covers block previews, inline links and legacy link marks in reading order.
  * Grouped tool cards are fallback sources, not explicit assistant references.
- * Runs locally with Node and makes no network requests.
+ * Runs under Vitest and makes no network requests.
  * Architecture: docs/architecture/messaging/embeds.md
  */
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { collectHeaderImageRefs } from '../components/embeds/embedPreviewHydration.ts';
 
 // contract-test: supporting surface=gui.web assertions=chat-share-settings.shared-link-open

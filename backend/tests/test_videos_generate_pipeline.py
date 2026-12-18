@@ -1,8 +1,8 @@
 # backend/tests/test_videos_generate_pipeline.py
 #
 # Contract tests for one videos.generate request (generate_pipeline.run_generate):
-# a composed video is stored, charged once (author tokens plus 5 credits per
-# started sandbox minute) and delivered as ONE child with timeline and source;
+# a composed video is stored, charged once (author tokens plus the catalog
+# per_minute price, billed per sandbox second) and delivered as ONE child with timeline and source;
 # a compose failure, a change request or an unreachable routing model publish a
 # failed child and charge nothing; a generative clip carries made_by and a
 # one-clip timeline. The composer, storage, billing route and safety are fakes.
@@ -220,7 +220,7 @@ async def test_composed_video_is_stored_charged_once_and_one_child(world: World)
     assert world.stored == 1 and len(world.published) == 1
     [charge] = world.charges
     # 6500 input tokens / 1000 + 2900 output tokens / 500 = 12.3 → 12, plus 10 + 20 for a 50 s and a 70 s render (10 credits per started minute).
-    assert charge["credits"] == 42 and charge["event_id"] == "child-1"
+    assert charge["credits"] == 33 and charge["event_id"] == "child-1"
     assert charge["usage_details"]["sandbox_runs"] == 2
     child = world.published[0]
     assert child["made_by"] == "composed" and child["routing_decided_by"] == "request_mode"
@@ -410,8 +410,8 @@ async def test_charge_is_author_tokens_plus_sandbox_plus_the_generated_audio(wor
     world.video = _audio_video()
     await pipeline.run_generate(_Task(), "videos", "generate", _arguments())
     [charge] = world.charges
-    # 42 for the author and the sandbox (see the test above), 3 s speech 6, 2 s sound 30, one music track 120.
-    assert charge["credits"] == 42 + 6 + 30 + 120
+    # 33 for the author and the sandbox (see the test above), 3 s speech 6, 2 s sound 30, one music track 120.
+    assert charge["credits"] == 33 + 6 + 30 + 120
     details = charge["usage_details"]
     assert details["audio_credits"] == {"speech": 6, "sound": 30, "music": 120, "total": 156}
     assert details["sandbox_runs"] == 2
@@ -425,7 +425,7 @@ async def test_charge_is_author_tokens_plus_sandbox_plus_the_generated_audio(wor
 @pytest.mark.asyncio
 async def test_a_video_without_sound_has_no_audio_charge_and_says_so(world: World) -> None:
     await pipeline.run_generate(_Task(), "videos", "generate", _arguments())
-    assert world.charges[0]["credits"] == 42 and "audio_credits" not in world.charges[0]["usage_details"]
+    assert world.charges[0]["credits"] == 33 and "audio_credits" not in world.charges[0]["usage_details"]
     assert world.published[0]["has_audio"] is False
 
 
@@ -459,7 +459,7 @@ async def test_audio_balance_check_adds_the_estimate_to_the_cost_so_far(world: W
     monkeypatch.setattr(pipeline, "ensure_credit_headroom", headroom)
     afford = pipeline._audio_afford(_Task(), user_id="user-1", team_id=None, log_prefix="[t]")
     await afford(172, _video().usage, _video().sandbox_seconds)
-    assert seen == [42 + 172]
+    assert seen == [33 + 172]
     async def refuse(**_kwargs: Any) -> None:
         raise pipeline.BillingError("not enough credits")
 

@@ -1,3 +1,4 @@
+// contract-test-file: infrastructure
 /**
  * frontend/packages/ui/src/components/interactive_questions/utils/questionState.test.ts
  *
@@ -6,9 +7,15 @@
  * responses from a truncated/shared window must not falsely select a card.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Message } from "../../../types/chat";
 import { findSubsequentResponse } from "./questionState";
+
+// questionState only needs the sync service at send time; loading the real one registers socket listeners.
+vi.mock("../../../services/chatSyncService", () => ({
+  chatSyncService: { addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(), sendNewMessage: vi.fn() },
+}));
+vi.mock("../../../services/db", () => ({ chatDB: { saveMessage: vi.fn(), getChat: vi.fn(), updateChat: vi.fn() } }));
 
 const QUESTION_ID = "question-1";
 

@@ -531,7 +531,7 @@ skills:
     external_data: true
     workflow:
       available: false
-      unavailable_reason: Browse workflow execution and resumable user handoff are not implemented yet.
+      unavailable_reason: WORKFLOW_SKILL_NOT_IMPLEMENTED
     exclude_fields_for_llm:
     - screenshot_base64
     - metrics.model_calls

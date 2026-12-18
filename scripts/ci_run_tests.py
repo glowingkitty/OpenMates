@@ -4512,33 +4512,26 @@ def main():
                 cwd=ROOT,
                 check=True,
             )
-            pytest_selection = selection or ["backend/tests"]
-            pytest_policy = (
-                []
-                if selection
-                else [
-                    "-m",
-                    "not integration and not slow and not vault and not benchmark and not provider_contract",
-                    "--ignore=backend/tests/fixtures",
-                    "--ignore=backend/tests/provider_contracts",
-                    "--ignore=backend/tests/test_encryption_service.py",
-                    "--ignore=backend/tests/test_integration_encryption.py",
-                    "--ignore=backend/tests/test_status_service_v2.py",
-                    "--continue-on-collection-errors",
+            policy_marker = (
+                "not integration and not slow and not vault and not benchmark "
+                "and not provider_contract"
+            )
+            if selection:
+                command = [
+                    sys.executable, "-m", "pytest", *selection,
+                    "--json-report", "--json-report-file=test-results/ci-pytest.json",
                 ]
-            )
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "pytest",
-                    *pytest_selection,
-                    "--json-report",
-                    "--json-report-file=test-results/ci-pytest.json",
-                    *pytest_policy,
-                ],
-                cwd=ROOT,
-            )
+            else:
+                # Broad run: one interpreter per file (see ci_pytest_isolated.py).
+                command = [
+                    sys.executable, "scripts/ci_pytest_isolated.py",
+                    "--report", "test-results/ci-pytest.json",
+                    "--ignore", "backend/tests/test_encryption_service.py",
+                    "--ignore", "backend/tests/test_integration_encryption.py",
+                    "--ignore", "backend/tests/test_status_service_v2.py",
+                    "--", "-m", policy_marker,
+                ]
+            result = subprocess.run(command, cwd=ROOT)
             failed_tests = pytest_failures(RESULTS / "ci-pytest.json")
             results = [
                 {
@@ -4589,7 +4582,10 @@ def main():
                         "vitest",
                         "run",
                         "--reporter=json",
-                        "--outputFile="
+                        # The json reporter alone hides unhandled errors, which still
+                        # fail the run; the dot reporter prints them to the job log.
+                        "--reporter=dot",
+                        "--outputFile.json="
                         + str(RESULTS / f"ci-unit-{directory.name}.json"),
                     ],
                     cwd=directory,
@@ -4602,44 +4598,70 @@ def main():
                     }
                 )
             cli = ROOT / "frontend/packages/openmates-cli"
-            with (RESULTS / "ci-unit-cli.log").open("w") as output:
-                result = subprocess.run(
-                    [
-                        pinned_node(),
-                        "--test",
-                        "--experimental-strip-types",
-                        "--loader",
-                        "./tests/loader.mjs",
-                        "tests/account-import.test.ts",
-                        "tests/account-import-sdk.test.ts",
-                    ],
-                    cwd=cli,
-                    stdout=output,
-                    stderr=subprocess.STDOUT,
-                    timeout=300,
-                )
-            results.append({"suite": "cli-accounts", "exit_code": result.returncode})
-            with (RESULTS / "ci-unit-cli-plans.log").open("w") as output:
-                plan_result = subprocess.run(
-                    [
-                        pinned_node(),
-                        "--test",
-                        "--experimental-strip-types",
-                        "--loader",
-                        "./tests/loader.mjs",
-                        "tests/plans.test.ts",
-                        "tests/sdk-plans.test.ts",
-                        "tests/sdk-cleartext-boundary.test.ts",
-                        "tests/sdk.test.ts",
-                        "tests/teams-permissions.test.ts",
-                        "tests/cli.test.ts",
-                    ],
-                    cwd=cli,
-                    stdout=output,
-                    stderr=subprocess.STDOUT,
-                    timeout=300,
-                )
-            results.append({"suite": "cli-plans", "exit_code": plan_result.returncode})
+            # tests/cli.test.ts imports dist/index.js and spawns dist/cli.js.
+            build_log = RESULTS / "ci-unit-cli-build.log"
+            with build_log.open("w") as build_output:
+                try:
+                    build = subprocess.run(
+                        ["pnpm", "run", "build"],
+                        cwd=cli,
+                        stdout=build_output,
+                        stderr=subprocess.STDOUT,
+                        timeout=600,
+                    )
+                    build_code = build.returncode
+                except subprocess.TimeoutExpired:
+                    build_code = 124
+            results.append({"suite": "cli-build", "exit_code": build_code})
+
+            def run_cli_node_test(suite: str, log_name: str, files: list[str]) -> None:
+                # One subprocess and one timeout per file: a hang is recorded
+                # as exit 124 for that file and never loses the other results.
+                for name in files:
+                    log = RESULTS / f"{log_name}-{Path(name).stem}.log"
+                    with log.open("w") as output:
+                        try:
+                            code = subprocess.run(
+                                [
+                                    pinned_node(),
+                                    "--test",
+                                    "--experimental-strip-types",
+                                    "--loader",
+                                    "./tests/loader.mjs",
+                                    name,
+                                ],
+                                cwd=cli,
+                                stdout=output,
+                                stderr=subprocess.STDOUT,
+                                timeout=300,
+                            ).returncode
+                        except subprocess.TimeoutExpired:
+                            output.write("\nTIMEOUT after 300s\n")
+                            code = 124
+                    results.append(
+                        {"suite": f"{suite}/{Path(name).name}", "exit_code": code}
+                    )
+
+            run_cli_node_test(
+                "cli-accounts",
+                "ci-unit-cli-accounts",
+                [
+                    "tests/account-import.test.ts",
+                    "tests/account-import-sdk.test.ts",
+                ],
+            )
+            run_cli_node_test(
+                "cli-plans",
+                "ci-unit-cli-plans",
+                [
+                    "tests/plans.test.ts",
+                    "tests/sdk-plans.test.ts",
+                    "tests/sdk-cleartext-boundary.test.ts",
+                    "tests/sdk.test.ts",
+                    "tests/teams-permissions.test.ts",
+                    "tests/cli.test.ts",
+                ],
+            )
         else:
             raise ValueError("Unknown test mode")
     except Exception as exc:

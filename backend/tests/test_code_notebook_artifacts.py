@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 # backend/tests/test_code_notebook_artifacts.py
 #
 # Contract tests for the Code app notebook embed metadata and nbformat
@@ -53,6 +54,14 @@ print(daily)
 """
 
 
+# The service only decrypts cache payloads carrying the Vault envelope prefix.
+VAULT_PREFIX = "vault:v1:"
+
+
+def _plain(encrypted_content: str) -> str:
+    return encrypted_content.removeprefix(VAULT_PREFIX)
+
+
 class FakeRedisClient:
     def __init__(self) -> None:
         self.values: dict[str, str] = {}
@@ -87,13 +96,17 @@ class FakeCacheService:
     async def add_pending_embed(self, user_id: str, embed_id: str) -> None:
         self.pending_embeds.append((user_id, embed_id))
 
+    async def cache_required_ai_embed(self, user_id, chat_id, embed_id, encrypted_json, *, payload_ttl, index_ttl):
+        await self._client.set(f"embed:{embed_id}", encrypted_json, ex=payload_ttl)
+        return True
+
 
 class FakeEncryptionService:
     async def encrypt_with_user_key(self, content: str, vault_key_id: str):
-        return content, "test-key-version"
+        return f"{VAULT_PREFIX}{content}", "test-key-version"
 
     async def decrypt_with_user_key(self, encrypted_content: str, vault_key_id: str):
-        return encrypted_content
+        return encrypted_content.removeprefix(VAULT_PREFIX)
 
 
 def test_code_app_declares_notebook_embed_type() -> None:
@@ -187,7 +200,7 @@ async def test_ipynb_code_artifact_creates_notebook_embed(monkeypatch: pytest.Mo
 
     cached_placeholder = json.loads(cache._client.values[f"embed:{created['embed_id']}"])
     assert cached_placeholder["type"] == "notebook"
-    placeholder_content = json.loads(cached_placeholder["encrypted_content"])
+    placeholder_content = json.loads(_plain(cached_placeholder["encrypted_content"]))
     assert placeholder_content["type"] == "notebook"
     assert placeholder_content["filename"] == "weather.ipynb"
     assert placeholder_content["status"] == "processing"
@@ -207,7 +220,7 @@ async def test_ipynb_code_artifact_creates_notebook_embed(monkeypatch: pytest.Mo
 
     assert ok is True
     cached_final = json.loads(cache._client.values[f"embed:{created['embed_id']}"])
-    final_content = json.loads(cached_final["encrypted_content"])
+    final_content = json.loads(_plain(cached_final["encrypted_content"]))
     assert cached_final["type"] == "notebook"
     assert cached_final["version_number"] == 2
     assert cached_final["content_hash"] == "notebook-source-v2"
@@ -266,7 +279,7 @@ async def test_python_percent_cell_script_creates_notebook_embed(monkeypatch: py
 
     assert ok is True
     cached_final = json.loads(cache._client.values[f"embed:{created['embed_id']}"])
-    final_content = json.loads(cached_final["encrypted_content"])
+    final_content = json.loads(_plain(cached_final["encrypted_content"]))
     assert cached_final["type"] == "notebook"
     assert final_content["type"] == "notebook"
     assert final_content["filename"] == "berlin_bike_weather.ipynb"
@@ -315,7 +328,7 @@ async def test_python_percent_cell_update_promotes_existing_code_embed(monkeypat
 
     assert ok is True
     cached_final = json.loads(cache._client.values[f"embed:{created['embed_id']}"])
-    final_content = json.loads(cached_final["encrypted_content"])
+    final_content = json.loads(_plain(cached_final["encrypted_content"]))
     assert cached_final["type"] == "notebook"
     assert final_content["type"] == "notebook"
     assert final_content["filename"] == "weather_cells.ipynb"

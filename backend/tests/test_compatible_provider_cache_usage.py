@@ -237,6 +237,7 @@ def test_sdk_adapters_keep_cache_usage_on_empty_choices(monkeypatch, host, strea
                 "api_key": "test",
                 "base_url": "https://local.test",
                 "supports_tools": True,
+                "timeout_seconds": 30,
             },
         )
         fn = module._invoke_local_openai_compatible_chat_completions

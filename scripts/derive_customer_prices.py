@@ -5,7 +5,9 @@ Reads ``pricing`` from backend/config/backend_config.yml (margin, 5-credit
 rounding step, zero-cost minimum), derives the customer ``pricing`` of every
 provider model, temporary tariff, provider request price and app skill, and
 prints a before/after table. ``--write`` stores the derived values in the YAML
-files, changing only the affected numbers. ``--check`` exits 1 when a
+files, changing only the affected numbers. A skill's ``price_override`` block records a
+deliberate deviation (pricing, reason, approved_by, recorded_on); it is the price
+``--check`` expects and ``--write`` keeps. ``--check`` exits 1 when a
 stored price differs from its derivation.
 
 Usage:
@@ -26,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from backend.shared.python_utils.cost_plus_pricing import (  # noqa: E402 - repository root is added above.
-    CostPlusPricingError, PricingSettings, derive_declared_pricing, derive_model_pricing, load_pricing_settings,
+    CostPlusPricingError, PricingSettings, apply_price_override, derive_declared_pricing, derive_model_pricing, load_pricing_settings,
 )
 from scripts.yaml_exact_edit import replace_scalars  # noqa: E402 - repository root is added above.
 
@@ -100,9 +102,12 @@ def iter_items(settings: PricingSettings, errors: list[str]) -> Iterator[dict[st
             if not isinstance(skill, dict) or not skill.get("pricing"):
                 continue
             item = f"{path.parent.name}.{skill['id']}"
+            derived = _derive(errors, derive_declared_pricing, skill["pricing"], skill.get("supplier_costs") or {},
+                              settings=settings, model_pricing=model_pricing, item=item)
+            if derived is not None:
+                derived = _derive(errors, apply_price_override, derived, skill.get("price_override"), item=item)
             yield {"file": path, "item": item, "path": ("skills", index, "pricing"), "before": skill["pricing"],
-                   "after": _derive(errors, derive_declared_pricing, skill["pricing"], skill.get("supplier_costs") or {},
-                                    settings=settings, model_pricing=model_pricing, item=item)}
+                   "after": derived}
 
 
 def table(rows: list[dict[str, Any]], settings: PricingSettings) -> str:

@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 # backend/tests/test_security_regressions.py
 #
 # Focused regression tests for merge-blocking security fixes.
@@ -246,6 +247,9 @@ async def test_store_account_lifecycle_contact_email_uses_vault_encryption():
     directus_service.update_item = AsyncMock()
     encryption_service = AsyncMock()
     encryption_service.encrypt_account_contact_email = AsyncMock(return_value="vault:v1:encrypted-email")
+    directus_service.get_user_fields_direct = AsyncMock(return_value={"vault_key_id": "key-1"})
+    directus_service.update_user = AsyncMock(return_value=True)
+    encryption_service.encrypt_with_user_key = AsyncMock(return_value=("vault:v1:notification", 1))
 
     stored = await store_account_lifecycle_contact_email(
         directus_service,
@@ -281,6 +285,9 @@ async def test_store_account_lifecycle_contact_email_updates_existing_record():
     directus_service.update_item = AsyncMock(return_value={"id": "bed33190-7517-5958-9b7f-bc9fd4e7cb2a"})
     encryption_service = AsyncMock()
     encryption_service.encrypt_account_contact_email = AsyncMock(return_value="vault:v1:new-email")
+    directus_service.get_user_fields_direct = AsyncMock(return_value={"vault_key_id": "key-1"})
+    directus_service.update_user = AsyncMock(return_value=True)
+    encryption_service.encrypt_with_user_key = AsyncMock(return_value=("vault:v1:notification", 1))
 
     stored = await store_account_lifecycle_contact_email(
         directus_service,
@@ -311,6 +318,9 @@ async def test_store_account_lifecycle_contact_email_updates_after_duplicate_cre
     directus_service.update_item = AsyncMock(return_value={"id": "bed33190-7517-5958-9b7f-bc9fd4e7cb2a"})
     encryption_service = AsyncMock()
     encryption_service.encrypt_account_contact_email = AsyncMock(return_value="vault:v1:race-email")
+    directus_service.get_user_fields_direct = AsyncMock(return_value={"vault_key_id": "key-1"})
+    directus_service.update_user = AsyncMock(return_value=True)
+    encryption_service.encrypt_with_user_key = AsyncMock(return_value=("vault:v1:notification", 1))
 
     stored = await store_account_lifecycle_contact_email(
         directus_service,

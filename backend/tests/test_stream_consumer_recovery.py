@@ -171,6 +171,9 @@ class _PersistCache:
         self.events: list[tuple[str, dict]] = []
         self.read_status_updates: list[tuple[str, str, int]] = []
 
+    async def get(self, _key: str):
+        return None
+
     async def get_chat_list_item_data(self, _user_id: str, _chat_id: str, refresh_ttl: bool = False):
         return None  # cache miss: unread counter falls back to Directus
 
@@ -806,7 +809,7 @@ def test_sub_chat_parent_continuation_preserves_inference_without_reusing_execut
         return SimpleNamespace(id="77777777-7777-4777-8777-777777777777")
 
     monkeypatch.setattr(stream_consumer.celery_config.app, "send_task", fake_send_task)
-    cache = SimpleNamespace(set=AsyncMock(return_value=True))
+    cache = SimpleNamespace(get=AsyncMock(return_value=None), set=AsyncMock(return_value=True))
 
     asyncio.run(
         stream_consumer._dispatch_sub_chat_parent_continuation(
@@ -889,7 +892,7 @@ def test_sub_chat_parent_continuation_inherits_legacy_admission_as_root(monkeypa
 
     monkeypatch.setattr(stream_consumer.celery_config.app, "send_task", fake_send_task)
     asyncio.run(stream_consumer._dispatch_sub_chat_parent_continuation(
-        cache_service=SimpleNamespace(set=AsyncMock(return_value=True)),
+        cache_service=SimpleNamespace(get=AsyncMock(return_value=None), set=AsyncMock(return_value=True)),
         pending_context={
             "parent_request_data": original_request.model_dump(mode="json"),
             "skill_config_dict": {},
@@ -1376,7 +1379,7 @@ def test_partial_text_followed_by_terminal_failure_is_failed_and_not_billed(monk
         result = asyncio.run(stream_consumer._consume_main_processing_stream(
             task_id="task-1", request_data=request, preprocessing_result=PreprocessingResult(can_proceed=True),
             base_instructions={}, directus_service=None, encryption_service=None, user_vault_key_id=None,
-            all_mates_configs=[], discovered_apps_metadata={}, cache_service=SimpleNamespace(),
+            all_mates_configs=[], discovered_apps_metadata={}, cache_service=SimpleNamespace(get=AsyncMock(return_value=None)),
         ))
 
     # An anonymous user's sign-up limit is an expected rejection: the hourly
@@ -1469,7 +1472,7 @@ def test_app_skill_output_followed_by_stream_exception_is_failed_and_not_billed(
     result = asyncio.run(stream_consumer._consume_main_processing_stream(
         task_id="task-1", request_data=request, preprocessing_result=PreprocessingResult(can_proceed=True),
         base_instructions={}, directus_service=None, encryption_service=None, user_vault_key_id=None,
-        all_mates_configs=[], discovered_apps_metadata={}, cache_service=SimpleNamespace(set=AsyncMock()),
+        all_mates_configs=[], discovered_apps_metadata={}, cache_service=SimpleNamespace(get=AsyncMock(return_value=None), set=AsyncMock()),
     ))
 
     assert app_skill_reference.strip() in result[0]
@@ -1585,7 +1588,7 @@ def test_sealed_metadata_barrier_waits_after_internal_frames_before_visible_or_t
             preprocessing_result=PreprocessingResult(can_proceed=True),
             base_instructions={}, directus_service=None, encryption_service=None,
             user_vault_key_id=None, all_mates_configs=[], discovered_apps_metadata={},
-            cache_service=SimpleNamespace(), before_first_chunk_publish=sealed_metadata_notice,
+            cache_service=SimpleNamespace(get=AsyncMock(return_value=None)), before_first_chunk_publish=sealed_metadata_notice,
         ))
         await asyncio.wait_for(internal_consumed.wait(), 1)
         assert not seal_started.is_set(), "internal setup frames must leave metadata/provider overlap open"
@@ -1739,7 +1742,7 @@ def test_deep_research_verifier_dispatch_failure_yields_qualified_terminal_answe
         sent.append(kwargs)
         return SimpleNamespace(id=kwargs["task_id"])
     monkeypatch.setattr(stream_consumer.celery_config.app, "send_task", send)
-    cache = SimpleNamespace(set=AsyncMock(return_value=True))
+    cache = SimpleNamespace(get=AsyncMock(return_value=None), set=AsyncMock(return_value=True))
     assert asyncio.run(stream_consumer._dispatch_sub_chat_parent_continuation(cache_service=cache,
         pending_context=context, parent_chat_id=request.chat_id, durable_batch_id="initial-batch", log_prefix="[test]")) is True
     payload = sent[0]["kwargs"]["request_data_dict"]
@@ -2070,7 +2073,7 @@ def test_deep_research_three_reports_resume_parent_once_without_verifier(monkeyp
         sent.append(kwargs)
         return SimpleNamespace(id=kwargs["task_id"])
     monkeypatch.setattr(stream_consumer.celery_config.app, "send_task", send)
-    cache = SimpleNamespace(set=AsyncMock(return_value=True))
+    cache = SimpleNamespace(get=AsyncMock(return_value=None), set=AsyncMock(return_value=True))
 
     async def complete_twice():
         for _ in range(2):
@@ -2279,7 +2282,7 @@ def _dispatch_voice_continuation(monkeypatch, recheck) -> dict:
     monkeypatch.setattr(stream_consumer.celery_config.app, "send_task", fake_send_task)
     request = _voice_parent_request()
     asyncio.run(stream_consumer._dispatch_sub_chat_parent_continuation(
-        cache_service=SimpleNamespace(set=AsyncMock(return_value=True)),
+        cache_service=SimpleNamespace(get=AsyncMock(return_value=None), set=AsyncMock(return_value=True)),
         pending_context={
             "parent_request_data": request.model_dump(mode="json"), "skill_config_dict": {},
             "expected_sub_chat_ids": ["child-1"], "completed": {"child-1": {"summary": "Synthetic child result"}},

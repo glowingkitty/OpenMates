@@ -18,6 +18,7 @@ from backend.shared.python_utils.chat_ciphertext_fingerprint import (
     validate_message_matches_authoritative_fingerprint,
 )
 from backend.shared.python_utils.voice_call_registry import require_active_call
+from backend.shared.python_utils.tracing.ws_span_helper import end_ws_handler_span, start_ws_handler_span
 
 logger = logging.getLogger(__name__)
 
@@ -361,49 +362,54 @@ async def handle_call_message_completed(*, manager: Any, cache_service: Any,
                                         directus_service: Any, user_id: str,
                                         user_id_hash: str, session_id: str | None,
                                         device_fingerprint_hash: str, payload: Any,
+                                        user_otel_attrs: dict | None = None,
                                         legacy_session_hash: str | None = None) -> None:
-    request_id = payload.get("request_id") if isinstance(payload, dict) else None
+    _otel_span, _otel_token = start_ws_handler_span("call_message_completed", user_id, payload, user_otel_attrs)
     try:
-        message = _validated_message(payload)
-        outcome, revision, messages_v, changed = await _persist_encrypted_call_message(
-            directus_service=directus_service, cache_service=cache_service,
-            user_id=user_id, user_id_hash=user_id_hash,
-            session_id=session_id, message=message,
-            legacy_session_hash=legacy_session_hash,
-        )
-        # A newly settled row also goes back to the sender: its client core
-        # keeps its own chat history (the AI history of the next voice turn)
-        # and never sees the page's outbox. Ciphertext only, like the
-        # other-device `call_message_changed` below.
-        settled = {
-            "role": changed["role"], "created_at": changed["created_at"],
-            "encrypted_content": changed["encrypted_content"],
-            **{field: changed.get(field) for field in _ATTRIBUTION_FIELDS},
-            "user_message_id": changed.get("user_message_id"),
-        } if changed is not None else {}
-        await manager.send_personal_message({"type": "call_message_confirmed", "payload": {
-            "request_id": message["request_id"], "chat_id": message["chat_id"],
-            "message_id": message["message_id"], "revision": revision, "outcome": outcome,
-            "messages_v": messages_v, **settled,
-        }}, user_id, device_fingerprint_hash)
-        if changed is not None:
-            # A repaired replay publishes the stored winning ciphertext, even if
-            # this request carried an older partial transcript.
-            await manager.broadcast_to_user({"type": "call_message_changed", "payload": {
-                "chat_id": message["chat_id"], "message_id": message["message_id"],
+        request_id = payload.get("request_id") if isinstance(payload, dict) else None
+        try:
+            message = _validated_message(payload)
+            outcome, revision, messages_v, changed = await _persist_encrypted_call_message(
+                directus_service=directus_service, cache_service=cache_service,
+                user_id=user_id, user_id_hash=user_id_hash,
+                session_id=session_id, message=message,
+                legacy_session_hash=legacy_session_hash,
+            )
+            # A newly settled row also goes back to the sender: its client core
+            # keeps its own chat history (the AI history of the next voice turn)
+            # and never sees the page's outbox. Ciphertext only, like the
+            # other-device `call_message_changed` below.
+            settled = {
                 "role": changed["role"], "created_at": changed["created_at"],
-                "encrypted_content": changed["encrypted_content"], "revision": revision,
+                "encrypted_content": changed["encrypted_content"],
                 **{field: changed.get(field) for field in _ATTRIBUTION_FIELDS},
-                "user_message_id": changed.get("user_message_id"), "messages_v": messages_v,
-            }}, user_id, exclude_device_hash=device_fingerprint_hash)
-    except CallMessageError as exc:
-        await manager.send_personal_message({"type": "call_message_rejected", "payload": {
-            "request_id": request_id if isinstance(request_id, str) else None,
-            "code": exc.code, "current_revision": exc.current_revision,
-        }}, user_id, device_fingerprint_hash)
-    except Exception:
-        logger.exception("Encrypted call message persistence failed")
-        await manager.send_personal_message({"type": "call_message_rejected", "payload": {
-            "request_id": request_id if isinstance(request_id, str) else None,
-            "code": "call_message_storage_failed",
-        }}, user_id, device_fingerprint_hash)
+                "user_message_id": changed.get("user_message_id"),
+            } if changed is not None else {}
+            await manager.send_personal_message({"type": "call_message_confirmed", "payload": {
+                "request_id": message["request_id"], "chat_id": message["chat_id"],
+                "message_id": message["message_id"], "revision": revision, "outcome": outcome,
+                "messages_v": messages_v, **settled,
+            }}, user_id, device_fingerprint_hash)
+            if changed is not None:
+                # A repaired replay publishes the stored winning ciphertext, even if
+                # this request carried an older partial transcript.
+                await manager.broadcast_to_user({"type": "call_message_changed", "payload": {
+                    "chat_id": message["chat_id"], "message_id": message["message_id"],
+                    "role": changed["role"], "created_at": changed["created_at"],
+                    "encrypted_content": changed["encrypted_content"], "revision": revision,
+                    **{field: changed.get(field) for field in _ATTRIBUTION_FIELDS},
+                    "user_message_id": changed.get("user_message_id"), "messages_v": messages_v,
+                }}, user_id, exclude_device_hash=device_fingerprint_hash)
+        except CallMessageError as exc:
+            await manager.send_personal_message({"type": "call_message_rejected", "payload": {
+                "request_id": request_id if isinstance(request_id, str) else None,
+                "code": exc.code, "current_revision": exc.current_revision,
+            }}, user_id, device_fingerprint_hash)
+        except Exception:
+            logger.exception("Call message persistence failed")
+            await manager.send_personal_message({"type": "call_message_rejected", "payload": {
+                "request_id": request_id if isinstance(request_id, str) else None,
+                "code": "call_message_storage_failed",
+            }}, user_id, device_fingerprint_hash)
+    finally:
+        end_ws_handler_span(_otel_span, _otel_token)

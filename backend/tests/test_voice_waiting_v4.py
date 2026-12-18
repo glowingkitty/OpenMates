@@ -16,7 +16,7 @@ async def test_waiting_prelude_uses_v4_live_adapter_and_never_uploads(live_worke
     assert result["status"] == "ready" and result["sequence"] == -1
     assert case.stream_calls[0]["model"] == "eleven_v4_turbo"
     assert case.stream_calls[0]["voice_id"] == resolve_assistant_voice_profile("george", version=3).elevenlabs_request()["voice_id"]
-    case.safety.assert_awaited_once()
+    case.safety.assert_not_awaited()
     case.credits.assert_awaited_once()
     case.billing.assert_called_once()
     case.store.assert_not_awaited()

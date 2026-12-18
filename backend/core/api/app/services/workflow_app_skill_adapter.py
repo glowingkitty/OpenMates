@@ -71,6 +71,7 @@ WORKFLOW_PASSTHROUGH_FIELDS = {
         "result_count", "matches", "coverage", "regions", "nice_classes",
         "status_filter", "match", "partial", "limitation",
     ),
+    ("business", "company_ownership"): ("result_count", "records", "providers", "warnings", "errors"),
     ("finance", "check_accounts"): ("account_count", "transaction_count", "overview"),
     ("jobs", "search"): ("success", "partial", "warnings", "providers"),
     ("math", "calculate"): ("result",),

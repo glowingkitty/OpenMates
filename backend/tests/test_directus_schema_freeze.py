@@ -2,8 +2,10 @@
 """Check the pinned Directus schema-cache behavior without starting CMS or a database."""
 
 from pathlib import Path
+import json
 import os
 import re
+import shutil
 import subprocess
 import uuid
 
@@ -63,6 +65,41 @@ def _run_isolated_container(options: list[str], *, timeout: int) -> subprocess.C
                 raise
 
 
+def _docker_image_selected() -> bool:
+    """True when this file's container tests were requested explicitly.
+
+    Broad runs have no pinned CMS image (the runs use ``--pull never``), so only
+    an isolated CI run that names these tests, or ``OPENMATES_DOCKER_DB_TESTS=1``
+    with Docker, pulls the digest-pinned image and runs them.
+    """
+    if os.getenv("OPENMATES_DOCKER_DB_TESTS") == "1":
+        return True
+    if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("CI_TEST_MODE") != "pytest":
+        return False
+    targets = json.loads(os.getenv("CI_SPECS_JSON", "[]"))
+    return any(target.startswith("backend/tests/test_directus_schema_freeze.py") for target in targets)
+
+
+def _ensure_image_available(image: str) -> None:
+    if shutil.which("docker") is None:
+        pytest.skip("Docker is not available; the pinned-CMS container checks need it")
+    present = subprocess.run(
+        ["docker", "image", "inspect", image],
+        capture_output=True, text=True, timeout=30, check=False,
+    ).returncode == 0
+    if present:
+        return
+    if not _docker_image_selected():
+        pytest.skip(
+            "pinned CMS image not present locally; select this file in isolated CI "
+            "or set OPENMATES_DOCKER_DB_TESTS=1 to pull it by digest"
+        )
+    pulled = subprocess.run(
+        ["docker", "pull", image], capture_output=True, text=True, timeout=600, check=False,
+    )
+    assert pulled.returncode == 0, f"Could not pull pinned CMS image: {pulled.stderr[-1000:]}"
+
+
 @pytest.fixture(scope="module")
 def pinned_image() -> str:
     match = re.search(
@@ -71,6 +108,7 @@ def pinned_image() -> str:
         re.MULTILINE,
     )
     assert match, "The CMS base image must stay pinned for this source-bound test"
+    _ensure_image_available(match.group(1))
     return match.group(1)
 
 

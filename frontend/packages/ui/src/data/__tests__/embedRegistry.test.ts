@@ -106,7 +106,8 @@ describe("Embed Registry — component files exist on disk", () => {
   it("every embed type with a preview also has a fullscreen", () => {
     const mismatched: string[] = [];
     // A results group has no view of its own: each card in it opens that card's fullscreen.
-    const groupsWithoutOwnFullscreen = new Set(["ai-authored-results"]);
+    // The cloud command card (app:code:run) is a self-contained preview with no fullscreen view.
+    const groupsWithoutOwnFullscreen = new Set(["ai-authored-results", "app:code:run"]);
 
     for (const key of Object.keys(EMBED_PREVIEW_COMPONENTS)) {
       if (!EMBED_FULLSCREEN_COMPONENTS[key] && !groupsWithoutOwnFullscreen.has(key)) {
@@ -428,8 +429,9 @@ describe("Embed Registry — internal consistency", () => {
     // that already match the frontend type, so they appear as identity mappings.
     // This is intentional — the map serves as a complete catalogue of all backend
     // type strings. This test ensures that only known direct-type embeds have
-    // identity mappings (no accidental app-skill-use duplicates).
-    const ALLOWED_IDENTITY_TYPES = new Set(["image", "math-plot", "pdf"]);
+    // identity mappings (no accidental app-skill-use duplicates). design-document and
+    // helplines are direct-type embeds whose backend type equals the frontend type.
+    const ALLOWED_IDENTITY_TYPES = new Set(["image", "math-plot", "pdf", "design-document", "helplines"]);
     const unexpected: string[] = [];
 
     for (const [alias, normalized] of Object.entries(
@@ -458,6 +460,7 @@ describe("Embed Registry — content catalog", () => {
   it("contains the expected durable v1 content types", () => {
     const EXPECTED_CONTENT_IDS = [
       "audio.recording",
+      "calendar.calendar_event",
       "code.code",
       "code.notebook",
       "code.repo",
@@ -472,6 +475,10 @@ describe("Embed Registry — content catalog", () => {
       "pdf.pdf",
       "sheets.sheet",
       "slides.deck",
+      "slides.template",
+      "tasks.task",
+      "tv.tv_movie",
+      "tv.tv_series",
       "videos.video",
       "videos.rendered_video",
       "web.website",

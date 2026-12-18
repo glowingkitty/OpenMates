@@ -1,4 +1,7 @@
+import yaml
+
 from backend.core.api.app.services.workflow_capability_registry import (
+    WORKFLOW_CLASSIFICATION_FILE,
     WorkflowCapabilityRegistry,
     _FilesystemWorkflowMetadataRegistry,
 )
@@ -31,8 +34,9 @@ def test_workflow_available_skills_explicitly_classify_all_ui_fields() -> None:
 
     capabilities = WorkflowCapabilityRegistry(_FilesystemWorkflowMetadataRegistry()).list_capabilities()
     enabled = [capability for capability in capabilities if capability.enabled]
-    assert len(enabled) == 41
-    assert "hosting.search_domains" in {capability.id for capability in enabled}
+    assert len(enabled) == 20
+    # Domain search has no permitted provider; its saved-result contract stays in the adapter.
+    assert "hosting.search_domains" not in {capability.id for capability in enabled}
     fallback_result_capabilities = {
         capability.id
         for capability in enabled
@@ -118,9 +122,7 @@ def test_workflow_input_semantics_are_declared_for_every_enabled_skill() -> None
     date_ranges = {
         "weather.forecast": ("start_date", "end_date"),
         "events.search": ("start_date", "end_date"),
-        "fitness.search_classes": ("start_date", "end_date"),
         "finance.check_accounts": ("start_date", "end_date"),
-        "travel.search_stays": ("check_in_date", "check_out_date"),
     }
     by_id = {capability.id: capability for capability in enabled}
     for capability_id, expected in date_ranges.items():
@@ -130,9 +132,8 @@ def test_workflow_input_semantics_are_declared_for_every_enabled_skill() -> None
         ui = schema.get("x-ui") or {}
         assert (ui.get("start_field"), ui.get("end_field")) == expected, capability_id
         assert ui.get("control") == "date-range", capability_id
-        if capability_id == "fitness.search_classes":
+        if capability_id == "events.search":
             assert ui.get("max_offset_days") == 365
-            assert ui.get("max_span_days") == 13
 
 
 def _normalized_output_fields(capability_id: str) -> set[str]:
@@ -146,6 +147,11 @@ def _normalized_output_fields(capability_id: str) -> set[str]:
             "rain_probability", "max_temperature_c", "humidity_avg_pct", "forecast_day",
             "forecast_days", "results", "result_count", "hourly", "rain_periods",
             "rain_expected", "rain_summary",
+        }
+    if capability_id == "web.read":
+        return common | {
+            "summary", "result_count", "provider", "results", "text", "source_url", "read_status",
+            "has_changed", "changes", "change_status",
         }
     if capability_id in {"news.search", "events.search", "home.search"}:
         alias = {"news.search": "articles", "events.search": "events", "home.search": "listings"}[capability_id]
@@ -178,7 +184,7 @@ def test_event_search_keeps_date_range_and_event_type_advanced() -> None:
     capability = WorkflowCapabilityRegistry(_FilesystemWorkflowMetadataRegistry()).get_capability(
         "events.search"
     )
-    assert capability.metadata["cost"]["per_unit"]["credits"] == 1
+    assert capability.metadata["cost"]["per_unit"]["credits"] == 10
     fields = capability.metadata["input_schema"]["properties"]["requests"]["items"]["properties"]
     for name in ("query", "location", "relevance_criteria"):
         assert fields[name]["x-ui"]["basic"] is True
@@ -188,10 +194,14 @@ def test_event_search_keeps_date_range_and_event_type_advanced() -> None:
 
 # contract-test: supporting surface=rest_api assertions=workflows.actions.skill-contract
 def test_travel_connection_output_schema_matches_normalized_result_contract() -> None:
+    # Connection search has no permitted provider and is not registered for Workflows;
+    # its output contract stays classified so already-saved results remain readable.
     capability = WorkflowCapabilityRegistry(_FilesystemWorkflowMetadataRegistry()).get_capability(
         "travel.search_connections"
     )
-    output_properties = capability.metadata["output_schema"]["properties"]
+    assert capability.enabled is False
+    classification = yaml.safe_load(WORKFLOW_CLASSIFICATION_FILE.read_text())["capabilities"]["travel.search_connections"]
+    output_properties = classification["output_schema"]["properties"]
     result_properties = output_properties["results"]["items"]["properties"]
 
     assert output_properties["results"]["x-ui"]["basic"] is True
@@ -239,25 +249,13 @@ def test_fallback_result_lists_are_typed_only_for_stable_result_contracts() -> N
     assert typed == {
         "code.search_repos",
         "design.search_icons",
-        "electronics.search_components",
-        "fitness.search_classes",
-        "fitness.search_locations",
-        "health.search_appointments",
         "images.search",
         "maps.search",
-        "models3d.search",
         "nutrition.search_recipes",
-        "shopping.search_products",
-        "social_media.get-posts",
-        "social_media.search",
-        "travel.search_connections",
-        "travel.search_stays",
         "videos.search",
     }
     assert generic == {
         "code.get_docs",
-        "openmates.get-docs",
-        "travel.get_flight",
         "videos.get_transcript",
         "weather.rain_radar",
         "web.read",

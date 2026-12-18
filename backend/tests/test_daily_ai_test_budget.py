@@ -462,7 +462,7 @@ def test_ws_auth_cached_profile_enables_signed_daily_real_budget_path(tmp_path, 
     monkeypatch.setattr(auth_ws, "get_pair_deadline_hash", AsyncMock(return_value=None))
     monkeypatch.setattr(
         auth_ws, "get_session_state_cached",
-        AsyncMock(return_value={"user_id": user_id, "expires_at": 4102444800}),
+        AsyncMock(return_value={"user_id": user_id, "logical_session_id": "logical-session-1", "expires_at": 4102444800}),
     )
 
     async def run() -> dict:

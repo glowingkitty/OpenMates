@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 # backend/tests/test_workflow_directus_pinned_version_contract.py
 #
 # Directus persistence contract for the immutable workflow version rows used by
@@ -13,7 +14,8 @@ from backend.tests.test_workflows_models import FakeDirectusClient, rain_graph
 from backend.tests.workflow_test_utils import workflow_service
 
 
-def test_directus_workflow_persists_the_version_pinned_by_runtime_acceptance() -> None:
+def test_directus_workflow_persists_the_version_pinned_by_runtime_acceptance(monkeypatch) -> None:
+    monkeypatch.setenv("INTERNAL_API_SHARED_TOKEN", "test-internal-token")
     repository = DirectusWorkflowRepository(base_url="http://directus.test", token="test-token")
     client = FakeDirectusClient()
     repository._client = client

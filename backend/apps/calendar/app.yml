@@ -133,6 +133,12 @@ skills:
     description_translation_key: app_skills.calendar.list_calendars.description
     icon_image: calendar.svg
     class_path: backend.apps.calendar.skills.list_calendars_skill.ListCalendarsSkill
+    pricing:
+      fixed: 1
+    supplier_costs:
+      fixed:
+        none: true
+        note: Calendar API read and write on the user's own connected Google account
     providers:
       - name: Google
         no_api_key: true
@@ -170,6 +176,12 @@ skills:
     description_translation_key: app_skills.calendar.get_events.description
     icon_image: calendar.svg
     class_path: backend.apps.calendar.skills.get_events_skill.GetEventsSkill
+    pricing:
+      fixed: 1
+    supplier_costs:
+      fixed:
+        none: true
+        note: Calendar API read and write on the user's own connected Google account
     providers:
       - name: Google
         no_api_key: true
@@ -223,6 +235,12 @@ skills:
     description_translation_key: app_skills.calendar.create_event.description
     icon_image: calendar.svg
     class_path: backend.apps.calendar.skills.create_event_skill.CreateEventSkill
+    pricing:
+      fixed: 1
+    supplier_costs:
+      fixed:
+        none: true
+        note: Calendar API read and write on the user's own connected Google account
     providers:
       - name: Google
         no_api_key: true
@@ -262,6 +280,12 @@ skills:
     description_translation_key: app_skills.calendar.update_event.description
     icon_image: calendar.svg
     class_path: backend.apps.calendar.skills.update_event_skill.UpdateEventSkill
+    pricing:
+      fixed: 1
+    supplier_costs:
+      fixed:
+        none: true
+        note: Calendar API read and write on the user's own connected Google account
     providers:
       - name: Google
         no_api_key: true
@@ -283,7 +307,7 @@ skills:
             properties:
               calendar_id: {type: string}
               event_id: {type: string}
-              expected_etag: {type: string, description: etag of the event as last shown, to refuse overwriting newer edits.}
+              expected_etag: {type: string, description: "etag of the event as last shown, to refuse overwriting newer edits."}
               title: {type: string, maxLength: 1024}
               start: {type: string}
               end: {type: string}
@@ -302,6 +326,12 @@ skills:
     description_translation_key: app_skills.calendar.delete_event.description
     icon_image: calendar.svg
     class_path: backend.apps.calendar.skills.delete_event_skill.DeleteEventSkill
+    pricing:
+      fixed: 1
+    supplier_costs:
+      fixed:
+        none: true
+        note: Calendar API read and write on the user's own connected Google account
     providers:
       - name: Google
         no_api_key: true

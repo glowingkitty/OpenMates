@@ -1,3 +1,4 @@
+// contract-test-file: infrastructure
 /**
  * Regression Test Fixtures for Encryption Formats
  *
@@ -10,7 +11,7 @@
  * Run: cd frontend/packages/ui && npx vitest run src/services/encryption/__tests__/regression-fixtures.test.ts
  */
 
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 
@@ -145,6 +146,32 @@ describe("Frozen cross-client compatibility fixtures", () => {
       ["decrypt"],
     );
     await saveMasterKey(wrappingKey, false);
+    // clearMasterKey also wipes the persisted copy; answer that IndexedDB
+    // round trip with a store that has nothing to delete.
+    const fakeDb = {
+      onversionchange: null as unknown,
+      close() {},
+      transaction() {
+        const transaction: { oncomplete?: () => void; objectStore: () => unknown } = {
+          objectStore: () => ({
+            delete() {
+              const request: { onsuccess?: () => void } = {};
+              queueMicrotask(() => {
+                request.onsuccess?.();
+                transaction.oncomplete?.();
+              });
+              return request;
+            },
+          }),
+        };
+        return transaction;
+      },
+    };
+    (globalThis.indexedDB.open as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => {
+      const request: { result: unknown; onsuccess?: () => void } = { result: fakeDb };
+      queueMicrotask(() => request.onsuccess?.());
+      return request;
+    });
 
     try {
       await expect(

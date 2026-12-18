@@ -236,7 +236,13 @@ def test_bundle_gate_precedes_preflight_broadcast_cache_and_confirmation():
               "core/api/app/routes/handlers/websocket_handlers/message_received_handler.py").read_text()
     gate = source.index('encrypted_embeds_from_client = payload.get("encrypted_embeds", [])')
     assert source.index("await directus_service.chat.get_chat_metadata(chat_id)") < gate
-    assert gate < source.index("recovery_enqueue_result = await enqueue_chat_turn(")
+    # The only enqueue before the gate is the first-Personal fast path, which the
+    # matcher refuses whenever the payload carries embeds or an encrypted bundle.
+    fast_path = source.index("recovery_enqueue_result = await enqueue_chat_turn(")
+    assert fast_path < gate
+    matcher = source[source.index("def _first_personal_admission_matches("):source.index("def _recovery_inference_request(")]
+    assert 'payload.get("encrypted_embeds")' in matcher and 'payload.get("embeds")' in matcher
+    assert gate < source.index("recovery_enqueue_result = await enqueue_chat_turn(", gate)
     assert gate < source.index("await broadcast_team_event(")
     assert gate < source.index("version_update_result = await cache_service.save_chat_message_and_update_versions(")
     assert gate < source.index("admission = await cutover_controller.admit_legacy_inference(")

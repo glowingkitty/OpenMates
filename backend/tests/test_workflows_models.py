@@ -7,6 +7,7 @@
 
 import hashlib
 import json
+import time
 from copy import deepcopy
 from typing import Any
 
@@ -67,6 +68,8 @@ class FakeDirectusClient:
         self.requests: list[tuple[str, str]] = []
 
     def request(self, method: str, url: str, **kwargs: Any) -> FakeDirectusResponse:
+        if "/workflow-authoring-transaction" in url:
+            return self._authoring_transaction(method, url, kwargs)
         collection, item_id = self._parse_url(url)
         self.requests.append((method, collection))
         rows = self.collections.setdefault(collection, {})
@@ -94,6 +97,117 @@ class FakeDirectusClient:
 
     def post(self, url: str, **kwargs: Any) -> FakeDirectusResponse:
         return FakeDirectusResponse(200, {"data": {"access_token": "fake-token"}})
+
+    def _authoring_transaction(self, method: str, url: str, kwargs: dict[str, Any]) -> FakeDirectusResponse:
+        """Mirror the token-guarded workflow-authoring-transaction extension.
+
+        Supports the ``/receipt`` lookup and the ``/`` batch commit with the
+        extension's row mapping (head, versions, trigger, blobs, mutations and
+        the operation receipt) so the real repository code path is exercised.
+        """
+        headers = kwargs.get("headers") or {}
+        if not headers.get("x-internal-service-token"):
+            return FakeDirectusResponse(401, {"error": {"code": "internal_auth_failed"}})
+        path = "/" + url.split("/workflow-authoring-transaction", 1)[1].lstrip("/")
+        body = kwargs.get("json") or {}
+        receipts = self.collections.setdefault("workflow_authoring_operations", {})
+        prior = next((row for row in receipts.values() if row["operation_id"] == body.get("operation_id")), None)
+        if prior and (prior["hashed_user_id"] != body.get("owner_hash") or prior["request_hash"] != body.get("request_hash")):
+            return FakeDirectusResponse(409, {"error": {"code": "operation_conflict"}})
+        if method != "POST" or path not in {"/receipt", "/"}:
+            return FakeDirectusResponse(500, {"error": "unsupported fake authoring request"})
+
+        def receipt_result(row: dict[str, Any]) -> dict[str, Any]:
+            return {"operation_id": row["operation_id"], "owner_hash": row["hashed_user_id"],
+                    "request_hash": row["request_hash"], "outcomes": json.loads(row["outcomes_json"])}
+
+        if path == "/receipt":
+            return FakeDirectusResponse(200, {"data": {"found": True, **receipt_result(prior)} if prior else {"found": False}})
+        if prior:
+            return FakeDirectusResponse(200, {"data": receipt_result(prior)})
+
+        heads = self.collections.setdefault("workflows", {})
+        for write in body["writes"]:
+            row = heads.get(write["workflow_id"])
+            if write["expected_version"] is None:
+                conflict = row is not None
+            else:
+                conflict = (row is None or row["hashed_user_id"] != body["owner_hash"]
+                            or int(row["version"]) != write["expected_version"])
+            if conflict:
+                return FakeDirectusResponse(409, {"error": {"code": "head_conflict"}})
+        blobs = self.collections.setdefault("workflow_encrypted_blobs", {})
+        for blob in body["blobs"]:
+            blobs[f"blob-{len(blobs) + 1}"] = {
+                "id": f"blob-{len(blobs) + 1}", "ref": blob["ref"], "hashed_user_id": body["owner_hash"],
+                "kind": blob["kind"], "ciphertext": blob["ciphertext"], "checksum": blob["checksum"],
+                "vault_key_ref": blob.get("vault_key_ref"), "key_version": blob.get("key_version"),
+                "expires_at": blob.get("expires_at"), "created_at": blob["created_at"],
+            }
+        versions = self.collections.setdefault("workflow_versions", {})
+        triggers = self.collections.setdefault("workflow_triggers", {})
+        for write in body["writes"]:
+            record = write["record"]
+            for version in record["versions"]:
+                if any(row["version_id"] == version["id"] for row in versions.values()):
+                    continue
+                versions[f"version-{len(versions) + 1}"] = {
+                    "id": f"version-{len(versions) + 1}", "version_id": version["id"],
+                    "workflow_id": record["id"], "hashed_user_id": body["owner_hash"],
+                    "version_number": version.get("version_number", 1),
+                    "graph_json": {"encrypted_graph_ref": version["encrypted_graph_ref"]},
+                    "graph_hash": version["encrypted_graph_checksum"],
+                    "encrypted_graph_secrets": version["encrypted_graph_ref"],
+                    "created_by_client": version.get("created_by_client") or record.get("source") or "system",
+                    "restored_from_version_id": version.get("restored_from_version_id"),
+                    "pruned_at": version.get("pruned_at"), "created_at": version.get("created_at") or record["created_at"],
+                }
+            heads[record["id"]] = {
+                "id": record["id"], "workflow_id": record["id"], "hashed_user_id": record["owner_hash"],
+                "hashed_team_id": record.get("hashed_team_id"),
+                "encrypted_title": record["encrypted_title_ref"],
+                "encrypted_description": record.get("encrypted_description_ref"),
+                "encrypted_category": record.get("encrypted_category_ref"),
+                "encrypted_icon": record.get("encrypted_icon_ref"),
+                "encrypted_slug": record.get("encrypted_slug"), "slug_lookup_hash": record.get("slug_lookup_hash"),
+                "status": record["status"], "enabled": bool(record.get("enabled")),
+                "version": record["version"], "current_version_id": record["current_version_id"],
+                "record_json": deepcopy(record), "created_at": record["created_at"], "updated_at": record["updated_at"],
+            }
+            for trigger_key, existing in list(triggers.items()):
+                if existing["workflow_id"] == record["id"]:
+                    triggers.pop(trigger_key)
+            trigger = write["trigger"]
+            if trigger:
+                triggers[f"trigger-{len(triggers) + 1}"] = {
+                    "id": f"trigger-{len(triggers) + 1}", "trigger_id": trigger["trigger_id"],
+                    "workflow_id": trigger["workflow_id"], "version_id": trigger["version_id"],
+                    "hashed_user_id": trigger["owner_hash"], "owner_user_id": trigger["owner_user_id"],
+                    "hashed_project_id": trigger.get("hashed_project_id"), "trigger_type": trigger["trigger_type"],
+                    "source": trigger.get("source"), "event_type": trigger.get("event_type"),
+                    "encrypted_schedule_config_ref": trigger.get("encrypted_schedule_config_ref"),
+                    "encrypted_event_predicate_ref": trigger.get("encrypted_event_predicate_ref"),
+                    "encrypted_webhook_config_ref": trigger.get("encrypted_webhook_config_ref"),
+                    "encrypted_required_start_input_schema_ref": trigger.get("encrypted_required_start_input_schema_ref"),
+                    "enabled": bool(trigger.get("enabled")), "next_run_at": trigger.get("next_run_at"),
+                    "claim_status": trigger.get("claim_status"), "claim_token_hash": trigger.get("claim_token_hash"),
+                    "claim_generation": trigger.get("claim_generation") or 0,
+                    "claimed_at": trigger.get("claimed_at"), "claim_expires_at": trigger.get("claim_expires_at"),
+                    "created_at": trigger["created_at"], "updated_at": trigger["updated_at"],
+                }
+        mutations = self.collections.setdefault("workflow_input_mutations", {})
+        for mutation in body["mutations"]:
+            mutations[mutation["id"]] = deepcopy(mutation)
+        for ref in body.get("obsolete_refs") or []:
+            for blob_key, blob in list(blobs.items()):
+                if blob["ref"] == ref and blob["hashed_user_id"] == body["owner_hash"]:
+                    blobs.pop(blob_key)
+        row = {"id": f"operation-{len(receipts) + 1}", "operation_id": body["operation_id"],
+               "hashed_user_id": body["owner_hash"], "request_hash": body["request_hash"],
+               "session_id": body.get("session_id"), "undo_of_operation_id": body.get("undo_of_operation_id"),
+               "outcomes_json": json.dumps(body["outcomes"]), "created_at": int(time.time())}
+        receipts[row["id"]] = row
+        return FakeDirectusResponse(200, {"data": receipt_result(row)})
 
     def _parse_url(self, url: str) -> tuple[str, str | None]:
         path = url.split("/items/", 1)[1]

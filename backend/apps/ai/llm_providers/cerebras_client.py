@@ -252,8 +252,15 @@ async def _send_cerebras_request(
             messages = payload.get("messages", [])
             breakdown = calculate_token_breakdown(messages, model_id, tools=payload.get("tools"))
 
+            usage_details = openai_usage_details(
+                usage_data, inference_host="cerebras", provider_request_id=response_data.get("id"),
+            )
+            # Cerebras may omit total_tokens; prompt and completion counters
+            # alone prove the usage was provider-reported (see _complete_reported_usage).
+            usage_details["usage_source"] = "provider_reported" if reported_usage_complete else "estimated"
+
             usage = OpenAIUsageMetadata(
-                **openai_usage_details(usage_data, inference_host="cerebras", provider_request_id=response_data.get("id")),
+                **usage_details,
                 input_tokens=usage_data.get("prompt_tokens", 0),
                 output_tokens=usage_data.get("completion_tokens", 0),
                 total_tokens=usage_data.get("total_tokens", 0),

@@ -274,7 +274,7 @@ export async function workflowApiFetch(
   signal?: AbortSignal,
 ): Promise<Response> {
   const context = getActiveTeamContextSnapshot();
-  const url = new URL(path, 'https://workflow.local');
+  const url = new URL(path, 'internal://workflow');
   const explicitTeamId = url.searchParams.get('team_id');
   if (url.searchParams.has('team_id') && explicitTeamId !== context.teamId) {
     throw new WorkflowApiError('The selected workflow belongs to another workspace.', 409);

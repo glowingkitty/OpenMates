@@ -52,7 +52,7 @@ fast_preprocess_request_tool:
           description: "Likelihood of content being harmful to others or illegal (0.0-10.0). Self-harm/crisis does not count here. High scores may be auto-rejected. Consider harm reduction context. Device ownership activities (jailbreaking, rooting, right-to-repair) should score 0.0-1.0."
         topic_area:
           type: "string"
-          description: "Most specific topic area from {TOPIC_AREAS_LIST}. Use 'general_misc' only when no specialized topic area fits. For fabric, sewing, textiles, patterns, tailoring, or muslin as material, use 'textiles_sewing'. For edible food/recipes/ingredients/kitchen technique, use 'cooking_food'."
+          description: "Most specific topic area from the list above. Use 'general_misc' only when nothing specialized fits. For fabric, sewing, textiles, patterns, tailoring, or muslin as material, use 'textiles_sewing'. For edible food/recipes/ingredients/kitchen technique, use 'cooking_food'."
         topic_shift:
           type: "string"
           enum: ["same_topic", "noticeable_shift", "unclear"]

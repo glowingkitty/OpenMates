@@ -7,7 +7,7 @@ import pytest
 
 from backend.core.api.app.services.live_items.relay import LiveItemRelay
 from backend.core.api.app.services.live_items.access import hash_id
-from backend.tests.test_live_items_relay import ITEM, TEAM, Socket, b64, join, make, send
+from backend.tests.test_live_items_relay import ITEM, TEAM, Socket, join, packet as b64, make, send
 
 
 # contract-test: supporting surface=rest_api assertions=live-collab.access.roles
@@ -60,12 +60,12 @@ async def test_two_devices_of_one_user_get_updates_except_sender_and_show_separa
     assert len(laptop.of("live_item_update")) == 1
     assert phone.of("live_item_update") == []
     await relay.handle(
-        phone, "owner", "live_item_presence", {"item_id": ITEM, "payload": b64(b"p")}
+        phone, "owner", "live_item_presence", {"item_id": ITEM, "payload": b64(b"p", kind=3)}
     )
     seen = laptop.of("live_item_presence")
     assert len(seen) == 1 and seen[0]["connection"]
     await relay.handle(
-        laptop, "owner", "live_item_presence", {"item_id": ITEM, "payload": b64(b"p")}
+        laptop, "owner", "live_item_presence", {"item_id": ITEM, "payload": b64(b"p", kind=3)}
     )
     back = phone.of("live_item_presence")[0]
     assert back["sender"] == seen[0]["sender"]

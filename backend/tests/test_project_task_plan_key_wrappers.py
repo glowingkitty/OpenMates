@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 """Backend contract tests for project/plan/task wrapper canonicalization.
 
 Projects, plans, and tasks are not shipped production surfaces yet, so they can
@@ -49,8 +50,8 @@ async def test_task_plan_and_team_wrappers_are_persisted_with_epoch():
             "encrypted_title": "cipher-title",
             "encrypted_task_key": None,
             "plan_id": "plan-1",
+            "team_id": "team-1",
             "key_wrappers": [
-                {"key_type": "master", "encrypted_task_key": "cipher-master", "created_at": 1},
                 {"key_type": "plan", "hashed_plan_id": _hash("plan-1"), "encrypted_task_key": "cipher-plan", "created_at": 1},
                 {"key_type": "team", "hashed_team_id": _hash("team-1"), "team_key_epoch": 3, "encrypted_task_key": "cipher-team", "created_at": 1},
             ],
@@ -59,10 +60,10 @@ async def test_task_plan_and_team_wrappers_are_persisted_with_epoch():
 
     assert created is not None
     wrapper_records = [record for collection, record, _admin in directus.created if collection == "user_task_key_wrappers"]
-    assert [record["key_type"] for record in wrapper_records] == ["master", "plan", "team"]
-    assert wrapper_records[1]["hashed_plan_id"] == _hash("plan-1")
-    assert wrapper_records[2]["hashed_team_id"] == _hash("team-1")
-    assert wrapper_records[2]["team_key_epoch"] == 3
+    assert [record["key_type"] for record in wrapper_records] == ["plan", "team"]
+    assert wrapper_records[0]["hashed_plan_id"] == _hash("plan-1")
+    assert wrapper_records[1]["hashed_team_id"] == _hash("team-1")
+    assert wrapper_records[1]["team_key_epoch"] == 3
     assert all(record["wrapper_version"] == 1 for record in wrapper_records)
 
 
@@ -80,8 +81,8 @@ async def test_task_team_wrapper_requires_epoch():
             "updated_at": 1,
             "encrypted_title": "cipher-title",
             "plan_id": "plan-1",
+            "team_id": "team-1",
             "key_wrappers": [
-                {"key_type": "master", "encrypted_task_key": "cipher-master", "created_at": 1},
                 {"key_type": "plan", "hashed_plan_id": _hash("plan-1"), "encrypted_task_key": "cipher-plan", "created_at": 1},
                 {"key_type": "team", "hashed_team_id": _hash("team-1"), "encrypted_task_key": "cipher-team", "created_at": 1},
             ],
@@ -103,8 +104,11 @@ async def test_plan_team_wrapper_is_persisted_with_epoch():
             "created_at": 1,
             "updated_at": 1,
             "encrypted_title": "cipher-title",
+            "linked_project_ids": ["project-1"],
+            "encrypted_linked_project_ids": "cipher-linked-projects",
             "key_wrappers": [
                 {"key_type": "master", "encrypted_plan_key": "cipher-master", "created_at": 1},
+                {"key_type": "project", "hashed_project_id": _hash("project-1"), "encrypted_plan_key": "cipher-project", "created_at": 1},
                 {"key_type": "team", "hashed_team_id": _hash("team-1"), "team_key_epoch": 5, "encrypted_plan_key": "cipher-team", "created_at": 1},
             ],
         },
@@ -112,8 +116,8 @@ async def test_plan_team_wrapper_is_persisted_with_epoch():
 
     assert created is not None
     wrapper_records = [record for collection, record, _admin in directus.created if collection == "user_plan_key_wrappers"]
-    assert wrapper_records[1]["hashed_team_id"] == _hash("team-1")
-    assert wrapper_records[1]["team_key_epoch"] == 5
+    assert wrapper_records[2]["hashed_team_id"] == _hash("team-1")
+    assert wrapper_records[2]["team_key_epoch"] == 5
 
 
 @pytest.mark.anyio

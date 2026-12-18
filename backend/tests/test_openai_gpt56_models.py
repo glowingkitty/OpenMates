@@ -38,8 +38,8 @@ EXPECTED_GPT56_MODELS: Dict[str, Dict[str, Any]] = {
         "cached_input_cost": 0.02,
         "cache_write_cost": 0.25,
         "output_cost": 1.20,
-        "input_tokens_per_credit": 1600,
-        "output_tokens_per_credit": 275,
+        "input_tokens_per_credit": 3335,
+        "output_tokens_per_credit": 560,
         "reasoning_effort": None,
     },
     "gpt-5.6-terra": {
@@ -49,19 +49,19 @@ EXPECTED_GPT56_MODELS: Dict[str, Dict[str, Any]] = {
         "cached_input_cost": 0.20,
         "cache_write_cost": 2.50,
         "output_cost": 12.00,
-        "input_tokens_per_credit": 165,
-        "output_tokens_per_credit": 25,
+        "input_tokens_per_credit": 335,
+        "output_tokens_per_credit": 60,
         "reasoning_effort": None,
     },
     "gpt-5.6-sol": {
         "name": "GPT-5.6 Sol",
         "upstream_model_id": "gpt-5.6-sol",
-        "input_cost": 4.00,
-        "cached_input_cost": 0.40,
-        "cache_write_cost": 5.00,
-        "output_cost": 20.00,
-        "input_tokens_per_credit": 80,
-        "output_tokens_per_credit": 15,
+        "input_cost": 5.00,
+        "cached_input_cost": 0.50,
+        "cache_write_cost": 6.25,
+        "output_cost": 30.00,
+        "input_tokens_per_credit": 135,
+        "output_tokens_per_credit": 25,
         "reasoning_effort": "medium",
     },
     "gpt-5.6-sol-max": {
@@ -173,6 +173,11 @@ def _load_openai_provider() -> Dict[str, Any]:
     return yaml.safe_load(OPENAI_PROVIDER_YAML.read_text(encoding="utf-8"))
 
 
+def _routing_identity(server: Dict[str, Any]) -> Dict[str, Any]:
+    """Server identity fields; reasoning_control/country are covered by their own contracts."""
+    return {key: server[key] for key in ("id", "name", "model_id", "region")}
+
+
 def _openai_model_by_id() -> Dict[str, Dict[str, Any]]:
     provider = _load_openai_provider()
     return {model["id"]: model for model in provider["models"] if isinstance(model, dict)}
@@ -225,7 +230,9 @@ def _load_llm_utils_with_stubs(monkeypatch: pytest.MonkeyPatch, openai_provider:
         def get_provider_config(self, provider_id: str) -> Optional[dict[str, Any]]:
             return provider_configs.get(provider_id)
 
-        def get_model_pricing(self, provider_id: str, model_id: str) -> Optional[dict[str, Any]]:
+        def get_model_pricing(
+            self, provider_id: str, model_id: str, **_scope: Any,
+        ) -> Optional[dict[str, Any]]:
             return None
 
     class _CacheService:
@@ -281,6 +288,7 @@ def _load_llm_utils_with_stubs(monkeypatch: pytest.MonkeyPatch, openai_provider:
             stream_with_first_chunk_timeout=lambda stream, *_args: stream,
             PREPROCESSING_TIMEOUT_SECONDS=30,
             PREPROCESSING_TOTAL_TIMEOUT_SECONDS=120,
+            SOLE_ROUTE_FIRST_CHUNK_TIMEOUT_SECONDS=60,
             get_first_chunk_timeout_seconds=lambda **_kwargs: 30,
             get_inter_chunk_timeout_seconds=lambda **_kwargs: 30,
         ),
@@ -362,7 +370,7 @@ def test_gpt56_catalog_entries_define_routing_pricing_and_capabilities() -> None
         assert model["input_types"] == ["text", "image"]
         assert model["output_types"] == ["text"]
         assert model["default_server"] == "openai"
-        assert model["servers"] == [
+        assert [_routing_identity(server) for server in model["servers"]] == [
             {
                 "id": "openai",
                 "name": "OpenAI API",
@@ -717,7 +725,7 @@ def test_main_stream_attaches_frozen_route_usage_to_native_chunks(monkeypatch: p
         "cache_pricing": {"enabled": False},
         "local": True,
     }
-    monkeypatch.setattr(llm_utils.config_manager, "get_model_pricing", lambda _provider, _model: tariff)
+    monkeypatch.setattr(llm_utils.config_manager, "get_model_pricing", lambda _provider, _model, **_scope: tariff)
 
     async def consume_stream() -> list[Any]:
         return [chunk async for chunk in llm_utils.call_main_llm_stream(
@@ -761,7 +769,7 @@ def test_main_stream_forwards_cache_hints_only_to_direct_hosts(monkeypatch: pyte
     }
     monkeypatch.setattr(
         llm_utils.config_manager, "get_model_pricing",
-        lambda _provider, _model: {"cache_pricing": cache_policy},
+        lambda _provider, _model, **_scope: {"cache_pricing": cache_policy},
     )
 
     async def capture(**kwargs: Any) -> Any:
@@ -794,15 +802,18 @@ def test_main_stream_forwards_cache_hints_only_to_direct_hosts(monkeypatch: pyte
     for host in ("anthropic", "aws_bedrock", "openai"):
         assert captured[host]["cacheable_system_prefix"] == "stable"
         assert "prompt_cache_key" not in captured[host]
+    # Compatible hosts take the opaque conversation key but never the Anthropic-style prefix.
     assert captured["mistral"]["prompt_cache_key"] == "opaque-conversation-key"
     assert "cacheable_system_prefix" not in captured["mistral"]
     assert "cacheable_system_prefix" not in captured["openrouter"]
-    assert "prompt_cache_key" not in captured["openrouter"]
+    assert captured["openrouter"]["prompt_cache_key"] == "opaque-conversation-key"
 
     # Disabled or ineligible tariffs cannot request a new paid cache checkpoint.
     cache_policy["enabled"] = False
     asyncio.run(consume("anthropic"))
-    assert "cacheable_system_prefix" not in captured["anthropic"]
+    # Direct Anthropic keeps the stable prefix split: it moves the existing system-prompt
+    # block boundary and adds no paid checkpoint, so a disabled tariff does not drop it.
+    assert captured["anthropic"]["cacheable_system_prefix"] == "stable"
     asyncio.run(consume("openai"))
     assert "cacheable_system_prefix" not in captured["openai"]
     cache_policy.update({"enabled": True, "eligible_hosts": ["anthropic"]})
@@ -825,7 +836,7 @@ def test_main_stream_preserves_failed_server_usage_before_fallback(monkeypatch: 
         raise AssertionError("Provider dispatch should use the selected route")
 
     llm_utils = _load_llm_utils_with_stubs(monkeypatch, unused_provider)
-    monkeypatch.setattr(llm_utils, "resolve_fallback_servers_from_provider_config", lambda _model: ["mistral/fallback"])
+    monkeypatch.setattr(llm_utils, "resolve_fallback_servers_from_provider_config", lambda _model, *_region: ["mistral/fallback"])
 
     async def primary(**_kwargs: Any) -> Any:
         async def stream() -> Any:

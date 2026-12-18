@@ -29,7 +29,7 @@ vi.mock("../websocketService", () => ({
 }));
 // Imported preview/speech services register listeners on this singleton at
 // module load. The protocol helper tests do not start the sync service.
-vi.mock("../chatSyncService", () => ({ chatSyncService: new EventTarget() }));
+vi.mock("../chatSyncService", () => ({ chatSyncService: new EventTarget(), recordSendPreparationPhase: vi.fn() }));
 // Protocol helper tests do not enroll a real account identity during auth bootstrap.
 vi.mock("../directChatService", () => ({ startDirectChatIdentityEnrollment: vi.fn() }));
 // Consent UI imports the application barrel and its SvelteKit environment.
@@ -76,7 +76,7 @@ beforeAll(async () => {
 });
 
 // contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission,video-call.privacy,chats.persistence.client-encrypted
-it('identifies a blocked and failed canonical predecessor before any voice preflight without leaking its error', async () => {
+it('identifies the blocked and failed canonical predecessor wait before any voice preflight without leaking its error', async () => {
   const barrier = await import('../personalChatTurnBarrier');
   const events: Array<Record<string, unknown>> = [];
   const observe = (event: Event) => events.push((event as CustomEvent).detail);
@@ -95,13 +95,13 @@ it('identifies a blocked and failed canonical predecessor before any voice prefl
       voice_mode: true, voice_call_id: 'call', voice_turn_id: 'next',
     }, undefined, undefined, undefined, undefined, next);
     const rejection = expect(pending).rejects.toThrow('previous encrypted reply');
-    await vi.waitFor(() => expect(events.at(-1)?.reason).toBe('predecessor'));
+    await vi.waitFor(() => expect(events.at(-1)?.reason).toBe('predecessor_wait'));
     expect(events.at(-1)?.phase).toBe('canonical_prerequisite');
     expect(send).not.toHaveBeenCalled();
     barrier.failPersonalChatTurn(prior, new Error('PRIVATE key and server error'));
     await rejection;
     expect(events.at(-1)).toEqual({ callId: 'call', chatId: 'voice-diagnostics', turnId: 'next',
-      phase: 'canonical_prerequisite_failed', reason: 'predecessor' });
+      phase: 'canonical_prerequisite_failed', reason: 'predecessor_wait' });
     expect(send).not.toHaveBeenCalled();
     expect(JSON.stringify(events)).not.toMatch(/PRIVATE|transcript|stack/);
   } finally {

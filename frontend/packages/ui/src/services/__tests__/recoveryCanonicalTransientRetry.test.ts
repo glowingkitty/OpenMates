@@ -1,7 +1,8 @@
 // contract-test-file: infrastructure
 import {describe,it,expect,vi,afterEach} from 'vitest';
-// Mirrors the real service: an owned embed request listens on "error" until released.
-const m=vi.hoisted(()=>{const ws={on:vi.fn(),off:vi.fn(),sendMessage:vi.fn(),ownEmbedProtocolRequest:(_id:string,fn:(payload:unknown)=>void)=>{ws.on('error',fn);return()=>ws.off('error',fn)}};return {db:{getChat:vi.fn(),getMessage:vi.fn(),saveMessage:vi.fn(),updateChat:vi.fn(),getEncryptedFields:vi.fn(),getPendingEmbedOperations:vi.fn(async()=>[])},getKey:vi.fn(),openOutput:vi.fn(),fetch:vi.fn(),complete:vi.fn(),ws}});
+// Mirrors the real service: an owned embed request listens on "error" until released,
+// and the live socket is one stable connection object (recovery fences on its identity).
+const m=vi.hoisted(()=>{const connection={};const ws={on:vi.fn(),off:vi.fn(),sendMessage:vi.fn(),getConnectionForSend:()=>connection,ownEmbedProtocolRequest:(_id:string,fn:(payload:unknown)=>void)=>{ws.on('error',fn);return()=>ws.off('error',fn)}};return {db:{getChat:vi.fn(),getMessage:vi.fn(),saveMessage:vi.fn(),updateChat:vi.fn(),getEncryptedFields:vi.fn(),getPendingEmbedOperations:vi.fn(async()=>[])},getKey:vi.fn(),openOutput:vi.fn(),fetch:vi.fn(),complete:vi.fn(),ws}});
 vi.mock('../db',()=>({chatDB:m.db}));
 vi.mock('../userDB',()=>({userDB:{getUserProfile:async()=>({user_id:"owner"})}}));
 vi.mock('../../config/api',()=>({getApiEndpoint:(x)=>x,storageArchiveFetch:m.fetch}));
@@ -16,7 +17,7 @@ vi.mock('../embedDiffStore',()=>({reconstructEncryptedVersionRows:()=>{}}));
 vi.mock('../recoveryEmbedSource',()=>({catalogContextFromSealedEmbed:async()=>null,historySourceFromSealedEmbed:()=>null,isUnwrittenInitialDiffRead:()=>false}));
 vi.mock('../chatRecoveryVersionRefresh',()=>({refreshRecoveryChatVersion:async(x)=>x}));
 vi.mock('../chatRecoveryVersionApply',()=>({chatAfterRecoveredReply:(current,base,v)=>({...current,...base,messages_v:v})}));
-vi.mock('../recoveryAssistantTimestamp',()=>({clearRecoveryFinalTimestamps:()=>{},waitForRecoveryFinalTimestamp:async()=>100}));
+vi.mock('../recoveryAssistantTimestamp',()=>({clearRecoveryFinalTimestamps:()=>{},recoveryFinalTimestamp:()=>null,waitForRecoveryFinalTimestamp:async()=>100}));
 vi.mock('../personalChatTurnBarrier',()=>({clearPersonalChatTurnBarriers:()=>{},completePersonalChatTurn:m.complete,failMatchingPersonalChatTurn:()=>{}}));
 vi.mock('../canonicalEmbedWriteCoordinator',()=>({hasAcknowledgedRecoveredEmbed:()=>false,markAcknowledgedRecoveredEmbed:()=>{},withCanonicalEmbedWrite:async(id,fn)=>fn({})}));
 vi.mock('../../message_parsing/utils',()=>({computeSHA256:async(s)=>s==="content-cipher"?"a".repeat(64):s==="encrypted"?"b".repeat(64):"hash:"+s}));

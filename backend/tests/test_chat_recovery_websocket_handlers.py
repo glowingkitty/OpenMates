@@ -259,11 +259,14 @@ class TerminalRelayDirectus:
         return {self.actor_hash, hash_id("owner")} if self.membership_active else set()
 
     async def get_items(self, collection: str, *, params: dict, no_cache: bool,
-                        admin_required: bool, raise_on_error: bool) -> list[dict]:
-        assert no_cache and admin_required and raise_on_error
+                        admin_required: bool, raise_on_error: bool = False) -> list[dict]:
+        assert no_cache and admin_required
         if collection == "chats":
+            # Also serves the Direct-chat recipient narrowing read (no raise_on_error);
+            # an ordinary Team chat row keeps the full active-member fan-out.
             assert params["filter[id][_eq]"] == self.chat_id
             return [{"id": self.chat_id, "hashed_team_id": self.team_hash}]
+        assert raise_on_error
         if collection == "team_memberships":
             assert params["filter[hashed_team_id][_eq]"] == self.team_hash
             assert params["filter[hashed_user_id][_eq]"] == self.actor_hash

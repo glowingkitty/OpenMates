@@ -111,6 +111,7 @@ models:
         name: "Hetzner (EU)"
         model_id: "zai-org/GLM-5.3"
         region: "EU"
+        country: "DE"
     # Supplier prices in EUR excl. VAT, verified 2026-12-04:
     # https://docs.hetzner.com/ai/inference-api/billing
     # Converted at the ECB reference rate of 2026-12-03 (1 EUR = 1.0827 USD), rounded up.
@@ -173,6 +174,7 @@ models:
         name: "Hetzner (EU)"
         model_id: "zai-org/GLM-5.3-Flash"
         region: "EU"
+        country: "DE"
     # Supplier prices in EUR excl. VAT, verified 2026-12-04:
     # https://docs.hetzner.com/ai/inference-api/billing
     # Converted at the ECB reference rate of 2026-12-03 (1 EUR = 1.0827 USD), rounded up.

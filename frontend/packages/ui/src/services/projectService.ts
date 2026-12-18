@@ -1037,7 +1037,7 @@ function projectRemoteRequestPath(projectId: string, sourceId: string, teamId?: 
 }
 
 function withProjectRemoteQuery(path: string, values: Record<string, string | null | undefined>): string {
-  const url = new URL(path, "https://openmates.invalid");
+  const url = new URL(path, "internal://openmates");
   for (const [key, value] of Object.entries(values)) {
     if (value) url.searchParams.set(key, value);
   }

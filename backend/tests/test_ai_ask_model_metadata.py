@@ -79,7 +79,10 @@ def test_gpt6_astra_uses_max_reasoning_on_openai() -> None:
     # supported effort. Product capability remains independently rated max.
     assert astra["reasoning_effort"] == "xhigh"
     assert astra["default_server"] == "openai"
-    assert astra["servers"] == [
+    assert [
+        {key: server[key] for key in ("id", "name", "model_id", "region")}
+        for server in astra["servers"]
+    ] == [
         {
             "id": "openai",
             "name": "OpenAI API",
@@ -130,4 +133,7 @@ def test_new_claude_models_expose_vision_tools_and_documented_limits() -> None:
         assert model["features"]["tool_use"] and model["features"]["streaming"]
         assert model["features"]["max_output_tokens"] == 128000
         assert model["costs"]["input_per_million_token"]["max_context"] == 1000000
-        assert model["servers"] == [{"id": "anthropic", "name": "Anthropic API", "model_id": model_id, "region": "US"}]
+        assert [
+            {key: server[key] for key in ("id", "name", "model_id", "region")}
+            for server in model["servers"]
+        ] == [{"id": "anthropic", "name": "Anthropic API", "model_id": model_id, "region": "US"}]

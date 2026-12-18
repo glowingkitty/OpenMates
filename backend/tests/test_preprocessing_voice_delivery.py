@@ -121,6 +121,6 @@ async def test_optional_project_specialist_receives_same_delivery_data_without_a
     assert await jev_preprocessing._select_project_specialist_with_jev(
         candidate={"project_id": "owned"}, target="project-owned", messages=history,
         project_focus_catalog_loader=catalog, secrets_manager=None, model_id="configured-jev",
-        telemetry_task_id="routing", voice_heard_context=context) is None
+        telemetry_task_id="routing", voice_heard_context=context) == []
     assert captured[0]["voice_playback_delivery"]["text"] == context
     assert captured[0]["messages"] == history

@@ -277,13 +277,15 @@ def test_stop_during_planning_persists_and_prevents_workflow_creation():
             assert ready.wait(5)
             session_id = next(iter(service._sessions))
             stopped = service.stop(user_id="alice", session_id=session_id)
-            assert stopped.status == "stopped"
-            assert fake_client.collections["workflow_input_sessions"][session_id]["status"] == "stopped"
+            # A running planner is asked to stop; the session settles as stopped when it returns.
+            assert stopped.status == "running"
+            assert service._sessions[session_id]["stop_requested"] is True
         finally:
             release.set()
         result = future.result(timeout=5)
 
     assert result.status == "stopped"
+    assert fake_client.collections["workflow_input_sessions"][session_id]["status"] == "stopped"
     assert not workflows.list_workflows("alice")
     service._sessions.clear()
     assert service.events(session_id, user_id="alice")[-1].type == "stopped"
