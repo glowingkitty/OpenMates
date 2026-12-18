@@ -155,9 +155,11 @@ def sql_insert(collection: str, row: dict) -> bool:
     columns = ", ".join(f'"{key}"' for key in values)
     marks = ", ".join(["%s"] * len(values))
     with psycopg.connect(url, autocommit=True) as connection:
+        statement = (f'INSERT INTO "{collection}" ({columns}) VALUES ({marks})' if values
+                     else f'INSERT INTO "{collection}" DEFAULT VALUES')
         try:
-            connection.execute(f'INSERT INTO "{collection}" ({columns}) VALUES ({marks})', list(values.values()))
-        except psycopg.errors.IntegrityError as error:
+            connection.execute(statement, list(values.values()))
+        except (psycopg.errors.IntegrityError, psycopg.errors.DataError) as error:
             SQL_REJECTIONS.append(f"{collection}: {error.diag.constraint_name or type(error).__name__}")
             return False
     SQL_FALLBACKS.append(collection)
