@@ -60,10 +60,13 @@ CHAT_COLLECTIONS = (
     "usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,"
     "usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries"
 )
-# Switching chat to rust again resets the list to chat only (voice back on Directus).
+# Lists are cumulative: rolling an area back (or switching chat to rust again)
+# also returns the areas stacked on it to Directus.
 # Voice: assistant speech metadata used by voice calls and read-aloud. The items
 # gateway serves both areas, so the voice switch extends the chat list.
 VOICE_COLLECTIONS = CHAT_COLLECTIONS + ",assistant_speech_manifests,assistant_speech_segments"
+# File processing: upload records and image enhancement jobs, on top of voice.
+FILES_COLLECTIONS = VOICE_COLLECTIONS + ",upload_files,image_enhance_jobs"
 AREAS = {
     "chat": {
         "workloads": (
@@ -104,6 +107,23 @@ AREAS = {
         "directus": {
             "OPENMATES_DATA_ITEMS_COLLECTIONS": CHAT_COLLECTIONS,
             "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": CHAT_COLLECTIONS,
+        },
+    },    "files": {
+        # Stacked on voice; rolling files back keeps chat and voice on Rust.
+        "requires": ("voice", "rust"),
+        "workloads": (
+            Workload("openmates_items_reader", "om_data_items_read",
+                     "OPENMATES_DATA_ITEMS_DATABASE_URL", "OPENMATES_DATA_ITEMS_TOKEN"),
+            Workload("openmates_items_writer", "om_data_items_write",
+                     "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),
+        ),
+        "rust": {
+            "OPENMATES_DATA_ITEMS_COLLECTIONS": FILES_COLLECTIONS,
+            "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": FILES_COLLECTIONS,
+        },
+        "directus": {
+            "OPENMATES_DATA_ITEMS_COLLECTIONS": VOICE_COLLECTIONS,
+            "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": VOICE_COLLECTIONS,
         },
     },
 }
@@ -235,6 +255,21 @@ def python_services() -> list[str]:
     return services
 
 
+def _is_active(root_env: dict[str, str], switches: dict[str, str]) -> bool:
+    """True when the root env already applies these switches.
+
+    Collection lists are cumulative (chat, then voice, then files), so a list
+    counts as applied when all its tables are routed; other switches must match.
+    """
+    for key, value in switches.items():
+        if "COLLECTIONS" in key:
+            if not set(value.split(",")) <= set(root_env.get(key, "").split(",")):
+                return False
+        elif root_env.get(key) != value:
+            return False
+    return True
+
+
 def switch(area: str, target: str, session: str, dry_run: bool) -> None:
     """Set the area's switches and recreate every Python service so all read the same values."""
     if target == "rust":
@@ -244,8 +279,7 @@ def switch(area: str, target: str, session: str, dry_run: bool) -> None:
             raise RuntimeError(f"Run provision --area {area} first (missing: {', '.join(missing) or 'URL'})")
         if required := AREAS[area].get("requires"):
             base, base_target = required
-            if any(root_env.get(key) != value for key, value in AREAS[base][base_target].items()
-                   if "COLLECTIONS" not in key):
+            if not _is_active(root_env, AREAS[base][base_target]):
                 raise RuntimeError(f"Switch {base} to {base_target} before {area}")
     changes = AREAS[area][target]
     services = python_services()

@@ -44,8 +44,10 @@ def test_areas_route_only_parity_tested_write_collections():
     tested = _parity_write_collections()
     chat = helper.AREAS["chat"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
     voice = helper.AREAS["voice"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
-    assert voice == tested
-    assert chat == tested[:len(chat)] and len(chat) < len(voice)
+    files = helper.AREAS["files"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
+    assert files == tested
+    assert voice == tested[:len(voice)] and chat == tested[:len(chat)]
+    assert len(chat) < len(voice) < len(files)
     for config in helper.AREAS.values():
         assert "*" not in config["rust"].get("OPENMATES_DATA_ITEMS_COLLECTIONS", "")
 
@@ -81,3 +83,31 @@ def test_migration_ledger_refuses_a_changed_applied_file(tmp_path, monkeypatch):
     (migrations / "0001_a.sql").write_text("SELECT 2;")
     with pytest.raises(RuntimeError, match="changed after it was applied"):
         helper.apply_migrations()
+
+
+def _root_env(tmp_path, monkeypatch, **switches):
+    """Root env with chat fully on Rust, overridden by ``switches``."""
+    switches = {**helper.AREAS["chat"]["rust"], **switches}
+    lines = ["OPENMATES_DATA_URL=http://data-layer:8073/", "OPENMATES_DATA_ITEMS_TOKEN=a",
+             "OPENMATES_DATA_ITEMS_WRITE_TOKEN=b", *(f"{k}={v}" for k, v in switches.items())]
+    env = tmp_path / ".env"
+    env.write_text("\n".join(lines) + "\n")
+    monkeypatch.setattr(helper, "ROOT_ENV", env)
+
+
+def test_files_switch_is_refused_until_voice_tables_are_routed(tmp_path, monkeypatch):
+    _root_env(tmp_path, monkeypatch, OPENMATES_DATA_ITEMS_BACKEND="rust",
+              OPENMATES_DATA_ITEMS_COLLECTIONS=helper.CHAT_COLLECTIONS,
+              OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS=helper.CHAT_COLLECTIONS)
+    monkeypatch.setattr(helper, "python_services", lambda: pytest.fail("must refuse before touching services"))
+    with pytest.raises(RuntimeError, match="Switch voice to rust before files"):
+        helper.switch("files", "rust", "s1", dry_run=True)
+
+
+def test_switching_an_active_area_again_is_allowed(tmp_path, monkeypatch):
+    _root_env(tmp_path, monkeypatch, OPENMATES_DATA_ITEMS_BACKEND="rust",
+              OPENMATES_DATA_ITEMS_COLLECTIONS=helper.FILES_COLLECTIONS,
+              OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS=helper.FILES_COLLECTIONS)
+    monkeypatch.setattr(helper, "python_services", lambda: ["api"])
+    helper.switch("files", "rust", "s1", dry_run=True)
+    helper.switch("voice", "rust", "s1", dry_run=True)
