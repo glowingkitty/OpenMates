@@ -35,18 +35,23 @@ def cipher(label: str) -> str:
     return base64.b64encode(hashlib.sha256(label.encode()).digest() * 2).decode()
 
 
-def digests(value) -> list[str]:
-    """SHA-256 of every ciphertext field in a response, in document order."""
-    found: list[str] = []
+def digests(value, path: str = "$") -> dict[str, str]:
+    """SHA-256 of every ciphertext field in a response, keyed by its JSON path.
+
+    Keyed by path, not document order: JSON object key order carries no meaning
+    (RFC 8259), while every ciphertext must still sit at the same place with the
+    same bytes. List positions stay part of the path, so row order still counts.
+    """
+    found: dict[str, str] = {}
     if isinstance(value, dict):
         for key, item in value.items():
             if key in CIPHER_FIELDS and isinstance(item, str):
-                found.append(hashlib.sha256(item.encode()).hexdigest())
+                found[f"{path}.{key}"] = hashlib.sha256(item.encode()).hexdigest()
             else:
-                found.extend(digests(item))
+                found.update(digests(item, f"{path}.{key}"))
     elif isinstance(value, list):
-        for item in value:
-            found.extend(digests(item))
+        for index, item in enumerate(value):
+            found.update(digests(item, f"{path}[{index}]"))
     return found
 
 
@@ -74,7 +79,7 @@ class Harness:
         if expect == 200:
             old_json, new_json = normalize(old_json, ordered), normalize(new_json, ordered)
         assert old_json == new_json, (label, old_json, new_json)
-        assert digests(old_json) == digests(new_json)
+        assert digests(old_json) == digests(new_json), (label, "ciphertext digests differ")
         self.compared += 1
         return new_json.get("data")
 

@@ -94,6 +94,13 @@ def adapter_child(backend: str) -> None:
     class NullCache:
         """Cache stand-in: every read misses, every write is dropped."""
 
+        @property
+        def client(self):
+            """Like CacheServiceBase.client, an awaitable; None means no Redis, so no refresh lock."""
+            async def no_redis():
+                return None
+            return no_redis()
+
         def __getattr__(self, _name):
             async def call(*_args, **_kwargs):
                 return None
