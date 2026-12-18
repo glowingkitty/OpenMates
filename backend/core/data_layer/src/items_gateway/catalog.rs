@@ -1,0 +1,260 @@
+//! Startup catalog of tables, columns, pg types, primary keys and Directus
+//! `special` flags. Every SQL identifier the gateway emits comes from this
+//! catalog (never from a request), so requests cannot inject identifiers.
+//! Mirrors the schema Directus builds in `utils/get-schema` for admin reads.
+
+use std::collections::HashMap;
+
+use sqlx::{PgPool, Row};
+
+use crate::StartupError;
+
+/// Directus `special` handlers that change how a value is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Special {
+    /// `hash`: value is returned unchanged on read.
+    Hash,
+    /// `conceal`: truthy values read as `**********`.
+    Conceal,
+    /// `cast-json`: string values are parsed as JSON.
+    CastJson,
+    /// `cast-boolean`: 1/'1'/true and 0/'0'/false normalise to booleans.
+    CastBoolean,
+    /// `cast-csv`: strings split on `,`.
+    CastCsv,
+}
+
+/// Postgres type family; decides SQL projection, filter coercion and JSON form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// int2 / int4: JSON number; filter values go through JS `Number()`.
+    Int,
+    /// int8: the pg driver returns a string, Directus does not convert it.
+    BigInt,
+    /// float4 / float8: JSON number; filter values go through `Number()`.
+    Float,
+    /// numeric: pg driver string; filter values go through `Number()`.
+    Numeric,
+    /// bool.
+    Bool,
+    /// uuid.
+    Uuid,
+    /// timestamptz (Directus type `timestamp`): ISO string with `Z`.
+    Timestamp,
+    /// timestamp without time zone (Directus type `dateTime`).
+    DateTime,
+    /// date.
+    Date,
+    /// json / jsonb: parsed and re-serialised the way JavaScript would.
+    Json,
+    /// One-dimensional array types (`_text`, ...), rendered through `to_jsonb`.
+    Array,
+    /// text, varchar, time and any other type read as its text form.
+    Text,
+}
+
+/// One column of a collection.
+#[derive(Debug)]
+pub(crate) struct Column {
+    /// Column name as stored in Postgres.
+    pub(crate) name: String,
+    /// Type family.
+    pub(crate) kind: Kind,
+    /// Built-in pg type name used to cast bound filter values, so Postgres compares
+    /// them like Directus' untyped parameters (inferred from the column type).
+    pub(crate) cast: &'static str,
+    /// Directus special handlers in the configured order.
+    pub(crate) specials: Vec<Special>,
+}
+
+/// One exposed collection.
+#[derive(Debug)]
+pub(crate) struct Table {
+    /// Table name in the `public` schema.
+    pub(crate) name: String,
+    /// Columns in table (attnum) order, which is Directus' `*` expansion order.
+    pub(crate) columns: Vec<Column>,
+    /// Single-column primary key, when the table has one.
+    pub(crate) primary: Option<String>,
+}
+
+impl Table {
+    /// Look a column up by name; `None` for names the table does not have.
+    pub(crate) fn column(&self, name: &str) -> Option<&Column> {
+        self.columns.iter().find(|column| column.name == name)
+    }
+}
+
+/// All collections the gateway can read.
+#[derive(Debug, Default)]
+pub(crate) struct Catalog {
+    tables: HashMap<String, Table>,
+}
+
+impl Catalog {
+    /// Resolve `/items/{collection}` (never a `directus_*` system table).
+    pub(crate) fn items_table(&self, name: &str) -> Option<&Table> {
+        if name.starts_with("directus_") {
+            return None;
+        }
+        self.tables.get(name)
+    }
+
+    /// Resolve the `/users` collection.
+    pub(crate) fn users_table(&self) -> Option<&Table> {
+        self.tables.get("directus_users")
+    }
+}
+
+/// Map a `pg_type.typname` to its [`Kind`].
+pub(crate) fn kind_for(typname: &str) -> Kind {
+    match typname {
+        "int2" | "int4" => Kind::Int,
+        "int8" => Kind::BigInt,
+        "float4" | "float8" => Kind::Float,
+        "numeric" => Kind::Numeric,
+        "bool" => Kind::Bool,
+        "uuid" => Kind::Uuid,
+        "timestamptz" => Kind::Timestamp,
+        "timestamp" => Kind::DateTime,
+        "date" => Kind::Date,
+        "json" | "jsonb" => Kind::Json,
+        name if name.starts_with('_') => Kind::Array,
+        _ => Kind::Text,
+    }
+}
+
+/// Built-in type names that are safe to use in `$n::type` casts.
+fn cast_for(typname: &str) -> &'static str {
+    const BUILTIN: [&str; 18] = [
+        "text",
+        "varchar",
+        "bpchar",
+        "name",
+        "time",
+        "timetz",
+        "int2",
+        "int4",
+        "int8",
+        "float4",
+        "float8",
+        "numeric",
+        "bool",
+        "uuid",
+        "timestamptz",
+        "timestamp",
+        "date",
+        "citext",
+    ];
+    BUILTIN
+        .iter()
+        .find(|name| **name == typname && **name != "citext")
+        .copied()
+        .unwrap_or("text")
+}
+
+fn parse_special(name: &str) -> Option<Special> {
+    match name.trim() {
+        "hash" => Some(Special::Hash),
+        "conceal" => Some(Special::Conceal),
+        "cast-json" => Some(Special::CastJson),
+        "cast-boolean" => Some(Special::CastBoolean),
+        "cast-csv" => Some(Special::CastCsv),
+        _ => None,
+    }
+}
+
+/// Directus system fields of `directus_users` (not stored in `directus_fields`).
+fn system_user_specials(field: &str) -> &'static [Special] {
+    match field {
+        "password" => &[Special::Hash, Special::Conceal],
+        "tfa_secret" | "auth_data" | "token" => &[Special::Conceal],
+        "tags" => &[Special::CastJson],
+        "email_notifications" => &[Special::CastBoolean],
+        _ => &[],
+    }
+}
+
+/// Load the catalog once at startup.
+///
+/// # Errors
+/// [`StartupError::Database`] when the gateway role cannot read the catalog.
+pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
+    let columns = sqlx::query(
+        "SELECT c.relname::text AS rel, a.attname::text AS col, t.typname::text AS typ
+         FROM pg_catalog.pg_class c
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+         JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
+         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+         ORDER BY c.relname, a.attnum",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|_| StartupError::Database)?;
+    let keys = sqlx::query(
+        "SELECT c.relname::text AS rel, a.attname::text AS col
+         FROM pg_catalog.pg_index i
+         JOIN pg_catalog.pg_class c ON c.oid = i.indrelid
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY (i.indkey)
+         WHERE i.indisprimary AND n.nspname = 'public' AND i.indnatts = 1",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|_| StartupError::Database)?;
+    let fields = sqlx::query(
+        "SELECT collection::text AS rel, field::text AS col, special::text AS special
+         FROM public.directus_fields WHERE special IS NOT NULL",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|_| StartupError::Database)?;
+
+    let mut specials: HashMap<(String, String), Vec<Special>> = HashMap::new();
+    for row in &fields {
+        let (rel, col, raw): (String, String, String) = (
+            row.try_get("rel").map_err(|_| StartupError::Database)?,
+            row.try_get("col").map_err(|_| StartupError::Database)?,
+            row.try_get("special").map_err(|_| StartupError::Database)?,
+        );
+        specials.insert(
+            (rel, col),
+            raw.split(',').filter_map(parse_special).collect(),
+        );
+    }
+    let mut catalog = Catalog::default();
+    for row in &columns {
+        let rel: String = row.try_get("rel").map_err(|_| StartupError::Database)?;
+        if rel.starts_with("directus_") && rel != "directus_users" {
+            continue;
+        }
+        let name: String = row.try_get("col").map_err(|_| StartupError::Database)?;
+        let typ: String = row.try_get("typ").map_err(|_| StartupError::Database)?;
+        let mut column_specials = specials
+            .remove(&(rel.clone(), name.clone()))
+            .unwrap_or_default();
+        if rel == "directus_users" && column_specials.is_empty() {
+            column_specials = system_user_specials(&name).to_vec();
+        }
+        let table = catalog.tables.entry(rel.clone()).or_insert_with(|| Table {
+            name: rel,
+            columns: Vec::new(),
+            primary: None,
+        });
+        table.columns.push(Column {
+            name,
+            kind: kind_for(&typ),
+            cast: cast_for(&typ),
+            specials: column_specials,
+        });
+    }
+    for row in &keys {
+        let rel: String = row.try_get("rel").map_err(|_| StartupError::Database)?;
+        let col: String = row.try_get("col").map_err(|_| StartupError::Database)?;
+        if let Some(table) = catalog.tables.get_mut(&rel) {
+            table.primary = Some(col);
+        }
+    }
+    Ok(catalog)
+}

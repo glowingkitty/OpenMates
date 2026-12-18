@@ -85,3 +85,12 @@ pub(crate) fn database_error(error: sqlx::Error) -> StatusCode {
         StatusCode::SERVICE_UNAVAILABLE
     }
 }
+
+/// Open a small pool whose role is limited by grants, for a read workload that must
+/// also perform one idempotent insert (the sync feed's per-scope clock row).
+pub(crate) async fn connect_read_write_workload(
+    url: &str,
+    max_connections: u32,
+) -> Result<PgPool, StartupError> {
+    connect_with_policy(url, max_connections, "off").await
+}

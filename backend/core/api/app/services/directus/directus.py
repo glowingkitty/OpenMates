@@ -16,6 +16,7 @@ from typing import List, Dict, Any, Optional
 from backend.core.api.app.services.directus.auth_methods import (
     get_auth_lock, clear_tokens, validate_token, login_admin, ensure_auth_token
 )
+from backend.core.api.app.services.directus import items_gateway_routing
 from backend.core.api.app.services.directus.api_methods import _make_api_request, create_item, create_items, delete_item, delete_items # Import delete methods
 from backend.core.api.app.services.directus.invite_methods import get_invite_code, get_all_invite_codes, consume_invite_code
 from backend.core.api.app.services.directus.gift_card_methods import (
@@ -383,7 +384,11 @@ class DirectusService:
         # directus_sessions is a system collection that requires admin permissions
         sensitive_collections = ['users', 'directus_users', 'directus_roles', 'directus_permissions', 'user_passkeys', 'usage', 'usage_period_rollups', 'directus_sessions']
         
-        if admin_required or collection in sensitive_collections:
+        # GET and SEARCH route identically, so one check covers both transports.
+        if items_gateway_routing.routes_to_gateway("GET", url, self.base_url):
+            # The Rust items gateway has its own service token; no Directus login.
+            headers = {}
+        elif admin_required or collection in sensitive_collections:
             # Ensure we have a valid admin token for sensitive collections
             admin_token = await self.ensure_auth_token(admin_required=True)
             if not admin_token:

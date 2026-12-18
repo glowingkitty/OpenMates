@@ -1,0 +1,142 @@
+//! Unit tests for Directus-compatible value serialization, query parsing and SQL planning.
+
+use serde_json::json;
+
+use super::{
+    catalog::{Column, Kind, Special, Table},
+    query::{Query, parse_qs},
+    serialize::{encode, js_number, reserialize_json},
+    sql::plan,
+};
+
+fn table() -> Table {
+    let column = |name: &str, kind, cast| Column {
+        name: name.to_owned(),
+        kind,
+        cast,
+        specials: Vec::new(),
+    };
+    Table {
+        name: "embeds".to_owned(),
+        columns: vec![
+            column("id", Kind::Uuid, "uuid"),
+            column("status", Kind::Text, "varchar"),
+            column("created_at", Kind::Int, "int4"),
+        ],
+        primary: Some("id".to_owned()),
+    }
+}
+
+#[test]
+fn formats_numbers_like_javascript() {
+    assert_eq!(js_number(5.0), "5");
+    assert_eq!(js_number(0.1), "0.1");
+    assert_eq!(js_number(1e21), "1e+21");
+    assert_eq!(js_number(1e-7), "1e-7");
+    assert_eq!(js_number(-0.0), "0");
+    assert_eq!(js_number(f64::NAN), "null");
+}
+
+#[test]
+fn reserializes_json_in_javascript_key_order() {
+    assert_eq!(
+        reserialize_json(r#"{"b": 1.0, "10": true, "2": null, "a": "x", "b": 2}"#).as_deref(),
+        Some(r#"{"2":null,"10":true,"b":2,"a":"x"}"#)
+    );
+    assert!(reserialize_json("{broken").is_none());
+}
+
+#[test]
+fn applies_special_handlers_on_read() {
+    assert_eq!(
+        encode(
+            Kind::Text,
+            &[Special::Hash, Special::Conceal],
+            Some("secret".into())
+        ),
+        "\"**********\""
+    );
+    assert_eq!(encode(Kind::Text, &[Special::Conceal], None), "null");
+    assert_eq!(
+        encode(Kind::Int, &[Special::CastBoolean], Some("1".into())),
+        "true"
+    );
+    assert_eq!(
+        encode(Kind::Text, &[Special::CastJson], Some("{\"a\":1}".into())),
+        "{\"a\":1}"
+    );
+    assert_eq!(
+        encode(Kind::Text, &[Special::CastJson], Some("not json".into())),
+        "\"not json\""
+    );
+    assert_eq!(
+        encode(Kind::Text, &[Special::CastCsv], Some(String::new())),
+        "[]"
+    );
+    assert_eq!(
+        encode(Kind::Text, &[Special::CastCsv], Some("a,b".into())),
+        "[\"a\",\"b\"]"
+    );
+    assert_eq!(encode(Kind::BigInt, &[], Some("12".into())), "\"12\"");
+}
+
+#[test]
+fn parses_bracket_filters_and_lists() {
+    let tree = parse_qs(
+        "filter%5B_and%5D%5B0%5D%5Bstatus%5D%5B_eq%5D=a+b&fields%5B%5D=id&fields%5B%5D=status&_ts=1&limit=-1",
+    );
+    let query = Query::from_value(&tree).expect("query parses");
+    assert_eq!(
+        query.filter,
+        Some(json!({"_and": [{"status": {"_eq": "a b"}}]}))
+    );
+    assert_eq!(
+        query.fields,
+        Some(vec!["id".to_owned(), "status".to_owned()])
+    );
+    assert_eq!(query.limit, Some(-1.0));
+}
+
+#[test]
+fn plans_filters_with_bound_values_only() {
+    let tree = parse_qs(
+        "filter[status][_in]=a,b&filter[created_at][_gt]=5&sort=-created_at&limit=10&page=2",
+    );
+    let query = Query::from_value(&tree).expect("query parses");
+    let planned = plan(&table(), &query, 100, None).expect("plan builds");
+    assert!(planned.sql.contains("= ANY ($2::text[]::varchar[])"));
+    assert!(planned.sql.contains("> $1::int4"));
+    assert!(
+        planned
+            .sql
+            .ends_with("ORDER BY \"embeds\".\"created_at\" DESC LIMIT 10 OFFSET 10")
+    );
+    assert!(!planned.sql.contains("a,b"));
+}
+
+#[test]
+fn rejects_unknown_fields_and_operators() {
+    let unknown_field = Query::from_value(&parse_qs("filter[nope][_eq]=1")).expect("parses");
+    assert!(plan(&table(), &unknown_field, 100, None).is_err());
+    let unknown_operator =
+        Query::from_value(&parse_qs("filter[status][_bogus]=1")).expect("parses");
+    assert!(plan(&table(), &unknown_operator, 100, None).is_err());
+}
+
+#[test]
+fn empty_in_list_matches_nothing_and_empty_nin_everything() {
+    let none = Query::from_value(&json!({"filter": {"status": {"_in": []}}})).expect("parses");
+    assert!(
+        plan(&table(), &none, 100, None)
+            .expect("plans")
+            .sql
+            .contains("WHERE ((FALSE))")
+    );
+    let all = Query::from_value(&json!({"filter": {"status": {"_nin": []}}})).expect("parses");
+    assert!(
+        plan(&table(), &all, 100, None)
+            .expect("plans")
+            .sql
+            .contains("WHERE ((TRUE))")
+    );
+}

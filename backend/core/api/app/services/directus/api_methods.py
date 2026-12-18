@@ -3,6 +3,8 @@ import asyncio
 import httpx
 from fastapi import HTTPException
 
+from backend.core.api.app.services.directus import items_gateway_routing
+
 logger = logging.getLogger(__name__)
 
 # Connection-level errors that indicate CMS is temporarily unreachable.
@@ -83,6 +85,15 @@ async def _make_api_request(self, method, url, headers=None, **kwargs):
     total_retries = max(self.max_retries, max_connection_retries)
     connection_failures = 0
 
+    # Rust items gateway: own client and token, never a Directus login or credential.
+    gateway = items_gateway_routing.resolve(method, url, getattr(self, "base_url", None))
+    if gateway is not None:
+        request_client, url = gateway
+        headers = {key: value for key, value in headers.items() if key.lower() != "authorization"}
+        caller_authorization = True
+    else:
+        request_client = self._client
+
     for attempt in range(total_retries):
         if attempt > 0:
             logger.info(f"Retry attempt {attempt} for {method} {url}")
@@ -100,7 +111,7 @@ async def _make_api_request(self, method, url, headers=None, **kwargs):
             # Define timeout per attempt (consistent with update_user)
             request_timeout = 3.0
             # Use the shared client from self._client
-            response = await self._client.request(
+            response = await request_client.request(
                 method,
                 url,
                 headers=headers,

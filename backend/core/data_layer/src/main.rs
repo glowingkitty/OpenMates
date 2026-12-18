@@ -5,7 +5,10 @@
 mod app_analytics;
 mod app_analytics_rollup;
 mod chat_cleanup_gate;
+mod chat_message_window;
 mod chat_model_preferences;
+mod chat_sync_changes;
+mod chat_sync_feed;
 mod health_event_write;
 mod health_events;
 mod inspiration_audit;
@@ -14,8 +17,10 @@ mod inspiration_interactions;
 mod inspiration_pool;
 mod inspiration_pool_write;
 mod inspiration_write;
+mod items_gateway;
 mod onboarding_usecases;
 mod personal_chat_draft;
+mod pg_json;
 mod postgres;
 mod reminder_create;
 mod reminder_owner_write;
@@ -367,6 +372,44 @@ async fn run() -> Result<(), StartupError> {
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(personal_chat_draft::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ITEMS_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_ITEMS_TOKEN", &mut workload_tokens)?;
+        let default_limit = match optional_secret("OPENMATES_DATA_ITEMS_LIMIT_DEFAULT")? {
+            Some(value) => value
+                .parse::<i64>()
+                .ok()
+                .filter(|limit| *limit >= 0)
+                .ok_or(StartupError::Invalid("OPENMATES_DATA_ITEMS_LIMIT_DEFAULT"))?,
+            // Directus QUERY_LIMIT_DEFAULT.
+            None => 100,
+        };
+        let pool = postgres::connect_read_workload(&url, items_gateway::CONNECTIONS).await?;
+        router = router.merge(items_gateway::router(pool, token, default_limit).await?);
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL")? {
+        const MESSAGE_WINDOW_CONNECTIONS: u32 = 4;
+        let token = register_token(
+            "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, MESSAGE_WINDOW_CONNECTIONS).await?;
+        router = router.merge(chat_message_window::router(
+            pool,
+            token,
+            MESSAGE_WINDOW_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL")? {
+        const SYNC_FEED_CONNECTIONS: u32 = 4;
+        let token = register_token("OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN", &mut workload_tokens)?;
+        // Not a read-only pool: the first read of a scope inserts its clock row (grant-limited).
+        let pool = postgres::connect_read_write_workload(&url, SYNC_FEED_CONNECTIONS).await?;
+        router = router.merge(chat_sync_feed::router(
+            pool,
+            token,
+            SYNC_FEED_CONNECTIONS as usize,
+        ));
     }
     if workload_tokens.is_empty() {
         return Err(StartupError::NoWorkloads);

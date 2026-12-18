@@ -15,7 +15,11 @@ on:
       - "backend/core/data_layer/migrations/**"
       - "backend/core/data_layer/src/*.rs"
       - "backend/core/data_layer/src/bin/*.rs"
+      - "backend/core/data_layer/src/items_gateway/**"
       - "backend/core/data_layer/tests/*.py"
+      - "backend/core/directus/schemas/**"
+      - "backend/core/directus/Dockerfile.setup.selfhost"
+      - "backend/core/api/app/services/directus/api_methods.py"
       - "backend/core/api/app/services/data_layer_client.py"
       - "backend/core/api/app/services/inspiration_data_client.py"
       - "backend/core/api/app/services/directus/daily_inspiration_*_methods.py"
@@ -498,3 +502,147 @@ jobs:
             ${{ runner.temp }}/inspiration-metrics.json
             ${{ runner.temp }}/rust-data-stop-trial.typescript
           retention-days: 1
+
+  items-gateway:
+    # Full OpenMates schema, one architecture only: Directus stays the reference.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:13-alpine
+        env:
+          POSTGRES_USER: directus
+          POSTGRES_PASSWORD: local_fixture_password
+          POSTGRES_DB: directus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U directus -d directus"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_ADMIN_EMAIL: parity-fixture@example.com
+      DATABASE_ADMIN_PASSWORD: local_fixture_admin_password
+      OM_PARITY_DIRECTUS_URL: http://127.0.0.1:8055
+      OM_PARITY_DATABASE_URL: postgres://directus:local_fixture_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_URL: http://127.0.0.1:8073
+      OPENMATES_DATA_ITEMS_DATABASE_URL: postgres://items_gateway_reader:local_fixture_items_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL: postgres://chat_window_reader:local_fixture_window_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL: postgres://chat_sync_reader:local_fixture_sync_password@127.0.0.1:5432/directus
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build the locked data service image and the full schema initializer
+        run: |
+          docker build --tag openmates-data-parity:local backend/core/data_layer
+          docker build --tag openmates-ci-setup:local --file backend/core/directus/Dockerfile.setup.selfhost backend/core/directus
+      - name: Start the pinned Directus version on the runner database
+        run: |
+          export INTERNAL_API_SHARED_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$INTERNAL_API_SHARED_TOKEN"
+          printf 'INTERNAL_API_SHARED_TOKEN=%s\n' "$INTERNAL_API_SHARED_TOKEN" >>"$GITHUB_ENV"
+          recovery_source=backend/core/directus/extensions/chat-recovery-transaction
+          recovery_extension="$RUNNER_TEMP/directus-chat-recovery"
+          install -d -m 755 "$recovery_extension/dist"
+          install -m 644 "$recovery_source/package.json" "$recovery_extension/package.json"
+          install -m 644 "$recovery_source"/src/*.js "$recovery_extension/dist/"
+          extension_mounts=(--mount "type=bind,src=$recovery_extension,dst=/directus/extensions/chat-recovery-transaction,readonly")
+          for name in chat-archive-transaction chat-sync; do
+            install -d -m 755 "$RUNNER_TEMP/directus-$name/dist"
+            install -m 644 "backend/core/directus/extensions/$name/package.json" "$RUNNER_TEMP/directus-$name/package.json"
+            install -m 644 "backend/core/directus/extensions/$name"/src/*.js "$RUNNER_TEMP/directus-$name/dist/"
+            extension_mounts+=(--mount "type=bind,src=$RUNNER_TEMP/directus-$name,dst=/directus/extensions/$name,readonly")
+          done
+          docker run --detach --name parity-directus --network host --entrypoint /bin/sh \
+            -e "KEY=$(openssl rand -hex 32)" -e "SECRET=$(openssl rand -hex 32)" -e "PUBLIC_URL=$OM_PARITY_DIRECTUS_URL" \
+            -e INTERNAL_API_SHARED_TOKEN -e ACCESS_TOKEN_TTL=90m \
+            "${extension_mounts[@]}" \
+            -e "ADMIN_EMAIL=$DATABASE_ADMIN_EMAIL" -e "ADMIN_PASSWORD=$DATABASE_ADMIN_PASSWORD" \
+            -e HOST=127.0.0.1 -e DB_CLIENT=pg -e DB_HOST=127.0.0.1 -e DB_PORT=5432 \
+            -e DB_DATABASE=directus -e DB_USER=directus -e DB_PASSWORD=local_fixture_password \
+            -e TELEMETRY=false directus/directus:11.5@sha256:23f2f526599bff1746121fd7e4e1101744661c7ce35d90370a738bc5c48bea3e \
+            -ec 'node cli.js bootstrap && exec node cli.js start'
+          if ! curl --retry 30 --retry-all-errors --retry-delay 2 --max-time 2 --fail --silent \
+            "$OM_PARITY_DIRECTUS_URL/server/health" >/dev/null; then
+            docker logs --tail 80 parity-directus
+            exit 1
+          fi
+      - name: Create the complete OpenMates schema with the production setup program
+        run: |
+          # setup_schemas.py addresses the CMS as http://cms:8055 and the database by DB_* variables.
+          docker run --rm --network host --add-host cms:127.0.0.1 \
+            -e CI_FAST_SCHEMA_SETUP=1 -e DATABASE_ADMIN_EMAIL -e DATABASE_ADMIN_PASSWORD -e INTERNAL_API_SHARED_TOKEN \
+            -e DB_HOST=127.0.0.1 -e DB_PORT=5432 -e DB_DATABASE=directus -e DB_USER=directus -e DB_PASSWORD=local_fixture_password \
+            openmates-ci-setup:local
+          docker exec "${{ job.services.postgres.id }}" psql -U directus -d directus -Atc \
+            "SELECT count(*) AS tables FROM information_schema.tables WHERE table_schema = 'public'"
+      - name: Apply the data layer migrations and provision the items login
+        run: |
+          for migration in backend/core/data_layer/migrations/*.sql; do
+            docker exec -i "${{ job.services.postgres.id }}" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+              --single-transaction -f - <"$migration"
+          done
+          group="$(grep -ohE 'CREATE ROLE om_data_items[a-z_]*' backend/core/data_layer/migrations/*items_gateway*.sql | head -1 | awk '{print $3}')"
+          test -n "$group"
+          docker exec -i "${{ job.services.postgres.id }}" psql -U directus -d directus -v ON_ERROR_STOP=1 <<SQL
+          CREATE ROLE items_gateway_reader LOGIN PASSWORD 'local_fixture_items_password';
+          GRANT $group TO items_gateway_reader;
+          CREATE ROLE chat_window_reader LOGIN PASSWORD 'local_fixture_window_password';
+          GRANT om_data_chat_message_window_read TO chat_window_reader;
+          CREATE ROLE chat_sync_reader LOGIN PASSWORD 'local_fixture_sync_password';
+          GRANT om_data_chat_sync_read TO chat_sync_reader;
+          SQL
+      - name: Start the items gateway
+        run: |
+          items_token="$(openssl rand -hex 32)"
+          echo "::add-mask::$items_token"
+          printf 'OPENMATES_DATA_ITEMS_TOKEN=%s\n' "$items_token" >>"$GITHUB_ENV"
+          window_token="$(openssl rand -hex 32)"; sync_token="$(openssl rand -hex 32)"
+          echo "::add-mask::$window_token"; echo "::add-mask::$sync_token"
+          printf 'OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=%s\nOPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=%s\n' \
+            "$window_token" "$sync_token" >>"$GITHUB_ENV"
+          docker run --detach --name parity-data --network host --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges -e OPENMATES_DATA_BIND=127.0.0.1:8073 \
+            -e OPENMATES_DATA_ITEMS_DATABASE_URL -e "OPENMATES_DATA_ITEMS_TOKEN=$items_token" \
+            -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \
+            -e OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL -e "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=$sync_token" \
+            openmates-data-parity:local
+          sleep 3
+          if ! docker ps --filter name=parity-data --filter status=running -q | grep -q .; then
+            docker logs parity-data
+            exit 1
+          fi
+      - name: Compare the gateway with Directus on the full schema
+        run: |
+          python3 -m venv "$RUNNER_TEMP/parity-python"
+          "$RUNNER_TEMP/parity-python/bin/pip" install 'httpx==0.28.1' 'PyYAML==6.0.3' 'requests==2.32.5' 'python-dotenv==1.2.2' 'psycopg[binary]==3.2.9' 'redis' 'pydantic'
+          OM_PARITY_ITEMS_SUMMARY="$RUNNER_TEMP/items-gateway-summary.json" \
+            "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/items_gateway_parity.py
+      - name: Compare the message window and sync feed with the extensions
+        run: |
+          "$RUNNER_TEMP/parity-python/bin/python" - <<'PY'
+          import os, sys
+          sys.path.insert(0, "backend/core/data_layer/tests")
+          from chat_hot_reads_parity import verify_chat_hot_reads
+          from items_gateway_support import admin_token
+          pairs = verify_chat_hot_reads(
+              os.environ["OM_PARITY_DIRECTUS_URL"], os.environ["INTERNAL_API_SHARED_TOKEN"],
+              os.environ["OPENMATES_DATA_URL"],
+              {"window": os.environ["OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN"],
+               "sync": os.environ["OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN"]},
+              admin_token=admin_token(),
+          )
+          print(f"chat hot reads: {pairs} response pairs identical")
+          PY
+      - name: Show gateway and Directus logs on failure
+        if: failure()
+        run: |
+          docker logs --tail 80 parity-data || true
+          docker logs --tail 80 parity-directus || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: items-gateway-parity-summary
+          path: ${{ runner.temp }}/items-gateway-summary.json
+          retention-days: 7

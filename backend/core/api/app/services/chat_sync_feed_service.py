@@ -23,6 +23,7 @@ import weakref
 from dataclasses import dataclass
 from typing import Any
 
+from backend.core.api.app.services.data_layer_client import create_client
 from backend.core.api.app.services.active_reminder_listing import build_active_reminder_items
 from backend.core.api.app.services.direct_chat_access import is_direct_chat, project_direct_chat_metadata
 from backend.core.api.app.services.directus.chat_key_wrapper_methods import select_sync_wrapper_window
@@ -250,15 +251,21 @@ class ChatSyncFeedService:
         self.scope_sockets: dict[str, weakref.WeakSet] = {}
         self.request_times: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
         self.ws_requests: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+        # Private Rust reader when OPENMATES_CHAT_SYNC_FEED_BACKEND=rust, else None (Directus).
+        self.rust_feed = create_client("OPENMATES_CHAT_SYNC_FEED_BACKEND", "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN")
 
     async def _call(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
-        token = os.getenv("INTERNAL_API_SHARED_TOKEN")
-        if not token:
-            raise ChatSyncFeedError("sync_unavailable")
-        response = await self.directus._make_api_request(
-            "POST", f"{self.directus.base_url.rstrip('/')}/chat-sync/{path}",
-            headers={"X-Internal-Service-Token": token}, json=body,
-        )
+        if self.rust_feed is not None:
+            # Same JSON contract; a Rust failure is never retried on Directus.
+            response = await self.rust_feed.post(f"/internal/v1/chat-sync-feed/{path}", json=body)
+        else:
+            token = os.getenv("INTERNAL_API_SHARED_TOKEN")
+            if not token:
+                raise ChatSyncFeedError("sync_unavailable")
+            response = await self.directus._make_api_request(
+                "POST", f"{self.directus.base_url.rstrip('/')}/chat-sync/{path}",
+                headers={"X-Internal-Service-Token": token}, json=body,
+            )
         if response.status_code != 200:
             raise ChatSyncFeedError("sync_deferred")
         data = response.json().get("data")
