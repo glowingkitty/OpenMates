@@ -552,9 +552,12 @@ jobs:
           for dir in backend/core/directus/extensions/*/; do
             name="$(basename "$dir")"
             [ "$name" = chat-recovery-transaction ] && continue
+            # Like the production CMS image: the whole folder (src/ too, because
+            # extensions import each other's src/ by relative path) plus dist/.
+            cp -R "backend/core/directus/extensions/$name" "$RUNNER_TEMP/directus-$name"
             install -d -m 755 "$RUNNER_TEMP/directus-$name/dist"
-            install -m 644 "backend/core/directus/extensions/$name/package.json" "$RUNNER_TEMP/directus-$name/package.json"
             install -m 644 "backend/core/directus/extensions/$name"/src/*.js "$RUNNER_TEMP/directus-$name/dist/"
+            chmod -R a+rX "$RUNNER_TEMP/directus-$name"
             extension_mounts+=(--mount "type=bind,src=$RUNNER_TEMP/directus-$name,dst=/directus/extensions/$name,readonly")
           done
           docker run --detach --name parity-directus --network host --entrypoint /bin/sh \
