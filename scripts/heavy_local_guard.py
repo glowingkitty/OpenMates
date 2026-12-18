@@ -312,7 +312,12 @@ def unwrap_local_invocation(argv: list[str]) -> tuple[str, list[str]]:
     from safe_bash_guard import unwrap_invocation
 
     executable, args = unwrap_invocation(argv)
-    while executable in {"exec", "nohup", "setsid", "taskset", "nice", "ionice", "xvfb-run"}:
+    while executable in {"exec", "nohup", "setsid", "taskset", "nice", "ionice", "xvfb-run", "rtk"}:
+        if executable == "rtk":
+            # The token-saving proxy runs its argument (`rtk cargo build`, `rtk proxy pytest`);
+            # its own meta commands (gain, discover) classify as unknown programs and pass.
+            executable, args = unwrap_invocation(args[1:] if args[:1] == ["proxy"] else args)
+            continue
         options = {"-n", "-c", "-p", "-s", "--nice", "--server-args"} if executable != "taskset" else set()
         _, index = _first_non_option(args, options)
         if executable == "taskset":

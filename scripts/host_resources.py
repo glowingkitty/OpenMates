@@ -28,6 +28,8 @@ calls `tick()`. Each tick:
    session's bar plugin panes (compact-bar, tab-bar, status-bar) are closed. Their
    event backlog drove the server to 1,400% CPU and 10 GiB (TASK-6763); closing them
    brought it to 4% within a minute. Terminal panes, and so chats, are never touched.
+   The problem text and the push name the busiest pane processes with their chat and
+   whether they are a build or test (zellij_culprit, TASK-1761), not only the session.
 
 State and events: logs/host-load-guard/resources.json and events.jsonl.
 """
@@ -173,6 +175,101 @@ def zellij_over_limit(state: dict, now: float, servers: dict[str, dict],
     return problems
 
 
+ZELLIJ_CULPRIT_SAMPLE_SECONDS = 1.0
+ZELLIJ_CULPRITS = 2
+
+
+def _proc_table(proc: Path) -> dict[int, tuple[int, int, int]]:
+    """pid -> (parent pid, CPU ticks, RSS pages) for every readable process."""
+    table = {}
+    for entry in proc.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            fields = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+        except (OSError, IndexError):
+            continue
+        table[int(entry.name)] = (int(fields[1]), int(fields[11]) + int(fields[12]), int(fields[21]))
+    return table
+
+
+def _descendants(table: dict[int, tuple[int, int, int]], root: int) -> list[int]:
+    children: dict[int, list[int]] = {}
+    for pid, (parent, _ticks, _rss) in table.items():
+        children.setdefault(parent, []).append(pid)
+    found, todo = [], list(children.get(root, []))
+    while todo:
+        pid = todo.pop()
+        found.append(pid)
+        todo.extend(children.get(pid, []))
+    return found
+
+
+def _process_chat(pid: int, proc: Path, table: dict[int, tuple[int, int, int]] | None = None) -> str:
+    """Chat id (first 8 characters) of a pane process: the chat env a launcher exports, else
+    the --session-id/--resume argument of the process or of its nearest claude ancestor."""
+    seen = 0
+    current = pid
+    while current > 1 and seen < 12:
+        try:
+            argv = (proc / str(current) / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            break
+        for option in (b"--session-id", b"--resume"):
+            if option in argv[:-1]:
+                return argv[argv.index(option) + 1].decode(errors="replace")[:8]
+        if table is None or current not in table:
+            break
+        current, seen = table[current][0], seen + 1
+    return _env_chat(pid, proc)
+
+
+def _env_chat(pid: int, proc: Path) -> str:
+    try:
+        values = dict(item.split(b"=", 1) for item in (proc / str(pid) / "environ").read_bytes().split(b"\0")
+                      if b"=" in item)
+    except OSError:
+        return ""
+    chat = values.get(b"OPENMATES_CHAT_ID") or values.get(b"CLAUDE_CODE_SESSION_ID") or b""
+    return chat.decode(errors="replace")[:8]
+
+
+def zellij_culprit(server_pid: int, proc: Path = Path("/proc"), sleep=time.sleep,
+                   clock_ticks: int = os.sysconf("SC_CLK_TCK")) -> str:
+    """The busiest processes running in a zellij session's panes, with their chat (TASK-1761).
+
+    The zellij limits measure the server itself, but what loads it is a pane: a build or
+    browser flooding its terminal, or a chat's own work. Two /proc snapshots
+    ZELLIJ_CULPRIT_SAMPLE_SECONDS apart give each pane process's CPU, so the alert names
+    the process, its chat and whether it is a build or test the dev host never runs."""
+    import heavy_local_guard
+
+    before = _proc_table(proc)
+    sleep(ZELLIJ_CULPRIT_SAMPLE_SECONDS)
+    after = _proc_table(proc)
+    usage = []
+    for pid in _descendants(after, server_pid):
+        if pid in before:
+            cpu = (after[pid][1] - before[pid][1]) / clock_ticks / ZELLIJ_CULPRIT_SAMPLE_SECONDS * 100
+            usage.append((cpu, pid))
+    parts = []
+    for cpu, pid in sorted(usage, reverse=True)[:ZELLIJ_CULPRITS]:
+        if cpu < 5:
+            break
+        try:
+            argv = [a.decode(errors="replace") for a in (proc / str(pid) / "cmdline").read_bytes().split(b"\0") if a]
+        except OSError:
+            continue
+        if not argv:
+            continue
+        name = Path(argv[0]).name
+        chat = _process_chat(pid, proc, after)
+        heavy = heavy_local_guard.heavy_reason(name, argv[1:])
+        parts.append(f"{name} {cpu:.0f}% CPU (pid {pid}" + (f", chat {chat}" if chat else "")
+                     + (", build/test" if heavy else "") + ")")
+    return "busiest: " + ", ".join(parts) if parts else "no busy pane process"
+
+
 def zellij_problem(state: dict, now: float, servers: dict[str, dict],
                    clock_ticks: int = os.sysconf("SC_CLK_TCK")) -> str | None:
     """All over-limit zellij sessions in one line, or None (see zellij_over_limit)."""
@@ -243,8 +340,18 @@ def alert_question(problem: str, after: float) -> str:
     """One short question ending in its only question mark (push_decision_guard.shape_error); details stay
     in the event log. 2026-12-04: the old text ended with "Self-healing tried: ….", so every disk alert
     was refused and the owner learned of a 98% full disk from a stuck chat, not from this guard."""
-    short = problem.split(" (", 1)[0].split(";", 1)[0].strip()
     waited = f" for {int(after) // 60} min" if after else ""
+    if problem.startswith("zellij session `"):
+        # Name the session, its metric and the busiest pane process with its chat (TASK-1761):
+        # a bare session name alone sent the owner looking for the cause himself.
+        session = problem.split("`", 2)[1]
+        metric = problem.split(" uses ", 1)[1].split(" (", 1)[0] if " uses " in problem else ""
+        busiest = problem.split("busiest: ", 1)[1].split(",", 1)[0].split(" (pid", 1)[0] \
+            if "busiest: " in problem else ""
+        chat = problem.split(", chat ", 1)[1][:8] if ", chat " in problem.split("; zellij session", 1)[0] else ""
+        detail = f"zellij {session} {metric}" + (f", {busiest}" if busiest else "") + (f" chat {chat}" if chat else "")
+        return f"Dev server short on resources ({detail[:66]}){waited}; check it?"
+    short = problem.split(" (", 1)[0].split(";", 1)[0].strip()
     return f"Dev server short on resources ({short[:40]}){waited}; check it?"
 
 
@@ -359,6 +466,8 @@ def tick(sample: guard.Sample, decision: guard.Decision, directory: Path | None 
         healed.append(run_disk_policy(state, now, directory, next(p for p in disk.values() if p)))
 
     zellij_over = zellij_over_limit(state, now, zellij_servers())
+    for name in zellij_over:
+        zellij_over[name] += f"; {zellij_culprit(state['zellij_sample']['servers'][name]['pid'])}"
     zellij = "; ".join(zellij_over.values()) or None
     if zellij:
         guard.append_event(directory, "zellij_over_limit", {"problem": zellij})

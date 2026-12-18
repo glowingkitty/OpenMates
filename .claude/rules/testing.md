@@ -61,7 +61,11 @@ paths:
   `vite`/`svelte-kit`/`pnpm build`, local
   headless-browser benches) may run on the dev server only through
   `python3 scripts/heavy_slot.py run -- <command>`. `.claude/hooks/bash-guard.sh`
-  blocks direct runs. One heavy command per chat at a time; parallel lanes
+  blocks direct runs. For every other project on the host (and Codex chats),
+  `scripts/dev_host_heavy_hook.py` runs from the user-level Claude and Codex
+  hooks and refuses builds and test suites before they start (no override);
+  the connector's workload watchdog stops any that still start (SIGTERM, then
+  SIGKILL after 8 s). One heavy command per chat at a time; parallel lanes
   queue, they never bypass it.
   - E2B first: `cargo test/check/clippy/build` (host target), `vitest` without
     `-u`, the translation build, `svelte-check`/`svelte-kit sync` and Playwright

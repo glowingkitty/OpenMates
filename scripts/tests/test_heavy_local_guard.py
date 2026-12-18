@@ -45,6 +45,8 @@ def fake_host_env(tmp_path: Path, *, overloaded: bool) -> dict:
     "command",
     [
         "cargo build -p openmates_sdk",
+        "rtk cargo build -p openmates_sdk",
+        "rtk proxy cargo test",
         "cargo +nightly test --workspace",
         "cargo check",
         "cargo clippy --all-targets",
@@ -143,6 +145,7 @@ def test_real_inference_override_is_logged_and_still_load_gated(tmp_path: Path) 
     "pytest backend/tests/test_mock_replay.py",
     "python3 scripts/heavy_slot.py run --local -- bash -lc 'python3 -m pytest scripts/tests'",
     "python3 -m pytest scripts/tests",
+    "rtk proxy python3 -m pytest scripts/tests",
     "/home/superdev/.venv/bin/python3.12 -I -m pytest backend/tests/test_mock_replay.py",
     "OPENMATES_ALLOW_LOCAL_HEAVY=real-inference python -m pytest backend/tests",
 ])
