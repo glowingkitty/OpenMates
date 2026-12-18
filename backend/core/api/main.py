@@ -800,6 +800,11 @@ async def lifespan(app: FastAPI):
             app.state.payment_enabled = payment_enabled
             app.state.is_self_hosted = is_self_hosted
             app.state.is_development = is_development
+            if is_development:
+                # Dev-only: log stacks of event loop stalls over 100 ms (TASK-9482).
+                from backend.core.api.app.utils.event_loop_stall_probe import start_event_loop_stall_probe
+                import asyncio as _asyncio
+                start_event_loop_stall_probe(_asyncio.get_running_loop())
             app.state.server_edition = server_edition
             
             logger.info(

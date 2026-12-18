@@ -617,55 +617,34 @@ class AskSkill(BaseSkill):
                         message_id=request.message_id, main_task_id=dispatch_task_id,
                         hashed_team_id=request.team_id_hash,
                     )
-            from backend.apps.ai.tasks.stage_one_task import (
-                eligible_for_routing_lane, process_ai_stage_one_task,
-            )
-            use_routing_lane = eligible_for_routing_lane(request_data_dict)
-            if request.voice_mode:
-                from redis.exceptions import RedisError
-                from backend.core.api.app.services.cache import CacheService
-                from backend.shared.python_utils.fast_voice_settings import fast_voice_model
-                from backend.shared.python_utils.voice_call_admission import require_active_voice_dispatch
-
-                if fast_voice_model():
-                    try:
-                        binding = await require_active_voice_dispatch(CacheService(), request)
-                    except (ValueError, RuntimeError, RedisError) as error:
-                        logger.info("Using ordinary routing for a voice turn: %s", type(error).__name__)
-                    else:
-                        # The main worker still runs the complete preprocessor.
-                        # A second broker hop would put routing in front of the opener.
-                        if binding and binding.spoken:
-                            use_routing_lane = False
-            dispatch = process_ai_stage_one_task if use_routing_lane else process_ai_skill_ask_task
+            # Like a voice call turn, a chat turn runs preprocessing (Project
+            # routing, detailed decisions, safety) and the main model in one
+            # worker task: no second broker hop and no re-loading between them.
+            # The main task still publishes the routed Mate and typing early.
             from backend.shared.python_utils import turn_timeline
 
             timeline_turn = {"turn_id": turn_timeline.request_turn_id(request), "user_id": request.user_id}
             turn_timeline.mark("api_dispatch_start", **timeline_turn)
             dispatch_kwargs = {"request_data_dict": request_data_dict,
                                "skill_config_dict": skill_config_dict}
-            queue = "app_ai_routing" if use_routing_lane else "app_ai"
-            if use_routing_lane:
-                dispatch_kwargs["inference_task_id"] = dispatch_task_id
-            else:
-                from backend.apps.ai.tasks.warm_project_turn import (
-                    WARM_PROJECT_BROKER_FALLBACK_HEADER, try_warm_project_dispatch,
-                )
-
-                direct = await try_warm_project_dispatch(request, dispatch_task_id, dispatch_kwargs, timeline_turn)
-                turn_timeline.mark({True: "api_warm_claimed", False: "api_warm_declined"}.get(direct, "api_warm_ineligible"),
-                                   **timeline_turn)
-                if direct is True:
-                    logger.info("[project_warm_session] direct durable claim task=%s", dispatch_task_id)
-                    return AskSkillResponse(task_id=dispatch_task_id)
-                if direct is False:
-                    headers[WARM_PROJECT_BROKER_FALLBACK_HEADER] = True
-            dispatch.apply_async(
-                kwargs=dispatch_kwargs, queue=queue, exchange=queue, routing_key=queue,
-                task_id=f"{dispatch_task_id}:routing" if use_routing_lane else dispatch_task_id,
-                headers=headers,
+            queue = "app_ai"
+            from backend.apps.ai.tasks.warm_project_turn import (
+                WARM_PROJECT_BROKER_FALLBACK_HEADER, try_warm_project_dispatch,
             )
-            turn_timeline.mark("api_queued_routing" if use_routing_lane else "api_queued_main", **timeline_turn)
+
+            direct = await try_warm_project_dispatch(request, dispatch_task_id, dispatch_kwargs, timeline_turn)
+            turn_timeline.mark({True: "api_warm_claimed", False: "api_warm_declined"}.get(direct, "api_warm_ineligible"),
+                               **timeline_turn)
+            if direct is True:
+                logger.info("[project_warm_session] direct durable claim task=%s", dispatch_task_id)
+                return AskSkillResponse(task_id=dispatch_task_id)
+            if direct is False:
+                headers[WARM_PROJECT_BROKER_FALLBACK_HEADER] = True
+            process_ai_skill_ask_task.apply_async(
+                kwargs=dispatch_kwargs, queue=queue, exchange=queue, routing_key=queue,
+                task_id=dispatch_task_id, headers=headers,
+            )
+            turn_timeline.mark("api_queued_main", **timeline_turn)
             # All client, cancellation, billing and durable identities remain main's ID.
             task_id = dispatch_task_id
             logger.info(f"Celery task 'apps.ai.tasks.skill_ask' dispatched by AskSkill with ID: {task_id} for message_id: {request.message_id} to queue 'app_ai'.")
