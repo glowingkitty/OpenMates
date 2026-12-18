@@ -99,10 +99,14 @@ native_performance_metadata:
 
 apple_startup_pilot:
   - id: opted-in-apple-launch-reports-durations
-    given: The permitted development account has opted in and opened the Apple app once to receive its consent grant.
-    when: The user relaunches the app and taps a saved chat.
-    then: The private timing sample includes fixed step names and elapsed milliseconds. It contains no account, chat, or device information and expires after seven days.
+    given: The permitted development account has opted in and opened the Apple app.
+    when: The user taps a saved chat after the app has been open for a minute, then backgrounds and resumes it.
+    then: The chat opening and resume are sent automatically as fixed step names and elapsed milliseconds. Subsequent cold launches send startup timings too. The private samples contain no account, chat or device information and expire after seven days.
   - id: revoked-apple-consent-stops-uploads
     given: The account turned off startup timing while an app launch was being measured.
     when: The app tries to send its startup timings.
     then: The development API rejects the submission and stores no sample for that attempt.
+  - id: opted-in-apple-receives-metrickit-hang
+    given: The opted-in development app has a valid session and iOS delivers a hang diagnostic and launch metrics.
+    when: MetricKit delivers the payloads without the user opening an issue report.
+    then: The private API receives bounded stack frames with binary UUIDs and relative offsets, hang durations and histogram buckets. Raw addresses, paths and arbitrary report text are excluded.

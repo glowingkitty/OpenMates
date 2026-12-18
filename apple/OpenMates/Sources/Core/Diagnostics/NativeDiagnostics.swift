@@ -776,12 +776,24 @@ extension NativeMetricKitReporter: MXMetricManagerSubscriber {
     func didReceive(_ payloads: [MXMetricPayload]) {
         for payload in payloads {
             recordMetricKitCounts(type: "metric", counts: NativePerformanceSignals.record(payload))
+            #if os(iOS) || os(macOS)
+            if NativeStartupTimings.canCollectMetricKit() {
+                let report = NativePilotMetricReport(payload)
+                Task { @MainActor in NativeStartupTimings.receiveMetricKit(report) }
+            }
+            #endif
         }
     }
 
     func didReceive(_ payloads: [MXDiagnosticPayload]) {
         for payload in payloads {
             recordMetricKitCounts(type: "diagnostic", counts: NativePerformanceSignals.record(payload))
+            #if os(iOS) || os(macOS)
+            if NativeStartupTimings.canCollectMetricKit() {
+                let report = NativePilotMetricReport(payload)
+                Task { @MainActor in NativeStartupTimings.receiveMetricKit(report) }
+            }
+            #endif
         }
     }
 

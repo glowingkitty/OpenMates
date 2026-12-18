@@ -22,6 +22,19 @@ final class MessageInputAudioRecordingUITests: XCTestCase {
         try assertEditableDictation(in: app, evidence: "welcome")
     }
 
+    // contract-test: supporting surface=gui.apple assertions=message-input.recording.lifecycle,message-input.audio.editable-transcript
+    func testWelcomeDictationCanRetryAfterInputStartFailsWithPermissionGranted() throws {
+        let app = launchFocusedWelcomeComposer(extraArguments: [
+            "--ui-test-composer-dictation", "--ui-test-welcome-mic-granted",
+            "--ui-test-dictation-transient-input-failure",
+        ])
+        let mic = element(in: app, identifier: "record-audio-button")
+        XCTAssertTrue(mic.waitForExistence(timeout: 20))
+        mic.tap()
+        XCTAssertFalse(element(in: app, identifier: "record-overlay").exists)
+        try assertEditableDictation(in: app, evidence: "welcome-retry")
+    }
+
     // contract-test: direct surface=gui.apple assertions=message-input.audio.live-editor-transcript,message-input.audio.editable-transcript
     func testOpenChatDictationStreamsEditableWordsAndFinishesWithoutAttachment() throws {
         let app = XCUIApplication()

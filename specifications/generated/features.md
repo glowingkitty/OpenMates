@@ -1830,7 +1830,7 @@ HTML code embeds render as live visuals, with their inline CSS and JavaScript, i
 ### Issue Reporting
 <a id="issue-reporting"></a>
 
-Report a problem with optional diagnostic context and get a stable confirmation. Apple development has a separate opt-in startup timing pilot.
+Report a problem with optional diagnostic context and get a stable confirmation. Apple development has an opt-in performance and hang pilot.
 
 - Specifications: [feature.issue-reporting](../../specifications/features/issue-reporting/specification.yml) (draft) · 12 assertion(s)
 - Flags: none · dev on (no flag) · prod on (no flag) · release v0.8.0-alpha
@@ -2079,7 +2079,7 @@ Selecting text in a chat message offers a toolbar to highlight it, highlight and
 ### Message Input
 <a id="message-input"></a>
 
-The chat composer: text, attachments, drafts, voice recording, suggestions and send.
+The chat composer: text, attachments, drafts, dictation, voice recording, suggestions and send.
 
 - Specifications: [feature.message-input](../../specifications/features/message-input/specification.yml) (approved) · 27 assertion(s)
 - Flags: none · dev on (no flag) · prod on (no flag) · release v0.5.0-alpha

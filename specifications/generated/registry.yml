@@ -914,7 +914,7 @@ specifications:
     version: 1
     status: draft
     path: features/issue-reporting
-    fingerprint: 0da3b02a6f702d423f0e99c7c13d76fd282c8c76a8c5c6b9948f849b66c2aa3b
+    fingerprint: a8065cf87fe56d7a1d8c6c56747b4978fd80f2ab0d5b0a121e70d5b0b043a3d5
     required_applies_to:
     - rest_api
     - gui.web
@@ -974,7 +974,7 @@ specifications:
     version: 18
     status: approved
     path: features/message-input
-    fingerprint: 8427040c0522c24463b737151b32a41b668db94ab0c82110a883ae56861107ce
+    fingerprint: 23df01b56f248c26167b04eb9689a850493956ec819830a7565c1fc9a447591d
     required_applies_to:
     - gui.web
     - gui.apple
@@ -12306,7 +12306,7 @@ assertions:
     specification: feature.issue-reporting@1
     specification_id: feature.issue-reporting
     type: privacy
-    fingerprint: f25e1c34423f23fc01c8716937e3ad64d14c4004ea6c1b1f7c8b94cc1a2b62d4
+    fingerprint: 5ac013190b665d7d5708fd40d512dc28d21932f84f4e5b75d56f97f54ea0ec66
     required_applies_to:
     - rest_api
     - gui.web
@@ -12852,7 +12852,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 57b9517de2eb6c4d7e8e89975c97bdc94035c92240bba5f0e463e39a97e06c98
+    fingerprint: c966aa5705ee2f6fa9e9c91c535844792f661bcb06a0755c2c37adbd73478780
     required_applies_to:
     - gui.web
     - gui.apple

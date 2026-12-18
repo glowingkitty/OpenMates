@@ -450,6 +450,12 @@ final class VoiceRecorder: ObservableObject {
     private var durationTask: Task<Void, Never>?
     private var recordingURL: URL?
     private var recordedWaveformLevels: [Double] = []
+    #if DEBUG && targetEnvironment(simulator)
+    private var didSimulateInputStartFailure = false
+    private var simulatesTransientInputStartFailure: Bool {
+        ProcessInfo.processInfo.arguments.contains("--ui-test-dictation-transient-input-failure")
+    }
+    #endif
 
     init(recordingAdmission: @escaping @MainActor () -> Bool = {
         !AssistantSpeechAppRuntime.shared.hasLiveCallReservation
@@ -457,6 +463,27 @@ final class VoiceRecorder: ObservableObject {
 
     deinit {
         durationTask?.cancel()
+    }
+
+    var microphonePermission: MicPermissionState {
+        #if DEBUG && targetEnvironment(simulator)
+        if simulatesTransientInputStartFailure { return .granted }
+        #endif
+        #if os(iOS)
+        switch AVAudioSession.sharedInstance().recordPermission {
+        case .granted: return .granted
+        case .denied: return .denied
+        default: return .unknown
+        }
+        #elseif os(macOS)
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized: return .granted
+        case .denied, .restricted: return .denied
+        default: return .unknown
+        }
+        #else
+        return .granted
+        #endif
     }
 
     func requestPermission() async -> Bool {
@@ -507,6 +534,13 @@ final class VoiceRecorder: ObservableObject {
         error = nil
         resetWaveform()
         recordedWaveformLevels = []
+        #if DEBUG && targetEnvironment(simulator)
+        if simulatesTransientInputStartFailure, !didSimulateInputStartFailure {
+            didSimulateInputStartFailure = true
+            error = AppStrings.microphoneBlocked
+            return
+        }
+        #endif
         #if DEBUG
         if isUITestSimulatedRecording {
             isRecording = true
@@ -520,6 +554,7 @@ final class VoiceRecorder: ObservableObject {
             try session.setCategory(.playAndRecord, mode: .default)
             try session.setActive(true)
         } catch {
+            NativeDiagnostics.failure("dictation_audio_session_failed", category: "apple_composer", level: .warning, error: error)
             self.error = AppStrings.microphoneBlocked
             return
         }
@@ -542,6 +577,7 @@ final class VoiceRecorder: ObservableObject {
                 }
             }
         } catch {
+            NativeDiagnostics.failure("dictation_audio_input_failed", category: "apple_composer", level: .warning, error: error)
             stopPCMInputTap()
             try? FileManager.default.removeItem(at: url)
             recordingURL = nil

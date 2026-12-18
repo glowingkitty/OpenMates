@@ -8,14 +8,17 @@ goal: >-
   timings and step names only. Use his iPhone and the cabled iPad to identify
   and fix the slowest startup and chat-open steps. Reproduce and fix the
   message input recording bug on a real device.
+  Measure foreground resumes and forward MetricKit hangs and launch metrics
+  automatically for the consenting account.
 scope:
   in:
     - Development-only consent for the single opted-in account and a fixed timing payload.
+    - Automatic hang and launch reports with bounded stacks containing binary UUIDs and offsets.
     - Signed TestFlight delivery on iOS, iPadOS, and macOS.
     - Source-matched measurements and real microphone checks using the personal dev account.
   out:
     - Automatic chat opening, push notifications, and wider tester enrollment.
-    - Collection of content, identifiers, dynamic diagnostic strings, or general console logs.
+    - Collection of content, user or device identifiers, file paths, or general console logs.
 acceptance_criteria:
   - The pilot rejects anonymous users, other accounts, expired consent and arbitrary payload fields.
   - The phone and iPad provide startup and deliberate chat-open timings from the real account.

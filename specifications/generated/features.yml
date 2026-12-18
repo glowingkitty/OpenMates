@@ -5728,8 +5728,8 @@ features:
 - id: issue-reporting
   name: Issue Reporting
   kind: core
-  description: Report a problem with optional diagnostic context and get a stable confirmation. Apple development has a separate
-    opt-in startup timing pilot.
+  description: Report a problem with optional diagnostic context and get a stable confirmation. Apple development has an opt-in
+    performance and hang pilot.
   specifications:
   - id: feature.issue-reporting
     status: draft
@@ -6787,7 +6787,7 @@ features:
 - id: message-input
   name: Message Input
   kind: core
-  description: 'The chat composer: text, attachments, drafts, voice recording, suggestions and send.'
+  description: 'The chat composer: text, attachments, drafts, dictation, voice recording, suggestions and send.'
   specifications:
   - id: feature.message-input
     status: approved

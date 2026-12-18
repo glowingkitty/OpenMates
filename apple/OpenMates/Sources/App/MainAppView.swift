@@ -2238,11 +2238,14 @@ struct MainAppView: View {
     #endif
 
     private func scenePhaseDidChange(_ oldValue: ScenePhase, _ newValue: ScenePhase) {
+        if newValue == .background { NativeStartupTimings.enteredBackground() }
+        if newValue == .active { NativeStartupTimings.startResume() }
+        defer { if newValue == .active { NativeStartupTimings.finishResume() } }
         // The frame clock runs only in the foreground, so a resume gap is
         // never reported as a main-thread stall.
         if newValue == .background {
             NativePerformanceMonitor.shared.stopSampling()
-        } else if newValue == .active, oldValue == .background {
+        } else if newValue == .active {
             NativePerformanceMonitor.shared.startSampling()
         }
         if newValue != .active {
@@ -2264,6 +2267,7 @@ struct MainAppView: View {
         } else if newValue == .background {
             authManager.stopNetworkAuthorityRecovery()
         }
+        NativeStartupTimings.markResume(.resumeAccountChecked)
         configureMemoryActivities()
         if newValue == .active, authManager.hasNetworkAuthority {
             WelcomeContinueService.shared.becameActive()
@@ -2283,7 +2287,9 @@ struct MainAppView: View {
             TeamWorkspaceOfflineRetention.pause()
         }
 
+        NativeStartupTimings.markResume(.resumeWelcomeWorkScheduled)
         syncBridge?.setForegroundActive(newValue == .active)
+        NativeStartupTimings.markResume(.resumeSyncActivated)
         if newValue != .active {
             ProjectWorkspaceReviewRuntime.shared.deactivate(ownerID: windowRuntimeID)
         }
@@ -3971,6 +3977,7 @@ struct MainAppView: View {
                     return true
                 },
                 onOpenChat: { chatId in
+                    NativeStartupTimings.beginChat(chatId)
                     chatInputFocusRequest = 0
                     presentChatRoute(chatId)
                 },
@@ -4093,7 +4100,12 @@ struct MainAppView: View {
                 onPreviousChat: neighbors.previous,
                 onNextChat: neighbors.next,
                 onOpenPublicChat: openPublicChat,
-                onOpenChat: { chatInputFocusRequest = 0; selectedChatId = $0; showNewChat = false },
+                onOpenChat: { chatID in
+                    NativeStartupTimings.beginChat(chatID)
+                    chatInputFocusRequest = 0
+                    selectedChatId = chatID
+                    showNewChat = false
+                },
                 onNewChat: openNewChatScreen,
                 onReportIssue: openReportIssue,
                 onOpenMateSettings: { id in openAssistantMessageSettings(.mate(id)) },
@@ -10237,6 +10249,7 @@ struct NewChatWelcomeView: View {
         recordDragOffsetX = 0
         recordStartTask?.cancel()
 
+        if micPermissionState == .denied { micPermissionState = composerRecorder.microphonePermission }
         if micPermissionState == .denied {
             restoreCompactComposerAfterRecordRequestIfNeeded()
             showRecordHint(duration: 0)
@@ -10246,7 +10259,7 @@ struct NewChatWelcomeView: View {
         if micPermissionState == .unknown {
             Task { @MainActor in
                 let granted = await composerRecorder.requestPermission()
-                micPermissionState = granted ? .granted : .denied
+                micPermissionState = granted ? .granted : composerRecorder.microphonePermission
                 if granted && (recordAttemptActive || startedFromKeyboard) {
                     beginRecordAttempt(startedFromKeyboard: startedFromKeyboard)
                 } else {
@@ -10263,7 +10276,7 @@ struct NewChatWelcomeView: View {
         composerRecorder.startRecording()
         guard composerRecorder.error == nil else {
             cancelWelcomeRealtimeRecording()
-            if !composerRecorder.recordingAdmissionRejected { micPermissionState = .denied }
+            micPermissionState = composerRecorder.microphonePermission
             recordAttemptActive = false
             recordStartedFromKeyboard = false
             restoreCompactComposerAfterRecordRequestIfNeeded()

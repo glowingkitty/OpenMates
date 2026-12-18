@@ -329,6 +329,8 @@ assertions:
     included Whistle never silently falls back online. Off disables live and attachment-batch transcription
     while preserving capture, waveform and audio attachment. Changing choice drains active transcription and
     suppresses stale results; live calls retain exclusive audio ownership.
+    In the Apple welcome composer, a transient audio session or input-engine failure does not cache a microphone
+    permission denial. After the failure the user can retry, and returning from system settings rechecks permission.
   depends_on:
   - models.RecordingState
   - examples.recording
