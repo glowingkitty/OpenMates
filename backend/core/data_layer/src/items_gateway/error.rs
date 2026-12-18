@@ -16,6 +16,9 @@ pub(crate) enum GatewayError {
     Unauthorized,
     /// Unknown collection/field or an item that does not exist (Directus ForbiddenError).
     Forbidden,
+    /// Directus ForbiddenError with a reason (e.g. unknown fields from `processAst`):
+    /// the reason is both the message and `extensions.reason`.
+    ForbiddenReason(String),
     /// Malformed query parameter or filter (Directus InvalidQueryError).
     InvalidQuery(String),
     /// Malformed primary key (Directus InvalidPayloadError).
@@ -102,6 +105,12 @@ impl IntoResponse for GatewayError {
                 "You don't have permission to access this.".to_owned(),
                 "FORBIDDEN",
                 None,
+            ),
+            Self::ForbiddenReason(reason) => (
+                StatusCode::FORBIDDEN,
+                reason.clone(),
+                "FORBIDDEN",
+                Some(reason),
             ),
             Self::InvalidQuery(reason) => (
                 StatusCode::BAD_REQUEST,

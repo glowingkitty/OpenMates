@@ -2,7 +2,7 @@
 //! every request value is a bound parameter; filter semantics follow Directus'
 //! `utils/apply-query.js` (`applyFilterToQuery`) and `database/run-ast/lib/get-db-query.js`:
 //! `_eq: null` means IS NULL, `_neq: null` IS NOT NULL, `_null: false` / `_nnull: true`
-//! mean IS NOT NULL, `_in` with an empty list matches nothing and `_nin` everything,
+//! mean IS NOT NULL, an empty JSON list for `_in`/`_nin`/`_between` is a 400 (validate-query),
 //! integer/float/decimal columns coerce values with JS `Number()`, `_neq`/`_n*`
 //! operators are `NOT (...)` so NULL rows drop out, and `_contains`-style operators
 //! do not escape LIKE wildcards.
@@ -10,7 +10,7 @@
 use serde_json::Value;
 
 use super::{
-    catalog::{Column, Kind, Table},
+    catalog::{Column, Kind, Special, Table},
     error::GatewayError,
     query::Query,
     serialize::{OutCol, js_number, projection},
@@ -224,6 +224,18 @@ impl Builder<'_> {
         operator: &str,
         value: &Value,
     ) -> Result<String, GatewayError> {
+        // Directus' validate-query (validateList) refuses an empty JSON array for
+        // list operators while sanitizing, before apply-query checks the operator
+        // against the field type; a query-string `""` was already split into
+        // `[""]` by parseFilter and passes.
+        if matches!(operator, "_in" | "_nin" | "_between" | "_nbetween")
+            && matches!(value, Value::Array(items) if items.is_empty())
+        {
+            return Err(invalid(format!(
+                "\"{operator}\" has to be an array of values"
+            )));
+        }
+        validate_operator(column, operator)?;
         let is_null = value.is_null();
         match operator {
             "_null" if !is_false(value) => return Ok(format!("{reference} IS NULL")),
@@ -353,14 +365,6 @@ impl Builder<'_> {
                 true,
                 true,
             ),
-            // Directus' validate-query (validateList) refuses an empty JSON
-            // array for list operators before any SQL; a query-string `""`
-            // was already split into `[""]` by parseFilter and passes.
-            "_in" | "_nin" | "_between" | "_nbetween" if matches!(value, Value::Array(items) if items.is_empty()) => {
-                Err(invalid(format!(
-                    "\"{operator}\" has to be an array of values"
-                )))
-            }
             "_in" => Ok(match self.bind_list(column, value)? {
                 Some(list) => format!("{reference} = ANY ({list})"),
                 None => "FALSE".to_owned(),
@@ -414,9 +418,13 @@ fn select_columns(table: &Table, query: &Query) -> Result<Vec<OutCol>, GatewayEr
         }
     };
     let default_fields = vec!["*".to_owned()];
+    let mut policies = false;
     for field in query.fields.as_ref().unwrap_or(&default_fields) {
         if field == "*" {
             table.columns.iter().for_each(&mut push);
+            policies |= is_users(table);
+        } else if field == USER_POLICIES && is_users(table) {
+            policies = true;
         } else if field.contains('.') || field.contains('*') {
             return Err(invalid(format!(
                 "Relational and wildcard fields are not supported by the items gateway (\"{field}\")"
@@ -425,7 +433,224 @@ fn select_columns(table: &Table, query: &Query) -> Result<Vec<OutCol>, GatewayEr
             push(table.column(field).ok_or(GatewayError::Forbidden)?);
         }
     }
+    // Directus lists alias fields after the stored columns.
+    if policies {
+        cols.push(OutCol {
+            key: USER_POLICIES.to_owned(),
+            nest: None,
+            kind: Kind::Json,
+            specials: Vec::new(),
+        });
+    }
     Ok(cols)
+}
+
+/// Directus' system alias on `directus_users`: the o2m to `directus_access`.
+const USER_POLICIES: &str = "policies";
+
+fn is_users(table: &Table) -> bool {
+    table.name == "directus_users" && table.column(USER_POLICIES).is_none()
+}
+
+/// SELECT expression of one output column of a plain (non-aggregate) read.
+///
+/// `directus_users.policies` is not stored: Directus resolves the system
+/// relation `directus_access.user` (meta `sort_field: sort`) and returns the
+/// junction ids of each user ordered by `sort` ascending (`getAllowedSort`
+/// with the relation's sort field), or `[]` when there are none.
+fn column_expression(table: &Table, col: &OutCol) -> String {
+    let reference = format!("{}.{}", quote(&table.name), quote(&col.key));
+    if col.key == USER_POLICIES && is_users(table) {
+        let user_id = format!("{}.{}", quote(&table.name), quote("id"));
+        return format!(
+            "(SELECT COALESCE(json_agg(access.\"id\" ORDER BY access.\"sort\" ASC), '[]'::json)::text \
+             FROM \"public\".\"directus_access\" AS access \
+             WHERE access.\"user\" = {user_id})"
+        );
+    }
+    projection(col.kind, &reference)
+}
+
+/// Directus `processAst` field existence (`validate-path-existence.js`) for the
+/// root collection: first the read-only paths (filter fields, then sort fields),
+/// then the other paths (`fields`, aggregate and group fields). The first group
+/// with unknown names fails with all of them, as Directus' ForbiddenError.
+/// Relational paths are refused later by the planner, so only their root part
+/// is checked here. Filter keys are walked like `flattenFilter` (a LIFO stack),
+/// but serde_json keeps object keys sorted, so a message that names several
+/// unknown filter fields can list them in another order than Directus.
+fn validate_paths(table: &Table, query: &Query) -> Result<(), GatewayError> {
+    let known =
+        |name: &str| table.column(name).is_some() || (name == USER_POLICIES && is_users(table));
+    let mut read: Vec<String> = Vec::new();
+    let add = |list: &mut Vec<String>, name: &str| {
+        if !list.iter().any(|existing| existing == name) {
+            list.push(name.to_owned());
+        }
+    };
+    if let Some(filter) = &query.filter {
+        let mut stack: Vec<(&Value, Vec<&str>)> = vec![(filter, Vec::new())];
+        while let Some((current, path)) = stack.pop() {
+            let entries: Vec<(&str, &Value, bool)> = match current {
+                Value::Object(map) => map.iter().map(|(k, v)| (k.as_str(), v, false)).collect(),
+                Value::Array(items) => items.iter().map(|v| ("", v, true)).collect(),
+                _ => {
+                    if let Some(first) = path.iter().find(|part| !part.starts_with('_')) {
+                        add(&mut read, first);
+                    }
+                    continue;
+                }
+            };
+            for (key, value, in_array) in entries {
+                if in_array
+                    || !key.starts_with('_')
+                    || matches!(key, "_and" | "_or" | "_some" | "_none")
+                {
+                    let mut next = path.clone();
+                    if !in_array {
+                        next.push(key);
+                    }
+                    stack.push((value, next));
+                } else if let Some(first) = path.iter().find(|part| !part.starts_with('_')) {
+                    add(&mut read, first);
+                }
+            }
+        }
+    }
+    for (name, _) in &query.sort {
+        let root = name.split('.').next().unwrap_or(name);
+        // A sort on a requested aggregate (`count.id`) is checked with the aggregate.
+        if query
+            .aggregate
+            .iter()
+            .any(|(operation, _)| operation == root)
+        {
+            continue;
+        }
+        add(&mut read, root);
+    }
+    let mut other: Vec<String> = Vec::new();
+    let default_fields = vec!["*".to_owned()];
+    for field in query.fields.as_ref().unwrap_or(&default_fields) {
+        if field != "*" && !field.contains('*') {
+            add(&mut other, field.split('.').next().unwrap_or(field));
+        }
+    }
+    for (_, fields) in &query.aggregate {
+        for field in fields.iter().filter(|field| *field != "*") {
+            add(&mut other, field.split('.').next().unwrap_or(field));
+        }
+    }
+    for field in &query.group {
+        add(&mut other, field.split('.').next().unwrap_or(field));
+    }
+    for names in [read, other] {
+        let missing: Vec<String> = names.into_iter().filter(|name| !known(name)).collect();
+        if missing.is_empty() {
+            continue;
+        }
+        let quoted = missing
+            .iter()
+            .map(|name| format!("\"{name}\""))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let collection = &table.name;
+        return Err(GatewayError::ForbiddenReason(if missing.len() == 1 {
+            format!(
+                "You don't have permission to access field {quoted} in collection \"{collection}\" or it does not exist. Queried in root."
+            )
+        } else {
+            format!(
+                "You don't have permission to access fields {quoted} in collection \"{collection}\" or they do not exist. Queried in root."
+            )
+        }));
+    }
+    Ok(())
+}
+
+/// Filter operators (without the leading `_`) Directus allows per field type:
+/// `getFilterOperatorsForType` of `@directus/utils` 13.0.2 (Directus 11.5.1).
+fn operators_for_type(directus_type: &str) -> &'static [&'static str] {
+    const TEXT: &[&str] = &[
+        "contains",
+        "ncontains",
+        "icontains",
+        "starts_with",
+        "nstarts_with",
+        "istarts_with",
+        "nistarts_with",
+        "ends_with",
+        "nends_with",
+        "iends_with",
+        "niends_with",
+        "eq",
+        "neq",
+        "empty",
+        "nempty",
+        "null",
+        "nnull",
+        "in",
+        "nin",
+    ];
+    const ORDERED: &[&str] = &[
+        "eq", "neq", "lt", "lte", "gt", "gte", "between", "nbetween", "null", "nnull", "in", "nin",
+    ];
+    match directus_type {
+        "binary" | "string" | "text" | "csv" => TEXT,
+        "hash" => &["empty", "nempty", "null", "nnull"],
+        "uuid" => &["eq", "neq", "null", "nnull", "in", "nin"],
+        "json" => &["null", "nnull"],
+        "boolean" => &["eq", "neq", "null", "nnull"],
+        "bigInteger" | "integer" | "decimal" | "float" | "dateTime" | "date" | "time" => ORDERED,
+        "geometry" => &[
+            "eq",
+            "neq",
+            "null",
+            "nnull",
+            "intersects",
+            "nintersects",
+            "intersects_bbox",
+            "nintersects_bbox",
+        ],
+        _ => &[
+            "contains",
+            "ncontains",
+            "eq",
+            "neq",
+            "lt",
+            "lte",
+            "gt",
+            "gte",
+            "between",
+            "nbetween",
+            "empty",
+            "nempty",
+            "null",
+            "nnull",
+            "in",
+            "nin",
+        ],
+    }
+}
+
+/// Directus `validateFilterOperator` (`utils/apply-query.js`): an operator the
+/// field type does not list, or a non-hash operator on a `conceal` field, is a
+/// 400 INVALID_QUERY with Directus' wording. Runs before any SQL is planned, so
+/// e.g. `_lt` on a uuid or varchar column fails exactly as it does in Directus.
+fn validate_operator(column: &Column, operator: &str) -> Result<(), GatewayError> {
+    let bare = operator.strip_prefix('_').unwrap_or(operator);
+    if !operators_for_type(column.directus_type).contains(&bare) {
+        return Err(invalid(format!(
+            "\"{}\" field type does not contain the \"_{bare}\" filter operator",
+            column.directus_type
+        )));
+    }
+    if column.specials.contains(&Special::Conceal) && !operators_for_type("hash").contains(&bare) {
+        return Err(invalid(format!(
+            "Field with \"conceal\" special does not allow the \"_{bare}\" filter operator"
+        )));
+    }
+    Ok(())
 }
 
 /// Check a primary key before it reaches SQL (Directus `validateKeys`).
@@ -469,6 +694,7 @@ pub(crate) fn plan(
     default_limit: i64,
     key: Option<&str>,
 ) -> Result<Plan, GatewayError> {
+    validate_paths(table, query)?;
     let mut builder = Builder {
         table,
         binds: Vec::new(),
@@ -577,8 +803,7 @@ pub(crate) fn plan(
     } else {
         cols = select_columns(table, query)?;
         for col in &cols {
-            let reference = format!("{}.{}", quote(&table.name), quote(&col.key));
-            expressions.push(projection(col.kind, &reference));
+            expressions.push(column_expression(table, col));
         }
     }
     if expressions.is_empty() {

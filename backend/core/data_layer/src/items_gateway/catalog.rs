@@ -82,6 +82,8 @@ pub(crate) struct Column {
     pub(crate) generated: bool,
     /// Type name for `$n::type` casts of written values (adds json/jsonb to `cast`).
     pub(crate) write_cast: &'static str,
+    /// Directus field type (`getLocalType`), which decides the allowed filter operators.
+    pub(crate) directus_type: &'static str,
 }
 
 impl Column {
@@ -161,6 +163,78 @@ pub(crate) fn kind_for(typname: &str) -> Kind {
     }
 }
 
+/// Directus' field type for a Postgres column, as `utils/get-local-type.js`
+/// derives it: field specials first, then `format_type(atttypid, NULL)` (cut at
+/// the first `(`) through the Postgres part of `localTypeMap`. Types it does
+/// not list, including every array type except `_varchar`, are `unknown`.
+pub(crate) fn directus_type(data_type: &str, special: &str) -> &'static str {
+    let specials: Vec<&str> = special.split(',').map(str::trim).collect();
+    let has = |name: &str| specials.contains(&name);
+    if has("cast-json") {
+        return "json";
+    }
+    if has("hash") {
+        return "hash";
+    }
+    if has("cast-csv") {
+        return "csv";
+    }
+    if has("uuid") || has("file") {
+        return "uuid";
+    }
+    if has("cast-timestamp") {
+        return "timestamp";
+    }
+    if has("cast-datetime") {
+        return "dateTime";
+    }
+    match data_type
+        .to_lowercase()
+        .split('(')
+        .next()
+        .unwrap_or_default()
+    {
+        "boolean" | "bool" => "boolean",
+        "smallint" | "integer" | "int" | "int2" | "int4" | "int8" | "serial" | "serial4"
+        | "serial8" | "numeric" => "integer",
+        "bigint" | "bigserial" => "bigInteger",
+        "text" | "citext" => "text",
+        "character varying" | "character" | "varchar" | "char" | "bpchar" | "interval"
+        | "_varchar" => "string",
+        "date" => "date",
+        "timestamp with time zone" | "timestamptz" | "timestamp" => "timestamp",
+        "timestamp without time zone" => "dateTime",
+        "time" | "timetz" | "time with time zone" | "time without time zone" => "time",
+        "real" | "double precision" | "float" | "double" | "float4" | "float8" => "float",
+        "decimal" => "decimal",
+        "json" | "jsonb" => "json",
+        "uuid" => "uuid",
+        "geometry" => "geometry",
+        _ => "unknown",
+    }
+}
+
+/// The special list `directus_type` reads: the stored `directus_fields.special`,
+/// or for `directus_users` system fields (not in `directus_fields`) the names of
+/// the specials the catalog assigned from Directus' system data.
+fn special_names(raw: &str, specials: &[Special]) -> String {
+    if !raw.is_empty() {
+        return raw.to_owned();
+    }
+    specials
+        .iter()
+        .filter_map(|special| match special {
+            Special::Hash => Some("hash"),
+            Special::Conceal => Some("conceal"),
+            Special::CastJson => Some("cast-json"),
+            Special::CastCsv => Some("cast-csv"),
+            Special::Uuid => Some("uuid"),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 /// Built-in type names that are safe to use in `$n::type` casts.
 fn cast_for(typname: &str) -> &'static str {
     const BUILTIN: [&str; 18] = [
@@ -234,6 +308,7 @@ fn system_user_specials(field: &str) -> &'static [Special] {
 pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
     let columns = sqlx::query(
         "SELECT c.relname::text AS rel, a.attname::text AS col, t.typname::text AS typ,
+                format_type(a.atttypid, NULL) AS data_type,
                 NOT a.attnotnull AS nullable,
                 (a.atthasdef OR a.attidentity <> '') AS has_default,
                 (a.attgenerated <> '') AS generated
@@ -294,6 +369,7 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
     }
 
     let mut specials: HashMap<(String, String), Vec<Special>> = HashMap::new();
+    let mut raw_specials: HashMap<(String, String), String> = HashMap::new();
     for row in &fields {
         let (rel, col, raw): (String, String, String) = (
             row.try_get("rel").map_err(|_| StartupError::Database)?,
@@ -301,9 +377,10 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
             row.try_get("special").map_err(|_| StartupError::Database)?,
         );
         specials.insert(
-            (rel, col),
+            (rel.clone(), col.clone()),
             raw.split(',').filter_map(parse_special).collect(),
         );
+        raw_specials.insert((rel, col), raw);
     }
     let mut catalog = Catalog::default();
     for row in &columns {
@@ -316,6 +393,13 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
         }
         let name: String = row.try_get("col").map_err(|_| StartupError::Database)?;
         let typ: String = row.try_get("typ").map_err(|_| StartupError::Database)?;
+        let data_type: String = row
+            .try_get("data_type")
+            .map_err(|_| StartupError::Database)?;
+        let raw_special = raw_specials
+            .get(&(rel.clone(), name.clone()))
+            .cloned()
+            .unwrap_or_default();
         let mut column_specials = specials
             .remove(&(rel.clone(), name.clone()))
             .unwrap_or_default();
@@ -331,6 +415,7 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
             has_validation: validated.contains(&rel_name),
             sort_field,
         });
+        let local_type = directus_type(&data_type, &special_names(&raw_special, &column_specials));
         table.columns.push(Column {
             name,
             kind: kind_for(&typ),
@@ -346,6 +431,7 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
                 .try_get("generated")
                 .map_err(|_| StartupError::Database)?,
             write_cast: write_cast_for(&typ),
+            directus_type: local_type,
         });
     }
     for row in &keys {

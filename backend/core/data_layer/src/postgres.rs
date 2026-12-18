@@ -119,5 +119,7 @@ pub(crate) async fn connect_items_writer(
     url: &str,
     max_connections: u32,
 ) -> Result<PgPool, StartupError> {
-    connect_with_options(url, max_connections, "off", "pg_catalog, public").await
+    // No space: sqlx sends these as libpq `-c name=value` startup options,
+    // which are split on whitespace.
+    connect_with_options(url, max_connections, "off", "pg_catalog,public").await
 }

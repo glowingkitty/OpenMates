@@ -20,6 +20,11 @@ fn table() -> Table {
         has_default: false,
         generated: false,
         write_cast: cast,
+        directus_type: match cast {
+            "uuid" => "uuid",
+            "varchar" => "string",
+            _ => "integer",
+        },
     };
     Table {
         name: "embeds".to_owned(),
@@ -184,4 +189,83 @@ fn sorts_grouped_reads_by_first_group_and_drops_sort_for_plain_aggregates() {
         Query::from_value(&json!({"sort": "-id", "aggregate": {"count": "*"}})).expect("parses");
     let planned = plan(&table(), &plain, 100, None).expect("plans");
     assert!(!planned.sql.contains("ORDER BY"));
+}
+
+#[test]
+fn users_wildcard_adds_policies_alias_sorted_by_access_sort() {
+    let mut users = table();
+    users.name = "directus_users".to_owned();
+    for fields in [json!({}), json!({"fields": ["id", "policies"]})] {
+        let query = Query::from_value(&fields).expect("parses");
+        let planned = plan(&users, &query, 100, None).expect("plans");
+        let last = planned.cols.last().expect("has columns");
+        assert_eq!(last.key, "policies");
+        assert!(planned.sql.contains(
+            "json_agg(access.\"id\" ORDER BY access.\"sort\" ASC), '[]'::json)::text \
+             FROM \"public\".\"directus_access\" AS access \
+             WHERE access.\"user\" = \"directus_users\".\"id\")"
+        ));
+    }
+    // Other collections have no such alias: the field stays unknown.
+    let other = Query::from_value(&json!({"fields": ["policies"]})).expect("parses");
+    assert!(plan(&table(), &other, 100, None).is_err());
+}
+
+#[test]
+fn refuses_operators_the_directus_field_type_does_not_list() {
+    // Directus 400 for the message cursor tie-break: `_lt` on uuid / varchar.
+    for (field, kind) in [("id", "uuid"), ("status", "string")] {
+        let query = Query::from_value(&json!({"filter": {"_or": [
+            {"created_at": {"_lt": 5}},
+            {field: {"_lt": "x"}},
+        ]}}))
+        .expect("parses");
+        match plan(&table(), &query, 100, None) {
+            Err(GatewayError::InvalidQuery(reason)) => assert_eq!(
+                reason,
+                format!("\"{kind}\" field type does not contain the \"_lt\" filter operator")
+            ),
+            Err(other) => panic!("{field}: expected InvalidQuery, got {other:?}"),
+            Ok(_) => panic!("{field}: _lt was accepted"),
+        }
+    }
+    // Ordered operators stay allowed on numbers.
+    let numeric =
+        Query::from_value(&json!({"filter": {"created_at": {"_lt": 5}}})).expect("parses");
+    assert!(plan(&table(), &numeric, 100, None).is_ok());
+}
+
+#[test]
+fn derives_directus_field_types_like_get_local_type() {
+    use super::catalog::directus_type;
+    assert_eq!(directus_type("character varying", ""), "string");
+    assert_eq!(directus_type("text", ""), "text");
+    assert_eq!(directus_type("bigint", ""), "bigInteger");
+    assert_eq!(directus_type("timestamp with time zone", ""), "timestamp");
+    assert_eq!(directus_type("timestamp without time zone", ""), "dateTime");
+    assert_eq!(directus_type("text[]", ""), "unknown");
+    assert_eq!(directus_type("text", "cast-json"), "json");
+    assert_eq!(directus_type("character varying", "hash"), "hash");
+    assert_eq!(directus_type("character varying", "uuid"), "uuid");
+}
+
+#[test]
+fn unknown_fields_fail_like_directus_process_ast() {
+    let expect = |query: serde_json::Value, reason: &str| {
+        let query = Query::from_value(&query).expect("parses");
+        match plan(&table(), &query, 100, None) {
+            Err(GatewayError::ForbiddenReason(text)) => assert_eq!(text, reason),
+            Err(other) => panic!("expected ForbiddenReason, got {other:?}"),
+            Ok(_) => panic!("unknown field was accepted"),
+        }
+    };
+    let one = "You don't have permission to access field \"nope\" in collection \"embeds\" or it does not exist. Queried in root.";
+    expect(json!({"fields": ["id", "nope"]}), one);
+    expect(json!({"filter": {"_or": [{"nope": {"_eq": 1}}]}}), one);
+    expect(json!({"sort": ["-nope"]}), one);
+    // Read-only paths (filter, sort) are checked before `fields`.
+    expect(
+        json!({"fields": ["other"], "filter": {"nope": 1}, "sort": ["gone"]}),
+        "You don't have permission to access fields \"nope\", \"gone\" in collection \"embeds\" or they do not exist. Queried in root.",
+    );
 }

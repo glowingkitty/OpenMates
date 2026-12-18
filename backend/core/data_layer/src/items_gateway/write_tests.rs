@@ -21,6 +21,7 @@ fn column(name: &str, kind: Kind, cast: &'static str, specials: Vec<Special>) ->
         has_default: false,
         generated: false,
         write_cast: cast,
+        directus_type: "unknown",
     }
 }
 
