@@ -3730,7 +3730,7 @@
         // depends on cursor position, not content.
         const currentText = editor.getText();
         const textActuallyChanged = currentText !== lastEditorUpdateText;
-        if (textActuallyChanged && currentText.trim()) dismissGhostSuggestion();
+        // Typing only hides the ghost (hasSendableDraft); it is not dismissed, so it returns when the field is empty again.
         if (textActuallyChanged) prewarmSendPrivacy(editor, currentText.trim().length > 0);
 
         updateAutoConvertedPasteCandidateVisibility(editor);

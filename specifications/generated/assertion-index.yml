@@ -156708,7 +156708,7 @@ assertions:
     current_direct_proof: false
   message-input.suggestion.keyboard-ownership:
     specification: feature.message-input@18
-    fingerprint: 5ba10c97b4bf3796634e80c21584fc3e9b3f8c41b7d3e4cd8ca9244321107249
+    fingerprint: 56fc7c1c00aa3af8df0d28053ef35bf117c44edf13411b5e371f7dced91de710
     direct_tests:
     - &id19809
       path: frontend/apps/web_app/tests/components/composer-ghost-suggestion.spec.ts
@@ -156730,7 +156730,7 @@ assertions:
     direct_tests:
     - &id19810
       path: frontend/apps/web_app/tests/components/composer-ghost-suggestion.spec.ts
-      line: 86
+      line: 89
       name: Escape dismisses and typing hides the ghost without creating editor content
       surface: gui.web
     supporting_tests: []
@@ -156760,7 +156760,7 @@ assertions:
       surface: gui.web
     - &id19813
       path: frontend/apps/web_app/tests/components/composer-ghost-suggestion.spec.ts
-      line: 86
+      line: 89
       name: Escape dismisses and typing hides the ghost without creating editor content
       surface: gui.web
     supporting_tests: []
@@ -156782,7 +156782,7 @@ assertions:
     direct_tests:
     - &id19814
       path: frontend/apps/web_app/tests/components/composer-ghost-suggestion.spec.ts
-      line: 103
+      line: 106
       name: Use suggestion inserts an editable draft on touch
       surface: gui.web
     supporting_tests: []

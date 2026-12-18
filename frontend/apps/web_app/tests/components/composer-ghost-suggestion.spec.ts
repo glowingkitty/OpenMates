@@ -77,7 +77,10 @@ test.describe('Contextual composer suggestion', () => {
       await expect(ghost).toHaveCount(0);
       await editor.fill('');
       await expect(editor).toHaveText('');
-      // Typing dismisses this turn's suggestion; clearing must not revive it.
+      // Typing only hides this turn's suggestion; clearing brings it back.
+      await expect(ghost).toBeVisible();
+      await editor.press('Tab');
+      await expect(editor).toContainText('Could you compare the two approaches for me?');
       await expect(ghost).toHaveCount(0);
     });
   });

@@ -417,7 +417,7 @@ assertions:
   depends_on: [examples.composer_ghost]
 - id: message-input.suggestion.keyboard-ownership
   type: behavior
-  must: With the empty composer focused, localized guidance explains Tab acceptance. Tab accepts the visible ghost; Shift+Tab retains normal navigation. User typing owns the draft and hides the ghost.
+  must: With the empty composer focused, localized guidance explains Tab acceptance. Tab accepts the visible ghost; Shift+Tab retains normal navigation. User typing owns the draft and hides the ghost; clearing the field shows the same ghost again until a newer reply replaces it.
   depends_on: [examples.composer_ghost]
 - id: message-input.suggestion.dismissal
   type: behavior
