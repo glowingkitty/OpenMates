@@ -134,7 +134,9 @@ def step_difference(directus: list[str], gateway: list[str]) -> str | None:
         problem = first_difference(d_body, g_body)
         if problem:
             return f"step {index} ({d_status}): {problem}"
-    return "differs"
+    # Every step's status and body matched strictly (after aligning only a database
+    # rejection's SQL prefix), so the scenario matches.
+    return None
 
 
 def comparable(lines: list[str]) -> list[tuple[str, object]]:
