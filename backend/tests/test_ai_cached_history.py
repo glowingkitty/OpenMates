@@ -17,19 +17,26 @@ class _Cache:
 
 
 class _Crypto:
+    """Batch Vault stand-in: a failed row comes back as None, like Vault's batch_results."""
+
+    def __init__(self):
+        self.batch_calls = 0
+
     async def decrypt_with_user_key(self, encrypted, key_id):
-        if encrypted == "enc:bad":
-            raise ValueError("bad")
-        return encrypted[4:]
+        raise AssertionError("history rows are decrypted in one batch, never one by one")
+
+    async def decrypt_many_with_user_key(self, ciphertexts, key_id):
+        self.batch_calls += 1
+        return [None if c == "enc:bad" else c[4:] for c in ciphertexts]
 
 
 def _row(mid, role, text, created):
     return json.dumps({"id": mid, "role": role, "encrypted_content": f"enc:{text}", "created_at": created})
 
 
-async def _load(rows, **kw):
+async def _load(rows, crypto=None, **kw):
     return await load_cached_ai_history(
-        cache_service=_Cache(rows), encryption_service=_Crypto(), directus_service=None,
+        cache_service=_Cache(rows), encryption_service=crypto or _Crypto(), directus_service=None,
         user_id="u", chat_id="c", user_vault_key_id="vault-key-id-0123456789",
         message_id=kw.pop("message_id", "m3"), final_sender_name="me",
         seen_embed_refs={}, embed_file_path_index={}, **kw,
@@ -67,3 +74,13 @@ async def test_empty_cache_and_atomic_reuse():
     )
     assert [m.content for m in reused.history] == ["hello"]
     assert reused.current_message_resolved == "hello"
+
+
+@pytest.mark.asyncio
+async def test_history_is_decrypted_with_one_vault_batch():
+    # TASK-9482: one Vault round trip per row delayed every reply by N round trips.
+    crypto = _Crypto()
+    rows = [_row(f"m{i}", "user" if i % 2 else "assistant", f"text{i}", i) for i in range(12, 0, -1)]
+    result = await _load(rows, crypto=crypto, message_id="m12")
+    assert crypto.batch_calls == 1
+    assert [m.content for m in result.history] == [f"text{i}" for i in range(1, 13)]

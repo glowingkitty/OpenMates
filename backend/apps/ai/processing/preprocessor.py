@@ -107,6 +107,7 @@ from backend.core.api.app.utils.text_sanitization import sanitize_text_simple
 from backend.core.api.app.schemas.chat import AIHistoryMessage
 from backend.apps.ai.processing.parallel_url_safeguard import sanitize_texts_parallel
 from backend.apps.ai.processing.concurrent_credit import ConcurrentCredit
+from backend.apps.ai.processing.catalog_prefetch import CatalogPrefetch
 from backend.shared.python_utils.url_normalizer import (
     extract_urls_from_text,
     sanitize_text_urls_with_safety_check,
@@ -2732,11 +2733,13 @@ async def handle_preprocessing(*args: Any, **kwargs: Any) -> PreprocessingResult
     again here, so a refused turn never reaches main processing.
     """
     credit = ConcurrentCredit()
+    prefetch = CatalogPrefetch()
     try:
-        result = await _handle_preprocessing(*args, _credit=credit, **kwargs)
+        result = await _handle_preprocessing(*args, _credit=credit, _prefetch=prefetch, **kwargs)
         rejection = await credit.settle()
     finally:
         credit.cancel()
+        await prefetch.discard()
         _drop_early_credit_check(kwargs.get("request_data"))
     return rejection if rejection is not None else result
 
@@ -2777,6 +2780,7 @@ async def _handle_preprocessing(
     on_metadata_context_ready: Optional[Callable[[List[Dict[str, Any]], str], None]] = None,
     *,
     _credit: ConcurrentCredit,
+    _prefetch: Optional[CatalogPrefetch] = None,
     on_voice_public_routing: Optional[Callable[[str, str], None]] = None,
     on_voice_handoff_ready: Optional[Callable[[str, str, PreprocessingResult], None]] = None,
     require_current_voice_verdict: bool = False,
@@ -3516,6 +3520,17 @@ async def _handle_preprocessing(
     if decision_model and not warm_project_edit and (request_data.user_preferences or {}).get("workflow_ai") is not True:
         from backend.apps.ai.processing.jev_preprocessing import decide_app_and_project_routing_with_jev
 
+        if _prefetch is not None and not stage_one_only and on_voice_public_routing is None:
+            # These reads need no Stage 1 output; start them now and await them
+            # where they ran before (discarded if Stage 1 makes them unneeded).
+            from backend.apps.ai.processing.agentic_context import private_focus_candidates as _prefetch_focus
+            from backend.apps.ai.processing.context_preselection import (
+                discover_workflow_metadata as _prefetch_workflows,
+            )
+            _prefetch.start("focus_catalog", _prefetch_focus(request_data, directus_service, cache_service), request_data)
+            _prefetch.start("workflow_metadata", _prefetch_workflows(request_data, cache_service), request_data)
+            turn_timeline.mark("preprocess_prefetch_started")
+
         def resolve_public_mate(task_area, topic_area, topic_shift):
             if explicit_mate:
                 return explicit_mate.category, explicit_mate.id
@@ -3718,6 +3733,8 @@ async def _handle_preprocessing(
         and _simple_context_fast_path(request_data, early_routing, user_overrides)
     )
     related_summary_hook_completed = False
+    if simple_context_fast_path and _prefetch is not None:
+        await _prefetch.discard()
     if not simple_context_fast_path and before_related_summary_read is not None:
         # Fresh details may invalidate Stage one's complete-empty proof. Join the
         # active summary mutation before any detailed Jev or fallback provider call.
@@ -3795,7 +3812,11 @@ async def _handle_preprocessing(
     if not simple_context_fast_path:
         try:
             if project_catalog is None:
-                project_catalog = await private_focus_candidates(request_data, directus_service, cache_service)
+                prefetched_focus = _prefetch.claim("focus_catalog") if _prefetch is not None else None
+                project_catalog = await (
+                    prefetched_focus if prefetched_focus is not None
+                    else private_focus_candidates(request_data, directus_service, cache_service)
+                )
             if isinstance(project_catalog, BaseException):
                 raise project_catalog
             for candidate in project_catalog:
@@ -3817,9 +3838,13 @@ async def _handle_preprocessing(
         from backend.apps.ai.processing.context_preselection import discover_rule_metadata, discover_workflow_metadata
         if isinstance(workflow_catalog, BaseException):
             raise workflow_catalog
+        prefetched_workflows = _prefetch.claim("workflow_metadata") if _prefetch is not None else None
         initial_workflow_metadata = (
             workflow_catalog if workflow_catalog is not None
-            else await discover_workflow_metadata(request_data, cache_service)
+            else await (
+                prefetched_workflows if prefetched_workflows is not None
+                else discover_workflow_metadata(request_data, cache_service)
+            )
         )
     turn_timeline.mark("worker_pp_workflow_meta_done")
     llm_call_result: Optional[LLMPreprocessingCallResult] = None

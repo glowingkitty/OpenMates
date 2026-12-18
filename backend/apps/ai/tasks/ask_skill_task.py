@@ -3495,10 +3495,12 @@ async def _async_process_ai_skill_ask_task(
             "active_summary", task_id, mark_response_summary_active(request_data, task_id)
         )
     deferred_summary_task = None
-    if summary_operation is not None and (opening_model or _defers_active_summary(request_data)):
-        # The public routing decision does not read active summaries. Join the
-        # write at the existing detailed-routing barrier, before any private
-        # summary lookup, or before main if detailed routing is unnecessary.
+    if summary_operation is not None:
+        # The summary write is state, not a model input, so it never gates the
+        # preprocess start. It runs as an owned task and is joined at its
+        # readers: the related-work hook (before_related_summary_read), the
+        # post-preprocess join, main's context-summary barrier, and before the
+        # turn finishes. Errors surface at those joins; drain covers early exits.
         deferred_summary_task = asyncio.create_task(summary_operation)
         _owned_metadata_tasks.get().append(deferred_summary_task)
         summary_operation = None
