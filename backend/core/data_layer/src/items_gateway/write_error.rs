@@ -2,7 +2,7 @@
 //! `database/errors/dialects/postgres.js` of Directus 11.5.1 (`extractError`).
 //! Callers detect duplicate inserts through `RECORD_NOT_UNIQUE` with the
 //! `collection` and `field` extensions, so those values must match exactly;
-//! anything Directus does not translate stays a plain 500.
+//! anything Directus does not translate stays a 500 carrying the Postgres message.
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -61,6 +61,9 @@ pub(crate) fn translate(error: &sqlx::Error) -> GatewayError {
     };
     let table = database.table().unwrap_or_default();
     let message = database.message();
+    // Directus passes what it does not translate to its handler as the raw error;
+    // the Postgres message is the part its admin callers receive after the SQL.
+    let untranslated = || GatewayError::DatabaseRejected(message.to_owned());
     match database.code() {
         "23505" => database
             .detail()
@@ -73,7 +76,7 @@ pub(crate) fn translate(error: &sqlx::Error) -> GatewayError {
                     Some(field),
                 )
             })
-            .unwrap_or(GatewayError::Internal),
+            .unwrap_or_else(untranslated),
         "22003" => first_quoted(message)
             .map(|collection| {
                 located(
@@ -83,7 +86,7 @@ pub(crate) fn translate(error: &sqlx::Error) -> GatewayError {
                     None,
                 )
             })
-            .unwrap_or(GatewayError::Internal),
+            .unwrap_or_else(untranslated),
         "22001" => first_quoted(message)
             .map(|collection| {
                 located(
@@ -93,9 +96,9 @@ pub(crate) fn translate(error: &sqlx::Error) -> GatewayError {
                     None,
                 )
             })
-            .unwrap_or(GatewayError::Internal),
+            .unwrap_or_else(untranslated),
         "23502" => match database.column() {
-            None => GatewayError::Internal,
+            None => untranslated(),
             Some(column) if message.ends_with("contains null values") => located(
                 "CONTAINS_NULL_VALUES",
                 format!("Field \"{column}\" in collection \"{table}\" contains null values."),
@@ -120,8 +123,8 @@ pub(crate) fn translate(error: &sqlx::Error) -> GatewayError {
                     Some(field),
                 )
             })
-            .unwrap_or(GatewayError::Internal),
-        _ => GatewayError::Internal,
+            .unwrap_or_else(untranslated),
+        _ => untranslated(),
     }
 }
 
@@ -142,7 +145,10 @@ pub(crate) fn translate_insert(
     else {
         return translated;
     };
-    if !matches!(translated, GatewayError::Internal) {
+    if !matches!(
+        translated,
+        GatewayError::Internal | GatewayError::DatabaseRejected(_)
+    ) {
         return translated;
     }
     GatewayError::Directus(vec![DirectusError::new(
