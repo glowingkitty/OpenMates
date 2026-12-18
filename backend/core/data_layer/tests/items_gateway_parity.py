@@ -120,6 +120,7 @@ def adapter_child(backend: str) -> None:
 def run_adapter_layer(token: str) -> list[dict]:
     """Run the child once per backend and compare the returned values."""
     outputs = {}
+    logs: dict[str, str] = {}
     for backend in ("directus", "rust"):
         env = {**os.environ, "OM_PARITY_DIRECTUS_TOKEN_RESOLVED": token, "PYTHONPATH": str(ROOT)}
         done = subprocess.run([sys.executable, __file__, "--adapter-child", backend], env=env,
@@ -128,11 +129,20 @@ def run_adapter_layer(token: str) -> list[dict]:
             return [{"name": f"adapter:{backend}", "group": "adapter", "ok": False,
                      "difference": f"child failed: {done.stderr[-400:]}"}]
         outputs[backend] = json.loads(done.stdout.strip().splitlines()[-1])
+        logs[backend] = done.stderr
     results = []
     for key in outputs["directus"]:
         problem = first_difference(outputs["directus"][key], outputs["rust"].get(key), key)
         results.append({"name": f"adapter:{key}", "group": "adapter", "ok": problem is None, "difference": problem})
         print(f"{'PASS' if problem is None else 'FAIL'} [adapter] {key}" + (f": {problem}" if problem else ""))
+    if any(not result["ok"] for result in results):
+        # A None on either side usually means the service call itself failed; show
+        # why, so a harness or login failure is never mistaken for a parity result.
+        for backend, text in logs.items():
+            notable = [line for line in text.splitlines() if "ERROR" in line or "WARNING" in line or "Traceback" in line]
+            print(f"adapter {backend} log ({len(notable)} notable lines):")
+            for line in notable[-25:]:
+                print(f"  {line[:400]}")
     return results
 
 

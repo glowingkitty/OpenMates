@@ -117,6 +117,24 @@ def run_side(client: httpx.Client, steps: list[tuple[str, str, dict]]) -> list[s
     return lines
 
 
+def step_difference(directus: list[str], gateway: list[str]) -> str | None:
+    """Name the first differing step and the JSON path inside it, or None when all steps match."""
+    from items_gateway_support import first_difference
+
+    left, right = comparable(directus), comparable(gateway)
+    if left == right:
+        return None
+    if len(left) != len(right):
+        return f"step count {len(left)} != {len(right)}: {directus!r:.300} != {gateway!r:.300}"
+    for index, ((d_status, d_body), (g_status, g_body)) in enumerate(zip(left, right)):
+        if d_status != g_status:
+            return f"step {index}: status {d_status} != {g_status}: directus={directus[index][:400]} gateway={gateway[index][:400]}"
+        problem = first_difference(d_body, g_body)
+        if problem:
+            return f"step {index} ({d_status}): {problem}"
+    return "differs"
+
+
 def comparable(lines: list[str]) -> list[tuple[str, object]]:
     """Each response as (status, parsed body); bodies that are not JSON stay text."""
     parsed = []
@@ -143,7 +161,7 @@ def run_write_cases(directus: httpx.Client, gateway: httpx.Client, collections: 
                 outcomes[tag] = [normalise(line, tag) for line in run_side(client, steps)]
             # Status and body must match; object key order is not part of the
             # contract (Directus' own re-read order follows Postgres plan order).
-            problem = None if comparable(outcomes["d"]) == comparable(outcomes["g"]) else f"{outcomes['d']!r:.300} != {outcomes['g']!r:.300}"
+            problem = step_difference(outcomes["d"], outcomes["g"])
             results.append({"name": f"write:{collection}:{name}", "group": "write", "ok": problem is None, "difference": problem})
             print(f"{'PASS' if problem is None else 'FAIL'} [write] {collection}:{name}" + (f": {problem}" if problem else ""))
     return results
