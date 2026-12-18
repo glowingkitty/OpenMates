@@ -55,8 +55,10 @@ async def test_message_window_rust_switch_posts_same_body_without_directus(monke
     directus = _Directus()
     methods = _methods(directus)
     client = methods._message_window_client()
-    assert client is not None and client.headers["Authorization"] == f"Bearer {TOKEN}"
-    client._transport = httpx.MockTransport(handler)
+    assert client is not None
+    # Set before first use: the client of this event loop is created on first access.
+    client._client_kwargs["transport"] = httpx.MockTransport(handler)
+    assert client.headers["Authorization"] == f"Bearer {TOKEN}"
     await methods._fetch_message_window_rows("c1", direction="before", limit=3, cursor_timestamp=7)
     assert seen[0].url.path == "/internal/v1/chat-message-window/read"
     assert b'"operation":"hot_message_window"' in seen[0].content.replace(b" ", b"")
@@ -79,7 +81,7 @@ async def test_sync_feed_rust_switch_uses_private_route_and_never_falls_back(mon
     directus = _Directus()
     service = ChatSyncFeedService(directus, None, None)
     assert service.rust_feed is not None
-    service.rust_feed._transport = httpx.MockTransport(lambda request: httpx.Response(503, json={"error": "chat_sync_read_failed"}))
+    service.rust_feed._client_kwargs["transport"] = httpx.MockTransport(lambda request: httpx.Response(503, json={"error": "chat_sync_read_failed"}))
     with pytest.raises(Exception, match="sync_deferred"):
         await service._call("changes", {"scope": "s"})
     assert directus.calls == []

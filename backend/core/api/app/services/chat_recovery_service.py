@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 
-from backend.core.api.app.services.data_layer_client import create_client
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
 
 
 logger = logging.getLogger(__name__)
@@ -467,11 +467,11 @@ class ChatRecoveryService:
         cleanup_writer = getattr(self._directus, "_chat_cleanup_writer", None)
         draft_writer = getattr(self._directus, "_personal_chat_draft_writer", None)
         if (
-            isinstance(cleanup_writer, httpx.AsyncClient)
+            isinstance(cleanup_writer, (httpx.AsyncClient, LoopBoundClient))
             and operation == "update_call_cleanup_candidate"
         ):
             response = await cleanup_writer.post("/internal/v1/chat-cleanup/update", json=dict(data))
-        elif isinstance(draft_writer, httpx.AsyncClient) and operation == "register_personal_chat_draft":
+        elif isinstance(draft_writer, (httpx.AsyncClient, LoopBoundClient)) and operation == "register_personal_chat_draft":
             response = await draft_writer.post("/internal/v1/personal-chat-draft/register", json=dict(data))
         else:
             internal_token = os.getenv("INTERNAL_API_SHARED_TOKEN")

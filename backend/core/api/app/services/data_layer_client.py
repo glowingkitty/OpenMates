@@ -1,12 +1,44 @@
 """Connections for independently scoped private Rust data workloads."""
 
+import asyncio
 import os
 import re
+import weakref
+from typing import Any
 
 import httpx
 
 
-def create_client(switch: str, credential: str) -> httpx.AsyncClient | None:
+class LoopBoundClient:
+    """An httpx.AsyncClient per running event loop, created on first use.
+
+    Celery tasks run each task on a new event loop, while the factories below are
+    cached at module or service level. A pooled connection belongs to the loop
+    that opened it, so reusing it from the next task's loop fails with a
+    RuntimeError (and cost the first read of every chat turn a 1 s retry). Each
+    loop gets its own client; a client of a closed loop is dropped with the loop.
+    """
+
+    def __init__(self, **client_kwargs: Any) -> None:
+        self._client_kwargs = client_kwargs
+        self._clients: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = (
+            weakref.WeakKeyDictionary()
+        )
+
+    def _current(self) -> httpx.AsyncClient:
+        loop = asyncio.get_running_loop()
+        client = self._clients.get(loop)
+        if client is None or client.is_closed:
+            client = httpx.AsyncClient(**self._client_kwargs)
+            self._clients[loop] = client
+        return client
+
+    def __getattr__(self, name: str) -> Any:
+        # Delegates request/get/post/patch/delete/aclose/base_url to this loop's client.
+        return getattr(self._current(), name)
+
+
+def create_client(switch: str, credential: str) -> "LoopBoundClient | None":
     """Keep the legacy data path when this workload's Rust switch is disabled."""
     backend = os.getenv(switch, "directus")
     if backend == "directus":
@@ -25,7 +57,7 @@ def create_client(switch: str, credential: str) -> httpx.AsyncClient | None:
         or service_url.path != "/"
     ):
         raise ValueError("Rust data access requires a bare internal service origin")
-    return httpx.AsyncClient(
+    return LoopBoundClient(
         base_url=service_url,
         headers={"Authorization": f"Bearer {token}"},
         timeout=6.0,
