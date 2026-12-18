@@ -60,6 +60,10 @@ CHAT_COLLECTIONS = (
     "usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,"
     "usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries"
 )
+# Switching chat to rust again resets the list to chat only (voice back on Directus).
+# Voice: assistant speech metadata used by voice calls and read-aloud. The items
+# gateway serves both areas, so the voice switch extends the chat list.
+VOICE_COLLECTIONS = CHAT_COLLECTIONS + ",assistant_speech_manifests,assistant_speech_segments"
 AREAS = {
     "chat": {
         "workloads": (
@@ -83,6 +87,23 @@ AREAS = {
             "OPENMATES_DATA_ITEMS_BACKEND": "directus",
             "OPENMATES_CHAT_MESSAGE_WINDOW_BACKEND": "directus",
             "OPENMATES_CHAT_SYNC_FEED_BACKEND": "directus",
+        },
+    },    "voice": {
+        # Needs chat on Rust (same gateway logins); rolling voice back keeps chat on Rust.
+        "requires": ("chat", "rust"),
+        "workloads": (
+            Workload("openmates_items_reader", "om_data_items_read",
+                     "OPENMATES_DATA_ITEMS_DATABASE_URL", "OPENMATES_DATA_ITEMS_TOKEN"),
+            Workload("openmates_items_writer", "om_data_items_write",
+                     "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),
+        ),
+        "rust": {
+            "OPENMATES_DATA_ITEMS_COLLECTIONS": VOICE_COLLECTIONS,
+            "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": VOICE_COLLECTIONS,
+        },
+        "directus": {
+            "OPENMATES_DATA_ITEMS_COLLECTIONS": CHAT_COLLECTIONS,
+            "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": CHAT_COLLECTIONS,
         },
     },
 }
@@ -221,6 +242,11 @@ def switch(area: str, target: str, session: str, dry_run: bool) -> None:
         missing = [w.token_env for w in AREAS[area]["workloads"] if not root_env.get(w.token_env)]
         if missing or not root_env.get("OPENMATES_DATA_URL"):
             raise RuntimeError(f"Run provision --area {area} first (missing: {', '.join(missing) or 'URL'})")
+        if required := AREAS[area].get("requires"):
+            base, base_target = required
+            if any(root_env.get(key) != value for key, value in AREAS[base][base_target].items()
+                   if "COLLECTIONS" not in key):
+                raise RuntimeError(f"Switch {base} to {base_target} before {area}")
     changes = AREAS[area][target]
     services = python_services()
     print(f"{area} -> {target}: " + ", ".join(f"{k}={v if 'COLLECTIONS' not in k else '<list>'}"

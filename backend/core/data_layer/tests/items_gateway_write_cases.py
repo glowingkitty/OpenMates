@@ -22,6 +22,8 @@ WRITE_COLLECTIONS = (
     "chats", "messages", "drafts", "embeds", "embed_keys", "chat_key_wrappers", "new_chat_suggestions",
     "usage", "usage_monthly_api_key_summaries", "usage_monthly_app_summaries", "usage_monthly_chat_summaries",
     "usage_daily_api_key_summaries", "usage_daily_app_summaries", "usage_daily_chat_summaries",
+    # Voice area: assistant speech metadata (manifests and segments).
+    "assistant_speech_manifests", "assistant_speech_segments",
 )
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?")
@@ -152,7 +154,7 @@ def comparable(lines: list[str]) -> list[tuple[str, object]]:
 
 
 def run_write_cases(directus: httpx.Client, gateway: httpx.Client, collections: list[str] | None = None) -> list[dict]:
-    """Differential over every chat collection; the gateway client must carry the write token."""
+    """Differential over every routed write collection (chat and voice); the gateway client must carry the write token."""
     results = []
     for collection in collections or list(WRITE_COLLECTIONS):
         fields = {f["field"]: f for f in directus.get(f"/fields/{collection}").json().get("data", [])}

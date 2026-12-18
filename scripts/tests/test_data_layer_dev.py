@@ -28,18 +28,42 @@ def test_update_env_refuses_values_that_would_inject_lines(tmp_path):
 def test_rollback_flips_every_rust_switch_of_the_area_back_to_directus():
     for config in helper.AREAS.values():
         backends = {key for key, value in config["rust"].items() if value == "rust"}
-        assert backends == set(config["directus"])
-        assert all(value == "directus" for value in config["directus"].values())
+        directus_backends = {key for key in config["directus"] if "COLLECTIONS" not in key}
+        assert backends == directus_backends
+        assert all(config["directus"][key] == "directus" for key in directus_backends)
 
 
-def test_chat_area_routes_the_parity_tested_write_collections():
+def _parity_write_collections() -> list[str]:
     source = (helper.REPO / "backend/core/data_layer/tests/items_gateway_write_cases.py").read_text()
     assignment = next(node for node in ast.parse(source).body
                       if isinstance(node, ast.Assign) and node.targets[0].id == "WRITE_COLLECTIONS")
-    WRITE_COLLECTIONS = ast.literal_eval(assignment.value)
-    chat = helper.AREAS["chat"]["rust"]
-    assert chat["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",") == list(WRITE_COLLECTIONS)
-    assert "*" not in chat["OPENMATES_DATA_ITEMS_COLLECTIONS"]
+    return list(ast.literal_eval(assignment.value))
+
+
+def test_areas_route_only_parity_tested_write_collections():
+    tested = _parity_write_collections()
+    chat = helper.AREAS["chat"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
+    voice = helper.AREAS["voice"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
+    assert voice == tested
+    assert chat == tested[:len(chat)] and len(chat) < len(voice)
+    for config in helper.AREAS.values():
+        assert "*" not in config["rust"].get("OPENMATES_DATA_ITEMS_COLLECTIONS", "")
+
+
+def test_voice_rollback_keeps_chat_on_rust_and_drops_only_speech_tables():
+    voice = helper.AREAS["voice"]
+    assert "OPENMATES_DATA_ITEMS_BACKEND" not in voice["directus"]
+    assert voice["directus"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"] == helper.CHAT_COLLECTIONS
+
+
+def test_voice_switch_is_refused_while_chat_is_on_directus(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("OPENMATES_DATA_URL=http://data-layer:8073/\nOPENMATES_DATA_ITEMS_TOKEN=a\n"
+                   "OPENMATES_DATA_ITEMS_WRITE_TOKEN=b\nOPENMATES_DATA_ITEMS_BACKEND=directus\n")
+    monkeypatch.setattr(helper, "ROOT_ENV", env)
+    monkeypatch.setattr(helper, "python_services", lambda: pytest.fail("must refuse before touching services"))
+    with pytest.raises(RuntimeError, match="Switch chat to rust before voice"):
+        helper.switch("voice", "rust", "s1", dry_run=True)
 
 
 def test_migration_ledger_refuses_a_changed_applied_file(tmp_path, monkeypatch):
