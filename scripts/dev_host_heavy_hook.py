@@ -55,10 +55,20 @@ def project_root(cwd: Path) -> Path | None:
     return Path(result.stdout.strip()) if result.returncode == 0 and result.stdout.strip() else None
 
 
+def project_name(root: Path | None) -> str:
+    """The project's name, also from one of its worktrees (named after the main checkout)."""
+    if root is None:
+        return ""
+    result = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                            capture_output=True, text=True, timeout=10, check=False)
+    common = Path(result.stdout.strip()) if result.returncode == 0 and result.stdout.strip() else None
+    return common.parent.name if common and common.name == ".git" else root.name
+
+
 def route(reason: str, command: str, root: Path | None) -> str:
     """Where this command runs instead, for the refusal text."""
     if "Apple builds" in reason or "Swift" in reason:
-        project = root.name if root else "<project>"
+        project = project_name(root) or "<project>"
         return ("Apple builds and tests go through the macOS CI queue: "
                 f"python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request {project}.")
     if root and (root / "scripts" / "heavy_slot.py").is_file():
@@ -88,7 +98,7 @@ def decide(payload: dict) -> tuple[int, str]:
     root = project_root(cwd) if cwd.is_dir() else None
     host_load_guard.append_event(host_load_guard.state_dir(), "dev_host_heavy_blocked", {
         "chat": str(payload.get("session_id") or os.environ.get("OPENMATES_CHAT_ID") or ""),
-        "project": root.name if root else "",
+        "project": project_name(root),
         "cwd": str(cwd),
         "reason": reason,
         "command": command[:MAX_LOGGED_COMMAND],

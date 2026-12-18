@@ -75,6 +75,14 @@ def test_route_names_the_project_tooling(repo: Path) -> None:
     assert hook.heavy_local_guard.CI_HINT in hook.decide(payload("cargo build -p x", repo))[1]
 
 
+def test_a_worktree_is_named_after_its_project(repo: Path, tmp_path: Path) -> None:
+    for args in (["commit", "-q", "--allow-empty", "-m", "start"], ["worktree", "add", "-q", str(tmp_path / "wt-reach")]):
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.org", *args], check=True)
+    assert "apple_ci_queue.py request onesies" in hook.decide(payload("xcodebuild test", tmp_path / "wt-reach"))[1]
+    events = [json.loads(line) for line in (tmp_path / "state" / "events.jsonl").read_text().splitlines()]
+    assert events[-1]["project"] == "onesies"
+
+
 def test_bad_payload_never_blocks() -> None:
     result = subprocess.run([sys.executable, str(SCRIPTS / "dev_host_heavy_hook.py")], input="not json",
                             text=True, capture_output=True, check=False)
