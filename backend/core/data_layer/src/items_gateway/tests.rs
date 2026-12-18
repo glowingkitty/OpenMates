@@ -29,6 +29,7 @@ fn table() -> Table {
         ],
         primary: Some("id".to_owned()),
         has_validation: false,
+        sort_field: None,
     }
 }
 
@@ -144,4 +145,40 @@ fn empty_in_list_matches_nothing_and_empty_nin_everything() {
             .sql
             .contains("WHERE ((TRUE))")
     );
+}
+
+#[test]
+fn sorts_by_primary_key_when_no_sort_is_given() {
+    let query = Query::from_value(&json!({})).expect("parses");
+    let planned = plan(&table(), &query, 100, None).expect("plans");
+    assert!(
+        planned
+            .sql
+            .contains("ORDER BY \"embeds\".\"id\" ASC LIMIT 100")
+    );
+}
+
+#[test]
+fn sorts_by_collection_sort_field_before_primary_key() {
+    let mut sorted = table();
+    sorted.sort_field = Some("created_at".to_owned());
+    let query = Query::from_value(&json!({})).expect("parses");
+    let planned = plan(&sorted, &query, 100, None).expect("plans");
+    assert!(
+        planned
+            .sql
+            .contains("ORDER BY \"embeds\".\"created_at\" ASC")
+    );
+}
+
+#[test]
+fn sorts_grouped_reads_by_first_group_and_drops_sort_for_plain_aggregates() {
+    let grouped = Query::from_value(&json!({"groupBy": ["status"], "aggregate": {"count": "*"}}))
+        .expect("parses");
+    let planned = plan(&table(), &grouped, 100, None).expect("plans");
+    assert!(planned.sql.contains("ORDER BY \"embeds\".\"status\" ASC"));
+    let plain =
+        Query::from_value(&json!({"sort": "-id", "aggregate": {"count": "*"}})).expect("parses");
+    let planned = plan(&table(), &plain, 100, None).expect("plans");
+    assert!(!planned.sql.contains("ORDER BY"));
 }

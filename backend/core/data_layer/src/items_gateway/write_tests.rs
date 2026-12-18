@@ -60,6 +60,7 @@ fn build() -> Table {
         ],
         primary: Some("id".to_owned()),
         has_validation: false,
+        sort_field: None,
     }
 }
 
@@ -194,4 +195,21 @@ fn now_in_a_timestamp_filter_is_planned_without_a_bound_value() {
 
     assert!(plan.sql.contains("- interval '1 day'"));
     assert!(plan.binds.is_empty());
+}
+
+#[test]
+fn insert_failures_render_the_knex_statement_like_directus() {
+    use super::write_error::knex_insert_sql;
+    assert_eq!(
+        knex_insert_sql("embed_keys", &["id".to_owned()], "id"),
+        "insert into \"embed_keys\" (\"id\") values ($1) returning \"id\""
+    );
+    assert_eq!(
+        knex_insert_sql("drafts", &["id".to_owned(), "version".to_owned()], "id"),
+        "insert into \"drafts\" (\"id\", \"version\") values ($1, $2) returning \"id\""
+    );
+    assert_eq!(
+        knex_insert_sql("drafts", &[], "id"),
+        "insert into \"drafts\" default values returning \"id\""
+    );
 }

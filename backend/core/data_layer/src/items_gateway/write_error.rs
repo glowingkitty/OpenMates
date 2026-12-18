@@ -125,6 +125,52 @@ pub(crate) fn translate(error: &sqlx::Error) -> GatewayError {
     }
 }
 
+/// Directus' answer for a failed INSERT: errors it does not translate (for example a
+/// trigger's `RAISE EXCEPTION`) reach its handler as the raw knex error, so the 500
+/// carries `<knex sql> - <postgres message>` instead of the generic text and has no
+/// stack outside development. `columns` are the inserted column names in payload order.
+pub(crate) fn translate_insert(
+    error: &sqlx::Error,
+    table: &str,
+    columns: &[String],
+    primary: &str,
+) -> GatewayError {
+    let translated = translate(error);
+    let Some(database) = error
+        .as_database_error()
+        .and_then(|failure| failure.try_downcast_ref::<PgDatabaseError>())
+    else {
+        return translated;
+    };
+    if !matches!(translated, GatewayError::Internal) {
+        return translated;
+    }
+    GatewayError::Directus(vec![DirectusError::new(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "INTERNAL_SERVER_ERROR",
+        format!(
+            "{} - {}",
+            knex_insert_sql(table, columns, primary),
+            database.message()
+        ),
+        &[],
+    )])
+}
+
+/// The statement text knex builds for `insert ... returning`, with `$n` placeholders.
+pub(super) fn knex_insert_sql(table: &str, columns: &[String], primary: &str) -> String {
+    if columns.is_empty() {
+        return format!("insert into \"{table}\" default values returning \"{primary}\"");
+    }
+    let names: Vec<String> = columns.iter().map(|name| format!("\"{name}\"")).collect();
+    let slots: Vec<String> = (1..=columns.len()).map(|slot| format!("${slot}")).collect();
+    format!(
+        "insert into \"{table}\" ({}) values ({}) returning \"{primary}\"",
+        names.join(", "),
+        slots.join(", ")
+    )
+}
+
 /// `FAILED_VALIDATION` for a required (`kind = "required"`) or non-null field,
 /// as thrown by `processPayload` (`permissions/modules/process-payload`).
 pub(crate) fn failed_validation(field: &str, kind: &'static str) -> DirectusError {

@@ -1,7 +1,8 @@
 -- Read access group for the Directus-compatible items gateway. Assign the
 -- gateway login only this group. It reads the application tables and the user
 -- table; every other directus_* system table stays unreadable, except the three
--- metadata columns of directus_fields that describe how values are cast.
+-- metadata columns of directus_fields that describe how values are cast and the
+-- collection list (collection, sort_field) of directus_collections.
 -- New application tables need this migration's grant loop run again.
 SET LOCAL search_path TO pg_catalog;
 
@@ -45,3 +46,4 @@ END;
 $openmates_items_grants$;
 
 GRANT SELECT (collection, field, special) ON public.directus_fields TO om_data_items_read;
+GRANT SELECT (collection, sort_field) ON public.directus_collections TO om_data_items_read;

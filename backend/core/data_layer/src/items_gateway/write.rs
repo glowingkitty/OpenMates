@@ -26,7 +26,7 @@ use super::{
     query::{Query, parse_qs},
     read, serialize,
     sql::{self, Bind, quote, valid_key},
-    write_error::translate,
+    write_error::{translate, translate_insert},
     write_payload::{Action, Field, Record, parse_record, prepare},
 };
 use crate::REQUEST_TIMEOUT;
@@ -87,19 +87,6 @@ fn body_text(body: &Bytes) -> Result<&str, GatewayError> {
     Ok(if text.trim().is_empty() { "{}" } else { text })
 }
 
-async fn fetch_texts(tx: &mut Tx, sql: &str, binds: &[Bind]) -> Result<Vec<String>, GatewayError> {
-    let rows = bind_all(sqlx::query(sql), binds)
-        .fetch_all(&mut **tx)
-        .await
-        .map_err(|error| translate(&error))?;
-    rows.iter()
-        .map(|row| {
-            row.try_get::<String, _>(0)
-                .map_err(|_| GatewayError::Internal)
-        })
-        .collect()
-}
-
 async fn finish<T>(tx: Tx, outcome: Result<T, GatewayError>) -> Result<T, GatewayError> {
     match outcome {
         Ok(value) => {
@@ -153,10 +140,18 @@ async fn insert_one(tx: &mut Tx, table: &Table, record: &Record) -> Result<Strin
             quote(&pk.name)
         )
     };
-    fetch_texts(tx, &sql, &binds)
-        .await?
-        .into_iter()
-        .next()
+    let rows = bind_all(sqlx::query(&sql), &binds)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(|error| {
+            let columns: Vec<String> = cells
+                .iter()
+                .map(|(column, _)| column.name.clone())
+                .collect();
+            translate_insert(&error, &table.name, &columns, &pk.name)
+        })?;
+    rows.first()
+        .and_then(|row| row.try_get::<String, _>(0).ok())
         .ok_or(GatewayError::Internal)
 }
 

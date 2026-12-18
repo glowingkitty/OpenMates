@@ -108,6 +108,8 @@ pub(crate) struct Table {
     /// Some field carries a `directus_fields.validation` rule; the write path refuses
     /// such tables because it does not evaluate arbitrary validation filters.
     pub(crate) has_validation: bool,
+    /// `directus_collections.sort_field`, Directus' default sort when set.
+    pub(crate) sort_field: Option<String>,
 }
 
 impl Table {
@@ -129,7 +131,10 @@ impl Catalog {
         if name.starts_with("directus_") {
             return None;
         }
-        self.tables.get(name)
+        // Directus' schema only holds tables with a primary key; others answer 403.
+        self.tables
+            .get(name)
+            .filter(|table| table.primary.is_some())
     }
 
     /// Resolve the `/users` collection.
@@ -273,6 +278,21 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
         .filter_map(|row| row.try_get("rel").ok())
         .collect();
 
+    // Directus answers 403 for tables that are not registered in directus_collections
+    // (collection-exists middleware over the schema built from that table).
+    let registered = sqlx::query("SELECT collection::text AS rel, sort_field::text AS sort_field FROM public.directus_collections")
+        .fetch_all(pool)
+        .await
+        .map_err(|_| StartupError::Database)?;
+    let mut sort_fields: HashMap<String, Option<String>> = HashMap::new();
+    for row in &registered {
+        let rel: String = row.try_get("rel").map_err(|_| StartupError::Database)?;
+        let sort_field: Option<String> = row
+            .try_get("sort_field")
+            .map_err(|_| StartupError::Database)?;
+        sort_fields.insert(rel, sort_field.filter(|name| !name.is_empty()));
+    }
+
     let mut specials: HashMap<(String, String), Vec<Special>> = HashMap::new();
     for row in &fields {
         let (rel, col, raw): (String, String, String) = (
@@ -291,6 +311,9 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
         if rel.starts_with("directus_") && rel != "directus_users" {
             continue;
         }
+        if rel != "directus_users" && !sort_fields.contains_key(&rel) {
+            continue;
+        }
         let name: String = row.try_get("col").map_err(|_| StartupError::Database)?;
         let typ: String = row.try_get("typ").map_err(|_| StartupError::Database)?;
         let mut column_specials = specials
@@ -300,11 +323,13 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
             column_specials = system_user_specials(&name).to_vec();
         }
         let rel_name = rel.clone();
+        let sort_field = sort_fields.get(&rel).cloned().flatten();
         let table = catalog.tables.entry(rel.clone()).or_insert_with(|| Table {
             name: rel,
             columns: Vec::new(),
             primary: None,
             has_validation: validated.contains(&rel_name),
+            sort_field,
         });
         table.columns.push(Column {
             name,

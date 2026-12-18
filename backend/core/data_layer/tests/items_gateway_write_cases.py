@@ -117,6 +117,18 @@ def run_side(client: httpx.Client, steps: list[tuple[str, str, dict]]) -> list[s
     return lines
 
 
+def comparable(lines: list[str]) -> list[tuple[str, object]]:
+    """Each response as (status, parsed body); bodies that are not JSON stay text."""
+    parsed = []
+    for line in lines:
+        status, _, body = line.partition(" ")
+        try:
+            parsed.append((status, json.loads(body) if body else None))
+        except ValueError:
+            parsed.append((status, body))
+    return parsed
+
+
 def run_write_cases(directus: httpx.Client, gateway: httpx.Client, collections: list[str] | None = None) -> list[dict]:
     """Differential over every chat collection; the gateway client must carry the write token."""
     results = []
@@ -129,7 +141,9 @@ def run_write_cases(directus: httpx.Client, gateway: httpx.Client, collections: 
             for tag, client in (("d", directus), ("g", gateway)):
                 steps = dict(scenarios(collection, fields, tag))[name]
                 outcomes[tag] = [normalise(line, tag) for line in run_side(client, steps)]
-            problem = None if outcomes["d"] == outcomes["g"] else f"{outcomes['d']!r:.300} != {outcomes['g']!r:.300}"
+            # Status and body must match; object key order is not part of the
+            # contract (Directus' own re-read order follows Postgres plan order).
+            problem = None if comparable(outcomes["d"]) == comparable(outcomes["g"]) else f"{outcomes['d']!r:.300} != {outcomes['g']!r:.300}"
             results.append({"name": f"write:{collection}:{name}", "group": "write", "ok": problem is None, "difference": problem})
             print(f"{'PASS' if problem is None else 'FAIL'} [write] {collection}:{name}" + (f": {problem}" if problem else ""))
     return results

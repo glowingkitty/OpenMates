@@ -429,6 +429,27 @@ pub(super) fn valid_key(kind: Kind, key: &str) -> bool {
     }
 }
 
+/// The sort Directus applies. `get-ast-from-query.js`: a missing `sort` becomes
+/// `getAllowedSort` (group[0] when grouping, else the collection's `sort_field`, else
+/// the primary key), and an aggregate without `groupBy` drops the sort entirely,
+/// even an explicit one.
+pub(crate) fn effective_sort(table: &Table, query: &Query) -> Vec<(String, bool)> {
+    if !query.aggregate.is_empty() && query.group.is_empty() {
+        return Vec::new();
+    }
+    if !query.sort.is_empty() {
+        return query.sort.clone();
+    }
+    let default = query
+        .group
+        .first()
+        .or(table.sort_field.as_ref())
+        .or(table.primary.as_ref());
+    default
+        .map(|name| vec![(name.clone(), false)])
+        .unwrap_or_default()
+}
+
 /// Plan a read of `table`. `key` restricts the read to one primary key.
 ///
 /// # Errors
@@ -560,9 +581,10 @@ pub(crate) fn plan(
     if !group_by.is_empty() {
         sql.push_str(&format!(" GROUP BY {}", group_by.join(", ")));
     }
-    if !query.sort.is_empty() {
+    let sort = effective_sort(table, query);
+    if !sort.is_empty() {
         let mut keys = Vec::new();
-        for (name, descending) in &query.sort {
+        for (name, descending) in &sort {
             table.column(name).ok_or(GatewayError::Forbidden)?;
             keys.push(format!(
                 "{}.{} {}",
