@@ -174,8 +174,23 @@ def test_a_project_policy_may_only_use_known_keys(tmp_path):
 
 
 class _Usage:
+    """shutil.disk_usage stand-in; 5 blocks are root-reserved, so used + free < total."""
+
     def __init__(self, percent):
-        self.total, self.used = 100, percent
+        self.total, self.free = 100, 100 - percent
+        self.used = max(percent - 5, 0)
+
+
+def test_root_cleanup_counts_reserved_blocks_like_df(tmp_path):
+    # 19 Dec: used/total said 84% while df and the disk alert said 88%; the trigger skipped.
+    calls = []
+
+    def run(argv, **_):
+        calls.append(argv)
+        return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    assert disk_policy.start_root_cleanup(tmp_path, usage=_Usage(88), run=run).startswith("started")
+    assert len(calls) == 1
 
 
 def test_root_cleanup_starts_only_when_disk_is_high(tmp_path):

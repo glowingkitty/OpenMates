@@ -182,7 +182,9 @@ ROOT_CLEANUP_PERCENT = 85.0
 def start_root_cleanup(repository: Path, usage=None, run=subprocess.run) -> str:
     """Start the root cleanup unit through its one-command sudoers rule when the disk is high."""
     usage = usage or shutil.disk_usage(repository)
-    percent = 100.0 * usage.used / usage.total if usage.total else 100.0
+    # Same measure as df and the host_resources disk levels: root-reserved blocks count as
+    # used (on 19 Dec used/total read 84% while df and the alert read 88%).
+    percent = 100.0 * (usage.total - usage.free) / usage.total if usage.total else 100.0
     if percent < ROOT_CLEANUP_PERCENT:
         return f"not needed ({percent:.0f}% used)"
     result = run(["sudo", "-n", "/usr/bin/systemctl", "start", "--no-block", ROOT_CLEANUP_UNIT],
