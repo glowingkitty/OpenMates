@@ -133,9 +133,10 @@ test('web speed probe: reply start and chat open', async ({ page }: { page: any 
 			if (MODEL_QUERY) {
 				await page.keyboard.insertText(`@${MODEL_QUERY}`);
 				const dropdown = page.getByTestId('mention-dropdown');
-				await dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL_NAME || MODEL_QUERY }).first()
-					.waitFor({ state: 'visible', timeout: 10000 });
-				await page.keyboard.press('Tab');
+				// Pick the exact model: the first result can be a sibling (e.g. an older version).
+				const result = dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL_NAME || MODEL_QUERY }).first();
+				await result.waitFor({ state: 'visible', timeout: 10000 });
+				await result.click();
 				await dropdown.waitFor({ state: 'hidden', timeout: 5000 });
 				await page.keyboard.insertText(' ');
 			}
@@ -215,11 +216,15 @@ test('web speed probe: reply start and chat open', async ({ page }: { page: any 
 			.map(e => ({ name: new URL(e.name).pathname, start: Math.round(performance.timeOrigin + e.startTime),
 				end: Math.round(performance.timeOrigin + e.responseEnd), ttfb: Math.round((e as PerformanceResourceTiming).responseStart - e.startTime),
 				bytes: (e as PerformanceResourceTiming).transferSize })));
+		// Rust draft saves (start and the core's own timing detail): a save still running at Send holds the send.
+		const draftSaves = await page.evaluate(() => performance.getEntriesByName('openmates:rust:draft-timing')
+			.map(e => ({ at: Math.round(performance.timeOrigin + e.startTime), detail: JSON.stringify((e as PerformanceMark).detail ?? {}).slice(0, 200) })));
 		const within = (t: number) => t >= marks.click && t - marks.click < 8000;
 		const trace = [
 			...prep.filter((p: { at: number }) => within(p.at)).map((p: { phase: string; at: number }) => ['prep:' + p.phase, p.at - marks.click]),
 			...outbound.filter(e => within(e.at)).map(e => ['out:' + e.type, e.at - marks.click]),
 			...anyInbound.filter(e => within(e.at)).map(e => ['in:' + e.type, e.at - marks.click]),
+			...draftSaves.filter(e => Math.abs(e.at - marks.click) < 8000).map(e => ['draft-save:' + e.detail, e.at - marks.click]),
 			...net.filter(e => within(e.start)).flatMap(e => [
 				[`net:${e.name} start`, e.start - marks.click],
 				[`net:${e.name} end ttfb=${e.ttfb} bytes=${e.bytes}`, e.end - marks.click]]),

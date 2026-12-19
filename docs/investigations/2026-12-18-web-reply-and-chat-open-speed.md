@@ -208,3 +208,98 @@ Where the rest of the time goes, and what would remove it:
 Against the owner's goal (halve 5556 ms, about 2.8 s), the first visible word
 is now about 4.0 s. Items 3 and 4 would bring it to about 3.4 s. Reaching
 2.8 s also needs item 1.
+
+## Round three: rebuild step 1 (19 Dec, 884c12b)
+
+Step 1 of the owner's rebuild brief ships independent server reads side by
+side: API admission (Redis pipelines), worker start, preprocessing and the
+main setup. Same models, same order, same checks. Probe as before, Personal
+DevTest on dev, Playwright on E2B. Main model chosen with an @-mention:
+Claude Haiku 5.5 (20 sends) and Claude Sonnet 5.5 (12 sends).
+
+| ms after click (median, all sends) | Haiku before | Haiku after | Sonnet after |
+|---|---|---|---|
+| message frame leaves | 712 | 712 | 712 |
+| reply typing started | 2093 | 6629 | 2167 |
+| first chunk | 4714 | 8063 | 4671 |
+| first visible word | 8239 | 9967 | 5482 |
+| sends held 5 s by a draft save | 5 of 20 | 12 of 20 | 0 of 12 |
+
+Server, ms after the admit frame arrives (19 turns, server clock):
+
+| Step | Before | After |
+|---|---|---|
+| Worker reaches the main model call | 2044 | 2022 |
+| of which decision calls (model time) | ~600 | ~630 |
+| First chunk from the model | 3350 | 3948 (Sonnet, larger prompt) |
+
+The server gain from step 1 is small (~20 to 260 ms per turn). Most of the
+turn's server time is waiting, not reading.
+
+### The 5 s hold at Send (new root cause)
+
+In the sends that wait, the browser holds the send for exactly 5 s in
+`waitForDraftSaveIdle` (`DRAFT_SAVE_IDLE_TIMEOUT_MS`). The draft save that
+starts 1.2 s after the last keystroke cannot borrow the Rust client core: the
+core is still busy with the previous reply's embed recovery (`store_embed`,
+recovery output acks, each embed fetched twice, about 4 s). The borrow times
+out after 3 s, the save retries, and the send waits out its limit. Whether a
+send is hit depends on how long the user pauses before Send, so the count
+varies from run to run (0 to 12 of 20). Handed to the client core as
+TASK-1979.
+
+### Item 4: text 7 to 15 s after the first chunk
+
+Every fourth probe prompt runs `events.search`. Logged for one Sonnet turn:
+
+| Step | ms |
+|---|---|
+| Tool call streamed, skill dispatched | 0 |
+| `events.search` returns (the provider failed: 0 of 1 requests) | 1350 |
+| Skill result to second model call | 690 |
+| Second model call to first token (17 k cached, 22.7 k new tokens) | 5220 |
+
+So the gap is the provider plus a slow second model call, not a hidden queue.
+The system prompt is cached only up to its shared rules (25 k characters).
+The rest (41 to 64 k characters, ~10 to 16 k tokens) starts with the clock
+and changes every turn, so the first call of each turn processes it uncached
+and a tool turn's second call writes it again.
+
+### Memory (`docker stats`, dev)
+
+| Container | Before | After |
+|---|---|---|
+| api | 635 MiB | 576 MiB |
+| interactive worker | 781 MiB | 628 MiB |
+| background worker | 446 MiB | 618 MiB |
+| heavy worker | 270 MiB | 275 MiB |
+| user-work worker | 254 MiB | 263 MiB |
+
+Step 1 adds no long-lived state. The readings follow a restart, so the
+differences are restart and load noise, not a change.
+
+### Where the remaining non-model time goes (Sonnet, no draft hold)
+
+| Part | ms |
+|---|---|
+| Browser: click to admit frame (privacy check, local store 150, active chat, credentials) | ~710 |
+| Network round trip E2B to dev, per frame | ~240 |
+| Admission (atomic preflight 130, message receive and dispatch 220) | ~380 |
+| Queue hop and claim | ~160 |
+| Waiting for the browser's routing context (sealed, polled every 50 ms, opened) | ~150 |
+| Credit check | ~100 |
+| Small preprocessing reads and joins | ~250 |
+| Main setup before the model call | ~330 |
+| First chunk to visible word in the browser | ~150 to 250 |
+
+Next steps, in order of saving:
+1. TASK-1979: no send waits behind earlier-reply work in the core (up to 5 s).
+2. Routing and details context inside the admit frame for every turn (today
+   only for focused Project turns): removes a round trip, the poll and two
+   seal and open steps (~400 ms from E2B).
+3. Cache the stable part of the dynamic system prompt (move the clock after
+   it): cuts model time to first token, mainly on tool turns.
+4. One warm per-chat worker session instead of the queue hop, claim and
+   repeated setup reads (~500 ms), with idle expiry and a per-server cap.
+5. Credit check beside the routing wait, and the main setup's remaining
+   serial reads (~300 ms).
