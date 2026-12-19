@@ -1042,7 +1042,13 @@ async function configureCloudSignupUiForCi(page: any): Promise<void> {
 			return;
 		}
 		headers.origin = CLOUD_DEV_ORIGIN;
-		const response = await route.fetch({ headers });
+		// The test can end (context closed) while a request is still in flight;
+		// that is the end of the journey, not a failure of the shim.
+		const response = await route.fetch({ headers }).catch((error: Error) => {
+			if (/has been closed/i.test(error.message)) return null;
+			throw error;
+		});
+		if (!response) return;
 		const responseHeaders: Record<string, string> = { ...response.headers() };
 		if (responseHeaders['access-control-allow-origin']) {
 			responseHeaders['access-control-allow-origin'] = pageOrigin;
@@ -1055,7 +1061,9 @@ async function configureCloudSignupUiForCi(page: any): Promise<void> {
 				''
 			);
 		}
-		await route.fulfill({ response, headers: responseHeaders });
+		await route.fulfill({ response, headers: responseHeaders }).catch((error: Error) => {
+			if (!/has been closed/i.test(error.message)) throw error;
+		});
 	});
 }
 

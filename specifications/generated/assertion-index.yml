@@ -83677,7 +83677,7 @@ assertions:
       surface: gui.web
     - &id10401
       path: frontend/apps/web_app/tests/referral-signup-purchase.spec.ts
-      line: 211
+      line: 210
       name: referral signup purchase awards credits and notifies both users
       surface: gui.web
     - &id10402
@@ -83994,7 +83994,7 @@ assertions:
       surface: gui.web
     - &id10437
       path: frontend/apps/web_app/tests/referral-signup-purchase.spec.ts
-      line: 211
+      line: 210
       name: referral signup purchase awards credits and notifies both users
       surface: gui.web
     - &id10438
@@ -91194,7 +91194,7 @@ assertions:
       surface: gui.web
     - &id11399
       path: frontend/apps/web_app/tests/referral-signup-purchase.spec.ts
-      line: 211
+      line: 210
       name: referral signup purchase awards credits and notifies both users
       surface: gui.web
     - &id11400
@@ -93825,7 +93825,7 @@ assertions:
       surface: gui.web
     - &id11759
       path: frontend/apps/web_app/tests/referral-signup-purchase.spec.ts
-      line: 211
+      line: 210
       name: referral signup purchase awards credits and notifies both users
       surface: gui.web
     - &id11760

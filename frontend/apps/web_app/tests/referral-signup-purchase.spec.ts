@@ -159,7 +159,6 @@ async function completeSignupAndPurchase(page: any, context: any, emailClient: a
 	await openSignupInterface(page);
 	await page.getByTestId('login-tabs').getByRole('button', { name: /sign up/i }).click();
 
-	await page.getByRole('button', { name: /continue/i }).click();
 	await screenshot(page, 'referral-signup-basics');
 	log('Reached referred signup basics step.', { signupEmail });
 	await validateSignupInviteIfRequired(page, log);
