@@ -41,6 +41,12 @@ STATUS_CONTEXT = "Release Journeys / Isolated"
 # deployed dev origin (a localhost pass cannot prove that origin).
 GATE_PROVEN_SPECS = frozenset({"dev-smoke/dev-smoke-reachability.spec.ts"})
 PROOF_MODES = frozenset({"e2e", "component"})
+# Journeys that send live AI requests run unchanged through a wrapper spec in the
+# keyed real-inference profile; a pass of the wrapper proves the canonical journey.
+LIVE_INFERENCE_WRAPPERS = {
+    "chat-flow.spec.ts": "real-inference-release-chat-flow.spec.ts",
+    "usage-token-breakdown.spec.ts": "real-inference-release-usage-token-breakdown.spec.ts",
+}
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -85,7 +91,11 @@ def proven_specs(receipts: Iterable[dict[str, Any]]) -> dict[str, str]:
             continue
         for result in report.get("results", []):
             if spec_proven(result):
-                proven.setdefault(str(result.get("spec")), str(receipt.get("id")))
+                name = str(result.get("spec"))
+                proven.setdefault(name, str(receipt.get("id")))
+                for canonical, wrapper in LIVE_INFERENCE_WRAPPERS.items():
+                    if name == wrapper:
+                        proven.setdefault(canonical, str(receipt.get("id")))
     return proven
 
 

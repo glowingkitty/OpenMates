@@ -216,6 +216,19 @@ def test_evidence_counts_only_full_unskipped_passing_specs() -> None:
     assert proven == {"a.spec.ts": "job-a", "component.spec.ts": "job-h"}
 
 
+def test_live_inference_wrapper_pass_proves_only_its_canonical_journey() -> None:
+    evidence = _evidence_module()
+    zero = {"expected": 1, "skipped": 0, "unexpected": 0, "flaky": 0}
+    proven = evidence.proven_specs([
+        _receipt("job-w", _result("real-inference-release-chat-flow.spec.ts")),
+        _receipt("job-x", _result("real-inference-release-usage-token-breakdown.spec.ts", stats={**zero, "flaky": 1})),
+    ])
+    assert proven == {
+        "real-inference-release-chat-flow.spec.ts": "job-w",
+        "chat-flow.spec.ts": "job-w",
+    }
+
+
 def test_evidence_set_hash_binds_the_exact_release_spec_set() -> None:
     evidence = _evidence_module()
     specs = evidence.release_specs()
