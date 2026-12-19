@@ -17,6 +17,7 @@ export const variants = {
 	placeholderGroup: { ...proposed, phase: 'placeholder', layout: 'group' },
 	placeholderMobile: { ...proposed, phase: 'placeholder', isMobile: true },
 	loaded: { ...proposed, phase: 'loaded' },
+	loadedMobile: { ...proposed, phase: 'loaded', isMobile: true },
 	currentEmpty: { ...proposed, behaviour: 'current', phase: 'placeholder' },
 	currentLoaded: { ...proposed, behaviour: 'current', phase: 'loaded' }
 };

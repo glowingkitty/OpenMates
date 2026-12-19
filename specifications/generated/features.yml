@@ -2201,8 +2201,8 @@ features:
       assertions:
         passing: 5
         failing: 4
-        not_run: 4
-        missing: 3
+        not_run: 5
+        missing: 2
         counted: 16
       failing_tests:
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts › groups saved chats, navigates deep folders and reveals
@@ -2223,6 +2223,7 @@ features:
       - frontend/apps/web_app/tests/new-chat-pinned-sort.spec.ts
       - frontend/apps/web_app/tests/notification-email-links.spec.ts
       - frontend/apps/web_app/tests/persisted-draft-discovery.spec.ts
+      - frontend/apps/web_app/tests/real-inference-chat-open-speed.spec.ts
       - frontend/apps/web_app/tests/startup-sync-contract.spec.ts
       - frontend/apps/web_app/tests/stop-new-chat-draft.spec.ts
       key_unit_tests:
