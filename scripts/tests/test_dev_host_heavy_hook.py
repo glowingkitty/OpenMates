@@ -48,7 +48,7 @@ def test_builds_and_tests_are_refused_in_any_project(repo: Path, command: str) -
     code, message = hook.decide(payload(command, repo))
     assert code == 2
     assert "never run on the dev server" in message
-    assert "e2b_repo_run.py --repo" in message
+    assert f"e2b-run --cwd {repo} -- " in message
     events = [json.loads(line) for line in (repo.parent / "state" / "events.jsonl").read_text().splitlines()]
     assert events[-1]["event"] == "dev_host_heavy_blocked"
     assert events[-1]["chat"] == "chat-1" and events[-1]["project"] == "onesies"
@@ -66,13 +66,12 @@ def test_other_tools_and_other_hosts_pass(repo: Path, monkeypatch: pytest.Monkey
     assert hook.decide(payload("pytest", repo)) == (0, "")
 
 
-def test_route_names_the_project_tooling(repo: Path) -> None:
+def test_route_gives_one_e2b_command_in_every_project(repo: Path) -> None:
     (repo / "scripts").mkdir()
     (repo / "scripts" / "e2b.sh").write_text("#!/bin/sh\n")
-    assert "scripts/e2b.sh" in hook.decide(payload("cargo build -p x", repo))[1]
+    assert "e2b-run --cwd" in hook.decide(payload("cargo build -p x", repo))[1]
     assert "apple_ci_queue.py request onesies" in hook.decide(payload("xcodebuild test", repo))[1]
-    (repo / "scripts" / "heavy_slot.py").write_text("")
-    assert hook.heavy_local_guard.CI_HINT in hook.decide(payload("cargo build -p x", repo))[1]
+    assert "/home/superdev/projects/openmates-dev-mcp/apple_ci_queue.py" in hook.decide(payload("xcodebuild test", repo))[1]
 
 
 def test_a_worktree_is_named_after_its_project(repo: Path, tmp_path: Path) -> None:
@@ -108,6 +107,7 @@ def test_other_toolchains_and_wrappers_are_refused(repo: Path, command: str) -> 
     "pio device list", "cmake -S . -B build", "task list", "scripts/e2b.sh cargo test",
     "python3 ~/projects/OpenMates/scripts/e2b_repo_run.py --repo . -- go test ./...",
     "python3 scripts/heavy_slot.py run -- make test",
+    "e2b-run -- npm test", "e2b-run --cwd web -- 'pnpm build && pnpm test'",
 ])
 def test_light_commands_and_remote_runners_stay_allowed(repo: Path, command: str) -> None:
     assert hook.decide(payload(command, repo)) == (0, ""), command

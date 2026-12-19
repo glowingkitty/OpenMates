@@ -15,9 +15,14 @@ sends Claude-compatible payloads. The hook:
 
 * classifies the command with heavy_local_guard.shell_reason (same rules as the
   OpenMates guard and the watchdog), and only on the restricted dev host;
-* refuses it (exit 2) with the E2B route that fits the project: OpenMates'
-  heavy_slot/CI coordinator, a project's own scripts/e2b.sh, the macOS CI queue for
-  Apple builds, else scripts/e2b_repo_run.py for any git repository;
+* refuses it (exit 2) with the exact command that runs it in E2B instead:
+  `e2b-run -- <command>` (scripts/e2b_run.py; the same command in every project,
+  in OpenMates it hands over to heavy_slot), or the macOS CI queue for Apple builds.
+  A refusal rather than a rewrite: Claude Code runs several PreToolUse hooks on the
+  same call (the rtk rewrite, project test guards) and Codex has no rewrite, so
+  only a refusal behaves the same everywhere; the agent repeats the line at once.
+  Builds that scripts, git hooks or Makefiles start are redirected transparently by
+  the agent PATH shims (scripts/agent_shims.py);
 * logs `dev_host_heavy_blocked` with chat, project and command in the
   host-load-guard event log, so a refused chat is visible next to the load data.
 
@@ -65,21 +70,15 @@ def project_name(root: Path | None) -> str:
     return common.parent.name if common and common.name == ".git" else root.name
 
 
-def route(reason: str, command: str, root: Path | None) -> str:
+def route(reason: str, command: str, root: Path | None, cwd: Path | None = None) -> str:
     """Where this command runs instead, for the refusal text."""
     if "Apple builds" in reason or "Swift" in reason:
         project = project_name(root) or "<project>"
         return ("Apple builds and tests go through the macOS CI queue: "
-                f"python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request {project}.")
-    if root and (root / "scripts" / "heavy_slot.py").is_file():
-        return heavy_local_guard.CI_HINT
-    if root and (root / "scripts" / "e2b.sh").is_file():
-        return "Run it in E2B with scripts/e2b.sh (see \"Heavy work runs in E2B\" in AGENTS.md)."
-    repo = str(root) if root else "<repository>"
-    name = root.name if root else "repo"
-    return ("Commit, then run it on that commit in E2B: python3 ~/projects/OpenMates/scripts/e2b_repo_run.py "
-            f"--repo {shlex.quote(repo)} --sandbox-root /home/user/{name} -- {command[:200]}")
-
+                f"python3 /home/superdev/projects/openmates-dev-mcp/apple_ci_queue.py request {project}.")
+    where = f"--cwd {shlex.quote(str(cwd))} " if cwd and root else ""
+    return ("Run the same command in E2B instead (8 CPUs; output streams back, created files are copied "
+            f"back): e2b-run {where}-- {shlex.quote(command[:400])}")
 
 def decide(payload: dict) -> tuple[int, str]:
     """(exit code, stderr text) for one hook payload."""
@@ -104,7 +103,7 @@ def decide(payload: dict) -> tuple[int, str]:
         "command": command[:MAX_LOGGED_COMMAND],
     })
     return 2, (f"BLOCKED: {reason.rstrip('.')}. Builds and test suites never run on the dev server "
-               f"(owner rule). {route(reason, command, root)}")
+               f"(owner rule). {route(reason, command, root, cwd)}")
 
 
 def main() -> int:
