@@ -1660,9 +1660,9 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                  'this over web search. Use for upcoming events in a city, a country, a region '
                  'such as Europe, or worldwide, for the largest or best-known conference on a '
                  'topic, and for the dates of a named conference. Results come from public web '
-                 'pages and, for GPN24, 39C3, 38C3 and 37C3, from their official schedules (set '
-                 'conference only for those). Without a city give only a topic query. Include '
-                 'past_events only when requested. Never',
+                 'pages and, for 40C3 (Chaos Communication Congress), GPN24, 39C3, 38C3 and 37C3, '
+                 'from their official schedules (set conference only for those). Without a city '
+                 'give only a topic query. Include pa',
   'description_key': 'events.search.description',
   'output_schema': {'properties': {'events': {'example': [{'canonical_url': 'https://example.invalid/events/ai',
                                                            'date_end': '2026-09-23T20:00:00+02:00',
@@ -1916,6 +1916,7 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                         'schedule.',
                                          'enum': ['auto',
                                                   'pretalx',
+                                                  '40C3',
                                                   'GPN24',
                                                   '39C3',
                                                   '38C3',
@@ -1927,9 +1928,9 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                         'city (set location), or in a country, a '
                                                         'region such as Europe or worldwide (omit '
                                                         'location; results come from public web '
-                                                        'pages). Set conference only for GPN24, '
-                                                        '39C3, 38C3 or 37C3. IDs are generated '
-                                                        'when omitted.',
+                                                        'pages). Set conference only for 40C3, '
+                                                        'GPN24, 39C3, 38C3 or 37C3. IDs are '
+                                                        'generated when omitted.',
                                          'items': {'properties': {'concert_tags': {'description': 'Reserved '
                                                                                                   'tags; '
                                                                                                   'no '
@@ -1947,6 +1948,7 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                                 'search. '
                                                                                                 'Supported '
                                                                                                 'values: '
+                                                                                                '40C3, '
                                                                                                 'GPN24, '
                                                                                                 '39C3, '
                                                                                                 '38C3, '
@@ -2131,6 +2133,7 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                               'available '
                                                                                               'source. '
                                                                                               'pretalx, '
+                                                                                              '40C3, '
                                                                                               'GPN24, '
                                                                                               '39C3, '
                                                                                               '38C3 '
@@ -2139,7 +2142,7 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                               'are '
                                                                                               'only '
                                                                                               'those '
-                                                                                              'four '
+                                                                                              'five '
                                                                                               'official '
                                                                                               'schedules; '
                                                                                               'never '
@@ -11526,7 +11529,7 @@ class EventsAppSkills:
         self._run_skill = run_skill
 
     def search(self, input_data: dict[str, Any], *, prompt_injection_protection: bool | None = None) -> dict[str, Any]:
-        """Find events and conferences and when and where they happen, anywhere; prefer this over web search. Use for upcoming events in a city, a country, a region such as Europe, or worldwide, for the largest or best-known conference on a topic, and for the dates of a named conference. Results come from public web pages and, for GPN24, 39C3, 38C3 and 37C3, from their official schedules (set conference only for those). Without a city give only a topic query. Include past_events only when requested. Never
+        """Find events and conferences and when and where they happen, anywhere; prefer this over web search. Use for upcoming events in a city, a country, a region such as Europe, or worldwide, for the largest or best-known conference on a topic, and for the dates of a named conference. Results come from public web pages and, for 40C3 (Chaos Communication Congress), GPN24, 39C3, 38C3 and 37C3, from their official schedules (set conference only for those). Without a city give only a topic query. Include pa
 
         Description key: events.search.description
         Skill: events/search

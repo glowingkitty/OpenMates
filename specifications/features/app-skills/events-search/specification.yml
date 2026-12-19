@@ -39,7 +39,7 @@ models:
     count: {type: integer, default: 10, constraints: {minimum: 1, maximum: 50}}
     provider: {type: string, nullable: true}
     providers: {type: array, nullable: true, items: string}
-    conference: {type: string, nullable: true, constraints: {supported_values: [GPN24, 39C3, 38C3, 37C3]}}
+    conference: {type: string, nullable: true, constraints: {supported_values: [40C3, GPN24, 39C3, 38C3, 37C3]}}
     past_events: {type: boolean, default: false}
     relevance_criteria: {type: string, nullable: true, constraints: {trim: true, blank: treat_as_omitted, max_length: 1000}}
 
@@ -175,6 +175,16 @@ assertions:
   type: behavior
   must: Supported GPN and Congress schedules accept conference-only requests, preserve supplied topics and dates
     and exclude past sessions by default. A known conference routes only to its permitted schedule source.
+  depends_on:
+  - examples.boundary_and_history
+- id: events-search.conference.live-schedule
+  type: behavior
+  must: The 40C3 schedule combines the organizers' merged programme export (official and self-organised sessions) with
+    their public Hub iCal feed. Each result states "At 40C3 · ticket required" (online sessions state no ticket is
+    needed), time, room or "room to be announced", the official event link and the organizers' attribution. The schedule
+    is refreshed at most every 15 minutes from a day before until a day after the conference, else every 2 hours.
+    Kind words ("workshops") and "today"/"tomorrow" narrow the results; other conferences with a standard schedule
+    feed are added by configuration only.
   depends_on:
   - examples.boundary_and_history
 - id: events-search.output.sanitized

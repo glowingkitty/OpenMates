@@ -13519,7 +13519,7 @@ features:
     - skill:events:search
     dev: enabled
     prod: enabled
-  assertions: 13
+  assertions: 14
   surfaces:
     web:
       status: failing
@@ -13529,8 +13529,8 @@ features:
         passing: 3
         failing: 2
         not_run: 3
-        missing: 8
-        counted: 16
+        missing: 9
+        counted: 17
       failing_tests:
       - frontend/apps/web_app/tests/components/apps-request-composer.spec.ts › event fullscreen forwards visible event fields
         while excluding raw and nested transport metadata
@@ -13561,8 +13561,8 @@ features:
         passing: 1
         failing: 0
         not_run: 0
-        missing: 12
-        counted: 13
+        missing: 13
+        counted: 14
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -13581,8 +13581,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 13
-        counted: 13
+        missing: 14
+        counted: 14
       key_tests: []
       evidence: openmates apps events search
       e2e_tests: []
@@ -13610,9 +13610,9 @@ features:
       assertions:
         passing: 11
         failing: 1
-        not_run: 1
+        not_run: 2
         missing: 0
-        counted: 13
+        counted: 14
       failing_tests:
       - backend/tests/test_events_search_output_safety.py › test_events_search_titles_and_descriptions_are_semantically_scanned
       key_tests: []
@@ -13623,7 +13623,7 @@ features:
       - backend/tests/test_app_skill_processing_quality.py
       - backend/tests/test_events_provider_routing.py
       - backend/tests/test_search_relevance.py
-      unit_test_files: 11
+      unit_test_files: 12
     sdk_npm:
       status: implemented
       source: intent
@@ -13632,8 +13632,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 13
-        counted: 13
+        missing: 14
+        counted: 14
       key_tests: []
       evidence: src/generated/appSkills.ts apps.events (generic skill call)
       e2e_tests: []
@@ -13647,8 +13647,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 13
-        counted: 13
+        missing: 14
+        counted: 14
       key_tests: []
       evidence: generated/app_skills.py apps.events (generic skill call)
       e2e_tests: []

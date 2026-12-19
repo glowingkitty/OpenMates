@@ -14,12 +14,13 @@ claims:
 
 # Events
 
-Search known official conference schedules: GPN24, 39C3, 38C3, and 37C3. Name the conference and optionally a session topic. Results link to the original schedule. General city and online event discovery are unavailable.
+Search known official conference schedules: 40C3 (Chaos Communication Congress, Hamburg, 27–30 December 2026), GPN24, 39C3, 38C3, and 37C3. Name the conference and optionally a session topic. Results link to the original schedule. General city and online event discovery are unavailable.
 
 ## How to Use It
 
 - "Find security sessions at 39C3"
 - "Show the GPN24 schedule"
+- "Find lockpicking workshops at 40C3 tomorrow"
 
 Check the original conference page for current schedules and registration details.
 

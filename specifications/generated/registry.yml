@@ -324,7 +324,7 @@ specifications:
     version: 1
     status: approved
     path: features/app-skills/events-search
-    fingerprint: 386585b32010b7da1f13114a5b572cc6c5a9d5e1aea8b5e975c9a90a7a8f7895
+    fingerprint: e6f01355aac7dc2b41807132bc2c1d7a7f721eea0d248d83ba1c81974d521cea
     required_applies_to:
     - rest_api
     - cli
@@ -5748,7 +5748,7 @@ assertions:
     specification: feature.app-skill.events-search@1
     specification_id: feature.app-skill.events-search
     type: validation
-    fingerprint: df856894ea890b01c157d55ddd21db0060c0c349d244da3baa0d4208e58a0f34
+    fingerprint: 54ff057c7c87277a3712e79454c641ffe4c65dd7827eefb838bab0817ecbb621
     required_applies_to:
     - rest_api
     - cli
@@ -5760,7 +5760,7 @@ assertions:
     specification: feature.app-skill.events-search@1
     specification_id: feature.app-skill.events-search
     type: behavior
-    fingerprint: 5e07decbfcede7a7076bd488b028971f9a75d816902f5ea627f8900e4ac2ca87
+    fingerprint: 4a203ae4674f6d8bfaeed265d625bc14ea8cb0d3251d7a568c3c0edf5e4fa6e8
     required_applies_to:
     - rest_api
     - cli
@@ -5772,7 +5772,7 @@ assertions:
     specification: feature.app-skill.events-search@1
     specification_id: feature.app-skill.events-search
     type: behavior
-    fingerprint: eac4672e097e4174b8240c1820474e0bd37965aa7d8f7721178fcab2b789d3c4
+    fingerprint: 78ec29236d2fc050bf6db5987160eaafb80be30df78031eb742003e7abc7830a
     required_applies_to:
     - rest_api
     - cli
@@ -5796,7 +5796,7 @@ assertions:
     specification: feature.app-skill.events-search@1
     specification_id: feature.app-skill.events-search
     type: invariant
-    fingerprint: 4171ce75836b7f07336fc21526a80b0ee40d3a6d69955977923ebf85576d0e8e
+    fingerprint: 63425bde9dbdf77c8dff8eb6b90660f223db434e0c65ffbf509060a59b451ee3
     required_applies_to:
     - rest_api
     - cli
@@ -5808,7 +5808,7 @@ assertions:
     specification: feature.app-skill.events-search@1
     specification_id: feature.app-skill.events-search
     type: invariant
-    fingerprint: 6f33eb3fd852c0083e83896bd005c71c72d008c336ee0a40e1a031846431e095
+    fingerprint: 4a277c6e426c2db8e09c11cfb21d7b04c0c684e05be692984f9df313ef417dd4
     required_applies_to:
     - rest_api
     - cli
@@ -5820,7 +5820,7 @@ assertions:
     specification: feature.app-skill.events-search@1
     specification_id: feature.app-skill.events-search
     type: behavior
-    fingerprint: f01442062e941cf8c37764a011e4e8d3308e0a58495f03cb31a5f05f5c9f5f0d
+    fingerprint: 44deda4bfe41125675887d9f659f5917581d1375bc6e3beddf60f88d402a92a0
     required_applies_to:
     - rest_api
     - cli
@@ -5832,7 +5832,7 @@ assertions:
     specification: feature.app-skill.events-search@1
     specification_id: feature.app-skill.events-search
     type: invariant
-    fingerprint: 5e687016b477d7aca9db70a086403f7bbaa0515a415dbdea720204fbb31c4ac0
+    fingerprint: dd035c829f90d3306af09f2330f75787c9577c68ca7851b115800af3a95f7751
     required_applies_to:
     - rest_api
     - cli
@@ -5844,7 +5844,7 @@ assertions:
     specification: feature.app-skill.events-search@1
     specification_id: feature.app-skill.events-search
     type: behavior
-    fingerprint: 7d75aaa4a796cf90ed5e92beae82c73bce4423a6947880bb93648cf199b5e9c0
+    fingerprint: 2651ee42f0dfe426448086238f22c114ad2d2813871907488d1a20d8e7a046b1
     required_applies_to:
     - rest_api
     - cli
@@ -5856,7 +5856,7 @@ assertions:
     specification: feature.app-skill.events-search@1
     specification_id: feature.app-skill.events-search
     type: failure
-    fingerprint: 79635d52cb3c5fcc6ee682556cf8adf154bb54f442c62003a970193bf4869c1d
+    fingerprint: 0ea9f96bda57b3b3c5408a2efc42dc01c003bea6c61d02360461ae427af22207
     required_applies_to:
     - rest_api
     - cli
@@ -5868,7 +5868,19 @@ assertions:
     specification: feature.app-skill.events-search@1
     specification_id: feature.app-skill.events-search
     type: behavior
-    fingerprint: 3acf6c7003b27485ab98c4c17ce4cf3f665c123465da05d522a5be23a1765214
+    fingerprint: 2339b4232ebe5ab1badceebff102d6e5738f48b0fbbb8886bf950668c028393d
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  events-search.conference.live-schedule:
+    specification: feature.app-skill.events-search@1
+    specification_id: feature.app-skill.events-search
+    type: behavior
+    fingerprint: d87bf6f21228cc84f2cbba6d7965eb8cf71fa73d270e684816c1d450ad681494
     required_applies_to:
     - rest_api
     - cli
@@ -5880,7 +5892,7 @@ assertions:
     specification: feature.app-skill.events-search@1
     specification_id: feature.app-skill.events-search
     type: security
-    fingerprint: 20cfecf68117d4d9806cea4948d97e34cd22a6cde32abb1bd87ef525656e2e0c
+    fingerprint: f7be7416927f3feb12a3cc16ce7a7ad0a198422d830ad5798df5475b550a8ca0
     required_applies_to:
     - rest_api
     - cli
@@ -5892,7 +5904,7 @@ assertions:
     specification: feature.app-skill.events-search@1
     specification_id: feature.app-skill.events-search
     type: parity
-    fingerprint: 4108d19a90d58138147b5e29a8c558b06888020024021ae43296e75de2c8614d
+    fingerprint: 30c48a726069fb644400361f5176e5745d1da8460877d073d13a21668e6f32c2
     required_applies_to:
     - rest_api
     - cli

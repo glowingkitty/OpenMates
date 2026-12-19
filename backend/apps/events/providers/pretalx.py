@@ -16,17 +16,41 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from backend.apps.events.providers.ical_feed import parse_ical_sessions
 from backend.shared.testing.caching_http_transport import create_http_client
 
 logger = logging.getLogger(__name__)
 
 _HTTP_TIMEOUT = 20.0
 _CACHE_TTL_SECONDS = 2 * 60 * 60
+# Self-organised sessions change often while a conference runs, so the schedule is
+# refreshed this often from a day before it starts until a day after it ends.
+_LIVE_CACHE_TTL_SECONDS = 15 * 60
+_LIVE_WINDOW = timedelta(days=1)
 _MAX_DESCRIPTION_CHARS = 2000
 _LOCAL_TZ = ZoneInfo("Europe/Berlin")
 
 
+# Optional per-conference keys (a new conference with a standard schedule feed is added here):
+#   ical_url         official iCal feed with sessions missing from the schedule export
+#   start / end      conference dates, used for the short refresh window
+#   ticket_required  shown in each result; False/absent states nothing about tickets
+#   attribution      credit line shown with every result
 CONFERENCES: Dict[str, Dict[str, Any]] = {
+    "40c3": {
+        "title": "40C3",
+        "location": "Hamburg, Germany",
+        # Merged official programme plus self-organised sessions, published by the organizers
+        # (https://events.ccc.de/congress/2026/hub/en/wiki/schedule/).
+        "schedule_url": "https://fahrplan.events.ccc.de/congress/2026/schedules/schedule.json",
+        "ical_url": "https://api.events.ccc.de/congress/2026/ical/events/",
+        "start": "2026-12-27",
+        "end": "2026-12-30",
+        "ticket_required": True,
+        "attribution": "Schedule data: Chaos Computer Club e.V., 40C3 Fahrplan and Congress Hub (events.ccc.de)",
+        "aliases": {"40c3", "40th chaos communication congress", "ccc congress", "chaos congress",
+                    "chaos communication congress", "congress hamburg"},
+    },
     "gpn24": {
         "title": "GPN24",
         "location": "Karlsruhe, Germany",
@@ -37,7 +61,7 @@ CONFERENCES: Dict[str, Dict[str, Any]] = {
         "title": "39C3",
         "location": "Hamburg, Germany",
         "schedule_url": "https://cfp.cccv.de/39c3/schedule/export/schedule.json",
-        "aliases": {"39c3", "ccc congress", "chaos congress", "chaos communication congress"},
+        "aliases": {"39c3"},
     },
     "38c3": {
         "title": "38C3",
@@ -94,7 +118,7 @@ async def search_events_async(
     """Search a known pretalx/C3VOC schedule export."""
     conference_key = resolve_conference(conference, query=query, location=location)
     if not conference_key:
-        raise ValueError("Missing or unknown conference. Try GPN24, 39C3, 38C3, or 37C3.")
+        raise ValueError("Missing or unknown conference. Try 40C3, GPN24, 39C3, 38C3, or 37C3.")
 
     count = max(1, min(count, 50))
     events = await _get_schedule_events(conference_key)
@@ -104,10 +128,14 @@ async def search_events_async(
         for raw in events
     ]
 
+    if not start_date and not end_date:
+        start_date, end_date = _relative_day_window(query, current_time)
+    kinds = _session_kinds(query)
     filtered = [
         event
         for event in normalized
         if _passes_date_filters(event, start_date, end_date, past_events, current_time)
+        and (not kinds or _matches_kind(event, kinds))
     ]
     ranked = _rank_events(filtered, query=query, conference_key=conference_key)
     return ranked[:count], len(ranked)
@@ -116,16 +144,20 @@ async def search_events_async(
 async def _get_schedule_events(conference_key: str) -> List[Dict[str, Any]]:
     cached = _SCHEDULE_CACHE.get(conference_key)
     now_monotonic = time.monotonic()
-    if cached and now_monotonic - cached[0] < _CACHE_TTL_SECONDS:
+    if cached and now_monotonic - cached[0] < cache_ttl_seconds(conference_key):
         return cached[1]
 
-    schedule_url = CONFERENCES[conference_key]["schedule_url"]
+    conference = CONFERENCES[conference_key]
+    headers = {"User-Agent": "OpenMates event search"}
     try:
         async with create_http_client("pretalx", timeout=_HTTP_TIMEOUT, follow_redirects=True) as client:
-            response = await client.get(schedule_url, headers={"User-Agent": "OpenMates event search"})
-        response.raise_for_status()
-        payload = response.json()
-        events = _extract_schedule_events(payload)
+            response = await client.get(conference["schedule_url"], headers=headers)
+            response.raise_for_status()
+            events = _extract_schedule_events(response.json())
+            if conference.get("ical_url"):
+                ical = await client.get(conference["ical_url"], headers=headers)
+                ical.raise_for_status()
+                events = _merge_sessions(events, parse_ical_sessions(ical.text, "Europe/Berlin"))
         _SCHEDULE_CACHE[conference_key] = (now_monotonic, events)
         logger.info("Loaded %d pretalx events for %s", len(events), conference_key)
         return events
@@ -138,6 +170,23 @@ async def _get_schedule_events(conference_key: str) -> List[Dict[str, Any]]:
             )
             return cached[1]
         raise RuntimeError(f"Failed to load pretalx schedule for {conference_key}: {exc}") from exc
+
+
+def cache_ttl_seconds(conference_key: str, now: Optional[datetime] = None) -> int:
+    """Refresh every 15 minutes while the conference is on (or about to start), else every 2 hours."""
+    conference = CONFERENCES[conference_key]
+    begins, ends = _parse_datetime(conference.get("start")), _parse_datetime(conference.get("end"))
+    if begins and ends:
+        current = (now or datetime.now(timezone.utc)).astimezone(_LOCAL_TZ)
+        if begins - _LIVE_WINDOW <= current <= ends + timedelta(days=1) + _LIVE_WINDOW:
+            return _LIVE_CACHE_TTL_SECONDS
+    return _CACHE_TTL_SECONDS
+
+
+def _merge_sessions(schedule: List[Dict[str, Any]], extra: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Add feed sessions the schedule export lacks (e.g. sessions without a room yet)."""
+    known = {str(item.get("guid")) for item in schedule if item.get("guid")}
+    return schedule + [item for item in extra if str(item.get("guid")) not in known]
 
 
 def _extract_schedule_events(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -164,6 +213,11 @@ def _normalize_event(raw: Dict[str, Any], conference_key: str) -> Dict[str, Any]
 
     room = raw.get("room") or ""
     location = f"{room}, {conference['title']}, {conference['location']}" if room else f"{conference['title']}, {conference['location']}"
+    online = bool(raw.get("online"))
+    ticket_required = bool(conference.get("ticket_required")) and not online
+    source_label = _source_label(conference["title"], ticket_required, online)
+    when_where = "online" if online else (f"Room: {room}" if room else "Room to be announced")
+    description = f"{source_label}. {when_where}.\n\n{description}".strip()
 
     return {
         "id": raw.get("guid") or raw.get("id") or raw.get("code"),
@@ -191,6 +245,10 @@ def _normalize_event(raw: Dict[str, Any], conference_key: str) -> Dict[str, Any]
         "fee": None,
         "image_url": raw.get("logo"),
         "source": f"{conference['title']} official schedule",
+        "source_label": source_label,
+        "ticket_required": ticket_required if conference.get("ticket_required") else None,
+        "attribution": conference.get("attribution"),
+        "room_label": room or ("online" if online else "room to be announced"),
         "conference": conference_key,
         "conference_title": conference["title"],
         "code": raw.get("code"),
@@ -201,6 +259,12 @@ def _normalize_event(raw: Dict[str, Any], conference_key: str) -> Dict[str, Any]
         "duration": raw.get("duration"),
         "room": room,
     }
+
+
+def _source_label(title: str, ticket_required: bool, online: bool) -> str:
+    if online:
+        return f"At {title} · online, no ticket needed"
+    return f"At {title} · ticket required" if ticket_required else f"At {title}"
 
 
 def _derive_end(date_start: Optional[str], duration: Optional[str]) -> Optional[str]:
@@ -253,6 +317,33 @@ def _parse_datetime(value: Optional[str]) -> Optional[datetime]:
         return None
 
 
+_KIND_WORDS = {
+    "workshop": "workshop", "workshops": "workshop",
+    "meetup": "meetup", "meetups": "meetup",
+    "talk": "talk", "talks": "talk", "lecture": "talk", "lectures": "talk",
+}
+
+
+def _relative_day_window(query: str, now: datetime) -> Tuple[Optional[str], Optional[str]]:
+    """Turn "today" / "tomorrow" in the query into that whole day (conference local time)."""
+    words = set(re.findall(r"[a-z]+", (query or "").lower()))
+    local = now.astimezone(_LOCAL_TZ) if now.tzinfo else now.replace(tzinfo=_LOCAL_TZ)
+    offset = 1 if "tomorrow" in words else 0 if "today" in words else None
+    if offset is None:
+        return None, None
+    day = (local + timedelta(days=offset)).date().isoformat()
+    return f"{day}T00:00:00", f"{day}T23:59:59"
+
+
+def _session_kinds(query: str) -> set:
+    return {_KIND_WORDS[w] for w in re.findall(r"[a-z]+", (query or "").lower()) if w in _KIND_WORDS}
+
+
+def _matches_kind(event: Dict[str, Any], kinds: set) -> bool:
+    text = " ".join([event.get("session_type") or "", event.get("title") or "", event.get("description") or ""]).lower()
+    return any(kind in text for kind in kinds)
+
+
 def _rank_events(events: List[Dict[str, Any]], query: str, conference_key: str) -> List[Dict[str, Any]]:
     terms = _search_terms(query, conference_key)
     if not terms:
@@ -269,11 +360,16 @@ def _rank_events(events: List[Dict[str, Any]], query: str, conference_key: str) 
 
 
 def _search_terms(query: str, conference_key: str) -> List[str]:
-    terms = [term.lower() for term in re.findall(r"[\w+#.-]+", query or "") if len(term) > 1]
     aliases = CONFERENCES[conference_key]["aliases"] | {conference_key}
+    text = (query or "").lower()
+    # Drop multi-word names ("chaos communication congress") before splitting into terms.
+    for alias in sorted(aliases, key=len, reverse=True):
+        text = text.replace(alias, " ")
+    terms = [term for term in re.findall(r"[\w+#.-]+", text) if len(term) > 1]
     stopwords = {
         "at", "in", "on", "for", "the", "and", "or", "of", "to",
         "event", "events", "talk", "talks", "workshop", "workshops", "schedule",
+        "meetup", "meetups", "lecture", "lectures", "today", "tomorrow", "tonight", "about", "any", "find",
     }
     return [term for term in terms if term not in aliases and term not in stopwords]
 

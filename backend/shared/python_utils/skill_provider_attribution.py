@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 
 # Events conference sources are all served by the one Pretalx provider config.
-_PRETALX_CONFERENCE_PROVIDERS = frozenset({"gpn", "gpn24", "39c3", "38c3", "37c3"})
+_PRETALX_CONFERENCE_PROVIDERS = frozenset({"gpn", "gpn24", "40c3", "39c3", "38c3", "37c3"})
 
 
 def resolve_skill_usage_provider_id(
