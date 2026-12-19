@@ -35,7 +35,9 @@ import time
 GB = 1000**3
 GIB = 1024**3
 # Budgets come from the versioned dev-host disk policy (config/disk-policy/dev-host.json).
-import disk_policy  # noqa: E402 - sibling module; every caller puts scripts/ on sys.path
+# The hourly unit runs `python3 -I`, which drops scripts/ from sys.path, so add it here.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import disk_policy  # noqa: E402 - sibling module, made importable on the line above
 
 _POLICY = disk_policy.load("dev-host")
 
