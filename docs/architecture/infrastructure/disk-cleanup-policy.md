@@ -42,6 +42,35 @@ the internal disk). The cleanup follows a symlinked root only when it resolves t
 directory inside the data root on a mounted non-boot volume; every other symlink stays
 refused. The checkout rules apply to the relocated folders.
 
+## Build Mac: no build data on the internal disk (enforced)
+
+Owner rule (19 Dec 2026, TASK-8594): no project's build data stays on the Mac's internal disk;
+policy `build_data_guard`, code `scripts/_mac_build_data_guard.py`.
+
+- **launchd guard.** The Mac maintenance installs `~/Library/LaunchAgents/org.openmates.build-data-guard.plist`
+  (a standalone copy of the guard with its policy, in
+  `~/Library/Application Support/OpenMates/build-data-guard/`) and runs one pass itself. The agent runs
+  every 10 minutes. A pass waits for no build: it skips while any project's build holds
+  `/tmp/openmates-apple-xcode.lock` or Xcode, xcodebuild, Simulator or cargo runs. It sets Xcode's
+  `IDECustomDerivedDataLocation` and `IDECustomDistributionArchivesLocation` to the SSD, moves the
+  standard Xcode folders (above), then moves every existing `link_roots` folder (every project's
+  `apple/build`, `.local`, `target`, simulator checkouts, `~/*-build`, `~/*-dSYMs`, DeviceSupport,
+  Previews, SwiftPM, CocoaPods and cargo caches) to `<data root>/home/<same path>` and leaves a link.
+  Rebuildable `dd`/`DerivedData` folders inside are deleted instead of copied; everything else is
+  moved, never deleted. A folder changed in the last 20 minutes waits for the next pass; `never_move`
+  (Pictures, Movies, Documents, keychains, simulator devices, marketing originals) is never touched.
+  Each pass writes `status.json` (free space, what moved, what is still internal, alert).
+- **Fail fast.** Without the SSD the guard changes nothing. Builds then fail at the dangling links
+  (OpenMates' release helper also refuses with "The Xcode data SSD ... is not mounted"), and the
+  queue (`mac_testflight_queue.py`) checks the SSD read-only before every build: a missing SSD stops
+  the build before it starts (exit 75, `ssd_blocked`), never a fallback to the internal disk.
+- **Alerts.** `openmates-mac-ssd-watch.timer` (dev host, every 10 minutes,
+  `mac_testflight_queue.py ssd-check`) reads the status with the read-only, write-denied
+  `_mac_build_data_status.py`. It sends Marco one ❓ per spell when the SSD is missing, one alert when
+  internal free space is under `alert_free_gib` (20 GiB), requeues held builds when the SSD is back,
+  and queues a maintenance when the guard is not loaded or stale. `ssd-check --simulate-unmounted`
+  checks an unknown volume UUID on the real Mac and prints what would happen without alerting.
+
 ## Build Mac: rebuildable build output of every project
 
 Owner decision (11 Dec 2026): chats and the automatic maintenance delete rebuildable build

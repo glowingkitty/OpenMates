@@ -91,6 +91,17 @@ MAX_DISK_REQUEUES = 2
 DISK_FAILURE = re.compile(r"No space left on device|free after automatic cleanup|free on this Mac after the "
                           r"safe cleanup|not enough (?:disk )?space|disk (?:is )?full|ENOSPC", re.I)
 ALERT_STATE = "maintenance-alert.json"
+# No build data on the Mac's internal disk (owner, 19 Dec 2026, TASK-8594): every job first asks the
+# Mac (read-only) whether the Xcode data SSD is mounted. Without it a build stops at once with
+# SSD_MISSING_EXIT, is held as `ssd_blocked`, Marco gets one question per spell, and `ssd-check`
+# (systemd timer, every 10 min) requeues the held builds once the SSD is back.
+SSD_ALERT_STATE = "ssd-alert.json"
+SSD_MISSING_EXIT = 75
+SIMULATED_MISSING_UUID = "00000000-0000-0000-0000-000000000000"
+GUARD_STALE_SECONDS = 3 * 600 + 300
+SSD_QUESTION = ('❓ Build Mac: the Xcode data SSD "Photos & More" is not mounted (or still locked), so Mac '
+                "builds are stopped; they never fall back to the internal disk. Can you plug it in and unlock it? "
+                "Recommendation: connect it now; stopped builds restart on their own within 10 minutes.")
 
 
 class QueueError(RuntimeError):
@@ -346,19 +357,125 @@ def _after_maintenance(entries: list[dict], maintenance: dict, code: int, notify
     if code or result.get("status") == "below_minimum":
         return
     for blocked in [e for e in entries if e["status"] == "disk_blocked"]:
-        blocked["status"] = "requeued"
-        retry = {k: blocked[k] for k in ("app", "commit", "branch", "chat") if k in blocked}
-        retry.update(id=uuid.uuid4().hex[:8], status="waiting", enqueued_at=time.time(),
-                     disk_requeues=blocked.get("disk_requeues", 0) + 1, requeue_of=blocked["id"])
-        retry["key"] = f"mac-testflight-{retry['id']}"
-        register_waiter(retry["chat"], retry["key"], retry["id"], retry["app"], retry["commit"])
-        for optional in ("whats_new_file", "action", "device", "selector"):
-            if optional in blocked:
-                retry[optional] = blocked[optional]
-        entries.append(retry)
-        notify(blocked["chat"], blocked["key"], f"Mac disk space is fixed ({_gib(result.get('free_after'))} free): "
-               f"request {blocked['id']} ({blocked['app']} {blocked['commit'][:10]}) was requeued automatically "
-               f"as {retry['id']}; continue where you stopped and check your state first.")
+        retry = _requeue(entries, blocked, notify, f"Mac disk space is fixed ({_gib(result.get('free_after'))} free)")
+        retry["disk_requeues"] += 1
+
+
+def _requeue(entries: list[dict], blocked: dict, notify: Notify, reason: str) -> dict:
+    """A fresh waiting copy of a held build; the held entry is marked requeued."""
+    blocked["status"] = "requeued"
+    retry = {k: blocked[k] for k in ("app", "commit", "branch", "chat") if k in blocked}
+    retry.update(id=uuid.uuid4().hex[:8], status="waiting", enqueued_at=time.time(),
+                 disk_requeues=blocked.get("disk_requeues", 0), requeue_of=blocked["id"])
+    retry["key"] = f"mac-testflight-{retry['id']}"
+    register_waiter(retry["chat"], retry["key"], retry["id"], retry["app"], retry["commit"])
+    for optional in ("whats_new_file", "action", "device", "selector"):
+        if optional in blocked:
+            retry[optional] = blocked[optional]
+    entries.append(retry)
+    notify(blocked["chat"], blocked["key"], f"{reason}: request {blocked['id']} ({blocked['app']} "
+           f"{blocked['commit'][:10]}) was requeued automatically as {retry['id']}; continue where you stopped "
+           "and check your state first.")
+    return retry
+
+
+def build_data_status(volume_uuid: str = "") -> dict:
+    """The Mac's read-only build-data status (apple_remote.py build-data-status), or {"error": ...}."""
+    argv = [sys.executable, str(SCRIPTS / "apple_remote.py"), "build-data-status"]
+    if volume_uuid:
+        argv += ["--volume-uuid", volume_uuid]
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=240, check=False)
+    except subprocess.TimeoutExpired:
+        return {"error": "the Mac did not answer the build-data status check"}
+    for line in reversed(result.stdout.splitlines()):
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except ValueError:
+                break
+    return {"error": f"no build-data status from the Mac (exit {result.returncode})"}
+
+
+def ssd_problem(status: dict) -> tuple[str, str]:
+    """(kind, message) of what Marco must hear about, or ("", "")."""
+    if status.get("error"):
+        return "", ""  # Mac unreachable: the build itself reports that
+    if not status.get("ssd_mounted"):
+        return "ssd_missing", SSD_QUESTION
+    guard = status.get("guard") or {}
+    threshold = int(guard.get("alert_free_bytes") or 20 * 1024 ** 3)
+    free = int(status.get("internal_free") or 0)
+    if free < threshold:
+        left = ", ".join(guard.get("internal") or []) or "no build folders"
+        return "low_free_space", (f"Build Mac internal disk: only {_gib(free)} free (alert below {_gib(threshold)}). "
+                                  f"Build data still internal: {left}. The guard keeps moving build data to the SSD.")
+    return "", ""
+
+
+def preflight(entry: dict, log: Path, reader=None, alert=None, volume_uuid: str = "") -> int:
+    """Stop a build before it starts when the SSD is missing; 0 lets it run."""
+    if entry["app"] == MAINTENANCE_APP:
+        return 0
+    reader = reader or build_data_status
+    status = reader(volume_uuid) if volume_uuid else reader()
+    if status.get("error") or status.get("ssd_mounted"):
+        return 0
+    with log.open("a", encoding="utf-8") as out:
+        out.write("[mac-queue] FAILED: the Xcode data SSD (\"Photos & More\") is not mounted or still locked; "
+                  "the build stopped before it started (no fallback to the internal disk). It restarts on its own "
+                  "when the SSD is back.\n")
+    _alert_once("ssd_missing", SSD_QUESTION, alert or alert_owner)
+    return SSD_MISSING_EXIT
+
+
+def _alert_once(kind: str, text: str, alert) -> bool:
+    path = state_dir() / SSD_ALERT_STATE
+    try:
+        sent = json.loads(path.read_text()).get("kind")
+    except (OSError, ValueError):
+        sent = None
+    if sent == kind:
+        return False
+    if alert(text):
+        path.write_text(json.dumps({"kind": kind, "at": time.time()}))
+        return True
+    return False
+
+
+def ssd_check(reader=None, alert=None, notify: Notify = notify_chat, simulate: bool = False) -> dict:
+    """Timer pass: alert once per spell, requeue ssd_blocked builds when the SSD is back,
+    queue a maintenance when the Mac guard is missing or stale. `simulate` checks an unknown
+    volume UUID on the real Mac and only prints what would be sent."""
+    reader = reader or build_data_status
+    status = reader(SIMULATED_MISSING_UUID) if simulate else reader()
+    kind, text = ssd_problem(status)
+    report = {"status": {k: status.get(k) for k in ("ssd_mounted", "internal_free", "guard_loaded", "simulated",
+                                                      "error")}, "alert_kind": kind, "alert_text": text}
+    if simulate:
+        report["would_stop_builds_with_exit"] = SSD_MISSING_EXIT if kind == "ssd_missing" else 0
+        return report
+    if status.get("error"):
+        return report
+    if kind:
+        report["alert_sent"] = _alert_once(kind, text, alert or alert_owner)
+    else:
+        (state_dir() / SSD_ALERT_STATE).unlink(missing_ok=True)
+    requeued = []
+    with _locked("queue.lock"):
+        entries = _load()
+        if status.get("ssd_mounted"):
+            for blocked in [e for e in entries if e["status"] == "ssd_blocked"]:
+                requeued.append(_requeue(entries, blocked, notify, "The Mac's Xcode data SSD is back")["id"])
+        guard = status.get("guard") or {}
+        if status.get("ssd_mounted") and (not status.get("guard_loaded")
+                                          or time.time() - int(guard.get("checked_at") or 0) > GUARD_STALE_SECONDS):
+            report["maintenance"] = _add_maintenance(entries, "build-data guard missing or stale")["id"]
+        _save(entries)
+    report["requeued"] = requeued
+    if requeued or report.get("maintenance"):
+        start_worker_detached()
+    return report
 
 
 def enqueue_device(commit: str, chat: str, action: str, device: str, selector: str = "") -> dict:
@@ -428,6 +545,12 @@ def finish(entry_id: str, code: int, notify: Notify = notify_chat, alert=None) -
             if e["app"] == MAINTENANCE_APP:
                 _after_maintenance(entries, e, code, notify, alert or alert_owner)
                 continue
+            if code == SSD_MISSING_EXIT:
+                e["status"] = "ssd_blocked"
+                notify(e["chat"], e["key"], f"Mac TestFlight request {entry_id} ({e['app']} {e['commit'][:10]}) "
+                       "stopped before it started: the Mac's Xcode data SSD is not mounted. Marco was asked to plug "
+                       "it in; the build restarts on its own when it is back. Do not ask anyone again.")
+                continue
             if code and e.get("disk_requeues", 0) < MAX_DISK_REQUEUES and disk_failure(log):
                 # Not the chat's problem: clean the Mac and build again (owner, 5 Dec 2026).
                 e["status"] = "disk_blocked"
@@ -462,6 +585,8 @@ def run_entry(entry: dict, runner: Callable[..., int] | None = None) -> int:
             )
         if result.returncode:
             return result.returncode
+    if (stopped := preflight(entry, log)):
+        return stopped
     if entry["app"] == MAINTENANCE_APP:
         steps = maintenance_steps()
         # Every step runs: one project's cleanup failing must not skip the other's.
@@ -548,6 +673,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     maint = sub.add_parser("enqueue-maintenance")
     maint.add_argument("--reason", default="scheduled")
     maint.add_argument("--chat", default="")
+    check = sub.add_parser("ssd-check", help="Is the Mac's Xcode data SSD mounted and the internal disk free? "
+                                             "Alerts once, requeues held builds (systemd timer)")
+    check.add_argument("--simulate-unmounted", action="store_true",
+                       help="Check an unknown volume UUID on the real Mac; print, never alert or requeue")
     sub.add_parser("status")
     sub.add_parser("work")
     args = parser.parse_args(argv)
@@ -568,6 +697,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             entry = enqueue_maintenance(args.reason, args.chat)
             start_worker_detached()
             print(f"queued Mac maintenance {entry['id']} at position {entry['position']}")
+        elif args.cmd == "ssd-check":
+            print(json.dumps(ssd_check(simulate=args.simulate_unmounted), sort_keys=True))
         elif args.cmd == "status":
             for e in _load():
                 print(e["id"], e["app"], e["commit"][:10], e["status"], e.get("superseded_by", ""))

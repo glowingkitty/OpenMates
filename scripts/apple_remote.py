@@ -4932,6 +4932,11 @@ def build_parser() -> argparse.ArgumentParser:
     for field in ("job", "commit", "action", "device", "selector"):
         physical.add_argument("--" + field, required=True)
 
+    data_status = subparsers.add_parser(
+        "build-data-status",
+        help="Read-only: is the Xcode data SSD mounted, internal free space, launchd build-data guard state")
+    data_status.add_argument("--volume-uuid", default="",
+                             help="Check this volume UUID instead of the recorded one (simulated-unmount test)")
     reminders = subparsers.add_parser("reminders-op", help="Fixed Apple Reminders read/create/complete/reschedule/move/batch; no delete")
     reminders.add_argument("--request", required=True, help="Local JSON request file (see scripts/mac_reminders.py)")
 
@@ -5073,6 +5078,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(redact_output(result.stderr, config), file=sys.stderr)
             if result.returncode == 77:
                 no_delete_guard.block("Typed Mac operation encountered a deletion stop; retained remote evidence: " + result.stdout[:4000])
+            return result.returncode
+        if args.command == "build-data-status":
+            request = {"volume_uuid": args.volume_uuid} if args.volume_uuid else {}
+            result = subprocess.run(ssh_command(config, no_delete_guard.build_data_status_command()),
+                                    input=json.dumps(request), capture_output=True, text=True,
+                                    timeout=120, check=False)
+            if result.stdout:
+                print(result.stdout.strip())
+            if result.stderr:
+                print(redact_output(result.stderr, config), file=sys.stderr)
             return result.returncode
         if args.command == "reminders-op":
             raw = Path(args.request).read_bytes()

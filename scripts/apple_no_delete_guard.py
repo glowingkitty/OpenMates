@@ -106,11 +106,30 @@ def release_command():
     # Moves Xcode's heavy data to the external volume in the maintenance (owner, 11 Dec 2026).
     volume = Path(__file__).with_name('_apple_data_volume.py').read_text()
     helper = helper.replace('VOLUME_CODE = None', 'VOLUME_CODE = ' + _packed(volume))
+    # Installs and runs the launchd build-data guard (owner, 19 Dec 2026, TASK-8594).
+    helper = helper.replace('GUARD_CODE = None', 'GUARD_CODE = ' + _packed(guard_code()))
     helper = helper.replace('SCRIPTS = None', 'SCRIPTS = ' + repr(apple_remote.release_scripts()))
     command = shlex.join([*MAC_XCODE_LOCK, '/usr/bin/python3', '-I', '-B', '-c', helper])
     if len(command.encode()) >= MAX_COMMAND_BYTES:
         raise RuntimeError(f'release helper command is {len(command)} bytes; ssh allows < {MAX_COMMAND_BYTES}')
     return command
+
+
+def guard_code():
+    """The standalone launchd build-data guard: _mac_build_data_guard.py with its policy and
+    _apple_data_volume.py embedded, so the Mac copy needs no checkout."""
+    guard = Path(__file__).with_name('_mac_build_data_guard.py').read_text()
+    volume = Path(__file__).with_name('_apple_data_volume.py').read_text()
+    mac_policy = (Path(__file__).resolve().parents[1] / 'config' / 'disk-policy' / 'build-mac.json').read_text()
+    guard = guard.replace('VOLUME_CODE = None', 'VOLUME_CODE = ' + _packed(volume), 1)
+    return guard.replace('POLICY_JSON = None', 'POLICY_JSON = ' + _packed(mac_policy), 1)
+
+
+def build_data_status_command():
+    """Read-only build-data status (TASK-8594) under a sandbox that denies every file write."""
+    helper = Path(__file__).with_name('_mac_build_data_status.py').read_text()
+    return shlex.join(['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)(deny file-write*)',
+                       '/usr/bin/python3', '-I', '-B', '-c', helper])
 
 
 def diagnostic_command():
@@ -262,7 +281,8 @@ def require_safe_command(command: str):
     # consider the absence of deletion substrings evidence of safety. No Python,
     # shell, git, package-manager, browser, Xcode or arbitrary executable entry.
     if (command in SAFE_COMMANDS or command == remotion_command() or command == native_command()
-            or command == reminders_command() or command == release_command()):
+            or command == reminders_command() or command == release_command()
+            or command == build_data_status_command()):
         return
     if command == physical_device_command() and os.environ.get('MAC_TESTFLIGHT_QUEUE_WORKER') == '1':
         return
@@ -276,7 +296,8 @@ def require_safe_operation(operation: str):
         require_diagnostic_authorization()
         return
     require_unlatched()
-    if operation in {'status', 'run', 'finalize-proof', 'remotion-op', 'native-op', 'reminders-op'}:
+    if operation in {'status', 'run', 'finalize-proof', 'remotion-op', 'native-op', 'reminders-op',
+                     'build-data-status'}:
         return
     if operation == 'deploy-latest-testflight' and os.environ.get('MAC_TESTFLIGHT_QUEUE_WORKER') == '1':
         # Admitted only as release_command(): it verifies the OpenMates checkout root before

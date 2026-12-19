@@ -1,6 +1,6 @@
 {
   "schema": "openmates.disk-policy/1",
-  "version": "2026-12-13.1",
+  "version": "2026-12-19.1",
   "machine": "build-mac",
   "owner_decision": "Disk cleanup is automatic and never a question for Marco (owner, 5 Dec 2026, TASK-6543).",
   "thresholds": {
@@ -298,5 +298,53 @@
       "Library/Developer/CoreSimulator/Devices"
     ],
     "reason": "Owner decision (11 Dec 2026): Xcode's heavy data lives on the external APFS volume (case-sensitive, encrypted), found by its volume UUID after the first run; Xcode.app and the system simulator runtimes stay internal. Moved, never deleted."
+  },
+  "build_data_guard": {
+    "owner_decision": "No build data on the build Mac's internal disk (owner, 19 Dec 2026, TASK-8594): every project's Xcode and build output lives on the data volume; when it is not mounted, builds fail fast and Marco is asked to plug it in, never a fallback to the internal disk.",
+    "label": "org.openmates.build-data-guard",
+    "interval_seconds": 600,
+    "alert_free_gib": 20,
+    "settle_minutes": 20,
+    "xcode_defaults": {
+      "IDECustomDerivedDataLocation": "DerivedData",
+      "IDECustomDistributionArchivesLocation": "Archives"
+    },
+    "link_roots": [
+      "~/git/*/apple/build",
+      "~/git/*/.local",
+      "~/git/*/target",
+      "~/git/*-simulator-*",
+      "~/.*-simulator",
+      "~/*-build",
+      "~/*-dSYMs",
+      "~/OpenMates/.tmp",
+      "~/OpenMates/test-results",
+      "~/git/OpenMates/.tmp",
+      "~/git/OpenMates/test-results",
+      "~/Library/Developer/Xcode/watchOS DeviceSupport",
+      "~/Library/Developer/Xcode/macOS DeviceSupport",
+      "~/Library/Developer/Xcode/UserData/Previews",
+      "~/Library/Caches/org.swift.swiftpm",
+      "~/Library/Caches/CocoaPods",
+      "~/.cargo/registry",
+      "~/.cargo/git"
+    ],
+    "delete_before_move": [
+      "dd",
+      "DerivedData"
+    ],
+    "never_move": [
+      "~/Pictures",
+      "~/Movies",
+      "~/Documents",
+      "~/Desktop",
+      "~/Music",
+      "~/Library/Keychains",
+      "~/Library/MobileDevice",
+      "~/.ssh",
+      "~/Library/Developer/CoreSimulator/Devices",
+      "~/git/openmates-marketing"
+    ],
+    "reason": "Folders our builds and every other project's build scripts write (Xcode, xcodebuild -derivedDataPath under apple/build and .local, simulator checkouts, cargo, SwiftPM, CocoaPods). A launchd watchdog moves each one to <data root>/home/<same path> and leaves a link, so later builds write to the SSD and a missing SSD makes them fail at once. Rebuildable dd/DerivedData folders inside are deleted instead of copied. Moved, never deleted otherwise."
   }
 }

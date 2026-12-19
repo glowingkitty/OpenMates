@@ -25,6 +25,9 @@ def isolated(tmp_path, monkeypatch):
     apps = tmp_path / "apps.json"
     apps.write_text('{"other-app": {"repo": "/srv/other", "release": "scripts/release.sh"}}')
     monkeypatch.setenv("MAC_TESTFLIGHT_APPS", str(apps))
+    # Never ask a real Mac: the SSD preflight sees a mounted data volume unless a test says otherwise.
+    monkeypatch.setattr(q, "build_data_status", lambda *a: {"ssd_mounted": True, "internal_free": 50 * 1024 ** 3,
+                                                           "guard_loaded": True, "guard": {"checked_at": 2 ** 40}})
 
 
 NOTES = "\n".join(f"line {i}" for i in range(5))
@@ -445,3 +448,63 @@ def test_the_queue_runs_the_canonical_checkouts_scripts_from_any_worktree(tmp_pa
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.SCRIPTS == (canonical / "scripts").resolve()
+
+
+# --- TASK-8594: builds fail fast without the Xcode data SSD and restart when it is back ---
+
+def _missing(*_args):
+    return {"ssd_mounted": False, "internal_free": 9 * 1024 ** 3, "guard_loaded": True, "guard": {}}
+
+
+def test_build_stops_before_it_starts_without_the_ssd_and_asks_once(monkeypatch):
+    monkeypatch.setattr(q, "build_data_status", _missing)
+    sent = []
+    monkeypatch.setattr(q, "alert_owner", lambda text: sent.append(text) or True)
+    ran = []
+    add("other-app", "a" * 40)
+    entry = q.pick_next(lambda *a: None)
+    code = q.run_entry(entry, runner=lambda argv, env, out: ran.append(argv) or 0)
+    assert code == q.SSD_MISSING_EXIT and ran == []
+    assert "not mounted" in (q.state_dir() / f"{entry['id']}.log").read_text()
+    q.finish(entry["id"], code, lambda *a: None)
+    assert [e["status"] for e in q._load()] == ["ssd_blocked"]
+    q.preflight({"app": "other-app"}, q.state_dir() / "x.log")  # a second stop in the same spell
+    assert len(sent) == 1 and sent[0].startswith("❓") and "Photos & More" in sent[0]
+
+
+def test_ssd_check_requeues_held_builds_when_the_ssd_is_back(monkeypatch):
+    monkeypatch.setattr(q, "start_worker_detached", lambda: None)
+    add("other-app", "b" * 40)
+    entry = q.pick_next(lambda *a: None)
+    q.finish(entry["id"], q.SSD_MISSING_EXIT, lambda *a: None)
+    (q.state_dir() / q.SSD_ALERT_STATE).write_text('{"kind": "ssd_missing"}')
+    report = q.ssd_check(alert=lambda text: True, notify=lambda *a: None)
+    statuses = {e["id"]: e["status"] for e in q._load()}
+    assert statuses[entry["id"]] == "requeued" and statuses[report["requeued"][0]] == "waiting"
+    assert not (q.state_dir() / q.SSD_ALERT_STATE).exists()
+
+
+def test_ssd_check_alerts_on_low_internal_space_and_queues_maintenance_for_a_stale_guard(monkeypatch):
+    monkeypatch.setattr(q, "start_worker_detached", lambda: None)
+    status = {"ssd_mounted": True, "internal_free": 8 * 1024 ** 3, "guard_loaded": False,
+              "guard": {"alert_free_bytes": 20 * 1024 ** 3, "internal": ["/Users/x/git/App/apple/build"]}}
+    sent = []
+    report = q.ssd_check(reader=lambda *a: status, alert=lambda text: sent.append(text) or True)
+    assert report["alert_kind"] == "low_free_space" and "8 GiB free" in sent[0] and "App/apple/build" in sent[0]
+    assert report["maintenance"] and [e["app"] for e in q._load()] == [q.MAINTENANCE_APP]
+
+
+def test_simulated_unmount_checks_an_unknown_uuid_and_never_alerts(monkeypatch):
+    seen = []
+    report = q.ssd_check(reader=lambda *a: seen.append(a) or _missing(), alert=lambda text: 1 / 0, simulate=True)
+    assert seen == [(q.SIMULATED_MISSING_UUID,)]
+    assert report["alert_kind"] == "ssd_missing" and report["would_stop_builds_with_exit"] == q.SSD_MISSING_EXIT
+    assert q._load() == []
+
+
+def test_build_data_status_command_is_admitted_and_read_only(monkeypatch, tmp_path):
+    monkeypatch.setattr(guard, "STATE_PATH", tmp_path / "stops.sqlite3")
+    monkeypatch.setenv("CLAUDE_SESSION_ID", "queue-test")
+    command = guard.build_data_status_command()
+    assert "(deny file-write*)" in command
+    guard.require_safe_command(command)

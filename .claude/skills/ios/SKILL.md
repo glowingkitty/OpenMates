@@ -107,6 +107,17 @@ See `docs/architecture/apple-no-delete-safety.md` for scope and host limitations
 Legacy build/sync/cleanup instructions below require an admitted typed operation;
 they do not authorize arbitrary remote execution.
 
+### Build data lives on the external SSD (owner, 19 Dec 2026, enforced)
+
+No build data on the Mac's internal disk, for every project. Xcode's DerivedData and Archives
+defaults, the standard Xcode folders and every project's `apple/build`, `.local`, `target` and
+simulator checkouts point at the SSD "Photos & More"; the launchd guard
+`org.openmates.build-data-guard` moves anything new there every 10 minutes. Pass explicit
+`-derivedDataPath` values only below those linked folders or the data root, never elsewhere in
+the home folder. Without the SSD the queue stops builds before they start and asks Marco to plug
+it in; never work around it on the internal disk. Status (read-only):
+`python3 scripts/apple_remote.py build-data-status`.
+
 ### Automatic cleanup when Mac storage is insufficient
 
 Before an expensive build/archive, check available disk space against the
