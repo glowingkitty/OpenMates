@@ -14,10 +14,14 @@
 export {};
 
 const { requireRealInference } = require('./helpers/real-inference-guard');
+const { useRealInferenceDefaultModel } = require('./helpers/real-inference-release');
+const { test } = require('./console-monitor');
 
 requireRealInference(
 	'usage-token-breakdown release journey',
 	process.env.PLAYWRIGHT_TEST_BASE_URL ?? 'http://localhost:5173'
 );
+
+useRealInferenceDefaultModel(test);
 
 require('./usage-token-breakdown.spec');
