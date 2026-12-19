@@ -3425,18 +3425,33 @@
      * highlighted right now, shows it as a new highlight and returns true so the
      * caller keeps the draft unsent. A second send then proceeds.
      */
+    /** Content-free description of where two texts first differ (for diagnosis only). */
+    function describeTextChange(before: string, after: string): string {
+        let index = 0;
+        while (index < before.length && index < after.length && before[index] === after[index]) index++;
+        const kind = (value: string | undefined) => value === undefined ? 'end' : /[\p{L}\p{N}]/u.test(value) ? 'alnum' : `U+${value.codePointAt(0)!.toString(16)}`;
+        return `${before.length}->${after.length} at ${index}: ${kind(before[index])}->${kind(after[index])}`;
+    }
+
     async function blockSendForUnseenPII(editor: Editor): Promise<boolean> {
         if (!get(personalDataStore.settings).masterEnabled) return false;
         // What the user could see when pressing Send. A scan still running at that moment may add
         // highlights while we wait, but those were not seen before the click, so they still block.
         const shown = [...detectedPII];
-        const scanText = piiScanText(editor);
+        let scanText = piiScanText(editor);
         // Wait for the running scan (spec: wait, never send past it). The detector's own deadline
-        // bounds it; a failed preview leaves the decision to the send-time scan below.
-        if (piiPreviewInFlight) await piiPreviewInFlight.catch(() => undefined);
-        if (editor.isDestroyed) return false;
-        // Typed while waiting: that text was not checked when Send was pressed, so keep the draft.
-        if (piiScanText(editor) !== scanText) return true;
+        // bounds it; a failed preview leaves the decision to the send-time scan below. If the text
+        // changed meanwhile (typing, or a draft rebind rewriting it), the send uses the current
+        // text, so check that one: never keep the draft without saying why.
+        for (let attempt = 0; ; attempt++) {
+            if (piiPreviewInFlight) await piiPreviewInFlight.catch(() => undefined);
+            if (editor.isDestroyed) return false;
+            const current = piiScanText(editor);
+            if (current === scanText) break;
+            console.info('[webPII] Send check: text changed while waiting', describeTextChange(scanText, current));
+            scanText = current;
+            if (attempt >= 2) break;
+        }
         if (!scanText.trim()) return false;
         const options = buildPIIDetectionOptions();
         // The exact send-time scan, reused by the send itself: what it finds is what the send
@@ -3444,7 +3459,10 @@
         // does the composer scan the text itself; never both, each is a full model pass.
         const sendFound = await scanComposerTextForSend(editor.getJSON(), new Set(piiExclusions), modelSelection);
         const atSend = sendFound === null ? await detectPIIForWeb(scanText, options, createWebPIIScanContext()) : [];
-        if (editor.isDestroyed || piiScanText(editor) !== scanText) return false;
+        if (editor.isDestroyed || piiScanText(editor) !== scanText) {
+            console.info('[webPII] Send check: text changed during the send scan; the send decides');
+            return false;
+        }
         const shownIds = new Set(shown.map((match) => match.id));
         const shownTexts = new Set(shown.map((match) => match.match));
         const norm = (value: string) => value.trim().toLowerCase();
@@ -3466,6 +3484,7 @@
                 placeholder: `[${found.type}]`, id: `pii-send-${found.type}-${start}` } as PIIMatch);
             located.add(found.original);
         }
+        console.info('[webPII] Send check: shown', shown.length, 'send scan', sendFound?.length ?? 'none', 'unseen', unseen.length);
         if (unseen.length === 0) return false;
         piiPreviewGeneration += 1;
         // Keep what the preview shows now; an unseen value it already highlighted while we waited
@@ -3488,6 +3507,10 @@
         lastPIISettingsVersion = piiSettingsVersion;
         buildPIIDecorations(editor, detectedPII);
         rebuildDecorationSet(editor);
+        // Diagnostic without content: the held send's highlights must stay visible.
+        setTimeout(() => {
+            if (!editor.isDestroyed) console.info('[webPII] Send held; highlights visible:', editor.view.dom.querySelectorAll('[data-testid="pii-highlight"]').length, 'new:', newPIIIds.size);
+        }, 500);
         return true;
     }
 
