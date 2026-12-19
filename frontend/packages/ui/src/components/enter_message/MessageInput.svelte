@@ -3491,7 +3491,8 @@
             const start = scanText.indexOf(found.original);
             if (start < 0 || overlapsSeen(start, start + found.original.length)) continue;
             unseen.push({ type: found.type, match: found.original, startIndex: start, endIndex: start + found.original.length,
-                placeholder: `[${found.type}]`, id: `pii-send-${found.type}-${start}` } as PIIMatch);
+                // The send scan's own id: "Keep this" / "Keep all" on this highlight must match what the send excludes.
+                placeholder: `[${found.type}]`, id: found.id } as PIIMatch);
             located.add(found.original);
         }
         console.info('[webPII] Send check: shown', shown.length, 'send scan', sendFound?.length ?? 'none', 'unseen', unseen.length);
@@ -3745,6 +3746,8 @@
             newExclusions.add(match.id);
         }
         piiExclusions = newExclusions;
+        // Kept values count as seen at the next send check, as with "Keep this", so they are not held again.
+        piiKeptMatches = [...piiKeptMatches, ...detectedPII];
         newPIIIds = new Set();
         piiMenu = null;
         

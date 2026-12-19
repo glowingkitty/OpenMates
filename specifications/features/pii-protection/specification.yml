@@ -102,7 +102,7 @@ assertions:
     depends_on: [models.PrivacyChoices, models.ComposerDetection, examples.category_choices]
   - id: pii.composer.highlight-choices
     type: privacy
-    must: Tapping a highlight opens a menu with "Keep this", which sends that value unchanged in the current message only, and "Never flag this word", which adds the exact text to the never-flag list and keeps it in the current message. Words on the active never-flag list are not highlighted or replaced in later messages; mandatory secrets are never suppressed by the list. The never-flag list is shown and editable (add, switch off, switch on) in Privacy settings and is stored only inside the encrypted privacy settings item, so the server never reads it.
+    must: Tapping a highlight opens a menu with "Keep this", which sends that value unchanged in the current message only, and "Never flag this word", which adds the exact text to the never-flag list and keeps it in the current message. "Keep all" in the banner keeps every highlighted value the same way; a kept value, including one first found by the send-time check, is never held or replaced again in that message, so the next press sends it as typed. Words on the active never-flag list are not highlighted or replaced in later messages; mandatory secrets are never suppressed by the list. The never-flag list is shown and editable (add, switch off, switch on) in Privacy settings and is stored only inside the encrypted privacy settings item, so the server never reads it.
     depends_on: [models.PrivacyChoices, models.ComposerDetection, examples.highlight_choices]
   - id: pii.composer.nothing-replaced-unseen
     type: privacy

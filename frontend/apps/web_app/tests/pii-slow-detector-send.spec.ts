@@ -239,6 +239,48 @@ test('a slow detector delays the send until name and address are replaced', asyn
 	expectNothingRawLeft(outgoing);
 });
 
+// contract-test: supporting surface=gui.web assertions=pii.composer.highlight-choices,pii.composer.nothing-replaced-unseen
+test('keep all on a held send sends the kept values as typed on the next press', async ({ page }: { page: any }) => {
+	test.slow();
+	test.setTimeout(300000);
+	const logCheckpoint = createSignupLogger('PII_KEEP_ALL_HELD');
+	const takeStepScreenshot = createStepScreenshotter(logCheckpoint, { filenamePrefix: 'pii-keep-all-held' });
+	skipWithoutCredentials(test, TEST_EMAIL, TEST_PASSWORD, TEST_OTP_KEY);
+	await serveDetector(page, 'slow');
+	const { turns } = recordOutgoing(page);
+
+	await archiveExistingScreenshots(logCheckpoint);
+	await loginToTestAccount(page, logCheckpoint, takeStepScreenshot);
+	await startNewChat(page, logCheckpoint);
+	await typeMessage(page);
+	// Send before the slowed model has marked anything: the send-time finds are held as new.
+	await page.locator('[data-action="send-message"]').click();
+	const newFinds = page.locator('[data-testid="pii-highlight"][data-pii-new="true"]');
+	await expect(newFinds.first(), 'the send-time finds are highlighted as new').toBeVisible({ timeout: 180000 });
+	expect(turns, 'a held send must not leave').toEqual([]);
+	await takeStepScreenshot(page, 'held-before-keep-all');
+
+	// "Keep all": every highlight clears, and the next press sends without holding again.
+	await page.getByTestId('undo-all-btn').click();
+	await expect(page.locator('[data-testid="pii-highlight"]')).toHaveCount(0, { timeout: 10000 });
+	await takeStepScreenshot(page, 'after-keep-all');
+	await page.locator('[data-action="send-message"]').click();
+	await expect.poll(async () => turns.length > 0 || (await newFinds.count()) > 0, {
+		timeout: 180000, message: 'after Keep all the send leaves or is held again',
+	}).toBe(true);
+	expect(await newFinds.count(), 'kept values must not be held a second time').toBe(0);
+	await expect.poll(() => turns.length, { timeout: 30000 }).toBe(1);
+	// Kept means sent as typed: no placeholder for the kept name and email.
+	expect(turns[0].content).toContain('Jonas Albrecht');
+	expect(turns[0].content).toContain('jonas.albrecht@example.org');
+	expect(turns[0].content).not.toMatch(/\[(PERSON_NAME|EMAIL)_\w+\]/);
+	const userMessage = page.getByTestId('message-user').last();
+	await expect(userMessage).toBeVisible({ timeout: 30000 });
+	await takeStepScreenshot(page, 'sent-as-typed-after-keep-all');
+
+	await deleteActiveChat(page, logCheckpoint, takeStepScreenshot, 'pii-keep-all-held-cleanup');
+});
+
 // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,pii.web.local-bounded-inference
 test('a failing detector blocks the send, keeps the draft and asks to try again', async ({ page }: { page: any }) => {
 	test.slow();

@@ -574,7 +574,7 @@ export async function scanComposerTextForSend(
   editorJson: Parameters<typeof tipTapToCanonicalMarkdown>[0],
   exclusions: ReadonlySet<string>,
   modelSelection = "auto",
-): Promise<{ type: PIIMatch["type"]; original: string }[] | null> {
+): Promise<{ type: PIIMatch["type"]; original: string; id: string }[] | null> {
   if (!get(personalDataStore.enhancementReady) || !get(authStore).isAuthenticated) return null;
   const markdown = applyChatModelSendRouting(tipTapToCanonicalMarkdown(editorJson).replace(/^\n+/, ""), modelSelection);
   if (!markdown || markdown.length > WEB_PII_MAX_ENHANCED_CHARS) return null;
@@ -598,7 +598,7 @@ export async function scanComposerTextForSend(
 
 async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot, reportFailure = true) {
   privacy.assertCurrent();
-  if (!privacy.enabled) return { markdown, mappings: [] as PIIMapping[], excludedOriginals: new Set<string>(), detected: [] as { type: PIIMatch["type"]; original: string }[] };
+  if (!privacy.enabled) return { markdown, mappings: [] as PIIMapping[], excludedOriginals: new Set<string>(), detected: [] as { type: PIIMatch["type"]; original: string; id: string }[] };
   try {
     const { safeMarkdown, restore } = protectEmbedRefsFromPII(markdown);
     const excludedOriginals = await getExcludedOriginalsForCurrentSend(safeMarkdown, privacy.options, privacy.scanContext);
@@ -622,8 +622,9 @@ async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot,
       markdown: restore(matches.length ? replacePIIWithPlaceholders(rewrite.markdown, matches) : rewrite.markdown),
       mappings: mergePIIMappingsForStorage(rewrite.appliedMappings, createPIIMappingsForStorage(matches)),
       excludedOriginals,
-      /** Values this scan found in the draft itself (not earlier-message rewrites). */
-      detected: matches.map(({ type, match }) => ({ type, original: match })),
+      /** Values this scan found in the draft itself (not earlier-message rewrites), with the
+       *  detector's own id: the id the send excludes when the user keeps the value. */
+      detected: matches.map(({ type, match, id }) => ({ type, original: match, id })),
     };
   } catch (error) {
     if (error instanceof PrivacySendContextChangedError) throw error;

@@ -159,7 +159,7 @@ Tapping a highlight opens a small menu:
 - **Keep this**: the value is sent unchanged in this message only (current-send exclusion, not persisted).
 - **Never flag this word**: the exact text is added to the encrypted never-flag list and kept in this message. The list is visible and editable in Settings → Privacy → Never flagged.
 
-"Keep all" in the banner keeps every highlighted value for the current message.
+"Keep all" in the banner keeps every highlighted value for the current message. A value first found by the send-time check is highlighted with the detector's own match id, so keeping it excludes exactly what the send would replace, and kept values count as seen at the next send check: the next press sends them as typed instead of holding them again.
 
 ## Edge Cases
 
