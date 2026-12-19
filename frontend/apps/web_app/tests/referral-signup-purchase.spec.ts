@@ -148,8 +148,9 @@ async function completeSignupAndPurchase(page: any, context: any, emailClient: a
 
 	page.setDefaultTimeout(30000);
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-	await mockManagedPaymentsConfig(page);
 	await configureCloudSignupUiForCi(page);
+	// Registered after the cloud shim so it answers first (later routes win).
+	await mockManagedPaymentsConfig(page);
 	await page.goto(getE2EDebugUrl(`/#ref=${referralCode}`));
 	await page.waitForLoadState('load');
 	await expect(page).not.toHaveURL(/#.*ref=/, { timeout: 10000 });
