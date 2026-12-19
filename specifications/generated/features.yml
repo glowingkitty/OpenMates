@@ -8433,6 +8433,7 @@ features:
         contacts
       key_tests: []
       e2e_tests:
+      - frontend/apps/web_app/tests/apple-web-interface-privacy.spec.ts
       - frontend/apps/web_app/tests/apps-workspace.spec.ts
       - frontend/apps/web_app/tests/components/audio-recording-compact-send.spec.ts
       - frontend/apps/web_app/tests/components/composer-local-pii.spec.ts

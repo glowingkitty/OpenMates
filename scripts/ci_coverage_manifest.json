@@ -740,6 +740,7 @@
       "enabling_work": "Original committed TEST_MOCK fixtures on genuine runner API/AI worker; internal Docker network rejects provider egress. No live inference coverage claimed. Voice-call fixtures activate canonical recovery epoch 1 only in the exact isolated full-storage voice profile before browser execution.",
       "specs": [
         "apple-web-interface-iphone.spec.ts",
+        "apple-web-interface-privacy.spec.ts",
         "draft-embed-preview.spec.ts",
         "calendar-event-embed.spec.ts",
         "cli-authored-results.spec.ts",
