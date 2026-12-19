@@ -71,7 +71,11 @@ def stage(encoded: str, destination: Path) -> None:
         raise OverlayError("overlay secret is missing or too large")
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
         members = safe_members(archive)
-        destination.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # The private CI directory must stay owner-only: later steps verify its mode before use.
+        private = destination.parent
+        private.mkdir(parents=True, exist_ok=True)
+        private.chmod(0o700)
+        destination.mkdir(exist_ok=True, mode=0o700)
         # Members are already limited to plain files and directories under the overlay prefix.
         extra = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
         archive.extractall(destination, members=members, **extra)

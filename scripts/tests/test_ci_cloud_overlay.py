@@ -34,8 +34,10 @@ def archive(*entries: tuple[str, bytes | None, bytes]) -> str:
 
 def test_stage_extracts_only_the_overlay_package(monkeypatch, tmp_path):
     monkeypatch.setenv("GITHUB_REF", "refs/heads/dev")
-    overlay.stage(archive(("backend/openmatescloud/api/x.py", None, b"x = 1\n")), tmp_path)
-    assert (tmp_path / "backend/openmatescloud/api/x.py").read_text() == "x = 1\n"
+    destination = tmp_path / "ci-private" / "cloud-overlay"
+    overlay.stage(archive(("backend/openmatescloud/api/x.py", None, b"x = 1\n")), destination)
+    assert (destination / "backend/openmatescloud/api/x.py").read_text() == "x = 1\n"
+    assert (destination.parent.stat().st_mode & 0o777) == 0o700
 
 
 @pytest.mark.parametrize(
