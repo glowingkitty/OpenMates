@@ -45,9 +45,12 @@ def test_areas_route_only_parity_tested_write_collections():
     chat = helper.AREAS["chat"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
     voice = helper.AREAS["voice"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
     files = helper.AREAS["files"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
-    assert files == tested
-    assert voice == tested[:len(voice)] and chat == tested[:len(chat)]
-    assert len(chat) < len(voice) < len(files)
+    everyday = helper.AREAS["writes"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
+    assert everyday == tested
+    assert files == tested[:len(files)] and voice == tested[:len(voice)] and chat == tested[:len(chat)]
+    assert len(chat) < len(voice) < len(files) < len(everyday)
+    # Billing records, admin grants and /users never move with the everyday writes.
+    assert not {"invoices", "credit_notes", "gift_cards", "server_admins", "directus_users"} & set(everyday)
     for area, config in helper.AREAS.items():
         # Writes never use the wildcard; only the dedicated reads area routes every read.
         assert "*" not in config["rust"].get("OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS", "")
@@ -127,4 +130,15 @@ def test_all_reads_keep_write_lists_and_roll_back_to_files(tmp_path, monkeypatch
     monkeypatch.setattr(helper, "python_services", lambda: ["api"])
     helper.switch("reads", "rust", "s1", dry_run=True)
     helper.switch("files", "rust", "s1", dry_run=True)
+
+
+def test_writes_require_all_reads_and_roll_back_to_the_files_list(tmp_path, monkeypatch):
+    writes = helper.AREAS["writes"]
+    assert writes["requires"] == ("reads", "rust")
+    assert writes["directus"] == {"OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": helper.FILES_COLLECTIONS}
+    _root_env(tmp_path, monkeypatch, OPENMATES_DATA_ITEMS_BACKEND="rust",
+              OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS=helper.FILES_COLLECTIONS)
+    monkeypatch.setattr(helper, "python_services", lambda: ["api"])
+    with pytest.raises(RuntimeError, match="Switch reads to rust before writes"):
+        helper.switch("writes", "rust", "s1", dry_run=True)
 

@@ -26,6 +26,25 @@ WRITE_COLLECTIONS = (
     "assistant_speech_manifests", "assistant_speech_segments",
     # File-processing area: upload records and image enhancement jobs.
     "upload_files", "image_enhance_jobs",
+    # Everyday area: the other tables the backend writes (billing and admin stay on Directus).
+    "storage_region_health", "browser_sessions", "storage_deletion_tombstones",
+    "daily_inspiration_pool", "user_chat_preferences", "user_tasks", "web_analytics_daily",
+    "session_security_states", "connected_accounts", "workspace_change_sets",
+    "workspace_change_entries", "user_task_activity", "server_stats_global_monthly",
+    "server_stats_global_daily", "account_contact_emails", "storage_replication_jobs",
+    "email_deliveries", "browser_pool", "browser_pool_claims", "account_chat_keys",
+    "api_key_devices", "api_keys", "chat_message_archive_rollout",
+    "connected_account_operation_journal", "encryption_keys", "health_events", "ignored_emails",
+    "issues", "live_item_updates", "onboarding_usecases", "pair_session_deadlines",
+    "project_commits", "project_folders", "project_items", "project_key_wrappers", "projects",
+    "project_settings", "project_sources", "reminders", "team_access_requests", "team_invites",
+    "team_key_wrappers", "team_memberships", "teams", "team_usage_events", "usage_period_rollups",
+    "user_app_settings_and_memories", "user_passkeys", "user_plan_acceptance_criteria",
+    "user_plan_assumptions", "user_plan_check_links", "user_plan_execution_contexts",
+    "user_plan_key_wrappers", "user_plan_learnings", "user_plan_reference_patterns",
+    "user_plan_revisions", "user_plans", "user_plan_verification_runs", "user_plan_verifications",
+    "user_task_execution_contexts", "user_task_key_wrappers", "user_work_dependencies", "webhooks",
+    "workspace_change_archives",
 )
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?")
