@@ -6,6 +6,7 @@
  * the core's stable code; `local_session` / `not_admitted` / `core_busy` happen
  * before any core call so the page client can upgrade its session and resend.
  */
+import { traceWorker } from '../workerTrace';
 import type { UnitInstallContext } from '../host/sharedWorkerProtocol';
 import { serveUnitPort, UnitRefusal, type UnitHandlers } from '../host/unitPort';
 import { borrowCoreClient } from '../drafts/coreClientBorrow';
@@ -48,6 +49,7 @@ function text(payload: unknown, field: string): string {
 export function createPresentRemoteHandlers(binding: PresentRemoteBinding, principal: string, deps: PresentRemoteDeps,
 	lifetime: AbortSignal): UnitHandlers<PresentRemoteUnitProtocol> {
 	async function withClient<T>(work: (client: PresentRemoteClient, handle: string, generation: number) => Promise<T>): Promise<T> {
+		traceWorker('borrow', 'present-remote');
 		const borrow = await deps.borrow(principal, lifetime, PRESENT_REMOTE_BORROW_TIMEOUT_MS);
 		if (borrow === 'none') throw new UnitRefusal('not_admitted');
 		if (borrow === 'busy') throw new UnitRefusal('core_busy');

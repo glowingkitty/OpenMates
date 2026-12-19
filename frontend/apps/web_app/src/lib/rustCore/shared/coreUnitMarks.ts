@@ -9,6 +9,8 @@
  * MAX_MEASURES per Worker realm are recorded (the first ones of the page load),
  * so a long session never grows the performance buffer.
  */
+import { traceWorker } from '@openmates/ui/src/services/rustCore/workerTrace';
+
 const OPERATION = /^[a-z][a-z0-9_]{0,63}$/;
 const MAX_MEASURES = 256;
 let recorded = 0;
@@ -40,6 +42,7 @@ export function installCoreUnitMarks(port: MessagePort): () => void {
 		const known = pending.get(id);
 		if (typeof operation === 'string') {
 			pending.set(id, { operation: OPERATION.test(operation) ? operation : 'other', startedAt: performance.now(), effectAt: null });
+			traceWorker('op-in', OPERATION.test(operation) ? operation : 'other');
 		} else if (known && known.effectAt !== null) {
 			measure(`openmates:rust:op:${known.operation}:effect`, known.effectAt);
 			known.effectAt = null;
@@ -51,7 +54,7 @@ export function installCoreUnitMarks(port: MessagePort): () => void {
 		const known = id === null ? undefined : pending.get(id);
 		if (known) {
 			if (isEffect(message as object)) known.effectAt = performance.now();
-			else { measure(`openmates:rust:op:${known.operation}`, known.startedAt); pending.delete(id!); }
+			else { measure(`openmates:rust:op:${known.operation}`, known.startedAt); traceWorker('op-out', known.operation); pending.delete(id!); }
 		}
 		if (transfer) original(message, transfer); else original(message);
 	};

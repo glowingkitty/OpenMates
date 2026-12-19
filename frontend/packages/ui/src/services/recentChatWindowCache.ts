@@ -358,6 +358,12 @@ export function getRecentChatWindow(chat: Chat): RecentChatWindow | null {
   });
 }
 
+/** Whether a settled, current window is held for this chat (no diagnostics, no eviction). */
+export function hasRecentChatWindow(chatId: string): boolean {
+  const entry = cache.get(chatId);
+  return !!entry && entry.epoch === getWorkspaceCacheEpoch() && entry.revision === getRecentChatRevision(chatId);
+}
+
 /** Synchronous selected-chat snapshot for a new ActiveChat component instance. */
 export function getRecentChatSelection(chatId: string): { chat: Chat; window: RecentChatWindow } | null {
   const entry = cache.get(chatId);

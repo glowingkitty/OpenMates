@@ -3227,18 +3227,18 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 36
+  assertions: 38
   surfaces:
     web:
       status: failing
       source: tests
       intent: implemented
       assertions:
-        passing: 13
+        passing: 14
         failing: 15
-        not_run: 6
+        not_run: 7
         missing: 3
-        counted: 37
+        counted: 39
       failing_tests:
       - frontend/apps/web_app/tests/apple-chat-history-contracts.spec.ts › captures ${dimension.id} stable history manifest
       - frontend/apps/web_app/tests/apple-chat-ui-contracts.spec.ts › captures ${dimension.id} chat UI umbrella contract
@@ -3361,6 +3361,7 @@ features:
       - frontend/apps/web_app/tests/components/diagram-html-real-examples.spec.ts
       - frontend/apps/web_app/tests/components/docs-public-model.spec.ts
       - frontend/apps/web_app/tests/components/embed-fullscreen-followup.spec.ts
+      - frontend/apps/web_app/tests/components/embed-loading-placeholder.spec.ts
       - frontend/apps/web_app/tests/components/embed-preview-info-top.spec.ts
       - frontend/apps/web_app/tests/components/embed-workspace.spec.ts
       - frontend/apps/web_app/tests/components/event-reference-hydration.spec.ts
@@ -3429,6 +3430,7 @@ features:
       - frontend/apps/web_app/tests/persisted-draft-discovery.spec.ts
       - frontend/apps/web_app/tests/personal-account-model-loading.spec.ts
       - frontend/apps/web_app/tests/questionnaire-recipe-options-public.spec.ts
+      - frontend/apps/web_app/tests/real-inference-chat-open-speed.spec.ts
       - frontend/apps/web_app/tests/real-inference-image-upload-svg.spec.ts
       - frontend/apps/web_app/tests/real-inference-sub-chats.spec.ts
       - frontend/apps/web_app/tests/search-parent-preview-stress.spec.ts
@@ -3456,7 +3458,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/sendersChatMessagesAIResponse.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersChatUpdates.test.ts
-      unit_test_files: 166
+      unit_test_files: 168
     apple:
       status: failing
       source: tests
@@ -3465,8 +3467,8 @@ features:
         passing: 14
         failing: 4
         not_run: 1
-        missing: 17
-        counted: 36
+        missing: 19
+        counted: 38
       failing_tests:
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testLegacyPreflightAcknowledgementPreservesSendWithoutRecoveryClaim
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testSavedChatCommitsTheExactPreflightInferencePayload
@@ -3560,8 +3562,8 @@ features:
         passing: 1
         failing: 5
         not_run: 10
-        missing: 20
-        counted: 36
+        missing: 22
+        counted: 38
       failing_tests:
       - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
         follow-up, show, restart, TUI and logout

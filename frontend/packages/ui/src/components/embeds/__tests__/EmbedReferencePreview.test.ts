@@ -91,11 +91,11 @@ describe("EmbedReferencePreview", () => {
     });
     try {
       await flush();
-      expect(target.textContent).toContain("Loading preview...");
+      expect(target.querySelector('[data-testid="embed-loading-placeholder"]')).not.toBeNull();
       await vi.advanceTimersByTimeAsync(7_000);
       await flush();
       expect(target.textContent).toContain("Preview unavailable");
-      expect(target.textContent).not.toContain("Loading preview...");
+      expect(target.querySelector('[data-testid="embed-loading-placeholder"]')).toBeNull();
     } finally {
       await unmount(component);
       target.remove();
@@ -118,14 +118,14 @@ describe("EmbedReferencePreview", () => {
     });
     try {
       await flush();
-      expect(target.textContent).toContain("Loading preview...");
+      expect(target.querySelector('[data-testid="embed-loading-placeholder"]')).not.toBeNull();
       vi.mocked(embedStore.resolveByRef).mockReturnValue(embedId);
       embedRefIndexVersion.update((version) => version + 1);
       await flush();
       expect(rendererMocks.render).toHaveBeenCalledWith(expect.objectContaining({
         attrs: expect.objectContaining({ type: "events-event", title: "Community workshop" }),
       }));
-      expect(target.textContent).not.toContain("Loading preview...");
+      expect(target.querySelector('[data-testid="embed-loading-placeholder"]')).toBeNull();
       await vi.advanceTimersByTimeAsync(7_000);
       expect(target.textContent).not.toContain("Preview unavailable");
     } finally {
@@ -168,7 +168,7 @@ describe("EmbedReferencePreview", () => {
 
     await flush();
     expect(rendererMocks.render).not.toHaveBeenCalled();
-    expect(target.textContent).toContain("Loading preview...");
+    expect(target.querySelector('[data-testid="embed-loading-placeholder"]')).not.toBeNull();
 
     chatSyncMocks.service.dispatchEvent(new CustomEvent("embedUpdated", {
       detail: { embed_id: embedId, status: "finished" },

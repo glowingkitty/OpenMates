@@ -4,6 +4,7 @@
  * the ADMITTED client of the bound history `core` lease (coreClientBorrow); the
  * consent route, version and refusals are the core's.
  */
+import { traceWorker } from '../workerTrace';
 import type { UnitInstallContext } from '../host/sharedWorkerProtocol';
 import { serveUnitPort, UnitRefusal, type UnitHandlers } from '../host/unitPort';
 import { borrowCoreClient } from '../drafts/coreClientBorrow';
@@ -76,6 +77,7 @@ const defaultDeps = (): E2bConsentDeps => ({
 export function createE2bConsentHandlers(principal: string, deps: E2bConsentDeps,
 	lifetime: AbortSignal): UnitHandlers<E2bConsentProtocol> {
 	async function withClient<T>(run: (client: E2bConsentClient, handle: string, generation: number) => Promise<T>): Promise<T> {
+		traceWorker('borrow', 'e2b-consent');
 		const borrow = await deps.borrow(principal, lifetime, E2B_CONSENT_BORROW_TIMEOUT_MS);
 		if (borrow === 'none') throw new UnitRefusal('not_admitted');
 		if (borrow === 'busy') throw new UnitRefusal('core_busy');

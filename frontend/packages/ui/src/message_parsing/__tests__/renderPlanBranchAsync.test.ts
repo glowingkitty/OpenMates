@@ -70,4 +70,27 @@ describe('renderPlanBranch (flag on)', () => {
 		await vi.waitFor(() => expect(ready).toEqual(['m4', 'm4']));
 		expect(plans.get('m4')).toEqual({ blocks: ['reply'] });
 	});
+
+	// contract-test: direct surface=gui.web assertions=chats.open.cache-first-after-reconnect
+	it('shows a settled answer from the remembered final plan when its chat is opened again', async () => {
+		const { branch, ready, calls } = await loadFlagOnBranch(async (markdown) => ({ blocks: [markdown] }));
+		const FINAL = { phase: 'final', chatId: 'c1' } as const;
+		const firstView = new Map();
+		expect(branch.resolveAssistantRenderPlan('m5', 'settled answer', FINAL, firstView)).toBeNull();
+		await vi.waitFor(() => expect(ready).toEqual(['m5']));
+		// The view is torn down (another chat opened), then this chat is opened again.
+		branch.resetRenderPlanState();
+		const reopened = new Map();
+		expect(branch.resolveAssistantRenderPlan('m5', 'settled answer', FINAL, reopened)).toEqual({ blocks: ['settled answer'] });
+		expect(reopened.get('m5')).toEqual({ blocks: ['settled answer'] });
+		expect(calls()).toBe(1);
+		// Changed text, a streaming phase or a cleared workspace never reuse it.
+		expect(branch.resolveAssistantRenderPlan('m5', 'edited answer', FINAL, new Map())).toBeNull();
+		branch.resetRenderPlanState();
+		expect(branch.resolveAssistantRenderPlan('m5', 'settled answer', OPTIONS, new Map())).toBeNull();
+		branch.resetRenderPlanState();
+		const { invalidateWorkspaceCaches } = await import('../../services/workspaceCacheLifecycle');
+		invalidateWorkspaceCaches();
+		expect(branch.resolveAssistantRenderPlan('m5', 'settled answer', FINAL, new Map())).toBeNull();
+	});
 });

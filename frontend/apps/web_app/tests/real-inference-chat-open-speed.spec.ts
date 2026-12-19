@@ -15,11 +15,17 @@
  * Per open: click -> first readable frame (text visible, helpers/personal-devtest-web-timing.ts)
  * -> history settled; the fixed-name stage marks (openmates:open:*, openmates:rust:*) relative to
  * the click; layout shift after the first readable frame (CLS) and embed previews that appear
- * only after it (pop-in); WebSocket frame types sent and received during the open.
+ * only after it, split into on screen (pop-in: a slot that first appears inside the visible chat
+ * area after the first readable frame, with neither its card nor its final-size loading
+ * placeholder before) and off screen (messages build their body lazily near the viewport, which
+ * is not pop-in); WebSocket frame types sent and received during the open; the core Worker's
+ * op, borrow and hold trace around the click; a reopen right after going offline and back
+ * online (reconnect), which must show cached messages with no Try Again state.
  * The report (JSON + markdown table) is attached as chat-open-speed.{json,md}.
  *
  * Gates (owner, 19 Dec): cached opens show text well under 200 ms; no open shifts its text
- * after the first readable frame (CLS ~ 0) and no embed preview pops in late.
+ * after the first readable frame (CLS ~ 0), no embed preview pops in on screen, and no open
+ * shows the Try Again error.
  * Run: ci_coordinator.py submit --mode e2e --spec real-inference-chat-open-speed.spec.ts
  */
 import { writeFileSync } from 'node:fs';
@@ -111,6 +117,22 @@ async function ensureSidebar(page: any): Promise<void> {
 	await page.locator(ROW_SELECTOR).first().waitFor({ state: 'visible', timeout: 45_000 });
 }
 
+/**
+ * Core Worker events of one open (workerTrace.ts: op in/out, draft-borrow holds, deferred and
+ * flushed page requests), in ms relative to the click. Fixed names only.
+ */
+async function workerTrace(page: any, clickEpoch: number | null): Promise<string[]> {
+	if (clickEpoch === null) return [];
+	for (const worker of page.workers()) {
+		const raw = await worker.evaluate(() => (globalThis as any).__openmatesWorkerTrace ?? null).catch(() => null);
+		if (typeof raw !== 'string') continue;
+		return (JSON.parse(raw) as { at: number; ev: string; name: string }[])
+			.filter(e => e.at >= clickEpoch - 50 && e.at <= clickEpoch + 3_000)
+			.map(e => `${Math.round(e.at - clickEpoch)} ${e.ev}${e.name ? ' ' + e.name : ''}`);
+	}
+	return ['(no core worker trace)'];
+}
+
 /** Opens one chat from the sidebar and returns its measured breakdown. */
 async function measureOpen(page: any, frames: { at: number; dir: string; type: string }[], chatId: string, label: string, kind: string): Promise<Open> {
 	await ensureSidebar(page);
@@ -119,10 +141,49 @@ async function measureOpen(page: any, frames: { at: number; dir: string; type: s
 	await page.evaluate(armSelectedFrameProbe, { rowSelector: ROW_SELECTOR, chatId, timeoutMs: 20_000 });
 	await page.evaluate(() => {
 		const w = window as any;
-		const state = w.__openSpeed = { clickAt: null as number | null, firstAt: null as number | null, shifts: [] as { at: number; value: number }[],
-			embedsAtFirst: 0, maxEmbeds: 0, placeholdersAtFirst: 0, heightAtFirst: 0, lastChange: null as number | null, sig: '', done: false, observer: null as PerformanceObserver | null };
+		// Recent-window replay reasons (fixed names, no content) explain cache-hit misses.
+		if (!Object.getOwnPropertyDescriptor(w, '__openmatesRecentReplayDiagnosticsEnabled')) {
+			Object.defineProperty(w, '__openmatesRecentReplayDiagnosticsEnabled', { value: true, writable: true, configurable: true });
+		}
+		w.__openSpeedReplayBefore = JSON.parse(Object.getOwnPropertyDescriptor(w, '__openmatesRecentReplayDiagnostics')?.value ?? '[]');
+		// Recent-window events since the previous measured open ended (what dropped the window in between).
+		w.__openSpeedReplayBetween = w.__openSpeedReplayEndLength === undefined || w.__openSpeedReplayBefore.length >= 64 ? []
+			: w.__openSpeedReplayBefore.slice(w.__openSpeedReplayEndLength);
+		// An embed slot is shown once it holds its card or its final-size loading placeholder.
+		w.__openSpeedSlotElements = (root: Element | null | undefined): Element[] => {
+			if (!root) return [];
+			const hosts = [...root.querySelectorAll('[data-embed-loading-placeholder-host]')];
+			const cards = [...root.querySelectorAll('[data-embed-id]')].filter(el => !el.parentElement?.closest('[data-embed-id]')
+				&& !hosts.some(h => h.parentElement && h.parentElement.contains(el)));
+			return [...hosts, ...cards];
+		};
+		w.__openSpeedSlots = (root: Element | null | undefined) => w.__openSpeedSlotElements(root).length;
+		// Messages build their body when they come near the viewport, so a slot that first
+		// appears above or below the visible area is lazy rendering, not pop-in. A late slot
+		// counts as visible pop-in when it appears inside the visible chat area.
+		w.__openSpeedSeen = new WeakSet<Element>();
+		// Contentless element label for diagnostics: tag, test id or first class, embed type,
+		// and the index and role of its message.
+		w.__openSpeedLabel = (node: Node | null): string => {
+			const el = node instanceof Element ? node : node?.parentElement;
+			if (!el) return 'none';
+			const msg = el.closest('[data-message-id]');
+			const all = [...document.querySelectorAll('[data-testid="chat-history-content"] [data-message-id]')];
+			const own = el.getAttribute('data-testid') ?? (typeof el.className === 'string' ? el.className.split(' ')[0] : '');
+			const type = el.closest('[data-embed-type]')?.getAttribute('data-embed-type') ?? '';
+			return `${el.tagName.toLowerCase()}.${own}${type ? `[${type}]` : ''}@m${msg ? all.indexOf(msg) : -1}${msg?.getAttribute('data-role') ? ':' + msg.getAttribute('data-role') : ''}`;
+		};
+		w.__openSpeedOnScreen = (el: Element) => {
+			const r = el.getBoundingClientRect();
+			const scroller = el.closest('[data-testid="chat-history-container"]') ?? document.querySelector('[data-testid="chat-history-content"]')?.parentElement;
+			const view = scroller?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+			return r.bottom > Math.max(0, view.top) && r.top < Math.min(window.innerHeight, view.bottom) && r.height > 0;
+		};
+		const state = w.__openSpeed = { clickAt: null as number | null, firstAt: null as number | null, shifts: [] as { at: number; value: number; sources: string[] }[], lateLabels: [] as string[],
+			embedsAtFirst: 0, cardsAtFirst: 0, maxEmbeds: 0, lateVisible: 0, lateOffscreen: 0, placeholdersAtFirst: 0, heightAtFirst: 0, lastChange: null as number | null, sig: '', done: false, observer: null as PerformanceObserver | null };
 		state.observer = new PerformanceObserver((list) => {
-			for (const entry of list.getEntries() as any[]) state.shifts.push({ at: entry.startTime, value: entry.value });
+			for (const entry of list.getEntries() as any[]) state.shifts.push({ at: entry.startTime, value: entry.value,
+				sources: (entry.sources ?? []).slice(0, 4).map((src: any) => `${w.__openSpeedLabel(src.node)} dy${Math.round((src.currentRect?.y ?? 0) - (src.previousRect?.y ?? 0))}`) });
 		});
 		state.observer.observe({ type: 'layout-shift', buffered: false });
 		document.addEventListener('click', () => { state.clickAt = performance.now(); }, { capture: true, once: true });
@@ -130,7 +191,18 @@ async function measureOpen(page: any, frames: { at: number; dir: string; type: s
 			if (state.done) return;
 			if (state.clickAt !== null) {
 				const history = document.querySelector('[data-testid="chat-history-content"]');
-				const embeds = history?.querySelectorAll('[data-embed-id]').length ?? 0;
+				const slotElements: Element[] = w.__openSpeedSlotElements(history);
+				const embeds = slotElements.length;
+				for (const el of slotElements) {
+					if (w.__openSpeedSeen.has(el)) continue;
+					w.__openSpeedSeen.add(el);
+					if (state.firstAt === null) continue;
+					if (w.__openSpeedOnScreen(el)) {
+						state.lateVisible++;
+						if (state.lateLabels.length < 12) state.lateLabels.push(`${Math.round(performance.now() - state.firstAt)}ms ${w.__openSpeedLabel(el)}`);
+					}
+					else state.lateOffscreen++;
+				}
 				const messages = history?.querySelectorAll('[data-message-id]').length ?? 0;
 				const height = Math.round(history?.getBoundingClientRect().height ?? 0);
 				const sig = `${messages}:${embeds}:${height}`;
@@ -149,8 +221,10 @@ async function measureOpen(page: any, frames: { at: number; dir: string; type: s
 		if (firstMs === null || s.clickAt === null) return;
 		s.firstAt = s.clickAt + firstMs;
 		const history = document.querySelector('[data-testid="chat-history-content"]');
-		s.embedsAtFirst = history?.querySelectorAll('[data-embed-id]').length ?? 0;
-		s.placeholdersAtFirst = history?.querySelectorAll('[data-embed-placeholder]').length ?? 0;
+		s.embedsAtFirst = (window as any).__openSpeedSlots(history);
+		for (const el of (window as any).__openSpeedSlotElements(history)) (window as any).__openSpeedSeen.add(el);
+		s.cardsAtFirst = history?.querySelectorAll('[data-embed-id]').length ?? 0;
+		s.placeholdersAtFirst = history?.querySelectorAll('[data-embed-loading-placeholder-host]').length ?? 0;
 		s.heightAtFirst = Math.round(history?.getBoundingClientRect().height ?? 0);
 	}, first.click_to_readable_frame_ms);
 	await page.waitForFunction(() => {
@@ -174,16 +248,33 @@ async function measureOpen(page: any, frames: { at: number; dir: string; type: s
 			cls_after_first_readable: Number(after(s.firstAt).toFixed(4)),
 			embeds_at_first_readable: s.embedsAtFirst,
 			placeholders_at_first_readable: s.placeholdersAtFirst,
-			embeds_final: history?.querySelectorAll('[data-embed-id]').length ?? 0,
+			embeds_final: (window as any).__openSpeedSlots(history),
+			late_visible_slots: s.lateVisible,
+			late_offscreen_slots: s.lateOffscreen,
+			late_visible_labels: s.lateLabels,
+			shifts_after_first_readable: s.shifts.filter((e: { at: number }) => s.firstAt !== null && e.at >= s.firstAt)
+				.slice(0, 8).map((e: { at: number; value: number; sources: string[] }) => `${Math.round(e.at - s.firstAt)}ms ${e.value.toFixed(4)} ${e.sources.join(' | ')}`),
+			cards_at_first_readable: s.cardsAtFirst ?? 0,
+			cards_final: history?.querySelectorAll('[data-embed-id]').length ?? 0,
 			height_growth_after_first_readable: Math.round(history?.getBoundingClientRect().height ?? 0) - s.heightAtFirst,
 			history_source: document.documentElement.dataset.rustCoreHistorySource ?? null,
+			replay: (() => {
+				const before: string[] = (window as any).__openSpeedReplayBefore ?? [];
+				const after: string[] = JSON.parse(Object.getOwnPropertyDescriptor(window, '__openmatesRecentReplayDiagnostics')?.value ?? '[]');
+				(window as any).__openSpeedReplayEndLength = after.length;
+				return after.length < 64 ? after.slice(before.length) : after.slice(-16);
+			})(),
+			replay_between: (window as any).__openSpeedReplayBetween ?? [],
+			click_epoch: s.clickAt === null ? null : performance.timeOrigin + s.clickAt,
+			has_retry: !!document.querySelector('[data-testid="active-chat-history-retry"]'),
 			marks,
 		};
 	});
+	const worker = await workerTrace(page, result.click_epoch as number | null);
 	const window = frames.filter(f => f.at >= clickWall && f.at - clickWall < 15_000);
 	const frameCounts: Record<string, number> = {};
 	for (const f of window) frameCounts[`${f.dir}:${f.type}`] = (frameCounts[`${f.dir}:${f.type}`] ?? 0) + 1;
-	return { label, kind, first_readable_ms: first.click_to_readable_frame_ms, outcome: first.outcome, ...result, frames: frameCounts };
+	return { label, kind, first_readable_ms: first.click_to_readable_frame_ms, outcome: first.outcome, ...result, frames: frameCounts, worker };
 }
 
 function median(values: (number | null)[]): number | null {
@@ -195,14 +286,14 @@ function median(values: (number | null)[]): number | null {
 function markdown(opens: Open[]): string {
 	const groups = new Map<string, Open[]>();
 	for (const o of opens) groups.set(`${o.label}/${o.kind}`, [...(groups.get(`${o.label}/${o.kind}`) ?? []), o]);
-	const lines = ['| open | n | first text (median ms) | settled (median ms) | max CLS after text | late embeds |', '|---|---|---|---|---|---|'];
+	const lines = ['| open | n | first text (median ms) | settled (median ms) | max CLS after text | late embeds on screen | late embeds off screen |', '|---|---|---|---|---|---|---|'];
 	for (const [key, list] of groups) {
-		lines.push(`| ${key} | ${list.length} | ${median(list.map(o => o.first_readable_ms))} | ${median(list.map(o => o.settled_ms as number))} | ${Math.max(...list.map(o => o.cls_after_first_readable as number))} | ${list.reduce((n, o) => n + Math.max(0, (o.embeds_final as number) - (o.embeds_at_first_readable as number)), 0)} |`);
+		lines.push(`| ${key} | ${list.length} | ${median(list.map(o => o.first_readable_ms))} | ${median(list.map(o => o.settled_ms as number))} | ${Math.max(...list.map(o => o.cls_after_first_readable as number))} | ${list.reduce((n, o) => n + (o.late_visible_slots as number), 0)} | ${list.reduce((n, o) => n + (o.late_offscreen_slots as number), 0)} |`);
 	}
 	return lines.join('\n');
 }
 
-// contract-test: direct surface=gui.web assertions=chat-navigation.open.local-first-coherent,chat-navigation.open.visible-embed-previews
+// contract-test: direct surface=gui.web assertions=chat-navigation.open.local-first-coherent,chat-navigation.open.visible-embed-previews,chats.open.cache-first-after-reconnect
 test('opening a chat shows its text at once and nothing shifts afterwards', async ({ page, browser }: { page: any; browser: any }, testInfo: any) => {
 	test.setTimeout(20 * 60 * 1000);
 	requireRealInference('chat open speed', process.env.PLAYWRIGHT_TEST_BASE_URL ?? '');
@@ -240,6 +331,15 @@ test('opening a chat shows its text at once and nothing shifts afterwards', asyn
 	for (const chat of chats) await measureOpen(page, frames, chat.id, 'warm', chat.kind);
 	for (const chat of chats) opens.push(await measureOpen(page, frames, chat.id, 'cached', chat.kind));
 
+	// Back online after offline (owner report 19 Dec: Try Again instead of the cached messages).
+	for (const chat of chats) {
+		await page.context().setOffline(true);
+		await page.waitForTimeout(3_000); // playwright-determinism: allow (offline period before reconnecting)
+		await page.context().setOffline(false);
+		await page.waitForTimeout(1_000); // playwright-determinism: allow (reconnect starts; the open races it like a user would)
+		opens.push(await measureOpen(page, frames, chat.id, 'reconnect', chat.kind));
+	}
+
 	// A second, empty browser of the same account: nothing of these chats is cached there.
 	const context = await createIsolatedBrowserContext(browser, declareTestState({ auth: 'second login of the same CI account', browserStorage: 'fresh', account: 'the spec CI account',
 		chat: 'the chats this spec created', notifications: 'unchanged', securityReminders: 'unchanged' }));
@@ -262,10 +362,11 @@ test('opening a chat shows its text at once and nothing shifts afterwards', asyn
 	console.log('CHAT_OPEN_SPEED_REPORT ' + JSON.stringify(report));
 
 	for (const o of opens) expect.soft(o.outcome, `${o.label}/${o.kind} shows readable text`).toBe('visible');
+	for (const o of opens) expect.soft(o.has_retry, `${o.label}/${o.kind} shows no Try Again error`).toBe(false);
 	if (!GATES) return;
 	for (const o of opens) {
 		expect.soft(o.cls_after_first_readable as number, `${o.label}/${o.kind}: no layout shift after the text is shown`).toBeLessThan(0.01);
-		expect.soft((o.embeds_final as number) - (o.embeds_at_first_readable as number), `${o.label}/${o.kind}: no embed preview pops in after the text`).toBeLessThanOrEqual(0);
+		expect.soft(o.late_visible_slots as number, `${o.label}/${o.kind}: no embed preview pops in on screen after the text`).toBe(0);
 	}
 	const cached = opens.filter(o => o.label === 'cached');
 	expect.soft(median(cached.map(o => o.first_readable_ms)) as number, 'cached opens show text well under 200 ms').toBeLessThan(CACHED_TEXT_BUDGET_MS);

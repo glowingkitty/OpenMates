@@ -422,6 +422,28 @@ assertions:
   depends_on:
   - models.AssistantRenderDocument
   - examples.assistant_rendering
+- id: chats.open.cache-first-after-reconnect
+  type: behavior
+  must: Opening a chat whose messages are in the local encrypted cache shows them from that cache, also right
+    after the connection came back (flight mode off, network switch) while the server check is still re-running.
+    A network failure of that check never replaces cached messages with an error or a Try Again button; only a
+    server rejection (signed out, revoked access) does. Reopening a chat is not slowed by its own draft or
+    last-opened updates, which leave its ready message window in place. Background work an open starts (such as
+    collecting embed edits made elsewhere) begins only after the opened chat's messages are shown, so it never
+    delays reading them.
+- id: chats.rendering.embed-loading-placeholder
+  type: behavior
+  must: Wherever an embed preview card will render in a message, an inline group or an opened chat's history, a
+    loading placeholder of the card's final size shows at once, so the text around it never moves when the
+    preview arrives. The placeholder mirrors the result card (one fixed 300x200 size on every viewport, the card
+    surface in light and dark mode, the app icon corner at the top left, title and subtitle lines beside it,
+    content lines below) and only its lines shimmer. A preview that arrives within moments (cached chats) simply
+    takes its place; a later one fades in over it in the same space. A renderer that clears its slot while it
+    waits for data gets the placeholder back instead of an empty gap. The code card starts its code under the
+    header and fades out at the bottom instead of cutting a line.
+  depends_on:
+  - models.AssistantRenderDocument
+  - examples.assistant_rendering
 - id: chats.rendering.skill-card-call-order
   type: behavior
   must: Skill cards of different skills in one assistant message appear in call order, left to right, and the

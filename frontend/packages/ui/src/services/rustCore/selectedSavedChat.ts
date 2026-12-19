@@ -249,7 +249,7 @@ export async function publishSelectedOnlineCachedSavedChat<P extends SavedReadWi
       generation:input.status.generation,expectedPrincipal:input.status.principal,chatId:selected.chatId,selector},input.signal,undefined,{
       current,
       async execute(plan,signal){
-        current();
+        current();stage(`cache-plan-${plan.kind}-start`);
         if(plan.owner!==selected.ownerId||plan.chatId!==selected.chatId)throw Error("invalidated_snapshot");
         try{
           const packet=await input.executeReadPlan(Object.freeze({...selected}),plan,signal);current();

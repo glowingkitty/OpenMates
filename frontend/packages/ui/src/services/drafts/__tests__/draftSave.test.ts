@@ -584,6 +584,36 @@ describe("draftSave", () => {
       expect(mocks.encryptWithMasterKey).not.toHaveBeenCalled();
     });
 
+    // contract-test: supporting surface=gui.web assertions=drafts.draft-only.lifecycle
+    it("sends no draft deletion when an opened chat has no draft", async () => {
+      const editor = createEditor(true);
+      editor.getJSON.mockReturnValue({ type: "doc", content: [{ type: "paragraph" }] });
+      mocks.getEditorInstance.mockReturnValue(editor);
+      mocks.resetDraftState({ currentChatId: "opened-chat", currentUserDraftVersion: 0, lastSavedContentMarkdown: null });
+      mocks.chatDB.getRawChat.mockResolvedValue({ chat_id: "opened-chat", draft_v: 0, messages_v: 4,
+        encrypted_draft_md: null, encrypted_draft_preview: null });
+      mocks.tipTapToCanonicalMarkdown.mockReturnValue("");
+
+      await saveDraftDebounced("opened-chat", editor as never);
+
+      expect(mocks.chatSyncService.sendDeleteDraft).not.toHaveBeenCalled();
+    });
+
+    // contract-test: supporting surface=gui.web assertions=drafts.draft-only.lifecycle
+    it("still deletes a synced draft when the composer is empty", async () => {
+      const editor = createEditor(true);
+      editor.getJSON.mockReturnValue({ type: "doc", content: [{ type: "paragraph" }] });
+      mocks.getEditorInstance.mockReturnValue(editor);
+      mocks.resetDraftState({ currentChatId: "synced-chat", currentUserDraftVersion: 0, lastSavedContentMarkdown: null });
+      mocks.chatDB.getRawChat.mockResolvedValue({ chat_id: "synced-chat", draft_v: 2, messages_v: 4,
+        encrypted_draft_md: null, encrypted_draft_preview: null });
+      mocks.tipTapToCanonicalMarkdown.mockReturnValue("");
+
+      await saveDraftDebounced("synced-chat", editor as never);
+
+      expect(mocks.chatSyncService.sendDeleteDraft).toHaveBeenCalledWith("synced-chat");
+    });
+
     // contract-test: supporting surface=gui.web assertions=drafts.sync.version-authoritative,drafts.draft-only.lifecycle
     it("does not schedule authenticated draft deletion while switching context", () => {
       const editor = createEditor(true);

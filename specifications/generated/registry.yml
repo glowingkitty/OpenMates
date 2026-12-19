@@ -72,7 +72,7 @@ specifications:
     version: 1
     status: approved
     path: architecture/drafts
-    fingerprint: 36362c508e662a61ff73823b42788e404fceef506c6d45d1c961bcabd02ff791
+    fingerprint: 1b4b39b549a827c7934822ed9a7005ab29c7fe2982991cf7d699d18366e21acd
     required_applies_to:
     - gui.web
     - gui.apple
@@ -782,7 +782,7 @@ specifications:
     version: 7
     status: approved
     path: features/chats
-    fingerprint: 9a0fefc1714d4ad49b9ac4929e33ce48de08ce175e9f3b74a3b447a343f0a1e9
+    fingerprint: 914879ac667eaa2dfa62cec21a4ce9ade308500eb7dd98e78e74b48991829c63
     required_applies_to:
     - cli
     - gui.web
@@ -2123,7 +2123,7 @@ assertions:
     specification: architecture.drafts@1
     specification_id: architecture.drafts
     type: invariant
-    fingerprint: ce5dc3d630d90c883e423490df9fb248fc041a35b537bdc202aa7087360993d3
+    fingerprint: cf8136dd6f6939e56780c256a34a507f670c749b2a5758016e49ccb88b0b86f8
     required_applies_to:
     - gui.web
     - gui.apple
@@ -10899,6 +10899,24 @@ assertions:
     specification_id: feature.chats
     type: behavior
     fingerprint: 7e2fd0c8c284fab655c685d8dfb486ffbed4498972f2d5a55bd9c5a6e743b2a6
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  chats.open.cache-first-after-reconnect:
+    specification: feature.chats@7
+    specification_id: feature.chats
+    type: behavior
+    fingerprint: 08d1fc41c3190ce407d234594d8c2f2ee84441a9134fdc59560b8e91bf67324e
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  chats.rendering.embed-loading-placeholder:
+    specification: feature.chats@7
+    specification_id: feature.chats
+    type: behavior
+    fingerprint: 6eac4e9eadc8a9d8a21d2efb6835eede7c46c75a41c250d2d9a7cf61d12e60f3
     required_applies_to:
     - cli
     - gui.web

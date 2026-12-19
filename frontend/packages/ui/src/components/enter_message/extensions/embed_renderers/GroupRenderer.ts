@@ -31,6 +31,7 @@ import {
 } from "../../../../services/zipExportService";
 import { mount, unmount, disposeEmbedTree, onEmbedCleanup, isEmbedTargetDisposed } from "./mountedEmbedLifecycle";
 import { renderCodeGroupAsProjectFolder } from "./codeGroupProjectFolder";
+import { attachEmbedLoadingPlaceholder } from "../../../embeds/embedLoadingPlaceholder";
 import GroupPreviewNavigation from "../../../embeds/GroupPreviewNavigation.svelte";
 import WebsiteEmbedPreview from "../../../embeds/web/WebsiteEmbedPreview.svelte";
 import VideoEmbedPreview from "../../../embeds/videos/VideoEmbedPreview.svelte";
@@ -1735,6 +1736,9 @@ export class GroupRenderer implements EmbedRenderer {
     groupWrapper.appendChild(scrollContainer);
     content.appendChild(groupWrapper);
 
+    // Every item slot gets its card-sized loading placeholder before the first item mounts,
+    // so the group keeps its final size while items resolve one after another (TASK-3650).
+    const itemWrappers: HTMLElement[] = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const itemWrapper = document.createElement("div");
@@ -1749,7 +1753,13 @@ export class GroupRenderer implements EmbedRenderer {
       );
 
       scrollContainer.appendChild(itemWrapper);
+      attachEmbedLoadingPlaceholder(itemWrapper);
+      itemWrappers.push(itemWrapper);
+    }
 
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const itemWrapper = itemWrappers[i];
       console.debug(`[GroupRenderer] Mounting item ${i + 1}/${items.length}:`, {
         id: item.id,
         contentRef: item.contentRef,

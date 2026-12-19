@@ -31,6 +31,7 @@ import { storageArchiveFetch } from "../config/api";
   import { e2bConsentAnswerOf } from '../services/rustCore/e2bConsent/e2bConsentClient';
   import { embedEventRows, embedUpdatedCandidateKey, isEmbedUpdatedCandidate, placeEmbedUpdatedGroups, type EmbedUpdatedPlacement } from './embedUpdatedHistory';
   import { EMBED_EDITS_ENABLED, groupEmbedUpdatedEvents, reconcileEmbedNotices } from '../services/rustCore/embeds/embedEditSession';
+  import { scheduleEmbedNoticeReconcile } from '../services/rustCore/embeds/embedNoticeReconcileSchedule';
   import { dispatchEmbedFullscreen } from '../services/embedFullscreenController';
   import SystemMessageNotice from './SystemMessageNotice.svelte';
   import { RECOMMENDATIONS_IN_BUILD } from '../services/chatRecommendationsPersistence';
@@ -1892,15 +1893,22 @@ import { storageArchiveFetch } from "../config/api";
     return () => { stale = true; };
   });
   // Chat open: the core writes this chat's pending "embed updated" events (edits made elsewhere).
+  // It runs after the opened chat's messages are shown, so its core-client borrow never
+  // delays the open's own history read (embedNoticeReconcileSchedule.ts).
   const reconciledEmbedNoticeChats = new Set<string>();
+  const openedHistoryShown = $derived(messages.length > 0 && messages[0]?.original_message?.chat_id === currentChatId);
   $effect(() => {
     const chatId = currentChatId;
+    const historyShown = openedHistoryShown;
     if (!EMBED_EDITS_ENABLED || !chatId || !$authStore.isAuthenticated || isSharedChat || isExampleChat || isIncognito
-      || isPublicChat(chatId) || reconciledEmbedNoticeChats.has(chatId)) return;
-    reconciledEmbedNoticeChats.add(chatId);
-    reconcileEmbedNotices(chatId)
-      .then((report) => { if (report.deferred) console.warn('[ChatHistory] Embed update notices deferred:', report.deferred); })
-      .catch((error) => console.warn('[ChatHistory] Embed update notices not reconciled:', error?.code ?? error));
+      || isPublicChat(chatId) || untrack(() => reconciledEmbedNoticeChats.has(chatId))) return;
+    return scheduleEmbedNoticeReconcile(() => {
+      if (reconciledEmbedNoticeChats.has(chatId)) return;
+      reconciledEmbedNoticeChats.add(chatId);
+      reconcileEmbedNotices(chatId)
+        .then((report) => { if (report.deferred) console.warn('[ChatHistory] Embed update notices deferred:', report.deferred); })
+        .catch((error) => console.warn('[ChatHistory] Embed update notices not reconciled:', error?.code ?? error));
+    }, historyShown);
   });
 
   function historyRowOf(msg: InternalMessage): { id: string; role: string; content: string } {

@@ -243,7 +243,8 @@ async def test_offline_draft_replays_already_settled_on_server_are_acknowledged(
     delete, replays behind the server's per-user draft_v. Reported as a conflict,
     the row stayed queued and 'Offline sync: N changes had conflicts' returned on
     every reconnect. Such replays change nothing, so they are acknowledged without
-    a write. A draft with different ciphertext is still a genuine conflict."""
+    a write. A draft with different ciphertext is still a genuine conflict: counted,
+    then acknowledged so the client drops the row (the server state wins)."""
     manager = _Manager()
     writes = []
 
@@ -303,6 +304,50 @@ async def test_offline_draft_replays_already_settled_on_server_are_acknowledged(
         "payload": {
             "processed": 2, "conflicts": 2, "errors": 0,
             "batch_id": "offline-batch-2",
-            "successful_change_ids": ["lost-receipt-draft", "older-delete"],
+            # Conflicts stay counted (reported once) and are acknowledged too: their
+            # base version never advances, so a kept row re-toasted on every reconnect.
+            "successful_change_ids": ["lost-receipt-draft", "older-delete", "genuine-conflict", "stale-title"],
         },
     }
+
+
+# contract-test: supporting surface=gui.web assertions=drafts.sync.version-authoritative,chats.offline-outbox.ordered-replay
+@pytest.mark.anyio
+async def test_offline_changes_that_can_never_apply_are_acknowledged() -> None:
+    """A change for a chat the user may no longer write, of an unknown type or
+    missing its fields fails the same way on every replay. It is counted as an
+    error and acknowledged, so the client's offline queue drains instead of showing
+    'Attempting to sync N offline change(s)' on every reconnect."""
+    manager = _Manager()
+
+    class Cache:
+        async def get_chat_versions(self, user_id, chat_id):
+            return SimpleNamespace(title_v=1, model_extra={"user_draft_v:user-1": 1})
+
+    class Chat:
+        async def check_chat_ownership(self, chat_id, user_id):
+            return False  # another user's chat: never writable for this user
+
+        async def get_chat_metadata(self, chat_id, admin_required=False):
+            return {"id": chat_id}
+
+    chat_id = "55555555-5555-4555-8555-555555555555"
+    await handle_sync_offline_changes(
+        websocket=_WebSocket(),
+        manager=manager,
+        cache_service=Cache(),
+        directus_service=SimpleNamespace(chat=Chat()),
+        encryption_service=None,
+        user_id="user-1",
+        device_fingerprint_hash="device-1",
+        payload={"batch_id": "offline-batch-3", "changes": [
+            {"chat_id": chat_id, "type": "draft", "value": "cipher", "version_before_edit": 1,
+             "change_id": "deleted-chat-draft"},
+            {"chat_id": chat_id, "type": "draft", "change_id": "missing-version"},
+        ]},
+    )
+
+    payload = manager.sent[-1]["payload"]
+    assert payload["errors"] == 2
+    assert payload["processed"] == 0
+    assert payload["successful_change_ids"] == ["deleted-chat-draft", "missing-version"]

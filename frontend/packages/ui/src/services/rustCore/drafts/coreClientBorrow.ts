@@ -17,6 +17,7 @@ import type { WorkerRuntimeState } from '../workerRuntimeState';
 import { retireOriginalClient, runClientPhase } from '../workerRuntimeState';
 import type { RustClient } from '../workerRuntimeTypes';
 import { drainPendingSocketFrames } from '../workerSocketQueue';
+import { traceWorker } from '../workerTrace';
 
 /** Admitted session identity of a borrowed client (read while idle). */
 export interface BorrowedCoreStatus { readonly handle: string; readonly generation: number; readonly principal: string }
@@ -59,7 +60,7 @@ export function registerCoreClientBorrows(rt: WorkerRuntimeState): () => void {
 	// The dispatcher re-adds `rt.receiveListener` itself (owned cache reads), so the
 	// gate replaces that one listener rather than adding a second.
 	const gated = (event: Event) => {
-		if (gate.lent || gate.holds > 0 || gate.events.length > 0) gate.events.push(event);
+		if (gate.lent || gate.holds > 0 || gate.events.length > 0) { gate.events.push(event); traceWorker('defer', gate.lent ? 'lent' : gate.holds > 0 ? 'held' : 'queued'); }
 		else deliver(event);
 	};
 	rt.endpoint.removeEventListener('message', deliver);
@@ -76,6 +77,7 @@ export function registerCoreClientBorrows(rt: WorkerRuntimeState): () => void {
 function flushDeferred(rt: WorkerRuntimeState): void {
 	const gate = deferred.get(rt);
 	if (!gate || gate.lent || gate.holds > 0) return;
+	if (gate.events.length > 0) traceWorker('flush');
 	while (gate.events.length > 0 && !gate.lent && gate.holds === 0) gate.deliver(gate.events.shift() as Event);
 }
 
@@ -102,12 +104,14 @@ function busyReason(rt: WorkerRuntimeState): string | null {
 function lend(rt: WorkerRuntimeState, client: RustClient): () => void {
 	rt.busy = true;
 	rt.reading = client;
+	traceWorker('lend');
 	const gate = deferred.get(rt);
 	if (gate) gate.lent = true;
 	let released = false;
 	return () => {
 		if (released) return;
 		released = true;
+		traceWorker('release');
 		if (rt.reading === client) rt.reading = null;
 		rt.busy = false;
 		if (gate) gate.lent = false;
@@ -205,7 +209,7 @@ function holdShortReads(principal: string, held: Set<WorkerRuntimeState>, option
 		if (!gate) continue;
 		const reason = busyReason(rt);
 		const short = reason !== null && SHORT_BUSY.has(reason);
-		if (short && !held.has(rt)) { held.add(rt); gate.holds += 1; }
+		if (short && !held.has(rt)) { held.add(rt); gate.holds += 1; traceWorker('hold', reason); }
 		else if (!short && reason !== null && held.has(rt)) { held.delete(rt); gate.holds -= 1; flushDeferred(rt); }
 	}
 }
@@ -214,6 +218,7 @@ function releaseHolds(held: Set<WorkerRuntimeState>): void {
 	for (const rt of held) {
 		const gate = deferred.get(rt);
 		if (gate) gate.holds -= 1;
+		traceWorker('unhold');
 		flushDeferred(rt);
 	}
 	held.clear();

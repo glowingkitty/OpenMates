@@ -30,6 +30,7 @@
 	import { buildGroupInput, buildSortInput } from './utils/chatListInput'; // Rust chat-list policy input
 	import { locale as svelteLocaleStore } from 'svelte-i18n'; // For date formatting in getLocalizedGroupTitle and reactivity in visiblePublicChats
 	import { chatMetadataCache } from '../../services/chatMetadataCache'; // For cache invalidation
+	import { hasRecentChatWindow } from '../../services/recentChatWindowCache';
 	import { chatListCache } from '../../services/chatListCache'; // Global cache for chat list
 	import { getCachedPinnedChatIds } from '../../services/db/chatKeyManagement';
 	import { phasedSyncState } from '../../stores/phasedSyncStateStore'; // For tracking sync state across component lifecycle
@@ -1157,12 +1158,21 @@ function setLastActiveChatIdForDisplay(chatId: string | null): void {
 		// Invalidating on every message update causes visible flicker (e.g., reverting briefly to "Sending...").
 		const shouldInvalidateMetadata =
 			detail.type === 'title_updated' ||
-			detail.type === 'draft' ||
-			detail.type === 'draft_deleted' ||
 			detail.type === 'post_processing_metadata' ||
 			detail.messagesUpdated === true;
 		if (shouldInvalidateMetadata) {
 			chatMetadataCache.invalidateChat(detail.chat_id, 'metadata-chat-updated');
+		} else if (detail.type === 'draft' || detail.type === 'draft_deleted') {
+			// A draft change leaves a settled chat's messages and header as they are: refresh
+			// only the draft preview, so its window stays ready for an instant reopen (each
+			// open clears the composer draft, which used to drop that window). A chat without
+			// a settled window (e.g. a draft-only chat just created on another device) keeps
+			// the full invalidation, which re-reads it into an already open view.
+			if (hasRecentChatWindow(detail.chat_id)) {
+				chatMetadataCache.invalidateDraftProjection(detail.chat_id);
+			} else {
+				chatMetadataCache.invalidateChat(detail.chat_id, 'metadata-chat-updated');
+			}
 		}
 		
 		// Invalidate last message cache if a new message was added

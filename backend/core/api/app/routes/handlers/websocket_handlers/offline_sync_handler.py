@@ -39,8 +39,8 @@ async def _draft_replay_already_settled(
     - draft: the server already holds this exact ciphertext, so the change was
       applied and only its receipt was lost (connection dropped before the ack).
 
-    A draft whose ciphertext differs is a genuine conflict and stays queued,
-    recoverable on the client. Ciphertext is compared as opaque bytes; nothing is
+    A draft whose ciphertext differs is a genuine conflict: counted, and then
+    acknowledged by the caller so the client drops the row (the server state wins). Ciphertext is compared as opaque bytes; nothing is
     decrypted. A cache miss is answered conservatively as "not settled".
     """
     if change_type == "delete_draft":
@@ -179,6 +179,16 @@ async def handle_sync_offline_changes(
         error_count = 0
         successful_change_ids: List[str] = []
 
+        def retire(change: Dict[str, Any]) -> None:
+            """Acknowledge a change that can never apply, so the client drops its queued row.
+
+            Retried, it fails the same way on every reconnect and the client kept showing
+            "Attempting to sync N offline change(s)" forever. The change still counts as a
+            conflict or error, so the client reports it once.
+            """
+            if isinstance(change.get("change_id"), str):
+                successful_change_ids.append(change["change_id"])
+
         for change in offline_changes:
             try:
                 chat_id = change.get("chat_id")
@@ -189,6 +199,7 @@ async def handle_sync_offline_changes(
                 if not chat_id or not change_type or version_before_edit is None:
                     logger.warning(f"Skipping invalid offline change item: {change}. Missing required fields.")
                     error_count += 1
+                    retire(change)
                     continue
 
                 # Cached versions are not an authorization signal. Check every
@@ -202,11 +213,14 @@ async def handle_sync_offline_changes(
                     )
                     if current_chat is None or is_direct_chat(current_chat):
                         error_count += 1
+                        retire(change)
                         continue
                 if change_type in {"draft", "delete_draft", "title"} and not await draft_change_allowed(
                     directus_service, user_id, chat_id, team_id,
                 ):
+                    # The chat is gone or no longer writable for this user: final.
                     error_count += 1
+                    retire(change)
                     continue
 
                 # 1. Fetch current server versions for the chat
@@ -239,6 +253,7 @@ async def handle_sync_offline_changes(
                 else:
                     logger.warning(f"Skipping offline change for chat {chat_id}: Unknown change type '{change_type}'.")
                     error_count += 1
+                    retire(change)
                     continue
 
                 if server_current_version > version_before_edit and await _draft_replay_already_settled(
@@ -258,7 +273,9 @@ async def handle_sync_offline_changes(
                 if server_current_version > version_before_edit:
                     logger.info(f"Offline change conflict for chat {chat_id}, type '{change_type}'. Server version ({server_current_version}) > Client version before edit ({version_before_edit}). Discarding client change.")
                     conflict_count += 1
-                    # Optionally notify client of conflict? For now, just log.
+                    # The server's newer state wins and reaches the client through normal
+                    # sync; the stale row's base version never advances, so it can never apply.
+                    retire(change)
                     continue
 
                 # 3. Apply Accepted Change
@@ -281,6 +298,7 @@ async def handle_sync_offline_changes(
                     if len(new_title_plain) > 255:
                         logger.warning(f"Offline title change for chat {chat_id} rejected: Title too long.")
                         error_count += 1
+                        retire(change)
                         continue # Skip this change
 
                     try:
@@ -329,6 +347,7 @@ async def handle_sync_offline_changes(
                     if encrypted_draft_md and len(encrypted_draft_md) > 100000:  # Limit for encrypted content
                         logger.warning(f"Offline draft change for chat {chat_id} rejected: Content limits exceeded.")
                         error_count += 1
+                        retire(change)
                         continue # Skip this change
 
                     # Content is already encrypted, use directly

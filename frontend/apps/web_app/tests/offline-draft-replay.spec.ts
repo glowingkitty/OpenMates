@@ -126,7 +126,7 @@ test.describe('Offline encrypted draft replay', () => {
 			await expect(chatItem(page, chatId)).toContainText(newestText);
 			await screenshot(page, 'newest-offline-draft-restored');
 
-			log('Keeping a genuine conflict queued when a second client advances the server version.');
+			log('Clearing a genuine conflict once when a second client advances the server version.');
 			await transport.setOffline(true);
 			await expectBrowserDraftTransportOffline(page);
 			await replaceMessageEditorText(page, chatId, `Unsent conflict ${unique}`);
@@ -141,9 +141,21 @@ test.describe('Offline encrypted draft replay', () => {
 			await expect.poll(() => frames.slice(conflictFrameStart).some((frame) =>
 				frame.direction === 'received' && frame.type === 'offline_sync_complete' && (frame.conflicts ?? 0) > 0
 			), { timeout: 60_000 }).toBe(true);
-			expect(await readQueuedDraftChanges(page, chatId)).toEqual(conflictedRows);
+			// The server state wins; the stale row can never apply, so its receipt clears it
+			// instead of replaying it ("Attempting to sync N offline change(s)") on every reconnect.
+			await expect.poll(() => readQueuedDraftChanges(page, chatId), { timeout: 15_000 }).toEqual([]);
 			await expect.poll(async () => (await readServerDraftWithBrowserKey(page, apiUrl, chatId)).markdown, { timeout: 30_000 }).toBe(serverWinner);
-			log('Accepted rows were acknowledged and removed; conflicting encrypted rows remain recoverable.');
+			const conflictIds = conflictedRows.map((row) => row.change_id);
+			const nextReconnectStart = frames.length;
+			await transport.setOffline(true);
+			await expectBrowserDraftTransportOffline(page);
+			await transport.setOffline(false);
+			await expect.poll(() => frames.slice(nextReconnectStart).some((frame) => frame.direction === 'received'), { timeout: 60_000 }).toBe(true);
+			// playwright-determinism: allow (proves an absence: the retired change is not replayed in this window)
+			await page.waitForTimeout(3_000);
+			expect(frames.slice(nextReconnectStart).some((frame) => frame.direction === 'sent' &&
+				frame.type === 'sync_offline_changes' && frame.changeIds.some((id) => conflictIds.includes(id)))).toBe(false);
+			log('Accepted rows were acknowledged and removed; the conflicting row was cleared once and not replayed.');
 		} finally {
 			// Stop the retained outbox before clearing this test's remote draft during cleanup.
 			await page.close().catch(() => undefined);

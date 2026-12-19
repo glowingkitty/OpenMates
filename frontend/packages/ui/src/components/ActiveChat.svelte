@@ -58,6 +58,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     import { fetchAuthenticatedChatMessageWindow } from '../services/authenticatedChatMessageWindow';
     import { reportOpenedChatFrame } from '../services/rustCore/startupOpenedChats';
     import { canPreparePersonalLatestHistory, preparePersonalLatestHistory, readRustChatHistoryPage, readRustChatHistoryWindow } from '../services/rustCore/activeChatRustHistory';
+    import { markOpenStage } from '../utils/openStageMarks';
     import { getWorkspaceCacheIdentity } from '../services/workspaceQueryCache';
     import { getWorkspaceCacheEpoch } from '../services/workspaceCacheLifecycle';
     import { VisibleMessageReceipts } from '../services/visibleMessageReceipts';
@@ -9946,6 +9947,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
      export async function loadChat(chat: Chat, options?: { scrollToLatestResponse?: boolean; scrollToTop?: boolean; autoplayVideo?: boolean; messageId?: string | null; preserveActiveComposer?: boolean; recentCacheRetries?: number; serverClassifiedSaved?: boolean }) {
          // Fixed-name open-to-rendered breakdown mark (Rust-core builds only; no content).
          if (import.meta.env.VITE_OPENMATES_RUST_CORE === '1') performance.mark('openmates:rust:load-chat');
+         markOpenStage(options?.recentCacheRetries ? 'load-chat-retry' : 'load-chat');
          if (options?.preserveActiveComposer && isPersistedDraftOnlyChat(chat)) {
              // A late autosave can finish after dismissal. It may adopt the
              // current editor, but cannot reopen a draft the user just parked.
@@ -9990,6 +9992,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
            const recentWindow = !options?.messageId && $authStore.isAuthenticated && !isPublicChat(chat.chat_id) && !chat.is_incognito && !chat.is_anonymous && !isPersistedDraftOnlyChat(chat)
                ? getRecentChatWindow(chat)
                : null;
+           markOpenStage(recentWindow ? 'recent-window-hit' : 'recent-window-miss');
            if (isInitialWarmContinuation && !recentWindow) {
                // A key, account, or canonical mutation invalidated the shell
                // before the persisted chat arrived. Do not retain its plaintext.
@@ -10213,6 +10216,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
          }
 
          currentChat = freshChat || chat; // currentChat is now just metadata
+         markOpenStage('chat-row');
 
          // getChat already classified the persisted wrapper. Start the same
          // latest read while the raw draft fields and encrypted header load.
@@ -10264,6 +10268,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
          }
 
           const isCurrentDraftOnlyChat = !options?.serverClassifiedSaved && isPersistedDraftOnlyChat(currentChat);
+          markOpenStage('raw-chat');
 
          // ─── Chat Header: restore title/category/icon for all chat types ────────────────
          // Universal header restoration: handles public/demo, incognito, and regular chats.
@@ -10480,6 +10485,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         if (earlyHistory && (!isCurrentLoadTarget() || activeChatStore.get() !== chat.chat_id ||
             getWorkspaceCacheIdentity() !== earlyHistoryScope)) return;
 
+        markOpenStage('header-ready');
         let newMessages: ChatMessageModel[] = [];
         let messageLoadFailed = false;
         let backgroundMessageWindowRepair: Promise<Awaited<ReturnType<typeof fetchAuthenticatedMessageWindow>> | null> | null = null;
@@ -10603,6 +10609,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                         selectedChat.encrypted_chat_key === freshChat?.encrypted_chat_key &&
                         selectedChat.key_version === freshChat?.key_version;
                     if (import.meta.env.VITE_OPENMATES_RUST_CORE === '1') performance.mark('openmates:rust:history-load');
+                    markOpenStage('history-request');
                     // Apply the same compression checkpoints before publication.
                     const [checkpoints, rustRead] = await Promise.all([
                         loadCompressionCheckpointsForChat(selectedChat.chat_id),
@@ -10621,6 +10628,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                     ]);
                     if (!isCurrentLoadTarget() || (useEarlyHistory &&
                         (activeChatStore.get() !== selectedChat.chat_id || getWorkspaceCacheIdentity() !== earlyHistoryScope))) return;
+                    markOpenStage(rustRead ? `history-window-${rustRead.source}` : 'history-window-ts');
                     currentCompressionCheckpoints = checkpoints;
                     const latestCheckpoint = [...checkpoints].sort((a, b) => b.created_at - a.created_at)[0];
                     rustOwnedHistory ||= !!rustRead;
@@ -10984,10 +10992,13 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         // Prune with the chatState unit before the revision guard so nothing awaits between the guard and the commit.
         let rustPrunedNewMessages: ChatMessageModel[] | null = null;
         if (currentChat?.chat_id && !isPublicChat(currentChat.chat_id) && !currentChat.is_incognito && !currentChat.is_anonymous) {
+            markOpenStage('prune-start');
             rustPrunedNewMessages = await pruneCurrentDecryptedMessageWindowRust(newMessages);
+            markOpenStage('prune-end');
         }
         if (!isCurrentLoadTarget()) return;
         if (thisLoadRevision !== getRecentChatRevision(chat.chat_id)) {
+            markOpenStage('revision-changed-retry');
             // A canonical write landed during this read. Retry after the transaction
             // settles so an older window cannot revive edited or deleted content.
             // Keep retrying while this remains the selected chat; a cold view must
@@ -11000,6 +11011,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         }
 
         currentMessages = rustPrunedNewMessages ?? newMessages;
+        markOpenStage('messages-published');
         // Commit the canonical window to ChatHistory before the follow-up
         // metadata awaits below. Its same-chat prop effect deliberately keeps
         // an already rendered document until updateMessages is called.
@@ -11022,6 +11034,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         console.debug(`[ActiveChat] loadChat: showWelcome=${showWelcome}, messageCount=${currentMessages.length}, chatId=${currentChat?.chat_id}`);
 
         cacheDisplayedChatWindow(chat.chat_id, thisLoadEpoch, thisLoadRevision, chat);
+        // Breakdown: DOM committed, then the next frame (fixed names, no content).
+        void tick().then(() => { markOpenStage('messages-dom'); requestAnimationFrame(() => markOpenStage('messages-frame')); });
 
         // ─── Autoplay video deep link ────────────────────────────────────
         // Passed explicitly via loadChat options rather than read from window.location.hash

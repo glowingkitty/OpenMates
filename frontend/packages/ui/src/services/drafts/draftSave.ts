@@ -1,4 +1,5 @@
 import { debounce } from "lodash-es"; // Import isEqual
+import { markOpenStage } from "../../utils/openStageMarks";
 import { isPendingInspirationChat } from "../pendingInspirationChat";
 import { get } from "svelte/store";
 import type { Editor } from "@tiptap/core";
@@ -619,6 +620,20 @@ async function hasPersistedDraftAwaitingRestore(chatId: string): Promise<boolean
   }
 }
 
+/**
+ * Whether an empty composer still has a draft to delete for this chat: one saved by this
+ * editor, or one in the local chat row (saved here or synced from another device), or a
+ * pending team draft write. An unknown chat row keeps the deletion (server is idempotent).
+ */
+async function hasDraftToDelete(chatId: string): Promise<boolean> {
+  const state = get(draftEditorUIState);
+  if (state.currentChatId === chatId && (state.lastSavedContentMarkdown !== null || state.currentUserDraftVersion > 0)) return true;
+  const rawChat = await chatDB.getRawChat(chatId);
+  if (!rawChat) return true;
+  return (rawChat.draft_v ?? 0) > 0 || !!rawChat.encrypted_draft_md || !!rawChat.encrypted_draft_preview
+    || !!rawChat.team_draft_pending_sync;
+}
+
 async function discardStaleDraftWrite(chatId: string): Promise<void> {
   try {
     const chat = await chatDB.getRawChat(chatId);
@@ -1060,6 +1075,13 @@ export const saveDraftDebounced = debounce(
           return;
         }
 
+        // Opening a chat empties the composer. Without any draft there is nothing to
+        // delete: skip the server round trip (it also dropped the chat's ready history).
+        if (!(await hasDraftToDelete(currentChatIdForOperation))) {
+          console.debug("[DraftService] Editor empty and the chat has no draft; nothing to delete.");
+          return;
+        }
+
         console.info(
           "[DraftService] Editor content is empty. Triggering draft deletion process.",
         );
@@ -1162,6 +1184,8 @@ export const saveDraftDebounced = debounce(
     const rustSave = { editor, chatId: rustChatId, suppressResaveForQueuedEdit: false };
     activeDraftSaves.add(rustSave);
     try {
+      // Open-speed diagnostics: a fixed-name mark, no draft content.
+      markOpenStage(createChat ? "draft-save-create" : contentState.onlyAutoInserted ? "draft-save-auto" : "draft-save");
       const { saveDraftWithRustCore } = await import("../rustCore/drafts/rustDraftRoute");
       const outcome = await saveDraftWithRustCore({
         chatId: rustChatId,

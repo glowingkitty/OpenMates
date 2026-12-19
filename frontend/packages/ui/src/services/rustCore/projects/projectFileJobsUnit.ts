@@ -11,6 +11,7 @@
 import type { UnitInstallContext } from '../host/sharedWorkerProtocol';
 import { serveUnitPort, UnitRefusal, type UnitHandlers } from '../host/unitPort';
 import { borrowCoreClient } from '../drafts/coreClientBorrow';
+import { traceWorker } from '../workerTrace';
 import type { ProjectWriteApprovalRequest } from '../../projectFileJobTypes';
 import type { CoreBorrowRefusal, CoreClientBorrow } from '../drafts/coreClientBorrow';
 import {
@@ -172,7 +173,7 @@ async function installPrivacy(client: ProjectFileJobsClient, handle: string, gen
 }
 
 const defaultDeps = (): ProjectFileJobsDeps => ({
-	borrow: (principal, signal, timeoutMs, prefer) => borrowCoreClient(principal, signal, timeoutMs, undefined, { prefer })
+	borrow: (principal, signal, timeoutMs, prefer) => { traceWorker('borrow', 'project-file-jobs'); return borrowCoreClient(principal, signal, timeoutMs, undefined, { prefer }); }
 });
 
 export function createProjectFileJobsHandlers(principal: string, deps: ProjectFileJobsDeps,

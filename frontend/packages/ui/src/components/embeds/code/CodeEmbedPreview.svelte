@@ -508,9 +508,30 @@
     background: transparent;
   }
   
-  /* Desktop layout: vertically centered content */
+  /* Code starts right under the header and fills the card; longer code fades out at
+     the bottom instead of being cut mid-line (owner-approved, TASK-3650). */
   .code-details:not(.mobile) {
-    justify-content: center;
+    justify-content: flex-start;
+    flex: 1;
+  }
+
+  .code-details:not(.mobile) .code-preview-container {
+    flex: 1 1 auto;
+  }
+
+  :global(.details-section:has(> .code-details:not(.mobile))) {
+    position: relative;
+    padding-bottom: 0;
+  }
+
+  :global(.details-section:has(> .code-details:not(.mobile)))::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    inset: auto 0 0;
+    height: 16px;
+    background: linear-gradient(transparent, var(--color-grey-0));
   }
   
   /* Mobile layout: top-aligned content */
