@@ -77,14 +77,14 @@ final class NotificationPreviewCryptoTests: XCTestCase {
         let mixed = try payload(["preview": "Web | Search: 'synthetic query' & 3 other app skills\n\n**Ready.** [3 Images] ```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"synthetic-reference\"}\n```"])
         XCTAssertEqual(NotificationPreviewCrypto.decryptPreview(userInfo: mixed,
             privateKeyData: recipient.rawRepresentation), "Web | Search: 'synthetic query' & 3 other app skills\n\nReady. [3 Images]")
-        let named = try payload(["title": "Garden planning notes", "body": "George\nA raised bed works well."])
+        let named = try payload(["title": "Garden planning notes", "body": "A raised bed works well."])
         XCTAssertEqual(NotificationPreviewCrypto.decryptDisplay(userInfo: named,
             privateKeyData: recipient.rawRepresentation),
-            .init(title: "Garden planning notes", body: "George\nA raised bed works well."))
+            .init(title: "Garden planning notes", body: "A raised bed works well."))
         let delivery = try NotificationPreviewCrypto.previewForDelivery(
             userInfo: named, category: "OPENMATES_CHAT_MESSAGE", requestID: "synthetic-apns-request",
             loadPrivateKey: { recipient.rawRepresentation })
-        XCTAssertEqual(delivery, .init(title: "Garden planning notes", body: "George\nA raised bed works well."))
+        XCTAssertEqual(delivery, .init(title: "Garden planning notes", body: "A raised bed works well."))
         let failures: [(NotificationPreviewCrypto.Failure, () throws -> Data?)] = [
             (.keyMissing, { nil }),
             (.keychain(errSecInteractionNotAllowed), { throw KeychainError.loadFailed(errSecInteractionNotAllowed) }),

@@ -64588,7 +64588,7 @@ assertions:
     current_direct_proof: false
   apple-notifications.delivery.confirmed-action-haptics:
     specification: feature.apple-notifications@1
-    fingerprint: 2fce8ad1ef71b58f78a4d97409fde4aabe4c469d751ecbb8f6591fbd338d75ed
+    fingerprint: 18a2b88d682ed7a0d77b5d5b3869443200b401ef7afc874dc757b18e045adb21
     direct_tests: []
     supporting_tests:
     - &id7951
@@ -64879,7 +64879,7 @@ assertions:
     current_direct_proof: false
   apple-notifications.payload.privacy-safe:
     specification: feature.apple-notifications@1
-    fingerprint: 29e83ea3e6e1bab197a992dc2e1882224d561a07eb5579a12984c15bea5db3fe
+    fingerprint: 3ec1e4aef1553b367a899c0917f7382a63109bc63df6379f8656e3b58d932388
     direct_tests:
     - &id8002
       path: apple/OpenMatesUITests/BackgroundChatNotificationUITests.swift
@@ -64980,7 +64980,7 @@ assertions:
     - &id8001
       path: apple/OpenMatesTests/PushCompletionNoticePolicyTests.swift
       line: 7
-      name: testLocalCompletionShowsMateAndPreviewOnlyWithAccountPreferences
+      name: testLocalCompletionShowsChatTitleAndAnswerWithoutMateNameOnlyWithAccountPreferences
       surface: gui.apple
     - &id8007
       path: backend/tests/test_completion_push_cache_fallback.py
@@ -65045,26 +65045,26 @@ assertions:
     - &id8019
       path: backend/tests/test_push_notification_preview.py
       line: 314
-      name: test_completion_dispatch_sends_chat_title_assistant_name_and_excerpt_by_default
+      name: test_completion_dispatch_sends_chat_title_and_excerpt_without_mate_name_by_default
       surface: gui.apple
     - &id8020
       path: backend/tests/test_push_notification_preview.py
-      line: 324
+      line: 325
       name: test_completion_dispatch_preview_can_be_turned_off
       surface: gui.apple
     - &id8021
       path: backend/tests/test_push_notification_preview.py
-      line: 333
+      line: 334
       name: test_long_markdown_reply_fills_the_payload_under_the_chat_title
       surface: gui.apple
     - &id8022
       path: backend/tests/test_push_notification_preview.py
-      line: 365
+      line: 366
       name: test_multi_target_fan_out_keeps_chat_title_and_language
       surface: gui.apple
     - &id8023
       path: backend/tests/test_push_notification_preview.py
-      line: 390
+      line: 391
       name: test_completion_dispatch_hidden_or_unknown_chats_stay_generic
       surface: gui.apple
     - &id8024
@@ -65264,7 +65264,7 @@ assertions:
     current_direct_proof: false
   apple-notifications.payload.post-quantum-preview:
     specification: feature.apple-notifications@1
-    fingerprint: e70a8c9ee156b8aad5c114635db65ad43ae5ea6785044ce25bd4a7a0da129e5b
+    fingerprint: 15c70e5358eab9762a257210341602e5b867c55d15361425fb21413160f561ed
     direct_tests:
     - &id8042
       path: backend/tests/test_push_notification_preview_pq.py
@@ -65289,7 +65289,7 @@ assertions:
     current_direct_proof: false
   apple-notifications.preview.readable:
     specification: feature.apple-notifications@1
-    fingerprint: 68d2d368c42a4c92f392b6e4dcf572332ecde0506e1c396fa47be0e687f192b3
+    fingerprint: 65f944a6b251a67da6372e4510254b024f55bb49c702a831a4122254554dbb56
     direct_tests:
     - &id8045
       path: apple/OpenMatesTests/NotificationPreviewCryptoTests.swift
@@ -65320,7 +65320,7 @@ assertions:
     - &id8047
       path: apple/OpenMatesTests/PushCompletionNoticePolicyTests.swift
       line: 7
-      name: testLocalCompletionShowsMateAndPreviewOnlyWithAccountPreferences
+      name: testLocalCompletionShowsChatTitleAndAnswerWithoutMateNameOnlyWithAccountPreferences
       surface: gui.apple
     - &id8050
       path: backend/tests/test_auth_session_security_isolation.py
@@ -65355,11 +65355,11 @@ assertions:
     - &id8056
       path: backend/tests/test_push_notification_preview.py
       line: 314
-      name: test_completion_dispatch_sends_chat_title_assistant_name_and_excerpt_by_default
+      name: test_completion_dispatch_sends_chat_title_and_excerpt_without_mate_name_by_default
       surface: gui.apple
     - &id8057
       path: backend/tests/test_push_notification_preview.py
-      line: 333
+      line: 334
       name: test_long_markdown_reply_fills_the_payload_under_the_chat_title
       surface: gui.apple
     - &id8058
@@ -162022,7 +162022,7 @@ assertions:
       surface: rest_api
     - &id20469
       path: backend/tests/test_push_notification_preview.py
-      line: 375
+      line: 376
       name: test_web_push_uses_the_same_layout
       surface: gui.web
     - &id20470

@@ -566,7 +566,7 @@ specifications:
     version: 1
     status: draft
     path: features/apple-notifications
-    fingerprint: 6891f7a55739706ea4d7ff8a2c210d37291b875b111c1cd4c1fbaf8cba4820ed
+    fingerprint: 5464afa8cfbda37f697236ef21a9dc2e5c33841490551efc5fe8bced7e3fdfe4
     required_applies_to:
     - rest_api
     - gui.apple
@@ -8011,7 +8011,7 @@ assertions:
     specification: feature.apple-notifications@1
     specification_id: feature.apple-notifications
     type: behavior
-    fingerprint: 2fce8ad1ef71b58f78a4d97409fde4aabe4c469d751ecbb8f6591fbd338d75ed
+    fingerprint: 18a2b88d682ed7a0d77b5d5b3869443200b401ef7afc874dc757b18e045adb21
     required_applies_to:
     - rest_api
     - gui.apple
@@ -8027,7 +8027,7 @@ assertions:
     specification: feature.apple-notifications@1
     specification_id: feature.apple-notifications
     type: privacy
-    fingerprint: 29e83ea3e6e1bab197a992dc2e1882224d561a07eb5579a12984c15bea5db3fe
+    fingerprint: 3ec1e4aef1553b367a899c0917f7382a63109bc63df6379f8656e3b58d932388
     required_applies_to:
     - rest_api
     - gui.apple
@@ -8035,7 +8035,7 @@ assertions:
     specification: feature.apple-notifications@1
     specification_id: feature.apple-notifications
     type: privacy
-    fingerprint: e70a8c9ee156b8aad5c114635db65ad43ae5ea6785044ce25bd4a7a0da129e5b
+    fingerprint: 15c70e5358eab9762a257210341602e5b867c55d15361425fb21413160f561ed
     required_applies_to:
     - rest_api
     - gui.apple
@@ -8043,7 +8043,7 @@ assertions:
     specification: feature.apple-notifications@1
     specification_id: feature.apple-notifications
     type: behavior
-    fingerprint: 68d2d368c42a4c92f392b6e4dcf572332ecde0506e1c396fa47be0e687f192b3
+    fingerprint: 65f944a6b251a67da6372e4510254b024f55bb49c702a831a4122254554dbb56
     required_applies_to:
     - rest_api
     - gui.apple

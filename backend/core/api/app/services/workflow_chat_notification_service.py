@@ -244,7 +244,7 @@ async def _push_content(task: Any, user: dict[str, Any], prefs: dict[str, Any], 
 
     language = str(user.get("language") or "en")
     title, message = await _workflow_output(task, user, delivery)
-    return compose_push_content(preferences=prefs, chat_title=title, hidden=False, language=language,
+    return compose_push_content(preferences=prefs, chat_title=title, hidden=False,
                                 preview_text=notification_preview_text(message, lang=language) if message else "")
 
 

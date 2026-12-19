@@ -99,13 +99,8 @@ enum PushCompletionNoticePolicy {
         } ?? [] : []
         let excerpt = String(lines.joined(separator: "\n").prefix(1200))
         guard !excerpt.isEmpty || title != nil else { return nil }
-        let category = message.category ?? chat.category ?? message.appId
-        let mateName = ChatAssistantIdentityPolicy.explicitDisplayName(message.senderName) ?? category.flatMap { category in
-            let key = "mates.\(category)"
-            let localized = AppStrings.localized(key)
-            return localized == key ? nil : localized
-        }
-        let body = excerpt.isEmpty ? AppStrings.newMessageReceived : [mateName, excerpt].compactMap { $0 }.joined(separator: "\n")
+        // Title is the chat title, body the message text: no Mate name (owner, 19 Dec 2026).
+        let body = excerpt.isEmpty ? AppStrings.newMessageReceived : excerpt
         return .init(title: title, body: body)
     }
 
