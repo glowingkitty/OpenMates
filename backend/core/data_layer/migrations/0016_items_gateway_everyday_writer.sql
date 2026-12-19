@@ -1,8 +1,10 @@
 -- Everyday areas (TASK-5733): the items gateway writer may also write the
 -- remaining application tables the backend writes in daily use (Tasks, Plans,
--- Projects, sessions, browser pool, storage, email, teams, settings, stats).
--- Billing records and server admin grants are deliberately left out; they stay
--- Directus-only writes. A table missing from an older schema is skipped so the
+-- sessions, browser pool, storage, email, teams, settings, stats).
+-- Billing records, server admin grants, the Project tables and the archive
+-- rollout markers are deliberately left out; they stay Directus-only writes
+-- (the Project and rollout writes still differ from Directus in error text and
+-- validation). A table missing from an older schema is skipped so the
 -- migration applies on every environment; the write parity suite lists the same
 -- tables and fails when one is absent where it is expected.
 SET LOCAL search_path TO pg_catalog;
@@ -34,7 +36,6 @@ BEGIN
         'account_chat_keys',
         'api_key_devices',
         'api_keys',
-        'chat_message_archive_rollout',
         'connected_account_operation_journal',
         'encryption_keys',
         'health_events',
@@ -43,13 +44,7 @@ BEGIN
         'live_item_updates',
         'onboarding_usecases',
         'pair_session_deadlines',
-        'project_commits',
-        'project_folders',
-        'project_items',
         'project_key_wrappers',
-        'projects',
-        'project_settings',
-        'project_sources',
         'reminders',
         'team_access_requests',
         'team_invites',

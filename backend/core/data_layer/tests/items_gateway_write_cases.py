@@ -26,18 +26,19 @@ WRITE_COLLECTIONS = (
     "assistant_speech_manifests", "assistant_speech_segments",
     # File-processing area: upload records and image enhancement jobs.
     "upload_files", "image_enhance_jobs",
-    # Everyday area: the other tables the backend writes (billing and admin stay on Directus).
+    # Everyday area: the other tables the backend writes (billing, admin, Projects and
+    # archive rollout markers stay on Directus).
     "storage_region_health", "browser_sessions", "storage_deletion_tombstones",
     "daily_inspiration_pool", "user_chat_preferences", "user_tasks", "web_analytics_daily",
     "session_security_states", "connected_accounts", "workspace_change_sets",
     "workspace_change_entries", "user_task_activity", "server_stats_global_monthly",
     "server_stats_global_daily", "account_contact_emails", "storage_replication_jobs",
     "email_deliveries", "browser_pool", "browser_pool_claims", "account_chat_keys",
-    "api_key_devices", "api_keys", "chat_message_archive_rollout",
+    "api_key_devices", "api_keys",
     "connected_account_operation_journal", "encryption_keys", "health_events", "ignored_emails",
     "issues", "live_item_updates", "onboarding_usecases", "pair_session_deadlines",
-    "project_commits", "project_folders", "project_items", "project_key_wrappers", "projects",
-    "project_settings", "project_sources", "reminders", "team_access_requests", "team_invites",
+    "project_key_wrappers",
+    "reminders", "team_access_requests", "team_invites",
     "team_key_wrappers", "team_memberships", "teams", "team_usage_events", "usage_period_rollups",
     "user_app_settings_and_memories", "user_passkeys", "user_plan_acceptance_criteria",
     "user_plan_assumptions", "user_plan_check_links", "user_plan_execution_contexts",
