@@ -99,6 +99,7 @@ ALERT_STATE = "maintenance-alert.json"
 # (systemd timer, every 10 min) requeues the held builds once the SSD is back.
 SSD_ALERT_STATE = "ssd-alert.json"
 SSD_MISSING_EXIT = 75
+SSD_WATCH_IDENTITY = "openmates-mac-ssd-watch"
 SIMULATED_MISSING_UUID = "00000000-0000-0000-0000-000000000000"
 GUARD_STALE_SECONDS = 3 * 600 + 300
 SSD_QUESTION = ('❓ Build Mac: the Xcode data SSD "Photos & More" is not mounted (or still locked), so Mac '
@@ -391,8 +392,13 @@ def build_data_status(volume_uuid: str = "") -> dict:
     argv = [sys.executable, str(SCRIPTS / "apple_remote.py"), "build-data-status"]
     if volume_uuid:
         argv += ["--volume-uuid", volume_uuid]
+    env = dict(os.environ)
+    if not any(env.get(k) for k in ("CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID",
+                                    "CODEX_SESSION_ID")):
+        # The systemd timer has no chat: like the scheduled maintenance it gets one fixed identity.
+        env.update(CLAUDE_SESSION_ID=SSD_WATCH_IDENTITY, CLAUDE_CODE_SESSION_ID=SSD_WATCH_IDENTITY)
     try:
-        result = subprocess.run(argv, capture_output=True, text=True, timeout=240, check=False)
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=240, check=False, env=env)
     except subprocess.TimeoutExpired:
         return {"error": "the Mac did not answer the build-data status check"}
     for line in reversed(result.stdout.splitlines()):

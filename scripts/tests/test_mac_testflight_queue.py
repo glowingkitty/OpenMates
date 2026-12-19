@@ -16,6 +16,7 @@ import mac_testflight_queue as q  # noqa: E402
 
 physical = import_module("_apple_physical_device")
 guard = import_module("apple_no_delete_guard")
+REAL_BUILD_DATA_STATUS = q.build_data_status
 
 
 @pytest.fixture(autouse=True)
@@ -509,3 +510,19 @@ def test_build_data_status_command_is_admitted_and_read_only(monkeypatch, tmp_pa
     command = guard.build_data_status_command()
     assert "(deny file-write*)" in command
     guard.require_safe_command(command)
+
+
+
+def test_timer_status_check_uses_its_own_identity_without_a_chat(monkeypatch):
+    for key in ("CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CODEX_SESSION_ID"):
+        monkeypatch.delenv(key, raising=False)
+    seen = {}
+
+    def fake_run(argv, **kwargs):
+        seen.update(argv=argv, env=kwargs["env"])
+        return subprocess.CompletedProcess(argv, 0, 'remote noise\n{"ssd_mounted": true}\n', "")
+
+    monkeypatch.setattr(q.subprocess, "run", fake_run)
+    assert REAL_BUILD_DATA_STATUS("UUID-X") == {"ssd_mounted": True}
+    assert seen["env"]["CLAUDE_SESSION_ID"] == q.SSD_WATCH_IDENTITY
+    assert seen["argv"][-3:] == ["build-data-status", "--volume-uuid", "UUID-X"]
