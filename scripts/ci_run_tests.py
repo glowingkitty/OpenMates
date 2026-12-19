@@ -1603,6 +1603,20 @@ def provision_account(
             },
             token,
         )
+        # Referral rewards need an active campaign with a promotional budget.
+        request(
+            "http://localhost:8055/items/referral_campaigns",
+            {
+                "name": "Isolated private-cloud referral fixture",
+                "is_active": True,
+                "credits_per_referrer": 2000,
+                "credits_per_referred_user": 2000,
+                "max_total_credits": 1000000,
+                "min_purchase_amount_cents": 1000,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            },
+            token,
+        )
     accept_fixture_credits(mapped, fixture_gift_card)
     if admin:
         promote_telemetry_admin_fixture(profile, email)

@@ -45,28 +45,7 @@ test.afterEach(async ({}, testInfo: any) => {
 	}
 });
 
-async function getReferralCodeFromSettings(page: any): Promise<string> {
-	await page.getByTestId('profile-container').click();
-	await expectVisibleSettingsMenu(page);
-	await page.getByRole('menuitem', { name: /billing/i }).click();
-	const referralItem = page.getByRole('menuitem', { name: /referral code/i });
-	await expect(referralItem).toBeVisible({ timeout: 15000 });
-	await referralItem.click();
-	await expect(page.getByTestId('referral-code-settings')).toBeVisible({ timeout: 15000 });
-	const referralText = (await page.getByTestId('referral-link').textContent()) || '';
-	const code = new URL(referralText.trim()).hash.match(/ref=([A-Z0-9]+)/)?.[1];
-	expect(code, 'Expected a referral code in settings').toBeTruthy();
-	return code as string;
-}
-
-async function completeSignupAndPurchase(page: any, context: any, emailClient: any, signupEmail: string, referralCode: string, log: any, screenshot: any): Promise<string> {
-	const { waitForMessage, extractSixDigitCode } = emailClient;
-	const signupPassword = 'SignupTest!234';
-	const emailLocalPart = signupEmail.split('@')[0].replace(/[^a-z0-9_.]/gi, '_');
-	const signupUsername = `ref_${emailLocalPart.slice(-12)}`.slice(0, 20);
-
-	page.setDefaultTimeout(30000);
-	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+async function mockManagedPaymentsConfig(page: any): Promise<void> {
 	await page.route('**/v1/payments/config**', async (route: any) => {
 		await route.fulfill({
 			status: 200,
@@ -81,6 +60,95 @@ async function completeSignupAndPurchase(page: any, context: any, emailClient: a
 			}),
 		});
 	});
+}
+
+async function openReferralItem(page: any, timeout: number): Promise<boolean> {
+	await page.getByTestId('profile-container').click();
+	await expectVisibleSettingsMenu(page);
+	await page.getByRole('menuitem', { name: /billing/i }).click();
+	const referralItem = page.getByRole('menuitem', { name: /referral code/i });
+	const visible = await referralItem.isVisible({ timeout }).catch(() => false);
+	if (visible) await referralItem.click();
+	return visible;
+}
+
+async function getReferralCodeFromSettings(page: any, screenshot: any): Promise<string> {
+	// A referrer needs one direct credit purchase before a code is offered. The
+	// long-lived account already has one; a fresh account buys credits first.
+	if (!(await openReferralItem(page, 8000))) {
+		await mockManagedPaymentsConfig(page);
+		await purchaseCreditsFromBilling(page, screenshot);
+		await page.reload();
+		await page.waitForLoadState('load');
+		expect(await openReferralItem(page, 30000), 'Referral code menu item after the referrer purchase').toBe(true);
+	}
+	await expect(page.getByTestId('referral-code-settings')).toBeVisible({ timeout: 15000 });
+	const referralText = (await page.getByTestId('referral-link').textContent()) || '';
+	const code = new URL(referralText.trim()).hash.match(/ref=([A-Z0-9]+)/)?.[1];
+	expect(code, 'Expected a referral code in settings').toBeTruthy();
+	return code as string;
+}
+
+/** Buys credits with the Stripe test card from the open Billing menu. */
+async function purchaseCreditsFromBilling(page: any, screenshot: any): Promise<string> {
+	await page.getByRole('menuitem', { name: /buy credits/i }).click();
+	await page.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]').first().click();
+	const consentToggle = page.locator('#limited-refund-consent-toggle');
+	await expect(page.getByText(/Limited refund/i)).toBeVisible({ timeout: 10000 });
+	await setToggleChecked(consentToggle, true);
+	await page.waitForSelector('#checkout iframe', { state: 'attached', timeout: 30000 });
+	// playwright-determinism: allow third-party Stripe checkout frame exposes no ready signal
+	await page.waitForTimeout(3000);
+	await screenshot(page, 'referral-payment-form');
+	const checkoutFrame = page.frameLocator('#checkout iframe');
+	const cardTab = checkoutFrame.getByRole('radio', { name: /card/i });
+	if (await cardTab.isVisible({ timeout: 5000 }).catch(() => false)) await cardTab.click();
+	const cardInput = checkoutFrame.locator('input[autocomplete="cc-number"], input[name="number"], input[name="cardNumber"]').first();
+	await cardInput.waitFor({ state: 'visible', timeout: 20000 });
+	await cardInput.pressSequentially(STRIPE_TEST_CARD_NUMBER, { delay: 30 });
+	await checkoutFrame.locator('input[autocomplete="cc-exp"], input[name="expiry"], input[name="cardExpiry"]').first().pressSequentially('1234', { delay: 30 });
+	await checkoutFrame.locator('input[autocomplete="cc-csc"], input[name="cvc"], input[name="cardCvc"]').first().pressSequentially('123', { delay: 30 });
+	const nameInput = checkoutFrame.getByPlaceholder(/full name on card/i);
+	if (await nameInput.isVisible({ timeout: 3000 }).catch(() => false)) await nameInput.pressSequentially('Referral Test User', { delay: 30 });
+	const addrInput = checkoutFrame.getByPlaceholder(/^address$/i);
+	if (await addrInput.isVisible({ timeout: 3000 }).catch(() => false)) {
+		await addrInput.pressSequentially('123 Test St', { delay: 30 });
+		await page.keyboard.press('Escape');
+		// playwright-determinism: allow third-party Stripe checkout frame exposes no ready signal
+		await page.waitForTimeout(500);
+	}
+	const paymentSubmittedAt = new Date().toISOString();
+	await checkoutFrame.locator('button[type="submit"], button:has-text("Pay"), button:has-text("Subscribe")').first().click();
+	// playwright-determinism: allow third-party Stripe checkout frame exposes no ready signal
+	await page.waitForTimeout(3000);
+	const linkSave = checkoutFrame.getByText(/save my payment information/i);
+	if (await linkSave.isVisible({ timeout: 3000 }).catch(() => false)) {
+		const checkbox = checkoutFrame.locator('input[type="checkbox"]').first();
+		if (await checkbox.isChecked({ timeout: 2000 }).catch(() => false)) await checkbox.uncheck();
+		const cityField = checkoutFrame.getByPlaceholder(/^city$/i);
+		if (await cityField.isVisible({ timeout: 2000 }).catch(() => false)) await cityField.fill('New York');
+		const zipField = checkoutFrame.getByPlaceholder(/^zip$/i);
+		if (await zipField.isVisible({ timeout: 2000 }).catch(() => false)) await zipField.fill('10001');
+		// playwright-determinism: allow third-party Stripe checkout frame exposes no ready signal
+		await page.waitForTimeout(5000);
+		await checkoutFrame.locator('button[type="submit"], button:has-text("Pay")').first().click({ force: true });
+	}
+
+	await expect(page.getByText(/purchase successful/i).first()).toBeVisible({ timeout: 120000 });
+	await assertNoMissingTranslations(page);
+	return paymentSubmittedAt;
+}
+
+
+async function completeSignupAndPurchase(page: any, context: any, emailClient: any, signupEmail: string, referralCode: string, log: any, screenshot: any): Promise<string> {
+	const { waitForMessage, extractSixDigitCode } = emailClient;
+	const signupPassword = 'SignupTest!234';
+	const emailLocalPart = signupEmail.split('@')[0].replace(/[^a-z0-9_.]/gi, '_');
+	const signupUsername = `ref_${emailLocalPart.slice(-12)}`.slice(0, 20);
+
+	page.setDefaultTimeout(30000);
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await mockManagedPaymentsConfig(page);
 	await configureCloudSignupUiForCi(page);
 	await page.goto(getE2EDebugUrl(`/#ref=${referralCode}`));
 	await page.waitForLoadState('load');
@@ -136,48 +204,7 @@ async function completeSignupAndPurchase(page: any, context: any, emailClient: a
 	await settingsMenuButton.click();
 	await expectVisibleSettingsMenu(page);
 	await page.getByRole('menuitem', { name: /billing/i }).click();
-	await page.getByRole('menuitem', { name: /buy credits/i }).click();
-	await page.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]').first().click();
-	const consentToggle = page.locator('#limited-refund-consent-toggle');
-	await expect(page.getByText(/Limited refund/i)).toBeVisible({ timeout: 10000 });
-	await setToggleChecked(consentToggle, true);
-	await page.waitForSelector('#checkout iframe', { state: 'attached', timeout: 30000 });
-	await page.waitForTimeout(3000);
-	await screenshot(page, 'referral-payment-form');
-	const checkoutFrame = page.frameLocator('#checkout iframe');
-	const cardTab = checkoutFrame.getByRole('radio', { name: /card/i });
-	if (await cardTab.isVisible({ timeout: 5000 }).catch(() => false)) await cardTab.click();
-	const cardInput = checkoutFrame.locator('input[autocomplete="cc-number"], input[name="number"], input[name="cardNumber"]').first();
-	await cardInput.waitFor({ state: 'visible', timeout: 20000 });
-	await cardInput.pressSequentially(STRIPE_TEST_CARD_NUMBER, { delay: 30 });
-	await checkoutFrame.locator('input[autocomplete="cc-exp"], input[name="expiry"], input[name="cardExpiry"]').first().pressSequentially('1234', { delay: 30 });
-	await checkoutFrame.locator('input[autocomplete="cc-csc"], input[name="cvc"], input[name="cardCvc"]').first().pressSequentially('123', { delay: 30 });
-	const nameInput = checkoutFrame.getByPlaceholder(/full name on card/i);
-	if (await nameInput.isVisible({ timeout: 3000 }).catch(() => false)) await nameInput.pressSequentially('Referral Test User', { delay: 30 });
-	const addrInput = checkoutFrame.getByPlaceholder(/^address$/i);
-	if (await addrInput.isVisible({ timeout: 3000 }).catch(() => false)) {
-		await addrInput.pressSequentially('123 Test St', { delay: 30 });
-		await page.keyboard.press('Escape');
-		await page.waitForTimeout(500);
-	}
-	const paymentSubmittedAt = new Date().toISOString();
-	await checkoutFrame.locator('button[type="submit"], button:has-text("Pay"), button:has-text("Subscribe")').first().click();
-	await page.waitForTimeout(3000);
-	const linkSave = checkoutFrame.getByText(/save my payment information/i);
-	if (await linkSave.isVisible({ timeout: 3000 }).catch(() => false)) {
-		const checkbox = checkoutFrame.locator('input[type="checkbox"]').first();
-		if (await checkbox.isChecked({ timeout: 2000 }).catch(() => false)) await checkbox.uncheck();
-		const cityField = checkoutFrame.getByPlaceholder(/^city$/i);
-		if (await cityField.isVisible({ timeout: 2000 }).catch(() => false)) await cityField.fill('New York');
-		const zipField = checkoutFrame.getByPlaceholder(/^zip$/i);
-		if (await zipField.isVisible({ timeout: 2000 }).catch(() => false)) await zipField.fill('10001');
-		await page.waitForTimeout(5000);
-		await checkoutFrame.locator('button[type="submit"], button:has-text("Pay")').first().click({ force: true });
-	}
-
-	await expect(page.getByText(/purchase successful/i).first()).toBeVisible({ timeout: 120000 });
-	await assertNoMissingTranslations(page);
-	return paymentSubmittedAt;
+	return purchaseCreditsFromBilling(page, screenshot);
 }
 
 // contract-test: direct surface=gui.web assertions=auth.signup.current-flow,auth.signup.access-gates,billing.purchase.provider-routing,billing.access.authenticated-first-party
@@ -199,7 +226,7 @@ test('referral signup purchase awards credits and notifies both users', async ({
 
 	await configureCloudSignupUiForCi(page);
 	await loginToTestAccount(page, log, screenshot, { waitForEditor: false });
-	const referralCode = await getReferralCodeFromSettings(page);
+	const referralCode = await getReferralCodeFromSettings(page, screenshot);
 	log('Loaded referrer code from settings.', { referralCode });
 
 	const referredContext = await browser.newContext();

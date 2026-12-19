@@ -495,12 +495,15 @@ test('completes signup and Managed Payments purchase from Settings billing', asy
 	await expect(authModal).toBeVisible();
 	await takeStepScreenshot(page, 'delete-account-auth');
 
+	// Password users re-enter their password; that request sends the one-use email code.
+	const deletePasswordInput = authModal.getByTestId('password-input');
+	await expect(deletePasswordInput).toBeVisible({ timeout: 10000 });
+	await deletePasswordInput.fill(signupPassword);
+	const deleteEmailRequestedAt = new Date().toISOString();
+	await authModal.getByTestId('auth-btn').click();
 	const emailOtpSection = authModal.getByTestId('auth-email-otp');
 	await expect(emailOtpSection).toBeVisible({ timeout: 10000 });
-	const sendCodeButton = emailOtpSection.getByTestId('auth-btn');
-	const deleteEmailRequestedAt = new Date().toISOString();
-	await sendCodeButton.click();
-	logSignupCheckpoint('Clicked send verification code for account deletion.');
+	logSignupCheckpoint('Password re-entry sent a one-use email code for account deletion.');
 
 	const deleteOtpInput = emailOtpSection.locator('input[inputmode="numeric"]');
 	await expect(deleteOtpInput).toBeVisible({ timeout: 10000 });

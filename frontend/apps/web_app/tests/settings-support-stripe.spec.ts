@@ -184,8 +184,11 @@ test('settings support: completes one-time donation via Stripe card', async ({
 
 	// ─── Submit payment ───────────────────────────────────────────────────────
 
-	// Find and click the submit button (PaymentForm renders "Send X EUR" for support contributions)
-	const submitButton = page.locator('button[type="submit"], button').filter({ hasText: /send|pay/i }).last();
+	// Find and click the card submit button, not the bank-transfer switch the cloud edition adds (PaymentForm renders "Send X EUR" for support contributions)
+	const submitButton = page
+		.locator('button:not([data-testid="support-switch-to-bank-transfer"])')
+		.filter({ hasText: /send|pay/i })
+		.last();
 	await expect(submitButton).toBeEnabled({ timeout: 10000 });
 	await submitButton.click();
 	log('Submitted payment form.');
