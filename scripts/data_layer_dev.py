@@ -31,6 +31,10 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+# Runs as `python3 scripts/data_layer_dev.py` and is imported as `scripts.data_layer_dev` by tests.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_layer_trigger_grants  # noqa: E402 -- needs the script directory on sys.path first
+
 REPO = Path(__file__).resolve().parents[1]
 MIGRATIONS = REPO / "backend" / "core" / "data_layer" / "migrations"
 ROOT_ENV = Path(os.environ.get("OPENMATES_ROOT_ENV", "/home/superdev/projects/OpenMates/.env"))
@@ -346,6 +350,9 @@ def switch(area: str, target: str, session: str, dry_run: bool) -> None:
             base, base_target = required
             if not _is_active(root_env, AREAS[base][base_target]):
                 raise RuntimeError(f"Switch {base} to {base_target} before {area}")
+        if writes := AREAS[area]["rust"].get("OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"):
+            if gaps := data_layer_trigger_grants.missing_grants(psql, writes.split(",")):
+                raise RuntimeError("Items writer lacks grants that triggers need: " + "; ".join(gaps))
     changes = AREAS[area][target]
     services = python_services()
     print(f"{area} -> {target}: " + ", ".join(f"{k}={v if 'COLLECTIONS' not in k else '<list>'}"

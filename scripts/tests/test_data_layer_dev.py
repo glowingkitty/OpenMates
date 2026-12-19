@@ -100,6 +100,8 @@ def _root_env(tmp_path, monkeypatch, **switches):
     env = tmp_path / ".env"
     env.write_text("\n".join(lines) + "\n")
     monkeypatch.setattr(helper, "ROOT_ENV", env)
+    # The trigger grant check reads the dev database; tests decide its answer.
+    monkeypatch.setattr(helper.data_layer_trigger_grants, "missing_grants", lambda psql, tables: [])
 
 
 def test_files_switch_is_refused_until_voice_tables_are_routed(tmp_path, monkeypatch):
@@ -142,4 +144,20 @@ def test_writes_require_all_reads_and_roll_back_to_the_files_list(tmp_path, monk
     monkeypatch.setattr(helper, "python_services", lambda: ["api"])
     with pytest.raises(RuntimeError, match="Switch reads to rust before writes"):
         helper.switch("writes", "rust", "s1", dry_run=True)
+
+
+def test_writes_switch_is_refused_while_a_trigger_needs_a_missing_grant(tmp_path, monkeypatch):
+    _root_env(tmp_path, monkeypatch, OPENMATES_DATA_ITEMS_BACKEND="rust", OPENMATES_DATA_ITEMS_COLLECTIONS="*",
+              OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS=helper.FILES_COLLECTIONS)
+    seen = []
+
+    def gaps(psql, tables):
+        seen.append(tables)
+        return ["INSERT on project_task_sync_clocks (trigger user_tasks:project_task_sync_task_changed)"]
+
+    monkeypatch.setattr(helper.data_layer_trigger_grants, "missing_grants", gaps)
+    monkeypatch.setattr(helper, "python_services", lambda: ["api"])
+    with pytest.raises(RuntimeError, match="lacks grants that triggers need: INSERT on project_task_sync_clocks"):
+        helper.switch("writes", "rust", "s1", dry_run=True)
+    assert "user_tasks" in seen[0]
 
