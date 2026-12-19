@@ -43,10 +43,11 @@ const {
 	cleanupFailedSignupAccount,
 	getSignupTestDomain,
 	buildSignupEmail,
-	createEmailClient,
-	checkEmailQuota,
+	createSignupEmailClient,
+	checkSignupEmailQuota,
 	assertNoMissingTranslations,
-	getE2EDebugUrl
+	getE2EDebugUrl,
+	configureCloudSignupUiForCi,
 } = require('./signup-flow-helpers');
 const { openSignupInterface } = require('./helpers/chat-test-helpers');
 
@@ -119,10 +120,10 @@ test('completes signup and Managed Payments purchase from Settings billing', asy
 	const signupDomain = getSignupTestDomain(SIGNUP_TEST_EMAIL_DOMAINS);
 	test.skip(!signupDomain, 'SIGNUP_TEST_EMAIL_DOMAINS must include a test domain.');
 
-	const emailClient = createEmailClient();
+	const emailClient = createSignupEmailClient();
 	test.skip(!emailClient, 'Gmail credentials are required.');
 
-	const quota = await checkEmailQuota();
+	const quota = await checkSignupEmailQuota();
 	test.skip(!quota.available, `Email quota reached (${quota.current}/${quota.limit}).`);
 
 	if (!signupDomain) {
@@ -157,6 +158,7 @@ test('completes signup and Managed Payments purchase from Settings billing', asy
 	});
 
 	// Base URL comes from PLAYWRIGHT_TEST_BASE_URL or the default in config.
+	await configureCloudSignupUiForCi(page);
 	await page.goto(getE2EDebugUrl('/'));
 	await takeStepScreenshot(page, 'home');
 

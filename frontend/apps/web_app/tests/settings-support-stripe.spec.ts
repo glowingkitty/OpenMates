@@ -45,6 +45,7 @@ const {
 	expectVisibleSettingsMenu,
 	fillStripeCardDetails,
 	getTestAccount,
+	configureCloudSignupUiForCi,
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
@@ -123,6 +124,7 @@ test('settings support: completes one-time donation via Stripe card', async ({
 
 	// ─── Login ────────────────────────────────────────────────────────────────
 
+	await configureCloudSignupUiForCi(page);
 	await loginToTestAccount(page, log, screenshot);
 	await page.waitForTimeout(4000);
 

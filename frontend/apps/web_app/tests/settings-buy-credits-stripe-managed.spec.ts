@@ -49,10 +49,11 @@ const {
 	createStepScreenshotter,
 	expectVisibleSettingsMenu,
 	assertNoMissingTranslations,
-	checkEmailQuota,
-	createEmailClient,
+	checkSignupEmailQuota,
+	createSignupEmailClient,
 	getTestAccount,
-	setToggleChecked
+	setToggleChecked,
+	configureCloudSignupUiForCi,
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
@@ -134,10 +135,10 @@ test('settings buy credits: completes Stripe Managed Payments (Checkout Session)
 
 	skipWithoutCredentials(test, TEST_EMAIL, TEST_PASSWORD, TEST_OTP_KEY);
 
-	const emailClient = createEmailClient(TEST_EMAIL);
+	const emailClient = createSignupEmailClient(TEST_EMAIL);
 	test.skip(!emailClient, 'Gmail credentials are required.');
 
-	const quota = await checkEmailQuota(TEST_EMAIL);
+	const quota = await checkSignupEmailQuota(TEST_EMAIL);
 	test.skip(!quota.available, `Email quota reached (${quota.current}/${quota.limit}).`);
 
 	const log = createSignupLogger('SETTINGS_BUY_CREDITS_MANAGED');
@@ -162,6 +163,7 @@ test('settings buy credits: completes Stripe Managed Payments (Checkout Session)
 	const { deleteAllMessages, waitForMessage } = emailClient!;
 
 	// ─── Login ────────────────────────────────────────────────────────────────────
+	await configureCloudSignupUiForCi(page);
 	await loginToTestAccount(page, log, screenshot);
 	await page.waitForTimeout(4000);
 

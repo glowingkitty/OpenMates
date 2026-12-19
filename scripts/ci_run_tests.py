@@ -440,6 +440,7 @@ def reject_inherited_accounts():
         "OPENMATES_TEST_ACCOUNT_",
         "E2E_SIGNUP_INVITE_CODE",
         "E2E_SIGNUP_GIFTED_INVITE_CODE",
+        "OPENMATES_E2E_GIFT_CARD_CODE",
         "OPENMATES_CLI_SIGNUP_",
     )
     if any(key.startswith(prefixes) for key in os.environ):
@@ -1562,6 +1563,20 @@ def provision_account(
         token,
     )
     mapped["E2E_SIGNUP_GIFTED_INVITE_CODE"] = gifted_invite
+    # One disposable gift card for the seeded gift-card redemption journey; it only
+    # exists in this throwaway database and is redeemed through the real payment API.
+    card_chars = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(12))
+    gift_card_code = "-".join(card_chars[i : i + 4] for i in range(0, 12, 4))
+    request(
+        "http://localhost:8055/items/gift_cards",
+        {
+            "code": gift_card_code,
+            "credits_value": 321,
+            "notes": "Disposable gift-card fixture for the isolated redemption journey.",
+        },
+        token,
+    )
+    mapped["OPENMATES_E2E_GIFT_CARD_CODE"] = gift_card_code
     mapped["OPENMATES_CLI_SIGNUP_INVITE_CODE"] = fixture_invite
     mapped["OPENMATES_STATE_DIR"] = env["OPENMATES_STATE_DIR"]
     accept_fixture_credits(mapped)

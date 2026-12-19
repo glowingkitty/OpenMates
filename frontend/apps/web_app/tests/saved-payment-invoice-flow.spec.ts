@@ -53,6 +53,7 @@ const {
 	getTestAccount,
 	fillStripeCardDetails,
 	setToggleChecked,
+	configureCloudSignupUiForCi,
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
@@ -134,6 +135,7 @@ test('purchases credits with saved payment method, then verifies invoice is down
 
 	// ─── Step 1: Login ────────────────────────────────────────────────────────────
 
+	await configureCloudSignupUiForCi(page);
 	await loginToTestAccount(page, log, screenshot);
 	// Allow auth state + decryption to fully propagate before navigating to settings.
 	await page.waitForTimeout(4000);

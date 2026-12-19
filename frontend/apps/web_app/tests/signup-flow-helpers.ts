@@ -486,6 +486,73 @@ async function cleanupFailedSignupAccount(
 }
 
 /**
+ * Extract all clickable links from a message payload.
+ */
+function extractMessageLinks(message: { html?: { body?: string }; text?: { body?: string } }): string[] {
+	const htmlBody = message.html?.body || '';
+	const textBody = message.text?.body || '';
+	const links: string[] = [];
+
+	const hrefRegex = /href=["']([^"']+)["']/gi;
+	let hrefMatch = hrefRegex.exec(htmlBody);
+	while (hrefMatch) {
+		links.push(hrefMatch[1]);
+		hrefMatch = hrefRegex.exec(htmlBody);
+	}
+
+	const urlRegex = /https?:\/\/[^\s"'<>]+/gi;
+	const textMatches = textBody.match(urlRegex) || [];
+	const htmlMatches = htmlBody.match(urlRegex) || [];
+	links.push(...textMatches, ...htmlMatches);
+
+	return Array.from(new Set(links));
+}
+
+/**
+ * Extract a refund link from a purchase confirmation email.
+ */
+function extractRefundLink(message: { html?: { body?: string }; text?: { body?: string } }): string | null {
+	const links = extractMessageLinks(message);
+	const htmlBody = message.html?.body || '';
+	const textBody = message.text?.body || '';
+	const refundKeyword = /refund/i;
+
+	const refundLink = links.find((link) => refundKeyword.test(link));
+	if (refundLink) return refundLink;
+
+	for (const link of links) {
+		const linkIndex = textBody.indexOf(link);
+		if (linkIndex === -1) continue;
+		const contextStart = Math.max(0, linkIndex - 120);
+		const contextEnd = Math.min(textBody.length, linkIndex + link.length + 120);
+		const contextSlice = textBody.slice(contextStart, contextEnd);
+		if (refundKeyword.test(contextSlice)) return link;
+	}
+
+	const anchorRegex = /<a [^>]*href=["']([^"']+)["'][^>]*>(.*?)<\/a>/gis;
+	let anchorMatch = anchorRegex.exec(htmlBody);
+	while (anchorMatch) {
+		const anchorText = anchorMatch[2].replace(/<[^>]*>/g, ' ');
+		const anchorIndex = anchorMatch.index;
+		const htmlContext = htmlBody.slice(
+			Math.max(0, anchorIndex - 120),
+			Math.min(htmlBody.length, anchorIndex + anchorMatch[0].length + 120)
+		);
+		if (refundKeyword.test(anchorText) || refundKeyword.test(htmlContext)) {
+			return anchorMatch[1];
+		}
+		anchorMatch = anchorRegex.exec(htmlBody);
+	}
+
+	const invoiceLink = links.find(
+		(link) =>
+			/#settings\/billing\/invoices\//i.test(link) ||
+			/\/settings\/billing\/invoices\//i.test(link)
+	);
+	return invoiceLink || null;
+}
+
+/**
  * Gmail API email client for automated email assertions.
  * Uses OAuth2 refresh tokens to authenticate against the Gmail REST API.
  * No npm dependencies — pure fetch() calls.
@@ -758,73 +825,6 @@ function createGmailClient({
 		return match ? match[1] : null;
 	}
 
-	/**
-	 * Extract all clickable links from a message payload.
-	 */
-	function extractMessageLinks(message: GmailMessage): string[] {
-		const htmlBody = message.html?.body || '';
-		const textBody = message.text?.body || '';
-		const links: string[] = [];
-
-		const hrefRegex = /href=["']([^"']+)["']/gi;
-		let hrefMatch = hrefRegex.exec(htmlBody);
-		while (hrefMatch) {
-			links.push(hrefMatch[1]);
-			hrefMatch = hrefRegex.exec(htmlBody);
-		}
-
-		const urlRegex = /https?:\/\/[^\s"'<>]+/gi;
-		const textMatches = textBody.match(urlRegex) || [];
-		const htmlMatches = htmlBody.match(urlRegex) || [];
-		links.push(...textMatches, ...htmlMatches);
-
-		return Array.from(new Set(links));
-	}
-
-	/**
-	 * Extract a refund link from a purchase confirmation email.
-	 */
-	function extractRefundLink(message: GmailMessage): string | null {
-		const links = extractMessageLinks(message);
-		const htmlBody = message.html?.body || '';
-		const textBody = message.text?.body || '';
-		const refundKeyword = /refund/i;
-
-		const refundLink = links.find((link) => refundKeyword.test(link));
-		if (refundLink) return refundLink;
-
-		for (const link of links) {
-			const linkIndex = textBody.indexOf(link);
-			if (linkIndex === -1) continue;
-			const contextStart = Math.max(0, linkIndex - 120);
-			const contextEnd = Math.min(textBody.length, linkIndex + link.length + 120);
-			const contextSlice = textBody.slice(contextStart, contextEnd);
-			if (refundKeyword.test(contextSlice)) return link;
-		}
-
-		const anchorRegex = /<a [^>]*href=["']([^"']+)["'][^>]*>(.*?)<\/a>/gis;
-		let anchorMatch = anchorRegex.exec(htmlBody);
-		while (anchorMatch) {
-			const anchorText = anchorMatch[2].replace(/<[^>]*>/g, ' ');
-			const anchorIndex = anchorMatch.index;
-			const htmlContext = htmlBody.slice(
-				Math.max(0, anchorIndex - 120),
-				Math.min(htmlBody.length, anchorIndex + anchorMatch[0].length + 120)
-			);
-			if (refundKeyword.test(anchorText) || refundKeyword.test(htmlContext)) {
-				return anchorMatch[1];
-			}
-			anchorMatch = anchorRegex.exec(htmlBody);
-		}
-
-		const invoiceLink = links.find(
-			(link) =>
-				/#settings\/billing\/invoices\//i.test(link) ||
-				/\/settings\/billing\/invoices\//i.test(link)
-		);
-		return invoiceLink || null;
-	}
-
 	async function getPdfAttachments(
 		message: GmailMessage
 	): Promise<Array<{ filename: string; content: Buffer }>> {
@@ -928,6 +928,10 @@ async function checkEmailQuota(): Promise<{ available: boolean; current: number;
 /** Use the runner-local captured inbox for isolated signup; keep Gmail for live delivery tests. */
 function createSignupEmailClient(): ReturnType<typeof createEmailClient> | {
 	provider: 'mailpit';
+	deleteAllMessages: () => Promise<void>;
+	extractMessageLinks: (message: any) => string[];
+	extractRefundLink: (message: any) => string | null;
+	getPdfAttachments: (message: any) => Promise<Array<{ filename: string; content: Buffer }>>;
 	waitForMessage: (opts: {
 		sentTo: string;
 		subjectContains?: string;
@@ -970,6 +974,8 @@ function createSignupEmailClient(): ReturnType<typeof createEmailClient> | {
 					subject: full.Subject,
 					received: full.Created,
 					recipients: full.To?.map((to: { Address: string }) => to.Address) || [],
+					id: full.ID,
+					attachmentParts: (full.Attachments || []).map((part: { PartID: string; FileName: string; ContentType: string }) => ({ partId: part.PartID, filename: part.FileName, contentType: part.ContentType })),
 					text: { body: full.Text || '' },
 					html: { body: full.HTML || '' }
 				};
@@ -981,6 +987,22 @@ function createSignupEmailClient(): ReturnType<typeof createEmailClient> | {
 		extractSixDigitCode(message: any): string | null {
 			const content = [message.subject, message.text?.body, message.html?.body].join(' ');
 			return content.match(/\b\d{6}\b/)?.[0] || null;
+		},
+		async deleteAllMessages(): Promise<void> {
+			const response = await fetch(`${mailpitUrl}/api/v1/messages`, { method: 'DELETE', signal: AbortSignal.timeout(10000) });
+			if (!response.ok) throw new Error(`Mailpit delete failed (${response.status}).`);
+		},
+		extractMessageLinks,
+		extractRefundLink,
+		async getPdfAttachments(message: any): Promise<Array<{ filename: string; content: Buffer }>> {
+			const attachments: Array<{ filename: string; content: Buffer }> = [];
+			for (const part of message.attachmentParts || []) {
+				if (!/\.pdf$/i.test(part.filename || '') && part.contentType !== 'application/pdf') continue;
+				const response = await fetch(`${mailpitUrl}/api/v1/message/${encodeURIComponent(message.id)}/part/${encodeURIComponent(part.partId)}`, { signal: AbortSignal.timeout(20000) });
+				if (!response.ok) throw new Error(`Mailpit attachment read failed (${response.status}).`);
+				attachments.push({ filename: part.filename, content: Buffer.from(await response.arrayBuffer()) });
+			}
+			return attachments;
 		}
 	};
 }

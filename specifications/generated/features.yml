@@ -1623,6 +1623,7 @@ features:
       - frontend/apps/web_app/tests/anonymous-production-repair.spec.ts
       - frontend/apps/web_app/tests/anonymous-usage-limit.spec.ts
       - frontend/apps/web_app/tests/billing-settlement-recovery.spec.ts
+      - frontend/apps/web_app/tests/buy-credits-flow.spec.ts
       - frontend/apps/web_app/tests/components/ai-model-cache-pricing.spec.ts
       - frontend/apps/web_app/tests/components/anonymous-usage-limit.spec.ts
       - frontend/apps/web_app/tests/components/app-skill-model-cache-pricing.spec.ts

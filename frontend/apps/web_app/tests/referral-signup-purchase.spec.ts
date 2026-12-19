@@ -11,8 +11,8 @@ const {
 	archiveExistingScreenshots,
 	assertNoMissingTranslations,
 	buildSignupEmail,
-	checkEmailQuota,
-	createEmailClient,
+	checkSignupEmailQuota,
+	createSignupEmailClient,
 	createSignupLogger,
 	createStepScreenshotter,
 	getE2EDebugUrl,
@@ -21,7 +21,8 @@ const {
 	setToggleChecked,
 	expectVisibleSettingsMenu,
 	cleanupFailedSignupAccount,
-	validateSignupInviteIfRequired
+	validateSignupInviteIfRequired,
+	configureCloudSignupUiForCi,
 } = require('./signup-flow-helpers');
 const { loginToTestAccount, openSignupInterface } = require('./helpers/chat-test-helpers');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
@@ -80,6 +81,7 @@ async function completeSignupAndPurchase(page: any, context: any, emailClient: a
 			}),
 		});
 	});
+	await configureCloudSignupUiForCi(page);
 	await page.goto(getE2EDebugUrl(`/#ref=${referralCode}`));
 	await page.waitForLoadState('load');
 	await expect(page).not.toHaveURL(/#.*ref=/, { timeout: 10000 });
@@ -190,11 +192,12 @@ test('referral signup purchase awards credits and notifies both users', async ({
 
 	const signupDomain = getSignupTestDomain(SIGNUP_TEST_EMAIL_DOMAINS);
 	test.skip(!signupDomain, 'SIGNUP_TEST_EMAIL_DOMAINS must include a test domain.');
-	const emailClient = createEmailClient();
+	const emailClient = createSignupEmailClient();
 	test.skip(!emailClient, 'Gmail credentials are required.');
-	const quota = await checkEmailQuota();
+	const quota = await checkSignupEmailQuota();
 	test.skip(!quota.available, `Email quota reached (${quota.current}/${quota.limit}).`);
 
+	await configureCloudSignupUiForCi(page);
 	await loginToTestAccount(page, log, screenshot, { waitForEditor: false });
 	const referralCode = await getReferralCodeFromSettings(page);
 	log('Loaded referrer code from settings.', { referralCode });
