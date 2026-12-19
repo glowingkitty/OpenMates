@@ -3439,32 +3439,39 @@
         // highlights while we wait, but those were not seen before the click, so they still block.
         const shown = [...detectedPII];
         let scanText = piiScanText(editor);
-        // Wait for the running scan (spec: wait, never send past it). The detector's own deadline
-        // bounds it; a failed preview leaves the decision to the send-time scan below. If the text
-        // changed meanwhile (typing, or a draft rebind rewriting it), the send uses the current
-        // text, so check that one: never keep the draft without saying why.
+        // Wait for the running scan (spec: wait, never send past it), then scan exactly the text
+        // the send will use. The text can change meanwhile (typing, or a draft restore rewriting
+        // it): then check the current text again. The send replaces what this scan finds, so the
+        // send never decides on a text this check did not see; if the text will not settle, the
+        // draft stays with a notice (never silently, never replaced unseen).
+        let sendFound: Awaited<ReturnType<typeof scanComposerTextForSend>> = null;
+        let atSend: PIIMatch[] = [];
         for (let attempt = 0; ; attempt++) {
             if (piiPreviewInFlight) await piiPreviewInFlight.catch(() => undefined);
             if (editor.isDestroyed) return false;
-            const current = piiScanText(editor);
-            if (current === scanText) break;
-            console.info('[webPII] Send check: text changed while waiting', describeTextChange(scanText, current));
-            scanText = current;
-            if (attempt >= 2) break;
-        }
-        if (!scanText.trim()) return false;
-        const options = buildPIIDetectionOptions();
-        // A typing-time scan still waiting to start would replace the check's scan as the one the
-        // send reuses and make the send scan the same text again: the check's scan covers it.
-        if (prewarmScanTimer) { clearTimeout(prewarmScanTimer); prewarmScanTimer = null; }
-        // The exact send-time scan, reused by the send itself: what it finds is what the send
-        // replaces, so it alone decides. Only when it does not run (guest, model off, long text)
-        // does the composer scan the text itself; never both, each is a full model pass.
-        const sendFound = await scanComposerTextForSend(editor.getJSON(), new Set(piiExclusions), modelSelection);
-        const atSend = sendFound === null ? await detectPIIForWeb(scanText, options, createWebPIIScanContext()) : [];
-        if (editor.isDestroyed || piiScanText(editor) !== scanText) {
-            console.info('[webPII] Send check: text changed during the send scan; the send decides');
-            return false;
+            const beforeScan = piiScanText(editor);
+            if (beforeScan !== scanText) {
+                console.info('[webPII] Send check: text changed while waiting', describeTextChange(scanText, beforeScan));
+                scanText = beforeScan;
+            }
+            if (!scanText.trim()) return false;
+            // A typing-time scan still waiting to start would replace the check's scan as the one the
+            // send reuses and make the send scan the same text again: the check's scan covers it.
+            if (prewarmScanTimer) { clearTimeout(prewarmScanTimer); prewarmScanTimer = null; }
+            // The exact send-time scan, reused by the send itself: what it finds is what the send
+            // replaces, so it alone decides. Only when it does not run (guest, model off, long text)
+            // does the composer scan the text itself; never both, each is a full model pass.
+            sendFound = await scanComposerTextForSend(editor.getJSON(), new Set(piiExclusions), modelSelection);
+            atSend = sendFound === null ? await detectPIIForWeb(scanText, buildPIIDetectionOptions(), createWebPIIScanContext()) : [];
+            if (editor.isDestroyed) return false;
+            const afterScan = piiScanText(editor);
+            if (afterScan === scanText) break;
+            console.info('[webPII] Send check: text changed during the send scan', describeTextChange(scanText, afterScan));
+            scanText = afterScan;
+            if (attempt >= 2) {
+                notificationStore.error($text('common.try_again'));
+                return true;
+            }
         }
         const shownIds = new Set(shown.map((match) => match.id));
         const shownTexts = new Set(shown.map((match) => match.match));
