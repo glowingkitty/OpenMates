@@ -3243,7 +3243,8 @@ def run_action(action: str):
         else:
             if os.environ.get("GITHUB_REF") != "refs/heads/dev":
                 raise RuntimeError("Private-cloud start is limited to the dev branch")
-            if PROVIDER_KEY_ALIASES.intersection(os.environ):
+            # Ordinary job steps pass the real-inference aliases by name, empty; only a value is a key.
+            if any(os.environ.get(alias) for alias in PROVIDER_KEY_ALIASES):
                 raise RuntimeError("Provider aliases are forbidden during candidate startup")
             seeded = json.loads(report_path.read_text())
             if seeded.get("outcome") != "ready" or not set(seeded.get("providers", [])) <= set(

@@ -209,10 +209,11 @@ def test_evidence_counts_only_full_unskipped_passing_specs() -> None:
         _receipt("job-c", _result("partial.spec.ts", coverage_scope="case")),
         _receipt("job-d", _result("failed.spec.ts", exit_code=1)),
         _receipt("job-e", _result("empty.spec.ts", stats={**zero, "expected": 0})),
-        _receipt("job-f", _result("wrong-mode.spec.ts"), mode="component"),
+        _receipt("job-f", _result("wrong-mode.spec.ts"), mode="pytest"),
+        _receipt("job-h", _result("component.spec.ts"), mode="component"),
         _receipt("job-g", _result("not-success.spec.ts"), state="failure"),
     ])
-    assert proven == {"a.spec.ts": "job-a"}
+    assert proven == {"a.spec.ts": "job-a", "component.spec.ts": "job-h"}
 
 
 def test_evidence_set_hash_binds_the_exact_release_spec_set() -> None:

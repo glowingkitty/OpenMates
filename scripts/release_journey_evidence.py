@@ -40,6 +40,7 @@ STATUS_CONTEXT = "Release Journeys / Isolated"
 # dev-origin reachability check runs from a GitHub-hosted runner against the
 # deployed dev origin (a localhost pass cannot prove that origin).
 GATE_PROVEN_SPECS = frozenset({"dev-smoke/dev-smoke-reachability.spec.ts"})
+PROOF_MODES = frozenset({"e2e", "component"})
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -77,7 +78,7 @@ def proven_specs(receipts: Iterable[dict[str, Any]]) -> dict[str, str]:
     """Map each proven spec to the job id of one receipt that proves it."""
     proven: dict[str, str] = {}
     for receipt in receipts:
-        if receipt.get("state") != "success" or receipt.get("mode") != "e2e":
+        if receipt.get("state") != "success" or receipt.get("mode") not in PROOF_MODES:
             continue
         report = receipt.get("report") or {}
         if not report.get("success"):
@@ -120,7 +121,7 @@ def load_receipts(control_root: Path, tree: str, commit: str) -> list[dict[str, 
         ids = [
             row[0]
             for row in connection.execute(
-                "select id from jobs where mode='e2e' and state='success' and (candidate_tree=? or source=?)",
+                "select id from jobs where mode in ('e2e','component') and state='success' and (candidate_tree=? or source=?)",
                 (tree, commit),
             )
         ]
