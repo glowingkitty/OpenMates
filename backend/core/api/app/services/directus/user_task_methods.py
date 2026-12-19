@@ -550,18 +550,11 @@ class UserTaskMethods:
             if not separator or not created_at_text.isdigit() or not entry_id:
                 raise ValueError("Invalid Task Activity cursor")
             created_at = int(created_at_text)
-            same_timestamp_params = {
-                **params,
-                "filter[created_at][_eq]": created_at,
-                f"filter[entry_id][{comparison}]": entry_id,
-                "sort": "-entry_id" if newest_first else "entry_id",
-            }
-            same_timestamp = await self.directus_service.get_items(
-                "user_task_activity",
-                params=same_timestamp_params,
-                no_cache=True,
-            )
-            entries = same_timestamp if isinstance(same_timestamp, list) else []
+            # Directus and the Rust items gateway refuse _gt/_lt on the string
+            # entry_id, so read the whole timestamp tie group in the server's own
+            # entry_id order and continue after the cursor row by position.
+            ties = await self._activity_timestamp_ties(params, created_at, newest_first=newest_first)
+            entries = _entries_after_cursor(ties, entry_id, newest_first=newest_first)[:bounded_limit]
             if len(entries) >= bounded_limit:
                 return entries
             later_params = {
@@ -581,6 +574,31 @@ class UserTaskMethods:
             no_cache=True,
         )
         return response if isinstance(response, list) else []
+
+    async def _activity_timestamp_ties(
+        self, params: dict[str, Any], created_at: int, *, newest_first: bool,
+    ) -> list[dict[str, Any]]:
+        """All activity rows of one created_at value, ordered like the cursor sort."""
+        page_size = 200
+        rows: list[dict[str, Any]] = []
+        while True:
+            page = await self.directus_service.get_items(
+                "user_task_activity",
+                params={
+                    **params,
+                    "filter[created_at][_eq]": created_at,
+                    "sort": "-entry_id" if newest_first else "entry_id",
+                    "limit": page_size,
+                    "offset": len(rows),
+                },
+                no_cache=True,
+                raise_on_error=True,
+            )
+            if not isinstance(page, list):
+                raise RuntimeError("Task Activity page did not return an item list")
+            rows.extend(page)
+            if len(page) < page_size:
+                return rows
 
     async def create_task_activity(
         self,
@@ -1746,3 +1764,13 @@ class UserTaskMethods:
             return await self.directus_service.delete_item("user_tasks", existing["id"])
         finally:
             await self._release_task_lock(lock_key, lock_token)
+
+
+def _entries_after_cursor(
+    ties: list[dict[str, Any]], entry_id: str, *, newest_first: bool,
+) -> list[dict[str, Any]]:
+    """Rows after the cursor row in server order; by id comparison if it was deleted meanwhile."""
+    ids = [str(row.get("entry_id") or "") for row in ties]
+    if entry_id in ids:
+        return ties[ids.index(entry_id) + 1:]
+    return [row for row, row_id in zip(ties, ids) if (row_id < entry_id if newest_first else row_id > entry_id)]

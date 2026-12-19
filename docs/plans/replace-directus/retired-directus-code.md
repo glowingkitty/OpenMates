@@ -1,0 +1,87 @@
+# Directus code retired by the Rust data layer (running list)
+
+Part of the `replace-directus` Plan. Owner policy (19 Dec):
+
+1. This file lists every Directus path, extension, config and Python/JS
+   data-access code that is unused once its area runs on Rust. Update it in the
+   same commit as each switch or cleanup.
+2. Each area keeps its one-setting rollback (`scripts/data_layer_dev.py switch
+   --area <area> --to directus`) until it has been stable on Rust on dev for a
+   few days **and** has shipped in a release. Then one cleanup pass per area
+   deletes its old code (with tests) and its rollback switch.
+3. Final step, after 40C3 and once nothing uses it: remove Directus completely
+   (container, config, extensions, docs) and measure the memory saved.
+
+This is the first step of moving the whole backend to Rust. New Rust code lives
+in `backend/core/data_layer` with one module per capability (`items_gateway/`,
+`chat_message_window`, `chat_sync_feed`, ...), so later areas (and the API
+itself) can move module by module.
+
+## Areas
+
+| Area | On Rust on dev since (UTC) | In a release | Rollback |
+|---|---|---|---|
+| chat (items gateway for chat tables, hot message window, sync feed) | 18 Dec 18:27 | no | `switch --area chat --to directus` |
+| voice (voice call tables) | 18 Dec 22:03 | no | `switch --area voice --to directus` |
+| files (upload, file and embed tables) | 18 Dec 22:50 | no | `switch --area files --to directus` |
+| reads (every other `/items` read, `*`) | 19 Dec 02:45 | no | `switch --area reads --to directus` |
+| writes (82 tables, Projects and archive rollout included) | 19 Dec 05:24 | no | `switch --area writes --to directus` |
+
+None is deletable yet: no area has shipped in a release.
+
+## Unused while the area runs on Rust
+
+### chat
+- Directus extension `chat-sync` (`readChanges`, clock): replaced by Rust
+  `chat_sync_feed` (`/internal/v1/chat-sync-feed/{changes,clock}`).
+  Python rollback branch: the Directus call in
+  `chat_sync_feed_service.py` (used when `rust_feed` is `None`).
+- `chat-archive-transaction` operations `hot_message_window` and
+  `hot_message_timeline` (`src/hot-message-window.js`): replaced by Rust
+  `chat_message_window`. Python rollback branch: the Directus call in
+  `chat_methods.py` (`_fetch_message_window_rows` when `_message_window_client()` is
+  `None`). The extension's other operations (restore/retire pages, mutation
+  lookup, abort) are **still used**.
+- Directus REST `/items` serving for the chat tables (permissions, cache and
+  collection metadata for them in Directus).
+
+### voice, files
+- Directus REST `/items` serving for their tables.
+
+### reads, writes
+- Directus REST `GET /items/*` for every table, and `POST/PATCH/DELETE
+  /items/<table>` for the 82 tables in `OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS`.
+- Python: the Directus branch of `items_gateway_routing.resolve()` /
+  `resolve_sync()` callers (`DirectusService._make_api_request`, workflow
+  store, workflow chat delivery) for routed calls.
+- Directus role permissions and `directus_collections` metadata used only by
+  those REST calls (schema stays: the tables are plain Postgres tables).
+
+## Still on Directus (not retired)
+
+- Transaction extensions, all fast (p95 under 60 ms):
+  `workflow-runtime-transaction`, `chat-recovery-transaction`,
+  `anonymous-usage-transaction`, `sub-chat-orchestration-transaction`,
+  `workflow-authoring-transaction`, `embed-version-transaction`, and the
+  remaining `chat-archive-transaction` operations. No traffic in the
+  observation window, still called by Python: `email-delivery-feedback`,
+  `personal-privacy-snapshot`, `project-task-sync`,
+  `provider-spend-transaction`, `specification-transaction`,
+  `storage-usage-metering`.
+- `/users` writes (184 call sites including auth fields) and `/auth/login`.
+- `/items` writes for tables not yet in the write list (e.g.
+  `signup_funnel_daily`, `workflow_chat_deliveries`).
+
+## Memory
+
+Measured with `docker stats` on dev:
+
+| When | Directus (`cms`) | Rust `data-layer` | Note |
+|---|---|---|---|
+| 19 Dec 19:40, all five areas on Rust | 381 MiB | 17 MiB | `cms` running since 15 Dec |
+
+Directus is one Node process that keeps serving the extensions above, so its
+memory does not shrink per area. The per-area effect shows as Directus request
+time instead: after the last area switch, Directus spends about 4 s per
+12 minutes in total, mostly the extensions. The memory saving is measured once,
+when Directus is removed. Earlier per-area memory readings were not taken.
