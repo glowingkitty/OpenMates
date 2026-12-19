@@ -94,7 +94,7 @@ REQUIRED_NOTIFICATION_SERVICE_TERMS = {
 }
 REQUIRED_TESTFLIGHT_TERMS = {
     "TestFlight upload requires --whats-new or --whats-new-file": "TestFlight uploads require --whats-new or --whats-new-file",
-    "TestFlight changelog has a five-line minimum": "MIN_TESTFLIGHT_WHATS_NEW_LINES = 5",
+    "TestFlight changelog has a two-line minimum": "MIN_TESTFLIGHT_WHATS_NEW_LINES = 2",
     "TestFlight changelog short notes fail before upload": "must contain at least",
     "TestFlight changelog length is capped": "TestFlight What to Test text must be 4000 characters or less",
     "TestFlight notes are uploaded after binary upload": "upsert_testflight_whats_new()",

@@ -110,7 +110,7 @@ def validate(raw):
     except (binascii.Error, UnicodeDecodeError, TypeError) as exc:
         raise RequestError('invalid whats_new') from exc
     if len([line for line in notes.splitlines() if line.strip()]) < 5:
-        raise RequestError('whats_new needs at least 5 non-empty lines')
+        raise RequestError('whats_new needs at least 2 non-empty lines')
     return request
 
 

@@ -46,6 +46,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Iterator, Sequence
 
+import testflight_notes
 from _apple_physical_device import ACTIONS as PHYSICAL_ACTIONS, validate_request as validate_physical_request
 
 def _deployed_scripts() -> Path:
@@ -81,7 +82,8 @@ ENQUEUE_REFUSAL = ("TestFlight uploads go through the global queue: run `python3
                    "mac_testflight_queue.py enqueue --app openmates --commit <sha>` and wait via the waiter it registers.")
 
 
-MIN_WHATS_NEW_LINES = 5  # matches apple_remote.MIN_TESTFLIGHT_WHATS_NEW_LINES
+LISTED_STATE_FILE = "testflight-listed-openmates.json"
+MIN_WHATS_NEW_LINES = 2  # matches apple_remote.MIN_TESTFLIGHT_WHATS_NEW_LINES
 MAINTENANCE_APP = "mac-maintenance"
 MAINTENANCE_IDENTITY = "openmates-mac-maintenance"
 MAINTENANCE_TARGET_GIB = 40
@@ -227,6 +229,11 @@ def enqueue(app: str, commit: str, branch: str, chat: str, whats_new: str = "") 
     entry = {"id": uuid.uuid4().hex[:8], "app": app, "commit": commit, "branch": branch, "chat": chat,
              "status": "waiting", "enqueued_at": time.time()}
     entry["key"] = f"mac-testflight-{entry['id']}"
+    if app == "openmates" and not whats_new.strip():
+        # No hand-written text: New in this build (since the last uploaded build) + Worth testing.
+        whats_new, keys = testflight_notes.render_for_build(
+            SCRIPTS.parent, commit, state_dir() / LISTED_STATE_FILE)
+        (state_dir() / f"{entry['id']}-listed.json").write_text(json.dumps(keys), encoding="utf-8")
     if whats_new.strip():
         if len([line for line in whats_new.splitlines() if line.strip()]) < MIN_WHATS_NEW_LINES:
             raise QueueError(f"What to Test text needs at least {MIN_WHATS_NEW_LINES} non-empty lines")
@@ -541,6 +548,10 @@ def finish(entry_id: str, code: int, notify: Notify = notify_chat, alert=None) -
             e["status"] = "done" if code == 0 else "failed"
             e["exit_code"] = code
             e["finished_at"] = time.time()
+            listed = state_dir() / f"{entry_id}-listed.json"
+            if code == 0 and e["app"] == "openmates" and listed.is_file():
+                testflight_notes.record_listed(state_dir() / LISTED_STATE_FILE,
+                                               json.loads(listed.read_text(encoding="utf-8")))
             log = state_dir() / f"{entry_id}.log"
             if e["app"] == MAINTENANCE_APP:
                 _after_maintenance(entries, e, code, notify, alert or alert_owner)

@@ -89,3 +89,6 @@ add it to the core. Details, migration order and testing (GitHub `macos-26`
 XCTest/XCUITest; Mac only for TestFlight, device/APNs, real accounts):
 `apple/AGENTS.md` "Core logic lives in Rust" and `.claude/rules/client-core.md`.
 The UI rules above are unchanged.
+
+## TestFlight notes
+For a user-visible Apple change run `python3 scripts/testflight_notes.py add new|fixed "short plain sentence"` and commit apple/TESTFLIGHT_CHANGES.md. The queue builds "New in this build" (only since the last uploaded build) and "Worth testing" (last 14 days) from it.

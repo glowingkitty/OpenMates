@@ -30,7 +30,7 @@ def isolated(tmp_path, monkeypatch):
                                                            "guard_loaded": True, "guard": {"checked_at": 2 ** 40}})
 
 
-NOTES = "\n".join(f"line {i}" for i in range(5))
+NOTES = "\n".join(f"line {i}" for i in range(2))
 
 def add(app, sha, chat="c"):
     return q.enqueue(app, sha, "dev", chat, NOTES if app == "openmates" else "")
@@ -268,10 +268,11 @@ def test_other_apps_come_from_operator_config_and_ship_the_exact_commit(tmp_path
 
 # contract-test: tooling
 def test_openmates_requests_need_what_to_test_text():
-    with pytest.raises(q.QueueError, match="whats-new-file"):
-        q.enqueue("openmates", "a" * 40, "dev", "c")
-    with pytest.raises(q.QueueError, match="5 non-empty lines"):
-        q.enqueue("openmates", "a" * 40, "dev", "c", "one\ntwo")
+    entry = q.enqueue("openmates", "a" * 40, "dev", "c")  # generated: header + empty text
+    assert "Small fixes and improvements" in Path(entry["whats_new_file"]).read_text()
+    q._save([])
+    with pytest.raises(q.QueueError, match="2 non-empty lines"):
+        q.enqueue("openmates", "a" * 40, "dev", "c", "one")
     assert q._load() == []
 
 
