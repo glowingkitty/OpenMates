@@ -423,6 +423,8 @@ PROVIDER_KEY_ALIASES = frozenset(
     } | set(PRIVATE_CLOUD_ALIASES)
 )
 REAL_INFERENCE_SPEC_PREFIX = "real-inference-"
+# The single release journey that needs the billing edition and live replies.
+BILLING_LIVE_INFERENCE_SPECS = frozenset({"real-inference-release-usage-token-breakdown.spec.ts"})
 REAL_INFERENCE_AI_QUEUES = "app_ai,app_ai_routing"
 # Image skills and Code Run sandbox jobs: both are awaited by a paused AI turn.
 REAL_INFERENCE_IMAGE_QUEUES = "app_images,app_code"
@@ -1415,8 +1417,7 @@ def compose_profile(
     """Return an independent profile; never interpolate the operator environment."""
     if private_cloud:
         if (
-            real_inference
-            or codex_real_inference
+            codex_real_inference
             or codex_web_voice
             or ai_fixtures
             or public_provider
@@ -3064,6 +3065,8 @@ def run_action(action: str):
             raise RuntimeError("Private-cloud journeys run in their own batch")
         # Trusted harness list only: a candidate cannot add itself to the keyed group.
         real_specs = set(manifest["groups"].get("real_inference", {}).get("specs", []))
+        if needs_private_cloud and real_specs.intersection(selected) and set(selected) != BILLING_LIVE_INFERENCE_SPECS:
+            raise RuntimeError("Only the billing live-inference journey mixes private cloud with real inference")
         codex_real_inference = selects_codex_real_inference(selected, real_specs, os.environ)
         codex_web_voice = selects_codex_web_voice(selected, real_specs, os.environ)
         needs_real_inference = bool(real_specs.intersection(selected))

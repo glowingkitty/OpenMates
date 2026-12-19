@@ -164,6 +164,10 @@ def provider_proxy_hosts(environ) -> frozenset[str] | None:
     public_provider = environ.get("OPENMATES_CI_PUBLIC_PROVIDER_PROXY") == "1"
     private_cloud = environ.get("OPENMATES_CI_PRIVATE_CLOUD_PROXY") == "1"
     if private_cloud:
+        if real_inference == "1" and not public_provider:
+            # The one release journey that is both billing and live inference
+            # (usage breakdown): sandbox payment hosts plus the keyed providers.
+            return PRIVATE_CLOUD_HOSTS | REAL_INFERENCE_HOSTS
         if real_inference or public_provider:
             raise RuntimeError("Private-cloud provider proxy never shares a run")
         return PRIVATE_CLOUD_HOSTS

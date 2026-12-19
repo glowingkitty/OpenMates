@@ -246,7 +246,7 @@ test('purchases credits with saved payment method, then verifies invoice is down
 		log('Clicked Pay button for seed payment.');
 
 		// Wait for success
-		await expect(page.getByText(/purchase successful/i)).toBeVisible({ timeout: 120000 });
+		await expect(page.getByRole('heading', { name: /purchase successful/i })).toBeVisible({ timeout: 120000 });
 		log('Seed payment successful — saved method should now be stored on Stripe customer.');
 		await screenshot(page, 'seed-purchase-success');
 

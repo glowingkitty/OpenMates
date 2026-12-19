@@ -78,9 +78,15 @@ async function getReferralCodeFromSettings(page: any, screenshot: any): Promise<
 	if (!(await openReferralItem(page, 8000))) {
 		await mockManagedPaymentsConfig(page);
 		await purchaseCreditsFromBilling(page, screenshot);
-		await page.reload();
-		await page.waitForLoadState('load');
-		expect(await openReferralItem(page, 30000), 'Referral code menu item after the referrer purchase').toBe(true);
+		// The purchase invoice is recorded asynchronously after the payment event,
+		// so the menu item can need a reload or two before it is offered.
+		let offered = false;
+		for (let attempt = 0; attempt < 4 && !offered; attempt++) {
+			await page.reload();
+			await page.waitForLoadState('load');
+			offered = await openReferralItem(page, 15000);
+		}
+		expect(offered, 'Referral code menu item after the referrer purchase').toBe(true);
 	}
 	await expect(page.getByTestId('referral-code-settings')).toBeVisible({ timeout: 15000 });
 	const referralText = (await page.getByTestId('referral-link').textContent()) || '';

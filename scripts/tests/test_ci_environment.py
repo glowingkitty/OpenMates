@@ -1318,7 +1318,7 @@ def test_private_cloud_profile_fails_closed_without_overlay(tmp_path, monkeypatc
 @pytest.mark.parametrize(
     "mixed",
     [
-        {"real_inference": True},
+        {"real_inference": True, "codex_real_inference": True},
         {"public_provider": True},
         {"storage_capacity": True},
         {"ai_fixtures": True},
@@ -1330,6 +1330,19 @@ def test_private_cloud_profile_rejects_mixed_profiles(tmp_path, monkeypatch, mix
     env, _overlay = _stage_overlay(tmp_path, monkeypatch)
     with pytest.raises(ValueError, match="own profile"):
         env.compose_profile("a" * 40, private_cloud=True, **mixed)
+
+
+def test_billing_live_inference_journey_combines_overlay_and_keyed_providers(tmp_path, monkeypatch):
+    env, overlay = _stage_overlay(tmp_path, monkeypatch)
+    profile = env.compose_profile("a" * 40, private_cloud=True, real_inference=True)
+    api = profile["services"]["api"]
+    assert f"{overlay}:/app/openmatescloud:ro" in api["volumes"]
+    assert api["environment"]["OPENMATES_DEPLOYMENT_MODE"] == "official_cloud"
+    assert api["environment"]["OPENMATES_CI_REAL_INFERENCE"] == "1"
+    gateway = profile["services"]["runner-gateway"]["environment"]
+    assert gateway["OPENMATES_CI_PRIVATE_CLOUD_PROXY"] == "1"
+    assert gateway["OPENMATES_CI_REAL_INFERENCE_PROXY"] == "1"
+    assert env.BILLING_LIVE_INFERENCE_SPECS == {"real-inference-release-usage-token-breakdown.spec.ts"}
 
 
 def test_private_cloud_gateway_allowlist_is_exact_test_mode_hosts(monkeypatch):
@@ -1345,9 +1358,22 @@ def test_private_cloud_gateway_allowlist_is_exact_test_mode_hosts(monkeypatch):
     assert gateway.provider_proxy_hosts(
         {"OPENMATES_CI_PRIVATE_CLOUD_PROXY": "1"}
     ) == gateway.PRIVATE_CLOUD_HOSTS
+    # The billing live-inference journey allows exactly the union of both lists.
+    assert gateway.provider_proxy_hosts(
+        {"OPENMATES_CI_PRIVATE_CLOUD_PROXY": "1", "OPENMATES_CI_REAL_INFERENCE_PROXY": "1"}
+    ) == gateway.PRIVATE_CLOUD_HOSTS | gateway.REAL_INFERENCE_HOSTS
+    for other in ("codex", "codex-web-voice"):
+        with pytest.raises(RuntimeError):
+            gateway.provider_proxy_hosts(
+                {"OPENMATES_CI_PRIVATE_CLOUD_PROXY": "1", "OPENMATES_CI_REAL_INFERENCE_PROXY": other}
+            )
     with pytest.raises(RuntimeError):
         gateway.provider_proxy_hosts(
-            {"OPENMATES_CI_PRIVATE_CLOUD_PROXY": "1", "OPENMATES_CI_REAL_INFERENCE_PROXY": "1"}
+            {
+                "OPENMATES_CI_PRIVATE_CLOUD_PROXY": "1",
+                "OPENMATES_CI_REAL_INFERENCE_PROXY": "1",
+                "OPENMATES_CI_PUBLIC_PROVIDER_PROXY": "1",
+            }
         )
 
 

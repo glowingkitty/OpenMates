@@ -237,7 +237,8 @@
         "settings-gift-card-redemption.spec.ts",
         "settings-support-stripe.spec.ts",
         "signup-flow-stripe-eu.spec.ts",
-        "signup-flow-stripe-managed.spec.ts"
+        "signup-flow-stripe-managed.spec.ts",
+        "real-inference-release-usage-token-breakdown.spec.ts"
       ]
     },
     "object_storage": {
