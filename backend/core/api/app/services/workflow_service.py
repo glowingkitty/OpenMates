@@ -23,6 +23,7 @@ from datetime import date, datetime
 from typing import Any, Protocol
 
 import httpx
+from backend.core.api.app.services.directus import items_gateway_routing
 from backend.core.api.app.services.directus.team_methods import TeamPermissionError, hash_id
 
 from backend.core.api.app.services.feature_availability_service import (
@@ -1221,15 +1222,22 @@ class DirectusWorkflowRepository:
         # Fresh reads are required for claim CAS, run deletion fences and delivery ACKs.
         if method.upper() == "GET":
             headers["Cache-Control"] = "no-store"
-        headers.setdefault("Authorization", f"Bearer {self._token()}")
+        # The Rust items gateway (TASK-5733) serves routed collections from PostgreSQL
+        # with its own service token: always fresh, no Directus login.
+        routed = items_gateway_routing.resolve_sync(method, f"{self.base_url}{path}", self.base_url)
+        if routed is None:
+            headers.setdefault("Authorization", f"Bearer {self._token()}")
         # Retry only safe reads, including Directus' explicit load-shedding 503.
         # Never replay runtime transaction POSTs or writes after ambiguous errors.
         read_only = method.upper() in {"GET", "HEAD", "OPTIONS"}
         refreshed_auth = False
         for attempt in range(3):
             try:
-                response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
-                if response.status_code == 401 and not refreshed_auth:
+                if routed is not None:
+                    response = routed[0].request(method, routed[1], headers=headers, **kwargs)
+                else:
+                    response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
+                if response.status_code == 401 and not refreshed_auth and routed is None:
                     self._admin_token = None
                     self.token = None
                     headers["Authorization"] = f"Bearer {self._admin_login_token()}"

@@ -48,8 +48,8 @@ class LoopBoundClient:
         return getattr(self._current(), name)
 
 
-def create_client(switch: str, credential: str) -> "LoopBoundClient | None":
-    """Keep the legacy data path when this workload's Rust switch is disabled."""
+def _service_settings(switch: str, credential: str) -> "tuple[httpx.URL, str] | None":
+    """The workload's validated service origin and token, or None while it stays on Directus."""
     backend = os.getenv(switch, "directus")
     if backend == "directus":
         return None
@@ -67,7 +67,30 @@ def create_client(switch: str, credential: str) -> "LoopBoundClient | None":
         or service_url.path != "/"
     ):
         raise ValueError("Rust data access requires a bare internal service origin")
+    return service_url, token
+
+
+def create_client(switch: str, credential: str) -> "LoopBoundClient | None":
+    """Keep the legacy data path when this workload's Rust switch is disabled."""
+    settings = _service_settings(switch, credential)
+    if settings is None:
+        return None
+    service_url, token = settings
     return LoopBoundClient(
+        base_url=service_url,
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=6.0,
+        trust_env=False,
+    )
+
+
+def create_sync_client(switch: str, credential: str) -> "httpx.Client | None":
+    """Blocking twin of create_client for synchronous repositories (thread-safe, no event loop)."""
+    settings = _service_settings(switch, credential)
+    if settings is None:
+        return None
+    service_url, token = settings
+    return httpx.Client(
         base_url=service_url,
         headers={"Authorization": f"Bearer {token}"},
         timeout=6.0,

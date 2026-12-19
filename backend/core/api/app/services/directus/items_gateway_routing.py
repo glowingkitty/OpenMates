@@ -32,6 +32,8 @@ _USER_PATH = re.compile(r"^/users(?:/[^/?#]+)?$")
 
 _client: httpx.AsyncClient | None = None
 _write_client: httpx.AsyncClient | None = None
+_sync_client: httpx.Client | None = None
+_sync_write_client: httpx.Client | None = None
 
 
 def _allowed_collections() -> frozenset[str]:
@@ -106,3 +108,25 @@ def resolve(method: str, url: str, base_url: str | None) -> tuple[httpx.AsyncCli
     if client is None:
         return None
     return client, url[len(base_url):]
+
+
+def resolve_sync(method: str, url: str, base_url: str | None) -> tuple[httpx.Client, str] | None:
+    """Blocking twin of resolve() for synchronous Directus clients (the workflow store).
+
+    Same routing decision and the same loud failure on incomplete configuration.
+    """
+    global _sync_client, _sync_write_client
+    if routes_to_gateway_write(method, url, base_url):
+        if _sync_write_client is None:
+            _sync_write_client = data_layer_client.create_sync_client(BACKEND_SWITCH, WRITE_TOKEN_ENV)
+        client = _sync_write_client
+    elif routes_to_gateway(method, url, base_url):
+        if _sync_client is None:
+            _sync_client = data_layer_client.create_sync_client(BACKEND_SWITCH, TOKEN_ENV)
+        client = _sync_client
+    else:
+        return None
+    if client is None:
+        return None
+    return client, url[len(base_url):]
+
