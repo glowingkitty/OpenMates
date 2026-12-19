@@ -1012,6 +1012,8 @@ async function checkSignupEmailQuota(): Promise<{ available: boolean; current: n
 	return checkEmailQuota();
 }
 
+const CLOUD_DEV_ORIGIN = 'https://app.dev.openmates.org';
+
 /** Exercise the cloud email-confirmation UI on the isolated localhost stack. */
 async function configureCloudSignupUiForCi(page: any): Promise<void> {
 	if (!process.env.OPENMATES_CI_MAILPIT_URL) return;
@@ -1026,6 +1028,26 @@ async function configureCloudSignupUiForCi(page: any): Promise<void> {
 			response,
 			json: { ...status, is_self_hosted: false, is_development: true, server_edition: 'development' }
 		});
+	});
+	// The API picks its edition from the request Origin. The isolated stack is
+	// served from localhost, so billing, auth and settings calls present the
+	// official development origin (the sandbox allows it) and the browser sees
+	// its own origin echoed back for CORS.
+	await page.route(/\/v1\/(payments|settings|auth)\//, async (route: any) => {
+		const request = route.request();
+		const headers: Record<string, string> = { ...request.headers() };
+		const pageOrigin = headers.origin;
+		if (!pageOrigin) {
+			await route.continue();
+			return;
+		}
+		headers.origin = CLOUD_DEV_ORIGIN;
+		const response = await route.fetch({ headers });
+		const responseHeaders: Record<string, string> = { ...response.headers() };
+		if (responseHeaders['access-control-allow-origin']) {
+			responseHeaders['access-control-allow-origin'] = pageOrigin;
+		}
+		await route.fulfill({ response, headers: responseHeaders });
 	});
 }
 

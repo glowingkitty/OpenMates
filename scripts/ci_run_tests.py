@@ -916,7 +916,7 @@ const giftCardCode = process.argv[4];
 const response = giftCardCode
   ? await fetch(process.argv[2] + '/v1/payments/redeem-gift-card', {
       method: 'POST',
-      headers: {Cookie: cookie, Origin: 'http://localhost:5173', 'Content-Type': 'application/json'},
+      headers: {Cookie: cookie, Origin: 'https://app.dev.openmates.org', 'Content-Type': 'application/json'},
       body: JSON.stringify({code: giftCardCode}),
     })
   : await fetch(process.argv[2] + '/v1/auth/accept-gift', {
