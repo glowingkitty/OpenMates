@@ -1285,6 +1285,7 @@ def test_private_cloud_profile_mounts_overlay_and_keeps_keys_out(tmp_path, monke
         assert mount in service["volumes"]
         assert service["environment"]["OPENMATES_DEPLOYMENT_MODE"] == "official_cloud"
         assert service["environment"]["OPENMATES_CLOUD_OVERLAY_ENABLED"] == "true"
+        assert service["environment"]["FRONTEND_URLS"].endswith("https://app.dev.openmates.org")
         assert service["environment"]["OPENMATES_CLOUD_OVERLAY_PACKAGE"] == "OpenMatesCloud"
         assert service["environment"]["OPENMATES_CI_ISOLATED"] == "1"
         assert service["environment"]["HTTPS_PROXY"] == "http://runner-gateway:3128"

@@ -414,6 +414,7 @@ PRIVATE_CLOUD_OVERLAY_ENV = {
     "OPENMATES_CLOUD_OVERLAY_ENABLED": "true",
     "OPENMATES_DEPLOYMENT_MODE": "official_cloud",
 }
+PRIVATE_CLOUD_FRONTEND_URLS = "http://localhost:5173,https://app.dev.openmates.org"
 PROVIDER_KEY_ALIASES = frozenset(
     {
         alias for providers in (
@@ -2176,6 +2177,11 @@ def compose_profile(
             service["environment"] = {
                 **service["environment"],
                 **PRIVATE_CLOUD_OVERLAY_ENV,
+                # Official-cloud billing needs the runtime witnesses to agree: the
+                # hosting domain (first non-local frontend URL) must be an official
+                # development subdomain. The address is only a configuration value in
+                # this isolated stack; nothing resolves or is exposed through it.
+                "FRONTEND_URLS": PRIVATE_CLOUD_FRONTEND_URLS,
                 "CI": "true",
                 "OPENMATES_CI_ISOLATED": "1",
                 "OPENMATES_CI_PRIVATE_CLOUD": "1",
