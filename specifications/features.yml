@@ -330,6 +330,7 @@ features:
     evidence:
       web: "Continue keeps established chats ordered by chat activity when they have an unsent draft."
       cli: "openmates inspirations"
+      rest_api: "The optional Rust curation writer atomically replaces a date and language set. Audit reads use stable batches, and removal requires a separate audit credential."
       sdk_npm: "sdk.inspirations facade (both)"
       sdk_pypi: "sdk.inspirations facade (both)"
   - id: embed-user-edits
@@ -388,7 +389,7 @@ features:
   - id: issue-reporting
     name: "Issue Reporting"
     kind: core
-    description: "Report a problem with optional diagnostic context and get a stable confirmation. Apple development has a separate opt-in startup timing pilot."
+    description: "Report a problem with optional diagnostic context and get a stable confirmation. Apple development has an opt-in performance and hang pilot."
     specifications: [feature.issue-reporting]
     release: v0.8.0-alpha
     surfaces: {web: implemented, apple: implemented, cli: implemented, tui: not_planned, rest_api: implemented, sdk_npm: not_planned, sdk_pypi: not_planned}
@@ -451,7 +452,7 @@ features:
   - id: message-input
     name: "Message Input"
     kind: core
-    description: "The chat composer: text, attachments, drafts, voice recording, suggestions and send."
+    description: "The chat composer: text, attachments, drafts, dictation, voice recording, suggestions and send."
     specifications: [feature.message-input]
     product_features: [image-upload]
     release: v0.5.0-alpha
@@ -492,8 +493,8 @@ features:
         description: "Action visibility, responsive parity, workspace controls"
         assertions: ["message-input.actions.*", "message-input.layout.*", "message-input.workspace.*"]
       - id: pii-highlighting
-        name: "PII highlighting"
-        description: "Detect, redact or exclude personal data in the composer"
+        name: "Privacy protection highlights"
+        description: "Highlight personal data before sending; Keep this, Never flag this word, and a send that stops on anything not yet shown"
         assertions: ["message-input.privacy-context", "pii.composer.*"]
       - id: mentions
         name: "Mentions"
@@ -529,9 +530,9 @@ features:
       sdk_npm: "OpenMatesNotifications in sdk.ts and sdk.py"
       sdk_pypi: "OpenMatesNotifications in sdk.ts and sdk.py"
   - id: pii-protection
-    name: "PII Placeholder Protection"
+    name: "Privacy Protection (personal data placeholders)"
     kind: core
-    description: "Personal data in a message is replaced with placeholders before it reaches the server or a model."
+    description: "Personal data the user saw highlighted is replaced with placeholders before it reaches the server or a model; users choose what counts as personal and which words are never flagged."
     specifications: [feature.pii-protection]
     product_features: [pii-detection]
     release: v0.5.0-alpha
@@ -1545,6 +1546,14 @@ features:
     flags: ["platform:ios"]
     release: unreleased
     surfaces: {web: not_planned, apple: implemented, watchos: implemented, cli: not_planned, tui: not_planned, rest_api: implemented, sdk_npm: not_planned, sdk_pypi: not_planned}
+  - id: apple-web-interface
+    name: "Apple app web interface"
+    kind: apple
+    description: "The iPhone app can show the web app full screen in a thin native shell, switchable with the native interface."
+    specifications: [feature.apple-web-interface]
+    flags: ["platform:ios"]
+    release: unreleased
+    surfaces: {web: implemented, apple: implemented, watchos: not_planned, cli: not_planned, tui: not_planned, rest_api: not_planned, sdk_npm: not_planned, sdk_pypi: not_planned}
   - id: apple-offline-workspaces
     name: "Apple offline workspaces"
     kind: apple

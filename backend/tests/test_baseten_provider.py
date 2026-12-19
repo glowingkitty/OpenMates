@@ -2,6 +2,7 @@
 
 # contract-test-file: infrastructure
 import asyncio
+from datetime import date
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,6 +23,9 @@ from backend.apps.ai.llm_providers.openai_shared import (
     ParsedOpenAIToolCall,
 )
 from backend.apps.ai.utils import llm_utils
+
+TARIFF_TODAY = date(2026, 11, 15)  # inside the DeepSeek cache tariff review window (2026-10-25 to 2026-11-25)
+pytestmark = pytest.mark.usefixtures("tariff_review_clock")
 
 
 def test_key_prefers_vault_and_rejects_import_sentinel(monkeypatch):

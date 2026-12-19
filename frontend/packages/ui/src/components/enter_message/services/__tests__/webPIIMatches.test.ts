@@ -90,9 +90,9 @@ describe('browser model PII span adaptation', () => {
   it('uses UTF16 offsets after emoji and keeps encrypted placeholder shape', () => {
     const nonce = vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000001');
     const text = '😀 Call Amina at 42 Maple Avenue';
-    const result = mergeWebPIIMatches(text, [entity(text, 'Amina'), entity(text, '42 Maple Avenue', 'STREET_NAME')]);
+    const result = mergeWebPIIMatches(text, [entity(text, 'Amina'), entity(text, '42', 'BUILDING_NUMBER'), entity(text, 'Maple Avenue', 'STREET_NAME')]);
     expect(result.map(m => [m.type, m.match, text.slice(m.startIndex, m.endIndex), m.placeholder])).toEqual([
-      ['PERSON_NAME', 'Amina', 'Amina', expect.stringMatching(/^\[PERSON_NAME_1_[0-9a-f]{16}\]$/)], ['ADDRESS', '42 Maple Avenue', '42 Maple Avenue', expect.stringMatching(/^\[ADDRESS_1_[0-9a-f]{16}\]$/)],
+      ['PERSON_NAME', 'Amina', 'Amina', expect.stringMatching(/^\[PERSON_NAME_1_[0-9a-f]{16}\]$/)], ['ADDRESS', '42', '42', expect.stringMatching(/^\[ADDRESS_1_[0-9a-f]{16}\]$/)], ['ADDRESS', 'Maple Avenue', 'Maple Avenue', expect.stringMatching(/^\[ADDRESS_2_[0-9a-f]{16}\]$/)],
     ]);
     expect(() => mergeWebPIIMatches(text, [{ ...entity(text, 'Amina'), start: 7 }])).toThrow('invalid character offsets');
     nonce.mockRestore();
@@ -156,12 +156,12 @@ describe('browser model PII span adaptation', () => {
   // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,pii.surface.semantic-parity
   it('keeps URLs, placeholders and UUIDs intact, and ignores ORG/URL and version false positives', () => {
     const text = 'https://example.org/Amina [PERSON_NAME_1] 123e4567-e89b-42d3-a456-426614174000 version 3.14.159 OpenMates';
-    expect(mergeWebPIIMatches(text, [entity(text, 'Amina'), entity(text, 'PERSON_NAME'), entity(text, '123e4567'), entity(text, '3.14.159', 'IP_ADDRESS'), entity(text, 'OpenMates', 'ORG')])).toEqual([]);
+    expect(mergeWebPIIMatches(text, [entity(text, 'Amina'), entity(text, 'PERSON_NAME'), entity(text, '123e4567'), entity(text, '3.14.159', 'IP_ADDRESS'), entity(text, 'OpenMates', 'ORG')], { disabledCategories: new Set(['organisations']) })).toEqual([]);
   });
   // contract-test: supporting surface=gui.web assertions=pii.composer.city-not-personal
   it('does not treat a standalone city or state as personal data', () => {
     const text = 'Tell me about the history of Berlin and the economy of Bavaria.';
-    expect(mergeWebPIIMatches(text, [entity(text, 'Berlin', 'CITY'), entity(text, 'Bavaria', 'STATE')])).toEqual([]);
+    expect(mergeWebPIIMatches(text, [entity(text, 'Berlin', 'CITY'), entity(text, 'Bavaria', 'STATE')], { disabledCategories: new Set(['cities']) })).toEqual([]);
   });
 
   // contract-test: supporting surface=gui.web assertions=pii.composer.city-not-personal
@@ -170,7 +170,7 @@ describe('browser model PII span adaptation', () => {
     const matches = mergeWebPIIMatches(text, [
       entity(text, 'Hauptstrasse', 'STREET_NAME'), entity(text, '5', 'BUILDING_NUMBER'),
       entity(text, '10115', 'ZIP_CODE'), entity(text, 'Berlin', 'CITY'), entity(text, 'Hamburg', 'CITY'),
-    ]);
+    ], { disabledCategories: new Set(['cities']) });
     expect(matches.map(match => [match.type, match.match])).toEqual([
       ['ADDRESS', 'Hauptstrasse'], ['ADDRESS', '5'], ['ADDRESS', '10115'], ['ADDRESS', 'Berlin'],
     ]);
@@ -201,5 +201,30 @@ describe('browser model PII span adaptation', () => {
     expect(mergeWebPIIMatches(text, [entity(text, 'Same'), entity(text, 'Your')])).toEqual([]);
     const full = 'Same Smith wrote to Anna.';
     expect(mergeWebPIIMatches(full, [entity(full, 'Same'), entity(full, 'Smith', 'SURNAME'), entity(full, 'Anna')]).map(match => match.match)).toEqual(['Same', 'Smith', 'Anna']);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=pii.composer.category-choices,pii.composer.city-not-personal
+  it('keeps street addresses whole, drops lone streets and treats cities and organisations as their own kinds', () => {
+    const lone = 'We met at Brandenburger Tor today';
+    expect(mergeWebPIIMatches(lone, [entity(lone, 'Brandenburger Tor', 'STREET_NAME')])).toEqual([]);
+    const berlin = 'I love Berlin in spring';
+    expect(mergeWebPIIMatches(berlin, [entity(berlin, 'Berlin', 'CITY')], { disabledCategories: new Set(['cities']) })).toEqual([]);
+    expect(mergeWebPIIMatches(berlin, [entity(berlin, 'Berlin', 'CITY')]).map(m => m.type)).toEqual(['CITY']);
+    const full = 'Kastanienallee 41, 10435 Berlin';
+    const parts = [entity(full, 'Kastanienallee', 'STREET_NAME'), entity(full, '41', 'BUILDING_NUMBER'), entity(full, '10435', 'ZIP_CODE'), entity(full, 'Berlin', 'CITY')];
+    expect(mergeWebPIIMatches(full, parts, { disabledCategories: new Set(['cities']) }).map(m => [m.type, m.match])).toEqual([['ADDRESS', 'Kastanienallee'], ['ADDRESS', '41'], ['ADDRESS', '10435'], ['ADDRESS', 'Berlin']]);
+    const org = 'Lunch at Café Einstein';
+    expect(mergeWebPIIMatches(org, [entity(org, 'Café Einstein', 'ORG')], { disabledCategories: new Set(['organisations']) })).toEqual([]);
+    expect(mergeWebPIIMatches(org, [entity(org, 'Café Einstein', 'ORG')]).map(m => m.type)).toEqual(['ORGANISATION']);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=pii.composer.highlight-choices
+  it('never flags texts on the neverFlag list but keeps mandatory secrets', () => {
+    const text = 'Jana Wolff wrote to Anna';
+    const names = [entity(text, 'Jana'), entity(text, 'Wolff', 'SURNAME'), entity(text, 'Anna')];
+    expect(mergeWebPIIMatches(text, names, { neverFlag: [' jana wolff '] }).map(m => m.match)).toEqual(['Anna']);
+    expect(mergeWebPIIMatches(text, names, { neverFlag: ['Jana'] }).map(m => m.match)).toEqual(['Wolff', 'Anna']);
+    const key = `key sk-ant-api03-${'A'.repeat(40)}`;
+    expect(detectPII(key, { neverFlag: [key.slice(4)] }).length).toBeGreaterThan(0);
   });
 });

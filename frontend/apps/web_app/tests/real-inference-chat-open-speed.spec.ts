@@ -1,0 +1,272 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- CommonJS test helpers. */
+// proof-audio: not_required reason=text chat open timing only, no audio is played or recorded
+/**
+ * Chat open speed in the isolated real-inference CI stack (TASK-3650).
+ *
+ * Real Claude Haiku 5.5 chats (the lane's model, helpers/real-inference-model.ts, set as the
+ * account default through the CLI)
+ * on one fresh CI account, like for like:
+ *   - few embeds: short plain answers;
+ *   - many embeds: answers with several code blocks (code embed previews) and a table.
+ * Opens measured from the sidebar, each with a step breakdown:
+ *   after-reply  right after a reply finished (leftover core work still running);
+ *   cached       the same browser, chats already opened once (second pass);
+ *   fresh-device a second, empty browser context of the same account.
+ * Per open: click -> first readable frame (text visible, helpers/personal-devtest-web-timing.ts)
+ * -> history settled; the fixed-name stage marks (openmates:open:*, openmates:rust:*) relative to
+ * the click; layout shift after the first readable frame (CLS) and embed previews that appear
+ * only after it (pop-in); WebSocket frame types sent and received during the open.
+ * The report (JSON + markdown table) is attached as chat-open-speed.{json,md}.
+ *
+ * Gates (owner, 19 Dec): cached opens show text well under 200 ms; no open shifts its text
+ * after the first readable frame (CLS ~ 0) and no embed preview pops in late.
+ * Run: ci_coordinator.py submit --mode e2e --spec real-inference-chat-open-speed.spec.ts
+ */
+import { writeFileSync } from 'node:fs';
+import { armSelectedFrameProbe, takeSelectedFrameProbe } from './helpers/personal-devtest-web-timing';
+
+const { test, expect } = require('./console-monitor');
+const { createSignupLogger, createStepScreenshotter, getTestAccount } = require('./signup-flow-helpers');
+const { focusMessageEditor, loginToTestAccount, startNewChat, declareTestState, createIsolatedBrowserContext } = require('./helpers/chat-test-helpers');
+const { requireRealInference } = require('./helpers/real-inference-guard');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const { createWorkflowCliHome, removeWorkflowCliHome, loginWorkflowCliViaPair, runWorkflowCli, workflowApiUrl } =
+	require('./helpers/workflow-cli-e2e-helpers');
+
+// Seed model: the lane's model (Claude Haiku 5.5, Anthropic direct) set as the account default
+// through the CLI, as real-inference-project-embed-follow-up does; prompts then go out from the
+// composer without an @mention.
+const MODEL = realInferenceModel();
+const ROW_SELECTOR = '[data-testid="activity-history-wrapper"] [data-testid="chat-item-wrapper"][data-chat-id]';
+const CACHED_TEXT_BUDGET_MS = Number(process.env.CHAT_OPEN_CACHED_BUDGET_MS || '200');
+const GATES = process.env.CHAT_OPEN_GATES !== '0';
+const CHATS: { kind: 'few' | 'many'; prompt: string }[] = [
+	{ kind: 'few', prompt: 'Name three colours of the rainbow, comma separated, nothing else.' },
+	{ kind: 'many', prompt: 'Show five tiny hello world programs, one each in Python, JavaScript, Rust, Go and Bash, each in its own fenced code block with a one-line explanation, then a markdown table comparing the five languages by typing and speed.' },
+	{ kind: 'few', prompt: 'Give me three short tips for sleeping better.' },
+	{ kind: 'many', prompt: 'Write three small Python functions (fibonacci, is_prime, reverse_words), each in its own fenced code block, then show a SQL query and a JSON example, each in its own fenced code block.' },
+];
+
+
+type Open = Record<string, unknown> & { label: string; kind: string; first_readable_ms: number | null };
+
+/** Records WebSocket frame types with their time, for the per-open frame summary. */
+function watchFrames(page: any, frames: { at: number; dir: 'in' | 'out'; type: string }[]): void {
+	page.on('websocket', (socket: any) => {
+		const record = (dir: 'in' | 'out') => (frame: any) => {
+			try {
+				const type = JSON.parse(String(frame.payload))?.type;
+				if (typeof type === 'string' && /^[a-z_]{1,60}$/.test(type)) frames.push({ at: Date.now(), dir, type });
+			} catch { /* Binary or non-JSON frames carry no type. */ }
+		};
+		socket.on('framereceived', record('in'));
+		socket.on('framesent', record('out'));
+	});
+}
+
+/** Browser console lines of the send path, kept for the report when a send is rejected. */
+const sendConsole: string[] = [];
+function watchSendConsole(page: any): void {
+	page.on('console', (message: any) => {
+		const text = String(message.text());
+		if (message.type() === 'error' || message.type() === 'warning' || /handleSend|send|privacy|model selection|offline/i.test(text))
+			sendConsole.push(`${new Date().toISOString()} ${message.type()} ${text.slice(0, 400)}`);
+	});
+}
+
+async function sendWithModel(page: any, prompt: string, log: (line: string) => void): Promise<string> {
+	await startNewChat(page, log);
+	await focusMessageEditor(page.getByTestId('message-editor'));
+	await page.keyboard.insertText(prompt);
+	await expect(page.getByTestId('message-editor')).toContainText(prompt);
+	await page.locator('[data-action="send-message"]').click();
+	// The local privacy check can hold a send on a false alarm (it marked "plus" as personal data,
+	// TASK-1767, and Keep all did not stop the next send from flagging it again). The banner says
+	// "press send again to hide it": the spec does that, so seeding never stalls on such a hold, and
+	// records what was marked.
+	const banner = page.getByTestId('pii-warning-banner');
+	const accepted = page.getByTestId('message-user').last();
+	await expect(banner.or(accepted)).toBeVisible({ timeout: 20_000 });
+	if (await banner.isVisible()) {
+		const held = (await page.locator('[data-testid="pii-highlight"]').allInnerTexts()).join(', ');
+		log(`privacy check held the send (marked: ${held}); sending again so it is hidden`);
+		sendConsole.push(`${new Date().toISOString()} spec privacy hold on: ${held}`);
+		await page.locator('[data-action="send-message"]').click();
+	}
+	await expect(page).toHaveURL(/chat-id=[a-zA-Z0-9-]+/, { timeout: 20_000 });
+	// A rejected send restores the prompt into the composer and shows no user message.
+	await expect(page.getByTestId('message-user').last(), 'send was accepted (browser console: send-console.txt)').toBeVisible({ timeout: 20_000 });
+	await expect(page.getByTestId('message-user').last().getByText('Sending...')).not.toBeVisible({ timeout: 30_000 });
+	const generatedBy = page.getByTestId('message-assistant').last().getByTestId('generated-by');
+	await expect(generatedBy).toBeVisible({ timeout: 180_000 });
+	await expect(generatedBy).toContainText(MODEL.generatedBy);
+	const chatId = page.url().match(/chat-id=([a-zA-Z0-9-]+)/)?.[1];
+	if (!chatId) throw new Error('No chat id after send');
+	return chatId;
+}
+
+async function ensureSidebar(page: any): Promise<void> {
+	const sidebar = page.getByTestId('activity-history-wrapper');
+	if (!(await sidebar.isVisible())) await page.getByTestId('sidebar-toggle').click();
+	await page.locator(ROW_SELECTOR).first().waitFor({ state: 'visible', timeout: 45_000 });
+}
+
+/** Opens one chat from the sidebar and returns its measured breakdown. */
+async function measureOpen(page: any, frames: { at: number; dir: string; type: string }[], chatId: string, label: string, kind: string): Promise<Open> {
+	await ensureSidebar(page);
+	const row = page.locator(`${ROW_SELECTOR}[data-chat-id="${chatId}"]`);
+	await row.scrollIntoViewIfNeeded();
+	await page.evaluate(armSelectedFrameProbe, { rowSelector: ROW_SELECTOR, chatId, timeoutMs: 20_000 });
+	await page.evaluate(() => {
+		const w = window as any;
+		const state = w.__openSpeed = { clickAt: null as number | null, firstAt: null as number | null, shifts: [] as { at: number; value: number }[],
+			embedsAtFirst: 0, maxEmbeds: 0, placeholdersAtFirst: 0, heightAtFirst: 0, lastChange: null as number | null, sig: '', done: false, observer: null as PerformanceObserver | null };
+		state.observer = new PerformanceObserver((list) => {
+			for (const entry of list.getEntries() as any[]) state.shifts.push({ at: entry.startTime, value: entry.value });
+		});
+		state.observer.observe({ type: 'layout-shift', buffered: false });
+		document.addEventListener('click', () => { state.clickAt = performance.now(); }, { capture: true, once: true });
+		const tick = () => {
+			if (state.done) return;
+			if (state.clickAt !== null) {
+				const history = document.querySelector('[data-testid="chat-history-content"]');
+				const embeds = history?.querySelectorAll('[data-embed-id]').length ?? 0;
+				const messages = history?.querySelectorAll('[data-message-id]').length ?? 0;
+				const height = Math.round(history?.getBoundingClientRect().height ?? 0);
+				const sig = `${messages}:${embeds}:${height}`;
+				if (sig !== state.sig) { state.sig = sig; state.lastChange = performance.now(); }
+				state.maxEmbeds = Math.max(state.maxEmbeds, embeds);
+			}
+			requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	});
+	const clickWall = Date.now();
+	await row.click();
+	const first = await page.evaluate(takeSelectedFrameProbe);
+	await page.evaluate((firstMs: number | null) => {
+		const s = (window as any).__openSpeed;
+		if (firstMs === null || s.clickAt === null) return;
+		s.firstAt = s.clickAt + firstMs;
+		const history = document.querySelector('[data-testid="chat-history-content"]');
+		s.embedsAtFirst = history?.querySelectorAll('[data-embed-id]').length ?? 0;
+		s.placeholdersAtFirst = history?.querySelectorAll('[data-embed-placeholder]').length ?? 0;
+		s.heightAtFirst = Math.round(history?.getBoundingClientRect().height ?? 0);
+	}, first.click_to_readable_frame_ms);
+	await page.waitForFunction(() => {
+		const s = (window as any).__openSpeed;
+		return s.lastChange !== null && performance.now() - s.lastChange > 1500;
+	}, null, { timeout: 30_000 }).catch(() => null);
+	const result = await page.evaluate(() => {
+		const s = (window as any).__openSpeed;
+		s.done = true; s.observer?.disconnect();
+		const history = document.querySelector('[data-testid="chat-history-content"]');
+		const after = (t: number | null) => s.shifts.filter((e: { at: number }) => t !== null && e.at >= t).reduce((sum: number, e: { value: number }) => sum + e.value, 0);
+		const marks: Record<string, number> = {};
+		for (const m of performance.getEntriesByType('mark')) {
+			if (!m.name.startsWith('openmates:') || s.clickAt === null || m.startTime < s.clickAt - 5 || m.startTime > s.clickAt + 15000) continue;
+			const name = m.name.replace('openmates:', '');
+			if (!(name in marks)) marks[name] = Math.round(m.startTime - s.clickAt);
+		}
+		return {
+			settled_ms: s.lastChange !== null && s.clickAt !== null ? Math.round(s.lastChange - s.clickAt) : null,
+			cls_after_click: Number(after(s.clickAt).toFixed(4)),
+			cls_after_first_readable: Number(after(s.firstAt).toFixed(4)),
+			embeds_at_first_readable: s.embedsAtFirst,
+			placeholders_at_first_readable: s.placeholdersAtFirst,
+			embeds_final: history?.querySelectorAll('[data-embed-id]').length ?? 0,
+			height_growth_after_first_readable: Math.round(history?.getBoundingClientRect().height ?? 0) - s.heightAtFirst,
+			history_source: document.documentElement.dataset.rustCoreHistorySource ?? null,
+			marks,
+		};
+	});
+	const window = frames.filter(f => f.at >= clickWall && f.at - clickWall < 15_000);
+	const frameCounts: Record<string, number> = {};
+	for (const f of window) frameCounts[`${f.dir}:${f.type}`] = (frameCounts[`${f.dir}:${f.type}`] ?? 0) + 1;
+	return { label, kind, first_readable_ms: first.click_to_readable_frame_ms, outcome: first.outcome, ...result, frames: frameCounts };
+}
+
+function median(values: (number | null)[]): number | null {
+	const v = values.filter((x): x is number => typeof x === 'number').sort((a, b) => a - b);
+	if (!v.length) return null;
+	return v.length % 2 ? v[(v.length - 1) / 2] : Math.round((v[v.length / 2 - 1] + v[v.length / 2]) / 2);
+}
+
+function markdown(opens: Open[]): string {
+	const groups = new Map<string, Open[]>();
+	for (const o of opens) groups.set(`${o.label}/${o.kind}`, [...(groups.get(`${o.label}/${o.kind}`) ?? []), o]);
+	const lines = ['| open | n | first text (median ms) | settled (median ms) | max CLS after text | late embeds |', '|---|---|---|---|---|---|'];
+	for (const [key, list] of groups) {
+		lines.push(`| ${key} | ${list.length} | ${median(list.map(o => o.first_readable_ms))} | ${median(list.map(o => o.settled_ms as number))} | ${Math.max(...list.map(o => o.cls_after_first_readable as number))} | ${list.reduce((n, o) => n + Math.max(0, (o.embeds_final as number) - (o.embeds_at_first_readable as number)), 0)} |`);
+	}
+	return lines.join('\n');
+}
+
+// contract-test: direct surface=gui.web assertions=chat-navigation.open.local-first-coherent,chat-navigation.open.visible-embed-previews
+test('opening a chat shows its text at once and nothing shifts afterwards', async ({ page, browser }: { page: any; browser: any }, testInfo: any) => {
+	test.setTimeout(20 * 60 * 1000);
+	requireRealInference('chat open speed', process.env.PLAYWRIGHT_TEST_BASE_URL ?? '');
+	if (!getTestAccount().email) throw new Error('Real-inference CI requires a provisioned test account.');
+	const frames: { at: number; dir: 'in' | 'out'; type: string }[] = [];
+	watchFrames(page, frames);
+	watchSendConsole(page);
+	const log = createSignupLogger('CHAT_OPEN_SPEED');
+	const cliHome = createWorkflowCliHome('chat-open-speed');
+	try {
+		const apiUrl = workflowApiUrl();
+		await loginWorkflowCliViaPair(page, apiUrl, cliHome, 'CHAT_OPEN_SPEED');
+		const defaults = await runWorkflowCli(apiUrl, cliHome, ['settings', 'ai', 'models', 'set-defaults',
+			'--simple', MODEL.cliId, '--complex', MODEL.cliId, '--most-demanding', MODEL.cliId, '--json']);
+		expect(defaults.code, defaults.stderr).toBe(0);
+	} finally {
+		removeWorkflowCliHome(cliHome);
+	}
+	await page.goto(process.env.PLAYWRIGHT_TEST_BASE_URL || '/');
+
+	// Seed the chats with real replies; the last reply is followed directly by two opens.
+	const chats: { id: string; kind: 'few' | 'many' }[] = [];
+	try {
+		for (const chat of CHATS) chats.push({ id: await sendWithModel(page, chat.prompt, log), kind: chat.kind });
+	} finally {
+		writeFileSync(testInfo.outputPath('send-console.txt'), sendConsole.join('\n') || '(no matching console lines)');
+		await testInfo.attach('send-console.txt', { path: testInfo.outputPath('send-console.txt'), contentType: 'text/plain' });
+	}
+	const opens: Open[] = [];
+	opens.push(await measureOpen(page, frames, chats[0].id, 'after-reply', chats[0].kind));
+	opens.push(await measureOpen(page, frames, chats[1].id, 'after-reply', chats[1].kind));
+	await page.waitForTimeout(5_000); // playwright-determinism: allow (timing probe: let post-reply work finish before steady-state opens)
+
+	// Warm pass, then the measured cached pass.
+	for (const chat of chats) await measureOpen(page, frames, chat.id, 'warm', chat.kind);
+	for (const chat of chats) opens.push(await measureOpen(page, frames, chat.id, 'cached', chat.kind));
+
+	// A second, empty browser of the same account: nothing of these chats is cached there.
+	const context = await createIsolatedBrowserContext(browser, declareTestState({ auth: 'second login of the same CI account', browserStorage: 'fresh', account: 'the spec CI account',
+		chat: 'the chats this spec created', notifications: 'unchanged', securityReminders: 'unchanged' }));
+	try {
+		const fresh = await context.newPage();
+		const freshFrames: { at: number; dir: 'in' | 'out'; type: string }[] = [];
+		watchFrames(fresh, freshFrames);
+		await loginToTestAccount(fresh, log, createStepScreenshotter(log));
+		await fresh.waitForTimeout(8_000); // playwright-determinism: allow (timing probe: let the initial sync settle)
+		for (const chat of [...chats].reverse()) opens.push(await measureOpen(fresh, freshFrames, chat.id, 'fresh-device', chat.kind));
+		await testInfo.attach('fresh-device-last-open', { body: await fresh.screenshot(), contentType: 'image/png' });
+	} finally {
+		await context.close();
+	}
+	await testInfo.attach('cached-last-open', { body: await page.screenshot(), contentType: 'image/png' });
+
+	const report = { model: MODEL.providerLabel, measured_at: new Date().toISOString(), opens, table: markdown(opens) };
+	await testInfo.attach('chat-open-speed.json', { body: JSON.stringify(report, null, 2), contentType: 'application/json' });
+	await testInfo.attach('chat-open-speed.md', { body: report.table, contentType: 'text/markdown' });
+	console.log('CHAT_OPEN_SPEED_REPORT ' + JSON.stringify(report));
+
+	for (const o of opens) expect.soft(o.outcome, `${o.label}/${o.kind} shows readable text`).toBe('visible');
+	if (!GATES) return;
+	for (const o of opens) {
+		expect.soft(o.cls_after_first_readable as number, `${o.label}/${o.kind}: no layout shift after the text is shown`).toBeLessThan(0.01);
+		expect.soft((o.embeds_final as number) - (o.embeds_at_first_readable as number), `${o.label}/${o.kind}: no embed preview pops in after the text`).toBeLessThanOrEqual(0);
+	}
+	const cached = opens.filter(o => o.label === 'cached');
+	expect.soft(median(cached.map(o => o.first_readable_ms)) as number, 'cached opens show text well under 200 ms').toBeLessThan(CACHED_TEXT_BUDGET_MS);
+});

@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 """
 CLI bank-transfer gift-card purchase contract tests.
 
@@ -32,6 +33,8 @@ if "botocore" not in sys.modules:
     botocore_exceptions_module.ReadTimeoutError = Exception
     botocore_exceptions_module.ConnectTimeoutError = Exception
     botocore_exceptions_module.EndpointConnectionError = Exception
+    botocore_exceptions_module.ConnectionClosedError = Exception
+    botocore_exceptions_module.HTTPClientError = Exception
     sys.modules["botocore"] = botocore_module
     sys.modules["botocore.config"] = botocore_config_module
     sys.modules["botocore.exceptions"] = botocore_exceptions_module

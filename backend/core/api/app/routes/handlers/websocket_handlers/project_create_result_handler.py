@@ -38,6 +38,7 @@ from backend.core.api.app.services.project_write_authorization_service import (
     ProjectWriteAuthorizationService,
     focus_id_hash,
 )
+from backend.shared.python_utils.tracing.ws_span_helper import end_ws_handler_span, start_ws_handler_span
 
 logger = logging.getLogger(__name__)
 
@@ -98,40 +99,45 @@ async def _announce_created_focus(*, cache_service: Any, service: ProjectCreateR
 async def handle_project_create_result(
     *, websocket: Any, manager: Any, cache_service: Any, directus_service: Any,
     user_id: str, device_fingerprint_hash: str, payload: dict[str, Any],
+    user_otel_attrs: dict | None = None,
 ) -> None:
-    chat_id = payload.get("chat_id") if isinstance(payload, dict) else None
-    request_id = payload.get("request_id") if isinstance(payload, dict) else None
+    _otel_span, _otel_token = start_ws_handler_span("project_create_result", user_id, payload, user_otel_attrs)
     try:
-        report = parse_project_create_result(payload)
-        if not manager.can_execute_project_create(user_id, device_fingerprint_hash, report["chat_id"]):
-            raise ProjectWriteAuthorizationError("PROJECT_EXECUTOR_NOT_READY")
-        service = ProjectCreateRequestService(cache_service)
-        pending = await service.require_pending(user_id=user_id, chat_id=report["chat_id"],
-                                                request_id=report["request_id"])
-        require_report_matches_location(pending, report)
-        if report["status"] == "created":
-            await _require_created_project(
-                authorization=ProjectWriteAuthorizationService(directus_service, cache_service),
-                user_id=user_id, pending=pending, report=report,
+        chat_id = payload.get("chat_id") if isinstance(payload, dict) else None
+        request_id = payload.get("request_id") if isinstance(payload, dict) else None
+        try:
+            report = parse_project_create_result(payload)
+            if not manager.can_execute_project_create(user_id, device_fingerprint_hash, report["chat_id"]):
+                raise ProjectWriteAuthorizationError("PROJECT_EXECUTOR_NOT_READY")
+            service = ProjectCreateRequestService(cache_service)
+            pending = await service.require_pending(user_id=user_id, chat_id=report["chat_id"],
+                                                    request_id=report["request_id"])
+            require_report_matches_location(pending, report)
+            if report["status"] == "created":
+                await _require_created_project(
+                    authorization=ProjectWriteAuthorizationService(directus_service, cache_service),
+                    user_id=user_id, pending=pending, report=report,
+                )
+            await service.claim(user_id=user_id, request_id=report["request_id"])
+            await service.finish(user_id=user_id, chat_id=report["chat_id"], request_id=report["request_id"])
+            if report["status"] == "created":
+                await _announce_created_focus(cache_service=cache_service, service=service, user_id=user_id,
+                                              pending=pending, report=report)
+            # error_code is a validated stable code (never content); without it a
+            # client-side failure is invisible in the server logs.
+            logger.info("Project create result chat=%s request_id=%s status=%s error_code=%s",
+                        report["chat_id"], report["request_id"], report["status"], report.get("error_code"))
+            await dispatch_async_skill_continuation(
+                cache_service=cache_service, async_task_id=report["request_id"],
+                completed_results=[continuation_result(pending, report)],
             )
-        await service.claim(user_id=user_id, request_id=report["request_id"])
-        await service.finish(user_id=user_id, chat_id=report["chat_id"], request_id=report["request_id"])
-        if report["status"] == "created":
-            await _announce_created_focus(cache_service=cache_service, service=service, user_id=user_id,
-                                          pending=pending, report=report)
-        # error_code is a validated stable code (never content); without it a
-        # client-side failure is invisible in the server logs.
-        logger.info("Project create result chat=%s request=%s status=%s error_code=%s",
-                    report["chat_id"], report["request_id"], report["status"], report.get("error_code"))
-        await dispatch_async_skill_continuation(
-            cache_service=cache_service, async_task_id=report["request_id"],
-            completed_results=[continuation_result(pending, report)],
-        )
-        await websocket.send_json({"type": PROJECT_CREATE_CONFIRMED_EVENT, "payload": {
-            "chat_id": report["chat_id"], "request_id": report["request_id"], "status": report["status"],
-        }})
-    except ProjectWriteAuthorizationError as exc:
-        await websocket.send_json({"type": PROJECT_CREATE_ERROR_EVENT, "payload": {
-            "chat_id": chat_id if isinstance(chat_id, str) else None,
-            "request_id": request_id if isinstance(request_id, str) else None, "code": exc.code,
-        }})
+            await websocket.send_json({"type": PROJECT_CREATE_CONFIRMED_EVENT, "payload": {
+                "chat_id": report["chat_id"], "request_id": report["request_id"], "status": report["status"],
+            }})
+        except ProjectWriteAuthorizationError as exc:
+            await websocket.send_json({"type": PROJECT_CREATE_ERROR_EVENT, "payload": {
+                "chat_id": chat_id if isinstance(chat_id, str) else None,
+                "request_id": request_id if isinstance(request_id, str) else None, "code": exc.code,
+            }})
+    finally:
+        end_ws_handler_span(_otel_span, _otel_token)

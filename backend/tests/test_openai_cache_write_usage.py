@@ -16,6 +16,8 @@ from backend.apps.ai.llm_providers.openai_shared import openai_cache_write_token
 from backend.apps.ai.processing.model_usage_tracker import build_model_usage_breakdown
 from backend.shared.python_schemas.llm_usage import normalize_provider_usage
 
+pytestmark = pytest.mark.usefixtures("tariff_review_clock")
+
 
 def test_responses_preserves_reported_write_and_missing_versus_zero() -> None:
     def response(details: dict) -> dict:

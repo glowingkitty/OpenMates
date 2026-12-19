@@ -8,7 +8,10 @@ fn invocation(flags: &[(&str, Value)], positionals: &[&str]) -> Invocation {
     Invocation {
         path: vec!["remote-access".into()],
         positionals: positionals.iter().map(|p| (*p).to_owned()).collect(),
-        flags: flags.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect::<BTreeMap<_, _>>(),
+        flags: flags
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), v.clone()))
+            .collect::<BTreeMap<_, _>>(),
     }
 }
 
@@ -47,9 +50,14 @@ fn task_cache_is_an_explicit_gap() {
 #[test]
 fn positional_and_internal_options_are_refused() {
     assert!(code(preflight(&invocation(&[], &["folder"]))).contains("--path <folder>"));
-    assert!(code(preflight(&invocation(&[("source-id", json!("x"))], &[]))).contains("--source-id"));
+    assert!(
+        code(preflight(&invocation(&[("source-id", json!("x"))], &[]))).contains("--source-id")
+    );
     assert_eq!(
-        code(preflight(&invocation(&[("write-policy", json!("sometimes"))], &[]))),
+        code(preflight(&invocation(
+            &[("write-policy", json!("sometimes"))],
+            &[]
+        ))),
         "invalid_write_policy"
     );
 }
@@ -57,7 +65,12 @@ fn positional_and_internal_options_are_refused() {
 #[test]
 fn valid_flags_pass_preflight_to_the_authenticated_run() {
     let ok = invocation(
-        &[("path", json!(["/tmp"])), ("personal", json!(true)), ("write-policy", json!("always_ask")), ("project", json!("new"))],
+        &[
+            ("path", json!(["/tmp"])),
+            ("personal", json!(true)),
+            ("write-policy", json!("always_ask")),
+            ("project", json!("new")),
+        ],
         &[],
     );
     assert!(supported(&ok));

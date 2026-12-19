@@ -50,7 +50,7 @@ struct DevComponentPreviewView: View {
         let allowedKeys: Set<String>
         switch component {
         case .login, .signup, .history, .sidebar, .welcome, .followUpSuggestions, .tasks, .projects: allowedKeys = []
-        case .notification, .sharedRecipient, .workspaceSwitcher, .dailyInspiration, .storage: allowedKeys = []
+        case .notification, .sharedRecipient, .workspaceSwitcher, .dailyInspiration, .storage, .privacyProtection: allowedKeys = []
         case .workflows:
             allowedKeys = []
             guard ["short-template", "home"].contains(configuration.variant) else {
@@ -371,6 +371,8 @@ private struct DevComponentPreviewCanvas: View {
     @ViewBuilder
     private func component(viewport: CGSize) -> some View {
         switch configuration.component {
+        case .privacyProtection:
+            DevPrivacyProtectionPreviewFixture(variant: configuration.variant)
         case .storage:
             DevStoragePreviewFixture(variant: configuration.variant)
         case .workspaceSwitcher:

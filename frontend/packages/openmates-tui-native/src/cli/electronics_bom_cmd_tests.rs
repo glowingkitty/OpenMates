@@ -44,7 +44,8 @@ async fn json_output_has_the_stable_keys() {
     let i = invocation(&[("parts", json!("RP2350B")), ("json", json!(true))]);
     let out = flow(&i, |_| async { Ok(response("RP2350B", 0)) })
         .await
-        .ok().unwrap();
+        .ok()
+        .unwrap();
     let value: Value = serde_json::from_str(&out.stdout).unwrap();
     assert_eq!(value["out_of_stock"], json!(["RP2350B"]));
     assert_eq!(value["currency"], "USD");
@@ -55,11 +56,13 @@ async fn json_output_has_the_stable_keys() {
 fn bad_input_is_refused_with_a_clear_message() {
     assert!(read_input(&invocation(&[])).is_err());
     assert!(read_input(&invocation(&[("parts", json!("A")), ("file", json!("x"))])).is_err());
-    assert!(read_input(&invocation(&[
-        ("parts", json!("A")),
-        ("boards", json!("0"))
-    ]))
-    .is_err());
+    assert!(
+        read_input(&invocation(&[
+            ("parts", json!("A")),
+            ("boards", json!("0"))
+        ]))
+        .is_err()
+    );
     assert!(read_input(&invocation(&[("parts", json!("A")), ("query", json!("x"))])).is_err());
     assert!(supported(&invocation(&[])));
 }

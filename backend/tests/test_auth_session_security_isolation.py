@@ -211,6 +211,7 @@ def durable_session(monkeypatch):
         get_user_device_hashes=AsyncMock(return_value=["known-device"]),
         get_user_passkeys=AsyncMock(return_value=[{"id": "passkey"}]),
         add_user_device_hash=AsyncMock(), update_user=AsyncMock(),
+        get_user_fields_direct=AsyncMock(return_value={}),
     )
 
     async def verify(request, *_args, **_kwargs):
@@ -289,6 +290,16 @@ def test_pending_risk_leaves_sibling_authorized_and_only_verified_session_resume
     assert state.rows[token_hash("sibling-token")] == original_rows[token_hash("sibling-token")]
     assert state.rows[token_hash("other-account-token")] == original_rows[token_hash("other-account-token")]
     assert state.cache.values["user_tokens:user-2"] == other_metadata
+
+
+# contract-test: supporting surface=rest_api assertions=apple-notifications.preview.readable
+@pytest.mark.parametrize("stored", [True, False])
+def test_session_returns_the_stored_push_notification_switch(durable_session, stored):
+    # Native apps register previews from this flag; an omitted field read as "off".
+    durable_session.user["push_notification_enabled"] = stored
+    result = asyncio.run(durable_session.call("sibling-token"))
+    assert result.success is True
+    assert result.user.push_notification_enabled is stored
 
 
 # contract-test: direct surface=rest_api assertions=auth.session.risk-reauth,auth.session.isolation

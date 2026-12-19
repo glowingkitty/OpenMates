@@ -14,6 +14,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 const MIN_PII_TEXT_LENGTH: usize = 6;
+/// Categories whose matches `neverFlag` may never suppress.
+pub(crate) const MANDATORY_CATEGORIES: &[&str] =
+    &["api_keys", "generic_secrets", "private_keys", "jwt_tokens"];
 
 /// One detected span; `text[start..end]` (UTF-16) is the matched text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,23 +50,40 @@ pub(crate) struct Options {
     pub excluded_ids: HashSet<String>,
     /// Disabled settings categories.
     pub disabled_categories: HashSet<String>,
+    /// Texts (trimmed, lowercased) the user never wants flagged (`neverFlag`).
+    never_flag: Vec<String>,
     entries: Vec<PersonalEntry>,
 }
 
 impl Options {
     /// Options with only disabled categories (internal callers).
     pub(crate) fn with_disabled(categories: &[&str]) -> Self {
-        Self { disabled_categories: categories.iter().map(|c| (*c).to_string()).collect(), ..Self::default() }
+        Self {
+            disabled_categories: categories.iter().map(|c| (*c).to_string()).collect(),
+            ..Self::default()
+        }
     }
 
     /// Same options without exclusions (`{...options, excludedIds: undefined}`).
     pub(crate) fn without_exclusions(&self) -> Self {
-        Self { excluded_ids: HashSet::new(), ..self.clone() }
+        Self {
+            excluded_ids: HashSet::new(),
+            never_flag: Vec::new(),
+            ..self.clone()
+        }
+    }
+
+    /// True when `text` (trimmed, case-insensitive) equals a `neverFlag` entry.
+    pub(crate) fn is_never_flag(&self, text: &str) -> bool {
+        !self.never_flag.is_empty() && self.never_flag.contains(&js_trim(text).to_lowercase())
     }
 
     /// The configured replacement tokens (`knownCustomPlaceholderRanges` input).
     pub(crate) fn replacement_tokens(&self) -> impl Iterator<Item = &str> {
-        self.entries.iter().map(|e| e.replace_with.as_str()).filter(|t| !t.is_empty())
+        self.entries
+            .iter()
+            .map(|e| e.replace_with.as_str())
+            .filter(|t| !t.is_empty())
     }
 
     /// Parses the JSON `options` object of the unit protocol.
@@ -71,11 +91,16 @@ impl Options {
     /// # Errors
     /// `protocol` when a member has the wrong type.
     pub(crate) fn from_json(value: Option<&Value>) -> Result<Self, String> {
-        let Some(value) = value.filter(|v| !v.is_null()) else { return Ok(Self::default()) };
+        let Some(value) = value.filter(|v| !v.is_null()) else {
+            return Ok(Self::default());
+        };
         let strings = |key: &str| -> Result<HashSet<String>, String> {
             match value.get(key) {
                 None | Some(Value::Null) => Ok(HashSet::new()),
-                Some(Value::Array(items)) => items.iter().map(|i| i.as_str().map(str::to_string).ok_or_else(|| protocol(()))).collect(),
+                Some(Value::Array(items)) => items
+                    .iter()
+                    .map(|i| i.as_str().map(str::to_string).ok_or_else(|| protocol(())))
+                    .collect(),
                 Some(_) => Err(protocol(())),
             }
         };
@@ -84,10 +109,14 @@ impl Options {
             None | Some(Value::Null) => {}
             Some(Value::Array(items)) => {
                 for item in items {
-                    let text = |key: &str| item.get(key).and_then(Value::as_str).map(str::to_string);
+                    let text =
+                        |key: &str| item.get(key).and_then(Value::as_str).map(str::to_string);
                     let additional = match item.get("additionalTexts") {
                         None | Some(Value::Null) => Vec::new(),
-                        Some(Value::Array(list)) => list.iter().filter_map(|t| t.as_str().map(str::to_string)).collect(),
+                        Some(Value::Array(list)) => list
+                            .iter()
+                            .filter_map(|t| t.as_str().map(str::to_string))
+                            .collect(),
                         Some(_) => return Err(protocol(())),
                     };
                     entries.push(PersonalEntry {
@@ -101,7 +130,24 @@ impl Options {
             }
             Some(_) => return Err(protocol(())),
         }
-        Ok(Self { excluded_ids: strings("excludedIds")?, disabled_categories: strings("disabledCategories")?, entries })
+        let never_flag = match value.get("neverFlag") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) => items
+                .iter()
+                .map(|i| {
+                    i.as_str()
+                        .map(|t| js_trim(t).to_lowercase())
+                        .ok_or_else(|| protocol(()))
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            Some(_) => return Err(protocol(())),
+        };
+        Ok(Self {
+            excluded_ids: strings("excludedIds")?,
+            disabled_categories: strings("disabledCategories")?,
+            never_flag,
+            entries,
+        })
     }
 }
 
@@ -115,18 +161,24 @@ fn identifier_regex() -> &'static Regex {
 
 fn url_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(&format!(r"https?://[^{WS_CLASS}]+")).expect("fixed url pattern compiles"))
+    RE.get_or_init(|| {
+        Regex::new(&format!(r"https?://[^{WS_CLASS}]+")).expect("fixed url pattern compiles")
+    })
 }
 
 fn overlaps_covered(covered: &[(usize, usize)], s: usize, e: usize) -> bool {
-    covered.iter().any(|&(rs, re)| (s >= rs && s < re) || (e > rs && e <= re) || (s <= rs && e >= re))
+    covered
+        .iter()
+        .any(|&(rs, re)| (s >= rs && s < re) || (e > rs && e <= re) || (s <= rs && e >= re))
 }
 
 /// Successive non-overlapping matches like a JS global `exec` loop, after `fit` removed lookaheads.
 fn scan(re: &Regex, kind: &str, text: &str) -> Vec<(usize, usize)> {
     let (mut found, mut pos) = (Vec::new(), 0);
     while pos <= text.len() {
-        let Some(m) = re.find_at(text, pos) else { break };
+        let Some(m) = re.find_at(text, pos) else {
+            break;
+        };
         match fit(kind, text, m.start(), m.end()) {
             Some(end) => {
                 found.push((m.start(), end));
@@ -151,8 +203,14 @@ pub(crate) fn detect(text: &str, options: &Options) -> Vec<Match> {
     let mut covered: Vec<(usize, usize)> = Vec::new();
     let mut counts: HashMap<&str, usize> = HashMap::new();
     if len16(text) >= MIN_PII_TEXT_LENGTH {
-        let identifiers: Vec<(usize, usize)> = identifier_regex().find_iter(text).map(|m| (index.at(m.start()), index.at(m.end()))).collect();
-        let urls: Vec<(usize, usize)> = url_regex().find_iter(text).map(|m| (index.at(m.start()), index.at(m.end()))).collect();
+        let identifiers: Vec<(usize, usize)> = identifier_regex()
+            .find_iter(text)
+            .map(|m| (index.at(m.start()), index.at(m.end())))
+            .collect();
+        let urls: Vec<(usize, usize)> = url_regex()
+            .find_iter(text)
+            .map(|m| (index.at(m.start()), index.at(m.end())))
+            .collect();
         for pattern in patterns() {
             if category(pattern.kind).is_some_and(|c| options.disabled_categories.contains(c)) {
                 continue;
@@ -162,7 +220,10 @@ pub(crate) fn detect(text: &str, options: &Options) -> Vec<Match> {
                 if pattern.kind == "PHONE" && identifiers.iter().any(|&(rs, re)| s < re && e > rs) {
                     continue;
                 }
-                if overlaps_any(&embeds, s, e) || urls.iter().any(|&(zs, ze)| s >= zs && e <= ze) || overlaps_covered(&covered, s, e) {
+                if overlaps_any(&embeds, s, e)
+                    || urls.iter().any(|&(zs, ze)| s >= zs && e <= ze)
+                    || overlaps_covered(&covered, s, e)
+                {
                     continue;
                 }
                 let matched = &text[bs..be];
@@ -179,7 +240,12 @@ pub(crate) fn detect(text: &str, options: &Options) -> Vec<Match> {
                     kind: pattern.kind.to_string(),
                     start: s,
                     end: e,
-                    placeholder: format!("[{}_{}_{}]", pattern.prefix, count, secret_suffix(matched)),
+                    placeholder: format!(
+                        "[{}_{}_{}]",
+                        pattern.prefix,
+                        count,
+                        secret_suffix(matched)
+                    ),
                     id,
                 });
                 covered.push((s, e));
@@ -188,11 +254,29 @@ pub(crate) fn detect(text: &str, options: &Options) -> Vec<Match> {
     }
     personal_pass(text, options, &embeds, &mut matches, &mut covered);
     matches.sort_by_key(|m| m.start);
+    if !options.never_flag.is_empty() {
+        // Mandatory secrets and the user's own personal-data entries are never suppressed.
+        let text16 = units(text);
+        matches.retain(|m| {
+            let mandatory = category(&m.kind).is_some_and(|c| MANDATORY_CATEGORIES.contains(&c));
+            if mandatory || m.id.starts_with("pii-PERSONAL_DATA-") {
+                return true;
+            }
+            let slice = &text16[m.start.min(text16.len())..m.end.min(text16.len())];
+            !options.is_never_flag(&String::from_utf16_lossy(slice))
+        });
+    }
     matches
 }
 
 /// Phase 2: case-insensitive substring detection of user-defined entries (JS `toLowerCase` + `indexOf`).
-fn personal_pass(text: &str, options: &Options, embeds: &[(usize, usize)], matches: &mut Vec<Match>, covered: &mut Vec<(usize, usize)>) {
+fn personal_pass(
+    text: &str,
+    options: &Options,
+    embeds: &[(usize, usize)],
+    matches: &mut Vec<Match>,
+    covered: &mut Vec<(usize, usize)>,
+) {
     if options.entries.is_empty() {
         return;
     }
@@ -202,20 +286,37 @@ fn personal_pass(text: &str, options: &Options, embeds: &[(usize, usize)], match
         if !js_trim(&entry.text_to_hide).is_empty() {
             searches.push(&entry.text_to_hide);
         }
-        searches.extend(entry.additional.iter().map(String::as_str).filter(|t| !js_trim(t).is_empty()));
+        searches.extend(
+            entry
+                .additional
+                .iter()
+                .map(String::as_str)
+                .filter(|t| !js_trim(t).is_empty()),
+        );
         for search in searches {
             let needle = units(&search.to_lowercase());
             let width = len16(search);
             let mut from = 0;
             while from < lower.len() {
-                let Some(at) = index_of(&lower, &needle, from) else { break };
+                let Some(at) = index_of(&lower, &needle, from) else {
+                    break;
+                };
                 let (s, e) = (at, at + width);
                 if !overlaps_covered(covered, s, e) && !overlaps_any(embeds, s, e) {
                     let id = format!("pii-PERSONAL_DATA-{}-{s}", entry.id);
                     if !options.excluded_ids.contains(&id) {
-                        let placeholder =
-                            if entry.replace_with.starts_with('[') { entry.replace_with.clone() } else { format!("[{}]", entry.replace_with) };
-                        matches.push(Match { kind: entry.kind.clone(), start: s, end: e, placeholder, id });
+                        let placeholder = if entry.replace_with.starts_with('[') {
+                            entry.replace_with.clone()
+                        } else {
+                            format!("[{}]", entry.replace_with)
+                        };
+                        matches.push(Match {
+                            kind: entry.kind.clone(),
+                            start: s,
+                            end: e,
+                            placeholder,
+                            id,
+                        });
                         covered.push((s, e));
                     }
                 }
@@ -236,7 +337,10 @@ pub(crate) fn match_json(m: &Match) -> Value {
 /// `protocol` for a malformed payload.
 pub fn detect_json(input: &str) -> Result<String, String> {
     let value: Value = serde_json::from_str(input).map_err(protocol)?;
-    let text = value.get("text").and_then(Value::as_str).ok_or("protocol")?;
+    let text = value
+        .get("text")
+        .and_then(Value::as_str)
+        .ok_or("protocol")?;
     let options = Options::from_json(value.get("options"))?;
     Ok(Value::Array(detect(text, &options).iter().map(match_json).collect()).to_string())
 }

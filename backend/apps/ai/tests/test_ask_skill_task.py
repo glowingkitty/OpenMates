@@ -751,3 +751,22 @@ def test_verified_historical_image_aliases_refresh_encrypted_ledger(monkeypatch,
         assert ledger.await_args.kwargs["current_index"] == enriched
         assert ledger.await_args.kwargs["user_id_hash"] == "owner-hash"
         assert ledger.await_args.kwargs["chat_id"] == "chat"
+
+
+# contract-test: supporting surface=cli assertions=ai-model-routing.preprocessing.contextual-compact-assembly
+def test_ordinary_turn_summary_write_does_not_gate_preprocess_start():
+    source = (Path(__file__).resolve().parents[1] / "tasks" / "ask_skill_task.py").read_text()
+    body = source.split("async def _async_process_ai_skill_ask_task(", 1)[1]
+    defer = body.index("if summary_operation is not None:\n")
+    # Every ordinary turn starts the write as an owned task, with no opening/warm condition.
+    assert "opening_model or _defers_active_summary" not in body
+    assert body.index("deferred_summary_task = asyncio.create_task(summary_operation)", defer) < body.index(
+        "async with _overlap_preparation(summary_operation)")
+    # The config block no longer has a summary join of its own.
+    assert "summary_operation = None\n    artifact_operation" in body
+    # Readers still join: related-work hook, post-preprocess, before main.
+    assert body.index("await summary_task", body.index("async def before_related_summary_read")) < body.index(
+        "handle_preprocessing(")
+    assert body.index("handle_preprocessing(") < body.index("else:\n                                await summary_task")
+    assert body.index("await deferred_summary_task\n        # --- Step 2: Main Processing") > body.index(
+        "handle_preprocessing(")

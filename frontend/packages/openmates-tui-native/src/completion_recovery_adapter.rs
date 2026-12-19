@@ -225,11 +225,15 @@ pub async fn pump_selected_and_global_completion_recovery(
     let mut selected = pump_completion_recovery_with_inventory(
         client,
         store,
-        CompletionRecoveryPumpOptions { selected_chat: Some(selected_chat), max_attempts: 2 },
+        CompletionRecoveryPumpOptions {
+            selected_chat: Some(selected_chat),
+            max_attempts: 2,
+        },
         cancel,
         canonical,
         inventory,
-    ).await?;
+    )
+    .await?;
     if cancel.is_cancelled() || store.generation() != generation {
         return Err(Error::Cancelled);
     }
@@ -254,10 +258,14 @@ pub async fn pump_selected_and_global_completion_recovery(
     let global = pump_completion_recovery(
         client,
         store,
-        CompletionRecoveryPumpOptions { selected_chat: None, max_attempts: 6 },
+        CompletionRecoveryPumpOptions {
+            selected_chat: None,
+            max_attempts: 6,
+        },
         cancel,
         canonical,
-    ).await?;
+    )
+    .await?;
     selected.completed += global.completed;
     selected.deferred += global.deferred;
     selected.attempted += global.attempted;
@@ -274,7 +282,8 @@ pub async fn pump_completion_recovery_with_inventory(
     canonical: &mut impl CanonicalRecoveryPersistence,
     inventory: bool,
 ) -> Result<CompletionRecoveryPumpOutcome> {
-    pump_completion_recovery_discovery(client, store, options, cancel, canonical, inventory, false).await
+    pump_completion_recovery_discovery(client, store, options, cancel, canonical, inventory, false)
+        .await
 }
 /// CLI saved reads only: selected calls do not warm an unrelated list. Existing
 /// TUI selected-plus-global scheduling retains its global-discovery semantics.
@@ -287,7 +296,10 @@ pub async fn pump_completion_recovery_for_saved_read(
     inventory: bool,
 ) -> Result<CompletionRecoveryPumpOutcome> {
     let selected = options.selected_chat.is_some();
-    pump_completion_recovery_discovery(client, store, options, cancel, canonical, inventory, selected).await
+    pump_completion_recovery_discovery(
+        client, store, options, cancel, canonical, inventory, selected,
+    )
+    .await
 }
 async fn pump_completion_recovery_discovery(
     client: &mut Client,
@@ -310,11 +322,18 @@ async fn pump_completion_recovery_discovery(
     // An explicit inventory request (selected `chats show`) uses the global
     // correlated discovery; eligibility below still limits effects to the
     // selected Chat, and a proof is issued only for an entirely empty batch.
-    let (discovered, fresh_inventory) = if let Some(id) = options.selected_chat.as_deref().filter(|_| selected_discovery && !inventory) {
+    let (discovered, fresh_inventory) = if let Some(id) = options
+        .selected_chat
+        .as_deref()
+        .filter(|_| selected_discovery && !inventory)
+    {
         // Selected foreground recovery discovers jobs on its authenticated
         // socket, without downloading unrelated working-set content or granting
         // a complete-list receipt. Durable unrelated checkpoints stay below.
-        (client.completion_recovery_jobs_for_chat(id, cancel).await?, None)
+        (
+            client.completion_recovery_jobs_for_chat(id, cancel).await?,
+            None,
+        )
     } else if inventory {
         client
             .completion_recovery_jobs_with_inventory(cancel)
@@ -970,7 +989,10 @@ mod tests {
     }
 }
 
-fn eligible_for_selected_chat(selected: Option<&str>, job: &crate::client::CompletionRecoveryJob) -> bool {
+fn eligible_for_selected_chat(
+    selected: Option<&str>,
+    job: &crate::client::CompletionRecoveryJob,
+) -> bool {
     selected.is_none_or(|id| id == job.chat_id)
 }
 #[cfg(test)]

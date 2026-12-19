@@ -13,19 +13,35 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Any, TYPE_CHECKING
 
+import httpx
+
+from backend.core.api.app.services.inspiration_data_client import read_inspiration_records, write_inspiration_count
+
 if TYPE_CHECKING:
     from backend.core.api.app.services.directus.directus import DirectusService
 
 logger = logging.getLogger(__name__)
 
 COLLECTION = "daily_inspiration_defaults"
+_DATA_LAYER_READ_PATH = "/internal/v1/inspiration-defaults"
+_DATA_LAYER_REPLACE_PATH = f"{_DATA_LAYER_READ_PATH}/replace"
+_DATA_LAYER_PRUNE_PATH = f"{_DATA_LAYER_READ_PATH}/prune"
 
 
 class DailyInspirationDefaultsMethods:
     """Directus CRUD for the daily_inspiration_defaults collection."""
 
-    def __init__(self, directus_service_instance: "DirectusService") -> None:
+    def __init__(
+        self,
+        directus_service_instance: "DirectusService",
+        data_client: httpx.AsyncClient | None = None,
+        write_client: httpx.AsyncClient | None = None,
+        audit_client: httpx.AsyncClient | None = None,
+    ) -> None:
         self.directus_service = directus_service_instance
+        self._data_client = data_client
+        self._write_client = write_client
+        self._audit_client = audit_client
 
     # ──────────────────────────────────────────────────────────────────────────
     # Read: get today's defaults for a given language
@@ -46,6 +62,11 @@ class DailyInspirationDefaultsMethods:
         Returns:
             List of up to 10 default inspiration records, ordered by position.
         """
+        if self._data_client is not None:
+            return await read_inspiration_records(
+                self._data_client, _DATA_LAYER_READ_PATH, {"date": date_str, "language": language}, 10,
+            )
+
         try:
             items = await self.directus_service.get_items(
                 COLLECTION,
@@ -72,6 +93,47 @@ class DailyInspirationDefaultsMethods:
             )
             return []
 
+    async def get_audit_entries(self, limit: int = 200) -> list[dict[str, Any]]:
+        """Return recent curated defaults in stable order for the Python audit."""
+        if self._data_client is not None:
+            return await read_inspiration_records(
+                self._data_client, f"{_DATA_LAYER_READ_PATH}/audit", {"limit": limit}, limit,
+            )
+        return await self.directus_service.get_items(
+            COLLECTION, {"sort": ["-date", "id"], "limit": limit}, admin_required=True,
+        ) or []
+
+    async def get_data_health(self, date_str: str) -> dict[str, int]:
+        """Return the capped daily and total counts reported by the admin route."""
+        daily_key, total_key = "daily_inspiration_today", "daily_inspiration_total"
+        if self._data_client is not None:
+            response = await self._data_client.get(f"{_DATA_LAYER_READ_PATH}/health", params={"date": date_str})
+            response.raise_for_status()
+            counts = response.json()
+            if not isinstance(counts, dict) or any(
+                type(counts.get(key)) is not int or not 0 <= counts[key] <= cap
+                for key, cap in ((daily_key, 100), (total_key, 500))
+            ):
+                raise ValueError("Invalid inspiration health response")
+            return {daily_key: counts[daily_key], total_key: counts[total_key]}
+        today_items = await self.directus_service.get_items(
+            COLLECTION,
+            {"filter": {"date": {"_eq": date_str}}, "fields": ["id"], "limit": 100},
+            admin_required=True,
+        )
+        all_items = await self.directus_service.get_items(
+            COLLECTION, {"fields": ["id"], "limit": 500}, admin_required=True,
+        )
+        return {daily_key: len(today_items or []), total_key: len(all_items or [])}
+
+    async def delete_audit_entry(self, entry_id: str) -> bool:
+        """Remove one default already rejected by the Python audit."""
+        if self._audit_client is not None:
+            return await write_inspiration_count(
+                self._audit_client, f"{_DATA_LAYER_READ_PATH}/audit/delete", {"id": entry_id}, "deleted", 1,
+            ) == 1
+        return await self.directus_service.delete_item(COLLECTION, entry_id)
+
     # ──────────────────────────────────────────────────────────────────────────
     # Write: set today's defaults (called by the daily selection job)
     # ──────────────────────────────────────────────────────────────────────────
@@ -95,18 +157,9 @@ class DailyInspirationDefaultsMethods:
         Returns:
             Number of entries successfully written.
         """
-        # Delete existing entries for this date + language
-        await self._delete_for_date_language(date_str, language)
-
         now_iso = datetime.now(timezone.utc).isoformat()
-        created = 0
-
-        for idx, entry in enumerate(pool_entries[:10]):
-            position = idx + 1
-            payload: Dict[str, Any] = {
-                "date": date_str,
-                "language": language,
-                "position": position,
+        entries = [
+            {
                 "pool_entry_id": str(entry.get("id", "")),
                 # Denormalized content
                 "phrase": entry.get("phrase", ""),
@@ -129,7 +182,22 @@ class DailyInspirationDefaultsMethods:
                 "generated_at": entry.get("generated_at", 0),
                 "created_at": now_iso,
             }
+            for entry in pool_entries[:10]
+        ]
+        if self._write_client is not None:
+            written = await write_inspiration_count(
+                self._write_client, _DATA_LAYER_REPLACE_PATH,
+                {"date": date_str, "language": language, "entries": entries}, "written", len(entries),
+            )
+            if written != len(entries):
+                logger.warning("Rust inspiration replacement did not confirm the entire batch")
+                return 0
+            return written
 
+        await self._delete_for_date_language(date_str, language)
+        created = 0
+        for position, entry in enumerate(entries, start=1):
+            payload = {**entry, "date": date_str, "language": language, "position": position}
             try:
                 success, _result = await self.directus_service.create_item(
                     COLLECTION, payload
@@ -183,6 +251,11 @@ class DailyInspirationDefaultsMethods:
         Returns:
             Number of deleted entries.
         """
+        if self._write_client is not None:
+            return await write_inspiration_count(
+                self._write_client, _DATA_LAYER_PRUNE_PATH, {"keep_date": keep_date_str}, "deleted", 500,
+            )
+
         try:
             # Keep today and yesterday (yesterday serves as fallback)
             yesterday_str = (

@@ -282,13 +282,21 @@ pub(super) async fn execute_open_key(
     let limit = u32::try_from(position)
         .ok()
         .filter(|n| *n <= 1000)
-        .ok_or_else(|| CliError::Invalid(format!("Chat position #{position} is beyond the 1000-chat server window.")))?;
+        .ok_or_else(|| {
+            CliError::Invalid(format!(
+                "Chat position #{position} is beyond the 1000-chat server window."
+            ))
+        })?;
     let chats = sdk
         .chats()
         .list(openmates_sdk::sdk_chats::ChatListOptions { limit, offset: 0 })
         .await?;
     let target = key_open_target(&chats, position)?;
-    let url = format!("{}/#chat-id={}", sdk.web_origin().trim_end_matches('/'), target.id);
+    let url = format!(
+        "{}/#chat-id={}",
+        sdk.web_origin().trim_end_matches('/'),
+        target.id
+    );
     let opened = open_browser(&url);
     open_output(invocation, position, &target, &url, opened)
 }
@@ -306,10 +314,16 @@ pub(super) fn key_open_target(chats: &[Value], position: usize) -> Result<OpenTa
             chats.len()
         )));
     };
-    let id = chat["id"].as_str().filter(|id| !id.is_empty()).ok_or(CliError::Client(Error::Protocol))?;
+    let id = chat["id"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .ok_or(CliError::Client(Error::Protocol))?;
     Ok(OpenTarget {
         id: id.to_owned(),
-        title: chat["title"].as_str().filter(|t| !t.is_empty()).map(str::to_owned),
+        title: chat["title"]
+            .as_str()
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned),
     })
 }
 

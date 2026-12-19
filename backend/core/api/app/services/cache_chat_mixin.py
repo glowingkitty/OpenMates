@@ -569,23 +569,12 @@ class ChatCacheMixin:
             return False
         key = self._get_user_chat_ids_versions_key(user_id)
         try:
-            logger.debug(f"[REDIS_DEBUG] ZADD for key '{key}', chat_id '{chat_id}', score '{float(last_edited_overall_timestamp)}'")
-            result = await client.zadd(key, {chat_id: float(last_edited_overall_timestamp)})
-            logger.debug(f"[REDIS_DEBUG] ZADD result: {result} (1=new, 0=updated)")
-            
-            # Verify the add worked
-            count = await client.zcard(key)
-            logger.debug(f"[REDIS_DEBUG] Current count in sorted set '{key}': {count}")
-            
-            ttl_to_set = self.CHAT_IDS_VERSIONS_TTL
-            logger.debug(f"[REDIS_DEBUG] Setting EXPIRE for key '{key}' with TTL {ttl_to_set}s")
-            await client.expire(key, ttl_to_set)
-            
-            # Verify TTL was set
-            ttl_check = await client.ttl(key)
-            logger.debug(f"[REDIS_DEBUG] Verified TTL for key '{key}': {ttl_check}s")
-            
-            logger.debug(f"[REDIS_DEBUG] Successfully added chat '{chat_id}' to sorted set '{key}' (total: {count})")
+            # One round trip: score update and TTL refresh are independent writes.
+            async with client.pipeline(transaction=False) as pipe:
+                pipe.zadd(key, {chat_id: float(last_edited_overall_timestamp)})
+                pipe.expire(key, self.CHAT_IDS_VERSIONS_TTL)
+                await pipe.execute()
+            logger.debug(f"[REDIS_DEBUG] Added chat '{chat_id}' to sorted set '{key}'")
             return True
         except Exception as e:
             logger.error(f"[REDIS_DEBUG] Error adding chat {chat_id} to {key}: {e}", exc_info=True)
@@ -798,16 +787,14 @@ class ChatCacheMixin:
         final_ttl = self.CHAT_VERSIONS_TTL
         try:
             logger.debug(f"CACHE_OP: HINCRBY for key '{key}', component '{component}', increment_by '{increment_by}'")
-            new_version = await client.hincrby(key, component, increment_by)
-            
             # Ensure base fields (messages_v, title_v) exist in the hash, initializing to 0 if not.
-            # This is crucial for CachedChatVersions model validation, especially if HINCRBY created the hash.
-            # HSETNX will not overwrite existing values.
-            await client.hsetnx(key, "messages_v", 0)
-            await client.hsetnx(key, "title_v", 0)
-            
-            logger.debug(f"CACHE_OP: HINCRBY for key '{key}', component '{component}' returned new version '{new_version}'. Ensured base fields. EXPIRE with TTL {final_ttl}s.")
-            await client.expire(key, final_ttl) # Ensure TTL is refreshed
+            # HSETNX never overwrites. All four commands go out in one round trip, in order.
+            async with client.pipeline(transaction=False) as pipe:
+                pipe.hincrby(key, component, increment_by)
+                pipe.hsetnx(key, "messages_v", 0)
+                pipe.hsetnx(key, "title_v", 0)
+                pipe.expire(key, final_ttl)
+                new_version = (await pipe.execute())[0]
             logger.debug(f"CACHE_OP: Successfully incremented component '{component}' for key '{key}' to '{new_version}'. Base fields ensured. TTL set to {final_ttl}s.")
             return new_version
         except Exception as e:
@@ -843,16 +830,16 @@ class ChatCacheMixin:
         final_ttl = self.CHAT_VERSIONS_TTL
         try:
             # Use atomic Lua script to only set if new value > current value
-            was_set = await client.eval(self._SET_IF_GREATER_LUA, 1, key, component, value)
+            async with client.pipeline(transaction=False) as pipe:
+                pipe.eval(self._SET_IF_GREATER_LUA, 1, key, component, value)
+                pipe.hsetnx(key, "messages_v", 0)
+                pipe.hsetnx(key, "title_v", 0)
+                pipe.expire(key, final_ttl)
+                was_set = (await pipe.execute())[0]
             if was_set:
                 logger.debug(f"CACHE_OP: Set component '{component}' for key '{key}' to '{value}' (was lower).")
             else:
                 logger.debug(f"CACHE_OP: Skipped setting component '{component}' for key '{key}' to '{value}' (current >= new).")
-            # Ensure base messages_v and title_v fields exist if the key itself is new or was missing fields.
-            # This is important if hset is creating the hash for the first time with this component.
-            await client.hsetnx(key, "messages_v", 0)
-            await client.hsetnx(key, "title_v", 0)
-            await client.expire(key, final_ttl) # Ensure TTL is set/refreshed
             return True
         except Exception as e:
             logger.error(f"CACHE_OP_ERROR: Error setting component '{component}' for key '{key}' to '{value}'. Error: {e}", exc_info=True)
@@ -1841,16 +1828,19 @@ class ChatCacheMixin:
         Reads never repair the ledger: a reader whose lock lease expires must
         not overwrite counters from a newer fenced writer.
         """
-        measured = await client.hget(self._get_ai_cache_bytes_key(user_id), chat_id)
-        completion_bytes = await client.strlen(self._get_completed_queue_context_key(chat_id))
-        paused_bytes = await client.strlen(self._get_paused_queue_handoff_key(chat_id))
-        if measured is not None and await client.exists(self._get_ai_messages_key(user_id, chat_id)):
-            accounted_completion = int(
-                await client.hget(self._get_ai_queue_completion_bytes_key(user_id), chat_id) or 0
+        measured, completion_bytes, paused_bytes, has_messages, accounted_completion, accounted_paused = (
+            await asyncio.gather(
+                client.hget(self._get_ai_cache_bytes_key(user_id), chat_id),
+                client.strlen(self._get_completed_queue_context_key(chat_id)),
+                client.strlen(self._get_paused_queue_handoff_key(chat_id)),
+                client.exists(self._get_ai_messages_key(user_id, chat_id)),
+                client.hget(self._get_ai_queue_completion_bytes_key(user_id), chat_id),
+                client.hget(self._get_ai_queue_paused_bytes_key(user_id), chat_id),
             )
-            accounted_paused = int(
-                await client.hget(self._get_ai_queue_paused_bytes_key(user_id), chat_id) or 0
-            )
+        )
+        if measured is not None and has_messages:
+            accounted_completion = int(accounted_completion or 0)
+            accounted_paused = int(accounted_paused or 0)
             message_bytes = int(measured) - accounted_completion - accounted_paused
             if message_bytes < 0:
                 # Malformed legacy counters cannot authorize an undercount.
@@ -2495,13 +2485,15 @@ class ChatCacheMixin:
         key = self._get_ai_messages_key(user_id, chat_id)
         try:
             async with self._ai_cache_admission_lock(client, user_id) as admission:
-                existing = await client.lrange(key, 0, -1)
+                existing, completion_bytes, paused_bytes = await asyncio.gather(
+                    client.lrange(key, 0, -1),
+                    client.strlen(self._get_completed_queue_context_key(chat_id)),
+                    client.strlen(self._get_paused_queue_handoff_key(chat_id)),
+                )
                 message = encrypted_message_json.encode("utf-8")
                 candidate = [message, *existing]
                 if max_history_length > 0:
                     candidate = candidate[:max_history_length]
-                completion_bytes = await client.strlen(self._get_completed_queue_context_key(chat_id))
-                paused_bytes = await client.strlen(self._get_paused_queue_handoff_key(chat_id))
                 candidate_bytes = sum(map(len, candidate)) + completion_bytes + paused_bytes
                 if not await self._admit_ai_context_locked(client, user_id, chat_id, candidate_bytes, admission):
                     return False
@@ -2579,10 +2571,15 @@ class ChatCacheMixin:
         if candidate_bytes > per_context:
             return False
         child_key = self._get_active_ai_children_key(user_id)
-        is_child = await client.zscore(child_key, chat_id) is not None
-        child_ids = [self._decode_cache_id(value) for value in await client.zrange(child_key, 0, -1)]
         lru_key = self._get_ai_cache_lru_key(user_id)
-        main_ids = [self._decode_cache_id(value) for value in await client.zrange(lru_key, 0, -1)]
+        child_score, child_raw, main_raw = await asyncio.gather(
+            client.zscore(child_key, chat_id),
+            client.zrange(child_key, 0, -1),
+            client.zrange(lru_key, 0, -1),
+        )
+        is_child = child_score is not None
+        child_ids = [self._decode_cache_id(value) for value in child_raw]
+        main_ids = [self._decode_cache_id(value) for value in main_raw]
         user_limit = self._ai_cache_limit("AI_USER_CONTEXT_MAX_BYTES", 64 * 1024 * 1024)
         if is_child:
             used = sum([await self._ai_context_bytes(client, user_id, value) for value in child_ids if value != chat_id])
@@ -2597,22 +2594,23 @@ class ChatCacheMixin:
 
         # The current writer is active even before its task marker has been set.
         remaining = [value for value in main_ids if value != chat_id and value not in child_ids]
-        child_bytes = sum([
-            await self._ai_context_bytes(client, user_id, value)
-            for value in set(child_ids) - {chat_id}
-        ])
-        pending_embed_ids = {
-            self._decode_cache_id(value)
-            for value in await client.zrange(f"{PENDING_EMBED_KEY_PREFIX}{user_id}", 0, -1)
-        }
+        child_sizes, pending_raw = await asyncio.gather(
+            asyncio.gather(*(self._ai_context_bytes(client, user_id, value)
+                             for value in set(child_ids) - {chat_id})),
+            client.zrange(f"{PENDING_EMBED_KEY_PREFIX}{user_id}", 0, -1),
+        )
+        child_bytes = sum(child_sizes)
+        pending_embed_ids = {self._decode_cache_id(value) for value in pending_raw}
         main_limit = self._ai_cache_limit("AI_MAIN_CONTEXT_MAX_BYTES", 48 * 1024 * 1024)
         planned_victims = []
+        # The lock is held, so each other chat's size is measured once, together.
+        remaining_sizes = dict(zip(remaining, await asyncio.gather(
+            *(self._ai_context_bytes(client, user_id, value) for value in remaining)
+        )))
         while len(remaining) + 1 > self.TOP_N_MESSAGES_COUNT or (
-            candidate_bytes + sum([await self._ai_context_bytes(client, user_id, value) for value in remaining]) > main_limit
+            candidate_bytes + sum(remaining_sizes[value] for value in remaining) > main_limit
         ) or (
-            candidate_bytes + child_bytes + sum([
-                await self._ai_context_bytes(client, user_id, value) for value in remaining
-            ]) > user_limit
+            candidate_bytes + child_bytes + sum(remaining_sizes[value] for value in remaining) > user_limit
         ):
             victim = None
             for value in remaining:

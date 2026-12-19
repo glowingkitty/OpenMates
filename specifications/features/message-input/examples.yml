@@ -167,6 +167,10 @@ attachments:
     suggestions_visible: false
     signup_required_before_send: true
 recording:
+- id: apple-input-start-failure-can-retry
+  given: Microphone permission is granted and the Apple welcome composer encounters a temporary audio input failure.
+  when: The user taps the microphone again after audio input becomes available.
+  then: Dictation starts without reopening Settings, and spoken words appear in the editable draft.
 - id: pointer-hold-starts-focused-overlay
   given:
     mic_permission: granted

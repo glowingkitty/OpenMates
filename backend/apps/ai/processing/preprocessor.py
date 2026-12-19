@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import time
+from functools import lru_cache
 from typing import Awaitable, Callable, Dict, Any, List, Literal, Optional
 
 from backend.core.api.app.services.cache import CacheService # Corrected import path
@@ -107,6 +108,7 @@ from backend.core.api.app.utils.text_sanitization import sanitize_text_simple
 from backend.core.api.app.schemas.chat import AIHistoryMessage
 from backend.apps.ai.processing.parallel_url_safeguard import sanitize_texts_parallel
 from backend.apps.ai.processing.concurrent_credit import ConcurrentCredit
+from backend.apps.ai.processing.catalog_prefetch import CatalogPrefetch
 from backend.shared.python_utils.url_normalizer import (
     extract_urls_from_text,
     sanitize_text_urls_with_safety_check,
@@ -140,6 +142,39 @@ def _skill_routing_candidate(app_id: str, skill: Any) -> str:
     if providers:
         hint = f"Providers: {', '.join(providers)}; {hint or skill.id}"
     return f"{identifier}: {hint}" if hint else identifier
+
+
+async def _load_routing_ledger(cache_service, request_data, log_prefix) -> RoutingLedgerSnapshot:
+    """Read the routing ledger; an unavailable ledger widens the history, as before."""
+    try:
+        return await load_skill_ledger(cache_service, request_data)
+    except Exception as ledger_error:
+        logger.warning(
+            "%s Routing ledger unavailable; using same-call wider history (%s)",
+            log_prefix,
+            ledger_error.__class__.__name__,
+        )
+        return RoutingLedgerSnapshot(available=False, prompt_rows=())
+
+
+def _project_validation_wanted(request_data, user_overrides, selected_app_ids, stage_one_only,
+                               precomputed_stage_one) -> bool:
+    """True when the compact Project routing will need the owner-scoped candidate check."""
+    from backend.apps.ai.processing.project_file_tools import declines_project_file_work
+
+    return bool(
+        request_data.project_focus_candidates
+        and "project_file_jobs" in (request_data.client_capabilities or [])
+        and not request_data.active_project_focus
+        and not request_data.project_access_declined
+        and not request_data.is_incognito and not request_data.is_external
+        and (request_data.user_preferences or {}).get("apps_enabled") is not False
+        and not (user_overrides and (user_overrides.focus_modes or user_overrides.skills))
+        and (selected_app_ids is None or getattr(request_data, "project_routing_focus_id", None))
+        and not declines_project_file_work(request_data.current_user_content or "")
+        and not (not stage_one_only and selected_app_ids is None
+                 and _stage_one_project_none_candidate(request_data, precomputed_stage_one, user_overrides))
+    )
 
 
 async def _eligible_preprocessing_skills(apps, cache_service, secrets_manager, log_prefix):
@@ -578,7 +613,16 @@ def _selected_apps_with_skill_owners(
 
 
 def _build_skill_resolver_map(available_skill_ids: List[str]) -> Dict[str, str]:
-    """Map common LLM-emitted skill identifier variants to valid IDs."""
+    """Map common LLM-emitted skill identifier variants to valid IDs.
+
+    The map depends only on the skill ids and its construction is quadratic in
+    the catalogue size, so identical catalogues share one build; callers get a copy.
+    """
+    return dict(_cached_skill_resolver_map(tuple(available_skill_ids)))
+
+
+@lru_cache(maxsize=8)
+def _cached_skill_resolver_map(available_skill_ids: tuple[str, ...]) -> Dict[str, str]:
     skill_resolver_map: Dict[str, str] = {}
 
     for valid_skill in available_skill_ids:
@@ -2732,11 +2776,13 @@ async def handle_preprocessing(*args: Any, **kwargs: Any) -> PreprocessingResult
     again here, so a refused turn never reaches main processing.
     """
     credit = ConcurrentCredit()
+    prefetch = CatalogPrefetch()
     try:
-        result = await _handle_preprocessing(*args, _credit=credit, **kwargs)
+        result = await _handle_preprocessing(*args, _credit=credit, _prefetch=prefetch, **kwargs)
         rejection = await credit.settle()
     finally:
         credit.cancel()
+        await prefetch.discard()
         _drop_early_credit_check(kwargs.get("request_data"))
     return rejection if rejection is not None else result
 
@@ -2777,6 +2823,7 @@ async def _handle_preprocessing(
     on_metadata_context_ready: Optional[Callable[[List[Dict[str, Any]], str], None]] = None,
     *,
     _credit: ConcurrentCredit,
+    _prefetch: Optional[CatalogPrefetch] = None,
     on_voice_public_routing: Optional[Callable[[str, str], None]] = None,
     on_voice_handoff_ready: Optional[Callable[[str, str, PreprocessingResult], None]] = None,
     require_current_voice_verdict: bool = False,
@@ -2817,6 +2864,28 @@ async def _handle_preprocessing(
     # Project eligibility are independent reads. Both finish before Jev.
     project_validation = None
     can_overlap_project_admission = (stage_one_only and routing_scope_validated) or require_current_voice_verdict
+    if _prefetch is not None:
+        # Request-only reads overlap the fresh credit check below; each is awaited
+        # where it was read before and is cancelled when the turn exits first. The
+        # routing ledger is not among them: a refused credit check must read nothing.
+        if not stage_one_only:
+            _prefetch.start(
+                "eligible_skills",
+                _eligible_preprocessing_skills(discovered_apps_metadata, cache_service, secrets_manager, log_prefix),
+                request_data, touches_flags=False,
+            )
+        if (not can_overlap_project_admission
+                and _project_validation_wanted(request_data, user_overrides, selected_app_ids,
+                                               stage_one_only, precomputed_stage_one)):
+            from backend.core.api.app.services.project_focus_request_service import validated_project_candidates as _early_validation
+            _prefetch.start(
+                "project_validation",
+                _early_validation(
+                    request_data.project_focus_candidates, directus_service=directus_service,
+                    user_id=request_data.user_id, team_id=request_data.team_id,
+                ),
+                request_data, touches_flags=False,
+            )
     if (can_overlap_project_admission
             and request_data.project_focus_candidates
             and "project_file_jobs" in (request_data.client_capabilities or [])
@@ -2888,15 +2957,7 @@ async def _handle_preprocessing(
     # The main processor continues to receive request_data.message_history unchanged.
     voice_heard_context = _voice_delivery_context(request_data)
     turn_timeline.mark("worker_pp_credit_done")
-    try:
-        routing_ledger = await load_skill_ledger(cache_service, request_data)
-    except Exception as ledger_error:
-        logger.warning(
-            "%s Routing ledger unavailable; using same-call wider history (%s)",
-            log_prefix,
-            ledger_error.__class__.__name__,
-        )
-        routing_ledger = RoutingLedgerSnapshot(available=False, prompt_rows=())
+    routing_ledger = await _load_routing_ledger(cache_service, request_data, log_prefix)
 
     turn_timeline.mark("worker_pp_ledger_done")
     summary_version = request_data.current_chat_summary_v
@@ -3085,12 +3146,18 @@ async def _handle_preprocessing(
                 raise project_validation
             request_data.project_focus_candidates = (
                 project_validation if project_validation is not None
-                else await validated_project_candidates(
-                    request_data.project_focus_candidates, directus_service=directus_service,
-                    user_id=request_data.user_id, team_id=request_data.team_id,
+                else await (
+                    _prefetch.claim_or("project_validation", lambda: validated_project_candidates(
+                        request_data.project_focus_candidates, directus_service=directus_service,
+                        user_id=request_data.user_id, team_id=request_data.team_id,
+                    )) if _prefetch is not None else validated_project_candidates(
+                        request_data.project_focus_candidates, directus_service=directus_service,
+                        user_id=request_data.user_id, team_id=request_data.team_id,
+                    )
                 )
             )
             project_candidates_validated = True
+            turn_timeline.mark("worker_pp_stage1_candidates_checked")
             logger.info("%s Compact Project routing validated eligible_count=%d",
                         log_prefix, sum(row.get("auto_selection", True) is True
                             for row in request_data.project_focus_candidates))
@@ -3141,8 +3208,10 @@ async def _handle_preprocessing(
                         model_id=model["selected_llm_for_main_id"], model_name=model["selected_llm_for_main_name"],
                         complexity=model["complexity_val"],
                     )
+                    turn_timeline.mark("worker_pp_stage1_model_resolved")
                     if on_early_routing:
                         await on_early_routing(project_early_feedback)
+                    turn_timeline.mark("worker_pp_stage1_feedback_published")
                     logger.info("%s preprocess_stage1_project_feedback elapsed_ms=%.1f", log_prefix,
                                 (time.monotonic() - first_stage_started_at) * 1000)
                 except Exception as exc:
@@ -3430,8 +3499,12 @@ async def _handle_preprocessing(
     # Two lists are maintained:
     #   - available_skills_list: enriched with preprocessor_hints for the LLM prompt (e.g., "travel-price_calendar: Monthly flight price overview...")
     #   - available_skill_ids: bare identifiers for validation of LLM responses (e.g., "travel-price_calendar")
-    eligible_skills = await _eligible_preprocessing_skills(
-        discovered_apps_metadata, cache_service, secrets_manager, log_prefix,
+    eligible_skills = await (
+        _prefetch.claim_or("eligible_skills", lambda: _eligible_preprocessing_skills(
+            discovered_apps_metadata, cache_service, secrets_manager, log_prefix,
+        )) if _prefetch is not None else _eligible_preprocessing_skills(
+            discovered_apps_metadata, cache_service, secrets_manager, log_prefix,
+        )
     )
     available_skill_ids = [f"{app_id}-{skill.id}" for app_id, skill in eligible_skills]
     available_skills_list = [_skill_routing_candidate(app_id, skill) for app_id, skill in eligible_skills]
@@ -3513,8 +3586,25 @@ async def _handle_preprocessing(
 
     early_model_selection: Optional[Dict[str, Any]] = None
     early_steps_emitted = False
+
+    async def join_early_publish() -> None:
+        """Finish the public Mate/model feedback that overlapped later reads."""
+        started = _prefetch.claim("early_publish") if _prefetch is not None else None
+        if started is not None:
+            await started
     if decision_model and not warm_project_edit and (request_data.user_preferences or {}).get("workflow_ai") is not True:
         from backend.apps.ai.processing.jev_preprocessing import decide_app_and_project_routing_with_jev
+
+        if _prefetch is not None and not stage_one_only and on_voice_public_routing is None:
+            # These reads need no Stage 1 output; start them now and await them
+            # where they ran before (discarded if Stage 1 makes them unneeded).
+            from backend.apps.ai.processing.agentic_context import private_focus_candidates as _prefetch_focus
+            from backend.apps.ai.processing.context_preselection import (
+                discover_workflow_metadata as _prefetch_workflows,
+            )
+            _prefetch.start("focus_catalog", _prefetch_focus(request_data, directus_service, cache_service), request_data)
+            _prefetch.start("workflow_metadata", _prefetch_workflows(request_data, cache_service), request_data)
+            turn_timeline.mark("preprocess_prefetch_started")
 
         def resolve_public_mate(task_area, topic_area, topic_shift):
             if explicit_mate:
@@ -3620,41 +3710,67 @@ async def _handle_preprocessing(
             early_category, early_mate_id = resolve_public_mate(
                 early_decisions.get("task_area"), early_decisions.get("topic_area"), early_shift,
             )
-            if preprocessing_stream_channel and cache_service:
-                early_mate_config = next((mate for mate in all_mates if mate.id == early_mate_id), None)
-                await _emit_preprocessing_step(
-                    cache_service, preprocessing_stream_channel, "mate_selected",
-                    skipped=explicit_mate is not None or early_mate_config is None,
-                    user_id_uuid=request_data.user_id, chat_id=request_data.chat_id,
-                    skip_reason=explicit_mate_source if explicit_mate else (
-                        "no_mate_selected" if early_mate_config is None else None),
-                    data=({"mate_id": early_mate_config.id, "mate_name": early_mate_config.name,
-                           "mate_description": early_mate_config.description,
-                           "mate_category": early_mate_config.category}
-                          if early_mate_config else None),
-                    log_prefix=log_prefix,
-                )
-                await _emit_preprocessing_step(
-                    cache_service, preprocessing_stream_channel, "model_selected",
-                    skipped=bool(early_model_selection["model_override_applied"]),
-                    user_id_uuid=request_data.user_id, chat_id=request_data.chat_id,
-                    skip_reason="user_override" if early_model_selection["model_override_applied"] else None,
-                    data={"model_id": early_model_selection["selected_llm_for_main_id"],
-                          "model_name": early_model_selection["selected_llm_for_main_name"]},
-                    log_prefix=log_prefix,
-                )
-                early_steps_emitted = True
-            if on_early_routing:
-                try:
-                    await on_early_routing({
-                        "category": early_category, "mate_id": early_mate_id,
-                        "model_id": early_model_selection["selected_llm_for_main_id"],
-                        "model_name": early_model_selection["selected_llm_for_main_name"],
-                        "complexity": early_model_selection["complexity_val"],
-                        "output_language": (early_decisions.get("public_decisions") or {}).get("output_language"),
-                    })
-                except Exception as exc:
-                    logger.warning("%s Early routing notification unavailable (%s)", log_prefix, type(exc).__name__)
+            early_steps_emitted = bool(preprocessing_stream_channel and cache_service)
+
+            async def publish_early_routing() -> None:
+                if preprocessing_stream_channel and cache_service:
+                    early_mate_config = next((mate for mate in all_mates if mate.id == early_mate_id), None)
+                    await _emit_preprocessing_step(
+                        cache_service, preprocessing_stream_channel, "mate_selected",
+                        skipped=explicit_mate is not None or early_mate_config is None,
+                        user_id_uuid=request_data.user_id, chat_id=request_data.chat_id,
+                        skip_reason=explicit_mate_source if explicit_mate else (
+                            "no_mate_selected" if early_mate_config is None else None),
+                        data=({"mate_id": early_mate_config.id, "mate_name": early_mate_config.name,
+                               "mate_description": early_mate_config.description,
+                               "mate_category": early_mate_config.category}
+                              if early_mate_config else None),
+                        log_prefix=log_prefix,
+                    )
+                    await _emit_preprocessing_step(
+                        cache_service, preprocessing_stream_channel, "model_selected",
+                        skipped=bool(early_model_selection["model_override_applied"]),
+                        user_id_uuid=request_data.user_id, chat_id=request_data.chat_id,
+                        skip_reason="user_override" if early_model_selection["model_override_applied"] else None,
+                        data={"model_id": early_model_selection["selected_llm_for_main_id"],
+                              "model_name": early_model_selection["selected_llm_for_main_name"]},
+                        log_prefix=log_prefix,
+                    )
+                if on_early_routing:
+                    try:
+                        await on_early_routing({
+                            "category": early_category, "mate_id": early_mate_id,
+                            "model_id": early_model_selection["selected_llm_for_main_id"],
+                            "model_name": early_model_selection["selected_llm_for_main_name"],
+                            "complexity": early_model_selection["complexity_val"],
+                            "output_language": (early_decisions.get("public_decisions") or {}).get("output_language"),
+                        })
+                    except Exception as exc:
+                        logger.warning("%s Early routing notification unavailable (%s)", log_prefix, type(exc).__name__)
+
+            if _prefetch is not None and not stage_one_only:
+                # The public Mate/model feedback only needs Stage 1's answer; it overlaps the
+                # details load and later reads and is joined before Stage 2 starts.
+                _prefetch.start("early_publish", publish_early_routing(), request_data, touches_flags=False,
+                                eager=True)
+                if not details_awaited_early:
+                    # The details wait begins only after the Mate/model publication has
+                    # finished, but it overlaps the Project-creation check. It is awaited
+                    # where it ran before, so its errors surface there.
+                    published = _prefetch.peek("early_publish")
+
+                    async def details_after_publication() -> None:
+                        await asyncio.shield(published)
+                        await await_client_context_phase(
+                            cache_service=cache_service, request=request_data, phase="details",
+                            encryption_service=encryption_service,
+                        )
+
+                    # Eager: the details read starts now, not at the next loop pass.
+                    _prefetch.start("client_details", details_after_publication(), request_data, touches_flags=False,
+                                    eager=True)
+            else:
+                await publish_early_routing()
             logger.info("%s preprocess_stage1_done elapsed_ms=%.1f selected_apps=%d",
                         log_prefix, (time.monotonic() - first_stage_started_at) * 1000,
                         len(selected_app_ids or []))
@@ -3678,6 +3794,7 @@ async def _handle_preprocessing(
             misuse_threshold=float(skill_config.preprocessing_thresholds.misuse_risk_score),
         )
         if project_create is not None:
+            await join_early_publish()
             return PreprocessingResult(
                 can_proceed=True, routing_only=True, category=early_category,
                 output_language=user_system_language, selected_mate_id=early_mate_id,
@@ -3692,9 +3809,14 @@ async def _handle_preprocessing(
     # Private details can arrive while Stage one resolves and publishes the Mate.
     # Missing details must never be silently reinterpreted as an empty context.
     if not details_awaited_early:
-        await await_client_context_phase(
-            cache_service=cache_service, request=request_data, phase="details",
-            encryption_service=encryption_service,
+        await (
+            _prefetch.claim_or("client_details", lambda: await_client_context_phase(
+                cache_service=cache_service, request=request_data, phase="details",
+                encryption_service=encryption_service,
+            )) if _prefetch is not None else await_client_context_phase(
+                cache_service=cache_service, request=request_data, phase="details",
+                encryption_service=encryption_service,
+            )
         )
     turn_timeline.mark("worker_pp_details_done")
     if (require_current_voice_verdict and on_voice_handoff_ready and early_model_selection is not None
@@ -3718,6 +3840,13 @@ async def _handle_preprocessing(
         and _simple_context_fast_path(request_data, early_routing, user_overrides)
     )
     related_summary_hook_completed = False
+    if simple_context_fast_path and _prefetch is not None:
+        # Take the public feedback first, then cancel the unneeded catalogue reads
+        # before any suspension lets them start; the feedback is still awaited.
+        published = _prefetch.claim("early_publish")
+        await _prefetch.discard()
+        if published is not None:
+            await published
     if not simple_context_fast_path and before_related_summary_read is not None:
         # Fresh details may invalidate Stage one's complete-empty proof. Join the
         # active summary mutation before any detailed Jev or fallback provider call.
@@ -3795,7 +3924,11 @@ async def _handle_preprocessing(
     if not simple_context_fast_path:
         try:
             if project_catalog is None:
-                project_catalog = await private_focus_candidates(request_data, directus_service, cache_service)
+                prefetched_focus = _prefetch.claim("focus_catalog") if _prefetch is not None else None
+                project_catalog = await (
+                    prefetched_focus if prefetched_focus is not None
+                    else private_focus_candidates(request_data, directus_service, cache_service)
+                )
             if isinstance(project_catalog, BaseException):
                 raise project_catalog
             for candidate in project_catalog:
@@ -3817,11 +3950,16 @@ async def _handle_preprocessing(
         from backend.apps.ai.processing.context_preselection import discover_rule_metadata, discover_workflow_metadata
         if isinstance(workflow_catalog, BaseException):
             raise workflow_catalog
+        prefetched_workflows = _prefetch.claim("workflow_metadata") if _prefetch is not None else None
         initial_workflow_metadata = (
             workflow_catalog if workflow_catalog is not None
-            else await discover_workflow_metadata(request_data, cache_service)
+            else await (
+                prefetched_workflows if prefetched_workflows is not None
+                else discover_workflow_metadata(request_data, cache_service)
+            )
         )
     turn_timeline.mark("worker_pp_workflow_meta_done")
+    await join_early_publish()
     llm_call_result: Optional[LLMPreprocessingCallResult] = None
     if simple_context_fast_path:
         try:
@@ -3911,6 +4049,7 @@ async def _handle_preprocessing(
                     request_data, directus_service, cache_service, app_ids,
                 )
 
+            turn_timeline.mark("worker_pp_forced_apps_done")
             turn_timeline.mark("worker_pp_credit_wait")
             credit_rejection = await _credit.settle()
             if credit_rejection is not None:

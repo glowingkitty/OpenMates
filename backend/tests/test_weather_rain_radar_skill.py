@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 # backend/tests/test_weather_rain_radar_skill.py
 #
 # Unit tests for Weather rain radar V1.
@@ -211,8 +212,9 @@ def test_rain_radar_asset_storage_uses_nonce_prefixed_objects(monkeypatch) -> No
     class FakeS3UploadService:
         base_domain = "storage.example"
 
-        def __init__(self, secrets_manager=None) -> None:
+        def __init__(self, secrets_manager=None, directus_service=None) -> None:
             self.secrets_manager = secrets_manager
+            self.directus_service = directus_service
 
         async def initialize(self) -> None:
             return None

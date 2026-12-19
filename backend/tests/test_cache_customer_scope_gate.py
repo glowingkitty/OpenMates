@@ -157,5 +157,7 @@ async def test_excluded_provider_attempt_has_legacy_snapshot_and_no_paid_checkpo
     assert isinstance(chunks[1], AnthropicUsageMetadata)
     frozen = chunks[1]._normalized_llm_usage.tariff_snapshot
     assert frozen["cache_pricing"]["enabled"] is (cache_enabled is True)
-    assert ("cacheable_system_prefix" in calls[0]) is (cache_enabled is True)
+    # The direct provider always receives the stable prefix split so its volatile
+    # tail stays out of the cached block; only an enabled customer tariff bills it.
+    assert calls[0]["cacheable_system_prefix"] == "Stable instructions"
     assert pricing["cache_pricing"]["enabled"] is True

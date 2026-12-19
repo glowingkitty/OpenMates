@@ -33,7 +33,9 @@ impl Drop for HistoryFlagCapture {
 }
 /// Only the global history command's three legacy scalar flags need this raw
 /// spelling seam. Other families, global/secret options and `--` are untouched.
-pub(super) fn normalize_history_arguments(arguments: &mut Vec<std::ffi::OsString>) -> Option<HistoryFlagCapture> {
+pub(super) fn normalize_history_arguments(
+    arguments: &mut Vec<std::ffi::OsString>,
+) -> Option<HistoryFlagCapture> {
     let mut at = 1;
     while at < arguments.len() {
         let token = arguments[at].to_str()?;
@@ -47,15 +49,31 @@ pub(super) fn normalize_history_arguments(arguments: &mut Vec<std::ffi::OsString
                 continue;
             }
             if matches!(key, "type" | "id" | "limit") {
-                at += if !option.contains('=') && arguments.get(at + 1).and_then(|value| value.to_str()).is_some_and(|value| !value.starts_with("--")) { 2 } else { 1 };
+                at += if !option.contains('=')
+                    && arguments
+                        .get(at + 1)
+                        .and_then(|value| value.to_str())
+                        .is_some_and(|value| !value.starts_with("--"))
+                {
+                    2
+                } else {
+                    1
+                };
                 continue;
             }
             if !super::catalog().global_flags.iter().any(|name| name == key) {
                 return None;
             }
-            let switch = super::catalog().flags.iter().find(|flag| flag.long == key)
+            let switch = super::catalog()
+                .flags
+                .iter()
+                .find(|flag| flag.long == key)
                 .is_some_and(|flag| flag.arity == "switch");
-            at += if !option.contains('=') && !switch { 2 } else { 1 };
+            at += if !option.contains('=') && !switch {
+                2
+            } else {
+                1
+            };
             continue;
         }
         if token != "history" {
@@ -67,14 +85,24 @@ pub(super) fn normalize_history_arguments(arguments: &mut Vec<std::ffi::OsString
         return None;
     }
     at = 1;
-    let mut capture = HistoryFlagCapture { flags: Default::default() };
+    let mut capture = HistoryFlagCapture {
+        flags: Default::default(),
+    };
     while at < arguments.len() {
-        let Some(token) = arguments[at].to_str() else { return Some(capture); };
+        let Some(token) = arguments[at].to_str() else {
+            return Some(capture);
+        };
         if token == "--" {
             break;
         }
-        let Some(option) = token.strip_prefix("--") else { at += 1; continue; };
-        let (key, assigned) = option.split_once('=').map(|(key, value)| (key, Some(value))).unwrap_or((option, None));
+        let Some(option) = token.strip_prefix("--") else {
+            at += 1;
+            continue;
+        };
+        let (key, assigned) = option
+            .split_once('=')
+            .map(|(key, value)| (key, Some(value)))
+            .unwrap_or((option, None));
         if !matches!(key, "type" | "id" | "limit") {
             at += 1;
             continue;
@@ -83,15 +111,27 @@ pub(super) fn normalize_history_arguments(arguments: &mut Vec<std::ffi::OsString
         let (value, consumed) = if let Some(value) = assigned {
             // parseArgs uses split('=', 2), retaining only the first value part.
             (Some(value.split('=').next().unwrap_or("").to_owned()), 1)
-        } else if let Some(value) = arguments.get(at + 1).and_then(|value| value.to_str()).filter(|value| !value.starts_with("--")) {
+        } else if let Some(value) = arguments
+            .get(at + 1)
+            .and_then(|value| value.to_str())
+            .filter(|value| !value.starts_with("--"))
+        {
             (Some(value.to_owned()), 2)
         } else {
             (None, 1)
         };
         let merged = match value.as_deref() {
             Some(value) => {
-                let previous = capture.flags.get(&key).and_then(Value::as_str).filter(|value| !value.is_empty());
-                Value::String(previous.map(|previous| format!("{previous}\n{value}")).unwrap_or_else(|| value.to_owned()))
+                let previous = capture
+                    .flags
+                    .get(&key)
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.is_empty());
+                Value::String(
+                    previous
+                        .map(|previous| format!("{previous}\n{value}"))
+                        .unwrap_or_else(|| value.to_owned()),
+                )
             }
             None => Value::Bool(true),
         };
@@ -198,7 +238,14 @@ pub(super) fn js_number(raw: &str) -> f64 {
         "-Infinity" => return f64::NEG_INFINITY,
         _ => {}
     }
-    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
+    for (prefix, radix) in [
+        ("0x", 16),
+        ("0X", 16),
+        ("0b", 2),
+        ("0B", 2),
+        ("0o", 8),
+        ("0O", 8),
+    ] {
         if let Some(digits) = raw.strip_prefix(prefix) {
             return radix_number(digits, radix);
         }
@@ -250,18 +297,33 @@ pub(super) fn js_number_string(number: f64) -> String {
         return "0".into();
     }
     if number.is_infinite() {
-        return if number.is_sign_negative() { "-Infinity" } else { "Infinity" }.into();
+        return if number.is_sign_negative() {
+            "-Infinity"
+        } else {
+            "Infinity"
+        }
+        .into();
     }
     let shortest = number.abs().to_string();
-    let (mantissa, exponent) = shortest.split_once(['e', 'E'])
-        .map(|(digits, exponent)| (digits, exponent.parse::<i32>().expect("f64 display exponent")))
+    let (mantissa, exponent) = shortest
+        .split_once(['e', 'E'])
+        .map(|(digits, exponent)| {
+            (
+                digits,
+                exponent.parse::<i32>().expect("f64 display exponent"),
+            )
+        })
         .unwrap_or((&shortest, 0));
     let point = mantissa.find('.').unwrap_or(mantissa.len()) as i32 + exponent;
     let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
     let leading = digits.len() - digits.trim_start_matches('0').len();
     let digits = digits.trim_start_matches('0').trim_end_matches('0');
     let point = point - leading as i32;
-    let mut result = if number.is_sign_negative() { "-".to_owned() } else { String::new() };
+    let mut result = if number.is_sign_negative() {
+        "-".to_owned()
+    } else {
+        String::new()
+    };
     if point > 0 && point <= 21 {
         let point = point as usize;
         if digits.len() <= point {
@@ -381,7 +443,9 @@ fn history_error(action: &str, error: HistoryRequestError) -> CliError {
     if !matches!(error.source, Error::Expired | Error::Cancelled)
         && let Some(status @ 400..=599) = error.http_status
     {
-        return legacy_error(format!("Workspace history {action} failed with HTTP {status}"));
+        return legacy_error(format!(
+            "Workspace history {action} failed with HTTP {status}"
+        ));
     }
     error.source.into()
 }
@@ -410,13 +474,30 @@ async fn execute_service(
                 object_id: legacy_flag(i, "id").filter(|v| !v.is_empty()),
                 limit: None,
             };
-            list_output(i, history.list_for_cli(options, list_limit(i).as_deref()).await.map_err(|error| history_error("list", error))?)?
+            list_output(
+                i,
+                history
+                    .list_for_cli(options, list_limit(i).as_deref())
+                    .await
+                    .map_err(|error| history_error("list", error))?,
+            )?
         }
-        "history show" => CliOutput::json(&history.show_for_cli(change_set_id(i, "show")?).await.map_err(|error| history_error("show", error))?)?,
+        "history show" => CliOutput::json(
+            &history
+                .show_for_cli(change_set_id(i, "show")?)
+                .await
+                .map_err(|error| history_error("show", error))?,
+        )?,
         "history undo" => {
             // One shared SDK invocation only. No local retry, replay, object
             // restoration, guessed ownership or alternate deletion operation.
-            undo_output(i, history.undo_for_cli(change_set_id(i, "undo")?).await.map_err(|error| history_error("undo", error))?)?
+            undo_output(
+                i,
+                history
+                    .undo_for_cli(change_set_id(i, "undo")?)
+                    .await
+                    .map_err(|error| history_error("undo", error))?,
+            )?
         }
         _ => {
             return Err(legacy_error(
@@ -532,48 +613,97 @@ mod tests {
     }
     #[test]
     fn installed_node_number_and_repeated_flag_oracle_matches_exact_wire_values() {
-        let oracle: Value = serde_json::from_str(include_str!("../../tests/fixtures/global-history-number-oracle.json")).unwrap();
+        let oracle: Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/global-history-number-oracle.json"
+        ))
+        .unwrap();
         assert_eq!(oracle["oracle"]["node"], "v24.20.0");
         for case in oracle["cases"].as_array().unwrap() {
-            let argv = std::iter::once("openmates").chain(case["argv"].as_array().unwrap().iter().map(|value| value.as_str().unwrap()));
+            let argv = std::iter::once("openmates").chain(
+                case["argv"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|value| value.as_str().unwrap()),
+            );
             let parsed = super::super::parse_from(argv).unwrap();
             let i = parsed.invocation.as_ref().unwrap();
             for key in ["type", "id", "limit"] {
-                assert_eq!(i.flags.get(key), case["flags"].get(key), "{:?}", case["argv"]);
+                assert_eq!(
+                    i.flags.get(key),
+                    case["flags"].get(key),
+                    "{:?}",
+                    case["argv"]
+                );
             }
-            let number = legacy_flag(i, "limit").map(|raw| js_number(&raw)).unwrap_or(f64::NAN);
+            let number = legacy_flag(i, "limit")
+                .map(|raw| js_number(&raw))
+                .unwrap_or(f64::NAN);
             if case["number_string"] != "NaN" {
-                assert_eq!(format!("{:016x}", number.to_bits()), case["number_bits"].as_str().unwrap(), "{:?}", case["argv"]);
+                assert_eq!(
+                    format!("{:016x}", number.to_bits()),
+                    case["number_bits"].as_str().unwrap(),
+                    "{:?}",
+                    case["argv"]
+                );
             } else {
                 assert!(number.is_nan(), "{:?}", case["argv"]);
             }
-            assert_eq!(js_number_string(number), case["number_string"].as_str().unwrap(), "{:?}", case["argv"]);
-            assert_eq!(list_limit(i), case["limit_query"].as_str().map(str::to_owned), "{:?}", case["argv"]);
+            assert_eq!(
+                js_number_string(number),
+                case["number_string"].as_str().unwrap(),
+                "{:?}",
+                case["argv"]
+            );
+            assert_eq!(
+                list_limit(i),
+                case["limit_query"].as_str().map(str::to_owned),
+                "{:?}",
+                case["argv"]
+            );
         }
     }
     #[test]
     fn actual_installed_cli_error_catch_oracle_matches_both_output_modes() {
-        let oracle: Value = serde_json::from_str(include_str!("../../tests/fixtures/global-history-number-oracle.json")).unwrap();
+        let oracle: Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/global-history-number-oracle.json"
+        ))
+        .unwrap();
         for case in oracle["error_cases"].as_array().unwrap() {
             let action = case["action"].as_str().unwrap();
             let status = case["status"].as_u64().unwrap() as u16;
-            let source = if status == 409 { Error::Conflict } else { Error::Invalid("private server detail must never escape") };
-            let error = history_error(action, HistoryRequestError { source, http_status: Some(status) });
+            let source = if status == 409 {
+                Error::Conflict
+            } else {
+                Error::Invalid("private server detail must never escape")
+            };
+            let error = history_error(
+                action,
+                HistoryRequestError {
+                    source,
+                    http_status: Some(status),
+                },
+            );
             let stderr = if case["json"] == true {
                 format!("{}\n", error.structured_error())
             } else {
                 format!("Error: {error}\n")
             };
             assert_eq!(stderr, case["stderr"].as_str().unwrap());
-            assert_eq!(u64::from(error.exit_code()), case["exit_code"].as_u64().unwrap());
+            assert_eq!(
+                u64::from(error.exit_code()),
+                case["exit_code"].as_u64().unwrap()
+            );
             assert_eq!(case["stdout"], "");
         }
     }
     #[test]
     fn repeated_history_scalar_flags_fold_newlines_and_preserve_empty_reset() {
         for (values, expected) in [
-            (json!(["1", "2"]), "1\n2"), (json!(["", "2"]), "2"),
-            (json!(["1", ""]), "1\n"), (json!(["", ""]), ""),
+            (json!(["1", "2"]), "1\n2"),
+            (json!(["", "2"]), "2"),
+            (json!(["1", ""]), "1\n"),
+            (json!(["", ""]), ""),
         ] {
             let mut i = invocation("list");
             i.flags.insert("limit".into(), values.clone());
@@ -583,7 +713,20 @@ mod tests {
                 assert_eq!(legacy_flag(&i, key).as_deref(), Some(expected));
             }
         }
-        let parsed = super::super::parse_from(["openmates", "history", "list", "--limit", "1", "--limit", "2", "--type", "task", "--type", "plan"]).unwrap();
+        let parsed = super::super::parse_from([
+            "openmates",
+            "history",
+            "list",
+            "--limit",
+            "1",
+            "--limit",
+            "2",
+            "--type",
+            "task",
+            "--type",
+            "plan",
+        ])
+        .unwrap();
         let i = parsed.invocation.as_ref().unwrap();
         assert_eq!(list_limit(i), None);
         assert_eq!(legacy_flag(i, "type").as_deref(), Some("task\nplan"));
@@ -593,7 +736,14 @@ mod tests {
         use std::ffi::OsString;
         for raw in [
             vec!["openmates", "tasks", "list", "--limit=1=2"],
-            vec!["openmates", "--api-key", "history", "tasks", "list", "--limit=1=2"],
+            vec![
+                "openmates",
+                "--api-key",
+                "history",
+                "tasks",
+                "list",
+                "--limit=1=2",
+            ],
             vec!["openmates", "history", "list", "--", "--limit=1=2"],
         ] {
             let mut args: Vec<OsString> = raw.iter().map(|value| OsString::from(*value)).collect();
@@ -601,8 +751,20 @@ mod tests {
             let _capture = normalize_history_arguments(&mut args);
             assert_eq!(args, before);
         }
-        let parsed = super::super::parse_from(["openmates", "--api-key", "synthetic-private-key", "history", "list", "--limit", "--type=a=b"]).unwrap();
-        assert_eq!(parsed.globals.api_key.as_deref().map(String::as_str), Some("synthetic-private-key"));
+        let parsed = super::super::parse_from([
+            "openmates",
+            "--api-key",
+            "synthetic-private-key",
+            "history",
+            "list",
+            "--limit",
+            "--type=a=b",
+        ])
+        .unwrap();
+        assert_eq!(
+            parsed.globals.api_key.as_deref().map(String::as_str),
+            Some("synthetic-private-key")
+        );
         let i = parsed.invocation.as_ref().unwrap();
         assert_eq!(i.flags.get("limit"), Some(&Value::Bool(true)));
         assert_eq!(legacy_flag(i, "type").as_deref(), Some("a"));
@@ -610,21 +772,52 @@ mod tests {
     #[test]
     fn ordinary_http_errors_keep_legacy_code_and_text_without_body_details() {
         for (action, source, status) in [
-            ("list", Error::Invalid("private detail must never escape"), 422),
-            ("show", Error::Invalid("private detail must never escape"), 404),
+            (
+                "list",
+                Error::Invalid("private detail must never escape"),
+                422,
+            ),
+            (
+                "show",
+                Error::Invalid("private detail must never escape"),
+                404,
+            ),
             ("undo", Error::Conflict, 409),
             ("list", Error::Offline, 503),
         ] {
-            let error = history_error(action, HistoryRequestError { source, http_status: Some(status) });
+            let error = history_error(
+                action,
+                HistoryRequestError {
+                    source,
+                    http_status: Some(status),
+                },
+            );
             assert_eq!(error.exit_code(), 1);
-            assert_eq!(error.structured_error(), json!({"error":{"code":"command_failed", "message":format!("Workspace history {action} failed with HTTP {status}")}}));
+            assert_eq!(
+                error.structured_error(),
+                json!({"error":{"code":"command_failed", "message":format!("Workspace history {action} failed with HTTP {status}")}})
+            );
             assert!(!error.to_string().contains("private"));
         }
         for source in [Error::Expired, Error::Cancelled] {
-            assert!(matches!(history_error("show", HistoryRequestError { source, http_status: Some(403) }), CliError::Client(error) if error == source));
+            assert!(
+                matches!(history_error("show", HistoryRequestError { source, http_status: Some(403) }), CliError::Client(error) if error == source)
+            );
         }
-        assert!(matches!(history_error("show", Error::Forbidden.into()), CliError::Client(Error::Forbidden)));
-        assert!(matches!(history_error("show", HistoryRequestError { source: Error::Forbidden, http_status: Some(302) }), CliError::Client(Error::Forbidden)));
+        assert!(matches!(
+            history_error("show", Error::Forbidden.into()),
+            CliError::Client(Error::Forbidden)
+        ));
+        assert!(matches!(
+            history_error(
+                "show",
+                HistoryRequestError {
+                    source: Error::Forbidden,
+                    http_status: Some(302)
+                }
+            ),
+            CliError::Client(Error::Forbidden)
+        ));
     }
     #[test]
     fn parser_and_requirements_keep_authenticated_default_global_list() {

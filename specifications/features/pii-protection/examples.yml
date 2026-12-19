@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.pii-protection@5
+specification: feature.pii-protection@6
 
 web_enhanced_preference:
   - id: production-default-and-persistent-off
@@ -70,12 +70,12 @@ composer_detection:
 city_names:
   - id: standalone-city-question
     assertion_ids: [pii.composer.city-not-personal]
-    given: Enhanced protection is on and the on-device model recognizes "Berlin" as a city.
+    given: Privacy protection is on with default choices (City names off) and the on-device model recognizes "Berlin" as a city.
     when: A user types "Tell me about the history of Berlin" and sends it.
     then: Berlin is not highlighted and the message is sent with "Berlin" unchanged.
   - id: city-in-street-address
     assertion_ids: [pii.composer.city-not-personal]
-    given: Enhanced protection is on and the model recognizes the street, number, postal code and city.
+    given: Privacy protection is on and the model recognizes the street, number, postal code and city.
     when: A user types "Send it to Hauptstrasse 5, 10115 Berlin".
     then: The street, number, postal code and Berlin are highlighted and replaced with address placeholders when sent.
 
@@ -160,3 +160,55 @@ apple_enhanced_detection:
   - id: pressure-or-unavailable-runtime
     input: {model_installed: true, action: memory_pressure_or_warm_failure}
     expect: {basic_detection_available: true, enhanced_coverage_claimed: false, per_keystroke_reload: false, private_diagnostics: false}
+
+category_choices:
+  - id: landmark-and-street-without-number
+    assertion_ids: [pii.composer.city-not-personal, pii.composer.category-choices]
+    given: Privacy protection is on with default choices.
+    when: A user types "Dinner at Café Einstein near the Brandenburger Tor on Friday?".
+    then: Nothing is highlighted; Café Einstein (an organisation) and Brandenburger Tor (a landmark without a house number) are sent unchanged.
+  - id: street-with-house-number
+    assertion_ids: [pii.composer.city-not-personal]
+    given: Privacy protection is on with default choices.
+    when: A user types "She lives at Kastanienallee 41".
+    then: Kastanienallee 41 is highlighted and replaced with an address placeholder when sent.
+  - id: opt-in-cities-and-organisations
+    assertion_ids: [pii.composer.category-choices]
+    given: The user switched on City names and Companies and organisations.
+    when: A user types "Meet me at Café Einstein in Berlin".
+    then: Café Einstein and Berlin are highlighted and replaced when sent.
+  - id: legacy-settings-defaults
+    assertion_ids: [pii.composer.category-choices]
+    given: Saved privacy settings from before this change have no cities or organisations keys and no never-flag list.
+    when: The settings load.
+    then: City names and Companies and organisations are off, the never-flag list is empty and all other saved choices are kept.
+
+highlight_choices:
+  - id: keep-this
+    assertion_ids: [pii.composer.highlight-choices]
+    given: The name Jana Wolff is highlighted in the composer.
+    when: The user taps it and chooses Keep this, then sends.
+    then: The sent message contains Jana Wolff unchanged; the next message highlights it again.
+  - id: never-flag-word
+    assertion_ids: [pii.composer.highlight-choices]
+    given: The word Kubernetes is highlighted as a name.
+    when: The user taps it and chooses Never flag this word.
+    then: Kubernetes is kept in this message, appears in Privacy settings under Never flagged, and is not highlighted in later messages until switched off there.
+  - id: never-flag-cannot-hide-secret
+    assertion_ids: [pii.composer.highlight-choices]
+    given: An API key text is on the never-flag list.
+    when: The user sends a message containing that key.
+    then: The key is still highlighted and replaced with a placeholder.
+
+nothing_replaced_unseen:
+  - id: found-at-send
+    assertion_ids: [pii.composer.nothing-replaced-unseen]
+    given: The preview highlighted two values, and the send-time check finds a third, Kastanienallee 41, that was not highlighted.
+    when: The user presses send.
+    then: >-
+      Nothing is sent; Kastanienallee 41 is highlighted as new and the notice says "Not sent yet: 1 more item found". Pressing send again sends with all three replaced by placeholders.
+  - id: scan-still-running
+    assertion_ids: [pii.composer.nothing-replaced-unseen]
+    given: The on-device check of the draft has not finished.
+    when: The user presses send.
+    then: The send waits for the check, and anything it finds is highlighted before any text leaves the device.

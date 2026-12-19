@@ -1,0 +1,93 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+/**
+ * The web side of the Apple app's web interface (TASK-4146) against the real
+ * isolated stack. The page runs with the marker and message handler the iOS
+ * shell installs (WebShellBridge.swift); the handler here plays the app and
+ * hands out a placeholder APNs registration. Proves that the signed-in web app
+ * registers the installation with its own session, that logout removes it
+ * before the server logout, and that the bridge is told the page is ready.
+ */
+export {};
+
+const { test, expect } = require('./helpers/cookie-audit');
+const { skipWithoutCredentials } = require('./helpers/env-guard');
+const { getTestAccount } = require('./signup-flow-helpers');
+const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+
+const { email: TEST_EMAIL, password: TEST_PASSWORD, otpKey: TEST_OTP_KEY } = getTestAccount();
+
+const SHELL_SCRIPT = `
+  window.__shellCalls = [];
+  Object.defineProperty(window, '__openmatesNativeShell', {
+    value: Object.freeze({ platform: 'ios', bridgeVersion: 1 }), writable: false, configurable: false
+  });
+  window.webkit = { messageHandlers: { openmatesNative: { postMessage: async (message) => {
+    window.__shellCalls.push(message.type);
+    if (message.type === 'push.registration') {
+      return {
+        permission: 'granted', token: 'a'.repeat(64), device_id: 'e2e-web-interface-installation',
+        environment: 'sandbox', encryption_version: 'x25519-aesgcm-v1', platform: 'apns'
+      };
+    }
+    if (message.type === 'ready') return { elapsedMS: 1 };
+    return { ok: true };
+  } } } };
+`;
+
+// contract-test: direct surface=gui.web assertions=apple-web-interface.push.web-registers-device,apple-web-interface.push.logout-unregisters,apple-web-interface.storage.persistent
+test('web interface registers the app installation and removes it before logout', async ({
+	page
+}: {
+	page: any;
+}) => {
+	test.slow();
+	test.setTimeout(180000);
+	skipWithoutCredentials(test, TEST_EMAIL, TEST_PASSWORD, TEST_OTP_KEY);
+
+	const order: string[] = [];
+	page.on('request', (request: any) => {
+		const url = request.url();
+		if (url.includes('/v1/notifications/register-device')) order.push('register');
+		if (url.includes('/v1/notifications/unregister-device')) order.push('unregister');
+		if (/\/auth\/logout(\?|$)/.test(url)) order.push('server-logout');
+	});
+	await page.addInitScript(SHELL_SCRIPT);
+
+	const registered = page.waitForResponse(
+		(response: any) => response.url().includes('/v1/notifications/register-device'),
+		{ timeout: 90000 }
+	);
+	await loginToTestAccount(page, undefined, undefined, { waitForEditor: true });
+	const registration = await registered;
+	expect(registration.status(), 'the signed-in session must be allowed to register its device').toBeLessThan(300);
+	const body = registration.request().postDataJSON();
+	expect(body).toMatchObject({
+		platform: 'apns',
+		device_id: 'e2e-web-interface-installation',
+		alerts_enabled: true,
+		preview_enabled: true
+	});
+
+	await expect.poll(() => page.evaluate(() => (window as any).__shellCalls)).toEqual(
+		expect.arrayContaining(['ready', 'theme', 'push.registration'])
+	);
+
+	const settings = page.locator('[data-testid="settings-menu"].visible');
+	if (!(await settings.isVisible().catch(() => false))) {
+		await page.getByTestId('profile-container').click();
+	}
+	await expect(settings).toBeVisible({ timeout: 10000 });
+	const unregistered = page.waitForResponse(
+		(response: any) => response.url().includes('/v1/notifications/unregister-device'),
+		{ timeout: 30000 }
+	);
+	await page.getByRole('menuitem', { name: /logout|abmelden/i }).click();
+	const removal = await unregistered;
+	expect(removal.status(), 'the device must be removed while the session is still valid').toBeLessThan(300);
+	await expect(page.locator('[data-authenticated="true"]')).toHaveCount(0, { timeout: 15000 });
+
+	await expect.poll(() => order.includes('server-logout'), { timeout: 15000 }).toBe(true);
+	expect(order.indexOf('unregister')).toBeLessThan(order.indexOf('server-logout'));
+
+	await page.screenshot({ path: test.info().outputPath('web-interface-after-logout.png') });
+});

@@ -24,9 +24,12 @@ pub(super) fn assert_caller(thread_id: &str) -> Result<(), CliError> {
     valid_thread(thread_id)?;
     if std::env::var("CODEX_THREAD_ID").ok().as_deref() != Some(thread_id) {
         // npm throws a plain Error here: command_failed, exit 1.
-        return Err(CliError::Contract { code: "command_failed", message: format!(
-            "Only the owning Codex chat can claim a Task. Run this command inside Codex chat ID: {thread_id}. Ordinary CLI creation can omit --external-chat to leave the Task unlinked."
-        ) });
+        return Err(CliError::Contract {
+            code: "command_failed",
+            message: format!(
+                "Only the owning Codex chat can claim a Task. Run this command inside Codex chat ID: {thread_id}. Ordinary CLI creation can omit --external-chat to leave the Task unlinked."
+            ),
+        });
     }
     Ok(())
 }
@@ -469,7 +472,10 @@ mod tests {
         // npm exits 1 (command_failed) when the Task has no connection.
         assert!(matches!(
             connection_thread(&json!({"external_chat":null})),
-            Err(CliError::Contract { code: "command_failed", .. })
+            Err(CliError::Contract {
+                code: "command_failed",
+                ..
+            })
         ));
         let codex = json!({"external_chat":{"provider":"codex","id":"thread"}});
         assert_eq!(connection_thread(&codex).ok(), Some("thread"));

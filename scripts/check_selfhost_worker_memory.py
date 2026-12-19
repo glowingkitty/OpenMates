@@ -48,24 +48,30 @@ def snapshot(expected: set[str]) -> dict[str, int]:
     return working_sets
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=PROFILES)
-    args = parser.parse_args()
-    budget, workers = PROFILES[args.profile]
+def measure(profile: str, *, extra_services: frozenset[str] = frozenset()) -> dict:
+    """Sample the exact expected services using the common Lite warm-idle protocol."""
+    budget, workers = PROFILES[profile]
     time.sleep(60)
     samples = []
     for index in range(3):
         if index:
             time.sleep(15)
-        samples.append(snapshot(BASE | workers))
-    peak = max(sum(sample.values()) for sample in samples)
-    print(json.dumps({
-        "profile": args.profile,
+        samples.append(snapshot(BASE | workers | extra_services))
+    return {
+        "profile": profile,
         "budget_bytes": budget,
-        "peak_working_set_bytes": peak,
+        "peak_working_set_bytes": max(sum(sample.values()) for sample in samples),
         "samples": samples,
-    }, indent=2))
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("profile", choices=PROFILES)
+    args = parser.parse_args()
+    report = measure(args.profile)
+    print(json.dumps(report, indent=2))
+    peak, budget = report["peak_working_set_bytes"], report["budget_bytes"]
     if peak > budget:
         raise SystemExit(f"{args.profile} warm-idle memory exceeded its budget by {peak - budget:,} bytes")
 

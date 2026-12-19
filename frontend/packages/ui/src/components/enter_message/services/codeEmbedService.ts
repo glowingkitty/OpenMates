@@ -26,6 +26,7 @@
  */
 
 import { rustDetectLanguages } from "./rustComposerCode";
+import { activeNeverFlagWords, disabledPIICategories } from "../../../services/privacyChoices";
 import { withSheetFormatting } from "../../embeds/sheets/sheetFormattingText";
 import type { SheetFormatting } from "../../embeds/sheets/sheetFormattingTypes";
 import { embedStore } from "../../../services/embedStore";
@@ -117,10 +118,7 @@ function buildCodePIIDetectionOptions(): PIIDetectionOptions | null {
     }
 
     // Build set of disabled categories from user's per-category toggles
-    const disabledCategories = new Set<string>();
-    for (const [category, enabled] of Object.entries(piiSettings.categories)) {
-      if (!enabled) disabledCategories.add(category);
-    }
+    const disabledCategories = disabledPIICategories(piiSettings.categories);
 
     // Get user-defined personal data entries (names, addresses, etc.)
     // NOTE: User-specific entries are kept client-side only (zero-knowledge architecture).
@@ -149,6 +147,7 @@ function buildCodePIIDetectionOptions(): PIIDetectionOptions | null {
 
     return {
       disabledCategories,
+      neverFlag: activeNeverFlagWords(piiSettings.neverFlag),
       personalDataEntries,
       // No excludedIds for embed PII — the user cannot click-to-exclude in the embed flow
       // (unlike MessageInput where highlights are interactive)

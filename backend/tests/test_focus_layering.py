@@ -96,7 +96,7 @@ def test_write_specification_handoff_checks_assumptions_and_runs_tasks_in_linked
     assert "This chat only coordinates" in flat
     assert 'link {kind: "assumption", plan_id, id}' in flat
     assert 'link {kind: "task", plan_id, id}' in flat
-    assert "one sub-chat per assumption" in flat
+    assert "one sub-chat per returned assumption" in flat
     assert "you never research an assumption or implement a Task here yourself" in flat
     assert {requirement["id"] for requirement in handoff["requirements"]} == {"plan_started", "tasks_delegated"}
 

@@ -144,7 +144,13 @@ async fn run(
     command: &logic::BridgeCommand,
     write: bool,
     json_output: bool,
-) -> Result<(openmates_sdk::account::LocalConnectorSession, Vec<&'static str>), CliError> {
+) -> Result<
+    (
+        openmates_sdk::account::LocalConnectorSession,
+        Vec<&'static str>,
+    ),
+    CliError,
+> {
     let creds = credentials(terminal, command).await?;
     io::validate_imap(&creds).await.map_err(fail)?;
     let registration =

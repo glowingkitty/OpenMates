@@ -1,3 +1,4 @@
+# contract-test-file: tooling
 # backend/tests/test_apple_ui_contracts.py
 #
 # Unit coverage for the Apple UI contract/audit script. These tests build small
@@ -44,12 +45,19 @@ def _write_repo_fixture(
     )
 
     apps = sorted(apple_ui_contracts.REQUIRED_EMBED_SHOWCASE_APPS)
-    showcase_path = tmp_path / "frontend/apps/web_app/src/routes/dev/preview/embeds/[app]/+page.svelte"
+    showcase_path = tmp_path / "frontend/apps/web_app/src/routes/dev/preview/embeds/[app=embedApp]/+page.svelte"
     showcase_path.parent.mkdir(parents=True)
     showcase_path.write_text(
         "<script>\n"
-        f"const ALL_APPS = [{', '.join(repr(app) for app in apps)}];\n"
+        "import { EMBED_APP_SLUGS } from '$lib/devPreviewEmbedApps';\n"
         "</script>\n",
+        encoding="utf-8",
+    )
+    slugs_path = tmp_path / "frontend/apps/web_app/src/lib/devPreviewEmbedApps.ts"
+    slugs_path.parent.mkdir(parents=True)
+    slug_lines = "\n".join(f"\t'{app}'," for app in apps)
+    slugs_path.write_text(
+        f"export const EMBED_APP_SLUGS = [\n{slug_lines}\n] as const;\n",
         encoding="utf-8",
     )
 
@@ -109,13 +117,44 @@ def _write_repo_fixture(
 
     content_path = tmp_path / "apple/OpenMates/Sources/Features/Embeds/Views/EmbedContentView.swift"
     content_path.parent.mkdir(parents=True)
-    dedicated_dispatch = "\n".join(f"case .{case}: DedicatedRenderer()" for case in content_cases)
-    generic_dispatch = "\n".join(f"case .{case}: GenericEmbedRenderer()" for case in (generic_cases or []))
+    dedicated_dispatch = "\n".join(
+        f"        case .{case}: DedicatedRenderer(embed: embed, mode: mode)" for case in content_cases
+    )
+    generic_dispatch = "\n".join(f"        case .{case}: GenericEmbedRenderer()" for case in (generic_cases or []))
     app_specific_identifiers = "\n".join(
         f'let identifier_{index} = "{identifier}"'
         for index, identifier in enumerate(sorted(apple_ui_contracts.REQUIRED_APP_SPECIFIC_EMBED_IDENTIFIERS))
     )
-    content_path.write_text(f"{dedicated_dispatch}\n{generic_dispatch}\n{app_specific_identifiers}", encoding="utf-8")
+    content_path.write_text(
+        "var shouldUseCompositeRenderer: Bool { embed.isAppSkillUse }\n"
+        "var body: some View {\n"
+        "    if embed.isAppSkillUse {\n"
+        "        AppSkillUseRenderer(embed: embed, mode: mode)\n"
+        "    } else {\n"
+        "        switch embedType {\n"
+        f"{dedicated_dispatch}\n"
+        f"{generic_dispatch}\n"
+        "        default: DefaultRenderer(embed: embed, mode: mode)\n"
+        "        }\n"
+        "    }\n"
+        "}\n"
+        f"{app_specific_identifiers}\n",
+        encoding="utf-8",
+    )
+
+    parent_path = tmp_path / "apple/OpenMates/Sources/Features/Embeds/Renderers/AppSkillUseRenderer.swift"
+    parent_path.parent.mkdir(parents=True)
+    parent_routes = "\n".join(
+        f"""    private var {mode}: some View {{
+        if appId == "images" && skillId == "generate_draft" {{
+            ImagesRenderer(mode: .{mode})
+        }} else if appId == "travel" && ["search_connections", "search_stays", "get_flight"].contains(skillId) {{
+            TravelRenderer(mode: .{mode})
+        }}
+    }}"""
+        for mode in ("preview", "fullscreen")
+    )
+    parent_path.write_text(f"struct AppSkillUseRenderer {{\n{parent_routes}\n}}\n", encoding="utf-8")
 
 
 def test_embed_audit_allows_explicit_fixture_aliases_and_renderer_only_keys(tmp_path, monkeypatch) -> None:
@@ -137,7 +176,10 @@ def test_embed_audit_allows_explicit_fixture_aliases_and_renderer_only_keys(tmp_
     errors, warnings = apple_ui_contracts.audit_embeds()
 
     assert errors == []
-    assert warnings == ["visual/style contract checks are agent-reviewed for embeds until specific surfaces are promoted"]
+    assert warnings == [
+        "structural registry coverage: 8 web previews, 8 web fullscreens; visual/functional parity is not established",
+        "visual/style contract checks are agent-reviewed for embeds until specific surfaces are promoted",
+    ]
 
 
 def test_embed_audit_fails_for_unclassified_registry_key(tmp_path, monkeypatch) -> None:
@@ -149,7 +191,10 @@ def test_embed_audit_fails_for_unclassified_registry_key(tmp_path, monkeypatch) 
     errors, warnings = apple_ui_contracts.audit_embeds()
 
     assert "missing Apple debug fixture for registry key: app:demo:unknown" in errors
-    assert warnings == ["visual/style contract checks are agent-reviewed for embeds until specific surfaces are promoted"]
+    assert warnings == [
+        "structural registry coverage: 1 web previews, 1 web fullscreens; visual/functional parity is not established",
+        "visual/style contract checks are agent-reviewed for embeds until specific surfaces are promoted",
+    ]
 
 
 def test_embed_audit_fails_when_web_preview_or_fullscreen_surface_is_missing(tmp_path, monkeypatch) -> None:
@@ -184,7 +229,22 @@ def test_embed_audit_fails_when_known_type_uses_generic_native_renderer(tmp_path
     assert "known Apple embed types use GenericEmbedRenderer: app:demo:unknown" in errors
 
 
-def test_embeds_contract_validation_accepts_rendered_manifest_shape(tmp_path) -> None:
+def _write_registry_fixture(tmp_path: Path, monkeypatch) -> None:
+    """The generated registry is gitignored; contract validation reads a fixture copy."""
+
+    registry_path = tmp_path / "frontend/packages/ui/src/data/embedRegistry.generated.ts"
+    registry_path.parent.mkdir(parents=True)
+    registry_path.write_text(
+        "export const EMBED_PREVIEW_COMPONENTS: Record<string, string> = {\n"
+        '  "tasks-task": "Demo.svelte",\n'
+        "};\n"
+        "export const EMBED_FULLSCREEN_COMPONENTS: Record<string, string> = {};\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(apple_ui_contracts, "REPO_ROOT", tmp_path)
+
+
+def test_embeds_contract_validation_accepts_rendered_manifest_shape(tmp_path, monkeypatch) -> None:
     """Generated embed contracts use app/surface manifests rather than generic state arrays."""
 
     contract = {
@@ -206,15 +266,24 @@ def test_embeds_contract_validation_accepts_rendered_manifest_shape(tmp_path) ->
                 "artifacts": {"section": "tasks/section.png", "fullscreen": "tasks/fullscreen.png"},
             }
         ],
-        "registrySurfaces": [{"registryKey": "tasks-task", "surface": "preview", "exists": True}],
+        "registrySurfaces": [
+            {
+                "registryKey": "tasks-task",
+                "surface": "preview",
+                "exists": True,
+                "capture": {"testId": "embed-preview"},
+                "screenshotPath": "registry/tasks-task-preview.png",
+            }
+        ],
     }
+    _write_registry_fixture(tmp_path, monkeypatch)
     path = tmp_path / "embeds.generated.json"
     path.write_text(json.dumps(contract), encoding="utf-8")
 
     assert apple_ui_contracts.validate_contract(path, surface="embeds") == []
 
 
-def test_embeds_contract_validation_rejects_missing_required_apps(tmp_path) -> None:
+def test_embeds_contract_validation_rejects_missing_required_apps(tmp_path, monkeypatch) -> None:
     """A promoted embed contract must cover the full web showcase app set."""
 
     contract = {
@@ -226,6 +295,7 @@ def test_embeds_contract_validation_rejects_missing_required_apps(tmp_path) -> N
         "registrySurfaces": [],
         "generatedAt": datetime.now(UTC).isoformat(),
     }
+    _write_registry_fixture(tmp_path, monkeypatch)
     path = tmp_path / "embeds.generated.json"
     path.write_text(json.dumps(contract), encoding="utf-8")
 

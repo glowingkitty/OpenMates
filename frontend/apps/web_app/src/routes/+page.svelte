@@ -97,7 +97,7 @@
 		isProgrammaticEmbedHashUpdate,
 		cryptoReady
 	} from '@repo/ui';
-	import { pushNotificationService } from '@repo/ui';
+	import { pushNotificationService, startNativeAppShell } from '@repo/ui';
 	import { settingsMenuVisible } from '@repo/ui/components/Settings.svelte';
 	import { voiceCallController } from '@repo/ui/services/voiceCall';
 	import { VOICE_CALL_PILL_CONTEXT } from '@repo/ui/components/voicecall/voiceCallHeaderContext';
@@ -2512,6 +2512,11 @@
 		pushNotificationService.initialize().catch((err) => {
 			console.error('[+page.svelte] Push notification service init failed:', err);
 		});
+
+		// Inside the Apple app's web interface: tell the app the page is ready
+		// (cold start timing, queued notification taps), mirror the theme and ask
+		// for persistent storage (TASK-4146). No-op in browsers.
+		startNativeAppShell();
 
 		// CRITICAL: Set optimistic auth state BEFORE processing deep links
 		// This ensures settings deep links that require auth (like account/delete) work correctly in new tabs

@@ -115,7 +115,7 @@
     import VoiceCallLiveTranscript from './VoiceCallLiveTranscript.svelte';
 
     // Handlers
-    import { handleSend, prepareQueuedMessageRevision, detectUrlsInText, prewarmEnhancedPrivacyScan } from './handlers/sendHandlers';
+    import { handleSend, prepareQueuedMessageRevision, detectUrlsInText, prewarmEnhancedPrivacyScan, scanComposerTextForSend } from './handlers/sendHandlers';
     import { composerTextPresence } from '../../services/sendPrivacyPrewarm';
     import { composerProjectFocusTyping } from '../../services/projectInventoryPrewarm';
     import type { Message } from '../../types/chat';
@@ -164,15 +164,17 @@
     
     // PII Detection
     import { detectPII, restorePIIInText, type PIIMatch, type PIIDetectionOptions, type PersonalDataForDetection } from './services/piiDetectionService';
-    import { detectPIIForWeb, preloadWebPIIDetector, resetWebPIIDetector, isWebPIIModelEnabled, isWebPIIModelSupported, webPIIDetectorState, type WebPIIScanContext } from './services/webPIIDetectionService';
+    import { WebPIIResetError, createWebPIIScanContext, detectPIIForWeb, preloadWebPIIDetector, resetWebPIIDetector, isWebPIIModelEnabled, isWebPIIModelSupported, webPIIDetectorState, type WebPIIScanContext } from './services/webPIIDetectionService';
     import { mergeWebPIIMatches } from './services/webPIIMatches';
     import { piiScanText } from './services/piiScanText';
     import { claimWebPIIFallbackNotice } from './services/webPIIFallbackNotice';
     import PIIWarningBanner from './PIIWarningBanner.svelte';
+    import PIIHighlightMenu from './PIIHighlightMenu.svelte';
     import { carryOverModelMatches } from './services/piiModelCarryOver';
     import { createComposerInteractionFocusHold } from './services/composerInteractionFocusHold';
     // Privacy settings store — controls master toggle, per-category toggles, and personal data entries
     import { personalDataStore, type PersonalDataEntry, type PIIDetectionSettings } from '../../stores/personalDataStore';
+    import { activeNeverFlagWords, disabledPIICategories } from '../../services/privacyChoices';
     import { get } from 'svelte/store';
     import { isDesktop, isMacPlatform } from '../../utils/platform';
     // Draft audio chat tracking — links usage entries to pre-allocated UUIDs for unsent recordings
@@ -1283,6 +1285,15 @@
     // Set of PII match IDs that user has clicked to exclude from replacement
     // These won't be replaced when sending and won't be highlighted
     let piiExclusions = $state<Set<string>>(new Set());
+    /** Matches the user chose to keep in this message; the send-time check never counts them as unseen. */
+    let piiKeptMatches: PIIMatch[] = [];
+    // Ids of highlights the send-time check found that the user had not seen yet.
+    // They are outlined and the message is not sent until the user has seen them.
+    let newPIIIds = $state<Set<string>>(new Set());
+    // Menu opened by tapping a highlight (anchored above that highlight).
+    let piiMenu = $state<{ matchId: string; text: string; anchor: { left: number; top: number; width: number } } | null>(null);
+    // The running preview scan; the send waits for it before the final check.
+    let piiPreviewInFlight: Promise<void> | null = null;
     // Cache of current PII Decoration objects to merge with unclosed-block decorations.
     // Stored separately so they survive when applyHighlightingColors rebuilds the decoration set.
     let currentPIIDecorations: Decoration[] = [];
@@ -1301,6 +1312,9 @@
                 detectedPII = [];
                 currentPIIDecorations = [];
                 lastPIIText = '';
+                // The reset dropped the running scan and its highlights: scan the
+                // current draft again now, not only after the next keystroke.
+                if (editor && !editor.isDestroyed) void runPIIDetectionImmediate(editor);
             }
             piiModelOwner = owner;
         });
@@ -1314,6 +1328,8 @@
         detectedPII = [];
         currentPIIDecorations = [];
         lastPIIText = '';
+        newPIIIds = new Set();
+        piiMenu = null;
     }
     // Fallback debounce: if no delimiter is typed for this long, run detection anyway.
     // This catches edge cases like slow typing followed by an immediate send.
@@ -2778,7 +2794,7 @@
                             const piiId = piiEl.getAttribute('data-pii-id');
                             console.info('[MessageInput] PII click detected via handleDOMEvents:', piiId, 'target:', target.tagName, target.className);
                             if (piiId) {
-                                handlePIIClick(piiId);
+                                handlePIIClick(piiId, piiEl);
                                 return true; // handled — stop further click processing
                             }
                         }
@@ -3373,7 +3389,143 @@
      * 
      * Optimization: skips re-detection if text hasn't changed since last run.
      */
-    async function runPIIDetectionImmediate(editor: Editor) {
+    function runPIIDetectionImmediate(editor: Editor): Promise<void> {
+        const run = runPIIDetectionImmediateInner(editor);
+        piiPreviewInFlight = run;
+        void run.finally(() => { if (piiPreviewInFlight === run) piiPreviewInFlight = null; });
+        return run;
+    }
+
+    /** Detection options for the composer text under the current privacy settings. */
+    function buildPIIDetectionOptions(): PIIDetectionOptions {
+        const piiSettings: PIIDetectionSettings = cachedPIISettings ?? get(personalDataStore.settings);
+        const disabledCategories = disabledPIICategories(piiSettings.categories);
+        const enabledEntries: PersonalDataEntry[] = cachedPIIEnabledEntries ?? get(personalDataStore.enabledEntries);
+        const personalDataEntries: PersonalDataForDetection[] = enabledEntries.map((entry) => {
+            const result: PersonalDataForDetection = {
+                id: entry.id,
+                textToHide: entry.textToHide,
+                replaceWith: entry.replaceWith,
+                type: entry.type === 'address' ? 'ADDRESS' : undefined,
+            };
+            if (entry.type === 'address' && entry.addressLines) {
+                const additionalTexts: string[] = [];
+                if (entry.addressLines.street) additionalTexts.push(entry.addressLines.street);
+                if (entry.addressLines.city) additionalTexts.push(entry.addressLines.city);
+                result.additionalTexts = additionalTexts;
+            }
+            return result;
+        });
+        return { excludedIds: new Set(piiExclusions), disabledCategories, neverFlag: activeNeverFlagWords(piiSettings.neverFlag), personalDataEntries };
+    }
+
+    /**
+     * Final check at send: nothing is replaced unseen. Waits for the running preview
+     * scan, scans the text again for sending and, when it finds a match that is not
+     * highlighted right now, shows it as a new highlight and returns true so the
+     * caller keeps the draft unsent. A second send then proceeds.
+     */
+    /** Content-free description of where two texts first differ (for diagnosis only). */
+    function describeTextChange(before: string, after: string): string {
+        let index = 0;
+        while (index < before.length && index < after.length && before[index] === after[index]) index++;
+        const kind = (value: string | undefined) => value === undefined ? 'end' : /[\p{L}\p{N}]/u.test(value) ? 'alnum' : `U+${value.codePointAt(0)!.toString(16)}`;
+        return `${before.length}->${after.length} at ${index}: ${kind(before[index])}->${kind(after[index])}`;
+    }
+
+    async function blockSendForUnseenPII(editor: Editor): Promise<boolean> {
+        if (!get(personalDataStore.settings).masterEnabled) return false;
+        // What the user could see when pressing Send. A scan still running at that moment may add
+        // highlights while we wait, but those were not seen before the click, so they still block.
+        const shown = [...detectedPII];
+        let scanText = piiScanText(editor);
+        // Wait for the running scan (spec: wait, never send past it), then scan exactly the text
+        // the send will use. The text can change meanwhile (typing, or a draft restore rewriting
+        // it): then check the current text again. The send replaces what this scan finds, so the
+        // send never decides on a text this check did not see; if the text will not settle, the
+        // draft stays with a notice (never silently, never replaced unseen).
+        let sendFound: Awaited<ReturnType<typeof scanComposerTextForSend>> = null;
+        let atSend: PIIMatch[] = [];
+        for (let attempt = 0; ; attempt++) {
+            if (piiPreviewInFlight) await piiPreviewInFlight.catch(() => undefined);
+            if (editor.isDestroyed) return false;
+            const beforeScan = piiScanText(editor);
+            if (beforeScan !== scanText) {
+                console.info('[webPII] Send check: text changed while waiting', describeTextChange(scanText, beforeScan));
+                scanText = beforeScan;
+            }
+            if (!scanText.trim()) return false;
+            // A typing-time scan still waiting to start would replace the check's scan as the one the
+            // send reuses and make the send scan the same text again: the check's scan covers it.
+            if (prewarmScanTimer) { clearTimeout(prewarmScanTimer); prewarmScanTimer = null; }
+            // The exact send-time scan, reused by the send itself: what it finds is what the send
+            // replaces, so it alone decides. Only when it does not run (guest, model off, long text)
+            // does the composer scan the text itself; never both, each is a full model pass.
+            sendFound = await scanComposerTextForSend(editor.getJSON(), new Set(piiExclusions), modelSelection);
+            atSend = sendFound === null ? await detectPIIForWeb(scanText, buildPIIDetectionOptions(), createWebPIIScanContext()) : [];
+            if (editor.isDestroyed) return false;
+            const afterScan = piiScanText(editor);
+            if (afterScan === scanText) break;
+            console.info('[webPII] Send check: text changed during the send scan', describeTextChange(scanText, afterScan));
+            scanText = afterScan;
+            if (attempt >= 2) {
+                notificationStore.error($text('common.try_again'));
+                return true;
+            }
+        }
+        const shownIds = new Set(shown.map((match) => match.id));
+        const shownTexts = new Set(shown.map((match) => match.match));
+        const norm = (value: string) => value.trim().toLowerCase();
+        // Everything the user has seen (highlighted) or deliberately kept counts as seen, by id,
+        // by normalised text, or by overlapping span (a model span may be longer or shorter).
+        const seenRanges = [...shown, ...piiKeptMatches];
+        const seenTexts = new Set(seenRanges.map((match) => norm(match.match)));
+        const overlapsSeen = (start: number, end: number) => seenRanges.some((seen) => start < seen.endIndex && seen.startIndex < end);
+        const isUnseen = (match: PIIMatch) => !shownIds.has(match.id) && !shownTexts.has(match.match) && !piiExclusions.has(match.id)
+            && !seenTexts.has(norm(match.match)) && !overlapsSeen(match.startIndex, match.endIndex);
+        const unseen = atSend.filter(isUnseen);
+        const located = new Set([...shownTexts, ...unseen.map((match) => match.match)]);
+        // A value only the send scan found still blocks: locate it in the composer text to highlight it.
+        for (const found of sendFound ?? []) {
+            if (located.has(found.original) || seenTexts.has(norm(found.original))) continue;
+            const start = scanText.indexOf(found.original);
+            if (start < 0 || overlapsSeen(start, start + found.original.length)) continue;
+            unseen.push({ type: found.type, match: found.original, startIndex: start, endIndex: start + found.original.length,
+                // The send scan's own id: "Keep this" / "Keep all" on this highlight must match what the send excludes.
+                placeholder: `[${found.type}]`, id: found.id } as PIIMatch);
+            located.add(found.original);
+        }
+        console.info('[webPII] Send check: shown', shown.length, 'send scan', sendFound?.length ?? 'none', 'unseen', unseen.length);
+        if (unseen.length === 0) return false;
+        piiPreviewGeneration += 1;
+        // Keep what the preview shows now; an unseen value it already highlighted while we waited
+        // is marked new instead of being added twice.
+        const current = detectedPII;
+        const newIds = new Set<string>();
+        const added: PIIMatch[] = [];
+        for (const match of unseen) {
+            const same = current.find((other) => other.id === match.id
+                || (match.startIndex < other.endIndex && other.startIndex < match.endIndex));
+            if (same) newIds.add(same.id);
+            else { added.push(match); newIds.add(match.id); }
+        }
+        detectedPII = [...current, ...added].sort((a, b) => a.startIndex - b.startIndex);
+        newPIIIds = newIds;
+        // This text was just scanned in full: a pending typing-time rescan of the same text would
+        // only clear the "Not sent yet" marks, so cancel it and record the text as scanned.
+        if (piiDebounceTimer) { clearTimeout(piiDebounceTimer); piiDebounceTimer = null; }
+        lastPIIText = editor.getText();
+        lastPIISettingsVersion = piiSettingsVersion;
+        buildPIIDecorations(editor, detectedPII);
+        rebuildDecorationSet(editor);
+        // Diagnostic without content: the held send's highlights must stay visible.
+        setTimeout(() => {
+            if (!editor.isDestroyed) console.info('[webPII] Send held; highlights visible:', editor.view.dom.querySelectorAll('[data-testid="pii-highlight"]').length, 'new:', newPIIIds.size);
+        }, 500);
+        return true;
+    }
+
+    async function runPIIDetectionImmediateInner(editor: Editor) {
         if (!editor || editor.isDestroyed) return;
         
         const text = editor.getText();
@@ -3384,6 +3536,7 @@
         const generation = ++piiPreviewGeneration;
         lastPIIText = text;
         lastPIISettingsVersion = piiSettingsVersion;
+        newPIIIds = new Set();
         
         if (!text || text.trim().length === 0) {
             detectedPII = [];
@@ -3402,39 +3555,7 @@
             return;
         }
         
-        // Build the set of disabled categories (categories where the toggle is OFF)
-        const disabledCategories = new Set<string>();
-        for (const [category, enabled] of Object.entries(piiSettings.categories)) {
-            if (!enabled) disabledCategories.add(category);
-        }
-        
-        // Performance: Read from cached store values instead of get()
-        const enabledEntries: PersonalDataEntry[] = cachedPIIEnabledEntries ?? get(personalDataStore.enabledEntries);
-        const personalDataForDetection: PersonalDataForDetection[] = enabledEntries.map(
-            (entry) => {
-                const result: PersonalDataForDetection = {
-                    id: entry.id,
-                    textToHide: entry.textToHide,
-                    replaceWith: entry.replaceWith,
-                    type: entry.type === 'address' ? 'ADDRESS' : undefined,
-                };
-                // For address entries, include individual address lines as additional search texts
-                if (entry.type === 'address' && entry.addressLines) {
-                    const additionalTexts: string[] = [];
-                    if (entry.addressLines.street) additionalTexts.push(entry.addressLines.street);
-                    if (entry.addressLines.city) additionalTexts.push(entry.addressLines.city);
-                    result.additionalTexts = additionalTexts;
-                }
-                return result;
-            },
-        );
-        
-        // Build detection options with category filtering and personal data entries
-        const detectionOptions: PIIDetectionOptions = {
-            excludedIds: new Set(piiExclusions),
-            disabledCategories,
-            personalDataEntries: personalDataForDetection,
-        };
+        const detectionOptions: PIIDetectionOptions = buildPIIDetectionOptions();
         
         const document = editor.state.doc;
         const chatId = currentChatId;
@@ -3480,10 +3601,20 @@
                 // background and show those spans once they are known.
                 publish(await detectPIIForWeb(scanText, detectionOptions, { purpose: 'document' }));
             }
-        } catch {
+        } catch (error) {
             // Final send independently verifies this snapshot and blocks on model
-            // failure. A preview must never log the SDK exception or private text.
-            if (stillCurrent()) lastPIIText = '';
+            // failure. A preview must never log the SDK exception or private text:
+            // only the error kind, so a stopped preview is visible in logs.
+            console.info('[webPII] Preview scan stopped:', (error as Error)?.name ?? 'unknown', stillCurrent());
+            if (stillCurrent()) {
+                lastPIIText = '';
+                // A reset (settings, account or retry) dropped this scan. Other store
+                // subscribers may still be resetting in this tick, so scan the
+                // unchanged draft again once they have settled.
+                if (error instanceof WebPIIResetError) setTimeout(() => {
+                    if (stillCurrent() && lastPIIText === '') void runPIIDetectionImmediate(editor);
+                }, 0);
+            }
         }
     }
 
@@ -3516,14 +3647,15 @@
                 // All PII types use the same orange/amber bold text style (matches ReadOnlyMessage .pii-revealed).
                 // The data-pii-type attribute is kept for tooltip display and click handling.
                 return Decoration.inline(from, to, {
-                    class: 'pii-highlight',
+                    class: newPIIIds.has(match.id) ? 'pii-highlight new' : 'pii-highlight',
                     // data-testid is required for Playwright selection in
                     // pii-detection-flow.spec.ts — the project rule forbids
                     // class-based selectors in tests. See commit 1af045f61.
                     'data-testid': 'pii-highlight',
                     'data-pii-id': match.id,
                     'data-pii-type': match.type,
-                    title: `Click to keep original (${match.type.toLowerCase().replace(/_/g, ' ')})`
+                    ...(newPIIIds.has(match.id) ? { 'data-pii-new': 'true' } : {}),
+                    title: `Tap to choose (${match.type.toLowerCase().replace(/_/g, ' ')})`
                 });
             });
         } catch (error) {
@@ -3555,10 +3687,23 @@
      * Handle click on a PII decoration to exclude it from replacement.
      * Called when user clicks on highlighted sensitive data.
      */
-    function handlePIIClick(matchId: string) {
+    function handlePIIClick(matchId: string, element: HTMLElement) {
+        holdComposerFocusForInteraction();
+        const rect = element.getBoundingClientRect();
+        piiMenu = {
+            matchId,
+            text: element.textContent ?? '',
+            anchor: { left: rect.left, top: rect.top, width: rect.width },
+        };
+    }
+
+    /** "Keep this": send the original for this one match in this message only. */
+    function excludePIIMatch(matchId: string) {
         holdComposerFocusForInteraction();
         // Add to exclusions set
         piiExclusions = new Set([...piiExclusions, matchId]);
+        const keptMatch = detectedPII.find((match) => match.id === matchId);
+        if (keptMatch) piiKeptMatches = [...piiKeptMatches, keptMatch];
         // Invalidate last text cache so detection re-runs immediately
         lastPIIText = '';
         
@@ -3570,6 +3715,22 @@
         }
         
         console.debug('[MessageInput] PII exclusion added');
+    }
+
+    function handlePIIMenuKeep() {
+        const menu = piiMenu;
+        piiMenu = null;
+        if (menu) excludePIIMatch(menu.matchId);
+    }
+
+    /** "Never flag this word": remembered on this device, and kept in this message now. */
+    function handlePIIMenuNeverFlag() {
+        const menu = piiMenu;
+        piiMenu = null;
+        if (!menu) return;
+        // The tracked store action, so a send right after this waits for the save to land.
+        personalDataStore.addNeverFlagWord(menu.text.trim()).catch(() => notificationStore.error($text('common.try_again')));
+        excludePIIMatch(menu.matchId);
     }
     
     /**
@@ -3585,6 +3746,10 @@
             newExclusions.add(match.id);
         }
         piiExclusions = newExclusions;
+        // Kept values count as seen at the next send check, as with "Keep this", so they are not held again.
+        piiKeptMatches = [...piiKeptMatches, ...detectedPII];
+        newPIIIds = new Set();
+        piiMenu = null;
         
         // Clear detected PII and decorations
         detectedPII = [];
@@ -3730,7 +3895,7 @@
         // depends on cursor position, not content.
         const currentText = editor.getText();
         const textActuallyChanged = currentText !== lastEditorUpdateText;
-        if (textActuallyChanged && currentText.trim()) dismissGhostSuggestion();
+        // Typing only hides the ghost (hasSendableDraft); it is not dismissed, so it returns when the field is empty again.
         if (textActuallyChanged) prewarmSendPrivacy(editor, currentText.trim().length > 0);
 
         updateAutoConvertedPasteCandidateVisibility(editor);
@@ -3777,7 +3942,7 @@
                 console.debug("[MessageInput] Content cleared, triggering draft deletion.");
                 // Clear PII detections and exclusions when content is cleared
                 detectedPII = [];
-                piiExclusions = new Set();
+                piiExclusions = new Set(); piiKeptMatches = [];
                 currentPIIDecorations = [];
                 lastPIIText = '';
                 // Clear the URL ignore list — field is empty so start fresh
@@ -3881,7 +4046,7 @@
                     const piiId = piiEl.getAttribute('data-pii-id');
                     console.info('[MessageInput] PII click (capture on .ProseMirror):', piiId);
                     if (piiId) {
-                        handlePIIClick(piiId);
+                        handlePIIClick(piiId, piiEl);
                     }
                 }
             }) as EventListener, true); // capture phase
@@ -6400,6 +6565,21 @@
             return;
         }
 
+        // Nothing is replaced unseen: a match the user has not seen highlighted
+        // stops this send, becomes a visible highlight, and the draft stays intact.
+        try {
+            if (await blockSendForUnseenPII(editorAtPreviewWait)) {
+                sendClickInProgress = false;
+                hasContent = !isContentEmptyExceptMention(editor);
+                refreshDraftPreviewState(editor);
+                vibrateMessageField();
+                return false;
+            }
+        } catch (error) {
+            // The send path below runs its own privacy scan and blocks on failure.
+            console.warn('[MessageInput] Send-time privacy check failed; the send scan decides', (error as Error)?.name);
+        }
+
         // Hide the send button immediately on first press — this is the primary
         // mechanism preventing double-sends. The button disappears before any async
         // work begins, so subsequent taps have no button to press. Keep the
@@ -6559,7 +6739,7 @@
         // Clear PII state after sending; a preview still running for the sent
         // text must not bring the banner back.
         clearPIIPreviewState();
-        piiExclusions = new Set();
+        piiExclusions = new Set(); piiKeptMatches = [];
         // Clear the URL ignore list — a new message starts with a clean slate
         ignoredEmbedUrls = new Set();
         return true;
@@ -7518,7 +7698,7 @@
             // (the "Sensitive data detected" banner stays visible even when the
             // new chat's editor is empty or contains no PII).
             detectedPII = [];
-            piiExclusions = new Set();
+            piiExclusions = new Set(); piiKeptMatches = [];
             currentPIIDecorations = [];
             lastPIIText = '';
             if (piiDebounceTimer) { clearTimeout(piiDebounceTimer); piiDebounceTimer = null; }
@@ -7827,8 +8007,17 @@
     <!-- PII Warning Banner - shown when sensitive data is detected in the input -->
     <PIIWarningBanner
         matches={detectedPII}
+        newMatchIds={newPIIIds}
         onUndoAll={handlePIIUndoAll}
     />
+    {#if piiMenu}
+        <PIIHighlightMenu
+            anchor={piiMenu.anchor}
+            onKeep={handlePIIMenuKeep}
+            onNeverFlag={handlePIIMenuNeverFlag}
+            onClose={() => { piiMenu = null; }}
+        />
+    {/if}
     
     {#if guestComposerState?.kind === 'account' && (shouldShowActionButtons || hasSendableDraft)}
         <GuestAccessReason reason={guestComposerState.reason} />

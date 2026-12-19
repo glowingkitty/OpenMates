@@ -89,7 +89,7 @@ async function setPersistedPrivacyToggle(
 	await expect.poll(() => protocol.writes.length, { message: 'Encrypted privacy write must leave the browser', timeout: 30000 }).toBeGreaterThan(writeStart);
 	const entry = protocol.writes[writeStart];
 	expect({ encrypted: typeof entry.encrypted_item_json === 'string' && entry.encrypted_item_json.length > 0,
-		containsPlaintextPreference: entry.encrypted_item_json.includes('enhancedEnabled') }).toEqual({ encrypted: true, containsPlaintextPreference: false });
+		containsPlaintextPreference: entry.encrypted_item_json.includes('masterEnabled') }).toEqual({ encrypted: true, containsPlaintextPreference: false });
 	await expect.poll(() => protocol.stored.slice(ackStart).some(ack => ack.entry_id === entry.id && ack.item_key === entry.item_key), {
 		message: 'Server must acknowledge persistence of this exact encrypted privacy entry', timeout: 30000,
 	}).toBe(true);
@@ -149,7 +149,7 @@ test.describe('settings deep links', () => {
 	});
 
 	// contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,pii.web.local-bounded-inference,pii.composer.detect-redact-exclude
-	test('restores an authenticated encrypted enhanced opt-out before cold settings and composer startup', async ({ page }: { page: import('@playwright/test').Page }) => {
+	test('restores an authenticated encrypted privacy-protection off setting before cold settings and composer startup', async ({ page }: { page: import('@playwright/test').Page }) => {
 		test.setTimeout(270000);
 		const log = createSignupLogger('SETTINGS_PRIVACY_ENHANCED_OFF');
 		const protocol = observePrivacyPersistence(page);
@@ -181,25 +181,21 @@ test.describe('settings deep links', () => {
 		await loginToTestAccount(page, log);
 		await page.goto(getE2EDebugUrl('/#settings/privacy/hide-personal-data'), { waitUntil: 'domcontentloaded' });
 		await expectHidePersonalDataSettings(page);
-		const enhancedRow = page.getByTestId('enhanced-personal-data-protection');
-		const enhancedInput = enhancedRow.getByRole('checkbox');
-		const enhancedToggle = enhancedRow.getByTestId('enhanced-personal-data-protection-toggle');
 		const masterRow = page.getByTestId('personal-data-master-protection');
 		const masterInput = masterRow.getByRole('checkbox');
 		const masterToggle = masterRow.getByTestId('personal-data-master-protection-toggle');
 		try {
 			// This CI account is leased exclusively to this spec by the runner.
 			await setPersistedPrivacyToggle(page, masterInput, masterToggle, true, protocol);
-			await setPersistedPrivacyToggle(page, enhancedInput, enhancedToggle, true, protocol);
-			const offEntry = await setPersistedPrivacyToggle(page, enhancedInput, enhancedToggle, false, protocol);
+			const offEntry = await setPersistedPrivacyToggle(page, masterInput, masterToggle, false, protocol);
 			expect(offEntry, 'The test must create and acknowledge its own encrypted off version').toBeDefined();
 			observeOff = true;
 			await page.evaluate(() => { (window as typeof window & { __piiSettingsWorkerStarts: number }).__piiSettingsWorkerStarts = 0; });
 			await page.reload({ waitUntil: 'domcontentloaded' });
 			await expectHidePersonalDataSettings(page);
-			await expect(enhancedInput).toBeEnabled({ timeout: 30000 });
-			await expect(enhancedInput).not.toBeChecked();
-			await expect(masterInput).toBeChecked();
+			await expect(masterInput).toBeEnabled({ timeout: 30000 });
+			await expect(masterInput).not.toBeChecked();
+			await expect(page.getByTestId('personal-data-enhanced-protection')).toHaveCount(0);
 			await expectNoOffModelActivity();
 
 			// Remove only this test account's acknowledged cached singleton. The
@@ -226,16 +222,15 @@ test.describe('settings deep links', () => {
 			await focusComposer(page);
 			const editor = page.getByTestId('message-editor').getByRole('textbox');
 			await editor.fill('Email private.reference@example.net about the schedule.');
-			await expect(page.getByTestId('pii-highlight').filter({ hasText: 'private.reference@example.net' }))
-				.toHaveAttribute('data-pii-type', 'EMAIL', { timeout: 15000 });
+			await expect(page.getByTestId('pii-highlight')).toHaveCount(0);
 			await expect(page.getByTestId('pii-model-status')).toHaveCount(0);
 			await expectNoOffModelActivity();
 			await editor.fill('');
 			await page.evaluate(() => { location.hash = 'settings/privacy/hide-personal-data'; });
 			await expectHidePersonalDataSettings(page);
-			await expect(enhancedInput).toBeEnabled({ timeout: 30000 });
-			await expect(enhancedInput).not.toBeChecked();
-			await expect(masterInput).toBeChecked();
+			await expect(masterInput).toBeEnabled({ timeout: 30000 });
+			await expect(masterInput).not.toBeChecked();
+			await expect(page.getByTestId('personal-data-enhanced-protection')).toHaveCount(0);
 			await expectNoOffModelActivity();
 		} finally {
 			const draftEditor = page.getByTestId('message-editor').getByRole('textbox');
@@ -245,7 +240,6 @@ test.describe('settings deep links', () => {
 			await page.goto(getE2EDebugUrl('/#settings/privacy/hide-personal-data'), { waitUntil: 'domcontentloaded' });
 			await expectHidePersonalDataSettings(page);
 			await setPersistedPrivacyToggle(page, masterInput, masterToggle, true, protocol);
-			await setPersistedPrivacyToggle(page, enhancedInput, enhancedToggle, true, protocol);
 		}
 	});
 });

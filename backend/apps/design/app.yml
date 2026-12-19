@@ -26,6 +26,7 @@ embed_types:
     fullscreen_component: design/DesignDocumentEmbedFullscreen.svelte
     icon: design
     gradient_var: "--color-app-design"
+    i18n_namespace: embeds.design.document
     content_fields:
       - name: schemaVersion
         type: number
@@ -44,6 +45,7 @@ embed_types:
     has_children: false
     icon: design
     gradient_var: "--color-app-design"
+    i18n_namespace: embeds.design.author
   - id: get_design
     category: app-skill-use
     skill_id: get_design
@@ -52,6 +54,7 @@ embed_types:
     has_children: false
     icon: design
     gradient_var: "--color-app-design"
+    i18n_namespace: embeds.design.get_design
   - id: search_icons
     category: app-skill-use
     skill_id: search_icons
@@ -274,6 +277,10 @@ skills:
       expose_post: false
     pricing:
       fixed: 1
+    supplier_costs:
+      fixed:
+        policy_credits: 1
+        note: Platform minimum charge; the authoring run itself is metered from model token usage
     preprocessor_hint: >
       Create an editable, multi-layer Design document when the user asks for a
       flyer, poster, handout, sign, social post, visual layout or multi-page
@@ -555,6 +562,10 @@ skills:
     pricing:
       # Declare the existing minimum charge used by chat billing.
       fixed: 1
+    supplier_costs:
+      fixed:
+        none: true
+        note: Read API on the user's own connected Figma account
     preprocessor_hint: >
       Read a Figma design from a Figma file URL or file key through the user's connected
       Figma account: pages, frames, layout, colors, text styles, components, optional

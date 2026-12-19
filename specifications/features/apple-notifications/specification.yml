@@ -133,9 +133,10 @@ assertions:
   - id: apple-notifications.preview.readable
     type: behavior
     must: >-
-      A device-encrypted chat notification shows the chat title as its title. Its body shows the assistant's
-      localized display name when known, followed by the first lines of the answer in plain text with line
-      breaks preserved. Markdown, code blocks, tables and the embed protocol are removed. Inline embeds use
+      A device-encrypted chat notification shows the chat title as its title. Its body shows only the
+      message text: the first lines of the answer in plain text with line breaks preserved. No Mate or
+      assistant name appears in the title or the body, for chat replies, Workflow outputs and locally
+      scheduled completions alike. Markdown, code blocks, tables and the embed protocol are removed. Inline embeds use
       human markers such as [3 Images]. The preview contains no raw JSON or internal identifiers, and app skill
       labels stand in only when the answer has no readable prose. The chat title and the answer preview are on by
       default and each can be turned off. Disabling includeChatTitle or receiving a chat with no title shows
@@ -149,6 +150,14 @@ assertions:
       switches through the authenticated first-party API before showing private
       content. Unavailable preferences or hidden chats retain the generic
       notification. A confirmed alerts opt-out suppresses the local alert.
+      Workflow chat notifications follow the same rule: the server seals the
+      workflow chat's title and the start of its output, read from the owner's
+      Vault-encrypted delivery, to each device key. An unreadable output keeps
+      the generic notification. An Apple device always registers that it can
+      open sealed previews. Only the account's preview switches decide what a
+      preview shows, and the session profile reports the account's
+      push_notification_enabled value so the device never registers a stale
+      "off".
     depends_on: [models.ApplePushPayload, examples.payload_privacy]
   - id: apple-notifications.action.routing-coherent
     type: behavior
@@ -172,7 +181,9 @@ assertions:
       admitted to the app's durable outbox remains subject to the normal exact
       owner, server, workspace, message and deletion checks during later sending.
       Missing or invalid binding
-      retains the safe notification without an enabled reply editor. Workflow
+      retains the decrypted preview (or the safe notification) without an
+      enabled reply editor; a Reply binding failure never hides a preview that
+      decrypted correctly. Workflow
       notifications remain excluded until their authorized destination resolves;
       macOS keeps its operating-system text-input reply action.
     depends_on: [models.AppleNotificationAction, examples.direct_reply]

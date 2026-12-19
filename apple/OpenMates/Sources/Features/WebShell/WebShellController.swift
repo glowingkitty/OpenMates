@@ -1,0 +1,368 @@
+// The web interface: the web app full screen in one WKWebView, with a few
+// native bridges (owner decision 19 Dec, TASK-4146, report
+// docs/reports/apple-app-speed-and-parity.md option c).
+//
+// The page is the real web app at the selected server's https origin
+// (`ServerConfiguration.current.webAppURL`). It must be: login cookies are
+// HttpOnly, SameSite=Lax on the server's domain, and passkeys are bound to that
+// domain (associated domains `webcredentials:`), so a page served from a custom
+// scheme could neither log in nor use passkeys. The app shell's hashed assets
+// stay in the persistent WebKit cache, so a normal launch fetches only the
+// small HTML document plus data; offline, the cached document is used.
+//
+// Security: encryption, keys, sync and permission checks are the web app's own,
+// unchanged. The data store is WebKit's persistent default store for this app
+// only. The bridge answers only the main frame of the app's own https origin;
+// other hosts open in the system browser, never inside the shell. Camera and
+// microphone are granted to the app origin only, after the system permission.
+//
+// Design: docs/architecture/apple/web-interface-shell.md
+// Specification: specifications/features/apple-web-interface/specification.yml
+// Assertions: apple-web-interface.shell.real-origin, apple-web-interface.shell.foreign-hosts-external,
+//   apple-web-interface.shell.offline-cached-start, apple-web-interface.bridge.app-origin-only
+
+#if os(iOS)
+import Combine
+import UIKit
+import WebKit
+
+@MainActor
+final class WebShellController: NSObject, ObservableObject {
+    static let shared = WebShellController()
+
+    /// Light or dark, as the web page reports it, for the status bar.
+    @Published private(set) var pageIsDark: Bool?
+
+    let webView: WKWebView
+    private(set) var appOrigin: URL
+    private let bridge: WebShellBridge
+    private var hasStartedLoading = false
+    private var pageReady = false
+    private var pendingChat: (chatID: String, embedID: String?)?
+    private var retriedFromCache = false
+    private var cancellables: Set<AnyCancellable> = []
+    private var downloads: [ObjectIdentifier: URL] = [:]
+    private let launchUptime = ProcessInfo.processInfo.systemUptime
+
+    override init() {
+        appOrigin = ServerConfiguration.current.webAppURL
+        bridge = WebShellBridge()
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        configuration.allowsInlineMediaPlayback = true
+        // Voice replies and call audio start from the web app's own controls.
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.preferences.isElementFullscreenEnabled = true
+        configuration.applicationNameForUserAgent = Self.userAgentSuffix
+        let content = WKUserContentController()
+        content.addUserScript(WKUserScript(source: WebShellBridge.documentStartScript,
+                                           injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        configuration.userContentController = content
+        webView = WKWebView(frame: .zero, configuration: configuration)
+        super.init()
+        content.addScriptMessageHandler(WeakScriptHandler(target: bridge), contentWorld: .page,
+                                        name: WebShellBridge.handlerName)
+        bridge.controller = self
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = false
+        webView.allowsLinkPreview = false
+        webView.isOpaque = false
+        webView.backgroundColor = UIColor(named: "grey-0") ?? .systemBackground
+        webView.scrollView.backgroundColor = webView.backgroundColor
+        // Safari Web Inspector over a cable, for diagnosing the shell on the test iPhone.
+        webView.isInspectable = true
+        observeNativeRoutes()
+    }
+
+    static var userAgentSuffix: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+        return "Mobile/15E148 Safari/604.1 OpenMatesApp/\(version) (\(build))"
+    }
+
+    /// Loads the web app once; later calls keep the running page.
+    func startIfNeeded() {
+        guard !hasStartedLoading else { return }
+        hasStartedLoading = true
+        appOrigin = ServerConfiguration.current.webAppURL
+        load(cachePolicy: .useProtocolCachePolicy)
+    }
+
+    private func load(cachePolicy: URLRequest.CachePolicy) {
+        var url = appOrigin
+        if let pendingChat, var components = URLComponents(url: appOrigin, resolvingAgainstBaseURL: false) {
+            components.fragment = WebShellRoutes.chatFragment(chatID: pendingChat.chatID, embedID: pendingChat.embedID)
+            url = components.url ?? appOrigin
+            self.pendingChat = nil
+        }
+        NativeDiagnostics.event("web_shell_load", category: "app_interface",
+                                flags: ["from_cache_only": cachePolicy == .returnCacheDataDontLoad])
+        webView.load(URLRequest(url: url, cachePolicy: cachePolicy))
+    }
+
+    // MARK: Routing from native (notification taps, links)
+
+    private func observeNativeRoutes() {
+        PushNotificationManager.shared.$pendingChatId
+            .compactMap { $0 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] chatID in
+                guard let self, AppInterfaceSettings.shared.mode == .web else { return }
+                let embedID = PushNotificationManager.shared.pendingEmbedId
+                PushNotificationManager.shared.pendingChatId = nil
+                PushNotificationManager.shared.pendingEmbedId = nil
+                self.openChat(chatID: chatID, embedID: embedID)
+            }
+            .store(in: &cancellables)
+        ExternalLinkDeliveryCenter.shared.didReceiveURL
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.consumeExternalURL() }
+            .store(in: &cancellables)
+    }
+
+    /// Takes a pending link when the web interface is showing.
+    func consumeExternalURL() {
+        guard AppInterfaceSettings.shared.mode == .web,
+              let url = ExternalLinkDeliveryCenter.shared.takePendingURL() else { return }
+        switch WebShellRoutes.route(for: url, appOrigin: appOrigin) {
+        case .chat(let chatID, let embedID):
+            openChat(chatID: chatID, embedID: embedID)
+        case .page(let pageURL):
+            hasStartedLoading = true
+            webView.load(URLRequest(url: pageURL))
+        case .unsupported:
+            NativeDiagnostics.event("web_shell_link_ignored", category: "app_interface",
+                                    flags: ["custom_scheme": url.scheme == "openmates"])
+        }
+    }
+
+    func openChat(chatID: String, embedID: String?) {
+        NativeDiagnostics.event("web_shell_open_chat", category: "app_interface",
+                                flags: ["page_ready": pageReady, "with_embed": embedID != nil])
+        guard hasStartedLoading, pageReady else {
+            pendingChat = (chatID, embedID)
+            if !hasStartedLoading { startIfNeeded() }
+            return
+        }
+        let fragment = WebShellRoutes.chatFragment(chatID: chatID, embedID: embedID)
+        webView.callAsyncJavaScript("window.location.hash = fragment;", arguments: ["fragment": fragment],
+                                    in: nil, in: .page) { result in
+            if case .failure(let error) = result {
+                NativeDiagnostics.warning("Web shell chat routing failed: \(type(of: error))", category: "app_interface")
+            }
+        }
+    }
+
+    // MARK: Bridge callbacks
+
+    func pageDidBecomeReady() -> Int {
+        let elapsed = Int((ProcessInfo.processInfo.systemUptime - launchUptime) * 1000)
+        if !pageReady {
+            NativeDiagnostics.event("web_shell_page_ready", category: "app_interface", flags: [:])
+            NativeDiagnostics.info("Web shell page ready after \(elapsed) ms", category: "app_interface")
+        }
+        pageReady = true
+        if let pendingChat {
+            self.pendingChat = nil
+            openChat(chatID: pendingChat.chatID, embedID: pendingChat.embedID)
+        }
+        return elapsed
+    }
+
+    /// Status bar and system sheets follow the page's light or dark theme.
+    func pageThemeDidChange(isDark: Bool) {
+        guard pageIsDark != isDark else { return }
+        pageIsDark = isDark
+        webView.window?.overrideUserInterfaceStyle = isDark ? .dark : .light
+    }
+
+    /// The bridge answers only the app's own origin, in the main frame.
+    func isTrusted(_ frame: WKFrameInfo) -> Bool {
+        guard frame.isMainFrame else { return false }
+        let origin = frame.securityOrigin
+        return origin.protocol == "https" && origin.host.lowercased() == (appOrigin.host() ?? "").lowercased()
+            && origin.port == 0
+    }
+
+    fileprivate func isAppHost(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" && url.host()?.lowercased() == appOrigin.host()?.lowercased()
+    }
+
+    fileprivate func openExternally(_ url: URL) {
+        NativeDiagnostics.event("web_shell_open_external", category: "app_interface",
+                                flags: ["https": url.scheme == "https"])
+        UIApplication.shared.open(url)
+    }
+
+    fileprivate func presentingController() -> UIViewController? {
+        var top = webView.window?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        return top
+    }
+}
+
+// MARK: Navigation
+
+extension WebShellController: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        if navigationAction.shouldPerformDownload { return (.download, preferences) }
+        guard let url = navigationAction.request.url, let scheme = url.scheme?.lowercased() else {
+            return (.cancel, preferences)
+        }
+        switch scheme {
+        case "about", "blob", "data":
+            return (.allow, preferences)
+        case "https", "http":
+            // Embedded frames (videos, maps, payment fields) stay inside the page.
+            if navigationAction.targetFrame?.isMainFrame == false { return (.allow, preferences) }
+            if isAppHost(url) { return (.allow, preferences) }
+            openExternally(url)
+            return (.cancel, preferences)
+        default:
+            // mailto:, tel:, openmates: and other app links go to the system.
+            if navigationAction.targetFrame?.isMainFrame != false { openExternally(url) }
+            return (.cancel, preferences)
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async
+        -> WKNavigationResponsePolicy {
+        navigationResponse.canShowMIMEType ? .allow : .download
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let failure = error as NSError
+        NativeDiagnostics.warning("Web shell load failed: domain=\(failure.domain) code=\(failure.code)",
+                                  category: "app_interface")
+        // Offline start: open the cached app; its chats come from the device store.
+        guard !retriedFromCache, failure.domain == NSURLErrorDomain,
+              WebShellRoutes.offlineErrorCodes.contains(failure.code) else { return }
+        retriedFromCache = true
+        load(cachePolicy: .returnCacheDataDontLoad)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        retriedFromCache = false
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        NativeDiagnostics.warning("Web shell content process ended; reloading", category: "app_interface")
+        pageReady = false
+        webView.reload()
+    }
+}
+
+// MARK: Web page UI requests
+
+extension WebShellController: WKUIDelegate {
+    /// `target=_blank` and `window.open`: the app's own pages load here, others open outside.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url {
+            if isAppHost(url) { webView.load(navigationAction.request) } else { openExternally(url) }
+        }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+        // The system camera/microphone permission still applies on top of this.
+        let trusted = origin.protocol == "https" && origin.host.lowercased() == (appOrigin.host() ?? "").lowercased()
+        return trusted ? .grant : .deny
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async {
+        await presentPanel(message: message, cancellable: false)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        await presentPanel(message: message, cancellable: true)
+    }
+
+    private func presentPanel(message: String, cancellable: Bool) async -> Bool {
+        guard let presenter = presentingController() else { return false }
+        return await withCheckedContinuation { continuation in
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            if cancellable {
+                alert.addAction(UIAlertAction(title: AppStrings.cancel, style: .cancel) { _ in
+                    continuation.resume(returning: false)
+                })
+            }
+            alert.addAction(UIAlertAction(title: AppStrings.ok, style: .default) { _ in
+                continuation.resume(returning: true)
+            })
+            presenter.present(alert, animated: true)
+        }
+    }
+}
+
+// MARK: Downloads (exports, generated files)
+
+extension WebShellController: WKDownloadDelegate {
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String) async -> URL? {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("web-shell-downloads", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            NativeDiagnostics.warning("Web shell download folder failed: \(type(of: error))", category: "app_interface")
+            return nil
+        }
+        let name = (suggestedFilename as NSString).lastPathComponent
+        let destination = folder.appendingPathComponent(name.isEmpty ? "download" : name)
+        downloads[ObjectIdentifier(download)] = destination
+        return destination
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = downloads.removeValue(forKey: ObjectIdentifier(download)),
+              let presenter = presentingController() else { return }
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        sheet.completionWithItemsHandler = { _, _, _, _ in
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        }
+        sheet.popoverPresentationController?.sourceView = webView
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: webView.bounds.midX, y: webView.bounds.midY,
+                                                                 width: 1, height: 1)
+        presenter.present(sheet, animated: true)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if let file = downloads.removeValue(forKey: ObjectIdentifier(download)) {
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        }
+        NativeDiagnostics.warning("Web shell download failed: \(type(of: error))", category: "app_interface")
+    }
+}
+
+/// Breaks the retain cycle between the content controller and the bridge.
+@MainActor
+private final class WeakScriptHandler: NSObject, WKScriptMessageHandlerWithReply {
+    weak var target: WebShellBridge?
+
+    init(target: WebShellBridge) { self.target = target }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        guard let target else {
+            replyHandler(nil, "unavailable")
+            return
+        }
+        target.userContentController(userContentController, didReceive: message, replyHandler: replyHandler)
+    }
+}
+#endif

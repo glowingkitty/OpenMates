@@ -264,9 +264,10 @@ async def test_admission_reads_only_user_task_rows_not_workflow_projections() ->
 # contract-test: direct surface=rest_api assertions=tasks.execution.capacity-scoped
 @pytest.mark.asyncio
 async def test_admission_queries_are_bounded_and_paginated_without_truncation() -> None:
+    # Page two re-reads the boundary row (task-2) so a shifted offset is detected.
     pages = [
-        [{"task_id": "task-1"}, {"task_id": "task-2"}],
-        [{"task_id": "task-3"}],
+        [{"id": "a", "task_id": "task-1"}, {"id": "b", "task_id": "task-2"}],
+        [{"id": "b", "task_id": "task-2"}, {"id": "c", "task_id": "task-3"}],
     ]
     directus = SimpleNamespace(get_items=AsyncMock(side_effect=pages))
     from backend.core.api.app.services.directus.user_task_methods import UserTaskMethods
@@ -274,9 +275,41 @@ async def test_admission_queries_are_bounded_and_paginated_without_truncation() 
     rows = await UserTaskMethods(directus).list_open_tasks_for_admission("user-1", limit=2)
 
     assert [row["task_id"] for row in rows] == ["task-1", "task-2", "task-3"]
-    assert [call.kwargs["params"]["limit"] for call in directus.get_items.await_args_list] == [2, 2]
-    assert "filter[task_id][_gt]" not in directus.get_items.await_args_list[0].kwargs["params"]
-    assert directus.get_items.await_args_list[1].kwargs["params"]["filter[task_id][_gt]"] == "task-2"
+    sent = [call.kwargs["params"] for call in directus.get_items.await_args_list]
+    assert [(params["limit"], params["offset"]) for params in sent] == [(2, 0), (3, 1)]
+    assert all(params["sort"] == "task_id,id" for params in sent)
+    # Directus 11.5 and the Rust gateway refuse `_gt` on string fields like task_id.
+    assert not any(key.endswith("[_gt]") for params in sent for key in params)
+    assert all(call.kwargs["raise_on_error"] is True for call in directus.get_items.await_args_list)
+
+
+# contract-test: direct surface=rest_api assertions=tasks.execution.capacity-scoped
+@pytest.mark.asyncio
+async def test_admission_scan_restarts_when_a_concurrent_edit_shifts_the_pages() -> None:
+    pages = [
+        [{"id": "a", "task_id": "task-1"}, {"id": "b", "task_id": "task-2"}],
+        [{"id": "c", "task_id": "task-3"}, {"id": "d", "task_id": "task-4"}],  # task-1 left the set
+        [{"id": "b", "task_id": "task-2"}, {"id": "c", "task_id": "task-3"}],
+        [{"id": "c", "task_id": "task-3"}, {"id": "d", "task_id": "task-4"}],
+    ]
+    directus = SimpleNamespace(get_items=AsyncMock(side_effect=pages))
+    from backend.core.api.app.services.directus.user_task_methods import UserTaskMethods
+
+    rows = await UserTaskMethods(directus).list_open_tasks_for_admission("user-1", limit=2)
+
+    assert [row["task_id"] for row in rows] == ["task-2", "task-3", "task-4"]
+    offsets = [call.kwargs["params"]["offset"] for call in directus.get_items.await_args_list]
+    assert offsets == [0, 1, 0, 1]
+
+
+# contract-test: direct surface=rest_api assertions=tasks.execution.capacity-scoped
+@pytest.mark.asyncio
+async def test_admission_fails_loudly_instead_of_admitting_from_a_partial_list() -> None:
+    directus = SimpleNamespace(get_items=AsyncMock(return_value=None))
+    from backend.core.api.app.services.directus.user_task_methods import UserTaskMethods
+
+    with pytest.raises(RuntimeError, match="did not return an item list"):
+        await UserTaskMethods(directus).list_open_tasks_for_admission("user-1", limit=2)
 
 
 # contract-test: direct surface=rest_api assertions=tasks.execution.capacity-scoped,tasks.content.client-encrypted

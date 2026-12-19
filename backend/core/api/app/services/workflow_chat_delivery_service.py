@@ -21,6 +21,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Protocol
 
 import httpx
+from backend.core.api.app.services.directus import items_gateway_routing, sync_admin_token
 
 from backend.shared.python_utils.content_hasher import hash_owner_id
 
@@ -155,7 +156,6 @@ class DirectusWorkflowChatDeliveryRepository:
         self.token = token or os.getenv("DIRECTUS_TOKEN")
         self.admin_email = os.getenv("DATABASE_ADMIN_EMAIL")
         self.admin_password = os.getenv("DATABASE_ADMIN_PASSWORD")
-        self._admin_token: str | None = None
         self._client = httpx.Client(timeout=5.0)
 
     @classmethod
@@ -289,14 +289,20 @@ class DirectusWorkflowChatDeliveryRepository:
         # Fresh reads are required for claim CAS, run deletion fences and delivery ACKs.
         if method.upper() == "GET":
             headers["Cache-Control"] = "no-store"
+        # The Rust items gateway (TASK-5733) serves routed collections from PostgreSQL
+        # with its own service token: always fresh, no Directus login.
+        routed = items_gateway_routing.resolve_sync(method, f"{self.base_url}{path}", self.base_url)
+        if routed is not None:
+            response = routed[0].request(method, routed[1], headers=headers, **kwargs)
+            response.raise_for_status()
+            return response
         headers.setdefault("Authorization", f"Bearer {self._token()}")
         response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
         if 200 <= response.status_code < 300:
             return response
         if response.status_code == 401:
-            self._admin_token = None
-            self.token = None
-            headers["Authorization"] = f"Bearer {self._admin_login_token()}"
+            rejected = headers["Authorization"].removeprefix("Bearer ")
+            headers["Authorization"] = f"Bearer {self._refresh_token(rejected)}"
             response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
             if 200 <= response.status_code < 300:
                 return response
@@ -304,27 +310,15 @@ class DirectusWorkflowChatDeliveryRepository:
         return response
 
     def _token(self) -> str:
-        if self.token:
-            return self.token
-        return self._admin_login_token()
-
-    def _admin_login_token(self) -> str:
-        if self._admin_token:
-            return self._admin_token
-        if not self.admin_email or not self.admin_password:
-            raise RuntimeError("Directus Workflow chat delivery repository requires DIRECTUS_TOKEN or admin credentials")
-        response = self._client.post(
-            f"{self.base_url}/auth/login",
-            json={"email": self.admin_email, "password": self.admin_password},
+        # Shared with every repository instance and the async DirectusService:
+        # one Directus login per token lifetime, not one per instance.
+        return sync_admin_token.static_token(self.token) or sync_admin_token.admin_token(
+            self._client, self.base_url, self.admin_email, self.admin_password,
         )
-        if not (200 <= response.status_code < 300):
-            raise RuntimeError(f"Directus admin login failed for Workflow chat delivery repository: {response.status_code}")
-        token = response.json().get("data", {}).get("access_token")
-        if not token:
-            raise RuntimeError("Directus admin login did not return an access token")
-        self._admin_token = str(token)
-        return self._admin_token
 
+    def _refresh_token(self, rejected: str) -> str:
+        sync_admin_token.reject(rejected, static=self.token)
+        return self._token()
 
 class WorkflowChatDeliveryService:
     """Lock-protected pending chat delivery protocol."""

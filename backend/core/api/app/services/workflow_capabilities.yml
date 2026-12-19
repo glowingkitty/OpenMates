@@ -1028,6 +1028,45 @@ capabilities:
   pdf.view:
     available: false
     unavailable_reason: WORKFLOW_FILE_OR_EMBED_INPUT_REQUIRED
+  ai.decide:
+    available: false
+    unavailable_reason: WORKFLOW_INTERNAL_SKILL
+  design.author:
+    available: false
+    unavailable_reason: WORKFLOW_RUNTIME_UNSUPPORTED
+  design.embroidery:
+    available: false
+    unavailable_reason: WORKFLOW_RUNTIME_UNSUPPORTED
+  design.get_design:
+    available: false
+    unavailable_reason: WORKFLOW_FILE_OR_EMBED_INPUT_REQUIRED
+  mail.read-thread:
+    available: false
+    unavailable_reason: WORKFLOW_CONNECTED_ACCOUNT_REQUIRED
+  mail.create-draft:
+    available: false
+    unavailable_reason: WORKFLOW_CONNECTED_ACCOUNT_REQUIRED
+  openmates.start-chat:
+    available: false
+    unavailable_reason: WORKFLOW_RUNTIME_UNSUPPORTED
+  openmates.list-spawned-chats:
+    available: false
+    unavailable_reason: WORKFLOW_RUNTIME_UNSUPPORTED
+  openmates.read-spawned-chat:
+    available: false
+    unavailable_reason: WORKFLOW_RUNTIME_UNSUPPORTED
+  openmates.send-to-spawned-chat:
+    available: false
+    unavailable_reason: WORKFLOW_RUNTIME_UNSUPPORTED
+  openmates.report-to-creator:
+    available: false
+    unavailable_reason: WORKFLOW_RUNTIME_UNSUPPORTED
+  plans.specification:
+    available: false
+    unavailable_reason: WORKFLOW_CLIENT_ENCRYPTED_DATA_REQUIRED
+  plans.check:
+    available: false
+    unavailable_reason: WORKFLOW_CLIENT_ENCRYPTED_DATA_REQUIRED
   plans.create:
     available: false
     unavailable_reason: WORKFLOW_CLIENT_ENCRYPTED_DATA_REQUIRED
@@ -1506,7 +1545,7 @@ capabilities:
     test_allowed: true
     test_example_input:
       requests:
-        - prompt: simple slow pan across a blue gradient background
+        - instructions: simple slow pan across a blue gradient background
           duration_seconds: 4
           resolution: 720p
           model: gemini-omni-1.2-flash
@@ -1636,12 +1675,12 @@ capabilities:
         has_changed: {type: boolean, title: Has changed since last successful read, x-ui: {basic: true}}
         changes: {type: string, title: Changes since last successful read, x-ui: {basic: true}}
         source_url: {type: string, title: Website link, x-ui: {basic: true}}
-        read_status: {type: string, title: Read status}
-        change_status: {type: string, title: Change status}
-        summary: {type: string}
-        result_count: {type: integer}
-        provider: {type: string}
-        results: {type: array, items: {type: object, additionalProperties: true}}
+        read_status: {type: string, title: Read status, x-ui: {basic: false}}
+        change_status: {type: string, title: Change status, x-ui: {basic: false}}
+        summary: {type: string, x-ui: {basic: false}}
+        result_count: {type: integer, x-ui: {basic: false}}
+        provider: {type: string, x-ui: {basic: false}}
+        results: {type: array, x-ui: {basic: false}, items: {type: object, additionalProperties: true}}
   workflows.create-or-modify:
     available: false
     unavailable_reason: WORKFLOW_CLIENT_ENCRYPTED_DATA_REQUIRED

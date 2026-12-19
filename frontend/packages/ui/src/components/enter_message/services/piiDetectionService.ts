@@ -34,6 +34,8 @@ import { embedReferenceRanges, overlapsAnyRange } from "../../../../../secret-sc
 export type PIIType =
   | "EMAIL"
   | "ADDRESS"
+  | "CITY"
+  | "ORGANISATION"
   | "PERSON_NAME"
   | "BANK_ACCOUNT"
   | "GOVERNMENT_ID"
@@ -662,6 +664,8 @@ const MIN_PII_TEXT_LENGTH = 6;
 export const PII_TYPE_TO_CATEGORY: Record<PIIType, string> = {
   EMAIL: "email_addresses",
   ADDRESS: "addresses",
+  CITY: "cities",
+  ORGANISATION: "organisations",
   PERSON_NAME: "names",
   BANK_ACCOUNT: "iban_bank_account",
   GOVERNMENT_ID: "government_ids",
@@ -734,6 +738,22 @@ export interface PIIDetectionOptions {
   disabledCategories?: Set<string>;
   /** User-defined personal data entries to detect alongside regex patterns */
   personalDataEntries?: PersonalDataForDetection[];
+  /** Texts that are never flagged (trimmed, case-insensitive); mandatory secret categories are exempt */
+  neverFlag?: string[];
+}
+
+const MANDATORY_NEVER_FLAG_CATEGORIES = new Set(["api_keys", "generic_secrets", "private_keys", "jwt_tokens"]);
+
+/** True when `text` equals a `neverFlag` entry (trimmed, case-insensitive). */
+export function isNeverFlagged(text: string, options: PIIDetectionOptions): boolean {
+  const entries = options.neverFlag;
+  if (!entries || entries.length === 0) return false;
+  const needle = text.trim().toLowerCase();
+  return entries.some((entry) => entry.trim().toLowerCase() === needle);
+}
+
+export function isMandatoryPIICategory(category: string | undefined): boolean {
+  return category !== undefined && MANDATORY_NEVER_FLAG_CATEGORIES.has(category);
 }
 
 /**
@@ -955,6 +975,11 @@ export function detectPII(
   // Sort by start index for consistent processing
   matches.sort((a, b) => a.startIndex - b.startIndex);
 
+  if (options.neverFlag?.length) {
+    // Mandatory secrets and the user's own personal-data entries are never suppressed.
+    return matches.filter((m) => isMandatoryPIICategory(PII_TYPE_TO_CATEGORY[m.type as PIIType]) ||
+      m.id.startsWith("pii-PERSONAL_DATA-") || !isNeverFlagged(text.slice(m.startIndex, m.endIndex), options));
+  }
   return matches;
 }
 
@@ -994,7 +1019,7 @@ export function replacePIIWithPlaceholders(
  * from deserialized PII mappings.
  */
 export function getPIILabel(type: string): string {
-  const modelLabels: Record<string, string> = { ADDRESS: "Address", PERSON_NAME: "Name", BANK_ACCOUNT: "Bank account", GOVERNMENT_ID: "Government ID", DRIVERS_LICENSE: "Driver’s license", IMEI: "Device identifier" };
+  const modelLabels: Record<string, string> = { ADDRESS: "Address", CITY: "City", ORGANISATION: "Organisation", PERSON_NAME: "Name", BANK_ACCOUNT: "Bank account", GOVERNMENT_ID: "Government ID", DRIVERS_LICENSE: "Driver’s license", IMEI: "Device identifier" };
   if (modelLabels[type]) return modelLabels[type];
   const pattern = PII_PATTERNS.find((p) => p.type === type);
   return pattern?.label ?? type;

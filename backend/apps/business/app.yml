@@ -196,6 +196,7 @@ skills:
       This capability is currently unavailable because no permitted provider is configured.
     class_path: backend.apps.business.skills.search_trademarks.SearchTrademarksSkill
     pricing: {fixed: 1}
+    anonymous_access: authenticated
     supplier_costs:
       fixed:
         none: true
@@ -284,6 +285,7 @@ skills:
       This capability is currently unavailable because no permitted provider is configured.
     class_path: backend.apps.business.skills.search_investors.SearchInvestorsSkill
     pricing: {fixed: 1}
+    anonymous_access: authenticated
     supplier_costs:
       fixed:
         none: true
@@ -384,6 +386,7 @@ skills:
       legal advice.
     class_path: backend.apps.business.skills.company_ownership.CompanyOwnershipSkill
     pricing: {fixed: 1}
+    anonymous_access: authenticated
     supplier_costs:
       fixed:
         none: true

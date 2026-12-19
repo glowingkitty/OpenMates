@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from backend.core.api.app.services import cold_archive_service
 from backend.core.api.app.services.cold_archive_service import (
     ARCHIVE_LEASE_SECONDS,
     ARCHIVE_COLLECTIONS_BY_CHAT_ID,
@@ -29,8 +30,28 @@ from backend.core.api.app.services.cold_archive_service import (
 )
 
 
+@pytest.fixture
+def legacy_graph_migration_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lift the deliberate pruning-policy hold to exercise the legacy graph path."""
+    monkeypatch.setattr(cold_archive_service, "require_full_graph_pruning_policy", lambda: None)
+
+
+class FakeChatMethods:
+    """Chat metadata lookup used by manifest authorization (non-direct chats)."""
+
+    def __init__(self, directus: "FakeDirectus") -> None:
+        self._directus = directus
+
+    async def get_chat_metadata(self, chat_id: str, **_kwargs):
+        for row in self._directus.collections["chats"]:
+            if row["id"] == chat_id:
+                return dict(row)
+        return None
+
+
 class FakeDirectus:
     def __init__(self) -> None:
+        self.chat = FakeChatMethods(self)
         self.collections = {
             "chats": [{"id": "chat-1", "hashed_user_id": "owner-hash", "updated_at": 1, "pinned": False, "is_shared": False, "share_with_community": False}],
             "messages": [{"id": "message-1", "chat_id": "chat-1", "encrypted_content": "cipher-message"}],
@@ -354,7 +375,7 @@ async def test_expired_legacy_archive_lease_cannot_resume_head_or_metadata_delet
 
 # contract-test: direct surface=rest_api assertions=storage.cold.atomic-eligible-graphs,storage.cold.rehydrate-on-mutation
 @pytest.mark.asyncio
-async def test_sparse_graph_archive_loads_and_promotes_without_checksum_mismatch() -> None:
+async def test_sparse_graph_archive_loads_and_promotes_without_checksum_mismatch(legacy_graph_migration_allowed: None) -> None:
     directus = sparse_directus()
     service = ColdArchiveService(directus_service=directus, s3_service=FakeS3())
 
@@ -379,7 +400,7 @@ async def test_sparse_graph_archive_loads_and_promotes_without_checksum_mismatch
 
 # contract-test: direct surface=rest_api assertions=storage.cold.atomic-eligible-graphs
 @pytest.mark.asyncio
-async def test_expired_sparse_archive_lease_resumes_partial_hot_deletion() -> None:
+async def test_expired_sparse_archive_lease_resumes_partial_hot_deletion(legacy_graph_migration_allowed: None) -> None:
     class FailOnceDirectus(FakeDirectus):
         failed = False
 
@@ -406,7 +427,7 @@ async def test_expired_sparse_archive_lease_resumes_partial_hot_deletion() -> No
 # contract-test: direct surface=rest_api assertions=storage.cold.atomic-eligible-graphs
 @pytest.mark.asyncio
 @pytest.mark.parametrize("damage", ["missing_part", "altered_records"])
-async def test_sparse_graph_still_rejects_missing_or_altered_nonempty_records(damage: str) -> None:
+async def test_sparse_graph_still_rejects_missing_or_altered_nonempty_records(damage: str, legacy_graph_migration_allowed: None) -> None:
     directus = sparse_directus()
     s3 = FakeS3()
     service = ColdArchiveService(directus_service=directus, s3_service=s3)

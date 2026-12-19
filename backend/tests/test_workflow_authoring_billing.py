@@ -9,6 +9,8 @@ from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 
+from datetime import date
+
 import pytest
 import yaml
 import httpx
@@ -25,6 +27,9 @@ from backend.tests.test_workflow_registry_planner import Author, FlatAuthor, con
 from backend.tests.test_workflow_authoring_preselection import Decisions
 from backend.tests.test_workflows_models import rain_graph
 from backend.tests.workflow_test_utils import workflow_service
+
+pytestmark = pytest.mark.usefixtures("tariff_review_clock")
+TARIFF_TODAY = date(2026, 11, 15)  # inside the Mercury tariff review window
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,8 +62,12 @@ def ledger(monkeypatch):
 
     monkeypatch.setattr(billing_module, "ConfigManager", Catalog)
     monkeypatch.setattr(billing_module, "ensure_credit_headroom", precheck)
-    monkeypatch.setitem(sys.modules, "backend.core.api.app.routes.apps_api",
-                        SimpleNamespace(charge_credits_via_internal_api=charge))
+    fake_apps_api = SimpleNamespace(charge_credits_via_internal_api=charge)
+    monkeypatch.setitem(sys.modules, "backend.core.api.app.routes.apps_api", fake_apps_api)
+    # `from package import submodule` prefers the package attribute, which exists
+    # whenever an earlier test already imported the real module.
+    import backend.core.api.app.routes as routes_package
+    monkeypatch.setattr(routes_package, "apps_api", fake_apps_api, raising=False)
     return calls, charged, prechecks
 
 
@@ -212,8 +221,9 @@ async def test_jev_settlement_rejection_stops_before_gemini_without_clarificatio
         response = httpx.Response(402, request=httpx.Request("POST", "http://billing.test/charge"))
         raise httpx.HTTPStatusError("insufficient", request=response.request, response=response)
 
-    monkeypatch.setitem(sys.modules, "backend.core.api.app.routes.apps_api",
-                        SimpleNamespace(charge_credits_via_internal_api=rejected))
+    import backend.core.api.app.routes as routes_package
+    monkeypatch.setattr(routes_package, "apps_api",
+                        SimpleNamespace(charge_credits_via_internal_api=rejected), raising=False)
     author = Author(forecast_plan())
     with pytest.raises(billing_module.WorkflowAuthoringBillingError,
                        match="INSUFFICIENT_CREDITS"):
@@ -500,13 +510,13 @@ async def test_mercury_uses_host_scoped_launch_tariff_and_preserves_missing_usag
     calls, _, _ = ledger
     billing = billing_module.WorkflowAuthoringBilling(user_id='owner', session_id='session')
     prices = billing._pricing(billing_module.MERCURY_MODEL)['tokens']
-    assert prices['input']['per_credit_unit'] == 3300
-    assert prices['output']['per_credit_unit'] == 950
+    assert prices['input']['per_credit_unit'] == 6670
+    assert prices['output']['per_credit_unit'] == 1905
     await billing.settle(model=billing_module.MERCURY_MODEL, provider_step='mercury:0', usage=None)
     assert calls == [] and billing.usage_complete is False
     assert billing.entries[0]['metered'] is False
     await billing.settle(model=billing_module.MERCURY_MODEL, provider_step='mercury:1',
-                         usage={'input_tokens': 3300, 'output_tokens': 950})
+                         usage={'input_tokens': 6670, 'output_tokens': 1905})
     assert calls[0]['credits'] == 2
     assert calls[0]['usage_details']['server_provider'] == 'Inception'
 
@@ -518,24 +528,24 @@ async def test_mercury_workflow_cache_discount_is_subset_of_inclusive_input(ledg
     billing = billing_module.WorkflowAuthoringBilling(user_id='owner', session_id='cached-session')
     await billing.precheck(model=billing_module.MERCURY_MODEL)
     await billing.settle(model=billing_module.MERCURY_MODEL, provider_step='mercury:0',
-                         usage={'input_tokens': 33000, 'output_tokens': 950, 'cache_read_input_tokens': 29700})
-    assert calls[0]['credits'] == 2  # floor(3300/3300 + 29700/33000 + 950/950)
+                         usage={'input_tokens': 73340, 'output_tokens': 1905, 'cache_read_input_tokens': 66670})
+    assert calls[0]['credits'] == 3  # floor(6670/6670 + 66670/66670 + 1905/1905)
     details = calls[0]['usage_details']
-    assert details['input_tokens'] == 33000
-    assert details['uncached_input_tokens'] == 3300
-    assert details['cache_read_input_tokens'] == 29700
+    assert details['input_tokens'] == 73340
+    assert details['uncached_input_tokens'] == 6670
+    assert details['cache_read_input_tokens'] == 66670
     assert details['billing_mode'] == 'cache_aware'
     assert details['pricing_version']
 
     await billing.settle(model=billing_module.MERCURY_MODEL, provider_step='mercury:1',
-                         usage={'input_tokens': 33000, 'output_tokens': 950})
+                         usage={'input_tokens': 73340, 'output_tokens': 1905})
     assert calls[1]['credits'] == 11
     assert calls[1]['usage_details']['cache_read_input_tokens'] is None
     assert calls[1]['usage_details']['billing_mode'] == 'ordinary_input'
-    for invalid in (33001, -1, True):
+    for invalid in (73341, -1, True):
         with pytest.raises(billing_module.WorkflowAuthoringBillingError):
             await billing.settle(model=billing_module.MERCURY_MODEL, provider_step='mercury:2',
-                                 usage={'input_tokens': 33000, 'output_tokens': 950, 'cache_read_input_tokens': invalid})
+                                 usage={'input_tokens': 73340, 'output_tokens': 1905, 'cache_read_input_tokens': invalid})
     assert len(calls) == 2
 
 
@@ -552,8 +562,8 @@ async def test_mercury_workflow_attempt_retains_its_admitted_cache_tariff(ledger
 
     billing.config_manager = RepricedCatalog()
     await billing.settle(model=billing_module.MERCURY_MODEL, provider_step='mercury:0',
-                         usage={'input_tokens': 33000, 'output_tokens': 950, 'cache_read_input_tokens': 29700})
-    assert calls[0]['credits'] == 2
+                         usage={'input_tokens': 73340, 'output_tokens': 1905, 'cache_read_input_tokens': 66670})
+    assert calls[0]['credits'] == 3
 
 
 @pytest.mark.asyncio

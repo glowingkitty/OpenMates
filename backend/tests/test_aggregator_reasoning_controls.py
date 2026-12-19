@@ -18,8 +18,6 @@ def model(provider, identity):
 
 
 @pytest.mark.parametrize("provider,identity,host,level,native", [
-    ("deepseek", "deepseek-v4-pro", "together", "MEDIUM", "high"),
-    ("deepseek", "deepseek-v4-pro", "together", "EXTRA_HIGH", "max"),
     ("deepseek", "deepseek-v4-pro", "openrouter", "LOW", "high"),
     ("deepseek", "deepseek-v4-flash", "openrouter", "EXTRA_HIGH", "xhigh"),
     ("zai", "zai-glm-5.2", "openrouter", "MEDIUM", "high"),

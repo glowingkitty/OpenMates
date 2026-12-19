@@ -22,11 +22,11 @@ payload_privacy:
   - id: chat-title-and-answer-excerpt
     given: George finishes a long answer about raised beds in the Garden planning notes chat.
     when: An English-language iPhone receives the notification with both preview options enabled.
-    then: The encrypted preview shows Garden planning notes as the title and George above the first lines of the answer. Markdown and code do not appear. APNs receives only the generic OpenMates alert and ciphertext, and the complete payload fits within 4096 bytes.
+    then: The encrypted preview shows Garden planning notes as the title and the first lines of the answer as the body, without George's name. Markdown and code do not appear. APNs receives only the generic OpenMates alert and ciphertext, and the complete payload fits within 4096 bytes.
   - id: background-app-completion
     given: George finishes an answer in Garden planning notes while the background app still receives chat updates.
     when: The iPhone schedules a notification and confirms that the account allows both preview fields.
-    then: The notification shows Garden planning notes and the start of George's answer. If the device cannot load the current preferences, the notification stays generic.
+    then: The notification shows Garden planning notes as the title and the start of the answer as the body, without George's name. If the device cannot load the current preferences, the notification stays generic.
   - id: skill-labels-only-without-prose
     given: {first_app: web, first_skill: search, first_query: GPT6.1 Astra, additional_skill_uses: 3, answer_prose: null}
     expect: {device_body_starts_with: "Web | Search: 'GPT6.1 Astra' & 3 other app skills", raw_json_visible: false, internal_ids_visible: false}
@@ -46,6 +46,13 @@ payload_privacy:
   - id: invalid-preview-falls-back-safely
     given: {encrypted_preview: invalid-ciphertext, service_extension_key_available: true}
     expect: {device_preview_visible: false, generic_localized_text: true, private_content_leaked: false}
+  - id: workflow-chat-shows-title-and-output-start
+    given: The Morning briefing workflow finishes while the TestFlight iPhone is locked and both preview options are enabled.
+    when: The server dispatches the workflow chat notification.
+    then: The iPhone shows Morning briefing as the title and the first lines of the briefing as the body. APNs receives only the generic OpenMates alert and ciphertext sealed to the device key.
+  - id: reply-binding-failure-keeps-preview
+    given: {encrypted_preview: valid-ciphertext, reply_registration: missing}
+    expect: {device_preview_visible: true, reply_editor_enabled: false, private_content_leaked: false}
 
 action_routing:
   - id: terminated-app-tap-hydrates-target-chat

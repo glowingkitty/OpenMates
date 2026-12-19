@@ -11715,16 +11715,16 @@
         "text": "Personal data checks could not finish. Your message was not sent. Retry the checks and send again."
       },
       "banner_title": {
-        "text": "{count}× sensitive data detected"
+        "text": "{count}× personal data found"
       },
       "banner_description": {
-        "text": "These will be replaced with placeholders before sending. Click highlighted text to send the original instead."
+        "text": "Highlighted text is hidden before sending. Tap it to choose."
       },
       "undo_all": {
-        "text": "Undo all replacements"
+        "text": "Keep all highlighted text as written"
       },
       "undo_all_short": {
-        "text": "Undo all"
+        "text": "Keep all"
       },
       "click_to_restore": {
         "text": "Click to keep original"
@@ -11776,6 +11776,21 @@
       },
       "type_crypto_wallet": {
         "text": "crypto wallet"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Not sent yet: {count} more item found"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Not sent yet: {count} more items found"
+      },
+      "banner_description_not_sent": {
+        "text": "Check the new highlight. Tap it to keep it, or press send again to hide it."
+      },
+      "menu_keep_this": {
+        "text": "Keep this"
+      },
+      "menu_never_flag": {
+        "text": "Never flag this word"
       }
     },
     "placeholder": {
@@ -24720,8 +24735,50 @@
           }
         }
       },
-      "enhanced_protection": {
-        "text": "Enhanced personal data protection"
+      "privacy_protection": {
+        "text": "Privacy protection"
+      },
+      "privacy_protection_info": {
+        "text": "Everything is checked on this device. Nothing you type is sent anywhere to be checked."
+      },
+      "privacy_protection_slow_device": {
+        "text": "This device is a bit slow for the on-device check, so only the quick check runs (emails, phone numbers, card and bank numbers, secrets). Typing stays fast."
+      },
+      "what_counts_as_personal": {
+        "text": "What counts as personal"
+      },
+      "street_addresses": {
+        "text": "Street addresses"
+      },
+      "street_addresses_subtitle": {
+        "text": "Street with house number"
+      },
+      "passport_and_id_numbers": {
+        "text": "Passport and ID numbers"
+      },
+      "city_names": {
+        "text": "City names"
+      },
+      "city_names_subtitle": {
+        "text": "Off: “Berlin” is not personal on its own"
+      },
+      "companies_and_organisations": {
+        "text": "Companies and organisations"
+      },
+      "api_keys_and_secrets": {
+        "text": "API keys and other secrets"
+      },
+      "never_flagged": {
+        "text": "Never flagged"
+      },
+      "add_word": {
+        "text": "Add word"
+      },
+      "add_word_placeholder": {
+        "text": "Type a word and press Enter"
+      },
+      "remove_word": {
+        "text": "Remove word"
       }
     },
     "terms_and_conditions": {

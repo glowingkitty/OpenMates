@@ -124,6 +124,7 @@ class AppSkillDefinition(BaseModel):
     )
     pricing: Optional[AppPricing] = None
     supplier_costs: Optional[Dict[str, Dict[str, Any]]] = Field(default=None, description="Supplier cost per pricing key ({price, currency}, {none: true} or {model: provider/model}); scripts/derive_customer_prices.py derives pricing from it.")
+    price_override: Optional[Dict[str, Any]] = Field(default=None, description="Recorded deliberate deviation from the cost-plus price: {pricing, reason, approved_by, recorded_on}; read by scripts/derive_customer_prices.py.")
     providers: Optional[List[ProviderRef]] = None  # Optional list of provider references — used for provider-level pricing lookup and availability checks
     provider_required: bool = Field(default=False, description="Whether execution requires at least one configured supported provider. Local-only skills may leave this false.")
     provider_contract: Optional[str] = Field(default=None, pattern=r"^[a-z0-9_]+\.[a-z0-9_]+@[1-9][0-9]*$", description="Versioned provider contract (e.g. 'events.search@1') that operator-installed app package providers may implement for this skill.")

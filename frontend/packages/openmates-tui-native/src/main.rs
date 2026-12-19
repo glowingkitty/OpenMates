@@ -190,10 +190,7 @@ fn write_result(result: Result<CliOutput, CliError>, json: bool, notice: Option<
                 }
             }
             std::process::exit(
-                if matches!(
-                    error,
-                    CliError::Client(openmates::error::Error::Cancelled)
-                ) {
+                if matches!(error, CliError::Client(openmates::error::Error::Cancelled)) {
                     130
                 } else {
                     i32::from(error.exit_code())

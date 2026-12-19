@@ -1,5 +1,5 @@
 /** Model output adaptation only: no input or detections are stored outside memory. */
-import { detectPII, PII_TYPE_TO_CATEGORY, type PIIDetectionOptions, type PIIMatch, type PIIType } from './piiDetectionService';
+import { detectPII, isMandatoryPIICategory, isNeverFlagged, PII_TYPE_TO_CATEGORY, type PIIDetectionOptions, type PIIMatch, type PIIType } from './piiDetectionService';
 import { embedReferenceRanges } from '../../../../../secret-scanner/src/embedReferenceRanges';
 
 export interface WebPIIEntity { label: string; original: string; start: number; end: number; confidence: number }
@@ -9,7 +9,7 @@ export interface WebPIIEntity { label: string; original: string; start: number; 
 const LABEL_TYPES: Record<string, PIIType> = {
   GIVEN_NAME: 'PERSON_NAME', SURNAME: 'PERSON_NAME',
   STREET_NAME: 'ADDRESS', BUILDING_NUMBER: 'ADDRESS', SECONDARY_ADDRESS: 'ADDRESS',
-  CITY: 'ADDRESS', STATE: 'ADDRESS', ZIP_CODE: 'ADDRESS', EMAIL: 'EMAIL', PHONE: 'PHONE',
+  CITY: 'CITY', STATE: 'CITY', ORG: 'ORGANISATION', ZIP_CODE: 'ADDRESS', EMAIL: 'EMAIL', PHONE: 'PHONE',
   CREDIT_CARD: 'CREDIT_CARD', BANK_ACCOUNT: 'BANK_ACCOUNT', ROUTING_NUMBER: 'BANK_ACCOUNT',
   GOVERNMENT_ID: 'GOVERNMENT_ID', PASSPORT: 'PASSPORT', DRIVERS_LICENSE: 'DRIVERS_LICENSE',
   TAX_ID: 'TAX_ID', SSN: 'SSN', IMEI: 'IMEI',
@@ -35,14 +35,37 @@ function isStandaloneNonName(entity: WebPIIEntity, entities: WebPIIEntity[]): bo
     other.start - entity.end <= NAME_PART_MAX_GAP && entity.start - other.end <= NAME_PART_MAX_GAP);
 }
 
-const REGION_LABELS = new Set(['CITY', 'STATE']);
-const ADDRESS_ANCHOR_LABELS = new Set(['STREET_NAME', 'BUILDING_NUMBER', 'SECONDARY_ADDRESS', 'ZIP_CODE']);
-// Address parts are separated by a few characters (", ", a line break).
-const ADDRESS_PART_MAX_GAP = 8;
+const ADDRESS_PART_MAX_GAP = 8; // Address parts are separated by a few characters (", ", a line break).
+const near = (a: WebPIIEntity, b: WebPIIEntity, gap: number) => a.start - b.end <= gap && b.start - a.end <= gap;
 
-function isAddressRegion(entity: WebPIIEntity, entities: WebPIIEntity[]): boolean {
-  return entities.some(anchor => ADDRESS_ANCHOR_LABELS.has(anchor.label) &&
-    anchor.start - entity.end <= ADDRESS_PART_MAX_GAP && entity.start - anchor.end <= ADDRESS_PART_MAX_GAP);
+/** A street name with a building number nearby, or a building number with a street name nearby. */
+function isAddressCore(entity: WebPIIEntity, entities: WebPIIEntity[]): boolean {
+  const wanted = entity.label === 'STREET_NAME' ? 'BUILDING_NUMBER' : entity.label === 'BUILDING_NUMBER' ? 'STREET_NAME' : undefined;
+  return !!wanted && entities.some(other => other.label === wanted && near(entity, other, ADDRESS_PART_MAX_GAP));
+}
+
+/** Unit, postal code, city and state belong to an address only next to a kept street+number pair. */
+function nearAddressCore(entity: WebPIIEntity, entities: WebPIIEntity[]): boolean {
+  return entities.some(other => other !== entity && isAddressCore(other, entities) && near(entity, other, ADDRESS_PART_MAX_GAP));
+}
+
+/** Name entities that together form exactly a neverFlag entry ("Jana" + "Wolff"). */
+function neverFlaggedNameGroups(entities: WebPIIEntity[], options: PIIDetectionOptions): Set<WebPIIEntity> {
+  const dropped = new Set<WebPIIEntity>();
+  const names = entities.filter(e => NAME_LABELS.has(e.label)).sort((a, b) => a.start - b.start || b.end - a.end);
+  names.forEach((first, a) => {
+    const group = [first];
+    for (const next of names.slice(a + 1)) {
+      const last = group[group.length - 1];
+      if (next.start < last.end || next.start - last.end > NAME_PART_MAX_GAP) break;
+      group.push(next);
+      let text = '';
+      let at = first.start;
+      for (const part of group) { text += ' '.repeat(part.start - at) + part.original; at = part.end; }
+      if (isNeverFlagged(text, options)) group.forEach(part => dropped.add(part));
+    }
+  });
+  return dropped;
 }
 
 /** Stable across composer markup/canonical text offset changes; never persisted. */
@@ -116,6 +139,7 @@ export function mergeWebPIIMatches(text: string, entities: WebPIIEntity[], optio
     ...Array.from(text.matchAll(generatedPlaceholderPattern), m => ({ start: m.index!, end: m.index! + m[0].length })),
     ...protectedRanges(text),
   ];
+  const neverFlaggedNames = neverFlaggedNameGroups(entities, options);
   for (const entity of [...entities].sort((a, b) => a.start - b.start || b.end - a.end)) {
     let type = LABEL_TYPES[entity.label];
     if (entity.label === 'IP_ADDRESS') type = entity.original.includes(':') ? 'IPV6' : 'IPV4';
@@ -126,7 +150,11 @@ export function mergeWebPIIMatches(text: string, entities: WebPIIEntity[], optio
       throw new Error('PII detector returned invalid character offsets');
     }
     if (isStandaloneNonName(entity, entities)) continue;
-    if (REGION_LABELS.has(entity.label) && !isAddressRegion(entity, entities)) continue;
+    // Street addresses need a street AND a building number; other parts only next to such a pair.
+    if ((entity.label === 'STREET_NAME' || entity.label === 'BUILDING_NUMBER') && !isAddressCore(entity, entities)) continue;
+    if ((entity.label === 'SECONDARY_ADDRESS' || entity.label === 'ZIP_CODE') && !nearAddressCore(entity, entities)) continue;
+    if ((entity.label === 'CITY' || entity.label === 'STATE') && nearAddressCore(entity, entities)) type = 'ADDRESS';
+    if (!isMandatoryPIICategory(PII_TYPE_TO_CATEGORY[type]) && (neverFlaggedNames.has(entity) || isNeverFlagged(entity.original, options))) continue;
     if (options.disabledCategories?.has(PII_TYPE_TO_CATEGORY[type])) continue;
     if (hardReserved.some(r => overlaps(entity.start, entity.end, r))) continue;
     // Reject semantic versions misidentified as IP addresses (e.g. 3.14.159).

@@ -25,6 +25,9 @@ from backend.apps.ai.testing.native_cache_tools_fixture import PROMPTS
 from backend.apps.ai.utils import llm_utils
 from backend.shared.testing.mock_context import activate_mock_mode, deactivate_mock_mode
 
+# The signed native-cache fixtures need the catalog's verified cache tariff, which lapses with its review window.
+pytestmark = pytest.mark.usefixtures("tariff_review_clock")
+
 
 class _HistoryMessage(dict):
     def __getattr__(self, key):
@@ -43,6 +46,20 @@ class _NoCassetteCache:
 
     def load(self, *_args):
         return None
+
+
+class _NoSpawnedChatsRedis:
+    """Redis double for the orchestration read: this chat has spawned no other chats."""
+
+    async def smembers(self, _key):
+        return set()
+
+
+class _NoChatRowsDirectus:
+    """Directus double for the durable spawned-chat fallback lookup: no rows."""
+
+    async def get_items(self, *_args, **_kwargs):
+        return []
 
 
 class _MemoryWalletAndEmbeds:
@@ -68,9 +85,9 @@ class _MemoryWalletAndEmbeds:
 
     @property
     def client(self):
-        async def no_redis():
-            return None
-        return no_redis()
+        async def redis():
+            return _NoSpawnedChatsRedis()
+        return redis()
 
     def settle(self, charge_id: str, usage: dict) -> None:
         assert charge_id not in self.charges
@@ -107,7 +124,8 @@ def _request(turn: int, history: list[dict]) -> SimpleNamespace:
         current_chat_title="Synthetic Square Roots", is_incognito=False,
         is_external=False, message_history=history, orchestration_id=None,
         is_sub_chat=False, is_sub_chat_continuation=False,
-        awaiting_async_skill_continuation=False, mate_id="mate-1",
+        awaiting_async_skill_continuation=False, is_async_skill_continuation=False,
+        same_turn_batch_id=None, same_turn_checkpoint=None, mate_id="mate-1",
         chat_has_title=True, chat_key_version=1, parent_id=None,
         root_chat_id=None, root_turn_id=None, sub_chat_depth=0,
         orchestration_dispatch_token=None, orchestration_descendant_limit=None,
@@ -116,7 +134,7 @@ def _request(turn: int, history: list[dict]) -> SimpleNamespace:
         team_workspace_type=None, team_object_id_hash=None,
         recovery_preflight_id=None, recovery_turn_id=None,
         recovery_public_key=None, learning_mode=None, client_capabilities=[],
-        is_anonymous=False, anonymous_reservation_id=None,
+        is_anonymous=False, anonymous_reservation_id=None, auto_speak_response=False,
         has_image_upload_embed=False, embed_file_path_index=None,
     )
     request.resolved_recovery_inference_task_id = lambda: None
@@ -126,7 +144,7 @@ def _request(turn: int, history: list[dict]) -> SimpleNamespace:
 
 def _preprocessing(selected_skills: list[str]) -> SimpleNamespace:
     return SimpleNamespace(
-        load_app_settings_and_memories=[], rejection_reason=None,
+        can_proceed=True, load_app_settings_and_memories=[], rejection_reason=None,
         relevant_app_skills=selected_skills,
         selected_main_llm_model_id="openai/gpt-6.1-sol",
         selected_main_llm_model_name="GPT-6.1 Sol",
@@ -209,7 +227,7 @@ async def _run_offline(monkeypatch, *, drop_frame_turn: int | None = None):
         return result
     monkeypatch.setattr(native_cache_tools_fixture, "generate_fixture", observed_fixture)
     monkeypatch.setitem(llm_utils.PROVIDER_CLIENT_REGISTRY, "openai", signed_provider)
-    monkeypatch.setattr(llm_utils, "resolve_fallback_servers_from_provider_config", lambda _model: [])
+    monkeypatch.setattr(llm_utils, "resolve_fallback_servers_from_provider_config", lambda _model, *_args, **_kwargs: [])
     monkeypatch.setattr(main_processor, "resolve_sub_chat_depth", lambda _request: 0)
     monkeypatch.setattr(main_processor, "has_transcribed_web_audio_recording", lambda _history: False)
     monkeypatch.setattr(main_processor, "should_include_embeds_results_view_instruction", lambda *_a, **_k: False)
@@ -309,8 +327,9 @@ async def _run_offline(monkeypatch, *, drop_frame_turn: int | None = None):
                 request.message_history[-2]["encrypted_native_cache_context"] = ciphertext
             output = [chunk async for chunk in main_processor.handle_main_processing(
                 f"native-offline-{turn}", request, _preprocessing(selected_skills),
-                {"base_ethics_instruction": "Stable provider instruction."},
-                SimpleNamespace(), vault, "offline-key", [],
+                {"base_ethics_instruction": "Stable provider instruction.",
+                 "base_privacy_instruction": "Stable privacy instruction."},
+                _NoChatRowsDirectus(), vault, "offline-key", [],
                 discovered_apps_metadata={"math": SimpleNamespace(
                     skills=[SimpleNamespace(id="calculate", tool_schema={"type": "object", "properties": {"expression": {"type": "string"}}}, exclude_fields_for_llm=[])],
                     instructions=[],

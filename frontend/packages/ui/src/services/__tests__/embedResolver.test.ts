@@ -1,3 +1,4 @@
+// contract-test-file: infrastructure
 // Unit tests for embed resolver decoding behavior.
 // Code embeds can contain arbitrary multiline source text.
 // These tests cover the defensive recovery path used when the TOON decoder
@@ -6,22 +7,44 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { authStore } from "../../stores/authState";
+import { userProfile } from "../../stores/userProfile";
+import {
+  beginAuthBootstrapReadiness,
+  settleAuthBootstrapReadiness,
+} from "../../stores/authBootstrapReadiness";
 import {
 	decodeToonContent,
   recoverCodeEmbedFromToon,
   requestEmbedFromServerOnce,
 } from "../embedResolver";
 
-const mockSendMessage = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const ws = vi.hoisted(() => ({
+  handlers: new Map<string, (payload: Record<string, unknown>) => void>(),
+  sendMessage: vi.fn(),
+}));
+const mockSendMessage = ws.sendMessage;
 
+// An embed without a known source chat first asks the server for its source
+// (source_only request); the mock answers like the server: source unknown.
 vi.mock("../websocketService", () => ({
   webSocketService: {
-    sendMessage: mockSendMessage,
+    sendMessage: ws.sendMessage,
+    on: (type: string, handler: (payload: Record<string, unknown>) => void) => ws.handlers.set(type, handler),
+    off: (type: string) => ws.handlers.delete(type),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
   },
 }));
 
 beforeEach(() => {
-  mockSendMessage.mockClear();
+  ws.handlers.clear();
+  mockSendMessage.mockReset().mockImplementation(async (_type: string, payload: Record<string, unknown>) => {
+    ws.handlers.get("embed_source")?.({
+      embed_id: payload.embed_id, request_id: payload.request_id, user_id: "owner-1", chat_id: null,
+    });
+  });
+  userProfile.update((profile) => ({ ...profile, user_id: "owner-1" }));
+  settleAuthBootstrapReadiness(beginAuthBootstrapReadiness());
   authStore.set({ isAuthenticated: true, isInitialized: true });
 });
 
@@ -97,9 +120,10 @@ describe("requestEmbedFromServerOnce", () => {
     expect(firstRequest).toBe(true);
     expect(secondRequest).toBe(false);
     expect(mockSendMessage).toHaveBeenCalledTimes(1);
-    expect(mockSendMessage).toHaveBeenCalledWith("request_embed", {
-      embed_id: embedId,
-    });
+    expect(mockSendMessage).toHaveBeenCalledWith(
+      "request_embed",
+      expect.objectContaining({ embed_id: embedId, chat_id: null, source_only: true }),
+    );
   });
 
   it("does not request synthetic embed IDs from the server", async () => {

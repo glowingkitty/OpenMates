@@ -256,7 +256,7 @@ pub(super) async fn finish(
     i: &Invocation,
     client: &mut crate::client::Client,
     publication: &openmates_sdk::client::DirectAppSkillAdmission,
-    store: Option<(&crate::runtime_store::RuntimeStore,u64)>,
+    store: Option<(&crate::runtime_store::RuntimeStore, u64)>,
     input: &Value,
     result: &mut Value,
 ) -> Result<Vec<String>, CliError> {
@@ -302,7 +302,9 @@ pub(super) async fn finish(
         file.sync_all().map_err(|_| Error::Io)?;
         drop(file);
         publication.check(client)?;
-        if store.is_some_and(|(store,generation)|store.generation()!=generation){return Err(Error::Cancelled.into());}
+        if store.is_some_and(|(store, generation)| store.generation() != generation) {
+            return Err(Error::Cancelled.into());
+        }
         let path = publish(&partial.0, &target, explicit)?
             .to_string_lossy()
             .into_owned();
@@ -330,10 +332,18 @@ mod tests {
             positionals: vec![],
             flags: BTreeMap::from([("json".into(), Value::Bool(true))]),
         };
-        assert!(!options(&i, &Value::Null).unwrap_or_else(|_| panic!("synthetic generated-file operation failed")).enabled);
+        assert!(
+            !options(&i, &Value::Null)
+                .unwrap_or_else(|_| panic!("synthetic generated-file operation failed"))
+                .enabled
+        );
         i.flags
             .insert("output".into(), Value::String("file.wav".into()));
-        assert!(options(&i, &Value::Null).unwrap_or_else(|_| panic!("synthetic generated-file operation failed")).enabled);
+        assert!(
+            options(&i, &Value::Null)
+                .unwrap_or_else(|_| panic!("synthetic generated-file operation failed"))
+                .enabled
+        );
         i.flags.insert("no-download".into(), Value::Bool(true));
         assert!(options(&i, &Value::Null).is_err());
     }
@@ -358,8 +368,11 @@ mod tests {
     }
     #[test]
     fn mixed_case_preview_is_never_preferred_to_the_actual_file() {
-        let files=collect(&serde_json::json!({"files":{"Preview":{"download_url":"https://example.invalid/p"},"download":{"download_url":"https://example.invalid/d"}}}));
-        assert_eq!(files.len(),1);assert_eq!(files[0].url,"https://example.invalid/d");
+        let files = collect(
+            &serde_json::json!({"files":{"Preview":{"download_url":"https://example.invalid/p"},"download":{"download_url":"https://example.invalid/d"}}}),
+        );
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].url, "https://example.invalid/d");
     }
     #[test]
     fn atomic_automatic_names_preserve_existing_and_explicit_replaces_after_complete() {
@@ -369,11 +382,13 @@ mod tests {
         std::fs::write(&target, b"old").unwrap();
         std::fs::write(&partial, b"new").unwrap();
         assert_eq!(
-            publish(&partial, &target, false).unwrap_or_else(|_| panic!("synthetic generated-file operation failed")),
+            publish(&partial, &target, false)
+                .unwrap_or_else(|_| panic!("synthetic generated-file operation failed")),
             dir.path().join("output-1.wav")
         );
         assert_eq!(std::fs::read(&target).unwrap(), b"old");
-        publish(&partial, &target, true).unwrap_or_else(|_| panic!("synthetic generated-file operation failed"));
+        publish(&partial, &target, true)
+            .unwrap_or_else(|_| panic!("synthetic generated-file operation failed"));
         assert_eq!(std::fs::read(target).unwrap(), b"new");
     }
 }

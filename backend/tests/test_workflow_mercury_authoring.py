@@ -104,7 +104,8 @@ async def test_author_time_bounds_keep_known_usage_and_close_stream(mode):
             closed.append(True)
     kwargs = {'first_output_timeout': .02, 'idle_timeout': .02, 'total_timeout': .2}
     if mode == 'total':
-        kwargs.update(first_output_timeout=.2, idle_timeout=.2, total_timeout=.03)
+        # The total deadline must outlast stream start-up on a loaded runner, or the stream never opens.
+        kwargs.update(first_output_timeout=1, idle_timeout=1, total_timeout=.15)
     author = make_author(stream, **kwargs)
     with pytest.raises(WorkflowAuthoringProviderError) as caught:
         await author.generate(text='Forecast', selection=selection('weather.forecast'), timezone='UTC')

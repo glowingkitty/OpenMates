@@ -112,7 +112,7 @@ assertions:
     depends_on: [models.DiagnosticCapture, examples.native_performance_metadata]
   - id: issue-reporting.logs.apple-startup-pilot
     type: privacy
-    must: The Apple startup pilot is off until the single permitted development account explicitly opts in. While consent is active, the app may send fixed startup and first deliberate chat-open step names with monotonic elapsed milliseconds to the first-party development API. Timing samples contain no content, account, chat or device identifiers, and expire after seven days. The production API, ordinary diagnostics and issue attachments do not carry pilot samples. Revocation or expiry blocks further uploads.
+    must: The Apple performance pilot is off until the single permitted development account explicitly opts in. The app automatically sends fixed cold-start, deliberate chat-open and foreground-resume steps with monotonic milliseconds to the first-party development API. Chat-open measurement starts when consent arrives and remains available after startup finishes. The app automatically forwards MetricKit launch and resume histograms and hang durations with bounded symbolication stacks when iOS delivers them. Stack frames carry only binary UUIDs, text offsets and depth. Samples exclude content, account, chat and device identifiers, paths and absolute addresses, and expire after seven days. The production API, ordinary diagnostics and issue attachments do not carry pilot samples. Revocation or expiry blocks further uploads.
     depends_on: [models.DiagnosticCapture, examples.apple_startup_pilot]
 
 applies_to:

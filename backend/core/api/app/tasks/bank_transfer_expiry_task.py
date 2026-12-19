@@ -37,11 +37,13 @@ def expire_stale_bank_transfers(self: BaseServiceTask) -> dict:
     import asyncio
 
     async def _run():
-        await self.initialize_services()
+        try:
+            await self.initialize_services()
+            return await _expire(self.directus_service, self.cache_service)
+        finally:
+            await self.cleanup_services()
 
-        directus_service = self.directus_service
-        cache_service = self.cache_service
-
+    async def _expire(directus_service, cache_service):
         now_iso = datetime.now(timezone.utc).isoformat()
 
         try:
@@ -95,4 +97,6 @@ def expire_stale_bank_transfers(self: BaseServiceTask) -> dict:
             logger.error(f"Error in expire_stale_bank_transfers task: {e}", exc_info=True)
             return {"expired_count": 0, "error": str(e)}
 
-    return asyncio.get_event_loop().run_until_complete(_run())
+    # Fresh loop per invocation: the prefork worker has no current loop and a
+    # reused loop is closed by earlier tasks ("Event loop is closed").
+    return asyncio.run(_run())

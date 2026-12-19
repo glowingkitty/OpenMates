@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 # backend/tests/test_workflow_deferred_contracts.py
 #
 # Deferred Workflow app-skill contract tests.
@@ -22,7 +23,6 @@ DEFERRED_REASON_BY_SKILL = {
     "calendar.update-event": WORKFLOW_CONNECTED_ACCOUNT_REQUIRED,
     "calendar.delete-event": WORKFLOW_CONNECTED_ACCOUNT_REQUIRED,
     "mail.search": WORKFLOW_CONNECTED_ACCOUNT_REQUIRED,
-    "tasks.create": WORKFLOW_CLIENT_ENCRYPTED_DATA_REQUIRED,
     "tasks.search": WORKFLOW_CLIENT_ENCRYPTED_DATA_REQUIRED,
     "reminder.set-reminder": WORKFLOW_CLIENT_ENCRYPTED_DATA_REQUIRED,
     "reminder.list-reminders": WORKFLOW_CLIENT_ENCRYPTED_DATA_REQUIRED,

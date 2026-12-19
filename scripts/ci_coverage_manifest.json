@@ -212,26 +212,33 @@
     },
     "private_cloud": {
       "execution": null,
-      "enabling_work": "Cloud eligibility/billing services with private code; real payment/inference credentials and explicit caps for live cases. Browser-mocked cases are separate coverage, not cloud proof.",
+      "enabling_work": "Cloud eligibility/billing services with private code; real payment/inference test-mode credentials; E2B/CI runs are pre-approved, with a default technical per-run cap. Browser-mocked cases are separate coverage, not cloud proof.",
       "specs": [
         "anonymous-cli-skill.spec.ts",
         "anonymous-free-chat.spec.ts",
         "anonymous-free-usage-status.spec.ts",
         "anonymous-production-repair.spec.ts",
         "billing-settlement-recovery.spec.ts",
-        "buy-credits-flow.spec.ts",
         "create-test-account.spec.ts",
         "prod-smoke/prod-smoke-signup-giftcard-chat.spec.ts",
+        "signup-flow-bank-transfer.spec.ts",
+        "signup-free-testing-credits.spec.ts"
+      ]
+    },
+    "private_cloud_journeys": {
+      "execution": "e2e",
+      "enabling_work": "Isolated CI stack with the staged official-cloud billing overlay, test-mode payment/invoice provider values seeded only on the dev branch, and provider egress through the exact-host runner gateway allowlist.",
+      "specs": [
+        "buy-credits-flow.spec.ts",
         "referral-signup-purchase.spec.ts",
         "saved-payment-invoice-flow.spec.ts",
         "settings-buy-credits-stripe-eu.spec.ts",
         "settings-buy-credits-stripe-managed.spec.ts",
         "settings-gift-card-redemption.spec.ts",
         "settings-support-stripe.spec.ts",
-        "signup-flow-bank-transfer.spec.ts",
         "signup-flow-stripe-eu.spec.ts",
         "signup-flow-stripe-managed.spec.ts",
-        "signup-free-testing-credits.spec.ts"
+        "real-inference-release-usage-token-breakdown.spec.ts"
       ]
     },
     "object_storage": {
@@ -560,6 +567,7 @@
         "components/mail-search-fullscreen.spec.ts",
         "components/agent-context-message.spec.ts",
         "components/ui-compare-preview.spec.ts",
+        "components/privacy-settings.spec.ts",
         "components/figma-connected-accounts.spec.ts",
         "components/connected-accounts-before.spec.ts",
         "components/connected-accounts-central.spec.ts",
@@ -639,6 +647,8 @@
         "landing-web-phone.spec.ts",
         "landing-web-laptop.spec.ts",
         "components/chat-open-focus.spec.ts",
+        "components/embed-loading-placeholder-proposal.spec.ts",
+        "components/on-device-speech-settings-proposal.spec.ts",
         "public-example-input-focus.spec.ts",
         "chat-focused-scroll.spec.ts",
         "components/questionnaire-recipe-options.spec.ts",
@@ -727,6 +737,7 @@
       "execution": "e2e",
       "enabling_work": "Original committed TEST_MOCK fixtures on genuine runner API/AI worker; internal Docker network rejects provider egress. No live inference coverage claimed. Voice-call fixtures activate canonical recovery epoch 1 only in the exact isolated full-storage voice profile before browser execution.",
       "specs": [
+        "apple-web-interface-iphone.spec.ts",
         "draft-embed-preview.spec.ts",
         "calendar-event-embed.spec.ts",
         "cli-authored-results.spec.ts",
@@ -1068,6 +1079,7 @@
         "learning-mode.spec.ts",
         "location-security-flow.spec.ts",
         "long-chat-history.spec.ts",
+        "apple-web-interface-shell.spec.ts",
         "logout-blocked-userdb-relogin.spec.ts",
         "model-toggle-settings.spec.ts",
         "mistral-large4-model-picker.spec.ts",
@@ -1421,7 +1433,10 @@
       "execution": "e2e",
       "enabling_work": "Real provider inference in the run's own isolated stack. Only the protected real-inference GitHub environment (dev branch) supplies the dev-only provider keys, which reach only that run's throwaway Vault; the stack's only egress is the gateway's HTTPS allowlist for those providers. Own batch; never mixed with replay fixtures.",
       "specs": [
+        "real-inference-release-chat-flow.spec.ts",
+        "real-inference-release-usage-token-breakdown.spec.ts",
         "real-inference-chat-notice-headline.spec.ts",
+        "real-inference-chat-open-speed.spec.ts",
         "real-inference-cli-audio-transcribe.spec.ts",
         "real-inference-cli-workflows-ai-chat.spec.ts",
         "real-inference-tui-artifact-steering.spec.ts",
@@ -1520,7 +1535,7 @@
     },
     "anonymous-free-chat.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for guest Learning Mode sends anonymous request context; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for guest Learning Mode sends anonymous request context; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": [
         "OPENMATES_LIVE_ANONYMOUS_CHAT_E2E"
@@ -1534,7 +1549,7 @@
     },
     "anonymous-production-repair.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for completes reported CLO3D prompt and follow-up on phone; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for completes reported CLO3D prompt and follow-up on phone; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": []
     },
@@ -1592,7 +1607,7 @@
     },
     "billing-settlement-recovery.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for paid multi-search response completes and survives reload; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for paid multi-search response completes and survives reload; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": [
         "PLAYWRIGHT_VIDEO_HEIGHT",
@@ -1601,7 +1616,7 @@
     },
     "buy-credits-flow.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for navigates to buy credits, shows pricing tiers, and loads payment form on selection; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for navigates to buy credits, shows pricing tiers, and loads payment form on selection; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": []
     },
@@ -1634,7 +1649,7 @@
     },
     "cli-images.spec.ts": {
       "dependency": "live_media_provider_and_storage",
-      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: image generation via chat: zero-knowledge pipeline create → embed show (JSON). Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add isolated object storage/upload/scan and required media worker; preserve real image safety, transcription, file encryption, or PDF processing assertions.",
+      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: image generation via chat: zero-knowledge pipeline create \u2192 embed show (JSON). Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add isolated object storage/upload/scan and required media worker; preserve real image safety, transcription, file encryption, or PDF processing assertions.",
       "user_input_required": true,
       "source_environment_names": [
         "PLAYWRIGHT_TEST_BASE_URL"
@@ -1652,7 +1667,7 @@
     },
     "cli-skills-pdf.spec.ts": {
       "dependency": "live_media_provider_and_storage",
-      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: pdf upload via web app → AI reads via CLI chats (pdf/read skill). Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add isolated object storage/upload/scan and required media worker; preserve real image safety, transcription, file encryption, or PDF processing assertions.",
+      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: pdf upload via web app \u2192 AI reads via CLI chats (pdf/read skill). Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add isolated object storage/upload/scan and required media worker; preserve real image safety, transcription, file encryption, or PDF processing assertions.",
       "user_input_required": true,
       "source_environment_names": [
         "PLAYWRIGHT_TEST_BASE_URL"
@@ -1736,7 +1751,7 @@
     },
     "deeplink-webhook-message.spec.ts": {
       "dependency": "original_live_inference",
-      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: deeplink-webhook-message — deep link to webhook chat shows system message + AI response. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress.",
+      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: deeplink-webhook-message \u2014 deep link to webhook chat shows system message + AI response. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress.",
       "user_input_required": true,
       "source_environment_names": [
         "PLAYWRIGHT_TEST_API_URL"
@@ -1862,7 +1877,7 @@
     },
     "prod-smoke/prod-smoke-signup-giftcard-chat.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for prod signup + gift card redemption + first chat + account delete; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for prod signup + gift card redemption + first chat + account delete; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": [
         "PLAYWRIGHT_TEST_BASE_URL",
@@ -1890,7 +1905,7 @@
     },
     "referral-signup-purchase.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for referral signup purchase awards credits and notifies both users; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for referral signup purchase awards credits and notifies both users; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": [
         "SIGNUP_TEST_EMAIL_DOMAINS"
@@ -1898,31 +1913,31 @@
     },
     "reminder-button-settings.spec.ts": {
       "dependency": "reminder_scheduler_and_live_seed",
-      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: reminder — settings page: create reminder via top-bar button and verify it fires. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add actual reminder scheduling/beat and time-bounded fresh reminder cleanup; preserve firing/cancellation assertions.",
+      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: reminder \u2014 settings page: create reminder via top-bar button and verify it fires. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add actual reminder scheduling/beat and time-bounded fresh reminder cleanup; preserve firing/cancellation assertions.",
       "user_input_required": true,
       "source_environment_names": []
     },
     "reminder-email.spec.ts": {
       "dependency": "real_brevo_delivery_and_gmail_reader",
-      "next_action": "For reminder — email: reminder email arrives after browser is closed, provision dedicated approved Brevo delivery and Gmail inbox-reader credentials plus fresh per-run aliases. The current provider sends Brevo HTTP, so adding SMTP Mailpit alone does not preserve the original real delivery assertions. Core signup Redis verification is not email-delivery proof.",
+      "next_action": "For reminder \u2014 email: reminder email arrives after browser is closed, provision dedicated approved Brevo delivery and Gmail inbox-reader credentials plus fresh per-run aliases. The current provider sends Brevo HTTP, so adding SMTP Mailpit alone does not preserve the original real delivery assertions. Core signup Redis verification is not email-delivery proof.",
       "user_input_required": true,
       "source_environment_names": []
     },
     "reminder-new-chat.spec.ts": {
       "dependency": "reminder_scheduler_and_live_seed",
-      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: reminder — new-chat: reminder fires into a newly created chat. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add actual reminder scheduling/beat and time-bounded fresh reminder cleanup; preserve firing/cancellation assertions.",
+      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: reminder \u2014 new-chat: reminder fires into a newly created chat. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add actual reminder scheduling/beat and time-bounded fresh reminder cleanup; preserve firing/cancellation assertions.",
       "user_input_required": true,
       "source_environment_names": []
     },
     "reminder-redesign.spec.ts": {
       "dependency": "reminder_scheduler_and_live_seed",
-      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: reminder redesign — UI matches Figma: header, type dropdown, explainer, fields. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add actual reminder scheduling/beat and time-bounded fresh reminder cleanup; preserve firing/cancellation assertions.",
+      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: reminder redesign \u2014 UI matches Figma: header, type dropdown, explainer, fields. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add actual reminder scheduling/beat and time-bounded fresh reminder cleanup; preserve firing/cancellation assertions.",
       "user_input_required": true,
       "source_environment_names": []
     },
     "reminder-repeating-and-cancel.spec.ts": {
       "dependency": "reminder_scheduler_and_live_seed",
-      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: reminder — daily repeating cancellation prevents firing. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add actual reminder scheduling/beat and time-bounded fresh reminder cleanup; preserve firing/cancellation assertions.",
+      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: reminder \u2014 daily repeating cancellation prevents firing. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add actual reminder scheduling/beat and time-bounded fresh reminder cleanup; preserve firing/cancellation assertions.",
       "user_input_required": true,
       "source_environment_names": [
         "PLAYWRIGHT_TEST_BASE_URL"
@@ -1930,25 +1945,25 @@
     },
     "reminder-same-chat.spec.ts": {
       "dependency": "reminder_scheduler_and_live_seed",
-      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: reminder — same-chat: system message fires in the same chat. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add actual reminder scheduling/beat and time-bounded fresh reminder cleanup; preserve firing/cancellation assertions.",
+      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: reminder \u2014 same-chat: system message fires in the same chat. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add actual reminder scheduling/beat and time-bounded fresh reminder cleanup; preserve firing/cancellation assertions.",
       "user_input_required": true,
       "source_environment_names": []
     },
     "saved-payment-invoice-flow.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for purchases credits with saved payment method, then verifies invoice is downloadable; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for purchases credits with saved payment method, then verifies invoice is downloadable; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": []
     },
     "settings-buy-credits-stripe-eu.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for settings buy credits: completes full Stripe (EU card) purchase flow; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for settings buy credits: completes full Stripe (EU card) purchase flow; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": []
     },
     "settings-buy-credits-stripe-managed.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for settings buy credits: completes Stripe Managed Payments (Checkout Session) flow without page reload; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for settings buy credits: completes Stripe Managed Payments (Checkout Session) flow without page reload; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": []
     },
@@ -1964,7 +1979,7 @@
     },
     "settings-gift-card-redemption.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for settings gift cards: seeded code redeems through real payment API; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for settings gift cards: seeded code redeems through real payment API; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": [
         "OPENMATES_E2E_GIFT_CARD_CODE"
@@ -1972,7 +1987,7 @@
     },
     "settings-support-stripe.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for settings support: completes one-time donation via Stripe card; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for settings support: completes one-time donation via Stripe card; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": []
     },
@@ -1986,7 +2001,7 @@
     },
     "signup-flow-stripe-eu.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for completes signup and EU card purchase from Settings billing; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for completes signup and EU card purchase from Settings billing; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": [
         "SIGNUP_TEST_EMAIL_DOMAINS"
@@ -1994,7 +2009,7 @@
     },
     "signup-flow-stripe-managed.spec.ts": {
       "dependency": "official_cloud_eligibility_and_billing",
-      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for completes signup and Managed Payments purchase from Settings billing; public self-host behavior does not establish this assertion. Private source transfer and any real payment/inference credentials require explicit approval and per-run caps.",
+      "next_action": "Provision the real private cloud services and dedicated sandbox fixtures for completes signup and Managed Payments purchase from Settings billing; public self-host behavior does not establish this assertion. Private source transfer to a private E2B sandbox and test-mode payment/inference credentials are pre-approved (owner, 19 Dec); a default technical per-run cap applies.",
       "user_input_required": true,
       "source_environment_names": [
         "SIGNUP_TEST_EMAIL_DOMAINS"
@@ -2043,7 +2058,7 @@
     },
     "skill-images-generate-safety-upload.spec.ts": {
       "dependency": "live_media_provider_and_storage",
-      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: uploaded photo + benign edit → safety pipeline allows, AI returns generated image. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add isolated object storage/upload/scan and required media worker; preserve real image safety, transcription, file encryption, or PDF processing assertions.",
+      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: uploaded photo + benign edit \u2192 safety pipeline allows, AI returns generated image. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress. Add isolated object storage/upload/scan and required media worker; preserve real image safety, transcription, file encryption, or PDF processing assertions.",
       "user_input_required": true,
       "source_environment_names": []
     },
@@ -2160,7 +2175,7 @@
     },
     "webhook-incoming-chat.spec.ts": {
       "dependency": "original_live_inference",
-      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: webhook — create key, POST to /incoming, new chat appears with AI response. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress.",
+      "next_action": "Provide dedicated approved live model credentials and per-run spending caps for original scenario: webhook \u2014 create key, POST to /incoming, new chat appears with AI response. Keep actual unmarked requests and assertions; default runner has no provider keys and rejects provider egress.",
       "user_input_required": true,
       "source_environment_names": [
         "PLAYWRIGHT_TEST_API_URL"

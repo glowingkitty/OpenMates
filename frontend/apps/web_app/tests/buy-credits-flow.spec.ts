@@ -38,7 +38,8 @@ const {
 	archiveExistingScreenshots,
 	createStepScreenshotter,
 	assertNoMissingTranslations,
-	getTestAccount
+	getTestAccount,
+	configureCloudSignupUiForCi,
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
@@ -50,6 +51,7 @@ const { email: TEST_EMAIL, password: TEST_PASSWORD, otpKey: TEST_OTP_KEY } = get
 // Test 1: Navigate to Buy Credits → verify tiers → click tier → payment form
 // ---------------------------------------------------------------------------
 
+// contract-test: direct surface=gui.web assertions=billing.purchase.provider-routing,billing.documents.visible-downloadable,billing.access.authenticated-first-party
 test('navigates to buy credits, shows pricing tiers, and loads payment form on selection', async ({
 	page
 }: {
@@ -66,6 +68,7 @@ test('navigates to buy credits, shows pricing tiers, and loads payment form on s
 	const screenshot = createStepScreenshotter(log);
 	await archiveExistingScreenshots(log);
 
+	await configureCloudSignupUiForCi(page);
 	await loginToTestAccount(page, log, screenshot);
 	// Wait for app to fully initialize after login (auth state propagation + decryption)
 	await page.waitForTimeout(4000);
@@ -159,6 +162,7 @@ test('navigates to buy credits, shows pricing tiers, and loads payment form on s
 // Test 2: Credits balance is shown in the settings main menu
 // ---------------------------------------------------------------------------
 
+// contract-test: direct surface=gui.web assertions=billing.purchase.provider-routing,billing.documents.visible-downloadable,billing.access.authenticated-first-party
 test('shows current credit balance in settings main menu', async ({ page }: { page: any }) => {
 	test.slow();
 	test.setTimeout(180000);
@@ -171,6 +175,7 @@ test('shows current credit balance in settings main menu', async ({ page }: { pa
 	const screenshot = createStepScreenshotter(log);
 	await archiveExistingScreenshots(log);
 
+	await configureCloudSignupUiForCi(page);
 	await loginToTestAccount(page, log, screenshot);
 	await page.waitForTimeout(2000);
 

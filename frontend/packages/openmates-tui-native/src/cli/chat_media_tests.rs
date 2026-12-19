@@ -277,7 +277,10 @@ fn api_key_open_picks_the_server_ordered_position_with_its_decrypted_title() {
         matches!(key_open_target(&chats, 3), Err(CliError::Invalid(m)) if m == "Only 2 chat(s) available — cannot open chat #3.")
     );
     let first = key_open_target(&chats, 1).ok().unwrap();
-    assert_eq!((first.id.as_str(), first.title.as_deref()), (CHAT, Some("Trip plan")));
+    assert_eq!(
+        (first.id.as_str(), first.title.as_deref()),
+        (CHAT, Some("Trip plan"))
+    );
     let second = key_open_target(&chats, 2).ok().unwrap();
     assert!(second.title.is_none());
     assert!(key_open_target(&[json!({"title": "no id"})], 1).is_err());
@@ -295,10 +298,23 @@ async fn api_key_open_rejects_bad_positions_before_any_request() {
     })
     .unwrap();
     for (position, expected) in [
-        ("0", "Invalid position '0'. Must be a positive integer (1 = most recent, 2 = second most recent, ...)."),
-        ("1001", "Chat position #1001 is beyond the 1000-chat server window."),
+        (
+            "0",
+            "Invalid position '0'. Must be a positive integer (1 = most recent, 2 = second most recent, ...).",
+        ),
+        (
+            "1001",
+            "Chat position #1001 is beyond the 1000-chat server window.",
+        ),
     ] {
-        let invocation = parsed(&["openmates", "chats", "open", position, "--api-key", "sk-placeholder"]);
+        let invocation = parsed(&[
+            "openmates",
+            "chats",
+            "open",
+            position,
+            "--api-key",
+            "sk-placeholder",
+        ]);
         match execute_open_key(&invocation, &mut sdk).await {
             Err(CliError::Invalid(message)) => assert_eq!(message, expected),
             _ => panic!("expected an invalid position for {position}"),

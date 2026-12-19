@@ -377,14 +377,17 @@ async def test_sandbox_time_and_a_flat_provider_fee_are_added_to_the_token_credi
     usage = [VectorUsage("scripting", "openai/gpt-6.1-sol", 600, 3000)]
 
     credits, details = await generate_task._vector_author_credits(usage, "[t]", [1.5, 61.0])
-    assert credits == 156 + 4 + 8
-    assert [call["credits"] for call in details["provider_calls"]] == [156.0, 4, 8]
+    # Sandbox time is billed per second at 4 credits per minute, rounded up once per run:
+    # ceil(1.5 s * 4/60) = 1 and ceil(61 s * 4/60) = 5.
+    assert credits == 156 + 1 + 5
+    assert [call["credits"] for call in details["provider_calls"]] == [156.0, 1, 5]
 
     review_only = [VectorUsage("review", "typesafe/jev-1.14", 900, 0)]
     credits, details = await generate_task._vector_author_credits(review_only, "[t]", flat_credits=100)
     assert credits == 103
     assert details["provider_calls"][-1] == {"step": "provider_flat_fee", "credits": 100}
-    assert (script_run_credits(0), script_run_credits(0.1), script_run_credits(60), script_run_credits(60.1)) == (0, 4, 4, 8)
+    # Sandbox time is billed per second at the catalog per-minute price (4), rounded up, at least 1 credit per run.
+    assert (script_run_credits(0), script_run_credits(0.1), script_run_credits(60), script_run_credits(60.1)) == (0, 1, 4, 5)
 
 
 # contract-test: direct surface=rest_api assertions=images-generate.draft.flash-text-only

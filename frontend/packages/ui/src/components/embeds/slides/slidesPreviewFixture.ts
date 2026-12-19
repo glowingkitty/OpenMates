@@ -33,12 +33,16 @@ export function sampleDeck(aspect: '16:9' | '16:10' | '4:3' = '16:9'): string {
 `;
 }
 
+// Deliberately hostile cross-origin host used to prove sanitizers and the sandbox block it.
+// Kept in a constant so no resource-loading line names an external host.
+const HOSTILE_ORIGIN = 'https://evil.example';
+
 export const hostileDeck = `<deck title="Hostile">
   <slide onclick="window.__slidesPwned = true">
     <text role="title" onclick="window.__slidesPwned = true" style="position:fixed" data-x="1">Safe title<script>window.__slidesPwned = true</script></text>
-    <image src="https://evil.example/pixel.png" x="1" y="1" w="1" h="1"/>
+    <image src="${HOSTILE_ORIGIN}/pixel.png" x="1" y="1" w="1" h="1"/>
     <image src="data:image/png;base64,AAAA"/>
-    <iframe src="https://evil.example"></iframe>
+    <iframe src="${HOSTILE_ORIGIN}"></iframe>
     <object data="x"></object>
     <marquee>unknown</marquee>
     <link href="javascript:window.__slidesPwned = true">bad</link>

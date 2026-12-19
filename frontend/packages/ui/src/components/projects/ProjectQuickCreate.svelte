@@ -49,7 +49,10 @@
   async function loadDestinations(owner: string | null): Promise<void> {
     loading = true;
     try {
-      const teamDirectory = preview?.teams ?? ($featureAvailabilityStore.disabledById?.['platform:teams'] === true ? [] : await listTeams());
+      // A Team list that cannot load must not block the Personal workspace: Personal Projects stay usable.
+      const teamDirectory = preview?.teams ?? ($featureAvailabilityStore.disabledById?.['platform:teams'] === true
+        ? []
+        : await listTeams().catch(() => []));
       const writableTeams = teamDirectory.filter(team => team.status === 'active' && team.role !== 'viewer');
       const scopes = [null, ...writableTeams.map(team => team.team_id)];
       const results = await Promise.allSettled(scopes.map(teamId => preview

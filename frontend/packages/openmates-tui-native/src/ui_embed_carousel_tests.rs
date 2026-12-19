@@ -35,7 +35,11 @@ fn screen(ui: &mut Ui) -> String {
     terminal.draw(|frame| ui.draw(frame)).unwrap();
     let buffer = terminal.backend().buffer().clone();
     (0..40)
-        .map(|y| (0..120).map(|x| buffer[(x, y)].symbol().to_owned()).collect::<String>())
+        .map(|y| {
+            (0..120)
+                .map(|x| buffer[(x, y)].symbol().to_owned())
+                .collect::<String>()
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -45,7 +49,10 @@ fn screen(ui: &mut Ui) -> String {
 fn opened_chat_shows_the_embed_carousel_instead_of_raw_reference_json() {
     let mut ui = chat_with_embeds();
     let text = screen(&mut ui);
-    assert!(text.contains("Embed 1/2 · ←/→ choose · Enter open · /embed emb-v-1"), "{text}");
+    assert!(
+        text.contains("Embed 1/2 · ←/→ choose · Enter open · /embed emb-v-1"),
+        "{text}"
+    );
     assert!(text.contains("Embed · Code"));
     assert!(!text.contains("embed_id"));
     assert!(!text.contains("╭─ json"));
@@ -60,15 +67,22 @@ fn arrows_choose_and_enter_opens_the_selected_embed() {
     ui.focus = Focus::Content;
     assert!(ui.key(key(KeyCode::Right)).is_empty());
     let text = screen(&mut ui);
-    assert!(text.contains("Embed 2/2 · ←/→ choose · Enter open · /embed web-s-1"), "{text}");
+    assert!(
+        text.contains("Embed 2/2 · ←/→ choose · Enter open · /embed web-s-1"),
+        "{text}"
+    );
     assert!(text.contains("recipe APIs"));
     // Right at the end stays on the last reference, as in TS.
     ui.key(key(KeyCode::Right));
     let commands = ui.key(key(KeyCode::Enter));
-    assert!(matches!(&commands[..], [UiCommand::Open(Workspace::Apps, id)] if id == &format!("embed:{SEARCH}")));
+    assert!(
+        matches!(&commands[..], [UiCommand::Open(Workspace::Apps, id)] if id == &format!("embed:{SEARCH}"))
+    );
     ui.key(key(KeyCode::Left));
     let commands = ui.key(key(KeyCode::Enter));
-    assert!(matches!(&commands[..], [UiCommand::Open(Workspace::Apps, id)] if id == &format!("embed:{CODE}")));
+    assert!(
+        matches!(&commands[..], [UiCommand::Open(Workspace::Apps, id)] if id == &format!("embed:{CODE}"))
+    );
 }
 
 // contract-test: supporting surface=cli assertions=terminal-ui.chat.rich-content
@@ -79,7 +93,11 @@ fn slash_embed_accepts_the_displayed_short_reference() {
         ui.key(key(KeyCode::Char(c)));
     }
     let commands = ui.key(key(KeyCode::Enter));
-    assert!(matches!(&commands[..], [UiCommand::Open(Workspace::Apps, id)] if id == &format!("embed:{CODE}")), "{}", commands.len());
+    assert!(
+        matches!(&commands[..], [UiCommand::Open(Workspace::Apps, id)] if id == &format!("embed:{CODE}")),
+        "{}",
+        commands.len()
+    );
 }
 
 // contract-test: supporting surface=cli assertions=terminal-ui.chat.rich-content
@@ -90,7 +108,13 @@ fn streamed_code_card_alias_resolves_the_full_id_even_with_a_matching_uuid_prefi
     let request_id = RequestId(41);
     ui.paste("Build a recipe app");
     let commands = ui.key(key(KeyCode::Enter));
-    let [UiCommand::Send { chat_id: None, text }] = &commands[..] else {
+    let [
+        UiCommand::Send {
+            chat_id: None,
+            text,
+        },
+    ] = &commands[..]
+    else {
         panic!("A fresh chat must submit through the ordinary composer");
     };
     ui.register_send(request_id, None, text, false);

@@ -17,8 +17,8 @@ describe('OPENMATES_EVENTS generated bundle', () => {
 		for (const event of events) {
 			expect(event.id).toBe(event.slug);
 			expect(event.embed_id).toBe(event.slug);
-			expect(event.provider).toBe('ExampleEvents');
-			expect(event.url).toMatch(/^https:\/\/ExampleEvents\.com\//);
+			expect(event.provider).toBe('OpenMates');
+			expect(event.url).toMatch(/^https:\/\/luma\.com\//);
 			expect(event.image_url).toBe(`/event-assets/openmates/${event.slug}.jpg`);
 			expect(new Date(event.date_end).getTime()).toBeGreaterThan(new Date(event.date_start).getTime());
 			expect(event.summary.length).toBeGreaterThan(24);

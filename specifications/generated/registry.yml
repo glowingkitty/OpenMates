@@ -566,7 +566,7 @@ specifications:
     version: 1
     status: draft
     path: features/apple-notifications
-    fingerprint: d0de64df3466d67c6f6d1f8b9b570313b7d0b8cc7ac1900dd8355bf306eefa96
+    fingerprint: 5464afa8cfbda37f697236ef21a9dc2e5c33841490551efc5fe8bced7e3fdfe4
     required_applies_to:
     - rest_api
     - gui.apple
@@ -604,6 +604,14 @@ specifications:
     path: features/apple-watch
     fingerprint: 77c3f220e233b6cf2665de13590d06e0bc250000b2bfab67576321e8c63aaee4
     required_applies_to:
+    - gui.apple
+  feature.apple-web-interface:
+    version: 1
+    status: draft
+    path: features/apple-web-interface
+    fingerprint: 907a8b398d7355f42794c750993b30819af6c196cf5dce5d9b468c4aa0793318
+    required_applies_to:
+    - gui.web
     - gui.apple
   feature.apple-workflow-widget:
     version: 1
@@ -671,7 +679,7 @@ specifications:
     version: 11
     status: approved
     path: features/billing
-    fingerprint: 526e6587411734bfd0e47d15ffedc82c7df7c3429d2387844821b156673abff3
+    fingerprint: 3c9dc096ad38f465bfb1a946591810ffc971fb7f15109578fd99f3632003191d
     required_applies_to:
     - rest_api
     - cli
@@ -802,7 +810,7 @@ specifications:
     version: 3
     status: approved
     path: features/daily-inspiration
-    fingerprint: 64f80cbcac75e55218c7d98ad6b06c766a0a748cdeef573b4b76f4489ee488e4
+    fingerprint: 4b02cdeb5bba394409b2fb64f3a4829c5eb30bad3786aa48785805b95f5f191c
     required_applies_to:
     - rest_api
     - gui.web
@@ -914,7 +922,7 @@ specifications:
     version: 1
     status: draft
     path: features/issue-reporting
-    fingerprint: 0da3b02a6f702d423f0e99c7c13d76fd282c8c76a8c5c6b9948f849b66c2aa3b
+    fingerprint: a8065cf87fe56d7a1d8c6c56747b4978fd80f2ab0d5b0a121e70d5b0b043a3d5
     required_applies_to:
     - rest_api
     - gui.web
@@ -974,7 +982,7 @@ specifications:
     version: 18
     status: approved
     path: features/message-input
-    fingerprint: d1ebdf57f01e2720241923c6eb12ae09bab7deac641c530e6bea847a6081932b
+    fingerprint: 51bf3d549b6854ee1f942876cc466dc061e48df5c28dcd98f78d3455b7d5e5d5
     required_applies_to:
     - gui.web
     - gui.apple
@@ -1019,10 +1027,10 @@ specifications:
     - gui.web
     - gui.apple
   feature.pii-protection:
-    version: 5
+    version: 6
     status: approved
     path: features/pii-protection
-    fingerprint: 1b6b050eaa4346e47de91a6c4d209134e6159a115f99a1f2a9cf8a6e3a99600f
+    fingerprint: aa2196b467e76d6a261a0397035dac1b42806716f8987246f7ed30edbcd1c558
     required_applies_to:
     - cli
     - gui.web
@@ -8003,7 +8011,7 @@ assertions:
     specification: feature.apple-notifications@1
     specification_id: feature.apple-notifications
     type: behavior
-    fingerprint: 8c9f8eeb8461a8f7de4beef26a20dd56ad9a1d88cae98043de52577a7e7fda5d
+    fingerprint: 18a2b88d682ed7a0d77b5d5b3869443200b401ef7afc874dc757b18e045adb21
     required_applies_to:
     - rest_api
     - gui.apple
@@ -8019,7 +8027,7 @@ assertions:
     specification: feature.apple-notifications@1
     specification_id: feature.apple-notifications
     type: privacy
-    fingerprint: b6debed78f9cf89da2181148118c4970f9af9d5496b7109a681700fd8ee36096
+    fingerprint: 3ec1e4aef1553b367a899c0917f7382a63109bc63df6379f8656e3b58d932388
     required_applies_to:
     - rest_api
     - gui.apple
@@ -8027,7 +8035,7 @@ assertions:
     specification: feature.apple-notifications@1
     specification_id: feature.apple-notifications
     type: privacy
-    fingerprint: a035923fb628d45d7f89d3fd8c7edb75c4f45e9c4cf93278e4f5c9bef466523a
+    fingerprint: 15c70e5358eab9762a257210341602e5b867c55d15361425fb21413160f561ed
     required_applies_to:
     - rest_api
     - gui.apple
@@ -8035,7 +8043,7 @@ assertions:
     specification: feature.apple-notifications@1
     specification_id: feature.apple-notifications
     type: behavior
-    fingerprint: 89c55d0a4ec2bbe6ec9b8a528f73acfba07bc2c756be4dd1fec26f1a519be1dd
+    fingerprint: 65f944a6b251a67da6372e4510254b024f55bb49c702a831a4122254554dbb56
     required_applies_to:
     - rest_api
     - gui.apple
@@ -8051,7 +8059,7 @@ assertions:
     specification: feature.apple-notifications@1
     specification_id: feature.apple-notifications
     type: behavior
-    fingerprint: e7c766083d41e0b410f82e15094d46d6eab7302225b0513253cb1b92fe40bc0f
+    fingerprint: bf22cf2b293d02537a0272c09eee86a93281afffb8900a245006892700110b09
     required_applies_to:
     - rest_api
     - gui.apple
@@ -8314,6 +8322,86 @@ assertions:
     type: behavior
     fingerprint: fed8c5eaf173c93d2e88a83544fde2293b717ffa23180ca0543a633c8b4b2415
     required_applies_to:
+    - gui.apple
+  apple-web-interface.switch.persisted-choice:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: c7accf39c18945c6cb14a7a4b42a1313393a2f1b2cb5dca2ff6123910a0da04b
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.flows.iphone-core:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: f4e5a1fa3edd77496b526c8a5b195fc056fcd62dc8e4d8d413d2a91284e11d59
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.shell.real-origin:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: security
+    fingerprint: 171b77891446ccb1c289f9b0b97422637306fdafa5997de9b24bbe5947710986
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.shell.foreign-hosts-external:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: security
+    fingerprint: a8786de0c9a2a3f7743d862bc562c74abe825178c72f8db42f7b4574f37279e8
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.shell.offline-cached-start:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: eca3fbb012ce04431ef55538e9f12e6a72bc41ece8d926381b32585670ec984b
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.bridge.app-origin-only:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: security
+    fingerprint: e9a244296dadf17473794bf51d3bda4f21708e97a481abea1ae524adb7942f65
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.push.web-registers-device:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: bb75e519fffaf1aa52798463041f8c2f22f6aa355e7ddbe61576eb5bc528afc8
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.push.logout-unregisters:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: privacy
+    fingerprint: 31a16ccc166365e91848de8464de92f6d9a6cea970da149e06a5c6bce39b44e3
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.push.tap-opens-chat:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: b5eb10b78d3560d0893583f3ee551c82741e5132472a84ec788572cf7511f043
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.storage.persistent:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: 59299e684d011853f6a77789de794d6024d4b04e2609097518a2103f71959409
+    required_applies_to:
+    - gui.web
     - gui.apple
   apple-workflow-widget.selection:
     specification: feature.apple-workflow-widget@1
@@ -9560,7 +9648,7 @@ assertions:
     specification: feature.billing@11
     specification_id: feature.billing
     type: invariant
-    fingerprint: 5a427a787a15b2d65b57910bdc6f478dd8017376e1b5f4a5b6696ae7eb69d139
+    fingerprint: 8a05789eccceb906146661a2752241ffd196ed144830ccd9e54b38f68fbe16c3
     required_applies_to:
     - rest_api
     - cli
@@ -11155,7 +11243,25 @@ assertions:
     specification: feature.daily-inspiration@3
     specification_id: feature.daily-inspiration
     type: behavior
-    fingerprint: a4d78a7044c31c27743e580b07faa8dbc9e94580ecfdd279804329c51817f745
+    fingerprint: 2c375b1dea7da8e644f9aea8454841e87309d81535435f5da228ae7d409e2da0
+    required_applies_to:
+    - rest_api
+    - gui.web
+    - gui.apple
+  daily-inspiration.default-set-replacement:
+    specification: feature.daily-inspiration@3
+    specification_id: feature.daily-inspiration
+    type: invariant
+    fingerprint: a908eff6eed5c5c0341c35aa4618223ca7b2a48e9dbc9ed3495f3d4129443a60
+    required_applies_to:
+    - rest_api
+    - gui.web
+    - gui.apple
+  daily-inspiration.audit-batch-order:
+    specification: feature.daily-inspiration@3
+    specification_id: feature.daily-inspiration
+    type: invariant
+    fingerprint: 529850e6cc5c9ba9d72e7a552149c6df235c338592bcd3636556acf86eda1272
     required_applies_to:
     - rest_api
     - gui.web
@@ -12306,7 +12412,7 @@ assertions:
     specification: feature.issue-reporting@1
     specification_id: feature.issue-reporting
     type: privacy
-    fingerprint: f25e1c34423f23fc01c8716937e3ad64d14c4004ea6c1b1f7c8b94cc1a2b62d4
+    fingerprint: 5ac013190b665d7d5708fd40d512dc28d21932f84f4e5b75d56f97f54ea0ec66
     required_applies_to:
     - rest_api
     - gui.web
@@ -12852,7 +12958,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 57b9517de2eb6c4d7e8e89975c97bdc94035c92240bba5f0e463e39a97e06c98
+    fingerprint: c966aa5705ee2f6fa9e9c91c535844792f661bcb06a0755c2c37adbd73478780
     required_applies_to:
     - gui.web
     - gui.apple
@@ -12916,7 +13022,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 5ba10c97b4bf3796634e80c21584fc3e9b3f8c41b7d3e4cd8ca9244321107249
+    fingerprint: 529b287e7a7f039b2e9dda9e3cf48b88ce6af6ef146da4588aeba0e4f3e1720c
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13639,7 +13745,7 @@ assertions:
     - gui.web
     - gui.apple
   pii.composer.detect-redact-exclude:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 1b025eee5975202c5778db2f3c39c0c3b91af15708638086729da27c6cab7213
@@ -13648,16 +13754,43 @@ assertions:
     - gui.web
     - gui.apple
   pii.composer.city-not-personal:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
-    fingerprint: 2245d40326a223c58bd9d84013a353b79d515a8fd2d68b368db51602a94501b8
+    fingerprint: 7f49c836e3bf5ac4f251c357b59403cb496aeec4c645009472b95d7e3515221b
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  pii.composer.category-choices:
+    specification: feature.pii-protection@6
+    specification_id: feature.pii-protection
+    type: privacy
+    fingerprint: c582967218a2079fce8a52184cd5f3d51b17729e4279942f70530ca64f492c09
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  pii.composer.highlight-choices:
+    specification: feature.pii-protection@6
+    specification_id: feature.pii-protection
+    type: privacy
+    fingerprint: 1229c851d0b3cd27d01619f3fbb28905c78d957d7ccc7f4738e8cda9c79cdab1
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  pii.composer.nothing-replaced-unseen:
+    specification: feature.pii-protection@6
+    specification_id: feature.pii-protection
+    type: privacy
+    fingerprint: 02fbaa0b7da3109cfdf414781f143f1dc853ceb2655f856b21a8074a5da281fd
     required_applies_to:
     - cli
     - gui.web
     - gui.apple
   pii.composer.mention-labels-not-scanned:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 00a73af3564b2f78b5c5076a69befc9407fb12346e8250747c05405e7ea25a3d
@@ -13666,7 +13799,7 @@ assertions:
     - gui.web
     - gui.apple
   pii.composer.embed-references-not-scanned:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 45a4afe0dbd98ef7b48b7a2b28c686fd11edc3cb4fdcb9420351193b15b6da20
@@ -13675,16 +13808,16 @@ assertions:
     - gui.web
     - gui.apple
   pii.web.enhanced-default-and-opt-out:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
-    fingerprint: 087a2c5b6ddb938a55bb32c8a41a9f7cc80c36a5d2e30cad56f23af90bd6da7c
+    fingerprint: 2614842c459d81f1e5b1ca25edc16e7f7ca2d33c3d0cbff91b4cb096a2f0da18
     required_applies_to:
     - cli
     - gui.web
     - gui.apple
   pii.web.local-bounded-inference:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 912e657fab186538d47f6112eb5ddf125213b01b39ca7463a3958c8ce44701fd
@@ -13693,7 +13826,7 @@ assertions:
     - gui.web
     - gui.apple
   pii.web.licensing-egress-boundary:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 5bf5ae4f71a562f95f2e451e3b1d5541bff1a59123449492c4840f313aa66256
@@ -13702,25 +13835,25 @@ assertions:
     - gui.web
     - gui.apple
   pii.web.provider-disclosure:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
-    fingerprint: 665ba051591d550763d35b4b492580206849b043068fda951ec570718ef67822
+    fingerprint: 43963af77db4be4dbc2f09f5dbab30e045dba0d9b61a8cb42be5a0f54e60e4e3
     required_applies_to:
     - cli
     - gui.web
     - gui.apple
   pii.apple.enhanced-local-detection:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
-    fingerprint: e8c3afc56c795579c76f35f7c9ff8164fcc3e51ca08b5a242fedf3643cc73521
+    fingerprint: 35a3ea747081bf8ee719254b37b38cbd27448c94cc5b4acfd66a9b94c91f3b78
     required_applies_to:
     - cli
     - gui.web
     - gui.apple
   pii.message.owner-local-reveal:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 6ec4ad5e9a77acef7d27640949c1df23d3e0e5aa3ca76c53da3dc8210d20daba
@@ -13729,7 +13862,7 @@ assertions:
     - gui.web
     - gui.apple
   pii.embed.owner-local-reveal-sync:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 3ebb728ea3853a3594ed0a1099a154d4d81a3b801ea3dc05092b3148f44607e8
@@ -13738,7 +13871,7 @@ assertions:
     - gui.web
     - gui.apple
   pii.outbound.known-original-rewrite:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 2798e6a6691a473c30383372aafe7f8c0b4b1299b5de6aa53060007d373be005
@@ -13747,7 +13880,7 @@ assertions:
     - gui.web
     - gui.apple
   pii.surface.semantic-parity:
-    specification: feature.pii-protection@5
+    specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: parity
     fingerprint: 7094578ec4fc94e3b7b3b3073b2f30f05991abb1e215e452da4020eb0756dbeb

@@ -1959,3 +1959,15 @@ div.clickable-icon {
 [data-header-overlay-initializing] * {
   transition: none !important;
 }
+
+/* Settings icons that had no rule and showed blank on the privacy page. */
+.icon.phone,
+.icon.maps,
+.icon.money,
+.icon.lock {
+  background: var(--color-primary);
+}
+.icon.phone::before { background-image: url("@openmates/ui/static/icons/phone.svg"); }
+.icon.maps::before { background-image: url("@openmates/ui/static/icons/maps.svg"); }
+.icon.money::before { background-image: url("@openmates/ui/static/icons/money.svg"); }
+.icon.lock::before { background-image: url("@openmates/ui/static/icons/lock.svg"); }

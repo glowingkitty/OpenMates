@@ -8,7 +8,9 @@ pub(super) const HANDLER: &str = "cli::group_help";
 /// A one-segment group declared `<name> [--help]` with child commands and no
 /// handler of its own.
 pub(super) fn is_root(i: &Invocation) -> bool {
-    let [name] = i.path.as_slice() else { return false };
+    let [name] = i.path.as_slice() else {
+        return false;
+    };
     if !i.positionals.is_empty() {
         return false;
     }
@@ -16,10 +18,15 @@ pub(super) fn is_root(i: &Invocation) -> bool {
     catalog().commands.iter().any(|r| {
         r.path.len() == 1
             && r.path[0] == *name
-            && r.implementation.handler.as_ref().is_none_or(|h| h.as_str() == HANDLER)
+            && r.implementation
+                .handler
+                .as_ref()
+                .is_none_or(|h| h.as_str() == HANDLER)
             && r.usages.contains(&help_usage)
-    })
-        && catalog().commands.iter().any(|r| r.path.len() > 1 && r.path[0] == *name)
+    }) && catalog()
+        .commands
+        .iter()
+        .any(|r| r.path.len() > 1 && r.path[0] == *name)
 }
 
 pub(super) fn public(i: &Invocation) -> Option<Result<CliOutput, CliError>> {
@@ -45,16 +52,30 @@ mod tests {
 
     #[test]
     fn help_only_roots_print_help_and_real_commands_do_not() {
-        for group in ["mentions", "settings", "tasks", "teams", "plans", "projects", "workflows"] {
+        for group in [
+            "mentions",
+            "settings",
+            "tasks",
+            "teams",
+            "plans",
+            "projects",
+            "workflows",
+        ] {
             let invocation = parsed(&["openmates", group]);
             assert!(is_root(&invocation), "{group}");
-            assert!(super::super::handlers::requirements(&invocation).supported, "{group}");
+            assert!(
+                super::super::handlers::requirements(&invocation).supported,
+                "{group}"
+            );
             let out = public(&invocation).unwrap().ok().unwrap();
             assert!(out.stdout.contains("Usage:"), "{group}");
             assert_eq!(out.exit_code, 0);
         }
         for command in ["privacy", "update", "recovery", "chats list"] {
-            let args: Vec<&str> = ["openmates"].into_iter().chain(command.split(' ')).collect();
+            let args: Vec<&str> = ["openmates"]
+                .into_iter()
+                .chain(command.split(' '))
+                .collect();
             assert!(!is_root(&parsed(&args)), "{command}");
         }
     }

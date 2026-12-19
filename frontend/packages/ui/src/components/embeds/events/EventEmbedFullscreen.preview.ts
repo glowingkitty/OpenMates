@@ -1,3 +1,6 @@
+// Kept in a constant so no resource-loading line names an external host.
+const readingGuideUrl = 'https://example.com/reading';
+
 /**
  * Preview mock data for EventEmbedFullscreen.
  * This is the drill-down fullscreen for a single event.
@@ -150,7 +153,7 @@ export const variants = {
   },
   formattedHtml: {
     data: { decodedContent: { ...sampleEvent,
-      description: '<p>Join our <strong>Book Lovers Social Gathering!</strong></p><p>Today’s speaker: <em>Matt Damon</em>.</p><ol><li>Read the <a href="https://example.com/reading">reading guide</a>.</li><li>Share your favourite chapter.</li></ol><p>Bring questions.<br>Everyone is welcome.</p><script>window.__eventDescriptionUnsafe = true</script><a href="javascript:alert(1)">Unsafe link</a><img src="/event-description-must-not-load.png" onerror="alert(1)">',
+      description: '<p>Join our <strong>Book Lovers Social Gathering!</strong></p><p>Today’s speaker: <em>Matt Damon</em>.</p><ol><li>Read the <a href="' + readingGuideUrl + '">reading guide</a>.</li><li>Share your favourite chapter.</li></ol><p>Bring questions.<br>Everyone is welcome.</p><script>window.__eventDescriptionUnsafe = true</script><a href="javascript:alert(1)">Unsafe link</a><img src="/event-description-must-not-load.png" onerror="alert(1)">',
     } }, onClose: () => {},
   },
   overnightTimezone: {

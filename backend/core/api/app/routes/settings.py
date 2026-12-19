@@ -394,7 +394,9 @@ async def update_reminder_endpoint(
         if not update_data:
             return {"success": True, "message": "Nothing to update"}
 
-        success = await directus_service.reminder.update_reminder(reminder_id, update_data)
+        success = await directus_service.reminder.update_reminder(
+            reminder_id, update_data, owner_hash=hashed_uid, expected_status="pending",
+        )
         if not success:
             raise HTTPException(status_code=500, detail="Failed to update reminder")
 
@@ -450,7 +452,11 @@ async def delete_reminder_endpoint(
             raise HTTPException(status_code=403, detail="Not authorized")
 
         # Mark as cancelled in DB
-        await directus_service.reminder.update_reminder(reminder_id, {"status": "cancelled"})
+        success = await directus_service.reminder.update_reminder(
+            reminder_id, {"status": "cancelled"}, owner_hash=hashed_uid,
+        )
+        if not success:
+            raise HTTPException(status_code=500, detail="Failed to cancel reminder")
 
         # Remove from hot cache
         await cache_service.remove_reminder_from_cache(reminder_id)

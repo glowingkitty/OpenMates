@@ -57,13 +57,14 @@ describe('curated public example catalog', () => {
     expect(landingDefaults).toEqual(expectations.landingDefaults);
   });
   // contract-test: supporting surface=gui.web assertions=marketing-landing.example-catalog-alignment
-  it('keeps extra examples only when they are the sole survivor for a capability', () => {
-    const counts = new Map<string, number>();
-    for (const chat of ALL_EXAMPLE_CHATS) {
-      for (const key of new Set(capabilityKeys(chat))) counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
+  it('keeps extra examples only when they cover a capability no landing example covers', () => {
+    // Several extras may share one capability (e.g. two real Browse cases); the rule is
+    // that no extra is redundant with the landing set, not that its keys are globally unique.
+    const landingCapabilities = new Set(
+      ALL_EXAMPLE_CHATS.filter(chat => landingIds.has(chat.chat_id)).flatMap(capabilityKeys),
+    );
     for (const chat of ALL_EXAMPLE_CHATS.filter(chat => !landingIds.has(chat.chat_id))) {
-      expect(capabilityKeys(chat).some(key => counts.get(key) === 1), chat.chat_id).toBe(true);
+      expect(capabilityKeys(chat).some(key => !landingCapabilities.has(key)), chat.chat_id).toBe(true);
     }
   });
 });

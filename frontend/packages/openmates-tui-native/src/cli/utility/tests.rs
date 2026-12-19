@@ -389,7 +389,11 @@ async fn api_key_finance_requires_explicit_csv_only_before_any_request() {
     let sdk = key_sdk("http://127.0.0.1:9");
     for flags in [
         vec![("csv", json!("a.csv"))],
-        vec![("csv-only", json!(true)), ("csv", json!("a.csv")), ("connected-account", json!("acc"))],
+        vec![
+            ("csv-only", json!(true)),
+            ("csv", json!("a.csv")),
+            ("connected-account", json!("acc")),
+        ],
     ] {
         let i = invocation("finance check-accounts", &[], &flags);
         match execute_finance_key(&i, &sdk).await {
@@ -424,7 +428,10 @@ async fn api_key_finance_posts_csv_statements_to_the_key_skill_route_without_tok
                 let head = String::from_utf8_lossy(&buf[..end]).to_ascii_lowercase();
                 let size = head
                     .lines()
-                    .find_map(|l| l.strip_prefix("content-length:").and_then(|n| n.trim().parse::<usize>().ok()))
+                    .find_map(|l| {
+                        l.strip_prefix("content-length:")
+                            .and_then(|n| n.trim().parse::<usize>().ok())
+                    })
                     .unwrap_or(0);
                 if buf.len() >= end + 4 + size {
                     break;
@@ -442,15 +449,34 @@ async fn api_key_finance_posts_csv_statements_to_the_key_skill_route_without_tok
     let i = invocation(
         "finance check-accounts",
         &[],
-        &[("csv-only", json!(true)), ("csv", json!(csv.to_str().unwrap())), ("json", json!(true))],
+        &[
+            ("csv-only", json!(true)),
+            ("csv", json!(csv.to_str().unwrap())),
+            ("json", json!(true)),
+        ],
     );
     let out = execute_finance_key(&i, &sdk).await.ok().unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&out.stdout).unwrap(), json!({"success": true}));
+    assert_eq!(
+        serde_json::from_str::<Value>(&out.stdout).unwrap(),
+        json!({"success": true})
+    );
     let request = server.await.unwrap();
     assert!(request.starts_with("POST /v1/sdk/connected-account-skills/finance/check_accounts "));
-    assert!(request.to_ascii_lowercase().contains("authorization: bearer sk-api-synthetic"));
+    assert!(
+        request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer sk-api-synthetic")
+    );
     let body: Value = serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
     assert_eq!(body["connected_account_token_ref_inputs"], json!([]));
-    assert_eq!(body["input"]["csv_statements"][0]["filename"], "statement.csv");
-    assert!(body["chat_id"].as_str().unwrap().starts_with("cli-finance-"));
+    assert_eq!(
+        body["input"]["csv_statements"][0]["filename"],
+        "statement.csv"
+    );
+    assert!(
+        body["chat_id"]
+            .as_str()
+            .unwrap()
+            .starts_with("cli-finance-")
+    );
 }

@@ -77,6 +77,28 @@ def test_running_background_refuses_done(state, capsys, monkeypatch):
     assert_refused(capsys, "background command", extra=["--dry-run"])
 
 
+def test_status_line_refresh_is_not_a_background_command(monkeypatch):
+    import claude_idle_chats
+
+    tree = {10: [11, 12], 12: [13]}
+    argv = {11: ["/bin/sh", "-c", "python3 /repo/scripts/claude_usage_statusline.py"],
+            12: ["/bin/sh", "-c", "python3 /repo/scripts/claude_usage_statusline.py"],
+            13: ["python3", "/repo/scripts/claude_usage_statusline.py"]}
+
+    class FakePath(type(policy.Path())):
+        def read_text(self, *args, **kwargs):
+            parts = self.parts
+            if parts[:2] == ("/", "proc") and parts[-1] == "children":
+                return " ".join(map(str, tree.get(int(parts[2]), [])))
+            return super().read_text(*args, **kwargs)
+
+    monkeypatch.setattr(policy, "Path", FakePath)
+    monkeypatch.setattr(claude_idle_chats, "_cmdline_args", lambda pid: argv.get(pid, []))
+    assert not policy.other_commands(10)
+    argv[11] = ["sleep", "600"]
+    assert policy.other_commands(10)
+
+
 def test_live_task_and_private_verification_required(state, capsys, monkeypatch):
     monkeypatch.setattr(policy, "linked_tasks", lambda *_: [{"status": "todo", "short_id": "TASK-2"}])
     assert_refused(capsys, "Mark TASK-2 done", extra=["--dry-run"])

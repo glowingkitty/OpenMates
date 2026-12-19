@@ -7,6 +7,7 @@ import hashlib
 import base64
 import binascii
 import secrets
+from backend.core.api.app.services.data_layer_client import create_client
 from backend.core.api.app.services.stats_account_label import is_test_account_hash
 from backend.core.api.app.services.direct_chat_access import (
     DIRECT_FIELDS,
@@ -1764,6 +1765,13 @@ class ChatMethods:
             ],
         }
 
+    def _message_window_client(self):
+        """Private Rust window reader when OPENMATES_CHAT_MESSAGE_WINDOW_BACKEND=rust, else None."""
+        if not hasattr(self, '_message_window_rust'):
+            self._message_window_rust = create_client(
+                'OPENMATES_CHAT_MESSAGE_WINDOW_BACKEND', 'OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN')
+        return self._message_window_rust
+
     async def _fetch_message_window_rows(
         self,
         chat_id: str,
@@ -1780,18 +1788,23 @@ class ChatMethods:
         Callers retain the current owner/Team authorization before this read.
         Directus item filters do not permit inequalities on string message IDs.
         """
-        token = os.environ.get('INTERNAL_API_SHARED_TOKEN')
-        if not token:
-            raise RuntimeError('INTERNAL_API_SHARED_TOKEN_REQUIRED')
-        response = await self.directus_service._make_api_request(
-            'POST', f"{self.directus_service.base_url.rstrip('/')}/chat-archive-transaction",
-            headers={'X-Internal-Service-Token': token},
-            json={'operation': 'hot_message_timeline' if metadata_only else 'hot_message_window', 'data': {
-                'chat_id': chat_id, 'direction': direction, 'limit': limit,
-                'cursor_timestamp': cursor_timestamp, 'cursor_message_id': cursor_message_id,
-                'lower_bound_timestamp': lower_bound_timestamp or None,
-            }},
-        )
+        request = {'operation': 'hot_message_timeline' if metadata_only else 'hot_message_window', 'data': {
+            'chat_id': chat_id, 'direction': direction, 'limit': limit,
+            'cursor_timestamp': cursor_timestamp, 'cursor_message_id': cursor_message_id,
+            'lower_bound_timestamp': lower_bound_timestamp or None,
+        }}
+        client = self._message_window_client()
+        if client is not None:
+            # Rust workload: same request and response shape; a failure is never retried on Directus.
+            response = await client.post('/internal/v1/chat-message-window/read', json=request)
+        else:
+            token = os.environ.get('INTERNAL_API_SHARED_TOKEN')
+            if not token:
+                raise RuntimeError('INTERNAL_API_SHARED_TOKEN_REQUIRED')
+            response = await self.directus_service._make_api_request(
+                'POST', f"{self.directus_service.base_url.rstrip('/')}/chat-archive-transaction",
+                headers={'X-Internal-Service-Token': token}, json=request,
+            )
         payload = response.json()
         data = payload.get('data') if isinstance(payload, dict) else None
         rows = data.get('messages') if isinstance(data, dict) else None

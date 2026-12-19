@@ -336,6 +336,40 @@ class ProjectMethods:
             raise RuntimeError("Project key wrappers unavailable")
         return response if isinstance(response, list) else []
 
+    async def list_key_wrappers_for_projects(
+        self,
+        user_id: str,
+        project_ids: list[str],
+        team_id: str | None = None,
+    ) -> dict[str, List[Dict[str, Any]]]:
+        """Owner-scoped wrappers of many Projects, read in chunks instead of one query per Project.
+
+        Each Project keeps the single-Project read's order and 50-row cap, so the
+        send inventory revision computed from them is unchanged.
+        """
+        by_hash = {hash_id(project_id): project_id for project_id in project_ids}
+        grouped: dict[str, List[Dict[str, Any]]] = {project_id: [] for project_id in project_ids}
+        hashes = list(by_hash)
+        for start in range(0, len(hashes), 40):
+            chunk = hashes[start:start + 40]
+            params = {
+                "filter[hashed_project_id][_in]": ",".join(chunk),
+                "fields": PROJECT_KEY_WRAPPER_FIELDS,
+                "sort": "created_at,id",
+                "limit": 50 * len(chunk),
+            }
+            params.update(_owner_params(user_id, team_id))
+            rows = await self.directus_service.get_items(
+                "project_key_wrappers", params=params, no_cache=True, raise_on_error=True,
+            )
+            if not isinstance(rows, list):
+                raise RuntimeError("Project key wrappers unavailable")
+            for row in rows:
+                project_id = by_hash.get(row.get("hashed_project_id")) if isinstance(row, dict) else None
+                if project_id is not None and len(grouped[project_id]) < 50:
+                    grouped[project_id].append(row)
+        return grouped
+
     @_revokes_warm_rights
     async def update_project(
         self,

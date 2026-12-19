@@ -1,5 +1,5 @@
 import { writable, derived, get } from "svelte/store";
-import { authStore } from "./authStore";
+import { authStore } from "./authState";
 import { isInSignupProcess, isLoggingOut } from "./signupState";
 import { isMobileView, loginInterfaceOpen } from "./uiStateStore";
 

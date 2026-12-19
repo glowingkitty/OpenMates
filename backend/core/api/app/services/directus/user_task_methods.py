@@ -550,18 +550,11 @@ class UserTaskMethods:
             if not separator or not created_at_text.isdigit() or not entry_id:
                 raise ValueError("Invalid Task Activity cursor")
             created_at = int(created_at_text)
-            same_timestamp_params = {
-                **params,
-                "filter[created_at][_eq]": created_at,
-                f"filter[entry_id][{comparison}]": entry_id,
-                "sort": "-entry_id" if newest_first else "entry_id",
-            }
-            same_timestamp = await self.directus_service.get_items(
-                "user_task_activity",
-                params=same_timestamp_params,
-                no_cache=True,
-            )
-            entries = same_timestamp if isinstance(same_timestamp, list) else []
+            # Directus and the Rust items gateway refuse _gt/_lt on the string
+            # entry_id, so read the whole timestamp tie group in the server's own
+            # entry_id order and continue after the cursor row by position.
+            ties = await self._activity_timestamp_ties(params, created_at, newest_first=newest_first)
+            entries = _entries_after_cursor(ties, entry_id, newest_first=newest_first)[:bounded_limit]
             if len(entries) >= bounded_limit:
                 return entries
             later_params = {
@@ -581,6 +574,31 @@ class UserTaskMethods:
             no_cache=True,
         )
         return response if isinstance(response, list) else []
+
+    async def _activity_timestamp_ties(
+        self, params: dict[str, Any], created_at: int, *, newest_first: bool,
+    ) -> list[dict[str, Any]]:
+        """All activity rows of one created_at value, ordered like the cursor sort."""
+        page_size = 200
+        rows: list[dict[str, Any]] = []
+        while True:
+            page = await self.directus_service.get_items(
+                "user_task_activity",
+                params={
+                    **params,
+                    "filter[created_at][_eq]": created_at,
+                    "sort": "-entry_id" if newest_first else "entry_id",
+                    "limit": page_size,
+                    "offset": len(rows),
+                },
+                no_cache=True,
+                raise_on_error=True,
+            )
+            if not isinstance(page, list):
+                raise RuntimeError("Task Activity page did not return an item list")
+            rows.extend(page)
+            if len(page) < page_size:
+                return rows
 
     async def create_task_activity(
         self,
@@ -873,33 +891,67 @@ class UserTaskMethods:
         return await self._list_all_admission_rows(params, page_size=limit)
 
     async def _list_all_admission_rows(self, params: dict[str, Any], *, page_size: int) -> list[dict[str, Any]]:
+        """Read every matching user_tasks row in bounded pages.
+
+        Directus 11.5 (and the Rust items gateway, which matches it) refuses `_gt`
+        on string fields such as task_id, so pages use offsets. A sorted scan adds
+        the primary key as a tie-break and re-reads the previous page's last row:
+        when that boundary row moved, a concurrent edit shifted the offsets and the
+        scan restarts (at most three times, then it fails loudly).
+        """
         bounded_page_size = max(1, min(page_size, 500))
+        if params.get("groupBy"):
+            return await self._list_grouped_admission_rows(params, page_size=bounded_page_size)
+        fields = str(params.get("fields") or "")
+        scan_params = {**params, "sort": f"{params['sort']},id"}
+        if fields and "id" not in fields.split(","):
+            scan_params["fields"] = f"{fields},id"
+        for _scan_attempt in range(3):
+            rows: list[dict[str, Any]] = []
+            boundary_id: str | None = None
+            offset = 0
+            while True:
+                page = await self._admission_page(scan_params, offset=offset, limit=bounded_page_size + (boundary_id is not None))
+                if boundary_id is not None:
+                    if not page or page[0].get("id") != boundary_id:
+                        break
+                    page = page[1:]
+                rows.extend(page)
+                if len(page) < bounded_page_size:
+                    return [self._without_scan_id(row, fields) for row in rows]
+                boundary_id = str(page[-1].get("id") or "")
+                if not boundary_id:
+                    raise RuntimeError("User Task admission row has no primary key")
+                offset = len(rows) - 1
+        raise RuntimeError("User Task admission rows changed during every scan")
+
+    async def _list_grouped_admission_rows(self, params: dict[str, Any], *, page_size: int) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
         offset = 0
-        task_id_cursor: str | None = None
-        grouped_query = bool(params.get("groupBy"))
         while True:
-            page_params = {**params, "limit": bounded_page_size}
-            if grouped_query:
-                page_params["offset"] = offset
-            elif task_id_cursor:
-                page_params["filter[task_id][_gt]"] = task_id_cursor
-            response = await self.directus_service.get_items(
-                "user_tasks",
-                params=page_params,
-                no_cache=True,
-            )
-            page = response if isinstance(response, list) else []
+            page = await self._admission_page(params, offset=offset, limit=page_size)
             rows.extend(page)
-            if len(page) < bounded_page_size:
+            if len(page) < page_size:
                 return rows
-            if grouped_query:
-                offset += bounded_page_size
-                continue
-            next_cursor = str(page[-1].get("task_id") or "")
-            if not next_cursor or next_cursor == task_id_cursor:
-                raise RuntimeError("User Task admission pagination did not advance")
-            task_id_cursor = next_cursor
+            offset += page_size
+
+    async def _admission_page(self, params: dict[str, Any], *, offset: int, limit: int) -> list[dict[str, Any]]:
+        response = await self.directus_service.get_items(
+            "user_tasks",
+            params={**params, "limit": limit, "offset": offset},
+            no_cache=True,
+            raise_on_error=True,
+        )
+        if not isinstance(response, list):
+            # A partial list would let admission exceed the lane capacity.
+            raise RuntimeError("User Task admission page did not return an item list")
+        return response
+
+    @staticmethod
+    def _without_scan_id(row: dict[str, Any], fields: str) -> dict[str, Any]:
+        if not fields or "id" in fields.split(","):
+            return row
+        return {key: value for key, value in row.items() if key != "id"}
 
     async def create_task(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         key_wrappers = payload.pop("key_wrappers", []) or []
@@ -1712,3 +1764,13 @@ class UserTaskMethods:
             return await self.directus_service.delete_item("user_tasks", existing["id"])
         finally:
             await self._release_task_lock(lock_key, lock_token)
+
+
+def _entries_after_cursor(
+    ties: list[dict[str, Any]], entry_id: str, *, newest_first: bool,
+) -> list[dict[str, Any]]:
+    """Rows after the cursor row in server order; by id comparison if it was deleted meanwhile."""
+    ids = [str(row.get("entry_id") or "") for row in ties]
+    if entry_id in ids:
+        return ties[ids.index(entry_id) + 1:]
+    return [row for row, row_id in zip(ties, ids) if (row_id < entry_id if newest_first else row_id > entry_id)]

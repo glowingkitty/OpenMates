@@ -134,7 +134,11 @@ fn arguments(i: &Invocation) -> Result<Request<'_>, CliError> {
         )));
     }
     let target = match kind {
-        Kind::Chat => uuid::Uuid::parse_str(&i.positionals[0]).ok().filter(|id| id.to_string() == i.positionals[0].to_ascii_lowercase()).ok_or_else(|| CliError::Invalid(format!("Chat '{}' not found.", i.positionals[0])))?.to_string(),
+        Kind::Chat => uuid::Uuid::parse_str(&i.positionals[0])
+            .ok()
+            .filter(|id| id.to_string() == i.positionals[0].to_ascii_lowercase())
+            .ok_or_else(|| CliError::Invalid(format!("Chat '{}' not found.", i.positionals[0])))?
+            .to_string(),
         Kind::Embed => i.positionals[0].clone(),
     };
     Ok(Request {

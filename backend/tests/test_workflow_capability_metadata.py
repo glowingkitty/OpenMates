@@ -253,8 +253,8 @@ def test_repository_expanded_capabilities_and_deferred_reasons_are_discoverable(
 
     assert by_id["math.calculate"].enabled is True
     assert by_id["math.calculate"].metadata["workflow"]["effect"] == "compute"
-    assert by_id["web.read"].enabled is False
-    assert by_id["web.read"].reason == WORKFLOW_SKILL_NOT_REGISTERED
+    # web.read is the official crawler-respecting reader and has no provider gate.
+    assert by_id["web.read"].enabled is True
     assert by_id["tasks.search"].enabled is False
     assert by_id["tasks.search"].reason == WORKFLOW_CLIENT_ENCRYPTED_DATA_REQUIRED
     assert by_id["calendar.get-events"].enabled is False
@@ -287,12 +287,13 @@ def test_classification_cache_invalidates_on_source_change(tmp_path, monkeypatch
     first = capability_module._load_workflow_classifications()
     assert capability_module._load_workflow_classifications() is first
     source.write_text("capabilities:\n  example.two:\n    available: false\n", encoding="utf-8")
-    os.utime(source, None)
+    # Same-size rewrite: bump mtime explicitly, coarse filesystem clocks can repeat it.
+    os.utime(source, ns=(source.stat().st_atime_ns, source.stat().st_mtime_ns + 1_000_000_000))
     assert "example.two" in capability_module._load_workflow_classifications()
 
 
 NO_SOURCE_CAPABILITIES = (
-    "shopping.search_products", "home.search", "electronics.search_components", "web.read",
+    "shopping.search_products", "home.search", "electronics.search_components",
     "travel.search_connections", "travel.search_stays", "fitness.search_locations",
     "fitness.search_classes", "health.search_appointments", "models3d.search",
     "business.search_trademarks", "hosting.search_domains",
@@ -334,7 +335,7 @@ def test_filesystem_discovery_applies_provider_gate_without_disabling_local_work
 
 
 # contract-test: supporting surface=rest_api assertions=workflows.actions.skill-contract
-@pytest.mark.parametrize("identifier", ["math.calculate", "weather.forecast", "code.get_docs", "videos.get_transcript"])
+@pytest.mark.parametrize("identifier", ["math.calculate", "weather.forecast", "code.get_docs", "videos.get_transcript", "web.read"])
 def test_permitted_and_local_workflow_capabilities_remain_available(identifier):
     capability = WorkflowCapabilityRegistry(_FilesystemWorkflowMetadataRegistry()).get_capability(identifier)
     assert capability.enabled is True

@@ -714,3 +714,67 @@ async def test_vault_checks_overlap_and_failed_check_persists_nothing(setup):
         await context.receive_client_context(cache_service=cache, encryption_service=vault,
             device_fingerprint_hash='other-device', phase='details', context={}, **scope)
     assert redis.values == before
+
+
+# contract-test: supporting surface=gui.web assertions=ai-model-routing.preprocessing.early-resolution
+@pytest.mark.asyncio
+async def test_routing_load_reads_concurrently_and_opens_only_its_own_phase(setup):
+    cache, redis, vault, scope = setup
+    reference = await context.register_client_context(cache_service=cache, encryption_service=vault,
+        device_fingerprint_hash='device', **scope)
+    request = SimpleNamespace(**scope, recovery_turn_id=scope['turn_id'], client_context_pending=True,
+                              client_context_request_id=scope['request_id'], client_context_binding_ref=reference)
+    for phase, payload in [('routing', {'project_focus_candidates': []}), ('details', {})]:
+        await context.receive_client_context(cache_service=cache, encryption_service=vault,
+            device_fingerprint_hash='device', phase=phase, context=payload, **scope)
+    in_flight, peak = 0, 0  # peak parallel opens are asserted below
+    original = vault.decrypt_with_user_key
+
+    async def slow_decrypt(value, key):
+        nonlocal in_flight, peak
+        in_flight += 1
+        peak = max(peak, in_flight)
+        await asyncio.sleep(.01)
+        in_flight -= 1
+        return await original(value, key)
+
+    vault.decrypt_with_user_key = slow_decrypt
+    gets = []
+    original_get = redis.get
+
+    async def counting_get(key):
+        gets.append(key)
+        return await original_get(key)
+
+    redis.get = counting_get
+    await context.await_client_context_phase(cache_service=cache, encryption_service=vault,
+                                            request=request, phase='routing')
+    assert request.project_focus_candidates == []
+    # binding, failure, phase and other phase in one pass, plus one final failure check
+    assert len(gets) == 5
+    assert peak == 1  # routing has no cross-phase fields, so the other phase is not opened
+
+
+# contract-test: supporting surface=gui.web assertions=ai-model-routing.preprocessing.early-resolution
+@pytest.mark.asyncio
+async def test_failure_recorded_while_context_opens_still_blocks_it(setup):
+    cache, redis, vault, scope = setup
+    reference = await context.register_client_context(cache_service=cache, encryption_service=vault,
+        device_fingerprint_hash='device', **scope)
+    request = SimpleNamespace(**scope, recovery_turn_id=scope['turn_id'], client_context_pending=True,
+                              client_context_request_id=scope['request_id'], client_context_binding_ref=reference)
+    await context.receive_client_context(cache_service=cache, encryption_service=vault,
+        device_fingerprint_hash='device', phase='routing', context={'project_focus_candidates': []}, **scope)
+    original = vault.decrypt_with_user_key
+
+    async def decrypt_then_fail(value, key):
+        result = await original(value, key)
+        failure = {'scope': scope, 'reason': sorted(context.FAILURE_REASONS)[0]}
+        redis.values[context._key(reference) + ':failed'] = await context._seal(vault, key, failure)
+        return result
+
+    vault.decrypt_with_user_key = decrypt_then_fail
+    with pytest.raises(context.ClientContextUnavailable):
+        await context.await_client_context_phase(cache_service=cache, encryption_service=vault,
+                                                request=request, phase='routing')
+    assert not hasattr(request, 'project_focus_candidates')

@@ -663,6 +663,7 @@ class WorkflowInputService:
         self.repository = repository
         self.checkpoint_store = checkpoint_store
         self._sessions: dict[str, dict[str, Any]] = {}
+        self._live_sessions: dict[str, dict[str, Any]] = {}
 
     def start(
         self,
@@ -858,6 +859,9 @@ class WorkflowInputService:
             )
         if session["status"] == "running":
             session["stop_requested"] = True
+            live_session = self._live_sessions.get(session_id)
+            if live_session is not None:
+                live_session["stop_requested"] = True
             if self.checkpoint_store is not None:
                 try:
                     self.checkpoint_store.request_stop(user_id, session_id)
@@ -1116,6 +1120,13 @@ class WorkflowInputService:
                         operation.expected_record_version = session["_expected_workflow_version"]
                     elif not isinstance(operation, (_ClarificationPlan, _DraftPlan, _PartialPlan)):
                         raise ValueError("Project Workflow recommendations authorize only the selected Workflow edit")
+            if (self._should_stop(session, vault_key_id) and not isinstance(validated_plan, _PartialPlan)
+                    and not session.get("accepted_checkpoints")):
+                # Stop arrived before any step was validated: nothing is saved.
+                session["status"] = "stopped"
+                session["cancellation_requested_at"] = int(time.time())
+                self._append_event(session, "stopped", {}, vault_key_id=vault_key_id)
+                return self._result(session)
             if self._should_stop(session, vault_key_id) and not isinstance(validated_plan, _PartialPlan):
                 validated_plan = self._partial_from_checkpoints(session)
             if (getattr(self.planner, "atomic_authoring", False)
@@ -1895,8 +1906,14 @@ class WorkflowInputService:
         if (session is None or session.get("status") in {"running", "queued"}) and user_id is not None and self.repository is not None:
             refreshed = self.repository.get_session(session_id, user_id, vault_key_id)
             if refreshed is not None:
+                if session is not None:
+                    # The thread running start() keeps the original object; remember it so a
+                    # Stop reaches the planner loop even though the table now holds a refreshed copy.
+                    self._live_sessions.setdefault(session_id, session)
                 session = refreshed
                 self._sessions[session_id] = refreshed
+                if refreshed.get("status") not in {"running", "queued"}:
+                    self._live_sessions.pop(session_id, None)
         if session is None:
             raise KeyError(session_id)
         if user_id is not None and session.get("status") == "running" and self.checkpoint_store is not None:

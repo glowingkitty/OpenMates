@@ -124,11 +124,11 @@ async def reserve_delivery(
         "metadata": metadata,
     }
 
-    token = await directus.login_admin()
+    # The request helper adds the shared cached admin token (or routes to the Rust
+    # gateway); a fresh login per reservation cost ~500 ms of Directus argon2.
     response = await directus._make_api_request(
         "POST",
         f"{directus.base_url}/items/{COLLECTION}",
-        headers={"Authorization": f"Bearer {token}"},
         json=payload,
     )
     if 200 <= response.status_code < 300:

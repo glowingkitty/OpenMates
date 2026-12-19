@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "Phát hiện {count}× dữ liệu nhạy cảm"
+        "text": "Đã tìm thấy {count} dữ liệu cá nhân"
       },
       "banner_description": {
-        "text": "Chúng sẽ được thay bằng ký tự giữ chỗ trước khi gửi. Nhấp vào văn bản được đánh dấu để gửi bản gốc."
+        "text": "Văn bản được tô sáng sẽ bị ẩn trước khi gửi. Chạm vào để chọn."
       },
       "undo_all": {
-        "text": "Hoàn tác tất cả thay thế"
+        "text": "Giữ nguyên tất cả văn bản được tô sáng"
       },
       "undo_all_short": {
-        "text": "Hoàn tác tất cả"
+        "text": "Giữ tất cả"
       },
       "click_to_restore": {
         "text": "Nhấp để giữ nguyên bản"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "ví tiền điện tử"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Chưa gửi: tìm thấy thêm {count} mục"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Chưa gửi: tìm thấy thêm {count} mục"
+      },
+      "banner_description_not_sent": {
+        "text": "Hãy xem phần tô sáng mới. Chạm vào để giữ lại, hoặc nhấn gửi lần nữa để ẩn."
+      },
+      "menu_keep_this": {
+        "text": "Giữ mục này"
+      },
+      "menu_never_flag": {
+        "text": "Không bao giờ đánh dấu từ này"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,51 @@
             "text": "Còn {count} ngày"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Bảo vệ quyền riêng tư"
+      },
+      "privacy_protection_info": {
+        "text": "Mọi thứ đều được kiểm tra ngay trên thiết bị này. Không có gì bạn gõ được gửi đi đâu để kiểm tra."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Thiết bị này hơi chậm để kiểm tra ngay trên máy, nên chỉ chạy kiểm tra nhanh (email, số điện thoại, số thẻ và số tài khoản ngân hàng, khóa bí mật). Việc gõ vẫn nhanh."
+      },
+      "what_counts_as_personal": {
+        "text": "Những gì được coi là cá nhân"
+      },
+      "street_addresses": {
+        "text": "Địa chỉ đường phố"
+      },
+      "street_addresses_subtitle": {
+        "text": "Tên đường kèm số nhà"
+      },
+      "passport_and_id_numbers": {
+        "text": "Số hộ chiếu và giấy tờ tùy thân"
+      },
+      "city_names": {
+        "text": "Tên thành phố"
+      },
+      "city_names_subtitle": {
+        "text": "Tắt: riêng “Berlin” không phải là thông tin cá nhân"
+      },
+      "companies_and_organisations": {
+        "text": "Công ty và tổ chức"
+      },
+      "api_keys_and_secrets": {
+        "text": "Khóa API và các bí mật khác"
+      },
+      "never_flagged": {
+        "text": "Không bao giờ đánh dấu"
+      },
+      "add_word": {
+        "text": "Thêm từ"
+      },
+      "add_word_placeholder": {
+        "text": "Nhập một từ rồi nhấn Enter"
+      },
+      "remove_word": {
+        "text": "Xóa từ"
       }
     },
     "terms_and_conditions": {

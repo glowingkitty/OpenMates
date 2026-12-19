@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 # backend/tests/test_workflow_assistant_and_events.py
 #
 # Contract tests for assistant-created workflows, pending execution gates, and
@@ -41,8 +42,9 @@ def recurring_news_graph() -> dict:
         "nodes": [
             {"id": "trigger", "type": "schedule_trigger", "config": {"schedule": {"type": "weekly", "weekdays": ["monday"], "time": "09:00"}}},
             {"id": "news", "type": "app_skill_action", "config": {"app_id": "news", "skill_id": "search", "input": {"requests": [{"query": "AI news"}]}}},
+            {"id": "report", "type": "create_chat_report", "config": {"summary": "Weekly AI news"}},
         ],
-        "edges": [{"from": "trigger", "to": "news"}],
+        "edges": [{"from": "trigger", "to": "news"}, {"from": "news", "to": "report"}],
     }
 
 
@@ -319,7 +321,12 @@ def test_workflow_tasks_cleanup_and_event_dispatch(monkeypatch) -> None:
             }
         },
     }
-    service.create_workflow("alice", "Rain event", event_graph, enabled=True)
+    # Workflows V1 refuses to enable event workflows, so the author-time trigger stays
+    # disabled; a legacy persisted enabled event trigger is what the dispatcher must still match.
+    event_workflow = service.create_workflow("alice", "Rain event", event_graph, enabled=False)
+    event_trigger = next(item for item in service.repository.triggers.values() if item["workflow_id"] == event_workflow.id)
+    assert event_trigger["trigger_type"] == "event"
+    event_trigger["enabled"] = True
     dispatched = workflow_tasks.dispatch_workflow_event(
         "alice",
         {"event_id": "event-1", "source": "chat_message", "scope": {"chat_id": "chat-1", "project_id": "project-1"}, "payload": {"text": "rain later"}, "occurred_at": 1},

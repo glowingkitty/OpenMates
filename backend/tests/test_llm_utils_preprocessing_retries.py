@@ -482,8 +482,8 @@ async def test_preprocessing_reserves_budget_for_remaining_configured_providers(
 # contract-test: supporting surface=rest_api assertions=billing.anonymous.hard-capped-provider-metering
 @pytest.mark.anyio
 @pytest.mark.parametrize("counts, expected", [
-    ({"prompt_token_count": 100, "candidates_token_count": 20, "total_token_count": 150}, (100, 50)),
-    ({"prompt_token_count": 100}, (100, None)),
+    ({"prompt_token_count": 100, "candidates_token_count": 20, "total_token_count": 150}, (100, 20)),
+    ({"prompt_token_count": 100}, (100, 0)),
 ])
 async def test_auxiliary_usage_reports_actual_google_counts_and_caps_output(monkeypatch, counts, expected):
     from backend.apps.ai.llm_providers.google_client import UnifiedGoogleResponse, GoogleUsageMetadata, ParsedGoogleToolCall

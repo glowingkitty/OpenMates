@@ -30,6 +30,8 @@ final class ExternalLinkDeliveryCenter: ObservableObject {
     let didReceiveURL = PassthroughSubject<Void, Never>()
 
     func receive(_ url: URL) {
+        // `openmates://app-interface/web|native` switches the interface (TASK-4146).
+        if AppInterfaceSettings.shared.handle(url: url) { return }
         pendingURL = url
         didReceiveURL.send(())
     }

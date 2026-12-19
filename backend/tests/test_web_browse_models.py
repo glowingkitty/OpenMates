@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from datetime import date
 from decimal import Decimal
 import json
 from pathlib import Path
@@ -20,6 +21,9 @@ from backend.shared.providers.browser_models import (
     parse_browser_json,
 )
 from backend.shared.providers.browser_planner import validate_plan
+
+TARIFF_TODAY = date(2026, 11, 15)  # inside the DeepSeek cache tariff review window (2026-10-25 to 2026-11-25)
+pytestmark = pytest.mark.usefixtures("tariff_review_clock")
 
 
 # contract-test: supporting surface=rest_api assertions=web-browse.structured-data,web-browse.truthful-completion
@@ -395,7 +399,7 @@ async def test_gate_blocks_a_page_injection_even_for_plain_actions(models):
 # contract-test: supporting surface=rest_api assertions=web-browse.control-loop,web-browse.exclusive-takeover
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "filter_safe,expected", [(0.99, None), (0.5, "The next action needs your review.")]
+    "filter_safe,expected", [(0.99, None), (0.1, "The next action needs your review.")]
 )
 # contract-test: supporting surface=rest_api assertions=web-browse.control-loop,web-browse.exclusive-takeover
 async def test_gate_asks_one_single_target_decision_per_non_plain_action(

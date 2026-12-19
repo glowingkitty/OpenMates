@@ -186,11 +186,21 @@ async def collect_recent_degraded_log_rows(
     rows: list[dict[str, Any]] = []
     seen_events: set[tuple[Any, ...]] = set()
     while True:
+        # Keyset pagination: plain OFFSET paging is not stable on OpenObserve
+        # (shards/ingestion lag shift rows between pages), which produced
+        # "reversed" page boundaries. Continue from the last seen timestamp and
+        # skip only the rows already collected at that exact timestamp.
+        cursor_filter = ""
+        offset = 0
+        if rows:
+            cursor_ts = rows[-1]["_timestamp"]
+            cursor_filter = f" AND _timestamp <= {cursor_ts}"
+            offset = sum(1 for row in rows if row["_timestamp"] == cursor_ts)
         sql = (
             'SELECT _timestamp, service, container, job, level, message FROM "default" '
-            "WHERE level IN ('WARNING', 'ERROR', 'CRITICAL') "
+            f"WHERE level IN ('WARNING', 'ERROR', 'CRITICAL'){cursor_filter} "
             "ORDER BY _timestamp DESC "
-            f"LIMIT {DEGRADED_SERVICES_REPORT_QUERY_LIMIT} OFFSET {len(rows)}"
+            f"LIMIT {DEGRADED_SERVICES_REPORT_QUERY_LIMIT} OFFSET {offset}"
         )
         # Cached OFFSET queries can return overlapping slices on OpenObserve.
         page = await collector._search(

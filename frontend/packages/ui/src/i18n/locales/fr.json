@@ -9126,16 +9126,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "{count}× données sensibles détectées"
+        "text": "{count}× données personnelles trouvées"
       },
       "banner_description": {
-        "text": "Ils seront remplacés par des espaces réservés avant l'envoi. Cliquez sur le texte surligné pour envoyer l'original."
+        "text": "Le texte surligné est masqué avant l'envoi. Touche-le pour choisir."
       },
       "undo_all": {
-        "text": "Annuler tous les remplacements"
+        "text": "Garder tout le texte surligné tel quel"
       },
       "undo_all_short": {
-        "text": "Tout annuler"
+        "text": "Tout garder"
       },
       "click_to_restore": {
         "text": "Cliquez pour conserver l'original"
@@ -9187,6 +9187,21 @@
       },
       "type_crypto_wallet": {
         "text": "portefeuille crypto"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Pas encore envoyé : {count} élément de plus trouvé"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Pas encore envoyé : {count} éléments de plus trouvés"
+      },
+      "banner_description_not_sent": {
+        "text": "Vérifie le nouveau surlignage. Touche-le pour le garder, ou appuie de nouveau sur envoyer pour le masquer."
+      },
+      "menu_keep_this": {
+        "text": "Garder ceci"
+      },
+      "menu_never_flag": {
+        "text": "Ne jamais signaler ce mot"
       }
     },
     "placeholder": {
@@ -19085,6 +19100,51 @@
             "text": "{count} j restants"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Protection de la vie privée"
+      },
+      "privacy_protection_info": {
+        "text": "Tout est vérifié sur cet appareil. Rien de ce que tu écris n'est envoyé ailleurs pour être vérifié."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Cet appareil est un peu lent pour la vérification locale, donc seule la vérification rapide s'exécute (e-mails, numéros de téléphone, numéros de carte et de compte, secrets). La saisie reste fluide."
+      },
+      "what_counts_as_personal": {
+        "text": "Ce qui compte comme personnel"
+      },
+      "street_addresses": {
+        "text": "Adresses postales"
+      },
+      "street_addresses_subtitle": {
+        "text": "Rue avec numéro"
+      },
+      "passport_and_id_numbers": {
+        "text": "Numéros de passeport et de pièce d'identité"
+      },
+      "city_names": {
+        "text": "Noms de villes"
+      },
+      "city_names_subtitle": {
+        "text": "Désactivé : « Berlin » seul n'est pas personnel"
+      },
+      "companies_and_organisations": {
+        "text": "Entreprises et organisations"
+      },
+      "api_keys_and_secrets": {
+        "text": "Clés d'API et autres secrets"
+      },
+      "never_flagged": {
+        "text": "Jamais signalés"
+      },
+      "add_word": {
+        "text": "Ajouter un mot"
+      },
+      "add_word_placeholder": {
+        "text": "Saisis un mot et appuie sur Entrée"
+      },
+      "remove_word": {
+        "text": "Retirer le mot"
       }
     },
     "terms_and_conditions": {

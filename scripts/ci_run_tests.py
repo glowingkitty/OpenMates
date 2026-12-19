@@ -440,6 +440,7 @@ def reject_inherited_accounts():
         "OPENMATES_TEST_ACCOUNT_",
         "E2E_SIGNUP_INVITE_CODE",
         "E2E_SIGNUP_GIFTED_INVITE_CODE",
+        "OPENMATES_E2E_GIFT_CARD_CODE",
         "OPENMATES_CLI_SIGNUP_",
     )
     if any(key.startswith(prefixes) for key in os.environ):
@@ -888,7 +889,7 @@ def generate_ci_totp(secret: str, *, timestamp: float | None = None) -> str:
     return f"{value % 1_000_000:06d}"
 
 
-def accept_fixture_credits(account: dict) -> int:
+def accept_fixture_credits(account: dict, gift_card_code: str | None = None) -> int:
     """Accept the new invite gift through genuine first-party authentication.
 
     Credits exist only in the disposable database. They enable original chat
@@ -909,9 +910,18 @@ if (!client.hasSession()) throw new Error('Fresh CLI session is missing');
 // jar before raw fetch; the controller persists the private handoff on success.
 await client.whoAmI();
 const cookie = Object.entries(client.getSession().cookies).map(([k,v]) => k + '=' + v).join('; ');
-const response = await fetch(process.argv[2] + '/v1/auth/accept-gift', {
-  method: 'POST', headers: {Cookie: cookie, Origin: 'http://localhost:5173'}
-});
+const giftCardCode = process.argv[4];
+// Official-cloud signup is open (no invite), so its credits come from a
+// disposable gift card redeemed through the product's own payment API.
+const response = giftCardCode
+  ? await fetch(process.argv[2] + '/v1/payments/redeem-gift-card', {
+      method: 'POST',
+      headers: {Cookie: cookie, Origin: 'https://app.dev.openmates.org', 'Content-Type': 'application/json'},
+      body: JSON.stringify({code: giftCardCode}),
+    })
+  : await fetch(process.argv[2] + '/v1/auth/accept-gift', {
+      method: 'POST', headers: {Cookie: cookie, Origin: 'http://localhost:5173'}
+    });
 if (!response.ok) throw new Error('Fresh signup gift acceptance failed: ' + response.status);
 const result = await response.json();
 if (result.success !== true || result.current_credits !== Number(process.argv[3]))
@@ -929,6 +939,7 @@ process.stdout.write(JSON.stringify({credits: result.current_credits, sessionUpd
             sdk,
             API,
             str(FIXTURE_CREDITS),
+            gift_card_code or "",
         ],
         timeout=30,
     )
@@ -1562,9 +1573,51 @@ def provision_account(
         token,
     )
     mapped["E2E_SIGNUP_GIFTED_INVITE_CODE"] = gifted_invite
+    # One disposable gift card for the seeded gift-card redemption journey; it only
+    # exists in this throwaway database and is redeemed through the real payment API.
+    card_chars = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(12))
+    gift_card_code = "-".join(card_chars[i : i + 4] for i in range(0, 12, 4))
+    request(
+        "http://localhost:8055/items/gift_cards",
+        {
+            "code": gift_card_code,
+            "credits_value": 321,
+            "notes": "Disposable gift-card fixture for the isolated redemption journey.",
+        },
+        token,
+    )
+    mapped["OPENMATES_E2E_GIFT_CARD_CODE"] = gift_card_code
     mapped["OPENMATES_CLI_SIGNUP_INVITE_CODE"] = fixture_invite
     mapped["OPENMATES_STATE_DIR"] = env["OPENMATES_STATE_DIR"]
-    accept_fixture_credits(mapped)
+    fixture_gift_card = None
+    if profile["services"]["api"]["environment"].get("OPENMATES_CI_PRIVATE_CLOUD") == "1":
+        # Open cloud signup ignores invites, so fund this account with its own card.
+        card_chars = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(12))
+        fixture_gift_card = "-".join(card_chars[i : i + 4] for i in range(0, 12, 4))
+        request(
+            "http://localhost:8055/items/gift_cards",
+            {
+                "code": fixture_gift_card,
+                "credits_value": FIXTURE_CREDITS,
+                "notes": "Disposable account-funding fixture for the isolated private-cloud run.",
+            },
+            token,
+        )
+        # Referral rewards need an active campaign with a promotional budget.
+        request(
+            "http://localhost:8055/items/referral_campaigns",
+            {
+                "name": "Isolated private-cloud referral fixture",
+                "is_active": True,
+                "credits_per_referrer": 2000,
+                "credits_per_referred_user": 2000,
+                "max_total_credits": 1000000,
+                "min_purchase_amount_cents": 1000,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            },
+            token,
+        )
+    accept_fixture_credits(mapped, fixture_gift_card)
     if admin:
         promote_telemetry_admin_fixture(profile, email)
     return mapped
@@ -4512,33 +4565,26 @@ def main():
                 cwd=ROOT,
                 check=True,
             )
-            pytest_selection = selection or ["backend/tests"]
-            pytest_policy = (
-                []
-                if selection
-                else [
-                    "-m",
-                    "not integration and not slow and not vault and not benchmark and not provider_contract",
-                    "--ignore=backend/tests/fixtures",
-                    "--ignore=backend/tests/provider_contracts",
-                    "--ignore=backend/tests/test_encryption_service.py",
-                    "--ignore=backend/tests/test_integration_encryption.py",
-                    "--ignore=backend/tests/test_status_service_v2.py",
-                    "--continue-on-collection-errors",
+            policy_marker = (
+                "not integration and not slow and not vault and not benchmark "
+                "and not provider_contract"
+            )
+            if selection:
+                command = [
+                    sys.executable, "-m", "pytest", *selection,
+                    "--json-report", "--json-report-file=test-results/ci-pytest.json",
                 ]
-            )
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "pytest",
-                    *pytest_selection,
-                    "--json-report",
-                    "--json-report-file=test-results/ci-pytest.json",
-                    *pytest_policy,
-                ],
-                cwd=ROOT,
-            )
+            else:
+                # Broad run: one interpreter per file (see ci_pytest_isolated.py).
+                command = [
+                    sys.executable, "scripts/ci_pytest_isolated.py",
+                    "--report", "test-results/ci-pytest.json",
+                    "--ignore", "backend/tests/test_encryption_service.py",
+                    "--ignore", "backend/tests/test_integration_encryption.py",
+                    "--ignore", "backend/tests/test_status_service_v2.py",
+                    "--", "-m", policy_marker,
+                ]
+            result = subprocess.run(command, cwd=ROOT)
             failed_tests = pytest_failures(RESULTS / "ci-pytest.json")
             results = [
                 {
@@ -4589,7 +4635,10 @@ def main():
                         "vitest",
                         "run",
                         "--reporter=json",
-                        "--outputFile="
+                        # The json reporter alone hides unhandled errors, which still
+                        # fail the run; the dot reporter prints them to the job log.
+                        "--reporter=dot",
+                        "--outputFile.json="
                         + str(RESULTS / f"ci-unit-{directory.name}.json"),
                     ],
                     cwd=directory,
@@ -4602,44 +4651,70 @@ def main():
                     }
                 )
             cli = ROOT / "frontend/packages/openmates-cli"
-            with (RESULTS / "ci-unit-cli.log").open("w") as output:
-                result = subprocess.run(
-                    [
-                        pinned_node(),
-                        "--test",
-                        "--experimental-strip-types",
-                        "--loader",
-                        "./tests/loader.mjs",
-                        "tests/account-import.test.ts",
-                        "tests/account-import-sdk.test.ts",
-                    ],
-                    cwd=cli,
-                    stdout=output,
-                    stderr=subprocess.STDOUT,
-                    timeout=300,
-                )
-            results.append({"suite": "cli-accounts", "exit_code": result.returncode})
-            with (RESULTS / "ci-unit-cli-plans.log").open("w") as output:
-                plan_result = subprocess.run(
-                    [
-                        pinned_node(),
-                        "--test",
-                        "--experimental-strip-types",
-                        "--loader",
-                        "./tests/loader.mjs",
-                        "tests/plans.test.ts",
-                        "tests/sdk-plans.test.ts",
-                        "tests/sdk-cleartext-boundary.test.ts",
-                        "tests/sdk.test.ts",
-                        "tests/teams-permissions.test.ts",
-                        "tests/cli.test.ts",
-                    ],
-                    cwd=cli,
-                    stdout=output,
-                    stderr=subprocess.STDOUT,
-                    timeout=300,
-                )
-            results.append({"suite": "cli-plans", "exit_code": plan_result.returncode})
+            # tests/cli.test.ts imports dist/index.js and spawns dist/cli.js.
+            build_log = RESULTS / "ci-unit-cli-build.log"
+            with build_log.open("w") as build_output:
+                try:
+                    build = subprocess.run(
+                        ["pnpm", "run", "build"],
+                        cwd=cli,
+                        stdout=build_output,
+                        stderr=subprocess.STDOUT,
+                        timeout=600,
+                    )
+                    build_code = build.returncode
+                except subprocess.TimeoutExpired:
+                    build_code = 124
+            results.append({"suite": "cli-build", "exit_code": build_code})
+
+            def run_cli_node_test(suite: str, log_name: str, files: list[str]) -> None:
+                # One subprocess and one timeout per file: a hang is recorded
+                # as exit 124 for that file and never loses the other results.
+                for name in files:
+                    log = RESULTS / f"{log_name}-{Path(name).stem}.log"
+                    with log.open("w") as output:
+                        try:
+                            code = subprocess.run(
+                                [
+                                    pinned_node(),
+                                    "--test",
+                                    "--experimental-strip-types",
+                                    "--loader",
+                                    "./tests/loader.mjs",
+                                    name,
+                                ],
+                                cwd=cli,
+                                stdout=output,
+                                stderr=subprocess.STDOUT,
+                                timeout=300,
+                            ).returncode
+                        except subprocess.TimeoutExpired:
+                            output.write("\nTIMEOUT after 300s\n")
+                            code = 124
+                    results.append(
+                        {"suite": f"{suite}/{Path(name).name}", "exit_code": code}
+                    )
+
+            run_cli_node_test(
+                "cli-accounts",
+                "ci-unit-cli-accounts",
+                [
+                    "tests/account-import.test.ts",
+                    "tests/account-import-sdk.test.ts",
+                ],
+            )
+            run_cli_node_test(
+                "cli-plans",
+                "ci-unit-cli-plans",
+                [
+                    "tests/plans.test.ts",
+                    "tests/sdk-plans.test.ts",
+                    "tests/sdk-cleartext-boundary.test.ts",
+                    "tests/sdk.test.ts",
+                    "tests/teams-permissions.test.ts",
+                    "tests/cli.test.ts",
+                ],
+            )
         else:
             raise ValueError("Unknown test mode")
     except Exception as exc:

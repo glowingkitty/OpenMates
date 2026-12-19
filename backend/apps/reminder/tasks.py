@@ -156,37 +156,21 @@ async def _process_due_reminders_async(task: BaseServiceTask):
                         )
                     continue
 
-                # A reminder may outlive its Directus user. Check the durable
+                # A reminder may outlive its user. Check the durable
                 # identity before claiming the due entry or creating any chat,
                 # delivery, or repeat work. A failed check leaves the original
-                # due entry in place for the next scheduler run. Directus returns
-                # 403 for a missing user detail, so only a successful empty list
-                # query can establish that the owner is gone.
+                # due entry in place for the next scheduler run.
                 try:
                     canonical_user_id = str(uuid.UUID(user_id))
                     if directus_service is None:
-                        raise RuntimeError("Directus unavailable for reminder owner check")
-                    owner_rows = await directus_service.get_items(
-                        "users",
-                        params={
-                            "filter[id][_eq]": canonical_user_id,
-                            "fields": "id",
-                            "limit": 1,
-                        },
-                        admin_required=True,
-                        no_cache=True,
-                        raise_on_error=True,
-                    )
-                    if (not isinstance(owner_rows, list) or len(owner_rows) > 1
-                            or any(not isinstance(row, dict) or row.get("id") != canonical_user_id
-                                   for row in owner_rows)):
-                        raise RuntimeError("Invalid reminder owner lookup response")
+                        raise RuntimeError("User data service unavailable for reminder owner check")
+                    owner_exists = await directus_service.user_identity.exists(canonical_user_id)
                 except Exception as owner_error:
                     logger.warning("Reminder %s owner lookup failed (%s)", reminder_id, type(owner_error).__name__)
                     error_count += 1
                     continue
 
-                if not owner_rows:
+                if not owner_exists:
                     try:
                         retired = await directus_service.reminder.update_reminder(
                             reminder_id, {"status": "cancelled"},

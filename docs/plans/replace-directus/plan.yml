@@ -1,0 +1,1146 @@
+schema_version: 2
+profile: concise
+id: replace-directus
+title: Replace Directus with a Rust data layer on Postgres
+status: approved
+goal: >-
+  Move OpenMates completely away from Directus. Replace it with a safe,
+  efficient Rust data layer in front of the same Postgres database, with
+  no data migration and zero data loss. Move the backend to Rust step by step.
+
+scope:
+  in:
+    - Product persistence, sessions, transactional extensions, schema ownership, operational tooling and self-hosting.
+    - Isolated GitHub CI or E2B parity, failure recovery, latency and memory evidence.
+  out:
+    - Production access, changes or tests.
+    - Postgres major upgrades, row conversion, re-encryption, object transfers and deletion of legacy tables or volumes.
+    - Any dependency from the 22 Dec release. If proof is late, hold the change until after Congress.
+
+phase_1:
+  source_revision: 8df91436d25c8a0fc442191da3c3c1ce50ac0eb9
+  method: >-
+    Inventory tracked sources, generated runtime definitions and historical references separately.
+    Trace HTTP clients, collection operations, direct SQL, deployed images and startup jobs
+    across the API, worker apps, tools and clients. The November investigation
+    (docs/plans/directus-replacement/research.md) is historical evidence. This plan
+    uses the current source, including the additional provider-spend extension
+    and the engineering control plane. Installed-instance metadata remains an explicit
+    check in isolated CI before Rust can take over any operation.
+  areas:
+    - id: python-transport
+      today: >-
+        FastAPI dependency wiring, workers and scripts use DirectusService and its mixins
+        for /items, system routes, aggregates, service-token auth, retries and cache behavior.
+        scoped_directus_pagination.py bounds some privileged queries. Other consumers use
+        base_url, _make_api_request, independent httpx clients or CMS_URL directly.
+      sources: [backend/core/api/app/services/directus, backend/core/api/app/services/scoped_directus_pagination.py, backend/core/api/app/routes, backend/core/api/app/tasks, backend/apps, backend/shared]
+      move: >-
+        Add a Python adapter with named Rust operations, replacing direct HTTP callers as part of
+        their owning area. Preserve projections, relation expansion, filters, stable ordering,
+        pagination, counts, errors and cache consistency. Track every call and disallow fallback
+        through an unrestricted collection gateway.
+    - id: account-identity-and-profile
+      today: >-
+        users.yml extends directus_users. User creation, lookup, profile, device state, hashed
+        identifiers, Vault key references and deletion are in the user mixin and auth/settings routes.
+        Account import/export, recovery/reset, preferences, notification recipients, inactivity
+        cleanup and safety flows resolve or update the same account. Signup and referral eligibility
+        also use invites, checks and account rows.
+      sources: [backend/core/api/app/services/directus/user, backend/core/api/app/routes/auth_routes, backend/core/api/app/routes/settings.py, backend/core/directus/schemas/users.yml, backend/core/directus/setup/migrate_account_chat_keys.sql, backend/core/directus/setup/migrate_notification_email_preferences.sql]
+      move: >-
+        Preserve UUIDs, lookup canonicalization, defaults, lifecycle checks and transaction/trigger
+        behavior. Port same-row queries with explicit account scope, including deletion ordering
+        and blocked deletes. Keep passkey counters and conditional updates atomic.
+    - id: sessions-and-credentials
+      today: >-
+        Python verifies OpenMates password/passkey/2FA credentials, derives a synthetic Directus
+        identity for user login and uses Directus for refresh, rotation and logout. Redis and
+        OpenMates cookies, device sessions, WebSockets and pairing depend on the result.
+        Static and rotating admin tokens are separate from user sessions. API keys, API-key
+        devices, webhook keys and connected account tokens use application-level checks.
+      sources: [backend/core/api/app/services/directus/auth_methods.py, backend/core/api/app/services/directus/user/user_authentication.py, backend/core/api/app/routes/auth_routes, backend/core/api/app/utils/directus_cookies.py, backend/core/directus/schemas/session_security_states.yml]
+      move: >-
+        Keep credential challenges, recovery, account safety, route policy and public cookie/API
+        contracts at the OpenMates auth boundary. Port the session repository and atomic rotation
+        on existing user/session rows. Verify pinned session/JWT behavior and compatibility in both
+        switch directions, including old cookie aliases, expiry, refresh races, revocation,
+        logout-all, passkey/app/CLI sessions, and session loss on deletion. Issue compatible
+        credentials during overlap and retain compatibility until legacy tokens expire.
+    - id: authorization-and-roles
+      today: >-
+        Backend requests typically execute with privileged Directus credentials, while Python
+        checks authenticated actor, owner hash, Teams, shares, membership, device, storage access
+        and admin scope. Ordinary synthetic identities use no application data role by default.
+        Schema setup also explicitly installs backend collection permissions via /access,
+        /policies and /permissions. Email delivery feedback requires Directus admin accountability.
+      sources: [backend/core/api/app/services/directus/auth_methods.py, backend/core/api/app/services/directus/admin_methods.py, backend/core/directus/setup/setup_schemas.py, backend/core/directus/extensions/email-delivery-feedback/src/index.js]
+      move: >-
+        Inventory real role, policy, public grants and field/filter rules in the isolated
+        baseline. Replace privilege with named service and actor scopes, least-privilege
+        database grants and authorization in the same transaction as sensitive operations.
+        Preserve report/admin restrictions and separate email-feedback authority.
+    - id: chats-and-ai
+      today: >-
+        Chat routes, WebSockets, Redis write-behind and Celery persist chats/messages/drafts,
+        keys and wrappers, highlights, settings, speech, routing proofs, suggestions and AI
+        outbox/recovery/checkpoint data. App workers also persist tool outputs and jobs;
+        retry paths recover data from caches and durable rows.
+      sources: [backend/core/api/app/routes, backend/core/api/app/services/directus/chat_methods.py, backend/core/api/app/tasks/persistence_tasks.py, backend/core/api/app/tasks/cache_eviction.py, backend/apps/ai]
+      move: >-
+        Move bounded reads first where compatible, then versioned writes and transactional
+        recovery together. Preserve outbox ordering, idempotency, privacy generation and
+        encrypted recovery state. Keep queued Celery task names and envelopes compatible.
+    - id: projects-teams-and-embeds
+      today: >-
+        Project and Team services resolve owner/member/share access and store project items,
+        folders, sources, commits and work control including Tasks, Plans and Specifications.
+        Embed services store encrypted content, wrappers, diffs, snapshots and live state.
+      sources: [backend/core/api/app/services/directus/project_methods.py, backend/core/api/app/services/directus/embed_methods.py, backend/core/api/app/services/directus/team_methods.py, backend/core/api/app/services/directus/user_task_methods.py, backend/core/api/app/routes/projects.py, backend/core/api/app/routes/project_item_links.py]
+      move: >-
+        Preserve Personal/Team routing and deliberate scope intersections. Move write paths
+        with their transactional extensions and stable key, version, revision and feed semantics.
+        Track the separate Project edit latency changes when refreshing the branch.
+    - id: workflows
+      today: >-
+        API services and scheduled workers manage authored versions, encrypted blobs,
+        inputs, proposals, triggers, website state, run claims, waits, events and
+        delivery/history projections. Some paths directly construct the CMS client.
+      sources: [backend/core/api/app/services/workflow_service.py, backend/core/api/app/services/workflow_input_service.py, backend/core/api/app/services/workflow_assistant_service.py, backend/core/api/app/services/workflow_chat_delivery_service.py, backend/core/directus/extensions/workflow-authoring-transaction, backend/core/directus/extensions/workflow-runtime-transaction]
+      move: >-
+        Port authoring and runtime as separate switch groups with shared pinned-version
+        semantics. Preserve claim/lease races, event deduplication, projection reads and
+        outbox delivery across a switch and restart.
+    - id: billing-and-usage
+      today: >-
+        Billing API and tasks persist credit grants and usage, summaries, reservations,
+        settlement outboxes, invoices and refunds, gift cards, Apple IAP, pending transfers,
+        referrals and provider credits. Storage and Team billing share archive and usage data.
+      sources: [backend/core/api/app/services/directus/usage_methods.py, backend/core/api/app/services/directus/apple_iap_transaction_methods.py, backend/core/api/app/services/provider_spend.py, backend/core/api/app/tasks/storage_billing_tasks.py, backend/core/api/app/tasks/team_storage_billing_tasks.py]
+      move: >-
+        Preserve currency precision, aggregation, ledger references, retry and deduplication
+        boundaries, holds and charge/refund identity. Switch each accounting invariant group
+        together with its extension. Compare external side-effect intents in isolation.
+    - id: content-analytics-and-background
+      today: >-
+        Shared data service supports demo/public content, inspirations, onboarding, search and
+        recipe caches, analytics and server stats, issue/safety reporting, newsletter subscriptions,
+        delivery suppression, reminders, media/browser jobs and scheduled cleanups. Some helpers
+        directly access collections or the special users endpoint.
+      sources: [backend/core/api/app/services/directus, backend/core/api/app/routes/newsletter.py, backend/core/api/app/routes/email_block.py, backend/core/api/app/tasks/email_tasks, backend/shared/python_utils/newsletter_assets.py, backend/shared/python_utils/image_safety/audit_log.py, backend/apps]
+      move: >-
+        Start with internal public-content reads as the pilot. Port writes, counters, expiry
+        scans, unsubscribe and provider feedback with existing cache invalidation and
+        idempotency. Preserve authorization for reports, subscribers and private job records.
+    - id: file-and-asset-storage
+      today: >-
+        User and application object bytes use S3-compatible storage, the upload service and
+        signed URLs. Directus stores metadata, including upload_files, object locators, region
+        state and archives, and still has an uploads mount/volume. The standalone upload
+        service uses OpenMates APIs rather than a CMS data connection. The November dev
+        inventory reported an empty CMS uploads folder. Tracked callers do not show native
+        Directus Files or Assets use.
+      sources: [backend/upload, backend/core/api/app/services/s3, backend/core/directus/schemas/upload_files.yml, backend/scripts/inventory_directus_storage.py, scripts/audit_object_storage_inventory.py, backend/core/docker-compose.selfhost.yml]
+      move: >-
+        Preserve object keys, checksums, ciphertext, URLs, replicas and delete tombstones.
+        Check directus_files, directus_folders, asset references and mount contents in a
+        representative isolated installation. If native assets exist, account for every
+        reference and read existing storage in place before removing CMS. Retain the old
+        volume and backup coverage.
+    - id: collections-and-system-tables
+      today: >-
+        175 tracked YAML schema files include users.yml, which extends the system
+        user table. The SQL setup also owns feed, privacy and task ledger tables. Directus
+        adds its own users/sessions, roles/access/policies/permissions, settings, schema
+        metadata, files/folders, flows/operations, webhooks, activity and revisions.
+      sources: [backend/core/directus/schemas, backend/core/directus/setup, backend/core/directus/Dockerfile]
+      move: >-
+        Preserve physical table names, columns and rows, including directus_users and
+        directus_sessions. Reconcile all YAML and SQL artifacts with installed pg_catalog
+        and Directus metadata. Record each object as read/write, schema-only, historical or
+        retained for compatibility. Keep Directus system data on disk after runtime removal.
+    - id: schema-migrations
+      today: >-
+        setup_schemas.py manages collections, fields, relations and permissions over REST,
+        and runs catalog checks and SQL through psycopg. Setup inputs include 23 migration
+        files plus notification_email_inventory.sql. Legacy scripts also carry targeted
+        DDL/backfill history. Prepared CI schema images pre-run startup setup.
+      sources: [backend/core/directus/setup, backend/core/directus/Dockerfile.setup.selfhost, scripts/ci_schema_bundle.py, scripts/ci_schema_image.Dockerfile, backend/scripts]
+      move: >-
+        Add a verified SQL baseline for new installs and a catalog-verified baseline mark on
+        populated installs. Use a single-owner migrations runner and checksummed new migrations.
+        Preserve defaults, nullability, constraints, FKs, partial indexes, triggers, sequences,
+        privileges and collation. Retain historical data updates for audit and skip their
+        replay on upgraded databases.
+    - id: hooks-flows-and-events
+      today: >-
+        All 14 tracked extension entrypoints are endpoints. Tracked sources show no
+        native hook or Flow definitions. PostgreSQL triggers implement privacy generation,
+        delete guards, account-key cleanup, lifecycle activity, storage invariants and
+        durable sync feeds. Two extension listeners relay commit hints to the API.
+      sources: [backend/core/directus/extensions, backend/core/directus/setup, backend/core/directus/setup/migrate_chat_sync_feed.sql, backend/core/directus/setup/migrate_user_task_indexes.sql]
+      move: >-
+        Inspect active installed Flows, operations, webhooks and extension registrations
+        in the isolated baseline; account for unexpected customizations before cutover.
+        Keep database triggers authoritative. Transfer relay ownership with catch-up, lease
+        fencing and duplicate-safe delivery so no notification gap can lose durable events.
+    - id: extensions
+      today: >-
+        Directus hosts the following internal transactions and readers. Most require a
+        shared internal token. Email feedback also checks Directus admin accountability.
+      sources: [backend/core/directus/extensions]
+      move: >-
+        Port every registered path and operation to typed Rust handlers over the existing
+        Postgres tables and equivalent authority. Preserve committed row sets, transaction
+        rollback, lock keys/order, error and response contracts. Switch transactions as
+        units and preserve parity with existing callers.
+    - id: accountability-and-cache
+      today: >-
+        Directus writes activity/revisions and uses a Redis schema and response cache.
+        Setup reduces accountability for selected hot collections. Dev enables schema-freeze
+        controls. Scripts can inventory storage and consult legacy change logs.
+      sources: [backend/core/directus/setup/accountability_policy.py, backend/core/core-compose.dev-overrides.yml, docs/architecture/directus-schema-freeze.md, backend/scripts/inventory_directus_storage.py]
+      move: >-
+        Keep historical records. Replace any operational or audit consumer before retiring
+        future vendor log writes. Preserve application audit logs, privacy invalidation and
+        user-visible cache behavior. Keep unrelated Redis state intact.
+    - id: cms-runtime-and-config
+      today: >-
+        Core/dev/self-host Compose uses cms, cms-setup and cms-database, with startup
+        scripts, health checks, mounted schema and extensions, DB, Redis, token and Vault
+        configuration, and worker/API readiness dependencies.
+      sources: [backend/core/docker-compose.yml, backend/core/core-compose.dev-overrides.yml, backend/core/docker-compose.selfhost.yml, backend/core/directus/Dockerfile, backend/core/directus/setup/Dockerfile, .env.example, scripts/sessions.py]
+      move: >-
+        Provision the private Rust service and SQL setup job, move readiness and dependencies
+        by phase, and remove CMS only after the remaining areas pass without it. Preserve
+        existing Postgres identity/configuration, volume and rollback paths.
+    - id: admin-and-maintenance
+      today: >-
+        Admin debug routes, support tools, account check/deletion, operational probes,
+        storage inventory and backfills use SDK wrappers, raw CMS endpoints or Postgres.
+        Admin sidecar starts setup/update jobs and coordinates readiness.
+      sources: [backend/core/api/app/routes/admin_debug.py, backend/admin_sidecar/main.py, backend/scripts, scripts]
+      move: >-
+        Use named guarded admin operations and a separate migration role. Replace raw
+        endpoint consumers, retain documented access controls, and keep historical scripts
+        from being callable against a Directus-free installation.
+    - id: clients-and-legacy-contracts
+      today: >-
+        Web, Apple, JS/Rust/Python SDKs and CLI chat/auth consumers use the OpenMates API.
+        Legacy Directus-shaped errors, fixtures, privacy text, cookies and payload fields
+        still appear. The CLI server commands have a separate direct operational dependency.
+      sources: [frontend/packages/openmates-cli, frontend/packages/ui, packages/openmates-rust, apple, frontend/apps/web_app/tests]
+      move: >-
+        Keep external API, WebSocket, crypto, device, cursor and session contracts. Use
+        real clients to prove compatibility with existing data and tokens. Preserve
+        historical privacy statements and adapt only current implementation references.
+    - id: self-host-lifecycle
+      today: >-
+        setup.sh and both server CLIs generate secrets and Compose files, install or
+        upgrade images, reuse completed CMS setup jobs, seed chat-in-Docker files,
+        measure Lite memory and back up/restore with pg_dump/psql in cms-database.
+      sources: [setup.sh, docs/self-hosting, frontend/packages/openmates-cli/src/server.ts, frontend/packages/openmates-cli/src/serverPlanning.ts, frontend/packages/openmates-tui-native/src/server, scripts/sync_core_compose.py, scripts/check_selfhost_worker_memory.py, .github/workflows/publish-selfhost-images.yml]
+      move: >-
+        Update authored Compose and both generated bundles, CLI required services,
+        secrets, readiness and bind-mount detection. Prove upgrade of a populated
+        old install, clean install, failed setup recovery and backup/restore. Keep
+        the original DB/Vault storage volumes and support existing env names.
+    - id: ci-and-test-fixtures
+      today: >-
+        Python fixtures mock DirectusService and REST behavior. Extension tests exercise
+        JS and some real Postgres paths. Some Playwright, E2B smoke, schema bundle and
+        real-inference fixtures call CMS or inject rows using CMS credentials. Coverage,
+        test result and CI environment tools assume an initialized CMS.
+      sources: [backend/tests, frontend/apps/web_app/tests, scripts/ci_environment.py, scripts/ci_schema_bundle.py, scripts/ci_run_tests.py, .github/workflows/isolated-tests.yml, .github/workflows/selfhost-smoke.yml, .github/workflows/selfhost-smoke-rust.yml]
+      move: >-
+        Retain existing assertions. Run both backends from the exact selected source,
+        translate CMS-only fixture provisioning into isolated helpers, then pass the
+        full stack with the CMS service, routes and secrets absent.
+    - id: test-control-plane
+      today: >-
+        The separate engineering control plane has its own Postgres migrations.
+        Legacy test-control import paths can read seven Directus tables and the
+        product test-results service still has a Directus-backed current-state path.
+      sources: [backend/engineering_control_plane, scripts/engineering_control_plane.py, scripts/tests.py, backend/core/api/app/services/test_results_service.py, docs/plans/directus-test-control-plane]
+      move: >-
+        Resolve current-state readers through the existing control plane contract,
+        prove catalog/runs/claims/results/debug state and preserve the legacy rows.
+        Keep control-plane credentials, data and migrations separate.
+    - id: monitoring-and-routing
+      today: >-
+        Promtail parses CMS log lines. Operational monitoring, health and CI probes
+        check status and DB/extension readiness. Internal Docker DNS, localhost binds,
+        Caddy configuration and sidecar service checks define the runtime boundary.
+      sources: [backend/core/monitoring, backend/core/api/app/services/operational_monitoring.py, backend/scripts/runtime_health_verifier.py, deployment/dev_server/Caddyfile, deployment/prod_server/Caddyfile, scripts/audit_operational_monitoring_contract.py]
+      move: >-
+        Replace health and log contracts and expose low-cardinality pool/transaction/
+        feed metrics. Verify public routes cannot reach the data layer. Keep deployed
+        monitoring untouched during branch work and preserve historical log reads.
+    - id: backups-and-restores
+      today: >-
+        Self-host CLI dumps/restores the physical Postgres service and archives Vault.
+        Deployment backup/restore definitions use the CMS-named DB and validate
+        directus_users and encrypted content. Storage audit and restore tools inspect
+        object locators and user/account backups.
+      sources: [deployment/prod_server/backup, .github/workflows/prod-backup-pq-roundtrip.yml, frontend/packages/openmates-tui-native/src/server/backup.rs, frontend/packages/openmates-cli/src/serverBackupArchive.ts, scripts/verify_account_import_archive.py]
+      move: >-
+        Verify existing backups restore through the Rust-only stack and new backups
+        preserve user/session/trigger/Vault and object references. Keep service and
+        archive compatibility for installed backups. Use synthetic data and throwaway
+        databases for round-trip proof.
+  extensions:
+    anonymous-usage-transaction: Atomic anonymous reservations, identity/daily budgets, settlement and duplicate handling.
+    chat-archive-transaction: Hot/warm windows, locator lookups, storage transitions and deletion safeguards.
+    chat-recovery-transaction: Preflight, admission, metadata recovery, fencing, producer claims and encrypted completion.
+    chat-sync: Clock/head, scoped replay, catch-up and openmates_chat_sync listener.
+    email-delivery-feedback: Atomic delivery feedback, suppression and admin accountability.
+    embed-version-transaction: Scoped reads, encrypted revisions/diffs, Project item edits, snapshots, archive copies and Team key rotation.
+    personal-privacy-snapshot: Consistent scoped settings and memory snapshot under generation guard.
+    project-task-sync: Scoped Task replay, external-chat deletion and openmates_task_sync listener.
+    provider-spend-transaction: Provider budget allocation, claims, attempts, settlement and reconciliation.
+    specification-transaction: Durable encrypted Specification mutations and identity/version checks.
+    storage-usage-metering: Quotes, owner listings, upload breakdown and storage accounting reads.
+    sub-chat-orchestration-transaction: Child orchestration, claims, checkpoints, limits and billing reservations.
+    workflow-authoring-transaction: Atomic workflow authoring, encrypted versions, triggers and projections.
+    workflow-runtime-transaction: Event acceptance, claims, website state, waits and durable delivery history.
+  database_inventory:
+    tracked_yaml_files: 175
+    declared_yaml_collections: 219
+    tracked_transaction_extensions: 14
+    tracked_setup_sql_files: 24
+    sql_only_tables: [chat_sync_clocks, chat_sync_changes, chat_sync_opened_chats, personal_privacy_generations, project_task_sync_clocks, project_task_sync_changes, task_external_chat_deletions]
+    collections_by_schema_file:
+      account_chat_keys.yml: [account_chat_keys]
+      account_contact_emails.yml: [account_contact_emails]
+      account_export_jobs.yml: [account_export_jobs]
+      account_export_parts.yml: [account_export_parts]
+      account_imports.yml: [account_imports]
+      account_recovery_resets.yml: [account_recovery_resets]
+      anonymous_free_usage_budget.yml: [anonymous_free_usage_budget]
+      anonymous_free_usage_identity_daily.yml: [anonymous_free_usage_identity_daily]
+      anonymous_free_usage_reservations.yml: [anonymous_free_usage_reservations]
+      api_key_devices.yml: [api_key_devices]
+      api_keys.yml: [api_keys]
+      app_analytics.yml: [app_analytics]
+      app_analytics_daily.yml: [app_analytics_daily]
+      apple_iap_transactions.yml: [apple_iap_transactions]
+      apps_workspace_libraries.yml: [apps_workspace_libraries]
+      assistant_speech.yml: [assistant_speech_manifests, assistant_speech_segments]
+      billing_charge_identities.yml: [billing_charge_identities]
+      billing_profiles.yml: [billing_order_contexts, billing_profiles]
+      billing_refund_identities.yml: [billing_refund_identities]
+      billing_reservations.yml: [billing_reservations]
+      billing_settlement_outbox.yml: [billing_settlement_outbox]
+      browser_pool.yml: [browser_pool]
+      browser_pool_claims.yml: [browser_pool_claims]
+      browser_runs.yml: [browser_runs]
+      browser_sessions.yml: [browser_sessions]
+      chat_call_cleanup_candidates.yml: [chat_call_cleanup_candidates]
+      chat_completion_recovery_jobs.yml: [chat_completion_recovery_jobs]
+      chat_compression_checkpoints.yml: [chat_compression_checkpoints]
+      chat_inference_outbox.yml: [chat_inference_outbox]
+      chat_key_wrappers.yml: [chat_key_wrappers]
+      chat_message_archives.yml: [chat_message_archive_pages, chat_message_archive_rollout, chat_message_archive_segments]
+      chat_metadata_recovery_jobs.yml: [chat_metadata_recovery_jobs]
+      chat_recovery_account_fences.yml: [chat_recovery_account_fences]
+      chat_recovery_authorized_direct_skills.yml: [chat_recovery_authorized_direct_skills]
+      chat_recovery_authorized_rerenders.yml: [chat_recovery_authorized_rerenders]
+      chat_recovery_chat_deletion_fences.yml: [chat_recovery_chat_deletion_fences]
+      chat_recovery_legacy_batch_claims.yml: [chat_recovery_legacy_batch_claims]
+      chat_recovery_legacy_output_producers.yml: [chat_recovery_legacy_output_producers]
+      chat_recovery_output_producer_children.yml: [chat_recovery_output_producer_children]
+      chat_recovery_output_producers.yml: [chat_recovery_output_producers]
+      chat_recovery_outputs.yml: [chat_recovery_outputs]
+      chat_recovery_protocol_state.yml: [chat_recovery_protocol_state]
+      chat_routing_proofs.yml: [chat_routing_proofs]
+      chat_turn_preflights.yml: [chat_turn_preflights]
+      chats.yml: [chats]
+      code_run_outputs.yml: [code_run_outputs]
+      cold_archive_manifests.yml: [cold_archive_manifests]
+      cold_archive_parts.yml: [cold_archive_parts]
+      connected_account_operation_journal.yml: [connected_account_operation_journal]
+      connected_accounts.yml: [connected_accounts]
+      content_views_daily.yml: [content_views_daily]
+      creator_income.yml: [creator_income]
+      credit_notes.yml: [credit_notes]
+      credit_purchase_settlements.yml: [credit_purchase_settlements]
+      daily_inspiration_defaults.yml: [daily_inspiration_defaults]
+      daily_inspiration_pool.yml: [daily_inspiration_pool]
+      demo_chat_translations.yml: [demo_chat_translations]
+      demo_chats.yml: [demo_chats]
+      demo_embeds.yml: [demo_embeds]
+      demo_messages.yml: [demo_messages]
+      drafts.yml: [drafts]
+      email_deliveries.yml: [email_deliveries]
+      email_delivery_suppressions.yml: [email_delivery_suppressions]
+      embed_diffs.yml: [chat_diagram_revision_commits, embed_diffs, embed_version_archive_rollout, embed_version_commits]
+      embed_keys.yml: [embed_keys]
+      embed_user_revisions.yml: [embed_user_revision_commits, pending_embed_notices]
+      embeds.yml: [embeds]
+      encryption_keys.yml: [encryption_keys]
+      free_testing_credit_grants.yml: [free_testing_credit_grants]
+      free_testing_credits_budget.yml: [free_testing_credits_budget]
+      gift_cards.yml: [gift_cards]
+      health_events.yml: [health_events]
+      ignored_emails.yml: [ignored_emails]
+      image_enhance_jobs.yml: [image_enhance_jobs]
+      invite_codes.yml: [invite_codes]
+      invoice_ciphertext_versions.yml: [invoice_ciphertext_versions]
+      invoices.yml: [invoices]
+      issues.yml: [issues]
+      live_item_snapshots.yml: [live_item_snapshots]
+      live_item_updates.yml: [live_item_updates]
+      message_highlights.yml: [message_highlights]
+      messages.yml: [messages]
+      new_chat_suggestions.yml: [new_chat_suggestions]
+      newsletter_campaigns.yml: [newsletter_campaigns]
+      newsletter_subscribers.yml: [newsletter_subscribers]
+      notebook_run_outputs.yml: [notebook_run_outputs]
+      onboarding_usecases.yml: [onboarding_usecases]
+      operational_monitoring_events.yml: [operational_monitoring_events]
+      pair_session_deadlines.yml: [pair_session_deadlines]
+      pending_bank_transfers.yml: [pending_bank_transfers]
+      project_commits.yml: [project_commits]
+      project_folders.yml: [project_folders]
+      project_item_operations.yml: [project_item_operations]
+      project_items.yml: [project_items]
+      project_settings.yml: [project_settings]
+      project_shares.yml: [project_shares]
+      project_sources.yml: [project_sources]
+      projects.yml: [project_key_wrappers, projects]
+      provider_credit_attempts.yml: [provider_credit_attempts]
+      provider_credit_keys.yml: [provider_credit_keys]
+      provider_credit_pools.yml: [provider_credit_pools]
+      recipe_cache.yml: [recipe_cache]
+      redeemed_gift_cards.yml: [redeemed_gift_cards]
+      referral_attributions.yml: [referral_attributions]
+      referral_campaigns.yml: [referral_campaigns]
+      referral_profiles.yml: [referral_profiles]
+      referral_rewards.yml: [referral_rewards]
+      reminders.yml: [reminders]
+      safety_appeals.yml: [safety_appeals]
+      safety_audit_log.yml: [safety_audit_log]
+      server_admins.yml: [server_admins]
+      server_stats_global_daily.yml: [server_stats_global_daily]
+      server_stats_global_monthly.yml: [server_stats_global_monthly]
+      session_security_states.yml: [session_security_states]
+      share_short_links.yml: [share_short_links]
+      signup_funnel_daily.yml: [signup_funnel_daily]
+      storage_billing_periods.yml: [storage_billing_owner_state, storage_billing_periods, storage_billing_warning_units]
+      storage_deletion_tombstones.yml: [storage_deletion_tombstones]
+      storage_region_health.yml: [storage_region_health]
+      storage_replication_jobs.yml: [storage_replication_jobs]
+      sub_chat_orchestration_batches.yml: [sub_chat_orchestration_batches]
+      sub_chat_orchestration_children.yml: [sub_chat_orchestration_children]
+      sub_chat_orchestration_operations.yml: [sub_chat_orchestration_operations]
+      sub_chat_orchestrations.yml: [sub_chat_orchestrations]
+      team_storage_billing.yml: [team_storage_billing_owner_state, team_storage_billing_periods, team_storage_billing_warning_units]
+      teams.yml: [team_access_requests, team_connected_account_grants, team_credit_accounts, team_credit_events, team_data_exports, team_invites, team_key_wrappers, team_memberships, team_usage_events, teams]
+      test_catalog.yml: [test_catalog]
+      test_claims.yml: [test_claims]
+      test_current_state.yml: [test_current_state]
+      test_debug_campaigns.yml: [test_debug_campaigns]
+      test_debug_groups.yml: [test_debug_groups]
+      test_results.yml: [test_results]
+      test_runs.yml: [test_runs]
+      upload_files.yml: [upload_files]
+      usage.yml: [usage]
+      usage_daily_api_key_summaries.yml: [usage_daily_api_key_summaries]
+      usage_daily_app_summaries.yml: [usage_daily_app_summaries]
+      usage_daily_chat_summaries.yml: [usage_daily_chat_summaries]
+      usage_monthly_api_key_summaries.yml: [usage_monthly_api_key_summaries]
+      usage_monthly_app_summaries.yml: [usage_monthly_app_summaries]
+      usage_monthly_chat_summaries.yml: [usage_monthly_chat_summaries]
+      usage_period_rollups.yml: [usage_period_rollups]
+      user_app_settings_and_memories.yml: [user_app_settings_and_memories]
+      user_chat_preferences.yml: [user_chat_preferences]
+      user_checks.yml: [user_check_revisions, user_check_runs, user_check_source_results, user_checks, user_plan_check_links]
+      user_daily_inspirations.yml: [user_daily_inspirations]
+      user_passkeys.yml: [user_passkeys]
+      user_plans.yml: [user_plan_acceptance_criteria, user_plan_activity, user_plan_artifacts, user_plan_assumptions, user_plan_execution_contexts, user_plan_key_wrappers, user_plan_learnings, user_plan_reference_patterns, user_plan_revisions, user_plan_verification_artifacts, user_plan_verification_runs, user_plan_verifications, user_plans]
+      user_specifications.yml: [user_specification_revisions, user_specifications]
+      user_tasks.yml: [user_task_activity, user_task_archives, user_task_execution_contexts, user_task_key_wrappers, user_tasks, user_work_dependencies]
+      users.yml: [directus_users]
+      web_analytics_daily.yml: [web_analytics_daily]
+      webhooks.yml: [webhooks]
+      workflow_assistant_proposals.yml: [workflow_assistant_proposals]
+      workflow_authoring_operations.yml: [workflow_authoring_operations]
+      workflow_chat_deliveries.yml: [workflow_chat_deliveries]
+      workflow_chat_notifications.yml: [workflow_chat_notifications]
+      workflow_completion_notifications.yml: [workflow_completion_notifications]
+      workflow_delivery_history.yml: [workflow_delivery_history]
+      workflow_encrypted_blobs.yml: [workflow_encrypted_blobs]
+      workflow_event_receipts.yml: [workflow_event_receipts]
+      workflow_input_events.yml: [workflow_input_events]
+      workflow_input_mutations.yml: [workflow_input_mutations]
+      workflow_input_sessions.yml: [workflow_input_sessions]
+      workflow_node_runs.yml: [workflow_node_runs]
+      workflow_runs.yml: [workflow_runs]
+      workflow_template_projections.yml: [workflow_template_projections]
+      workflow_triggers.yml: [workflow_triggers]
+      workflow_versions.yml: [workflow_versions]
+      workflow_waits.yml: [workflow_waits]
+      workflow_website_state.yml: [workflow_website_state]
+      workflows.yml: [workflows]
+      workspace_change_archives.yml: [workspace_change_archives]
+      workspace_change_entries.yml: [workspace_change_entries]
+      workspace_change_sets.yml: [workspace_change_sets]
+    discovery_commands:
+      - git ls-files backend/core/directus
+      - git grep -il -E 'directus|cms[-_:]setup|cms[-_:]database|cms:8055|cms_url|/items/|/server/health|/schema/(snapshot|diff|apply)'
+      - git grep -n -E 'get_items\(|create_item\(|_make_api_request\(|ensure_auth_token\(|postgres|pg_notify|LISTEN openmates' -- backend scripts frontend packages apple .github deployment
+      - git grep -n -E 'CREATE (TABLE|TRIGGER|VIEW|FUNCTION)|ALTER TABLE|REFERENCES|accountability' -- backend/core/directus
+    operation_ledger: >-
+      For every migrated domain, record each caller and path or operation selector,
+      physical relations (including indirect trigger effects), authorization, query
+      shape, read/write semantics, transactions, side effects, flag and test cases.
+      Inventory novel dynamic operation variants via isolated request traces, with
+      parameter values redacted. Re-scan on every baseline refresh. Every matched
+      runtime reference needs a migrated operation or a justified retained historical
+      reference before service removal. Match the baseline catalog against all YAML
+      collections, SQL-only tables, system tables, triggers, indexes and extensions
+      so object or caller counts alone cannot pass coverage.
+
+phase_2:
+  service: >-
+    A server-only Rust crate owns the repositories, Postgres transactions and SQL
+    migration package. Run one small Rust process on the private service network
+    per core stack initially, with named, versioned internal operations shared by
+    Python API/worker adapters and future Rust backend code. No public SQL, arbitrary
+    table/filter API, client credentials or generic admin token. Preserve the Python
+    encryption, auth challenge, cache and provider integration boundaries.
+  sql_and_contracts: >-
+    Use SQLx with Postgres, narrowly selected features, typed input/output types,
+    bound values, checked query metadata generated against the isolated baseline,
+    and explicit statements per operation. Select projections, sort and relation
+    options through enums and allowlisted SQL. Reproduce UUID/time/JSON/decimal
+    defaults, missing versus null, null ordering, empty lists, limits, aggregate
+    output, batch semantics and conditional update conflicts where callers rely
+    on them. Normalize only old serialization differences proven by the contract.
+  identity_and_privileges: >-
+    Authenticate internal workload identities using distinct bounded service credentials.
+    Derive domain actor context from validated OpenMates authentication. Resolve live
+    ownership, Team membership, grants, device and revoked/deleted state in the
+    repository transaction when required. Never authorize from a client-supplied
+    owner hash alone. Segregate runtime reads/writes by role and separate admin,
+    read-only health and SQL migration authority. Fix the search path and keep
+    ownership/ACL checks explicit in queries and tested through normal entry points.
+    Capture both row and field restrictions. Keep a single authoritative backend
+    per transaction group and case-insensitive behavior where the old path used it.
+  ciphertext: >-
+    Preserve encrypted values, wrapping keys, checksums, content encodings, metadata,
+    hashes and IDs byte for byte. Keep existing application-owned keys and Vault
+    tenancy in place. The Rust service receives no keys to unwrap client data.
+    Compare digests of bytes only in isolated verification and never log tokens,
+    ciphertext, private IDs, payloads, bind values or user content.
+  transactions_and_recovery: >-
+    Port each extension with the existing isolation, lock order, lock keys, version
+    guards, idempotency, advisory locks, and trigger/outbox behavior. Only retry
+    reads or operations with appropriate idempotency and known failure semantics.
+    On an uncertain write outcome, resolve by the existing operation identity before
+    retry. For failover drain callers and listeners, reconcile the in-flight queue,
+    swap the full group with a single switch, then resume writes. During overlap,
+    both implementations must read each other's writes. Retain the old writer for
+    rollback until the stop trial passes.
+  pool_and_memory: >-
+    Run one Rust process with a bounded SQLx pool for each enabled workload role.
+    Workloads start at zero minimum idle connections. The public inspiration
+    reader caps at eight connections and the other current pools cap at one or
+    two each. Use short acquisition, statement and idle transaction deadlines.
+    Size the combined runtime connection budget, including dedicated LISTEN
+    connections and existing services, against the final Lite workload. Cap
+    body sizes and queue depth, page/stream large results, keep
+    telemetry cardinality bounded, and avoid in-process copies of Redis or schema
+    caches. Measure both coexistence and final topology. The final complete minimal
+    Lite stack must stay at or below 2,500,000,000 bytes warm idle.
+  schema_ownership: >-
+    Use versioned SQL with an independent migration ledger and a single advisory
+    lock. Build the fresh install baseline from the complete supported catalog.
+    Compare existing schema definitions and prerequisites before marking an upgrade
+    baseline. Fail closed on drift pending diagnosis. Preserve names, data, sequences,
+    dependencies, indexes, functions, triggers, constraints and storage identity.
+    Store credentials outside source. Allow only additive, compatible changes during
+    overlap. Retain legacy CMS metadata and audit tables and keep backups compatible.
+    Coordinate any non-transactional index work with an explicit resumable check.
+  specifications: >-
+    Keep approved public contracts unchanged. Use the existing auth, billing,
+    Projects, Teams, Workflows, storage-lifecycle, storage-resilience and sync
+    Specifications as the parity source. Map new coverage to those assertions and
+    update specification coverage in the same commit for affected behaviors.
+
+phase_3:
+  isolated_evidence:
+    schema_catalog:
+      source: 0db9581bcf21778e0cf985e419bc15568893130c
+      github_run: 49101618295
+      observed: >-
+        The initialized fixture matched the planned tables. It had 261 catalog relations,
+        3,690 columns, 371 constraints, 531 indexes, 45 triggers, 14 Directus extensions,
+        and 100 Directus permission records. No Directus files, folders, flows, operations,
+        or webhooks were registered in this fixture.
+    schema_initialization:
+      source: f338235dd10c77e78e7dc3eed3fe2c8d7dac507e
+      github_run: 49105018479
+      observed: >-
+        GitHub CI verified and stamped the existing catalog, refused to reinitialize
+        that database, initialized a separate empty Postgres with Directus stopped,
+        and rejected an intentional schema change.
+    forward_schema_migration:
+      source: c07a5fb16d4ca0dfacdd6085eb4fe3975d4282fd
+      github_run: 49106876439
+      observed: >-
+        GitHub CI applied and verified versioned SQL, accepted an exact retry,
+        rejected a sequence gap and changed applied SQL, and rolled back DDL on
+        both a SQL error and an attempted explicit commit.
+    atomic_schema_batch:
+      source: 2de3d673a2b2462d9b27fba9e5c87701425955ba
+      github_run: 49117598346
+      observed: Applying the packaged migrations committed matching receipts and rolled back earlier DDL when a later file failed.
+    lite_directus_smoke:
+      source: e505d07468dd88a8b7b029fc70fbf8397f9ce4cf
+      github_run: 49101796273
+      warm_idle_stack_samples_bytes: [2394300416, 2035113984, 2075713536]
+      warm_idle_cms_samples_bytes: [628654080, 269422592, 309501952]
+      warm_idle_stack_peak_bytes: 2394300416
+      observed: >-
+        The isolated image-mode self-host recipe installed the existing Directus
+        stack and passed its browser smoke checks. The archived stack log contains
+        three whole-stack cgroup working-set samples taken after 60 seconds of idle,
+        spaced 15 seconds apart. The paired Rust stack and ARM64 Lite measurements
+        remain open.
+    lite_overlap:
+      source: 776fc10b320d1c030d279ac6e8c254062c1f750c
+      github_run: 49110208560
+      runner_architecture: x86_64
+      directus_stack_samples_bytes: [2066931712, 2066739200, 2067275776]
+      overlap_stack_samples_bytes: [2062721024, 1951531008, 2011394048]
+      rust_reader_samples_bytes: [1216512, 954368, 954368]
+      observed: >-
+        The installed stack stayed below 2.5 GB before and after the reader was
+        added on one runner. The reader used the installed Postgres instance.
+        Later samples include changes in unrelated worker cgroups. The final
+        ARM64 and Rust-only measurements remain open.
+    inspiration_defaults:
+      source: 1c13d954ee6decf787c7ae401dcce740b0d0a6a4
+      github_run: 49103227901
+      amd64:
+        directus_p95_ms: 6.340197
+        rust_p95_ms: 1.883346
+        directus_warm_process_rss_bytes: 226594816
+        rust_warm_process_rss_bytes: 5816320
+      arm64:
+        directus_p95_ms: 5.904538
+        rust_p95_ms: 1.359179
+        directus_warm_process_rss_bytes: 222949376
+        rust_warm_process_rss_bytes: 4591616
+      scope: 50 warm reads per adapter over the same isolated database and per-process RSS after the reads.
+    inspiration_pool_interactions:
+      source: fede1d3e6e445fb041d887f9989cc3dec4b1bd22
+      github_run: 49107390664
+      observed: >-
+        Directus and Rust produced the same increments and missing-record results
+        on amd64 and arm64. Concurrent Rust increments accumulated on the same row.
+        The counter credential could not delete rows or update other columns.
+    inspiration_pool_and_health:
+      source: 9ee6fe8ccbf54995de62c0e883878fd3a3c98263
+      github_run: 49108698797
+      observed: >-
+        Both architectures matched candidate creation, concurrent duplicate
+        reuse, bounded cap pruning and admin health counts. Invalid text rejected
+        by Postgres left the pool unchanged.
+    encrypted_inspirations_read:
+      source: fbaf82063417d2426e3a6104bcb0f809fa7f7ede
+      github_run: 49108867515
+      observed: Both architectures matched ciphertext, owner isolation, timestamps and limits against Directus.
+    encrypted_inspirations_open:
+      source: ebd8f32968e430b1d5360a9eddb879d487c3b937
+      github_run: 49109202941
+      observed: Both architectures preserved the stored chat ID, denied cross-owner updates and protected ciphertext.
+    encrypted_inspirations_write:
+      source: 77e26d2b8df668b96f7a5ce6eb0f7331e6ffd5c5
+      github_run: 49109643568
+      observed: Both architectures matched encrypted upsert and retention, including owner isolation, retries and rollback.
+    health_events_read:
+      source: 4a23c2212a2210ec9801b1d64d97c43b9cc426a8
+      github_run: 49110734249
+      observed: Both architectures matched prior status, filters, time ranges, incident summaries and error handling.
+    health_events_write:
+      source: b4d7a0b6666dee0879420d4fea75ff812592eba3
+      github_run: 49111221901
+      observed: Both architectures matched inserts and retention and proved timestamp mismatch and malformed timestamps preserve the rows.
+    anonymous_onboarding:
+      source: 3d21357d46c7a7868db5b0c82b073534aa4542be
+      github_run: 49111703200
+      observed: Both architectures stored the same anonymous values, rejected identity fields and enforced the insert-only role.
+    anonymous_analytics:
+      source: a429ea77d1b46dd62e36b4425acc800b7d83f3d5
+      github_run: 49112186833
+      observed: Both architectures matched anonymous event fields, popularity counts, tied ranks and date bounds.
+    packaged_workload_roles:
+      source: 8a944bb9ee0e14837e901c2f01c2af9e867c3582
+      github_run: 49112406297
+      observed: Both architectures rejected a conflicting login role, rolled back role setup and passed the repeated grant and workload checks.
+    workload_grants_and_row_integrity:
+      source: b7b92434615619652964c137e38cc7afda5bbb57
+      github_run: 49116367111
+      observed: Both the populated and fresh isolated databases preserved complete digests of the seeded chat, message, embed, inspiration and reminder rows across schema checks and migrations.
+    daily_analytics_rollup:
+      source: 414e8386ee00eedb0333b449b796a3263ea22afd
+      github_run: 49112782902
+      observed: Both architectures matched UTC boundaries and dimension groups, serialized concurrent retries and preserved existing rows.
+    migrated_workloads_with_cms_stopped:
+      source: 04f218a5eb99f496488c3c28a05faa9f4878e253
+      github_run: 49113012929
+      observed: Both architectures completed representative inspiration, health, feedback and analytics operations using the same Postgres after Directus stopped.
+    opt_in_compose:
+      source: 061e4bd3f60301cf42ed443aaefebda40ef7826c
+      github_run: 49113280310
+      observed: Both architectures validated the opt-in profile, internal network, private port and read-only container configuration.
+    reminder_reads:
+      source: 14541fbbdb3e77f6df76a212e8600aab2568362c
+      github_run: 49114054243
+      observed: Both architectures matched owner listings, by-ID lookups, overdue selection and independent credential scopes.
+    reminder_hot_window:
+      source: 59d47f0d0f36d57f9e54e2d8aa613a4522e73ae0
+      github_run: 49114301535
+      observed: Both architectures returned all 509 fixture rows in the completed snapshot and discarded an interrupted stream.
+    reminder_create_and_count:
+      create_run: 49114750658
+      count_run: 49114478154
+      observed: Both architectures preserved reminder ciphertext and rejected duplicate creation, and reported the filtered pending count.
+    reminder_updates:
+      owner_run: 49115356687
+      system_run: 49115626554
+      observed: Both architectures preserved the existing reminder schedule, expiry and ciphertext semantics, and enforced separate write credentials.
+    user_existence:
+      source: 3ec1acbe75e6924a5faad1aeacf25afd325254ac
+      github_run: 49115915461
+      observed: Both architectures confirmed existing and missing account results, verified error handling and denied access to account attributes.
+    independent_service_startup:
+      source: 36befda3aba305d8b6166c6521bf08b6e25e509d
+      github_run: 49116719017
+      observed: Both architectures ran the ID-only account workload after Directus stopped and rejected startup with no workload or a missing credential.
+    chat_model_preference_reads:
+      source: b6476bf70a1a664101ff5d24bc61525a030b7a37
+      github_run: 49117177525
+      observed: Both architectures returned byte-identical ciphertext and versions for the same owner and chat, isolated owners and denied unrelated credentials.
+    chat_model_preference_writes:
+      source: 5e45cb3c3eed4b909ab7691617c98bb1eeb2e80a
+      github_run: 49444875180
+      observed: Both architectures passed same-database ciphertext and version checks, competing creates, and writes through the real cleanup extension with a fenced account rejected.
+    private_writes_with_cms_stopped:
+      source: 56e9ad30c6fc3e1c814debb4c95e16917461790e
+      github_run: 49445563430
+      observed: Both architectures matched cleanup disqualification and saved an encrypted preference with Directus stopped.
+    voice_cleanup_candidate:
+      source: 78c3d0f9d1d1ef0fadb1cb4e89b13314581edd37
+      github_run: 49446392319
+      observed: Both architectures matched attempt and call ID transitions and recorded a finish before Ready with Directus stopped.
+    private_reads_with_cms_stopped:
+      source: 8017cec16ef08797e420b6e5e485e13163c8888b
+      github_run: 49118320073
+      observed: Both architectures restored an encrypted preference and classified an owned image after the Directus container stopped.
+  schema_baseline_tool:
+    source: backend/core/data_layer/src/bin/openmates-schema.rs
+    verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
+    stamp: >-
+      Acquire the migration advisory lock, compare the catalog and record its digest
+      in openmates_schema.baseline. Repeating the operation keeps one receipt.
+      An unexpected difference aborts before any application data or schema changes.
+    init_empty: >-
+      Apply reviewed, checksummed schema-only SQL inside a transaction on an empty
+      database. Verify the resulting catalog before recording the same baseline.
+      An existing database uses the verification and stamping path to establish its baseline.
+    apply: >-
+      Apply reviewed, sequentially numbered DDL after a matching baseline under
+      the migration lock. Record the SQL checksum and resulting catalog digest
+      in the same transaction. An exact retry is a no-op. Sequence gaps, changed
+      applied SQL and untracked schema changes fail closed. DDL requiring an
+      explicit commit needs a separately reviewed migration procedure.
+    apply_all: >-
+      Validate an entire numbered migration directory before connecting. Apply
+      it under one migration lock and transaction. If a later SQL file fails,
+      the database rolls back every new change and receipt in that invocation.
+    verification: >-
+      Start the current Directus setup in GitHub CI, compare its catalog to the
+      source inventory and test read-only verification, repeated stamping and
+      rejection after an unexpected table appears.
+  inspiration_defaults_pilot:
+    operations:
+      - Read up to 10 curated defaults for a date and language, ordered by position.
+      - Read up to 500 candidates for a language, newest first, for curation and provenance checks.
+      - Read the set of non-empty languages with candidate stock for the curation job.
+      - Resolve a candidate by exact YouTube ID for deduplication and interaction tracking.
+      - Read the newest pool and default records for the existing Python content audits.
+      - Read the capped daily and total default counts for the existing admin health report.
+    callers: [default-inspirations public REST and SDK route, Apps workspace public recommendations, Celery default selection]
+    source: backend/core/api/app/services/directus/daily_inspiration_defaults_methods.py
+    tables: [public.daily_inspiration_defaults, public.daily_inspiration_pool]
+    authorization: >-
+      An internal credential scoped to this read, a dedicated Postgres role with only
+      SELECT on the defaults and pool tables, and the same Python route visibility and language
+      provenance checks. The Rust read role cannot read user data.
+      The admin audit retains its API-key check. Audit reads retain date or generation
+      ordering and use row identity to break ties at the batch boundary.
+    switch: OPENMATES_INSPIRATION_DEFAULTS_BACKEND
+    rollback: Set the switch to directus and restart the API and workers using that setting.
+    verification: >-
+      The branch workflow seeds through Directus and compares exact response rows,
+      ordering, nulls and limits against the Rust-backed adapter on that same database.
+      It also checks denied credentials, invalid inputs, denied writes and per-read latency.
+    writer:
+      operations:
+        - Replace one date and language set atomically using the existing defaults table.
+        - Delete up to 500 expired defaults per run while retaining today's and yesterday's selections.
+      switch: OPENMATES_INSPIRATION_DEFAULTS_WRITE_BACKEND
+      authorization: Separate write credential and database role scoped to selecting, inserting and deleting defaults.
+      safeguards: >-
+        Lock the scope for the entire transaction. Reject oversized legacy sets
+        rather than deleting extra rows. Preserve the previous set on validation
+        or insertion failure and leave all other scopes unchanged.
+      rollback: Drain active curation runs, switch the writer to directus and resume the job against the same table.
+      verification: >-
+        Compare both setters and retention paths, exercise rejected credentials and
+        malformed entries, and race two valid replacements.
+    audit_removal:
+      operations:
+        - Delete one specifically rejected pool entry by its row identity.
+        - Delete one specifically rejected default by its row identity.
+      switch: OPENMATES_INSPIRATION_AUDIT_DELETE_BACKEND
+      authorization: Separate audit credential with DELETE and SELECT on identity columns only for the two tables.
+      verification: Compare both audit delete paths, reject other credentials, and prove repeat calls remove no additional rows.
+    pool_interactions:
+      operations:
+        - Increment one aggregate counter by pool row identity or exact YouTube ID.
+      switch: OPENMATES_INSPIRATION_COUNTER_BACKEND
+      authorization: >-
+        The authenticated Python route retains its current handling. A separate internal
+        credential and database role can update only the interaction count column.
+      verification: Compare each identifier path, check absent and rejected targets, and race increments against the same row.
+    pool_writer:
+      operations:
+        - Insert a candidate, return an existing video duplicate, and prune up to 50 rows beyond the 500-row cap.
+        - Run bounded cap maintenance independently of candidate insertion.
+      switch: OPENMATES_INSPIRATION_POOL_WRITE_BACKEND
+      authorization: Separate writer credential and database role scoped to selecting, inserting and deleting public pool rows.
+      safeguards: >-
+        Lock the pool for the full check, insert and cap transaction. Keep the
+        existing prune batch bound and use record identity to break timestamp ties.
+        Keep the previous pool intact when a candidate fails validation or the write rolls back.
+      rollback: Drain pool inserts and cap maintenance before switching writers against the same pool.
+  user_inspirations_read:
+    operations: [Read the scoped personalized inspiration snapshot, optionally from a generation timestamp.]
+    switch: OPENMATES_USER_INSPIRATIONS_READ_BACKEND
+    authorization: >-
+      The authenticated Python REST and WebSocket callers and the existing sync
+      cache warmer supply the trusted user identity. The adapter sends only the
+      stored owner hash in the private request body. Rust requires a separate
+      reader credential and binds that hash in the database query. The database
+      transaction policy is read-only, with SELECT granted only on this table.
+    verification: >-
+      Compare both readers against two independently seeded owners and a missing
+      owner. Check exact ciphertext strings, nulls, cursor, ordering, limits and
+      denied credentials on the isolated stack.
+  user_inspirations_open:
+    operations: [Mark the authenticated owner's selected inspiration as opened.]
+    switch: OPENMATES_USER_INSPIRATIONS_OPEN_BACKEND
+    authorization: >-
+      An independent workload token and a writer with access only to identity
+      lookup and the opened-state columns. The owner and inspiration identity
+      match in the update statement. Encrypted columns stay inaccessible to it.
+    verification: >-
+      Compare both opened-state paths, check that an omitted chat ID preserves
+      the prior ID, and reject cross-owner, missing-record and wrong-token requests.
+  user_inspirations_write:
+    operations: [Upsert one encrypted record, prune the owner's older records within the existing 100-row window.]
+    switch: OPENMATES_USER_INSPIRATIONS_WRITE_BACKEND
+    authorization: >-
+      An independent workload token and a writer with access to the personalized
+      inspiration table. Each upsert and pruning query binds the authenticated
+      owner's hash. The writer cannot change the stored owner or decrypt fields.
+    safeguards: >-
+      One transaction and advisory lock per owner serialize matching upserts and
+      cap enforcement without assuming a unique client ID constraint. Retention
+      keeps the same 100-row inspection window. Drain both legacy writes before
+      switching and drain Rust writers before reverting to Directus.
+  lite_overlap_measurement:
+    source: scripts/check_selfhost_data_layer.py
+    procedure: >-
+      Install the exact branch version on an isolated GitHub runner. Sample the
+      Directus-based Lite stack, then start the Rust reader against the same
+      Postgres instance and repeat the same warm-idle protocol. Keep the two
+      per-service sample sets in the scoped job output.
+    scope: Early overlap benchmark for the Rust read pilot. Final Rust-only and ARM64 Lite proof remain separate requirements.
+  health_events_read:
+    operations: [Read prior durable service status, read scoped history, read incidents for the current Python summary.]
+    switch: OPENMATES_HEALTH_EVENTS_READ_BACKEND
+    authorization: Separate internal token and SELECT-only health events role, with the existing public status redaction in Python.
+    safeguards: >-
+      An unavailable prior status remains an error distinct from empty history.
+      Keep the legacy snapshot size and time filtering order so the public
+      and worker consumers see the same transitions.
+  health_events_write:
+    operations: [Append the existing transition record, clean up a bounded set of expired records.]
+    switch: OPENMATES_HEALTH_EVENTS_WRITE_BACKEND
+    authorization: Separate write credential with INSERT, DELETE and SELECT on identity and timestamp only.
+    safeguards: >-
+      Python retains the existing transition and expiry policy. The Rust prune
+      statement checks both row identity and the timestamp observed by cleanup
+      before removing a record in the bounded oldest window.
+      The legacy cleanup uses its existing ID-list bulk delete helper.
+  onboarding_usecases:
+    operations: [Record one anonymized onboarding feedback submission.]
+    switch: OPENMATES_ONBOARDING_WRITE_BACKEND
+    authorization: Separate internal token and INSERT-only role for the anonymous feedback table.
+    safeguards: >-
+      Persist only summary text, language and submission time. The existing skill
+      validates and normalizes input and schedules the anonymous email after a
+      successful write. The internal adapter has no read operation.
+  app_analytics:
+    operations: [Append an anonymous app event, aggregate the cached public popularity ranking in Postgres.]
+    switches: [OPENMATES_ANALYTICS_READ_BACKEND, OPENMATES_ANALYTICS_WRITE_BACKEND]
+    authorization: >-
+      Separate internal credentials for popularity reads and event inserts.
+      The reader uses only the app identifier, record identity and timestamp.
+      The writer can read only the inserted row's ID as its write receipt.
+    safeguards: >-
+      Preserve the existing cutoff, cache, public fallback, and stable ordering
+      within tied usage counts. The legacy query returns rows in primary-key
+      order, so the earliest qualifying primary key breaks ties.
+    directus_sort_reference: https://github.com/directus/directus/blob/v11.5.0/api/src/database/get-ast-from-query/utils/get-allowed-sort.ts
+  workload_roles:
+    source: backend/core/data_layer/migrations/0001_workload_roles.sql
+    procedure: >-
+      Provision one database login per enabled workload and grant its matching
+      access group. Store the login password and the independent service token in
+      the deployment secret store. Apply the shipped SQL through the schema
+      migration ledger so the resulting grants are included in verification.
+    verification: >-
+      The parity jobs install the same SQL packaged with the image, reject an
+      incompatible preexisting login, repeat installation, and verify allowed
+      and denied access for each service login before exercising the adapters.
+      The schema job fingerprints synthetic encrypted rows and object references
+      before and after stamping, applying the grant migration and attempting
+      failed forward migrations.
+  app_analytics_rollup:
+    switch: OPENMATES_ANALYTICS_ROLLUP_BACKEND
+    operations: [Aggregate one UTC day and insert or update its anonymous analytics summary rows.]
+    authorization: Separate internal token with source dimension reads and summary inserts or count updates.
+    safeguards: >-
+      Acquire the date-scoped lock and apply one transaction. Normalize empty
+      dimensions as before, update the earliest matching row and preserve
+      existing duplicates, absent groups and the rest of the table.
+  migrated_workload_stop_trial:
+    procedure: >-
+      Stop Directus on the disposable parity runner after the comparisons.
+      Keep its Postgres running and prove public and personal inspiration,
+      operational health, onboarding feedback and anonymous analytics through
+      their switched Python adapters. Retain the terminal recording.
+  opt_in_compose:
+    source: backend/core/docker-compose.data-layer.yml
+    procedure: >-
+      Extend the existing core or self-host Compose file with the Rust profile.
+      Keep its endpoint on the core network and attach the matching credential
+      file for enabled workloads. The consumer switches resolve the service at
+      http://data-layer:8073. Existing installs continue using their current
+      PostgreSQL volume and can switch any tested workload independently.
+  reminder_owner_read:
+    switch: OPENMATES_REMINDERS_OWNER_READ_BACKEND
+    operations: [List an authenticated owner's reminders with the existing status filter and page size.]
+    authorization: >-
+      An independent read credential and SQL role limited to the reminders
+      collection. The settings, skills and sync callers derive the existing
+      owner hash. The Rust query requires it, and Python verifies the owner on
+      each returned record before using it.
+    safeguards: Vault-encrypted fields and the existing Python decryption paths are preserved.
+  reminder_system_read:
+    switch: OPENMATES_REMINDERS_SYSTEM_READ_BACKEND
+    operations: >-
+      Fetch one reminder for an existing authorized workflow, scan the oldest
+      500 overdue pending reminders, stream the full hot-cache window, or count
+      pending records for monitoring.
+    authorization: >-
+      An independent system reader credential. Python retains the existing
+      owner check for settings and the constant-time hash, expiry and status
+      checks for email previews.
+    safeguards: >-
+      Vault-encrypted records keep their scheduler ordering. The Rust service
+      streams a single Postgres snapshot with a bounded buffer and the existing
+      Python cache loader receives only a completed window. Both paths count
+      pending rows for monitoring, using Directus's filtered metadata on the
+      legacy path.
+    directus_count_reference: https://github.com/directus/directus/blob/v11.5.0/api/src/services/meta.ts
+  reminder_create:
+    switch: OPENMATES_REMINDERS_CREATE_BACKEND
+    operations: [Persist a new reminder before the existing hot-cache admission.]
+    authorization: Separate insert-only role with an independent workload credential.
+    safeguards: >-
+      Keep the caller's primary key and Vault fields. Require the established
+      owner hash, ciphertext and scheduling metadata. A duplicate primary key
+      fails without changing the existing reminder.
+  reminder_owner_update:
+    switch: OPENMATES_REMINDERS_OWNER_WRITE_BACKEND
+    operations: [Edit a reminder's permitted settings, cancel an authenticated owner's reminder.]
+    authorization: >-
+      An independent credential can read only identity and status fields and
+      update the existing owner-editable fields. Rust checks the authenticated
+      owner hash and any caller-required state in the update itself.
+    safeguards: >-
+      Preserve omitted fields and permit an explicit null to clear repeat
+      configuration. The settings route removes the hot-cache entry after the
+      database confirms cancellation.
+  reminder_system_update:
+    switch: OPENMATES_REMINDERS_SYSTEM_WRITE_BACKEND
+    operations: [Record the scheduler status and repeat time, renew the email preview expiry.]
+    authorization: Separate write credential with access only to the scheduled state and expiry columns.
+    safeguards: Preserve the Python worker's claim, owner-existence check and delivery sequence.
+  user_existence:
+    switch: OPENMATES_USER_EXISTENCE_BACKEND
+    operations: [Confirm that the account referenced by a due reminder still exists.]
+    authorization: Independent internal credential with SELECT on the user table's primary key only.
+    safeguards: >-
+      An unavailable or malformed response raises an error and leaves the due
+      reminder unclaimed. Confirmed absence permits the existing orphan
+      retirement path. The endpoint returns existence only.
+  chat_model_preference_reads:
+    switch: OPENMATES_CHAT_PREFERENCES_READ_BACKEND
+    operations: [Read the existing encrypted model preference for an authorized user and chat.]
+    authorization: >-
+      The WebSocket handler still checks chat access and Team membership before
+      using this internal reader. The reader binds the authenticated owner's
+      hash and chat ID. Its role can read only the preference projection.
+    safeguards: >-
+      The response carries the existing client ciphertext and version.
+      The Python adapter checks both returned identifiers.
+  chat_model_preference_writes:
+    switch: OPENMATES_CHAT_PREFERENCES_WRITE_BACKEND
+    operations: [Create and update the authorized user's encrypted model preference with version checking.]
+    authorization: >-
+      The app preserves chat and Team policy and calls the existing cleanup
+      fencing extension before any write. The writer has a distinct credential.
+      Its role can change only ciphertext, version and timestamp on this collection.
+    safeguards: >-
+      The Rust writer checks the client ciphertext format, locks the row scoped
+      to the owner and chat, and uses the existing unique index for concurrent
+      creation. The old adapter can read the committed row. The cleanup
+      operation must succeed through either selected backend before a write.
+  chat_cleanup_candidate:
+    switch: OPENMATES_CHAT_CLEANUP_BACKEND
+    operations: [Disqualify an empty-call candidate, bind an eligible voice call, and record its completion.]
+    authorization: >-
+      An independent private credential. The repository takes the same account
+      and chat locks in the same order and honors deletion, account and candidate
+      fences. The database helper can lock the chat row and returns only the
+      scope result. The workload role cannot read chat content or change chat rows.
+    safeguards: >-
+      Disqualification leaves Team and direct chats alone. Voice transitions
+      require the matching attempt and call IDs. Only explicit no-Ready proof
+      clears a matching running call ID. The rest of the recovery protocol
+      continues through the existing extension.
+  personal_chat_draft:
+    switch: OPENMATES_PERSONAL_CHAT_DRAFT_BACKEND
+    operations: [Register or confirm the immutable personal chat key shell before a voice call.]
+    authorization: >-
+      The first-party WebSocket handler passes the authenticated actor. The
+      private writer takes the account and chat locks before checking fences and
+      rejects foreign and shared chat rows. Its role can insert only the shell
+      projection and compare the existing key inside Postgres.
+    safeguards: >-
+      Retry confirms the same opaque key byte for byte. Shell creation and
+      cleanup candidate initialization commit together. Existing drafts and
+      prior exclusions prevent new cleanup eligibility.
+  upload_image_index:
+    switch: OPENMATES_UPLOAD_IMAGE_INDEX_BACKEND
+    operations: [Classify an uploaded file as an image for a caller who owns the embed.]
+    authorization: >-
+      The Enhance route obtains the user from the authenticated session and
+      checks embed ownership before looking up the file. The lookup binds the
+      same user and embed. Its SQL role can read only ownership, embed ID and
+      MIME type from the file index.
+    safeguards: >-
+      Only a boolean leaves the data service. Enhance still checks chat or
+      Project scope and the source object before billing or starting a job.
+  chat_items_gateway:
+    switches: [OPENMATES_DATA_ITEMS_BACKEND, OPENMATES_CHAT_MESSAGE_WINDOW_BACKEND, OPENMATES_CHAT_SYNC_FEED_BACKEND]
+    operations: >-
+      Directus-compatible /items reads and writes for chats, messages, drafts,
+      embeds, embed keys, chat key wrappers, new chat suggestions, usage and its
+      summaries, plus the chat message window and sync feed that replaced the
+      Directus extensions.
+    authorization: >-
+      Python keeps every access check and calls the gateway with a per-workload
+      token. Reads, writes, the message window and the sync feed each use their
+      own login, a member of only its access group (migrations 0008-0013).
+    safeguards: >-
+      Parity at 3ce93a48: 696 items cases (reads, edge cases, a sweep of every
+      table, writes with the rows left behind, Python adapters) and 120 message
+      window and sync feed pairs, byte for byte against Directus 11.5.1.
+      No fallback to Directus on a gateway error.
+    dev_rollout: >-
+      The dev-only data-layer service in backend/core/docker-compose.override.yml
+      uses the CI image. scripts/data_layer_dev.py provision --area chat applies
+      new migrations (host ledger with hashes), creates the logins and writes the
+      host-only credentials; switch --area chat --to rust recreates the API and
+      workers. Rollback is switch --area chat --to directus. Later areas (voice
+      calling, file processing, the rest) add their own area entry.
+  order:
+    - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
+    - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.
+    - Compare and switch the pilot of low-risk content reads, then isolated content and background writes.
+    - Move remaining service and raw HTTP callers in groups with their related transactions. Move account/profile, Projects/Teams/embeds, Tasks/Plans/Specifications, chat/AI/sync, Workflows, object metadata and billing according to their dependency graph. Cross-area transaction groups switch atomically.
+    - Switch user session/auth issuance and rotation only after existing-session and rollback compatibility pass.
+    - Transfer setup, tooling, test fixtures, admin sidecar, self-host upgrades, monitoring and backup/restore. Disable Directus in an isolated stop trial.
+    - Remove CMS and its setup image, runtime config, dependency edges and client adapters last. Keep physical data and legacy backup compatibility.
+  comparison: >-
+    For every operation compare success or denial, exact fields and bytes, stable
+    ordering and pagination, errors, affected row sets and side-effect intents.
+    Compare real reads with an identical isolated seed or stable snapshot. Compare
+    writes using two identical disposable test databases plus a same-database
+    old-to-new/new-to-old compatibility test. Live operation flags select only one
+    writer. Never shadow-write into shared state. Include concurrent writes, retries,
+    faults, lock contention, reconnects, crashes and switches during mixed-version
+    work. Snapshot protected tables and objects before/after cutover and rollback
+    with count/key/ciphertext digests, sequence and schema checks and expected
+    mutations isolated. Review any delta before promotion.
+  release_and_rollback: >-
+    Commit to feat/rust-data-layer, the only branch exception for this work.
+    Keep the 22 Dec release branch and shared release checks independent. Use
+    branch-only isolated CI/E2B as the proof environment. Hold until after Congress
+    if proof is incomplete. This branch is never deployed to dev or production.
+
+verifications:
+  - id: V-INVENTORY
+    kind: deterministic_check
+    required_for_done: true
+    status: pending
+    expected_evidence: Catalog-to-source inventory and per-operation caller/permission ledger with no unexplained runtime references.
+  - id: V-PARITY
+    kind: automated_test
+    required_for_done: true
+    status: pending
+    expected_evidence: Exact-source GitHub CI/E2B parity for every operation, negative account and Team access checks, full affected suites and cross-version switch/rollback.
+  - id: V-BYTES-AND-RESTORES
+    kind: automated_test
+    required_for_done: true
+    status: pending
+    expected_evidence: >-
+      Same-populated-database upgrade/rollback and fresh-install smoke, exact immutable
+      row/ciphertext checks, and backup/restore and object/Vault reference proof.
+  - id: V-LATENCY-AND-MEMORY
+    kind: deterministic_check
+    required_for_done: true
+    status: pending
+    expected_evidence: >-
+      Paired Directus-only, coexistence and Rust-only runs against the same seed,
+      Postgres version, hardware profile and request mix. Repeat warm runs and
+      record p50/p95/p99, throughput, error rate, pool wait, query time, CPU and
+      working set. Include scan/write, sync, auth, billing and sustained worker
+      traffic. Ground deltas in comparable traces. Report cgroup working set per
+      service and full Lite aggregate using the existing warm-idle protocol,
+      plus peak during load. Prove the 2.5 GB gate in isolated Linux ARM64 CI/E2B
+      on an 8 GB M1-equivalent profile, with host/VM differences listed explicitly.
+  - id: V-CMS-FREE
+    kind: automated_test
+    required_for_done: true
+    status: pending
+    expected_evidence: Full isolated stack, install/upgrade/restore and user-facing flows with CMS and its credentials absent, with private real-stack proof.

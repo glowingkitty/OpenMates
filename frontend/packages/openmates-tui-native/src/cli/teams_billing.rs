@@ -62,9 +62,17 @@ fn field(value: &Value, key: &str) -> String {
 }
 /// npm printBankTransferOrder(order, false).
 fn order_text(order: &Value) -> String {
-    let mut out = format!("\x1b[1mBank Transfer\x1b[0m\nOrder ID: {}\nCredits: {}\nAmount: EUR {}\nReference: {}\nIBAN: {}\nBIC: {}\nBank: {}\nAccount holder: {}\n",
-        field(order, "order_id"), field(order, "credits_amount"), field(order, "amount_eur"), field(order, "reference"),
-        field(order, "iban"), field(order, "bic"), field(order, "bank_name"), field(order, "account_holder_name"));
+    let mut out = format!(
+        "\x1b[1mBank Transfer\x1b[0m\nOrder ID: {}\nCredits: {}\nAmount: EUR {}\nReference: {}\nIBAN: {}\nBIC: {}\nBank: {}\nAccount holder: {}\n",
+        field(order, "order_id"),
+        field(order, "credits_amount"),
+        field(order, "amount_eur"),
+        field(order, "reference"),
+        field(order, "iban"),
+        field(order, "bic"),
+        field(order, "bank_name"),
+        field(order, "account_holder_name")
+    );
     let text = |key: &str| order[key].as_str().filter(|v| !v.is_empty());
     if let Some(line) = text("account_holder_address_line1") {
         out.push_str(&format!("Address: {line}\n"));
@@ -72,10 +80,13 @@ fn order_text(order: &Value) -> String {
     if let Some(line) = text("account_holder_address_line2") {
         out.push_str(&format!("         {line}\n"));
     }
-    let city = [text("account_holder_postal_code"), text("account_holder_city")]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>();
+    let city = [
+        text("account_holder_postal_code"),
+        text("account_holder_city"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>();
     if !city.is_empty() {
         out.push_str(&format!("         {}\n", city.join(" ")));
     }
@@ -88,9 +99,15 @@ fn order_text(order: &Value) -> String {
 }
 /// npm printBankTransferStatus(status, false).
 fn status_text(status: &Value) -> String {
-    format!("\x1b[1mBank Transfer Status\x1b[0m\nOrder ID: {}\nStatus: {}\nCredits: {}\nAmount: EUR {}\nReference: {}\nExpires: {}\n",
-        field(status, "order_id"), field(status, "status"), field(status, "credits_amount"),
-        field(status, "amount_eur"), field(status, "reference"), field(status, "expires_at"))
+    format!(
+        "\x1b[1mBank Transfer Status\x1b[0m\nOrder ID: {}\nStatus: {}\nCredits: {}\nAmount: EUR {}\nReference: {}\nExpires: {}\n",
+        field(status, "order_id"),
+        field(status, "status"),
+        field(status, "credits_amount"),
+        field(status, "amount_eur"),
+        field(status, "reference"),
+        field(status, "expires_at")
+    )
 }
 fn plain(stdout: String) -> CliOutput {
     CliOutput {
@@ -116,7 +133,9 @@ pub(super) async fn execute(i: &Invocation, client: &mut Client) -> Result<CliOu
     let command = i.command_path();
     let allowed: &[&str] = match command.as_str() {
         "teams billing address" => &["team", "team-id", "billing-address-file"],
-        "teams billing bank-transfer create" => &["team", "team-id", "credits", "billing-address-file"],
+        "teams billing bank-transfer create" => {
+            &["team", "team-id", "credits", "billing-address-file"]
+        }
         "teams billing bank-transfer status" => &["team", "team-id", "order"],
         "teams billing bank-transfer list" | "teams export" => &["team", "team-id", "output"],
         "teams import" => &["file", "team", "destination-team", "new-team-name"],
@@ -129,14 +148,23 @@ pub(super) async fn execute(i: &Invocation, client: &mut Client) -> Result<CliOu
             let action = i.positionals.first().map(String::as_str).unwrap_or("show");
             let team = team(i, 1)?;
             match action {
-                "show" => pretty(&json!({"buyer_address":client.account().buyer_address(Some(team)).await?})),
+                "show" => pretty(
+                    &json!({"buyer_address":client.account().buyer_address(Some(team)).await?}),
+                ),
                 "set" => {
-                    let address = address_file(i)?.ok_or_else(|| fail("Provide --billing-address-file <json-file>."))?;
-                    client.account().save_buyer_address(Some(team), Some(address)).await?;
+                    let address = address_file(i)?
+                        .ok_or_else(|| fail("Provide --billing-address-file <json-file>."))?;
+                    client
+                        .account()
+                        .save_buyer_address(Some(team), Some(address))
+                        .await?;
                     Ok(plain("Team billing address saved.\n".into()))
                 }
                 "clear" => {
-                    client.account().save_buyer_address(Some(team), None).await?;
+                    client
+                        .account()
+                        .save_buyer_address(Some(team), None)
+                        .await?;
                     Ok(plain("Team billing address cleared.\n".into()))
                 }
                 _ => Err(fail("Use teams billing address show, set or clear.")),
@@ -145,28 +173,54 @@ pub(super) async fn execute(i: &Invocation, client: &mut Client) -> Result<CliOu
         "teams billing bank-transfer create" => {
             let team = team(i, 0)?;
             let raw = required(i.text("credits"), "--credits <amount>")?;
-            let credits = raw.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)
+            let credits = raw
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite() && *v > 0.0)
                 .ok_or_else(|| fail(format!("Invalid --credits <amount>: {raw}")))?;
             let address = address_file(i)?;
-            let order = client.teams().create_bank_transfer(team, credits, address).await?;
-            if json { pretty(&order) } else { Ok(plain(order_text(&order))) }
+            let order = client
+                .teams()
+                .create_bank_transfer(team, credits, address)
+                .await?;
+            if json {
+                pretty(&order)
+            } else {
+                Ok(plain(order_text(&order)))
+            }
         }
         "teams billing bank-transfer status" => {
             let team = team(i, 0)?;
-            let order = required(i.text("order").or(i.positionals.get(1).map(String::as_str)), "<order-id>")?;
+            let order = required(
+                i.text("order").or(i.positionals.get(1).map(String::as_str)),
+                "<order-id>",
+            )?;
             let status = client.teams().bank_transfer_status(team, order).await?;
-            if json { pretty(&status) } else { Ok(plain(status_text(&status))) }
+            if json {
+                pretty(&status)
+            } else {
+                Ok(plain(status_text(&status)))
+            }
         }
         "teams billing bank-transfer list" => {
             let orders = client.teams().bank_transfer_orders(team(i, 0)?).await?;
-            if json { pretty(&json!({"orders":orders})) } else { pretty(&orders) }
+            if json {
+                pretty(&json!({"orders":orders}))
+            } else {
+                pretty(&orders)
+            }
         }
         "teams export" => {
             let team = team(i, 0)?;
             let output = required(i.text("output"), "--output <path>")?;
             let result = client.teams().export(team).await?;
-            let artifact = if result["artifact"].is_object() { &result["artifact"] } else { &result };
-            let mut text = serde_json::to_string_pretty(artifact).map_err(|_| fail("Team export is not JSON."))?;
+            let artifact = if result["artifact"].is_object() {
+                &result["artifact"]
+            } else {
+                &result
+            };
+            let mut text = serde_json::to_string_pretty(artifact)
+                .map_err(|_| fail("Team export is not JSON."))?;
             text.push('\n');
             write_private(output, text.as_bytes())?;
             if json {
@@ -180,22 +234,49 @@ pub(super) async fn execute(i: &Invocation, client: &mut Client) -> Result<CliOu
             }
         }
         "teams import" => {
-            let file = required(i.text("file").or(i.positionals.first().map(String::as_str)), "--file <path>")?;
+            let file = required(
+                i.text("file").or(i.positionals.first().map(String::as_str)),
+                "--file <path>",
+            )?;
             let artifact: Value = std::fs::read_to_string(file)
                 .map_err(|_| fail(format!("Could not read {file}.")))
-                .and_then(|text| serde_json::from_str(&text).map_err(|_| fail(format!("{file} is not valid JSON."))))?;
-            let mut team = i.text("team").or(i.text("destination-team")).map(str::to_owned);
-            if team.is_none() && let Some(name) = i.text("new-team-name") {
-                let created = client.teams().create(TeamCreate { name, ..Default::default() }).await?;
-                team = created["team_id"].as_str().or(created["id"].as_str()).map(str::to_owned);
+                .and_then(|text| {
+                    serde_json::from_str(&text)
+                        .map_err(|_| fail(format!("{file} is not valid JSON.")))
+                })?;
+            let mut team = i
+                .text("team")
+                .or(i.text("destination-team"))
+                .map(str::to_owned);
+            if team.is_none()
+                && let Some(name) = i.text("new-team-name")
+            {
+                let created = client
+                    .teams()
+                    .create(TeamCreate {
+                        name,
+                        ..Default::default()
+                    })
+                    .await?;
+                team = created["team_id"]
+                    .as_str()
+                    .or(created["id"].as_str())
+                    .map(str::to_owned);
             }
-            let team = team.ok_or_else(|| fail("Team import requires --team <team-id> or --new-team-name <name>."))?;
+            let team = team.ok_or_else(|| {
+                fail("Team import requires --team <team-id> or --new-team-name <name>.")
+            })?;
             pretty(&client.teams().import(&team, artifact).await?)
         }
-        _ => Err(CliError::Unsupported { command, reason: "This Team command is not ported.".into() }),
+        _ => Err(CliError::Unsupported {
+            command,
+            reason: "This Team command is not ported.".into(),
+        }),
     }
     .map_err(|error| match error {
-        CliError::Client(crate::error::Error::Invalid(message)) => CliError::Invalid(message.into()),
+        CliError::Client(crate::error::Error::Invalid(message)) => {
+            CliError::Invalid(message.into())
+        }
         other => other,
     })
 }

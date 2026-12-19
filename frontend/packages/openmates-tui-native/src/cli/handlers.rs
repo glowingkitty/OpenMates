@@ -33,7 +33,8 @@ fn supported(invocation: &Invocation) -> bool {
     if invocation.command_path() == "chat" {
         return super::goal_chat::supported(invocation);
     }
-    if invocation.command_path()=="embeds share" || super::embed_commands::supported(invocation)
+    if invocation.command_path() == "embeds share"
+        || super::embed_commands::supported(invocation)
         || super::embed_user_edit_cmd::supported(invocation)
         || super::drafts::supported(invocation)
         || super::global_history::supported(invocation)
@@ -95,7 +96,9 @@ pub fn requirements(invocation: &Invocation) -> Requirements {
         || super::parity_extras::is_public(invocation)
         || super::parity_chat_recovery::is_public(invocation)
         || super::group_help::is_root(invocation)
-        || invocation.command_path().starts_with("remote-access new-projects-folder ")
+        || invocation
+            .command_path()
+            .starts_with("remote-access new-projects-folder ")
         || !supported(invocation)
         || invocation.path.first().is_some_and(|v| v == "server");
     Requirements {
@@ -109,16 +112,34 @@ pub fn requirements(invocation: &Invocation) -> Requirements {
 }
 /// Run before opening credential storage. Help is handled directly by Clap.
 pub fn execute_public(invocation: &Invocation) -> Option<Result<CliOutput, CliError>> {
-    if invocation.command_path()=="embeds share" { if let Some(result)=super::embed_share::preflight(invocation){return Some(result);} }
+    if invocation.command_path() == "embeds share" {
+        if let Some(result) = super::embed_share::preflight(invocation) {
+            return Some(result);
+        }
+    }
     #[cfg(unix)]
-    if let Some(output) = super::remote_access::preflight(invocation) { return Some(output); }
+    if let Some(output) = super::remote_access::preflight(invocation) {
+        return Some(output);
+    }
     #[cfg(unix)]
-    if let Some(output) = super::remote_access_folder::public(invocation) { return Some(output); }
-    if let Some(output) = super::apps_run::public(invocation) { return Some(output); }
-    if let Some(output) = super::utility::public(invocation) { return Some(output); }
-    if let Some(output) = super::group_help::public(invocation) { return Some(output); }
-    if let Some(output) = super::drafts::public(invocation) { return Some(output); }
-    if let Some(output) = super::parity_chat_recovery::public(invocation) { return Some(output); }
+    if let Some(output) = super::remote_access_folder::public(invocation) {
+        return Some(output);
+    }
+    if let Some(output) = super::apps_run::public(invocation) {
+        return Some(output);
+    }
+    if let Some(output) = super::utility::public(invocation) {
+        return Some(output);
+    }
+    if let Some(output) = super::group_help::public(invocation) {
+        return Some(output);
+    }
+    if let Some(output) = super::drafts::public(invocation) {
+        return Some(output);
+    }
+    if let Some(output) = super::parity_chat_recovery::public(invocation) {
+        return Some(output);
+    }
     if let Some(help) = super::docs::public_help(invocation) {
         return Some(help);
     }
@@ -331,21 +352,32 @@ fn list_output(
 }
 // Human rendering keeps its existing bounded lane; JSON selects its own
 // source-compatible latest-30 or explicit strict full-history read.
-fn bounded_human_show(invocation:&Invocation)->bool {
-    invocation.command_path()=="chats show" && !invocation.boolean("json") && !invocation.boolean("all")
+fn bounded_human_show(invocation: &Invocation) -> bool {
+    invocation.command_path() == "chats show"
+        && !invocation.boolean("json")
+        && !invocation.boolean("all")
 }
-pub(super) fn saved_show_flags(invocation:&Invocation)->Result<(),CliError> {
-    if invocation.command_path()=="chats show" && invocation.boolean("json") {flags(invocation,&["personal","team","all","raw"])}
-    else if invocation.command_path()=="chats show" {flags(invocation,&["personal","team","all"])}
-    else {flags(invocation,&["personal","team"])}
+pub(super) fn saved_show_flags(invocation: &Invocation) -> Result<(), CliError> {
+    if invocation.command_path() == "chats show" && invocation.boolean("json") {
+        flags(invocation, &["personal", "team", "all", "raw"])
+    } else if invocation.command_path() == "chats show" {
+        flags(invocation, &["personal", "team", "all"])
+    } else {
+        flags(invocation, &["personal", "team"])
+    }
 }
-fn bounded_show_text(read:&openmates_sdk::client::saved_chat_read::SavedChatRead)->String {
-    let mut text=chat_text(&read.window.chat);
+fn bounded_show_text(read: &openmates_sdk::client::saved_chat_read::SavedChatRead) -> String {
+    let mut text = chat_text(&read.window.chat);
     if read.window.oversized_message {
         text.push_str("\nA saved message exceeds the bounded window size and was omitted.\n");
     }
-    text.push_str(&format!("\nShowing {} messages from a bounded window.",read.window.chat.messages.len()));
-    if read.window.has_more_before { text.push_str(" Use --all to request full history."); }
+    text.push_str(&format!(
+        "\nShowing {} messages from a bounded window.",
+        read.window.chat.messages.len()
+    ));
+    if read.window.has_more_before {
+        text.push_str(" Use --all to request full history.");
+    }
     text.push('\n');
     text
 }
@@ -425,7 +457,9 @@ pub async fn execute_with_delivery(
 #[derive(Clone, Copy)]
 pub enum ListReadDiagnosticStage {
     RecoveryCheckStarted,
-    RecoveryChecked { pending_or_uncertain: bool },
+    RecoveryChecked {
+        pending_or_uncertain: bool,
+    },
     CachedHit,
     /// Warm list served by one chat sync feed catch-up (architecture.sync@2).
     FeedHit,
@@ -471,11 +505,15 @@ fn notify_list_stage(
     observer: Option<&(dyn Fn(ListReadDiagnosticStage) + Send + Sync)>,
     event: ListReadDiagnosticStage,
 ) {
-    if !cfg!(panic = "unwind") { return; }
+    if !cfg!(panic = "unwind") {
+        return;
+    }
     if let Some(observer) = observer {
         // No observer result participates in auth, recovery or publication.
         // Never inspect/format a panic payload; ordinary results remain intact.
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| observer(event))) {
+        if let Err(payload) =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| observer(event)))
+        {
             // Do not run an untrusted panic payload destructor outside the catch.
             std::mem::forget(payload);
         }
@@ -501,12 +539,28 @@ pub async fn execute_with_foreground_recovery(
 /// Application output carries the exact full-read admission through its final
 /// command-runtime save. Direct library execute APIs retain their public shape.
 pub async fn execute_with_foreground_recovery_admitted(
-    invocation:&Invocation,client:&mut Client,cancel:CancellationToken,
-    context:ApplicationRecoveryContext<'_>,
-)->Result<(CliOutput,Option<openmates_sdk::client::full_chat_read::FullChatReadAdmission>),CliError> {
-    let mut full_read=None;
-    let output=execute_inner(invocation,client,cancel,Some(context.store),Some(&context),Some(&mut full_read)).await?;
-    Ok((output,full_read))
+    invocation: &Invocation,
+    client: &mut Client,
+    cancel: CancellationToken,
+    context: ApplicationRecoveryContext<'_>,
+) -> Result<
+    (
+        CliOutput,
+        Option<openmates_sdk::client::full_chat_read::FullChatReadAdmission>,
+    ),
+    CliError,
+> {
+    let mut full_read = None;
+    let output = execute_inner(
+        invocation,
+        client,
+        cancel,
+        Some(context.store),
+        Some(&context),
+        Some(&mut full_read),
+    )
+    .await?;
+    Ok((output, full_read))
 }
 #[derive(PartialEq, Eq)]
 enum SavedReadRecovery {
@@ -790,7 +844,7 @@ async fn persist_saved_read_output(
     admission: &RecoveryReadAdmission,
     cancel: &CancellationToken,
 ) -> Result<(), Error> {
-    persist_saved_read_output_with_full_read(output,client,context,admission,cancel,None).await
+    persist_saved_read_output_with_full_read(output, client, context, admission, cancel, None).await
 }
 async fn persist_saved_read_output_with_full_read(
     output: &mut CliOutput,
@@ -810,7 +864,9 @@ async fn persist_saved_read_output_with_full_read(
     };
     let client = &mut *publication.client;
     admission.check(client, context.store, cancel)?;
-    if let Some(full_read)=full_read {full_read.check(client)?;}
+    if let Some(full_read) = full_read {
+        full_read.check(client)?;
+    }
     #[cfg(test)]
     final_read_journal_test_hook::wait(cancel).await;
     // Recheck the global journal after canonical reads, before publishing the
@@ -822,10 +878,14 @@ async fn persist_saved_read_output_with_full_read(
         client.invalidate_chat_list_freshness();
     }
     admission.check(client, context.store, cancel)?;
-    if let Some(full_read)=full_read {full_read.check(client)?;}
+    if let Some(full_read) = full_read {
+        full_read.check(client)?;
+    }
     crate::session_runtime::persist(client, context.store, context.passphrase.clone()).await?;
     admission.check(client, context.store, cancel)?;
-    if let Some(full_read)=full_read {full_read.check(client)?;}
+    if let Some(full_read) = full_read {
+        full_read.check(client)?;
+    }
     publication.committed = true;
     output.stdout = std::mem::take(&mut *stdout);
     output.stderr = std::mem::take(&mut *stderr);
@@ -889,10 +949,12 @@ async fn execute_recovering_saved_read(
     store: Option<&crate::runtime_store::RuntimeStore>,
     context: &ApplicationRecoveryContext<'_>,
     plan: &SavedReadRecovery,
-    full_read_output: Option<&mut Option<openmates_sdk::client::full_chat_read::FullChatReadAdmission>>,
+    full_read_output: Option<
+        &mut Option<openmates_sdk::client::full_chat_read::FullChatReadAdmission>,
+    >,
 ) -> Result<CliOutput, CliError> {
     let mut scoped = ScopedRecoveryClient::capture(client, context, &cancel)?;
-    let mut retained_full_read=None;
+    let mut retained_full_read = None;
     let result = async {
         let client = &mut *scoped.client;
         if invocation.boolean("personal") {
@@ -921,21 +983,46 @@ async fn execute_recovering_saved_read(
             request_inventory,
         ))
         .await?;
-        let (mut output,mut full_read)=if super::full_chat_read::is_full_json(invocation) {
-            let (output,full_read)=super::full_chat_read::execute_admitted(invocation,client,&cancel,fresh_inventory).await?;
-            (output,Some(full_read))
+        let (mut output, mut full_read) = if super::full_chat_read::is_full_json(invocation) {
+            let (output, full_read) = super::full_chat_read::execute_admitted(
+                invocation,
+                client,
+                &cancel,
+                fresh_inventory,
+            )
+            .await?;
+            (output, Some(full_read))
         } else {
-            (Box::pin(execute_context_with_inventory(invocation,client,cancel.clone(),store,fresh_inventory)).await?,None)
+            (
+                Box::pin(execute_context_with_inventory(
+                    invocation,
+                    client,
+                    cancel.clone(),
+                    store,
+                    fresh_inventory,
+                ))
+                .await?,
+                None,
+            )
         };
-        persist_saved_read_output_with_full_read(&mut output, client, context, &admission, &cancel,full_read.as_ref()).await?;
+        persist_saved_read_output_with_full_read(
+            &mut output,
+            client,
+            context,
+            &admission,
+            &cancel,
+            full_read.as_ref(),
+        )
+        .await?;
         // Restoration is synchronous; refusal still wipes both rendered lanes.
-        let mut stdout=zeroize::Zeroizing::new(std::mem::take(&mut output.stdout));
-        let mut stderr=zeroize::Zeroizing::new(std::mem::take(&mut output.stderr));
-        if let Some(full_read)=&mut full_read {
-            full_read.restore_team(client,scoped.original.team_id.as_deref())?;
+        let mut stdout = zeroize::Zeroizing::new(std::mem::take(&mut output.stdout));
+        let mut stderr = zeroize::Zeroizing::new(std::mem::take(&mut output.stderr));
+        if let Some(full_read) = &mut full_read {
+            full_read.restore_team(client, scoped.original.team_id.as_deref())?;
         }
-        retained_full_read=full_read;
-        output.stdout=std::mem::take(&mut *stdout);output.stderr=std::mem::take(&mut *stderr);
+        retained_full_read = full_read;
+        output.stdout = std::mem::take(&mut *stdout);
+        output.stderr = std::mem::take(&mut *stderr);
         Ok(output)
     }
     .await;
@@ -948,14 +1035,18 @@ async fn execute_recovering_saved_read(
             Err(error.into())
         }
         (Ok(mut output), Ok(())) => {
-            if let Some(full_read)=&retained_full_read {
-                if let Err(error)=full_read.check(scoped.client) {
-                    output.stdout.zeroize();output.stderr.zeroize();return Err(error.into());
+            if let Some(full_read) = &retained_full_read {
+                if let Err(error) = full_read.check(scoped.client) {
+                    output.stdout.zeroize();
+                    output.stderr.zeroize();
+                    return Err(error.into());
                 }
             }
-            if let Some(slot)=full_read_output {*slot=retained_full_read;}
+            if let Some(slot) = full_read_output {
+                *slot = retained_full_read;
+            }
             Ok(output)
-        },
+        }
     }
 }
 async fn execute_inner(
@@ -964,7 +1055,9 @@ async fn execute_inner(
     cancel: CancellationToken,
     store: Option<&crate::runtime_store::RuntimeStore>,
     recovery: Option<&ApplicationRecoveryContext<'_>>,
-    full_read_output: Option<&mut Option<openmates_sdk::client::full_chat_read::FullChatReadAdmission>>,
+    full_read_output: Option<
+        &mut Option<openmates_sdk::client::full_chat_read::FullChatReadAdmission>,
+    >,
 ) -> Result<CliOutput, CliError> {
     if let Some(result) = execute_public(invocation) {
         return result;
@@ -974,17 +1067,33 @@ async fn execute_inner(
     }
     // A rewritten selector re-enters once through a boxed call, so this large
     // frame never holds an owned Invocation (a resolved full id returns None).
-    if let Some(selected) = Box::pin(super::chat_selector::rewrite(invocation, client, &cancel)).await? {
-        return Box::pin(execute_inner(&selected, client, cancel, store, recovery, full_read_output)).await;
+    if let Some(selected) =
+        Box::pin(super::chat_selector::rewrite(invocation, client, &cancel)).await?
+    {
+        return Box::pin(execute_inner(
+            &selected,
+            client,
+            cancel,
+            store,
+            recovery,
+            full_read_output,
+        ))
+        .await;
     }
     if invocation.command_path() == "embeds share" {
-        return Box::pin(super::embed_share::execute(invocation,client,cancel)).await;
+        return Box::pin(super::embed_share::execute(invocation, client, cancel)).await;
     }
     if super::embed_user_edit_cmd::supported(invocation) {
         return super::embed_user_edit_cmd::execute_boxed(invocation, client, cancel).await;
     }
-    if matches!(invocation.command_path().as_str(), "embeds versions show" | "embeds test-result") {
-        return Box::pin(super::embed_commands::execute_cookie_version(invocation, client, cancel)).await;
+    if matches!(
+        invocation.command_path().as_str(),
+        "embeds versions show" | "embeds test-result"
+    ) {
+        return Box::pin(super::embed_commands::execute_cookie_version(
+            invocation, client, cancel,
+        ))
+        .await;
     }
     if super::drafts::supported(invocation) {
         return Box::pin(super::drafts::execute(invocation, client, cancel)).await;
@@ -1006,7 +1115,9 @@ async fn execute_inner(
         // architecture.sync@2: with a feed cursor, the cached index plus one
         // feed catch-up replaces both the time-based receipt and phase=all.
         // Boxed: keeps the public dispatch future within its stack bound.
-        if let Some(output) = Box::pin(try_feed_chat_list(invocation, client, context, &cancel)).await? {
+        if let Some(output) =
+            Box::pin(try_feed_chat_list(invocation, client, context, &cancel)).await?
+        {
             return Ok(output);
         }
         if let Some(output) = try_warm_default_list(invocation, client, context, &cancel).await? {
@@ -1022,7 +1133,13 @@ async fn execute_inner(
         .await?;
         context.observe_list_stage(ListReadDiagnosticStage::PreDispatchPersisted);
         let result = Box::pin(execute_recovering_saved_read(
-            invocation, client, cancel, store, context, plan, full_read_output,
+            invocation,
+            client,
+            cancel,
+            store,
+            context,
+            plan,
+            full_read_output,
         ))
         .await;
         context.observe_list_stage(ListReadDiagnosticStage::ForegroundFinished);
@@ -1097,17 +1214,31 @@ async fn execute_context_with_inventory(
     if super::parity_extras::supported(invocation) {
         return Box::pin(super::parity_extras::execute(invocation, client)).await;
     }
-    if super::utility::supported(invocation) { return Box::pin(super::utility::execute(invocation, client)).await; }
-    if super::extra_ports::supported(invocation) { return Box::pin(super::extra_ports::execute(invocation, client)).await; }
+    if super::utility::supported(invocation) {
+        return Box::pin(super::utility::execute(invocation, client)).await;
+    }
+    if super::extra_ports::supported(invocation) {
+        return Box::pin(super::extra_ports::execute(invocation, client)).await;
+    }
     #[cfg(unix)]
-    if super::remote_access::supported(invocation) { return Box::pin(super::remote_access::execute(invocation, client, cancel, store)).await; }
+    if super::remote_access::supported(invocation) {
+        return Box::pin(super::remote_access::execute(
+            invocation, client, cancel, store,
+        ))
+        .await;
+    }
     if super::parity_chat_recovery::supported(invocation) {
-        return Box::pin(super::parity_chat_recovery::execute(invocation, client, cancel)).await;
+        return Box::pin(super::parity_chat_recovery::execute(
+            invocation, client, cancel,
+        ))
+        .await;
     }
     if super::teams_message::supported(invocation) {
         return Box::pin(super::teams_message::execute(invocation, client, cancel)).await;
     }
-    if super::e2b_consent_cmd::supported(invocation) { return super::e2b_consent_cmd::execute(invocation, client).await; }
+    if super::e2b_consent_cmd::supported(invocation) {
+        return super::e2b_consent_cmd::execute(invocation, client).await;
+    }
     if super::account::supported(invocation) {
         return Box::pin(super::account::execute(invocation, client)).await;
     }
@@ -1122,7 +1253,10 @@ async fn execute_context_with_inventory(
         return Box::pin(super::tasks::execute(invocation, client, cancel, store)).await;
     }
     if super::specifications::supported(invocation) {
-        return Box::pin(super::specifications::execute(invocation, client, cancel, store)).await;
+        return Box::pin(super::specifications::execute(
+            invocation, client, cancel, store,
+        ))
+        .await;
     }
     if super::plans::supported(invocation) {
         return Box::pin(super::plans::execute(invocation, client, cancel, store)).await;
@@ -1227,7 +1361,11 @@ async fn execute_context_with_inventory(
                 client.list(selected_workspace).await?
             };
             // Same overview order as the feed path (sync.overview.priority-order).
-            let items = if command == "chats" { client.order_chat_list_items_now(items) } else { items };
+            let items = if command == "chats" {
+                client.order_chat_list_items_now(items)
+            } else {
+                items
+            };
             paginated_list_output(invocation, command, items)
         }
         "chats show" | "chats messages" => {
@@ -1250,15 +1388,23 @@ async fn execute_context_with_inventory(
                 // reconcile: keeps this dispatch future within its stack bound.
                 let (text, chat_id) = (bounded_show_text(&read), read.window.chat.id.clone());
                 drop(read);
-                if let Some(read) = super::embed_update_notice::bounded_read_after_reconcile_boxed(client, id, &chat_id).await? {
+                if let Some(read) = super::embed_update_notice::bounded_read_after_reconcile_boxed(
+                    client, id, &chat_id,
+                )
+                .await?
+                {
                     return Ok(CliOutput::text(bounded_show_text(&read)));
                 }
                 return Ok(CliOutput::text(text));
             }
             if super::full_chat_read::is_full_json(invocation) {
                 let (output, _admission) = super::full_chat_read::execute_admitted(
-                    invocation, client, &cancel, fresh_inventory,
-                ).await?;
+                    invocation,
+                    client,
+                    &cancel,
+                    fresh_inventory,
+                )
+                .await?;
                 return Ok(output);
             }
             let chat = match fresh_inventory {
@@ -1581,46 +1727,93 @@ pub(super) fn display_object(value: &Value) -> String {
 }
 /// Direct Personal CLI entry installs one exact child before capturing its
 /// original restrictive output scope; no post-IO substitute admission is used.
-pub fn is_direct_apps_command(invocation:&Invocation)->bool {
-    invocation.path.first().is_some_and(|name|name=="apps")
-        && record(&invocation.path).is_some_and(|entry|entry.skill_schema.is_some())
+pub fn is_direct_apps_command(invocation: &Invocation) -> bool {
+    invocation.path.first().is_some_and(|name| name == "apps")
+        && record(&invocation.path).is_some_and(|entry| entry.skill_schema.is_some())
 }
 pub async fn execute_direct_apps_admitted(
-    invocation:&Invocation,client:&mut Client,store:&crate::runtime_store::RuntimeStore,cancel:CancellationToken,
-)->Result<(Result<CliOutput,CliError>,openmates_sdk::client::DirectAppSkillAdmission),CliError> {
-    if !is_direct_apps_command(invocation){return Err(Error::Protocol.into());}
-    if cancel.is_cancelled(){return Err(Error::Cancelled.into());}
+    invocation: &Invocation,
+    client: &mut Client,
+    store: &crate::runtime_store::RuntimeStore,
+    cancel: CancellationToken,
+) -> Result<
+    (
+        Result<CliOutput, CliError>,
+        openmates_sdk::client::DirectAppSkillAdmission,
+    ),
+    CliError,
+> {
+    if !is_direct_apps_command(invocation) {
+        return Err(Error::Protocol.into());
+    }
+    if cancel.is_cancelled() {
+        return Err(Error::Cancelled.into());
+    }
     client.set_operation_cancel(cancel.clone());
-    let admission=client.direct_app_skill_admission()?;
-    let store_generation=store.generation();
-    let mut output=PendingAppResult(Some(app_with_admission(invocation,client,&admission,Some((store,store_generation))).await));
-    if store.generation()!=store_generation{return Err(Error::Cancelled.into());}
-    if cancel.is_cancelled(){return Err(Error::Cancelled.into());}
+    let admission = client.direct_app_skill_admission()?;
+    let store_generation = store.generation();
+    let mut output = PendingAppResult(Some(
+        app_with_admission(
+            invocation,
+            client,
+            &admission,
+            Some((store, store_generation)),
+        )
+        .await,
+    ));
+    if store.generation() != store_generation {
+        return Err(Error::Cancelled.into());
+    }
+    if cancel.is_cancelled() {
+        return Err(Error::Cancelled.into());
+    }
     admission.check(client)?;
-    Ok((output.0.take().ok_or(Error::Protocol)?,admission))
+    Ok((output.0.take().ok_or(Error::Protocol)?, admission))
 }
-struct PendingAppResult(Option<Result<CliOutput,CliError>>);
+struct PendingAppResult(Option<Result<CliOutput, CliError>>);
 impl Drop for PendingAppResult {
-    fn drop(&mut self){if let Some(result)=self.0.as_mut(){match result {
-        Ok(output)=>{output.stdout.zeroize();output.stderr.zeroize();},
-        Err(error)=>super::erase_error(error),
-    }}}
+    fn drop(&mut self) {
+        if let Some(result) = self.0.as_mut() {
+            match result {
+                Ok(output) => {
+                    output.stdout.zeroize();
+                    output.stderr.zeroize();
+                }
+                Err(error) => super::erase_error(error),
+            }
+        }
+    }
 }
 struct AppTaskIds(Vec<String>);
-impl Drop for AppTaskIds {fn drop(&mut self){self.0.iter_mut().for_each(Zeroize::zeroize);}}
+impl Drop for AppTaskIds {
+    fn drop(&mut self) {
+        self.0.iter_mut().for_each(Zeroize::zeroize);
+    }
+}
 struct AppInput(Value);
-impl Drop for AppInput { fn drop(&mut self) { super::erase(&mut self.0); } }
+impl Drop for AppInput {
+    fn drop(&mut self) {
+        super::erase(&mut self.0);
+    }
+}
 async fn app(invocation: &Invocation, client: &mut Client) -> Result<CliOutput, CliError> {
-    let admission=client.direct_app_skill_admission()?;
-    let mut output=PendingAppResult(Some(app_with_admission(invocation,client,&admission,None).await));
+    let admission = client.direct_app_skill_admission()?;
+    let mut output = PendingAppResult(Some(
+        app_with_admission(invocation, client, &admission, None).await,
+    ));
     admission.check(client)?;
     output.0.take().ok_or(CliError::Client(Error::Protocol))?
 }
-async fn app_with_admission(invocation:&Invocation,client:&mut Client,
-    admission:&openmates_sdk::client::DirectAppSkillAdmission,
-    store:Option<(&crate::runtime_store::RuntimeStore,u64)>)->Result<CliOutput,CliError> {
+async fn app_with_admission(
+    invocation: &Invocation,
+    client: &mut Client,
+    admission: &openmates_sdk::client::DirectAppSkillAdmission,
+    store: Option<(&crate::runtime_store::RuntimeStore, u64)>,
+) -> Result<CliOutput, CliError> {
     admission.check(client)?;
-    if super::code_run_cmd::is_code_run(invocation){return super::code_run_cmd::execute_session(invocation,client,admission).await;}
+    if super::code_run_cmd::is_code_run(invocation) {
+        return super::code_run_cmd::execute_session(invocation, client, admission).await;
+    }
     let record = record(&invocation.path);
     let record = record
         .filter(|record| record.skill_schema.is_some())
@@ -1646,7 +1839,10 @@ async fn app_with_admission(invocation:&Invocation,client:&mut Client,
         if !value.is_object() {
             return Err(CliError::Invalid("--input must be an object.".into()));
         }
-        flags(invocation, &["input","output","output-dir","filename","no-download"])?;
+        flags(
+            invocation,
+            &["input", "output", "output-dir", "filename", "no-download"],
+        )?;
         value
     } else {
         let schema = record.skill_schema.as_ref().ok_or_else(|| {
@@ -1662,28 +1858,57 @@ async fn app_with_admission(invocation:&Invocation,client:&mut Client,
     let input = AppInput(input);
     super::generated_files::validate(invocation, &input.0)?;
     let mut original_tasks = AppTaskIds(Vec::<String>::new());
-    let executed = client.run_direct_app_skill_with_task_receipt(app, skill, input.0.clone(),
-        |ids| original_tasks.0.extend_from_slice(ids)).await;
+    let executed = client
+        .run_direct_app_skill_with_task_receipt(app, skill, input.0.clone(), |ids| {
+            original_tasks.0.extend_from_slice(ids)
+        })
+        .await;
     let mut result = AppInput(match executed {
         Ok(value) => value,
-        Err(error) if !original_tasks.0.is_empty() && matches!(error, Error::Offline | Error::Invalid(_)) => {
+        Err(error)
+            if !original_tasks.0.is_empty()
+                && matches!(error, Error::Offline | Error::Invalid(_)) =>
+        {
             // No task key or result graph is saved by this command. Original
             // validated IDs make a timeout actionable without replaying intent.
             admission.check(client)?;
-            if store.is_some_and(|(store,generation)|store.generation()!=generation){return Err(Error::Cancelled.into());}
-            let message = format!("{error} Original task IDs: {}. Generation was not retried.", original_tasks.0.join(", "));
+            if store.is_some_and(|(store, generation)| store.generation() != generation) {
+                return Err(Error::Cancelled.into());
+            }
+            let message = format!(
+                "{error} Original task IDs: {}. Generation was not retried.",
+                original_tasks.0.join(", ")
+            );
             original_tasks.0.iter_mut().for_each(Zeroize::zeroize);
-            return Err(CliError::Contract { code: "command_failed", message });
+            return Err(CliError::Contract {
+                code: "command_failed",
+                message,
+            });
         }
-        Err(error) => { original_tasks.0.iter_mut().for_each(Zeroize::zeroize); return Err(error.into()); }
+        Err(error) => {
+            original_tasks.0.iter_mut().for_each(Zeroize::zeroize);
+            return Err(error.into());
+        }
     });
     original_tasks.0.iter_mut().for_each(Zeroize::zeroize);
     admission.check(client)?;
-    let saved = super::generated_files::finish(invocation, client, admission, store, &input.0, &mut result.0).await?;
+    let saved = super::generated_files::finish(
+        invocation,
+        client,
+        admission,
+        store,
+        &input.0,
+        &mut result.0,
+    )
+    .await?;
     admission.check(client)?;
-    if invocation.boolean("json") { return CliOutput::json(&result.0); }
+    if invocation.boolean("json") {
+        return CliOutput::json(&result.0);
+    }
     let mut text = display_object(&result.0);
-    for path in saved { text.push_str(&format!("\nSaved {path}")); }
+    for path in saved {
+        text.push_str(&format!("\nSaved {path}"));
+    }
     Ok(CliOutput::text(text))
 }
 fn build_skill_input(invocation: &Invocation, schema: &Value) -> Result<Value, CliError> {
@@ -2108,7 +2333,9 @@ async fn draft_write(
     let preview = invocation
         .text("preview")
         .map_or_else(|| text.chars().take(160).collect::<String>(), str::to_owned);
-    let draft = client.save_draft_record(update, text, Some(&preview)).await?;
+    let draft = client
+        .save_draft_record(update, text, Some(&preview))
+        .await?;
     CliOutput::json(&json!({
         "chatId": draft.encrypted.chat_id,
         "encryptedDraftMd": draft.encrypted.encrypted_draft_md,
@@ -2154,7 +2381,9 @@ async fn try_feed_chat_list(
     context: &ApplicationRecoveryContext<'_>,
     cancel: &CancellationToken,
 ) -> Result<Option<CliOutput>, CliError> {
-    if !crate::session_runtime::same_personal_chat_list_scope(client, invocation) || !client.has_chat_sync_cursor() {
+    if !crate::session_runtime::same_personal_chat_list_scope(client, invocation)
+        || !client.has_chat_sync_cursor()
+    {
         return Ok(None);
     }
     let admission = RecoveryReadAdmission::capture(client, context.store, cancel)?;
@@ -2195,7 +2424,9 @@ async fn try_warm_default_list(
             Ok(pending) => !pending.is_empty(),
             Err(_) => true,
         };
-    context.observe_list_stage(ListReadDiagnosticStage::RecoveryChecked { pending_or_uncertain });
+    context.observe_list_stage(ListReadDiagnosticStage::RecoveryChecked {
+        pending_or_uncertain,
+    });
     admission.check(client, context.store, cancel)?;
     let Some(items) = client.try_cached_default_chat_list(pending_or_uncertain)? else {
         return Ok(None);

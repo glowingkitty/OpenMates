@@ -24,7 +24,6 @@ from backend.apps.events.skills.search_skill import SearchRequest, SearchSkill
 from backend.shared.app_packages import billing, loader, provider_dispatch
 from backend.shared.app_packages.overlay import apply_app_package_overlay
 from backend.shared.app_packages.runner_client import RunnerResult
-from backend.shared.python_utils.billing_utils import calculate_total_credits
 from backend.shared.python_utils.search_relevance import SearchRelevanceRankingResult
 from backend.shared.python_schemas.app_metadata_schemas import AppSkillDefinition
 from backend.tests.app_packages_test_support import (
@@ -207,47 +206,44 @@ _SITE_GROUP = {"id": 1, "results": [{"provider_id": PROVIDER_ID}], "providers": 
 _CONFERENCE_GROUP = {"id": 2, "results": [{"provider_id": BUILTIN}], "providers": [BUILTIN]}
 
 
-def _events_metadata(pricing):
-    skill = SimpleNamespace(
-        id="search", full_model_reference=None, providers=[],
-        pricing=None if pricing is None else SimpleNamespace(model_dump=lambda **_kwargs: dict(pricing)),
-    )
+def _events_metadata():
+    skill = SimpleNamespace(id="search", full_model_reference=None, providers=[], pricing=None)
     return SimpleNamespace(id="events", skills=[skill])
 
 
-def _builtin_formula(pricing, input_data) -> int:
-    """The pre-app-packages REST credit formula (one unit per request, minimum 1 without pricing)."""
-    requests = input_data.get("requests")
-    units = len(requests) if isinstance(requests, list) else 1
-    return calculate_total_credits(pricing_config=dict(pricing), units_processed=units) if pricing else 1
+def _with_usage(group, credits):
+    """A server-produced request group declaring its usage-based credits (events.search billing)."""
+    return {**group, "usage": {"credits_charged": credits}}
 
 
 # contract-test: direct surface=rest_api assertions=instance-app-packages.no-installed-provider-charges
 @pytest.mark.anyio
 @pytest.mark.parametrize("flag_on", [False, True])
-@pytest.mark.parametrize("pricing", [None, {"fixed": 7}, {"per_unit": {"credits": 3}}])
-@pytest.mark.parametrize("input_data", [{"requests": []}, {"requests": [{"id": 1}, {"id": 2}]}, {"query": "x"}])
-async def test_builtin_credit_formula_is_unchanged_without_installed_groups(monkeypatch, flag_on, pricing, input_data):
+async def test_usage_credits_are_unchanged_without_installed_groups(monkeypatch, flag_on):
+    """Without an enabled registry every group is built-in and charged its declared usage credits."""
     if not flag_on:
         monkeypatch.delenv(loader.ENABLED_ENV, raising=False)
         loader.reset_installed_packages_cache()
-    result = {"results": [_CONFERENCE_GROUP, _CONFERENCE_GROUP]} if flag_on else {"results": [_SITE_GROUP, _SITE_GROUP]}
-    credits = await apps_api.calculate_skill_credits(_events_metadata(pricing), "search", input_data, result, "events")
-    assert credits == _builtin_formula(pricing, input_data)
+    group = _CONFERENCE_GROUP if flag_on else _SITE_GROUP
+    result = {"results": [_with_usage(group, 12), _with_usage(group, 7)]}
+    two = {"requests": [{"id": 1}, {"id": 2}]}
+    credits = await apps_api.calculate_skill_credits(_events_metadata(), "search", two, result, "events")
+    assert credits == 19
 
 
 # contract-test: direct surface=rest_api assertions=instance-app-packages.no-installed-provider-charges
 @pytest.mark.anyio
 async def test_installed_only_groups_reduce_credits_and_all_installed_is_free():
-    metadata = _events_metadata({"per_unit": {"credits": 3}})
+    metadata = _events_metadata()
     two = {"requests": [{"id": 1}, {"id": 2}]}
-    mixed = {"results": [_SITE_GROUP, _CONFERENCE_GROUP]}
+    mixed = {"results": [_with_usage(_SITE_GROUP, 9), _with_usage(_CONFERENCE_GROUP, 3)]}
     assert await apps_api.calculate_skill_credits(metadata, "search", two, mixed, "events") == 3
     assert await apps_api.calculate_skill_credits(
-        metadata, "search", two, {"results": [_SITE_GROUP, _SITE_GROUP]}, "events") == 0
-    # More groups than requests cannot be matched to requests: nothing is exempt.
+        metadata, "search", two,
+        {"results": [_with_usage(_SITE_GROUP, 9), _with_usage(_SITE_GROUP, 9)]}, "events") == 0
+    # A group without declared usage is never charged, whatever the request count.
     assert await apps_api.calculate_skill_credits(
-        metadata, "search", {"requests": [{"id": 1}]}, mixed, "events") == 3
+        metadata, "search", {"requests": [{"id": 1}]}, {"results": [_SITE_GROUP, _CONFERENCE_GROUP]}, "events") == 0
 
 
 # contract-test: direct surface=rest_api assertions=instance-app-packages.no-installed-provider-charges

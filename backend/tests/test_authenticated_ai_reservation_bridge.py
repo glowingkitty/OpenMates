@@ -375,8 +375,8 @@ async def test_long_context_reservation_fits_output_and_tops_up_for_actual_opena
 async def test_hidden_usage_requires_fresh_hold_before_internal_host_fallback(monkeypatch, capacity_mode):
     pricing = _pricing()
     monkeypatch.setattr(main_processor.config_manager, "get_model_pricing", lambda *_args, **_kwargs: pricing)
-    monkeypatch.setattr(llm_utils, "resolve_default_server_from_provider_config", lambda _model: ("openai", "openai/model"))
-    monkeypatch.setattr(llm_utils, "resolve_fallback_servers_from_provider_config", lambda _model: ["mistral/model"])
+    monkeypatch.setattr(llm_utils, "resolve_default_server_from_provider_config", lambda *_args: ("openai", "openai/model"))
+    monkeypatch.setattr(llm_utils, "resolve_fallback_servers_from_provider_config", lambda *_: ["mistral/model"])
     first_hold = None
     reserve_quotes = []
 

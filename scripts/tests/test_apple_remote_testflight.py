@@ -383,13 +383,13 @@ def test_testflight_notes_options_requires_changelog() -> None:
         )
 
 
-def test_testflight_notes_options_requires_five_non_empty_lines() -> None:
+def test_testflight_notes_options_requires_two_non_empty_lines() -> None:
     apple_remote = load_apple_remote()
 
-    with pytest.raises(apple_remote.AppleRemoteError, match="at least 5 non-empty lines"):
+    with pytest.raises(apple_remote.AppleRemoteError, match="at least 2 non-empty lines"):
         apple_remote.testflight_notes_options(
             Namespace(
-                whats_new="One\n\nTwo\nThree\nFour",
+                whats_new="Only one line",
                 whats_new_file=None,
                 whats_new_locale="en-US",
             )
@@ -406,8 +406,8 @@ def test_upload_testflight_command_requires_changelog() -> None:
 def test_upload_testflight_command_rejects_short_changelog() -> None:
     apple_remote = load_apple_remote()
 
-    with pytest.raises(apple_remote.AppleRemoteError, match="at least 5 non-empty lines"):
-        apple_remote.upload_testflight_ios_command(True, whats_new="Line one\nLine two\nLine three\nLine four")
+    with pytest.raises(apple_remote.AppleRemoteError, match="at least 2 non-empty lines"):
+        apple_remote.upload_testflight_ios_command(True, whats_new="Only one line")
 
 
 def test_upload_testflight_watch_uses_watch_scheme_and_profile_contract() -> None:
@@ -496,7 +496,7 @@ def test_app_store_builds_command_can_require_valid_testflight_changelogs() -> N
 
     assert command.endswith(" org.openmates.app 5 1 en-US 0")
     assert "builds/{build_id}/betaBuildLocalizations?limit=200" in script
-    assert "MIN_TESTFLIGHT_WHATS_NEW_LINES = 5" in script
+    assert "MIN_TESTFLIGHT_WHATS_NEW_LINES = 2" in script
     assert "changelog_status=failed" in script
 
 

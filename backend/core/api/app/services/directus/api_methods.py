@@ -3,6 +3,8 @@ import asyncio
 import httpx
 from fastapi import HTTPException
 
+from backend.core.api.app.services.directus import items_gateway_routing
+
 logger = logging.getLogger(__name__)
 
 # Connection-level errors that indicate CMS is temporarily unreachable.
@@ -83,6 +85,15 @@ async def _make_api_request(self, method, url, headers=None, **kwargs):
     total_retries = max(self.max_retries, max_connection_retries)
     connection_failures = 0
 
+    # Rust items gateway: own client and token, never a Directus login or credential.
+    gateway = items_gateway_routing.resolve(method, url, getattr(self, "base_url", None))
+    if gateway is not None:
+        request_client, url = gateway
+        headers = {key: value for key, value in headers.items() if key.lower() != "authorization"}
+        caller_authorization = True
+    else:
+        request_client = self._client
+
     for attempt in range(total_retries):
         if attempt > 0:
             logger.info(f"Retry attempt {attempt} for {method} {url}")
@@ -100,7 +111,7 @@ async def _make_api_request(self, method, url, headers=None, **kwargs):
             # Define timeout per attempt (consistent with update_user)
             request_timeout = 3.0
             # Use the shared client from self._client
-            response = await self._client.request(
+            response = await request_client.request(
                 method,
                 url,
                 headers=headers,
@@ -282,11 +293,11 @@ async def delete_item(self, collection: str, item_id: str, admin_required: bool 
     url = f"{self.base_url}/items/{collection}/{item_id}"
     
     try:
+        # No explicit credential: _make_api_request uses the shared cached admin
+        # token (refreshing it on expiry) or the Rust gateway's own service token.
+        # A login here cost ~500 ms of Directus argon2 on every call.
         headers = {}
-        if admin_required:
-            token = await self.login_admin()
-            headers["Authorization"] = f"Bearer {token}"
-        
+
         response = await self._make_api_request("DELETE", url, headers=headers)
         
         if 200 <= response.status_code < 300:
@@ -322,10 +333,10 @@ async def delete_items(self, collection: str, filter_dict: dict, admin_required:
     url = f"{self.base_url}/items/{collection}"
 
     try:
+        # No explicit credential: _make_api_request uses the shared cached admin
+        # token (refreshing it on expiry) or the Rust gateway's own service token.
+        # A login here cost ~500 ms of Directus argon2 on every sweep.
         headers = {}
-        if admin_required:
-            token = await self.login_admin()
-            headers["Authorization"] = f"Bearer {token}"
 
         # Step 1: Fetch IDs of items matching the filter
         fetch_params = {

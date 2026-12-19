@@ -171,3 +171,51 @@ def test_a_project_policy_may_only_use_known_keys(tmp_path):
     with pytest.raises(disk_policy.PolicyError):
         disk_policy.project_override(tmp_path)
     assert disk_policy.project_override(tmp_path / "none") == {}
+
+
+class _Usage:
+    """shutil.disk_usage stand-in; 5 blocks are root-reserved, so used + free < total."""
+
+    def __init__(self, percent):
+        self.total, self.free = 100, 100 - percent
+        self.used = max(percent - 5, 0)
+
+
+def test_root_cleanup_counts_reserved_blocks_like_df(tmp_path):
+    # 19 Dec: used/total said 84% while df and the disk alert said 88%; the trigger skipped.
+    calls = []
+
+    def run(argv, **_):
+        calls.append(argv)
+        return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    assert disk_policy.start_root_cleanup(tmp_path, usage=_Usage(88), run=run).startswith("started")
+    assert len(calls) == 1
+
+
+def test_root_cleanup_starts_only_when_disk_is_high(tmp_path):
+    calls = []
+
+    def run(argv, **_):
+        calls.append(argv)
+        return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    assert disk_policy.start_root_cleanup(tmp_path, usage=_Usage(80), run=run).startswith("not needed")
+    assert calls == []
+    assert disk_policy.start_root_cleanup(tmp_path, usage=_Usage(89), run=run).startswith("started")
+    assert calls == [["sudo", "-n", "/usr/bin/systemctl", "start", "--no-block", disk_policy.ROOT_CLEANUP_UNIT]]
+
+
+def test_root_cleanup_reports_missing_sudoers_rule(tmp_path):
+    def run(argv, **_):
+        return type("R", (), {"returncode": 1, "stdout": "", "stderr": "sudo: a password is required"})()
+
+    assert disk_policy.start_root_cleanup(tmp_path, usage=_Usage(95), run=run) == \
+        "unavailable: sudo: a password is required"
+
+
+def test_root_setup_script_runs_daily_and_grants_only_the_root_unit():
+    script = (ROOT / "scripts" / "host-disk-root-setup.sh").read_text()
+    assert "OnCalendar=*-*-* 03:30:00 UTC" in script
+    assert "NOPASSWD: /usr/bin/systemctl start --no-block openmates-host-disk-root.service" in script
+    assert "visudo -cf" in script

@@ -77,14 +77,14 @@ final class NotificationPreviewCryptoTests: XCTestCase {
         let mixed = try payload(["preview": "Web | Search: 'synthetic query' & 3 other app skills\n\n**Ready.** [3 Images] ```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"synthetic-reference\"}\n```"])
         XCTAssertEqual(NotificationPreviewCrypto.decryptPreview(userInfo: mixed,
             privateKeyData: recipient.rawRepresentation), "Web | Search: 'synthetic query' & 3 other app skills\n\nReady. [3 Images]")
-        let named = try payload(["title": "Garden planning notes", "body": "George\nA raised bed works well."])
+        let named = try payload(["title": "Garden planning notes", "body": "A raised bed works well."])
         XCTAssertEqual(NotificationPreviewCrypto.decryptDisplay(userInfo: named,
             privateKeyData: recipient.rawRepresentation),
-            .init(title: "Garden planning notes", body: "George\nA raised bed works well."))
+            .init(title: "Garden planning notes", body: "A raised bed works well."))
         let delivery = try NotificationPreviewCrypto.previewForDelivery(
             userInfo: named, category: "OPENMATES_CHAT_MESSAGE", requestID: "synthetic-apns-request",
             loadPrivateKey: { recipient.rawRepresentation })
-        XCTAssertEqual(delivery, .init(title: "Garden planning notes", body: "George\nA raised bed works well."))
+        XCTAssertEqual(delivery, .init(title: "Garden planning notes", body: "A raised bed works well."))
         let failures: [(NotificationPreviewCrypto.Failure, () throws -> Data?)] = [
             (.keyMissing, { nil }),
             (.keychain(errSecInteractionNotAllowed), { throw KeychainError.loadFailed(errSecInteractionNotAllowed) }),
@@ -101,6 +101,42 @@ final class NotificationPreviewCryptoTests: XCTestCase {
         XCTAssertNil(NotificationPreviewCrypto.decryptPreview(userInfo: mixed,
             privateKeyData: Curve25519.KeyAgreement.PrivateKey().rawRepresentation))
     }
+    // contract-test: direct surface=gui.apple assertions=apple-notifications.preview.readable,apple-notifications.action.direct-reply
+    func testReplyBindingFailureKeepsDecryptedPreviewAndOnlyDisablesReply() throws {
+        let recipient = Curve25519.KeyAgreement.PrivateKey()
+        let ephemeral = Curve25519.KeyAgreement.PrivateKey()
+        let key = try ephemeral.sharedSecretFromKeyAgreement(with: recipient.publicKey)
+            .hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data(),
+                sharedInfo: Data("openmates-apns-notification-v1".utf8), outputByteCount: 32)
+        func encode(_ data: Data) -> String {
+            data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+                .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        }
+        func payload(_ fields: [String: Any]) throws -> [AnyHashable: Any] {
+            let box = try AES.GCM.seal(try JSONSerialization.data(withJSONObject: fields), using: key)
+            return ["encrypted_notification": ["version": NotificationPreviewCrypto.encryptionVersion,
+                "ephemeral_public_key": encode(ephemeral.publicKey.rawRepresentation),
+                "nonce": encode(box.nonce.withUnsafeBytes { Data($0) }),
+                "ciphertext": encode(box.ciphertext + box.tag)]]
+        }
+        // A reply context that cannot be bound (here: malformed) must not hide the preview.
+        let named = try payload(["title": "Morning briefing", "body": "Three meetings today.",
+                                 "reply_context": ["unexpected": true]])
+        var replyFailures: [NotificationPreviewCrypto.Failure] = []
+        let display = try NotificationPreviewCrypto.previewForDelivery(
+            userInfo: named, category: "OPENMATES_CHAT_MESSAGE", requestID: "synthetic-apns-request",
+            loadPrivateKey: { recipient.rawRepresentation }, onReplyUnavailable: { replyFailures.append($0) })
+        XCTAssertEqual(display, .init(title: "Morning briefing", body: "Three meetings today."))
+        XCTAssertEqual(replyFailures, [.invalidReplyContext])
+        // Without any readable display the reply failure is still the reported reason.
+        let replyOnly = try payload(["reply_context": ["unexpected": true]])
+        XCTAssertThrowsError(try NotificationPreviewCrypto.previewForDelivery(
+            userInfo: replyOnly, category: "OPENMATES_CHAT_MESSAGE", requestID: "synthetic-apns-request",
+            loadPrivateKey: { recipient.rawRepresentation })) {
+            XCTAssertEqual($0 as? NotificationPreviewCrypto.Failure, .invalidReplyContext)
+        }
+    }
+
     // contract-test: supporting surface=gui.apple assertions=apple-notifications.payload.privacy-safe,apple-notifications.preview.readable
     func testDisplayReadyPreviewPreservesSkillSummaryResponseStartAndInlineMarkers() {
         let prefix = "Web | Search: 'GPT6.1 Astra' & 3 other app skills"

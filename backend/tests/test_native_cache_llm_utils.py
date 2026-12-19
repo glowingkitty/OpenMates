@@ -65,7 +65,7 @@ def _context():
 
 
 def _setup(monkeypatch):
-    monkeypatch.setattr(llm_utils.config_manager, "get_model_pricing", lambda *_: _pricing())
+    monkeypatch.setattr(llm_utils.config_manager, "get_model_pricing", lambda *_, **__: _pricing())
     monkeypatch.setattr(llm_utils.config_manager, "get_provider_config", lambda *_: {})
     monkeypatch.setattr(llm_utils, "resolve_default_server_from_provider_config",
                         lambda *_: ("openai", "openai/gpt-6-astra"))
@@ -88,7 +88,7 @@ def _setup_anthropic(monkeypatch):
     pricing["default_server"] = "anthropic"
     pricing["servers"] = [{"id": "anthropic", "model_id": "claude-haiku-5-5"}]
     pricing["cache_pricing"]["eligible_hosts"] = ["anthropic"]
-    monkeypatch.setattr(llm_utils.config_manager, "get_model_pricing", lambda *_: pricing)
+    monkeypatch.setattr(llm_utils.config_manager, "get_model_pricing", lambda *_, **__: pricing)
     monkeypatch.setattr(llm_utils, "resolve_default_server_from_provider_config",
                         lambda *_: ("anthropic", "anthropic/claude-haiku-5-5"))
     monkeypatch.setattr(llm_utils, "resolve_fallback_servers_from_provider_config", lambda *_: [])
@@ -204,7 +204,7 @@ def test_anthropic_quote_contains_inline_changes_and_private_replay(monkeypatch)
     pricing["default_server"] = "anthropic"
     pricing["servers"] = [{"id": "anthropic", "model_id": "claude-sonnet-5-5"}]
     pricing["cache_pricing"]["eligible_hosts"] = ["anthropic"]
-    monkeypatch.setattr(llm_utils.config_manager, "get_model_pricing", lambda *_: pricing)
+    monkeypatch.setattr(llm_utils.config_manager, "get_model_pricing", lambda *_, **__: pricing)
     context = _context()
     context.update({
         "model_id": "anthropic/claude-sonnet-5-5",
@@ -248,7 +248,7 @@ def test_anthropic_tool_free_followup_keeps_private_replay_without_baseline(monk
 def test_native_route_uses_configured_direct_model_alias(monkeypatch):
     pricing = _pricing()
     pricing["servers"][0]["model_id"] = "gpt-6-astra-2026-09-04"
-    monkeypatch.setattr(llm_utils.config_manager, "get_model_pricing", lambda *_: pricing)
+    monkeypatch.setattr(llm_utils.config_manager, "get_model_pricing", lambda *_, **__: pricing)
     context = _context()
     context["server_model_id"] = "gpt-6-astra-2026-09-04"
     assert llm_utils.native_cache_route("openai/gpt-6-astra") == (

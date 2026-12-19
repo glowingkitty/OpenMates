@@ -17,9 +17,10 @@
 use super::*;
 use openmates_sdk::remote_command::{
     RemoteAccessSource, RemoteCommandError, RemoteCommandPermissions, ResourceKind,
-    disable_preset_grant, disable_resource_grant, enable_preset_grant, enable_credential_grant, enable_network_grant,
-    enable_writable_grant, list_preset_grants, list_remote_access_sources, list_resource_grants,
-    load_remote_command_permissions, remote_command_preset_digest, select_remote_command_source,
+    disable_preset_grant, disable_resource_grant, enable_credential_grant, enable_network_grant,
+    enable_preset_grant, enable_writable_grant, list_preset_grants, list_remote_access_sources,
+    list_resource_grants, load_remote_command_permissions, remote_command_preset_digest,
+    select_remote_command_source,
 };
 use openmates_sdk::work::REMOTE_COMMAND_FOCUS_INACTIVE;
 use std::path::{Path, PathBuf};
@@ -248,8 +249,13 @@ async fn presets(i: &Invocation, service: &mut Projects<'_>) -> Result<CliOutput
         // writing the grant; a grant without it must not be written.
         "enable" => {
             super::command_protection::ensure(super::command_protection::inspect())?;
-            let grant = enable_preset_grant(state_dir, project_id, Path::new(&source.root_path), preset_id)
-                .map_err(remote)?;
+            let grant = enable_preset_grant(
+                state_dir,
+                project_id,
+                Path::new(&source.root_path),
+                preset_id,
+            )
+            .map_err(remote)?;
             output(
                 i,
                 json!({"project_id":project_id,"source_id":source.source_id,"grant":grant}),

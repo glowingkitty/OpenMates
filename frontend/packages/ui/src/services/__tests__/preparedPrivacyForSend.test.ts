@@ -98,23 +98,23 @@ describe('prepared Personal privacy', () => {
   });
 
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,ai-model-routing.preprocessing.prepared-privacy
-  it('decrypts the enhanced opt-out while retaining the complete basic policy', async () => {
+  it('ignores an old stored enhanced opt-out while retaining the complete basic policy', async () => {
     const service = await import('../preparedPrivacyForSend');
     const privacy = await service.compilePersonalPrivacy({ ...snapshot(), memories: [...snapshot().memories,
       { id: 'preferences', app_id: 'privacy', item_type: 'pii_detection_settings', encrypted_item_json:
         JSON.stringify({ masterEnabled: true, enhancedEnabled: false, categories: { phone_numbers: false } }) },
     ] });
-    expect(privacy).toMatchObject({ enabled: true, enhancedEnabled: false });
+    expect(privacy).toMatchObject({ enabled: true, enhancedEnabled: true });
     expect(privacy.options.personalDataEntries).toContainEqual(expect.objectContaining({ textToHide: 'Secret Orchard' }));
-    expect(privacy.options.disabledCategories).toEqual(new Set(['phone_numbers']));
+    expect(privacy.options.disabledCategories).toEqual(new Set(['cities', 'organisations', 'phone_numbers']));
     expect((await service.compilePersonalPrivacy(snapshot())).enhancedEnabled).toBe(true);
   });
 
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,ai-model-routing.preprocessing.prepared-privacy
-  it('rejects an unacknowledged enhanced opt-out when server authority still enables it', async () => {
+  it('rejects an unacknowledged master-switch change when server authority still enables it', async () => {
     const service = await import('../preparedPrivacyForSend');
     mocks.handlers.get('server_capabilities')!({ capabilities: ['personal_send_context_snapshot_v2'] });
-    mocks.settings.update(value => ({ ...value, enhancedEnabled: false }));
+    mocks.settings.update(value => ({ ...value, masterEnabled: false }));
     mocks.waitMutations.mockResolvedValue(false);
     mocks.send.mockImplementation(async (_type: string, request: any) =>
       mocks.handlers.get('personal_send_context_snapshot_result')!({ ...full('send', request), personal_memories: {
@@ -143,7 +143,7 @@ describe('prepared Personal privacy', () => {
   });
 
   // contract-test: direct surface=gui.web assertions=ai-model-routing.preprocessing.prepared-privacy
-  it.each(['text', 'replacement', 'enabled', 'address', 'removal', 'category', 'master', 'enhanced', 'pending'])(
+  it.each(['text', 'replacement', 'enabled', 'address', 'removal', 'category', 'master', 'pending'])(
     'rejects a real %s policy change during snapshot compilation', async change => {
       const service = await import('../preparedPrivacyForSend');
       mocks.handlers.get('server_capabilities')!({ capabilities: ['personal_send_context_snapshot_v2'] });
@@ -161,7 +161,6 @@ describe('prepared Personal privacy', () => {
         if (change === 'removal') mocks.entries.set([]);
         if (change === 'category') mocks.settings.set({ masterEnabled: true, enhancedEnabled: true, categories: { email: false, phone: true } });
         if (change === 'master') mocks.settings.set({ masterEnabled: false, enhancedEnabled: true, categories: { email: true, phone: true } });
-        if (change === 'enhanced') mocks.settings.update(s => ({ ...s, enhancedEnabled: false }));
         if (change === 'pending') mocks.pending = true;
         return value;
       });

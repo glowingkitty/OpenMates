@@ -1,5 +1,5 @@
 # contract-test-file: infrastructure
-"""A due reminder must not fire after its Directus owner disappears."""
+"""A due reminder must not fire after its durable owner disappears."""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from backend.apps.reminder import tasks as reminder_tasks
+from backend.core.api.app.services.directus.user_identity_methods import UserIdentityMethods
 
 
 USER_ID = "11111111-1111-4111-8111-111111111111"
@@ -38,6 +39,7 @@ def _worker(*, owner_rows=None, owner_error=None, retire=True, user_id=USER_ID):
         reminder=SimpleNamespace(update_reminder=AsyncMock(return_value=retire)),
         chat=SimpleNamespace(create_chat_in_directus=AsyncMock(return_value=({"id": "chat"}, False))),
     )
+    directus.user_identity = UserIdentityMethods(directus)
     encryption = SimpleNamespace(
         decrypt_with_user_key=AsyncMock(side_effect=[user_id, "test reminder prompt"]),
     )

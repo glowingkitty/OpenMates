@@ -19,6 +19,7 @@ from backend.core.api.app.services.remote_command_service import (
 from backend.shared.python_utils.terminal_output_safety import (
     sanitize_terminal_output_for_model,
 )
+from backend.shared.python_utils.tracing.ws_span_helper import end_ws_handler_span, start_ws_handler_span
 
 
 REMOTE_COMMAND_UPSTREAM_TRUNCATION_MARKER = (
@@ -123,77 +124,81 @@ async def handle_remote_command_origin_completion(
     user_id: str,
     device_fingerprint_hash: str,
     payload: dict[str, Any],
-    **_: Any,
+    user_otel_attrs: dict | None = None, **_: Any,
 ) -> None:
     """Scan transient decrypted output, finalize once, and resume inference."""
-
+    _otel_span, _otel_token = start_ws_handler_span("remote_command_origin_completion", user_id, payload, user_otel_attrs)
     try:
-        submitted = RemoteCommandOriginCompletion.model_validate(payload)
-        if not manager.can_execute_remote_command_job(
-            user_id, device_fingerprint_hash, submitted.chat_id
-        ):
-            raise RemoteCommandError("origin_completion_client_not_current", status_code=403)
 
-        focus = await ProjectWriteAuthorizationService(
-            directus_service, cache_service
-        ).get_active_focus(user_id=user_id, chat_id=submitted.chat_id)
-        if not focus or focus.get("project_id") != submitted.project_id:
-            raise RemoteCommandError("project_focus_required", status_code=403)
+        try:
+            submitted = RemoteCommandOriginCompletion.model_validate(payload)
+            if not manager.can_execute_remote_command_job(
+                user_id, device_fingerprint_hash, submitted.chat_id
+            ):
+                raise RemoteCommandError("origin_completion_client_not_current", status_code=403)
 
-        service = RemoteCommandService(cache_service)
-        job = await service.require_origin_job(
-            user_id=user_id,
-            execution_id=submitted.execution_id,
-            chat_id=submitted.chat_id,
-            project_id=submitted.project_id,
-        )
-        if job.get("state") == "TERMINAL":
-            if job.get("result_status") != submitted.result_status:
-                raise RemoteCommandError("completion_mismatch", status_code=409)
+            focus = await ProjectWriteAuthorizationService(
+                directus_service, cache_service
+            ).get_active_focus(user_id=user_id, chat_id=submitted.chat_id)
+            if not focus or focus.get("project_id") != submitted.project_id:
+                raise RemoteCommandError("project_focus_required", status_code=403)
+
+            service = RemoteCommandService(cache_service)
+            job = await service.require_origin_job(
+                user_id=user_id,
+                execution_id=submitted.execution_id,
+                chat_id=submitted.chat_id,
+                project_id=submitted.project_id,
+            )
+            if job.get("state") == "TERMINAL":
+                if job.get("result_status") != submitted.result_status:
+                    raise RemoteCommandError("completion_mismatch", status_code=409)
+                await websocket.send_json(
+                    {
+                        "type": "remote_command_origin_completion_ack",
+                        "payload": service.public_summary(job),
+                    }
+                )
+                return
+            if (
+                job.get("state") != "AWAITING_ORIGIN_COMPLETION"
+                or job.get("result_status") != submitted.result_status
+            ):
+                raise RemoteCommandError("origin_completion_not_ready", status_code=409)
+
+            outcome = await complete_remote_command_output(
+                websocket=websocket,
+                cache_service=cache_service,
+                service=service,
+                job=job,
+                user_id=user_id,
+                execution_id=submitted.execution_id,
+                chat_id=submitted.chat_id,
+                project_id=submitted.project_id,
+                result_status=submitted.result_status,
+                model_text=submitted.model_text,
+                upstream_truncated=submitted.upstream_truncated,
+                omitted_chars=submitted.omitted_chars,
+            )
+            completed_job = outcome["job"]
             await websocket.send_json(
                 {
                     "type": "remote_command_origin_completion_ack",
-                    "payload": service.public_summary(job),
+                    "payload": service.public_summary(completed_job),
                 }
             )
-            return
-        if (
-            job.get("state") != "AWAITING_ORIGIN_COMPLETION"
-            or job.get("result_status") != submitted.result_status
-        ):
-            raise RemoteCommandError("origin_completion_not_ready", status_code=409)
-
-        outcome = await complete_remote_command_output(
-            websocket=websocket,
-            cache_service=cache_service,
-            service=service,
-            job=job,
-            user_id=user_id,
-            execution_id=submitted.execution_id,
-            chat_id=submitted.chat_id,
-            project_id=submitted.project_id,
-            result_status=submitted.result_status,
-            model_text=submitted.model_text,
-            upstream_truncated=submitted.upstream_truncated,
-            omitted_chars=submitted.omitted_chars,
-        )
-        completed_job = outcome["job"]
-        await websocket.send_json(
-            {
-                "type": "remote_command_origin_completion_ack",
-                "payload": service.public_summary(completed_job),
-            }
-        )
-    except (ValidationError, RemoteCommandError, ProjectWriteAuthorizationError) as exc:
-        code = getattr(exc, "code", None)
-        if not isinstance(code, str):
-            code = "invalid_remote_command_message" if isinstance(exc, ValidationError) else "remote_command_failed"
-        await websocket.send_json(
-            {
-                "type": "remote_command_error",
-                "payload": {
-                    "execution_id": payload.get("execution_id"),
-                    "code": code,
-                },
-            }
-        )
+        except (ValidationError, RemoteCommandError, ProjectWriteAuthorizationError) as exc:
+            code = getattr(exc, "code", None)
+            if not isinstance(code, str):
+                code = "invalid_remote_command_message" if isinstance(exc, ValidationError) else "remote_command_failed"
+            await websocket.send_json(
+                {
+                    "type": "remote_command_error",
+                    "payload": {
+                        "execution_id": payload.get("execution_id"),
+                        "code": code,
+                    },
+                }
+            )
+    finally:
+        end_ws_handler_span(_otel_span, _otel_token)

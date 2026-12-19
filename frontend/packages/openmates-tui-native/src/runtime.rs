@@ -15,9 +15,8 @@ use crossterm::{
 use futures_util::StreamExt;
 use openmates::{
     client::{
-        CachedChatFilePublication, CachedChatFileReader, CachedChatWindow,
-        ChatInvalidation, ChatMonitorAccessDenial, ChatSelectionUpdate,
-        Client, FreshChatInventory,
+        CachedChatFilePublication, CachedChatFileReader, CachedChatWindow, ChatInvalidation,
+        ChatMonitorAccessDenial, ChatSelectionUpdate, Client, FreshChatInventory,
     },
     completion_recovery_adapter::{
         self, CanonicalRecoveryPersistence, CompletionRecoveryPumpOptions,
@@ -30,7 +29,9 @@ use openmates::{
     storage::{CacheBytes, Session},
     ui::{Ui, UiCommand},
 };
-use openmates_sdk::view_model::{self as core_view, RequestId, RevocationHandle, ViewCommand, ViewCore};
+use openmates_sdk::view_model::{
+    self as core_view, RequestId, RevocationHandle, ViewCommand, ViewCore,
+};
 use ratatui::{Terminal, backend::CrosstermBackend};
 use std::{
     io::{self, IsTerminal, Write},
@@ -40,17 +41,17 @@ use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use zeroize::{Zeroize, Zeroizing};
 
-#[path = "runtime_core_host.rs"]
-mod core_host;
-#[path = "runtime_send_stream.rs"]
-mod send_stream;
-#[path = "runtime_offline.rs"]
-mod offline;
 #[cfg(target_os = "linux")]
 #[path = "runtime_benchmark_identity.rs"]
 mod benchmark_identity;
+#[path = "runtime_core_host.rs"]
+mod core_host;
+#[path = "runtime_offline.rs"]
+mod offline;
 #[path = "runtime_saved_send_admissions.rs"]
 mod saved_send_admissions;
+#[path = "runtime_send_stream.rs"]
+mod send_stream;
 
 struct TerminalGuard {
     was_raw: bool,
@@ -118,73 +119,119 @@ struct NativeAuthPublication {
 }
 impl NativeAuthPublication {
     fn into_auth(self) -> Result<(String, Option<u64>)> {
-        if self.request.is_cancelled() || !self.owner.store_generation.is_current()
+        if self.request.is_cancelled()
+            || !self.owner.store_generation.is_current()
             || !self.owner.views.is_owner_admission_current()
-            || self.expires_at.is_some_and(|at| at <= now_ms()) {
+            || self.expires_at.is_some_and(|at| at <= now_ms())
+        {
             return Err(Error::Cancelled);
         }
         Ok((self.username, self.expires_at))
     }
 }
 #[derive(Clone, Copy)]
-enum MonitorAdmission { Ready, Offline(Error), Denied(Error) }
+enum MonitorAdmission {
+    Ready,
+    Offline(Error),
+    Denied(Error),
+}
 impl NativeCachedChatViews {
-    async fn publish(&self, id: &str, epoch: Stamp, cancel: CancellationToken) -> Result<Option<Reply>> {
+    async fn publish(
+        &self,
+        id: &str,
+        epoch: Stamp,
+        cancel: CancellationToken,
+    ) -> Result<Option<Reply>> {
         if self.security != epoch.security || !self.store_generation.is_current() {
             return Err(Error::Cancelled);
         }
-        let Some(publication) = self.views.clone().read(id.to_owned(), cancel).await? else { return Ok(None); };
-        if !self.store_generation.is_current() { return Err(Error::Cancelled); }
-        Ok(Some(Reply { epoch, view: View::CachedChat(NativeCachedChatPublication {
-            publication, store_generation: self.store_generation.clone(),
-        }) }))
+        let Some(publication) = self.views.clone().read(id.to_owned(), cancel).await? else {
+            return Ok(None);
+        };
+        if !self.store_generation.is_current() {
+            return Err(Error::Cancelled);
+        }
+        Ok(Some(Reply {
+            epoch,
+            view: View::CachedChat(NativeCachedChatPublication {
+                publication,
+                store_generation: self.store_generation.clone(),
+            }),
+        }))
     }
 }
 impl NativeCachedChatPublication {
     fn into_window(self) -> Result<CachedChatWindow> {
-        if !self.store_generation.is_current() { return Err(Error::Cancelled); }
+        if !self.store_generation.is_current() {
+            return Err(Error::Cancelled);
+        }
         let mut window = self.publication.into_window()?;
-        if !self.store_generation.is_current() { window.zeroize(); return Err(Error::Cancelled); }
+        if !self.store_generation.is_current() {
+            window.zeroize();
+            return Err(Error::Cancelled);
+        }
         Ok(window)
     }
 }
 fn close_cached_views(receiver: &watch::Receiver<Option<NativeCachedChatViews>>) {
     let current = receiver.borrow().clone();
-    if let Some(current) = current { current.views.close(); }
+    if let Some(current) = current {
+        current.views.close();
+    }
 }
 /// Paint a core window reply. A force-logout, revocation or owner change may
 /// arrive while the reply waits in the bounded channel: the late fence drops
 /// it, and a rejected open completion also hides the cached chat.
 fn apply_window(ui: &mut Ui, window: core_host::Fenced<core_view::ChatWindowRecord>) {
     use core_view::ChatWindowSource as Source;
-    let source=window.value.source;
+    let source = window.value.source;
     match window.into_inner().and_then(|record| {
         let chat = core_host::chat_from_window(&record)?;
-        if matches!(source, Source::Canonical | Source::Live | Source::LiveSettled) {
+        if matches!(
+            source,
+            Source::Canonical | Source::Live | Source::LiveSettled
+        ) {
             ui.update_saved_queue_labels(&record);
         }
         Ok(chat)
     }) {
-        Ok(chat)=>match source {
-            Source::Cached|Source::FirstPage=>ui.set_cached_chat(chat),
-            Source::CacheSettled=>ui.set_settled_chat(chat),
+        Ok(chat) => match source {
+            Source::Cached | Source::FirstPage => ui.set_cached_chat(chat),
+            Source::CacheSettled => ui.set_settled_chat(chat),
             Source::Canonical if chat.messages.is_empty() => {
                 ui.set_chat(chat);
                 ui.set_status("This saved chat has no messages");
             }
-            Source::Canonical=>ui.set_chat(chat),
-            Source::CachedOffline=>ui.set_cached_chat_offline(chat),
-            Source::Live=>ui.apply_live_selection(ChatSelectionUpdate::Updated(chat)),
-            Source::LiveSettled=>ui.apply_live_selection(ChatSelectionUpdate::CacheSettled(chat)),
+            Source::Canonical => ui.set_chat(chat),
+            Source::CachedOffline => ui.set_cached_chat_offline(chat),
+            Source::Live => ui.apply_live_selection(ChatSelectionUpdate::Updated(chat)),
+            Source::LiveSettled => ui.apply_live_selection(ChatSelectionUpdate::CacheSettled(chat)),
         },
-        Err(_) if matches!(source,Source::FirstPage|Source::CacheSettled|Source::Canonical)=>ui.hide_cached_chat(),
-        Err(_)=>{},
+        Err(_)
+            if matches!(
+                source,
+                Source::FirstPage | Source::CacheSettled | Source::Canonical
+            ) =>
+        {
+            ui.hide_cached_chat()
+        }
+        Err(_) => {}
     }
 }
 /// Monitor denials apply only to the original security epoch and monitor.
-fn apply_monitor_denial(ui: &mut Ui, current: Stamp, origin: Stamp, error: Error, lifetime: &CancellationToken) -> bool {
-    if current.security != origin.security || lifetime.is_cancelled()
-        || !matches!(error, Error::Expired | Error::Authentication | Error::Forbidden)
+fn apply_monitor_denial(
+    ui: &mut Ui,
+    current: Stamp,
+    origin: Stamp,
+    error: Error,
+    lifetime: &CancellationToken,
+) -> bool {
+    if current.security != origin.security
+        || lifetime.is_cancelled()
+        || !matches!(
+            error,
+            Error::Expired | Error::Authentication | Error::Forbidden
+        )
     {
         return false;
     }
@@ -227,14 +274,32 @@ enum View {
     ChatUnavailable(String),
     CachedChat(NativeCachedChatPublication),
     ChatOpenFailed(Error),
-    Sent { request: RequestId, chat: Chat, message_ids: [Option<String>; 2] },
-    SendQueued { request: RequestId, chat_id: String, message_id: Option<String>, mode: Option<openmates_sdk::SendQueueMode> },
-    SendFailed { request: RequestId, error: Error },
-    StopResult { request: RequestId, result: Result<()> },
+    Sent {
+        request: RequestId,
+        chat: Chat,
+        message_ids: [Option<String>; 2],
+    },
+    SendQueued {
+        request: RequestId,
+        chat_id: String,
+        message_id: Option<String>,
+        mode: Option<openmates_sdk::SendQueueMode>,
+    },
+    SendFailed {
+        request: RequestId,
+        error: Error,
+    },
+    StopResult {
+        request: RequestId,
+        result: Result<()>,
+    },
     Monitor(Error, CancellationToken),
     AccessDenied(ChatMonitorAccessDenial, CancellationToken),
     Item(Workspace, Item),
-    Stream { request: RequestId, update: StreamUpdate },
+    Stream {
+        request: RequestId,
+        update: StreamUpdate,
+    },
     PairUri(String),
     PairPin,
     Share(String),
@@ -253,27 +318,49 @@ struct Stamp {
 // One opportunistic cached paint for an admitted Open that had no reader yet.
 // This stores selectors/lifetime only; SDK publications retain actual authority.
 type CachedRead = futures_util::future::BoxFuture<'static, Result<Option<Reply>>>;
-struct PendingCachedSelection { id:String,epoch:Stamp,request:CancellationToken }
+struct PendingCachedSelection {
+    id: String,
+    epoch: Stamp,
+    request: CancellationToken,
+}
 impl Drop for PendingCachedSelection {
-    fn drop(&mut self) { self.request.cancel(); }
+    fn drop(&mut self) {
+        self.request.cancel();
+    }
 }
 impl PendingCachedSelection {
     fn read(&self, reader: NativeCachedChatViews) -> CachedRead {
         let (id, epoch, token) = (self.id.clone(), self.epoch, self.request.clone());
         Box::pin(async move { reader.publish(&id, epoch, token).await })
     }
-    fn is_current(&self,current:Stamp,authenticated:bool)->bool {authenticated&&self.epoch==current&&!self.request.is_cancelled()}
-    fn is_completed_by(&self,reply:&Reply)->bool {
+    fn is_current(&self, current: Stamp, authenticated: bool) -> bool {
+        authenticated && self.epoch == current && !self.request.is_cancelled()
+    }
+    fn is_completed_by(&self, reply: &Reply) -> bool {
         // Any accepted global denial/error closes the opportunity. Successful
         // view completion must match this exact selection, never a Boot Done.
         match &reply.view {
-            View::SignedOut|View::Failed(_)|View::ChatOpenFailed(Error::Expired|Error::Authentication|Error::Forbidden)=>return true,
-            View::AccessDenied(_,lifetime)=>return !lifetime.is_cancelled(),
-            View::Monitor(Error::Expired|Error::Authentication|Error::Forbidden,lifetime)=>return !lifetime.is_cancelled(),
-            _=>{},
+            View::SignedOut
+            | View::Failed(_)
+            | View::ChatOpenFailed(Error::Expired | Error::Authentication | Error::Forbidden) => {
+                return true;
+            }
+            View::AccessDenied(_, lifetime) => return !lifetime.is_cancelled(),
+            View::Monitor(Error::Expired | Error::Authentication | Error::Forbidden, lifetime) => {
+                return !lifetime.is_cancelled();
+            }
+            _ => {}
         }
-        self.epoch==reply.epoch&&(matches!(&reply.view,View::Window(window) if completes_open(window.value.source))
-            ||matches!(&reply.view,View::ChatOpenFailed(_)|View::Sent { .. }|View::Item(..)|View::MutationSucceeded|View::Done))
+        self.epoch == reply.epoch
+            && (matches!(&reply.view,View::Window(window) if completes_open(window.value.source))
+                || matches!(
+                    &reply.view,
+                    View::ChatOpenFailed(_)
+                        | View::Sent { .. }
+                        | View::Item(..)
+                        | View::MutationSucceeded
+                        | View::Done
+                ))
     }
 }
 /// Window sources that settle an open (a cached or first page still refreshes).
@@ -282,7 +369,10 @@ fn completes_open(source: core_view::ChatWindowSource) -> bool {
     matches!(source, Canonical | CacheSettled | CachedOffline)
 }
 fn is_live(source: core_view::ChatWindowSource) -> bool {
-    matches!(source, core_view::ChatWindowSource::Live | core_view::ChatWindowSource::LiveSettled)
+    matches!(
+        source,
+        core_view::ChatWindowSource::Live | core_view::ChatWindowSource::LiveSettled
+    )
 }
 struct Reply {
     epoch: Stamp,
@@ -291,9 +381,16 @@ struct Reply {
 impl Stamp {
     fn accepts(self, reply: &Reply) -> bool {
         let view_bound = match &reply.view {
-            View::ChatOpenFailed(Error::Expired | Error::Authentication | Error::Forbidden) => false,
+            View::ChatOpenFailed(Error::Expired | Error::Authentication | Error::Forbidden) => {
+                false
+            }
             View::Window(window) => !is_live(window.value.source),
-            View::CachedChat(_) | View::OfflineWindow(_) | View::ChatOpenFailed(_) | View::Item(..) | View::Share(_) | View::MutationSucceeded => true,
+            View::CachedChat(_)
+            | View::OfflineWindow(_)
+            | View::ChatOpenFailed(_)
+            | View::Item(..)
+            | View::Share(_)
+            | View::MutationSucceeded => true,
             _ => false,
         };
         reply.epoch.security == self.security && (reply.epoch.view == self.view || !view_bound)
@@ -313,16 +410,31 @@ enum Work {
     Monitor,
     Live,
     /// A streamed send ended: publish its sent chat or settle its error.
-    Send { request: RequestId, chat_id: Option<String>, text: String, turn_cancel: CancellationToken },
-    StopReply { request: RequestId, chat_id: String, task_id: String },
-    SendFinished(RequestId, Box<Result<openmates_sdk::view_model::SendReceipt>>),
+    Send {
+        request: RequestId,
+        chat_id: Option<String>,
+        text: String,
+        turn_cancel: CancellationToken,
+    },
+    StopReply {
+        request: RequestId,
+        chat_id: String,
+        task_id: String,
+    },
+    SendFinished(
+        RequestId,
+        Box<Result<openmates_sdk::view_model::SendReceipt>>,
+    ),
 }
 type BackgroundReadPreempt = std::sync::Arc<std::sync::Mutex<Option<CancellationToken>>>;
 /// Interactive chat reads and sends take priority over optional background reads.
 fn preempts_background_read(command: &UiCommand) -> bool {
     matches!(
         command,
-        UiCommand::Open(Workspace::Chats, _) | UiCommand::Refresh(Workspace::Chats) | UiCommand::LoadMoreChats | UiCommand::Send { .. }
+        UiCommand::Open(Workspace::Chats, _)
+            | UiCommand::Refresh(Workspace::Chats)
+            | UiCommand::LoadMoreChats
+            | UiCommand::Send { .. }
     )
 }
 fn track_background_read(slot: &BackgroundReadPreempt, token: &CancellationToken) {
@@ -335,7 +447,10 @@ fn preempt_background_read(slot: &BackgroundReadPreempt) {
         token.cancel();
     }
 }
-fn register_boot_sync(slot: &BackgroundReadPreempt, requests: &mpsc::Receiver<Request>) -> CancellationToken {
+fn register_boot_sync(
+    slot: &BackgroundReadPreempt,
+    requests: &mpsc::Receiver<Request>,
+) -> CancellationToken {
     let token = CancellationToken::new();
     track_background_read(slot, &token);
     // The actor might have observed an empty queue before this branch won.
@@ -383,7 +498,10 @@ async fn run_terminal(args: Args) -> Result<()> {
     // round trip before the first frame and fails startup after crossterm's
     // 2 s timeout on terminals that never answer it. The new Terminal's empty
     // back buffer already forces a complete first draw.
-    execute!(terminal.backend_mut(), terminal::Clear(terminal::ClearType::All))?;
+    execute!(
+        terminal.backend_mut(),
+        terminal::Clear(terminal::ClearType::All)
+    )?;
     let mut ui = if args.demo {
         Ui::demo(20, 25)
     } else {
@@ -411,7 +529,17 @@ async fn run_terminal(args: Args) -> Result<()> {
     } else {
         let shutdown = stop.clone();
         Some(tokio::spawn(async move {
-            actor(args, receiver, controls, decisions, replies, cached_sender, shutdown, actor_preempt).await
+            actor(
+                args,
+                receiver,
+                controls,
+                decisions,
+                replies,
+                cached_sender,
+                shutdown,
+                actor_preempt,
+            )
+            .await
         }))
     };
     if !demo {
@@ -443,9 +571,9 @@ async fn run_terminal(args: Args) -> Result<()> {
     let mut monitor_retry = None;
     let mut membership_check = None;
     let mut clipboard = None;
-    let mut pending_cached_selection:Option<PendingCachedSelection>=None;
+    let mut pending_cached_selection: Option<PendingCachedSelection> = None;
     let mut pending_cached_read: Option<CachedRead> = None;
-    let mut cached_channel_open=true;
+    let mut cached_channel_open = true;
     let interrupt = tokio::signal::ctrl_c();
     tokio::pin!(interrupt);
     #[cfg(unix)]
@@ -718,10 +846,17 @@ async fn run_terminal(args: Args) -> Result<()> {
                 UiCommand::StopSend { request, task } => {
                     if let Some((chat_id, task_id)) = task {
                         let stop = Request {
-                            epoch, work: Work::StopReply { request, chat_id, task_id },
+                            epoch,
+                            work: Work::StopReply {
+                                request,
+                                chat_id,
+                                task_id,
+                            },
                             cancel: active.clone(),
                         };
-                        if priority.send(stop).is_err() { ui.stop_result(request, Err(Error::Offline)); }
+                        if priority.send(stop).is_err() {
+                            ui.stop_result(request, Err(Error::Offline));
+                        }
                     } else if send_admissions.cancel_waiting(request) {
                         send_cancellations.remove(&request);
                         ui.send_failed(request, "Follow-up stopped before sending.");
@@ -762,10 +897,12 @@ async fn run_terminal(args: Args) -> Result<()> {
                     // A follow-up into the chat that is streaming keeps the view epoch:
                     // the first send's replies stay current.
                     let followup = matches!(&command, UiCommand::Send { chat_id, .. } if ui.is_streaming_chat(chat_id.as_deref()));
-                    if !followup && matches!(
-                        command,
-                        UiCommand::Open(..) | UiCommand::Refresh(_) | UiCommand::Send { .. }
-                    ) {
+                    if !followup
+                        && matches!(
+                            command,
+                            UiCommand::Open(..) | UiCommand::Refresh(_) | UiCommand::Send { .. }
+                        )
+                    {
                         epoch.view = epoch.view.wrapping_add(1);
                     }
                     let preempt_background = preempts_background_read(&command);
@@ -778,7 +915,7 @@ async fn run_terminal(args: Args) -> Result<()> {
                             | UiCommand::Unlock { .. }
                     ) {
                         close_cached_views(&cached_views);
-                        staged_chat_items=None;
+                        staged_chat_items = None;
                         active.cancel();
                         send_cancellations.clear();
                         drop(send_admissions.clear());
@@ -796,35 +933,62 @@ async fn run_terminal(args: Args) -> Result<()> {
                     }
                     // Race the selected file against canonical open on independent
                     // lanes. A removed selection cancels its own file read only.
-                    pending_cached_selection=None;
-                    pending_cached_read=None;
+                    pending_cached_selection = None;
+                    pending_cached_read = None;
                     if let UiCommand::Open(Workspace::Chats, id) = &command {
                         ui.hide_cached_chat();
                         ui.set_status("Opening saved chat…");
                         if authenticated {
-                            let selection = PendingCachedSelection { id: id.clone(), epoch, request: active.child_token() };
-                            pending_cached_read = cached_views.borrow().clone().map(|reader| selection.read(reader));
+                            let selection = PendingCachedSelection {
+                                id: id.clone(),
+                                epoch,
+                                request: active.child_token(),
+                            };
+                            pending_cached_read = cached_views
+                                .borrow()
+                                .clone()
+                                .map(|reader| selection.read(reader));
                             pending_cached_selection = Some(selection);
                         }
                     }
-                    if !matches!(command, UiCommand::MarkRead(_)) { ui.set_busy(true); }
+                    if !matches!(command, UiCommand::MarkRead(_)) {
+                        ui.set_busy(true);
+                    }
                     let critical = matches!(command, UiCommand::Logout | UiCommand::SwitchTeam(_));
                     #[cfg(target_os = "linux")]
                     let benchmark_selection = match &command {
-                        UiCommand::Open(Workspace::Chats, id) if authenticated && benchmark_identity.is_some() => Some(id.clone()),
+                        UiCommand::Open(Workspace::Chats, id)
+                            if authenticated && benchmark_identity.is_some() =>
+                        {
+                            Some(id.clone())
+                        }
                         _ => None,
                     };
                     let (work, send_id) = match command {
                         UiCommand::Send { chat_id, text } => {
-                            let request = RequestId(SEND_REQUEST_IDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+                            let request = RequestId(
+                                SEND_REQUEST_IDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+                            );
                             ui.register_send(request, chat_id.as_deref(), &text, followup);
                             let turn_cancel = active.child_token();
                             send_cancellations.insert(request, turn_cancel.clone());
-                            (Work::Send { request, chat_id, text, turn_cancel }, Some(request))
+                            (
+                                Work::Send {
+                                    request,
+                                    chat_id,
+                                    text,
+                                    turn_cancel,
+                                },
+                                Some(request),
+                            )
                         }
                         other => (Work::Command(other), None),
                     };
-                    let request = Request { epoch, work, cancel: active.clone() };
+                    let request = Request {
+                        epoch,
+                        work,
+                        cancel: active.clone(),
+                    };
                     let Some(request) = send_admissions.stage(request) else {
                         dirty = true;
                         continue;
@@ -838,20 +1002,26 @@ async fn run_terminal(args: Args) -> Result<()> {
                         preempt_background_read(&background_read_preempt);
                     }
                     #[cfg(target_os = "linux")]
-                    if delivered && let (Some(probe), Some(id)) = (&benchmark_identity, benchmark_selection) {
+                    if delivered
+                        && let (Some(probe), Some(id)) = (&benchmark_identity, benchmark_selection)
+                    {
                         probe.selected(&id);
                     }
                     if !delivered {
-                        pending_cached_selection=None;
+                        pending_cached_selection = None;
                         let error = "The client is busy. Cancel the current operation and retry.";
                         if let Some(request) = send_id {
                             send_cancellations.remove(&request);
                             ui.send_failed(request, error);
                             saved_send_admissions::retain_waiting_after_failure(
-                                &mut send_admissions, &mut ui, &mut send_cancellations, request,
+                                &mut send_admissions,
+                                &mut ui,
+                                &mut send_cancellations,
+                                request,
                             );
+                        } else {
+                            ui.set_error(error);
                         }
-                        else { ui.set_error(error); }
                     }
                 }
             }
@@ -995,12 +1165,8 @@ impl CanonicalRecoveryPersistence for RecoveryPersistence {
             self.check(client, cancel)?;
             // Core commit/resume already strictly reread exact canonical
             // ciphertext. Do not substitute public open_chat's offline fallback.
-            openmates::session_runtime::persist(
-                client,
-                &self.store,
-                self.passphrase.clone(),
-            )
-            .await?;
+            openmates::session_runtime::persist(client, &self.store, self.passphrase.clone())
+                .await?;
             self.check(client, cancel)
         })
     }
@@ -1062,7 +1228,11 @@ async fn finish_admitted_startup_cohort(
     StartupPhase::Hydrate.record(&hydrated);
     if matches!(
         hydrated,
-        Err(Error::Authentication | Error::Expired | Error::Forbidden | Error::VerificationRequired | Error::Cancelled)
+        Err(Error::Authentication
+            | Error::Expired
+            | Error::Forbidden
+            | Error::VerificationRequired
+            | Error::Cancelled)
     ) {
         return hydrated;
     }
@@ -1121,8 +1291,11 @@ async fn actor(
         .map_err(|_| Error::Forbidden)?;
         let store = RuntimeStore::new(Some(profile.state_dir), args.encrypted_vault).await?;
         let passphrase = SharedPassphrase::default();
-        let mut core = ViewCore::new(client, store.shell().clone(),
-            openmates::session_runtime::shared_credentials(&store, passphrase.clone()));
+        let mut core = ViewCore::new(
+            client,
+            store.shell().clone(),
+            openmates::session_runtime::shared_credentials(&store, passphrase.clone()),
+        );
         core.set_eager_cached_content(false);
         core.enable_recently_opened_chats();
         Ok::<_, Error>(Actor {
@@ -1176,59 +1349,80 @@ async fn actor(
     live_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut boot_sync: Option<Stamp> = None;
     let mut inspirations: Option<Stamp> = None;
-    while let Some(request) = { state.core.release(); tokio::select! {
-        biased;
-        _=stop.cancelled()=>None,
-        request=controls.recv()=>request,
-        request=requests.recv()=>request,
-        // Only when no command is queued: a chat Open never waits behind it.
-        _=std::future::ready(()), if boot_sync.is_some() => {
-            let token = register_boot_sync(&background_read_preempt, &requests);
-            boot_sync.take().map(|epoch| Request { epoch, work: Work::BootSync, cancel: token })
-        },
-        _=std::future::ready(()), if inspirations.is_some() && boot_sync.is_none() => {
-            let token = state.live_cancel.child_token();
-            track_background_read(&background_read_preempt, &token);
-            inspirations.take().map(|epoch| Request { epoch, work: Work::Inspirations, cancel: token })
-        },
-        outcome = finished.recv() => outcome.map(|(epoch, request, result)| Request {
-            epoch, work: Work::SendFinished(request, Box::new(result)), cancel: CancellationToken::new() }),
-        _=live_tick.tick(), if state.core.monitor_valid() && !state.live_cancel.is_cancelled() => {
-            let token = state.live_cancel.child_token();
-            track_background_read(&background_read_preempt, &token);
-            Some(Request { epoch: state.live_epoch, work: Work::Live, cancel: token })
-        },
-    } } {
-        let preemptible = matches!(&request.work, Work::BootSync | Work::Inspirations | Work::Live);
+    while let Some(request) = {
+        state.core.release();
+        tokio::select! {
+            biased;
+            _=stop.cancelled()=>None,
+            request=controls.recv()=>request,
+            request=requests.recv()=>request,
+            // Only when no command is queued: a chat Open never waits behind it.
+            _=std::future::ready(()), if boot_sync.is_some() => {
+                let token = register_boot_sync(&background_read_preempt, &requests);
+                boot_sync.take().map(|epoch| Request { epoch, work: Work::BootSync, cancel: token })
+            },
+            _=std::future::ready(()), if inspirations.is_some() && boot_sync.is_none() => {
+                let token = state.live_cancel.child_token();
+                track_background_read(&background_read_preempt, &token);
+                inspirations.take().map(|epoch| Request { epoch, work: Work::Inspirations, cancel: token })
+            },
+            outcome = finished.recv() => outcome.map(|(epoch, request, result)| Request {
+                epoch, work: Work::SendFinished(request, Box::new(result)), cancel: CancellationToken::new() }),
+            _=live_tick.tick(), if state.core.monitor_valid() && !state.live_cancel.is_cancelled() => {
+                let token = state.live_cancel.child_token();
+                track_background_read(&background_read_preempt, &token);
+                Some(Request { epoch: state.live_epoch, work: Work::Live, cancel: token })
+            },
+        }
+    } {
+        let preemptible = matches!(
+            &request.work,
+            Work::BootSync | Work::Inspirations | Work::Live
+        );
         // Cover input arriving between the ready branch and token registration.
         if preemptible && !requests.is_empty() {
             request.cancel.cancel();
         }
         state.core.acquire().await;
-        let background = matches!(&request.work, Work::Live | Work::Inspirations | Work::Command(UiCommand::MarkRead(_)));
+        let background = matches!(
+            &request.work,
+            Work::Live | Work::Inspirations | Work::Command(UiCommand::MarkRead(_))
+        );
         let unlocking_vault = state.pair_phase == 0
             && matches!(&request.work, Work::Command(UiCommand::Unlock { .. }));
-        let booting = unlocking_vault || matches!(
-            &request.work,
-            Work::Boot | Work::Command(UiCommand::Login { .. })
-        );
+        let booting = unlocking_vault
+            || matches!(
+                &request.work,
+                Work::Boot | Work::Command(UiCommand::Login { .. })
+            );
         let syncing = matches!(&request.work, Work::BootSync);
         let loading_inspirations = matches!(&request.work, Work::Inspirations);
-        let opening_chat = matches!(&request.work, Work::Command(UiCommand::Open(Workspace::Chats, _)));
+        let opening_chat = matches!(
+            &request.work,
+            Work::Command(UiCommand::Open(Workspace::Chats, _))
+        );
         let send_id = match &request.work {
             Work::Send { request, .. } | Work::SendFinished(request, _) => Some(*request),
             _ => None,
         };
-        let stop_id = if let Work::StopReply { request, .. } = &request.work { Some(*request) } else { None };
+        let stop_id = if let Work::StopReply { request, .. } = &request.work {
+            Some(*request)
+        } else {
+            None
+        };
         let epoch = request.epoch;
         let cancel = request.cancel.clone();
         let was_offline = state.offline_personal.is_some();
         let mut result = state.dispatch(request, &replies).await;
         // A send now streams on its own task beside this loop; its end returns
         // as `Work::SendFinished` and is settled below like any request.
-        if std::mem::take(&mut state.send_streaming) && result.is_ok() { continue; }
+        if std::mem::take(&mut state.send_streaming) && result.is_ok() {
+            continue;
+        }
         if preemptible {
-            if let Ok(mut slot) = background_read_preempt.lock() { slot.take(); }
+            if let Ok(mut slot) = background_read_preempt.lock() {
+                slot.take();
+            }
         }
         if background && preemptible && result == Err(Error::Cancelled) && cancel.is_cancelled() {
             if loading_inspirations {
@@ -1238,13 +1432,22 @@ async fn actor(
         }
         if syncing {
             // A preempted background sync resumes once the queue is idle again.
-            if result == Err(Error::Cancelled) && cancel.is_cancelled() && state.core.client_mut().session().is_some() {
+            if result == Err(Error::Cancelled)
+                && cancel.is_cancelled()
+                && state.core.client_mut().session().is_some()
+            {
                 boot_sync = Some(epoch);
                 continue;
             }
-            if state.core.client_mut().session().is_some() { inspirations = Some(epoch); }
+            if state.core.client_mut().session().is_some() {
+                inspirations = Some(epoch);
+            }
         }
-        if booting && result.is_ok() && state.offline_personal.is_none() && state.core.client_mut().session().is_some() {
+        if booting
+            && result.is_ok()
+            && state.offline_personal.is_none()
+            && state.core.client_mut().session().is_some()
+        {
             boot_sync = Some(epoch);
         }
         if opening_chat && !was_offline && matches!(result, Err(Error::Forbidden)) {
@@ -1257,25 +1460,37 @@ async fn actor(
             // Retire this optional presentation on every failed read. Known
             // auth/access denial keeps it closed until a new monitor owner
             // lifetime is admitted; other failures retain canonical recovery.
-            if matches!(result, Err(Error::Expired | Error::Authentication | Error::Forbidden)) {
+            if matches!(
+                result,
+                Err(Error::Expired | Error::Authentication | Error::Forbidden)
+            ) {
                 state.cached_views_blocked = true;
             }
-            if state.cached_views_blocked { state.retire_cached_views(); }
+            if state.cached_views_blocked {
+                state.retire_cached_views();
+            }
         } else if !background {
             state.stage_cached_views(epoch);
         }
         // Even if cancellation dropped a stalled protocol future, its queued
         // Submitted/Admitted fences must reach the UI before a failure restores text.
-        let relay = state.relay.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+        let relay = state
+            .relay
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
         if let Some(relay) = relay {
             let _ = relay.await;
         }
         // Completed unlock failures already cleared the passphrase. Only a
         // cancelled future that left an eligible save in flight may drain it.
-        let drain_unlock = unlocking_vault && cancel.is_cancelled() && state.passphrase.is_some()
+        let drain_unlock = unlocking_vault
+            && cancel.is_cancelled()
+            && state.passphrase.is_some()
             && (state.trusted_path.is_none() || state.trusted_verified);
         if result.is_err()
-            && !was_offline && (!unlocking_vault || drain_unlock)
+            && !was_offline
+            && (!unlocking_vault || drain_unlock)
             && result != Err(Error::Expired)
             && state.core.client_mut().session().is_some()
             && state.pair_phase == 0
@@ -1293,7 +1508,8 @@ async fn actor(
             }
         }
         if opening_chat {
-            openmates_sdk::startup_diagnostics::StartupPhase::OpenSelectionCompleted.record(&result);
+            openmates_sdk::startup_diagnostics::StartupPhase::OpenSelectionCompleted
+                .record(&result);
         }
         if let Err(mut error) = result {
             if unlocking_vault {
@@ -1316,15 +1532,28 @@ async fn actor(
             } else if unlocking_vault {
                 // Submission consumed the form and its secret. Offer a fresh
                 // empty form before showing the original failure.
-                let _ = replies.send(Reply { epoch, view: View::Unlock }).await;
+                let _ = replies
+                    .send(Reply {
+                        epoch,
+                        view: View::Unlock,
+                    })
+                    .await;
             }
             let _ = replies
                 .send(Reply {
                     epoch,
-                    view: if let Some(request) = send_id { View::SendFailed { request, error } }
-                        else if let Some(request) = stop_id { View::StopResult { request, result: Err(error) } }
-                        else if opening_chat { View::ChatOpenFailed(error) }
-                        else { View::Failed(error) },
+                    view: if let Some(request) = send_id {
+                        View::SendFailed { request, error }
+                    } else if let Some(request) = stop_id {
+                        View::StopResult {
+                            request,
+                            result: Err(error),
+                        }
+                    } else if opening_chat {
+                        View::ChatOpenFailed(error)
+                    } else {
+                        View::Failed(error)
+                    },
                 })
                 .await;
         }
@@ -1402,11 +1631,15 @@ impl Actor {
         let monitor = self.core.chat_monitor();
         let generation = self.store.generation_guard();
         let staged = self.core.client().stage_cached_chat_file_reader(
-            monitor, self.store.shell().cache().clone(), CancellationToken::new(),
+            monitor,
+            self.store.shell().cache().clone(),
+            CancellationToken::new(),
         );
         let next = match staged {
             Ok(views) if generation.is_current() => Some(NativeCachedChatViews {
-                views: std::sync::Arc::new(views), store_generation: generation, security: epoch.security,
+                views: std::sync::Arc::new(views),
+                store_generation: generation,
+                security: epoch.security,
             }),
             // Optional cached presentation never substitutes for failed auth or
             // durability. The original canonical path still reports its result.
@@ -1444,25 +1677,39 @@ impl Actor {
         self.core.persist().await
     }
     async fn authorized(&mut self, replies: &mpsc::Sender<Reply>, epoch: Stamp) -> Result<()> {
-        self.authorized_with_inventory(replies, epoch, false).await.map(|_| ())
+        self.authorized_with_inventory(replies, epoch, false)
+            .await
+            .map(|_| ())
     }
-    async fn authorized_with_inventory(&mut self, replies: &mpsc::Sender<Reply>, epoch: Stamp,
-        inventory: bool) -> Result<Option<FreshChatInventory>> {
+    async fn authorized_with_inventory(
+        &mut self,
+        replies: &mpsc::Sender<Reply>,
+        epoch: Stamp,
+        inventory: bool,
+    ) -> Result<Option<FreshChatInventory>> {
         self.authorized_admission(replies, epoch).await?;
         self.recover_before_view_with_inventory(replies, epoch, None, false, inventory)
-            .await.map(|outcome| outcome.fresh_inventory)
+            .await
+            .map(|outcome| outcome.fresh_inventory)
     }
     async fn monitor(&mut self, replies: &mpsc::Sender<Reply>, epoch: Stamp) -> Result<()> {
         self.monitor_admission(replies, epoch).await.map(|_| ())
     }
-    async fn monitor_admission(&mut self, replies: &mpsc::Sender<Reply>, epoch: Stamp) -> Result<MonitorAdmission> {
+    async fn monitor_admission(
+        &mut self,
+        replies: &mpsc::Sender<Reply>,
+        epoch: Stamp,
+    ) -> Result<MonitorAdmission> {
         self.core.begin_client_operation(&self.live_cancel);
         // Periodic membership checks do not reconnect a healthy monitor or
         // manufacture another initial full-refresh event every 30 seconds.
         if self.core.chat_monitor().is_some_and(|m| m.is_valid()) {
             let previous = self.core.client().clone_session();
             let checked = self.core.validate_chat_monitor().await;
-            let security = matches!(checked, Err(Error::Expired | Error::Authentication | Error::Forbidden));
+            let security = matches!(
+                checked,
+                Err(Error::Expired | Error::Authentication | Error::Forbidden)
+            );
             let admission = match checked {
                 Ok(()) => MonitorAdmission::Ready,
                 Err(error) if security => MonitorAdmission::Denied(error),
@@ -1521,11 +1768,16 @@ impl Actor {
         if matches!(started, Err(Error::Offline)) && self.offline_expected.is_some() {
             return Ok(MonitorAdmission::Offline(Error::Offline));
         }
-        if let Ok(monitor) = &started && !self.offline_principal_matches() {
+        if let Ok(monitor) = &started
+            && !self.offline_principal_matches()
+        {
             monitor.close();
             return Err(Error::Expired);
         }
-        let security = matches!(&started, Err(Error::Expired | Error::Authentication | Error::Forbidden));
+        let security = matches!(
+            &started,
+            Err(Error::Expired | Error::Authentication | Error::Forbidden)
+        );
         if security {
             let error = started.as_ref().err().copied().ok_or(Error::Protocol)?;
             Self::emit(replies, epoch, View::Monitor(error, lifetime.clone())).await?;
@@ -1556,7 +1808,7 @@ impl Actor {
             Err(error) => {
                 Self::emit(replies, epoch, View::Monitor(error, lifetime)).await?;
                 Ok(MonitorAdmission::Offline(error))
-            },
+            }
         }
     }
     fn recovery_due(&self) -> bool {
@@ -1579,11 +1831,16 @@ impl Actor {
         force: bool,
     ) -> Result<bool> {
         self.recover_before_view_with_inventory(replies, epoch, selected, force, false)
-            .await.map(|outcome| outcome.canonical_changed)
+            .await
+            .map(|outcome| outcome.canonical_changed)
     }
     async fn recover_before_view_with_inventory(
-        &mut self, replies: &mpsc::Sender<Reply>, epoch: Stamp, selected: Option<String>,
-        force: bool, inventory: bool,
+        &mut self,
+        replies: &mpsc::Sender<Reply>,
+        epoch: Stamp,
+        selected: Option<String>,
+        force: bool,
+        inventory: bool,
     ) -> Result<CompletionRecoveryPumpOutcome> {
         if !force && !self.recovery_due() {
             return Ok(CompletionRecoveryPumpOutcome::default());
@@ -1673,9 +1930,7 @@ impl Actor {
                 let mut security = (error == Error::Expired).then_some(Error::Expired);
                 // Generic job/Direct Forbidden is not an account revocation.
                 // Fresh current session/Team admission confirms any scope clear.
-                if error == Error::Forbidden
-                    && self.core.chat_monitor().is_some()
-                {
+                if error == Error::Forbidden && self.core.chat_monitor().is_some() {
                     match self.core.validate_chat_monitor().await {
                         Err(denial @ (Error::Expired | Error::Forbidden)) => {
                             security = Some(denial)
@@ -1764,7 +2019,11 @@ impl Actor {
             self.last_live_hint = self.live_pending.take();
             return Ok(());
         }
-        if !self.core.chat_monitor().is_some_and(|monitor| monitor.is_valid()) {
+        if !self
+            .core
+            .chat_monitor()
+            .is_some_and(|monitor| monitor.is_valid())
+        {
             return Ok(());
         }
         let Some(hint) = self.live_pending.as_ref() else {
@@ -1773,8 +2032,14 @@ impl Actor {
         // Core live read: the open chat is the selected chat; read, exact
         // cache+session save and ACK, commit, then list and window events.
         self.core.begin_client_operation(&self.live_cancel);
-        let sink = core_host::TerminalSink::new(replies, self.live_epoch, self.store.generation_guard(), &self.live_cancel).live()
-            .owned_by(&self.core, self.core.open_chat_id());
+        let sink = core_host::TerminalSink::new(
+            replies,
+            self.live_epoch,
+            self.store.generation_guard(),
+            &self.live_cancel,
+        )
+        .live()
+        .owned_by(&self.core, self.core.open_chat_id());
         let refreshed = self.core.refresh_live(hint, &sink, &self.live_cancel).await;
         if refreshed.is_err() {
             openmates::native_chat_open_trace::phase("live.refresh", refreshed);
@@ -1803,7 +2068,8 @@ impl Actor {
                     if let ChatMonitorAccessDenial::ChatUnavailable { chat_id } = &denial {
                         self.core.close_chat(chat_id);
                     }
-                    self.invalidate_vault_receipt(self.core.client().clone_session()).await?;
+                    self.invalidate_vault_receipt(self.core.client().clone_session())
+                        .await?;
                     let lifetime = self.live_lifetime.clone().unwrap_or_default();
                     Self::emit(
                         replies,
@@ -1837,8 +2103,12 @@ impl Actor {
                 Ok(())
             }
             Err(error @ (Error::Offline | Error::Protocol | Error::Io)) => {
-                openmates_sdk::startup_diagnostics::StartupPhase::LiveCanonicalRead
-                    .record(&Err::<(), _>(error));
+                openmates_sdk::startup_diagnostics::StartupPhase::LiveCanonicalRead.record(&Err::<
+                    (),
+                    _,
+                >(
+                    error,
+                ));
                 // A failed read has no write retry. Preserve hint until a
                 // bounded later canonical read; rotated cookies remain durable.
                 self.core
@@ -1867,7 +2137,11 @@ impl Actor {
     }
     /// The home banner is optional: a failed read leaves the banner empty and
     /// never fails the actor request.
-    async fn home_inspirations(&mut self, replies: &mpsc::Sender<Reply>, epoch: Stamp) -> Result<()> {
+    async fn home_inspirations(
+        &mut self,
+        replies: &mpsc::Sender<Reply>,
+        epoch: Stamp,
+    ) -> Result<()> {
         if self.core.client().session().is_none() {
             return Ok(());
         }
@@ -1920,7 +2194,10 @@ impl Actor {
         }
         self.store
             .begin_session_cancellable(
-                self.core.client_mut().clone_session().ok_or(Error::Authentication)?,
+                self.core
+                    .client_mut()
+                    .clone_session()
+                    .ok_or(Error::Authentication)?,
                 cancel.clone(),
             )
             .await?;
@@ -1946,7 +2223,16 @@ impl Actor {
         self.authorized(replies, epoch).await?;
         let items = self.core.client_mut().list(Workspace::Chats).await?;
         self.persist().await?;
-        Self::emit(replies, epoch, View::Items(Workspace::Chats, core_view::arrange_chat_list(self.core.client(), items), self.core.client().chat_total_count())).await
+        Self::emit(
+            replies,
+            epoch,
+            View::Items(
+                Workspace::Chats,
+                core_view::arrange_chat_list(self.core.client(), items),
+                self.core.client().chat_total_count(),
+            ),
+        )
+        .await
     }
     async fn abort_pair(&mut self) -> Result<()> {
         let prepared = self.pair_phase == 4;
@@ -1976,14 +2262,24 @@ impl Actor {
                 return Box::pin(self.offline_dispatch(request, replies)).await;
             }
         }
-        if matches!(&request.work, Work::Command(
-            UiCommand::Logout | UiCommand::SwitchTeam(_) | UiCommand::Login { .. }
-            | UiCommand::BeginPair | UiCommand::PairPin { .. } | UiCommand::Unlock { .. }
-        )) {
+        if matches!(
+            &request.work,
+            Work::Command(
+                UiCommand::Logout
+                    | UiCommand::SwitchTeam(_)
+                    | UiCommand::Login { .. }
+                    | UiCommand::BeginPair
+                    | UiCommand::PairPin { .. }
+                    | UiCommand::Unlock { .. }
+            )
+        ) {
             self.retire_cached_views();
         }
         let logout = matches!(&request.work, Work::Command(UiCommand::Logout));
-        if !matches!(&request.work, Work::Live | Work::Inspirations | Work::SendFinished(..)) {
+        if !matches!(
+            &request.work,
+            Work::Live | Work::Inspirations | Work::SendFinished(..)
+        ) {
             self.live_cancel = request.cancel.clone();
         }
         if matches!(
@@ -2039,7 +2335,10 @@ impl Actor {
         // operation through the existing admission/cancellation boundary.
         // A preempted background sync yields at once; its effects are fenced
         // like any other dropped operation and it reruns from the start.
-        let grace = if matches!(&request.work, Work::BootSync | Work::Inspirations | Work::Live) {
+        let grace = if matches!(
+            &request.work,
+            Work::BootSync | Work::Inspirations | Work::Live
+        ) {
             Duration::ZERO
         } else {
             Duration::from_secs(2)
@@ -2076,9 +2375,15 @@ impl Actor {
             }),
             Work::BootSync => Box::pin(async move {
                 self.core.begin_client_operation(&cancel);
-                let sink = core_host::TerminalSink::new(replies, epoch, self.store.generation_guard(), &cancel)
-                    .owned_by(&self.core, None);
-                let request = RequestId(SEND_REQUEST_IDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+                let sink = core_host::TerminalSink::new(
+                    replies,
+                    epoch,
+                    self.store.generation_guard(),
+                    &cancel,
+                )
+                .owned_by(&self.core, None);
+                let request =
+                    RequestId(SEND_REQUEST_IDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
                 use openmates_sdk::startup_diagnostics::StartupPhase;
                 let generation = self.core.shell().ops().guard();
                 let resumed = core_view::resume_startup_chat(self, request, &sink, &cancel).await;
@@ -2090,7 +2395,8 @@ impl Actor {
                     reconciled,
                     || generation.is_current() && !cancel.is_cancelled(),
                     core_view::hydrate_startup_chats(self, offline, &cancel),
-                ).await
+                )
+                .await
             }),
             Work::Inspirations => Box::pin(async move {
                 self.core.begin_client_operation(&cancel);
@@ -2107,40 +2413,88 @@ impl Actor {
                     .await
                     .map(|_| ())
             }),
-            Work::Send { request, chat_id, text, turn_cancel } => Box::pin(async move {
+            Work::Send {
+                request,
+                chat_id,
+                text,
+                turn_cancel,
+            } => Box::pin(async move {
                 // Bind the stable request parent after any cancelled startup
                 // sync. A send child only stops its own turn, and an existing
                 // stream keeps its operation parent.
                 self.core.begin_client_operation(&cancel);
                 // Core admission completes here. The reply streams beside the
                 // actor so another encrypted send can be admitted meanwhile.
-                let sink = core_host::TerminalSink::new(replies, epoch, self.store.generation_guard(), &cancel)
-                    .sending(&self.relay);
+                let sink = core_host::TerminalSink::new(
+                    replies,
+                    epoch,
+                    self.store.generation_guard(),
+                    &cancel,
+                )
+                .sending(&self.relay);
                 let lease = self.core.lease();
-                let stream = core_view::begin_send_with(self, request, chat_id, text,
-                    core_view::SendTurnOptions::default(), sink, &turn_cancel, lease).await?;
+                let stream = core_view::begin_send_with(
+                    self,
+                    request,
+                    chat_id,
+                    text,
+                    core_view::SendTurnOptions::default(),
+                    sink,
+                    &turn_cancel,
+                    lease,
+                )
+                .await?;
                 self.core.release();
                 self.send_streaming = true;
                 send_stream::spawn(stream, self.send_finished.clone(), epoch, request);
                 Ok(())
             }),
-            Work::StopReply { request, chat_id, task_id } => Box::pin(async move {
-                self.core.client_mut().cancel_ai_task(&chat_id, &task_id).await?;
+            Work::StopReply {
+                request,
+                chat_id,
+                task_id,
+            } => Box::pin(async move {
+                self.core
+                    .client_mut()
+                    .cancel_ai_task(&chat_id, &task_id)
+                    .await?;
                 self.persist().await?;
-                Self::emit(replies, epoch, View::StopResult { request, result: Ok(()) }).await
+                Self::emit(
+                    replies,
+                    epoch,
+                    View::StopResult {
+                        request,
+                        result: Ok(()),
+                    },
+                )
+                .await
             }),
             Work::SendFinished(request, result) => Box::pin(async move {
                 let _request_cancel = &cancel;
                 let receipt = (*result)?;
                 if receipt.status == openmates_sdk::SendStatus::Queued {
-                    return Self::emit(replies, epoch, View::SendQueued {
-                        request, chat_id: receipt.chat_id, message_id: receipt.user_message_id,
-                        mode: receipt.queue_mode }).await;
+                    return Self::emit(
+                        replies,
+                        epoch,
+                        View::SendQueued {
+                            request,
+                            chat_id: receipt.chat_id,
+                            message_id: receipt.user_message_id,
+                            mode: receipt.queue_mode,
+                        },
+                    )
+                    .await;
                 }
-                Self::emit(replies, epoch, View::Sent {
-                    request, chat: core_host::chat_from_window(&receipt.window)?,
-                    message_ids: [receipt.user_message_id, receipt.assistant_message_id],
-                }).await
+                Self::emit(
+                    replies,
+                    epoch,
+                    View::Sent {
+                        request,
+                        chat: core_host::chat_from_window(&receipt.window)?,
+                        message_ids: [receipt.user_message_id, receipt.assistant_message_id],
+                    },
+                )
+                .await
             }),
             Work::Live => Box::pin(async move {
                 let _request_cancel = &cancel;
@@ -2158,7 +2512,8 @@ impl Actor {
                             "Sign out before signing in to another account.",
                         ));
                     }
-                    self.core.client_mut()
+                    self.core
+                        .client_mut()
                         .login_password(&email, &password, tfa.as_deref())
                         .await?;
                     if let Err(error) = self.verify_trusted(true).await {
@@ -2173,7 +2528,10 @@ impl Actor {
                     if let Err(error) = self
                         .store
                         .begin_session_cancellable(
-                            self.core.client_mut().clone_session().ok_or(Error::Authentication)?,
+                            self.core
+                                .client_mut()
+                                .clone_session()
+                                .ok_or(Error::Authentication)?,
                             cancel.clone(),
                         )
                         .await
@@ -2219,7 +2577,12 @@ impl Actor {
                     self.passphrase.set(None);
                     // Core logout: local revocation and cleanup with remote
                     // logout, SignedOut always, local error before remote.
-                    let sink = core_host::TerminalSink::new(replies, epoch, self.store.generation_guard(), &cancel);
+                    let sink = core_host::TerminalSink::new(
+                        replies,
+                        epoch,
+                        self.store.generation_guard(),
+                        &cancel,
+                    );
                     core_view::handle(self, ViewCommand::Logout, &sink, &cancel).await
                 }),
                 UiCommand::Cancel => Box::pin(async move {
@@ -2228,8 +2591,16 @@ impl Actor {
                     if self.core.client().session().is_some() {
                         self.authorized(replies, epoch).await?;
                         if let Ok(items) = self.core.client_mut().cached_chat_items() {
-                            Self::emit(replies, epoch, View::Items(Workspace::Chats, core_view::arrange_chat_list(self.core.client(), items), self.core.client().chat_total_count()))
-                                .await?;
+                            Self::emit(
+                                replies,
+                                epoch,
+                                View::Items(
+                                    Workspace::Chats,
+                                    core_view::arrange_chat_list(self.core.client(), items),
+                                    self.core.client().chat_total_count(),
+                                ),
+                            )
+                            .await?;
                         }
                     } else {
                         Self::emit(replies, epoch, View::SignedOut).await?;
@@ -2265,32 +2636,69 @@ impl Actor {
                     .await
                 }),
                 UiCommand::SwitchTeam(team) => Box::pin(async move {
-                    let sink = core_host::TerminalSink::new(replies, epoch, self.store.generation_guard(), &cancel);
-                    core_view::handle(self, ViewCommand::SwitchTeam { team_id: team }, &sink, &cancel).await
+                    let sink = core_host::TerminalSink::new(
+                        replies,
+                        epoch,
+                        self.store.generation_guard(),
+                        &cancel,
+                    );
+                    core_view::handle(
+                        self,
+                        ViewCommand::SwitchTeam { team_id: team },
+                        &sink,
+                        &cancel,
+                    )
+                    .await
                 }),
                 UiCommand::LoadMoreChats => Box::pin(async move {
                     self.core.begin_client_operation(&cancel);
-                    let sink = core_host::TerminalSink::new(replies, epoch, self.store.generation_guard(), &cancel).live()
-                        .owned_by(&self.core, None);
+                    let sink = core_host::TerminalSink::new(
+                        replies,
+                        epoch,
+                        self.store.generation_guard(),
+                        &cancel,
+                    )
+                    .live()
+                    .owned_by(&self.core, None);
                     core_view::load_more_chat_metadata(self, 0, &sink, &cancel).await
                 }),
                 UiCommand::Refresh(Workspace::Chats) => Box::pin(async move {
-                    let sink = core_host::TerminalSink::new(replies, epoch, self.store.generation_guard(), &cancel);
+                    let sink = core_host::TerminalSink::new(
+                        replies,
+                        epoch,
+                        self.store.generation_guard(),
+                        &cancel,
+                    );
                     core_view::handle(self, ViewCommand::RefreshChats, &sink, &cancel).await
                 }),
                 UiCommand::Refresh(workspace) => Box::pin(async move {
                     let _request_cancel = &cancel;
                     let items = self.core.client_mut().list(workspace).await?;
                     self.persist().await?;
-                    Self::emit(replies, epoch, View::Items(workspace, items, self.core.client().chat_total_count())).await
+                    Self::emit(
+                        replies,
+                        epoch,
+                        View::Items(workspace, items, self.core.client().chat_total_count()),
+                    )
+                    .await
                 }),
                 UiCommand::Open(Workspace::Chats, id) => Box::pin(async move {
                     // A preempted background read can leave its cancelled operation
                     // on the client. Bind this request before acquiring its owner lease.
                     self.core.begin_client_operation(&cancel);
-                    let sink = core_host::TerminalSink::new(replies, epoch, self.store.generation_guard(), &cancel)
-                        .owned_by(&self.core, Some(&id));
-                    let command = ViewCommand::OpenChat { request: RequestId(SEND_REQUEST_IDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)), chat_id: id };
+                    let sink = core_host::TerminalSink::new(
+                        replies,
+                        epoch,
+                        self.store.generation_guard(),
+                        &cancel,
+                    )
+                    .owned_by(&self.core, Some(&id));
+                    let command = ViewCommand::OpenChat {
+                        request: RequestId(
+                            SEND_REQUEST_IDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+                        ),
+                        chat_id: id,
+                    };
                     use openmates::native_chat_open_trace::phase;
                     phase("open.start", Ok(()));
                     let result = core_view::handle(self, command, &sink, &cancel).await;
@@ -2300,13 +2708,23 @@ impl Actor {
                 UiCommand::Open(workspace, id) => Box::pin(async move {
                     let _request_cancel = &cancel;
                     let generation = self.store.generation_guard();
-                    let view = View::Item(workspace, self.core.client_mut().detail(workspace, &id).await?);
+                    let view = View::Item(
+                        workspace,
+                        self.core.client_mut().detail(workspace, &id).await?,
+                    );
                     self.persist().await?;
-                    if !generation.is_current() { return Err(Error::Cancelled); }
+                    if !generation.is_current() {
+                        return Err(Error::Cancelled);
+                    }
                     Self::emit(replies, epoch, view).await
                 }),
                 UiCommand::MarkRead(chat_id) => Box::pin(async move {
-                    let sink = core_host::TerminalSink::new(replies, epoch, self.store.generation_guard(), &cancel);
+                    let sink = core_host::TerminalSink::new(
+                        replies,
+                        epoch,
+                        self.store.generation_guard(),
+                        &cancel,
+                    );
                     core_view::handle(self, ViewCommand::MarkRead { chat_id }, &sink, &cancel).await
                 }),
                 UiCommand::Mutate(mutation) => Box::pin(async move {
@@ -2329,7 +2747,20 @@ impl Actor {
                     }
                     let items = self.core.client_mut().list(workspace).await?;
                     self.persist().await?;
-                    Self::emit(replies, epoch, View::Items(workspace, if workspace == Workspace::Chats { core_view::arrange_chat_list(self.core.client(), items) } else { items }, self.core.client().chat_total_count())).await
+                    Self::emit(
+                        replies,
+                        epoch,
+                        View::Items(
+                            workspace,
+                            if workspace == Workspace::Chats {
+                                core_view::arrange_chat_list(self.core.client(), items)
+                            } else {
+                                items
+                            },
+                            self.core.client().chat_total_count(),
+                        ),
+                    )
+                    .await
                 }),
                 UiCommand::Share {
                     chat_id,
@@ -2338,7 +2769,9 @@ impl Actor {
                     include_sensitive,
                 } => Box::pin(async move {
                     let _request_cancel = &cancel;
-                    let uri = self.core.client_mut()
+                    let uri = self
+                        .core
+                        .client_mut()
                         .share_chat(&chat_id, expires_in, &password, include_sensitive)
                         .await?;
                     self.persist().await?;
@@ -2351,7 +2784,8 @@ impl Actor {
                     overwrite,
                 } => Box::pin(async move {
                     let _request_cancel = &cancel;
-                    self.core.client_mut()
+                    self.core
+                        .client_mut()
                         .download(workspace, &id, &destination, overwrite)
                         .await?;
                     self.persist().await?;
@@ -2399,7 +2833,10 @@ mod tests {
             assert_eq!(result, Err(recoverable));
         }
         assert_eq!(
-            finish_admitted_startup_cohort(Err(Error::Protocol), || true, async { Err(Error::Expired) }).await,
+            finish_admitted_startup_cohort(Err(Error::Protocol), || true, async {
+                Err(Error::Expired)
+            })
+            .await,
             Err(Error::Expired),
         );
     }
@@ -2447,8 +2884,11 @@ mod tests {
         let store = RuntimeStore::new(Some(profile), true).await.unwrap();
         let session = fixture_session();
         let passphrase = SharedPassphrase::new(Some(Zeroizing::new("fixture passphrase".into())));
-        let core = ViewCore::new(Client::new(&session.api_url, Some(session.clone())).unwrap(),
-            store.shell().clone(), openmates::session_runtime::shared_credentials(&store, passphrase.clone()));
+        let core = ViewCore::new(
+            Client::new(&session.api_url, Some(session.clone())).unwrap(),
+            store.shell().clone(),
+            openmates::session_runtime::shared_credentials(&store, passphrase.clone()),
+        );
         let actor = Actor {
             core: send_stream::CoreCell::new(core),
             send_finished: mpsc::unbounded_channel().0,
@@ -2491,14 +2931,26 @@ mod tests {
                 security: 3,
                 view: 12
             },
-            view: core_host::test_window(&Chat { id: "chat".into(), ..Chat::default() }, core_view::ChatWindowSource::Canonical)
+            view: core_host::test_window(
+                &Chat {
+                    id: "chat".into(),
+                    ..Chat::default()
+                },
+                core_view::ChatWindowSource::Canonical
+            )
         }));
         assert!(!current.accepts(&Reply {
             epoch: Stamp {
                 security: 4,
                 view: 11
             },
-            view: core_host::test_window(&Chat { id: "chat".into(), ..Chat::default() }, core_view::ChatWindowSource::Canonical)
+            view: core_host::test_window(
+                &Chat {
+                    id: "chat".into(),
+                    ..Chat::default()
+                },
+                core_view::ChatWindowSource::Canonical
+            )
         }));
         assert!(!current.accepts(&Reply {
             epoch: Stamp {
@@ -2512,7 +2964,13 @@ mod tests {
         }));
         assert!(current.accepts(&Reply {
             epoch: current,
-            view: core_host::test_window(&Chat { id: "chat".into(), ..Chat::default() }, core_view::ChatWindowSource::Canonical)
+            view: core_host::test_window(
+                &Chat {
+                    id: "chat".into(),
+                    ..Chat::default()
+                },
+                core_view::ChatWindowSource::Canonical
+            )
         }));
         // A late owned list may populate its cache, but cannot navigate the UI.
         assert!(current.accepts(&Reply {
@@ -2695,12 +3153,12 @@ mod tests {
 mod live_tests;
 
 #[cfg(test)]
-#[path="runtime_late_cached_tests.rs"]
+#[path = "runtime_late_cached_tests.rs"]
 mod late_cached_tests;
 
 #[cfg(test)]
-#[path = "runtime_send_tests.rs"]
-mod send_tests;
-#[cfg(test)]
 #[path = "runtime_send_stream_tests.rs"]
 mod send_stream_tests;
+#[cfg(test)]
+#[path = "runtime_send_tests.rs"]
+mod send_tests;

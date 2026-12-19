@@ -510,6 +510,7 @@ struct NativeComposerEditorView: UIViewRepresentable {
             )
             adapter.onFocusChange = { [weak self] focused in self?.onFocusChange(focused) }
             adapter.onSubmit = { [weak self] in self?.onSubmit() }
+            adapter.onTabKey = { [weak session] in session?.onTabKey?() ?? false }
         }
     }
 }
@@ -786,6 +787,7 @@ struct NativeComposerEditorView: NSViewRepresentable {
             super.init()
             adapter.onFocusChange = { [weak self] focused in self?.onFocusChange(focused) }
             adapter.onSubmit = { [weak self] in self?.onSubmit() }
+            adapter.onTabKey = { [weak session] in session?.onTabKey?() ?? false }
         }
 
         @objc func focusEditorFromClick() {

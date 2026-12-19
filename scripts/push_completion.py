@@ -61,6 +61,11 @@ def check_workspace(root: Path, chat_id: str) -> None:
                     raise Incomplete("This chat still has commits waiting to be deployed.")
 
 
+# Commands Claude Code itself runs under the chat while it is idle: the status line
+# refreshes every few seconds and used to refuse a finished chat's push at random.
+HARNESS_HELPERS = ("claude_usage_statusline.py",)
+
+
 def other_commands(pid: int) -> bool:
     """Ignore the push command and its ancestors, plus chat and tool servers."""
     from claude_idle_chats import CODEX_HOST, TOOL_SERVER_MARKER, _cmdline_args
@@ -88,7 +93,7 @@ def other_commands(pid: int) -> bool:
             command = Path(args[0]).name
             if child in own or command == CODEX_HOST or "app-server" in args[:4]:
                 parents.append(child)
-            elif TOOL_SERVER_MARKER not in " ".join(args).lower():
+            elif not any(marker in " ".join(args).lower() for marker in (TOOL_SERVER_MARKER, *HARNESS_HELPERS)):
                 return True
     return False
 

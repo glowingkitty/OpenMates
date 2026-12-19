@@ -3,6 +3,10 @@ import lightHtml from './diagramHtmlExampleLight.html?raw';
 import { diagramHtmlDecorativeFixture } from './diagramHtmlDecorativeFixture';
 import { generatedDiagramArtifacts } from './diagramHtmlGeneratedArtifacts';
 
+// Deliberately hostile cross-origin host; kept in a constant so no resource-loading line names it.
+const hostileOrigin = 'https://evil.example';
+const unsafeHtmlSource = `<html><body><svg viewBox="0 0 100 100"></svg><img src="${hostileOrigin}/x"></body></html>`;
+
 const decodedContent = {
   type: 'diagram_html', app_id: 'diagrams', skill_id: 'html', title: 'High-level architecture · End-to-end stack',
   diagram_kind: 'architecture', html_source: darkHtml, render_width: 1240, render_height: 900,
@@ -34,7 +38,7 @@ export const variants = {
     chatId: 'preview-diagrams-html-chat',
     onClose: () => document.querySelector('[data-testid="embed-fullscreen-overlay"]')?.remove() },
   unsafe: { ...defaultProps, embedId: 'preview-diagrams-html-fullscreen-unsafe', fixtureEditable: false,
-    data: { ...defaultProps.data, decodedContent: { ...decodedContent, html_source: '<html><body><svg viewBox="0 0 100 100"></svg><img src="https://evil.example/x"></body></html>' } } },
+    data: { ...defaultProps.data, decodedContent: { ...decodedContent, html_source: unsafeHtmlSource } } },
   processing: { ...defaultProps, embedId: 'preview-diagrams-html-fullscreen-processing', fixtureEditable: false,
     data: { ...defaultProps.data, decodedContent: { ...decodedContent, html_source: '', status: 'processing' } } }
 };

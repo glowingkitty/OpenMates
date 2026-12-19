@@ -675,6 +675,9 @@ async def get_session(
                 language=user_data.get("language", 'en'),
                 darkmode=user_data.get("darkmode", False),
                 ui_font=user_data.get("ui_font", "lexend"),
+                # Native apps derive their push registration from this flag; an
+                # omitted field read as "off" and turned every device preview off.
+                push_notification_enabled=bool(user_data.get("push_notification_enabled", False)),
                 **await read_ai_preferences_for_auth(directus_service, user_id, user_data),
                 invoice_counter=user_data.get("invoice_counter", 0),
                 credential_version=user_data.get("credential_version"),

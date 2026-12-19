@@ -190,40 +190,88 @@ async def test_activity_create_is_idempotent_and_list_order_is_created_at_then_e
     assert params["sort"] == "created_at,entry_id"
 
 
+class _ActivityTable:
+    """Answers user_task_activity reads like Directus, refusing _gt/_lt on entry_id."""
+
+    def __init__(self, rows):
+        self.rows = rows
+        self.calls = []
+
+    async def get_items(self, collection, *, params, **kwargs):
+        assert collection == "user_task_activity"
+        self.calls.append(dict(params))
+        assert not any(key.startswith("filter[entry_id]") for key in params), "string _gt/_lt is refused"
+        rows = list(self.rows)
+        if "filter[created_at][_eq]" in params:
+            rows = [r for r in rows if r["created_at"] == params["filter[created_at][_eq]"]]
+        if "filter[created_at][_gt]" in params:
+            rows = [r for r in rows if r["created_at"] > params["filter[created_at][_gt]"]]
+        if "filter[created_at][_lt]" in params:
+            rows = [r for r in rows if r["created_at"] < params["filter[created_at][_lt]"]]
+        descending = params["sort"].startswith("-")
+        rows.sort(key=lambda r: (r["created_at"], r["entry_id"]), reverse=descending)
+        offset = params.get("offset", 0)
+        return rows[offset:offset + params["limit"]]
+
+
+def _activity_rows():
+    return [{"created_at": 100, "entry_id": f"activity-{i}"} for i in range(1, 6)] + [
+        {"created_at": 200, "entry_id": "activity-9"},
+    ]
+
+
 # contract-test: direct surface=rest_api assertions=tasks.activity.single-final-section,tasks.activity.task-scoped-authorization
 @pytest.mark.asyncio
 async def test_activity_cursor_uses_stable_created_at_and_entry_id_order() -> None:
-    directus = SimpleNamespace(get_items=AsyncMock(return_value=[]))
-    methods = UserTaskMethods(directus)
+    table = _ActivityTable(_activity_rows())
+    methods = UserTaskMethods(table)
 
-    await methods.list_task_activity("user-1", "task-1", cursor="100:activity-1", limit=2)
+    page = await methods.list_task_activity("user-1", "task-1", cursor="100:activity-1", limit=2)
 
-    same_timestamp_params = directus.get_items.await_args_list[0].kwargs["params"]
-    later_params = directus.get_items.await_args_list[1].kwargs["params"]
-    assert same_timestamp_params["limit"] == 2
-    assert same_timestamp_params["sort"] == "entry_id"
-    assert same_timestamp_params["filter[hashed_task_id][_eq]"] == hash_id("task-1")
-    assert same_timestamp_params["filter[hashed_user_id][_eq]"] == hash_id("user-1")
-    assert same_timestamp_params["filter[hashed_team_id][_null]"] is True
-    assert same_timestamp_params["filter[created_at][_eq]"] == 100
-    assert same_timestamp_params["filter[entry_id][_gt]"] == "activity-1"
-    assert later_params["limit"] == 2
-    assert later_params["sort"] == "created_at,entry_id"
-    assert later_params["filter[created_at][_gt]"] == 100
+    assert [r["entry_id"] for r in page] == ["activity-2", "activity-3"]
+    ties = table.calls[0]
+    assert ties["sort"] == "entry_id"
+    assert ties["filter[hashed_task_id][_eq]"] == hash_id("task-1")
+    assert ties["filter[hashed_user_id][_eq]"] == hash_id("user-1")
+    assert ties["filter[hashed_team_id][_null]"] is True
+    assert ties["filter[created_at][_eq]"] == 100
+
+
+# contract-test: direct surface=rest_api assertions=tasks.activity.single-final-section
+@pytest.mark.asyncio
+async def test_activity_pages_through_equal_timestamps_without_losing_rows() -> None:
+    table = _ActivityTable(_activity_rows())
+    methods = UserTaskMethods(table)
+    seen, cursor = [], None
+    for _ in range(10):
+        page = await methods.list_task_activity("user-1", "task-1", cursor=cursor, limit=2)
+        if not page:
+            break
+        seen.extend(r["entry_id"] for r in page)
+        cursor = f"{page[-1]['created_at']}:{page[-1]['entry_id']}"
+    assert seen == [f"activity-{i}" for i in range(1, 6)] + ["activity-9"]
 
 
 # contract-test: supporting surface=rest_api assertions=tasks.activity.single-final-section,tasks.activity.task-scoped-authorization
 async def test_newest_activity_cursor_walks_backwards_with_timestamp_ties() -> None:
-    directus = SimpleNamespace(get_items=AsyncMock(return_value=[]))
-    methods = UserTaskMethods(directus)
-    await methods.list_task_activity("user-1", "task-1", cursor="100:activity-1", limit=20, newest_first=True)
-    same = directus.get_items.await_args_list[0].kwargs["params"]
-    earlier = directus.get_items.await_args_list[1].kwargs["params"]
-    assert same["sort"] == "-entry_id"
-    assert same["filter[entry_id][_lt]"] == "activity-1"
+    table = _ActivityTable(_activity_rows())
+    methods = UserTaskMethods(table)
+    page = await methods.list_task_activity("user-1", "task-1", cursor="100:activity-4", limit=20, newest_first=True)
+    assert [r["entry_id"] for r in page] == ["activity-3", "activity-2", "activity-1"]
+    assert table.calls[0]["sort"] == "-entry_id"
+    earlier = table.calls[1]
     assert earlier["sort"] == "-created_at,-entry_id"
     assert earlier["filter[created_at][_lt]"] == 100
-    assert earlier["limit"] == 20
+    assert earlier["limit"] == 17
+
+
+# contract-test: supporting surface=rest_api assertions=tasks.activity.single-final-section
+@pytest.mark.asyncio
+async def test_activity_cursor_survives_a_deleted_cursor_row() -> None:
+    rows = [r for r in _activity_rows() if r["entry_id"] != "activity-2"]
+    methods = UserTaskMethods(_ActivityTable(rows))
+    page = await methods.list_task_activity("user-1", "task-1", cursor="100:activity-2", limit=2)
+    assert [r["entry_id"] for r in page] == ["activity-3", "activity-4"]
 
 
 # contract-test: supporting surface=rest_api assertions=tasks.activity.client-encrypted,tasks.activity.task-scoped-authorization

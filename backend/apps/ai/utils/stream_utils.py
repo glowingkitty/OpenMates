@@ -307,6 +307,12 @@ async def aggregate_paragraphs(
             yield buffer
             
     except Exception as e:
+        # Local import: main_processor imports this module.
+        from backend.apps.ai.processing.main_processor import AuthenticatedReservationLimitError
+        if isinstance(e, AuthenticatedReservationLimitError):
+            # Expected product outcome (user out of credits); the consumer maps it.
+            logger.warning("Paragraph aggregation stopped: %s", e)
+            raise
         logger.error(f"Error during paragraph aggregation from stream: {e}", exc_info=True)
         # It's important to re-raise or handle appropriately so the caller knows.
         # For example, the caller might need to clean up resources or log the failure.

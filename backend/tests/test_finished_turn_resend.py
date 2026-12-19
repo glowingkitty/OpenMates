@@ -201,7 +201,8 @@ def test_preflight_mismatch_for_finished_turn_returns_ack_not_error(monkeypatch,
     payload = {"chat_id": "chat-123", "message_id": "msg-123", "turn_id": "turn-1",
                "temp_id": "tmp-1", "protocol_version": 1}
     asyncio.run(chat_turn_preflight_handler.handle_chat_turn_preflight(
-        manager=manager, directus_service=SimpleNamespace(), user_id="user-123",
+        manager=manager, directus_service=SimpleNamespace(
+            chat=SimpleNamespace(get_chat_metadata=AsyncMock(return_value=None))), user_id="user-123",
         user_id_hash=hash_id("user-123"), device_fingerprint_hash="device-123", payload=payload,
     ))
     frames = manager.messages

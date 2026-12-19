@@ -1,0 +1,675 @@
+# Compare the private Rust read service against Directus on the same runner database.
+name: Rust data layer parity
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - ".github/workflows/rust-data-layer-parity.yml"
+      - "backend/core/data_layer/Cargo.*"
+      - "backend/core/data_layer/Dockerfile"
+      - "backend/core/data_layer/.dockerignore"
+      - "backend/core/data_layer/catalog.sql"
+      - "backend/core/docker-compose.data-layer.yml"
+      - "backend/core/docker-compose.selfhost.yml"
+      - "backend/core/data_layer/migrations/**"
+      - "backend/core/data_layer/src/*.rs"
+      - "backend/core/data_layer/src/bin/*.rs"
+      - "backend/core/data_layer/src/items_gateway/**"
+      - "backend/core/data_layer/tests/*.py"
+      - "backend/core/directus/schemas/**"
+      - "backend/core/directus/Dockerfile.setup.selfhost"
+      - "backend/core/api/app/services/directus/api_methods.py"
+      - "backend/core/api/app/services/data_layer_client.py"
+      - "backend/core/api/app/services/inspiration_data_client.py"
+      - "backend/core/api/app/services/directus/daily_inspiration_*_methods.py"
+      - "backend/core/api/app/services/directus/user_daily_inspiration_methods.py"
+      - "backend/core/api/app/services/directus/health_event_methods.py"
+      - "backend/core/api/app/services/directus/reminder_methods.py"
+      - "backend/core/api/app/services/directus/user_identity_methods.py"
+      - "backend/core/api/app/services/directus/chat_model_preference_methods.py"
+      - "backend/core/api/app/services/directus/upload_image_index_methods.py"
+      - "backend/core/api/app/services/directus/analytics_methods.py"
+      - "backend/core/api/app/services/directus/app_analytics_rollup_methods.py"
+      - "backend/core/api/app/services/directus/onboarding_usecase_methods.py"
+      - "backend/apps/openmates/skills/share_usecase_skill.py"
+      - "backend/core/api/app/services/directus/directus.py"
+      - "backend/core/api/app/routes/admin_debug.py"
+      - "backend/core/api/app/routes/settings.py"
+      - "backend/apps/reminder/skills/cancel_reminder_skill.py"
+      - "backend/apps/reminder/tasks.py"
+      - "backend/core/api/app/tasks/default_inspiration_tasks.py"
+      - "backend/core/api/app/tasks/app_analytics_tasks.py"
+      - "backend/scripts/audit_inspiration_pool.py"
+      - "backend/core/directus/setup/**"
+      - "backend/core/directus/schemas/daily_inspiration_*.yml"
+      - "backend/core/directus/schemas/user_daily_inspirations.yml"
+      - "backend/core/directus/schemas/health_events.yml"
+      - "backend/core/directus/schemas/onboarding_usecases.yml"
+      - "backend/core/directus/schemas/app_analytics.yml"
+      - "backend/core/directus/schemas/app_analytics_daily.yml"
+      - "backend/core/directus/schemas/reminders.yml"
+      - "backend/core/directus/schemas/user_chat_preferences.yml"
+      - "backend/core/directus/extensions/chat-recovery-transaction/src/**"
+      - "backend/core/api/app/services/chat_recovery_service.py"
+      - "backend/core/directus/schemas/upload_files.yml"
+      - "backend/tests/test_health_event_*.py"
+
+permissions:
+  contents: read
+
+jobs:
+  inspiration-defaults:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:13-alpine
+        env:
+          POSTGRES_USER: directus
+          POSTGRES_PASSWORD: local_fixture_password
+          POSTGRES_DB: directus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U directus -d directus"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      CI_FAST_SCHEMA_SETUP: "1"
+      DATABASE_ADMIN_EMAIL: parity-fixture@example.com
+      DATABASE_ADMIN_PASSWORD: local_fixture_admin_password
+      OM_PARITY_DIRECTUS_URL: http://127.0.0.1:8055
+      OPENMATES_DATA_URL: http://127.0.0.1:8073
+      OPENMATES_DATA_DATABASE_URL: postgres://inspirations_reader:local_fixture_reader_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_WRITER_DATABASE_URL: postgres://inspirations_writer:local_fixture_writer_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_AUDIT_DATABASE_URL: postgres://inspirations_auditor:local_fixture_audit_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_COUNTER_DATABASE_URL: postgres://inspirations_counter:local_fixture_counter_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_POOL_WRITER_DATABASE_URL: postgres://inspirations_pool_writer:local_fixture_pool_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_USER_INSPIRATIONS_DATABASE_URL: postgres://user_inspirations_reader:local_fixture_user_reader_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_USER_INSPIRATIONS_OPEN_DATABASE_URL: postgres://user_inspirations_open_writer:local_fixture_user_open_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_USER_INSPIRATIONS_WRITE_DATABASE_URL: postgres://user_inspirations_writer:local_fixture_user_write_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_HEALTH_DATABASE_URL: postgres://health_events_reader:local_fixture_health_reader_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_HEALTH_WRITE_DATABASE_URL: postgres://health_events_writer:local_fixture_health_writer_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_ONBOARDING_DATABASE_URL: postgres://onboarding_writer:local_fixture_onboarding_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_ANALYTICS_READ_DATABASE_URL: postgres://app_analytics_reader:local_fixture_analytics_reader_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_ANALYTICS_WRITE_DATABASE_URL: postgres://app_analytics_writer:local_fixture_analytics_writer_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_ANALYTICS_ROLLUP_DATABASE_URL: postgres://app_analytics_rollup:local_fixture_rollup_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_REMINDERS_READ_DATABASE_URL: postgres://reminders_reader:local_fixture_reminders_reader_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_REMINDERS_SYSTEM_DATABASE_URL: postgres://reminders_system:local_fixture_reminders_system_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_REMINDERS_CREATE_DATABASE_URL: postgres://reminders_create:local_fixture_reminders_create_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_REMINDERS_OWNER_WRITE_DATABASE_URL: postgres://reminders_owner_writer:local_fixture_reminders_owner_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_DATABASE_URL: postgres://reminders_system_writer:local_fixture_reminders_system_write_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL: postgres://user_existence_reader:local_fixture_user_existence_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_PREFERENCES_DATABASE_URL: postgres://chat_preferences_reader:local_fixture_chat_preferences_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_PREFERENCES_WRITE_DATABASE_URL: postgres://chat_preferences_writer:local_fixture_chat_preferences_writer_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_CLEANUP_DATABASE_URL: postgres://chat_cleanup_writer:local_fixture_chat_cleanup_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_PERSONAL_CHAT_DRAFT_DATABASE_URL: postgres://personal_chat_draft_writer:local_fixture_personal_draft_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_UPLOAD_IMAGE_INDEX_DATABASE_URL: postgres://upload_image_reader:local_fixture_upload_image_password@127.0.0.1:5432/directus
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Validate the private self-host Compose service
+        run: |
+          install -m 600 /dev/null .env
+          install -m 600 /dev/null "$RUNNER_TEMP/rust-data.env"
+          OPENMATES_DATA_ENV_FILE="$RUNNER_TEMP/rust-data.env" \
+            docker compose --env-file .env --profile rust-data-layer \
+            -f backend/core/docker-compose.selfhost.yml -f backend/core/docker-compose.data-layer.yml \
+            config --format json >"$RUNNER_TEMP/rust-data-compose.json"
+          jq -e '.services["data-layer"] |
+            .profiles == ["rust-data-layer"] and (.ports // [] | length == 0) and
+            (.networks | keys == ["openmates"]) and .read_only and .cap_drop == ["ALL"] and
+            .depends_on["cms-database"].condition == "service_healthy"' \
+            "$RUNNER_TEMP/rust-data-compose.json"
+      - name: Build the locked data service image
+        run: docker build --tag openmates-data-parity:local backend/core/data_layer
+      - name: Start the pinned Directus version on the runner database
+        run: |
+          cms_key="$(openssl rand -hex 32)"
+          cms_secret="$(openssl rand -hex 32)"
+          export INTERNAL_API_SHARED_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$cms_key"
+          echo "::add-mask::$cms_secret"
+          echo "::add-mask::$INTERNAL_API_SHARED_TOKEN"
+          printf 'INTERNAL_API_SHARED_TOKEN=%s\n' "$INTERNAL_API_SHARED_TOKEN" >>"$GITHUB_ENV"
+          recovery_source=backend/core/directus/extensions/chat-recovery-transaction
+          recovery_extension="$RUNNER_TEMP/directus-chat-recovery"
+          install -d -m 755 "$recovery_extension/dist"
+          install -m 644 "$recovery_source/package.json" "$recovery_extension/package.json"
+          install -m 644 "$recovery_source"/src/*.js "$recovery_extension/dist/"
+          docker run --detach --name parity-directus --network host --entrypoint /bin/sh \
+            -e "KEY=$cms_key" -e "SECRET=$cms_secret" -e "PUBLIC_URL=$OM_PARITY_DIRECTUS_URL" \
+            -e INTERNAL_API_SHARED_TOKEN \
+            --mount "type=bind,src=$recovery_extension,dst=/directus/extensions/chat-recovery-transaction,readonly" \
+            -e "ADMIN_EMAIL=$DATABASE_ADMIN_EMAIL" -e "ADMIN_PASSWORD=$DATABASE_ADMIN_PASSWORD" \
+            -e HOST=127.0.0.1 -e DB_CLIENT=pg -e DB_HOST=127.0.0.1 -e DB_PORT=5432 \
+            -e DB_DATABASE=directus -e DB_USER=directus -e DB_PASSWORD=local_fixture_password \
+            -e TELEMETRY=false directus/directus:11.5@sha256:23f2f526599bff1746121fd7e4e1101744661c7ce35d90370a738bc5c48bea3e \
+            -ec 'node cli.js bootstrap && exec node cli.js start'
+          if ! curl --retry 30 --retry-all-errors --retry-delay 2 --max-time 2 --fail --silent \
+            "$OM_PARITY_DIRECTUS_URL/server/health" >/dev/null; then
+            docker logs --tail 80 parity-directus
+            exit 1
+          fi
+      - name: Create the real Directus table and seed curated defaults
+        run: |
+          python3 -m venv "$RUNNER_TEMP/parity-python"
+          "$RUNNER_TEMP/parity-python/bin/pip" install 'httpx==0.28.1' 'PyYAML==6.0.3' 'requests==2.32.5' 'python-dotenv==1.2.2' 'pytest==8.4.2' 'trio==0.30.0'
+          "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/directus_parity.py seed
+      - name: Verify the legacy health-event adapter contract
+        run: |
+          "$RUNNER_TEMP/parity-python/bin/python" -m pytest --noconftest -q \
+            backend/tests/test_health_event_history_query.py backend/tests/test_health_event_methods.py
+      - name: Provision scoped data service roles
+        env:
+          DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          roles() {
+            docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
+              < backend/core/data_layer/migrations/0001_workload_roles.sql
+          }
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+            -c 'CREATE ROLE om_data_health_read LOGIN'
+          if roles; then
+            echo "Access setup unexpectedly accepted a login as an access group"
+            exit 1
+          fi
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
+            "SELECT to_regrole('om_data_inspirations_read') IS NULL" | grep -Fx t
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+            -c 'DROP ROLE om_data_health_read'
+          roles
+          docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE inspirations_reader LOGIN PASSWORD 'local_fixture_reader_password';
+          CREATE ROLE inspirations_writer LOGIN PASSWORD 'local_fixture_writer_password';
+          CREATE ROLE inspirations_auditor LOGIN PASSWORD 'local_fixture_audit_password';
+          CREATE ROLE inspirations_counter LOGIN PASSWORD 'local_fixture_counter_password';
+          CREATE ROLE inspirations_pool_writer LOGIN PASSWORD 'local_fixture_pool_password';
+          CREATE ROLE user_inspirations_reader LOGIN PASSWORD 'local_fixture_user_reader_password';
+          CREATE ROLE user_inspirations_open_writer LOGIN PASSWORD 'local_fixture_user_open_password';
+          CREATE ROLE user_inspirations_writer LOGIN PASSWORD 'local_fixture_user_write_password';
+          CREATE ROLE health_events_reader LOGIN PASSWORD 'local_fixture_health_reader_password';
+          CREATE ROLE health_events_writer LOGIN PASSWORD 'local_fixture_health_writer_password';
+          CREATE ROLE onboarding_writer LOGIN PASSWORD 'local_fixture_onboarding_password';
+          CREATE ROLE app_analytics_reader LOGIN PASSWORD 'local_fixture_analytics_reader_password';
+          CREATE ROLE app_analytics_writer LOGIN PASSWORD 'local_fixture_analytics_writer_password';
+          CREATE ROLE app_analytics_rollup LOGIN PASSWORD 'local_fixture_rollup_password';
+          CREATE ROLE reminders_reader LOGIN PASSWORD 'local_fixture_reminders_reader_password';
+          CREATE ROLE reminders_system LOGIN PASSWORD 'local_fixture_reminders_system_password';
+          CREATE ROLE reminders_create LOGIN PASSWORD 'local_fixture_reminders_create_password';
+          CREATE ROLE reminders_owner_writer LOGIN PASSWORD 'local_fixture_reminders_owner_password';
+          CREATE ROLE reminders_system_writer LOGIN PASSWORD 'local_fixture_reminders_system_write_password';
+          CREATE ROLE user_existence_reader LOGIN PASSWORD 'local_fixture_user_existence_password';
+          CREATE ROLE chat_preferences_reader LOGIN PASSWORD 'local_fixture_chat_preferences_password';
+          CREATE ROLE chat_preferences_writer LOGIN PASSWORD 'local_fixture_chat_preferences_writer_password';
+          CREATE ROLE chat_cleanup_writer LOGIN PASSWORD 'local_fixture_chat_cleanup_password';
+          CREATE ROLE personal_chat_draft_writer LOGIN PASSWORD 'local_fixture_personal_draft_password';
+          CREATE ROLE upload_image_reader LOGIN PASSWORD 'local_fixture_upload_image_password';
+          REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+          GRANT om_data_inspirations_read TO inspirations_reader;
+          GRANT om_data_inspirations_write TO inspirations_writer;
+          GRANT om_data_inspirations_audit TO inspirations_auditor;
+          GRANT om_data_inspirations_counter TO inspirations_counter;
+          GRANT om_data_inspirations_pool_write TO inspirations_pool_writer;
+          GRANT om_data_user_inspirations_read TO user_inspirations_reader;
+          GRANT om_data_user_inspirations_open TO user_inspirations_open_writer;
+          GRANT om_data_user_inspirations_write TO user_inspirations_writer;
+          GRANT om_data_health_read TO health_events_reader;
+          GRANT om_data_health_write TO health_events_writer;
+          GRANT om_data_onboarding_write TO onboarding_writer;
+          GRANT om_data_analytics_read TO app_analytics_reader;
+          GRANT om_data_analytics_write TO app_analytics_writer;
+          GRANT om_data_analytics_rollup TO app_analytics_rollup;
+          GRANT om_data_reminders_read TO reminders_reader;
+          GRANT om_data_reminders_system TO reminders_system;
+          GRANT om_data_reminders_create TO reminders_create;
+          GRANT om_data_reminders_owner_write TO reminders_owner_writer;
+          GRANT om_data_reminders_system_write TO reminders_system_writer;
+          GRANT om_data_user_existence TO user_existence_reader;
+          SQL
+          roles
+          docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
+            < backend/core/data_layer/migrations/0002_chat_preference_reader.sql
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+            -c 'GRANT om_data_chat_preferences_read TO chat_preferences_reader'
+          docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
+            < backend/core/data_layer/migrations/0003_upload_image_index.sql
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+            -c 'GRANT om_data_upload_image_index TO upload_image_reader'
+          docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
+            < backend/core/directus/setup/migrate_user_chat_preferences_indexes.sql
+          docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
+            < backend/core/data_layer/migrations/0004_chat_preference_writer.sql
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+            -c 'GRANT om_data_chat_preferences_write TO chat_preferences_writer'
+          docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
+            < backend/core/data_layer/migrations/0005_chat_cleanup_gate.sql
+          docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
+            < backend/core/data_layer/migrations/0006_chat_cleanup_voice_state.sql
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+            -c 'GRANT om_data_chat_cleanup_disqualify TO chat_cleanup_writer'
+          docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
+            < backend/core/data_layer/migrations/0007_personal_chat_draft.sql
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+            -c 'GRANT om_data_personal_chat_draft TO personal_chat_draft_writer'
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
+            "SELECT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'SELECT')
+                    AND NOT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'UPDATE')
+                    AND NOT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'DELETE')
+                    AND NOT has_table_privilege('inspirations_reader', 'daily_inspiration_pool', 'UPDATE')
+                    AND NOT has_table_privilege('inspirations_reader', 'directus_users', 'SELECT')
+                    AND NOT has_table_privilege('inspirations_writer', 'daily_inspiration_pool', 'SELECT')
+                    AND NOT has_table_privilege('inspirations_writer', 'directus_users', 'SELECT')
+                    AND has_column_privilege('inspirations_auditor', 'daily_inspiration_pool', 'id', 'SELECT')
+                    AND NOT has_column_privilege('inspirations_auditor', 'daily_inspiration_pool', 'phrase', 'SELECT')
+                    AND NOT has_table_privilege('inspirations_auditor', 'daily_inspiration_defaults', 'INSERT')
+                    AND NOT has_table_privilege('inspirations_auditor', 'directus_users', 'DELETE')
+                    AND has_column_privilege('inspirations_counter', 'daily_inspiration_pool', 'interaction_count', 'UPDATE')
+                    AND NOT has_column_privilege('inspirations_counter', 'daily_inspiration_pool', 'phrase', 'SELECT')
+                    AND NOT has_column_privilege('inspirations_counter', 'daily_inspiration_pool', 'youtube_id', 'UPDATE')
+                    AND NOT has_table_privilege('inspirations_counter', 'daily_inspiration_pool', 'DELETE')
+                    AND NOT has_table_privilege('inspirations_counter', 'directus_users', 'SELECT')
+                    AND has_table_privilege('inspirations_pool_writer', 'daily_inspiration_pool', 'INSERT')
+                    AND NOT has_table_privilege('inspirations_pool_writer', 'daily_inspiration_pool', 'UPDATE')
+                    AND NOT has_table_privilege('inspirations_pool_writer', 'daily_inspiration_defaults', 'DELETE')
+                    AND NOT has_table_privilege('inspirations_pool_writer', 'directus_users', 'SELECT')
+                    AND NOT has_column_privilege('inspirations_reader', 'user_daily_inspirations', 'encrypted_phrase', 'SELECT')
+                    AND has_column_privilege('user_inspirations_reader', 'user_daily_inspirations', 'encrypted_phrase', 'SELECT')
+                    AND NOT has_column_privilege('user_inspirations_reader', 'user_daily_inspirations', 'encrypted_phrase', 'UPDATE')
+                    AND NOT has_table_privilege('user_inspirations_reader', 'user_daily_inspirations', 'DELETE')
+                    AND NOT has_table_privilege('user_inspirations_reader', 'directus_users', 'SELECT')
+                    AND NOT has_table_privilege('user_inspirations_reader', 'daily_inspiration_defaults', 'SELECT')
+                    AND has_column_privilege('user_inspirations_open_writer', 'user_daily_inspirations', 'opened_chat_id', 'UPDATE')
+                    AND NOT has_column_privilege('user_inspirations_open_writer', 'user_daily_inspirations', 'hashed_user_id', 'UPDATE')
+                    AND NOT has_column_privilege('user_inspirations_open_writer', 'user_daily_inspirations', 'encrypted_phrase', 'UPDATE')
+                    AND NOT has_column_privilege('user_inspirations_open_writer', 'user_daily_inspirations', 'encrypted_phrase', 'SELECT')
+                    AND NOT has_table_privilege('user_inspirations_open_writer', 'user_daily_inspirations', 'DELETE')
+                    AND has_table_privilege('user_inspirations_writer', 'user_daily_inspirations', 'DELETE')
+                    AND NOT has_column_privilege('user_inspirations_writer', 'user_daily_inspirations', 'hashed_user_id', 'UPDATE')
+                    AND NOT has_column_privilege('user_inspirations_writer', 'user_daily_inspirations', 'daily_inspiration_id', 'UPDATE')
+                    AND NOT has_table_privilege('user_inspirations_writer', 'directus_users', 'SELECT')
+                    AND NOT has_table_privilege('user_inspirations_writer', 'daily_inspiration_defaults', 'DELETE')
+                    AND has_table_privilege('health_events_reader', 'health_events', 'SELECT')
+                    AND NOT has_table_privilege('health_events_reader', 'health_events', 'INSERT')
+                    AND NOT has_table_privilege('health_events_reader', 'health_events', 'DELETE')
+                    AND NOT has_table_privilege('health_events_reader', 'user_daily_inspirations', 'SELECT')
+                    AND has_table_privilege('health_events_writer', 'health_events', 'INSERT')
+                    AND NOT has_table_privilege('health_events_writer', 'health_events', 'UPDATE')
+                    AND NOT has_column_privilege('health_events_writer', 'health_events', 'error_message', 'SELECT')
+                    AND NOT has_table_privilege('health_events_writer', 'user_daily_inspirations', 'DELETE')
+                    AND has_column_privilege('onboarding_writer', 'onboarding_usecases', 'summary', 'INSERT')
+                    AND NOT has_column_privilege('onboarding_writer', 'onboarding_usecases', 'summary', 'SELECT')
+                    AND NOT has_column_privilege('onboarding_writer', 'onboarding_usecases', 'summary', 'UPDATE')
+                    AND NOT has_table_privilege('onboarding_writer', 'onboarding_usecases', 'DELETE')
+                    AND NOT has_table_privilege('onboarding_writer', 'user_daily_inspirations', 'SELECT')
+                    AND has_column_privilege('app_analytics_reader', 'app_analytics', 'app_id', 'SELECT')
+                    AND NOT has_column_privilege('app_analytics_reader', 'app_analytics', 'model_used', 'SELECT')
+                    AND NOT has_table_privilege('app_analytics_reader', 'app_analytics', 'INSERT')
+                    AND has_table_privilege('app_analytics_writer', 'app_analytics', 'INSERT')
+                    AND NOT has_column_privilege('app_analytics_writer', 'app_analytics', 'app_id', 'SELECT')
+                    AND NOT has_table_privilege('app_analytics_writer', 'app_analytics', 'DELETE')
+                    AND NOT has_table_privilege('app_analytics_reader', 'user_daily_inspirations', 'SELECT')
+                    AND has_column_privilege('app_analytics_rollup', 'app_analytics_daily', 'count', 'UPDATE')
+                    AND NOT has_column_privilege('app_analytics_rollup', 'app_analytics_daily', 'date', 'UPDATE')
+                    AND NOT has_table_privilege('app_analytics_rollup', 'app_analytics_daily', 'DELETE')
+                    AND NOT has_table_privilege('app_analytics_rollup', 'app_analytics', 'INSERT')
+                    AND has_column_privilege('reminders_reader', 'reminders', 'hashed_user_id', 'SELECT')
+                    AND has_column_privilege('reminders_reader', 'reminders', 'encrypted_prompt', 'SELECT')
+                    AND NOT has_column_privilege('reminders_reader', 'reminders', 'encrypted_prompt', 'UPDATE')
+                    AND NOT has_table_privilege('reminders_reader', 'reminders', 'DELETE')
+                    AND NOT has_table_privilege('reminders_reader', 'user_daily_inspirations', 'SELECT')
+                    AND has_column_privilege('reminders_system', 'reminders', 'notification_preview_token_hash', 'SELECT')
+                    AND NOT has_column_privilege('reminders_system', 'reminders', 'encrypted_notification_context', 'UPDATE')
+                    AND NOT has_table_privilege('reminders_system', 'reminders', 'DELETE')
+                    AND NOT has_table_privilege('reminders_system', 'directus_users', 'SELECT')
+                    AND has_column_privilege('reminders_create', 'reminders', 'encrypted_prompt', 'INSERT')
+                    AND NOT has_column_privilege('reminders_create', 'reminders', 'encrypted_prompt', 'SELECT')
+                    AND NOT has_column_privilege('reminders_create', 'reminders', 'encrypted_prompt', 'UPDATE')
+                    AND NOT has_table_privilege('reminders_create', 'reminders', 'DELETE')
+                    AND has_column_privilege('reminders_owner_writer', 'reminders', 'encrypted_prompt', 'UPDATE')
+                    AND NOT has_column_privilege('reminders_owner_writer', 'reminders', 'encrypted_prompt', 'SELECT')
+                    AND NOT has_column_privilege('reminders_owner_writer', 'reminders', 'hashed_user_id', 'UPDATE')
+                    AND NOT has_column_privilege('reminders_owner_writer', 'reminders', 'notification_preview_token_hash', 'UPDATE')
+                    AND NOT has_table_privilege('reminders_owner_writer', 'reminders', 'DELETE')
+                    AND has_column_privilege('reminders_system_writer', 'reminders', 'notification_preview_expires_at', 'UPDATE')
+                    AND NOT has_column_privilege('reminders_system_writer', 'reminders', 'encrypted_notification_context', 'SELECT')
+                    AND NOT has_column_privilege('reminders_system_writer', 'reminders', 'encrypted_prompt', 'UPDATE')
+                    AND NOT has_table_privilege('reminders_system_writer', 'reminders', 'DELETE')
+                    AND has_column_privilege('user_existence_reader', 'directus_users', 'id', 'SELECT')
+                    AND NOT has_column_privilege('user_existence_reader', 'directus_users', 'email', 'SELECT')
+                    AND NOT has_column_privilege('user_existence_reader', 'directus_users', 'password', 'SELECT')
+                    AND NOT has_column_privilege('user_existence_reader', 'directus_users', 'id', 'UPDATE')
+                    AND NOT has_table_privilege('user_existence_reader', 'reminders', 'SELECT')
+                    AND has_column_privilege('chat_preferences_reader', 'user_chat_preferences', 'encrypted_selected_ai_model', 'SELECT')
+                    AND NOT has_column_privilege('chat_preferences_reader', 'user_chat_preferences', 'encrypted_selected_ai_model', 'UPDATE')
+                    AND NOT has_table_privilege('chat_preferences_reader', 'user_chat_preferences', 'INSERT')
+                    AND NOT has_table_privilege('chat_preferences_reader', 'directus_users', 'SELECT')
+                    AND has_column_privilege('upload_image_reader', 'upload_files', 'content_type', 'SELECT')
+                    AND NOT has_column_privilege('upload_image_reader', 'upload_files', 'files_metadata', 'SELECT')
+                    AND NOT has_column_privilege('upload_image_reader', 'upload_files', 'aes_key', 'SELECT')
+                    AND NOT has_column_privilege('upload_image_reader', 'upload_files', 'vault_wrapped_aes_key', 'SELECT')
+                    AND NOT has_column_privilege('upload_image_reader', 'upload_files', 'content_type', 'UPDATE')
+                    AND has_column_privilege('chat_preferences_writer', 'user_chat_preferences', 'encrypted_selected_ai_model', 'UPDATE')
+                    AND NOT has_column_privilege('chat_preferences_writer', 'user_chat_preferences', 'hashed_user_id', 'UPDATE')
+                    AND NOT has_column_privilege('chat_preferences_writer', 'user_chat_preferences', 'chat_id', 'UPDATE')
+                    AND NOT has_table_privilege('chat_preferences_writer', 'user_chat_preferences', 'DELETE')
+                    AND NOT has_table_privilege('chat_preferences_writer', 'directus_users', 'SELECT')
+                    AND has_function_privilege('chat_cleanup_writer', 'public.openmates_lock_chat_cleanup_scope(uuid,text)', 'EXECUTE')
+                    AND NOT has_function_privilege('chat_preferences_writer', 'public.openmates_lock_chat_cleanup_scope(uuid,text)', 'EXECUTE')
+                    AND NOT has_column_privilege('chat_cleanup_writer', 'chats', 'id', 'UPDATE')
+                    AND NOT has_column_privilege('chat_cleanup_writer', 'chats', 'encrypted_title', 'SELECT')
+                    AND NOT has_table_privilege('chat_cleanup_writer', 'chat_call_cleanup_candidates', 'DELETE')
+                    AND has_function_privilege('personal_chat_draft_writer', 'public.openmates_lock_personal_draft(uuid,text,text)', 'EXECUTE')
+                    AND NOT has_function_privilege('chat_cleanup_writer', 'public.openmates_lock_personal_draft(uuid,text,text)', 'EXECUTE')
+                    AND has_column_privilege('personal_chat_draft_writer', 'chats', 'encrypted_chat_key', 'INSERT')
+                    AND NOT has_column_privilege('personal_chat_draft_writer', 'chats', 'encrypted_chat_key', 'SELECT')
+                    AND NOT has_column_privilege('personal_chat_draft_writer', 'chats', 'encrypted_chat_key', 'UPDATE')
+                    AND NOT has_column_privilege('personal_chat_draft_writer', 'drafts', 'encrypted_content', 'SELECT')
+                    AND NOT has_table_privilege('personal_chat_draft_writer', 'chats', 'DELETE')" | grep -Fx t
+      - name: Compare both application adapters on the same database
+        run: |
+          export OPENMATES_DATA_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_INSPIRATIONS_COUNTER_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_INSPIRATIONS_POOL_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_USER_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_USER_INSPIRATIONS_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_HEALTH_READ_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_HEALTH_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_ONBOARDING_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_ANALYTICS_READ_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_ANALYTICS_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_ANALYTICS_ROLLUP_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_REMINDERS_READ_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_REMINDERS_SYSTEM_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_REMINDERS_CREATE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_USER_EXISTENCE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_CHAT_PREFERENCES_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_CHAT_PREFERENCES_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_CHAT_CLEANUP_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_PERSONAL_CHAT_DRAFT_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_UPLOAD_IMAGE_INDEX_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_COUNTER_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_POOL_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_USER_INSPIRATIONS_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_USER_INSPIRATIONS_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_HEALTH_READ_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_HEALTH_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_ONBOARDING_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_ANALYTICS_READ_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_ANALYTICS_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_ANALYTICS_ROLLUP_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_REMINDERS_READ_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_REMINDERS_SYSTEM_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_REMINDERS_CREATE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_USER_EXISTENCE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_CHAT_PREFERENCES_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_CHAT_PREFERENCES_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_CHAT_CLEANUP_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_PERSONAL_CHAT_DRAFT_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_UPLOAD_IMAGE_INDEX_TOKEN"
+          docker run --detach --name parity-data --network host --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges -e OPENMATES_DATA_BIND=127.0.0.1:8073 \
+            -e OPENMATES_DATA_INSPIRATIONS_TOKEN -e OPENMATES_DATA_DATABASE_URL \
+            -e OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN -e OPENMATES_DATA_WRITER_DATABASE_URL \
+            -e OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN -e OPENMATES_DATA_AUDIT_DATABASE_URL \
+            -e OPENMATES_DATA_INSPIRATIONS_COUNTER_TOKEN -e OPENMATES_DATA_COUNTER_DATABASE_URL \
+            -e OPENMATES_DATA_INSPIRATIONS_POOL_WRITE_TOKEN -e OPENMATES_DATA_POOL_WRITER_DATABASE_URL \
+            -e OPENMATES_DATA_USER_INSPIRATIONS_TOKEN -e OPENMATES_DATA_USER_INSPIRATIONS_DATABASE_URL \
+            -e OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN -e OPENMATES_DATA_USER_INSPIRATIONS_OPEN_DATABASE_URL \
+            -e OPENMATES_DATA_USER_INSPIRATIONS_WRITE_TOKEN -e OPENMATES_DATA_USER_INSPIRATIONS_WRITE_DATABASE_URL \
+            -e OPENMATES_DATA_HEALTH_READ_TOKEN -e OPENMATES_DATA_HEALTH_DATABASE_URL \
+            -e OPENMATES_DATA_HEALTH_WRITE_TOKEN -e OPENMATES_DATA_HEALTH_WRITE_DATABASE_URL \
+            -e OPENMATES_DATA_ONBOARDING_WRITE_TOKEN -e OPENMATES_DATA_ONBOARDING_DATABASE_URL \
+            -e OPENMATES_DATA_ANALYTICS_READ_TOKEN -e OPENMATES_DATA_ANALYTICS_READ_DATABASE_URL \
+            -e OPENMATES_DATA_ANALYTICS_WRITE_TOKEN -e OPENMATES_DATA_ANALYTICS_WRITE_DATABASE_URL \
+            -e OPENMATES_DATA_ANALYTICS_ROLLUP_TOKEN -e OPENMATES_DATA_ANALYTICS_ROLLUP_DATABASE_URL \
+            -e OPENMATES_DATA_REMINDERS_READ_TOKEN -e OPENMATES_DATA_REMINDERS_READ_DATABASE_URL \
+            -e OPENMATES_DATA_REMINDERS_SYSTEM_TOKEN -e OPENMATES_DATA_REMINDERS_SYSTEM_DATABASE_URL \
+            -e OPENMATES_DATA_REMINDERS_CREATE_TOKEN -e OPENMATES_DATA_REMINDERS_CREATE_DATABASE_URL \
+            -e OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN -e OPENMATES_DATA_REMINDERS_OWNER_WRITE_DATABASE_URL \
+            -e OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_TOKEN -e OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_DATABASE_URL \
+            -e OPENMATES_DATA_USER_EXISTENCE_TOKEN -e OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL \
+            -e OPENMATES_DATA_CHAT_PREFERENCES_TOKEN -e OPENMATES_DATA_CHAT_PREFERENCES_DATABASE_URL \
+            -e OPENMATES_DATA_CHAT_PREFERENCES_WRITE_TOKEN -e OPENMATES_DATA_CHAT_PREFERENCES_WRITE_DATABASE_URL \
+            -e OPENMATES_DATA_CHAT_CLEANUP_TOKEN -e OPENMATES_DATA_CHAT_CLEANUP_DATABASE_URL \
+            -e OPENMATES_DATA_PERSONAL_CHAT_DRAFT_TOKEN -e OPENMATES_DATA_PERSONAL_CHAT_DRAFT_DATABASE_URL \
+            -e OPENMATES_DATA_UPLOAD_IMAGE_INDEX_TOKEN -e OPENMATES_DATA_UPLOAD_IMAGE_INDEX_DATABASE_URL \
+            openmates-data-parity:local
+          if ! curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent \
+            -H "Authorization: Bearer $OPENMATES_DATA_INSPIRATIONS_TOKEN" \
+            "$OPENMATES_DATA_URL/internal/v1/inspiration-defaults?date=2026-01-03&language=en" >/dev/null; then
+            docker logs --tail 40 parity-data
+            exit 1
+          fi
+          directus_pid="$(docker inspect --format '{{.State.Pid}}' parity-directus)"
+          data_pid="$(docker inspect --format '{{.State.Pid}}' parity-data)"
+          "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/directus_parity.py \
+            --output "$RUNNER_TEMP/inspiration-metrics.json" \
+            --directus-pid "$directus_pid" --rust-pid "$data_pid"
+          docker stop parity-directus
+          test "$(docker inspect --format '{{.State.Running}}' parity-directus)" = false
+          printf -v stop_command '%q %q' "$RUNNER_TEMP/parity-python/bin/python" \
+            backend/core/data_layer/tests/directus_stop_trial.py
+          script --quiet --return --command "$stop_command" "$RUNNER_TEMP/rust-data-stop-trial.typescript"
+      - name: Run a single workload with its own database role and credential
+        run: |
+          export OPENMATES_DATA_USER_EXISTENCE_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$OPENMATES_DATA_USER_EXISTENCE_TOKEN"
+          docker_options=(--network host --read-only --cap-drop=ALL --security-opt=no-new-privileges)
+          if docker run --rm "${docker_options[@]}" openmates-data-parity:local \
+            >"$RUNNER_TEMP/empty-data-config.log" 2>&1; then
+            exit 1
+          fi
+          grep -Fx 'no data layer workloads are configured' "$RUNNER_TEMP/empty-data-config.log"
+          if docker run --rm "${docker_options[@]}" -e OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL \
+            openmates-data-parity:local >"$RUNNER_TEMP/missing-data-token.log" 2>&1; then
+            exit 1
+          fi
+          grep -Fx 'required configuration OPENMATES_DATA_USER_EXISTENCE_TOKEN is missing' \
+            "$RUNNER_TEMP/missing-data-token.log"
+          docker run --detach --name parity-single-data "${docker_options[@]}" \
+            -e OPENMATES_DATA_BIND=127.0.0.1:8074 -e OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL \
+            -e OPENMATES_DATA_USER_EXISTENCE_TOKEN openmates-data-parity:local
+          base_url="http://127.0.0.1:8074/internal/v1"
+          curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent --show-error \
+            -H "Authorization: Bearer $OPENMATES_DATA_USER_EXISTENCE_TOKEN" \
+            -H 'Content-Type: application/json' --data '{"id":"00000000-0000-0000-0000-000000000000"}' \
+            "$base_url/users/exists" | jq -e '. == {"exists":false}'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            "$base_url/inspiration-defaults?date=2026-01-03&language=en")" = 404
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: inspiration-defaults-metrics-${{ runner.arch }}
+          path: |
+            ${{ runner.temp }}/inspiration-metrics.json
+            ${{ runner.temp }}/rust-data-stop-trial.typescript
+          retention-days: 1
+
+  items-gateway:
+    # Full OpenMates schema, one architecture only: Directus stays the reference.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:13-alpine
+        env:
+          POSTGRES_USER: directus
+          POSTGRES_PASSWORD: local_fixture_password
+          POSTGRES_DB: directus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U directus -d directus"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_ADMIN_EMAIL: parity-fixture@example.com
+      DATABASE_ADMIN_PASSWORD: local_fixture_admin_password
+      OM_PARITY_DIRECTUS_URL: http://127.0.0.1:8055
+      OM_PARITY_DATABASE_URL: postgres://directus:local_fixture_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_URL: http://127.0.0.1:8073
+      OPENMATES_DATA_ITEMS_DATABASE_URL: postgres://items_gateway_reader:local_fixture_items_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL: postgres://items_gateway_writer:local_fixture_items_write_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL: postgres://chat_window_reader:local_fixture_window_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL: postgres://chat_sync_reader:local_fixture_sync_password@127.0.0.1:5432/directus
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build the locked data service image and the full schema initializer
+        run: |
+          docker build --tag openmates-data-parity:local backend/core/data_layer
+          docker build --tag openmates-ci-setup:local --file backend/core/directus/Dockerfile.setup.selfhost backend/core/directus
+      - name: Start the pinned Directus version on the runner database
+        run: |
+          export INTERNAL_API_SHARED_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$INTERNAL_API_SHARED_TOKEN"
+          printf 'INTERNAL_API_SHARED_TOKEN=%s\n' "$INTERNAL_API_SHARED_TOKEN" >>"$GITHUB_ENV"
+          recovery_source=backend/core/directus/extensions/chat-recovery-transaction
+          recovery_extension="$RUNNER_TEMP/directus-chat-recovery"
+          install -d -m 755 "$recovery_extension/dist"
+          install -m 644 "$recovery_source/package.json" "$recovery_extension/package.json"
+          install -m 644 "$recovery_source"/src/*.js "$recovery_extension/dist/"
+          extension_mounts=(--mount "type=bind,src=$recovery_extension,dst=/directus/extensions/chat-recovery-transaction,readonly")
+          for dir in backend/core/directus/extensions/*/; do
+            name="$(basename "$dir")"
+            [ "$name" = chat-recovery-transaction ] && continue
+            # Like the production CMS image: the whole folder (src/ too, because
+            # extensions import each other's src/ by relative path) plus dist/.
+            cp -R "backend/core/directus/extensions/$name" "$RUNNER_TEMP/directus-$name"
+            install -d -m 755 "$RUNNER_TEMP/directus-$name/dist"
+            install -m 644 "backend/core/directus/extensions/$name"/src/*.js "$RUNNER_TEMP/directus-$name/dist/"
+            chmod -R a+rX "$RUNNER_TEMP/directus-$name"
+            extension_mounts+=(--mount "type=bind,src=$RUNNER_TEMP/directus-$name,dst=/directus/extensions/$name,readonly")
+          done
+          docker run --detach --name parity-directus --network host --entrypoint /bin/sh \
+            -e "KEY=$(openssl rand -hex 32)" -e "SECRET=$(openssl rand -hex 32)" -e "PUBLIC_URL=$OM_PARITY_DIRECTUS_URL" \
+            -e INTERNAL_API_SHARED_TOKEN -e ACCESS_TOKEN_TTL=90m \
+            "${extension_mounts[@]}" \
+            -e "ADMIN_EMAIL=$DATABASE_ADMIN_EMAIL" -e "ADMIN_PASSWORD=$DATABASE_ADMIN_PASSWORD" \
+            -e HOST=127.0.0.1 -e DB_CLIENT=pg -e DB_HOST=127.0.0.1 -e DB_PORT=5432 \
+            -e DB_DATABASE=directus -e DB_USER=directus -e DB_PASSWORD=local_fixture_password \
+            -e TELEMETRY=false directus/directus:11.5@sha256:23f2f526599bff1746121fd7e4e1101744661c7ce35d90370a738bc5c48bea3e \
+            -ec 'node cli.js bootstrap && exec node cli.js start'
+          if ! curl --retry 30 --retry-all-errors --retry-delay 2 --max-time 2 --fail --silent \
+            "$OM_PARITY_DIRECTUS_URL/server/health" >/dev/null; then
+            docker logs --tail 80 parity-directus
+            exit 1
+          fi
+      - name: Create the complete OpenMates schema with the production setup program
+        run: |
+          # setup_schemas.py addresses the CMS as http://cms:8055 and the database by DB_* variables.
+          docker run --rm --network host --add-host cms:127.0.0.1 \
+            -e CI_FAST_SCHEMA_SETUP=1 -e DATABASE_ADMIN_EMAIL -e DATABASE_ADMIN_PASSWORD -e INTERNAL_API_SHARED_TOKEN \
+            -e DB_HOST=127.0.0.1 -e DB_PORT=5432 -e DB_DATABASE=directus -e DB_USER=directus -e DB_PASSWORD=local_fixture_password \
+            openmates-ci-setup:local
+          docker exec "${{ job.services.postgres.id }}" psql -U directus -d directus -Atc \
+            "SELECT count(*) AS tables FROM information_schema.tables WHERE table_schema = 'public'"
+      - name: Apply the data layer migrations and provision the items login
+        run: |
+          for migration in backend/core/data_layer/migrations/*.sql; do
+            docker exec -i "${{ job.services.postgres.id }}" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+              --single-transaction -f - <"$migration"
+          done
+          group="$(grep -ohE 'CREATE ROLE om_data_items[a-z_]*' backend/core/data_layer/migrations/*items_gateway*.sql | head -1 | awk '{print $3}')"
+          test -n "$group"
+          docker exec -i "${{ job.services.postgres.id }}" psql -U directus -d directus -v ON_ERROR_STOP=1 <<SQL
+          CREATE ROLE items_gateway_reader LOGIN PASSWORD 'local_fixture_items_password';
+          GRANT $group TO items_gateway_reader;
+          CREATE ROLE items_gateway_writer LOGIN PASSWORD 'local_fixture_items_write_password';
+          GRANT om_data_items_write TO items_gateway_writer;
+          CREATE ROLE chat_window_reader LOGIN PASSWORD 'local_fixture_window_password';
+          GRANT om_data_chat_message_window_read TO chat_window_reader;
+          CREATE ROLE chat_sync_reader LOGIN PASSWORD 'local_fixture_sync_password';
+          GRANT om_data_chat_sync_read TO chat_sync_reader;
+          SQL
+          # Directus caches its schema overview at start; the setup program and these SQL
+          # migrations changed columns behind it (e.g. NOT NULL). A restart makes the
+          # reference read the real schema, as dev and production Directus do.
+          docker restart parity-directus >/dev/null
+          if ! curl --retry 30 --retry-all-errors --retry-delay 2 --max-time 2 --fail --silent \
+            "$OM_PARITY_DIRECTUS_URL/server/health" >/dev/null; then
+            docker logs --tail 80 parity-directus
+            exit 1
+          fi
+      - name: Start the items gateway
+        run: |
+          items_token="$(openssl rand -hex 32)"
+          echo "::add-mask::$items_token"
+          printf 'OPENMATES_DATA_ITEMS_TOKEN=%s\n' "$items_token" >>"$GITHUB_ENV"
+          items_write_token="$(openssl rand -hex 32)"
+          echo "::add-mask::$items_write_token"
+          printf 'OPENMATES_DATA_ITEMS_WRITE_TOKEN=%s\n' "$items_write_token" >>"$GITHUB_ENV"
+          window_token="$(openssl rand -hex 32)"; sync_token="$(openssl rand -hex 32)"
+          echo "::add-mask::$window_token"; echo "::add-mask::$sync_token"
+          printf 'OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=%s\nOPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=%s\n' \
+            "$window_token" "$sync_token" >>"$GITHUB_ENV"
+          docker run --detach --name parity-data --network host --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges -e OPENMATES_DATA_BIND=127.0.0.1:8073 \
+            -e OPENMATES_DATA_ITEMS_DATABASE_URL -e "OPENMATES_DATA_ITEMS_TOKEN=$items_token" \
+            -e OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL -e "OPENMATES_DATA_ITEMS_WRITE_TOKEN=$items_write_token" \
+            -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \
+            -e OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL -e "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=$sync_token" \
+            openmates-data-parity:local
+          sleep 3
+          if ! docker ps --filter name=parity-data --filter status=running -q | grep -q .; then
+            docker logs parity-data
+            exit 1
+          fi
+      - name: Compare the gateway with Directus on the full schema
+        run: |
+          python3 -m venv "$RUNNER_TEMP/parity-python"
+          "$RUNNER_TEMP/parity-python/bin/pip" install 'httpx==0.28.1' 'PyYAML==6.0.3' 'requests==2.32.5' 'python-dotenv==1.2.2' 'psycopg[binary]==3.2.9' 'redis' 'pydantic'
+          # The adapter layer imports the real DirectusService and its dependencies.
+          "$RUNNER_TEMP/parity-python/bin/pip" install --quiet -r backend/core/api/requirements.txt
+          OM_PARITY_ITEMS_SUMMARY="$RUNNER_TEMP/items-gateway-summary.json" \
+            "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/items_gateway_parity.py
+      - name: Compare the message window and sync feed with the extensions
+        # Independent of the /items comparison: report it even when that step failed.
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/parity-python/bin/python" - <<'PY'
+          import asyncio, os, sys
+          sys.path.insert(0, "backend/core/data_layer/tests")
+          from chat_hot_reads_parity import verify_chat_hot_reads
+          from items_gateway_support import admin_token
+          pairs = asyncio.run(verify_chat_hot_reads(
+              os.environ["OM_PARITY_DIRECTUS_URL"], os.environ["INTERNAL_API_SHARED_TOKEN"],
+              os.environ["OPENMATES_DATA_URL"],
+              {"window": os.environ["OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN"],
+               "sync": os.environ["OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN"]},
+              admin_token=admin_token(),
+          ))
+          assert isinstance(pairs, int) and pairs > 0, f"hot-read comparison returned {pairs!r}"
+          print(f"chat hot reads: {pairs} response pairs identical")
+          PY
+      - name: Show gateway and Directus logs on failure
+        if: failure()
+        run: |
+          docker logs --tail 80 parity-data || true
+          docker logs --tail 80 parity-directus || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: items-gateway-parity-summary
+          path: ${{ runner.temp }}/items-gateway-summary.json
+          retention-days: 7

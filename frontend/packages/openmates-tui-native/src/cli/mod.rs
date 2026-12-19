@@ -14,21 +14,25 @@ mod chat_selector;
 mod chat_work;
 mod codex;
 mod context;
-mod global_history;
-mod full_chat_read;
 mod drafts;
 mod embed_commands;
-mod test_result_cmd;
 mod embed_share;
 pub(crate) mod embed_update_notice;
 mod embed_user_edit_cmd;
 mod extra_ports;
-pub use extra_ports::{execute_provisioning as execute_e2e_provisioning, is_provisioning as is_e2e_provisioning};
+mod full_chat_read;
+mod global_history;
+mod test_result_cmd;
+pub use drafts::execute_sdk_drafts;
+pub use embed_commands::{
+    execute_sdk_embeds, execute_sdk_embeds_with_gate, supported as sdk_embeds_supported,
+};
 pub use embed_share::execute_admitted as execute_cookie_embed_share_admitted;
 /// True for `embeds enhance` / `embeds restore` (Personal Cookie session only).
 pub use embed_user_edit_cmd::supported as embed_user_edit_supported;
-pub use embed_commands::{execute_sdk_embeds, execute_sdk_embeds_with_gate, supported as sdk_embeds_supported};
-pub use drafts::execute_sdk_drafts;
+pub use extra_ports::{
+    execute_provisioning as execute_e2e_provisioning, is_provisioning as is_e2e_provisioning,
+};
 mod goal_chat;
 pub use chat_work::normalize as normalize_chat_work;
 pub mod docs;
@@ -37,41 +41,43 @@ mod handlers;
 mod mentions_cmd;
 #[cfg(test)]
 mod parity_test_support;
+pub(crate) use full_chat_read::{
+    is_full_json as is_full_json_show, options as full_chat_read_options,
+};
 pub(crate) use handlers::admitted_whoami_output;
-pub(crate) use full_chat_read::{is_full_json as is_full_json_show, options as full_chat_read_options};
-pub use handlers::{is_direct_apps_command,execute_direct_apps_admitted};
+pub use handlers::{execute_direct_apps_admitted, is_direct_apps_command};
+mod checks;
+mod e2b_consent_cmd;
 mod history;
 mod parity_chat_recovery;
 mod parity_extras;
 mod parser;
 mod plans;
-mod checks;
-mod specifications;
 mod projects;
 #[cfg(unix)]
 mod remote_access;
 #[cfg(unix)]
 mod remote_access_folder;
-mod e2b_consent_cmd;
 mod send;
 mod send_machine;
 pub mod signup;
+mod specifications;
 mod utility;
+pub use send::execute_anonymous;
 /// Native out-of-date warning, used by the binary before account commands.
 pub use utility::update_notice;
-pub use send::execute_anonymous;
 mod task_input;
+mod task_legacy_outbox;
 pub(crate) mod task_queue;
 mod task_queue_actions;
-mod task_legacy_outbox;
 mod tasks;
 mod teams_message;
 mod workflows;
+pub use checks::execute_sdk_checks;
 pub use global_history::execute_sdk_global_history;
 pub use plans::execute_sdk_plans_with_delivery;
-pub use checks::execute_sdk_checks;
-pub use specifications::execute_sdk_specifications;
 pub use projects::execute_sdk_projects_with_delivery;
+pub use specifications::execute_sdk_specifications;
 pub use workflows::execute_sdk_workflows;
 /// True for account commands implemented over the explicit API-key SDK.
 pub fn sdk_key_account_supported(invocation: &Invocation) -> bool {
@@ -104,13 +110,14 @@ pub async fn execute_sdk_key_command(
     }
     extra_ports::execute_key(invocation, client).await
 }
-pub mod trusted_account;
-pub mod private_path;
 pub mod npm_wording;
+pub mod private_path;
+pub mod trusted_account;
 use crate::error::Error;
 pub use handlers::{
-    ApplicationRecoveryContext, ListReadDiagnosticStage, execute, execute_public, execute_with_delivery,
-    execute_with_foreground_recovery, execute_with_foreground_recovery_admitted, requirements, validate_application_saved_read,
+    ApplicationRecoveryContext, ListReadDiagnosticStage, execute, execute_public,
+    execute_with_delivery, execute_with_foreground_recovery,
+    execute_with_foreground_recovery_admitted, requirements, validate_application_saved_read,
 };
 /// Existing informational security actions require neither credentials nor a
 /// network request. The application supplies its explicit browser target.
@@ -253,15 +260,45 @@ pub enum CliError {
 /// Wipe owned private diagnostic fields when a restricting output fence fails
 /// or its future is dropped. Accepted errors transfer to the normal formatter.
 #[doc(hidden)]
-pub fn erase_error(error:&mut CliError) {
+pub fn erase_error(error: &mut CliError) {
     match error {
-        CliError::Invalid(message)|CliError::Contract{message,..}=>message.zeroize(),
-        CliError::Unsupported{command,reason}=>{command.zeroize();reason.zeroize();},
-        CliError::WorkflowWait{workflow_id,accepted_run,idempotency_key,..}=>{workflow_id.zeroize();erase(accepted_run);idempotency_key.zeroize();},
-        CliError::PendingTask{delivery_id,task_id,..}=>{delivery_id.zeroize();task_id.zeroize();},
-        CliError::RecoveryRequired{chat_id,..}=>{if let Some(id)=chat_id{id.zeroize();}},
-        CliError::PendingTurn{chat_id,message_id,..}=>{chat_id.zeroize();message_id.zeroize();},
-        CliError::Client(_)=>{},
+        CliError::Invalid(message) | CliError::Contract { message, .. } => message.zeroize(),
+        CliError::Unsupported { command, reason } => {
+            command.zeroize();
+            reason.zeroize();
+        }
+        CliError::WorkflowWait {
+            workflow_id,
+            accepted_run,
+            idempotency_key,
+            ..
+        } => {
+            workflow_id.zeroize();
+            erase(accepted_run);
+            idempotency_key.zeroize();
+        }
+        CliError::PendingTask {
+            delivery_id,
+            task_id,
+            ..
+        } => {
+            delivery_id.zeroize();
+            task_id.zeroize();
+        }
+        CliError::RecoveryRequired { chat_id, .. } => {
+            if let Some(id) = chat_id {
+                id.zeroize();
+            }
+        }
+        CliError::PendingTurn {
+            chat_id,
+            message_id,
+            ..
+        } => {
+            chat_id.zeroize();
+            message_id.zeroize();
+        }
+        CliError::Client(_) => {}
     }
 }
 fn client_error_code(error: &Error) -> &'static str {

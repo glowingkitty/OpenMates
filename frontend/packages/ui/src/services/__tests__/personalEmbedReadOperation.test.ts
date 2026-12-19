@@ -18,6 +18,9 @@ import { setActiveTeamContext } from '../../stores/teamStore';
 import { chatDB } from '../db';
 import * as parsingUtils from '../../message_parsing/utils';
 
+// A late chatDB.init (started by the auth changes below) would assign handlers on the global
+// stub's undefined request and reject unhandled; this file gets an inert request instead.
+vi.hoisted(() => { (globalThis as { indexedDB: unknown }).indexedDB = { open: () => ({}), deleteDatabase: () => ({}) }; });
 const send = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock('../websocketService', () => ({ webSocketService: { sendMessage: send } }));
 vi.mock('../chatSyncService', () => ({ chatSyncService: { dispatchEvent: vi.fn() } }));
@@ -50,7 +53,10 @@ beforeEach(() => {
     hashed_chat_id: null, encrypted_embed_key: 'wrapped', created_at: 1 }];
   vi.spyOn(parsingUtils, 'computeSHA256').mockImplementation(async v => `hash-${v}`);
   vi.spyOn(chatDB, 'getChat').mockImplementation(async chat_id => ({ chat_id, team_id: null }) as any);
-  vi.spyOn(embedStore, 'getRawEntry').mockImplementation(async ref => rows.get(ref) ?? null);
+  vi.spyOn(embedStore, 'getRawEntry').mockImplementation(async ref => {
+    const row = rows.get(ref);
+    return row ? { ...row, has_encrypted_content: typeof row.encrypted_content === 'string' } : null;
+  });
   vi.spyOn(embedStore, 'getEmbedKeyEntries').mockImplementation(async hash => hash === `hash-${parent}` ? parentKeys : []);
   vi.spyOn(embedStore, 'get').mockImplementation(async ref => rows.has(ref) ? { content: JSON.stringify({
     embed_ref: 'exact-ref', app_id: 'images', ...(ref === `embed:${parent}` ? { embed_ids: [child] } : {}),

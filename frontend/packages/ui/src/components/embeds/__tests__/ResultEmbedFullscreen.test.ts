@@ -1,4 +1,5 @@
 import { mount, tick, unmount } from 'svelte';
+// figma-visual-proof: not-required (test or fixture change only, no visual change)
 import { afterEach, expect, it, vi } from 'vitest';
 afterEach(() => vi.unstubAllGlobals());
 const mocks = vi.hoisted(() => ({ request: vi.fn(), route: vi.fn(), chat: vi.fn(), workflow: vi.fn(), error: vi.fn() }));
@@ -19,7 +20,7 @@ it('cancels a disposed result request and ignores its late navigation and handof
   mocks.request.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   const target = document.createElement('div'); document.body.append(target);
   const close = vi.fn();
-  const instance = mount(ResultEmbedFullscreen, { target, props: { appId: 'health', skillId: 'appointment', skillIconName: 'health', result: {}, onClose: close, summary: (() => {}) as never, detailContent: (() => {}) as never } });
+  const instance = mount(ResultEmbedFullscreen, { target, props: { mediaLayout: 'immersive', appId: 'health', skillId: 'appointment', skillIconName: 'health', result: {}, onClose: close, summary: (() => {}) as never, detailContent: (() => {}) as never } });
   await tick();
   (target.querySelector('button') as HTMLButtonElement).click();
   await tick();

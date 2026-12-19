@@ -192,3 +192,21 @@ def test_project_policy_keeps_newest_state_worktrees_and_honors_never_touch(tmp_
     assert [path.exists() for path in releases] == [False, False, True, True]
     assert not (state / "build-old.log").exists()
     assert (state / "backup-before-1.sql.gz").exists()
+
+
+def test_within_accepts_path_objects():
+    # worktree_expiry_policy.waiting_checkouts returns Path objects; mixing them with
+    # /proc cwd strings crashed every host cleanup run (TASK-3137).
+    root = Path("/srv/projects/sibling")
+    assert hdp._within(Path("/srv/projects/sibling/sub"), root)
+    assert hdp._within("/srv/projects/sibling", root)
+    assert not hdp._within(Path("/srv/projects/siblingx"), root)
+
+
+def test_run_survives_waiting_checkouts_as_paths(tmp_path, monkeypatch):
+    projects = tmp_path / "projects"
+    (projects / "OpenMates").mkdir(parents=True)
+    monkeypatch.setattr(hdp.worktree_expiry_policy, "waiting_checkouts",
+                        lambda root: {projects / "OpenMates" / "waiting"})
+    report = hdp.run(apply=False, projects=projects, in_use=[], processes=[], free_bytes=10**12)
+    assert report["apply"] is False

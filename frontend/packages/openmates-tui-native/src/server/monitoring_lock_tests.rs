@@ -10,7 +10,12 @@ fn server_folder() -> (tempfile::TempDir, Configuration) {
     let mut c = super::super::tests::c();
     c.install_path = root.path().into();
     // Notification delivery reads the server environment, as on a real install.
-    fs::write(&root.path().join(".env"), b"SERVER_ENVIRONMENT=production\n", 0o600).unwrap();
+    fs::write(
+        &root.path().join(".env"),
+        b"SERVER_ENVIRONMENT=production\n",
+        0o600,
+    )
+    .unwrap();
     (root, c)
 }
 

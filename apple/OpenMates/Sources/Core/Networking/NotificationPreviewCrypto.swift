@@ -114,30 +114,45 @@ enum NotificationPreviewCrypto {
         return try openClassicalEnvelope(encrypted, privateKeyData: key)
     }
 
+    /// Opens the device-sealed preview and, when present, stores the inline-Reply target.
+    /// The decrypted title and body are shown even when the Reply target cannot be
+    /// stored: Reply then stays unavailable (reported through `onReplyUnavailable`),
+    /// but the person still sees the chat title and the answer start.
     static func previewForDelivery(
         userInfo: [AnyHashable: Any], category: String, requestID: String,
-        loadPrivateKey: () throws -> Data? = loadSharedPrivateKey, replyStore: NotificationReplyStore = .init()
+        loadPrivateKey: () throws -> Data? = loadSharedPrivateKey, replyStore: NotificationReplyStore = .init(),
+        onReplyUnavailable: (Failure) -> Void = { _ in }
     ) throws -> Display {
         let envelope = try openEnvelope(userInfo: userInfo, loadPrivateKey: loadPrivateKey)
-        if envelope.hasReplyContext {
-            guard category == "OPENMATES_CHAT_MESSAGE", userInfo["type"] as? String != "workflow.run_completed",
-                  let context = envelope.replyContext, let digest = NotificationReplyStore.payloadDigest(userInfo: userInfo)
-            else { throw Failure.invalidReplyContext }
-            do {
-                try replyStore.saveValidatedTarget(context, requestID: requestID, payloadDigest: digest,
-                                                   keyFingerprint: envelope.keyFingerprint)
-            } catch NotificationReplyStoreError.registrationMissing {
-                throw Failure.replyRegistrationMissing
-            } catch NotificationReplyStoreError.registrationMismatch {
-                throw Failure.replyRegistrationMismatch
-            } catch NotificationReplyStoreError.keyMismatch {
-                throw Failure.replyKeyMismatch
-            } catch {
-                throw Failure.replyStoreUnavailable
-            }
+        if envelope.hasReplyContext, let failure = saveReplyTarget(envelope, userInfo: userInfo, category: category,
+                                                                    requestID: requestID, replyStore: replyStore) {
+            guard envelope.display != nil else { throw failure }
+            onReplyUnavailable(failure)
         }
         guard let display = envelope.display else { throw Failure.displayMissing }
         return display
+    }
+
+    private static func saveReplyTarget(
+        _ envelope: Envelope, userInfo: [AnyHashable: Any], category: String, requestID: String,
+        replyStore: NotificationReplyStore
+    ) -> Failure? {
+        guard category == "OPENMATES_CHAT_MESSAGE", userInfo["type"] as? String != "workflow.run_completed",
+              let context = envelope.replyContext, let digest = NotificationReplyStore.payloadDigest(userInfo: userInfo)
+        else { return .invalidReplyContext }
+        do {
+            try replyStore.saveValidatedTarget(context, requestID: requestID, payloadDigest: digest,
+                                               keyFingerprint: envelope.keyFingerprint)
+            return nil
+        } catch NotificationReplyStoreError.registrationMissing {
+            return .replyRegistrationMissing
+        } catch NotificationReplyStoreError.registrationMismatch {
+            return .replyRegistrationMismatch
+        } catch NotificationReplyStoreError.keyMismatch {
+            return .replyKeyMismatch
+        } catch {
+            return .replyStoreUnavailable
+        }
     }
 
     private static func loadSharedPrivateKey() throws -> Data? {

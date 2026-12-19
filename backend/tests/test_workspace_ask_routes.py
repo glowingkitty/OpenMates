@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 # backend/tests/test_workspace_ask_routes.py
 #
 # Route-level contracts for workspace ask/history handlers. The tests call the
@@ -66,6 +67,13 @@ class FakeHistoryService:
         ]
         return {"change_set": {"change_set_id": "chg-1"}, "entries": entries}
 
+    async def get_object_entry(self, user_id: str, *, object_type: str, object_id: str, entry_id: str):
+        return {"entry_id": entry_id, "object_type": object_type, "object_id": object_id, "encrypted_before_ref": "before-ref"}
+
+    def snapshot_for_entry_state(self, entry: dict, state: str):
+        # The restore keeps the object alive, so no delete guard is needed.
+        return {"restored": True}
+
     async def restore_object_to_entry(self, **kwargs):
         self.restores.append(kwargs)
         return {
@@ -81,7 +89,7 @@ class FakeHistoryService:
 class FakeTaskMethods:
     async def get_task(self, task_id: str, user_id: str):
         assert user_id == "user-1"
-        return {"task_id": task_id, "encrypted_title": "cipher-before", "status": "todo", "version": 1}
+        return {"task_id": task_id, "encrypted_title": "cipher-before", "status": "todo", "version": 1, "hashed_user_id": "owner-hash"}
 
     async def delete_task(self, task_id: str, user_id: str, version: int):
         assert user_id == "user-1"
@@ -123,7 +131,7 @@ class FakeTaskReorderService:
 class FakePlanMethods:
     async def get_plan(self, plan_id: str, user_id: str):
         assert user_id == "user-1"
-        return {"plan_id": plan_id, "encrypted_title": "cipher-before", "status": "draft", "version": 1}
+        return {"plan_id": plan_id, "encrypted_title": "cipher-before", "status": "draft", "version": 1, "hashed_user_id": "owner-hash"}
 
 
 class FakePlanService:
@@ -202,8 +210,54 @@ def _user():
     return SimpleNamespace(id="user-1", vault_key_id="vault-1")
 
 
+class FakeGraphLockClient:
+    """Redis double for the owner graph lock taken by the delete and restore guards."""
+
+    async def set(self, *_args, **_kwargs):
+        return True
+
+    async def eval(self, *_args, **_kwargs):
+        return 1
+
+
+class FakeWorkControlDirectus:
+    """Directus double: Plans and Tasks resolve through the fakes and no dependency edges exist."""
+
+    user_plan = FakePlanMethods()
+    user_task = FakeTaskMethods()
+
+    async def get_items(self, *_args, **_kwargs):
+        return []
+
+
 def _request_with_secrets():
-    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(secrets_manager=object())))
+    state = SimpleNamespace(
+        secrets_manager=object(),
+        cache_service=SimpleNamespace(client=FakeGraphLockClient()),
+        directus_service=FakeWorkControlDirectus(),
+    )
+    return SimpleNamespace(app=SimpleNamespace(state=state))
+
+
+class FakeWorkflowInputService:
+    """Stands in for WorkflowInputService.start with a scripted session result."""
+
+    def __init__(self, result) -> None:
+        self.result = result
+        self.calls: list[dict] = []
+
+    def start(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.result
+
+
+def _input_result(status: str, **fields):
+    defaults = {
+        "status": status, "message": None, "error": None, "workflows": [], "workflow": None, "changes": [],
+        "session_id": "session-1", "undo_available": False, "authoring_metrics": {},
+    }
+    values = {**defaults, **fields}
+    return SimpleNamespace(**values, model_dump=lambda **_kwargs: {"status": status, "sessionId": values["session_id"]})
 
 
 @pytest.mark.asyncio
@@ -227,7 +281,7 @@ async def test_task_ask_auto_apply_requires_encrypted_create_and_records_history
         },
     )
 
-    result = await user_tasks.ask_user_tasks(SimpleNamespace(), Response(), body, service=FakeTaskService(), history_service=history)
+    result = await user_tasks.ask_user_tasks(_request_with_secrets(), Response(), body, service=FakeTaskService(), history_service=history)
 
     assert result["outcome"] == "applied"
     assert result["applied"] is True
@@ -262,7 +316,7 @@ async def test_task_ask_bulk_create_records_one_change_set(monkeypatch) -> None:
         ],
     )
 
-    result = await user_tasks.ask_user_tasks(SimpleNamespace(), Response(), body, service=FakeTaskService(), history_service=history)
+    result = await user_tasks.ask_user_tasks(_request_with_secrets(), Response(), body, service=FakeTaskService(), history_service=history)
 
     assert result["applied"] is True
     assert result["summary"] == "Created 2 task(s)."
@@ -280,7 +334,7 @@ async def test_task_ask_without_exact_payload_falls_back_without_history(monkeyp
     history = FakeHistoryService()
     body = user_tasks.UserTaskAskRequest(instruction="mark my 3d printing tasks done")
 
-    result = await user_tasks.ask_user_tasks(SimpleNamespace(), Response(), body, service=FakeTaskService(), history_service=history)
+    result = await user_tasks.ask_user_tasks(_request_with_secrets(), Response(), body, service=FakeTaskService(), history_service=history)
 
     assert result["outcome"] == "fallback_to_chat"
     assert result["fallback_to_chat"] is True
@@ -300,7 +354,7 @@ async def test_task_ask_exact_status_update_records_history(monkeypatch) -> None
         encrypted_update={"task_id": "task-1", "patch": {"status": "done", "version": 1, "updated_at": 2}},
     )
 
-    result = await user_tasks.ask_user_tasks(SimpleNamespace(), Response(), body, service=FakeTaskService(), history_service=history)
+    result = await user_tasks.ask_user_tasks(_request_with_secrets(), Response(), body, service=FakeTaskService(), history_service=history)
 
     assert result["outcome"] == "applied"
     assert result["tasks"][0]["status"] == "done"
@@ -368,7 +422,7 @@ async def test_plan_ask_without_exact_payload_falls_back_without_history(monkeyp
     history = FakeHistoryService()
     body = user_plans.UserPlanAskRequest(instruction="archive the launch plan")
 
-    result = await user_plans.ask_user_plans(SimpleNamespace(), Response(), body, service=FakePlanService(), history_service=history)
+    result = await user_plans.ask_user_plans(_request_with_secrets(), Response(), body, service=FakePlanService(), history_service=history)
 
     assert result["outcome"] == "fallback_to_chat"
     assert result["applied"] is False
@@ -388,7 +442,7 @@ async def test_plan_ask_exact_status_update_records_history(monkeypatch) -> None
         encrypted_update={"plan_id": "plan-1", "patch": {"status": "archived", "version": 1, "updated_at": 2}},
     )
 
-    result = await user_plans.ask_user_plans(SimpleNamespace(), Response(), body, service=FakePlanService(), history_service=history)
+    result = await user_plans.ask_user_plans(_request_with_secrets(), Response(), body, service=FakePlanService(), history_service=history)
 
     assert result["outcome"] == "applied"
     assert result["plans"][0]["status"] == "archived"
@@ -429,6 +483,9 @@ async def test_project_ask_auto_apply_records_history_without_plaintext() -> Non
             "project_id": "project-1",
             "encrypted_project_key": "key",
             "encrypted_name": "cipher-name",
+            "write_mode": "apply_and_show",
+            "default_focus_id": "6f1c1f0e-9d2a-4b7e-8c53-2a1d4e5f6a7b",
+            "encrypted_settings": "cipher-settings",
             "created_at": 1,
             "updated_at": 1,
             "last_opened_at": 1,
@@ -436,7 +493,7 @@ async def test_project_ask_auto_apply_records_history_without_plaintext() -> Non
     )
 
     result = await projects.ask_projects(
-        SimpleNamespace(),
+        _request_with_secrets(),
         body,
         current_user=_user(),
         directus_service=SimpleNamespace(project=FakeProjectMethods()),
@@ -459,7 +516,7 @@ async def test_project_ask_exact_archive_records_history() -> None:
     )
 
     result = await projects.ask_projects(
-        SimpleNamespace(),
+        _request_with_secrets(),
         body,
         current_user=_user(),
         directus_service=SimpleNamespace(project=FakeProjectMethods()),
@@ -501,7 +558,7 @@ async def test_namespace_restore_routes_delegate_object_type(monkeypatch) -> Non
     history = FakeHistoryService()
     body = user_tasks.UserTaskRestoreRequest(entry_id="che-1", state="before")
 
-    result = await user_tasks.restore_user_task_from_history(SimpleNamespace(), Response(), "task-1", body, history_service=history)
+    result = await user_tasks.restore_user_task_from_history(_request_with_secrets(), Response(), "task-1", body, history_service=history)
 
     assert result["task"] == {"id": "task-1", "restored": True}
     assert history.restores == [
@@ -531,8 +588,14 @@ async def test_workflow_ask_selected_edit_without_exact_payload_falls_back() -> 
     history = FakeHistoryService()
     body = workflows.WorkflowAskRequest(instruction="add a Discord notification", selected_object_id="workflow-1")
 
-    result = await workflows.ask_workflows(SimpleNamespace(), body, current_user=_user(), service=FakeWorkflowService(), history_service=history)
+    input_service = FakeWorkflowInputService(_input_result("needs_clarification", message="Say which step to change."))
 
+    result = await workflows.ask_workflows(
+        _request_with_secrets(), body, current_user=_user(), service=FakeWorkflowService(), history_service=history,
+        identity_service=None, input_service=input_service,
+    )
+
+    assert input_service.calls[0]["selected_workflow_id"] == "workflow-1"
     assert result["outcome"] == "fallback_to_chat"
     assert result["applied"] is False
     assert result["changed_entries"] == []
@@ -540,16 +603,16 @@ async def test_workflow_ask_selected_edit_without_exact_payload_falls_back() -> 
 
 
 @pytest.mark.asyncio
-async def test_workflow_ask_broad_edit_without_exact_payload_falls_back(monkeypatch) -> None:
-    async def fail_pipeline(_instruction, _secrets_manager):
-        raise AssertionError("broad workflow edits must fall back before inference")
-
-    monkeypatch.setattr(workflows, "run_workflow_ask_pipeline", fail_pipeline)
+async def test_workflow_ask_broad_edit_without_exact_payload_falls_back() -> None:
     history = FakeHistoryService()
     service = FakeWorkflowService()
+    input_service = FakeWorkflowInputService(_input_result("needs_clarification", message="Name the workflows to change."))
     body = workflows.WorkflowAskRequest(instruction="add a Discord notification to all my workflows once they are done")
 
-    result = await workflows.ask_workflows(_request_with_secrets(), body, current_user=_user(), service=service, history_service=history)
+    result = await workflows.ask_workflows(
+        _request_with_secrets(), body, current_user=_user(), service=service, history_service=history,
+        identity_service=None, input_service=input_service,
+    )
 
     assert result["outcome"] == "fallback_to_chat"
     assert result["applied"] is False
@@ -564,7 +627,7 @@ async def test_workflow_ask_exact_disable_records_history() -> None:
     service = FakeWorkflowService()
     body = workflows.WorkflowAskRequest(instruction="turn off @workflow:workflow-1", exact_action={"workflow_id": "workflow-1", "action": "disable"})
 
-    result = await workflows.ask_workflows(SimpleNamespace(), body, current_user=_user(), service=service, history_service=history)
+    result = await workflows.ask_workflows(_request_with_secrets(), body, current_user=_user(), service=service, history_service=history, identity_service=None, input_service=None)
 
     assert result["outcome"] == "applied"
     assert result["workflow"]["enabled"] is False
@@ -619,7 +682,7 @@ async def test_workspace_history_undo_workflow_status_uses_snapshot_not_version_
     workflow_service = FakeWorkflowUndoService()
 
     result = await workspace_history.undo_workspace_history(
-        SimpleNamespace(),
+        _request_with_secrets(),
         Response(),
         "chg-1",
         service=FakeWorkflowUndoHistory(),
@@ -631,65 +694,56 @@ async def test_workspace_history_undo_workflow_status_uses_snapshot_not_version_
 
 
 @pytest.mark.asyncio
-async def test_workflow_ask_without_create_uses_inference_planner(monkeypatch) -> None:
-    async def fake_pipeline(instruction, secrets_manager):
-        assert instruction == "create a workflow that prepares release validation and sends a notification"
-        assert secrets_manager is not None
-        return SimpleNamespace(
-            proposal={
-                "title": "Inferred workflow",
-                "description": "From LLM",
-                "enabled": True,
-                "graph": {
-                    "version": 1,
-                    "trigger_node_id": "manual-trigger",
-                    "nodes": [
-                        {"id": "manual-trigger", "type": "manual_trigger", "title": "Manual trigger"},
-                        {"id": "end", "type": "end", "title": "End"},
-                    ],
-                    "edges": [{"from": "manual-trigger", "to": "end"}],
-                },
-            },
-            processing={"intent_frame": {"namespace": "workflows"}},
-        )
-
-    monkeypatch.setattr(workflows, "run_workflow_ask_pipeline", fake_pipeline)
+async def test_workflow_ask_without_create_uses_workflow_input_service() -> None:
     history = FakeHistoryService()
     service = FakeWorkflowService()
+    saved = FakeWorkflow(workflow_id="workflow-9", version_id="version-1", enabled=True)
+    input_service = FakeWorkflowInputService(
+        _input_result("saved", workflows=[saved], changes=[{"object_id": "workflow-9"}],
+                      authoring_metrics={"intent_frame": {"namespace": "workflows"}})
+    )
+    instruction = "create a workflow that prepares release validation and sends a notification"
 
     result = await workflows.ask_workflows(
         _request_with_secrets(),
-        workflows.WorkflowAskRequest(instruction="create a workflow that prepares release validation and sends a notification"),
+        workflows.WorkflowAskRequest(instruction=instruction),
         current_user=_user(),
         service=service,
         history_service=history,
+        identity_service=None,
+        input_service=input_service,
     )
 
+    assert input_service.calls[0]["text"] == instruction
+    assert input_service.calls[0]["user_id"] == "user-1"
+    assert result["outcome"] == "applied"
     assert result["applied"] is True
-    assert service.created[0]["title"] == "Inferred workflow"
-    assert service.created[0]["enabled"] is True
+    assert result["changed_entries"] == [{"object_id": "workflow-9"}]
+    assert result["workflow"]["id"] == "workflow-9"
     assert result["processing"] == {"intent_frame": {"namespace": "workflows"}}
-    assert history.recorded[0]["entries"][0]["workflow_version_after_id"] == "version-1"
+    assert service.created == []
 
 
 @pytest.mark.asyncio
-async def test_workflow_ask_short_input_creates_deterministically_without_inference(monkeypatch) -> None:
-    async def fail_pipeline(_instruction, _secrets_manager):
-        raise AssertionError("short workflow asks must not use inference")
-
-    monkeypatch.setattr(workflows, "run_workflow_ask_pipeline", fail_pipeline)
+async def test_workflow_ask_short_input_is_authored_by_input_service() -> None:
     history = FakeHistoryService()
     service = FakeWorkflowService()
+    saved = FakeWorkflow(workflow_id="workflow-2", version_id="version-1", enabled=False)
+    input_service = FakeWorkflowInputService(
+        _input_result("saved", workflows=[saved], authoring_metrics={"inference_used": False})
+    )
 
     result = await workflows.ask_workflows(
-        SimpleNamespace(),
+        _request_with_secrets(),
         workflows.WorkflowAskRequest(instruction="Nightly report"),
         current_user=_user(),
         service=service,
         history_service=history,
+        identity_service=None,
+        input_service=input_service,
     )
 
+    assert input_service.calls[0]["text"] == "Nightly report"
     assert result["outcome"] == "applied"
-    assert service.created[0]["title"] == "Nightly report"
-    assert service.created[0]["enabled"] is False
-    assert result["processing"] == {"inference_used": False, "deterministic_short_create": True}
+    assert result["workflow"]["enabled"] is False
+    assert result["processing"] == {"inference_used": False}

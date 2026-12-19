@@ -194,7 +194,9 @@ def read_processes(uid: int) -> list[dict]:
     return procs
 
 
-def _within(path: str, root: Path) -> bool:
+def _within(path: str | Path, root: Path) -> bool:
+    # Callers pass /proc cwd strings and Path objects (waiting checkouts).
+    path = str(path)
     return path == str(root) or path.startswith(str(root).rstrip("/") + "/")
 
 

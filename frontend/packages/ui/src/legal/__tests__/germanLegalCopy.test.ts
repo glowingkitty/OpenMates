@@ -11,9 +11,10 @@ const documents = Object.fromEntries(["terms", "privacy"].map((name) => [
 
 // Provider names, numbered brand headings, and the word "Details" are also German.
 const sharedNames = new Set([
-  "3.14 Flightradar24",
-  "Wikimedia Foundation (Wikipedia)", "ExampleClinicA (EU)", "Edamam", "Details", "Hetzner", "Mistral AI",
+  "3.12 Groq", "3.14 Flightradar24",
+  "Wikimedia Foundation (Wikipedia)", "ExampleClinicA (EU)", "Edamam", "Figma", "Details", "Hetzner", "Mistral AI",
   "OpenAI", "Google Gemini", "Google Calendar",
+  "OpenRegister", "Companies House", "Annuaire des Entreprises", "Hetzner Inference (EU)", "Baseten",
   "SEC EDGAR", "Open-Meteo", "Bright Sky", "JobTech JobSearch", "ExampleJobsD",
 ]);
 

@@ -11656,16 +11656,16 @@
         "text": "Die Erkennung persönlicher Daten konnte nicht abgeschlossen werden. Deine Nachricht wurde nicht gesendet. Starte die Prüfung neu und sende erneut."
       },
       "banner_title": {
-        "text": "{count}× sensible Daten erkannt"
+        "text": "{count}× persönliche Daten gefunden"
       },
       "banner_description": {
-        "text": "Diese werden vor dem Senden durch Platzhalter ersetzt. Klicke auf markierten Text, um stattdessen das Original zu senden."
+        "text": "Markierter Text wird vor dem Senden versteckt. Tippe darauf, um zu wählen."
       },
       "undo_all": {
-        "text": "Alle Ersetzungen rückgängig machen"
+        "text": "Allen markierten Text unverändert lassen"
       },
       "undo_all_short": {
-        "text": "Alle rückgängig"
+        "text": "Alle behalten"
       },
       "click_to_restore": {
         "text": "Klicken um Original zu behalten"
@@ -11717,6 +11717,21 @@
       },
       "type_crypto_wallet": {
         "text": "Krypto-Wallet"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Noch nicht gesendet: {count} weiterer Eintrag gefunden"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Noch nicht gesendet: {count} weitere Einträge gefunden"
+      },
+      "banner_description_not_sent": {
+        "text": "Prüfe die neue Markierung. Tippe darauf, um sie zu behalten, oder sende erneut, um sie zu verstecken."
+      },
+      "menu_keep_this": {
+        "text": "Das behalten"
+      },
+      "menu_never_flag": {
+        "text": "Dieses Wort nie markieren"
       }
     },
     "placeholder": {
@@ -23734,6 +23749,51 @@
             "text": "{count} Tg. verbleibend"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Datenschutz-Schutz"
+      },
+      "privacy_protection_info": {
+        "text": "Alles wird auf diesem Gerät geprüft. Nichts, was du tippst, wird zur Prüfung irgendwohin gesendet."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Dieses Gerät ist für die Prüfung auf dem Gerät etwas langsam, deshalb läuft nur die schnelle Prüfung (E-Mails, Telefonnummern, Karten- und Bankdaten, Geheimnisse). Das Tippen bleibt schnell."
+      },
+      "what_counts_as_personal": {
+        "text": "Was als persönlich gilt"
+      },
+      "street_addresses": {
+        "text": "Straßenadressen"
+      },
+      "street_addresses_subtitle": {
+        "text": "Straße mit Hausnummer"
+      },
+      "passport_and_id_numbers": {
+        "text": "Pass- und Ausweisnummern"
+      },
+      "city_names": {
+        "text": "Städtenamen"
+      },
+      "city_names_subtitle": {
+        "text": "Aus: „Berlin“ ist allein nicht persönlich"
+      },
+      "companies_and_organisations": {
+        "text": "Firmen und Organisationen"
+      },
+      "api_keys_and_secrets": {
+        "text": "API-Schlüssel und andere Geheimnisse"
+      },
+      "never_flagged": {
+        "text": "Nie markiert"
+      },
+      "add_word": {
+        "text": "Wort hinzufügen"
+      },
+      "add_word_placeholder": {
+        "text": "Wort eingeben und Enter drücken"
+      },
+      "remove_word": {
+        "text": "Wort entfernen"
       }
     },
     "terms_and_conditions": {

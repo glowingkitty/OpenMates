@@ -83,7 +83,31 @@ async def load_cached_ai_history(
     decryption_failures = 0
     # CRITICAL: Cache stores newest first (LPUSH), so we reverse to get chronological order (oldest first)
     # This ensures message history is in the correct order for AI processing
-    for msg_str in reversed(cached_messages_str_list):
+    ordered_rows = list(reversed(cached_messages_str_list))
+    # One Vault transit batch for the whole history instead of one round trip
+    # per row: the per-row loop below then reads the prefetched plaintext.
+    # A row whose batch result is missing is skipped and counted exactly as a
+    # failed single decrypt was.
+    prefetched_plaintexts: Dict[int, Optional[str]] = {}
+    if not reuse_atomic_first_message:
+        positions: List[int] = []
+        ciphertexts: List[str] = []
+        for position, row in enumerate(ordered_rows):
+            try:
+                row_ciphertext = json.loads(row).get("encrypted_content")
+            except (ValueError, TypeError, AttributeError):
+                continue  # The loop below reports the malformed row.
+            if row_ciphertext:
+                positions.append(position)
+                ciphertexts.append(row_ciphertext)
+        decrypt_start = time.time()
+        plaintexts = await encryption_service.decrypt_many_with_user_key(ciphertexts, user_vault_key_id)
+        prefetched_plaintexts = dict(zip(positions, plaintexts))
+        logger.info(
+            "[PERF] Batch-decrypted %d AI history rows in %.3fs for chat_id=%s",
+            len(ciphertexts), time.time() - decrypt_start, chat_id,
+        )
+    for position, msg_str in enumerate(ordered_rows):
         try:
             msg_cache_data = json.loads(msg_str)
 
@@ -98,9 +122,7 @@ async def load_cached_ai_history(
                 # this sanitized plaintext in this request.
                 decrypted_content = (
                     content_to_encrypt_str if reuse_atomic_first_message
-                    else await encryption_service.decrypt_with_user_key(
-                        encrypted_content, user_vault_key_id,
-                    )
+                    else prefetched_plaintexts.get(position)
                 )
 
                 if not decrypted_content:

@@ -7,6 +7,33 @@ argument-hint: "<task description>"
 
 ## Instructions
 
+## Apple app = the web app in a native shell (owner, 19 Dec; PROVISIONAL, final after Marco's iPhone test of web mode)
+
+These rules override everything below that says otherwise (porting Svelte UI to
+SwiftUI, native parity screens, native embed renderers).
+
+1. The Apple app shows the web app (web mode: a WKWebView with a narrow bridge,
+   `apple/OpenMates/Sources/Features/WebShell/`, design
+   `docs/architecture/apple/web-interface-shell.md`, Specification
+   `specifications/features/apple-web-interface/`). Web mode is the default in
+   release builds (TestFlight); the native interface stays as a fallback
+   (`openmates://app-interface/native`). Parity with the web comes from the web
+   code itself: never port Svelte UI to SwiftUI.
+2. Native code only for: push, Share extension, Watch, Siri, widgets,
+   Keychain/passkey login, offline storage and the device bridges (camera,
+   microphone, uploads, keyboard, safe areas). Every other UI change happens in
+   the web app (`frontend/`), and reaches the Apple app with the next web deploy.
+3. No new native UI screens and no new native embed renderers. Change native-mode
+   UI only to fix a critical bug while native is still the fallback.
+4. Testing: E2E on GitHub CI (simulator suites `apple-unit`/`apple-ui`, plus
+   `apple-web-interface*` web specs, which CI runs in WebKit at iPhone size),
+   TestFlight through the build Mac, and the real iPhone only for device-only
+   features (push, passkeys, camera, microphone, Share extension, Watch).
+
+After Marco's iPhone test passes, this section becomes final and gets the
+native cleanup plan (which Swift code is deleted).
+
+
 This skill sets up context for working on the Apple app (`apple/OpenMates/`). Use it for native Swift implementation, Apple/web parity audits, testability work, and Linux-side planning before Mac/Xcode verification is available.
 
 For release-only requests, reuse the assigned workspace and existing verification,
@@ -79,6 +106,17 @@ transition; that is not proof of manual deletion or a reusable resume bypass.
 See `docs/architecture/apple-no-delete-safety.md` for scope and host limitations.
 Legacy build/sync/cleanup instructions below require an admitted typed operation;
 they do not authorize arbitrary remote execution.
+
+### Build data lives on the external SSD (owner, 19 Dec 2026, enforced)
+
+No build data on the Mac's internal disk, for every project. Xcode's DerivedData and Archives
+defaults, the standard Xcode folders and every project's `apple/build`, `.local`, `target` and
+simulator checkouts point at the SSD "Photos & More"; the launchd guard
+`org.openmates.build-data-guard` moves anything new there every 10 minutes. Pass explicit
+`-derivedDataPath` values only below those linked folders or the data root, never elsewhere in
+the home folder. Without the SSD the queue stops builds before they start and asks Marco to plug
+it in; never work around it on the internal disk. Status (read-only):
+`python3 scripts/apple_remote.py build-data-status`.
 
 ### Automatic cleanup when Mac storage is insufficient
 

@@ -112,8 +112,12 @@ fn bare_privacy_reports_status_like_npm() {
         model_dir: directory.path().join("model/rev"),
     };
     assert!(supported(&invocation("privacy", &[])));
-    let bare = execute_with(&invocation("privacy", &[]), &paths).ok().unwrap();
-    let status = execute_with(&invocation("privacy status", &[]), &paths).ok().unwrap();
+    let bare = execute_with(&invocation("privacy", &[]), &paths)
+        .ok()
+        .unwrap();
+    let status = execute_with(&invocation("privacy status", &[]), &paths)
+        .ok()
+        .unwrap();
     assert_eq!(bare.stdout, status.stdout);
     // Installation and enabling need the packaged offline runtime.
     for command in ["privacy install", "privacy update", "privacy enable"] {

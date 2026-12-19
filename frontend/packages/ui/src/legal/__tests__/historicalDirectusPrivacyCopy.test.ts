@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import YAML from "yaml";
 import { describe, expect, it } from "vitest";
-import { buildPrivacyPolicyContent } from "../buildLegalContent";
-import { privacyPolicyChat } from "../documents/privacy-policy";
+import { buildPrivacyPolicyContent } from "../../../../public-site/src/legal/buildLegalContent";
+import { privacyPolicyChat } from "../../../../public-site/src/legal/documents/privacy-policy";
 
 const translations = YAML.parse(readFileSync(new URL("../../i18n/sources/legal/privacy.yml", import.meta.url), "utf8"));
 const canonical = YAML.parse(readFileSync(new URL("../../../../../../shared/docs/privacy_policy.yml", import.meta.url), "utf8"));

@@ -307,3 +307,18 @@ test('same-second message ids are ordered and bounded with the bytewise C collat
     else process.env.CHAT_WARM_MESSAGES_PER_CHAT = original;
   }
 });
+
+// contract-test: supporting surface=rest_api assertions=storage.integrity.observable-reconcilable
+test('a repeated message position is reported as its own deferral reason', async () => {
+  const rows = seed([message(1), message(1), message(3)]);
+  const original = process.env.CHAT_WARM_MESSAGES_PER_CHAT;
+  process.env.CHAT_WARM_MESSAGES_PER_CHAT = '1';
+  try {
+    const decision = await policyBoundary(fakeTransaction(rows).trx, rows.chats[0], {}, 40 * 86400);
+    assert.equal(decision.eligible, false);
+    assert.equal(decision.reason, 'duplicate_message_position');
+  } finally {
+    if (original === undefined) delete process.env.CHAT_WARM_MESSAGES_PER_CHAT;
+    else process.env.CHAT_WARM_MESSAGES_PER_CHAT = original;
+  }
+});

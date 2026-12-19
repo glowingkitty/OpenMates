@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "機密データを {count}× 検出"
+        "text": "個人データを{count}件検出"
       },
       "banner_description": {
-        "text": "送信前にプレースホルダーに置き換えられます。ハイライトされたテキストをクリックすると元のまま送信します。"
+        "text": "ハイライトされたテキストは送信前に非表示になります。タップして選択できます。"
       },
       "undo_all": {
-        "text": "すべての置き換えを元に戻す"
+        "text": "ハイライトされたテキストをすべてそのままにする"
       },
       "undo_all_short": {
-        "text": "すべて元に戻す"
+        "text": "すべて残す"
       },
       "click_to_restore": {
         "text": "クリックして元のテキストを保持"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "暗号ウォレット"
+      },
+      "banner_title_not_sent_one": {
+        "text": "まだ送信されていません:さらに{count}件見つかりました"
+      },
+      "banner_title_not_sent_other": {
+        "text": "まだ送信されていません:さらに{count}件見つかりました"
+      },
+      "banner_description_not_sent": {
+        "text": "新しいハイライトを確認してください。タップするとそのまま残せます。もう一度送信を押すと非表示になります。"
+      },
+      "menu_keep_this": {
+        "text": "これを残す"
+      },
+      "menu_never_flag": {
+        "text": "この単語を今後マークしない"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,51 @@
             "text": "残り{count}日"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "プライバシー保護"
+      },
+      "privacy_protection_info": {
+        "text": "すべてこのデバイス上でチェックされます。入力した内容がチェックのためにどこかへ送信されることはありません。"
+      },
+      "privacy_protection_slow_device": {
+        "text": "このデバイスではデバイス上のチェックがやや重いため、クイックチェック(メール、電話番号、カード・口座番号、シークレット)のみ実行されます。入力は快適なままです。"
+      },
+      "what_counts_as_personal": {
+        "text": "個人情報として扱うもの"
+      },
+      "street_addresses": {
+        "text": "住所"
+      },
+      "street_addresses_subtitle": {
+        "text": "番地付きの通り名"
+      },
+      "passport_and_id_numbers": {
+        "text": "パスポート番号・身分証明書番号"
+      },
+      "city_names": {
+        "text": "都市名"
+      },
+      "city_names_subtitle": {
+        "text": "オフ:「Berlin」だけでは個人情報になりません"
+      },
+      "companies_and_organisations": {
+        "text": "企業・組織"
+      },
+      "api_keys_and_secrets": {
+        "text": "APIキーなどのシークレット"
+      },
+      "never_flagged": {
+        "text": "マークしない単語"
+      },
+      "add_word": {
+        "text": "単語を追加"
+      },
+      "add_word_placeholder": {
+        "text": "単語を入力してEnterを押す"
+      },
+      "remove_word": {
+        "text": "単語を削除"
       }
     },
     "terms_and_conditions": {

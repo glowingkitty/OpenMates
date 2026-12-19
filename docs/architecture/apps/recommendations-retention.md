@@ -49,7 +49,7 @@ API and task-worker mount the dedicated `apps-recommendations-data` volume at
 `/app/data/apps-recommendations`, configured by `APPS_RECOMMENDATIONS_DIR`. Only
 temporary recommendation batches, public batches and operational locks/
 activity/cleanup manifests use this volume. Saved searches and preferences never
-use it. The worker startup owns it as its unprivileged service account and enforces 0700.
+use it. The images create it owned by the unprivileged service account (mode 0750) and the workers start as that account without root-time ownership rewrites.
 Root API file writes inherit that directory's service owner; files are 0600.
 Neither `config`, database storage, log mounts, nor ordinary embed storage contain
 temporary recommendation payloads. Durable saved queries/settings and paid-attempt

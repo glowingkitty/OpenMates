@@ -1387,6 +1387,28 @@ final class ChatSyncParityTests: XCTestCase {
             excluding: "edit-new", activeChatId: "a").map(\.id), ["z", "message-new"])
     }
 
+    // contract-test: supporting surface=gui.apple assertions=chats.surface.semantic-parity
+    func testStartRowAsksTheCoreForMoreChatsWhileItHasRoomAndUnlistedChatsRemain() throws {
+        let decoder = JSONDecoder(); decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let chats = try (0..<3).map { index -> Chat in
+            try decoder.decode(Chat.self, from: JSONSerialization.data(withJSONObject: [
+                "id": "c\(index)", "created_at": 1, "updated_at": 1, "title": "Chat \(index)",
+                "last_edited_overall_timestamp": 1000 - index] as [String: Any]))
+        }
+        func needs(_ remaining: Int, resume: String? = nil) -> Bool {
+            WelcomeScreenState.startRowNeedsMoreHistory(chats: chats, resumeChatId: resume, activeChatId: nil,
+                                                        remainingChatCount: remaining)
+        }
+        XCTAssertTrue(needs(40), "3 cards with 40 unlisted chats must fetch the next page, as web shows up to 10")
+        XCTAssertFalse(needs(0), "Nothing left to list")
+        let full = try (0..<10).map { index -> Chat in
+            try decoder.decode(Chat.self, from: JSONSerialization.data(withJSONObject: [
+                "id": "f\(index)", "created_at": 1, "updated_at": 1, "title": "Chat \(index)"] as [String: Any]))
+        }
+        XCTAssertFalse(WelcomeScreenState.startRowNeedsMoreHistory(chats: full, resumeChatId: nil, activeChatId: nil,
+                                                                  remainingChatCount: 40), "A full row needs no more")
+    }
+
     // contract-test: supporting surface=gui.apple assertions=chat-navigation.open.local-first-coherent,chats.surface.semantic-parity
     func testContinueRowCutsBeforeHidingUndecryptedChatsSoOlderChatsNeverFillTheRow() throws {
         let decoder = JSONDecoder(); decoder.keyDecodingStrategy = .convertFromSnakeCase

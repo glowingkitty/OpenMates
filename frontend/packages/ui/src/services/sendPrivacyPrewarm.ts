@@ -68,6 +68,20 @@ export function registerPrewarmedScan(entry: ScanSlot): void {
   if (enabled()) scanSlot = entry;
 }
 
+/**
+ * The prewarmed scan result when Rust confirms identical text and policy, leaving it
+ * registered so the send that follows takes the same result (one scan per text).
+ */
+export async function peekPrewarmedScan<T>(finalText: string, finalPolicy: string): Promise<Promise<T> | null> {
+  const slot = scanSlot;
+  if (!slot) return null;
+  const { sendPrepCall } = await import('./rustCore/send/sendPrepUnitClient');
+  const answer = await sendPrepCall('privacyPrewarm', {
+    op: 'scan', prewarmedText: slot.text, finalText, prewarmedPolicy: slot.policy, finalPolicy,
+  });
+  return answer.reuse === true && scanSlot === slot ? slot.result as Promise<T> : null;
+}
+
 /** One-use: the prewarmed scan result when Rust confirms identical text and policy. */
 export async function takePrewarmedScan<T>(finalText: string, finalPolicy: string): Promise<Promise<T> | null> {
   const slot = scanSlot;

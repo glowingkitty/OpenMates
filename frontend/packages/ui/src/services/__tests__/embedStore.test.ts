@@ -154,11 +154,11 @@ describe('EmbedStore uploaded file search metadata', () => {
   // contract-test: supporting surface=gui.web assertions=message-input.embeds.gated-send,chats.persistence.client-encrypted
   it('can derive a code filename from encrypted local embed content without file_path', async () => {
     const store = new EmbedStore();
-    const embedKey = new Uint8Array([1, 2, 3, 4]);
-    vi.spyOn(store, 'getEmbedKey').mockResolvedValue(embedKey);
-    vi.spyOn(cryptoService, 'decryptWithEmbedKey').mockResolvedValue(
-      JSON.stringify({ filename: 'example.ts', language: 'typescript' }),
-    );
+    // search reads the decrypted embed through the store's own resolver
+    const get = vi.spyOn(store, 'get').mockResolvedValue({
+      filename: 'example.ts',
+      language: 'typescript',
+    } as never);
 
     const entry: EmbedStoreEntry = {
       contentRef: 'embed:code-file-1',
@@ -175,19 +175,13 @@ describe('EmbedStore uploaded file search metadata', () => {
     }).getSearchableFileNames(entry);
 
     expect(names).toContain('example.ts');
-    expect(cryptoService.decryptWithEmbedKey).toHaveBeenCalledWith(
-      '<encrypted>',
-      embedKey,
-    );
+    expect(get).toHaveBeenCalledWith('embed:code-file-1');
   });
 
   // contract-test: supporting surface=gui.web assertions=message-input.embeds.gated-send,chats.persistence.client-encrypted
   it('keeps decrypted filename searchable when generic metadata exists', async () => {
     const store = new EmbedStore();
-    vi.spyOn(store, 'getEmbedKey').mockResolvedValue(new Uint8Array([1, 2, 3, 4]));
-    vi.spyOn(cryptoService, 'decryptWithEmbedKey').mockResolvedValue(
-      JSON.stringify({ filename: 'upload_to_api_video.sh' }),
-    );
+    vi.spyOn(store, 'get').mockResolvedValue({ filename: 'upload_to_api_video.sh' } as never);
 
     const entry: EmbedStoreEntry = {
       contentRef: 'embed:code-file-1',

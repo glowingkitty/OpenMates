@@ -1,4 +1,5 @@
 /** Local model detector. Input/results exist only in worker/page memory. */
+import { currentWebPIIModelLabels } from './webPIIModelLabels';
 import { get, writable } from 'svelte/store';
 import { personalDataStore } from '../../../stores/personalDataStore';
 import { detectPII, type PIIDetectionOptions, type PIIMatch } from './piiDetectionService';
@@ -30,6 +31,8 @@ export interface WebPIIScanContext { supersedable?: boolean; purpose?: 'preview'
 /** A queued typing-time scan was dropped because newer text replaced it before it ran. */
 // figma-visual-proof: not-required (scan queue scheduling only, nothing visible changes)
 export class WebPIISupersededError extends Error { constructor() { super('Private data scan superseded by newer text'); this.name = 'WebPIISupersededError'; } }
+/** A settings, account or retry reset dropped this scan; the caller scans the current text again. */
+export class WebPIIResetError extends Error { constructor() { super('Private data detection was reset'); this.name = 'WebPIIResetError'; } }
 export class WebPIIBudgetError extends Error { constructor() { super('Enhanced private data detection exceeded its time budget'); } }
 /** One captured send: every text field waits for the model, without a time budget. */
 export function createWebPIIScanContext(): WebPIIScanContext { return { purpose: 'send', enhancedEnabled: isWebPIIModelEnabled() }; }
@@ -48,7 +51,7 @@ export function isWebPIIModelEnabled(): boolean {
   if (!isWebPIIModelSupported()) return false;
   installPreferenceLifecycle();
   const settings = get(personalDataStore.settings);
-  return get(personalDataStore.enhancementReady) && settings.masterEnabled && settings.enhancedEnabled !== false;
+  return get(personalDataStore.enhancementReady) && settings.masterEnabled;
 }
 
 let worker: Worker | undefined;
@@ -65,7 +68,7 @@ let preferenceLifecycleInstalled = false;
 let previousPreferenceState: string | undefined;
 function synchronizePreferences(): void {
   const settings = get(personalDataStore.settings);
-  const current = JSON.stringify([settings.masterEnabled, settings.enhancedEnabled !== false,
+  const current = JSON.stringify([settings.masterEnabled, true,
     get(personalDataStore.enhancementReady)]);
   const changed = previousPreferenceState !== undefined && previousPreferenceState !== current;
   // Publish the authority first: reset notifications can synchronously read it.
@@ -87,6 +90,7 @@ function installPreferenceLifecycle(): void {
 function failWorker(expectedGeneration = generation, failureCode?: WebPIIBrokerFailure): void {
   if (expectedGeneration !== generation) return;
   const error = new Error('Enhanced private data detection is unavailable. Basic protection remains active.');
+  console.warn('[webPII] Local model stopped; pattern check continues.', failureCode ?? '');
   failure = error;
   broker?.dispose(); broker = undefined; brokerReady = undefined;
   worker?.terminate(); worker = undefined; ready = undefined;
@@ -149,10 +153,17 @@ function request(kind: 'load' | 'scan', text?: string): Promise<WebPIIEntity[]> 
       pending.set(id, { resolve, reject, timer: setTimeout(() => failWorker(requestGeneration), kind === 'load' ? 180_000 : 60_000) });
       void brokerReady!.then(() => {
         if (requestGeneration === generation && worker === target && !failure && isWebPIIModelEnabled()) {
-          target.postMessage({ id, kind, ...(text === undefined ? {} : { text }) });
+          target.postMessage({ id, kind, ...(text === undefined ? {} : { text, labels: currentWebPIIModelLabels() }) });
         }
-      }).catch(() => failWorker(requestGeneration));
-    } catch { failWorker(requestGeneration); reject(new Error('The private data detector could not start.')); }
+      }).catch((error: unknown) => {
+        console.error('[webPII] Scan could not be handed to the detector:', (error as Error)?.name ?? 'unknown');
+        failWorker(requestGeneration);
+      });
+    } catch (error) {
+      console.error('[webPII] Detector could not start:', (error as Error)?.name ?? 'unknown');
+      failWorker(requestGeneration);
+      reject(new Error('The private data detector could not start.'));
+    }
   });
 }
 
@@ -174,6 +185,8 @@ interface Scan { supersedable?: boolean; text: string; options: PIIDetectionOpti
 function isScanDone(scan: Scan): boolean { return scan.phase === 'done'; }
 function expireScan(scan: Scan, reason: 'timeout' | 'partial' = 'timeout'): boolean {
   if (Date.now() < scan.deadline) return false;
+  // Diagnostic without content: which scan ran out of time, and why.
+  console.warn('[webPII] Scan stopped at its time limit:', scan.purpose, reason, scan.text.length);
   state.set({ ...get(state), fallbackReason: reason });
   scan.reject(new WebPIIBudgetError());
   return true;
@@ -245,8 +258,14 @@ async function continueInBackground(text: string, rest: { start: number; end: nu
   const token = ++backgroundToken;
   const found = [...done];
   fullPreviewScan = { text, entities: await mergeEntities(done) };
-  const stale = () => token !== backgroundToken || scanGeneration !== generation;
+  const stale = () => {
+    if (token === backgroundToken && scanGeneration === generation) return false;
+    // Diagnostic without content: a newer preview or a reset replaced this background scan.
+    console.info('[webPII] Background scan replaced:', token !== backgroundToken ? 'newer preview' : 'reset', found.length);
+    return true;
+  };
   try {
+    console.info('[webPII] Background scan started; windows left:', rest.length);
     for (const window of rest) {
       if (stale()) return;
       const items = await request('scan', text.slice(window.start, window.end));
@@ -256,6 +275,7 @@ async function continueInBackground(text: string, rest: { start: number; end: nu
     const entities = await mergeEntities(found);
     if (stale()) return;
     fullPreviewScan = { text, entities };
+    console.info('[webPII] Background scan finished; entities:', entities.length);
     state.set({ ...get(state), enhancedRevision: (get(state).enhancedRevision ?? 0) + 1 });
   } catch { /* the worker failure already set the error state and its notice */ }
 }
@@ -315,6 +335,7 @@ export async function detectPIIForWeb(text: string, options: PIIDetectionOptions
     excludedIds: options.excludedIds ? new Set(options.excludedIds) : undefined,
     disabledCategories: options.disabledCategories ? new Set(options.disabledCategories) : undefined,
     personalDataEntries: options.personalDataEntries?.map(entry => ({ ...entry, additionalTexts: entry.additionalTexts ? [...entry.additionalTexts] : undefined })),
+    neverFlag: options.neverFlag ? [...options.neverFlag] : undefined,
   };
   // Capture the complete existing detector result with the same options before
   // asynchronous model work. If basic detection itself fails, propagate it.
@@ -407,10 +428,12 @@ function isPreview(purpose: 'preview' | 'send' | 'document'): boolean { return p
 
 /** Settings disable/retry destroys all model and request memory. Asset cache stays. */
 export function resetWebPIIDetector(): void {
+  // Diagnostic without content: a reset drops running scans, so it must be visible in logs.
+  console.info('[webPII] Detector reset; running scans:', pending.size + queue.length);
   generation++; failure = undefined; fullPreviewScan = undefined;
   broker?.dispose(); broker = undefined; brokerReady = undefined;
   worker?.terminate(); worker = undefined; ready = undefined;
-  const error = new Error('Private data detection was reset');
+  const error = new WebPIIResetError();
   for (const item of pending.values()) { clearTimeout(item.timer); item.reject(error); }
   pending.clear();
   for (const scan of queue.splice(0)) scan.reject(error);

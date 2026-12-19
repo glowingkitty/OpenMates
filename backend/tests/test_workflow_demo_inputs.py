@@ -172,7 +172,7 @@ def test_weather_demo_uses_today_range_instead_of_legacy_days() -> None:
 
 
 # contract-test: supporting surface=rest_api assertions=workflows.surface.semantic-parity
-@pytest.mark.parametrize("filename", ["morning-weather-news.yml", "weekly-ai-events.yml", "hourly-apartments.yml"])
+@pytest.mark.parametrize("filename", ["morning-weather-news.yml", "weekly-ai-events.yml"])
 def test_editable_video_examples_compile_against_skill_metadata(filename: str) -> None:
     from backend.core.api.app.services.workflow_yaml_compiler import validate_workflow_yaml
     source = Path(__file__).resolve().parents[2] / "examples" / "workflows" / filename

@@ -115,16 +115,22 @@ fn settings_json_refusal_preserves_typed_code_and_precise_shared_display() {
     let mapped = settings_error(error);
     assert_eq!(mapped.code(), "settings_json_unsupported");
     assert_eq!(mapped.to_string(), error.to_string());
-    assert_eq!(mapped.structured_error(), json!({"error": {
-        "code": "settings_json_unsupported",
-        "message": "The settings response exceeds the supported JSON limits or representation."
-    }}));
+    assert_eq!(
+        mapped.structured_error(),
+        json!({"error": {
+            "code": "settings_json_unsupported",
+            "message": "The settings response exceeds the supported JSON limits or representation."
+        }})
+    );
 }
 // contract-test: supporting surface=cli assertions=cli.surface.semantic-parity,cli.runtime.native-rust
 #[test]
 fn other_core_errors_keep_their_existing_client_mapping_and_display() {
     for cause in [
-        crate::error::Error::Unavailable { code: "other_unavailable", reason: "OTHER_REASON" },
+        crate::error::Error::Unavailable {
+            code: "other_unavailable",
+            reason: "OTHER_REASON",
+        },
         crate::error::Error::Protocol,
         crate::error::Error::Cancelled,
         crate::error::Error::Authentication,
@@ -145,23 +151,45 @@ fn other_core_errors_keep_their_existing_client_mapping_and_display() {
 fn original_wire_numbers_match_node_presentation_without_mutating_shared_sdk_values() {
     let fixture: Value = serde_json::from_str(include_str!(
         "../../../tests/fixtures/settings-reminders-numeric.json"
-    )).unwrap();
+    ))
+    .unwrap();
     assert_eq!(fixture["cases"].as_array().unwrap().len(), 10);
     for case in fixture["cases"].as_array().unwrap() {
         let response: openmates_sdk::account::SettingsReadResponse =
             serde_json::from_str(case["wire_body"].as_str().unwrap()).unwrap();
         let canonical_before = serde_json::to_string(&response).unwrap();
         assert_eq!(
-            format!("{}\n", serde_json::to_string_pretty(&JavascriptJson::root(response.value(), response.root_keys())).unwrap()),
-            case["json"].as_str().unwrap(), "{}", case["id"]
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&JavascriptJson::root(
+                    response.value(),
+                    response.root_keys()
+                ))
+                .unwrap()
+            ),
+            case["json"].as_str().unwrap(),
+            "{}",
+            case["id"]
         );
-        assert_eq!(ordinary_with_root_keys(response.value(), Some(response.root_keys())).unwrap_or_else(|_| panic!("synthetic reminder formatting failed")),
-            case["ordinary"].as_str().unwrap(), "{}", case["id"]);
+        assert_eq!(
+            ordinary_with_root_keys(response.value(), Some(response.root_keys()))
+                .unwrap_or_else(|_| panic!("synthetic reminder formatting failed")),
+            case["ordinary"].as_str().unwrap(),
+            "{}",
+            case["id"]
+        );
         assert_eq!(serde_json::to_string(&response).unwrap(), canonical_before);
     }
     // This is CLI presentation only: Core's public Value retains idiomatic u64.
-    let canonical: openmates_sdk::account::SettingsReadResponse = serde_json::from_str("9007199254740993").unwrap();
+    let canonical: openmates_sdk::account::SettingsReadResponse =
+        serde_json::from_str("9007199254740993").unwrap();
     assert_eq!(canonical.value().as_u64(), Some(9_007_199_254_740_993));
-    assert_eq!(serde_json::to_string(&canonical).unwrap(), "9007199254740993");
-    assert_eq!(serde_json::to_string(&JavascriptJson::nested(canonical.value())).unwrap(), "9007199254740992");
+    assert_eq!(
+        serde_json::to_string(&canonical).unwrap(),
+        "9007199254740993"
+    );
+    assert_eq!(
+        serde_json::to_string(&JavascriptJson::nested(canonical.value())).unwrap(),
+        "9007199254740992"
+    );
 }

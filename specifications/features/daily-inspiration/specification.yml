@@ -296,6 +296,25 @@ assertions:
   depends_on:
   - models.PublicDefaultResponse
   - examples.public_defaults
+- id: daily-inspiration.default-set-replacement
+  type: invariant
+  must: >-
+    The Rust curation writer replaces the ordered defaults for exactly one UTC
+    date and language atomically. It requires a separate workload credential.
+    A rejected replacement preserves the previous set, and concurrent replacements
+    leave one complete set in the requested order.
+  depends_on:
+  - examples.public_defaults
+- id: daily-inspiration.audit-batch-order
+  type: invariant
+  must: >-
+    Content audits read recent defaults by UTC date and recent pool candidates by
+    generation time. Records with the same date or time are ordered by row
+    identity before applying the batch limit. The admin audit requires an admin
+    API key. The Rust audit writer can remove only the identified rejected row
+    and requires a separate audit workload credential.
+  depends_on:
+  - examples.public_defaults
 - id: daily-inspiration.encrypted-persistence
   type: privacy
   must: Personalized Daily Inspiration content is encrypted before IndexedDB or authenticated REST persistence;

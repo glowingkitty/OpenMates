@@ -13,6 +13,7 @@
  * when the user is authenticated.
  */
 import { writable, derived, get } from "svelte/store";
+import { isNativeAppShell } from "../services/nativeAppShell";
 
 // Browser check for SSR safety
 const browser = typeof window !== "undefined";
@@ -110,6 +111,8 @@ function detectIsPWA(): boolean {
  * Check if push notifications are supported on this platform
  */
 function checkPushSupport(): boolean {
+  // The Apple app's web interface delivers pushes natively (APNs, TASK-4146).
+  if (isNativeAppShell()) return true;
   if (!WEB_PUSH_ENABLED) return false;
   if (!browser) return false;
 

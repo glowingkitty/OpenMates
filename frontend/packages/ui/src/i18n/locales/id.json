@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "{count}× data sensitif terdeteksi"
+        "text": "{count}× data pribadi ditemukan"
       },
       "banner_description": {
-        "text": "Ini akan diganti dengan placeholder sebelum dikirim. Klik teks yang disorot untuk mengirim aslinya."
+        "text": "Teks yang disorot disembunyikan sebelum dikirim. Ketuk untuk memilih."
       },
       "undo_all": {
-        "text": "Batalkan semua penggantian"
+        "text": "Biarkan semua teks yang disorot apa adanya"
       },
       "undo_all_short": {
-        "text": "Batalkan semua"
+        "text": "Biarkan semua"
       },
       "click_to_restore": {
         "text": "Klik untuk mempertahankan aslinya"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "dompet kripto"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Belum terkirim: ditemukan {count} item lagi"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Belum terkirim: ditemukan {count} item lagi"
+      },
+      "banner_description_not_sent": {
+        "text": "Periksa sorotan baru. Ketuk untuk mempertahankannya, atau tekan kirim lagi untuk menyembunyikannya."
+      },
+      "menu_keep_this": {
+        "text": "Pertahankan ini"
+      },
+      "menu_never_flag": {
+        "text": "Jangan pernah tandai kata ini"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,51 @@
             "text": "Sisa {count}h"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Perlindungan privasi"
+      },
+      "privacy_protection_info": {
+        "text": "Semuanya diperiksa di perangkat ini. Tidak ada yang kamu ketik dikirim ke mana pun untuk diperiksa."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Perangkat ini agak lambat untuk pemeriksaan di perangkat, jadi hanya pemeriksaan cepat yang berjalan (email, nomor telepon, nomor kartu dan rekening, rahasia). Mengetik tetap lancar."
+      },
+      "what_counts_as_personal": {
+        "text": "Yang dianggap pribadi"
+      },
+      "street_addresses": {
+        "text": "Alamat jalan"
+      },
+      "street_addresses_subtitle": {
+        "text": "Jalan dengan nomor rumah"
+      },
+      "passport_and_id_numbers": {
+        "text": "Nomor paspor dan ID"
+      },
+      "city_names": {
+        "text": "Nama kota"
+      },
+      "city_names_subtitle": {
+        "text": "Nonaktif: “Berlin” saja bukan data pribadi"
+      },
+      "companies_and_organisations": {
+        "text": "Perusahaan dan organisasi"
+      },
+      "api_keys_and_secrets": {
+        "text": "Kunci API dan rahasia lainnya"
+      },
+      "never_flagged": {
+        "text": "Tidak pernah ditandai"
+      },
+      "add_word": {
+        "text": "Tambah kata"
+      },
+      "add_word_placeholder": {
+        "text": "Ketik kata lalu tekan Enter"
+      },
+      "remove_word": {
+        "text": "Hapus kata"
       }
     },
     "terms_and_conditions": {

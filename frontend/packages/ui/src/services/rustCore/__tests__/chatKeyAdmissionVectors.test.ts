@@ -22,6 +22,8 @@ vi.mock('../../recentChatWindowCache', () => ({ invalidateRecentChatWindow: () =
 
 import { ChatKeyManager, computeKeyFingerprint, type KeySource } from '../../encryption/ChatKeyManager';
 import { createCryptoUnit } from '../crypto/cryptoUnitInstaller';
+import { MEMORY_ASYNC_EXPORTS } from '../crypto/memoryOps';
+import { ORCHESTRATION_ASYNC_EXPORTS } from '../crypto/orchestrationOps';
 
 const VECTORS = resolve(__dirname, '../../../../../../../packages/openmates-rust/src/web_keys_ts_vectors.json');
 const vectors = JSON.parse(readFileSync(VECTORS, 'utf8'));
@@ -70,6 +72,8 @@ describe('crypto unit key ops', () => {
 			keysFingerprint: record('fp', 'abc'), keysEqual: record('eq', true), keysInjectDecision: record('inj', 'reject'),
 			...Object.fromEntries(['keysStateOffer', 'keysStateHandle', 'keysStateState', 'keysStateSetState', 'keysStateEnqueue', 'keysStateCancel', 'keysStatePending', 'keysStateMarkPersisted', 'keysStateReset', 'keysStateRemove', 'keysStateClear', 'keysStateStats', 'keysStateDecrypt', 'keysStateEncrypt', 'keysBulkBatches', 'keysBulkRetryStep'].map((n) => [n, () => undefined]))
 		};
+		// Every other unit op the installer requires is a plain Rust export this test does not exercise.
+		for (const name of [...Object.values(MEMORY_ASYNC_EXPORTS), ...Object.values(ORCHESTRATION_ASYNC_EXPORTS)]) binding[name] ??= () => undefined;
 		const unit = createCryptoUnit(binding);
 		const key = bytes([1, 2]);
 		const replies = await unit.handle({ version: 1, requests: [

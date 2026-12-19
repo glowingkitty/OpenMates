@@ -281,6 +281,9 @@ class _FakeVault:
     async def decrypt_with_user_key(self, ciphertext, key_id):
         return base64.b64decode(ciphertext.removeprefix("vault:v1:")).decode()
 
+    async def decrypt_many_with_user_key(self, ciphertexts, key_id):
+        return [await self.decrypt_with_user_key(ct, key_id) for ct in ciphertexts]
+
 
 @pytest.mark.asyncio
 # contract-test: direct surface=rest_api assertions=chat-queued-followups.admission.synced

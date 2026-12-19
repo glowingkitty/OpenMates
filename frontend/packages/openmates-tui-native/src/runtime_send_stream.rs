@@ -8,11 +8,10 @@
 //! with its own receipt. Spec: `specifications/features/chat-queued-followups`.
 use super::Stamp;
 use futures_util::future::BoxFuture;
-use openmates::{
-    error::Result,
-    storage::CacheBytes,
+use openmates::{error::Result, storage::CacheBytes};
+use openmates_sdk::view_model::{
+    LeasedCore, RequestId, SendReceipt, TurnStream, ViewCore, ViewLease,
 };
-use openmates_sdk::view_model::{LeasedCore, RequestId, SendReceipt, TurnStream, ViewCore, ViewLease};
 use std::{
     ops::{Deref, DerefMut},
     sync::Arc,
@@ -71,13 +70,17 @@ impl CoreCell {
 impl Deref for CoreCell {
     type Target = ViewCore<CacheBytes>;
     fn deref(&self) -> &Self::Target {
-        self.held.as_deref().expect("the actor holds its core while it serves a request")
+        self.held
+            .as_deref()
+            .expect("the actor holds its core while it serves a request")
     }
 }
 
 impl DerefMut for CoreCell {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        self.held.as_deref_mut().expect("the actor holds its core while it serves a request")
+        self.held
+            .as_deref_mut()
+            .expect("the actor holds its core while it serves a request")
     }
 }
 

@@ -17,6 +17,7 @@ from backend.apps.ai.processing.memory_write_tool import (
     claim_memory_write_job,
     record_memory_write_result,
 )
+from backend.shared.python_utils.tracing.ws_span_helper import end_ws_handler_span, start_ws_handler_span
 
 
 def _reply_ids(payload: Any) -> dict[str, Any]:
@@ -25,27 +26,37 @@ def _reply_ids(payload: Any) -> dict[str, Any]:
 
 
 async def handle_memory_write_job_claim(*, manager: Any, cache_service: Any, user_id: str,
+                                        user_otel_attrs: dict | None = None,
                                         device_fingerprint_hash: str, payload: Any) -> None:
-    chat_id = payload.get("chat_id") if isinstance(payload, dict) else None
-    if not manager.supports_memory_write_jobs(user_id, device_fingerprint_hash) \
-            or manager.get_active_chat(user_id, device_fingerprint_hash) != chat_id:
-        granted, reason = False, "executor_not_ready"
-    else:
-        granted, reason = await claim_memory_write_job(
-            cache_service, user_id=user_id, device_hash=device_fingerprint_hash, payload=payload)
-    await manager.send_personal_message(
-        {"type": MEMORY_WRITE_CLAIM_RESULT_MESSAGE,
-         "payload": {**_reply_ids(payload), "granted": granted, "reason": reason}},
-        user_id, device_fingerprint_hash,
-    )
+    _otel_span, _otel_token = start_ws_handler_span("memory_write_job_claim", user_id, payload, user_otel_attrs)
+    try:
+        chat_id = payload.get("chat_id") if isinstance(payload, dict) else None
+        if not manager.supports_memory_write_jobs(user_id, device_fingerprint_hash) \
+                or manager.get_active_chat(user_id, device_fingerprint_hash) != chat_id:
+            granted, reason = False, "executor_not_ready"
+        else:
+            granted, reason = await claim_memory_write_job(
+                cache_service, user_id=user_id, device_hash=device_fingerprint_hash, payload=payload)
+        await manager.send_personal_message(
+            {"type": MEMORY_WRITE_CLAIM_RESULT_MESSAGE,
+             "payload": {**_reply_ids(payload), "granted": granted, "reason": reason}},
+            user_id, device_fingerprint_hash,
+        )
+    finally:
+        end_ws_handler_span(_otel_span, _otel_token)
 
 
 async def handle_memory_write_job_result(*, manager: Any, cache_service: Any, user_id: str,
+                                         user_otel_attrs: dict | None = None,
                                          device_fingerprint_hash: str, payload: Any) -> None:
-    accepted, reason = await record_memory_write_result(
-        cache_service, user_id=user_id, device_hash=device_fingerprint_hash, payload=payload)
-    await manager.send_personal_message(
-        {"type": MEMORY_WRITE_RESULT_ACK_MESSAGE,
-         "payload": {**_reply_ids(payload), "accepted": accepted, "reason": reason}},
-        user_id, device_fingerprint_hash,
-    )
+    _otel_span, _otel_token = start_ws_handler_span("memory_write_job_result", user_id, payload, user_otel_attrs)
+    try:
+        accepted, reason = await record_memory_write_result(
+            cache_service, user_id=user_id, device_hash=device_fingerprint_hash, payload=payload)
+        await manager.send_personal_message(
+            {"type": MEMORY_WRITE_RESULT_ACK_MESSAGE,
+             "payload": {**_reply_ids(payload), "accepted": accepted, "reason": reason}},
+            user_id, device_fingerprint_hash,
+        )
+    finally:
+        end_ws_handler_span(_otel_span, _otel_token)

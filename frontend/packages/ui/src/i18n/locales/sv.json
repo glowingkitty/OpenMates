@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "{count}× känsliga uppgifter hittades"
+        "text": "{count}× personuppgifter hittades"
       },
       "banner_description": {
-        "text": "Dessa ersätts med platshållare innan de skickas. Klicka på markerad text för att skicka originalet i stället."
+        "text": "Markerad text döljs innan den skickas. Tryck på den för att välja."
       },
       "undo_all": {
-        "text": "Ångra alla ersättningar"
+        "text": "Behåll all markerad text som den är"
       },
       "undo_all_short": {
-        "text": "Ångra allt"
+        "text": "Behåll alla"
       },
       "click_to_restore": {
         "text": "Klicka för att behålla originalet"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "kryptoplånbok"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Inte skickat än: {count} objekt till hittades"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Inte skickat än: {count} objekt till hittades"
+      },
+      "banner_description_not_sent": {
+        "text": "Kolla den nya markeringen. Tryck på den för att behålla den, eller tryck på skicka igen för att dölja den."
+      },
+      "menu_keep_this": {
+        "text": "Behåll detta"
+      },
+      "menu_never_flag": {
+        "text": "Markera aldrig detta ord"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,51 @@
             "text": "{count} d återstår"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Integritetsskydd"
+      },
+      "privacy_protection_info": {
+        "text": "Allt kontrolleras på den här enheten. Inget du skriver skickas någonstans för att kontrolleras."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Den här enheten är lite långsam för kontrollen på enheten, så bara snabbkontrollen körs (e-post, telefonnummer, kort- och kontonummer, hemligheter). Det går fortfarande snabbt att skriva."
+      },
+      "what_counts_as_personal": {
+        "text": "Vad som räknas som personligt"
+      },
+      "street_addresses": {
+        "text": "Gatuadresser"
+      },
+      "street_addresses_subtitle": {
+        "text": "Gata med husnummer"
+      },
+      "passport_and_id_numbers": {
+        "text": "Pass- och ID-nummer"
+      },
+      "city_names": {
+        "text": "Stadsnamn"
+      },
+      "city_names_subtitle": {
+        "text": "Av: ”Berlin” ensamt är inte personligt"
+      },
+      "companies_and_organisations": {
+        "text": "Företag och organisationer"
+      },
+      "api_keys_and_secrets": {
+        "text": "API-nycklar och andra hemligheter"
+      },
+      "never_flagged": {
+        "text": "Markeras aldrig"
+      },
+      "add_word": {
+        "text": "Lägg till ord"
+      },
+      "add_word_placeholder": {
+        "text": "Skriv ett ord och tryck på Enter"
+      },
+      "remove_word": {
+        "text": "Ta bort ord"
       }
     },
     "terms_and_conditions": {

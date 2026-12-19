@@ -189,15 +189,8 @@ class ShareUsecaseSkill(BaseSkill):
                         error="Unable to save your feedback at this time. Please try again later.",
                     )
 
-            # --- Store anonymously (NO user_id) ---
-            payload = {
-                "summary": summary,
-                "language": language,
-                "timestamp": int(time.time()),
-            }
-
-            success, result = await directus_service.create_item(
-                "onboarding_usecases", payload
+            success = await directus_service.onboarding_usecases.record(
+                summary, language, int(time.time())
             )
 
             if success:
@@ -253,9 +246,7 @@ class ShareUsecaseSkill(BaseSkill):
                     message="Thank you! Your feedback has been shared anonymously with the OpenMates team.",
                 )
             else:
-                logger.error(
-                    f"ShareUsecaseSkill: Failed to store use-case summary: {result}"
-                )
+                logger.error("ShareUsecaseSkill: Failed to store use-case summary")
                 return ShareUsecaseResponse(
                     success=False,
                     error="Failed to save your feedback. Please try again later.",

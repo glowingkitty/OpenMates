@@ -42,6 +42,34 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 
+# No build data on the Mac's internal disk (owner, 19 Dec 2026, TASK-8594): every 10 minutes ask the Mac
+# (read-only) whether the Xcode data SSD is mounted and how much internal space is free; alert Marco once
+# per spell, requeue builds held for a missing SSD, queue a maintenance when the Mac guard is not running.
+cat > "$SYSTEMD_DIR/openmates-mac-ssd-watch.service" <<UNIT
+[Unit]
+Description=Check the shared build Mac's Xcode data SSD and internal free space
+
+[Service]
+Type=oneshot
+KillMode=process
+WorkingDirectory=$PROJECT_ROOT
+TimeoutStartSec=5min
+ExecStart=/usr/bin/python3 $PROJECT_ROOT/scripts/mac_testflight_queue.py ssd-check
+UNIT
+
+cat > "$SYSTEMD_DIR/openmates-mac-ssd-watch.timer" <<UNIT
+[Unit]
+Description=Check the build Mac's Xcode data SSD every 10 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
 systemctl --user daemon-reload
-systemctl --user enable --now openmates-mac-maintenance.timer
-systemctl --user status openmates-mac-maintenance.timer --no-pager | head -5
+systemctl --user enable --now openmates-mac-maintenance.timer openmates-mac-ssd-watch.timer
+systemctl --user status openmates-mac-maintenance.timer openmates-mac-ssd-watch.timer --no-pager | head -12

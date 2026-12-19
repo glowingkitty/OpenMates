@@ -147,7 +147,7 @@ def test_runtime_pause_flag_and_canonical_success_failure_cancel_wiring():
     assert 'cache_service_instance, request_data, task_id, main_processor_debug_metadata,' in ask_source
     assert 'combined_chat_id, authority_task_id, queued_task_id,' in ask_source
     assert 'clear_active_ai_task_if_matches(chat_id, authority_task_id)' in ask_source
-    cancel_source = inspect.getsource(cancel.handle_cancel_ai_task)
+    cancel_source = inspect.getsource(cancel.cancel_owned_ai_task)
     assert 'cancel_focus_execution(' in cancel_source
     assert 'not focus_cancelled' in cancel_source
 

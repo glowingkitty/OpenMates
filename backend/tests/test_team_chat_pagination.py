@@ -7,6 +7,7 @@ the browser can reject stale work after an atomic context switch.
 
 import sys
 import types
+from pathlib import Path
 from types import SimpleNamespace
 
 if "redis.asyncio" not in sys.modules:
@@ -24,6 +25,8 @@ if "redis.asyncio" not in sys.modules:
 
 directus_module = types.ModuleType("backend.core.api.app.services.directus")
 directus_module.DirectusService = object
+# Package-like so real submodules (embed_methods, chat_methods) stay importable.
+directus_module.__path__ = [str(Path(__file__).resolve().parents[1] / "core/api/app/services/directus")]
 sys.modules["backend.core.api.app.services.directus"] = directus_module
 
 import pytest  # noqa: E402
@@ -182,7 +185,8 @@ async def test_paginated_draft_metadata_preserves_scoped_ciphertext_without_muta
 
     class ChatPage:
         async def get_core_chats_and_user_drafts_for_cache_warming(self, user_id, **kwargs):
-            calls.append((user_id, kwargs)); return source
+            calls.append((user_id, kwargs))
+            return source
 
     result = await _fetch_chats_from_directus_paginated(SimpleNamespace(chat=ChatPage()), "owner",
         100, 50, team_id="team", cache_service=NoPersonalCache())
@@ -223,9 +227,11 @@ async def test_paginated_draft_uses_newer_scoped_cache_and_deletion_tombstone(ca
             return [{"chat_details": {"id": "chat"}, "user_encrypted_draft_content": "database", "user_draft_version_db": 4}]
     class DraftCache:
         async def get_user_draft_from_cache(self, *, user_id, chat_id):
-            assert (user_id, chat_id) == ("owner", "chat"); return cached
+            assert (user_id, chat_id) == ("owner", "chat")
+            return cached
         async def is_user_draft_tombstoned(self, user_id, chat_id):
-            assert (user_id, chat_id) == ("owner", "chat"); return tombstone
+            assert (user_id, chat_id) == ("owner", "chat")
+            return tombstone
     result = await _fetch_chats_from_directus_paginated(SimpleNamespace(chat=ChatPage()), "owner", 100, 20, cache_service=DraftCache())
     details = result[0]["chat_details"]
     assert details["encrypted_draft_md"] == expected_md

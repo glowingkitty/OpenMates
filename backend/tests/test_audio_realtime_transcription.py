@@ -75,6 +75,8 @@ def test_batch_skill_and_realtime_model_metadata_keep_separate_prices() -> None:
         (backend_root / "providers/mistral.yml").read_text(encoding="utf-8")
     )
     models = {model["id"]: model for model in provider_config["models"]}
+    # The stored model price (5) and the customer-facing skill price (3, a recorded
+    # owner override in app.yml) are deliberately separate; neither derives from the other.
     assert models["voxtral-mini-2602"]["pricing"]["per_minute"] == 5
     assert models["voxtral-mini-transcribe-realtime-3-0"]["pricing"]["per_minute"] == 15
 

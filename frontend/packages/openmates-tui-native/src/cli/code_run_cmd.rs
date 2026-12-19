@@ -71,9 +71,8 @@ fn walk(
     exclude: &[String],
     out: &mut Vec<(String, std::path::PathBuf)>,
 ) -> Result<(), CliError> {
-    let entries = std::fs::read_dir(dir).map_err(|e| {
-        CliError::Invalid(format!("Cannot read {}: {}", dir.display(), e.kind()))
-    })?;
+    let entries = std::fs::read_dir(dir)
+        .map_err(|e| CliError::Invalid(format!("Cannot read {}: {}", dir.display(), e.kind())))?;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let path = entry.path();
@@ -84,7 +83,9 @@ fn walk(
         if core::matches_any(&rel, exclude) || core::matches_any(&name, exclude) {
             continue;
         }
-        let Ok(kind) = entry.file_type() else { continue };
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
         if kind.is_dir() {
             walk(root, &path, include, exclude, out)?;
         } else if kind.is_file() && (include.is_empty() || core::matches_any(&rel, include)) {
@@ -144,7 +145,11 @@ fn build_body(i: &Invocation, allow_upload: bool) -> Result<Value, CliError> {
 }
 
 fn finish(i: &Invocation, response: &Value, mut stderr: String) -> Result<CliOutput, CliError> {
-    let data = if response["data"].is_object() { &response["data"] } else { response };
+    let data = if response["data"].is_object() {
+        &response["data"]
+    } else {
+        response
+    };
     let result = data["results"]
         .get(0)
         .filter(|r| r["final"].is_object())
@@ -271,7 +276,13 @@ pub(super) async fn execute_session(
     let client = tokio::sync::Mutex::new(client);
     flow(i, print_progress, |body| {
         let client = &client;
-        async move { client.lock().await.run_code_with_status(body, admission).await }
+        async move {
+            client
+                .lock()
+                .await
+                .run_code_with_status(body, admission)
+                .await
+        }
     })
     .await
 }

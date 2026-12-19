@@ -53,6 +53,7 @@ models:
       - id: "together"
         name: "Together AI"
         model_id: "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+        health_check_preferred: true # Serverless Together model used for real routing.
         region: "US"
         country: "US"
         reasoning_control:
@@ -104,7 +105,7 @@ models:
 
   - id: "deepseek-v4-pro"
     name: "DeepSeek V4 Pro"
-    description: "DeepSeek V4 Pro is a large-scale Mixture-of-Experts model with 1.6T total parameters, 49B activated parameters, hybrid attention, and a 512K-token Together context window. Primary: Together AI direct API; Fallback: OpenRouter."
+    description: "DeepSeek V4 Pro is a large-scale Mixture-of-Experts model with 1.6T total parameters, 49B activated parameters, hybrid attention, and a 512K-token Together context window. Served through OpenRouter (the Together model is not serverless)."
     country_origin: "CN" # ISO 3166-1 alpha-2 country code for model origin (China)
     for_app_skill: "ai.ask" # This model is for the AI ask skill (text generation)
     release_date: "2026-04-23" # Model release date from OpenRouter/Together listing
@@ -112,24 +113,13 @@ models:
     allow_auto_select: true
     reasoning: true
     external_ids: # Mapping to external leaderboard IDs for cross-referencing
-      together: "deepseek-ai/DeepSeek-V4-Pro-0813"
       openrouter: "deepseek/deepseek-v4-pro"
     input_types:
       - text
     output_types:
       - text
-    default_server: "together" # Use Together directly; OpenRouter is fallback only
+    default_server: "openrouter" # Together returned "non-serverless model" (HTTP 400) for DeepSeek-V4-Pro-0813
     servers:
-      - id: "together"
-        reasoning_control:
-          parameter: reasoning_effort
-          levels: {LOW: "high", MEDIUM: "high", HIGH: "high", EXTRA_HIGH: "max"}
-          source_url: https://docs.together.ai/docs/deepseek-v4-quickstart#reasoning-effort
-        name: "Together AI"
-        model_id: "deepseek-ai/DeepSeek-V4-Pro-0813"
-        health_check_preferred: true # Known serverless probe; the cheapest configured model requires a dedicated endpoint.
-        region: "US" # Server region for UI display
-        country: "US"
       - id: "openrouter"
         reasoning_control:
           parameter: reasoning_effort

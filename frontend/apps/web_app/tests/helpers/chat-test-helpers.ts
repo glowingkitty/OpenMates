@@ -1809,7 +1809,11 @@ async function openSignupInterface(page: any, timeout = 15000): Promise<void> {
 	for (let attempt = 0; attempt < 2; attempt++) {
 		const bannerBtn = page.getByTestId('banner-signup-button');
 		const headerBtn = page.getByTestId('header-login-signup-btn');
+		const authDialogOpen = page.getByTestId('tab-login');
 		try {
+			// A reload keeps an already opened login dialog on top of the header,
+			// so the header button is covered; the dialog itself is the goal.
+			if (await authDialogOpen.isVisible({ timeout: 1000 }).catch(() => false)) return;
 			if (await bannerBtn.isVisible({ timeout: Math.min(timeout, 8000) }).catch(() => false)) {
 				await bannerBtn.click({ timeout });
 				return;

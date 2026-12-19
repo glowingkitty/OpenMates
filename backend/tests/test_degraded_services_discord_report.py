@@ -272,3 +272,26 @@ def test_collect_degraded_rows_keeps_distinct_ingestion_events_with_identical_me
     monkeypatch.setitem(sys.modules, "backend.core.api.app.services.openobserve_log_collector",
                         SimpleNamespace(OpenObserveLogCollectorService=Collector))
     assert asyncio.run(report.collect_recent_degraded_log_rows()) == [first, second]
+
+
+# contract-test: supporting surface=cli assertions=operational-monitoring.alerts.actionable-low-noise
+def test_collect_degraded_rows_uses_timestamp_cursor_for_next_page(monkeypatch):
+    calls = []
+    pages = [
+        [dict(_row("api", "ERROR", "a"), _timestamp=200), dict(_row("api", "ERROR", "b"), _timestamp=100)],
+        [dict(_row("api", "ERROR", "c"), _timestamp=100)],
+    ]
+
+    class Collector:
+        async def _search(self, stream, sql, **kwargs):
+            calls.append(sql)
+            return pages.pop(0)
+
+    monkeypatch.setattr(report, "DEGRADED_SERVICES_REPORT_QUERY_LIMIT", 2)
+    monkeypatch.setitem(sys.modules, "backend.core.api.app.services.openobserve_log_collector",
+                        SimpleNamespace(OpenObserveLogCollectorService=Collector))
+    rows = asyncio.run(report.collect_recent_degraded_log_rows())
+    assert len(rows) == 3
+    assert "_timestamp <=" not in calls[0]
+    assert "AND _timestamp <= 100" in calls[1]
+    assert "OFFSET 1" in calls[1]

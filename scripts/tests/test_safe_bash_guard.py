@@ -146,9 +146,6 @@ def test_blocks_destructive_git_cleanup() -> None:
 def test_allows_scoped_static_frontend_checks() -> None:
     commands = [
         "pnpm --dir frontend/apps/web_app lint",
-        "pnpm --dir frontend/apps/web_app check-types",
-        "pnpm exec tsc --noEmit",
-        "pnpm exec tsc --watch=false --noEmit",
         "npx eslint frontend/packages/ui/src",
     ]
     for command in commands:
@@ -208,7 +205,7 @@ def test_inspects_script_body_instead_of_trusting_safe_sounding_name(
     monkeypatch.setattr(guard, "REPO_ROOT", tmp_path)
 
     assert guard.check_package_script(tmp_path, "check") is None
-    assert "unapproved command" in guard.check_package_script(tmp_path, "lint")
+    assert "vite builds or serves frontend code locally" in guard.check_package_script(tmp_path, "lint")
     assert "recursive package script" in guard.check_package_script(tmp_path, "loop")
 
 

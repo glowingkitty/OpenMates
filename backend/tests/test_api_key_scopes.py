@@ -279,13 +279,19 @@ class _FakeApiKeyDeviceCache:
 
 @pytest.mark.anyio
 # contract-test: direct surface=rest_api assertions=sdk.auth.approved-api-key-device
-async def test_approve_api_key_device_invalidates_injected_cache():
+async def test_approve_api_key_device_invalidates_injected_cache(monkeypatch):
     user_id = "user-123"
+    proofs = []
+
+    async def _recent_proof(_directus, _cache, refresh_token, proof_user_id):
+        proofs.append((refresh_token, proof_user_id))
+
+    monkeypatch.setattr(settings, "require_recent_strong_proof", _recent_proof)
     cache = _FakeApiKeyDeviceCache()
 
     approve_device_route = getattr(settings.approve_api_key_device, "__wrapped__", settings.approve_api_key_device)
     response = await approve_device_route(
-        request=SimpleNamespace(),
+        request=SimpleNamespace(cookies={"auth_refresh_token": "refresh-token"}),
         device_id="device-123",
         current_user=SimpleNamespace(id=user_id),
         directus_service=_FakeApiKeyDeviceDirectus(user_id),
@@ -293,4 +299,5 @@ async def test_approve_api_key_device_invalidates_injected_cache():
     )
 
     assert response.success is True
+    assert proofs == [("refresh-token", user_id)]
     assert cache.deleted_keys == ["api_key_device_approval:api-key-123:device-hash-123"]

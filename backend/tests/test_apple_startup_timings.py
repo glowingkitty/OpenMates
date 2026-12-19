@@ -71,3 +71,19 @@ def test_timing_contract_rejects_unexpected_data(api, data):
     response = client.post(PATH, json=data, headers={"test-account": "pilot-owner"})
     assert response.status_code == 422
     redis.eval.assert_not_awaited()
+
+
+# contract-test: supporting surface=rest_api assertions=issue-reporting.logs.apple-startup-pilot
+def test_pilot_accepts_resume_and_sanitized_metrickit_while_rejecting_raw_frames(api):
+    client, redis, _ = api
+    owner = {"test-account": "pilot-owner"}
+    frame = {"binary_uuid": "1c14e66d-6030-4ba1-a462-751c5284fe13", "depth": 0, "offset": 42}
+    payload = {
+        "timings": [{"step": "resume-main-queue-turn", "elapsed_ms": 173}],
+        "hangs": [{"duration_ms": 602, "frames": [frame]}],
+        "launch_metrics": [{"kind": "resume", "start_ms": 100, "end_ms": 200, "count": 3}],
+    }
+    assert client.post(PATH, json=payload, headers=owner).status_code == 204
+    frame["binary_path"] = "/private/Containers/filename"
+    assert client.post(PATH, json=payload, headers=owner).status_code == 422
+    redis.eval.assert_awaited_once()

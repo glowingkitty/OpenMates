@@ -354,22 +354,34 @@ skills:
               type: object
               properties:
                 date:
+                  x-ui:
+                    basic: false
                   type: string
                 title:
+                  x-ui:
+                    basic: false
                   type: string
                 condition:
+                  x-ui:
+                    basic: false
                   type:
                   - string
                   - 'null'
                 temperature_min_c:
+                  x-ui:
+                    basic: false
                   type:
                   - number
                   - 'null'
                 temperature_max_c:
+                  x-ui:
+                    basic: false
                   type:
                   - number
                   - 'null'
                 precipitation_probability_max_pct:
+                  x-ui:
+                    basic: false
                   type:
                   - number
                   - 'null'
@@ -647,6 +659,12 @@ skills:
       and hyperlocal "will it rain here soon" questions in Germany.
     class_path: |
       backend.apps.weather.skills.rain_radar_skill.RainRadarSkill
+    pricing:
+      fixed: 1
+    supplier_costs:
+      fixed:
+        none: true
+        note: DWD open data
     providers:
       - name: deutscher_wetterdienst
         display_name: Deutscher Wetterdienst (DWD)

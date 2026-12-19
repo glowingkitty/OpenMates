@@ -2914,10 +2914,14 @@ async def _async_process_ai_skill_ask_task(
 
     turn_timeline.bind_request(request_data)
     turn_timeline.mark("worker_task_started")
+    # Open the turn's decision connection while context loads (no user content).
+    from backend.apps.ai.processing.jev_decisions import start_turn_decision_warmup
+    start_turn_decision_warmup()
     from backend.apps.ai.processing.stage_one_handoff import request_fingerprint, load_stage_one
     routing_fingerprint = (request_fingerprint(request_data.model_dump(mode="json"), skill_config.model_dump(mode="json"))
                            if stage_one_routing_ref else "")
     stage_one_snapshot = None
+    routing_context_task = None
     fixed_active_input_reply = False
     independent_reply = False
     # Phase transition JSON is stored as an encrypted system message for chat UI.
@@ -3289,6 +3293,16 @@ async def _async_process_ai_skill_ask_task(
                 "interrupted_by_revocation": False,
                 "_celery_task_state": "SUCCESS",
             }
+        if (getattr(request_data, "client_context_pending", False) and encryption_service_instance
+                and _owned_metadata_tasks.get() is not None):
+            # Load the routing frame while the user/config reads run; the
+            # preprocessing gate below awaits it, so failures still surface there.
+            from backend.core.api.app.services.client_context_continuation import await_client_context_phase
+            routing_context_task = asyncio.create_task(await_client_context_phase(
+                cache_service=cache_service_instance, request=request_data, phase="routing",
+                encryption_service=encryption_service_instance,
+            ))
+            _owned_metadata_tasks.get().append(routing_context_task)
 
     except Exception as e:
         logger.error(f"[Task ID: {task_id}] Failed to initialize services: {e}", exc_info=True)
@@ -3495,10 +3509,12 @@ async def _async_process_ai_skill_ask_task(
             "active_summary", task_id, mark_response_summary_active(request_data, task_id)
         )
     deferred_summary_task = None
-    if summary_operation is not None and (opening_model or _defers_active_summary(request_data)):
-        # The public routing decision does not read active summaries. Join the
-        # write at the existing detailed-routing barrier, before any private
-        # summary lookup, or before main if detailed routing is unnecessary.
+    if summary_operation is not None:
+        # The summary write is state, not a model input, so it never gates the
+        # preprocess start. It runs as an owned task and is joined at its
+        # readers: the related-work hook (before_related_summary_read), the
+        # post-preprocess join, main's context-summary barrier, and before the
+        # turn finishes. Errors surface at those joins; drain covers early exits.
         deferred_summary_task = asyncio.create_task(summary_operation)
         _owned_metadata_tasks.get().append(deferred_summary_task)
         summary_operation = None
@@ -3981,10 +3997,13 @@ async def _async_process_ai_skill_ask_task(
 
             from backend.core.api.app.services.client_context_continuation import await_client_context_phase
             turn_timeline.mark("voice_pipeline_client_routing_start")
-            await await_client_context_phase(
-                cache_service=cache_service_instance, request=request_data, phase="routing",
-                encryption_service=encryption_service_instance,
-            )
+            if routing_context_task is not None:
+                await routing_context_task
+            else:
+                await await_client_context_phase(
+                    cache_service=cache_service_instance, request=request_data, phase="routing",
+                    encryption_service=encryption_service_instance,
+                )
             turn_timeline.mark("worker_routing_context_phase_done")
 
             if attach_task is not None and sandbox is not None:
@@ -6642,6 +6661,12 @@ def process_ai_skill_ask_task(
         # Latency marks written in the background finish before the loop closes.
         from backend.shared.python_utils import turn_timeline
         loop.run_until_complete(turn_timeline.flush())
+        import httpx
+        from backend.apps.ai.processing.jev_decisions import close_turn_decision_http_client
+        try:
+            loop.run_until_complete(close_turn_decision_http_client())
+        except (httpx.HTTPError, OSError, RuntimeError):
+            logger.warning("Decision connection cleanup failed", exc_info=True)
         # Provider transports belong to this task's event loop. Close them while
         # that loop is alive; cleanup must never replace the task outcome.
         try:

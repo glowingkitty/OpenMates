@@ -138,12 +138,13 @@ def test_hosting_empty_error_parent_has_encrypted_diagnostics() -> None:
             hosting_group={"id": 1, "query": "secret.example", "checked_results": [], "results": [],
                            "partial": True, "error": "Domain provider unavailable"},
         )
-        assert result["status"] == cached[0]["status"] == sent[0]["status"] == "error"
+        # The finished cache write is handed to the client send path.
+        assert result["status"] == sent[0]["finished_cache_data"]["status"] == sent[0]["status"] == "error"
         content = decode(sent[0]["content_toon"])
         assert content["checked_count"] == 0
         assert content["selected_embed_ids"] == []
         assert content["error"] == "Domain provider unavailable"
-        assert cached[0]["encrypted_content"].startswith("encrypted:")
+        assert sent[0]["finished_cache_data"]["encrypted_content"].startswith("encrypted:")
 
     asyncio.run(run())
 

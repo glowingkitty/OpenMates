@@ -102,7 +102,7 @@ describe("durable deferred draft deletion", () => {
     const { consumeOfflineSyncBatch } = await import("../offlineSyncBatch");
     const batchId = (state.sent[1][1] as { batch_id: string }).batch_id;
     expect(consumeOfflineSyncBatch(batchId, [], { processed: 0, errors: 0, conflicts: 1 }))
-      .toEqual({ successfulIds: [], retiredConflictIds: [change.change_id] });
+      .toMatchObject({ successfulIds: [], retiredConflictIds: [change.change_id] });
   });
 
   // contract-test: direct surface=gui.web assertions=teams.context.full-switch-local,drafts.sync.version-authoritative

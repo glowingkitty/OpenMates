@@ -216,7 +216,7 @@ async def test_ordinary_team_relay_skips_ai_context_and_plaintext_pipeline(monke
             "participant_user_hashes": None, "participant_key_envelopes": None,
         }]),
     )
-    encryption = SimpleNamespace(decrypt_with_user_key=AsyncMock())
+    encryption = SimpleNamespace(decrypt_with_user_key=AsyncMock(), decrypt_many_with_user_key=AsyncMock())
     monkeypatch.setattr(handler, "ChatRecoveryCutoverController", lambda *_: SimpleNamespace(
         get_epoch=AsyncMock(return_value=1),
     ))
@@ -258,6 +258,7 @@ async def test_ordinary_team_relay_skips_ai_context_and_plaintext_pipeline(monke
     cache.save_chat_message_and_update_versions.assert_not_awaited()
     cache.get_ai_messages_history.assert_not_awaited()
     encryption.decrypt_with_user_key.assert_not_awaited()
+    encryption.decrypt_many_with_user_key.assert_not_awaited()
 
 
 # contract-test: supporting surface=rest_api assertions=teams.chat.encrypted-until-invoked

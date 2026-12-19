@@ -8,6 +8,27 @@ import XCTest
 @testable import OpenMates
 
 final class MessageComposerConfigurationTests: XCTestCase {
+    // contract-test: direct surface=gui.apple assertions=message-input.suggestion.keyboard-ownership
+    func testGhostSuggestionHidesWhileTypingAndReturnsWhenFieldIsEmptyAgain() {
+        let suggestion = "Could you compare the two approaches for me?"
+        XCTAssertTrue(MessageComposerPresentation.showsGhostSuggestion(markdown: "", isFocused: true, suggestion: suggestion))
+        XCTAssertFalse(MessageComposerPresentation.showsGhostSuggestion(markdown: "My own", isFocused: true, suggestion: suggestion))
+        XCTAssertTrue(MessageComposerPresentation.showsGhostSuggestion(markdown: "", isFocused: true, suggestion: suggestion))
+        XCTAssertFalse(MessageComposerPresentation.showsGhostSuggestion(markdown: "", isFocused: false, suggestion: suggestion))
+        XCTAssertFalse(MessageComposerPresentation.showsGhostSuggestion(markdown: "", isFocused: true, suggestion: nil))
+    }
+
+    // contract-test: direct surface=gui.apple assertions=message-input.suggestion.keyboard-ownership
+    @MainActor
+    func testTabKeyHandlerIsOwnedBySession() {
+        let session = NativeComposerSession()
+        XCTAssertNil(session.onTabKey)
+        var accepted = 0
+        session.onTabKey = { accepted += 1; return true }
+        XCTAssertEqual(session.onTabKey?(), true)
+        XCTAssertEqual(accepted, 1)
+    }
+
     // contract-test: supporting surface=gui.apple assertions=message-input.actions.visibility
     func testMainAndWelcomeComposerCapabilitiesUseWebActionOrder() {
         let expected: [MessageComposerAction] = [.files, .maps, .sketch, .camera, .recordAudio, .send]

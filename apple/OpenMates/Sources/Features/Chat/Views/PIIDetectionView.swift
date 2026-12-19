@@ -43,15 +43,19 @@ struct PIIDetectionOptions: Equatable, Sendable {
     let excludedIds: Set<String>
     let disabledCategories: Set<String>
     let personalDataEntries: [PersonalDataForDetection]
+    /// Active "never flagged" words, trimmed and lowercased. Mandatory secrets ignore them.
+    let neverFlag: Set<String>
 
     init(
         excludedIds: Set<String> = [],
         disabledCategories: Set<String> = [],
-        personalDataEntries: [PersonalDataForDetection] = []
+        personalDataEntries: [PersonalDataForDetection] = [],
+        neverFlag: Set<String> = []
     ) {
         self.excludedIds = excludedIds
         self.disabledCategories = disabledCategories
         self.personalDataEntries = personalDataEntries
+        self.neverFlag = neverFlag
     }
 }
 
@@ -71,10 +75,15 @@ struct PIIPrivacySettings: Equatable, Sendable {
     let masterEnabled: Bool
     let disabledCategories: Set<String>
     let personalDataEntries: [PersonalDataForDetection]
+    /// Active never-flag words (see `PIIDetectionOptions.neverFlag`).
+    var neverFlagWords: Set<String> = []
+
+    /// Categories that are off until the user turns them on (same defaults as web).
+    static let defaultDisabledCategories: Set<String> = ["cities", "organisations"]
 
     static let enabled = PIIPrivacySettings(
         masterEnabled: true,
-        disabledCategories: [],
+        disabledCategories: defaultDisabledCategories,
         personalDataEntries: []
     )
 
@@ -84,13 +93,17 @@ struct PIIPrivacySettings: Equatable, Sendable {
         }
         return PIIDetectionOptions(
             disabledCategories: disabledCategories,
-            personalDataEntries: personalDataEntries
+            personalDataEntries: personalDataEntries,
+            neverFlag: neverFlagWords
         )
     }
 }
 
 enum PIIPrivacyCategory {
     static let allCategoryKeys: [String] = [
+        "names",
+        "cities",
+        "organisations",
         "email_addresses",
         "addresses",
         "phone_numbers",
@@ -180,7 +193,7 @@ final class PIIPrivacySettingsStore: ObservableObject {
                     personalDataEntries: value.personalDataEntries.map { entry in
                         PersonalDataForDetection(id: entry.id, textToHide: entry.textToHide, replaceWith: entry.replaceWith,
                             additionalTexts: entry.additionalTexts.filter { !$0.isEmpty }.sorted())
-                    }.sorted { $0.id < $1.id })
+                    }.sorted { $0.id < $1.id }, neverFlagWords: value.neverFlagWords)
             }
             guard normalized(intendedPrivacy) == normalized(fresh) else { throw NativePersonalPrivacyError.policyNotPersisted }
             self.intendedPrivacy = nil; privacySaveFailed = false
@@ -225,6 +238,21 @@ enum PIIType: String, CaseIterable, Sendable {
     case taxId = "TAX_ID"
     case vehiclePlate = "VEHICLE_PLATE"
     case cryptoWallet = "CRYPTO_WALLET"
+    case name = "NAME"
+    case city = "CITY"
+    case organisation = "ORGANISATION"
+
+    /// Secrets are always hidden, even when the word is on the never-flag list.
+    var isMandatorySecret: Bool {
+        switch self {
+        case .awsAccessKey, .awsSecretKey, .openAIKey, .anthropicKey, .githubToken, .stripeKey, .googleAPIKey,
+             .slackToken, .twilioKey, .sendgridKey, .azureKey, .huggingFaceKey, .databricksToken, .firebaseKey,
+             .genericSecret, .privateKey, .jwt:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 enum PIIDetector {
@@ -283,6 +311,9 @@ enum PIIDetector {
     private static let typeToCategory: [PIIType: String] = [
         .email: "email_addresses",
         .address: "addresses",
+        .name: "names",
+        .city: "cities",
+        .organisation: "organisations",
         .phone: "phone_numbers",
         .creditCard: "credit_card_numbers",
         .ssn: "social_security_numbers",
@@ -367,7 +398,27 @@ enum PIIDetector {
             matches: &matches
         )
 
-        return matches.sorted { $0.range.location < $1.range.location }
+        return applyNeverFlag(matches.sorted { $0.range.location < $1.range.location }, neverFlag: options.neverFlag)
+    }
+
+    /// Drops matches whose text is an active never-flag word. Mandatory secrets stay.
+    static func applyNeverFlag(_ matches: [PIIMatch], neverFlag: Set<String>) -> [PIIMatch] {
+        guard !neverFlag.isEmpty else { return matches }
+        let trim = CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters)
+        return matches.filter { match in
+            if match.type.isMandatorySecret { return true }
+            let word = match.value.trimmingCharacters(in: trim).lowercased()
+            return !neverFlag.contains(word)
+        }
+    }
+
+    /// An address counts only with a street and a house number ("Kastanienallee 41", "12 Baker Street").
+    static func looksLikeStreetAddress(_ value: String) -> Bool {
+        let range = NSRange(location: 0, length: (value as NSString).length)
+        let patterns = [#"\p{L}{3,}\.?\s*\d{1,4}\s?[A-Za-z]?\b"#, #"\b\d{1,4}[A-Za-z]?\s+\p{L}{3,}"#]
+        return patterns.contains { pattern in
+            (try? NSRegularExpression(pattern: pattern))?.firstMatch(in: value, range: range) != nil
+        }
     }
 
     static func redactionResult(
@@ -605,6 +656,9 @@ enum PIIDetector {
         case .vehiclePlate: return "[PLATE_\(count)_\(suffix(value))]"
         case .cryptoWallet: return "[WALLET_\(count)_\(suffix(value))]"
         case .address: return "[ADDRESS_\(count)_\(suffix(value))]"
+        case .name: return "[NAME_\(count)_\(suffix(value))]"
+        case .city: return "[CITY_\(count)_\(suffix(value))]"
+        case .organisation: return "[ORG_\(count)_\(suffix(value))]"
         }
     }
 
@@ -756,6 +810,8 @@ enum PrivacyFilterModelLabel: String, CaseIterable, Sendable {
     case privatePhone = "private_phone"
     case privateURL = "private_url"
     case secret
+    /// Never emitted by the model: a private_address span without a street and house number.
+    case placeName = "place_name"
 
     var categoryKeys: Set<String> {
         switch self {
@@ -767,7 +823,11 @@ enum PrivacyFilterModelLabel: String, CaseIterable, Sendable {
             return ["addresses"]
         case .accountNumber:
             return ["credit_card_numbers", "iban_bank_account"]
-        case .secret, .privateDate, .privatePerson, .privateURL:
+        case .privatePerson:
+            return ["names"]
+        case .placeName:
+            return ["cities"]
+        case .secret, .privateDate, .privateURL:
             return ["generic_secrets"]
         }
     }
@@ -780,7 +840,11 @@ enum PrivacyFilterModelLabel: String, CaseIterable, Sendable {
             return .phone
         case .privateAddress:
             return .address
-        case .accountNumber, .secret, .privateDate, .privatePerson, .privateURL:
+        case .privatePerson:
+            return .name
+        case .placeName:
+            return .city
+        case .accountNumber, .secret, .privateDate, .privateURL:
             return .genericSecret
         }
     }
@@ -910,7 +974,18 @@ struct PrivacyFilterNativeDetector: Sendable {
                     && options.disabledCategories.isDisjoint(with: span.label.categoryKeys)
             }
             .compactMap { Self.trimmingWhitespaceBoundaries(of: $0, in: text) }
+            .compactMap { Self.applyingAddressRule(to: $0, in: text, options: options) }
             .sorted { $0.range.location < $1.range.location }
+    }
+
+    /// A private_address span counts as an address only with street and house number.
+    /// Otherwise it is a lone place name, which is only flagged when City names is on.
+    private static func applyingAddressRule(to span: PrivacyFilterModelSpan, in text: String,
+                                            options: PIIDetectionOptions) -> PrivacyFilterModelSpan? {
+        guard span.label == .privateAddress, let range = Range(span.range, in: text),
+              !PIIDetector.looksLikeStreetAddress(String(text[range])) else { return span }
+        guard !options.disabledCategories.contains("cities") else { return nil }
+        return PrivacyFilterModelSpan(label: .placeName, range: span.range, score: span.score)
     }
 
     /// BPE token offsets can include separator spaces. Keep raw engine output
@@ -952,7 +1027,8 @@ struct PrivacyFilterNativeDetector: Sendable {
             text: text,
             regexMatches: regexMatches,
             modelSpans: modelSpans,
-            excludedIds: options.excludedIds
+            excludedIds: options.excludedIds,
+            neverFlag: options.neverFlag
         )
     }
 }
@@ -984,7 +1060,8 @@ enum PrivacyFilterSpanMerger {
         text: String,
         regexMatches: [PIIMatch],
         modelSpans: [PrivacyFilterModelSpan],
-        excludedIds: Set<String>
+        excludedIds: Set<String>,
+        neverFlag: Set<String> = []
     ) -> [PIIMatch] {
         let nsText = text as NSString
         var counters = Dictionary(grouping: regexMatches, by: \.type).mapValues(\.count)
@@ -1008,7 +1085,7 @@ enum PrivacyFilterSpanMerger {
             )
         }
 
-        return matches.sorted { $0.range.location < $1.range.location }
+        return PIIDetector.applyNeverFlag(matches.sorted { $0.range.location < $1.range.location }, neverFlag: neverFlag)
     }
 
     private static func selectedModelSpans(
@@ -1277,6 +1354,9 @@ private extension EnhancedPIIModelStatus {
 
 struct PIIWarningBanner: View {
     let matches: [PIIMatch]
+    /// Items the send-time check found that were not highlighted before; when above zero the
+    /// message was not sent and the banner asks the user to check the new highlight.
+    var notSentCount = 0
     let onUndoAll: () -> Void
 
     var body: some View {
@@ -1287,10 +1367,12 @@ struct PIIWarningBanner: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: .spacing1) {
-                    Text(AppStrings.piiBannerTitle)
+                    Text(notSentCount > 0 ? PrivacyProtectionCopy.notSentYet(notSentCount) : AppStrings.piiBannerTitle.replacingOccurrences(of: "{count}", with: "\(matches.count)"))
                         .font(.omXs.weight(.semibold))
                         .foregroundStyle(Color.fontPrimary)
-                    Text(AppStrings.piiBannerDescription(summary: PIIDetector.summary(for: matches)))
+                        .accessibilityIdentifier("pii-banner-title")
+                    Text(notSentCount > 0 ? PrivacyProtectionCopy.checkNewHighlight
+                         : AppStrings.piiBannerDescription(summary: PIIDetector.summary(for: matches)))
                         .font(.omTiny)
                         .foregroundStyle(Color.grey60)
                 }
@@ -1378,32 +1460,84 @@ struct EnhancedPIIModelSuggestionBanner: View {
     }
 }
 
+/// Visible copy for privacy protection. Reads the same web locale keys (`enter_message.pii.*`,
+/// `settings.privacy.*`); the English default only shows while a locale file predates the key.
+@MainActor
+enum PrivacyProtectionCopy {
+    static func text(_ key: String, _ fallback: String, _ replacements: [String: String] = [:]) -> String {
+        let value = LocalizationManager.shared.text(key, replacements: replacements)
+        guard value != key else {
+            return replacements.reduce(fallback) { $0.replacingOccurrences(of: "{\($1.key)}", with: $1.value) }
+        }
+        return value
+    }
+    static var title: String { text("settings.privacy.privacy_protection", "Privacy protection") }
+    static var keepThis: String { text("enter_message.pii.menu_keep_this", "Keep this") }
+    static var neverFlagThis: String { text("enter_message.pii.menu_never_flag", "Never flag this word") }
+    static func notSentYet(_ count: Int) -> String {
+        count == 1
+            ? text("enter_message.pii.banner_title_not_sent_one", "Not sent yet: {count} more item found", ["count": "\(count)"])
+            : text("enter_message.pii.banner_title_not_sent_other", "Not sent yet: {count} more items found", ["count": "\(count)"])
+    }
+    static var checkNewHighlight: String {
+        text("enter_message.pii.banner_description_not_sent",
+             "Check the new highlight. Tap it to keep it, or press send again to hide it.")
+    }
+}
+
 struct PIIHighlightStrip: View {
     let matches: [PIIMatch]
+    /// Items found only by the send-time check; drawn with an outline.
+    var newMatchIds: Set<String> = []
+    var onNeverFlag: ((PIIMatch) -> Void)?
     let onExclude: (PIIMatch) -> Void
+
+    init(matches: [PIIMatch], newMatchIds: Set<String> = [], onNeverFlag: ((PIIMatch) -> Void)? = nil,
+         onExclude: @escaping (PIIMatch) -> Void) {
+        self.matches = matches
+        self.newMatchIds = newMatchIds
+        self.onNeverFlag = onNeverFlag
+        self.onExclude = onExclude
+    }
+
+    private func chip(_ match: PIIMatch) -> some View {
+        let isNew = newMatchIds.contains(match.id)
+        return Text(match.value)
+            .font(.omTiny.weight(.semibold))
+            .lineLimit(1)
+            .foregroundStyle(Color.fontPrimary)
+            .padding(.horizontal, .spacing5)
+            .padding(.vertical, .spacing3)
+            .background(Color.warning.opacity(isNew ? 0.1 : 0.22))
+            .clipShape(RoundedRectangle(cornerRadius: .radiusFull))
+            .overlay(
+                RoundedRectangle(cornerRadius: .radiusFull)
+                    .stroke(Color.warning.opacity(isNew ? 0.95 : 0.45), lineWidth: isNew ? 2 : 1)
+            )
+    }
 
     var body: some View {
         if !matches.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: .spacing3) {
                     ForEach(matches) { match in
-                        Button {
-                            onExclude(match)
-                        } label: {
-                            Text(match.value)
-                                .font(.omTiny.weight(.semibold))
-                                .lineLimit(1)
-                                .foregroundStyle(Color.fontPrimary)
-                                .padding(.horizontal, .spacing5)
-                                .padding(.vertical, .spacing3)
-                                .background(Color.warning.opacity(0.22))
-                                .clipShape(RoundedRectangle(cornerRadius: .radiusFull))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: .radiusFull)
-                                        .stroke(Color.warning.opacity(0.45), lineWidth: 1)
-                                )
+                        Group {
+                            if let onNeverFlag {
+                                Menu {
+                                    Button { onExclude(match) } label: {
+                                        Label(PrivacyProtectionCopy.keepThis, systemImage: "checkmark.circle")
+                                    }
+                                    .accessibilityIdentifier("pii-keep-this")
+                                    Button { onNeverFlag(match) } label: {
+                                        Label(PrivacyProtectionCopy.neverFlagThis, systemImage: "eye.slash")
+                                    }
+                                    .accessibilityIdentifier("pii-never-flag")
+                                } label: { chip(match) }
+                            } else {
+                                Button { onExclude(match) } label: { chip(match) }
+                                    .buttonStyle(.plain)
+                            }
                         }
-                        .buttonStyle(.plain)
                         .help(Text(match.value))
                         .accessibilityLabel(match.value)
                         .accessibilityValue(match.type.rawValue)
@@ -1416,5 +1550,33 @@ struct PIIHighlightStrip: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("pii-highlights")
         }
+    }
+}
+
+/// State of the send-time check in the composer: values that were not highlighted before send.
+struct PIISendCheck: Equatable {
+    var newIds = Set<String>()
+    var acknowledged = Set<String>()
+    var count = 0
+
+    /// The send-time check never swaps the message silently: anything found that was not
+    /// highlighted is added to `matches` as a new highlight and the send is blocked once.
+    /// Shared by the chat composer and the welcome composer.
+    mutating func blocksSend(mappings: [PIIMapping], highlighted matches: inout [PIIMatch]) -> Bool {
+        let highlighted = Set(matches.map(\.value))
+        var seen = Set<String>()
+        let unseen = mappings.filter {
+            !highlighted.contains($0.original) && !acknowledged.contains($0.original) && seen.insert($0.original).inserted
+        }
+        guard !unseen.isEmpty else { return false }
+        for mapping in unseen {
+            let id = "pii-new-\(mapping.placeholder)"
+            matches.append(PIIMatch(id: id, type: PIIType(rawValue: mapping.type) ?? .genericSecret,
+                value: mapping.original, range: NSRange(location: 0, length: 0), placeholder: mapping.placeholder))
+            newIds.insert(id)
+            acknowledged.insert(mapping.original)
+        }
+        count = unseen.count
+        return true
     }
 }

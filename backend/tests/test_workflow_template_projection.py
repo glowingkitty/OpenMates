@@ -142,7 +142,8 @@ def test_public_projection_retrieval_excludes_keys_and_respects_owner_revocation
 
 
 # contract-test: infrastructure
-def test_projection_revocation_is_durable_in_directus_projection_storage() -> None:
+def test_projection_revocation_is_durable_in_directus_projection_storage(monkeypatch) -> None:
+    monkeypatch.setenv("INTERNAL_API_SHARED_TOKEN", "test-internal-token")
     repository = DirectusWorkflowRepository(base_url="http://directus.test", token="test-token")
     directus = FakeDirectusClient()
     setattr(repository, "_client", directus)

@@ -1595,6 +1595,11 @@ enum AppStrings {
     }
 }
 
+extension AppStrings {
+    static var composerGhostPressTab: String { L("enter_message.ghost_suggestion.press_tab") }
+    static var composerGhostUseSuggestion: String { L("enter_message.ghost_suggestion.use_suggestion") }
+}
+
 // MARK: - Embroidery result and image authenticity badge (existing en.json keys)
 extension AppStrings {
     private static func embroidery(_ suffix: String, _ replacements: [String: String] = [:]) -> String {

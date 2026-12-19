@@ -1,12 +1,12 @@
 /**
  * Focused unit coverage for shared search result image selection.
- * Run with node --test --experimental-strip-types.
+ * Run by Vitest (the single runner for this file).
  * Covers legacy news fields, normalized metadata, and bounded deduplication.
  * No network or product stack is used.
  * Architecture: docs/architecture/embeds.md
  */
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { searchResultImageUrl, searchPreviewImages } from './searchPreviewImages.ts';
 
 // contract-test: supporting surface=gui.web assertions=web-search.surface-parity
@@ -79,7 +79,9 @@ test('obsolete legacy-preview loads do not publish images', async () => {
 // contract-test: supporting surface=gui.web assertions=web-search.surface-parity
 test('web fullscreen and both search parents retain the shared image path', async () => {
   const { readFile } = await import('node:fs/promises');
-  const source = name => readFile(new URL(`../components/embeds/${name}.svelte`, import.meta.url), 'utf8');
+  const { resolve } = await import('node:path');
+  const embedsDir = resolve(import.meta.dirname, '../components/embeds');
+  const source = name => readFile(resolve(embedsDir, `${name}.svelte`), 'utf8');
   const website = await source('web/WebsiteEmbedFullscreen');
   assert.match(website, /searchResultImageUrl\(dc\)/);
   assert.match(website, /searchResultImageUrl\(attrs\)/);

@@ -280,6 +280,7 @@ test.describe('Local PII composer integration', () => {
     await expect(page.getByTestId('pii-model-status')).toHaveCount(0);
 
     await name.click();
+    await page.getByTestId('pii-keep-this').click();
     await expect(name).toHaveCount(0);
     await fillDraft(editor, `${CUSTOMER_DRAFT} Please reply to case.reference@example.net.`);
     await expect(highlights.filter({ hasText: 'case.reference@example.net' })).toHaveAttribute('data-pii-type', 'EMAIL');
@@ -298,6 +299,7 @@ test.describe('Local PII composer integration', () => {
     await expect(iban).toHaveAttribute('data-pii-type', 'BANK_ACCOUNT');
     await expect(iban).toHaveText(FIXTURE_IBAN);
     await iban.click();
+    await page.getByTestId('pii-keep-this').click();
     await expect(iban).toHaveCount(0);
     await fillDraft(editor, `${ibanDraft} Please confirm receipt.`);
     await expect(iban).toHaveCount(0);
@@ -325,6 +327,36 @@ test.describe('Local PII composer integration', () => {
     await expect(page.getByTestId('pii-model-status')).toHaveCount(0);
     await fillDraft(editor, 'Our customer Nadia Rahman needs help with her appointment.');
     await expect(highlights.filter({ hasText: /Nadia/ })).toHaveAttribute('data-pii-type', 'PERSON_NAME', { timeout: MODEL_TIMEOUT });
+    await finishOutboundAudit(page, testInfo);
+  });
+
+  // Downloads and runs the real pinned model. The model drops names next to the
+  // employer sentence unless the composer scans overlapping short windows.
+  // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,pii.web.local-bounded-inference
+  test('highlights every name in a longer mail', async ({ page, context }, testInfo) => {
+    test.setTimeout(150_000);
+    const finishOutboundAudit = auditOutboundRequests(context);
+    // Content-free detector lifecycle lines ([webPII] ...), attached for diagnosis.
+    const detectorLines: string[] = [];
+    page.on('console', message => { if (message.text().startsWith('[webPII]')) detectorLines.push(`${message.type()}: ${message.text()}`); });
+    const editor = await openComposer(page);
+    const names = page.locator('[data-testid="pii-highlight"][data-pii-type="PERSON_NAME"]');
+    const mail = 'Hallo Herr Neumann,\n\n'
+      + 'mein Name ist Markus Behrens, ich arbeite seit 2019 als Backend-Entwickler bei der '
+      + 'Nordwerk Software GmbH in Hamburg. Seit März liegen die Kundendaten unseres '
+      + 'Zahlungsdienstes (Namen, IBANs, Adressen) unverschlüsselt auf einem Testserver, der aus '
+      + 'dem Internet erreichbar ist. Mein Teamleiter Stefan Albrecht weiß davon und will es nicht melden.\n\n'
+      + 'Bitte nur über Signal: +49 151 23456789. Meine private Adresse ist m.behrens@example.org. '
+      + 'Nicht an meine Firmenmail schreiben.';
+    try {
+      await editor.fill(mail);
+      await expect(editor).toContainText('Stefan Albrecht');
+      await expect.poll(async () => (await names.allTextContents()).join(' '), { timeout: MODEL_TIMEOUT })
+        .toMatch(/Neumann[\s\S]*Behrens[\s\S]*Albrecht/);
+      await testInfo.attach('long-mail-names', { body: await page.getByTestId('message-editor').screenshot(), contentType: 'image/png' });
+    } finally {
+      await testInfo.attach('detector-lifecycle', { body: detectorLines.join('\n') || '(none)', contentType: 'text/plain' });
+    }
     await finishOutboundAudit(page, testInfo);
   });
 
@@ -430,6 +462,7 @@ test.describe('Local PII composer integration', () => {
     await expect(protectedEmail).toHaveAttribute('data-pii-type', 'EMAIL');
     await expect(highlights.filter({ hasText: /Amina/ })).toHaveCount(0);
     await excludedEmail.click();
+    await page.getByTestId('pii-keep-this').click();
     await expect(excludedEmail).toHaveCount(0);
     await expect(protectedEmail).toHaveAttribute('data-pii-type', 'EMAIL');
     await fillDraft(editor, `${CUSTOMER_DRAFT} Reply to keep.reference@example.net or protected.reference@example.net. Updated draft.`);
@@ -463,8 +496,14 @@ test.describe('Local PII composer integration', () => {
       await expect(highlights).toHaveCount(2);
       // The count sits in the headline so off-screen detections stay noticeable.
       await expect(title).toHaveText(/^2× /);
-      await expect(banner.getByTestId('banner-description')).toHaveText(/send the original instead/);
+      await expect(banner.getByTestId('banner-description')).toHaveText(/Tap it to choose/);
       await highlights.filter({ hasText: 'keep.reference@example.net' }).tap();
+      // A tap opens the menu; nothing is excluded until "Keep this" is chosen.
+      await expect(page.getByTestId('pii-highlight-menu')).toBeVisible();
+      await expect(page.getByTestId('pii-never-flag')).toBeVisible();
+      await expect(highlights).toHaveCount(2);
+      await page.getByTestId('pii-keep-this').tap();
+      await expect(page.getByTestId('pii-highlight-menu')).toHaveCount(0);
       await expect(highlights).toHaveCount(1);
       await expect(title).toHaveText(/^1× /);
       await expect(field, 'Keeping one original must not collapse the draft').toHaveAttribute('data-focused', 'true');

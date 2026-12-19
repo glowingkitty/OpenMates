@@ -8,6 +8,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { processFiles } from "./fileHandlers";
 
+// Module-level listeners in the sync services need a real emitter; these suites cover pure routing logic only.
+vi.mock('../../services/chatSyncService', () => ({
+  chatSyncService: {
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+    sendNewMessage: vi.fn(),
+  },
+  recordSendPreparationPhase: vi.fn(),
+}));
+vi.mock('../../services/preparedPrivacyForSend', () => ({ registerPersonalPrivacyExclusions: vi.fn() }));
+vi.mock('../../services/sendersChatMessages', () => ({ isPreflightAcknowledgementTimeout: vi.fn(() => false) }));
+
 type InsertedEmbed = {
   type: "embed";
   attrs: Record<string, unknown>;

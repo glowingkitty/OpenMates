@@ -3,15 +3,15 @@
 //! No credential discovery, environment secrets, legacy-profile import or inference.
 #![forbid(unsafe_code)]
 use clap::Parser;
-use openmates_sdk::{
-    Client, ClientIdentity, ClientOptions, crypto, privacy::PrivacyOptions, work::ProjectFilters,
-};
 use openmates::{
     cli::trusted_account,
     profile::{self, ProfileEnvironment, ProfileOptions},
     runtime_store::RuntimeStore,
     session_runtime,
     storage::StorageMode,
+};
+use openmates_sdk::{
+    Client, ClientIdentity, ClientOptions, crypto, privacy::PrivacyOptions, work::ProjectFilters,
 };
 use serde_json::Value;
 use std::{
