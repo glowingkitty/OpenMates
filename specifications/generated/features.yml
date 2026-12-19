@@ -20608,7 +20608,7 @@ features:
       - backend/tests/test_workflow_chat_invocation.py
       - backend/tests/test_workflows_models.py
       - backend/core/directus/extensions/workflow-runtime-transaction/test/delivery-history.test.js
-      unit_test_files: 79
+      unit_test_files: 80
     sdk_npm:
       status: not_run
       source: tests

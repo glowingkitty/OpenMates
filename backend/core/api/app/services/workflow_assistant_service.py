@@ -18,6 +18,7 @@ from copy import deepcopy
 from typing import Any
 
 import httpx
+from backend.core.api.app.services.directus import sync_admin_token
 
 from backend.core.api.app.services.workflow_models import (
     WorkflowAssistantProposal,
@@ -120,7 +121,6 @@ class DirectusWorkflowAssistantProposalRepository:
         self.token = token or os.getenv("DIRECTUS_TOKEN")
         self.admin_email = os.getenv("DATABASE_ADMIN_EMAIL")
         self.admin_password = os.getenv("DATABASE_ADMIN_PASSWORD")
-        self._admin_token: str | None = None
         self._client = httpx.Client(timeout=5.0)
 
     def save(self, record: dict[str, Any]) -> dict[str, Any]:
@@ -232,27 +232,23 @@ class DirectusWorkflowAssistantProposalRepository:
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         headers = {"Authorization": f"Bearer {self._token()}"}
         response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
+        if response.status_code == 401:
+            rejected = headers["Authorization"].removeprefix("Bearer ")
+            headers["Authorization"] = f"Bearer {self._refresh_token(rejected)}"
+            response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
         response.raise_for_status()
         return response
 
     def _token(self) -> str:
-        if self.token:
-            return self.token
-        if self._admin_token:
-            return self._admin_token
-        if not self.admin_email or not self.admin_password:
-            raise RuntimeError("Directus workflow proposals require DIRECTUS_TOKEN or admin credentials")
-        response = self._client.post(
-            f"{self.base_url}/auth/login",
-            json={"email": self.admin_email, "password": self.admin_password},
+        # Shared with every repository instance and the async DirectusService:
+        # one Directus login per token lifetime, not one per instance.
+        return sync_admin_token.static_token(self.token) or sync_admin_token.admin_token(
+            self._client, self.base_url, self.admin_email, self.admin_password,
         )
-        response.raise_for_status()
-        token = response.json().get("data", {}).get("access_token")
-        if not isinstance(token, str) or not token:
-            raise RuntimeError("Directus admin login did not return an access token")
-        self._admin_token = token
-        return token
 
+    def _refresh_token(self, rejected: str) -> str:
+        sync_admin_token.reject(rejected, static=self.token)
+        return self._token()
 
 class WorkflowAssistantService:
     """Owner-scoped drafts and cancellable assistant-triggered workflow runs."""
