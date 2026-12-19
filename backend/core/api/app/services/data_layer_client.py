@@ -33,6 +33,16 @@ class LoopBoundClient:
             self._clients[loop] = client
         return client
 
+    async def __aenter__(self) -> httpx.AsyncClient:
+        # Same contract as httpx: entering opens this loop's client, leaving closes it.
+        return await self._current().__aenter__()
+
+    async def __aexit__(self, *exc_info: Any) -> None:
+        loop = asyncio.get_running_loop()
+        client = self._clients.pop(loop, None)
+        if client is not None:
+            await client.__aexit__(*exc_info)
+
     def __getattr__(self, name: str) -> Any:
         # Delegates request/get/post/patch/delete/aclose/base_url to this loop's client.
         return getattr(self._current(), name)

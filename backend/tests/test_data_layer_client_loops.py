@@ -47,3 +47,18 @@ def test_each_event_loop_gets_its_own_connection_pool(monkeypatch):
 def test_directus_switch_keeps_the_legacy_path(monkeypatch):
     monkeypatch.setenv("SWITCH", "directus")
     assert data_layer_client.create_client("SWITCH", "TOKEN") is None
+
+
+def test_async_with_opens_and_closes_this_loops_client(monkeypatch):
+    client = _client(monkeypatch)
+    client._client_kwargs["transport"] = httpx.MockTransport(lambda request: httpx.Response(200, json={"ok": True}))
+
+    async def use() -> tuple[int, bool]:
+        async with client as inner:
+            response = await inner.get("/items/chats")
+        return response.status_code, inner.is_closed
+
+    assert asyncio.run(use()) == (200, True)
+    # The wrapper stays usable: the next loop gets a fresh client.
+    assert asyncio.run(use()) == (200, True)
+
