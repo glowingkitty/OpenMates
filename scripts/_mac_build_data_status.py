@@ -3,8 +3,9 @@
 Sent by apple_no_delete_guard.build_data_status_command(); reads one optional JSON object on
 stdin: {"volume_uuid": "<uuid>"} checks that UUID instead of the recorded one (the dev host's
 simulated-unmount test passes an unknown UUID). Prints one JSON object: whether the data volume
-is mounted, the internal free space, whether the launchd guard is loaded, and the guard's last
-status.json. Writes nothing, deletes nothing. Stdlib only.
+is mounted, the internal free space, the system volume's local snapshots (they keep the space of
+moved or deleted files until they expire), whether the launchd guard is loaded, and the guard's
+last status.json. Writes nothing, deletes nothing. Stdlib only.
 """
 from __future__ import annotations
 
@@ -48,6 +49,16 @@ def guard_loaded() -> bool:
                for domain in (f'gui/{uid}', f'user/{uid}'))
 
 
+def local_snapshots() -> list[str]:
+    """Names of the system volume's local snapshots (tmutil only lists them)."""
+    try:
+        result = subprocess.run(['tmutil', 'listlocalsnapshots', '/'], capture_output=True, text=True,
+                                check=False, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [line.strip() for line in result.stdout.splitlines() if line.strip().startswith('com.apple')]
+
+
 def main() -> int:
     raw = sys.stdin.read(4096).strip()
     query = json.loads(raw) if raw else {}
@@ -63,7 +74,7 @@ def main() -> int:
         guard = {}
     print(json.dumps({'volume_uuid': uuid, 'simulated': bool(query.get('volume_uuid')),
                       'ssd_mounted': bool(mount), 'mount': mount,
-                      'internal_free': shutil.disk_usage(home).free,
+                      'internal_free': shutil.disk_usage(home).free, 'local_snapshots': local_snapshots(),
                       'guard_loaded': guard_loaded(), 'guard': guard}, sort_keys=True))
     return 0
 
