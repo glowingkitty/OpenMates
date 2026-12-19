@@ -1047,6 +1047,14 @@ async function configureCloudSignupUiForCi(page: any): Promise<void> {
 		if (responseHeaders['access-control-allow-origin']) {
 			responseHeaders['access-control-allow-origin'] = pageOrigin;
 		}
+		// The API scopes session cookies to the official parent domain, which the
+		// browser rejects on localhost; keep them host-only here.
+		if (responseHeaders['set-cookie']) {
+			responseHeaders['set-cookie'] = responseHeaders['set-cookie'].replace(
+				/;\s*domain=[^;\n]*/gi,
+				''
+			);
+		}
 		await route.fulfill({ response, headers: responseHeaders });
 	});
 }
