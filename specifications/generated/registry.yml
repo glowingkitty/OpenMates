@@ -605,6 +605,14 @@ specifications:
     fingerprint: 77c3f220e233b6cf2665de13590d06e0bc250000b2bfab67576321e8c63aaee4
     required_applies_to:
     - gui.apple
+  feature.apple-web-interface:
+    version: 1
+    status: draft
+    path: features/apple-web-interface
+    fingerprint: d16d7c6d32d0cd8038d6a9002a6880e8344a02214631ee70109e07bc8af31502
+    required_applies_to:
+    - gui.web
+    - gui.apple
   feature.apple-workflow-widget:
     version: 1
     status: draft
@@ -8314,6 +8322,78 @@ assertions:
     type: behavior
     fingerprint: fed8c5eaf173c93d2e88a83544fde2293b717ffa23180ca0543a633c8b4b2415
     required_applies_to:
+    - gui.apple
+  apple-web-interface.switch.persisted-choice:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: bd9a2552dea65a678927eb3745e9b3c044734c41974303c1650646a445de1839
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.shell.real-origin:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: security
+    fingerprint: 171b77891446ccb1c289f9b0b97422637306fdafa5997de9b24bbe5947710986
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.shell.foreign-hosts-external:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: security
+    fingerprint: a8786de0c9a2a3f7743d862bc562c74abe825178c72f8db42f7b4574f37279e8
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.shell.offline-cached-start:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: eca3fbb012ce04431ef55538e9f12e6a72bc41ece8d926381b32585670ec984b
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.bridge.app-origin-only:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: security
+    fingerprint: e9a244296dadf17473794bf51d3bda4f21708e97a481abea1ae524adb7942f65
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.push.web-registers-device:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: bb75e519fffaf1aa52798463041f8c2f22f6aa355e7ddbe61576eb5bc528afc8
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.push.logout-unregisters:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: privacy
+    fingerprint: 31a16ccc166365e91848de8464de92f6d9a6cea970da149e06a5c6bce39b44e3
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.push.tap-opens-chat:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: b5eb10b78d3560d0893583f3ee551c82741e5132472a84ec788572cf7511f043
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.storage.persistent:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: 59299e684d011853f6a77789de794d6024d4b04e2609097518a2103f71959409
+    required_applies_to:
+    - gui.web
     - gui.apple
   apple-workflow-widget.selection:
     specification: feature.apple-workflow-widget@1

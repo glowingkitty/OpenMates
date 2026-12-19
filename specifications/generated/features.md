@@ -14,18 +14,18 @@ Flags: dev/prod enablement from committed config (`backend_config.dev.yml` / `ba
 Apple covers the shared iOS, iPadOS and macOS app (TestFlight); Watch is shown where relevant.
 Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface apple`.
 
-**134 features** · enabled on prod: 120 · enabled on dev: 123
+**135 features** · enabled on prod: 120 · enabled on dev: 123
 
 | Surface | live | tested | partial | FAIL | not run | impl | wip | planned | ? | — |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Web | 4 | 0 | 21 | 54 | 18 | 18 | 0 | 0 | 0 | 19 |
-| Apple | 0 | 12 | 38 | 5 | 3 | 39 | 7 | 5 | 0 | 25 |
-| Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 0 |
-| CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 33 |
-| TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 50 |
-| REST API | 5 | 2 | 35 | 16 | 32 | 14 | 0 | 0 | 1 | 29 |
-| npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 61 |
-| PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 62 |
+| Web | 4 | 0 | 21 | 54 | 19 | 18 | 0 | 0 | 0 | 19 |
+| Apple | 0 | 12 | 38 | 5 | 4 | 39 | 7 | 5 | 0 | 25 |
+| Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 1 |
+| CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 34 |
+| TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 51 |
+| REST API | 5 | 2 | 35 | 16 | 32 | 14 | 0 | 0 | 1 | 30 |
+| npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 62 |
+| PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 63 |
 
 ## Core product
 
@@ -197,6 +197,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 
 | Feature | Web | Apple | Watch | CLI | TUI | REST API | npm SDK | PyPI SDK | Dev | Prod | Release |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| [Apple app web interface](#apple-web-interface) | not run 0/9 | not run 0/9 | — | — | — | — | — | — | off | off | unreleased |
 | [Apple Live Activities and Active chats widgets](#apple-live-activities) | — | tested 5/5 |  | — | — | — | — | — | off | off | unreleased |
 | [Apple offline workspaces](#apple-offline-workspaces) | — | partial 4/5 | tested 3/3 | — | — | not run 0/2 | — | — | off | off | unreleased |
 | [Apple optional local model laboratory](#apple-local-model-lab) | — | partial 7/8 | partial 3/4 | — | — | — | — | — | off | off | unreleased |
@@ -468,6 +469,29 @@ Runs app skills through one validated contract and sanitises provider output bef
 | REST API | **FAIL** 15/27 | 15 pass · 4 fail · 6 not run · 2 no test | [development-service-health.spec.ts](../../frontend/apps/web_app/tests/development-service-health.spec.ts)<br>[models3d-search.spec.ts](../../frontend/apps/web_app/tests/models3d-search.spec.ts)<br>[provider-boundary.spec.ts](../../frontend/apps/web_app/tests/provider-boundary.spec.ts)<br>[skill-business-trademarks-api.spec.ts](../../frontend/apps/web_app/tests/skill-business-trademarks-api.spec.ts)<br>[skill-business-trademarks-browser.spec.ts](../../frontend/apps/web_app/tests/skill-business-trademarks-browser.spec.ts)<br>[skill-business-trademarks-workflow.spec.ts](../../frontend/apps/web_app/tests/skill-business-trademarks-workflow.spec.ts)<br>[skill-electronics-search-components.spec.ts](../../frontend/apps/web_app/tests/skill-electronics-search-components.spec.ts)<br>[skill-events-search.spec.ts](../../frontend/apps/web_app/tests/skill-events-search.spec.ts)<br>[skill-fitness-class-search.spec.ts](../../frontend/apps/web_app/tests/skill-fitness-class-search.spec.ts)<br>[skill-fitness-unavailable.spec.ts](../../frontend/apps/web_app/tests/skill-fitness-unavailable.spec.ts)<br>[skill-health-appointments.spec.ts](../../frontend/apps/web_app/tests/skill-health-appointments.spec.ts)<br>[skill-hosting-search-api.spec.ts](../../frontend/apps/web_app/tests/skill-hosting-search-api.spec.ts)<br>[skill-hosting-search-workflow.spec.ts](../../frontend/apps/web_app/tests/skill-hosting-search-workflow.spec.ts)<br>[skill-jobs-search-api.spec.ts](../../frontend/apps/web_app/tests/skill-jobs-search-api.spec.ts)<br>[skill-search-relevance-parity.spec.ts](../../frontend/apps/web_app/tests/skill-search-relevance-parity.spec.ts)<br>[skill-shopping-search.spec.ts](../../frontend/apps/web_app/tests/skill-shopping-search.spec.ts)<br>[skill-travel-connections.spec.ts](../../frontend/apps/web_app/tests/skill-travel-connections.spec.ts)<br>[skill-travel-stays.spec.ts](../../frontend/apps/web_app/tests/skill-travel-stays.spec.ts)<br>[skill-travel-train-connections.spec.ts](../../frontend/apps/web_app/tests/skill-travel-train-connections.spec.ts)<br>[skill-weather-forecast.spec.ts](../../frontend/apps/web_app/tests/skill-weather-forecast.spec.ts)<br>73 unit test file(s), e.g. [test_app_skill_rest_context.py](../../backend/tests/test_app_skill_rest_context.py), [test_same_turn_skill_barrier.py](../../backend/tests/test_same_turn_skill_barrier.py)<br>❌ [test_delegated_primary_read.py › test_observed_search_only_catalog_adds_real_read_only_for_authorized_synthesis](../../backend/tests/test_delegated_primary_read.py › test_observed_search_only_catalog_adds_real_read_only_for_authorized_synthesis)<br>❌ [test_events_search_output_safety.py › test_events_search_titles_and_descriptions_are_semantically_scanned](../../backend/tests/test_events_search_output_safety.py › test_events_search_titles_and_descriptions_are_semantically_scanned)<br>❌ [development-service-health.spec.ts › catalog retains unpriced providers and search skills load their request schemas](../../frontend/apps/web_app/tests/development-service-health.spec.ts › catalog retains unpriced providers and search skills load their request schemas)<br>❌ [provider-boundary.spec.ts › catalog omits every source-free skill and retains supported metadata](../../frontend/apps/web_app/tests/provider-boundary.spec.ts › catalog omits every source-free skill and retains supported metadata)<br>❌ [skill-events-search.spec.ts › event discovery exposes official conference schedules only](../../frontend/apps/web_app/tests/skill-events-search.spec.ts › event discovery exposes official conference schedules only) |
 | npm SDK | partial 1/27 | 1 pass · 0 fail · 2 not run · 24 no test | [skill-jobs-search-api.spec.ts](../../frontend/apps/web_app/tests/skill-jobs-search-api.spec.ts)<br>2 unit test file(s), e.g. [client.test.ts](../../frontend/packages/openmates-cli/tests/client.test.ts), [jobsSdkGenerator.test.ts](../../frontend/packages/openmates-cli/tests/jobsSdkGenerator.test.ts) |
 | PyPI SDK | partial 1/27 | 1 pass · 0 fail · 0 not run · 26 no test | [skill-jobs-search-api.spec.ts](../../frontend/apps/web_app/tests/skill-jobs-search-api.spec.ts)<br>1 unit test file(s), e.g. [test_jobs_sdk_generated.py](../../packages/openmates-python/tests/test_jobs_sdk_generated.py) |
+
+</details>
+
+### Apple app web interface
+<a id="apple-web-interface"></a>
+
+The iPhone app can show the web app full screen in a thin native shell, switchable with the native interface.
+
+- Specifications: [feature.apple-web-interface](../../specifications/features/apple-web-interface/specification.yml) (draft) · 9 assertion(s)
+- Flags: `platform:ios` · dev off · prod off · release unreleased
+
+<details><summary>Tests per surface</summary>
+
+| Surface | Status | Assertions | Proof |
+|---|---|---|---|
+| Web | not run 0/9 | 0 pass · 0 fail · 4 not run · 5 no test | [apple-web-interface-shell.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-shell.spec.ts)<br>1 unit test file(s), e.g. [nativeAppShell.test.ts](../../frontend/packages/ui/src/services/nativeAppShell.test.ts) |
+| Apple | not run 0/9 | 0 pass · 0 fail · 5 not run · 4 no test | [WebInterfaceShellUITests.swift](../../apple/OpenMatesUITests/WebInterfaceShellUITests.swift)<br>1 unit test file(s), e.g. [WebInterfaceShellTests.swift](../../apple/OpenMatesTests/WebInterfaceShellTests.swift) |
+| Watch | — | — | — |
+| CLI | — | — | — |
+| TUI | — | — | — |
+| REST API | — | — | — |
+| npm SDK | — | — | — |
+| PyPI SDK | — | — | — |
 
 </details>
 

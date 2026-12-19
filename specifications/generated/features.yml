@@ -4,7 +4,7 @@ schema_version: 2
 source: specifications/features.yml
 results_as_of: '2026-11-16'
 summary:
-  features: 134
+  features: 135
   enabled_on_prod: 120
   enabled_on_dev: 123
   status_by_surface:
@@ -12,14 +12,14 @@ summary:
       live: 4
       partial: 21
       failing: 54
-      not_run: 18
+      not_run: 19
       implemented: 18
       not_planned: 19
     apple:
       tested: 12
       partial: 38
       failing: 5
-      not_run: 3
+      not_run: 4
       implemented: 39
       in_progress: 7
       planned: 5
@@ -29,6 +29,7 @@ summary:
       partial: 3
       failing: 1
       not_run: 2
+      not_planned: 1
     cli:
       partial: 20
       failing: 8
@@ -37,14 +38,14 @@ summary:
       in_progress: 3
       planned: 2
       unverified: 1
-      not_planned: 33
+      not_planned: 34
     tui:
       live: 2
       failing: 13
       not_run: 3
       implemented: 57
       in_progress: 9
-      not_planned: 50
+      not_planned: 51
     rest_api:
       live: 5
       tested: 2
@@ -53,18 +54,18 @@ summary:
       not_run: 32
       implemented: 14
       unverified: 1
-      not_planned: 29
+      not_planned: 30
     sdk_npm:
       partial: 3
       not_run: 20
       implemented: 50
-      not_planned: 61
+      not_planned: 62
     sdk_pypi:
       partial: 3
       not_run: 18
       implemented: 42
       in_progress: 9
-      not_planned: 62
+      not_planned: 63
 unmapped:
   specifications: []
   apps: []
@@ -21161,6 +21162,144 @@ features:
       - backend/tests/test_auth_session_security_isolation.py
       - backend/tests/test_push_notification_preview_pq.py
       unit_test_files: 6
+    sdk_npm:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_pypi:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+- id: apple-web-interface
+  name: Apple app web interface
+  kind: apple
+  description: The iPhone app can show the web app full screen in a thin native shell, switchable with the native interface.
+  specifications:
+  - id: feature.apple-web-interface
+    status: draft
+    path: specifications/features/apple-web-interface
+  apps: []
+  product_features: []
+  release: unreleased
+  flags:
+    ids:
+    - platform:ios
+    dev: disabled
+    prod: disabled
+  assertions: 9
+  surfaces:
+    web:
+      status: not_run
+      source: tests
+      intent: implemented
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 4
+        missing: 5
+        counted: 9
+      key_tests: []
+      e2e_tests:
+      - frontend/apps/web_app/tests/apple-web-interface-shell.spec.ts
+      key_unit_tests:
+      - frontend/packages/ui/src/services/nativeAppShell.test.ts
+      unit_test_files: 1
+    apple:
+      status: not_run
+      source: tests
+      intent: implemented
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 5
+        missing: 4
+        counted: 9
+      key_tests: []
+      e2e_tests:
+      - apple/OpenMatesUITests/WebInterfaceShellUITests.swift
+      key_unit_tests:
+      - apple/OpenMatesTests/WebInterfaceShellTests.swift
+      unit_test_files: 1
+      platforms:
+      - ios
+      - ipados
+      - macos
+    watchos:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    cli:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    tui:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    rest_api:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
     sdk_npm:
       status: not_planned
       source: intent

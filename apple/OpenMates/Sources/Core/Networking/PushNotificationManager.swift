@@ -1616,3 +1616,55 @@ extension PushNotificationManager: UNUserNotificationCenterDelegate {
         if !pendingIDs.isEmpty { center.removePendingNotificationRequests(withIdentifiers: pendingIDs) }
     }
 }
+
+// MARK: Web interface registration (TASK-4146)
+
+/// What the web interface needs to register this installation itself. The web
+/// app posts it to `/v1/notifications/register-device` with its own session, so
+/// the account check stays the server's. The preview key pair stays in the
+/// Keychain; only its public half leaves the device, exactly as in native mode.
+struct WebShellPushRegistration: Equatable, Sendable {
+    let permission: String
+    let token: String?
+    let deviceID: String
+    let environment: String
+    let publicKey: String?
+    let encryptionVersion: String
+}
+
+extension PushNotificationManager {
+    func webShellRegistration(prompt: Bool) async -> WebShellPushRegistration {
+        let center = UNUserNotificationCenter.current()
+        var status = await center.notificationSettings().authorizationStatus
+        if status == .notDetermined, prompt {
+            _ = await requestPermission()
+            status = await center.notificationSettings().authorizationStatus
+        }
+        let permission: String
+        switch status {
+        case .authorized, .provisional, .ephemeral: permission = "granted"
+        case .denied: permission = "denied"
+        default: permission = "default"
+        }
+        // APNs hands out the current token on each registration; the stored one
+        // is only a fallback when this launch has not received one in time.
+        if permission == "granted", installationToken == nil {
+            await registerForRemoteNotifications()
+            for _ in 0..<50 where installationToken == nil {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        let token = installationToken ?? storedDeviceToken()
+        return WebShellPushRegistration(
+            permission: permission, token: permission == "granted" ? token : nil,
+            deviceID: Self.installationID, environment: Self.apnsEnvironment,
+            publicKey: NotificationPreviewCrypto.loadOrCreatePublicKey(),
+            encryptionVersion: NotificationPreviewCrypto.encryptionVersion)
+    }
+
+    private func storedDeviceToken() -> String? {
+        guard let stored = try? KeychainHelper.load(key: Self.deviceTokenKey),
+              let token = String(data: stored, encoding: .utf8), !token.isEmpty else { return nil }
+        return token
+    }
+}

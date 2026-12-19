@@ -1,0 +1,126 @@
+schema_version: 1
+id: feature.apple-web-interface
+version: 1
+status: draft
+title: Apple App Web Interface
+summary: >
+  The iPhone app can show the OpenMates web app full screen inside a thin native
+  shell, so its interface matches the web app by construction. A persisted switch
+  chooses between this web interface and the native interface; push, Keychain,
+  the Share extension, Watch, Siri and widgets stay native.
+
+scope:
+  includes:
+    - The interface switch (launch argument, persisted choice, openmates://app-interface link) on iPhone and iPad.
+    - A WKWebView that loads the web app from the server the app already uses, with its normal cookies, passkeys and permission checks.
+    - Opening links outside the app's own origin in the system browser.
+    - Starting offline from the WebKit HTTP cache.
+    - A narrow message bridge answered only for the app's own origin in the main frame.
+    - Push registration of the app installation by the signed-in web app, removal at logout, and notification taps opening the chat.
+    - A request for persistent web storage so offline chats are kept.
+  excludes:
+    - macOS, watchOS and the Share extension hand-off (they keep the native interface for now).
+    - Any change to encryption, sync or server permission checks; the web app runs unchanged.
+    - Inline notification replies, which need the native session.
+
+models:
+  InterfaceMode:
+    mode:
+      type: enum
+      values: [native, web]
+      required: true
+      constraints: {launch_argument_wins: true, persisted_choice_next: true, unknown_value_uses_default: true}
+
+assertions:
+  - id: apple-web-interface.switch.persisted-choice
+    type: behavior
+    must: >
+      The app picks its interface from the --app-interface launch argument, then
+      from the stored choice, then from the built-in default. Opening
+      openmates://app-interface/web or openmates://app-interface/native stores that
+      choice and switches the interface; other links are never treated as switches.
+      Platforms without the web interface always use the native interface.
+    depends_on: [models.InterfaceMode, examples.switching]
+  - id: apple-web-interface.shell.real-origin
+    type: security
+    must: >
+      The web interface loads the web app from the same server origin the app uses
+      (production or dev), over https, with WebKit's persistent website data, so
+      login cookies, passkeys and password autofill work as in Safari and no
+      security check of the web app is relaxed.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.shell.foreign-hosts-external
+    type: security
+    must: >
+      Only main-frame navigations to the app's own https origin load inside the
+      shell. Other hosts, other ports and other schemes open in the system browser
+      or the system handler, and new windows to other hosts never load in place.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.shell.offline-cached-start
+    type: behavior
+    must: >
+      When the first load fails because the device is offline, the shell retries
+      once from the WebKit cache, so a previously opened app starts offline and
+      shows its locally stored chats.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.bridge.app-origin-only
+    type: security
+    must: >
+      The native bridge answers only messages from the app's own https origin in
+      the main frame and refuses all others. It never carries keys, chat content or
+      session credentials, and the web app uses it only when the shell marker is
+      present, so browsers are unaffected.
+    depends_on: [examples.bridge]
+  - id: apple-web-interface.push.web-registers-device
+    type: behavior
+    must: >
+      With notifications allowed and a session signed in, the web app registers
+      this app installation (APNs token, installation id, environment and the
+      device's preview key) with its own session through the normal
+      register-device endpoint. Without permission nothing is registered, and a
+      refused registration is reported, never shown as success.
+    depends_on: [examples.push]
+  - id: apple-web-interface.push.logout-unregisters
+    type: privacy
+    must: >
+      Logging out in the web interface removes this installation's push target
+      while the session is still valid, before the server logout, so a signed-out
+      phone stops receiving that account's notifications.
+    depends_on: [examples.push]
+  - id: apple-web-interface.push.tap-opens-chat
+    type: behavior
+    must: >
+      Tapping a chat notification or opening an openmates://chat link in web mode
+      opens that chat (and embed, when given) in the web interface, also when the
+      tap launched the app before the page was ready.
+    depends_on: [examples.push]
+  - id: apple-web-interface.storage.persistent
+    type: behavior
+    must: >
+      The web interface asks for persistent web storage at start so the browser
+      does not evict locally stored, still end-to-end encrypted chats.
+    depends_on: [examples.bridge]
+
+applies_to:
+  rest_api:
+    required: false
+    role: Uses the existing authenticated register-device and unregister-device endpoints unchanged.
+  cli:
+    required: false
+    role: The CLI has no app shell.
+  sdks:
+    required: false
+    role: SDKs have no app shell.
+    implementations:
+      npm: {required: false}
+      pip: {required: false}
+  gui:
+    required: true
+    parity: semantic
+    implementations:
+      web: {required: true}
+      apple: {required: true}
+    exceptions: []
+examples:
+  file: examples.yml
+  required_groups: [switching, shell, bridge, push]

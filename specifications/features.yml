@@ -1546,6 +1546,14 @@ features:
     flags: ["platform:ios"]
     release: unreleased
     surfaces: {web: not_planned, apple: implemented, watchos: implemented, cli: not_planned, tui: not_planned, rest_api: implemented, sdk_npm: not_planned, sdk_pypi: not_planned}
+  - id: apple-web-interface
+    name: "Apple app web interface"
+    kind: apple
+    description: "The iPhone app can show the web app full screen in a thin native shell, switchable with the native interface."
+    specifications: [feature.apple-web-interface]
+    flags: ["platform:ios"]
+    release: unreleased
+    surfaces: {web: implemented, apple: implemented, watchos: not_planned, cli: not_planned, tui: not_planned, rest_api: not_planned, sdk_npm: not_planned, sdk_pypi: not_planned}
   - id: apple-offline-workspaces
     name: "Apple offline workspaces"
     kind: apple
