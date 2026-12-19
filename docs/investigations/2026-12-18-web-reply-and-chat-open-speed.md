@@ -151,3 +151,60 @@ With both, the typed run measured 4979 ms to the first visible word. Without
 them the same code measured 3759 ms (paste mode).
 
 Note: the dev probe created about 85 new chats on the Personal DevTest account.
+
+## Re-measured after both regression fixes (19 Dec)
+
+Dev with a60be92 (data layer: one HTTP client per event loop) and f593de8
+(privacy: one send-time scan). Medians of the sends that use no skill (15 to 16
+of 20). One of the four probe prompts runs a skill, so its first chunk is the skill call
+and its text follows 7 to 15 s later. Those sends are left out here on both
+sides, because the all-sends median mixes the two kinds.
+
+| ms after click | Before (17 Dec) | af48e7c | Now, paste | Now, typed |
+|---|---|---|---|---|
+| send start | ~4 | 4 | 277 | 213 |
+| message frame leaves | ~490 | 515 | 687 | 537 |
+| reply typing started | 2756* | 1808 | 2035 | 1978 |
+| first chunk | 5406* | 3520 | 3924 | 3810 |
+| first visible word | 5556* | 3649 | 4106 | 3988 |
+| open chat to readable | 764 | 483 | 460 | – |
+
+\* all 20 sends; the 17 Dec run had the same prompt mix.
+
+What changed since af48e7c:
+- The privacy check before send still costs ~210 to 270 ms. Typed text does
+  not reuse the scan made while typing, and pasted text is scanned twice.
+  Reported to the privacy chat (TASK-3289) with the numbers.
+- The worker start is back at ~400 ms after admission (it was 1377 ms
+  during the data-layer regression).
+
+Server split now (ms after admission, server clock):
+
+| Step | ms |
+|---|---|
+| Routing context arrives from the browser | ~550 to 616 |
+| Stage 1 decision call | 737 → 1087 |
+| Small reads (Project, related chats, details) | 1087 → 1356 |
+| Stage 2 decision call | 1359 → 1617 |
+| Main setup (memories, references, embeds) | 1655 → 1897 |
+| Model to first token (Mercury 3) | ~1200 |
+
+Where the rest of the time goes, and what would remove it:
+1. Model to first token, ~1.2 s. Only a faster first-token model, or starting
+   the reply before preprocessing ends, removes it. The owner ruled the second
+   out for now.
+2. Two decision calls, ~600 ms. They cannot be merged without sending private
+   Project catalogues before Stage 1 has authorized the Project.
+3. Browser to server round trips before preprocessing, ~550 ms from E2B.
+   The browser sends the routing context only after the server confirms the
+   message. Focused Project turns already skip this wait: their context travels
+   inside the admit frame (`chat_turn_admit_inline_context_v1`). Extending that
+   to ordinary turns would save one round trip (~350 ms from E2B, less for
+   users near the server). It is a client-core (Rust) and server change.
+4. Privacy check at send, ~210 to 270 ms, which the privacy chat can bring
+   down to ~30 ms.
+5. Many small server steps, ~500 ms in all, each 30 to 90 ms.
+
+Against the owner's goal (halve 5556 ms, about 2.8 s), the first visible word
+is now about 4.0 s. Items 3 and 4 would bring it to about 3.4 s. Reaching
+2.8 s also needs item 1.
