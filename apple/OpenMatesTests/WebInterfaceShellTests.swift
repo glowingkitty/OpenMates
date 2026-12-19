@@ -3,6 +3,9 @@
 // `WebInterfaceShellUITests` and on the owner's iPhone.
 
 import XCTest
+#if os(iOS)
+import WebKit
+#endif
 @testable import OpenMates
 
 @MainActor
@@ -68,4 +71,72 @@ final class WebInterfaceShellTests: XCTestCase {
         XCTAssertTrue(WebShellRoutes.offlineErrorCodes.contains(NSURLErrorNotConnectedToInternet))
         XCTAssertFalse(WebShellRoutes.offlineErrorCodes.contains(NSURLErrorBadServerResponse))
     }
+
+    #if os(iOS)
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.bridge.native-media-grant
+    func testMediaCaptureIsGrantedNativelyOnlyToTheAppOrigin() {
+        // WebKit calls only the exact Objective-C selector; a misnamed Swift method
+        // is never called and WebKit shows its own "allow microphone?" prompt.
+        let selector = #selector(WKUIDelegate.webView(_:requestMediaCapturePermissionFor:initiatedByFrame:type:decisionHandler:))
+        XCTAssertTrue(WebShellController.shared.responds(to: selector))
+        XCTAssertEqual(WebShellRoutes.mediaCaptureDecision(originProtocol: "https", originHost: "App.Example.org",
+                                                           originPort: 0, appHost: "app.example.org"), .grant)
+        XCTAssertEqual(WebShellRoutes.mediaCaptureDecision(originProtocol: "https", originHost: "evil.example.net",
+                                                           originPort: 0, appHost: "app.example.org"), .deny)
+        XCTAssertEqual(WebShellRoutes.mediaCaptureDecision(originProtocol: "http", originHost: "app.example.org",
+                                                           originPort: 0, appHost: "app.example.org"), .deny)
+        XCTAssertEqual(WebShellRoutes.mediaCaptureDecision(originProtocol: "https", originHost: "app.example.org",
+                                                           originPort: 8443, appHost: "app.example.org"), .deny)
+        XCTAssertEqual(WebShellRoutes.mediaCaptureDecision(originProtocol: "https", originHost: "",
+                                                           originPort: 0, appHost: ""), .deny)
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.instant-start,apple-web-interface.shell.offline-cached-start
+    func testStartDocumentIsKeptPerHostAndOnlyWhenItIsTheWebApp() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("web-shell-snapshot-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = WebShellDocumentSnapshot(directory: directory)
+        let origin = try XCTUnwrap(URL(string: "https://app.example.org"))
+        let other = try XCTUnwrap(URL(string: "https://app.dev.example.org"))
+        let page = Data("<!doctype html><html><head><link href=\"/_app/immutable/entry/start.js\"></head></html>".utf8)
+
+        XCTAssertNil(store.load(for: origin))
+        XCTAssertFalse(store.save(page, statusCode: 503, mimeType: "text/html", for: origin))
+        XCTAssertFalse(store.save(page, statusCode: 200, mimeType: "application/json", for: origin))
+        XCTAssertFalse(store.save(Data("<html>maintenance</html>".utf8), statusCode: 200, mimeType: "text/html", for: origin))
+        XCTAssertFalse(store.save(page, statusCode: 200, mimeType: "text/html",
+                                  for: try XCTUnwrap(URL(string: "http://app.example.org"))))
+        XCTAssertNil(store.load(for: origin))
+
+        XCTAssertTrue(store.save(page, statusCode: 200, mimeType: "text/html", for: origin))
+        XCTAssertEqual(store.load(for: origin), String(decoding: page, as: UTF8.self))
+        XCTAssertNil(store.load(for: other), "another server never shows this server's page")
+        store.remove(for: origin)
+        XCTAssertNil(store.load(for: origin))
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.bridge.haptics
+    func testWebHapticsUseTheNativeCuesSilentModeAndASmallGap() {
+        XCTAssertEqual(NativeHaptics.webCue(named: "tap"), .lightTap)
+        XCTAssertEqual(NativeHaptics.webCue(named: "accepted"), .accepted)
+        XCTAssertEqual(NativeHaptics.webCue(named: "error"), .error)
+        XCTAssertNil(NativeHaptics.webCue(named: "vibrate-forever"))
+
+        var played: [NativeHaptics.Cue] = []
+        var now: TimeInterval = 100
+        var silent = false
+        let haptics = NativeHaptics(enabled: { true }, render: { played.append($0) },
+                                    silent: { silent }, clock: { now })
+        haptics.webRequested(.lightTap)
+        now += 0.05
+        haptics.webRequested(.lightTap)
+        now += NativeHaptics.webMinimumGap
+        haptics.webRequested(.accepted)
+        silent = true
+        now += 1
+        haptics.webRequested(.accepted)
+        XCTAssertEqual(played, [.lightTap, .accepted])
+    }
+    #endif
 }

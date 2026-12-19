@@ -18,6 +18,7 @@ import { get } from "svelte/store";
 import { text } from "../../../i18n/translations";
 import { notificationStore } from "../../../stores/notificationStore";
 import { recordingState, updateRecordingState } from "../recordingStore";
+import { nativeHaptic } from "../../../services/nativeAppShell";
 
 /** Give feedback only in response to an explicit recording attempt. */
 function showBlockedMicrophone() {
@@ -61,6 +62,7 @@ async function requestMicPermission(): Promise<boolean> {
 export function startRecording(x: number, y: number) {
   if (get(recordingState).showRecordAudioUI) return;
 
+  nativeHaptic("tap"); // Apple app web interface (TASK-6155)
   updateRecordingState({
     recordStartPosition: { x, y },
     isRecordButtonPressed: true,
@@ -80,6 +82,7 @@ export function stopRecordAttempt(
 // --- Cleanup ---
 
 export function handleStopRecordingCleanup(): void {
+  if (get(recordingState).showRecordAudioUI) nativeHaptic("tap");
   updateRecordingState({
     showRecordAudioUI: false,
     isRecordButtonPressed: false,

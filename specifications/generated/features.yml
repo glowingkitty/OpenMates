@@ -21208,7 +21208,7 @@ features:
     - platform:ios
     dev: disabled
     prod: disabled
-  assertions: 10
+  assertions: 13
   surfaces:
     web:
       status: not_run
@@ -21217,9 +21217,9 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 5
-        missing: 5
-        counted: 10
+        not_run: 6
+        missing: 7
+        counted: 13
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/apple-web-interface-iphone.spec.ts
@@ -21234,9 +21234,9 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 5
+        not_run: 8
         missing: 5
-        counted: 10
+        counted: 13
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/WebInterfaceShellUITests.swift

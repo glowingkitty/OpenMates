@@ -8,7 +8,9 @@
 // domain (associated domains `webcredentials:`), so a page served from a custom
 // scheme could neither log in nor use passkeys. The app shell's hashed assets
 // stay in the persistent WebKit cache, so a normal launch fetches only the
-// small HTML document plus data; offline, the cached document is used.
+// small HTML document plus data. That document is sent `no-store`, so the app
+// keeps its own copy (`WebShellDocumentSnapshot`) and shows it at once, online
+// or offline, then refreshes it in the background (TASK-6155).
 //
 // Security: encryption, keys, sync and permission checks are the web app's own,
 // unchanged. The data store is WebKit's persistent default store for this app
@@ -19,7 +21,8 @@
 // Design: docs/architecture/apple/web-interface-shell.md
 // Specification: specifications/features/apple-web-interface/specification.yml
 // Assertions: apple-web-interface.shell.real-origin, apple-web-interface.shell.foreign-hosts-external,
-//   apple-web-interface.shell.offline-cached-start, apple-web-interface.bridge.app-origin-only
+//   apple-web-interface.shell.offline-cached-start, apple-web-interface.bridge.app-origin-only,
+//   apple-web-interface.shell.instant-start, apple-web-interface.bridge.native-media-grant
 
 #if os(iOS)
 import Combine
@@ -40,6 +43,11 @@ final class WebShellController: NSObject, ObservableObject {
     private var pageReady = false
     private var pendingChat: (chatID: String, embedID: String?)?
     private var retriedFromCache = false
+    private var loadedFromSnapshot = false
+    private var snapshotWatchdog: Task<Void, Never>?
+    private let snapshot = WebShellDocumentSnapshot.standard
+    /// A start from the kept document that never reports ready falls back to the network.
+    static let snapshotReadyTimeout: Duration = .seconds(12)
     private var cancellables: Set<AnyCancellable> = []
     private var downloads: [ObjectIdentifier: URL] = [:]
     private let launchUptime = ProcessInfo.processInfo.systemUptime
@@ -86,19 +94,51 @@ final class WebShellController: NSObject, ObservableObject {
         guard !hasStartedLoading else { return }
         hasStartedLoading = true
         appOrigin = ServerConfiguration.current.webAppURL
-        load(cachePolicy: .useProtocolCachePolicy)
+        if !loadFromSnapshot() { load(cachePolicy: .useProtocolCachePolicy) }
+        let origin = appOrigin
+        let snapshot = snapshot
+        Task.detached(priority: .utility) { await snapshot.refresh(origin: origin) }
     }
 
-    private func load(cachePolicy: URLRequest.CachePolicy) {
+    private func startURL() -> URL {
         var url = appOrigin
         if let pendingChat, var components = URLComponents(url: appOrigin, resolvingAgainstBaseURL: false) {
             components.fragment = WebShellRoutes.chatFragment(chatID: pendingChat.chatID, embedID: pendingChat.embedID)
             url = components.url ?? appOrigin
             self.pendingChat = nil
         }
+        return url
+    }
+
+    private func load(cachePolicy: URLRequest.CachePolicy) {
+        loadedFromSnapshot = false
+        snapshotWatchdog?.cancel()
         NativeDiagnostics.event("web_shell_load", category: "app_interface",
                                 flags: ["from_cache_only": cachePolicy == .returnCacheDataDontLoad])
-        webView.load(URLRequest(url: url, cachePolicy: cachePolicy))
+        webView.load(URLRequest(url: startURL(), cachePolicy: cachePolicy))
+    }
+
+    /// Shows the kept start document at the real origin without waiting for the network.
+    @discardableResult
+    private func loadFromSnapshot() -> Bool {
+        guard let html = snapshot.load(for: appOrigin) else { return false }
+        loadedFromSnapshot = true
+        NativeDiagnostics.event("web_shell_load_snapshot", category: "app_interface", flags: [:])
+        webView.loadSimulatedRequest(URLRequest(url: startURL()), responseHTML: html)
+        snapshotWatchdog?.cancel()
+        snapshotWatchdog = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.snapshotReadyTimeout)
+            guard let self, !Task.isCancelled, self.loadedFromSnapshot, !self.pageReady else { return }
+            // The page script never ran (its files are gone from the cache or
+            // outdated): load from the network; the background refresh replaces
+            // the kept document. "ready" comes from the device store, before any
+            // network check, so a slow or absent network never triggers this.
+            NativeDiagnostics.warning("Web shell kept document did not start; loading from the network",
+                                      category: "app_interface")
+            self.retriedFromCache = true
+            self.load(cachePolicy: .useProtocolCachePolicy)
+        }
+        return true
     }
 
     // MARK: Routing from native (notification taps, links)
@@ -163,6 +203,7 @@ final class WebShellController: NSObject, ObservableObject {
             NativeDiagnostics.info("Web shell page ready after \(elapsed) ms", category: "app_interface")
         }
         pageReady = true
+        snapshotWatchdog?.cancel()
         if let pendingChat {
             self.pendingChat = nil
             openChat(chatID: pendingChat.chatID, embedID: pendingChat.embedID)
@@ -244,11 +285,11 @@ extension WebShellController: WKNavigationDelegate {
         let failure = error as NSError
         NativeDiagnostics.warning("Web shell load failed: domain=\(failure.domain) code=\(failure.code)",
                                   category: "app_interface")
-        // Offline start: open the cached app; its chats come from the device store.
+        // Offline start: open the kept start document; chats come from the device store.
         guard !retriedFromCache, failure.domain == NSURLErrorDomain,
               WebShellRoutes.offlineErrorCodes.contains(failure.code) else { return }
         retriedFromCache = true
-        load(cachePolicy: .returnCacheDataDontLoad)
+        if !loadFromSnapshot() { load(cachePolicy: .returnCacheDataDontLoad) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -274,11 +315,19 @@ extension WebShellController: WKUIDelegate {
         return nil
     }
 
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
-        // The system camera/microphone permission still applies on top of this.
-        let trusted = origin.protocol == "https" && origin.host.lowercased() == (appOrigin.host() ?? "").lowercased()
-        return trusted ? .grant : .deny
+    /// Camera and microphone for the app's own origin without WebKit's extra
+    /// "allow this site?" prompt; the one-time iOS permission still applies.
+    /// The Swift async name of `webView:requestMediaCapturePermissionForOrigin:
+    /// initiatedByFrame:type:decisionHandler:` is `decideMediaCapturePermissionsFor`;
+    /// any other name is never called and WebKit shows its own prompt.
+    func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+                 initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+        let decision = WebShellRoutes.mediaCaptureDecision(
+            originProtocol: origin.protocol, originHost: origin.host, originPort: origin.port,
+            appHost: appOrigin.host() ?? "")
+        NativeDiagnostics.event("web_shell_media_capture", category: "app_interface",
+                                flags: ["granted": decision == .grant])
+        return decision
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,

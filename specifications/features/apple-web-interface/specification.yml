@@ -70,9 +70,36 @@ assertions:
   - id: apple-web-interface.shell.offline-cached-start
     type: behavior
     must: >
-      When the first load fails because the device is offline, the shell retries
-      once from the WebKit cache, so a previously opened app starts offline and
-      shows its locally stored chats.
+      When the device is offline, a previously opened app still starts: the shell
+      shows its kept copy of the web app's start page at the real origin, the
+      page's files come from WebKit's persistent cache and its chats from the web
+      app's client-side encrypted device store; with no kept copy it retries once
+      from the WebKit cache.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.shell.instant-start
+    type: behavior
+    must: >
+      The shell keeps a copy of the web app's public, prerendered start page per
+      server host (only a 200 text/html page that boots the app's hashed files),
+      shows it at once at the real https origin without waiting for the network,
+      refreshes it in the background with a cookie-less request, and loads from
+      the network instead when the page has not reported ready within 12 seconds.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.bridge.native-media-grant
+    type: security
+    must: >
+      Camera and microphone requests from the main app origin (https, same host,
+      default port) are granted by the app without WebKit's own site prompt, so
+      only the one-time system permission appears; every other origin is denied.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.bridge.haptics
+    type: behavior
+    must: >
+      The web app asks the app for one named haptic cue (tap, accepted,
+      notification, error) for user actions such as sending, starting or stopping
+      a recording, adding a file and starting a call; the app plays the native
+      interface's cue, respects silent mode and spaces cues at least 0.15 s
+      apart; unknown cues are refused and browsers do nothing.
     depends_on: [examples.shell]
   - id: apple-web-interface.bridge.app-origin-only
     type: security
@@ -88,8 +115,10 @@ assertions:
       With notifications allowed and a session signed in, the web app registers
       this app installation (APNs token, installation id, environment and the
       device's preview key) with its own session through the normal
-      register-device endpoint. Without permission nothing is registered, and a
-      refused registration is reported, never shown as success.
+      register-device endpoint. A registration rejected while sign-in settles is
+      retried at most three times (2, 5 and 10 s later) while the session stays
+      signed in. Without permission nothing is registered, and a refused
+      registration is reported, never shown as success.
     depends_on: [examples.push]
   - id: apple-web-interface.push.logout-unregisters
     type: privacy

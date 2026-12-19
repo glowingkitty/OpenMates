@@ -83,6 +83,7 @@ import {
   ProjectFocusSendPreflightError,
   type ProjectFocusSendIntent,
 } from "../../../services/projectFocusSendPreflight";
+import { nativeHaptic } from "../../../services/nativeAppShell";
 
 const ANONYMOUS_DAILY_CREDITS_EXHAUSTED_KEY = "chat.anonymous_free_usage.daily_credits_exhausted";
 const ANONYMOUS_DAILY_CREDITS_EXHAUSTED_DEDUPE_KEY = "anonymous-daily-credits-exhausted";
@@ -868,6 +869,7 @@ export async function handleSend(
   const voiceCall = get(voiceCallController);
   if ((voiceCall.status === 'connecting' || voiceCall.status === 'live') &&
       voiceCall.chatId === currentChatId) return false;
+  nativeHaptic("accepted"); // Apple app web interface (TASK-6155)
   // An opened daily inspiration is an unsaved preview until its first message (TASK-3406).
   const pendingInspiration = materializePendingInspirationChat(currentChatId);
   if (pendingInspiration) await pendingInspiration;

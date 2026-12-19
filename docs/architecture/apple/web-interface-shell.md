@@ -46,6 +46,21 @@ by WebKit, so after the first start only data goes over the network. When the
 device is offline, the shell retries once with `.returnCacheDataDontLoad`, so a
 previously opened app starts offline and shows its locally stored chats.
 
+## Instant and offline start (TASK-6155)
+
+The server sends the start page (`/`) with `no-store`, so WebKit never caches it:
+before this, every start waited for the network and a start in flight mode was
+blank. The page is prerendered and the same for every visitor, so
+`WebShellDocumentSnapshot` keeps a copy per server host in Application Support
+(only a 200 `text/html` page that boots `/_app/immutable/` files). At start the
+shell shows it at once with `loadSimulatedRequest` at the real https origin
+(cookies, passkeys and permission checks unchanged) and refreshes the copy in the
+background with a cookie-less request. The page's hashed files come from
+WebKit's persistent cache; chats come from the web app's client-side encrypted
+device store, which the web app reads before any network check and before it
+reports "ready". If "ready" does not arrive within 12 seconds (the page's files
+are gone or outdated), the shell loads from the network.
+
 ## Navigation and permissions
 
 `WebShellController.swift`
@@ -59,6 +74,13 @@ previously opened app starts offline and shows its locally stored chats.
   iPhone checklist; any layout change to them goes through UI approval.
 
 ## Bridge
+
+`haptic` (`{cue: tap|accepted|notification|error}`): the web app calls
+`nativeHaptic(cue)` from `nativeAppShell.ts` for user actions (send, recording
+start and stop, file added, call start). The app plays the native interface's
+cue (`NativeHaptics`), respects silent mode and spaces cues 0.15 s apart.
+Camera and microphone: the shell's WKUIDelegate grants the app origin itself, so
+only the one-time iOS permission appears, not WebKit's site prompt.
 
 `WebShellBridge.swift` (native) and `frontend/packages/ui/src/services/nativeAppShell.ts` (web).
 

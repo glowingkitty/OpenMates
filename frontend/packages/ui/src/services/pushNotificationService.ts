@@ -146,11 +146,32 @@ class PushNotificationService {
       }
       if (registeredForSession) return;
       registeredForSession = true;
-      registerNativeShellPush(false).catch((error: unknown) => {
-        registeredForSession = false;
-        console.error("[PushNotificationService] App device registration failed:", error);
+      void this.registerNativeShellWithRetry(() => registeredForSession).then((ok) => {
+        if (!ok) registeredForSession = false;
       });
     });
+  }
+
+  /**
+   * A registration sent while sign-in is still settling (the session cookie
+   * not yet accepted) is rejected; without a retry the app would miss pushes
+   * for the whole session. Tries a few times with a growing delay while the
+   * session stays signed in.
+   */
+  private async registerNativeShellWithRetry(stillSignedIn: () => boolean): Promise<boolean> {
+    const delaysMs = [0, 2_000, 5_000, 10_000];
+    for (const delay of delaysMs) {
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+      if (!stillSignedIn()) return false;
+      try {
+        await registerNativeShellPush(false);
+        return true;
+      } catch (error: unknown) {
+        console.warn("[PushNotificationService] App device registration attempt failed:", error);
+      }
+    }
+    console.error("[PushNotificationService] App device registration failed after retries");
+    return false;
   }
 
   /**

@@ -6,6 +6,7 @@
 // Assertions: apple-web-interface.push.tap-opens-chat, apple-web-interface.shell.offline-cached-start
 
 import Foundation
+import WebKit
 
 enum WebShellRoutes {
     enum Route: Equatable {
@@ -41,6 +42,15 @@ enum WebShellRoutes {
         let embedID = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
             .first(where: { $0.name == "embed-id" || $0.name == "embed_id" })?.value
         return .chat(chatID: chatID, embedID: embedID)
+    }
+
+    /// Camera/microphone decision for a page asking to capture: granted only to
+    /// the app's own https origin on the default port, denied to everyone else.
+    static func mediaCaptureDecision(originProtocol: String, originHost: String, originPort: Int,
+                                     appHost: String) -> WKPermissionDecision {
+        let trusted = originProtocol.lowercased() == "https" && !appHost.isEmpty
+            && originHost.lowercased() == appHost.lowercased() && originPort == 0
+        return trusted ? .grant : .deny
     }
 
     private static func encode(_ value: String) -> String {

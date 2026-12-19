@@ -88,6 +88,34 @@ final class NativeHaptics {
         render(event.cue)
     }
 
+    /// Shortest gap between two haptics the web interface asks for
+    /// (record start/stop and send stay distinct; repeated calls do not buzz).
+    static let webMinimumGap: TimeInterval = 0.15
+    private var lastWebPlayed: TimeInterval?
+
+    /// Web interface haptics (TASK-6155): the web app has no vibration API in
+    /// WKWebView, so it names a cue over the bridge. Same cues and silent mode
+    /// as the native app; no de-duplication key because the page sends one
+    /// call per user action.
+    func webRequested(_ cue: Cue) {
+        guard !silent(), enabled() else { return }
+        let now = clock()
+        if let lastWebPlayed, now - lastWebPlayed < Self.webMinimumGap { return }
+        lastWebPlayed = now
+        render(cue)
+    }
+
+    /// Bridge names of the cues ("tap", "accepted", "notification", "error").
+    static func webCue(named name: String) -> Cue? {
+        switch name {
+        case "tap": return .lightTap
+        case "accepted": return .accepted
+        case "notification": return .notification
+        case "error": return .error
+        default: return nil
+        }
+    }
+
     private static func isSupportedAndActive() -> Bool {
         #if os(iOS)
         return UIApplication.shared.applicationState == .active && CHHapticEngine.capabilitiesForHardware().supportsHaptics

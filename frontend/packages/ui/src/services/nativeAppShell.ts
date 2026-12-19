@@ -133,6 +133,22 @@ export async function unregisterNativeShellPush(): Promise<void> {
   }
 }
 
+/** Haptic cues the Apple app plays (same as its native interface). */
+export type NativeHapticCue = "tap" | "accepted" | "notification" | "error";
+
+/**
+ * One subtle haptic for a user action (send, record start/stop, file added,
+ * call start, confirmations). WKWebView has no vibration API, so inside the
+ * Apple app's web interface the app plays it; elsewhere this does nothing.
+ * Fire and forget: a haptic never blocks or fails the action.
+ */
+export function nativeHaptic(cue: NativeHapticCue = "tap"): void {
+  if (!isNativeAppShell()) return;
+  call("haptic", { cue }).catch(() => {
+    console.warn("[NativeAppShell] haptic not played");
+  });
+}
+
 let started = false;
 
 /**

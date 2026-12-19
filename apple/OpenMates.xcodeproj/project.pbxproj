@@ -16,6 +16,7 @@
 		ED2357C1FE9650FF57C17630 /* WebShellController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D6017575F0B3AD123BD2C7F /* WebShellController.swift */; };
 		3F5FFCDDE220DA9A1619F094 /* WebShellController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D6017575F0B3AD123BD2C7F /* WebShellController.swift */; };
 		24ED39A31A975507E716C0AD /* WebShellRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D967FFEE0FF3236C559356 /* WebShellRoutes.swift */; };
+		4B1A9C7FD3BEC5A40B1B258D /* WebShellDocumentSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22A641CD565EFBE9F018A90 /* WebShellDocumentSnapshot.swift */; };
 		FE449C053EDCCAE4D1B44C5F /* WebShellRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D967FFEE0FF3236C559356 /* WebShellRoutes.swift */; };
 		079A99ECB1E3EBBB8A162EB1 /* AppInterfaceMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC430CC1449CC323B750B04 /* AppInterfaceMode.swift */; };
 		647ACB1CBD1AD1AD264C8062 /* AppInterfaceMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC430CC1449CC323B750B04 /* AppInterfaceMode.swift */; };
@@ -2214,6 +2215,7 @@
 		7CB99CB5E1A466F605805553 /* WebShellBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellBridge.swift; sourceTree = "<group>"; };
 		1D6017575F0B3AD123BD2C7F /* WebShellController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellController.swift; sourceTree = "<group>"; };
 		D2D967FFEE0FF3236C559356 /* WebShellRoutes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellRoutes.swift; sourceTree = "<group>"; };
+		D22A641CD565EFBE9F018A90 /* WebShellDocumentSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellDocumentSnapshot.swift; sourceTree = "<group>"; };
 		ABC430CC1449CC323B750B04 /* AppInterfaceMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppInterfaceMode.swift; sourceTree = "<group>"; };
 		E8837F029E054BF19764CE15 /* NativeStartupTimings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeStartupTimings.swift; sourceTree = "<group>"; };
 		5090CA7C0000000000000001 /* WatchPlatformHTTP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchPlatformHTTP.swift; sourceTree = "<group>"; };
@@ -5407,6 +5409,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 			children = (
 				ABC430CC1449CC323B750B04 /* AppInterfaceMode.swift */,
 				D2D967FFEE0FF3236C559356 /* WebShellRoutes.swift */,
+				D22A641CD565EFBE9F018A90 /* WebShellDocumentSnapshot.swift */,
 				1D6017575F0B3AD123BD2C7F /* WebShellController.swift */,
 				7CB99CB5E1A466F605805553 /* WebShellBridge.swift */,
 				10EC520024E26626E3EF1C51 /* WebShellHostView.swift */,
@@ -7506,6 +7509,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				5443EEA40898D5D330D2ECAA /* WebShellBridge.swift in Sources */,
 				ED2357C1FE9650FF57C17630 /* WebShellController.swift in Sources */,
 				24ED39A31A975507E716C0AD /* WebShellRoutes.swift in Sources */,
+				4B1A9C7FD3BEC5A40B1B258D /* WebShellDocumentSnapshot.swift in Sources */,
 				079A99ECB1E3EBBB8A162EB1 /* AppInterfaceMode.swift in Sources */,
 				5A1BDBAEE42B7DF3AC1452AC /* WebCardSlotView.swift in Sources */,
 				3200EBE5FC44719B259B0453 /* WebCardFullscreenView.swift in Sources */,

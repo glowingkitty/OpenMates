@@ -5,12 +5,14 @@
 // {type, ...})` and gets a promise back. Only the main frame of the app's own
 // https origin is answered. Nothing here carries keys, chat content or session
 // credentials: the bridge hands out the APNs token, this installation's id and
-// the notification preview public key, reports page readiness and theme, and
-// opens https links in the system browser.
+// the notification preview public key, reports page readiness and theme,
+// plays named haptic cues (the web view has no vibration API) and opens https
+// links in the system browser.
 //
 // Design: docs/architecture/apple/web-interface-shell.md
 // Specification: specifications/features/apple-web-interface/specification.yml
-// Assertions: apple-web-interface.bridge.app-origin-only, apple-web-interface.push.web-registers-device
+// Assertions: apple-web-interface.bridge.app-origin-only, apple-web-interface.push.web-registers-device,
+//   apple-web-interface.bridge.haptics
 
 #if os(iOS)
 import UIKit
@@ -54,6 +56,13 @@ final class WebShellBridge: NSObject {
                 let registration = await PushNotificationManager.shared.webShellRegistration(prompt: prompt)
                 replyHandler(Self.reply(registration), nil)
             }
+        case "haptic":
+            guard let name = body["cue"] as? String, let cue = NativeHaptics.webCue(named: name) else {
+                replyHandler(nil, "invalid-cue")
+                return
+            }
+            NativeHaptics.shared.webRequested(cue)
+            replyHandler(["ok": true], nil)
         case "openExternal":
             guard let raw = body["url"] as? String, let url = URL(string: raw), url.scheme?.lowercased() == "https" else {
                 replyHandler(nil, "invalid-url")

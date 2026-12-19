@@ -5,6 +5,7 @@ vi.mock('../config/api', () => ({ getApiEndpoint: (path: string) => `https://api
 
 import {
   isNativeAppShell,
+  nativeHaptic,
   registerNativeShellPush,
   unregisterNativeShellPush,
 } from './nativeAppShell';
@@ -102,5 +103,23 @@ describe('nativeAppShell', () => {
     expect(url).toBe('https://api.example.org/v1/notifications/unregister-device');
     expect(init).toMatchObject({ method: 'DELETE', credentials: 'include' });
     expect(JSON.parse(init.body)).toEqual({ token: APNS_PLACEHOLDER, device_id: 'installation-1' });
+  });
+
+  // contract-test: direct surface=gui.web assertions=apple-web-interface.bridge.haptics
+  it('asks the app for one haptic cue inside the shell and does nothing in a browser', async () => {
+    nativeHaptic('accepted');
+    expect(postMessage).not.toHaveBeenCalled();
+
+    installShell();
+    postMessage.mockResolvedValue({ ok: true });
+    nativeHaptic('accepted');
+    nativeHaptic();
+    expect(postMessage).toHaveBeenNthCalledWith(1, { type: 'haptic', cue: 'accepted' });
+    expect(postMessage).toHaveBeenNthCalledWith(2, { type: 'haptic', cue: 'tap' });
+
+    // A refused bridge call never throws into the user's action.
+    postMessage.mockRejectedValueOnce(new Error('invalid-cue'));
+    expect(() => nativeHaptic('error')).not.toThrow();
+    await Promise.resolve();
   });
 });

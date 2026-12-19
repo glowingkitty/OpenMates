@@ -609,7 +609,7 @@ specifications:
     version: 1
     status: draft
     path: features/apple-web-interface
-    fingerprint: 907a8b398d7355f42794c750993b30819af6c196cf5dce5d9b468c4aa0793318
+    fingerprint: 654cc6ce98edb92f2109ee6b847d04fc8154c6a6d413411d0d667c1b3f7ffbe3
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8359,7 +8359,31 @@ assertions:
     specification: feature.apple-web-interface@1
     specification_id: feature.apple-web-interface
     type: behavior
-    fingerprint: eca3fbb012ce04431ef55538e9f12e6a72bc41ece8d926381b32585670ec984b
+    fingerprint: 8081c6269891f7a3b4d8e3c8ce6e0ad47c3430f7c3ef69728f5d9e7a55d7ca0e
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.shell.instant-start:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: 0f537ebf1a711621500d4c9500fdcf8e96774bb1e4d1cc98bb3d87b0a8bb0977
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.bridge.native-media-grant:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: security
+    fingerprint: e30da50b9c2da46d99c935352a73459a5e5b5bfcdce2cc8594f1467e23bae224
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.bridge.haptics:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: e6f8fce95a96ae0db0aef4e691c3598a3dda0b5b01473df8e08099ad9314f4f0
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8375,7 +8399,7 @@ assertions:
     specification: feature.apple-web-interface@1
     specification_id: feature.apple-web-interface
     type: behavior
-    fingerprint: bb75e519fffaf1aa52798463041f8c2f22f6aa355e7ddbe61576eb5bc528afc8
+    fingerprint: df902dfc241f524b0b9a915039c62f78ee51b4168baccfbf224bd6e2ea57a1cb
     required_applies_to:
     - gui.web
     - gui.apple

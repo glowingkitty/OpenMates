@@ -34,6 +34,7 @@ import { VoiceCallCamera, type VoiceCallCameraFacing, type VoiceCallVisualSource
 import type { VoiceHeardBoundary } from '../types/chat';
 import type { ChatSynchronizationService } from './chatSyncService';
 import type { VoiceCallDisplayedMedia, createVoiceCallMediaResolver } from './voiceCallMedia';
+import { nativeHaptic } from './nativeAppShell';
 
 export type VoiceCallStatus = 'idle' | 'connecting' | 'live' | 'ended' | 'error';
 export interface VoiceCallUsage {
@@ -435,6 +436,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
     // call owns startup. Registration must use the captured composer's saved ID.
     const savedDraft = draftReady?.catch(() => false);
     if (this.state.status === 'connecting' || this.state.status === 'live') return;
+    nativeHaptic('accepted'); // Apple app web interface (TASK-6155)
     // Spoken "needs your tap" lines for approvals during this call.
     void import('./voiceCallPermissionPrompt').then(({ installCallPermissionPrompt }) => installCallPermissionPrompt());
     this.closeResources();

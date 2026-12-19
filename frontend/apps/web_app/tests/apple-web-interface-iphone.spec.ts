@@ -19,6 +19,7 @@ const {
 	setChatSidebarOpen
 } = require('./helpers/chat-test-helpers');
 const { getE2EDebugUrl, withMockMarker } = require('./signup-flow-helpers');
+const { keepAuthCookiesOnPlainHttpWebKit } = require('./helpers/webkit-local-cookies');
 
 const IPHONE_VIEWPORT = { width: 390, height: 844 };
 
@@ -46,23 +47,36 @@ async function attachScreen(page: any, testInfo: any, name: string): Promise<voi
 
 // contract-test: direct surface=gui.web assertions=apple-web-interface.flows.iphone-core,apple-web-interface.push.web-registers-device
 test('web interface on an iPhone: login, reply, full-screen embed and chat list', async (
-	{ page }: { page: any },
+	{ page, browserName }: { page: any; browserName: string },
 	testInfo: any
 ) => {
 	test.setTimeout(240_000);
 	expect(process.env.E2E_USE_MOCKS, 'This flow requires committed inference fixtures').toBeTruthy();
 	expect(process.env.E2E_RECORD_FIXTURES).toBeFalsy();
 	await page.setViewportSize(IPHONE_VIEWPORT);
+	await keepAuthCookiesOnPlainHttpWebKit(page.context(), browserName);
 	await page.addInitScript(SHELL_SCRIPT);
 
+	const registrationStatuses: number[] = [];
 	const registered = page.waitForResponse(
-		(response: any) => response.url().includes('/v1/notifications/register-device'),
+		(response: any) => {
+			if (!response.url().includes('/v1/notifications/register-device')) return false;
+			// Every attempt is recorded; a rejected early attempt is retried by the app
+			// (pushNotificationService), so the flow needs one accepted registration.
+			registrationStatuses.push(response.status());
+			return response.status() < 300;
+		},
 		{ timeout: 120_000 }
 	);
 	await page.goto(getE2EDebugUrl('/'), { waitUntil: 'domcontentloaded' });
 	await attachScreen(page, testInfo, '1-start');
 	await loginToTestAccount(page, () => {}, async () => {}, { waitForEditor: true });
-	expect((await registered).status()).toBe(200);
+	const registration = await registered.catch((error: unknown) => {
+		throw new Error(`no accepted device registration; attempts: ${JSON.stringify(registrationStatuses)}; ${String(error)}`);
+	});
+	await testInfo.attach('device-registration-attempts', { body: JSON.stringify(registrationStatuses), contentType: 'application/json' });
+	expect(registration.status()).toBe(200);
+	expect(registrationStatuses.length, 'the app retries a rejected registration at most 3 times').toBeLessThanOrEqual(4);
 	const calls: string[] = await page.evaluate(() => (window as any).__shellCalls);
 	expect(calls).toContain('ready');
 	expect(calls).toContain('push.registration');

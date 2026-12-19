@@ -13,6 +13,7 @@ const { test, expect } = require('./helpers/cookie-audit');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 const { getTestAccount } = require('./signup-flow-helpers');
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { keepAuthCookiesOnPlainHttpWebKit } = require('./helpers/webkit-local-cookies');
 
 const { email: TEST_EMAIL, password: TEST_PASSWORD, otpKey: TEST_OTP_KEY } = getTestAccount();
 
@@ -36,9 +37,11 @@ const SHELL_SCRIPT = `
 
 // contract-test: direct surface=gui.web assertions=apple-web-interface.push.web-registers-device,apple-web-interface.push.logout-unregisters,apple-web-interface.storage.persistent
 test('web interface registers the app installation and removes it before logout', async ({
-	page
+	page,
+	browserName
 }: {
 	page: any;
+	browserName: string;
 }) => {
 	test.slow();
 	test.setTimeout(180000);
@@ -51,14 +54,25 @@ test('web interface registers the app installation and removes it before logout'
 		if (url.includes('/v1/notifications/unregister-device')) order.push('unregister');
 		if (/\/auth\/logout(\?|$)/.test(url)) order.push('server-logout');
 	});
+	await keepAuthCookiesOnPlainHttpWebKit(page.context(), browserName);
 	await page.addInitScript(SHELL_SCRIPT);
 
+	const registrationStatuses: number[] = [];
 	const registered = page.waitForResponse(
-		(response: any) => response.url().includes('/v1/notifications/register-device'),
+		(response: any) => {
+			if (!response.url().includes('/v1/notifications/register-device')) return false;
+			// Every attempt is recorded; a rejected early attempt is retried by the app
+			// (pushNotificationService), so the flow needs one accepted registration.
+			registrationStatuses.push(response.status());
+			return response.status() < 300;
+		},
 		{ timeout: 90000 }
 	);
 	await loginToTestAccount(page, undefined, undefined, { waitForEditor: true });
-	const registration = await registered;
+	const registration = await registered.catch((error: unknown) => {
+		throw new Error(`no accepted device registration; attempts: ${JSON.stringify(registrationStatuses)}; ${String(error)}`);
+	});
+	expect(registrationStatuses.length, 'the app retries a rejected registration at most 3 times').toBeLessThanOrEqual(4);
 	expect(registration.status(), 'the signed-in session must be allowed to register its device').toBeLessThan(300);
 	const body = registration.request().postDataJSON();
 	expect(body).toMatchObject({
