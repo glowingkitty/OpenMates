@@ -56,7 +56,8 @@ UNAVAILABLE = 75
 NESTED_ENV = "OPENMATES_E2B_RUN"
 SHELL_SYNTAX = re.compile(r"[|&;<>()$`*?\\[\]{}~\n]")
 # Folders never copied back (dependency trees and caches the sandbox built for itself).
-NO_PULL_DIRS = ("node_modules", ".git", ".pnpm-store", ".cache", "target", ".build", ".svelte-kit", ".vite")
+NO_PULL_DIRS = ("node_modules", ".git", ".pnpm-store", ".cache", "target", ".build", ".svelte-kit", ".vite",
+                "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache")
 INSTALLERS = (  # lockfile -> install command, first match wins
     ("pnpm-lock.yaml", "corepack pnpm install --frozen-lockfile --prefer-offline"),
     ("package-lock.json", "npm ci --no-audit --no-fund"),

@@ -183,7 +183,7 @@ def heavy_reason(command: str, args: list[str], cwd: Path | None = None) -> str 
             set(args) & {"build", "buildx", "bake"}):
         return "container builds must run off the dev server; openmates server uses prebuilt images"
     if command in SWIFT_COMPILERS or (
-            command == "swift" and args and args[0] not in {"package", "format", "sdk", "help"}
+            command == "swift" and args and args[0] not in {"package", "format", "sdk", "help", *INFO_FLAGS}
     ):
         return "Swift compilation and tests require E2B or the macOS CI queue"
     if command == "xcodebuild":

@@ -107,7 +107,7 @@ def test_other_toolchains_and_wrappers_are_refused(repo: Path, command: str) -> 
     "pio device list", "cmake -S . -B build", "task list", "scripts/e2b.sh cargo test",
     "python3 ~/projects/OpenMates/scripts/e2b_repo_run.py --repo . -- go test ./...",
     "python3 scripts/heavy_slot.py run -- make test",
-    "e2b-run -- npm test", "e2b-run --cwd web -- 'pnpm build && pnpm test'",
+    "e2b-run -- npm test", "e2b-run --cwd web -- 'pnpm build && pnpm test'", "which swift && swift --version",
 ])
 def test_light_commands_and_remote_runners_stay_allowed(repo: Path, command: str) -> None:
     assert hook.decide(payload(command, repo)) == (0, ""), command

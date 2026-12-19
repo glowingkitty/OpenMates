@@ -82,3 +82,4 @@ def test_rc_block_is_added_once_and_replaced_in_place(tmp_path):
     assert text.count(agent_shims.BLOCK_START) == 1
     assert text.startswith("export A=1\n")
     assert 'OPENMATES_CHAT_ID:-}${CLAUDECODE:-}' in text
+    assert text.rstrip().endswith(agent_shims.BLOCK_END)

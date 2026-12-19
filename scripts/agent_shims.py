@@ -51,7 +51,8 @@ BLOCK_END = "# <<< openmates agent shims <<<"
 RC_BLOCK = f"""{BLOCK_START}
 # Agent chats (Claude, Codex) run builds and tests in E2B: see {CANONICAL_SCRIPTS}/agent_shims.py
 if [ -n "${{OPENMATES_CHAT_ID:-}}${{CLAUDECODE:-}}" ]; then
-  case ":$PATH:" in *":{SHIM_DIR}:"*) ;; *) PATH="{SHIM_DIR}:$PATH"; export PATH ;; esac
+  # Always first: later lines (cargo env, nvm, ~/.local/bin) prepend their own directories.
+  PATH="{SHIM_DIR}:$(printf %s ":$PATH:" | sed 's#:{SHIM_DIR}:#:#g; s#^:##; s#:$##')"; export PATH
 fi
 {BLOCK_END}
 """
