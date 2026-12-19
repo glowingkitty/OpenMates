@@ -26,6 +26,9 @@ from toon_format import encode
 import yaml
 from backend.shared.app_packages.billing import is_installed_only_group
 from backend.shared.python_utils import turn_timeline
+from backend.apps.ai.processing.prelude_concurrency import (
+    await_prelude_read, decrypt_entries_concurrently, start_prelude_read,
+)
 from backend.shared.python_utils.recent_work_summary_client import authoritative_context_turn_id
 from backend.shared.python_utils.calendar_action_journal import calendar_undo_payload
 from backend.shared.python_utils.voice_call_admission import paused_voice_delivery
@@ -4637,6 +4640,29 @@ async def handle_main_processing(
     # we auto-interpret this as a rejection of the previous request.
     # This ensures we only process the NEW message, not both.
     turn_timeline.mark("worker_main_pre_pending_memories")
+    # Independent reads start now and are awaited where their result is first used.
+    memory_cache_read = None
+    if preprocessing_results.load_app_settings_and_memories and cache_service:
+        async def _read_requested_memories_from_cache():
+            requested = [
+                key for key in preprocessing_results.load_app_settings_and_memories
+                if not is_removed_app_memory_key(key)
+            ]
+            mentioned_cleartext = getattr(request_data, "mentioned_settings_memories_cleartext", None)
+            if isinstance(mentioned_cleartext, dict):
+                for key in mentioned_cleartext:
+                    if key not in requested and not is_removed_app_memory_key(key):
+                        requested.append(key)
+            return requested, await cache_service.get_app_settings_memories_batch_from_cache(
+                user_id=request_data.user_id, chat_id=request_data.chat_id, requested_keys=requested,
+            )
+        memory_cache_read = start_prelude_read(
+            _read_requested_memories_from_cache(), name="memory_cache", log_prefix=log_prefix)
+    diffable_embeds_read = start_prelude_read(
+        _diffable_embeds_for_main_prompt(
+            task_id, request_data, cache_service=cache_service,
+            directus_service=directus_service, log_prefix=log_prefix,
+        ), name="diffable_embeds", log_prefix=log_prefix)
     if cache_service:
         try:
             pending_context = await cache_service.get_pending_app_settings_memories_request(request_data.chat_id)
@@ -4703,30 +4729,7 @@ async def handle_main_processing(
     if preprocessing_results.load_app_settings_and_memories and cache_service:
         logger.debug(f"{log_prefix} Preprocessing requested app settings/memories: {preprocessing_results.load_app_settings_and_memories}")
         try:
-            requested_keys = [
-                key
-                for key in preprocessing_results.load_app_settings_and_memories
-                if not is_removed_app_memory_key(key)
-            ]
-            # Include keys from client-mentioned cleartext so we have a full set; they are already in loaded_app_settings_and_memories_content
-            if getattr(request_data, "mentioned_settings_memories_cleartext", None):
-                mentioned = request_data.mentioned_settings_memories_cleartext
-                if isinstance(mentioned, dict):
-                    for key in mentioned:
-                        if (
-                            key not in requested_keys
-                            and not is_removed_app_memory_key(key)
-                        ):
-                            requested_keys.append(key)
-            
-            # Check cache first (similar to how embeds are handled)
-            # Cache stores vault-encrypted data that server can decrypt for AI processing
-            # Chat-specific caching ensures app settings/memories are evicted with the chat
-            cached_data = await cache_service.get_app_settings_memories_batch_from_cache(
-                user_id=request_data.user_id,
-                chat_id=request_data.chat_id,
-                requested_keys=requested_keys
-            )
+            requested_keys, cached_data = await await_prelude_read(memory_cache_read)
             
             if cached_data:
                 logger.info(f"{log_prefix} Found {len(cached_data)} app settings/memories entries in cache")
@@ -4734,7 +4737,8 @@ async def handle_main_processing(
                 # IMPORTANT: Decrypt the vault-encrypted content before passing to LLM
                 # The cache stores: {"app_id": ..., "item_key": ..., "content": "<encrypted>", "cached_at": ...}
                 # We need to decrypt "content" and pass only the decrypted content to the LLM
-                for key, cache_entry in cached_data.items():
+                async def _decrypt_memory_entry(key, cache_entry):
+                    """Return (usable, value); unusable entries are logged and skipped."""
                     try:
                         encrypted_content = cache_entry.get("content")
                         if encrypted_content and user_vault_key_id and encryption_service:
@@ -4747,7 +4751,6 @@ async def handle_main_processing(
                                 # Try to parse as JSON (content might be serialized JSON)
                                 try:
                                     parsed_content = json.loads(decrypted_content)
-                                    loaded_app_settings_and_memories_content[key] = parsed_content
                                     content_type = type(parsed_content).__name__
                                     if isinstance(parsed_content, list):
                                         content_metadata = f"list_len={len(parsed_content)}"
@@ -4760,13 +4763,14 @@ async def handle_main_processing(
                                         f"{log_prefix} Successfully decrypted app settings/memories for {key} "
                                         f"(type={content_type}, {content_metadata})"
                                     )
+                                    return True, parsed_content
                                 except json.JSONDecodeError:
                                     # If not JSON, use as plain string
-                                    loaded_app_settings_and_memories_content[key] = decrypted_content
                                     logger.info(
                                         f"{log_prefix} Successfully decrypted app settings/memories for {key} "
                                         f"(type=str, length={len(decrypted_content)})"
                                     )
+                                    return True, decrypted_content
                             else:
                                 logger.warning(f"{log_prefix} Failed to decrypt app settings/memories for {key}")
                         else:
@@ -4774,7 +4778,12 @@ async def handle_main_processing(
                             logger.warning(f"{log_prefix} Cannot decrypt app settings/memories for {key} - missing encryption_service or user_vault_key_id")
                     except Exception as decrypt_error:
                         logger.error(f"{log_prefix} Error decrypting app settings/memories for {key}: {decrypt_error}", exc_info=True)
-            
+                    return False, None
+
+                for key, (usable, decrypted_value) in await decrypt_entries_concurrently(cached_data, _decrypt_memory_entry):
+                    if usable:
+                        loaded_app_settings_and_memories_content[key] = decrypted_value
+
             # Check if we need to create a new request for missing keys.
             # Keys already in loaded_app_settings_and_memories_content (from client cleartext or cache) must not be requested again.
             missing_keys = [
@@ -5401,11 +5410,22 @@ async def handle_main_processing(
         continues_user_turn, focus_modes_after_project_creation,
     )
     turn_timeline.mark("worker_main_pre_project_reference")
-    created_project_reference = await created_project_activation_reference(
+    created_project_reference_read = start_prelude_read(created_project_activation_reference(
         task_id=task_id, request_data=request_data, active_project_focus=active_project_focus,
         cache_service=cache_service, directus_service=directus_service,
         encryption_service=encryption_service, user_vault_key_id=user_vault_key_id, log_prefix=log_prefix,
-    )
+    ), name="created_project_reference", log_prefix=log_prefix)
+    # Both reads depend only on request data, so the carried references load while
+    # the created-Project reference resolves.
+    from backend.apps.ai.processing.carried_reply_references import load_reply_references
+
+    carried_references_read = start_prelude_read(load_reply_references(
+        cache_service, user_id=request_data.user_id, chat_id=request_data.chat_id,
+        message_id=getattr(request_data, "continuation_message_id", None) or task_id,
+    ), name="carried_references", log_prefix=log_prefix) if (
+        getattr(request_data, "continuation_message_id", None)
+        or getattr(request_data, "is_async_skill_continuation", False)) else None
+    created_project_reference = await await_prelude_read(created_project_reference_read)
     if created_project_reference:
         # Kept on the request so the continuation snapshots of async skills
         # started below carry it into every later rewrite of this reply.
@@ -5415,7 +5435,7 @@ async def handle_main_processing(
     # A continuation rewrites this reply from empty: the earlier steps' cards
     # (Run, Read files, file changes, created Project) lead it again, in order.
     from backend.apps.ai.processing.carried_reply_references import (
-        load_reply_references, reference_block, reference_embed_id,
+        reference_block, reference_embed_id,
     )
 
     carried_embed_ids: set[str] = set()
@@ -5423,10 +5443,7 @@ async def handle_main_processing(
     # Only a continuation or same-turn resume rewrites an existing reply; a
     # reply's first stream has nothing earlier to carry.
     turn_timeline.mark("worker_main_created_reference_done")
-    carried_references = await load_reply_references(
-        cache_service, user_id=request_data.user_id, chat_id=request_data.chat_id,
-        message_id=continuation_message_id or task_id,
-    ) if (continuation_message_id or getattr(request_data, "is_async_skill_continuation", False)) else []
+    carried_references = await await_prelude_read(carried_references_read) if carried_references_read else []
     turn_timeline.mark("worker_main_carried_references_done")
     for carried_reference in carried_references:
         carried_embed_ids.add(carried_reference["embed_id"])
@@ -5905,12 +5922,7 @@ async def handle_main_processing(
     # Inject diff editing instruction when diffable embeds (code/document/sheet) exist in history.
     # This teaches the LLM to output unified diffs instead of regenerating full content.
     turn_timeline.mark("worker_main_pre_diffable_embeds")
-    _has_diffable_embeds = await _diffable_embeds_for_main_prompt(
-        task_id, request_data,
-        cache_service=cache_service,
-        directus_service=directus_service,
-        log_prefix=log_prefix,
-    )
+    _has_diffable_embeds = await await_prelude_read(diffable_embeds_read)
     mark_project_reference_setup("diffable_embeds")
     turn_timeline.mark("worker_main_diffable_embeds_done")
     if _has_diffable_embeds:

@@ -15,7 +15,7 @@ flag outlives a read the turn did not use.
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Awaitable, Dict
+from typing import Any, Awaitable, Callable, Dict
 
 _FLAGS = ("_private_focus_candidates_discovery_complete", "_workflow_metadata_discovery_complete")
 _ABSENT = object()
@@ -28,14 +28,34 @@ class CatalogPrefetch:
         self._tasks: Dict[str, asyncio.Task[Any]] = {}
         self._request: Any = None
         self._flags: Dict[str, Any] = {}
+        self._flag_tasks: set[str] = set()
 
-    def start(self, name: str, read: Awaitable[Any], request: Any) -> None:
+    def start(self, name: str, read: Awaitable[Any], request: Any, *, touches_flags: bool = True,
+              eager: bool = False) -> None:
+        """Start a read now. ``touches_flags`` is False for reads that never set a discovery flag.
+
+        ``eager`` runs a coroutine to its first suspension before returning, so its
+        first step precedes reads started earlier and still waiting for the loop.
+        """
         if name in self._tasks:
             raise RuntimeError(f"The {name} read of this turn was already started")
         if self._request is None:
             self._request = request
             self._flags = {flag: getattr(request, flag, _ABSENT) for flag in _FLAGS}
-        self._tasks[name] = asyncio.ensure_future(read)
+        if touches_flags:
+            self._flag_tasks.add(name)
+        self._tasks[name] = (
+            asyncio.Task(read, loop=asyncio.get_running_loop(), eager_start=True) if eager else asyncio.ensure_future(read)
+        )
+
+    def claim_or(self, name: str, make_read: Callable[[], Awaitable[Any]]) -> Awaitable[Any]:
+        """Take the started read, or build the read inline when it was not started."""
+        started = self._tasks.pop(name, None)
+        return started if started is not None else make_read()
+
+    def peek(self, name: str) -> Any:
+        """The started read without taking it, or None."""
+        return self._tasks.get(name)
 
     def claim(self, name: str) -> Any:
         """Take the started read (an awaitable) or None when it was not started."""
@@ -48,11 +68,13 @@ class CatalogPrefetch:
     async def discard(self) -> None:
         """Cancel unclaimed reads and restore the flags they may have set."""
         tasks = list(self._tasks.values())
+        restore_flags = any(name in self._flag_tasks for name in self._tasks)
         self._tasks.clear()
         for task in tasks:
             task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
+        if restore_flags:
             for flag, value in self._flags.items():
                 if value is _ABSENT:
                     # Absent reads as False everywhere it is consulted.

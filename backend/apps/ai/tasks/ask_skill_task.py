@@ -2921,6 +2921,7 @@ async def _async_process_ai_skill_ask_task(
     routing_fingerprint = (request_fingerprint(request_data.model_dump(mode="json"), skill_config.model_dump(mode="json"))
                            if stage_one_routing_ref else "")
     stage_one_snapshot = None
+    routing_context_task = None
     fixed_active_input_reply = False
     independent_reply = False
     # Phase transition JSON is stored as an encrypted system message for chat UI.
@@ -3292,6 +3293,16 @@ async def _async_process_ai_skill_ask_task(
                 "interrupted_by_revocation": False,
                 "_celery_task_state": "SUCCESS",
             }
+        if (getattr(request_data, "client_context_pending", False) and encryption_service_instance
+                and _owned_metadata_tasks.get() is not None):
+            # Load the routing frame while the user/config reads run; the
+            # preprocessing gate below awaits it, so failures still surface there.
+            from backend.core.api.app.services.client_context_continuation import await_client_context_phase
+            routing_context_task = asyncio.create_task(await_client_context_phase(
+                cache_service=cache_service_instance, request=request_data, phase="routing",
+                encryption_service=encryption_service_instance,
+            ))
+            _owned_metadata_tasks.get().append(routing_context_task)
 
     except Exception as e:
         logger.error(f"[Task ID: {task_id}] Failed to initialize services: {e}", exc_info=True)
@@ -3986,10 +3997,13 @@ async def _async_process_ai_skill_ask_task(
 
             from backend.core.api.app.services.client_context_continuation import await_client_context_phase
             turn_timeline.mark("voice_pipeline_client_routing_start")
-            await await_client_context_phase(
-                cache_service=cache_service_instance, request=request_data, phase="routing",
-                encryption_service=encryption_service_instance,
-            )
+            if routing_context_task is not None:
+                await routing_context_task
+            else:
+                await await_client_context_phase(
+                    cache_service=cache_service_instance, request=request_data, phase="routing",
+                    encryption_service=encryption_service_instance,
+                )
             turn_timeline.mark("worker_routing_context_phase_done")
 
             if attach_task is not None and sandbox is not None:

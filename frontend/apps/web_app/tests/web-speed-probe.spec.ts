@@ -31,6 +31,10 @@ const OUT = process.env.WEB_SPEED_OUTPUT || 'test-results/web-speed-probe.json';
 // so the typing-time privacy scan can finish. Default: paste and click at once.
 const TYPE_DELAY_MS = Number(process.env.WEB_SPEED_TYPE_DELAY_MS || '0');
 const PAUSE_BEFORE_SEND_MS = Number(process.env.WEB_SPEED_PAUSE_BEFORE_SEND_MS || '0');
+// Optional main model per message, picked with the composer's @-mention (e.g. claude-haiku-5-5 /
+// "Claude Haiku 5.5"); no account setting changes. Empty: the automatic model choice.
+const MODEL_QUERY = process.env.WEB_SPEED_MODEL_QUERY || '';
+const MODEL_NAME = process.env.WEB_SPEED_MODEL_NAME || '';
 const PROMPTS = ['What is the capital of Spain?', 'Give me three tips for sleeping better.',
 	'Explain in two sentences why the sky is blue.', 'Find AI events in Berlin this month.'];
 const ROW_SELECTOR = '[data-testid="activity-history-wrapper"] [data-testid="chat-item-wrapper"][data-chat-id]';
@@ -109,14 +113,46 @@ test('web speed probe: reply start and chat open', async ({ page }: { page: any 
 	await page.getByTestId('message-editor').waitFor({ state: 'visible', timeout: 45000 });
 	await page.waitForTimeout(15000); // Let the initial sync settle so sends measure the steady state. // playwright-determinism: allow (timing probe: fixed settle/poll between measured samples)
 
+	// Diagnostics only on request: console lines with the given prefixes (comma separated), with their time.
+	const consolePrefixes = (process.env.WEB_SPEED_CONSOLE_PREFIXES || '').split(',').map(p => p.trim()).filter(Boolean);
+	const consoleLines: string[] = [];
+	if (consolePrefixes.length) {
+		page.on('console', msg => {
+			const text = msg.text();
+			if (consolePrefixes.some(prefix => text.includes(prefix))) consoleLines.push(`${Date.now()} ${text.slice(0, 240)}`);
+		});
+	}
+
 	// Reply start.
 	const sends: Record<string, unknown>[] = [];
 	for (let i = 0; i < SENDS; i++) {
 		const button = page.getByTestId('new-chat-button').filter({ visible: true }).first();
 		if (await button.count()) await button.click();
 		await focusMessageEditor(page.getByTestId('message-editor').filter({ visible: true }).first());
-		if (TYPE_DELAY_MS > 0) await page.keyboard.type(PROMPTS[i % PROMPTS.length], { delay: TYPE_DELAY_MS });
-		else await page.keyboard.insertText(PROMPTS[i % PROMPTS.length]);
+		const typePrompt = async () => {
+			if (MODEL_QUERY) {
+				await page.keyboard.insertText(`@${MODEL_QUERY}`);
+				const dropdown = page.getByTestId('mention-dropdown');
+				await dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL_NAME || MODEL_QUERY }).first()
+					.waitFor({ state: 'visible', timeout: 10000 });
+				await page.keyboard.press('Tab');
+				await dropdown.waitFor({ state: 'hidden', timeout: 5000 });
+				await page.keyboard.insertText(' ');
+			}
+			if (TYPE_DELAY_MS > 0) await page.keyboard.type(PROMPTS[i % PROMPTS.length], { delay: TYPE_DELAY_MS });
+			else await page.keyboard.insertText(PROMPTS[i % PROMPTS.length]);
+		};
+		await typePrompt();
+		// The new-chat reset can still clear the picked model; the composer label must name it before Send.
+		for (let attempt = 0; MODEL_NAME && attempt < 3; attempt++) {
+			const label = page.getByTestId('composer-model-selector-label').filter({ visible: true }).first();
+			const ok = await label.filter({ hasText: MODEL_NAME }).waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false);
+			if (ok) break;
+			if (attempt === 2) throw new Error(`Composer did not keep the model ${MODEL_NAME}`);
+			await page.keyboard.press('ControlOrMeta+A');
+			await page.keyboard.press('Backspace');
+			await typePrompt();
+		}
 		// playwright-determinism: allow (the measured human pause before Send, not a wait for state)
 		if (PAUSE_BEFORE_SEND_MS > 0) await page.waitForTimeout(PAUSE_BEFORE_SEND_MS);
 		const send = page.getByTestId('composer-send-button').filter({ visible: true }).first();
@@ -263,6 +299,7 @@ test('web speed probe: reply start and chat open', async ({ page }: { page: any 
 	const timed = sends.filter(s => !s.permission_prompt);
 	const report = {
 		origin: ORIGIN, measured_at: new Date().toISOString(), sends, opens,
+		...(consolePrefixes.length ? { console_lines: consoleLines } : {}),
 		medians: {
 			click_to_first_outbound_ms: median(timed.map(s => s.click_to_first_outbound_ms as number)),
 			click_to_typing_started_ms: median(timed.map(s => s.click_to_typing_started_ms as number)),
