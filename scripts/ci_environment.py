@@ -1442,6 +1442,9 @@ def compose_profile(
         overlay = private_cloud_overlay_path()
         # The payment specs read confirmation emails from the capture service.
         mail_capture = True
+        # Purchase invoices are stored as PDFs in object storage before the
+        # confirmation email is sent; a disposable store stands in for it.
+        object_storage = True
     if worker_benchmark and not codex_web_voice:
         raise ValueError("Worker benchmarks require the isolated web voice profile")
     if (codex_real_inference or codex_web_voice) and not real_inference:

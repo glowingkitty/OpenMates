@@ -1291,6 +1291,9 @@ def test_private_cloud_profile_mounts_overlay_and_keeps_keys_out(tmp_path, monke
         assert service["environment"]["HTTPS_PROXY"] == "http://runner-gateway:3128"
     assert "OPENMATES_CI_MAIL_CAPTURE" in services["runner-gateway"]["environment"]
     assert services["runner-gateway"]["environment"]["OPENMATES_CI_PRIVATE_CLOUD_PROXY"] == "1"
+    # Invoice PDFs need a disposable object store before the purchase email.
+    assert "object-storage" in services
+    assert services["api"]["environment"]["S3_ENDPOINT_URL"] == "http://storage.ci.test:9000"
     assert profile["networks"]["default"] == {"internal": True}
     assert not any(mount in s.get("volumes", []) for n, s in services.items() if n == "cms")
     dumped = json.dumps(profile)
