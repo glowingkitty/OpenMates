@@ -62,10 +62,29 @@ async function mockManagedPaymentsConfig(page: any): Promise<void> {
 	});
 }
 
+/**
+ * Clicks "Billing" in the open settings menu. Right after sign-in the menu
+ * re-renders while account data loads, so a click can lose its element; each
+ * try is bounded and re-resolves the item instead of waiting out the test.
+ */
+async function clickBillingMenuItem(page: any): Promise<void> {
+	let lastError: unknown;
+	for (let attempt = 0; attempt < 5; attempt++) {
+		try {
+			await page.getByRole('menuitem', { name: /billing/i }).click({ timeout: 10000 });
+			return;
+		} catch (error) {
+			if (!/Timeout/i.test(String(error))) throw error;
+			lastError = error;
+		}
+	}
+	throw lastError;
+}
+
 async function openReferralItem(page: any, timeout: number): Promise<boolean> {
 	await page.getByTestId('profile-container').click();
 	await expectVisibleSettingsMenu(page);
-	await page.getByRole('menuitem', { name: /billing/i }).click();
+	await clickBillingMenuItem(page);
 	const referralItem = page.getByRole('menuitem', { name: /referral code/i });
 	const visible = await referralItem.isVisible({ timeout }).catch(() => false);
 	if (visible) await referralItem.click();
@@ -209,7 +228,7 @@ async function completeSignupAndPurchase(page: any, context: any, emailClient: a
 	await expect(settingsMenuButton).toBeVisible({ timeout: 10000 });
 	await settingsMenuButton.click();
 	await expectVisibleSettingsMenu(page);
-	await page.getByRole('menuitem', { name: /billing/i }).click();
+	await clickBillingMenuItem(page);
 	return purchaseCreditsFromBilling(page, screenshot);
 }
 
