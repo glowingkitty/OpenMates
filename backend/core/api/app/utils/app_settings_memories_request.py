@@ -19,7 +19,7 @@ import logging
 import uuid
 import yaml
 import json
-from typing import Dict, Any, Optional, List
+from typing import Awaitable, Callable, Dict, Any, Optional, List
 from datetime import datetime
 
 from backend.core.api.app.services.cache import CacheService
@@ -192,6 +192,7 @@ async def create_app_settings_memories_request_message(
     device_fingerprint_hash: Optional[str],
     message_id: Optional[str] = None,
     memory_titles: Optional[Dict[str, str]] = None,
+    before_publish: Optional[Callable[[str], Awaitable[None]]] = None,
 ) -> Optional[str]:
     """
     Creates a system message request for app settings/memories in chat history.
@@ -212,6 +213,9 @@ async def create_app_settings_memories_request_message(
         message_id: The user's message ID that triggered this request (for UI display)
         memory_titles: Optional {memory_id: title} for "memory:<id>" keys (Ask first
             Memories), shown in the approval request; bodies are never included.
+        before_publish: Awaited with the request id before the request reaches
+            any client. A client may answer within milliseconds (Auto include),
+            so whatever the answer handler needs must be stored here first.
     
     Returns:
         Request ID if successful, None otherwise
@@ -237,6 +241,9 @@ async def create_app_settings_memories_request_message(
         # Convert keys from server format (colon) to client format (hyphen) before sending
         # Server uses "app_id:item_key" internally, client expects "app_id-item_type"
         client_format_keys = _convert_keys_to_client_format(requested_keys)
+
+        if before_publish is not None:
+            await before_publish(request_id)
         
         # Send YAML content to client via WebSocket
         # Client will encrypt with chat key and create system message in chat history
