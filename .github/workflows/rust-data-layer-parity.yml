@@ -602,6 +602,15 @@ jobs:
           CREATE ROLE chat_sync_reader LOGIN PASSWORD 'local_fixture_sync_password';
           GRANT om_data_chat_sync_read TO chat_sync_reader;
           SQL
+          # Directus caches its schema overview at start; the setup program and these SQL
+          # migrations changed columns behind it (e.g. NOT NULL). A restart makes the
+          # reference read the real schema, as dev and production Directus do.
+          docker restart parity-directus >/dev/null
+          if ! curl --retry 30 --retry-all-errors --retry-delay 2 --max-time 2 --fail --silent \
+            "$OM_PARITY_DIRECTUS_URL/server/health" >/dev/null; then
+            docker logs --tail 80 parity-directus
+            exit 1
+          fi
       - name: Start the items gateway
         run: |
           items_token="$(openssl rand -hex 32)"

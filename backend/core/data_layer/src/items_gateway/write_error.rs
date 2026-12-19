@@ -53,6 +53,19 @@ fn sentence(prefix: &str, collection: &str, field: Option<&str>, tail: &str) -> 
 
 /// Map a failed write statement to the error Directus would answer with.
 pub(crate) fn translate(error: &sqlx::Error) -> GatewayError {
+    translate_statement(error, None)
+}
+
+/// [`translate`] for an INSERT or UPDATE on `table`.
+///
+/// Directus matches the first `"..."` of the knex error message, which starts with
+/// the statement (`insert into "t" ...`, `update "t" set ...`). For range and length
+/// failures Postgres names no relation, so that quote is the statement's table.
+pub(crate) fn translate_on(error: &sqlx::Error, table: &str) -> GatewayError {
+    translate_statement(error, Some(table))
+}
+
+fn translate_statement(error: &sqlx::Error, statement_table: Option<&str>) -> GatewayError {
     let Some(database) = error
         .as_database_error()
         .and_then(|failure| failure.try_downcast_ref::<PgDatabaseError>())
@@ -77,7 +90,8 @@ pub(crate) fn translate(error: &sqlx::Error) -> GatewayError {
                 )
             })
             .unwrap_or_else(untranslated),
-        "22003" => first_quoted(message)
+        "22003" => statement_table
+            .or_else(|| first_quoted(message))
             .map(|collection| {
                 located(
                     "VALUE_OUT_OF_RANGE",
@@ -87,7 +101,8 @@ pub(crate) fn translate(error: &sqlx::Error) -> GatewayError {
                 )
             })
             .unwrap_or_else(untranslated),
-        "22001" => first_quoted(message)
+        "22001" => statement_table
+            .or_else(|| first_quoted(message))
             .map(|collection| {
                 located(
                     "VALUE_TOO_LONG",
@@ -138,7 +153,7 @@ pub(crate) fn translate_insert(
     columns: &[String],
     primary: &str,
 ) -> GatewayError {
-    let translated = translate(error);
+    let translated = translate_on(error, table);
     let Some(database) = error
         .as_database_error()
         .and_then(|failure| failure.try_downcast_ref::<PgDatabaseError>())

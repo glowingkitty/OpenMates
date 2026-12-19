@@ -73,6 +73,8 @@ VOICE_COLLECTIONS = CHAT_COLLECTIONS + ",assistant_speech_manifests,assistant_sp
 FILES_COLLECTIONS = VOICE_COLLECTIONS + ",upload_files,image_enhance_jobs"
 # Everyday write tables (migration 0016); same order as the write parity case list.
 EVERYDAY_WRITE_COLLECTIONS = FILES_COLLECTIONS + "," + ",".join("""
+    projects project_commits project_folders project_items project_settings
+    project_sources chat_message_archive_rollout
     storage_region_health browser_sessions storage_deletion_tombstones
     daily_inspiration_pool user_chat_preferences user_tasks web_analytics_daily
     session_security_states connected_accounts workspace_change_sets
@@ -159,10 +161,11 @@ AREAS = {
         ),
         "rust": {"OPENMATES_DATA_ITEMS_COLLECTIONS": "*"},
         "directus": {"OPENMATES_DATA_ITEMS_COLLECTIONS": FILES_COLLECTIONS},
-    },    "writes": {
-        # Writes of the remaining everyday tables (migration 0016); billing records,
-        # server admins, Project tables, archive rollout markers and /users stay
-        # Directus writes.
+    },
+    "writes": {
+        # Writes of the remaining everyday tables (migrations 0016-0018, Projects and
+        # archive rollout markers included); billing records, server admins and
+        # /users stay Directus writes.
         "requires": ("reads", "rust"),
         "workloads": (
             Workload("openmates_items_writer", "om_data_items_write",

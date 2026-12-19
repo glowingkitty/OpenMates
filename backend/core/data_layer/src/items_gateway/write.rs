@@ -28,7 +28,7 @@ use super::{
     query::{Query, parse_qs},
     read, serialize,
     sql::{self, Bind, quote, valid_key},
-    write_error::{translate, translate_insert},
+    write_error::{translate, translate_insert, translate_on},
     write_payload::{Action, Field, Record, parse_record, prepare},
 };
 use crate::REQUEST_TIMEOUT;
@@ -207,7 +207,7 @@ async fn update_keys(
     bind_all(sqlx::query(&sql), &binds)
         .execute(&mut **tx)
         .await
-        .map_err(|error| translate(&error))?;
+        .map_err(|error| translate_on(&error, &table.name))?;
     Ok(())
 }
 
@@ -271,6 +271,11 @@ async fn respond_many(
     keys: &[String],
 ) -> Result<Response, GatewayError> {
     let pk = primary(table)?;
+    // Directus builds this key filter internally, past validate-query's refusal of an
+    // empty `_in`, so a query that matched nothing reads back as an empty list.
+    if keys.is_empty() {
+        return Ok(axum::Json(json!({ "data": [] })).into_response());
+    }
     query.meta.clear();
     let by_key = json!({ pk.name.clone(): { "_in": keys } });
     let rest = query.filter.take().unwrap_or_else(|| json!({}));
@@ -376,7 +381,8 @@ pub(super) async fn collection(
     let work = async {
         let permit = gateway
             .permits
-            .acquire_bounded().await
+            .acquire_bounded()
+            .await
             .map_err(|_| GatewayError::Unavailable)?;
         let mut tx = writer
             .pool
@@ -526,7 +532,8 @@ pub(super) async fn item(
     let work = async {
         let permit = gateway
             .permits
-            .acquire_bounded().await
+            .acquire_bounded()
+            .await
             .map_err(|_| GatewayError::Unavailable)?;
         let mut tx = writer
             .pool

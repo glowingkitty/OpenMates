@@ -79,12 +79,27 @@ fn create_generates_uuid_and_created_timestamp_and_drops_unknown_fields() {
             .unwrap();
     let prepared = prepare(table(), Action::Create, &record).unwrap();
 
+    // Request fields in request order, then what the specials add (Directus' payload key order).
     assert_eq!(
         names(&prepared),
-        ["id", "hashed_chat_id", "created_at", "updated_at"]
+        ["hashed_chat_id", "updated_at", "id", "created_at"]
     );
-    assert!(matches!(&prepared[0].1, Field::Sql(sql) if sql.starts_with("gen_random_uuid()")));
-    assert!(matches!(&prepared[2].1, Field::Sql(_)));
+    assert!(matches!(&prepared[2].1, Field::Sql(sql) if sql.starts_with("gen_random_uuid()")));
+    assert!(matches!(&prepared[3].1, Field::Sql(_)));
+}
+
+#[test]
+fn insert_columns_follow_request_order_and_a_duplicate_key_keeps_its_first_place() {
+    let record =
+        parse_record(r#"{"flag":true,"id":"","hashed_chat_id":"a","flag":false}"#).unwrap();
+    let prepared = prepare(table(), Action::Create, &record).unwrap();
+
+    // A falsy id the uuid special replaces keeps its request position, like a JS key.
+    assert_eq!(
+        names(&prepared),
+        ["flag", "id", "hashed_chat_id", "created_at"]
+    );
+    assert_eq!(prepared[0].1, Field::Bool(false));
 }
 
 #[test]

@@ -26,8 +26,9 @@ WRITE_COLLECTIONS = (
     "assistant_speech_manifests", "assistant_speech_segments",
     # File-processing area: upload records and image enhancement jobs.
     "upload_files", "image_enhance_jobs",
-    # Everyday area: the other tables the backend writes (billing, admin, Projects and
-    # archive rollout markers stay on Directus).
+    # Everyday area: the other tables the backend writes (billing and admin stay on Directus).
+    "projects", "project_commits", "project_folders", "project_items", "project_settings",
+    "project_sources", "chat_message_archive_rollout",
     "storage_region_health", "browser_sessions", "storage_deletion_tombstones",
     "daily_inspiration_pool", "user_chat_preferences", "user_tasks", "web_analytics_daily",
     "session_security_states", "connected_accounts", "workspace_change_sets",

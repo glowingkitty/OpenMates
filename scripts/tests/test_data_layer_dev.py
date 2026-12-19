@@ -50,8 +50,8 @@ def test_areas_route_only_parity_tested_write_collections():
     assert files == tested[:len(files)] and voice == tested[:len(voice)] and chat == tested[:len(chat)]
     assert len(chat) < len(voice) < len(files) < len(everyday)
     # Billing records, admin grants and /users never move with the everyday writes.
-    assert not {"invoices", "credit_notes", "gift_cards", "server_admins", "directus_users", "projects",
-                "project_items", "chat_message_archive_rollout"} & set(everyday)
+    assert not {"invoices", "credit_notes", "gift_cards", "redeemed_gift_cards", "server_admins",
+                "directus_users"} & set(everyday)
     for area, config in helper.AREAS.items():
         # Writes never use the wildcard; only the dedicated reads area routes every read.
         assert "*" not in config["rust"].get("OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS", "")
