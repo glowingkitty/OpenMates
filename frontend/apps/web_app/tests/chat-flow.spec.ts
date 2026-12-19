@@ -54,6 +54,13 @@ test.afterEach(async ({}, testInfo: any) => {
 		console.log('\n--- DEBUG INFO ON FAILURE ---');
 		console.log('\n[RECENT CONSOLE LOGS]');
 		consoleLogs.slice(-30).forEach((log) => console.log(log));
+		// Chat-open diagnostics: the reason a chat shows "Try Again" is logged by
+		// ActiveChat / the message-window fetch, long before the last 30 lines.
+		console.log('\n[CHAT OPEN DIAGNOSTICS]');
+		consoleLogs
+			.filter((log) => /\[(warning|error)\].*(ActiveChat|ChatSync|message window|workspace)/i.test(log))
+			.slice(-40)
+			.forEach((log) => console.log(log));
 		console.log('\n[RECENT NETWORK ACTIVITIES]');
 		networkActivities.slice(-20).forEach((activity) => console.log(activity));
 		console.log('\n--- END DEBUG INFO ---\n');
