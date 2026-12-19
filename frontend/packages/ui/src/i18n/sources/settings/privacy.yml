@@ -4733,3 +4733,267 @@ remove_word:
   sv: "Ta bort ord"
   he: "הסר מילה"
   verified_by_human: []
+speech.title:
+  context: Section heading for speech to text in Privacy settings (Apple app only)
+  en: Speech to text
+  de: Sprache zu Text
+  zh: 语音转文字
+  es: Voz a texto
+  fr: Reconnaissance vocale
+  pt: Voz para texto
+  ru: Речь в текст
+  ja: 音声入力
+  ko: 음성을 텍스트로
+  it: Dettatura
+  tr: Konuşmayı metne çevirme
+  vi: Chuyển giọng nói thành văn bản
+  id: Ucapan ke teks
+  pl: Mowa na tekst
+  nl: Spraak naar tekst
+  ar: تحويل الكلام إلى نص
+  hi: वाक् से टेक्स्ट
+  th: แปลงเสียงเป็นข้อความ
+  cs: Převod řeči na text
+  sv: Tal till text
+  he: המרת דיבור לטקסט
+  verified_by_human: []
+speech.cloud_toggle:
+  context: 'Toggle label: use paid cloud transcription instead of on-device transcription'
+  en: Cloud transcription
+  de: Cloud-Transkription
+  zh: 云端转写
+  es: Transcripción en la nube
+  fr: Transcription dans le cloud
+  pt: Transcrição na nuvem
+  ru: Облачная расшифровка
+  ja: クラウド文字起こし
+  ko: 클라우드 전사
+  it: Trascrizione nel cloud
+  tr: Bulutta yazıya dökme
+  vi: Chuyển văn bản trên đám mây
+  id: Transkripsi cloud
+  pl: Transkrypcja w chmurze
+  nl: Transcriptie in de cloud
+  ar: النسخ السحابي
+  hi: क्लाउड ट्रांसक्रिप्शन
+  th: ถอดความบนคลาวด์
+  cs: Přepis v cloudu
+  sv: Transkribering i molnet
+  he: תמלול בענן
+  verified_by_human: []
+speech.cloud_cost:
+  context: Small line above the cloud transcription toggle; {credits} is the number of credits per minute
+  en: More accurate · {credits} credits/min
+  de: Genauer · {credits} Credits/Min.
+  zh: 更准确 · 每分钟 {credits} 积分
+  es: Más precisa · {credits} créditos/min
+  fr: Plus précise · {credits} crédits/min
+  pt: Mais precisa · {credits} créditos/min
+  ru: Точнее · {credits} кредитов/мин
+  ja: より正確 · 1分あたり{credits}クレジット
+  ko: 더 정확함 · 분당 {credits}크레딧
+  it: Più precisa · {credits} crediti/min
+  tr: Daha doğru · dakikada {credits} kredi
+  vi: Chính xác hơn · {credits} tín dụng/phút
+  id: Lebih akurat · {credits} kredit/menit
+  pl: Dokładniejsza · {credits} kredytów/min
+  nl: Nauwkeuriger · {credits} credits/min
+  ar: أدق · {credits} رصيد/دقيقة
+  hi: अधिक सटीक · {credits} क्रेडिट/मिनट
+  th: แม่นยำกว่า · {credits} เครดิต/นาที
+  cs: Přesnější · {credits} kreditů/min
+  sv: Mer exakt · {credits} krediter/min
+  he: מדויק יותר · {credits} קרדיטים לדקה
+  verified_by_human: []
+speech.note_cloud:
+  context: Note when cloud transcription is on; {credits} is credits per minute
+  en: Your recordings are sent to our speech provider and turned into text there. Uses {credits} credits per minute.
+  de: Deine Aufnahmen werden an unseren Sprachanbieter gesendet und dort in Text umgewandelt. Kostet {credits} Credits pro Minute.
+  zh: 你的录音会发送给我们的语音服务商并在那里转为文字。每分钟消耗 {credits} 积分。
+  es: Tus grabaciones se envían a nuestro proveedor de voz y se convierten allí en texto. Usa {credits} créditos por minuto.
+  fr: Tes enregistrements sont envoyés à notre fournisseur vocal et transcrits chez lui. Coûte {credits} crédits par minute.
+  pt: Suas gravações são enviadas ao nosso provedor de voz e convertidas em texto lá. Usa {credits} créditos por minuto.
+  ru: Твои записи отправляются нашему поставщику распознавания речи и превращаются там в текст. Стоит {credits} кредитов в минуту.
+  ja: 録音は音声プロバイダーに送られ、そこで文字に変換されます。1分あたり{credits}クレジットかかります。
+  ko: 녹음은 음성 제공업체로 전송되어 그곳에서 텍스트로 변환됩니다. 분당 {credits}크레딧이 사용됩니다.
+  it: Le tue registrazioni vengono inviate al nostro fornitore vocale e trasformate lì in testo. Costa {credits} crediti al minuto.
+  tr: Kayıtların konuşma sağlayıcımıza gönderilir ve orada metne dönüştürülür. Dakikada {credits} kredi kullanır.
+  vi: Bản ghi của bạn được gửi tới nhà cung cấp giọng nói của chúng tôi và chuyển thành văn bản ở đó. Tốn {credits} tín dụng mỗi phút.
+  id: Rekamanmu dikirim ke penyedia suara kami dan diubah menjadi teks di sana. Menggunakan {credits} kredit per menit.
+  pl: Twoje nagrania są wysyłane do naszego dostawcy mowy i tam zamieniane na tekst. Kosztuje {credits} kredytów za minutę.
+  nl: Je opnames worden naar onze spraakprovider gestuurd en daar omgezet in tekst. Kost {credits} credits per minuut.
+  ar: تُرسل تسجيلاتك إلى مزوّد الكلام لدينا وتُحوَّل هناك إلى نص. تستهلك {credits} رصيدًا في الدقيقة.
+  hi: आपकी रिकॉर्डिंग हमारे स्पीच प्रदाता को भेजी जाती है और वहीं टेक्स्ट में बदली जाती है। प्रति मिनट {credits} क्रेडिट लगते हैं।
+  th: เสียงที่บันทึกจะถูกส่งไปยังผู้ให้บริการเสียงของเราและแปลงเป็นข้อความที่นั่น ใช้ {credits} เครดิตต่อนาที
+  cs: Tvoje nahrávky se posílají našemu poskytovateli řeči a tam se převádějí na text. Stojí {credits} kreditů za minutu.
+  sv: Dina inspelningar skickas till vår talleverantör och blir text där. Kostar {credits} krediter per minut.
+  he: ההקלטות שלך נשלחות לספק הדיבור שלנו ומומרות שם לטקסט. עולה {credits} קרדיטים לדקה.
+  verified_by_human: []
+speech.note_device:
+  context: Note when speech is transcribed on the device (default in the Apple app)
+  en: Your speech is turned into text on this device. Nothing is sent and it costs no credits. Slightly less accurate than cloud transcription.
+  de: Deine Sprache wird auf diesem Gerät in Text umgewandelt. Nichts wird gesendet und es kostet keine Credits. Etwas ungenauer als die Cloud-Transkription.
+  zh: 你的语音会在这台设备上转为文字。不会发送任何内容，也不消耗积分。准确度略低于云端转写。
+  es: Tu voz se convierte en texto en este dispositivo. No se envía nada y no cuesta créditos. Algo menos precisa que la transcripción en la nube.
+  fr: Ta voix est transcrite sur cet appareil. Rien n'est envoyé et cela ne coûte aucun crédit. Un peu moins précise que la transcription dans le cloud.
+  pt: Sua fala é convertida em texto neste dispositivo. Nada é enviado e não custa créditos. Um pouco menos precisa que a transcrição na nuvem.
+  ru: Твоя речь превращается в текст на этом устройстве. Ничего не отправляется, кредиты не списываются. Чуть менее точно, чем облачная расшифровка.
+  ja: 音声はこのデバイス上で文字に変換されます。何も送信されず、クレジットもかかりません。クラウド文字起こしより少し精度が下がります。
+  ko: 음성이 이 기기에서 텍스트로 변환됩니다. 아무것도 전송되지 않으며 크레딧도 들지 않습니다. 클라우드 전사보다 약간 덜 정확합니다.
+  it: La tua voce viene trasformata in testo su questo dispositivo. Non viene inviato nulla e non costa crediti. Leggermente meno precisa della trascrizione nel cloud.
+  tr: Konuşman bu cihazda metne dönüştürülür. Hiçbir şey gönderilmez ve kredi harcanmaz. Bulutta yazıya dökmekten biraz daha az doğrudur.
+  vi: Giọng nói của bạn được chuyển thành văn bản ngay trên thiết bị này. Không gửi gì đi và không tốn tín dụng. Kém chính xác hơn một chút so với chuyển văn bản trên đám mây.
+  id: Ucapanmu diubah menjadi teks di perangkat ini. Tidak ada yang dikirim dan tidak memakai kredit. Sedikit kurang akurat dibanding transkripsi cloud.
+  pl: Twoja mowa jest zamieniana na tekst na tym urządzeniu. Nic nie jest wysyłane i nie kosztuje to kredytów. Nieco mniej dokładna niż transkrypcja w chmurze.
+  nl: Je spraak wordt op dit apparaat omgezet in tekst. Er wordt niets verstuurd en het kost geen credits. Iets minder nauwkeurig dan transcriptie in de cloud.
+  ar: يُحوَّل كلامك إلى نص على هذا الجهاز. لا يُرسل أي شيء ولا يستهلك أي رصيد. أقل دقة بقليل من النسخ السحابي.
+  hi: आपकी आवाज़ इसी डिवाइस पर टेक्स्ट में बदली जाती है। कुछ भी नहीं भेजा जाता और कोई क्रेडिट नहीं लगता। क्लाउड ट्रांसक्रिप्शन से थोड़ी कम सटीक।
+  th: เสียงพูดของคุณจะถูกแปลงเป็นข้อความบนอุปกรณ์นี้ ไม่มีการส่งข้อมูลใดออกไปและไม่ใช้เครดิต แม่นยำน้อยกว่าการถอดความบนคลาวด์เล็กน้อย
+  cs: Tvoje řeč se převádí na text přímo v tomto zařízení. Nic se neodesílá a nestojí to žádné kredity. O něco méně přesné než přepis v cloudu.
+  sv: Ditt tal blir text på den här enheten. Inget skickas och det kostar inga krediter. Något mindre exakt än transkribering i molnet.
+  he: הדיבור שלך מומר לטקסט במכשיר הזה. שום דבר לא נשלח וזה לא עולה קרדיטים. מעט פחות מדויק מתמלול בענן.
+  verified_by_human: []
+speech.downloading:
+  context: Progress bar label while the on-device speech model downloads; {size} is e.g. 337 MB
+  en: Downloading the speech model ({size})
+  de: Sprachmodell wird geladen ({size})
+  zh: 正在下载语音模型（{size}）
+  es: Descargando el modelo de voz ({size})
+  fr: Téléchargement du modèle vocal ({size})
+  pt: Baixando o modelo de voz ({size})
+  ru: Загрузка речевой модели ({size})
+  ja: 音声モデルをダウンロード中（{size}）
+  ko: 음성 모델 다운로드 중({size})
+  it: Download del modello vocale ({size})
+  tr: Konuşma modeli indiriliyor ({size})
+  vi: Đang tải mô hình giọng nói ({size})
+  id: Mengunduh model suara ({size})
+  pl: Pobieranie modelu mowy ({size})
+  nl: Spraakmodel downloaden ({size})
+  ar: جارٍ تنزيل نموذج الكلام ({size})
+  hi: स्पीच मॉडल डाउनलोड हो रहा है ({size})
+  th: กำลังดาวน์โหลดโมเดลเสียง ({size})
+  cs: Stahuje se model řeči ({size})
+  sv: Laddar ned talmodellen ({size})
+  he: מוריד את מודל הדיבור ({size})
+  verified_by_human: []
+speech.note_downloading:
+  context: Note under the speech model download progress
+  en: Until the download finishes, speech is transcribed in the cloud.
+  de: Bis der Download fertig ist, wird Sprache in der Cloud transkribiert.
+  zh: 下载完成前，语音会在云端转写。
+  es: Hasta que termine la descarga, la voz se transcribe en la nube.
+  fr: Jusqu'à la fin du téléchargement, la voix est transcrite dans le cloud.
+  pt: Até o download terminar, a fala é transcrita na nuvem.
+  ru: Пока загрузка не завершится, речь расшифровывается в облаке.
+  ja: ダウンロードが終わるまでは、音声はクラウドで文字起こしされます。
+  ko: 다운로드가 끝날 때까지 음성은 클라우드에서 전사됩니다.
+  it: Finché il download non è completo, la voce viene trascritta nel cloud.
+  tr: İndirme bitene kadar konuşma bulutta yazıya dökülür.
+  vi: Cho đến khi tải xong, giọng nói được chuyển văn bản trên đám mây.
+  id: Sampai unduhan selesai, ucapan ditranskripsi di cloud.
+  pl: Do zakończenia pobierania mowa jest transkrybowana w chmurze.
+  nl: Tot de download klaar is, wordt spraak in de cloud getranscribeerd.
+  ar: إلى أن يكتمل التنزيل، يُنسخ الكلام في السحابة.
+  hi: डाउनलोड पूरा होने तक आवाज़ क्लाउड में ट्रांसक्राइब होती है।
+  th: ระหว่างที่ดาวน์โหลดยังไม่เสร็จ เสียงพูดจะถูกถอดความบนคลาวด์
+  cs: Dokud stahování neskončí, řeč se přepisuje v cloudu.
+  sv: Tills nedladdningen är klar transkriberas tal i molnet.
+  he: עד שההורדה תסתיים, הדיבור מתומלל בענן.
+  verified_by_human: []
+speech.note_waiting_wifi:
+  context: Note while the speech model waits for Wi-Fi; {size} is e.g. 337 MB
+  en: The speech model ({size}) downloads on Wi-Fi. Until then, speech is transcribed in the cloud.
+  de: Das Sprachmodell ({size}) wird im WLAN geladen. Bis dahin wird Sprache in der Cloud transkribiert.
+  zh: 语音模型（{size}）会在连接 Wi-Fi 时下载。在此之前，语音会在云端转写。
+  es: El modelo de voz ({size}) se descarga con Wi-Fi. Hasta entonces, la voz se transcribe en la nube.
+  fr: Le modèle vocal ({size}) se télécharge en Wi-Fi. D'ici là, la voix est transcrite dans le cloud.
+  pt: O modelo de voz ({size}) é baixado no Wi-Fi. Até lá, a fala é transcrita na nuvem.
+  ru: Речевая модель ({size}) загружается по Wi-Fi. До тех пор речь расшифровывается в облаке.
+  ja: 音声モデル（{size}）はWi-Fi接続時にダウンロードされます。それまでは音声はクラウドで文字起こしされます。
+  ko: 음성 모델({size})은 Wi-Fi에서 다운로드됩니다. 그때까지 음성은 클라우드에서 전사됩니다.
+  it: Il modello vocale ({size}) si scarica con il Wi-Fi. Fino ad allora la voce viene trascritta nel cloud.
+  tr: Konuşma modeli ({size}) Wi-Fi'da indirilir. O zamana kadar konuşma bulutta yazıya dökülür.
+  vi: Mô hình giọng nói ({size}) sẽ tải qua Wi-Fi. Trước đó, giọng nói được chuyển văn bản trên đám mây.
+  id: Model suara ({size}) diunduh lewat Wi-Fi. Sampai saat itu, ucapan ditranskripsi di cloud.
+  pl: Model mowy ({size}) pobiera się przez Wi-Fi. Do tego czasu mowa jest transkrybowana w chmurze.
+  nl: Het spraakmodel ({size}) wordt via wifi gedownload. Tot die tijd wordt spraak in de cloud getranscribeerd.
+  ar: يُنزَّل نموذج الكلام ({size}) عبر Wi-Fi. وحتى ذلك الحين يُنسخ الكلام في السحابة.
+  hi: स्पीच मॉडल ({size}) वाई-फ़ाई पर डाउनलोड होता है। तब तक आवाज़ क्लाउड में ट्रांसक्राइब होती है।
+  th: โมเดลเสียง ({size}) จะดาวน์โหลดผ่าน Wi-Fi ระหว่างนี้เสียงพูดจะถูกถอดความบนคลาวด์
+  cs: Model řeči ({size}) se stahuje přes Wi-Fi. Do té doby se řeč přepisuje v cloudu.
+  sv: Talmodellen ({size}) laddas ned via wifi. Tills dess transkriberas tal i molnet.
+  he: מודל הדיבור ({size}) יורד ברשת Wi-Fi. עד אז הדיבור מתומלל בענן.
+  verified_by_human: []
+speech.download_cellular:
+  context: 'Button: allow the speech model download over mobile data'
+  en: Download over mobile data
+  de: Über mobile Daten laden
+  zh: 使用移动数据下载
+  es: Descargar con datos móviles
+  fr: Télécharger avec les données mobiles
+  pt: Baixar com dados móveis
+  ru: Загрузить через мобильный интернет
+  ja: モバイルデータでダウンロード
+  ko: 모바일 데이터로 다운로드
+  it: Scarica con i dati mobili
+  tr: Mobil veriyle indir
+  vi: Tải bằng dữ liệu di động
+  id: Unduh dengan data seluler
+  pl: Pobierz przez dane komórkowe
+  nl: Downloaden via mobiele data
+  ar: التنزيل عبر بيانات الجوال
+  hi: मोबाइल डेटा से डाउनलोड करें
+  th: ดาวน์โหลดผ่านข้อมูลมือถือ
+  cs: Stáhnout přes mobilní data
+  sv: Ladda ned via mobildata
+  he: הורדה באמצעות נתונים סלולריים
+  verified_by_human: []
+speech.note_unsupported:
+  context: Note when the device language is not covered by on-device transcription
+  en: On-device transcription doesn't support your language yet, so speech is transcribed in the cloud.
+  de: Die Transkription auf dem Gerät unterstützt deine Sprache noch nicht, daher wird Sprache in der Cloud transkribiert.
+  zh: 设备端转写暂不支持你的语言，因此语音会在云端转写。
+  es: La transcripción en el dispositivo aún no admite tu idioma, así que la voz se transcribe en la nube.
+  fr: La transcription sur l'appareil ne prend pas encore en charge ta langue, la voix est donc transcrite dans le cloud.
+  pt: A transcrição no dispositivo ainda não suporta seu idioma, então a fala é transcrita na nuvem.
+  ru: Расшифровка на устройстве пока не поддерживает твой язык, поэтому речь расшифровывается в облаке.
+  ja: 端末上の文字起こしはまだお使いの言語に対応していないため、音声はクラウドで文字起こしされます。
+  ko: 기기 내 전사는 아직 사용 중인 언어를 지원하지 않아 음성은 클라우드에서 전사됩니다.
+  it: La trascrizione sul dispositivo non supporta ancora la tua lingua, quindi la voce viene trascritta nel cloud.
+  tr: Cihazda yazıya dökme henüz dilini desteklemiyor, bu yüzden konuşma bulutta yazıya dökülür.
+  vi: Chuyển văn bản trên thiết bị chưa hỗ trợ ngôn ngữ của bạn, nên giọng nói được chuyển văn bản trên đám mây.
+  id: Transkripsi di perangkat belum mendukung bahasamu, jadi ucapan ditranskripsi di cloud.
+  pl: Transkrypcja na urządzeniu nie obsługuje jeszcze twojego języka, więc mowa jest transkrybowana w chmurze.
+  nl: Transcriptie op het apparaat ondersteunt je taal nog niet, dus spraak wordt in de cloud getranscribeerd.
+  ar: لا يدعم النسخ على الجهاز لغتك بعد، لذا يُنسخ الكلام في السحابة.
+  hi: डिवाइस पर ट्रांसक्रिप्शन अभी आपकी भाषा का समर्थन नहीं करता, इसलिए आवाज़ क्लाउड में ट्रांसक्राइब होती है।
+  th: การถอดความบนอุปกรณ์ยังไม่รองรับภาษาของคุณ เสียงพูดจึงถูกถอดความบนคลาวด์
+  cs: Přepis v zařízení zatím nepodporuje tvůj jazyk, takže se řeč přepisuje v cloudu.
+  sv: Transkribering på enheten stöder inte ditt språk ännu, så tal transkriberas i molnet.
+  he: התמלול במכשיר עדיין לא תומך בשפה שלך, ולכן הדיבור מתומלל בענן.
+  verified_by_human: []
+speech.note_unavailable:
+  context: Note when on-device transcription failed or is not available on this device
+  en: On-device transcription isn't available right now, so speech is transcribed in the cloud.
+  de: Die Transkription auf dem Gerät ist gerade nicht verfügbar, daher wird Sprache in der Cloud transkribiert.
+  zh: 设备端转写当前不可用，因此语音会在云端转写。
+  es: La transcripción en el dispositivo no está disponible ahora, así que la voz se transcribe en la nube.
+  fr: La transcription sur l'appareil n'est pas disponible pour le moment, la voix est donc transcrite dans le cloud.
+  pt: A transcrição no dispositivo não está disponível agora, então a fala é transcrita na nuvem.
+  ru: Расшифровка на устройстве сейчас недоступна, поэтому речь расшифровывается в облаке.
+  ja: 端末上の文字起こしは現在利用できないため、音声はクラウドで文字起こしされます。
+  ko: 지금은 기기 내 전사를 사용할 수 없어 음성은 클라우드에서 전사됩니다.
+  it: La trascrizione sul dispositivo non è disponibile al momento, quindi la voce viene trascritta nel cloud.
+  tr: Cihazda yazıya dökme şu anda kullanılamıyor, bu yüzden konuşma bulutta yazıya dökülür.
+  vi: Chuyển văn bản trên thiết bị hiện không khả dụng, nên giọng nói được chuyển văn bản trên đám mây.
+  id: Transkripsi di perangkat sedang tidak tersedia, jadi ucapan ditranskripsi di cloud.
+  pl: Transkrypcja na urządzeniu jest teraz niedostępna, więc mowa jest transkrybowana w chmurze.
+  nl: Transcriptie op het apparaat is nu niet beschikbaar, dus spraak wordt in de cloud getranscribeerd.
+  ar: النسخ على الجهاز غير متاح الآن، لذا يُنسخ الكلام في السحابة.
+  hi: डिवाइस पर ट्रांसक्रिप्शन अभी उपलब्ध नहीं है, इसलिए आवाज़ क्लाउड में ट्रांसक्राइब होती है।
+  th: การถอดความบนอุปกรณ์ยังใช้ไม่ได้ในขณะนี้ เสียงพูดจึงถูกถอดความบนคลาวด์
+  cs: Přepis v zařízení teď není k dispozici, takže se řeč přepisuje v cloudu.
+  sv: Transkribering på enheten är inte tillgänglig just nu, så tal transkriberas i molnet.
+  he: התמלול במכשיר לא זמין כרגע, ולכן הדיבור מתומלל בענן.
+  verified_by_human: []

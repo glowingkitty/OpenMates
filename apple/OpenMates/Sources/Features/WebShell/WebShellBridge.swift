@@ -7,7 +7,8 @@
 // credentials: the bridge hands out the APNs token, this installation's id and
 // the notification preview public key, reports page readiness and theme,
 // plays named haptic cues (the web view has no vibration API) and opens https
-// links in the system browser.
+// links in the system browser. `speech.*` messages go to the on-device
+// transcription bridge (WebShellSpeechBridge.swift).
 //
 // Design: docs/architecture/apple/web-interface-shell.md
 // Specification: specifications/features/apple-web-interface/specification.yml
@@ -30,6 +31,7 @@ final class WebShellBridge: NSObject {
     """
 
     weak var controller: WebShellController?
+    private var speechBridge: WebShellSpeechBridge?
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
@@ -70,6 +72,10 @@ final class WebShellBridge: NSObject {
             }
             UIApplication.shared.open(url)
             replyHandler(["ok": true], nil)
+        case let speech where speech.hasPrefix("speech."):
+            // On-device speech to text (WebShellSpeechBridge.swift).
+            if speechBridge == nil { speechBridge = WebShellSpeechBridge(webView: controller.webView) }
+            speechBridge?.handle(speech, body: body, reply: replyHandler)
         default:
             replyHandler(nil, "unknown-type")
         }

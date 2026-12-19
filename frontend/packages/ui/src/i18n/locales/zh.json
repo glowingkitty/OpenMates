@@ -19118,6 +19118,41 @@
       },
       "remove_word": {
         "text": "移除词语"
+      },
+      "speech": {
+        "title": {
+          "text": "语音转文字"
+        },
+        "cloud_toggle": {
+          "text": "云端转写"
+        },
+        "cloud_cost": {
+          "text": "更准确 · 每分钟 {credits} 积分"
+        },
+        "note_cloud": {
+          "text": "你的录音会发送给我们的语音服务商并在那里转为文字。每分钟消耗 {credits} 积分。"
+        },
+        "note_device": {
+          "text": "你的语音会在这台设备上转为文字。不会发送任何内容，也不消耗积分。准确度略低于云端转写。"
+        },
+        "downloading": {
+          "text": "正在下载语音模型（{size}）"
+        },
+        "note_downloading": {
+          "text": "下载完成前，语音会在云端转写。"
+        },
+        "note_waiting_wifi": {
+          "text": "语音模型（{size}）会在连接 Wi-Fi 时下载。在此之前，语音会在云端转写。"
+        },
+        "download_cellular": {
+          "text": "使用移动数据下载"
+        },
+        "note_unsupported": {
+          "text": "设备端转写暂不支持你的语言，因此语音会在云端转写。"
+        },
+        "note_unavailable": {
+          "text": "设备端转写当前不可用，因此语音会在云端转写。"
+        }
       }
     },
     "terms_and_conditions": {
@@ -22155,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "OpenMates 隐私政策"
+    },
+    "privacy_description_on_device": {
+      "text": "这台设备会转录你的麦克风音频；只有文字会发送到 OpenMates（仅在你开启云端转写时才使用 Mistral）。ElevenLabs v4 Turbo 根据回复文本和语音设置生成助手语音。对话使用 OpenMates 的常规 AI 路由和技能。提供商可能根据各自政策保留请求数据。"
     }
   },
   "waiting_list": {

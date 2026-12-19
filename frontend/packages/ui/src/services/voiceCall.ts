@@ -31,6 +31,8 @@ import { VoiceCallCuePlayer, type VoiceCallCue } from './voiceCallCues';
 import { isWaitingLine, playWaitingLine, replayLastAnswer, waitingLineText } from './voiceCallWaiting';
 import { ensureVoiceCallPrivacyAcknowledgement } from './voiceCallPrivacy';
 import { VoiceCallCamera, type VoiceCallCameraFacing, type VoiceCallVisualSource } from './voiceCallCamera';
+import { onDeviceTranscriptionActive } from './nativeSpeech';
+import { VoiceCallDeviceTranscriber } from './voiceCallDeviceTranscription';
 import type { VoiceHeardBoundary } from '../types/chat';
 import type { ChatSynchronizationService } from './chatSyncService';
 import type { VoiceCallDisplayedMedia, createVoiceCallMediaResolver } from './voiceCallMedia';
@@ -292,6 +294,8 @@ export class VoiceCallController implements VoiceCallControllerLike {
   private sourceFrames = new Map<string, Promise<void>>();
   /** Special terms for speech recognition; sent when live and again after a resume. */
   private specialTerms: string[] | null = null;
+  /** Apple app: the phone transcribes the caller; only text goes to the call server. */
+  private deviceTranscriber: VoiceCallDeviceTranscriber | null = null;
   private pendingTyped = new Map<string, {
     callId: string; chatId: string; resolve: (accepted: boolean) => void;
     timer: ReturnType<typeof setTimeout>;
@@ -466,13 +470,32 @@ export class VoiceCallController implements VoiceCallControllerLike {
     // The browser's audio activation must occur in the click handler. The mic is
     // captured but never transmitted until the server acknowledges readiness.
     const current = () => generation === this.generation;
+    const transcriber = onDeviceTranscriptionActive() ? new VoiceCallDeviceTranscriber(
+      (message) => {
+        if (!current() || this.state.status !== 'live' || this.reconnecting) return false;
+        const sent = this.send({ ...message });
+        if (!sent) this.socketLost(generation);
+        return sent;
+      },
+      () => this.specialTerms ?? [],
+      () => { if (current()) this.fail('connection_failed'); },
+    ) : null;
+    this.deviceTranscriber = transcriber;
     const gate = new VoiceCallAudioGate({
       onAudio: (data) => {
+        if (transcriber) {
+          if (current() && this.state.status === 'live' && !this.state.muted && !this.reconnecting) transcriber.audio(data);
+          return;
+        }
         if (current() && this.state.status === 'live' && !this.state.muted && !this.reconnecting &&
             !this.send({ type: 'mic_audio', data })) this.socketLost(generation);
         else if (current() && this.state.status === 'live' && !this.state.muted) this.unansweredAudioSince ??= performance.now();
       },
       onAudioEnd: (verifiedSilence) => {
+        if (transcriber) {
+          if (current() && this.state.status === 'live' && !this.reconnecting) transcriber.end();
+          return;
+        }
         if (current() && this.state.status === 'live' && !this.reconnecting &&
             !this.send({ type: 'audio_stream_end', verified_silence: verifiedSilence })) this.socketLost(generation);
       },
@@ -624,6 +647,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
         ...openingRouting,
         ...(cleanupAttemptId ? { cleanup_attempt_id: cleanupAttemptId } : {}),
         speech_output_transport: SPEECH_OUTPUT_TRANSPORT,
+        ...(this.deviceTranscriber ? { transcription: 'device' } : {}),
         // Core builds prepare a turn early on `turn.likely_end`; the server sends
         // those hints only to clients that ask for them.
         ...(import.meta.env.VITE_OPENMATES_RUST_CORE === '1' ? { likely_end_hints: true, playback_only_barge_in: true } : {}) });
@@ -732,6 +756,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
     this.unansweredAudioSince = null;
     this.update({ connection: 'reconnecting' });
     this.audioGate?.setLive(false);
+    this.deviceTranscriber?.cancel();
     const stale = this.socket;
     this.socket = null;
     if (stale) { stale.onopen = stale.onmessage = stale.onerror = stale.onclose = null; if (stale.readyState < WebSocket.CLOSING) stale.close(); }
@@ -1461,6 +1486,8 @@ export class VoiceCallController implements VoiceCallControllerLike {
     this.ticker = null;
     this.audioGate?.stop();
     this.audioGate = null;
+    this.deviceTranscriber?.cancel();
+    this.deviceTranscriber = null;
     this.background?.stop();
     this.background = null;
     this.resumeWaiter = null;

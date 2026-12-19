@@ -96,7 +96,53 @@ app's own https origin in the main frame:
 | `push.registration` | permission, installation id, environment, APNs token, preview public key |
 | `openExternal` | opens an https link in the system browser |
 
+| `speech.*` | on-device speech to text (below) |
+
 The bridge never carries keys, chat content or session credentials.
+
+### On-device speech to text
+
+`WebShellSpeechBridge.swift` (native) and `frontend/packages/ui/src/services/nativeSpeech.ts`
+(web); Specification `specifications/features/apple-on-device-speech/`.
+
+In the app, dictation in the message field and the user's side of voice calls are
+transcribed on the device with Voz by Desert Ant Labs (SwiftPM `desert-ant-core`
+6.0.1, products `Voz` and `DesertAnt`). The web app keeps its own microphone
+capture and sends 16 kHz mono PCM16 chunks (base64) to the bridge; live text
+comes back as `{kind: "update", session_id, committed, tentative, final}` through
+`window.__openmatesNativeSpeech`, and model state changes as `{kind: "status"}`.
+
+| type | reply |
+|---|---|
+| `speech.status` | `{state, progress?, bytes_total?}`: `ready`, `downloading`, `waiting_for_wifi`, `unsupported_language`, `unavailable` |
+| `speech.download {allow_cellular}` | the user allowed mobile data for the model download |
+| `speech.start {purpose, vocabulary}` | `{session_id}`; purpose `dictation` or `call` (calls re-read every 0.5 s instead of 1 s) |
+| `speech.append {session_id, audio}` | `{ok}` |
+| `speech.finish {session_id}` | `{text}` |
+| `speech.cancel {session_id}` | `{ok}` |
+
+Dictation then skips the server entirely (no transcription, no correction, no
+credits). A call sends `transcription: "device"` in its start frame and
+`device_transcript` text frames instead of `mic_audio`; the server
+(`backend/shared/providers/device_voice.py`) turns them into the same turn,
+delta and revision events the cloud provider produces, so the fast voice layer
+and AI replies are unchanged, and bills no speech to text.
+
+The model (`VozModelStore.swift`): 18 Core ML files, 337 MB, pinned to one
+Hugging Face commit, downloaded on the offline-model background session after
+the first launch of the web interface, checked file by file (size, SHA-256),
+excluded from backups, resumable. Requests stay off expensive networks until
+the user allows mobile data (`LocalModelNetworkPolicy`). Staging lives in
+`LocalModels/partial-voz-<revision>`, the model in `OnDeviceSpeech/voz-<revision>`.
+The first load (Neural Engine specialisation, 10–30 s) runs as soon as the
+model is ready. Until then, for languages outside Voz's 25, or when the user
+turns on cloud transcription in privacy settings (`localStorage`
+`openmates.cloudTranscription`), the web app uses its server path.
+
+The licence key comes from the build setting `DESERT_ANT_API_KEY` (Info.plist
+`DesertAntAPIKey`, empty by default and never committed; empty means the SDK's
+development mode). The SDK's licence check (about monthly, no audio or text) is
+its only network use besides the model download.
 
 ## Push
 

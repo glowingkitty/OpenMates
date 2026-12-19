@@ -19118,6 +19118,41 @@
       },
       "remove_word": {
         "text": "Usuń słowo"
+      },
+      "speech": {
+        "title": {
+          "text": "Mowa na tekst"
+        },
+        "cloud_toggle": {
+          "text": "Transkrypcja w chmurze"
+        },
+        "cloud_cost": {
+          "text": "Dokładniejsza · {credits} kredytów/min"
+        },
+        "note_cloud": {
+          "text": "Twoje nagrania są wysyłane do naszego dostawcy mowy i tam zamieniane na tekst. Kosztuje {credits} kredytów za minutę."
+        },
+        "note_device": {
+          "text": "Twoja mowa jest zamieniana na tekst na tym urządzeniu. Nic nie jest wysyłane i nie kosztuje to kredytów. Nieco mniej dokładna niż transkrypcja w chmurze."
+        },
+        "downloading": {
+          "text": "Pobieranie modelu mowy ({size})"
+        },
+        "note_downloading": {
+          "text": "Do zakończenia pobierania mowa jest transkrybowana w chmurze."
+        },
+        "note_waiting_wifi": {
+          "text": "Model mowy ({size}) pobiera się przez Wi-Fi. Do tego czasu mowa jest transkrybowana w chmurze."
+        },
+        "download_cellular": {
+          "text": "Pobierz przez dane komórkowe"
+        },
+        "note_unsupported": {
+          "text": "Transkrypcja na urządzeniu nie obsługuje jeszcze twojego języka, więc mowa jest transkrybowana w chmurze."
+        },
+        "note_unavailable": {
+          "text": "Transkrypcja na urządzeniu jest teraz niedostępna, więc mowa jest transkrybowana w chmurze."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22155,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "Polityka prywatności OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "To urządzenie transkrybuje dźwięk z mikrofonu; do OpenMates trafia tylko tekst (Mistral tylko wtedy, gdy włączysz transkrypcję w chmurze). ElevenLabs v4 Turbo generuje głos asystenta z tekstu odpowiedzi i ustawień głosu. Rozmowa korzysta ze zwykłego kierowania AI i umiejętności OpenMates. Dostawcy mogą przechowywać dane żądań zgodnie ze swoimi zasadami."
     }
   },
   "waiting_list": {

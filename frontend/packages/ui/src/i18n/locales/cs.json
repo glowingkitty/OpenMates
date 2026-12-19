@@ -19118,6 +19118,41 @@
       },
       "remove_word": {
         "text": "Odebrat slovo"
+      },
+      "speech": {
+        "title": {
+          "text": "Převod řeči na text"
+        },
+        "cloud_toggle": {
+          "text": "Přepis v cloudu"
+        },
+        "cloud_cost": {
+          "text": "Přesnější · {credits} kreditů/min"
+        },
+        "note_cloud": {
+          "text": "Tvoje nahrávky se posílají našemu poskytovateli řeči a tam se převádějí na text. Stojí {credits} kreditů za minutu."
+        },
+        "note_device": {
+          "text": "Tvoje řeč se převádí na text přímo v tomto zařízení. Nic se neodesílá a nestojí to žádné kredity. O něco méně přesné než přepis v cloudu."
+        },
+        "downloading": {
+          "text": "Stahuje se model řeči ({size})"
+        },
+        "note_downloading": {
+          "text": "Dokud stahování neskončí, řeč se přepisuje v cloudu."
+        },
+        "note_waiting_wifi": {
+          "text": "Model řeči ({size}) se stahuje přes Wi-Fi. Do té doby se řeč přepisuje v cloudu."
+        },
+        "download_cellular": {
+          "text": "Stáhnout přes mobilní data"
+        },
+        "note_unsupported": {
+          "text": "Přepis v zařízení zatím nepodporuje tvůj jazyk, takže se řeč přepisuje v cloudu."
+        },
+        "note_unavailable": {
+          "text": "Přepis v zařízení teď není k dispozici, takže se řeč přepisuje v cloudu."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22155,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "Zásady ochrany soukromí OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "Toto zařízení přepisuje zvuk z mikrofonu; do OpenMates jde jen text (Mistral jen tehdy, když zapneš přepis v cloudu). ElevenLabs v4 Turbo vytváří hlas asistenta z textu odpovědi a nastavení hlasu. Rozhovor používá běžné směrování AI a dovednosti OpenMates. Poskytovatelé mohou data požadavků uchovávat podle svých zásad."
     }
   },
   "waiting_list": {

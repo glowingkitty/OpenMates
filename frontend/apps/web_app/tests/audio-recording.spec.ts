@@ -661,6 +661,61 @@ test('Mercury corrected recording inserts editable text at the original caret wi
 	expect(batchTranscriptionRequests).toBe(0);
 });
 
+// contract-test: direct surface=gui.web assertions=apple-on-device-speech.default-on-device
+test('Apple app dictation is transcribed on the device without a transcription socket or audio upload', async ({ page }) => {
+	test.setTimeout(120000);
+	// Simulates the Apple app's web interface bridge (WebShellSpeechBridge.swift) with the
+	// on-device model ready: PCM chunks go to the bridge, the text comes back from it.
+	await page.addInitScript(() => {
+		const calls: Array<{ type: string; bytes?: number }> = [];
+		(window as any).__openmatesSpeechBridgeCalls = calls;
+		(window as any).__openmatesNativeShell = Object.freeze({ platform: 'ios' });
+		(window as any).webkit = { messageHandlers: { openmatesNative: { postMessage: async (message: any) => {
+			calls.push({ type: message.type, bytes: typeof message.audio === 'string' ? message.audio.length : undefined });
+			switch (message.type) {
+				case 'speech.status': return { state: 'ready' };
+				case 'speech.start':
+					setTimeout(() => (window as any).__openmatesNativeSpeech?.({ kind: 'update', session_id: 'device-1', committed: 'review', tentative: '', final: false }), 300);
+					return { session_id: 'device-1' };
+				case 'speech.append': return { ok: true };
+				case 'speech.finish': return { text: 'review' };
+				case 'speech.cancel': return { ok: true };
+				case 'hello': return { platform: 'ios', bridge_version: 1 };
+				default: return {};
+			}
+		} } } };
+	});
+	let transcriptionSockets = 0;
+	let audioUploadRequests = 0;
+	let batchTranscriptionRequests = 0;
+	page.on('request', (request: any) => {
+		if (request.method() !== 'POST') return;
+		if (request.url().includes('/v1/upload/file')) audioUploadRequests++;
+		if (request.url().includes('/v1/apps/audio/skills/transcribe')) batchTranscriptionRequests++;
+	});
+	await page.routeWebSocket('**/v1/apps/audio/realtime-transcription*', (socket: any) => {
+		transcriptionSockets++;
+		socket.close();
+	});
+	await setupAndFocusMessageField(page);
+	const editor = getEditableEditor(page);
+	await editor.fill('Please  now');
+	await editor.press('Home');
+	for (let index = 0; index < 7; index++) await editor.press('ArrowRight');
+	const micButton = await waitForMicButton(page);
+	// No diagnostic-capture check: that event belongs to the server transcription socket.
+	await dispatchHoldAndReleaseMicButton(page, micButton, 2000);
+	await expect(editor).toHaveText('Please review now', { timeout: 30000 });
+	const calls = await page.evaluate(() => (window as any).__openmatesSpeechBridgeCalls as Array<{ type: string; bytes?: number }>);
+	const types = calls.map((call) => call.type);
+	expect(types).toContain('speech.start');
+	expect(types).toContain('speech.finish');
+	expect(calls.filter((call) => call.type === 'speech.append' && (call.bytes ?? 0) > 0).length).toBeGreaterThan(0);
+	expect(transcriptionSockets).toBe(0);
+	expect(audioUploadRequests).toBe(0);
+	expect(batchTranscriptionRequests).toBe(0);
+});
+
 // contract-test: direct surface=gui.web assertions=message-input.audio.editable-transcript,message-input.recording.lifecycle
 test('long streamed recording preserves beginning middle and end in the editable draft', async ({ page }) => {
 	test.setTimeout(120000);

@@ -19118,6 +19118,41 @@
       },
       "remove_word": {
         "text": "Kelimeyi kaldır"
+      },
+      "speech": {
+        "title": {
+          "text": "Konuşmayı metne çevirme"
+        },
+        "cloud_toggle": {
+          "text": "Bulutta yazıya dökme"
+        },
+        "cloud_cost": {
+          "text": "Daha doğru · dakikada {credits} kredi"
+        },
+        "note_cloud": {
+          "text": "Kayıtların konuşma sağlayıcımıza gönderilir ve orada metne dönüştürülür. Dakikada {credits} kredi kullanır."
+        },
+        "note_device": {
+          "text": "Konuşman bu cihazda metne dönüştürülür. Hiçbir şey gönderilmez ve kredi harcanmaz. Bulutta yazıya dökmekten biraz daha az doğrudur."
+        },
+        "downloading": {
+          "text": "Konuşma modeli indiriliyor ({size})"
+        },
+        "note_downloading": {
+          "text": "İndirme bitene kadar konuşma bulutta yazıya dökülür."
+        },
+        "note_waiting_wifi": {
+          "text": "Konuşma modeli ({size}) Wi-Fi'da indirilir. O zamana kadar konuşma bulutta yazıya dökülür."
+        },
+        "download_cellular": {
+          "text": "Mobil veriyle indir"
+        },
+        "note_unsupported": {
+          "text": "Cihazda yazıya dökme henüz dilini desteklemiyor, bu yüzden konuşma bulutta yazıya dökülür."
+        },
+        "note_unavailable": {
+          "text": "Cihazda yazıya dökme şu anda kullanılamıyor, bu yüzden konuşma bulutta yazıya dökülür."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22155,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "OpenMates gizlilik politikası"
+    },
+    "privacy_description_on_device": {
+      "text": "Bu cihaz mikrofon sesini yazıya döker; OpenMates'e yalnızca metin gider (Mistral yalnızca bulutta yazıya dökmeyi açarsan kullanılır). ElevenLabs v4 Turbo, asistan sesini yanıt metninden ve ses ayarlarından üretir. Sohbetin OpenMates'in normal yapay zekâ yönlendirmesini ve becerilerini kullanır. Sağlayıcılar istek verilerini kendi politikalarına göre saklayabilir."
     }
   },
   "waiting_list": {

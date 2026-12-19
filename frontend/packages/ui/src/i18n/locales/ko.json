@@ -19118,6 +19118,41 @@
       },
       "remove_word": {
         "text": "단어 삭제"
+      },
+      "speech": {
+        "title": {
+          "text": "음성을 텍스트로"
+        },
+        "cloud_toggle": {
+          "text": "클라우드 전사"
+        },
+        "cloud_cost": {
+          "text": "더 정확함 · 분당 {credits}크레딧"
+        },
+        "note_cloud": {
+          "text": "녹음은 음성 제공업체로 전송되어 그곳에서 텍스트로 변환됩니다. 분당 {credits}크레딧이 사용됩니다."
+        },
+        "note_device": {
+          "text": "음성이 이 기기에서 텍스트로 변환됩니다. 아무것도 전송되지 않으며 크레딧도 들지 않습니다. 클라우드 전사보다 약간 덜 정확합니다."
+        },
+        "downloading": {
+          "text": "음성 모델 다운로드 중({size})"
+        },
+        "note_downloading": {
+          "text": "다운로드가 끝날 때까지 음성은 클라우드에서 전사됩니다."
+        },
+        "note_waiting_wifi": {
+          "text": "음성 모델({size})은 Wi-Fi에서 다운로드됩니다. 그때까지 음성은 클라우드에서 전사됩니다."
+        },
+        "download_cellular": {
+          "text": "모바일 데이터로 다운로드"
+        },
+        "note_unsupported": {
+          "text": "기기 내 전사는 아직 사용 중인 언어를 지원하지 않아 음성은 클라우드에서 전사됩니다."
+        },
+        "note_unavailable": {
+          "text": "지금은 기기 내 전사를 사용할 수 없어 음성은 클라우드에서 전사됩니다."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22155,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "OpenMates 개인정보 처리방침"
+    },
+    "privacy_description_on_device": {
+      "text": "이 기기가 마이크 오디오를 전사하며 OpenMates에는 텍스트만 전송됩니다(클라우드 전사를 켠 경우에만 Mistral 사용). ElevenLabs v4 Turbo는 답변 텍스트와 음성 설정으로 어시스턴트 음성을 생성합니다. 대화에는 OpenMates의 일반 AI 라우팅과 스킬이 사용됩니다. 제공업체는 자체 정책에 따라 요청 데이터를 보관할 수 있습니다."
     }
   },
   "waiting_list": {

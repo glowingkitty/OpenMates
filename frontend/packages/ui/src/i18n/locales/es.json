@@ -19145,6 +19145,41 @@
       },
       "remove_word": {
         "text": "Quitar palabra"
+      },
+      "speech": {
+        "title": {
+          "text": "Voz a texto"
+        },
+        "cloud_toggle": {
+          "text": "Transcripción en la nube"
+        },
+        "cloud_cost": {
+          "text": "Más precisa · {credits} créditos/min"
+        },
+        "note_cloud": {
+          "text": "Tus grabaciones se envían a nuestro proveedor de voz y se convierten allí en texto. Usa {credits} créditos por minuto."
+        },
+        "note_device": {
+          "text": "Tu voz se convierte en texto en este dispositivo. No se envía nada y no cuesta créditos. Algo menos precisa que la transcripción en la nube."
+        },
+        "downloading": {
+          "text": "Descargando el modelo de voz ({size})"
+        },
+        "note_downloading": {
+          "text": "Hasta que termine la descarga, la voz se transcribe en la nube."
+        },
+        "note_waiting_wifi": {
+          "text": "El modelo de voz ({size}) se descarga con Wi-Fi. Hasta entonces, la voz se transcribe en la nube."
+        },
+        "download_cellular": {
+          "text": "Descargar con datos móviles"
+        },
+        "note_unsupported": {
+          "text": "La transcripción en el dispositivo aún no admite tu idioma, así que la voz se transcribe en la nube."
+        },
+        "note_unavailable": {
+          "text": "La transcripción en el dispositivo no está disponible ahora, así que la voz se transcribe en la nube."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22182,6 +22217,9 @@
     },
     "privacy_terms": {
       "text": "Política de privacidad de OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "Este dispositivo transcribe el audio de tu micrófono; solo el texto llega a OpenMates (Mistral solo si activas la transcripción en la nube). ElevenLabs v4 Turbo genera la voz del asistente a partir del texto de respuesta y los ajustes de voz. La conversación usa el enrutamiento de IA y las habilidades habituales de OpenMates. Los proveedores pueden conservar datos de las solicitudes según sus políticas."
     }
   },
   "waiting_list": {

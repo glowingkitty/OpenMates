@@ -19118,6 +19118,41 @@
       },
       "remove_word": {
         "text": "Xóa từ"
+      },
+      "speech": {
+        "title": {
+          "text": "Chuyển giọng nói thành văn bản"
+        },
+        "cloud_toggle": {
+          "text": "Chuyển văn bản trên đám mây"
+        },
+        "cloud_cost": {
+          "text": "Chính xác hơn · {credits} tín dụng/phút"
+        },
+        "note_cloud": {
+          "text": "Bản ghi của bạn được gửi tới nhà cung cấp giọng nói của chúng tôi và chuyển thành văn bản ở đó. Tốn {credits} tín dụng mỗi phút."
+        },
+        "note_device": {
+          "text": "Giọng nói của bạn được chuyển thành văn bản ngay trên thiết bị này. Không gửi gì đi và không tốn tín dụng. Kém chính xác hơn một chút so với chuyển văn bản trên đám mây."
+        },
+        "downloading": {
+          "text": "Đang tải mô hình giọng nói ({size})"
+        },
+        "note_downloading": {
+          "text": "Cho đến khi tải xong, giọng nói được chuyển văn bản trên đám mây."
+        },
+        "note_waiting_wifi": {
+          "text": "Mô hình giọng nói ({size}) sẽ tải qua Wi-Fi. Trước đó, giọng nói được chuyển văn bản trên đám mây."
+        },
+        "download_cellular": {
+          "text": "Tải bằng dữ liệu di động"
+        },
+        "note_unsupported": {
+          "text": "Chuyển văn bản trên thiết bị chưa hỗ trợ ngôn ngữ của bạn, nên giọng nói được chuyển văn bản trên đám mây."
+        },
+        "note_unavailable": {
+          "text": "Chuyển văn bản trên thiết bị hiện không khả dụng, nên giọng nói được chuyển văn bản trên đám mây."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22155,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "Chính sách quyền riêng tư của OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "Thiết bị này chuyển âm thanh micro của bạn thành văn bản; chỉ văn bản được gửi tới OpenMates (chỉ dùng Mistral nếu bạn bật chuyển văn bản trên đám mây). ElevenLabs v4 Turbo tạo giọng trợ lý từ văn bản trả lời và cài đặt giọng. Cuộc trò chuyện dùng định tuyến AI và kỹ năng thông thường của OpenMates. Nhà cung cấp có thể lưu dữ liệu yêu cầu theo chính sách của họ."
     }
   },
   "waiting_list": {

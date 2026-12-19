@@ -15963,7 +15963,7 @@
               "text": "Local text protection — Redact by Desert Ant Labs (Netherlands)"
             },
             "description": {
-              "text": "Enhanced text detection uses Redact by Desert Ant Labs and is enabled by default. Text inference runs locally in your browser. OpenMates hosts the approved model and runtime assets; web users do not need to download them from Hugging Face. Turning off enhanced detection in privacy settings stops Redact use and its licensing requests while keeping the complete basic text detector available.\n\nRedact requires SDK licensing and activation requests directly from your browser to Desert Ant Labs. These requests include a browser installation UUID used for license/device counting, model and SDK versions, platform, the application hostname and a signed license token. OpenMates controls local persistence of the installation identifier and uses it only as license metadata. The vendor also sees your IP address, browser request headers (including Origin) and request timing. Text being scanned, detection results, placeholder mappings and your OpenMates account ID are not included in these requests.\n\nDesert Ant Labs acts as an independent controller for this licensing telemetry under its license. This feature is not anonymous or wholly offline, and OpenMates does not promise a particular vendor retention period. Local detection can miss personal data. Typed-message protection does not cover voice audio, raw transcripts, uploaded files, reference images, calendar content or provider-specific inputs unless a feature explicitly says otherwise."
+              "text": "Enhanced text detection uses Redact by Desert Ant Labs and is enabled by default. Text inference runs locally in your browser. OpenMates hosts the approved model and runtime assets; web users do not need to download them from Hugging Face. Turning off enhanced detection in privacy settings stops Redact use and its licensing requests while keeping the complete basic text detector available.\n\nRedact requires SDK licensing and activation requests directly from your browser to Desert Ant Labs. These requests include a browser installation UUID used for license/device counting, model and SDK versions, platform, the application hostname and a signed license token. OpenMates controls local persistence of the installation identifier and uses it only as license metadata. The vendor also sees your IP address, browser request headers (including Origin) and request timing. Text being scanned, detection results, placeholder mappings and your OpenMates account ID are not included in these requests.\n\nDesert Ant Labs acts as an independent controller for this licensing telemetry under its license. This feature is not anonymous or wholly offline, and OpenMates does not promise a particular vendor retention period. Local detection can miss personal data. Typed-message protection does not cover voice audio, raw transcripts, uploaded files, reference images, calendar content or provider-specific inputs unless a feature explicitly says otherwise.\n\nIn the Apple app, Voz by Desert Ant Labs (based on NVIDIA Parakeet, CC BY 4.0) turns speech into text on your device and is on by default there; audio and transcripts never go to Desert Ant Labs. Its model files (about 340 MB) are downloaded once from Hugging Face, which sees your IP address and the files requested; the download waits for Wi-Fi unless you allow mobile data. About once a month Voz sends a licence check to Desert Ant Labs with a hashed device installation id, the model name and version, the SDK version, the platform and the app's bundle identifier; it never blocks transcription offline. Turning on cloud transcription in privacy settings stops using Voz."
             }
           },
           "license_link": {
@@ -16536,7 +16536,7 @@
             "text": "What happens when I record audio?"
           },
           "answer": {
-            "text": "Audio travels over TLS through the OpenMates backend hosted by Hetzner and is sent to Mistral for transcription. Realtime audio is streamed; uploaded recordings are encrypted by our upload service before durable storage and decrypted only in server memory for transcription. The raw transcript is then sent to Google Gemini, or Inception Mercury when that correction route is enabled, to correct obvious transcription errors and create a title. Audio and raw transcripts do not receive the placeholder substitution used for eligible typed chat messages. OpenMates stores recordings and transcripts as encrypted account content, but Mistral, Google, or Inception may retain API request data under their own policies."
+            "text": "Audio travels over TLS through the OpenMates backend hosted by Hetzner and is sent to Mistral for transcription. Realtime audio is streamed; uploaded recordings are encrypted by our upload service before durable storage and decrypted only in server memory for transcription. The raw transcript is then sent to Google Gemini, or Inception Mercury when that correction route is enabled, to correct obvious transcription errors and create a title. Audio and raw transcripts do not receive the placeholder substitution used for eligible typed chat messages. OpenMates stores recordings and transcripts as encrypted account content, but Mistral, Google, or Inception may retain API request data under their own policies. In the Apple app, dictation is transcribed on your device by default with Voz by Desert Ant Labs; audio and transcript are not sent for transcription or correction and no credits are charged. The server path above is used until the speech model is downloaded, for languages it does not cover, or when you turn on cloud transcription in privacy settings."
           }
         },
         "voice_calls": {
@@ -16544,7 +16544,7 @@
             "text": "What happens during a voice call?"
           },
           "answer": {
-            "text": "During a voice call, microphone audio travels over TLS through OpenMates to Mistral Voxtral for realtime transcription. Raw microphone audio does not receive personal-data placeholder substitution. Completed user transcripts and submitted text enter the normal OpenMates encrypted chat pipeline, including eligible text privacy protections, automatic AI routing, skills and permissions. When fast voice is enabled, Inception Mercury or its Anthropic Claude Haiku fallback can receive a provisional transcript and instructions to draft a brief opening. A draft based on words that change is discarded. ElevenLabs v4 Turbo receives speakable assistant reply text and curated voice settings to generate spoken replies; it does not receive microphone audio on this path. User and rich assistant messages are encrypted before durable synchronization or storage. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset; voice calls do not save a microphone recording. OpenMates does not durably retain plaintext call audio or transcripts. Mistral, ElevenLabs and the AI providers selected by normal routing may retain API request data under their own policies."
+            "text": "During a voice call, microphone audio travels over TLS through OpenMates to Mistral Voxtral for realtime transcription. Raw microphone audio does not receive personal-data placeholder substitution. Completed user transcripts and submitted text enter the normal OpenMates encrypted chat pipeline, including eligible text privacy protections, automatic AI routing, skills and permissions. When fast voice is enabled, Inception Mercury or its Anthropic Claude Haiku fallback can receive a provisional transcript and instructions to draft a brief opening. A draft based on words that change is discarded. ElevenLabs v4 Turbo receives speakable assistant reply text and curated voice settings to generate spoken replies; it does not receive microphone audio on this path. User and rich assistant messages are encrypted before durable synchronization or storage. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset; voice calls do not save a microphone recording. OpenMates does not durably retain plaintext call audio or transcripts. Mistral, ElevenLabs and the AI providers selected by normal routing may retain API request data under their own policies. In the Apple app, your side of the call is transcribed on your device by default with Voz by Desert Ant Labs; microphone audio is not sent to OpenMates or Mistral, only the resulting text enters the call, and no transcription credits are charged. The server path is used until the speech model is downloaded, for languages it does not cover, or when you turn on cloud transcription in privacy settings."
           }
         },
         "storage_protection_v2": {
@@ -24779,6 +24779,41 @@
       },
       "remove_word": {
         "text": "Remove word"
+      },
+      "speech": {
+        "title": {
+          "text": "Speech to text"
+        },
+        "cloud_toggle": {
+          "text": "Cloud transcription"
+        },
+        "cloud_cost": {
+          "text": "More accurate · {credits} credits/min"
+        },
+        "note_cloud": {
+          "text": "Your recordings are sent to our speech provider and turned into text there. Uses {credits} credits per minute."
+        },
+        "note_device": {
+          "text": "Your speech is turned into text on this device. Nothing is sent and it costs no credits. Slightly less accurate than cloud transcription."
+        },
+        "downloading": {
+          "text": "Downloading the speech model ({size})"
+        },
+        "note_downloading": {
+          "text": "Until the download finishes, speech is transcribed in the cloud."
+        },
+        "note_waiting_wifi": {
+          "text": "The speech model ({size}) downloads on Wi-Fi. Until then, speech is transcribed in the cloud."
+        },
+        "download_cellular": {
+          "text": "Download over mobile data"
+        },
+        "note_unsupported": {
+          "text": "On-device transcription doesn't support your language yet, so speech is transcribed in the cloud."
+        },
+        "note_unavailable": {
+          "text": "On-device transcription isn't available right now, so speech is transcribed in the cloud."
+        }
       }
     },
     "terms_and_conditions": {
@@ -29657,6 +29692,9 @@
     },
     "screen_failed": {
       "text": "Screen sharing is unavailable. Please try again."
+    },
+    "privacy_description_on_device": {
+      "text": "This device transcribes your microphone audio; only the text goes to OpenMates (Mistral only if you turn on cloud transcription). ElevenLabs v4 Turbo generates assistant voice from reply text and voice settings. Your conversation uses normal OpenMates AI routing and skills. Providers may retain request data under their policies."
     }
   },
   "waiting_list": {

@@ -19118,6 +19118,41 @@
       },
       "remove_word": {
         "text": "Ta bort ord"
+      },
+      "speech": {
+        "title": {
+          "text": "Tal till text"
+        },
+        "cloud_toggle": {
+          "text": "Transkribering i molnet"
+        },
+        "cloud_cost": {
+          "text": "Mer exakt · {credits} krediter/min"
+        },
+        "note_cloud": {
+          "text": "Dina inspelningar skickas till vår talleverantör och blir text där. Kostar {credits} krediter per minut."
+        },
+        "note_device": {
+          "text": "Ditt tal blir text på den här enheten. Inget skickas och det kostar inga krediter. Något mindre exakt än transkribering i molnet."
+        },
+        "downloading": {
+          "text": "Laddar ned talmodellen ({size})"
+        },
+        "note_downloading": {
+          "text": "Tills nedladdningen är klar transkriberas tal i molnet."
+        },
+        "note_waiting_wifi": {
+          "text": "Talmodellen ({size}) laddas ned via wifi. Tills dess transkriberas tal i molnet."
+        },
+        "download_cellular": {
+          "text": "Ladda ned via mobildata"
+        },
+        "note_unsupported": {
+          "text": "Transkribering på enheten stöder inte ditt språk ännu, så tal transkriberas i molnet."
+        },
+        "note_unavailable": {
+          "text": "Transkribering på enheten är inte tillgänglig just nu, så tal transkriberas i molnet."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22155,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "OpenMates integritetspolicy"
+    },
+    "privacy_description_on_device": {
+      "text": "Den här enheten transkriberar ditt mikrofonljud; bara texten går till OpenMates (Mistral bara om du slår på transkribering i molnet). ElevenLabs v4 Turbo skapar assistentens röst från svarstext och röstinställningar. Samtalet använder OpenMates vanliga AI-routning och färdigheter. Leverantörer kan spara förfrågningsdata enligt sina policyer."
     }
   },
   "waiting_list": {

@@ -19118,6 +19118,41 @@
       },
       "remove_word": {
         "text": "Hapus kata"
+      },
+      "speech": {
+        "title": {
+          "text": "Ucapan ke teks"
+        },
+        "cloud_toggle": {
+          "text": "Transkripsi cloud"
+        },
+        "cloud_cost": {
+          "text": "Lebih akurat · {credits} kredit/menit"
+        },
+        "note_cloud": {
+          "text": "Rekamanmu dikirim ke penyedia suara kami dan diubah menjadi teks di sana. Menggunakan {credits} kredit per menit."
+        },
+        "note_device": {
+          "text": "Ucapanmu diubah menjadi teks di perangkat ini. Tidak ada yang dikirim dan tidak memakai kredit. Sedikit kurang akurat dibanding transkripsi cloud."
+        },
+        "downloading": {
+          "text": "Mengunduh model suara ({size})"
+        },
+        "note_downloading": {
+          "text": "Sampai unduhan selesai, ucapan ditranskripsi di cloud."
+        },
+        "note_waiting_wifi": {
+          "text": "Model suara ({size}) diunduh lewat Wi-Fi. Sampai saat itu, ucapan ditranskripsi di cloud."
+        },
+        "download_cellular": {
+          "text": "Unduh dengan data seluler"
+        },
+        "note_unsupported": {
+          "text": "Transkripsi di perangkat belum mendukung bahasamu, jadi ucapan ditranskripsi di cloud."
+        },
+        "note_unavailable": {
+          "text": "Transkripsi di perangkat sedang tidak tersedia, jadi ucapan ditranskripsi di cloud."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22155,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "Kebijakan privasi OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "Perangkat ini mentranskripsi audio mikrofonmu; hanya teks yang dikirim ke OpenMates (Mistral hanya jika kamu mengaktifkan transkripsi cloud). ElevenLabs v4 Turbo membuat suara asisten dari teks balasan dan pengaturan suara. Percakapanmu memakai perutean AI dan skill OpenMates seperti biasa. Penyedia dapat menyimpan data permintaan sesuai kebijakan mereka."
     }
   },
   "waiting_list": {

@@ -1,6 +1,6 @@
 <!--
 Privacy Settings - Main page for privacy-related settings
-Sections: Anonymization, Auto Deletion, Debug Logging
+Sections: Anonymization, Speech to text (Apple app only), Auto Deletion, Debug Logging
 
 Based on Figma design: settings/privacy (node 1895:20576)
 -->
@@ -12,6 +12,8 @@ Based on Figma design: settings/privacy (node 1895:20576)
     import { text } from '@repo/ui';
     import SettingsItem from '../SettingsItem.svelte';
     import SettingsE2bConsent from './privacy/SettingsE2bConsent.svelte';
+    import SettingsSpeechToText from './privacy/SettingsSpeechToText.svelte';
+    import { isNativeAppShell } from '../../services/nativeAppShell';
     import { authStore } from '../../stores/authStore';
     import { openGuestAccountEntry } from '../../utils/guestAccountEntry';
     import { personalDataStore } from '../../stores/personalDataStore';
@@ -223,6 +225,11 @@ Based on Figma design: settings/privacy (node 1895:20576)
     checked={nearbyByDefault}
     onClick={() => personalDataStore.updateLocationSettings({ impreciseByDefault: !locationSettings.impreciseByDefault })}
 />
+
+<!-- ─── Speech to text (Apple app only: on-device by default, cloud opt-in) ── -->
+{#if isNativeAppShell()}
+    <SettingsSpeechToText />
+{/if}
 
 <!-- ─── Auto Deletion Section ─────────────────────────────────────────────── -->
 <SettingsItem

@@ -19118,6 +19118,41 @@
       },
       "remove_word": {
         "text": "Woord verwijderen"
+      },
+      "speech": {
+        "title": {
+          "text": "Spraak naar tekst"
+        },
+        "cloud_toggle": {
+          "text": "Transcriptie in de cloud"
+        },
+        "cloud_cost": {
+          "text": "Nauwkeuriger · {credits} credits/min"
+        },
+        "note_cloud": {
+          "text": "Je opnames worden naar onze spraakprovider gestuurd en daar omgezet in tekst. Kost {credits} credits per minuut."
+        },
+        "note_device": {
+          "text": "Je spraak wordt op dit apparaat omgezet in tekst. Er wordt niets verstuurd en het kost geen credits. Iets minder nauwkeurig dan transcriptie in de cloud."
+        },
+        "downloading": {
+          "text": "Spraakmodel downloaden ({size})"
+        },
+        "note_downloading": {
+          "text": "Tot de download klaar is, wordt spraak in de cloud getranscribeerd."
+        },
+        "note_waiting_wifi": {
+          "text": "Het spraakmodel ({size}) wordt via wifi gedownload. Tot die tijd wordt spraak in de cloud getranscribeerd."
+        },
+        "download_cellular": {
+          "text": "Downloaden via mobiele data"
+        },
+        "note_unsupported": {
+          "text": "Transcriptie op het apparaat ondersteunt je taal nog niet, dus spraak wordt in de cloud getranscribeerd."
+        },
+        "note_unavailable": {
+          "text": "Transcriptie op het apparaat is nu niet beschikbaar, dus spraak wordt in de cloud getranscribeerd."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22155,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "Privacybeleid van OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "Dit apparaat transcribeert je microfoongeluid; alleen de tekst gaat naar OpenMates (Mistral alleen als je transcriptie in de cloud aanzet). ElevenLabs v4 Turbo maakt de assistentstem uit antwoordtekst en steminstellingen. Je gesprek gebruikt de normale AI-routering en skills van OpenMates. Providers kunnen verzoekgegevens bewaren volgens hun beleid."
     }
   },
   "waiting_list": {

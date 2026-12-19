@@ -1,0 +1,105 @@
+schema_version: 1
+id: feature.apple-on-device-speech
+version: 1
+status: draft
+title: On-Device Speech To Text
+summary: >
+  The Apple app transcribes dictation and the caller's side of voice calls on
+  the phone (Voz by Desert Ant Labs, an on-device model), so no audio or text
+  goes to a server for transcription and nothing is charged for it. Cloud
+  transcription stays available as a paid opt-in in Privacy settings. The web
+  app keeps cloud transcription by default; an on-device option for browsers
+  follows later.
+
+scope:
+  includes:
+    - Dictation in the message field, Report Issue and workflow dictation inside the Apple app's web interface.
+    - The caller's speech in voice calls inside the Apple app's web interface (text-only call mode).
+    - A one-time background model download, Wi-Fi only unless the user allows mobile data, resumable, stored on the device.
+    - Recognition hints (chat title words, names, terms) passed to the on-device model.
+    - A per-device Cloud transcription switch in Privacy settings that names its per-minute cost.
+  excludes:
+    - "The browser web app: cloud stays its default now; an on-device option ('Stays on your device, slightly less accurate') is planned after 40C3."
+    - A first-use question; on-device is simply the default in the app.
+    - An on-device fallback model for languages Voz does not cover; those use cloud transcription for now.
+    - Server-side LLM correction of on-device dictation (it would send text to a server).
+
+models:
+  SpeechModelState:
+    state:
+      type: enum
+      values: [ready, downloading, waiting_for_wifi, unsupported_language, unavailable]
+      required: true
+      constraints: {only_ready_transcribes_on_device: true}
+
+assertions:
+  - id: apple-on-device-speech.default-on-device
+    type: privacy
+    must: >
+      In the Apple app, with the model ready, the device language covered and
+      Cloud transcription off, dictation and the caller's call speech are
+      transcribed on the phone: the web app hands its microphone PCM to the app
+      over the native bridge and opens no transcription socket. Dictation ends
+      without a server correction pass and works offline.
+    depends_on: [models.SpeechModelState, examples.routing]
+  - id: apple-on-device-speech.cloud-fallback
+    type: behavior
+    must: >
+      While the model is downloading or waiting for Wi-Fi, for languages the
+      model does not cover, when the bridge is missing (browsers) and when the
+      user turned on Cloud transcription, the existing cloud transcription is
+      used unchanged and billed as before.
+    depends_on: [models.SpeechModelState, examples.routing]
+  - id: apple-on-device-speech.cloud-opt-in-shows-cost
+    type: behavior
+    must: >
+      Privacy settings in the Apple app show a Cloud transcription switch, off by
+      default and stored per device, whose text names that it is more accurate
+      and its cost in credits per minute, so nobody switches without knowing it
+      is charged. The section "Speech to text" sits between Anonymization and
+      Auto deletion and, under the switch, names the current path: cloud (with
+      its cost per minute), on this device (no credits), the model download with
+      its progress and size, waiting for Wi-Fi with a "Download over mobile data"
+      button, a language the model does not cover, or on-device unavailable; the
+      last four say that speech is transcribed in the cloud meanwhile. Approved
+      UI: /dev/preview/compare/on-device-speech-settings (owner, 19 Dec).
+    depends_on: [examples.settings]
+  - id: apple-on-device-speech.model-download
+    type: behavior
+    must: >
+      The app downloads the pinned model files once in the background after the
+      first launch, resumes interrupted downloads, verifies each file's size,
+      keeps them on the device (excluded from backups) and uses mobile data only
+      after the user allows it.
+    depends_on: [examples.download]
+  - id: apple-on-device-speech.vocabulary-hints
+    type: behavior
+    must: >
+      Recognition hints given to the on-device model are trimmed, de-duplicated
+      case-insensitively, at most 64 characters each and at most 100 per
+      session; they stay on the device.
+    depends_on: [examples.routing]
+
+applies_to:
+  rest_api:
+    required: false
+    role: Voice calls accept a text-only transcription mode (feature.video-call, video-call.audio.on-device-transcription).
+  cli:
+    required: false
+    role: The CLI has no microphone capture.
+  sdks:
+    required: false
+    role: SDKs have no microphone capture.
+    implementations:
+      npm: {required: false}
+      pip: {required: false}
+  gui:
+    required: true
+    parity: semantic
+    implementations:
+      web: {required: true}
+      apple: {required: true}
+    exceptions: []
+examples:
+  file: examples.yml
+  required_groups: [routing, settings, download]

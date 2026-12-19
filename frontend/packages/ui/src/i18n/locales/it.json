@@ -19145,6 +19145,41 @@
       },
       "remove_word": {
         "text": "Rimuovi parola"
+      },
+      "speech": {
+        "title": {
+          "text": "Dettatura"
+        },
+        "cloud_toggle": {
+          "text": "Trascrizione nel cloud"
+        },
+        "cloud_cost": {
+          "text": "Più precisa · {credits} crediti/min"
+        },
+        "note_cloud": {
+          "text": "Le tue registrazioni vengono inviate al nostro fornitore vocale e trasformate lì in testo. Costa {credits} crediti al minuto."
+        },
+        "note_device": {
+          "text": "La tua voce viene trasformata in testo su questo dispositivo. Non viene inviato nulla e non costa crediti. Leggermente meno precisa della trascrizione nel cloud."
+        },
+        "downloading": {
+          "text": "Download del modello vocale ({size})"
+        },
+        "note_downloading": {
+          "text": "Finché il download non è completo, la voce viene trascritta nel cloud."
+        },
+        "note_waiting_wifi": {
+          "text": "Il modello vocale ({size}) si scarica con il Wi-Fi. Fino ad allora la voce viene trascritta nel cloud."
+        },
+        "download_cellular": {
+          "text": "Scarica con i dati mobili"
+        },
+        "note_unsupported": {
+          "text": "La trascrizione sul dispositivo non supporta ancora la tua lingua, quindi la voce viene trascritta nel cloud."
+        },
+        "note_unavailable": {
+          "text": "La trascrizione sul dispositivo non è disponibile al momento, quindi la voce viene trascritta nel cloud."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22182,6 +22217,9 @@
     },
     "privacy_terms": {
       "text": "Informativa sulla privacy di OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "Questo dispositivo trascrive l'audio del microfono; a OpenMates arriva solo il testo (Mistral solo se attivi la trascrizione nel cloud). ElevenLabs v4 Turbo genera la voce dell'assistente dal testo della risposta e dalle impostazioni vocali. La conversazione usa il normale instradamento IA e le abilità di OpenMates. I fornitori possono conservare i dati delle richieste secondo le proprie politiche."
     }
   },
   "waiting_list": {

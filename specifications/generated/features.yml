@@ -4,13 +4,13 @@ schema_version: 2
 source: specifications/features.yml
 results_as_of: '2026-11-16'
 summary:
-  features: 135
+  features: 136
   enabled_on_prod: 120
   enabled_on_dev: 123
   status_by_surface:
     web:
       live: 4
-      partial: 21
+      partial: 22
       failing: 54
       not_run: 19
       implemented: 18
@@ -19,7 +19,7 @@ summary:
       tested: 12
       partial: 38
       failing: 5
-      not_run: 4
+      not_run: 5
       implemented: 39
       in_progress: 7
       planned: 5
@@ -29,7 +29,7 @@ summary:
       partial: 3
       failing: 1
       not_run: 2
-      not_planned: 1
+      not_planned: 2
     cli:
       partial: 20
       failing: 8
@@ -38,34 +38,34 @@ summary:
       in_progress: 3
       planned: 2
       unverified: 1
-      not_planned: 34
+      not_planned: 35
     tui:
       live: 2
       failing: 13
       not_run: 3
       implemented: 57
       in_progress: 9
-      not_planned: 51
+      not_planned: 52
     rest_api:
       live: 5
       tested: 2
       partial: 35
       failing: 16
       not_run: 32
-      implemented: 14
+      implemented: 15
       unverified: 1
       not_planned: 30
     sdk_npm:
       partial: 3
       not_run: 20
       implemented: 50
-      not_planned: 62
+      not_planned: 63
     sdk_pypi:
       partial: 3
       not_run: 18
       implemented: 42
       in_progress: 9
-      not_planned: 63
+      not_planned: 64
 unmapped:
   specifications: []
   apps: []
@@ -10487,7 +10487,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 63
+  assertions: 64
   surfaces:
     web:
       status: failing
@@ -10496,9 +10496,9 @@ features:
       assertions:
         passing: 34
         failing: 7
-        not_run: 19
+        not_run: 20
         missing: 10
-        counted: 70
+        counted: 71
       failing_tests:
       - frontend/apps/web_app/tests/components/voice-call-audio-gate.spec.ts › keeps continuous upload after an actual model
         fetch failure
@@ -10565,7 +10565,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/voiceCallMessages.test.ts
       - frontend/packages/ui/src/components/videocall/callAudio.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
-      unit_test_files: 82
+      unit_test_files: 83
     apple:
       status: partial
       source: tests
@@ -10574,8 +10574,8 @@ features:
         passing: 33
         failing: 0
         not_run: 0
-        missing: 23
-        counted: 56
+        missing: 24
+        counted: 57
       key_tests:
       - apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
       e2e_tests:
@@ -10649,9 +10649,9 @@ features:
       assertions:
         passing: 17
         failing: 0
-        not_run: 9
+        not_run: 10
         missing: 0
-        counted: 26
+        counted: 27
       key_tests:
       - backend/tests/test_voice_call_protocol.py
       - backend/tests/test_voice_call_admission.py
@@ -10661,9 +10661,9 @@ features:
       - backend/tests/test_voice_realtime_turn.py
       - backend/tests/test_voice_status.py
       - backend/tests/test_call_message_completed_handler.py
+      - backend/tests/test_voice_call_device_transcription.py
       - backend/tests/test_guest_voice_call.py
-      - backend/tests/test_preprocessing_voice_delivery.py
-      unit_test_files: 35
+      unit_test_files: 36
     sdk_npm:
       status: not_planned
       source: intent
@@ -21296,6 +21296,146 @@ features:
       status: not_planned
       source: intent
       intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_npm:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_pypi:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+- id: apple-on-device-speech
+  name: On-device speech to text
+  kind: apple
+  description: The Apple app transcribes dictation and voice-call speech on the phone by default; cloud transcription is a
+    paid opt-in.
+  specifications:
+  - id: feature.apple-on-device-speech
+    status: draft
+    path: specifications/features/apple-on-device-speech
+  apps: []
+  product_features: []
+  release: unreleased
+  flags:
+    ids:
+    - platform:ios
+    dev: disabled
+    prod: disabled
+  assertions: 5
+  surfaces:
+    web:
+      status: partial
+      source: tests
+      intent: planned
+      assertions:
+        passing: 1
+        failing: 0
+        not_run: 4
+        missing: 0
+        counted: 5
+      key_tests: []
+      e2e_tests:
+      - frontend/apps/web_app/tests/audio-recording.spec.ts
+      - frontend/apps/web_app/tests/components/settings-speech-to-text.spec.ts
+      key_unit_tests:
+      - frontend/packages/ui/src/services/__tests__/nativeSpeech.test.ts
+      - frontend/packages/ui/src/services/__tests__/voiceCallPrivacy.test.ts
+      unit_test_files: 2
+    apple:
+      status: not_run
+      source: tests
+      intent: implemented
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 3
+        missing: 2
+        counted: 5
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests:
+      - apple/OpenMatesTests/OnDeviceSpeechTests.swift
+      unit_test_files: 1
+      platforms:
+      - ios
+      - ipados
+      - macos
+    watchos:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    cli:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    tui:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    rest_api:
+      status: implemented
+      source: intent
+      intent: implemented
       assertions:
         passing: 0
         failing: 0

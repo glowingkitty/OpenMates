@@ -19145,6 +19145,41 @@
       },
       "remove_word": {
         "text": "Remover palavra"
+      },
+      "speech": {
+        "title": {
+          "text": "Voz para texto"
+        },
+        "cloud_toggle": {
+          "text": "Transcrição na nuvem"
+        },
+        "cloud_cost": {
+          "text": "Mais precisa · {credits} créditos/min"
+        },
+        "note_cloud": {
+          "text": "Suas gravações são enviadas ao nosso provedor de voz e convertidas em texto lá. Usa {credits} créditos por minuto."
+        },
+        "note_device": {
+          "text": "Sua fala é convertida em texto neste dispositivo. Nada é enviado e não custa créditos. Um pouco menos precisa que a transcrição na nuvem."
+        },
+        "downloading": {
+          "text": "Baixando o modelo de voz ({size})"
+        },
+        "note_downloading": {
+          "text": "Até o download terminar, a fala é transcrita na nuvem."
+        },
+        "note_waiting_wifi": {
+          "text": "O modelo de voz ({size}) é baixado no Wi-Fi. Até lá, a fala é transcrita na nuvem."
+        },
+        "download_cellular": {
+          "text": "Baixar com dados móveis"
+        },
+        "note_unsupported": {
+          "text": "A transcrição no dispositivo ainda não suporta seu idioma, então a fala é transcrita na nuvem."
+        },
+        "note_unavailable": {
+          "text": "A transcrição no dispositivo não está disponível agora, então a fala é transcrita na nuvem."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22182,6 +22217,9 @@
     },
     "privacy_terms": {
       "text": "Política de privacidade do OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "Este dispositivo transcreve o áudio do seu microfone; só o texto vai para a OpenMates (Mistral só se você ativar a transcrição na nuvem). O ElevenLabs v4 Turbo gera a voz do assistente a partir do texto da resposta e das configurações de voz. A conversa usa o roteamento de IA e as habilidades normais da OpenMates. Os provedores podem reter dados das solicitações conforme suas políticas."
     }
   },
   "waiting_list": {

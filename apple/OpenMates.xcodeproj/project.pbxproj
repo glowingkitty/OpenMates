@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		DCF2A4AC540D7971758FFD69 /* WebInterfaceShellUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A902DB3E97D4959BBFAEE565 /* WebInterfaceShellUITests.swift */; };
 		3F2E3ABF81D0307E596E137C /* WebInterfaceShellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F1B1F1BAA2B2F86561A3D6B /* WebInterfaceShellTests.swift */; };
+		07C0F0AA8BCD4BD09F51768A /* OnDeviceSpeechTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8824473F676EBD379B8DF4D0 /* OnDeviceSpeechTests.swift */; };
 		8EEB9264601F2EBE1D331AFC /* WebShellHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10EC520024E26626E3EF1C51 /* WebShellHostView.swift */; };
 		58D7F92604681C3071BF9161 /* WebShellHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10EC520024E26626E3EF1C51 /* WebShellHostView.swift */; };
 		5443EEA40898D5D330D2ECAA /* WebShellBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CB99CB5E1A466F605805553 /* WebShellBridge.swift */; };
@@ -2070,6 +2071,11 @@
 		1CB7DE9C0BA4CCA1FACCAA9F /* DevWebCardsFixtureData.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 839E4206CE73004B39697147 /* DevWebCardsFixtureData.generated.swift */; };
 		EED485AC8D4E17CE3FC5D091 /* DevWebCardsFixtureData.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 839E4206CE73004B39697147 /* DevWebCardsFixtureData.generated.swift */; };
 		AFA6C7351C5C01A6EA4015BD /* WebCardRendererParityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FE6A2E316D66364BA83BFA7 /* WebCardRendererParityUITests.swift */; };
+		83AE3A5C350494BF25037D63 /* VozModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7F30CB898645EACADC8A83A /* VozModelStore.swift */; };
+		DA47AAFFEA08C69EB154A507 /* VozSpeechEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFD907E1D15BB453CB3AF94C /* VozSpeechEngine.swift */; };
+		8FC85C10243B89F06FBA0BE1 /* WebShellSpeechBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C91BD2781485388F8609D1B /* WebShellSpeechBridge.swift */; };
+		0E78BBEBF543A951C3D4A393 /* Voz in Frameworks */ = {isa = PBXBuildFile; productRef = 49B238CDF1797A549D4A3DBE /* Voz */; };
+		D546C3B69A95AC636524869F /* DesertAnt in Frameworks */ = {isa = PBXBuildFile; productRef = 5546FD4390F4E95E07C6F8D9 /* DesertAnt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -2211,6 +2217,7 @@
 /* Begin PBXFileReference section */
 		A902DB3E97D4959BBFAEE565 /* WebInterfaceShellUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebInterfaceShellUITests.swift; sourceTree = "<group>"; };
 		5F1B1F1BAA2B2F86561A3D6B /* WebInterfaceShellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebInterfaceShellTests.swift; sourceTree = "<group>"; };
+		8824473F676EBD379B8DF4D0 /* OnDeviceSpeechTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceSpeechTests.swift; sourceTree = "<group>"; };
 		10EC520024E26626E3EF1C51 /* WebShellHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellHostView.swift; sourceTree = "<group>"; };
 		7CB99CB5E1A466F605805553 /* WebShellBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellBridge.swift; sourceTree = "<group>"; };
 		1D6017575F0B3AD123BD2C7F /* WebShellController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellController.swift; sourceTree = "<group>"; };
@@ -3388,6 +3395,9 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 		4F121456DF72EBCA784B6CB3 /* DevWebCardsFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevWebCardsFixture.swift; sourceTree = "<group>"; };
 		839E4206CE73004B39697147 /* DevWebCardsFixtureData.generated.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevWebCardsFixtureData.generated.swift; sourceTree = "<group>"; };
 		8FE6A2E316D66364BA83BFA7 /* WebCardRendererParityUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebCardRendererParityUITests.swift; sourceTree = "<group>"; };
+		E7F30CB898645EACADC8A83A /* VozModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VozModelStore.swift; sourceTree = "<group>"; };
+		AFD907E1D15BB453CB3AF94C /* VozSpeechEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VozSpeechEngine.swift; sourceTree = "<group>"; };
+		8C91BD2781485388F8609D1B /* WebShellSpeechBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellSpeechBridge.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -3430,6 +3440,8 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				937081E5E80DC495B77CDF59 /* Yams in Frameworks */,
 				64A4CB12763BC193FE3B5727 /* ZIPFoundation in Frameworks */,
 				5577523D5BC5AB9C57CFBF47 /* WhisperKit in Frameworks */,
+				0E78BBEBF543A951C3D4A393 /* Voz in Frameworks */,
+				D546C3B69A95AC636524869F /* DesertAnt in Frameworks */,
 				338A7AB5A16C9280407BCBB7 /* onnxruntime in Frameworks */,
 				E92B7F1166A5A201E793466E /* Tokenizers in Frameworks */,
 			);
@@ -3995,6 +4007,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				379DCEB7D3DD8202F9997A43 /* ChatStreamingLifecycleParityTests.swift */,
 				6DCBA9A000A8D4392D148778 /* ChatSyncParityTests.swift */,
 				5F1B1F1BAA2B2F86561A3D6B /* WebInterfaceShellTests.swift */,
+				8824473F676EBD379B8DF4D0 /* OnDeviceSpeechTests.swift */,
 				6CD39DCD25C0E4C6D5110E4D /* ChatTranscriptScrollStateTests.swift */,
 				5A8EB9F036698FC57AEA4CF4 /* ChatWindowLoadingTests.swift */,
 				E5167C86E076C22CE03EA6B7 /* ChatFocusActivationMergeTests.swift */,
@@ -4733,6 +4746,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				FAE9B1783D1676F513A95FB4 /* Intents */,
 				186756442E50F72C0CF44FB8 /* LiveActivities */,
 				9752CA570D340C5B57D914D2 /* LocalModels */,
+				A030792CA72206FD1127C1BE /* OnDeviceSpeech */,
 				C285A6C7CD48C01946345989 /* Models */,
 				303D64CA583C4C5F67E2A480 /* Networking */,
 				18D6176BD737B8E261C829A7 /* Persistence */,
@@ -5412,9 +5426,19 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				D22A641CD565EFBE9F018A90 /* WebShellDocumentSnapshot.swift */,
 				1D6017575F0B3AD123BD2C7F /* WebShellController.swift */,
 				7CB99CB5E1A466F605805553 /* WebShellBridge.swift */,
+				8C91BD2781485388F8609D1B /* WebShellSpeechBridge.swift */,
 				10EC520024E26626E3EF1C51 /* WebShellHostView.swift */,
 			);
 			path = WebShell;
+			sourceTree = "<group>";
+		};
+		A030792CA72206FD1127C1BE /* OnDeviceSpeech */ = {
+			isa = PBXGroup;
+			children = (
+				E7F30CB898645EACADC8A83A /* VozModelStore.swift */,
+				AFD907E1D15BB453CB3AF94C /* VozSpeechEngine.swift */,
+			);
+			path = OnDeviceSpeech;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -5469,6 +5493,8 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				E6A99673B154FFBE3DDEBF0A /* Yams */,
 				E7965903F17A77D22BF70FC8 /* ZIPFoundation */,
 				F3D14EBA5C9A2EF6D4093B35 /* WhisperKit */,
+				49B238CDF1797A549D4A3DBE /* Voz */,
+				5546FD4390F4E95E07C6F8D9 /* DesertAnt */,
 				C8339C09EEB47B1BEC814BE4 /* onnxruntime */,
 				7CE479E1DBE01C64E32B1112 /* Tokenizers */,
 			);
@@ -5833,6 +5859,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				F31F79F7B843A5405C05829E /* XCRemoteSwiftPackageReference "swift-sodium" */,
 				9B1BDAA9C80997394068F25F /* XCRemoteSwiftPackageReference "swift-tokenizers" */,
 				9D399ADA66CE184E44B88E21 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */,
+				CA624DF4BF4B8521E3A02E1D /* XCRemoteSwiftPackageReference "desert-ant-core" */,
 				BAA27C29955546ED1390EF00 /* XCRemoteSwiftPackageReference "Yams" */,
 				D8BEAD0407808ED6CCF61EBF /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
 			);
@@ -7507,6 +7534,9 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				547CF53890873B116A0B2291 /* WebCardRenderer.swift in Sources */,
 				8EEB9264601F2EBE1D331AFC /* WebShellHostView.swift in Sources */,
 				5443EEA40898D5D330D2ECAA /* WebShellBridge.swift in Sources */,
+				83AE3A5C350494BF25037D63 /* VozModelStore.swift in Sources */,
+				DA47AAFFEA08C69EB154A507 /* VozSpeechEngine.swift in Sources */,
+				8FC85C10243B89F06FBA0BE1 /* WebShellSpeechBridge.swift in Sources */,
 				ED2357C1FE9650FF57C17630 /* WebShellController.swift in Sources */,
 				24ED39A31A975507E716C0AD /* WebShellRoutes.swift in Sources */,
 				4B1A9C7FD3BEC5A40B1B258D /* WebShellDocumentSnapshot.swift in Sources */,
@@ -8108,6 +8138,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				9A554C4083E2DEFF37EC522E /* ChatStreamingLifecycleParityTests.swift in Sources */,
 				F924644781F0BA6F91AC67E8 /* ChatSyncParityTests.swift in Sources */,
 				3F2E3ABF81D0307E596E137C /* WebInterfaceShellTests.swift in Sources */,
+				07C0F0AA8BCD4BD09F51768A /* OnDeviceSpeechTests.swift in Sources */,
 				DC37D5483ABBFAD204F615DC /* ChatTranscriptScrollStateTests.swift in Sources */,
 				93CD7C0DC24CFD5D79B28B53 /* ChatWindowLoadingTests.swift in Sources */,
 				CE03226BE9F74B53366925FD /* ChatFocusActivationMergeTests.swift in Sources */,
@@ -8390,6 +8421,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				"HEADER_SEARCH_PATHS[sdk=iphoneos*][arch=arm64]" = "$(inherited) \"$(DERIVED_FILE_DIR)/LocalModelBridge/iphoneos/executorch.xcframework/ios-arm64/Headers\"";
 				"HEADER_SEARCH_PATHS[sdk=iphonesimulator*][arch=arm64]" = "$(inherited) \"$(DERIVED_FILE_DIR)/LocalModelBridge/iphonesimulator/executorch.xcframework/ios-arm64-simulator/Headers\"";
 				"HEADER_SEARCH_PATHS[sdk=macosx*][arch=arm64]" = "$(inherited) \"$(DERIVED_FILE_DIR)/LocalModelBridge/macosx/executorch.xcframework/macos-arm64/Headers\"";
+				DESERT_ANT_API_KEY = "";
 				INFOPLIST_FILE = OpenMates/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -8436,6 +8468,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				"HEADER_SEARCH_PATHS[sdk=iphoneos*][arch=arm64]" = "$(inherited) \"$(DERIVED_FILE_DIR)/LocalModelBridge/iphoneos/executorch.xcframework/ios-arm64/Headers\"";
 				"HEADER_SEARCH_PATHS[sdk=iphonesimulator*][arch=arm64]" = "$(inherited) \"$(DERIVED_FILE_DIR)/LocalModelBridge/iphonesimulator/executorch.xcframework/ios-arm64-simulator/Headers\"";
 				"HEADER_SEARCH_PATHS[sdk=macosx*][arch=arm64]" = "$(inherited) \"$(DERIVED_FILE_DIR)/LocalModelBridge/macosx/executorch.xcframework/macos-arm64/Headers\"";
+				DESERT_ANT_API_KEY = "";
 				INFOPLIST_FILE = OpenMates/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -9341,6 +9374,14 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				minimumVersion = 0.9.1;
 			};
 		};
+		CA624DF4BF4B8521E3A02E1D /* XCRemoteSwiftPackageReference "desert-ant-core" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Desert-Ant-Labs/desert-ant-core.git";
+			requirement = {
+				kind = exactVersion;
+				version = 6.0.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -9418,6 +9459,16 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 			isa = XCSwiftPackageProductDependency;
 			package = 9D399ADA66CE184E44B88E21 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */;
 			productName = WhisperKit;
+		};
+		49B238CDF1797A549D4A3DBE /* Voz */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CA624DF4BF4B8521E3A02E1D /* XCRemoteSwiftPackageReference "desert-ant-core" */;
+			productName = Voz;
+		};
+		5546FD4390F4E95E07C6F8D9 /* DesertAnt */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CA624DF4BF4B8521E3A02E1D /* XCRemoteSwiftPackageReference "desert-ant-core" */;
+			productName = DesertAnt;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

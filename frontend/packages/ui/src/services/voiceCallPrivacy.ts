@@ -4,6 +4,7 @@ import { text } from '../i18n/translations';
 import { notificationStore } from '../stores/notificationStore';
 import { getApiUrl } from '../config/api';
 import { externalLinks } from '../config/links';
+import { onDeviceTranscriptionActive } from './nativeSpeech';
 
 interface ProcessingAcknowledgement { version: 3; acknowledged: boolean; acknowledged_at: number | null }
 async function acknowledgement(signal: AbortSignal, save: boolean): Promise<ProcessingAcknowledgement> {
@@ -51,7 +52,8 @@ export async function ensureVoiceCallPrivacyAcknowledgement(signal: AbortSignal,
       const cancel = () => finish(false);
       notificationId = notificationStore.addNotificationWithOptions('info', {
         title: translate('voicecall.privacy_title'),
-        message: translate('voicecall.privacy_description'),
+        // Apple app with on-device speech: the phone, not Mistral, transcribes the caller.
+        message: translate(onDeviceTranscriptionActive() ? 'voicecall.privacy_description_on_device' : 'voicecall.privacy_description'),
         messageLink: { href: externalLinks.legal.privacyPolicy, label: translate('voicecall.privacy_terms') },
         duration: 0,
         dismissible: true,
