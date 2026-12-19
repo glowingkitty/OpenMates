@@ -34,6 +34,16 @@ def _project(workspace: Path | None, projects: Path) -> str:
     return UNKNOWN_PROJECT
 
 
+PROJECT_ENV = "OPENMATES_PUSH_PROJECT"
+
+
+def stated_project() -> str:
+    """Project label a trusted host service states for a push about another project's chat (or about
+    itself), when the pushing process runs in the OpenMates folder. Plain names only."""
+    value = os.environ.get(PROJECT_ENV, "").strip()
+    return value if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,62}", value) else ""
+
+
 def identity(chat_id: str, title: str = "", *, root: Path | None = None) -> tuple[str, str]:
     """Find the repo and title from the target chat, including when a timer posts."""
     from chat_coordinator_observe import transcript
@@ -53,7 +63,7 @@ def identity(chat_id: str, title: str = "", *, root: Path | None = None) -> tupl
     generated = next((row.get("aiTitle") for row in reversed(rows) if row.get("aiTitle")), "")
     title = custom or record.get("title") or title or registered.get("title") or (
         os.environ.get("CLAUDE_CHAT_TITLE", "") if local else "") or generated
-    return _project(workspace, (root or canonical_root()).resolve().parent), title
+    return stated_project() or _project(workspace, (root or canonical_root()).resolve().parent), title
 
 
 def header(project: str, title: str) -> str:
