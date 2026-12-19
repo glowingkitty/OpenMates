@@ -100,7 +100,7 @@ async function getReferralCodeFromSettings(page: any, screenshot: any): Promise<
 		// The purchase invoice is recorded asynchronously after the payment event,
 		// so the menu item can need a reload or two before it is offered.
 		let offered = false;
-		for (let attempt = 0; attempt < 4 && !offered; attempt++) {
+		for (let attempt = 0; attempt < 10 && !offered; attempt++) {
 			// A plain reload keeps the open "Purchase Successful" settings route in
 			// the URL hash, so the settings menu would never show; reopen the app
 			// without the hash instead.
