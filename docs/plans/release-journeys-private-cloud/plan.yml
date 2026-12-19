@@ -1,0 +1,26 @@
+schema_version: 2
+profile: concise
+id: release-journeys-private-cloud
+title: Run all 21 signup and billing release journeys for real in a private isolated sandbox
+status: implementing
+goal: >-
+  The release gate verifies real isolated evidence for all 21 signup, billing and core chat journeys
+  of the exact dev head, instead of failing closed. The 12 journeys that need the official-cloud
+  billing overlay run in a private sandbox with payment providers in test mode and a throwaway
+  database that is deleted after each run.
+scope:
+  - Add a private-cloud isolated stack profile that mounts the official-cloud overlay and seeds test-mode payment providers into the disposable Vault.
+  - Transfer the private overlay to the isolated runner through the existing private preparation transport, never through a public artifact or the repository.
+  - Run the 12 sandbox-only journeys plus the other release journeys in isolated CI (E2B runners when CI is full) and debug them until green.
+  - Replace the release gate step that fails by design with a check of the isolated evidence for the exact dev head; keep every other check and the fail-closed behavior for missing evidence.
+decisions:
+  - Owner decision 19 Dec 2026: the 12 journeys are not waived. E2B and GitHub CI test usage, including private sandboxes and per-run caps, never needs owner approval; a default technical per-run cap stays.
+  - Test-mode provider keys come from the dev server through the existing CI provider secret sync; missing keys are reported to the owner as `openmates server env set` commands with names only.
+  - No tunnel and no public webhook endpoint; provider webhooks are delivered by outbound forwarding or signed local requests.
+verification:
+  required:
+    - Isolated CI run of all 21 release specs green for the exact dev head.
+    - Release Gate and the release candidate check green on the release PR.
+    - Contract tests for the stack profile, transport and gate workflow.
+  limitations:
+    - Real card networks, live provider settlement and production keys are never used.

@@ -1264,3 +1264,119 @@ def test_container_memory_is_left_out_without_a_readable_cgroup():
     from scripts.ci_environment import container_memory_peak
 
     assert container_memory_peak("0" * 64) is None
+
+
+def _stage_overlay(tmp_path, monkeypatch):
+    import scripts.ci_environment as env
+
+    monkeypatch.setattr(env, "SOURCE", str(tmp_path))
+    overlay = tmp_path / env.PRIVATE_CLOUD_OVERLAY_RELATIVE
+    overlay.mkdir(parents=True)
+    return env, overlay
+
+
+def test_private_cloud_profile_mounts_overlay_and_keeps_keys_out(tmp_path, monkeypatch):
+    env, overlay = _stage_overlay(tmp_path, monkeypatch)
+    profile = env.compose_profile("a" * 40, private_cloud=True)
+    services = profile["services"]
+    mount = f"{overlay}:/app/openmatescloud:ro"
+    for name in ("api", "core-worker"):
+        service = services[name]
+        assert mount in service["volumes"]
+        assert service["environment"]["OPENMATES_DEPLOYMENT_MODE"] == "official_cloud"
+        assert service["environment"]["OPENMATES_CLOUD_OVERLAY_ENABLED"] == "true"
+        assert service["environment"]["OPENMATES_CLOUD_OVERLAY_PACKAGE"] == "OpenMatesCloud"
+        assert service["environment"]["OPENMATES_CI_ISOLATED"] == "1"
+        assert service["environment"]["HTTPS_PROXY"] == "http://runner-gateway:3128"
+    assert "OPENMATES_CI_MAIL_CAPTURE" in services["runner-gateway"]["environment"]
+    assert services["runner-gateway"]["environment"]["OPENMATES_CI_PRIVATE_CLOUD_PROXY"] == "1"
+    assert profile["networks"]["default"] == {"internal": True}
+    assert not any(mount in s.get("volumes", []) for n, s in services.items() if n == "cms")
+    dumped = json.dumps(profile)
+    assert not any(alias in dumped for alias in env.PRIVATE_CLOUD_ALIASES)
+    assert "sk_test" not in dumped
+
+
+def test_private_cloud_profile_fails_closed_without_overlay(tmp_path, monkeypatch):
+    import scripts.ci_environment as env
+
+    monkeypatch.setattr(env, "SOURCE", str(tmp_path))
+    with pytest.raises(ValueError, match="staged overlay"):
+        env.compose_profile("a" * 40, private_cloud=True)
+    (tmp_path / "test-results/ci-private").mkdir(parents=True)
+    real = tmp_path / "elsewhere"
+    (real / "backend/openmatescloud").mkdir(parents=True)
+    (tmp_path / "test-results/ci-private/cloud-overlay").symlink_to(real)
+    with pytest.raises(ValueError, match="symlink"):
+        env.compose_profile("a" * 40, private_cloud=True)
+
+
+@pytest.mark.parametrize(
+    "mixed",
+    [
+        {"real_inference": True},
+        {"public_provider": True},
+        {"storage_capacity": True},
+        {"ai_fixtures": True},
+        {"workflows": True},
+        {"uploads": True},
+    ],
+)
+def test_private_cloud_profile_rejects_mixed_profiles(tmp_path, monkeypatch, mixed):
+    env, _overlay = _stage_overlay(tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="own profile"):
+        env.compose_profile("a" * 40, private_cloud=True, **mixed)
+
+
+def test_private_cloud_gateway_allowlist_is_exact_test_mode_hosts(monkeypatch):
+    from scripts import ci_tcp_gateway as gateway
+
+    assert gateway.PRIVATE_CLOUD_HOSTS == {
+        "api.stripe.com",
+        "sandbox-b2b.revolut.com",
+        "invoicing.co",
+    }
+    assert "b2b.revolut.com" not in gateway.PRIVATE_CLOUD_HOSTS
+    assert gateway.provider_proxy_hosts(
+        {"OPENMATES_CI_PRIVATE_CLOUD_PROXY": "1"}
+    ) == gateway.PRIVATE_CLOUD_HOSTS
+    with pytest.raises(RuntimeError):
+        gateway.provider_proxy_hosts(
+            {"OPENMATES_CI_PRIVATE_CLOUD_PROXY": "1", "OPENMATES_CI_REAL_INFERENCE_PROXY": "1"}
+        )
+
+
+def test_private_cloud_seed_values_enforce_branch_and_test_mode_aliases():
+    from scripts.ci_environment import PROVIDER_KEY_ALIASES, private_cloud_seed_values
+
+    good = {
+        "CI_PRIVATE_CLOUD": "1",
+        "GITHUB_REF": "refs/heads/dev",
+        "OPENMATES_CI_CLOUD_STRIPE_SANDBOX_SECRET_KEY": "value-one",
+        "OPENMATES_CI_CLOUD_STRIPE_SANDBOX_WEBHOOK_SECRET": "value-two",
+    }
+    assert private_cloud_seed_values(good) == {
+        "stripe": {"sandbox_secret_key": "value-one", "sandbox_webhook_secret": "value-two"}
+    }
+    assert "OPENMATES_CI_CLOUD_STRIPE_SANDBOX_SECRET_KEY" in PROVIDER_KEY_ALIASES
+    for bad in (
+        {**good, "GITHUB_REF": "refs/heads/main"},
+        {**good, "CI_PRIVATE_CLOUD": "0"},
+        {**good, "OPENMATES_CI_CLOUD_STRIPE_PRODUCTION_SECRET_KEY": "x"},
+        {**good, "OPENMATES_CI_CLOUD_STRIPE_SANDBOX_WEBHOOK_SECRET": ""},
+        {**good, "OPENMATES_CI_CLOUD_INVOICE_NINJA_URL": "https://example.org",
+         "OPENMATES_CI_CLOUD_INVOICE_NINJA_SANDBOX_API_KEY": "k"},
+    ):
+        with pytest.raises(RuntimeError):
+            private_cloud_seed_values(bad)
+
+
+def test_private_cloud_specs_union_harness_and_candidate(tmp_path):
+    from scripts.ci_environment import private_cloud_specs
+
+    manifest = {"groups": {"private_cloud_journeys": {"specs": ["a.spec.ts"]}}}
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/ci_coverage_manifest.json").write_text(
+        json.dumps({"groups": {"private_cloud_journeys": {"specs": ["b.spec.ts"]}}})
+    )
+    assert private_cloud_specs(manifest, tmp_path) == {"a.spec.ts", "b.spec.ts"}

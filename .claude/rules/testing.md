@@ -310,3 +310,10 @@ tooling follow the normal delivery rules above.
 5. No video means not done: do not mark the Task Done or call the work
    verified. If capture is impossible, say why and what is unproven; only the
    user can waive the video.
+
+## E2B and CI usage is pre-approved (owner, 19 Dec)
+E2B and GitHub CI test runs, including private sandboxes (private cloud overlay,
+payment providers in test mode, throwaway database deleted after each run), never
+need owner approval. Keep a technical per-run cap as a default safety limit, but
+never ask Marco about E2B/CI usage, sandboxes or caps. Missing test-mode provider
+keys: send only `openmates server env set <NAME>` commands, never ask for values.

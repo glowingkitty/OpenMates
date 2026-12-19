@@ -44,6 +44,14 @@ CODEX_REAL_INFERENCE_HOSTS: frozenset[str] = frozenset({
     "api.inceptionlabs.ai",
     "api.typesafe.ai",
 })
+# Official-cloud billing journeys: test-mode (sandbox) provider APIs only. The
+# card provider serves test and live mode from one host; only test-mode keys are
+# ever seeded (see ci_environment.private_cloud_seed_values).
+PRIVATE_CLOUD_HOSTS: frozenset[str] = frozenset({
+    "api.stripe.com",
+    "sandbox-b2b.revolut.com",
+    "invoicing.co",
+})
 PROVIDER_PROXY_PORT = 3128
 MAX_PROXY_HEADER = 16384
 
@@ -153,6 +161,11 @@ def provider_proxy_hosts(environ) -> frozenset[str] | None:
     """Select one built-in egress policy. None disables the proxy."""
     real_inference = environ.get("OPENMATES_CI_REAL_INFERENCE_PROXY", "")
     public_provider = environ.get("OPENMATES_CI_PUBLIC_PROVIDER_PROXY") == "1"
+    private_cloud = environ.get("OPENMATES_CI_PRIVATE_CLOUD_PROXY") == "1"
+    if private_cloud:
+        if real_inference or public_provider:
+            raise RuntimeError("Private-cloud provider proxy never shares a run")
+        return PRIVATE_CLOUD_HOSTS
     if real_inference and public_provider:
         raise RuntimeError("Real-inference and replay provider proxies never share a run")
     if real_inference == "codex":

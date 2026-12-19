@@ -11,8 +11,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
-import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -162,31 +160,70 @@ def test_release_workflow_has_stable_fail_closed_gate() -> None:
     assert 'require_context "Vercel – open-mates-webapp"' in status_step["run"]
     assert 'require_context "Vercel – openmates-website"' in status_step["run"]
     assert 'require_context "$RELEASE_CONTEXT"' in status_step["run"]
-    assert jobs["core-journeys"]["strategy"]["fail-fast"] is False
-    assert jobs["core-journeys"]["with"]["checkout_ref"]
-    assert jobs["core-journeys"]["with"]["allow_credential_updates"] is False
-    assert "OPENMATES_TEST_ACCOUNTS_EXPANDED_JSON" in jobs["core-journeys"]["secrets"]
+    assert "core-journeys" not in jobs
+    assert "matrix" not in jobs["validate-source"].get("outputs", {})
+    deployment_steps = [step.get("name") for step in jobs["deployment-ready"]["steps"]]
+    assert "Reject retired shared-dev release verification" not in deployment_steps
+    assert "Require reachable dev endpoints" in deployment_steps
+    evidence_step = next(
+        step for step in jobs["isolated-evidence"]["steps"]
+        if step.get("name") == "Require isolated evidence for every release journey"
+    )
+    assert "release_journey_evidence.py verify --sha" in evidence_step["run"]
+    assert "set -euo pipefail" in evidence_step["run"]
+    smoke_steps = jobs["dev-origin-smoke"]["steps"]
+    assert any("dev-smoke/dev-smoke-reachability.spec.ts" in step.get("run", "") for step in smoke_steps)
     assert jobs["core-journeys-gate"]["if"] == "always()"
     assert jobs["core-journeys-gate"]["name"] == "Release Gate / Core Journeys"
+    assert set(jobs["core-journeys-gate"]["needs"]) == {
+        "validate-source", "deployment-ready", "isolated-evidence", "dev-origin-smoke",
+    }
     aggregate_step = jobs["core-journeys-gate"]["steps"][0]
-    assert "needs.core-journeys.result" in aggregate_step["env"]["CORE_RESULT"]
-    assert 'test "$CORE_RESULT" = "success"' in aggregate_step["run"]
+    for result in ("VALIDATE_RESULT", "DEPLOYMENT_RESULT", "EVIDENCE_RESULT", "SMOKE_RESULT"):
+        assert f'test "${result}" = "success"' in aggregate_step["run"]
 
 
-def test_release_workflow_runs_the_canonical_matrix_command(tmp_path: Path) -> None:
-    workflow = load_workflow("release-core-journeys.yml")
-    step = next(
-        step for step in workflow["jobs"]["validate-source"]["steps"]
-        if step.get("id") == "matrix"
-    )
-    output = tmp_path / "output"
-    subprocess.run(
-        ["bash", "-c", step["run"]], cwd=ROOT,
-        env={**os.environ, "GITHUB_OUTPUT": str(output)}, check=True,
-    )
-    key, value = output.read_text(encoding="utf-8").split("=", 1)
-    assert key == "matrix"
-    assert EXPECTED_RELEASE_BASELINE <= {entry["spec"] for entry in json.loads(value)["include"]}
+def _evidence_module():
+    return load_module("release_gate_evidence", ROOT / "scripts" / "release_journey_evidence.py")
+
+
+def _result(spec: str, **overrides):
+    result = {
+        "spec": spec, "exit_code": 0, "coverage_complete": True, "coverage_scope": "full-spec",
+        "error": None, "stats": {"expected": 3, "skipped": 0, "unexpected": 0, "flaky": 0},
+    }
+    result.update(overrides)
+    return result
+
+
+def _receipt(job_id: str, *results, state: str = "success", mode: str = "e2e"):
+    return {"id": job_id, "state": state, "mode": mode, "report": {"success": True, "results": list(results)}}
+
+
+def test_evidence_counts_only_full_unskipped_passing_specs() -> None:
+    evidence = _evidence_module()
+    zero = {"expected": 1, "skipped": 0, "unexpected": 0, "flaky": 0}
+    proven = evidence.proven_specs([
+        _receipt("job-a", _result("a.spec.ts"), _result("skipped.spec.ts", stats={**zero, "skipped": 1})),
+        _receipt("job-b", _result("flaky.spec.ts", stats={**zero, "flaky": 1})),
+        _receipt("job-c", _result("partial.spec.ts", coverage_scope="case")),
+        _receipt("job-d", _result("failed.spec.ts", exit_code=1)),
+        _receipt("job-e", _result("empty.spec.ts", stats={**zero, "expected": 0})),
+        _receipt("job-f", _result("wrong-mode.spec.ts"), mode="component"),
+        _receipt("job-g", _result("not-success.spec.ts"), state="failure"),
+    ])
+    assert proven == {"a.spec.ts": "job-a"}
+
+
+def test_evidence_set_hash_binds_the_exact_release_spec_set() -> None:
+    evidence = _evidence_module()
+    specs = evidence.release_specs()
+    text = evidence.description(len(specs), len(specs), specs)
+    assert evidence.status_matches(text, specs)
+    assert not evidence.status_matches(text, specs[:-1])
+    assert not evidence.status_matches(text.replace(f"{len(specs)}/{len(specs)}", f"{len(specs) - 1}/{len(specs)}"), specs)
+    assert not evidence.status_matches(f"{len(specs)}/{len(specs)} release journeys passed in isolated CI (set 000000000000)", specs)
+    assert evidence.missing_specs(["dev-smoke/dev-smoke-reachability.spec.ts", "x.spec.ts"], {}) == ["x.spec.ts"]
 
 
 def test_single_spec_workflow_rejects_retired_shared_dev_execution() -> None:

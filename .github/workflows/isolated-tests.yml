@@ -131,7 +131,8 @@ jobs:
       ${{ inputs.mode == 'e2e' &&
           ((inputs.specs_json == '["real-inference-web-voice-processing.spec.ts"]') && 'codex-web-voice' ||
            (inputs.specs_json == '["real-inference-tui-chat-processing.spec.ts"]' || inputs.specs_json == '["real-inference-tui-artifact-steering.spec.ts"]') && 'codex-real-inference' ||
-           !contains(inputs.specs_json, '"real-inference-web-voice-processing.spec.ts"') && startsWith(inputs.specs_json, '["real-inference-') && 'real-inference') || '' }}
+           !contains(inputs.specs_json, '"real-inference-web-voice-processing.spec.ts"') && startsWith(inputs.specs_json, '["real-inference-') && 'real-inference' ||
+           (contains(inputs.specs_json, '"buy-credits-flow.spec.ts"') || contains(inputs.specs_json, '"referral-signup-purchase.spec.ts"') || contains(inputs.specs_json, '"saved-payment-invoice-flow.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-managed.spec.ts"') || contains(inputs.specs_json, '"settings-gift-card-redemption.spec.ts"') || contains(inputs.specs_json, '"settings-support-stripe.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-managed.spec.ts"')) && 'private-cloud') || '' }}
     timeout-minutes: ${{ contains(inputs.specs_json, 'storage-capacity-target.spec.ts') && 2880 || inputs.mode == 'selfhost' && 120 || (inputs.mode == 'sdk-conformance' || inputs.mode == 'rust-wasm' || inputs.mode == 'rust-native-dev' || inputs.mode == 'rust-check') && 120 || (startsWith(inputs.specs_json, '["rust-core-') || startsWith(inputs.specs_json, '["web-rust-core-') || startsWith(inputs.specs_json, '["real-inference-') || inputs.web_rust_core == 'true') && 90 || inputs.mode == 'backend-probe' && 12 || 60 }}
     defaults:
       run:
@@ -450,6 +451,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 ../tooling/scripts/ci_capacity_config.py
+      - name: Stage private-cloud overlay
+        if: inputs.mode == 'e2e' && (contains(inputs.specs_json, '"buy-credits-flow.spec.ts"') || contains(inputs.specs_json, '"referral-signup-purchase.spec.ts"') || contains(inputs.specs_json, '"saved-payment-invoice-flow.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-managed.spec.ts"') || contains(inputs.specs_json, '"settings-gift-card-redemption.spec.ts"') || contains(inputs.specs_json, '"settings-support-stripe.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-managed.spec.ts"'))
+        env:
+          OPENMATES_CI_CLOUD_OVERLAY_B64: ${{ secrets.OPENMATES_CI_CLOUD_OVERLAY_B64 }}
+        run: python3 ../tooling/scripts/ci_cloud_overlay.py stage --dest test-results/ci-private/cloud-overlay
       - name: Prepare isolated stack
         id: profile
         if: inputs.mode == 'prepare' || inputs.mode == 'e2e' || inputs.mode == 'visual-smoke' || inputs.mode == 'backend-probe'
@@ -937,6 +943,32 @@ jobs:
         run: >-
           python3 ../tooling/scripts/ci_preparation_transport.py upload
           --directory test-results/ci-preparation
+      - name: Seed private-cloud sandbox providers
+        if: inputs.mode == 'e2e' && (contains(inputs.specs_json, '"buy-credits-flow.spec.ts"') || contains(inputs.specs_json, '"referral-signup-purchase.spec.ts"') || contains(inputs.specs_json, '"saved-payment-invoice-flow.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-managed.spec.ts"') || contains(inputs.specs_json, '"settings-gift-card-redemption.spec.ts"') || contains(inputs.specs_json, '"settings-support-stripe.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-managed.spec.ts"'))
+        env:
+          CI_PRIVATE_CLOUD: '1'
+          OPENMATES_CI_CLOUD_STRIPE_SANDBOX_SECRET_KEY: ${{ secrets.OPENMATES_CI_CLOUD_STRIPE_SANDBOX_SECRET_KEY }}
+          OPENMATES_CI_CLOUD_STRIPE_SANDBOX_WEBHOOK_SECRET: ${{ secrets.OPENMATES_CI_CLOUD_STRIPE_SANDBOX_WEBHOOK_SECRET }}
+          OPENMATES_CI_CLOUD_STRIPE_SANDBOX_PUBLIC_KEY: ${{ secrets.OPENMATES_CI_CLOUD_STRIPE_SANDBOX_PUBLIC_KEY }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_IBAN: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_IBAN }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_BIC: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_BIC }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_HOLDER_NAME: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_HOLDER_NAME }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_WEBHOOK_SECRET: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_WEBHOOK_SECRET }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_ID: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_ID }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_CLIENT_ID: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_CLIENT_ID }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_REFRESH_TOKEN: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_REFRESH_TOKEN }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_PRIVATE_KEY_PEM: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_PRIVATE_KEY_PEM }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_CLIENT_ASSERTION: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_CLIENT_ASSERTION }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_HOLDER_ADDRESS_LINE1: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_HOLDER_ADDRESS_LINE1 }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_HOLDER_ADDRESS_LINE2: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_HOLDER_ADDRESS_LINE2 }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_HOLDER_POSTAL_CODE: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_HOLDER_POSTAL_CODE }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_HOLDER_CITY: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_HOLDER_CITY }}
+          OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_HOLDER_COUNTRY: ${{ secrets.OPENMATES_CI_CLOUD_REVOLUT_BUSINESS_SANDBOX_ACCOUNT_HOLDER_COUNTRY }}
+          OPENMATES_CI_CLOUD_INVOICE_NINJA_URL: ${{ secrets.OPENMATES_CI_CLOUD_INVOICE_NINJA_URL }}
+          OPENMATES_CI_CLOUD_INVOICE_NINJA_SANDBOX_API_KEY: ${{ secrets.OPENMATES_CI_CLOUD_INVOICE_NINJA_SANDBOX_API_KEY }}
+        run: |
+          test "$GITHUB_REF" = 'refs/heads/dev'
+          python3 ../tooling/scripts/ci_environment.py seed
       - name: Start isolated backend
         if: >-
           (inputs.mode == 'e2e' || inputs.mode == 'visual-smoke') &&
@@ -954,6 +986,7 @@ jobs:
           OPENMATES_REAL_ANTHROPIC_API_KEY: ${{ secrets.OPENMATES_REAL_ANTHROPIC_API_KEY }}
           OPENMATES_REAL_E2B_API_KEY: ${{ secrets.OPENMATES_REAL_E2B_API_KEY }}
           OPENMATES_REAL_E2B_PROJECT_SANDBOX_TEMPLATE: ${{ secrets.OPENMATES_REAL_E2B_PROJECT_SANDBOX_TEMPLATE }}
+          CI_PRIVATE_CLOUD: ${{ inputs.mode == 'e2e' && (contains(inputs.specs_json, '"buy-credits-flow.spec.ts"') || contains(inputs.specs_json, '"referral-signup-purchase.spec.ts"') || contains(inputs.specs_json, '"saved-payment-invoice-flow.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-managed.spec.ts"') || contains(inputs.specs_json, '"settings-gift-card-redemption.spec.ts"') || contains(inputs.specs_json, '"settings-support-stripe.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-managed.spec.ts"')) && '1' || '' }}
         run: |
           python3 ../tooling/scripts/ci_environment.py start
           python3 ../tooling/scripts/ci_environment.py verify

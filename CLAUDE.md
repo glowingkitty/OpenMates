@@ -185,6 +185,11 @@ when a skill or this file points to it.
   provider per call. Treat any Anthropic fallback or billing error as no
   available credits. Use Gemini 3.8 Flash next, then Mercury 3.
 - Every behavior fix/feature updates relevant E2E coverage; never weaken tests.
+- E2B and GitHub CI test runs never need owner approval (owner, 19 Dec): plenty of
+  E2B credits, including private sandboxes with payment test-mode providers and a
+  throwaway database. A technical per-run cap may stay as a default safety limit;
+  never ask Marco about E2B/CI usage, sandboxes or caps. If test-mode provider
+  keys are missing, send only the `openmates server env set <NAME>` commands.
 - OpenMates verifies on isolated GitHub CI, with E2B runners when CI is full.
   For physical-device checks or owner-approved dev exceptions see
   `.claude/rules/testing.md` and `scripts/dev_server_test_guard.py`.
