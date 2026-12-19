@@ -44,70 +44,8 @@ pub(super) enum Field {
     Sql(String),
 }
 
-/// A request record keyed by column name, remembering the request's key order.
-///
-/// Directus builds INSERT column lists from the payload object, so key order is
-/// visible in its error messages. As in JS `JSON.parse`, a duplicate key keeps
-/// the position of its first occurrence and the value of its last.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Record {
-    fields: HashMap<String, Field>,
-    order: Vec<String>,
-}
-
-impl Record {
-    pub(super) fn new() -> Self {
-        Self::default()
-    }
-
-    /// Set `key`; a new key goes after the existing ones.
-    pub(super) fn insert(&mut self, key: String, field: Field) {
-        if !self.fields.contains_key(&key) {
-            self.order.push(key.clone());
-        }
-        self.fields.insert(key, field);
-    }
-
-    pub(super) fn get(&self, key: &str) -> Option<&Field> {
-        self.fields.get(key)
-    }
-
-    pub(super) fn remove(&mut self, key: &str) -> Option<Field> {
-        self.order.retain(|name| name != key);
-        self.fields.remove(key)
-    }
-
-    /// Position of `key` in request order, `None` when the request did not send it.
-    fn position(&self, key: &str) -> Option<usize> {
-        self.order.iter().position(|name| name == key)
-    }
-}
-
-/// The raw members of one JSON object in document order (serde_json's map is unordered).
-struct OrderedMembers(Vec<(String, Box<RawValue>)>);
-
-impl<'de> serde::Deserialize<'de> for OrderedMembers {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct Members;
-        impl<'de> serde::de::Visitor<'de> for Members {
-            type Value = OrderedMembers;
-            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-                formatter.write_str("a JSON object")
-            }
-            fn visit_map<A: serde::de::MapAccess<'de>>(
-                self,
-                mut map: A,
-            ) -> Result<Self::Value, A::Error> {
-                let mut members = Vec::new();
-                while let Some(member) = map.next_entry::<String, Box<RawValue>>()? {
-                    members.push(member);
-                }
-                Ok(OrderedMembers(members))
-            }
-        }
-        deserializer.deserialize_map(Members)
-    }
-}
+/// A request record keyed by column name (duplicate keys: last wins, as in JS).
+pub(super) type Record = HashMap<String, Field>;
 
 /// Parse the raw JSON text of one record.
 ///
@@ -115,9 +53,9 @@ impl<'de> serde::Deserialize<'de> for OrderedMembers {
 /// [`GatewayError::InvalidPayload`] when the text is not a JSON object.
 pub(super) fn parse_record(raw: &str) -> Result<Record, GatewayError> {
     let invalid = || GatewayError::InvalidPayload("Input should be an object".to_owned());
-    let OrderedMembers(members) = serde_json::from_str(raw).map_err(|_| invalid())?;
+    let map: HashMap<String, Box<RawValue>> = serde_json::from_str(raw).map_err(|_| invalid())?;
     let mut record = Record::new();
-    for (key, value) in members {
+    for (key, value) in map {
         let text = value.get();
         let field = if text.starts_with('{') || text.starts_with('[') {
             Field::Json(reserialize_json(text).ok_or(GatewayError::Internal)?)
@@ -197,9 +135,7 @@ fn validate(table: &Table, action: Action, record: &Record) -> Result<(), Gatewa
     }
 }
 
-/// Prepared `(column, value)` pairs ready for INSERT or UPDATE: the request's fields
-/// in request order, then values the specials add, in schema order (the key order
-/// of Directus' processed payload object, which knex turns into the column list).
+/// Prepared `(column, value)` pairs in schema order, ready for INSERT or UPDATE.
 ///
 /// # Errors
 /// `FAILED_VALIDATION` for required or null fields; [`GatewayError::Internal`] for a table
@@ -266,7 +202,5 @@ pub(super) fn prepare<'t>(
             prepared.push((column, value));
         }
     }
-    // Stable: columns the request did not send keep their schema order at the end.
-    prepared.sort_by_key(|(column, _)| record.position(&column.name).unwrap_or(usize::MAX));
     Ok(prepared)
 }

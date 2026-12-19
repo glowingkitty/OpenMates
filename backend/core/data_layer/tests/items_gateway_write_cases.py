@@ -144,7 +144,7 @@ def run_side(client: httpx.Client, steps: list[tuple[str, str, dict]]) -> list[s
 
 def step_difference(directus: list[str], gateway: list[str]) -> str | None:
     """Name the first differing step and the JSON path inside it, or None when all steps match."""
-    from items_gateway_support import align_database_rejection, first_difference
+    from items_gateway_support import align_database_rejection, align_insert_column_order, first_difference
 
     left, right = comparable(directus), comparable(gateway)
     if left == right:
@@ -156,11 +156,13 @@ def step_difference(directus: list[str], gateway: list[str]) -> str | None:
             return f"step {index}: status {d_status} != {g_status}: directus={directus[index][:400]} gateway={gateway[index][:400]}"
         if d_status == "500":
             d_body = align_database_rejection(d_body, g_body)
+            g_body = align_insert_column_order(d_body, g_body)
         problem = first_difference(d_body, g_body)
         if problem:
             return f"step {index} ({d_status}): {problem}"
     # Every step's status and body matched strictly (after aligning only a database
-    # rejection's SQL prefix), so the scenario matches.
+    # rejection's SQL prefix and Directus' unordered insert column list), so the
+    # scenario matches.
     return None
 
 

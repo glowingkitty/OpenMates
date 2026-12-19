@@ -16,6 +16,7 @@ import ast
 import hashlib
 import json
 import os
+import re
 import statistics
 import time
 from dataclasses import dataclass, field
@@ -157,6 +158,37 @@ def align_database_rejection(directus: Any, gateway: Any) -> Any:
             and message.endswith(f" - {gateway_message}")):
         return {**directus, "errors": [{**left, "message": gateway_message}]}
     return directus
+
+
+_KNEX_INSERT = re.compile(r'^insert into "([^"]+)" \(([^)]*)\) values \(([^)]*)\) returning "([^"]+)" - (.*)$', re.S)
+
+
+def align_insert_column_order(directus: Any, gateway: Any) -> Any:
+    """Return the gateway body with its knex insert columns in Directus' order, else unchanged.
+
+    Directus lists insert columns in its schema field order, which comes from an
+    unordered ``information_schema.columns`` query (``@directus/schema`` overview), so
+    that order is not reproducible. Only the column order is aligned, and only when
+    both sides render the same table, the same column set, the same placeholders,
+    the same returning key and the same Postgres message, with one
+    INTERNAL_SERVER_ERROR each.
+    """
+    try:
+        (left,), (right,) = directus["errors"], gateway["errors"]
+    except (KeyError, TypeError, ValueError):
+        return gateway
+    codes = (left.get("extensions", {}).get("code"), right.get("extensions", {}).get("code"))
+    if codes != ("INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR"):
+        return gateway
+    ours, theirs = (_KNEX_INSERT.match(str(side.get("message"))) for side in (right, left))
+    if not (ours and theirs):
+        return gateway
+    columns = lambda match: [name.strip() for name in match.group(2).split(",")]  # noqa: E731
+    same = (ours.group(1, 3, 4, 5) == theirs.group(1, 3, 4, 5)
+            and sorted(columns(ours)) == sorted(columns(theirs)) and len(set(columns(ours))) == len(columns(ours)))
+    if not same:
+        return gateway
+    return {**gateway, "errors": [{**right, "message": left["message"]}]}
 
 
 def compare_responses(case: Case, directus: httpx.Response, gateway: httpx.Response) -> str | None:

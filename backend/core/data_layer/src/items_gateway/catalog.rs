@@ -310,12 +310,17 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
         "SELECT c.relname::text AS rel, a.attname::text AS col, t.typname::text AS typ,
                 format_type(a.atttypid, NULL) AS data_type,
                 NOT a.attnotnull AS nullable,
-                (a.atthasdef OR a.attidentity <> '') AS has_default,
+                -- Directus' parseDefaultValue: text before the first `::`, trimmed,
+                -- `null` in any case is no default, so the column stays required.
+                ((a.atthasdef
+                  AND lower(btrim(split_part(pg_get_expr(d.adbin, d.adrelid), '::', 1))) <> 'null')
+                 OR a.attidentity <> '') AS has_default,
                 (a.attgenerated <> '') AS generated
          FROM pg_catalog.pg_class c
          JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
          JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
          JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
+         LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
          ORDER BY c.relname, a.attnum",
     )
@@ -353,8 +358,10 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
         .filter_map(|row| row.try_get("rel").ok())
         .collect();
 
-    // Directus answers 403 for tables that are not registered in directus_collections
-    // (collection-exists middleware over the schema built from that table).
+    // Sort fields of registered collections. Registration is optional: Directus'
+    // getSchema builds collections from every introspected table with a primary key,
+    // directus_collections only adds metadata (an earlier "unregistered = 403" rule
+    // came from a Directus whose cached schema predated those tables).
     let registered = sqlx::query("SELECT collection::text AS rel, sort_field::text AS sort_field FROM public.directus_collections")
         .fetch_all(pool)
         .await
@@ -388,7 +395,8 @@ pub(crate) async fn load(pool: &PgPool) -> Result<Catalog, StartupError> {
         if rel.starts_with("directus_") && rel != "directus_users" {
             continue;
         }
-        if rel != "directus_users" && !sort_fields.contains_key(&rel) {
+        // getSchema skips names with a space; DB_EXCLUDE_TABLES defaults to these two.
+        if rel.contains(' ') || rel == "spatial_ref_sys" || rel == "sysdiagrams" {
             continue;
         }
         let name: String = row.try_get("col").map_err(|_| StartupError::Database)?;
