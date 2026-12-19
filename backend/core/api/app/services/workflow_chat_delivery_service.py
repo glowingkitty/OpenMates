@@ -21,7 +21,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Protocol
 
 import httpx
-from backend.core.api.app.services.directus import sync_admin_token
+from backend.core.api.app.services.directus import items_gateway_routing, sync_admin_token
 
 from backend.shared.python_utils.content_hasher import hash_owner_id
 
@@ -289,6 +289,13 @@ class DirectusWorkflowChatDeliveryRepository:
         # Fresh reads are required for claim CAS, run deletion fences and delivery ACKs.
         if method.upper() == "GET":
             headers["Cache-Control"] = "no-store"
+        # The Rust items gateway (TASK-5733) serves routed collections from PostgreSQL
+        # with its own service token: always fresh, no Directus login.
+        routed = items_gateway_routing.resolve_sync(method, f"{self.base_url}{path}", self.base_url)
+        if routed is not None:
+            response = routed[0].request(method, routed[1], headers=headers, **kwargs)
+            response.raise_for_status()
+            return response
         headers.setdefault("Authorization", f"Bearer {self._token()}")
         response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
         if 200 <= response.status_code < 300:

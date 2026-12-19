@@ -96,3 +96,43 @@ def test_sync_client_fails_loudly_on_incomplete_configuration(monkeypatch):
     monkeypatch.setenv("OPENMATES_DATA_ITEMS_TOKEN", TOKEN)
     client = data_layer_client.create_sync_client("OPENMATES_DATA_ITEMS_BACKEND", "OPENMATES_DATA_ITEMS_TOKEN")
     assert isinstance(client, httpx.Client) and str(client.base_url) == "http://data-layer:8073/"
+
+
+def test_chat_delivery_reads_go_to_the_gateway_without_a_directus_login(monkeypatch):
+    from backend.core.api.app.services.workflow_chat_delivery_service import DirectusWorkflowChatDeliveryRepository
+
+    requests = []
+    _gateway(monkeypatch, requests)
+    repository = DirectusWorkflowChatDeliveryRepository(base_url="http://cms:8055", token=DIRECTUS_PLACEHOLDER)
+
+    def directus(request):
+        requests.append(("directus", request))
+        return httpx.Response(200, json={"data": [{"id": "from-directus"}]})
+
+    repository._client = httpx.Client(transport=httpx.MockTransport(directus))
+    repository._token = lambda: pytest.fail("a routed delivery read must not log in to Directus")
+
+    assert repository._get_items({"chat_id": {"_eq": "c1"}}) == [{"id": "from-rust"}]
+    (target, request), = requests
+    assert target == "gateway"
+    assert request.url.path == "/items/workflow_chat_deliveries"
+    assert request.headers["authorization"] == f"Bearer {TOKEN}"
+    assert request.headers["cache-control"] == "no-store"
+
+
+def test_unlisted_chat_delivery_writes_stay_on_directus(monkeypatch):
+    from backend.core.api.app.services.workflow_chat_delivery_service import DirectusWorkflowChatDeliveryRepository
+
+    requests = []
+    _gateway(monkeypatch, requests, write_collections="chats")
+    repository = DirectusWorkflowChatDeliveryRepository(base_url="http://cms:8055", token=DIRECTUS_PLACEHOLDER)
+
+    def directus(request):
+        requests.append(("directus", request))
+        return httpx.Response(200, json={"data": {}})
+
+    repository._client = httpx.Client(transport=httpx.MockTransport(directus))
+    repository._patch_item("d1", {"status": "acknowledged"})
+    (target, request), = requests
+    assert target == "directus"
+    assert request.headers["authorization"] == f"Bearer {DIRECTUS_PLACEHOLDER}"
