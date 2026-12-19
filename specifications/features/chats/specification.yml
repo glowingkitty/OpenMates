@@ -440,7 +440,9 @@ assertions:
     content lines below) and only its lines shimmer. A preview that arrives within moments (cached chats) simply
     takes its place; a later one fades in over it in the same space. A renderer that clears its slot while it
     waits for data gets the placeholder back instead of an empty gap. The code card starts its code under the
-    header and fades out at the bottom instead of cutting a line.
+    header and fades out at the bottom instead of cutting a line. Messages already on screen when a chat opens
+    show their text in the same frame as the rest of the chat, and a large embed preview shown before keeps its
+    last rendered height when its chat is opened again, so nothing on screen moves after the text appears.
   depends_on:
   - models.AssistantRenderDocument
   - examples.assistant_rendering

@@ -179,7 +179,7 @@ async function measureOpen(page: any, frames: { at: number; dir: string; type: s
 			const view = scroller?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
 			return r.bottom > Math.max(0, view.top) && r.top < Math.min(window.innerHeight, view.bottom) && r.height > 0;
 		};
-		const state = w.__openSpeed = { clickAt: null as number | null, firstAt: null as number | null, shifts: [] as { at: number; value: number; sources: string[] }[], lateLabels: [] as string[],
+		const state = w.__openSpeed = { clickAt: null as number | null, firstAt: null as number | null, shifts: [] as { at: number; value: number; sources: string[] }[], lateLabels: [] as string[], msgHeights: new Map<Element, number>(), heightChanges: [] as string[], blockHeights: new Map<Element, number>(), blockChanges: [] as string[], slotMounts: [] as string[],
 			embedsAtFirst: 0, cardsAtFirst: 0, maxEmbeds: 0, lateVisible: 0, lateOffscreen: 0, placeholdersAtFirst: 0, heightAtFirst: 0, lastChange: null as number | null, sig: '', done: false, observer: null as PerformanceObserver | null };
 		state.observer = new PerformanceObserver((list) => {
 			for (const entry of list.getEntries() as any[]) state.shifts.push({ at: entry.startTime, value: entry.value,
@@ -196,6 +196,7 @@ async function measureOpen(page: any, frames: { at: number; dir: string; type: s
 				for (const el of slotElements) {
 					if (w.__openSpeedSeen.has(el)) continue;
 					w.__openSpeedSeen.add(el);
+					if (state.slotMounts.length < 24) state.slotMounts.push(`${Math.round(performance.now() - (state.clickAt as number))}ms ${w.__openSpeedLabel(el)}${el.closest('p') ? ' in-paragraph' : ''}`);
 					if (state.firstAt === null) continue;
 					if (w.__openSpeedOnScreen(el)) {
 						state.lateVisible++;
@@ -203,7 +204,34 @@ async function measureOpen(page: any, frames: { at: number; dir: string; type: s
 					}
 					else state.lateOffscreen++;
 				}
-				const messages = history?.querySelectorAll('[data-message-id]').length ?? 0;
+				// Per-message height changes after the click (contentless: index, time, delta, on screen).
+				const messageEls = [...(history?.querySelectorAll('[data-message-id]') ?? [])];
+				messageEls.forEach((el, index) => {
+					const h = Math.round(el.getBoundingClientRect().height);
+					const prev = state.msgHeights.get(el);
+					state.msgHeights.set(el, h);
+					if (prev === undefined || prev === h || state.heightChanges.length >= 24) return;
+					const at = Math.round(performance.now() - (state.clickAt as number));
+					state.heightChanges.push(`${at}ms m${index} ${prev}->${h}${w.__openSpeedOnScreen(el) ? ' on-screen' : ''}`);
+				});
+				// Block-level changes inside the messages (top-level document children), to name what resizes.
+				messageEls.forEach((msgEl, index) => {
+					const root = msgEl.querySelector('.ProseMirror');
+					if (!root) return;
+					[...root.children].forEach((block, b) => {
+						const h = Math.round(block.getBoundingClientRect().height);
+						const prev = state.blockHeights.get(block);
+						state.blockHeights.set(block, h);
+						const at = Math.round(performance.now() - (state.clickAt as number));
+						if (state.blockChanges.length >= 40) return;
+						if (prev === undefined) {
+							if (h > 150) state.blockChanges.push(`${at}ms m${index} b${b} new ${h} ${w.__openSpeedLabel(block)}`);
+						} else if (Math.abs(prev - h) > 20) {
+							state.blockChanges.push(`${at}ms m${index} b${b} ${prev}->${h} ${w.__openSpeedLabel(block)}`);
+						}
+					});
+				});
+				const messages = messageEls.length;
 				const height = Math.round(history?.getBoundingClientRect().height ?? 0);
 				const sig = `${messages}:${embeds}:${height}`;
 				if (sig !== state.sig) { state.sig = sig; state.lastChange = performance.now(); }
@@ -252,6 +280,9 @@ async function measureOpen(page: any, frames: { at: number; dir: string; type: s
 			late_visible_slots: s.lateVisible,
 			late_offscreen_slots: s.lateOffscreen,
 			late_visible_labels: s.lateLabels,
+			message_height_changes: s.heightChanges,
+			block_height_changes: s.blockChanges,
+			embed_slot_mounts: s.slotMounts,
 			shifts_after_first_readable: s.shifts.filter((e: { at: number }) => s.firstAt !== null && e.at >= s.firstAt)
 				.slice(0, 8).map((e: { at: number; value: number; sources: string[] }) => `${Math.round(e.at - s.firstAt)}ms ${e.value.toFixed(4)} ${e.sources.join(' | ')}`),
 			cards_at_first_readable: s.cardsAtFirst ?? 0,
