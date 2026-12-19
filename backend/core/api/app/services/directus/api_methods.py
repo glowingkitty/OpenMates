@@ -293,11 +293,11 @@ async def delete_item(self, collection: str, item_id: str, admin_required: bool 
     url = f"{self.base_url}/items/{collection}/{item_id}"
     
     try:
+        # No explicit credential: _make_api_request uses the shared cached admin
+        # token (refreshing it on expiry) or the Rust gateway's own service token.
+        # A login here cost ~500 ms of Directus argon2 on every call.
         headers = {}
-        if admin_required:
-            token = await self.login_admin()
-            headers["Authorization"] = f"Bearer {token}"
-        
+
         response = await self._make_api_request("DELETE", url, headers=headers)
         
         if 200 <= response.status_code < 300:
@@ -333,10 +333,10 @@ async def delete_items(self, collection: str, filter_dict: dict, admin_required:
     url = f"{self.base_url}/items/{collection}"
 
     try:
+        # No explicit credential: _make_api_request uses the shared cached admin
+        # token (refreshing it on expiry) or the Rust gateway's own service token.
+        # A login here cost ~500 ms of Directus argon2 on every sweep.
         headers = {}
-        if admin_required:
-            token = await self.login_admin()
-            headers["Authorization"] = f"Bearer {token}"
 
         # Step 1: Fetch IDs of items matching the filter
         fetch_params = {
