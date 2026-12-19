@@ -102,6 +102,10 @@ SSD_MISSING_EXIT = 75
 SSD_WATCH_IDENTITY = "openmates-mac-ssd-watch"
 SIMULATED_MISSING_UUID = "00000000-0000-0000-0000-000000000000"
 GUARD_STALE_SECONDS = 3 * 600 + 300
+# macOS privacy protection keeps the launchd guard from writing to the external volume, so the
+# moves it cannot make run over ssh as a maintenance pass, at most once per this interval.
+GUARD_HANDOFF_SECONDS = 30 * 60
+SETTLING = "changed in the last minutes"
 SSD_QUESTION = ('❓ Build Mac: the Xcode data SSD "Photos & More" is not mounted (or still locked), so Mac '
                 "builds are stopped; they never fall back to the internal disk. Can you plug it in and unlock it? "
                 "Recommendation: connect it now; stopped builds restart on their own within 10 minutes.")
@@ -456,6 +460,18 @@ def _alert_once(kind: str, text: str, alert) -> bool:
     return False
 
 
+def _guard_needs_handoff(guard: dict, entries: list[dict], now: float) -> bool:
+    """True when the Mac guard left build data on the internal disk for a reason other than an
+    active build, and no maintenance is queued, running or finished within the handoff interval."""
+    stuck = [path for path, why in (guard.get("skipped") or {}).items() if SETTLING not in str(why)]
+    if not stuck and not guard.get("errors"):
+        return False
+    return not any(e["app"] == MAINTENANCE_APP and (
+        e["status"] in ("waiting", "running")
+        or now - float(e.get("finished_at") or e.get("enqueued_at") or 0) < GUARD_HANDOFF_SECONDS)
+        for e in entries)
+
+
 def ssd_check(reader=None, alert=None, notify: Notify = notify_chat, simulate: bool = False) -> dict:
     """Timer pass: alert once per spell, requeue ssd_blocked builds when the SSD is back,
     queue a maintenance when the Mac guard is missing or stale. `simulate` checks an unknown
@@ -484,6 +500,8 @@ def ssd_check(reader=None, alert=None, notify: Notify = notify_chat, simulate: b
         if status.get("ssd_mounted") and (not status.get("guard_loaded")
                                           or time.time() - int(guard.get("checked_at") or 0) > GUARD_STALE_SECONDS):
             report["maintenance"] = _add_maintenance(entries, "build-data guard missing or stale")["id"]
+        elif status.get("ssd_mounted") and _guard_needs_handoff(guard, entries, time.time()):
+            report["maintenance"] = _add_maintenance(entries, "build data the Mac guard could not move")["id"]
         _save(entries)
     report["requeued"] = requeued
     if requeued or report.get("maintenance"):

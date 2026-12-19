@@ -56,6 +56,11 @@ policy `build_data_guard`, code `scripts/_mac_build_data_guard.py`.
   standard Xcode folders (above), then moves every existing `link_roots` folder (every project's
   `apple/build`, `.local`, `target`, simulator checkouts, `~/*-build`, `~/*-dSYMs`, DeviceSupport,
   Previews, SwiftPM, CocoaPods and cargo caches) to `<data root>/home/<same path>` and leaves a link.
+  macOS privacy protection (TCC) refuses a launchd job write access to the external volume, so the
+  agent's own moves fail with `Operation not permitted`; it still sets the Xcode defaults, finds every
+  internal build folder and raises the alerts. The dev-host SSD watch reads its status every 10 minutes
+  and, when the guard left a folder behind for any reason except an active build, queues one ssh
+  maintenance pass (which has the access) at most every 30 minutes.
   Rebuildable `dd`/`DerivedData` folders inside are deleted instead of copied; everything else is
   moved, never deleted. A folder changed in the last 20 minutes waits for the next pass; `never_move`
   (Pictures, Movies, Documents, keychains, simulator devices, marketing originals) is never touched.

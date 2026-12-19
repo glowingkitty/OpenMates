@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from importlib import import_module
 from pathlib import Path
 
@@ -494,6 +495,23 @@ def test_ssd_check_alerts_on_low_internal_space_and_queues_maintenance_for_a_sta
     report = q.ssd_check(reader=lambda *a: status, alert=lambda text: sent.append(text) or True)
     assert report["alert_kind"] == "low_free_space" and "8 GiB free" in sent[0] and "App/apple/build" in sent[0]
     assert report["maintenance"] and [e["app"] for e in q._load()] == [q.MAINTENANCE_APP]
+
+
+def test_ssd_check_hands_moves_the_mac_guard_could_not_make_to_one_maintenance(monkeypatch):
+    monkeypatch.setattr(q, "start_worker_detached", lambda: None)
+    blocked = {"ssd_mounted": True, "internal_free": 30 * 1024 ** 3, "guard_loaded": True,
+               "guard": {"checked_at": time.time(), "errors": ["/Users/x/git/App/apple/build: PermissionError"],
+                         "skipped": {"/Users/x/git/App/apple/build": "PermissionError: Operation not permitted"}}}
+    first = q.ssd_check(reader=lambda *a: blocked, alert=lambda text: True)
+    again = q.ssd_check(reader=lambda *a: blocked, alert=lambda text: True)
+    assert first["maintenance"] and "maintenance" not in again  # one pass already waits
+    assert [e["app"] for e in q._load()] == [q.MAINTENANCE_APP]
+    settling = {**blocked, "guard": {"checked_at": time.time(), "errors": [],
+                                     "skipped": {"/Users/x/git/App/apple/build": "changed in the last minutes"}}}
+    entries = q._load()
+    entries[0].update(status="done", finished_at=time.time() - 3600)
+    q._save(entries)
+    assert "maintenance" not in q.ssd_check(reader=lambda *a: settling, alert=lambda text: True)
 
 
 def test_simulated_unmount_checks_an_unknown_uuid_and_never_alerts(monkeypatch):
