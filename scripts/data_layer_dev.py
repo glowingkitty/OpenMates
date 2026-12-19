@@ -249,6 +249,12 @@ def apply_migrations() -> list[str]:
     return applied
 
 
+def pending_migrations() -> list[str]:
+    """Migration files the host ledger has not recorded as applied yet."""
+    ledger = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {}
+    return [m.name for m in sorted(MIGRATIONS.glob("*.sql")) if m.name not in ledger]
+
+
 def provision(area: str, rotate: bool) -> None:
     """Create or reuse the area's logins and write their credentials."""
     applied = apply_migrations()
@@ -349,6 +355,10 @@ def switch(area: str, target: str, session: str, dry_run: bool) -> None:
         missing = [w.token_env for w in AREAS[area]["workloads"] if not root_env.get(w.token_env)]
         if missing or not root_env.get("OPENMATES_DATA_URL"):
             raise RuntimeError(f"Run provision --area {area} first (missing: {', '.join(missing) or 'URL'})")
+        # A switch only rebuilds the Python services; grants for newly routed tables
+        # come from migrations, which provision applies.
+        if pending := pending_migrations():
+            raise RuntimeError(f"Run provision --area {area} first (pending migrations: {', '.join(pending)})")
         if required := AREAS[area].get("requires"):
             base, base_target = required
             if not _is_active(root_env, AREAS[base][base_target]):

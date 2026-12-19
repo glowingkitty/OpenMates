@@ -26,6 +26,7 @@ itself) can move module by module.
 | files (upload, file and embed tables) | 18 Dec 22:50 | no | `switch --area files --to directus` |
 | reads (every other `/items` read, `*`) | 19 Dec 02:45 | no | `switch --area reads --to directus` |
 | writes (82 tables, Projects and archive rollout included) | 19 Dec 05:24 | no | `switch --area writes --to directus` |
+| writes: `signup_funnel_daily`, `workflow_chat_deliveries` (migration 0019) | 19 Dec 21:31 | no | same switch |
 
 None is deletable yet: no area has shipped in a release.
 
@@ -50,7 +51,8 @@ None is deletable yet: no area has shipped in a release.
 
 ### reads, writes
 - Directus REST `GET /items/*` for every table, and `POST/PATCH/DELETE
-  /items/<table>` for the 82 tables in `OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS`.
+  /items/<table>` for the 84 tables in `OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS`.
+  With these, no backend `/items` call reaches Directus on dev any more.
 - Python: the Directus branch of `items_gateway_routing.resolve()` /
   `resolve_sync()` callers (`DirectusService._make_api_request`, workflow
   store, workflow chat delivery) for routed calls.
@@ -69,8 +71,8 @@ None is deletable yet: no area has shipped in a release.
   `provider-spend-transaction`, `specification-transaction`,
   `storage-usage-metering`.
 - `/users` writes (184 call sites including auth fields) and `/auth/login`.
-- `/items` writes for tables not yet in the write list (e.g.
-  `signup_funnel_daily`, `workflow_chat_deliveries`).
+- `/items` writes for billing records and server admin grants (kept on Directus on
+  purpose until their own parity cases exist).
 
 ## Memory
 

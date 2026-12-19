@@ -70,6 +70,7 @@ def test_voice_switch_is_refused_while_chat_is_on_directus(tmp_path, monkeypatch
     env.write_text("OPENMATES_DATA_URL=http://data-layer:8073/\nOPENMATES_DATA_ITEMS_TOKEN=a\n"
                    "OPENMATES_DATA_ITEMS_WRITE_TOKEN=b\nOPENMATES_DATA_ITEMS_BACKEND=directus\n")
     monkeypatch.setattr(helper, "ROOT_ENV", env)
+    monkeypatch.setattr(helper, "pending_migrations", lambda: [])
     monkeypatch.setattr(helper, "python_services", lambda: pytest.fail("must refuse before touching services"))
     with pytest.raises(RuntimeError, match="Switch chat to rust before voice"):
         helper.switch("voice", "rust", "s1", dry_run=True)
@@ -102,6 +103,7 @@ def _root_env(tmp_path, monkeypatch, **switches):
     monkeypatch.setattr(helper, "ROOT_ENV", env)
     # The trigger grant check reads the dev database; tests decide its answer.
     monkeypatch.setattr(helper.data_layer_trigger_grants, "missing_grants", lambda psql, tables: [])
+    monkeypatch.setattr(helper, "pending_migrations", lambda: [])
 
 
 def test_files_switch_is_refused_until_voice_tables_are_routed(tmp_path, monkeypatch):
@@ -161,3 +163,26 @@ def test_writes_switch_is_refused_while_a_trigger_needs_a_missing_grant(tmp_path
         helper.switch("writes", "rust", "s1", dry_run=True)
     assert "user_tasks" in seen[0]
 
+
+
+def test_switch_to_rust_is_refused_while_a_migration_is_not_applied(tmp_path, monkeypatch):
+    # A newly routed table gets its grant from a migration; switching first would send
+    # its writes to a gateway role that may not touch it yet (permission denied).
+    _root_env(tmp_path, monkeypatch, OPENMATES_DATA_ITEMS_BACKEND="rust", OPENMATES_DATA_ITEMS_COLLECTIONS="*",
+              OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS=helper.FILES_COLLECTIONS)
+    monkeypatch.setattr(helper, "pending_migrations", lambda: ["0019_items_gateway_stats_delivery_writer.sql"])
+    monkeypatch.setattr(helper, "python_services", lambda: pytest.fail("must refuse before touching services"))
+    with pytest.raises(RuntimeError, match="Run provision --area writes first .pending migrations: 0019_"):
+        helper.switch("writes", "rust", "s1", dry_run=True)
+
+
+def test_pending_migrations_lists_files_missing_from_the_ledger(tmp_path, monkeypatch):
+    migrations = tmp_path / "migrations"
+    migrations.mkdir()
+    for name in ("0001_a.sql", "0002_b.sql"):
+        (migrations / name).write_text("SELECT 1;")
+    ledger = tmp_path / "ledger.json"
+    ledger.write_text('{"0001_a.sql": "x"}')
+    monkeypatch.setattr(helper, "MIGRATIONS", migrations)
+    monkeypatch.setattr(helper, "LEDGER", ledger)
+    assert helper.pending_migrations() == ["0002_b.sql"]
