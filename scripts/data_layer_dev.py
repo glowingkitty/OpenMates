@@ -90,7 +90,7 @@ EVERYDAY_WRITE_COLLECTIONS = FILES_COLLECTIONS + "," + ",".join("""
     user_plan_key_wrappers user_plan_learnings user_plan_reference_patterns
     user_plan_revisions user_plans user_plan_verification_runs user_plan_verifications
     user_task_execution_contexts user_task_key_wrappers user_work_dependencies webhooks
-    workspace_change_archives
+    workspace_change_archives signup_funnel_daily workflow_chat_deliveries
 """.split())
 AREAS = {
     "chat": {

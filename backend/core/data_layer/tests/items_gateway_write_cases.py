@@ -47,6 +47,8 @@ WRITE_COLLECTIONS = (
     "user_plan_revisions", "user_plans", "user_plan_verification_runs", "user_plan_verifications",
     "user_task_execution_contexts", "user_task_key_wrappers", "user_work_dependencies", "webhooks",
     "workspace_change_archives",
+    # Last REST writers: daily signup funnel counters and workflow chat deliveries.
+    "signup_funnel_daily", "workflow_chat_deliveries",
 )
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?")
