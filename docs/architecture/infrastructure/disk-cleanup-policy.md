@@ -61,6 +61,11 @@ policy `build_data_guard`, code `scripts/_mac_build_data_guard.py`.
   internal build folder and raises the alerts. The dev-host SSD watch reads its status every 10 minutes
   and, when the guard left a folder behind for any reason except an active build, queues one ssh
   maintenance pass (which has the access) at most every 30 minutes.
+  Each pass also writes every linked folder into its checkout's local `.git/info/exclude`
+  (`/apple/build`, `/.local`, never committed). Ignore rules with a trailing slash (`apple/build/`)
+  match only real folders, so git listed the link as untracked; a release script that saves local
+  changes before its checkout then committed the link to a backup branch, the checkout deleted it
+  and the next build wrote about 14 GB to the internal disk again.
   Rebuildable `dd`/`DerivedData` folders inside are deleted instead of copied; everything else is
   moved, never deleted. A folder changed in the last 20 minutes waits for the next pass; `never_move`
   (Pictures, Movies, Documents, keychains, simulator devices, marketing originals) is never touched.

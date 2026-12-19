@@ -71,6 +71,34 @@ def test_project_build_folders_move_to_the_ssd_with_a_link_and_dd_is_deleted(mac
     assert saved['moved'] == status['moved']
 
 
+def test_linked_folders_stay_out_of_git_status_so_a_release_checkout_keeps_the_link(mac, monkeypatch):
+    """`apple/build/` (trailing slash) ignores only real folders; the link would show as untracked,
+    get saved to a backup commit by a release script and be deleted by its checkout."""
+    import subprocess
+    home, _mount, fake, lock = mac
+    repo = home / 'git/ExampleApp'
+    repo.mkdir(parents=True)
+    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+    (repo / '.gitignore').write_text('apple/build/\n.local/\n')
+    _file(repo / 'apple/build/testflight-1/app.ipa')
+    _file(repo / '.local/cache/file')
+    _age(repo / 'apple')
+    _age(repo / '.local')
+
+    def untracked():
+        out = subprocess.run(['git', '-C', str(repo), 'status', '--porcelain', '--untracked-files=all'],
+                             check=True, capture_output=True, text=True).stdout
+        return sorted(line for line in out.splitlines() if 'gitignore' not in line)
+
+    status = _enforce(home, fake, lock, monkeypatch)
+    assert (repo / 'apple/build').is_symlink() and (repo / '.local').is_symlink()
+    assert untracked() == []
+    assert sorted(status['git_excluded']) == [f'{repo}:/.local', f'{repo}:/apple/build']
+    again = _enforce(home, fake, lock, monkeypatch)
+    assert 'git_excluded' not in again
+    assert (repo / '.git/info/exclude').read_text().count('/apple/build') == 1
+
+
 def test_missing_ssd_changes_nothing_and_reports_it(mac, monkeypatch):
     home, mount, fake, lock = mac
     _file(home / 'git/App/apple/build/x/dd/a.o')

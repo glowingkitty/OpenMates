@@ -172,6 +172,46 @@ def move_root(path: Path, root: Path, home: Path, guard: dict, run, out) -> str:
     return volume._move(path, target, '', out, run)
 
 
+def linked_roots(home: Path, guard: dict) -> list[Path]:
+    """link_roots matches that are already links (moved to the volume by an earlier pass)."""
+    found = set()
+    for pattern in guard['link_roots']:
+        for match in glob.glob(glob.escape(str(home)) + _expand(pattern, home)[len(str(home)):]):
+            if Path(match).is_symlink() and home in Path(match).parents:
+                found.add(Path(match))
+    return sorted(found)
+
+
+def exclude_from_git(link: Path, home: Path, out) -> str:
+    """Keep a linked folder out of `git status` in its own checkout; returns the entry it added.
+
+    An ignore rule with a trailing slash (`apple/build/`) matches only real folders, so git lists
+    the link as untracked. A release script that saves local changes before its checkout would
+    then commit the link and the checkout would delete it, and the next build would write to the
+    internal disk again. The entry goes to the checkout's local `.git/info/exclude`, which is never
+    committed; checkouts whose `.git` is a file (worktrees) are left alone."""
+    for parent in link.parents:
+        if parent == home or home not in parent.parents:
+            return ''
+        git = parent / '.git'
+        if git.is_dir():
+            break
+        if git.exists():
+            return ''
+    else:
+        return ''
+    entry = '/' + link.relative_to(parent).as_posix()
+    exclude = git / 'info' / 'exclude'
+    text = exclude.read_text() if exclude.exists() else ''
+    if entry in text.splitlines():
+        return ''
+    exclude.parent.mkdir(exist_ok=True)
+    with exclude.open('a') as handle:
+        handle.write(('\n' if text and not text.endswith('\n') else '') + entry + '\n')
+    print(f'build_data_git_exclude checkout={parent} entry={entry}', file=out, flush=True)
+    return f'{parent}:{entry}'
+
+
 def internal_leftovers(home: Path, guard: dict) -> list[str]:
     return [str(path) for path in candidates(home, guard)]
 
@@ -242,6 +282,15 @@ def enforce(home=None, policy=None, *, lock_held=False, run=volume._run, out=sys
         finally:
             if lock is not None:
                 lock.close()
+    # Internal writes only (each checkout's .git/info/exclude), so this runs even during a build.
+    for link in linked_roots(home, guard):
+        try:
+            added = exclude_from_git(link, home, out)
+        except OSError as exc:
+            status['errors'].append(f'{link}: git exclude: {type(exc).__name__}: {exc}')
+            continue
+        if added:
+            status.setdefault('git_excluded', []).append(added)
     status['free_after'] = free_bytes(home)
     status['internal'] = internal_leftovers(home, guard)
     status['alert'] = 'low_free_space' if status['free_after'] < status['alert_free_bytes'] else ''
