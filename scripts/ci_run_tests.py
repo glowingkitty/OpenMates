@@ -889,7 +889,7 @@ def generate_ci_totp(secret: str, *, timestamp: float | None = None) -> str:
     return f"{value % 1_000_000:06d}"
 
 
-def accept_fixture_credits(account: dict) -> int:
+def accept_fixture_credits(account: dict, gift_card_code: str | None = None) -> int:
     """Accept the new invite gift through genuine first-party authentication.
 
     Credits exist only in the disposable database. They enable original chat
@@ -910,9 +910,18 @@ if (!client.hasSession()) throw new Error('Fresh CLI session is missing');
 // jar before raw fetch; the controller persists the private handoff on success.
 await client.whoAmI();
 const cookie = Object.entries(client.getSession().cookies).map(([k,v]) => k + '=' + v).join('; ');
-const response = await fetch(process.argv[2] + '/v1/auth/accept-gift', {
-  method: 'POST', headers: {Cookie: cookie, Origin: 'http://localhost:5173'}
-});
+const giftCardCode = process.argv[4];
+// Official-cloud signup is open (no invite), so its credits come from a
+// disposable gift card redeemed through the product's own payment API.
+const response = giftCardCode
+  ? await fetch(process.argv[2] + '/v1/payments/redeem-gift-card', {
+      method: 'POST',
+      headers: {Cookie: cookie, Origin: 'http://localhost:5173', 'Content-Type': 'application/json'},
+      body: JSON.stringify({code: giftCardCode}),
+    })
+  : await fetch(process.argv[2] + '/v1/auth/accept-gift', {
+      method: 'POST', headers: {Cookie: cookie, Origin: 'http://localhost:5173'}
+    });
 if (!response.ok) throw new Error('Fresh signup gift acceptance failed: ' + response.status);
 const result = await response.json();
 if (result.success !== true || result.current_credits !== Number(process.argv[3]))
@@ -930,6 +939,7 @@ process.stdout.write(JSON.stringify({credits: result.current_credits, sessionUpd
             sdk,
             API,
             str(FIXTURE_CREDITS),
+            gift_card_code or "",
         ],
         timeout=30,
     )
@@ -1579,7 +1589,21 @@ def provision_account(
     mapped["OPENMATES_E2E_GIFT_CARD_CODE"] = gift_card_code
     mapped["OPENMATES_CLI_SIGNUP_INVITE_CODE"] = fixture_invite
     mapped["OPENMATES_STATE_DIR"] = env["OPENMATES_STATE_DIR"]
-    accept_fixture_credits(mapped)
+    fixture_gift_card = None
+    if profile["services"]["api"]["environment"].get("OPENMATES_CI_PRIVATE_CLOUD") == "1":
+        # Open cloud signup ignores invites, so fund this account with its own card.
+        card_chars = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(12))
+        fixture_gift_card = "-".join(card_chars[i : i + 4] for i in range(0, 12, 4))
+        request(
+            "http://localhost:8055/items/gift_cards",
+            {
+                "code": fixture_gift_card,
+                "credits_value": FIXTURE_CREDITS,
+                "notes": "Disposable account-funding fixture for the isolated private-cloud run.",
+            },
+            token,
+        )
+    accept_fixture_credits(mapped, fixture_gift_card)
     if admin:
         promote_telemetry_admin_fixture(profile, email)
     return mapped
