@@ -990,6 +990,15 @@ jobs:
         run: |
           python3 ../tooling/scripts/ci_environment.py start
           python3 ../tooling/scripts/ci_environment.py verify
+      - name: Deliver sandbox Stripe events to the isolated API
+        if: inputs.mode == 'e2e' && (contains(inputs.specs_json, '"buy-credits-flow.spec.ts"') || contains(inputs.specs_json, '"referral-signup-purchase.spec.ts"') || contains(inputs.specs_json, '"saved-payment-invoice-flow.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-managed.spec.ts"') || contains(inputs.specs_json, '"settings-gift-card-redemption.spec.ts"') || contains(inputs.specs_json, '"settings-support-stripe.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-managed.spec.ts"'))
+        env:
+          STRIPE_KEY: ${{ secrets.OPENMATES_CI_CLOUD_STRIPE_SANDBOX_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.OPENMATES_CI_CLOUD_STRIPE_SANDBOX_WEBHOOK_SECRET }}
+        run: |
+          test "$GITHUB_REF" = 'refs/heads/dev'
+          nohup python3 ../tooling/scripts/ci_stripe_event_forwarder.py > test-results/ci-private/stripe-forwarder.log 2>&1 &
+          disown
       - name: Recreate trusted scoped tooling
         id: scoped_tooling
         if: env.CI_CODEX_REAL_INFERENCE == '1' || env.CI_CODEX_WEB_VOICE == '1'
