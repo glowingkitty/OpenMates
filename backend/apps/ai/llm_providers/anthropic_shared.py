@@ -88,6 +88,10 @@ def _map_tools_to_anthropic_format(tools: List[Dict[str, Any]]) -> Optional[List
     return anthropic_tools if anthropic_tools else None
 
 
+# Start of the system prompt's clock line (main_processor.build_clock_instruction).
+_CLOCK_LINE_START = "\n\nCurrent date and time"
+
+
 def _prepare_system_with_caching(system_prompt: str, cacheable_system_prefix: Optional[str] = None) -> Union[str, List[Dict[str, Any]]]:
     """Prepare system prompt with caching if it meets threshold"""
     if not system_prompt:
@@ -100,6 +104,15 @@ def _prepare_system_with_caching(system_prompt: str, cacheable_system_prefix: Op
         if _should_cache_content(cacheable_system_prefix):
             blocks[0]["cache_control"] = {"type": "ephemeral"}
         suffix = system_prompt[len(cacheable_system_prefix):]
+        # The chat's own context (Mate, skills, Focus, Project) repeats from turn
+        # to turn; only the per-minute clock and what follows it change. A second
+        # breakpoint just before the clock lets the next turn read that context
+        # from the cache instead of processing ~10-20k tokens again before the
+        # first token. The text sent is unchanged; only the block split moves.
+        clock_at = suffix.rfind(_CLOCK_LINE_START)
+        if clock_at > 0 and _should_cache_content(suffix[:clock_at]):
+            blocks.append({"type": "text", "text": suffix[:clock_at], "cache_control": {"type": "ephemeral"}})
+            suffix = suffix[clock_at:]
         if suffix:
             blocks.append({"type": "text", "text": suffix})
         return blocks
@@ -410,10 +423,12 @@ def _prepare_messages_for_anthropic(
         if isinstance(content, list):
             markers.extend(block for block in content if isinstance(block, dict) and "cache_control" in block)
     if len(markers) > 4:
-        system_has_marker = isinstance(system_prompt, list) and any(
-            block is markers[0] for block in system_prompt
-        )
-        chosen = markers[:1] + markers[-3:] if system_has_marker else markers[-4:]
+        system_markers = [
+            block for block in markers
+            if isinstance(system_prompt, list) and any(block is part for part in system_prompt)
+        ]
+        history_markers = markers[len(system_markers):]
+        chosen = system_markers + history_markers[-(4 - len(system_markers)):]
         keep = {id(block) for block in chosen}
         for block in markers:
             if id(block) not in keep:
