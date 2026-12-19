@@ -1335,6 +1335,7 @@ def test_private_cloud_gateway_allowlist_is_exact_test_mode_hosts(monkeypatch):
         "api.stripe.com",
         "sandbox-b2b.revolut.com",
         "invoicing.co",
+        "finance.business.openmates.org",
     }
     assert "b2b.revolut.com" not in gateway.PRIVATE_CLOUD_HOSTS
     assert gateway.provider_proxy_hosts(

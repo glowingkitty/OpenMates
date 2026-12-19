@@ -51,6 +51,7 @@ PRIVATE_CLOUD_HOSTS: frozenset[str] = frozenset({
     "api.stripe.com",
     "sandbox-b2b.revolut.com",
     "invoicing.co",
+    "finance.business.openmates.org",
 })
 PROVIDER_PROXY_PORT = 3128
 MAX_PROXY_HEADER = 16384

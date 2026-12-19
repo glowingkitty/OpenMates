@@ -112,16 +112,16 @@ def canonical_root() -> Path:
     return (Path(common) if Path(common).is_absolute() else ROOT / common).parent
 
 
-def load_receipts(control_root: Path, tree: str) -> list[dict[str, Any]]:
-    """Receipts of successful e2e jobs whose candidate tree is exactly `tree`."""
+def load_receipts(control_root: Path, tree: str, commit: str) -> list[dict[str, Any]]:
+    """Receipts of successful e2e jobs run on exactly this commit or this candidate tree."""
     queue = control_root / "logs/ci-coordinator/queue.sqlite3"
     connection = sqlite3.connect(f"file:{queue}?mode=ro", uri=True)
     try:
         ids = [
             row[0]
             for row in connection.execute(
-                "select id from jobs where mode='e2e' and state='success' and candidate_tree=?",
-                (tree,),
+                "select id from jobs where mode='e2e' and state='success' and (candidate_tree=? or source=?)",
+                (tree, commit),
             )
         ]
     finally:
@@ -154,7 +154,7 @@ def status_matches(status_description: str, specs: list[str]) -> bool:
 def evaluate(head: str) -> tuple[list[str], dict[str, str], list[str]]:
     specs = release_specs()
     commit = head_commit(head)
-    proven = proven_specs(load_receipts(canonical_root(), tree_of(commit)))
+    proven = proven_specs(load_receipts(canonical_root(), tree_of(commit), commit))
     return specs, proven, missing_specs(specs, proven)
 
 
