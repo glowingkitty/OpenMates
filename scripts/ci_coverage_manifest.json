@@ -646,6 +646,7 @@
         "landing-web-phone.spec.ts",
         "landing-web-laptop.spec.ts",
         "components/chat-open-focus.spec.ts",
+        "components/embed-loading-placeholder-proposal.spec.ts",
         "public-example-input-focus.spec.ts",
         "chat-focused-scroll.spec.ts",
         "components/questionnaire-recipe-options.spec.ts",
