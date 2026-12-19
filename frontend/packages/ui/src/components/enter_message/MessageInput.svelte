@@ -3454,6 +3454,9 @@
         }
         if (!scanText.trim()) return false;
         const options = buildPIIDetectionOptions();
+        // A typing-time scan still waiting to start would replace the check's scan as the one the
+        // send reuses and make the send scan the same text again: the check's scan covers it.
+        if (prewarmScanTimer) { clearTimeout(prewarmScanTimer); prewarmScanTimer = null; }
         // The exact send-time scan, reused by the send itself: what it finds is what the send
         // replaces, so it alone decides. Only when it does not run (guest, model off, long text)
         // does the composer scan the text itself; never both, each is a full model pass.

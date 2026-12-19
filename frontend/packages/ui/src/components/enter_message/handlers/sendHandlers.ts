@@ -15,7 +15,7 @@ import { forgetPreparedChatForSend } from "../../../services/preparedChatForSend
 import { beginFreshProjectRoutingForSend, forgetFreshProjectRoutingForSend } from "../../../services/earlyProjectRoutingForSend";
 import { createSendClaimSet, createSendStepTrail, discardEmptyClaimedChatsAfterFailedSend } from "../../../services/drafts/draftSendClaims";
 import { incognitoMode } from "../../../stores/incognitoModeStore";
-import { registerPrewarmedScan, takePrewarmedScan } from "../../../services/sendPrivacyPrewarm";
+import { peekPrewarmedScan, registerPrewarmedScan, takePrewarmedScan } from "../../../services/sendPrivacyPrewarm";
 import { chatSyncService, recordSendPreparationPhase } from "../../../services/chatSyncService"; // Import chatSyncService
 import { failPersonalChatTurn, reservePersonalChatTurn, type PersonalChatTurn } from "../../../services/personalChatTurnBarrier";
 import type { Chat, Message, PIIMapping } from "../../../types/chat"; // Import Message type
@@ -580,10 +580,18 @@ export async function scanComposerTextForSend(
   if (!markdown || markdown.length > WEB_PII_MAX_ENHANCED_CHARS) return null;
   const snapshot = captureSendPrivacy(exclusions);
   if (!snapshot.supported || !snapshot.enhanced || !snapshot.enabled) return null;
-  const result = redactTextForSend(markdown, snapshot, false)
-    .then(value => ({ result: value }), error => ({ error }));
-  registerPrewarmedScan({ text: markdown, policy: snapshot.policy, result });
-  const scan = await result;
+  type Scan = { result: Awaited<ReturnType<typeof redactTextForSend>> } | { error: unknown };
+  const fresh = (): Promise<Scan> => {
+    const result = redactTextForSend(markdown, snapshot, false)
+      .then(value => ({ result: value }), error => ({ error }));
+    registerPrewarmedScan({ text: markdown, policy: snapshot.policy, result });
+    return result;
+  };
+  // The typing-time scan of this exact text under this policy is the same scan: reuse it
+  // (the send then takes it too). A typing-time scan dropped for newer text never ran.
+  const prewarmed = await peekPrewarmedScan<Scan>(markdown, snapshot.policy);
+  let scan = prewarmed ? await prewarmed : await fresh();
+  if (prewarmed && "error" in scan && (scan.error as Error | undefined)?.name === "WebPIISupersededError") scan = await fresh();
   if ("error" in scan) throw scan.error;
   return scan.result.detected;
 }
