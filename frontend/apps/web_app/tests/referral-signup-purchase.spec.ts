@@ -101,7 +101,10 @@ async function getReferralCodeFromSettings(page: any, screenshot: any): Promise<
 		// so the menu item can need a reload or two before it is offered.
 		let offered = false;
 		for (let attempt = 0; attempt < 4 && !offered; attempt++) {
-			await page.reload();
+			// A plain reload keeps the open "Purchase Successful" settings route in
+			// the URL hash, so the settings menu would never show; reopen the app
+			// without the hash instead.
+			await page.goto(page.url().split('#')[0]);
 			await page.waitForLoadState('load');
 			offered = await openReferralItem(page, 15000);
 		}
