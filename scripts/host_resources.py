@@ -395,8 +395,36 @@ def send_notice(text: str) -> bool:
     return chat_usage_watch.send(text)
 
 
+def failing_cleanups(since: float, ledger: Path | None = None) -> list[str]:
+    """Cleanup kinds whose latest coordinator run since `since` failed (TASK-3137: the host
+    cleanup crashed on every run for two weeks while the alert only said the disk was full)."""
+    import sqlite3
+
+    if ledger is None:
+        from disk_coordinator_state import default_state  # noqa: E402 - sibling module
+
+        ledger = default_state() / "ledger.sqlite3"
+    if not ledger.is_file():
+        return []
+    try:
+        with sqlite3.connect(f"file:{ledger}?mode=ro", uri=True, timeout=5) as db:
+            rows = db.execute("SELECT detail FROM events WHERE kind='cleanup' AND created_at>=? ORDER BY id",
+                              (since,)).fetchall()
+    except sqlite3.Error as error:
+        return [f"coordinator ledger unreadable ({type(error).__name__})"]
+    latest: dict[str, dict] = {}
+    for (detail,) in rows:
+        try:
+            row = json.loads(detail)
+        except ValueError:
+            continue
+        latest[str(row.get("kind"))] = row
+    return sorted(f"{kind} ({row.get('error') or 'exit ' + str(row.get('returncode'))})"
+                  for kind, row in latest.items() if row.get("error") or row.get("returncode") not in (0, None))
+
+
 def disk_incidents(state: dict, disk: dict[str, str | None], now: float, directory: Path,
-                   send=None) -> None:
+                   send=None, failing=None) -> None:
     """Track disk incidents; one notice per incident only when the policy could not fix it in time."""
     for key in ("disk", *DISK_NOTICE_KEYS):
         was = state.get(key)
@@ -410,8 +438,10 @@ def disk_incidents(state: dict, disk: dict[str, str | None], now: float, directo
             state[key]["policy_at"] = latest  # the first policy run of this incident
         if now - float(state[key].get("policy_at", now)) < DISK_POLICY_GRACE:
             continue  # no policy run for this incident yet, or it still has time
+        broken = (failing or failing_cleanups)(float(state[key].get("policy_at", now)))
         text = (f"Dev {problem.split(' (', 1)[0]} after automatic cleanup; "
-                f"policy log: python3 scripts/disk_policy.py log."
+                + (f"cleanup failing: {', '.join(broken)}; " if broken else "")
+                + "policy log: python3 scripts/disk_policy.py log."
                 + (f" {problem.split('; ', 1)[1]}" if "; " in problem else ""))[:600]
         state[key]["alerted"] = bool((send or send_notice)(text))
         guard.append_event(directory, "disk_notice", {"problem": problem, "sent": state[key]["alerted"]})

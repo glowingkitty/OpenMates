@@ -87,3 +87,27 @@ def test_bad_payload_never_blocks() -> None:
     result = subprocess.run([sys.executable, str(SCRIPTS / "dev_host_heavy_hook.py")], input="not json",
                             text=True, capture_output=True, check=False)
     assert result.returncode == 0
+
+
+# TASK-3137: toolchains of the host's other projects and project wrapper scripts
+# (a sibling project's scripts/cargo.sh test ran locally and was only stopped after it started).
+@pytest.mark.parametrize("command", [
+    "timeout 900 scripts/cargo.sh test -p example-server --lib storage 2>&1 | tail -12",
+    "./scripts/npm.sh run build",
+    "bun test", "bun run build", "deno test", "go test ./...", "go build ./cmd/x",
+    "make test", "make", "just build", "python3 -m unittest discover", "tox -e py312",
+    "./gradlew test", "mvn package", "pio run -e esp32", "cmake --build build", "ninja -C build",
+])
+def test_other_toolchains_and_wrappers_are_refused(repo: Path, command: str) -> None:
+    code, message = hook.decide(payload(command, repo))
+    assert code == 2 and "BLOCKED" in message, command
+
+
+@pytest.mark.parametrize("command", [
+    "scripts/cargo.sh fmt", "bun install", "go mod tidy", "go version", "make -C docs help",
+    "pio device list", "cmake -S . -B build", "task list", "scripts/e2b.sh cargo test",
+    "python3 ~/projects/OpenMates/scripts/e2b_repo_run.py --repo . -- go test ./...",
+    "python3 scripts/heavy_slot.py run -- make test",
+])
+def test_light_commands_and_remote_runners_stay_allowed(repo: Path, command: str) -> None:
+    assert hook.decide(payload(command, repo)) == (0, ""), command

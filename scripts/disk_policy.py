@@ -165,11 +165,32 @@ def run_dev(apply: bool, reason: str) -> dict:
             subprocess.run([sys.executable, str(ROOT / "scripts" / "disk_coordinator.py"), "maintenance",
                             "--repository", str(repository), "--kind", kind], check=False)
         return {"queued": ["host", "docker"], "free_before": free_before,
+                "root_cleanup": start_root_cleanup(repository),
                 "log": str(log_dir() / "dev-host.jsonl")}
     report = host_disk_cleanup.run(Path("/tmp"), repository.parent / ".openmates-worktree-recovery",
                                    apply=False, repository=repository, budgets=True)
     return record_run("dev-host", policy, mode="dry-run", reason=reason, free_before=free_before,
                       free_after=free_before, deleted=deleted_from_host_report(report))
+
+
+ROOT_CLEANUP_UNIT = "openmates-host-disk-root.service"
+# At this use the root-only part runs too (orphaned Docker layers, container logs, journal):
+# 45 GB of orphaned layers were out of the user coordinator's reach (TASK-3137).
+ROOT_CLEANUP_PERCENT = 85.0
+
+
+def start_root_cleanup(repository: Path, usage=None, run=subprocess.run) -> str:
+    """Start the root cleanup unit through its one-command sudoers rule when the disk is high."""
+    usage = usage or shutil.disk_usage(repository)
+    percent = 100.0 * usage.used / usage.total if usage.total else 100.0
+    if percent < ROOT_CLEANUP_PERCENT:
+        return f"not needed ({percent:.0f}% used)"
+    result = run(["sudo", "-n", "/usr/bin/systemctl", "start", "--no-block", ROOT_CLEANUP_UNIT],
+                 capture_output=True, text=True, check=False, timeout=30)
+    if result.returncode == 0:
+        return f"started {ROOT_CLEANUP_UNIT} ({percent:.0f}% used)"
+    # Not installed yet: sudo bash scripts/host-disk-root-setup.sh (owner, once).
+    return f"unavailable: {(result.stderr or result.stdout).strip()[:200]}"
 
 
 def run_mac(reason: str) -> dict:

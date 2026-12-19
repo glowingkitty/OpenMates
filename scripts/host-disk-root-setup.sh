@@ -11,6 +11,10 @@ set -euo pipefail
 TOOL_DEST="/usr/local/sbin/openmates-host-disk-root"
 UNIT_DIR="/etc/systemd/system"
 JOURNALD_DROPIN="/etc/systemd/journald.conf.d/openmates-size.conf"
+# Lets the user-level disk coordinator start this one root unit under disk pressure
+# (TASK-3137), nothing else: no arguments, no other unit, no shell.
+SUDOERS_DROPIN="/etc/sudoers.d/openmates-host-disk-root"
+CLEANUP_USER="${SUDO_USER:-superdev}"
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/host_disk_root.py"
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -21,7 +25,7 @@ fi
 if [ "${1:-}" = "--uninstall" ]; then
     systemctl disable --now openmates-host-disk-root.timer 2>/dev/null || true
     rm -f "$UNIT_DIR/openmates-host-disk-root.timer" "$UNIT_DIR/openmates-host-disk-root.service" \
-        "$TOOL_DEST" "$JOURNALD_DROPIN"
+        "$TOOL_DEST" "$JOURNALD_DROPIN" "$SUDOERS_DROPIN"
     if [ -f /etc/docker/daemon.json.before-openmates-host-disk ]; then
         mv -f /etc/docker/daemon.json.before-openmates-host-disk /etc/docker/daemon.json
         echo "Restored /etc/docker/daemon.json (active after the next Docker restart)"
@@ -82,7 +86,7 @@ fi
 
 cat > "$UNIT_DIR/openmates-host-disk-root.service" <<EOF
 [Unit]
-Description=OpenMates weekly root disk cleanup (orphaned Docker layers, container logs, journal)
+Description=OpenMates root disk cleanup (orphaned Docker layers, container logs, journal)
 After=docker.service
 
 [Service]
@@ -93,10 +97,10 @@ IOSchedulingClass=idle
 EOF
 cat > "$UNIT_DIR/openmates-host-disk-root.timer" <<'EOF'
 [Unit]
-Description=Run the OpenMates root disk cleanup weekly
+Description=Run the OpenMates root disk cleanup daily
 
 [Timer]
-OnCalendar=Sun *-*-* 03:30:00 UTC
+OnCalendar=*-*-* 03:30:00 UTC
 Persistent=true
 
 [Install]
@@ -104,7 +108,19 @@ WantedBy=timers.target
 EOF
 systemctl daemon-reload
 systemctl enable --now openmates-host-disk-root.timer
-echo "Enabled openmates-host-disk-root.timer (Sundays 03:30 UTC)"
+echo "Enabled openmates-host-disk-root.timer (daily 03:30 UTC)"
+
+TMP_SUDOERS="$(mktemp /etc/sudoers.d/.openmates-host-disk-root.XXXXXX)"
+trap 'rm -f "$TMP_TOOL" "$TMP_DAEMON" "$TMP_SUDOERS"' EXIT
+printf '%s ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block openmates-host-disk-root.service\n' \
+    "$CLEANUP_USER" > "$TMP_SUDOERS"
+chmod 0440 "$TMP_SUDOERS"
+if visudo -cf "$TMP_SUDOERS" >/dev/null; then
+    mv -f "$TMP_SUDOERS" "$SUDOERS_DROPIN"
+    echo "Allowed $CLEANUP_USER to start openmates-host-disk-root.service under disk pressure ($SUDOERS_DROPIN)"
+else
+    echo "WARNING: sudoers drop-in did not validate; the coordinator cannot trigger the root cleanup" >&2
+fi
 
 echo "Running the cleanup once now:"
 df -h / | tail -1

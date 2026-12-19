@@ -54,6 +54,23 @@ HEAVY_SCRIPT_NAME = re.compile(r"^(build|test|t|bench|benchmark|e2e|playwright|v
 BROWSERS = {"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome", "chrome-headless-shell"}
 BENCH_SCRIPT = re.compile(r"(^|[/_.-])(web_rust_bench|rust_bench|bench|benchmark)([/_.-]|$)", re.IGNORECASE)
 INTERPRETERS = {"node", "python", "python3", "bun", "deno", "tsx", "ts-node"}
+# Toolchains of other projects on the host (TASK-3137): any non-informational call builds or tests.
+JVM_BUILDERS = {"gradle", "gradlew", "mvn", "mvnw", "sbt", "bazel", "bazelisk", "buck2"}
+NATIVE_BUILDERS = {"ninja", "ctest", "scons"}
+GO_HEAVY = {"build", "test", "install", "run", "vet", "generate"}
+BUN_HEAVY = {"test", "build"}
+DENO_HEAVY = {"test", "bench", "compile", "check"}
+MESON_HEAVY = {"compile", "test", "install"}
+PLATFORMIO = {"pio", "platformio"}
+PLATFORMIO_HEAVY = {"run", "test", "check", "debug", "remote"}
+TASK_RUNNERS = {"make", "gmake", "just"}
+TASK_RUNNER_OPTIONS_WITH_VALUES = {"-C", "-f", "--file", "--directory", "-j", "--jobs", "-d", "--justfile",
+                                   "--working-directory", "-t", "--taskfile", "-o", "-W"}
+PYTHON_TEST_RUNNERS = {"tox", "nox", "hatch", "unittest"}
+# Project wrappers such as scripts/cargo.sh or scripts/swift.sh: judged like the tool they wrap.
+WRAPPED_TOOLS = {"cargo", "rustc", "swift", "swiftc", "xcodebuild", "npm", "pnpm", "yarn", "npx", "bun", "deno",
+                 "go", "pytest", "vitest", "playwright", "tsc", "vite", "jest", "gradle", "mvn", "make",
+                 "pio", "platformio", "docker"}
 
 
 def _first_non_option(args: list[str], options_with_values: set[str]) -> tuple[str, int]:
@@ -201,6 +218,9 @@ def heavy_reason(command: str, args: list[str], cwd: Path | None = None) -> str 
         if task and HEAVY_SCRIPT_NAME.match(task):
             return f"turbo {task} runs a build/test task locally"
         return None
+    other = _other_toolchain_reason(command, args)
+    if other:
+        return other
     if command in {"npx", "bunx"}:
         binary, index = _first_non_option(args, {"-p", "--package", "-c", "--call"})
         return heavy_reason(Path(binary).name, args[index + 1 :]) if binary else None
@@ -210,6 +230,9 @@ def heavy_reason(command: str, args: list[str], cwd: Path | None = None) -> str 
             command in BROWSERS and any(arg.startswith("--headless") for arg in args)
     ):
         return f"{command} --headless runs a local browser"
+    if command in INTERPRETERS and command.startswith("python") and args[:2] in (["-m", "unittest"],
+                                                                                   ["-m", "tox"], ["-m", "nox"]):
+        return f"python -m {args[1]} runs a test suite locally"
     if command in INTERPRETERS:
         code_flags = {"-c"} if command.startswith("python") else {"-e", "--eval"}
         if len(args) > 1 and args[0] in code_flags:
@@ -227,7 +250,37 @@ def heavy_reason(command: str, args: list[str], cwd: Path | None = None) -> str 
             return _script_path_reason(target) or _browser_script_reason(target, cwd)
         return None
     if "/" in command or command.endswith((".sh", ".py", ".cjs", ".mjs", ".js")):
+        wrapped = Path(command).name.split(".")[0]
+        if wrapped in WRAPPED_TOOLS and wrapped != Path(command).name:
+            return heavy_reason(wrapped, args, cwd)
         return _script_path_reason(command)
+    return None
+
+
+def _other_toolchain_reason(command: str, args: list[str]) -> str | None:
+    """Builds and tests of the host's other toolchains (Go, Bun, Deno, JVM, C/C++, PlatformIO, task runners)."""
+    sub, index = _first_non_option(args, set())
+    if command == "go" and sub in GO_HEAVY:
+        return f"go {sub} compiles Go locally"
+    if command == "bun" and (sub in BUN_HEAVY or (
+            sub == "run" and HEAVY_SCRIPT_NAME.match(_first_non_option(args[index + 1:], set())[0] or ""))):
+        return f"bun {sub} runs a build/test locally"
+    if command == "deno" and sub in DENO_HEAVY:
+        return f"deno {sub} runs locally"
+    if Path(command).name in JVM_BUILDERS and sub:
+        return f"{Path(command).name} {sub} builds or tests locally"
+    if command in NATIVE_BUILDERS or (command == "cmake" and "--build" in args) or (
+            command == "meson" and sub in MESON_HEAVY):
+        return f"{command} compiles native code locally"
+    if command in PLATFORMIO and sub in PLATFORMIO_HEAVY:
+        return f"{command} {sub} builds firmware locally"
+    if command in PYTHON_TEST_RUNNERS:
+        return f"{command} runs a test suite locally"
+    if command in TASK_RUNNERS:
+        target, _ = _first_non_option(args, TASK_RUNNER_OPTIONS_WITH_VALUES)
+        # A bare `make` builds the default target; named targets count when they build or test.
+        if not target or HEAVY_SCRIPT_NAME.match(target) or target in {"all", "install", "check", "ci", "lint-all"}:
+            return f"{command} {target or '(default target)'} runs a build/test locally"
     return None
 
 

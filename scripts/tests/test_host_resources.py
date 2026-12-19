@@ -375,3 +375,31 @@ def test_zellij_alert_question_names_process_and_chat():
     question = res.alert_question(problem, res.ZELLIJ_ALERT_AFTER_SECONDS)
     assert "chats 12.7 GiB RAM, cargo 340% CPU chat 1be5033e" in question
     assert len(question) <= 120 and question.endswith("?")
+
+
+def test_failing_cleanups_names_the_latest_failed_kind(tmp_path):
+    import sqlite3
+    ledger = tmp_path / "ledger.sqlite3"
+    with sqlite3.connect(ledger) as db:
+        db.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, created_at REAL, kind TEXT, detail TEXT)")
+        rows = [(NOW, "cleanup", json.dumps({"kind": "host", "returncode": 1,
+                                             "error": "Host cleanup did not return a valid structured report"})),
+                (NOW + 1, "cleanup", json.dumps({"kind": "docker", "returncode": 0})),
+                (NOW + 2, "cleanup", json.dumps({"kind": "worktrees", "returncode": 1})),
+                (NOW + 3, "cleanup", json.dumps({"kind": "worktrees", "returncode": 0}))]
+        db.executemany("INSERT INTO events (created_at, kind, detail) VALUES (?,?,?)", rows)
+    assert res.failing_cleanups(NOW - 1, ledger) == [
+        "host (Host cleanup did not return a valid structured report)"]
+    assert res.failing_cleanups(NOW + 1, ledger) == []
+    assert res.failing_cleanups(NOW, tmp_path / "missing.sqlite3") == []
+
+
+def test_disk_notice_says_when_cleanup_itself_is_failing(tmp_path, monkeypatch):
+    notices = []
+    state = {"disk_policy_at": NOW}
+    problem = "disk 96% used, 12 GiB free (limits 83% / 10 GiB)"
+    for minute in (0, 61):
+        res.disk_incidents(state, {"disk": problem, "disk_high": problem}, NOW + minute * 60, tmp_path,
+                           send=lambda text: notices.append(text) or True,
+                           failing=lambda since: ["host (exit 1)"])
+    assert len(notices) == 1 and "cleanup failing: host (exit 1)" in notices[0]

@@ -1,6 +1,6 @@
 {
   "schema": "openmates.disk-policy/1",
-  "version": "2026-12-05.1",
+  "version": "2026-12-19.1",
   "machine": "dev-host",
   "owner_decision": "Disk cleanup is automatic and never a question for Marco (owner, 5 Dec 2026, TASK-6543).",
   "thresholds": {
@@ -14,7 +14,8 @@
     "disk coordinator schedule: every hour, every 30 min from 75% used, every few minutes below the target",
     "before every disk-reserving step (ci-source, deploy, builds) through the coordinator ledger",
     "free space below target_free_gib: emergency windows and halved budgets",
-    "on demand: python3 scripts/disk_policy.py run --machine dev-host [--apply]"
+    "on demand: python3 scripts/disk_policy.py run --machine dev-host [--apply]",
+    "root-only part (scripts/host_disk_root.py: orphaned overlay2 layers, container logs, journal): daily timer, and started by --apply from 85% used"
   ],
   "never_touch": [
     "Docker volumes, containers and networks",

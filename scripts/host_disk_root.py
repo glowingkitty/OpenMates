@@ -1,8 +1,8 @@
 #!/usr/bin/python3 -I
-"""Weekly root-only disk cleanup the user-level disk coordinator cannot do.
+"""Daily root-only disk cleanup the user-level disk coordinator cannot do.
 
 Installed by ``scripts/host-disk-root-setup.sh`` as a root-owned copy in
-/usr/local/sbin and run by a weekly systemd timer. Three jobs, all rebuildable:
+/usr/local/sbin and run by a daily systemd timer (and on demand by the disk policy under pressure). Three jobs, all rebuildable:
 
 * orphaned Docker overlay2 layers: layer folders that no image layer, container
   mount, container init layer, ``docker inspect`` record or BuildKit database

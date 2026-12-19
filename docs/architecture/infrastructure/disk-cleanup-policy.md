@@ -85,6 +85,7 @@ only that fixed helper, and everything else stays blocked as before.
 | 7 | 12-02 to 03 | dev | 3.3 GiB free; worktree creation refused | Codex chats by hand | separate Docker worker, `docker-images-cache` |
 | 8 | 12-04 | dev | 4.8 GiB free; idle checkouts never archived; alerts rejected | cff3c25b by hand | `openmates-agent-worktrees`, alert text fixed |
 | 9 | 12-05 | dev | 28 GiB free; dev-runtime images +6 GB/day, sibling projects 49 GB, 109 idle worktrees | this work | `docker-images-cache` (2 h unused-image age below target), `project-worktrees` |
+| 10 | 12-05 to 19 | dev | 97% used, 11 GiB free; CI sources refused | this work (TASK-3137) | two silent crashes fixed (`host_disk_projects._within` Path vs str killed every host cleanup; the hourly size log failed its import under `python3 -I`); the disk notice now names failing cleanup kinds; root cleanup daily and started at 85% |
 | M1 | 11-27 | Mac | 7.8 GiB free before upload | recovered | 40 GiB target, 4 h maintenance |
 | M2 | 11-27 | Mac | `ld` errno 28, 4 GB free | another project's chat by hand | `derived-data`, checkout `cargo-target` |
 | M3 | 11-28 to 30 | Mac | old release run folders, 2.9 GB free | automatic, partial | `release-tmp` (keep 2), project maintenance step |
@@ -95,6 +96,9 @@ only that fixed helper, and everything else stays blocked as before.
 | M8 | 12-05 | Mac | 153 Xcode export temp folders (15 GB), 121 MB free; OpenMates build at 5.1 GB between platforms | a chat by hand | `xcode-export-temp`, `xcode-archives` (newest per app and platform) |
 | M9 | 12-05 | Mac | 4 per-commit device-lane builds (23 GB), 11 GiB free; maintenance also blocked by a missing guard identity, `simctl` without Xcode over SSH and a dead queue worker | this work | `physical-device-builds` (newest 2 stay), maintenance identity, `DEVELOPER_DIR`, orphaned queue entries recovered |
 
-Still outside any rule: about 66 GB of root-only space on the dev host ("other",
-measured only once `scripts/host-disk-root-setup.sh` is installed with sudo) and the
-journal cap, which needs the same root setup.
+Root-only space (orphaned Docker overlay2 layers, container json logs, the journal)
+is handled by `scripts/host_disk_root.py` once `sudo bash scripts/host-disk-root-setup.sh`
+is installed: a daily timer, plus `disk_policy.py run --apply` starting the unit at 85%
+used through a sudoers rule limited to that one `systemctl start` (TASK-3137). On
+19 Dec 2026, before it was installed, 45 GB in 1,076 overlay2 folders were referenced
+by no image or container.

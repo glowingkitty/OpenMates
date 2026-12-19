@@ -63,7 +63,9 @@ paths:
   `python3 scripts/heavy_slot.py run -- <command>`. `.claude/hooks/bash-guard.sh`
   blocks direct runs. For every other project on the host (and Codex chats),
   `scripts/dev_host_heavy_hook.py` runs from the user-level Claude and Codex
-  hooks and refuses builds and test suites before they start (no override);
+  hooks and refuses builds and test suites before they start (no override;
+  this includes project wrappers like `scripts/cargo.sh test`, Go, Bun, Deno,
+  make/just, JVM, CMake/Ninja and PlatformIO builds);
   the connector's workload watchdog stops any that still start (SIGTERM, then
   SIGKILL after 8 s). One heavy command per chat at a time; parallel lanes
   queue, they never bypass it.

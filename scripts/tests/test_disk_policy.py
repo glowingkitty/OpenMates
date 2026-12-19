@@ -171,3 +171,36 @@ def test_a_project_policy_may_only_use_known_keys(tmp_path):
     with pytest.raises(disk_policy.PolicyError):
         disk_policy.project_override(tmp_path)
     assert disk_policy.project_override(tmp_path / "none") == {}
+
+
+class _Usage:
+    def __init__(self, percent):
+        self.total, self.used = 100, percent
+
+
+def test_root_cleanup_starts_only_when_disk_is_high(tmp_path):
+    calls = []
+
+    def run(argv, **_):
+        calls.append(argv)
+        return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    assert disk_policy.start_root_cleanup(tmp_path, usage=_Usage(80), run=run).startswith("not needed")
+    assert calls == []
+    assert disk_policy.start_root_cleanup(tmp_path, usage=_Usage(89), run=run).startswith("started")
+    assert calls == [["sudo", "-n", "/usr/bin/systemctl", "start", "--no-block", disk_policy.ROOT_CLEANUP_UNIT]]
+
+
+def test_root_cleanup_reports_missing_sudoers_rule(tmp_path):
+    def run(argv, **_):
+        return type("R", (), {"returncode": 1, "stdout": "", "stderr": "sudo: a password is required"})()
+
+    assert disk_policy.start_root_cleanup(tmp_path, usage=_Usage(95), run=run) == \
+        "unavailable: sudo: a password is required"
+
+
+def test_root_setup_script_runs_daily_and_grants_only_the_root_unit():
+    script = (ROOT / "scripts" / "host-disk-root-setup.sh").read_text()
+    assert "OnCalendar=*-*-* 03:30:00 UTC" in script
+    assert "NOPASSWD: /usr/bin/systemctl start --no-block openmates-host-disk-root.service" in script
+    assert "visudo -cf" in script
