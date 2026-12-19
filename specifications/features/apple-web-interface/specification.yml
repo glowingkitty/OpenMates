@@ -22,6 +22,7 @@ scope:
     - macOS, watchOS and the Share extension hand-off (they keep the native interface for now).
     - Any change to encryption, sync or server permission checks; the web app runs unchanged.
     - Inline notification replies, which need the native session.
+    - "Simulator proof against a server: the iPhone flows are proven in WebKit at iPhone size against the isolated stack; the simulator proves the shell."
 
 models:
   InterfaceMode:
@@ -39,8 +40,18 @@ assertions:
       from the stored choice, then from the built-in default. Opening
       openmates://app-interface/web or openmates://app-interface/native stores that
       choice and switches the interface; other links are never treated as switches.
-      Platforms without the web interface always use the native interface.
+      The built-in default is the web interface in release builds (TestFlight and
+      App Store) and the native interface in debug builds. Platforms without the
+      web interface always use the native interface.
     depends_on: [models.InterfaceMode, examples.switching]
+  - id: apple-web-interface.flows.iphone-core
+    type: behavior
+    must: >
+      In WebKit at iPhone size with the shell bridge present, a person can sign in,
+      the installation registers for push through the bridge, a sent message gets
+      its reply, an image embed opens full screen within the screen width and
+      closes, the chat appears in the chat list and reopening it shows its reply.
+    depends_on: [examples.flows]
   - id: apple-web-interface.shell.real-origin
     type: security
     must: >

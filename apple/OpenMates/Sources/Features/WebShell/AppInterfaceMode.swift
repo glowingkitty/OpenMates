@@ -5,9 +5,10 @@
 // choice is stored on the device. A launch argument (`--app-interface web` or
 // `--app-interface native`) wins for tests, and the link
 // `openmates://app-interface/web` (or `/native`) switches it on a device
-// without new native UI. Native stays the default until the web interface has
-// passed the checklist on the owner's iPhone; then `defaultMode` flips to web
-// and native remains a fallback for one or two builds.
+// without new native UI. Release builds (TestFlight) start in the web
+// interface (owner, 19 Dec); Debug builds, which the simulator UI suites use,
+// stay native so those suites keep testing the native interface. Native
+// remains a fallback for one or two builds.
 //
 // Design: docs/architecture/apple/web-interface-shell.md
 // Specification: specifications/features/apple-web-interface/specification.yml
@@ -21,7 +22,11 @@ enum AppInterfaceMode: String, Sendable, Equatable {
     case web
 
     /// The interface a fresh install starts with.
+    #if DEBUG
     static let defaultMode: AppInterfaceMode = .native
+    #else
+    static let defaultMode: AppInterfaceMode = .web
+    #endif
 
     /// Whether this platform can show the web interface at all.
     static var isWebInterfaceAvailable: Bool {

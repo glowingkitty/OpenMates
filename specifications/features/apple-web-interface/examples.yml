@@ -44,3 +44,8 @@ push:
   - id: tap-before-page-ready
     given: {notification_chat_id: chat-1, page_ready: false}
     expect: {opened_hash: "chat-id=chat-1"}
+
+flows:
+  - id: iphone-core-flows
+    given: {engine: webkit, viewport: {width: 390, height: 844}, shell_bridge: present, account: test}
+    expect: {signed_in: true, push_registered: true, reply_received: true, fullscreen_embed_fits: true, chat_listed: true, reopened_reply_visible: true}

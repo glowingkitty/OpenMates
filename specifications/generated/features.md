@@ -197,7 +197,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 
 | Feature | Web | Apple | Watch | CLI | TUI | REST API | npm SDK | PyPI SDK | Dev | Prod | Release |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| [Apple app web interface](#apple-web-interface) | not run 0/9 | not run 0/9 | — | — | — | — | — | — | off | off | unreleased |
+| [Apple app web interface](#apple-web-interface) | not run 0/10 | not run 0/10 | — | — | — | — | — | — | off | off | unreleased |
 | [Apple Live Activities and Active chats widgets](#apple-live-activities) | — | tested 5/5 |  | — | — | — | — | — | off | off | unreleased |
 | [Apple offline workspaces](#apple-offline-workspaces) | — | partial 4/5 | tested 3/3 | — | — | not run 0/2 | — | — | off | off | unreleased |
 | [Apple optional local model laboratory](#apple-local-model-lab) | — | partial 7/8 | partial 3/4 | — | — | — | — | — | off | off | unreleased |
@@ -477,15 +477,15 @@ Runs app skills through one validated contract and sanitises provider output bef
 
 The iPhone app can show the web app full screen in a thin native shell, switchable with the native interface.
 
-- Specifications: [feature.apple-web-interface](../../specifications/features/apple-web-interface/specification.yml) (draft) · 9 assertion(s)
+- Specifications: [feature.apple-web-interface](../../specifications/features/apple-web-interface/specification.yml) (draft) · 10 assertion(s)
 - Flags: `platform:ios` · dev off · prod off · release unreleased
 
 <details><summary>Tests per surface</summary>
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | not run 0/9 | 0 pass · 0 fail · 4 not run · 5 no test | [apple-web-interface-shell.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-shell.spec.ts)<br>1 unit test file(s), e.g. [nativeAppShell.test.ts](../../frontend/packages/ui/src/services/nativeAppShell.test.ts) |
-| Apple | not run 0/9 | 0 pass · 0 fail · 5 not run · 4 no test | [WebInterfaceShellUITests.swift](../../apple/OpenMatesUITests/WebInterfaceShellUITests.swift)<br>1 unit test file(s), e.g. [WebInterfaceShellTests.swift](../../apple/OpenMatesTests/WebInterfaceShellTests.swift) |
+| Web | not run 0/10 | 0 pass · 0 fail · 5 not run · 5 no test | [apple-web-interface-iphone.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-iphone.spec.ts)<br>[apple-web-interface-shell.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-shell.spec.ts)<br>1 unit test file(s), e.g. [nativeAppShell.test.ts](../../frontend/packages/ui/src/services/nativeAppShell.test.ts) |
+| Apple | not run 0/10 | 0 pass · 0 fail · 5 not run · 5 no test | [WebInterfaceShellUITests.swift](../../apple/OpenMatesUITests/WebInterfaceShellUITests.swift)<br>1 unit test file(s), e.g. [WebInterfaceShellTests.swift](../../apple/OpenMatesTests/WebInterfaceShellTests.swift) |
 | Watch | — | — | — |
 | CLI | — | — | — |
 | TUI | — | — | — |

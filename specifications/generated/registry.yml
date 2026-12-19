@@ -609,7 +609,7 @@ specifications:
     version: 1
     status: draft
     path: features/apple-web-interface
-    fingerprint: d16d7c6d32d0cd8038d6a9002a6880e8344a02214631ee70109e07bc8af31502
+    fingerprint: 907a8b398d7355f42794c750993b30819af6c196cf5dce5d9b468c4aa0793318
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8327,7 +8327,15 @@ assertions:
     specification: feature.apple-web-interface@1
     specification_id: feature.apple-web-interface
     type: behavior
-    fingerprint: bd9a2552dea65a678927eb3745e9b3c044734c41974303c1650646a445de1839
+    fingerprint: c7accf39c18945c6cb14a7a4b42a1313393a2f1b2cb5dca2ff6123910a0da04b
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.flows.iphone-core:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: f4e5a1fa3edd77496b526c8a5b195fc056fcd62dc8e4d8d413d2a91284e11d59
     required_applies_to:
     - gui.web
     - gui.apple

@@ -156,7 +156,7 @@ jobs:
       CI_CODEX_REAL_INFERENCE: ${{ inputs.mode == 'e2e' && (inputs.specs_json == '["real-inference-tui-chat-processing.spec.ts"]' || inputs.specs_json == '["real-inference-tui-artifact-steering.spec.ts"]') && '1' || '' }}
       CI_CODEX_WEB_VOICE: ${{ inputs.mode == 'e2e' && inputs.specs_json == '["real-inference-web-voice-processing.spec.ts"]' && '1' || '' }}
       PLAYWRIGHT_PROOF_VIDEO_PROFILE: ${{ inputs.proof_video_profile }}
-      PLAYWRIGHT_BROWSER_NAME: ${{ contains(inputs.specs_json, 'example-chat-ipad-multitab.spec.ts') && 'webkit' || 'chromium' }}
+      PLAYWRIGHT_BROWSER_NAME: ${{ (contains(inputs.specs_json, 'example-chat-ipad-multitab.spec.ts') || contains(inputs.specs_json, 'apple-web-interface')) && 'webkit' || 'chromium' }}
       PLAYWRIGHT_TEST_BASE_URL: http://localhost:5173
       OPENMATES_E2E_API_URL: http://localhost:8000
       OPENMATES_API_URL: http://localhost:8000

@@ -33,7 +33,7 @@ when a skill or this file points to it.
 ## Repository
 - Web: Svelte 5/TypeScript in `frontend/apps/web_app`, `frontend/packages/ui`.
 - Backend: Python/FastAPI in `backend/apps`, `backend/core`, `backend/shared`.
-- Apple: SwiftUI in `apple/`. Request Apple app checks through `python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request openmates`. Submit TestFlight through `scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`. Client core, CLI/TUI and SDKs: shared Rust plus npm/Python SDKs.
+- Apple: the web app in a native shell (web mode; provisional rules in `apple/CLAUDE.md`): UI changes go to the web app, native code only for push, extensions, Watch, Siri, widgets, Keychain/passkeys, offline storage and device bridges; never port Svelte UI to SwiftUI. Code in `apple/`. Request Apple app checks through `python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request openmates`. Submit TestFlight through `scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`. Client core, CLI/TUI and SDKs: shared Rust plus npm/Python SDKs.
 - Notes: `vaults/memory/`. Marketing lives in the sibling `openmates-marketing` repo.
 
 ## Client core

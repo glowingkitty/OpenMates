@@ -9,9 +9,12 @@ Specification: `specifications/features/apple-web-interface/specification.yml`.
 On iPhone and iPad the app can show the OpenMates web app full screen in a
 `WKWebView` instead of the native SwiftUI interface. The interface then matches
 the web app by construction (embed previews, full-screen views, settings), and
-performance is the web app's. The native interface stays as a fallback until the
-web interface is proven on the owner's iPhone; after that `AppInterfaceMode.defaultMode`
-becomes `.web` and a cleanup plan deletes the native screens that are no longer used.
+performance is the web app's. Release builds (TestFlight) start in web mode
+(owner, 19 Dec); the native interface stays as a fallback for one or two builds.
+After the owner's iPhone test of web mode passes, a cleanup plan deletes the
+native screens that are no longer used. The agent rules for Apple work
+(`apple/CLAUDE.md`, provisional until that test) follow from this: UI changes go
+to the web app, native code only for platform features and device bridges.
 
 ## Switch
 
@@ -20,7 +23,9 @@ becomes `.web` and a cleanup plan deletes the native screens that are no longer 
 1. Launch argument `--app-interface web|native` (UI tests).
 2. Stored choice (`openmates.appInterface.mode.v1`), set by opening
    `openmates://app-interface/web` or `openmates://app-interface/native`.
-3. Built-in default (`native` until proven).
+3. Built-in default: `web` in release builds, `native` in debug builds (the
+   simulator UI suites test the native interface; they opt into web with the
+   launch argument).
 
 In web mode the app does not start the native Rust core runtime (session, chat
 list, chat window, drafts), so the two interfaces never sync at the same time.
@@ -50,7 +55,8 @@ previously opened app starts offline and shows its locally stored chats.
 - Camera and microphone requests are granted only to the app origin (the system
   permission prompt still applies). File, photo and camera upload use WebKit's
   standard pickers. Downloads go through `WKDownload` and the share sheet.
-- Keyboard and safe areas follow WebKit's defaults, as in Safari.
+- Keyboard and safe areas follow WebKit's defaults, as in Safari. Both are on the
+  iPhone checklist; any layout change to them goes through UI approval.
 
 ## Bridge
 
@@ -82,8 +88,14 @@ page reports `ready`.
 
 ## Known limits (tracked in TASK-4146)
 
-- Inline notification reply, the Share extension hand-off, Watch relay and widgets
-  rely on the native session, which web mode does not refresh. They return in the
-  follow-up work once the web interface is the default.
+- The Share extension and inline notification reply run in their own extension
+  processes on the native session and keys in the Keychain: they keep working in
+  web mode while a native login exists on the device, but a login made only in
+  web mode does not reach them. The Watch relay (pair-login approval, embed open)
+  and widget refreshes run inside the native interface and pause in web mode.
+  Handing the web login and keys to them safely is follow-up work.
+- Proof: the iPhone flows (login, reply, full-screen embed, chat list, push
+  registration) run as `apple-web-interface-iphone.spec.ts` in WebKit at iPhone
+  size against the isolated stack; the simulator suite proves the shell itself.
 - Web purchases inside the iOS app conflict with App Store rule 3.1.1; this
   must be settled before an App Store release (internal TestFlight is unaffected).

@@ -1,5 +1,32 @@
 # OpenMates Apple App Instructions
 
+## Apple app = the web app in a native shell (owner, 19 Dec; PROVISIONAL, final after Marco's iPhone test of web mode)
+
+These rules override everything below that says otherwise (porting Svelte UI to
+SwiftUI, native parity screens, native embed renderers).
+
+1. The Apple app shows the web app (web mode: a WKWebView with a narrow bridge,
+   `apple/OpenMates/Sources/Features/WebShell/`, design
+   `docs/architecture/apple/web-interface-shell.md`, Specification
+   `specifications/features/apple-web-interface/`). Web mode is the default in
+   release builds (TestFlight); the native interface stays as a fallback
+   (`openmates://app-interface/native`). Parity with the web comes from the web
+   code itself: never port Svelte UI to SwiftUI.
+2. Native code only for: push, Share extension, Watch, Siri, widgets,
+   Keychain/passkey login, offline storage and the device bridges (camera,
+   microphone, uploads, keyboard, safe areas). Every other UI change happens in
+   the web app (`frontend/`), and reaches the Apple app with the next web deploy.
+3. No new native UI screens and no new native embed renderers. Change native-mode
+   UI only to fix a critical bug while native is still the fallback.
+4. Testing: E2E on GitHub CI (simulator suites `apple-unit`/`apple-ui`, plus
+   `apple-web-interface*` web specs, which CI runs in WebKit at iPhone size),
+   TestFlight through the build Mac, and the real iPhone only for device-only
+   features (push, passkeys, camera, microphone, Share extension, Watch).
+
+After Marco's iPhone test passes, this section becomes final and gets the
+native cleanup plan (which Swift code is deleted).
+
+
 This app must be built as a custom OpenMates interface, not as a stock iOS/macOS app with native controls.
 
 **Owner approval first (owner, 6 Dec 2026, hard rule):** no new SwiftUI view and no changed look ships before Marco approved it: the approved web `/dev/preview/compare/<slug>` page is the reference, plus a simulator screenshot of the Apple version next to it (`scripts/ui_approval.py request ... --apple-screenshot`). Reuse existing views and the shared web card renderer before any new container. Deploy gate: `scripts/ui_approval_guard.py`. Flow: `docs/architecture/frontend/ui-approval.md`.
