@@ -125,6 +125,9 @@ def edge_cases() -> list[Case]:
         c("item_by_id", f"/items/chats/{LONG_CHAT}", chat_params),
         c("item_by_id_missing", f"/items/chats/{missing}", chat_params),
         c("item_by_id_no_fields", f"/items/chats/{LONG_CHAT}"),
+        # A malformed uuid key: Directus answers FORBIDDEN (seen in the dev replay).
+        c("item_by_malformed_id", "/items/chats/not-a-uuid", chat_params),
+        c("user_by_malformed_id", "/users/not-a-uuid", {"fields": "id"}),
         c("unknown_field_in_fields", "/items/chats", {"fields": "id,no_such_field", "limit": 1}),
         c("unknown_field_in_filter", "/items/chats", {"filter[no_such_field][_eq]": "x"}),
         c("unknown_field_in_sort", "/items/chats", {"sort": "no_such_field"}),

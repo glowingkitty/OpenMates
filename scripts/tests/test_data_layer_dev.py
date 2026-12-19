@@ -48,8 +48,11 @@ def test_areas_route_only_parity_tested_write_collections():
     assert files == tested
     assert voice == tested[:len(voice)] and chat == tested[:len(chat)]
     assert len(chat) < len(voice) < len(files)
-    for config in helper.AREAS.values():
-        assert "*" not in config["rust"].get("OPENMATES_DATA_ITEMS_COLLECTIONS", "")
+    for area, config in helper.AREAS.items():
+        # Writes never use the wildcard; only the dedicated reads area routes every read.
+        assert "*" not in config["rust"].get("OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS", "")
+        if area != "reads":
+            assert "*" not in config["rust"].get("OPENMATES_DATA_ITEMS_COLLECTIONS", "")
 
 
 def test_voice_rollback_keeps_chat_on_rust_and_drops_only_speech_tables():
@@ -111,3 +114,17 @@ def test_switching_an_active_area_again_is_allowed(tmp_path, monkeypatch):
     monkeypatch.setattr(helper, "python_services", lambda: ["api"])
     helper.switch("files", "rust", "s1", dry_run=True)
     helper.switch("voice", "rust", "s1", dry_run=True)
+
+
+def test_all_reads_keep_write_lists_and_roll_back_to_files(tmp_path, monkeypatch):
+    rust = helper.AREAS["reads"]["rust"]
+    assert rust == {"OPENMATES_DATA_ITEMS_COLLECTIONS": "*"}
+    assert helper.AREAS["reads"]["directus"] == {"OPENMATES_DATA_ITEMS_COLLECTIONS": helper.FILES_COLLECTIONS}
+    # With every read routed, re-running an earlier area's switch is still allowed.
+    _root_env(tmp_path, monkeypatch, OPENMATES_DATA_ITEMS_BACKEND="rust",
+              OPENMATES_DATA_ITEMS_COLLECTIONS="*",
+              OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS=helper.FILES_COLLECTIONS)
+    monkeypatch.setattr(helper, "python_services", lambda: ["api"])
+    helper.switch("reads", "rust", "s1", dry_run=True)
+    helper.switch("files", "rust", "s1", dry_run=True)
+

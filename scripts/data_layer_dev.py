@@ -125,6 +125,17 @@ AREAS = {
             "OPENMATES_DATA_ITEMS_COLLECTIONS": VOICE_COLLECTIONS,
             "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": VOICE_COLLECTIONS,
         },
+    },    "reads": {
+        # Every remaining collection and /users read through Rust; writes keep the
+        # parity-tested lists. Proven by the schema sweep of every collection plus a
+        # replay of real dev queries against Directus and Rust.
+        "requires": ("files", "rust"),
+        "workloads": (
+            Workload("openmates_items_reader", "om_data_items_read",
+                     "OPENMATES_DATA_ITEMS_DATABASE_URL", "OPENMATES_DATA_ITEMS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_DATA_ITEMS_COLLECTIONS": "*"},
+        "directus": {"OPENMATES_DATA_ITEMS_COLLECTIONS": FILES_COLLECTIONS},
     },
 }
 
@@ -263,7 +274,8 @@ def _is_active(root_env: dict[str, str], switches: dict[str, str]) -> bool:
     """
     for key, value in switches.items():
         if "COLLECTIONS" in key:
-            if not set(value.split(",")) <= set(root_env.get(key, "").split(",")):
+            routed = set(root_env.get(key, "").split(","))
+            if "*" not in routed and not set(value.split(",")) <= routed:
                 return False
         elif root_env.get(key) != value:
             return False

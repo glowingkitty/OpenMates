@@ -686,8 +686,8 @@ pub(crate) fn effective_sort(table: &Table, query: &Query) -> Vec<(String, bool)
 /// Plan a read of `table`. `key` restricts the read to one primary key.
 ///
 /// # Errors
-/// [`GatewayError::Forbidden`] for unknown fields, [`GatewayError::InvalidQuery`] for
-/// unsupported or malformed query features, [`GatewayError::InvalidPayload`] for a bad key.
+/// [`GatewayError::Forbidden`] for unknown fields or a malformed key,
+/// [`GatewayError::InvalidQuery`] for unsupported or malformed query features.
 pub(crate) fn plan(
     table: &Table,
     query: &Query,
@@ -709,10 +709,10 @@ pub(crate) fn plan(
             .as_deref()
             .and_then(|name| table.column(name))
             .ok_or(GatewayError::Forbidden)?;
+        // Directus `validateKeys` answers a malformed uuid/integer key with
+        // FORBIDDEN on reads as on writes (seen on 11.5.1: GET /items/chats/x).
         if !valid_key(primary.kind, key) {
-            return Err(GatewayError::InvalidPayload(
-                "Invalid primary key".to_owned(),
-            ));
+            return Err(GatewayError::Forbidden);
         }
         let slot = builder.bind(primary, &Value::String(key.to_owned()))?;
         conditions.push(format!(
