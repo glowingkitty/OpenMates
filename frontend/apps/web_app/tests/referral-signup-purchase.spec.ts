@@ -86,7 +86,11 @@ async function openReferralItem(page: any, timeout: number): Promise<boolean> {
 	await expectVisibleSettingsMenu(page);
 	await clickBillingMenuItem(page);
 	const referralItem = page.getByRole('menuitem', { name: /referral code/i });
-	const visible = await referralItem.isVisible({ timeout }).catch(() => false);
+	// isVisible() ignores its timeout and answers at once; waitFor honours it.
+	const visible = await referralItem
+		.waitFor({ state: 'visible', timeout })
+		.then(() => true)
+		.catch(() => false);
 	if (visible) await referralItem.click();
 	return visible;
 }
@@ -100,7 +104,7 @@ async function getReferralCodeFromSettings(page: any, screenshot: any): Promise<
 		// The purchase invoice is recorded asynchronously after the payment event,
 		// so the menu item can need a reload or two before it is offered.
 		let offered = false;
-		for (let attempt = 0; attempt < 10 && !offered; attempt++) {
+		for (let attempt = 0; attempt < 5 && !offered; attempt++) {
 			// A plain reload keeps the open "Purchase Successful" settings route in
 			// the URL hash, so the settings menu would never show; reopen the app
 			// without the hash instead.
