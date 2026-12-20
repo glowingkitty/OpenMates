@@ -43,6 +43,7 @@ def main() -> None:
         assert reader.patch(private_item, json=expected).status_code == 401
         assert writer.patch(private_item, json={**expected, "role": None}).status_code == 403
         assert writer.patch(private_item, json={**expected, "encrypted_credit_balance": "fixture"}).status_code == 403
+        assert writer.patch(private_item, json={**expected, "auto_delete_usage_after_days": 30}).status_code == 403
         assert writer.patch(private_item, json={**expected, "unknown_profile_field": True}).status_code == 403
         params = {"fields": ",".join(expected)}
         before = cms.get(item, params=params).json()["data"]

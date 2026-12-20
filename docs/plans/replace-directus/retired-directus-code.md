@@ -91,12 +91,12 @@ None is deletable yet: no area has shipped in a release.
 ## Still on Directus (not retired)
 
 - The workflow assistant proposal repository retains its Directus path. The
-  Rust conditional transition and rollback passed the isolated row comparisons.
-  Keep the switch on Directus until the activity and revision comparison passes.
+  Rust conditional transition and rollback passed isolated row, activity and
+  revision comparisons. Keep the switch on Directus until full-schema CI passes.
 - Server-admin grant and revoke calls still use the legacy branch. The private
-  Rust writer passed isolated row comparisons in both directions, including
-  duplicate grants and foreign-owner revocation. Exact timestamp spelling and
-  audit-history parity are still required before switching. Its
+  Rust writer passed isolated parity in both directions, including duplicate
+  grants, foreign-owner revocation, exact timestamps and audit-history parity.
+  Full-schema CI is required before switching. Its
   rollback is `switch --area server-admins --to directus`. The separate
   `directus_users.is_admin` update stays with the account-write migration.
 - The audit-policy check found activity and revision history for the trial
@@ -116,10 +116,26 @@ None is deletable yet: no area has shipped in a release.
   `storage-usage-metering`.
 - PostgreSQL commit hint listeners in the Directus `chat-sync` and
   `project-task-sync` extensions. They still send coalesced notifications to
-  the API even when the corresponding reads run on Rust.
-- `/users` writes (184 call sites including auth fields) and `/auth/login`.
-- `/items` writes for billing records and server admin grants (kept on Directus on
-  purpose until their own parity cases exist).
+  the API even when the corresponding reads run on Rust. Directus also runs
+  the hourly 30-day chat sync log pruning. Task sync still uses the extension
+  for external-chat deletion reconciliation.
+- `/users` creation, deletion and patches, including profile settings, auth,
+  permissions, account lifecycle, credit and generation fields. Plain profile
+  patches have a separate Rust candidate (`account-profile`). Its whitelist
+  keeps sensitive and mixed patches on the legacy route. The corrected
+  migration and profile suite passed in E2B on a fresh isolated database.
+- Auth login for end users and internal callers, access-token validation
+  and profile lookup through `/users/me`, refresh and both forms of durable
+  logout. The isolated session revocation candidate passed against existing
+  Directus-issued sessions, including revoke-one, revoke-all, account isolation
+  and rollback. It leaves login and token refresh on Directus.
+- `/items` writes for ordinary billing records, credits and settlement.
+  Ordinary billing records have a separately permissioned writer in test.
+  Signup and payment journeys use the release chat's isolated test-mode suite.
+- Chat admission, send queue, credit reservation, charge commit, recovery,
+  and embed version writes still use Directus extensions. Chat archive
+  retention, workflow runtime and authoring transitions, and storage and
+  provider metering also retain their legacy transaction paths.
 - Dev CMS access logs between 19 Dec 21:32 and 20 Dec 12:33 UTC also show
   writes to `workflow_chat_notifications`, `workflow_encrypted_blobs`,
   `daily_inspiration_defaults`, `creator_income`, and `user_task_archives`.

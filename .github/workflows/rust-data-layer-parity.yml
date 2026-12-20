@@ -535,6 +535,7 @@ jobs:
       OPENMATES_DATA_EMAIL_FEEDBACK_DATABASE_URL: postgres://email_feedback_writer:local_fixture_feedback_writer@127.0.0.1:5432/directus
       OPENMATES_DATA_ACCOUNT_PROFILE_DATABASE_URL: postgres://account_profile_writer:local_fixture_account_profile_writer@127.0.0.1:5432/directus
       OPENMATES_DATA_WORKFLOW_AUTHORING_READ_DATABASE_URL: postgres://workflow_authoring_reader:local_fixture_workflow_authoring_reader@127.0.0.1:5432/directus
+      OPENMATES_DATA_SESSION_REVOCATION_DATABASE_URL: postgres://session_revoker:local_fixture_session_revoker@127.0.0.1:5432/directus
       OPENMATES_DATA_WRITE_ACCOUNTABILITY: required
       OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL: postgres://chat_window_reader:local_fixture_window_password@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL: postgres://chat_sync_reader:local_fixture_sync_password@127.0.0.1:5432/directus
@@ -613,6 +614,8 @@ jobs:
           GRANT om_data_account_profile_write TO account_profile_writer;
           CREATE ROLE workflow_authoring_reader LOGIN PASSWORD 'local_fixture_workflow_authoring_reader';
           GRANT om_data_workflow_authoring_read TO workflow_authoring_reader;
+          CREATE ROLE session_revoker LOGIN PASSWORD 'local_fixture_session_revoker';
+          GRANT om_data_session_revoke TO session_revoker;
           INSERT INTO public.openmates_data_audit_identity (actor)
           SELECT id FROM public.directus_users WHERE email = '$DATABASE_ADMIN_EMAIL';
           CREATE ROLE chat_window_reader LOGIN PASSWORD 'local_fixture_window_password';
@@ -652,6 +655,9 @@ jobs:
           authoring_read_token="$(openssl rand -hex 32)"
           echo "::add-mask::$authoring_read_token"
           printf 'OPENMATES_DATA_WORKFLOW_AUTHORING_READ_TOKEN=%s\n' "$authoring_read_token" >>"$GITHUB_ENV"
+          revocation_token="$(openssl rand -hex 32)"
+          echo "::add-mask::$revocation_token"
+          printf 'OPENMATES_DATA_SESSION_REVOCATION_TOKEN=%s\n' "$revocation_token" >>"$GITHUB_ENV"
           window_token="$(openssl rand -hex 32)"; sync_token="$(openssl rand -hex 32)"
           echo "::add-mask::$window_token"; echo "::add-mask::$sync_token"
           printf 'OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=%s\nOPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=%s\n' \
@@ -666,6 +672,7 @@ jobs:
             -e OPENMATES_DATA_EMAIL_FEEDBACK_DATABASE_URL -e "OPENMATES_DATA_EMAIL_FEEDBACK_TOKEN=$feedback_token" \
             -e OPENMATES_DATA_ACCOUNT_PROFILE_DATABASE_URL -e "OPENMATES_DATA_ACCOUNT_PROFILE_TOKEN=$account_profile_token" \
             -e OPENMATES_DATA_WORKFLOW_AUTHORING_READ_DATABASE_URL -e "OPENMATES_DATA_WORKFLOW_AUTHORING_READ_TOKEN=$authoring_read_token" \
+            -e OPENMATES_DATA_SESSION_REVOCATION_DATABASE_URL -e "OPENMATES_DATA_SESSION_REVOCATION_TOKEN=$revocation_token" \
             -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \
             -e OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL -e "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=$sync_token" \
             openmates-data-parity:local
@@ -700,6 +707,9 @@ jobs:
       - name: Compare owner-scoped workflow authoring receipts and undo records
         if: ${{ !cancelled() }}
         run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/workflow_authoring_reads_parity.py"
+      - name: Compare durable logout and account session revocation
+        if: ${{ !cancelled() }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/session_revocation_parity.py"
       - name: Compare the message window and sync feed with the extensions
         # Independent of the /items comparison: report it even when that step failed.
         if: ${{ !cancelled() }}

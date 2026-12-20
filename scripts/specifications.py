@@ -78,6 +78,7 @@ SPECIFICATION_EVIDENCE_TOOLING_PATHS = {
 }
 SPEC_EVIDENCE_PATH = re.compile(r"^docs/plans/[^/]+/(?:plan\.yml|evidence/[^/]+\.(?:json|ya?ml))$")
 SPEC_EVIDENCE_SUFFIXES = {".json", ".yml", ".yaml"}
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 class SpecificationError(ValueError):
@@ -113,7 +114,7 @@ def _load_yaml(path: Path) -> dict[str, Any]:
     if not path.exists():
         raise SpecificationError(f"missing required file: {path}")
     try:
-        value = yaml.safe_load(path.read_text(encoding="utf-8"))
+        value = yaml.load(path.read_text(encoding="utf-8"), Loader=_YAML_LOADER)
     except yaml.YAMLError as exc:
         raise SpecificationError(f"invalid YAML in {path}: {exc}") from exc
     if not isinstance(value, dict):

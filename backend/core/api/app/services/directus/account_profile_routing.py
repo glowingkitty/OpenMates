@@ -11,7 +11,7 @@ _PROFILE_FIELDS = frozenset({
     "encrypted_profile_image_aes_key", "profile_image_aes_nonce",
     "recommendations_enabled", "follow_up_suggestions_enabled",
     "encrypted_hidden_demo_chats", "encrypted_top_recommended_apps",
-    "auto_delete_chats_after_days", "auto_delete_usage_after_days",
+    "auto_delete_chats_after_days",
 })
 _ACCOUNT_PATH = re.compile(
     r"/users/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",

@@ -244,6 +244,16 @@ AREAS = {
         "rust": {"OPENMATES_WORKFLOW_AUTHORING_READ_BACKEND": "rust"},
         "directus": {"OPENMATES_WORKFLOW_AUTHORING_READ_BACKEND": "directus"},
     },
+    "session-revocation": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0028_session_revocation.sql",
+        "workloads": (
+            Workload("openmates_session_revoker", "om_data_session_revoke",
+                     "OPENMATES_DATA_SESSION_REVOCATION_DATABASE_URL", "OPENMATES_DATA_SESSION_REVOCATION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_SESSION_REVOCATION_BACKEND": "rust"},
+        "directus": {"OPENMATES_SESSION_REVOCATION_BACKEND": "directus"},
+    },
 }
 
 

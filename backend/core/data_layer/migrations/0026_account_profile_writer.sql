@@ -28,7 +28,7 @@ GRANT SELECT (id),
               encrypted_profile_image_aes_key, profile_image_aes_nonce,
               recommendations_enabled, follow_up_suggestions_enabled,
               encrypted_hidden_demo_chats, encrypted_top_recommended_apps,
-              auto_delete_chats_after_days, auto_delete_usage_after_days)
+              auto_delete_chats_after_days)
     ON public.directus_users TO om_data_account_profile_write;
 
 -- The audit function reads the existing hidden values only to reproduce the

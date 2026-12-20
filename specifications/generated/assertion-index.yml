@@ -87376,12 +87376,12 @@ assertions:
       surface: rest_api
     - &id10874
       path: backend/tests/test_auth_session_revocation.py
-      line: 137
+      line: 161
       name: test_revoke_session_targets_every_tab_of_revoked_logical_session
       surface: rest_api
     - &id10875
       path: backend/tests/test_auth_session_revocation.py
-      line: 175
+      line: 199
       name: test_revoke_session_with_missing_legacy_connection_hash_still_targets_ledger_session
       surface: rest_api
     - &id10876

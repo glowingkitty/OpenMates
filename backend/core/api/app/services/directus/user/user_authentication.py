@@ -3,6 +3,9 @@ import logging
 from typing import Dict, Any, Optional, Tuple
 import json
 
+from backend.core.api.app.services.directus.user.session_revocation import (
+    revoke_account_credentials, revoke_refresh_credential,
+)
 from backend.core.api.app.services.directus.user.user_lookup import hash_username
 from backend.core.api.app.services.credential_verification import typed_lookup_method, typed_lookup_wrapper
 from backend.core.api.app.services.password_v2 import (
@@ -309,8 +312,9 @@ async def logout_user(self, refresh_token: str = None) -> Tuple[bool, str]:
     """
     try:
         if not refresh_token:
-            logger.warning("No refresh token provided for logout")
             return False, "No refresh token provided"
+        if (writer := getattr(self, "_session_revocation_client", None)) is not None:
+            return await revoke_refresh_credential(writer, refresh_token)
             
         # Prepare logout payload
         logout_data = {"refresh_token": refresh_token}
@@ -346,6 +350,8 @@ async def logout_all_sessions(self, user_id: str) -> Tuple[bool, str]:
     - Returns (success, message)
     """
     try:
+        if (writer := getattr(self, "_session_revocation_client", None)) is not None:
+            return await revoke_account_credentials(writer, user_id)
         # Ensure we have admin token for accessing directus_sessions collection
         token = await self.ensure_auth_token(admin_required=True)
         if not token:
