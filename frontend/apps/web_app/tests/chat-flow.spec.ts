@@ -48,8 +48,7 @@ test.beforeEach(async () => {
 	networkActivities.length = 0;
 });
 
-// eslint-disable-next-line no-empty-pattern
-test.afterEach(async ({}, testInfo: any) => {
+test.afterEach(async ({ page }, testInfo: any) => {
 	if (testInfo.status !== 'passed') {
 		console.log('\n--- DEBUG INFO ON FAILURE ---');
 		console.log('\n[RECENT CONSOLE LOGS]');
@@ -65,6 +64,19 @@ test.afterEach(async ({}, testInfo: any) => {
 			)
 			.slice(-40)
 			.forEach((log) => console.log(log));
+		// Fixed-code Rust history stage marks (no content): which read path answered or failed.
+		const rustHistoryState = await page
+			.evaluate(() => ({
+				history: document.documentElement.dataset.rustCoreHistory ?? null,
+				source: document.documentElement.dataset.rustCoreHistorySource ?? null,
+				marks: performance
+					.getEntriesByType('mark')
+					.map((entry) => entry.name)
+					.filter((name) => name.startsWith('openmates:rust:'))
+					.slice(-40)
+			}))
+			.catch(() => null);
+		console.log('[RUST HISTORY STATE]', JSON.stringify(rustHistoryState));
 		console.log('\n[RECENT NETWORK ACTIVITIES]');
 		networkActivities.slice(-20).forEach((activity) => console.log(activity));
 		console.log('\n--- END DEBUG INFO ---\n');

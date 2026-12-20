@@ -122682,7 +122682,7 @@ assertions:
       surface: gui.apple
     - &id15470
       path: frontend/apps/web_app/tests/chat-flow.spec.ts
-      line: 567
+      line: 579
       name: logs in and sends a chat message
       surface: gui.web
     - &id15471
@@ -123311,7 +123311,7 @@ assertions:
       surface: rest_api
     - &id15686
       path: frontend/apps/web_app/tests/chat-flow.spec.ts
-      line: 567
+      line: 579
       name: logs in and sends a chat message
       surface: gui.web
     - &id15687
@@ -129660,7 +129660,7 @@ assertions:
       surface: gui.web
     - &id16967
       path: frontend/apps/web_app/tests/chat-flow.spec.ts
-      line: 567
+      line: 579
       name: logs in and sends a chat message
       surface: gui.web
     - &id16972
