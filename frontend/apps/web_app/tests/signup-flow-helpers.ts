@@ -1033,6 +1033,8 @@ async function configureCloudSignupUiForCi(page: any): Promise<void> {
 	// served from localhost, so billing, auth and settings calls present the
 	// official development origin (the sandbox allows it) and the browser sees
 	// its own origin echoed back for CORS.
+	// Only the private-cloud sandbox allows that origin; other stacks keep the page origin.
+	if (process.env.OPENMATES_CI_OFFICIAL_CLOUD !== '1') return;
 	await page.route(/\/v1\/(payments|settings|auth)\//, async (route: any) => {
 		const request = route.request();
 		const headers: Record<string, string> = { ...request.headers() };

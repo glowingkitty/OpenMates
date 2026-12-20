@@ -2614,6 +2614,13 @@ def run_e2e(
                     if "mailpit" in profile["services"]:
                         env["OPENMATES_CI_MAILPIT_URL"] = "http://127.0.0.1:8025"
                         env["OPENMATES_CI_MAIL_TEST_ADDRESS"] = "ci-inbox@example.com"
+                        # Only the private-cloud sandbox allows the official development
+                        # origin; the browser shim presents it only there.
+                        env.pop("OPENMATES_CI_OFFICIAL_CLOUD", None)
+                        if profile["services"]["api"]["environment"].get(
+                            "OPENMATES_DEPLOYMENT_MODE"
+                        ) == "official_cloud":
+                            env["OPENMATES_CI_OFFICIAL_CLOUD"] = "1"
                         env["SIGNUP_TEST_EMAIL_DOMAINS"] = profile["services"]["api"][
                             "environment"
                         ]["SIGNUP_TEST_EMAIL_DOMAINS"]
