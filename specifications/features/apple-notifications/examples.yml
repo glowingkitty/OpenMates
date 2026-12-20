@@ -23,6 +23,10 @@ payload_privacy:
     given: George finishes a long answer about raised beds in the Garden planning notes chat.
     when: An English-language iPhone receives the notification with both preview options enabled.
     then: The encrypted preview shows Garden planning notes as the title and the first lines of the answer as the body, without George's name. Markdown and code do not appear. APNs receives only the generic OpenMates alert and ciphertext, and the complete payload fits within 4096 bytes.
+  - id: new-chat-generated-title
+    given: The user starts a new chat asking for the latest AI headlines and locks the iPhone before a title exists.
+    when: The answer finishes and its chat title is generated a moment later.
+    then: The notification shows the generated chat title as the title and the start of the answer as the body, never the generic OpenMates title.
   - id: background-app-completion
     given: George finishes an answer in Garden planning notes while the background app still receives chat updates.
     when: The iPhone schedules a notification and confirms that the account allows both preview fields.

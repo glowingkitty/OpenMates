@@ -916,10 +916,36 @@ async def _check_user_offline_and_send_email(
             response_preview=response_preview,
             message_id=message_id,
             chat_title=chat_title,
+            task_id=task_id,
         )
     except Exception as e:
         logger.error(f"{log_prefix} Push notification attempt failed: {e}", exc_info=True)
 
+
+
+PUSH_TITLE_WAIT_SECONDS = 20.0
+
+
+async def _wait_for_generated_title(
+    app: FastAPI, cache_service: Any, user_id: str, chat_id: str, task_id: str, cached_user: dict,
+) -> Optional[str]:
+    """A new chat's title is generated beside the answer; wait briefly for its sealed hand-off."""
+    from backend.core.api.app.services.notification_headline_handoff import lookup_vault_key_id, read_title
+
+    try:
+        vault_key_id = cached_user.get("vault_key_id") or await lookup_vault_key_id(
+            cache_service, app.state.directus_service, user_id,
+        )
+        title = await read_title(
+            cache_service=cache_service, encryption_service=app.state.encryption_service,
+            vault_key_id=vault_key_id, user_id=user_id, chat_id=chat_id, task_id=task_id,
+            wait_seconds=PUSH_TITLE_WAIT_SECONDS,
+        )
+    except Exception as exc:  # Optional title: the push still goes out with the answer text.
+        logger.warning("[PUSH_NOTIFY] Generated chat title unavailable (%s)", type(exc).__name__)
+        return None
+    logger.info("[PUSH_NOTIFY] Generated chat title for push found=%s", bool(title))
+    return title
 
 
 async def _send_push_notification_if_enabled(
@@ -929,6 +955,7 @@ async def _send_push_notification_if_enabled(
     response_preview: str,
     message_id: Optional[str] = None,
     chat_title: Optional[str] = None,
+    task_id: Optional[str] = None,
 ) -> bool:
     """
     Look up user's push subscription from cache and dispatch push Celery task if enabled.
@@ -1019,6 +1046,8 @@ async def _send_push_notification_if_enabled(
     from backend.core.api.app.services.push_notification_content import compose_push_content
     from backend.core.api.app.services.notification_email_preferences import push_preview_enabled
     language = str(cached_user.get("language") or "en")
+    if not chat_title and not hidden and task_id:
+        chat_title = await _wait_for_generated_title(app, cache_service, user_id, chat_id, task_id, cached_user)
     # Compose the private chat title and answer preview (no Mate name) for device sealing.
     content = compose_push_content(
         preferences=push_prefs, chat_title=chat_title, hidden=hidden,
@@ -2338,6 +2367,18 @@ async def listen_for_ai_typing_indicator_events(app: FastAPI):
                     await _deliver_metadata_event(manager, user_id_uuid, client_event_name,
                                                   client_payload, redis_payload.get("metadata_recovery_job"))
                     logger.info(f"AI Typing Listener: Broadcasted '{client_event_name}' to user {user_id_uuid} with {len(client_payload.get('follow_up_request_suggestions', []))} follow-up suggestions")
+
+                    # Seal the generated title for a push of a chat that had none at send time.
+                    if updated_title:
+                        from backend.core.api.app.services.notification_headline_handoff import stage_title
+                        try:
+                            await stage_title(
+                                cache_service=app.state.cache_service, directus_service=app.state.directus_service,
+                                encryption_service=app.state.encryption_service,
+                                user_id=user_id_uuid, chat_id=chat_id, task_id=task_id, title=updated_title,
+                            )
+                        except Exception as exc:
+                            logger.warning(f"AI Typing Listener: Could not stage notification title ({type(exc).__name__})")
 
                     # Seal the notification type/summary for the push and email paths.
                     # Optional enhancement: a failure leaves the generic notification text.

@@ -321,6 +321,35 @@ def test_completion_dispatch_sends_chat_title_and_excerpt_without_mate_name_by_d
     read.assert_not_awaited()  # the post-processing summary no longer delays or titles the push
 
 
+# contract-test: direct surface=gui.apple assertions=apple-notifications.preview.readable
+def test_new_chat_push_waits_for_the_generated_title_instead_of_the_generic_one(monkeypatch):
+    # A brand-new chat has no title when the answer ends; the title generated
+    # beside the answer is handed off sealed and becomes the push title.
+    celery = SimpleNamespace(send_task=Mock())
+    monkeypatch.setitem(sys.modules, "backend.core.api.app.tasks.celery_config", SimpleNamespace(app=celery))
+    monkeypatch.setattr("backend.core.api.app.services.notification_presence.has_active_human", AsyncMock(return_value=False))
+    wait = AsyncMock(return_value="AI news this week")
+    notify = completion_dispatch(_wait_for_generated_title=wait)
+    cache = SimpleNamespace(get_user_by_id=AsyncMock(return_value={
+        "push_notification_enabled": True, "vault_key_id": "synthetic-vault-key",
+        "push_notification_subscription": '{"type":"apns","token":"synthetic"}',
+        "push_notification_preferences": {"aiResponses": True},
+    }))
+    directus = SimpleNamespace(chat=SimpleNamespace(get_chat_metadata=AsyncMock(return_value={"is_hidden": False})))
+    app = SimpleNamespace(state=SimpleNamespace(cache_service=cache, directus_service=directus))
+    assert asyncio.run(notify(app, "synthetic-user", "synthetic-chat", "The news search came back empty.",
+                              message_id="synthetic-message", task_id="synthetic-task"))
+    sent = celery.send_task.call_args.kwargs["kwargs"]
+    assert sent["title"] == sent["chat_title"] == "AI news this week"
+    assert sent["body"] == "The news search came back empty."
+    assert wait.await_args.args[2:5] == ("synthetic-user", "synthetic-chat", "synthetic-task")
+    # A chat that already has its title never waits.
+    wait.reset_mock()
+    assert asyncio.run(notify(app, "synthetic-user", "synthetic-chat", "Answer.",
+                              chat_title="Garden planning notes", task_id="synthetic-task"))
+    wait.assert_not_awaited()
+
+
 # contract-test: supporting surface=gui.apple assertions=apple-notifications.payload.privacy-safe
 def test_completion_dispatch_preview_can_be_turned_off(monkeypatch):
     sent, _ = _dispatch_with_summary(monkeypatch, {"includeAnswerText": False}, headline=None, metadata={})

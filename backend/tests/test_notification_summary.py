@@ -18,7 +18,7 @@ from backend.apps.ai.processing.notification_summary import (
 )
 from backend.apps.ai.processing.postprocessor import handle_postprocessing
 from backend.core.api.app.services.notification_headline_handoff import (
-    HEADLINE_TTL_SECONDS, headline_key, read_headline, stage_headline,
+    HEADLINE_TTL_SECONDS, headline_key, read_headline, read_title, stage_headline, stage_title, title_key,
 )
 from backend.core.api.app.services.push_notification_content import GENERIC_PUSH_TITLE, compose_push_content, truncate_at_word
 from backend.apps.ai.utils.llm_utils import LLMPreprocessingCallResult
@@ -164,6 +164,22 @@ def test_headline_is_sealed_in_redis_expires_and_reads_back():
                                      user_id="u", chat_id="c", task_id="t")) == "✅ Added 4 models"
     assert asyncio.run(read_headline(cache_service=cache, encryption_service=encryption, vault_key_id="synthetic-vault-key",
                                      user_id="u", chat_id="c", task_id="other")) is None
+
+
+# contract-test: supporting surface=gui.apple assertions=apple-notifications.preview.readable,apple-notifications.payload.privacy-safe
+def test_generated_title_is_sealed_in_redis_and_reads_back_for_the_push():
+    redis, cache, encryption = _services()
+    assert asyncio.run(stage_title(cache_service=cache, directus_service=None, encryption_service=encryption,
+                                   user_id="u", chat_id="c", task_id="t", title="  AI news this week ")) is True
+    key = title_key("u", "c", "t")
+    assert "AI news" not in redis.values[key] and redis.ttl[key] == HEADLINE_TTL_SECONDS
+    assert key != headline_key("u", "c", "t")
+    assert asyncio.run(read_title(cache_service=cache, encryption_service=encryption, vault_key_id="synthetic-vault-key",
+                                  user_id="u", chat_id="c", task_id="t")) == "AI news this week"
+    assert asyncio.run(read_title(cache_service=cache, encryption_service=encryption, vault_key_id="synthetic-vault-key",
+                                  user_id="u", chat_id="c", task_id="other")) is None
+    assert asyncio.run(stage_title(cache_service=cache, directus_service=None, encryption_service=encryption,
+                                   user_id="u", chat_id="c", task_id="t2", title="  ")) is False
 
 
 def test_invalid_headline_is_not_staged():

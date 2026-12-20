@@ -136,7 +136,9 @@ assertions:
       A device-encrypted chat notification shows the chat title as its title. Its body shows only the
       message text: the first lines of the answer in plain text with line breaks preserved. No Mate or
       assistant name appears in the title or the body, for chat replies, Workflow outputs and locally
-      scheduled completions alike. Markdown, code blocks, tables and the embed protocol are removed. Inline embeds use
+      scheduled completions alike. A brand-new chat whose title is generated
+      beside the answer waits briefly for that title, so its notification shows the new title instead of
+      the generic app name. Markdown, code blocks, tables and the embed protocol are removed. Inline embeds use
       human markers such as [3 Images]. The preview contains no raw JSON or internal identifiers, and app skill
       labels stand in only when the answer has no readable prose. The chat title and the answer preview are on by
       default and each can be turned off. Disabling includeChatTitle or receiving a chat with no title shows
