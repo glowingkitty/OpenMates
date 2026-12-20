@@ -1434,7 +1434,9 @@ class DirectusService:
         # For sensitive collections or when explicitly requested, use admin token
         sensitive_collections = ['users', 'directus_users', 'directus_roles', 'directus_permissions', 'user_passkeys', 'usage', 'usage_period_rollups', 'directus_sessions', 'demo_chats']
         headers = {}
-        if admin_required or collection in sensitive_collections:
+        if (admin_required or collection in sensitive_collections) and not items_gateway_routing.routes_to_gateway_write(
+            "PATCH", url, self.base_url,
+        ):
             # Ensure we have a valid admin token for sensitive collections
             admin_token = await self.ensure_auth_token(admin_required=True)
             if not admin_token:
@@ -1611,26 +1613,23 @@ class DirectusService:
         
         url = f"{self.base_url}/items/{collection}"
         
-        # Get authentication token
-        token = await self.ensure_auth_token()
-        if not token:
-            logger.error("Failed to get authentication token for bulk delete")
-            return False
-        
-        # Prepare headers and body
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json"
-        }
-        body = json.dumps({"keys": item_ids})
-        
+        headers = {}
+        routed = items_gateway_routing.resolve("DELETE", url, self.base_url)
+        if routed is not None:
+            client, url = routed
+        else:
+            token = await self.ensure_auth_token()
+            if not token:
+                logger.error("Failed to authenticate bulk deletion")
+                return False
+            client = self._client
+            headers["Authorization"] = f"Bearer {token}"
+
         try:
-            # Use httpx's generic request() method which supports content for DELETE
-            # The convenience method delete() doesn't support json/content parameters
-            response_obj = await self._client.request(
+            response_obj = await client.request(
                 "DELETE",
                 url,
-                content=body,
+                json={"keys": item_ids},
                 headers=headers,
                 params=params,
                 timeout=3.0
@@ -1640,17 +1639,12 @@ class DirectusService:
                 logger.info(f"Successfully bulk deleted {len(item_ids)} items from collection {collection}")
                 return True
             else:
-                logger.error(
-                    f"Failed to bulk delete {len(item_ids)} items from collection {collection}. "
-                    f"Status: {response_obj.status_code}, Response: {response_obj.text[:200]}"
-                )
+                logger.error("Bulk deletion of %s items from %s returned HTTP %s",
+                             len(item_ids), collection, response_obj.status_code)
                 return False
-                
-        except Exception as e:
-            logger.error(
-                f"Exception during bulk delete of {len(item_ids)} items in collection {collection}: {e}",
-                exc_info=True
-            )
+        except (httpx.HTTPError, ValueError) as error:
+            logger.error("Bulk deletion of %s items from %s failed (%s)",
+                         len(item_ids), collection, type(error).__name__)
             return False
 
     # Authentication methods

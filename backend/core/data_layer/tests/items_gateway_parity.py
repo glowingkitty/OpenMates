@@ -29,7 +29,7 @@ import httpx  # noqa: E402
 
 import items_gateway_seed as seed  # noqa: E402
 from items_gateway_cases import edge_cases, hot_path_cases  # noqa: E402
-from items_gateway_write_cases import run_write_cases, write_token_configured  # noqa: E402
+from items_gateway_write_cases import run_write_cases, verify_workflow_blob_switch, write_token_configured  # noqa: E402
 from items_gateway_support import (  # noqa: E402
     ROOT, Case, admin_token, ciphertext_digests, compare_responses, first_difference, make_clients, send, time_case,
 )
@@ -163,6 +163,8 @@ def main() -> int:
     parser.add_argument("--seed-only", action="store_true")
     parser.add_argument("--skip-seed", action="store_true")
     parser.add_argument("--skip-adapter", action="store_true")
+    parser.add_argument("--write-collection", action="append", default=[],
+                        help="Run only write comparisons for the named collection (repeatable)")
     parser.add_argument("--summary", default=os.environ.get("OM_PARITY_ITEMS_SUMMARY", "items-gateway-summary.json"))
     options = parser.parse_args()
     if options.adapter_child:
@@ -170,6 +172,18 @@ def main() -> int:
         return 0
     token = admin_token()
     directus, gateway = make_clients(token)
+    if options.write_collection:
+        with directus, gateway, httpx.Client(
+            base_url=gateway.base_url, timeout=30, trust_env=False,
+            headers={"Authorization": f"Bearer {os.environ['OPENMATES_DATA_ITEMS_WRITE_TOKEN']}"},
+        ) as writer:
+            results = run_write_cases(directus, writer, list(dict.fromkeys(options.write_collection)))
+            if "workflow_encrypted_blobs" in options.write_collection:
+                verify_workflow_blob_switch(directus, gateway, writer)
+        failed = [result for result in results if not result["ok"]]
+        seed.dump_summary(options.summary, {"cases": len(results), "failed": len(failed), "failures": failed})
+        print(f"items gateway write parity: {len(results)} cases, {len(failed)} failed")
+        return int(not results or bool(failed))
     with directus, gateway:
         schema = seed.Schema(directus)
         collections = seed.exposed_collections(directus)
@@ -187,6 +201,7 @@ def main() -> int:
             with httpx.Client(base_url=gateway.base_url, timeout=30, trust_env=False, headers={
                 "Authorization": f"Bearer {os.environ['OPENMATES_DATA_ITEMS_WRITE_TOKEN']}"}) as writer:
                 results += run_write_cases(directus, writer)
+                verify_workflow_blob_switch(directus, gateway, writer)
         if not options.skip_adapter:
             results += run_adapter_layer(token)
     groups: dict[str, dict] = {}

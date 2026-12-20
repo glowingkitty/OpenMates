@@ -5,8 +5,8 @@
 requests for `/items/<collection>[/<id>]` and `/users[/<id>]` to
 `OPENMATES_DATA_URL` with the gateway's own service token. POST, PATCH and
 DELETE on `/items/<collection>[/<id>]` go to the gateway only for collections
-in the separate `OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS` list (never `*`, never
-`/users`) and carry the separate write token `OPENMATES_DATA_ITEMS_WRITE_TOKEN`.
+in an explicit area write list (never `*` or `/users`) and carry the
+separate write token `OPENMATES_DATA_ITEMS_WRITE_TOKEN`.
 Paths, parameters and bodies are unchanged and no Directus login happens. There
 is no fallback to Directus when the gateway fails, and the caller's existing
 no-retry rule for non-idempotent writes stays in `_make_api_request`.
@@ -24,6 +24,7 @@ TOKEN_ENV = "OPENMATES_DATA_ITEMS_TOKEN"
 COLLECTIONS_ENV = "OPENMATES_DATA_ITEMS_COLLECTIONS"
 WRITE_TOKEN_ENV = "OPENMATES_DATA_ITEMS_WRITE_TOKEN"
 WRITE_COLLECTIONS_ENV = "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"
+WORKFLOW_WRITE_COLLECTIONS_ENV = "OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS"
 GATEWAY_METHODS = frozenset({"GET", "SEARCH"})
 WRITE_METHODS = frozenset({"POST", "PATCH", "DELETE"})
 
@@ -43,8 +44,12 @@ def _allowed_collections() -> frozenset[str]:
 
 def _write_collections() -> frozenset[str]:
     """Explicit write allow-list; `*` is not honored so no collection moves by accident."""
-    raw = os.getenv(WRITE_COLLECTIONS_ENV, "")
-    return frozenset(part.strip() for part in raw.split(",") if part.strip() and part.strip() != "*")
+    return frozenset(
+        name
+        for setting in (WRITE_COLLECTIONS_ENV, WORKFLOW_WRITE_COLLECTIONS_ENV)
+        for part in os.getenv(setting, "").split(",")
+        if (name := part.strip()) and name != "*"
+    )
 
 
 def _collection_for_path(path: str) -> str | None:

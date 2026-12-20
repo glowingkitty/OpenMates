@@ -15,7 +15,24 @@ scope:
   out:
     - Production access, changes or tests.
     - Postgres major upgrades, row conversion, re-encryption, object transfers and deletion of legacy tables or volumes.
-    - Any dependency from the 22 Dec release. If proof is late, hold the change until after Congress.
+    - Making the 22 Dec release depend on the migration. Coordinate isolated signup and billing checks with the release owner.
+
+dev_cutover:
+  deadline: "2026-12-27"
+  acceptance: >-
+    Every remaining area switches on dev after a focused isolated parity suite
+    proves the existing security, permissions, encryption and revision checks.
+    Exercise one-setting rollback on the same database. Keep Directus code until
+    the area has been stable and shipped. Confirm the full isolated stack and the
+    deployed dev stack can run with Directus stopped and Postgres still online.
+  schedule:
+    - "20 Dec: Reconcile the handover and coordinate signup and billing journeys with the release chat."
+    - "21 Dec: Residual item calls, workflow table writes, and server admin grants."
+    - "22 Dec: User account writes and workflow transactions."
+    - "23 Dec: Chat admission, send queue, recovery, archive and embed versions."
+    - "24 Dec: Billing and credit transactions with the release journeys."
+    - "25 Dec: Auth, remaining extensions, and operational and schema setup dependencies."
+    - "26 Dec: Isolated stack stop trial, dev cutover, rollback and memory verification."
 
 phase_1:
   source_revision: 8df91436d25c8a0fc442191da3c3c1ce50ac0eb9
@@ -1103,10 +1120,10 @@ phase_3:
     with count/key/ciphertext digests, sequence and schema checks and expected
     mutations isolated. Review any delta before promotion.
   release_and_rollback: >-
-    Commit to feat/rust-data-layer, the only branch exception for this work.
-    Keep the 22 Dec release branch and shared release checks independent. Use
-    branch-only isolated CI/E2B as the proof environment. Hold until after Congress
-    if proof is incomplete. This branch is never deployed to dev or production.
+    Integrate through the managed dev deployment workflow. Use isolated CI or E2B
+    to prove the exact candidate before enabling each area. Keep the 22 Dec release
+    checks independent and coordinate signup and billing proof with the release
+    chat. Preserve the Directus path behind one setting per area during overlap.
 
 verifications:
   - id: V-INVENTORY

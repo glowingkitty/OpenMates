@@ -56,10 +56,19 @@ None is deletable yet: no area has shipped in a release.
 - Python: the Directus branch of `items_gateway_routing.resolve()` /
   `resolve_sync()` callers (`DirectusService._make_api_request`, workflow
   store, workflow chat delivery) for routed calls.
+- The Directus branch of `DirectusService.bulk_delete_items` serves only
+  collections outside the switched write lists. Routed collections use Rust
+  for bulk deletes with the same `{"keys": [...]}` body and no retry.
 - Directus role permissions and `directus_collections` metadata used only by
   those REST calls (schema stays: the tables are plain Postgres tables).
 
 ## Still on Directus (not retired)
+
+- Pending isolated parity and dev switch: daily inspiration defaults and workflow
+  item mutations (migration 0020). The workflow write list has an independent
+  rollback via `switch --area workflow-writes --to directus`. The workflow
+  assistant proposal repository still has its own Directus path and needs
+  parity for its conditional status transition.
 
 - Transaction extensions, all fast (p95 under 60 ms):
   `workflow-runtime-transaction`, `chat-recovery-transaction`,

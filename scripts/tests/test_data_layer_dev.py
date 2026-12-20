@@ -46,7 +46,8 @@ def test_areas_route_only_parity_tested_write_collections():
     voice = helper.AREAS["voice"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
     files = helper.AREAS["files"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
     everyday = helper.AREAS["writes"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
-    assert everyday == tested
+    workflow = helper.AREAS["workflow-writes"]["rust"]["OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS"].split(",")
+    assert everyday + workflow == tested
     assert files == tested[:len(files)] and voice == tested[:len(voice)] and chat == tested[:len(chat)]
     assert len(chat) < len(voice) < len(files) < len(everyday)
     # Billing records, admin grants and /users never move with the everyday writes.
@@ -54,7 +55,9 @@ def test_areas_route_only_parity_tested_write_collections():
                 "directus_users"} & set(everyday)
     for area, config in helper.AREAS.items():
         # Writes never use the wildcard; only the dedicated reads area routes every read.
-        assert "*" not in config["rust"].get("OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS", "")
+        for key, value in config["rust"].items():
+            if key.endswith("_WRITE_COLLECTIONS"):
+                assert "*" not in value
         if area != "reads":
             assert "*" not in config["rust"].get("OPENMATES_DATA_ITEMS_COLLECTIONS", "")
 
@@ -63,6 +66,11 @@ def test_voice_rollback_keeps_chat_on_rust_and_drops_only_speech_tables():
     voice = helper.AREAS["voice"]
     assert "OPENMATES_DATA_ITEMS_BACKEND" not in voice["directus"]
     assert voice["directus"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"] == helper.CHAT_COLLECTIONS
+
+
+def test_workflow_rollback_leaves_everyday_writes_on_rust():
+    workflow = helper.AREAS["workflow-writes"]
+    assert workflow["directus"] == {"OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS": ""}
 
 
 def test_voice_switch_is_refused_while_chat_is_on_directus(tmp_path, monkeypatch):

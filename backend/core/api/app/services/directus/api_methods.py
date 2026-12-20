@@ -220,7 +220,7 @@ async def create_item(self, collection: str, payload: dict, admin_required: bool
 
     try:
         headers = {}
-        if admin_required:
+        if admin_required and not items_gateway_routing.routes_to_gateway_write("POST", url, self.base_url):
             # Use the shared cached admin-token path so service-only collection
             # writes do not fall back to a regular user token on login failure.
             token = await self.ensure_auth_token(admin_required=True)

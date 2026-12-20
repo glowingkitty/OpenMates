@@ -1,5 +1,6 @@
-"""Item reads route to the Rust items gateway only when enabled, without Directus credentials."""
+"""Item operations route to Rust only when enabled, with separate service credentials."""
 # contract-test-file: infrastructure
+import json
 from unittest.mock import AsyncMock
 
 import httpx
@@ -178,6 +179,56 @@ async def test_unlisted_collection_write_stays_on_directus(monkeypatch):
 
     assert gateway_requests == []
     assert [request.url.path for request in seen] == ["/items/invoices"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("status", "expected"), [(204, True), (503, False)])
+async def test_bulk_delete_uses_the_workflow_writer_without_retry(monkeypatch, status, expected):
+    from backend.core.api.app.services.directus.directus import DirectusService
+
+    requests = []
+    client = _write_gateway(monkeypatch, "messages", requests, status=status)
+    monkeypatch.setenv("OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS", "workflow_encrypted_blobs")
+    service = _service()
+    async with client:
+        assert await DirectusService.bulk_delete_items(service, "workflow_encrypted_blobs", ["b1", "b2"]) is expected
+    service.ensure_auth_token.assert_not_awaited()
+    (request,) = requests
+    assert request.method == "DELETE"
+    assert request.url.path == "/items/workflow_encrypted_blobs"
+    assert request.headers["authorization"] == f"Bearer {WRITE_TOKEN}"
+    assert json.loads(request.content) == {"keys": ["b1", "b2"]}
+
+    monkeypatch.setenv("OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS", "")
+    assert not items_gateway_routing.routes_to_gateway_write(
+        "DELETE", "http://cms:8055/items/workflow_encrypted_blobs", service.base_url,
+    )
+    assert items_gateway_routing.routes_to_gateway_write(
+        "DELETE", "http://cms:8055/items/messages", service.base_url,
+    )
+
+
+@pytest.mark.asyncio
+async def test_admin_required_workflow_update_uses_only_the_workload_credential(monkeypatch):
+    from backend.core.api.app.services.directus.directus import DirectusService
+
+    requests = []
+    client = _write_gateway(monkeypatch, "", requests)
+    monkeypatch.setenv("OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS", "workflow_chat_notifications")
+    service = _service()
+    service._make_api_request = _make_api_request.__get__(service)
+
+    async with client:
+        result = await DirectusService.update_item(
+            service, "workflow_chat_notifications", "n1", {"push_state": "sent"}, admin_required=True,
+        )
+
+    assert result == {"id": "x"}
+    service.ensure_auth_token.assert_not_awaited()
+    (request,) = requests
+    assert request.method == "PATCH"
+    assert request.url.path == "/items/workflow_chat_notifications/n1"
+    assert request.headers["authorization"] == f"Bearer {WRITE_TOKEN}"
 
 
 def test_wildcard_write_list_and_users_never_route(monkeypatch):

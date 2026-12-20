@@ -90,8 +90,13 @@ EVERYDAY_WRITE_COLLECTIONS = FILES_COLLECTIONS + "," + ",".join("""
     user_plan_key_wrappers user_plan_learnings user_plan_reference_patterns
     user_plan_revisions user_plans user_plan_verification_runs user_plan_verifications
     user_task_execution_contexts user_task_key_wrappers user_work_dependencies webhooks
-    workspace_change_archives signup_funnel_daily workflow_chat_deliveries
+    workspace_change_archives signup_funnel_daily workflow_chat_deliveries daily_inspiration_defaults
 """.split())
+WORKFLOW_WRITE_COLLECTIONS = (
+    "workflow_chat_notifications,workflow_encrypted_blobs,workflow_input_events,"
+    "workflow_input_mutations,workflow_input_sessions,workflow_runs,"
+    "workflow_template_projections,workflow_triggers"
+)
 AREAS = {
     "chat": {
         "workloads": (
@@ -173,6 +178,15 @@ AREAS = {
         ),
         "rust": {"OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": EVERYDAY_WRITE_COLLECTIONS},
         "directus": {"OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": FILES_COLLECTIONS},
+    },
+    "workflow-writes": {
+        "requires": ("writes", "rust"),
+        "workloads": (
+            Workload("openmates_items_writer", "om_data_items_write",
+                     "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS": WORKFLOW_WRITE_COLLECTIONS},
+        "directus": {"OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS": ""},
     },
 }
 
@@ -363,9 +377,10 @@ def switch(area: str, target: str, session: str, dry_run: bool) -> None:
             base, base_target = required
             if not _is_active(root_env, AREAS[base][base_target]):
                 raise RuntimeError(f"Switch {base} to {base_target} before {area}")
-        if writes := AREAS[area]["rust"].get("OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"):
-            if gaps := data_layer_trigger_grants.missing_grants(psql, writes.split(",")):
-                raise RuntimeError("Items writer lacks grants that triggers need: " + "; ".join(gaps))
+        for key, writes in AREAS[area]["rust"].items():
+            if key.endswith("_WRITE_COLLECTIONS") and writes:
+                if gaps := data_layer_trigger_grants.missing_grants(psql, writes.split(",")):
+                    raise RuntimeError("Items writer lacks grants that triggers need: " + "; ".join(gaps))
     changes = AREAS[area][target]
     services = python_services()
     print(f"{area} -> {target}: " + ", ".join(f"{k}={v if 'COLLECTIONS' not in k else '<list>'}"

@@ -47,8 +47,12 @@ WRITE_COLLECTIONS = (
     "user_plan_revisions", "user_plans", "user_plan_verification_runs", "user_plan_verifications",
     "user_task_execution_contexts", "user_task_key_wrappers", "user_work_dependencies", "webhooks",
     "workspace_change_archives",
-    # Last REST writers: daily signup funnel counters and workflow chat deliveries.
-    "signup_funnel_daily", "workflow_chat_deliveries",
+    # Daily signup funnel counters and workflow chat deliveries.
+    "signup_funnel_daily", "workflow_chat_deliveries", "daily_inspiration_defaults",
+    # Workflow repository and notification outbox item mutations.
+    "workflow_chat_notifications", "workflow_encrypted_blobs", "workflow_input_events",
+    "workflow_input_mutations", "workflow_input_sessions", "workflow_runs",
+    "workflow_template_projections", "workflow_triggers",
 )
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?")
@@ -113,10 +117,32 @@ def scenarios(collection: str, fields: dict[str, dict], tag: str) -> list[tuple[
         ("update_missing_id", [("PATCH", base + "/00000000-0000-4000-8000-000000000000", {"json": update})]),
         ("delete_by_id", [("POST", base, {"json": row()}), ("DELETE", base + "/{id}", {})]),
         ("delete_by_keys", [("POST", base, {"json": row()}), ("DELETE", base, {"json": ["{id}"]})]),
+        ("delete_by_keys_body", [
+            ("POST", base, {"json": row()}),
+            ("DELETE", base, {"json": {"keys": ["{id}"]}}),
+            ("PATCH", base + "/{id}", {"json": update, "params": {"fields": "*"}}),
+        ]),
         ("delete_by_query", [("POST", base, {"json": row()}), ("DELETE", base, {"json": {"query": {"filter": {"id": {"_eq": "{id}"}}}}})]),
         ("null_violation", [("POST", base, {"json": row(**{text_field: None})})] if text_field else []),
         ("ciphertext_round_trip", [("POST", base, {"json": row(**{text_field: CIPHERTEXT}), "params": {"fields": "*"}})] if text_field else []),
     ]
+    if collection == "workflow_encrypted_blobs":
+        blob = row(ref=f"parity-{tag}-blob", hashed_user_id="a" * 64, kind="workflow_graph",
+                   ciphertext=f"vault:v1:{CIPHERTEXT}", checksum="b" * 64,
+                   vault_key_ref="parity-workflow-key", key_version="1", created_at=1)
+        seq.append(("workflow_ciphertext_and_key_metadata", [
+            ("POST", base, {"json": [blob], "params": {"fields": "*"}}),
+            ("PATCH", base + "/{id}", {"json": {"expires_at": 2}, "params": {"fields": "*"}}),
+        ]))
+    if collection == "workflow_chat_notifications":
+        notification = row(notification_id=f"parity-{tag}-notification", delivery_id=str(uuid.uuid4()),
+                           owner_user_id=str(uuid.uuid4()), workflow_id=str(uuid.uuid4()),
+                           run_id=str(uuid.uuid4()), chat_id=str(uuid.uuid4()), message_id=str(uuid.uuid4()))
+        seq.append(("workflow_notification_target_states", [
+            ("POST", base, {"json": notification, "params": {"fields": "*"}}),
+            ("PATCH", base + "/{id}", {"json": {"push_target_states": {"a" * 64: "accepted"},
+                                                "push_state": "sent"}, "params": {"fields": "*"}}),
+        ]))
     return [item for item in seq if item[1]]
 
 
@@ -186,7 +212,7 @@ def run_write_cases(directus: httpx.Client, gateway: httpx.Client, collections: 
     for collection in collections or list(WRITE_COLLECTIONS):
         fields = {f["field"]: f for f in directus.get(f"/fields/{collection}").json().get("data", [])}
         if not fields:
-            continue
+            raise RuntimeError(f"No Directus fields found for write parity collection {collection}")
         for name, _ in scenarios(collection, fields, "d"):
             outcomes = {}
             for tag, client in (("d", directus), ("g", gateway)):
@@ -202,3 +228,42 @@ def run_write_cases(directus: httpx.Client, gateway: httpx.Client, collections: 
 
 def write_token_configured() -> bool:
     return bool(os.environ.get("OPENMATES_DATA_ITEMS_WRITE_TOKEN"))
+
+
+def verify_workflow_blob_switch(directus: httpx.Client, reader: httpx.Client, writer: httpx.Client) -> None:
+    """Prove both writers share the same row and the Rust read credential cannot mutate it."""
+    collection = "/items/workflow_encrypted_blobs"
+    item_id = str(uuid.uuid4())
+    item = f"{collection}/{item_id}"
+    params = {"fields": "id,ref,hashed_user_id,ciphertext,checksum,vault_key_ref,key_version,expires_at"}
+    expected = {
+        "id": item_id,
+        "ref": f"parity-workflow-{item_id}",
+        "hashed_user_id": "a" * 64,
+        "ciphertext": f"vault:v1:{CIPHERTEXT}",
+        "checksum": "b" * 64,
+        "vault_key_ref": "parity-workflow-key",
+        "key_version": "1",
+        "expires_at": 1,
+    }
+
+    def assert_row(client: httpx.Client) -> None:
+        response = client.get(item, params=params)
+        assert response.status_code == 200 and response.json().get("data") == expected, (
+            "Workflow blob bytes, metadata or identity changed"
+        )
+
+    response = directus.post(collection, json={**expected, "kind": "workflow_graph", "created_at": 1})
+    assert response.status_code == 200, f"Directus fixture create returned {response.status_code}"
+    assert_row(reader)
+    assert reader.patch(item, json={"expires_at": 2}).status_code == 401
+    assert_row(directus)
+    response = writer.patch(item, json={"expires_at": 2})
+    assert response.status_code == 200, f"Rust fixture update returned {response.status_code}"
+    expected["expires_at"] = 2
+    assert_row(directus)
+    response = directus.patch(item, json={"expires_at": 3})
+    assert response.status_code == 200, f"Directus fixture update after rollback returned {response.status_code}"
+    expected["expires_at"] = 3
+    assert_row(reader)
+    assert directus.delete(item).status_code == 204
