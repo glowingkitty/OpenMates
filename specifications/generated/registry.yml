@@ -566,7 +566,7 @@ specifications:
     version: 1
     status: draft
     path: features/apple-notifications
-    fingerprint: 7a0a65002f07aec3498ff829488877f6450cde30c23ce97297b9a5494aa379f8
+    fingerprint: e73ccd896e821a7f43f16b92213f30b00fdabfcde43fe1ed4e81f22fe5050135
     required_applies_to:
     - rest_api
     - gui.apple
@@ -617,7 +617,7 @@ specifications:
     version: 1
     status: draft
     path: features/apple-web-interface
-    fingerprint: 91cfc3450e71be5333b9252434e18ec48c2025f84221394fd2b7493be699bd62
+    fingerprint: cf161426dfaf89383eab2d823bb62477e9e2d39576adfec700bf3073d85be569
     required_applies_to:
     - gui.web
     - gui.apple
@@ -1014,7 +1014,7 @@ specifications:
     version: 3
     status: draft
     path: features/notifications
-    fingerprint: db50605d84846175261dccc366b4c3be99efa4de60f0b57513d2fe73cea8e495
+    fingerprint: e9b56e86c32fe8304c16d4d881f0153d4b19069ca089b5fa59986f4cefbd27f7
     required_applies_to:
     - rest_api
     - cli
@@ -8063,7 +8063,7 @@ assertions:
     specification: feature.apple-notifications@1
     specification_id: feature.apple-notifications
     type: behavior
-    fingerprint: ae6fff9452b8ad46f2b464eff1bacebaa246b8762af19fa738a84445b6adf366
+    fingerprint: 1f9ac8f2efb3b86c9f52d7eaa99c5557e87ed00833315ad829ac0ae54daef311
     required_applies_to:
     - rest_api
     - gui.apple
@@ -8491,7 +8491,7 @@ assertions:
     specification: feature.apple-web-interface@1
     specification_id: feature.apple-web-interface
     type: behavior
-    fingerprint: b5eb10b78d3560d0893583f3ee551c82741e5132472a84ec788572cf7511f043
+    fingerprint: 8a86c99c6ba59bd7ffdc9f7c1dc15755ce74ca0ef45744b48fccca0a3cd38899
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13439,6 +13439,18 @@ assertions:
     - sdks.pip
     - gui.web
     - gui.apple
+  notifications.body.embed-labels:
+    specification: feature.notifications@3
+    specification_id: feature.notifications
+    type: behavior
+    fingerprint: 39f13b94325dadad763bdf4131dce57eacdcf67d33033d5f1a5cc9a498485c9e
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
   notifications.workflow-run.completed-delivery:
     specification: feature.notifications@3
     specification_id: feature.notifications
@@ -13539,7 +13551,7 @@ assertions:
     specification: feature.notifications@3
     specification_id: feature.notifications
     type: parity
-    fingerprint: 6cbc467278f0c05f48a60e2836ce0c1fdc6d47546438371e0b2d2c6cd95305aa
+    fingerprint: 92a00b05fe345371d8b72c39387b8d72740a160d5f56c4e2fda744e7076efbcd
     required_applies_to:
     - rest_api
     - cli

@@ -48,7 +48,9 @@ final class WebShellController: NSObject, ObservableObject {
     private let bridge: WebShellBridge
     private var hasStartedLoading = false
     private var pageReady = false
-    private var pendingChat: (chatID: String, embedID: String?)?
+    /// The web app hash route to open once the page can take it (a notification
+    /// tap or link that arrived before or during the start).
+    private var pendingFragment: String?
     private var retriedFromCache = false
     private var loadedFromSnapshot = false
     private var snapshotWatchdog: Task<Void, Never>?
@@ -124,10 +126,11 @@ final class WebShellController: NSObject, ObservableObject {
 
     private func startURL() -> URL {
         var url = appOrigin
-        if let pendingChat, var components = URLComponents(url: appOrigin, resolvingAgainstBaseURL: false) {
-            components.fragment = WebShellRoutes.chatFragment(chatID: pendingChat.chatID, embedID: pendingChat.embedID)
+        // The start document carries the route: the web app opens it as its initial deep link.
+        if let pendingFragment, var components = URLComponents(url: appOrigin, resolvingAgainstBaseURL: false) {
+            components.fragment = pendingFragment
             url = components.url ?? appOrigin
-            self.pendingChat = nil
+            self.pendingFragment = nil
         }
         return url
     }
@@ -207,6 +210,16 @@ final class WebShellController: NSObject, ObservableObject {
                 self.openChat(chatID: chatID, embedID: embedID)
             }
             .store(in: &cancellables)
+        // Notification taps in the web interface (cold start, background or front).
+        PushNotificationManager.shared.$pendingWebShellFragment
+            .compactMap { $0 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] fragment in
+                guard let self else { return }
+                PushNotificationManager.shared.pendingWebShellFragment = nil
+                self.openFragment(fragment)
+            }
+            .store(in: &cancellables)
         ExternalLinkDeliveryCenter.shared.didReceiveURL
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.consumeExternalURL() }
@@ -230,15 +243,30 @@ final class WebShellController: NSObject, ObservableObject {
     }
 
     func openChat(chatID: String, embedID: String?) {
+        openFragment(WebShellRoutes.chatFragment(chatID: chatID, embedID: embedID))
+    }
+
+    /// Opens a web app hash route. Before the page reported ready the route waits
+    /// (in the start URL if loading has not begun); after that the page's own
+    /// route queue takes it, which holds it until the app can navigate and does
+    /// not depend on a `hashchange` (the same hash again fires none).
+    func openFragment(_ fragment: String) {
         NativeDiagnostics.event("web_shell_open_chat", category: "app_interface",
-                                flags: ["page_ready": pageReady, "with_embed": embedID != nil])
-        guard hasStartedLoading, pageReady else {
-            pendingChat = (chatID, embedID)
-            if !hasStartedLoading { startIfNeeded() }
+                                flags: ["page_ready": pageReady, "started": hasStartedLoading,
+                                        "with_message": fragment.contains("message-id="),
+                                        "workflow": fragment.contains("delivery-id=")])
+        switch WebShellRoutes.routeDelivery(started: hasStartedLoading, pageReady: pageReady) {
+        case .startURL:
+            pendingFragment = fragment
+            startIfNeeded()
             return
+        case .afterReady:
+            pendingFragment = fragment
+            return
+        case .now:
+            break
         }
-        let fragment = WebShellRoutes.chatFragment(chatID: chatID, embedID: embedID)
-        webView.callAsyncJavaScript("window.location.hash = fragment;", arguments: ["fragment": fragment],
+        webView.callAsyncJavaScript(WebShellRoutes.openRouteScript, arguments: ["fragment": fragment],
                                     in: nil, in: .page) { result in
             if case .failure(let error) = result {
                 NativeDiagnostics.warning("Web shell chat routing failed: \(type(of: error))", category: "app_interface")
@@ -273,9 +301,9 @@ final class WebShellController: NSObject, ObservableObject {
         snapshotWatchdog?.cancel()
         serverRetry?.cancel()
         serverRetryAttempt = 0
-        if let pendingChat {
-            self.pendingChat = nil
-            openChat(chatID: pendingChat.chatID, embedID: pendingChat.embedID)
+        if let pendingFragment {
+            self.pendingFragment = nil
+            openFragment(pendingFragment)
         }
         return elapsed
     }

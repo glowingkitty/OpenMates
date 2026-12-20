@@ -592,6 +592,10 @@ final class PushNotificationManager: NSObject, ObservableObject {
     }
     @Published var pendingWorkflowCompletion: WorkflowCompletionRoute?
     @Published var pendingEmbedId: String?
+    /// A tapped notification's web app hash route (web interface only): the chat,
+    /// its message and any Workflow context. `WebShellController` opens it and
+    /// clears it, whether the tap started the app, woke it or arrived in front.
+    @Published var pendingWebShellFragment: String?
     @Published private(set) var replyQueueRevision = 0
     private static let replyLedgerKey = "openmates.notification.replyLedger.v1"
     private var completedReplyIds = Set<String>()
@@ -1472,8 +1476,18 @@ extension PushNotificationManager: UNUserNotificationCenterDelegate {
             Task { @MainActor in
                 defer { completion.complete() }
                 guard categoryIdentifier == Self.NotificationAction.chatMessageCategory,
-                      let route, route.chatID != nil else { return }
-                pendingWorkflowCompletion = route
+                      let route, let chatID = route.chatID else {
+                    NativeDiagnostics.warning("Workflow notification tap had no chat route", category: "push_notifications")
+                    return
+                }
+                if AppInterfaceSettings.shared.mode == .web {
+                    // The web interface opens the Workflow's chat message itself.
+                    NativeDiagnostics.info("Workflow notification tap routed to the web interface", category: "push_notifications")
+                    pendingWebShellFragment = WebShellRoutes.notificationFragment(
+                        chatID: chatID, embedID: nil, messageID: route.messageID, workflow: route)
+                } else {
+                    pendingWorkflowCompletion = route
+                }
                 UnreadMessagesStore.shared.resynchronizeBadge()
             }
             return
@@ -1570,8 +1584,14 @@ extension PushNotificationManager: UNUserNotificationCenterDelegate {
             actionIdentifier == UNNotificationDefaultActionIdentifier {
             NativeDiagnostics.info("Notification open action received", category: "push_notifications")
             completionCatchUpIntent = ChatNotificationCatchUpIntent(chatID: chatId, messageID: messageID)
-            pendingEmbedId = embedId
-            pendingChatId = chatId
+            if AppInterfaceSettings.shared.mode == .web {
+                NativeDiagnostics.info("Notification tap routed to the web interface", category: "push_notifications")
+                pendingWebShellFragment = WebShellRoutes.notificationFragment(
+                    chatID: chatId, embedID: embedId, messageID: messageID, workflow: nil)
+            } else {
+                pendingEmbedId = embedId
+                pendingChatId = chatId
+            }
             // Chat activation clears only its target; retain other unread chats.
             UnreadMessagesStore.shared.resynchronizeBadge()
         }

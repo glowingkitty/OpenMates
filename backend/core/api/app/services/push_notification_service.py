@@ -16,12 +16,12 @@ See docs/architecture/notifications.md for the full notification flow.
 
 import json
 import logging
-import re
 import os
 import time
 import base64
 from typing import Callable, Optional
 
+from backend.shared.python_utils.notification_body_text import notification_body_text
 from backend.core.api.app.services.push_subscription_targets import apns_uses_sandbox, push_delivery_targets
 
 logger = logging.getLogger(__name__)
@@ -88,125 +88,15 @@ def seal_notification_pq(plaintext: bytes, public_key_b64: str) -> dict:
 
 
 def notification_preview_text(content: str, lang: str = "en") -> str:
-    """Project response protocol to human text; only allowlisted fields survive.
+    """Notification body of a message: readable text with embeds as `[Type]` labels.
 
-    This projection is intentionally not character bounded. APNs dispatch bounds
-    the complete encrypted wire payload, including UTF-8 and base64 overhead.
+    One shared rule for every notification type and channel
+    (`notification_body_text`, spec notifications.body.embed-labels). Labels are
+    fixed short English words, so `lang` does not change the result. Not
+    character bounded: APNs dispatch bounds the encrypted wire payload.
     """
-    from backend.core.api.app.services.translations import TranslationService
-
-    translations = TranslationService()
-    skills = []
-    seen = set()
-
-    def label(key: str, fallback: str) -> str:
-        value = translations.get_nested_translation(key, lang=lang)
-        return value if value != key else fallback
-
-    def human(value) -> str:
-        if not isinstance(value, str):
-            return ""
-        # Do not allow nested protocol, markup or internal IDs as display fields.
-        if re.search(r"[{}<>]|embed:|embed_id|app_skill_use|[0-9a-f]{8}-[0-9a-f-]{27,}", value, re.I):
-            return ""
-        return re.sub(r"\s+", " ", value).strip()
-
-    def project(data) -> str:
-        if not isinstance(data, dict):
-            return ""
-        kind = data.get("type")
-        if not isinstance(kind, str):
-            return ""
-        if kind == "app_skill_use":
-            app, skill = data.get("app_id"), data.get("skill_id")
-            if not isinstance(app, str) or not isinstance(skill, str):
-                return ""
-            if not re.fullmatch(r"[a-z][a-z0-9_-]*", app) or not re.fullmatch(r"[a-z][a-z0-9_-]*", skill):
-                return ""
-            identity = data.get("embed_id")
-            if not isinstance(identity, str):
-                identity = (app, skill, human(data.get("query")))
-            if identity not in seen:
-                seen.add(identity)
-                app_label = label(f"apps.{app}", "App")
-                skill_label = label(f"app_skills.{app}.{skill}", "Action")
-                details = human(data.get("query")) or human(data.get("location"))
-                skills.append(f"{app_label} | {skill_label}" + (f": '{details}'" if details else ""))
-            return ""
-        markers = {"image": "Image", "image_result": "Image", "video": "Video", "audio": "Audio",
-                   "document": "Document", "pdf": "Document", "table": "Table", "code": "Code",
-                   "mermaid": "Diagram", "mindmap": "Mind map", "math_plot": "Plot"}
-        return f"[{markers.get(kind, 'Attachment')}]" if kind else ""
-
-    def fence(match) -> str:
-        block = match.group(0)
-        # Unfinished fences and non-protocol code never become preview text.
-        if not block.endswith(("```", "~~~")):
-            return " "
-        body = re.sub(r"^(?:```|~~~)[^\n]*\n", "", block)[:-3].strip()
-        try:
-            return project(json.loads(body))
-        except (ValueError, TypeError):
-            return " "
-
-    text = re.sub(r"(?s)```.*?(?:```|$)|~~~.*?(?:~~~|$)", fence, content or "")
-    # References may also be embedded as unfenced JSON. Decode complete
-    # objects, including nested metadata, rather than leaking their tail fields.
-    decoder = json.JSONDecoder()
-    cursor = 0
-    pieces = []
-    while True:
-        start = text.find('{', cursor)
-        if start < 0:
-            pieces.append(text[cursor:])
-            break
-        pieces.append(text[cursor:start])
-        try:
-            value, end = decoder.raw_decode(text[start:])
-            pieces.append(project(value))
-            cursor = start + end
-        except ValueError:
-            if re.match(r'\{\s*"', text[start:]):
-                end = text.find('\n', start)
-                cursor = len(text) if end < 0 else end
-            else:
-                pieces.append('{')
-                cursor = start + 1
-    text = ''.join(pieces)
-    def inline(match):
-        display = human(match.group(1))
-        counted = re.fullmatch(r"(\d+)\s+(Images?|Videos?|Documents?|Files?|Attachments?|Results?)", display, re.I)
-        return f"[{display}]" if counted else "[Attachment]"
-    text = re.sub(r"!?\[([^\]]*)\]\(embed:[^)]+\)", inline, text)
-    text = re.sub(r"!\[[^\]]*\]\([^)]+\)", "[Image]", text)
-    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    text = re.sub(r"\[embed:[^\]]+\]|embed:[^\s)]+", "[Attachment]", text)
-    # Markdown tables and rules: drop separator rows, keep cell text.
-    text = re.sub(r"(?m)^(?=[^\n]*\|)(?=[^\n]*-)[ \t:|-]+$", "", text)
-    text = re.sub(r"(?m)^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$", "", text)
-    text = re.sub(r"(?m)^[ \t]*\|(.*?)\|?[ \t]*$", lambda m: " · ".join(
-        cell.strip() for cell in m.group(1).split("|") if cell.strip()) + ".", text)
-    text = re.sub(r"(?m)^\s{0,3}(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)", "", text)
-    text = re.sub(r"(\*\*|__)(.+?)\1", r"\2", text)
-    text = re.sub(r"(?<!\w)(\*|_)(.+?)\1(?!\w)", r"\2", text)
-    text = re.sub(r"`([^`]+)`", r"\1", text)
-    text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "", text, flags=re.I)
-    def image_group(match):
-        count = match.group(0).count("[Image]")
-        return f"[{count} Images]" if count > 1 else "[Image]"
-    text = re.sub(r"\[Image\](?:\s*\[Image\])+", image_group, text)
-    # Keep the answer's own lines so the notification shows its first lines;
-    # blank lines and spacing inside a line collapse.
-    lines = (re.sub(r"[^\S\n]+", " ", line).strip() for line in text.split("\n"))
-    prose = "\n".join(line for line in lines if line)
-    # The answer text is what a notification is for; the app skill summary is
-    # only shown when the answer has no readable prose at all.
-    if prose or not skills:
-        return prose
-    prefix = skills[0]
-    if len(skills) > 1:
-        prefix += f" & {len(skills) - 1} other app skill" + ("s" if len(skills) > 2 else "")
-    return prefix
+    del lang
+    return notification_body_text(content)
 
 
 def generic_chat_body(language: Optional[str]) -> str:
@@ -384,6 +274,12 @@ class PushNotificationService:
         except (json.JSONDecodeError, TypeError) as e:
             logger.error(f"[PushNotificationService] Invalid subscription JSON: {e}")
             return False
+
+        # Every push body, whatever sent it (chat reply, Workflow output or
+        # notification action, reminder), passes the one shared body rule here:
+        # embeds become [Type] labels, never raw code, diff, JSON or markdown.
+        if body:
+            body = notification_preview_text(body) or generic_chat_body(language)
 
         subscription_type = subscription_info.get("type")
         if subscription_type == "multi":

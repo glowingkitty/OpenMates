@@ -1,5 +1,5 @@
 // frontend/packages/ui/src/services/chatSyncServiceHandlersCoreSync.ts
-import { messagePreview, RUST_UPDATES_POLICY, rustUpdatesPolicy } from "./chatSyncUpdatesPolicy";
+import { noticeBody, notificationBodyFor } from "./chatSyncUpdatesPolicy";
 import type { ChatSynchronizationService } from "./chatSyncService";
 import { chatDB } from "./db";
 import {
@@ -105,9 +105,7 @@ async function notifyBackgroundAssistantBatchMessage(
   notificationStore.chatMessage(
     chatId,
     chatTitle,
-    RUST_UPDATES_POLICY
-      ? await (await rustUpdatesPolicy()).messagePreview(assistantMessage.content)
-      : messagePreview(assistantMessage.content),
+    noticeBody(await notificationBodyFor(assistantMessage.content)),
     undefined,
     assistantMessage.category || chat.category || undefined,
   );

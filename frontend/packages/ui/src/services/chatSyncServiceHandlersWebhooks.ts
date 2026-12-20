@@ -26,6 +26,7 @@
 
 import type { ChatSynchronizationService } from "./chatSyncService";
 import { notificationStore } from "../stores/notificationStore";
+import { notificationBodyFor } from "./chatSyncUpdatesPolicy";
 import { pendingWebhookChatsStore } from "../stores/pendingWebhookChatsStore";
 import { chatDB } from "./db";
 import { chatKeyManager } from "./encryption/ChatKeyManager";
@@ -265,8 +266,9 @@ export async function handleWebhookChatImpl(
       );
 
       // Toast notification — same UX as a reminder firing.
+      const bodyText = await notificationBodyFor(content);
       const previewText =
-        content.length > 100 ? `${content.substring(0, 100)}…` : content;
+        bodyText.length > 100 ? `${bodyText.substring(0, 100)}…` : bodyText;
       const toastTitle =
         status === "pending_confirmation"
           ? "Webhook chat awaiting approval"

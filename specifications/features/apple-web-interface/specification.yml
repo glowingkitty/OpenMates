@@ -152,8 +152,14 @@ assertions:
     type: behavior
     must: >
       Tapping a chat notification or opening an openmates://chat link in web mode
-      opens that chat (and embed, when given) in the web interface, also when the
-      tap launched the app before the page was ready.
+      opens that chat (and embed, when given) in the web interface at the tapped
+      message; a Workflow output notification opens its chat message with the same
+      Workflow run context as the server's own link. This holds whether the app was
+      closed (the route rides in the start URL), in the background or still starting
+      (the route waits for the page and opens once the session is checked) or in the
+      foreground (handed over at once). The page keeps the newest route in its own
+      queue, so a tap during a cold or cache-first start is never lost and a tap on
+      the chat that is already in the URL still opens it.
     depends_on: [examples.push]
   - id: apple-web-interface.storage.persistent
     type: behavior

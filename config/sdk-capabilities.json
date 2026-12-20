@@ -3909,6 +3909,9 @@
         "rust": {
           "status": "partial",
           "api": [
+            "notification_body",
+            "notification_body.notification_body_json",
+            "notification_body.notification_body_text",
             "sdk.OpenMates.notifications",
             "sdk_notifications",
             "sdk_notifications.Notifications",

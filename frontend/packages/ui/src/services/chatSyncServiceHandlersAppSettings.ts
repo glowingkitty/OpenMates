@@ -21,6 +21,8 @@ import {
 } from "./appSettingsRequestDecisions";
 import type { ChatSynchronizationService } from "./chatSyncService";
 import { notificationStore } from "../stores/notificationStore";
+import { notificationBodyFor } from "./chatSyncUpdatesPolicy";
+import { notificationBodyText } from "./notificationBodyText";
 import { activeChatStore } from "../stores/activeChatStore";
 import { userProfile } from "../stores/userProfile";
 import { chatDB } from "./db";
@@ -2041,8 +2043,8 @@ export function notifyCommittedWorkflowDelivery(
   if (!expectedIdentity || expectedIdentity !== getWorkspaceCacheIdentity()) return;
   if (!claimChatMessageNotification(get(userProfile).user_id || "", payload.chat_id, payload.message_id) ||
       isChatVisiblyActive(payload.chat_id)) return;
-  const preview = payload.message
-    .replace(/\[View workflow run\]\([^)]*\)/g, "")
+  // Synchronous, so the TypeScript twin of the body formatter is used here.
+  const preview = notificationBodyText(payload.message.replace(/\[View workflow run\]\([^)]*\)/g, ""))
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 160);
@@ -2932,7 +2934,7 @@ export async function handleReminderFiredImpl(
     // Extract the prompt from the reminder message content (strip the markdown formatting)
     const promptMatch = content.match(/\*\*Reminder\*\*\n\n([\s\S]*?)\n\n---/);
     const notificationPreview = promptMatch
-      ? promptMatch[1].substring(0, 100)
+      ? (await notificationBodyFor(promptMatch[1])).substring(0, 100)
       : "Your reminder has triggered";
     if (!isChatVisiblyActive(chat_id)) {
       notificationStore.chatMessage(

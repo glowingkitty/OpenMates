@@ -97,7 +97,7 @@
 		isProgrammaticEmbedHashUpdate,
 		cryptoReady
 	} from '@repo/ui';
-	import { pushNotificationService, startNativeAppShell } from '@repo/ui';
+	import { consumeNativeRoutes, pushNotificationService, startNativeAppShell } from '@repo/ui';
 	import { startAppShellCache } from '$lib/appShellCache';
 	import { settingsMenuVisible } from '@repo/ui/components/Settings.svelte';
 	import { voiceCallController } from '@repo/ui/services/voiceCall';
@@ -2156,6 +2156,17 @@
 				loginInterfaceOpen.set(true);
 			}
 		}
+	});
+
+	// Apple app notification taps: the shell hands over the tapped chat (and its
+	// Workflow message) as a hash route at any point of the start. It opens through
+	// the same pending-deep-link path as a link opened before login, once the
+	// session is checked, so a cold or cache-first start never drops it.
+	$effect(() => {
+		if (!authSessionValidated || $forcedLogoutInProgress) return;
+		return consumeNativeRoutes((hash) =>
+			handlePendingDeepLink(new CustomEvent('processPendingDeepLink', { detail: { hash } }))
+		);
 	});
 
 	$effect(() => {

@@ -30,6 +30,49 @@ enum WebShellRoutes {
         return fragment
     }
 
+    /// How a tapped notification's route reaches the page in each app state.
+    enum RouteDelivery: Equatable {
+        /// Cold start: the page has not started loading; the route rides in the start URL.
+        case startURL
+        /// The page is loading (cold start already begun, or woken from the background
+        /// after the page was discarded): wait for its "ready", then hand it over.
+        case afterReady
+        /// The page runs (app in front or resumed from the background): hand it over now.
+        case now
+    }
+
+    static func routeDelivery(started: Bool, pageReady: Bool) -> RouteDelivery {
+        guard started else { return .startURL }
+        return pageReady ? .now : .afterReady
+    }
+
+    /// Hands `fragment` to the page's route queue (`openNativeRoute` in
+    /// nativeAppShell.ts); an older page without it gets the hash set directly.
+    static let openRouteScript = """
+        if (typeof window.__openmatesOpenNativeRoute === "function") {
+            window.__openmatesOpenNativeRoute("#" + fragment);
+        } else {
+            window.location.hash = fragment;
+        }
+        """
+
+    /// The web app's hash route for a tapped notification: the chat, the exact
+    /// message and, for a Workflow output, the same keys the server's own link
+    /// carries (`workflow_chat_notification_service.message_url`), so the web
+    /// app opens the chat at that message with its Workflow run context.
+    static func notificationFragment(chatID: String, embedID: String?, messageID: String?,
+                                     workflow: WorkflowCompletionRoute?) -> String {
+        var fragment = chatFragment(chatID: chatID, embedID: embedID)
+        if let messageID = messageID ?? workflow?.messageID, !messageID.isEmpty {
+            fragment += "&message-id=" + encode(messageID)
+        }
+        if let workflow, let deliveryID = workflow.deliveryID, !deliveryID.isEmpty {
+            fragment += "&delivery-id=" + encode(deliveryID) + "&workflow-id=" + encode(workflow.workflowID)
+                + "&run-id=" + encode(workflow.runID) + "&workflow-tab=runs"
+        }
+        return fragment
+    }
+
     /// Maps a link the system handed to the app onto the web interface.
     static func route(for url: URL, appOrigin: URL) -> Route {
         let scheme = url.scheme?.lowercased()

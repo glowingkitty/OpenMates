@@ -53,6 +53,33 @@ final class WebInterfaceShellTests: XCTestCase {
         XCTAssertEqual(WebShellRoutes.chatFragment(chatID: "a b&c", embedID: nil), "chat-id=a%20b%26c")
     }
 
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.push.tap-opens-chat
+    func testNotificationTapRouteCarriesTheMessageAndTheWorkflowRun() throws {
+        XCTAssertEqual(WebShellRoutes.notificationFragment(chatID: "chat-1", embedID: nil, messageID: "m-1", workflow: nil),
+                       "chat-id=chat-1&message-id=m-1")
+        let ids = (0..<5).map { _ in UUID().uuidString.lowercased() }
+        let route = try XCTUnwrap(WorkflowCompletionRoute.parse([
+            "workflow_id": ids[0], "run_id": ids[1], "chat_id": ids[2], "message_id": ids[3], "delivery_id": ids[4]]))
+        // Same keys and order as the server's own Workflow message link.
+        XCTAssertEqual(WebShellRoutes.notificationFragment(chatID: ids[2], embedID: nil, messageID: nil, workflow: route),
+                       "chat-id=\(ids[2])&message-id=\(ids[3])&delivery-id=\(ids[4])&workflow-id=\(ids[0])"
+                       + "&run-id=\(ids[1])&workflow-tab=runs")
+        // The page queue takes the route; an older page falls back to the hash.
+        XCTAssertTrue(WebShellRoutes.openRouteScript.contains("__openmatesOpenNativeRoute"))
+        XCTAssertTrue(WebShellRoutes.openRouteScript.contains("window.location.hash = fragment"))
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.push.tap-opens-chat
+    func testNotificationTapReachesThePageInEveryAppState() {
+        // Closed app (cold start): the route is the start document's hash.
+        XCTAssertEqual(WebShellRoutes.routeDelivery(started: false, pageReady: false), .startURL)
+        // Started but not yet ready (cache-first start, or a discarded page reloading
+        // after the background): it waits for the page's "ready".
+        XCTAssertEqual(WebShellRoutes.routeDelivery(started: true, pageReady: false), .afterReady)
+        // In front, or back from the background with the page alive: handed over now.
+        XCTAssertEqual(WebShellRoutes.routeDelivery(started: true, pageReady: true), .now)
+    }
+
     // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.foreign-hosts-external
     func testOnlyTheAppOriginLoadsInsideTheShell() throws {
         let origin = try XCTUnwrap(URL(string: "https://app.example.org"))

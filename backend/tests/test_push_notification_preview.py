@@ -36,11 +36,11 @@ def completion_dispatch(**constants):
 @pytest.mark.parametrize("content,expected", [
     ('```json\n{"type":"app_skill_use","embed_id":"fixture","query":"' + 'x' * 250 + '"}\n```\n**Readable** prose follows.', 'Readable prose follows.'),
     ('```json\n{"type":"app_skill_use","embed_id":"fixture"}\n```', ''),
-    ('~~~python\nprint("fixture")\n~~~\nHuman summary.', 'Human summary.'),
+    ('~~~python\nprint("fixture")\n~~~\nHuman summary.', '[Code] Human summary.'),
     ('Readable first.\n```json\n{"type":"app_skill_use","embed_id":', 'Readable first.'),
     ('```json\n{"type":"app_skill_use","embed_id":', ''),
     ('JSON objects can contain app_skill_use and embed_id words in ordinary prose.', 'JSON objects can contain app_skill_use and embed_id words in ordinary prose.'),
-    ('# Heading\n- **Bold** and [human link](https://example.invalid).\n![image](https://example.invalid/image)', 'Heading\nBold and human link.\n[Image]'),
+    ('# Heading\n- **Bold** and [human link](https://example.invalid).\n![image](https://example.invalid/image)', 'Heading\nBold and human link. [Image]'),
 ])
 # contract-test: supporting surface=gui.apple assertions=apple-notifications.payload.privacy-safe
 def test_notification_preview_preserves_prose_and_removes_fences(content, expected):
@@ -142,23 +142,23 @@ def test_preview_skill_summary_query_and_readable_inline_images():
             'metadata': {'private_id': 'must-never-render'},
         }) + '\n```')
     prose = 'Here are the results [3 Images](embed:private-image-slug).'
-    # The answer text wins; the skill summary only stands in when there is no prose.
-    expected = "Here are the results [3 Images]."
+    # Each app skill result is its type label in place; queries and ids never show.
+    expected = "[Web] [Image] [Web] [Code] Here are the results [Image]."
     assert notification_preview_text('\n'.join(blocks) + '\n' + prose) == expected
     assert notification_preview_text(expected) == expected
-    assert notification_preview_text('\n'.join(blocks)) == "Web | Search: 'GPT6.1 Astra' & 3 other app skills"
+    assert notification_preview_text('\n'.join(blocks)) == "[Web] [Image] [Web] [Code]"
 
 
 @pytest.mark.parametrize('content,expected', [
-    ('```json\n{"type":"app_skill_use","embed_id":"private","app_id":"web","skill_id":"search"}\n```\nSummary.', 'Summary.'),
-    ('{"type":"app_skill_use","embed_id":"private","app_id":"web","skill_id":"search","query":{"private":"never"}}\nSummary.', 'Summary.'),
-    ('| Plant | Spacing |\n|---|:--:|\n| Tomato | 50 cm |\n\n---\nWater daily.', 'Plant · Spacing.\nTomato · 50 cm.\nWater daily.'),
+    ('```json\n{"type":"app_skill_use","embed_id":"private","app_id":"web","skill_id":"search"}\n```\nSummary.', '[Web] Summary.'),
+    ('{"type":"app_skill_use","embed_id":"private","app_id":"web","skill_id":"search","query":{"private":"never"}}\nSummary.', '[Web] Summary.'),
+    ('| Plant | Spacing |\n|---|:--:|\n| Tomato | 50 cm |\n\n---\nWater daily.', '[Sheet] Water daily.'),
     ('Summary. {"type":"image","embed_id":"private","metadata":{"url":"private"}}', 'Summary. [Image]'),
     ('Summary. {"type":"app_skill_use","embed_id":', 'Summary.'),
-    ('Summary. {"type":{},"embed_id":"private"}', 'Summary.'),
-    ('```json\n{"type":"app_skill_use","app_id":"web","skill_id":"search","embed_id":{"private":"id"}}\n```', 'Web | Search'),
-    ('See [](embed:private-id) and [private-id](embed:private-id).', 'See [Attachment] and [Attachment].'),
-    ('![a](https://example.invalid/a) ![b](https://example.invalid/b) ![c](https://example.invalid/c)', '[3 Images]'),
+    ('Summary. {"type":{},"embed_id":"private"}', 'Summary. [Code]'),
+    ('```json\n{"type":"app_skill_use","app_id":"web","skill_id":"search","embed_id":{"private":"id"}}\n```', '[Web]'),
+    ('See [](embed:private-id) and [private-id](embed:private-id).', 'See [File] and [File].'),
+    ('![a](https://example.invalid/a) ![b](https://example.invalid/b) ![c](https://example.invalid/c)', '[Image]'),
 ])
 # contract-test: supporting surface=gui.apple assertions=apple-notifications.preview.readable
 def test_preview_allowlisted_metadata_and_markers(content, expected):
@@ -166,11 +166,11 @@ def test_preview_allowlisted_metadata_and_markers(content, expected):
 
 
 # contract-test: supporting surface=gui.apple assertions=apple-notifications.preview.readable
-def test_preview_uses_existing_translated_skill_labels_without_internal_ids():
+def test_preview_labels_are_the_same_short_words_in_every_language_without_internal_ids():
     content = '```json\n{"type":"app_skill_use","embed_id":"private","app_id":"web","skill_id":"search"}\n```'
-    assert notification_preview_text(content, lang='de') == 'Internet | Suchen'
+    assert notification_preview_text(content, lang='de') == '[Web]'
     unknown = content.replace('"web"', '"private-app"').replace('"search"', '"private-skill"')
-    assert notification_preview_text(unknown) == 'App | Action'
+    assert notification_preview_text(unknown) == '[Private App]'
 
 
 def _apns_with_device_key(monkeypatch, subscription_extra=None):
@@ -381,10 +381,11 @@ def test_long_markdown_reply_fills_the_payload_under_the_chat_title(monkeypatch,
     lines = excerpt.split('\n')
     # The body starts with the answer itself; the Mate name is never added.
     assert assistant not in excerpt
-    source_lines = {'Raised beds', 'Good news: a 1.2 m wide bed works well.',
-                    'Fill the bottom with branches and compost before the topsoil goes in.'}
-    assert lines[:3] == ['Raised beds', 'Good news: a 1.2 m wide bed works well.',
-                         'Fill the bottom with branches and compost before the topsoil goes in.']
+    # The code block becomes one [Code] label in place; the text around it stays.
+    answer_line = ('Good news: a 1.2 m wide bed works well. [Code] '
+                   'Fill the bottom with branches and compost before the topsoil goes in.')
+    source_lines = {'Raised beds', answer_line}
+    assert lines[:3] == ['Raised beds', answer_line, 'Raised beds']
     assert all(line in source_lines for line in lines[:-1])
     assert excerpt.endswith('…') and not excerpt[:-1].endswith((' ', '\n')) and len(excerpt) > 600
     assert all(marker not in excerpt for marker in ('**', '##', '```', "print("))

@@ -201,6 +201,23 @@ assertions:
     type: behavior
     must: Web and Apple push delivery is attempted only for granted, registered, non-revoked subscriptions whose user preferences allow the notification kind; unsupported or denied platforms degrade to retained history and any other enabled channels without fabricating push success.
     depends_on: [models.PushSubscription, models.NotificationEvent, examples.push_delivery]
+  - id: notifications.body.embed-labels
+    type: behavior
+    must: >
+      Every notification body, for chat replies, Workflow outputs and notification actions, reminders and
+      any other notification type, on every channel (iOS, macOS and Watch push, web push, in-app web notices
+      and locally scheduled Apple notifications), follows one deterministic rule. An embed or other non-text
+      content is shown as one short English label in square brackets naming its type: [Code], [Diff],
+      [Sheet], [Doc], [Image], [Video], [Audio], [File], [Map], [Event], [Diagram], [Chart], [Web], and an
+      app skill result as the label of its app. Raw content, markdown, JSON, table and diff syntax never
+      appear, including a unified diff pasted into plain text by a Workflow template. The label replaces
+      only the embed itself; the text before and after it stays and follows as far as the notification can
+      show, e.g. "Changed: [Diff] The page now lists two new dates…" or "[Code] This script renames all
+      files…". A label on a line of its own joins its neighbouring lines with a space, adjacent identical
+      labels collapse into one, and other lines keep their line breaks. An app skill reference without an
+      app shows nothing. The server formatter and the client core implement the same rule and are held to
+      one shared set of vectors.
+    depends_on: [models.NotificationEvent, examples.notification_body_labels]
   - id: notifications.workflow-run.completed-delivery
     type: behavior
     must: >
@@ -415,3 +432,4 @@ examples:
   - web_duplicate_lifecycle
   - focus_authoring_route
   - event_sounds
+  - notification_body_labels

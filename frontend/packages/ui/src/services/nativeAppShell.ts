@@ -36,6 +36,7 @@ interface WebKitBridge {
 declare global {
   interface Window {
     __openmatesNativeShell?: NativeShellMarker;
+    __openmatesOpenNativeRoute?: (hash: string) => void;
     webkit?: { messageHandlers?: Record<string, WebKitBridge | undefined> };
   }
 }
@@ -175,6 +176,50 @@ export function reportNativeChatVisible(): void {
   });
 }
 
+type NativeRouteConsumer = (hash: string) => void | Promise<void>;
+
+let routeConsumer: NativeRouteConsumer | null = null;
+let queuedRoute: string | null = null;
+
+function deliverNativeRoute(consumer: NativeRouteConsumer, hash: string): void {
+  Promise.resolve(consumer(hash)).catch((error: unknown) => {
+    console.warn("[NativeAppShell] notification route failed:", error);
+  });
+}
+
+/**
+ * A notification tap (or other native link) asks the page to open `hash`, e.g.
+ * `#chat-id=...&message-id=...`. Works at any point of the start: until the app
+ * can navigate, the newest route waits here and opens as soon as it can, so a
+ * tap during a cold or cache-first start is never lost and never depends on a
+ * `hashchange` event (setting the same hash again fires none).
+ */
+export function openNativeRoute(hash: string): void {
+  if (typeof hash !== "string" || !hash) return;
+  const route = hash.startsWith("#") ? hash : `#${hash}`;
+  console.info("[NativeAppShell] notification route received", { ready: !!routeConsumer });
+  if (routeConsumer) {
+    deliverNativeRoute(routeConsumer, route);
+  } else {
+    queuedRoute = route;
+  }
+}
+
+/**
+ * The page registers the one place that opens a route once it can navigate
+ * (session checked); a route queued before that opens now. Returns the
+ * unregister function.
+ */
+export function consumeNativeRoutes(consumer: NativeRouteConsumer): () => void {
+  routeConsumer = consumer;
+  const pending = queuedRoute;
+  queuedRoute = null;
+  if (pending) deliverNativeRoute(consumer, pending);
+  return () => {
+    if (routeConsumer === consumer) routeConsumer = null;
+  };
+}
+
 let started = false;
 
 /**
@@ -185,6 +230,8 @@ let started = false;
 export function startNativeAppShell(): void {
   if (started || !isNativeAppShell()) return;
   started = true;
+  // Before "ready": the app routes pending taps through this as soon as it hears it.
+  window.__openmatesOpenNativeRoute = openNativeRoute;
   call("ready").catch((error: unknown) => {
     console.warn("[NativeAppShell] ready signal failed:", error);
   });

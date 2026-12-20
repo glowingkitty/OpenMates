@@ -17,7 +17,7 @@ import {
   VERSION_PLANS_IN_RUST,
   type MetadataVersionKey,
 } from "./chatSyncVersionPlans";
-import { messagePreview, RUST_UPDATES_POLICY, rustUpdatesPolicy } from './chatSyncUpdatesPolicy';
+import { noticeBody, notificationBodyFor } from './chatSyncUpdatesPolicy';
 // frontend/packages/ui/src/services/chatSyncServiceHandlersChatUpdates.ts
 import type { ChatSynchronizationService } from "./chatSyncService";
 import { chatDB } from "./db";
@@ -498,9 +498,7 @@ async function notifyBackgroundAssistantBroadcast(
   notificationStore.chatMessage(
     chatId,
     chatTitle,
-    RUST_UPDATES_POLICY
-      ? await (await rustUpdatesPolicy()).messagePreview(message.content)
-      : messagePreview(message.content),
+    noticeBody(await notificationBodyFor(message.content)),
     undefined,
     message.category || chat.category || undefined,
   );

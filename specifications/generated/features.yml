@@ -8233,7 +8233,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 28
+  assertions: 29
   surfaces:
     web:
       status: failing
@@ -8242,9 +8242,9 @@ features:
       assertions:
         passing: 15
         failing: 9
-        not_run: 0
+        not_run: 1
         missing: 4
-        counted: 28
+        counted: 29
       failing_tests:
       - frontend/apps/web_app/tests/chat-error-report-consent.spec.ts › shows notification and submits details only after
         user confirmation
@@ -8290,7 +8290,7 @@ features:
       - frontend/apps/web_app/src/lib/workflowCompletionRoute.test.ts
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersChatUpdates.test.ts
       - backend/tests/test_bank_transfer_duplicate_reference_email.py
-      unit_test_files: 18
+      unit_test_files: 19
     apple:
       status: partial
       source: tests
@@ -8299,8 +8299,8 @@ features:
         passing: 8
         failing: 0
         not_run: 0
-        missing: 20
-        counted: 28
+        missing: 21
+        counted: 29
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/SettingsFullParityUITests.swift
@@ -8323,8 +8323,8 @@ features:
         passing: 0
         failing: 0
         not_run: 3
-        missing: 25
-        counted: 28
+        missing: 26
+        counted: 29
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -8354,9 +8354,9 @@ features:
       assertions:
         passing: 5
         failing: 0
-        not_run: 11
+        not_run: 12
         missing: 12
-        counted: 28
+        counted: 29
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/chat-response-email.spec.ts
@@ -8368,7 +8368,7 @@ features:
       - backend/tests/test_workflow_digest_email.py
       - backend/core/directus/extensions/workflow-runtime-transaction/test/delivery-history.test.js
       - backend/tests/test_email_delivery_guard_retry.py
-      unit_test_files: 29
+      unit_test_files: 30
     sdk_npm:
       status: implemented
       source: intent
@@ -8377,8 +8377,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 28
-        counted: 28
+        missing: 29
+        counted: 29
       key_tests: []
       evidence: OpenMatesNotifications in sdk.ts and sdk.py
       e2e_tests: []
@@ -8392,8 +8392,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 28
-        counted: 28
+        missing: 29
+        counted: 29
       key_tests: []
       evidence: OpenMatesNotifications in sdk.ts and sdk.py
       e2e_tests: []
@@ -21220,8 +21220,8 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 7
-        missing: 8
+        not_run: 8
+        missing: 7
         counted: 15
       key_tests: []
       e2e_tests:
@@ -21230,7 +21230,8 @@ features:
       - frontend/apps/web_app/tests/apple-web-interface-shell.spec.ts
       key_unit_tests:
       - frontend/packages/ui/src/services/nativeAppShell.test.ts
-      unit_test_files: 1
+      - frontend/packages/ui/src/services/__tests__/nativeAppShellRoutes.test.ts
+      unit_test_files: 2
     apple:
       status: not_run
       source: tests

@@ -26,6 +26,7 @@ import { isChatVisiblyActive } from "./chatNotificationVisibility";
 import { announceChatMessageOnce, isFinalizedChatMessage, noteChatMessageCard } from "./chatMessageNotificationReceipt";
 import type { EmbedType } from "../message_parsing/types";
 import { notificationStore } from "../stores/notificationStore";
+import { notificationBodyFor } from "./chatSyncUpdatesPolicy";
 import { unreadMessagesStore } from "../stores/unreadMessagesStore";
 import { webSocketService } from "./websocketService"; // For notifying data activity during AI streaming
 import { persistComposerGhostSuggestion, persistPostProcessingComposerFallback } from "./composerGhostSuggestion";
@@ -1287,18 +1288,8 @@ export async function handleAIBackgroundResponseCompletedImpl(
         payload.full_content &&
         payload.full_content !== "chat.an_error_occured"
       ) {
-        // Strip markdown formatting for a clean preview
-        const plainText = payload.full_content
-          .replace(/#{1,6}\s+/g, "") // Remove headings
-          .replace(/\*\*(.+?)\*\*/g, "$1") // Remove bold
-          .replace(/\*(.+?)\*/g, "$1") // Remove italic
-          .replace(/`{1,3}[^`]*`{1,3}/g, "") // Remove code
-          .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1") // Links -> text
-          .replace(/!\[[^\]]*\]\([^)]+\)/g, "") // Remove images
-          .replace(/>\s+/g, "") // Remove blockquotes
-          .replace(/[-*+]\s+/g, "") // Remove list markers
-          .replace(/\n+/g, " ") // Collapse newlines
-          .trim();
+        // Embeds and other non-text content show as one [Type] label (owner rule)
+        const plainText = (await notificationBodyFor(payload.full_content)).trim();
         if (plainText.length > 0) {
           messagePreview =
             plainText.length > 120
@@ -6486,7 +6477,7 @@ export async function handleAwaitingUserInputImpl(
       notificationStore.chatMessage(
         payload.chat_id,
         chat.title || "Sub-chat needs input",
-        payload.question,
+        await notificationBodyFor(payload.question),
         undefined,
         chat.category || undefined,
       );

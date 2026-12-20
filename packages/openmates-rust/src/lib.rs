@@ -15,6 +15,7 @@ pub mod local_cache;
 pub mod mentions;
 pub mod mentions_list;
 pub mod model;
+pub mod notification_body;
 pub mod pairing;
 pub mod pii_display_aliases;
 mod path_rules;
