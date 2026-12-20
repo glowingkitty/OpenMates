@@ -188,6 +188,15 @@ AREAS = {
         "rust": {"OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS": WORKFLOW_WRITE_COLLECTIONS},
         "directus": {"OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS": ""},
     },
+    "server-admins": {
+        "requires": ("reads", "rust"),
+        "workloads": (
+            Workload("openmates_server_admin_writer", "om_data_server_admin_write",
+                     "OPENMATES_DATA_SERVER_ADMIN_DATABASE_URL", "OPENMATES_DATA_SERVER_ADMIN_TOKEN"),
+        ),
+        "rust": {"OPENMATES_SERVER_ADMIN_WRITE_BACKEND": "rust"},
+        "directus": {"OPENMATES_SERVER_ADMIN_WRITE_BACKEND": "directus"},
+    },
 }
 
 

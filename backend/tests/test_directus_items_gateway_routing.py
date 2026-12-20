@@ -231,6 +231,34 @@ async def test_admin_required_workflow_update_uses_only_the_workload_credential(
     assert request.headers["authorization"] == f"Bearer {WRITE_TOKEN}"
 
 
+@pytest.mark.asyncio
+async def test_conditional_rust_write_keeps_scope_predicates_in_the_mutation(monkeypatch):
+    from backend.core.api.app.services.directus.directus import DirectusService
+
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS", "user_chat_preferences")
+    service = _service()
+    service._make_api_request = AsyncMock(return_value=httpx.Response(200, json={"data": []}))
+
+    result = await DirectusService.update_item_if_version(
+        service, "user_chat_preferences", "p1", {"preference_v": 3}, 2,
+        version_field="preference_v", owner_hash_field="hashed_user_id", owner_hash="a" * 64,
+        extra_filters={"encrypted_selected_ai_model": None}, admin_required=True,
+    )
+
+    assert result is None
+    service.ensure_auth_token.assert_not_awaited()
+    assert service._make_api_request.await_args.kwargs["json"] == {
+        "query": {"filter": {"_and": [
+            {"id": {"_eq": "p1"}},
+            {"preference_v": {"_eq": 2}},
+            {"hashed_user_id": {"_eq": "a" * 64}},
+            {"encrypted_selected_ai_model": {"_null": True}},
+        ]}, "limit": 1},
+        "data": {"preference_v": 3},
+    }
+
+
 def test_wildcard_write_list_and_users_never_route(monkeypatch):
     monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
     monkeypatch.setenv("OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS", "*,directus_users")

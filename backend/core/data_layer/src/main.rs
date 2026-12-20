@@ -27,6 +27,7 @@ mod reminder_create;
 mod reminder_owner_write;
 mod reminder_system_write;
 mod reminders;
+mod server_admin_grants;
 mod upload_image_index;
 mod user_existence;
 mod user_inspiration_opened;
@@ -326,6 +327,11 @@ async fn run() -> Result<(), StartupError> {
             token,
             USER_EXISTENCE_CONNECTIONS as usize,
         ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_SERVER_ADMIN_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_SERVER_ADMIN_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(server_admin_grants::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_PREFERENCES_DATABASE_URL")? {
         const CHAT_PREFERENCE_CONNECTIONS: u32 = 2;

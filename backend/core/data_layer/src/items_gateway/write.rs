@@ -244,7 +244,10 @@ async fn keys_by_query(
     query.aggregate.clear();
     query.group.clear();
     let plan = sql::plan(table, &query, gateway.default_limit, None)?;
-    let rows = bind_all(sqlx::query(&plan.sql), &plan.binds)
+    // Keep the predicate true through the mutation. PostgreSQL rechecks it
+    // after waiting for any concurrent writer that changed the matching row.
+    let sql = format!("{} FOR UPDATE", plan.sql);
+    let rows = bind_all(sqlx::query(&sql), &plan.binds)
         .fetch_all(&mut **tx)
         .await
         .map_err(|error| translate(&error))?;

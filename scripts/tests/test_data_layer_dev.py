@@ -73,6 +73,15 @@ def test_workflow_rollback_leaves_everyday_writes_on_rust():
     assert workflow["directus"] == {"OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS": ""}
 
 
+def test_server_admins_use_a_separate_write_credential_and_switch():
+    admins = helper.AREAS["server-admins"]
+    assert admins["requires"] == ("reads", "rust")
+    assert admins["directus"] == {"OPENMATES_SERVER_ADMIN_WRITE_BACKEND": "directus"}
+    (writer,) = admins["workloads"]
+    assert writer.group == "om_data_server_admin_write"
+    assert writer.token_env == "OPENMATES_DATA_SERVER_ADMIN_TOKEN"
+
+
 def test_voice_switch_is_refused_while_chat_is_on_directus(tmp_path, monkeypatch):
     env = tmp_path / ".env"
     env.write_text("OPENMATES_DATA_URL=http://data-layer:8073/\nOPENMATES_DATA_ITEMS_TOKEN=a\n"

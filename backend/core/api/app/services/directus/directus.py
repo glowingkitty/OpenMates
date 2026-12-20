@@ -1493,26 +1493,38 @@ class DirectusService:
         """Update one item only when its stored version still matches."""
         self.last_update_error = None
         url = f"{self.base_url}/items/{collection}"
-        params: Dict[str, Any] = {
-            "filter[id][_eq]": item_id,
-            f"filter[{version_field}][_eq]": expected_version,
-            "limit": 1,
-            "fields": "*",
-        }
+        filters = [("id", "_eq", item_id), (version_field, "_eq", expected_version)]
         if owner_hash_field and owner_hash:
-            params[f"filter[{owner_hash_field}][_eq]"] = owner_hash
+            filters.append((owner_hash_field, "_eq", owner_hash))
         for field, value in (extra_filters or {}).items():
-            params[f"filter[{field}][{'_null' if value is None else '_eq'}]"] = True if value is None else value
+            filters.append((field, "_null", True) if value is None else (field, "_eq", value))
 
+        routed = items_gateway_routing.routes_to_gateway_write("PATCH", url, self.base_url)
         headers = {}
-        if admin_required:
-            admin_token = await self.ensure_auth_token(admin_required=True)
-            if not admin_token:
-                logger.error("Failed to get admin token for conditional update in collection: %s", collection)
-                return None
-            headers = {"Authorization": f"Bearer {admin_token}"}
+        body: Dict[str, Any]
+        params: Dict[str, Any]
+        if routed:
+            # The mutation's query selects and locks the row before writing. Its
+            # response projection cannot filter by the pre-update version.
+            body = {"query": {"filter": {"_and": [
+                {field: {operator: value}} for field, operator, value in filters
+            ]}, "limit": 1}, "data": data}
+            params = {"fields": "*"}
+        else:
+            body = {"keys": [item_id], "data": data}
+            params = {
+                **{f"filter[{field}][{operator}]": value for field, operator, value in filters},
+                "limit": 1,
+                "fields": "*",
+            }
+            if admin_required:
+                admin_token = await self.ensure_auth_token(admin_required=True)
+                if not admin_token:
+                    logger.error("Failed to authenticate conditional update in collection %s", collection)
+                    return None
+                headers = {"Authorization": f"Bearer {admin_token}"}
 
-        response_obj = await self._make_api_request("PATCH", url, headers=headers, json={"keys": [item_id], "data": data}, params=params)
+        response_obj = await self._make_api_request("PATCH", url, headers=headers, json=body, params=params)
         if response_obj is None:
             self.last_update_error = {"error": "request returned no response"}
             logger.error("Conditional update for %s/%s returned no response", collection, item_id)
@@ -1527,6 +1539,9 @@ class DirectusService:
             return data_value[0]
         if isinstance(data_value, dict) and data_value:
             return data_value
+        if routed:
+            self.last_update_error = {"error": "conditional update found no matching row"}
+            return None
         rows = await self.get_items(
             collection,
             params={

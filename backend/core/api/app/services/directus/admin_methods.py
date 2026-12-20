@@ -9,10 +9,18 @@ import time
 from typing import Dict, Any, Optional
 from datetime import datetime, timezone
 
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
+
 logger = logging.getLogger(__name__)
 
 ADMIN_STATUS_CHECKED_AT_FIELD = "_admin_status_checked_at"
 ADMIN_STATUS_RECHECK_SECONDS = 300
+_ADMIN_GRANTS_PATH = "/internal/v1/server-admin-grants"
+
+
+def _admin_grant_client() -> LoopBoundClient | None:
+    """Return the separate grant writer when its backend is enabled."""
+    return create_client("OPENMATES_SERVER_ADMIN_WRITE_BACKEND", "OPENMATES_DATA_SERVER_ADMIN_TOKEN")
 
 class AdminMethods:
     """Methods for managing server administrators"""
@@ -73,7 +81,17 @@ class AdminMethods:
                 "is_active": True
             }
 
-            success, result = await self.directus_service.create_item("server_admins", admin_data)
+            writer = _admin_grant_client()
+            if writer is None:
+                success, result = await self.directus_service.create_item("server_admins", admin_data)
+            else:
+                async with writer as client:
+                    response = await client.post(f"{_ADMIN_GRANTS_PATH}/grant", json={
+                        "owner_hash": hashed_user_id,
+                        "granted_at": admin_data["granted_at"],
+                    })
+                success = response.status_code == 204
+                result = {"status_code": response.status_code}
             if success:
                 logger.info(f"Granted admin privileges to user {user_id}")
                 
@@ -219,10 +237,21 @@ class AdminMethods:
                 return True
 
             # Mark admin record as inactive
-            result = await self.directus_service.update_item("server_admins", admin_record["id"], {
-                "is_active": False,
-                "revoked_at": datetime.now(timezone.utc).isoformat()
-            })
+            revoked_at = datetime.now(timezone.utc).isoformat()
+            writer = _admin_grant_client()
+            if writer is None:
+                result = await self.directus_service.update_item("server_admins", admin_record["id"], {
+                    "is_active": False,
+                    "revoked_at": revoked_at,
+                })
+            else:
+                async with writer as client:
+                    response = await client.post(f"{_ADMIN_GRANTS_PATH}/revoke", json={
+                        "id": admin_record["id"],
+                        "owner_hash": hashlib.sha256(user_id.encode()).hexdigest(),
+                        "revoked_at": revoked_at,
+                    })
+                result = response.status_code == 204
 
             if result:
                 logger.info(f"Revoked admin privileges from user {user_id}")

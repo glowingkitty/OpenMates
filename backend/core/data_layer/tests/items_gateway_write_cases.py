@@ -14,7 +14,9 @@ import hashlib
 import json
 import os
 import re
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
@@ -266,4 +268,49 @@ def verify_workflow_blob_switch(directus: httpx.Client, reader: httpx.Client, wr
     assert response.status_code == 200, f"Directus fixture update after rollback returned {response.status_code}"
     expected["expires_at"] = 3
     assert_row(reader)
+
+    expected["expires_at"] = verify_atomic_workflow_blob_claim(writer, item_id, expected["hashed_user_id"])
+    assert_row(reader)
+    assert_row(directus)
     assert directus.delete(item).status_code == 204
+
+
+def verify_atomic_workflow_blob_claim(writer: httpx.Client, item_id: str, owner_hash: str) -> int:
+    """Make two writes contend on one row, proving stale predicates cannot commit."""
+    import psycopg
+
+    def claim(expiry: int) -> list[dict]:
+        response = writer.patch("/items/workflow_encrypted_blobs", params={"fields": "expires_at"}, json={
+            "query": {"filter": {"id": {"_eq": item_id}, "hashed_user_id": {"_eq": owner_hash},
+                                  "expires_at": {"_eq": 3}}, "limit": 1},
+            "data": {"expires_at": expiry},
+        })
+        assert response.status_code == 200
+        return response.json()["data"]
+
+    database_url = os.environ["OM_PARITY_DATABASE_URL"]
+    with (
+        psycopg.connect(database_url, autocommit=True) as db,
+        psycopg.connect(database_url, autocommit=True) as observer,
+        ThreadPoolExecutor(max_workers=2) as pool,
+    ):
+        with db.transaction():
+            db.execute("SELECT id FROM public.workflow_encrypted_blobs WHERE id = %s FOR UPDATE", (item_id,))
+            contenders = [pool.submit(claim, expiry) for expiry in (4, 5)]
+            deadline = time.monotonic() + 2.0
+            while True:
+                waiting = observer.execute(
+                    """SELECT count(*) FROM pg_stat_activity
+                       WHERE application_name = 'openmates-data-layer'
+                         AND wait_event_type = 'Lock' AND position('workflow_encrypted_blobs' in query) > 0"""
+                ).fetchone()
+                if waiting and waiting[0] == 2:
+                    break
+                assert time.monotonic() < deadline, "Both workflow writes must reach the locked fixture row"
+                time.sleep(0.02)
+        winners = [row for result in contenders for row in result.result()]
+    assert len(winners) == 1, "Exactly one concurrent workflow mutation may use the same expected revision"
+    expiry = winners[0]["expires_at"]
+    assert expiry in (4, 5)
+    assert claim(6) == [], "A stale expected revision must cause no write"
+    return expiry
