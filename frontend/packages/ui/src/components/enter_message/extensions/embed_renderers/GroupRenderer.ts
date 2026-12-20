@@ -30,7 +30,8 @@ import {
   type CodeFileData,
 } from "../../../../services/zipExportService";
 import { mount, unmount, disposeEmbedTree, onEmbedCleanup, isEmbedTargetDisposed } from "./mountedEmbedLifecycle";
-import { renderCodeGroupAsProjectFolder } from "./codeGroupProjectFolder";
+import { PROJECT_FOLDER_MIN_FILES, renderCodeGroupAsProjectFolder } from "./codeGroupProjectFolder";
+import { buildCodeGroupShell, takePendingCodeGroupShell } from "./codeGroupShell";
 import { attachEmbedLoadingPlaceholder } from "../../../embeds/embedLoadingPlaceholder";
 import GroupPreviewNavigation from "../../../embeds/GroupPreviewNavigation.svelte";
 import WebsiteEmbedPreview from "../../../embeds/web/WebsiteEmbedPreview.svelte";
@@ -741,6 +742,25 @@ export class GroupRenderer implements EmbedRenderer {
   async render(context: EmbedRenderContext): Promise<void> {
     const { attrs, content } = context;
     content.dataset.embedPreviewType = attrs.type;
+
+    // A code group's frame and card placeholders go on screen in this synchronous step,
+    // together with the message text, before any awaited lookup below (TASK-3650).
+    const shellItems = attrs.groupedItems ?? [];
+    if (
+      attrs.type === "code-code-group" &&
+      content.childElementCount === 0 &&
+      shellItems.length > 0 &&
+      shellItems.length <= PROJECT_FOLDER_MIN_FILES
+    ) {
+      buildCodeGroupShell({
+        baseType: "code-code",
+        groupDisplayName: this.getGroupDisplayName("code-code", attrs.groupCount || shellItems.length),
+        items: isMixedSkillGroup(shellItems) ? [...shellItems] : [...shellItems].reverse(),
+        content,
+        onDownload: (items) => this.downloadAllCodeFiles(items),
+        pending: true,
+      });
+    }
 
     // Load embed content from EmbedStore if contentRef is present
     let embedData = (context.embedData as EmbedData | null | undefined) ?? null;
@@ -3495,91 +3515,38 @@ export class GroupRenderer implements EmbedRenderer {
       disposeEmbedTree(content, false);
       content.innerHTML = "";
     };
+    const pendingShell = takePendingCodeGroupShell(content, baseType, items);
     if (await renderCodeGroupAsProjectFolder(items, content, clearContent)) return;
 
-    // Try incremental update first — avoids destroying existing Svelte components
-    const updated = await this.tryIncrementalGroupUpdate({
-      baseType,
-      groupDisplayName,
-      items,
-      content,
-      mountFn: (item, target) => this.mountCodePreview(item, target),
-    });
-    if (updated) return;
+    let shell = pendingShell && pendingShell.groupWrapper.isConnected ? pendingShell : null;
+    if (!shell) {
+      // Try incremental update first — avoids destroying existing Svelte components
+      const updated = await this.tryIncrementalGroupUpdate({
+        baseType,
+        groupDisplayName,
+        items,
+        content,
+        mountFn: (item, target) => this.mountCodePreview(item, target),
+      });
+      if (updated) return;
 
-    // Full re-render (first render or structural change)
-
-    // Cleanup any mounted components inside this node before re-rendering
-    this.unmountMountedComponentsInSubtree(content);
-
-    // Build group DOM (avoid innerHTML for item rendering so we can mount Svelte components)
-    disposeEmbedTree(content, false);
-    content.innerHTML = "";
-
-    const groupWrapper = document.createElement("div");
-    groupWrapper.className = `${baseType}-preview-group`;
-    groupWrapper.dataset.embedGroupBaseType = baseType;
-
-    // Create header with text and download icon
-    const header = document.createElement("div");
-    header.className = "group-header";
-
-    // Text span for the count
-    const headerText = document.createElement("span");
-    headerText.textContent = groupDisplayName;
-    header.appendChild(headerText);
-
-    // Download icon for code groups
-    const downloadIcon = document.createElement("span");
-    downloadIcon.className = "clickable-icon icon_download group-download-icon";
-    downloadIcon.title = "Download all code files";
-    downloadIcon.setAttribute("role", "button");
-    downloadIcon.setAttribute("tabindex", "0");
-
-    // Add click handler to download all code files
-    downloadIcon.addEventListener("click", async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      await this.downloadAllCodeFiles(items);
-    });
-
-    // Also support keyboard activation
-    downloadIcon.addEventListener("keydown", async (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        await this.downloadAllCodeFiles(items);
-      }
-    });
-
-    header.appendChild(downloadIcon);
-
-    const scrollContainer = document.createElement("div");
-    scrollContainer.className = "group-scroll-container";
-
-    groupWrapper.appendChild(header);
-    groupWrapper.appendChild(scrollContainer);
-    content.appendChild(groupWrapper);
-
-    const itemWrappers: { item: EmbedNodeAttributes; itemWrapper: HTMLElement }[] = [];
-    for (const item of items) {
-      const itemWrapper = document.createElement("div");
-      itemWrapper.className = "embed-group-item";
-      itemWrapper.dataset.embedType = baseType;
-      // Ensure items keep their intrinsic (fixed) preview size within the horizontal scroll container
-      itemWrapper.style.flex = "0 0 auto";
-      // Tag each item wrapper with its ID for incremental updates
-      itemWrapper.setAttribute(
-        "data-embed-item-id",
-        item.id || item.contentRef || "unknown",
-      );
-
-      scrollContainer.appendChild(itemWrapper);
+      // Full re-render (first render or structural change)
+      this.unmountMountedComponentsInSubtree(content);
+      disposeEmbedTree(content, false);
+      content.innerHTML = "";
       // Every card holds its final size before the first one resolves, so the group
       // never grows on screen while its cards mount one after another (TASK-3650).
-      attachEmbedLoadingPlaceholder(itemWrapper);
-      itemWrappers.push({ item, itemWrapper });
+      shell = buildCodeGroupShell({
+        baseType,
+        groupDisplayName,
+        items,
+        content,
+        onDownload: (downloadItems) => this.downloadAllCodeFiles(downloadItems),
+        pending: false,
+      });
     }
 
+    const { groupWrapper, scrollContainer, itemWrappers } = shell;
     for (const { item, itemWrapper } of itemWrappers) {
       await this.mountCodePreview(item, itemWrapper);
     }

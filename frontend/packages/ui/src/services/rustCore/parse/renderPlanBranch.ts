@@ -29,6 +29,7 @@ import {
 	type CreateAssistantRenderPlanOptions,
 } from '../../../message_parsing/streamingMessageBlocks';
 import { registerWorkspaceCacheClear } from '../../workspaceCacheLifecycle';
+import { markOpenStage } from '../../../utils/openStageMarks';
 
 const RUST_PARSE_BUILD: boolean = import.meta.env.VITE_OPENMATES_RUST_CORE === '1';
 
@@ -97,6 +98,7 @@ function schedule(
 		// A newer request superseded this one; only the newest needs a plan.
 		if (state.requested !== key) return;
 		try {
+			markOpenStage('plan-request');
 			const { createAssistantRenderPlanRust } = await import('./rustAssistantRenderPlan');
 			const plan = await createAssistantRenderPlanRust(markdown, { ...options, previous: plans.get(messageId) });
 			if (startedIn !== generation) return askToRemap(messageId);
@@ -107,6 +109,7 @@ function schedule(
 			state.resolved = key;
 			state.failures = 0;
 			rememberFinalPlan(messageId, key, options, plan);
+			markOpenStage('plan-ready');
 			for (const listener of readyListeners) listener(messageId);
 		} catch (error) {
 			console.error('[rust-parse] assistant render plan failed', error);
@@ -139,6 +142,12 @@ function retryAfterFailure(messageId: string, state: MessageState, key: string, 
 		state.requested = '';
 		for (const listener of readyListeners) listener(messageId);
 	}, delay);
+}
+
+/** True while a plan for this message was requested and has not resolved or failed yet. */
+export function renderPlanPending(messageId: string): boolean {
+	const state = states.get(messageId);
+	return !!state && state.requested !== '' && state.resolved !== state.requested && state.failures === 0;
 }
 
 /**

@@ -53,9 +53,11 @@ import { storageArchiveFetch } from "../config/api";
     renderPlansAreAsync,
     resetRenderPlanState,
     renderPlanRequestFailed,
+    renderPlanPending,
     resolveAssistantRenderPlan,
   } from '../services/rustCore/parse/renderPlanBranch';
   import { answersAwaitingPlans, OPEN_PLAN_HOLD_MAX_MS } from '../services/rustCore/parse/openPlanHold';
+  import { markOpenStage } from '../utils/openStageMarks';
   import { StreamingRenderScheduler } from '../message_parsing/streamingRenderScheduler';
   import { truncateTiptapContent } from '../utils/messageTruncation';
   import { orderSharedInteractiveQuestionMessages } from '../utils/sharedInteractiveQuestionOrdering';
@@ -1903,13 +1905,15 @@ import { storageArchiveFetch } from "../config/api";
   // newest settled answers still wait for their render plan, so the user's message and the
   // answer appear in one frame instead of the answer arriving a moment later (openPlanHold.ts).
   let planHoldReleasedFor = $state<string | null>(null);
-  const answersWaitForPlans = $derived(renderPlansAreAsync() && answersAwaitingPlans(displayMessages, EMPTY_DOC));
+  const answersWaitForPlans = $derived(renderPlansAreAsync() && answersAwaitingPlans(displayMessages, (m) => renderPlanPending(m.original_message?.message_id ?? m.id)));
   const holdOpenForPlans = $derived(openedHistoryShown && answersWaitForPlans && planHoldReleasedFor !== currentChatId);
   $effect(() => {
     const chatId = currentChatId;
     if (!chatId || !openedHistoryShown) return;
-    if (!answersWaitForPlans) { planHoldReleasedFor = chatId; return; }
-    const timer = setTimeout(() => { planHoldReleasedFor = chatId; }, OPEN_PLAN_HOLD_MAX_MS);
+    if (planHoldReleasedFor === chatId) return;
+    if (!answersWaitForPlans) { markOpenStage('plan-hold-done'); planHoldReleasedFor = chatId; return; }
+    markOpenStage('plan-hold-start');
+    const timer = setTimeout(() => { markOpenStage('plan-hold-cap'); planHoldReleasedFor = chatId; }, OPEN_PLAN_HOLD_MAX_MS);
     return () => clearTimeout(timer);
   });
   $effect(() => {

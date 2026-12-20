@@ -21,9 +21,28 @@ export interface PlanHoldMessage {
 	content: unknown;
 }
 
-/** True while a settled answer among the newest messages still shows the empty placeholder document. */
-export function answersAwaitingPlans(messages: readonly PlanHoldMessage[], emptyDoc: unknown): boolean {
+/**
+ * True for the empty placeholder document a settled answer shows while its plan resolves.
+ * Compared by shape, not identity: the page keeps messages in Svelte state, which wraps
+ * each content object in a proxy, so the placeholder constant is never the same object.
+ */
+export function isPlaceholderDocument(content: unknown): boolean {
+	if (!content || typeof content !== 'object') return false;
+	const doc = content as { type?: unknown; content?: unknown };
+	if (doc.type !== 'doc' || !Array.isArray(doc.content) || doc.content.length !== 1) return false;
+	const block = doc.content[0] as { type?: unknown; content?: unknown } | null;
+	return block?.type === 'paragraph' && (block.content === undefined || (Array.isArray(block.content) && block.content.length === 0));
+}
+
+/**
+ * True while a settled answer among the newest messages still shows the placeholder
+ * document and `planPending` confirms its plan is still being resolved.
+ */
+export function answersAwaitingPlans<M extends PlanHoldMessage>(
+	messages: readonly M[],
+	planPending: (message: M) => boolean,
+): boolean {
 	return messages
 		.slice(-OPEN_PLAN_HOLD_TAIL)
-		.some((m) => m.role === 'assistant' && m.status !== 'streaming' && m.content === emptyDoc);
+		.some((m) => m.role === 'assistant' && m.status !== 'streaming' && isPlaceholderDocument(m.content) && planPending(m));
 }
