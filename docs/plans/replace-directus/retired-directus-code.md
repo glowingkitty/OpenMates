@@ -29,6 +29,7 @@ itself) can move module by module.
 | writes: `signup_funnel_daily`, `workflow_chat_deliveries` (migration 0019) | 19 Dec 21:31, grants applied after the 21:41 flush | no | same switch |
 | writes: `daily_inspiration_defaults` (migration 0020) | 20 Dec trial, rolled back | no | same switch |
 | workflow item writes (migration 0020) | 20 Dec trial, rolled back | no | `switch --area workflow-writes --to directus` |
+| authoritative Personal Memory snapshots (migration 0023) | 20 Dec | no | `switch --area privacy-snapshot --to directus` |
 
 None is deletable yet: no area has shipped in a release.
 
@@ -66,6 +67,15 @@ None is deletable yet: no area has shipped in a release.
 - Directus role permissions and `directus_collections` metadata used only by
   those REST calls (schema stays: the tables are plain Postgres tables).
 
+### Personal Memory snapshots
+
+- The Directus extension `personal-privacy-snapshot` and the Python legacy
+  branch in `personal_privacy_snapshot.py` are retained for rollback. The Rust
+  reader uses the existing generation clock and owner-scoped encrypted
+  settings and memories. The exact data-service revision `716c918` passed
+  full-schema parity. Dev API and workers run `7b375f9` with the same snapshot
+  adapter and the Rust switch enabled.
+
 ### workflow item write trial
 
 - The Directus write branches for encrypted blobs, chat notifications, input
@@ -101,7 +111,7 @@ None is deletable yet: no area has shipped in a release.
   `workflow-authoring-transaction`, `embed-version-transaction`, and the
   remaining `chat-archive-transaction` operations. No traffic in the
   observation window, still called by Python: `email-delivery-feedback`,
-  `personal-privacy-snapshot`, `project-task-sync`,
+  `project-task-sync`,
   `provider-spend-transaction`, `specification-transaction`,
   `storage-usage-metering`.
 - PostgreSQL commit hint listeners in the Directus `chat-sync` and

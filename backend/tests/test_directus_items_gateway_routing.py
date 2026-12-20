@@ -79,6 +79,39 @@ async def test_users_read_routes_through_directus_users_entry(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_profile_writes_use_the_scoped_transport_and_keep_mixed_updates_together(monkeypatch):
+    profile_requests = []
+    service = _service()
+    account_id = "7e46f644-197d-40c3-85cb-1cd279a21098"
+    url = f"{service.base_url}/users/{account_id}"
+
+    def handle(request):
+        profile_requests.append(request)
+        return httpx.Response(503)
+
+    async with httpx.AsyncClient(
+        base_url="http://data:8073",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+        transport=httpx.MockTransport(handle),
+    ) as profile:
+        service._account_profile_client = profile
+        seen = await _directus_request(
+            service, "PATCH", url, monkeypatch, account_profile_write=True, json={"darkmode": True},
+        )
+        assert seen == []
+        assert [request.url.path for request in profile_requests] == [f"/internal/v1/account-profiles/{account_id}"]
+        service.ensure_auth_token.assert_not_awaited()
+
+        mixed = await _directus_request(
+            service, "PATCH", url, monkeypatch, account_profile_write=True,
+            json={"darkmode": True, "encrypted_credit_balance": "fixture-value"},
+        )
+        assert [str(request.url) for request in mixed] == [url]
+        assert len(profile_requests) == 1
+        service.ensure_auth_token.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "method,url",
     [

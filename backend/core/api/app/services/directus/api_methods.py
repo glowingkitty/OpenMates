@@ -3,7 +3,7 @@ import asyncio
 import httpx
 from fastapi import HTTPException
 
-from backend.core.api.app.services.directus import items_gateway_routing
+from backend.core.api.app.services.directus import account_profile_routing, items_gateway_routing
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +71,7 @@ def _plaintext_private_field_violation(collection: str, payload: dict) -> dict |
         ),
     }
 
-async def _make_api_request(self, method, url, headers=None, **kwargs):
+async def _make_api_request(self, method, url, headers=None, *, account_profile_write=False, **kwargs):
     """Make an API request with token refresh and connection retry capability.
 
     Token errors (401) retry up to max_retries (3) with 1s delay.
@@ -85,8 +85,15 @@ async def _make_api_request(self, method, url, headers=None, **kwargs):
     total_retries = max(self.max_retries, max_connection_retries)
     connection_failures = 0
 
-    # Rust items gateway: own client and token, never a Directus login or credential.
-    gateway = items_gateway_routing.resolve(method, url, getattr(self, "base_url", None))
+    # Rust workloads use their own client and credential.
+    origin = getattr(self, "base_url", None)
+    gateway = None
+    if account_profile_write and method.upper() == "PATCH":
+        gateway = account_profile_routing.resolve(
+            getattr(self, "_account_profile_client", None), url, origin, kwargs.get("json"),
+        )
+    if gateway is None:
+        gateway = items_gateway_routing.resolve(method, url, origin)
     if gateway is not None:
         request_client, url = gateway
         headers = {key: value for key, value in headers.items() if key.lower() != "authorization"}

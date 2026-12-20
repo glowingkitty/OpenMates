@@ -533,6 +533,7 @@ jobs:
       OPENMATES_DATA_SERVER_ADMIN_DATABASE_URL: postgres://server_admin_writer:local_fixture_admin_writer@127.0.0.1:5432/directus
       OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL: postgres://privacy_snapshot_reader:local_fixture_privacy_reader@127.0.0.1:5432/directus
       OPENMATES_DATA_EMAIL_FEEDBACK_DATABASE_URL: postgres://email_feedback_writer:local_fixture_feedback_writer@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_PROFILE_DATABASE_URL: postgres://account_profile_writer:local_fixture_account_profile_writer@127.0.0.1:5432/directus
       OPENMATES_DATA_WRITE_ACCOUNTABILITY: required
       OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL: postgres://chat_window_reader:local_fixture_window_password@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL: postgres://chat_sync_reader:local_fixture_sync_password@127.0.0.1:5432/directus
@@ -607,6 +608,8 @@ jobs:
           GRANT om_data_privacy_snapshot TO privacy_snapshot_reader;
           CREATE ROLE email_feedback_writer LOGIN PASSWORD 'local_fixture_feedback_writer';
           GRANT om_data_email_feedback_write TO email_feedback_writer;
+          CREATE ROLE account_profile_writer LOGIN PASSWORD 'local_fixture_account_profile_writer';
+          GRANT om_data_account_profile_write TO account_profile_writer;
           INSERT INTO public.openmates_data_audit_identity (actor)
           SELECT id FROM public.directus_users WHERE email = '$DATABASE_ADMIN_EMAIL';
           CREATE ROLE chat_window_reader LOGIN PASSWORD 'local_fixture_window_password';
@@ -640,6 +643,9 @@ jobs:
           feedback_token="$(openssl rand -hex 32)"
           echo "::add-mask::$feedback_token"
           printf 'OPENMATES_DATA_EMAIL_FEEDBACK_TOKEN=%s\n' "$feedback_token" >>"$GITHUB_ENV"
+          account_profile_token="$(openssl rand -hex 32)"
+          echo "::add-mask::$account_profile_token"
+          printf 'OPENMATES_DATA_ACCOUNT_PROFILE_TOKEN=%s\n' "$account_profile_token" >>"$GITHUB_ENV"
           window_token="$(openssl rand -hex 32)"; sync_token="$(openssl rand -hex 32)"
           echo "::add-mask::$window_token"; echo "::add-mask::$sync_token"
           printf 'OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=%s\nOPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=%s\n' \
@@ -652,6 +658,7 @@ jobs:
             -e OPENMATES_DATA_SERVER_ADMIN_DATABASE_URL -e "OPENMATES_DATA_SERVER_ADMIN_TOKEN=$admin_grant_token" \
             -e OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL -e "OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN=$privacy_snapshot_token" \
             -e OPENMATES_DATA_EMAIL_FEEDBACK_DATABASE_URL -e "OPENMATES_DATA_EMAIL_FEEDBACK_TOKEN=$feedback_token" \
+            -e OPENMATES_DATA_ACCOUNT_PROFILE_DATABASE_URL -e "OPENMATES_DATA_ACCOUNT_PROFILE_TOKEN=$account_profile_token" \
             -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \
             -e OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL -e "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=$sync_token" \
             openmates-data-parity:local
@@ -680,6 +687,9 @@ jobs:
       - name: Compare delivery suppression updates and compare-and-swap
         if: ${{ !cancelled() }}
         run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/email_feedback_parity.py"
+      - name: Compare scoped account profile writes and masked audit revisions
+        if: ${{ !cancelled() }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/account_profile_parity.py"
       - name: Compare the message window and sync feed with the extensions
         # Independent of the /items comparison: report it even when that step failed.
         if: ${{ !cancelled() }}

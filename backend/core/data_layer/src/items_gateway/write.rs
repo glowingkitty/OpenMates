@@ -159,7 +159,7 @@ async fn insert_one(tx: &mut Tx, table: &Table, record: &Record) -> Result<Strin
     let fields = cells
         .iter()
         .filter(|(column, _)| record.contains_key(&column.name))
-        .map(|(column, _)| column.name.clone())
+        .map(|(column, field)| (*column, field))
         .collect::<Vec<_>>();
     audit_rows(tx, table, std::slice::from_ref(&key), "create", &fields).await?;
     Ok(key)
@@ -185,7 +185,7 @@ async fn audit_rows(
     table: &Table,
     keys: &[String],
     action: &str,
-    delta_fields: &[String],
+    delta_fields: &[(&Column, &Field)],
 ) -> Result<(), GatewayError> {
     let audit = Audit::load(tx, &table.name)
         .await
@@ -234,10 +234,19 @@ async fn audit_rows(
         let key = key_text(snapshot.get(&pk.name).ok_or(GatewayError::Internal)?)?;
         let delta: Value = delta_fields
             .iter()
-            .filter_map(|field| {
-                snapshot
-                    .get(field)
-                    .map(|value| (field.clone(), value.clone()))
+            .filter_map(|(column, input)| {
+                let mut value = snapshot.get(&column.name)?.clone();
+                // Directus stringifies updated JSON before storing the delta.
+                // Fields with a read transformer still use their decoded
+                // snapshot value so that concealment and JSON casts apply.
+                if action == "update"
+                    && column.kind == Kind::Json
+                    && column.specials.is_empty()
+                    && let Field::Json(text) | Field::Text(text) = input
+                {
+                    value = Value::String(text.clone());
+                }
+                Some((column.name.clone(), value))
             })
             .collect::<serde_json::Map<_, _>>()
             .into();
@@ -298,7 +307,7 @@ async fn update_keys(
         .map_err(|error| translate_on(&error, &table.name))?;
     let fields = cells
         .iter()
-        .map(|(column, _)| column.name.clone())
+        .map(|(column, field)| (*column, field))
         .collect::<Vec<_>>();
     audit_rows(tx, table, keys, "update", &fields).await
 }

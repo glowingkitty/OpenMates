@@ -41,14 +41,16 @@ async def update_user(self, user_id: str, update_data: dict) -> bool:
         logger.warning(f"Failed to update cache for user {user_id}: {cache_error}")
         # Continue with Directus update even if cache update fails
     
-    # Step 2: Update Directus database
+    # Step 2: Persist the whole account update through the selected workload.
     url = f"{self.base_url}/users/{user_id}"
+    routing = {"account_profile_write": True} if getattr(self, "_account_profile_client", None) is not None else {}
     
     # _make_api_request returns the response object on success, or None on failure.
     response_obj = await self._make_api_request(
         "PATCH",
         url,
-        json=update_data
+        json=update_data,
+        **routing,
     )
 
     if response_obj is not None and 200 <= response_obj.status_code < 300:

@@ -97,7 +97,7 @@ WORKFLOW_WRITE_COLLECTIONS = (
     "workflow_input_mutations,workflow_input_sessions,workflow_runs,"
     "workflow_template_projections,workflow_triggers"
 )
-AUDITED_WRITE_AREAS = frozenset({"writes", "workflow-writes", "server-admins", "email-feedback"})
+AUDITED_WRITE_AREAS = frozenset({"writes", "workflow-writes", "server-admins", "email-feedback", "account-profile"})
 AUDIT_SETTING = "OPENMATES_DATA_WRITE_ACCOUNTABILITY"
 AREAS = {
     "chat": {
@@ -174,6 +174,7 @@ AREAS = {
         # archive rollout markers included); billing records, server admins and
         # /users stay Directus writes.
         "requires": ("reads", "rust"),
+        "migration_through": "0024_items_write_accountability.sql",
         "workloads": (
             Workload("openmates_items_writer", "om_data_items_write",
                      "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),
@@ -183,6 +184,7 @@ AREAS = {
     },
     "workflow-writes": {
         "requires": ("writes", "rust"),
+        "migration_through": "0024_items_write_accountability.sql",
         "workloads": (
             Workload("openmates_items_writer", "om_data_items_write",
                      "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),
@@ -192,6 +194,7 @@ AREAS = {
     },
     "server-admins": {
         "requires": ("reads", "rust"),
+        "migration_through": "0024_items_write_accountability.sql",
         "workloads": (
             Workload("openmates_server_admin_writer", "om_data_server_admin_write",
                      "OPENMATES_DATA_SERVER_ADMIN_DATABASE_URL", "OPENMATES_DATA_SERVER_ADMIN_TOKEN"),
@@ -220,6 +223,16 @@ AREAS = {
         ),
         "rust": {"OPENMATES_EMAIL_FEEDBACK_BACKEND": "rust"},
         "directus": {"OPENMATES_EMAIL_FEEDBACK_BACKEND": "directus"},
+    },
+    "account-profile": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0026_account_profile_writer.sql",
+        "workloads": (
+            Workload("openmates_account_profile_writer", "om_data_account_profile_write",
+                     "OPENMATES_DATA_ACCOUNT_PROFILE_DATABASE_URL", "OPENMATES_DATA_ACCOUNT_PROFILE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_PROFILE_WRITE_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_PROFILE_WRITE_BACKEND": "directus"},
     },
 }
 

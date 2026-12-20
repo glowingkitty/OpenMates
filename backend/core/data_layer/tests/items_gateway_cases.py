@@ -170,6 +170,7 @@ def edge_cases() -> list[Case]:
         c("users_list", "/users", {"fields": "id,email", "sort": "email", "limit": 5}),
         c("users_missing", f"/users/{missing}", {"fields": "id"}),
         c("users_filter_aggregate", "/users", {"aggregate[count]": "*"}),
+        Case("private_audit_identity", "edge", "/items/openmates_data_audit_identity", status_only=True, expect_gateway_status=403),
         Case("auth_wrong_token", "edge", "/items/chats", {"limit": 1, "fields": "id"}, token="invalid", status_only=True, expect_gateway_status=401),
         Case("auth_empty_token", "edge", "/items/chats", {"limit": 1}, token="", status_only=True, expect_gateway_status=401),
     ]

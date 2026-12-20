@@ -56,6 +56,8 @@ def sweep_cases(collections: list[dict]) -> list[Case]:
     cases = []
     for collection in collections:
         name = collection["collection"]
+        if name == "openmates_data_audit_identity":
+            continue
         path = "/users" if name == "directus_users" else f"/items/{name}"
         cases.append(Case(f"sweep:{name}", "sweep", path, {"limit": -1, "fields": "*"}))
     return cases

@@ -1,5 +1,6 @@
 """Verify assistant proposal transitions and rollback on a disposable shared database."""
 
+import json
 import os
 import uuid
 
@@ -99,8 +100,9 @@ def main() -> None:
         assert [entry[0] for entry in (created, claimed, completed)] == ["create", "update", "update"]
         assert created[1] and created[1] == claimed[1] == completed[1]
         assert claimed[2] == executing and completed[2] == approved
-        assert claimed[3] == {"status": "executing", "record_json": executing["record_json"]}
-        assert completed[3] == {"status": "approved", "record_json": approved["record_json"]}
+        for entry, status in ((claimed, "executing"), (completed, "approved")):
+            encoded = json.dumps({**base, "status": status}, separators=(",", ":"), ensure_ascii=False)
+            assert entry[3] == {"status": status, "record_json": encoded}
 
     print("Workflow assistant parity passed (audit history, owner, expiry, current status and rollback)")
 

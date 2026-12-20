@@ -2,6 +2,7 @@
 //! Each enabled workload has a separate credential, permission scope and Postgres pool.
 //! Python continues to own public routes, policy, caching and encryption.
 
+mod account_profile;
 mod app_analytics;
 mod app_analytics_rollup;
 mod chat_cleanup_gate;
@@ -340,6 +341,11 @@ async fn run() -> Result<(), StartupError> {
         let token = register_token("OPENMATES_DATA_EMAIL_FEEDBACK_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_read_write_workload(&url, 2).await?;
         router = router.merge(email_feedback::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ACCOUNT_PROFILE_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_ACCOUNT_PROFILE_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_write_workload(&url, 2).await?;
+        router = router.merge(account_profile::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL")? {
         let token = register_token("OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN", &mut workload_tokens)?;
