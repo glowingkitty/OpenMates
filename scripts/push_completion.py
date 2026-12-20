@@ -187,15 +187,18 @@ def check_merged_project(project: Path, workspace: Path, ref: str, revision: str
             raise Incomplete("This chat still has commits waiting to be merged.")
 
 
-def check_platform_evidence(chat_id: str, root: Path) -> None:
+def check_platform_evidence(chat_id: str, root: Path, merged_revision: str = "") -> None:
     """Consult the installed dev connector when it owns host-side CI evidence."""
     connector = Path.home() / "projects/openmates-dev-mcp/chat_completion.py"
     if not connector.is_file():
         return
+    command = ["python3", str(connector), "check-repo", str(root)]
+    if merged_revision:
+        command.append(merged_revision)
     result = subprocess.run(
-        ["python3", str(connector), "check-repo", str(root)],
+        command,
         env=dict(os.environ, OPENMATES_CHAT_ID=chat_id),
-        capture_output=True, text=True, timeout=30, check=False,
+        capture_output=True, text=True, timeout=55, check=False,
     )
     if result.returncode:
         raise Incomplete(result.stderr.strip() or "The dev connector could not check platform verification.")
@@ -213,8 +216,8 @@ def require_done(root: Path, chat_id: str, now: float, task_id: str, verificatio
         if not verification.strip():
             raise Incomplete("Use --verification to record where the result is live and how you checked it.")
         if project := project_workspace(root, chat_id):
+            check_platform_evidence(chat_id, project[0], merged_revision)
             check_merged_project(*project, merged_revision)
-            check_platform_evidence(chat_id, project[0])
             return
         check_workspace(root, chat_id)
         check_platform_evidence(chat_id, root)

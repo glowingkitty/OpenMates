@@ -180,6 +180,22 @@ def test_git_project_completion_still_checks_waits(state, git_project, capsys):
                    extra=["--dry-run", "--merged-revision", git_project[0], "--force"])
 
 
+def test_platform_evidence_receives_the_reported_release_revision(tmp_path, monkeypatch):
+    connector = tmp_path / "projects/openmates-dev-mcp/chat_completion.py"
+    connector.parent.mkdir(parents=True)
+    connector.touch()
+    monkeypatch.setattr(policy.Path, "home", lambda: tmp_path)
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs["env"]["OPENMATES_CHAT_ID"]))
+        return policy.subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(policy.subprocess, "run", run)
+    policy.check_platform_evidence(CHAT, tmp_path, "a" * 40)
+    assert calls == [(["python3", str(connector), "check-repo", str(tmp_path), "a" * 40], CHAT)]
+
+
 def test_git_project_queued_completion_rechecks_merged_commit(state, git_project, monkeypatch):
     root, _ = state
     merged, unmerged = git_project
