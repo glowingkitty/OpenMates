@@ -58,7 +58,11 @@ test.afterEach(async ({}, testInfo: any) => {
 		// ActiveChat / the message-window fetch, long before the last 30 lines.
 		console.log('\n[CHAT OPEN DIAGNOSTICS]');
 		consoleLogs
-			.filter((log) => /\[(warning|error)\].*(ActiveChat|ChatSync|message window|workspace)/i.test(log))
+			.filter((log) =>
+				/\[(warning|error)\].*(ActiveChat|ChatSync|message window|workspace)/i.test(log) ||
+				// The Rust history read failure is swallowed into a debug line.
+				/\[(debug|info)\] \[ActiveChat\] (Database unavailable|No local messages|Loaded \d+ messages)/i.test(log)
+			)
 			.slice(-40)
 			.forEach((log) => console.log(log));
 		console.log('\n[RECENT NETWORK ACTIVITIES]');
