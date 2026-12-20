@@ -36,6 +36,7 @@ mod user_existence;
 mod user_inspiration_opened;
 mod user_inspiration_write;
 mod user_inspirations;
+mod workflow_authoring_reads;
 mod write_accountability;
 
 use std::{env, io, net::SocketAddr, sync::Arc, time::Duration};
@@ -346,6 +347,11 @@ async fn run() -> Result<(), StartupError> {
         let token = register_token("OPENMATES_DATA_ACCOUNT_PROFILE_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_read_write_workload(&url, 2).await?;
         router = router.merge(account_profile::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_WORKFLOW_AUTHORING_READ_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_WORKFLOW_AUTHORING_READ_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_workload(&url, 4).await?;
+        router = router.merge(workflow_authoring_reads::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL")? {
         let token = register_token("OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN", &mut workload_tokens)?;

@@ -636,15 +636,10 @@ class DirectusWorkflowRepository:
     TEMPLATE_PROJECTIONS = "workflow_template_projections"
 
     def authoring_request(self, method: str, path: str, *, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Use only the private, token-guarded Directus transaction endpoint."""
-        token = os.getenv("INTERNAL_API_SHARED_TOKEN")
-        if not token:
-            raise RuntimeError("Workflow authoring transaction requires INTERNAL_API_SHARED_TOKEN")
-        response = self._client.request(
-            method, f"{self.base_url}/workflow-authoring-transaction{path}",
-            headers={"x-internal-service-token": token, "Cache-Control": "no-store"},
-            json=payload, timeout=30.0,
-        )
+        """Use the selected private authoring workload."""
+        from backend.core.api.app.services.workflow_authoring_transaction import request_authoring
+
+        response = request_authoring(self._client, self.base_url, method, path, payload)
         if response.status_code == 409:
             raise WorkflowAuthoringConflictError("Workflow changed while the edit was being prepared. Reload and retry.")
         if not (200 <= response.status_code < 300):

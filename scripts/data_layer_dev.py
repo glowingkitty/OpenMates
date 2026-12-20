@@ -234,6 +234,16 @@ AREAS = {
         "rust": {"OPENMATES_ACCOUNT_PROFILE_WRITE_BACKEND": "rust"},
         "directus": {"OPENMATES_ACCOUNT_PROFILE_WRITE_BACKEND": "directus"},
     },
+    "workflow-authoring-reads": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0027_workflow_authoring_reads.sql",
+        "workloads": (
+            Workload("openmates_workflow_authoring_reader", "om_data_workflow_authoring_read",
+                     "OPENMATES_DATA_WORKFLOW_AUTHORING_READ_DATABASE_URL", "OPENMATES_DATA_WORKFLOW_AUTHORING_READ_TOKEN"),
+        ),
+        "rust": {"OPENMATES_WORKFLOW_AUTHORING_READ_BACKEND": "rust"},
+        "directus": {"OPENMATES_WORKFLOW_AUTHORING_READ_BACKEND": "directus"},
+    },
 }
 
 

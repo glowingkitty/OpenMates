@@ -6,8 +6,35 @@ visible until the Directus authoring transaction accepts the complete batch.
 
 from __future__ import annotations
 
+import os
 from copy import deepcopy
+from functools import lru_cache
 from typing import Any
+
+import httpx
+
+from backend.core.api.app.services.data_layer_client import create_sync_client
+
+_RECEIPT_READS = frozenset({"/receipt", "/operation"})
+
+
+@lru_cache(maxsize=1)
+def _receipt_reader() -> httpx.Client | None:
+    return create_sync_client("OPENMATES_WORKFLOW_AUTHORING_READ_BACKEND", "OPENMATES_DATA_WORKFLOW_AUTHORING_READ_TOKEN")
+
+
+def request_authoring(
+    legacy: httpx.Client, origin: str, method: str, path: str, payload: dict[str, Any] | None,
+) -> httpx.Response:
+    """Keep authoring reads independently scoped while legacy transactions remain available."""
+    headers = {"Cache-Control": "no-store"}
+    if method == "POST" and path in _RECEIPT_READS and (reader := _receipt_reader()) is not None:
+        return reader.request(method, f"/internal/v1/workflow-authoring{path}", headers=headers, json=payload, timeout=30.0)
+    token = os.getenv("INTERNAL_API_SHARED_TOKEN")
+    if not token:
+        raise RuntimeError("Workflow authoring transaction requires INTERNAL_API_SHARED_TOKEN")
+    headers["x-internal-service-token"] = token
+    return legacy.request(method, f"{origin}/workflow-authoring-transaction{path}", headers=headers, json=payload, timeout=30.0)
 
 
 class StagedWorkflowRepository:
