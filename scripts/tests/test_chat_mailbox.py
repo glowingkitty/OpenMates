@@ -83,6 +83,13 @@ def test_gone_recipient_dropped_and_logged(state):
     assert events[0]["event"] == "mailbox_dropped"
 
 
+def test_closed_recipient_keeps_internal_question_for_recovery(state):
+    pre("openmates-cb", "Can you check this result?")
+    assert m.deliver_stale(now=4601.0, directory=state, chats=[]) == []
+    assert (state / f"{RECIP}.jsonl").is_file()
+    assert m.deliver_stale(now=1000.0 + 8 * 86400, directory=state, chats=[]) == [RECIP]
+
+
 def test_bad_input_fails_open(monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", types.SimpleNamespace(read=lambda: "not json", readline=lambda: ""))
     assert m.main(["hook-pre"]) == 0
@@ -101,7 +108,7 @@ def test_owner_floor_blocks_the_next_prompt_only_at_the_limit(monkeypatch, tmp_p
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path / "usage"))
     used = 94
     monkeypatch.setattr(claude_weekly_model, "current", lambda: {"used": used})
-    owner_usage.record(cid, "finish the incident", None)
+    owner_usage.record(cid, "finish the incident", 5)
     payload = {"session_id": cid, "hook_event_name": "UserPromptSubmit"}
     assert chat_mailbox._usage_prompt_refusal(payload) == ""
     used = 95
