@@ -2164,7 +2164,10 @@ def compose_profile(
                 VAULT_ADDR="http://127.0.0.1:8200",
                 VAULT_TOKEN=credentials["vault"],
             )
-        else:
+        elif not private_cloud:
+            # The combined billing journey (private cloud + live replies) seeds the
+            # keyed providers into the disposable Vault in the protected seed step,
+            # like the sandbox payment values, so no key name enters the profile.
             vault_init["CI_REAL_INFERENCE"] = "1"
             vault_init["CI_REAL_INFERENCE_PROVIDERS"] = json.dumps(REAL_INFERENCE_PROVIDERS)
             for _field, name in REAL_INFERENCE_PROVIDERS.values():
@@ -3243,6 +3246,11 @@ def run_action(action: str):
         report_path = Path(SOURCE) / "test-results/ci-vault-seed.json"
         if action == "seed":
             values = private_cloud_seed_values(os.environ)
+            if profile["services"]["api"]["environment"].get("OPENMATES_CI_REAL_INFERENCE") == "1":
+                for provider, (field, alias) in REAL_INFERENCE_PROVIDERS.items():
+                    if not os.environ.get(alias, "").strip():
+                        raise RuntimeError("Live-inference journey lacks a configured provider key")
+                    values[provider] = {field: os.environ[alias]}
             for alias in PROVIDER_KEY_ALIASES:
                 os.environ.pop(alias, None)
             report = {"outcome": "failed"}
@@ -3256,11 +3264,15 @@ def run_action(action: str):
             if os.environ.get("GITHUB_REF") != "refs/heads/dev":
                 raise RuntimeError("Private-cloud start is limited to the dev branch")
             # Ordinary job steps pass the real-inference aliases by name, empty; only a value is a key.
+            # The protected environment also carries the live-inference keys; they were
+            # consumed by the seed step and never reach this profile, so drop them here.
+            for _field, alias in REAL_INFERENCE_PROVIDERS.values():
+                os.environ.pop(alias, None)
             if any(os.environ.get(alias) for alias in PROVIDER_KEY_ALIASES):
                 raise RuntimeError("Provider aliases are forbidden during candidate startup")
             seeded = json.loads(report_path.read_text())
-            if seeded.get("outcome") != "ready" or not set(seeded.get("providers", [])) <= set(
-                PRIVATE_CLOUD_PROVIDERS
+            if seeded.get("outcome") != "ready" or not set(seeded.get("providers", [])) <= (
+                set(PRIVATE_CLOUD_PROVIDERS) | set(REAL_INFERENCE_PROVIDERS)
             ):
                 raise RuntimeError("Private-cloud Vault seed did not complete")
             start_with_evidence({name: {} for name in seeded["providers"]})

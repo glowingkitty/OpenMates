@@ -947,6 +947,13 @@ jobs:
         if: inputs.mode == 'e2e' && (contains(inputs.specs_json, '"buy-credits-flow.spec.ts"') || contains(inputs.specs_json, '"referral-signup-purchase.spec.ts"') || contains(inputs.specs_json, '"saved-payment-invoice-flow.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-managed.spec.ts"') || contains(inputs.specs_json, '"settings-gift-card-redemption.spec.ts"') || contains(inputs.specs_json, '"settings-support-stripe.spec.ts"') || contains(inputs.specs_json, '"real-inference-release-usage-token-breakdown.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-managed.spec.ts"'))
         env:
           CI_PRIVATE_CLOUD: '1'
+          # Only the live-inference billing journey seeds these; other runs ignore them.
+          OPENMATES_REAL_GOOGLE_AI_STUDIO_API_KEY: ${{ secrets.OPENMATES_REAL_GOOGLE_AI_STUDIO_API_KEY }}
+          OPENMATES_REAL_MISTRAL_AI_API_KEY: ${{ secrets.OPENMATES_REAL_MISTRAL_AI_API_KEY }}
+          OPENMATES_REAL_BRAVE_API_KEY: ${{ secrets.OPENMATES_REAL_BRAVE_API_KEY }}
+          OPENMATES_REAL_TYPESAFE_API_KEY: ${{ secrets.OPENMATES_REAL_TYPESAFE_API_KEY }}
+          OPENMATES_REAL_ANTHROPIC_API_KEY: ${{ secrets.OPENMATES_REAL_ANTHROPIC_API_KEY }}
+          OPENMATES_REAL_E2B_API_KEY: ${{ secrets.OPENMATES_REAL_E2B_API_KEY }}
           OPENMATES_CI_CLOUD_STRIPE_SANDBOX_SECRET_KEY: ${{ secrets.OPENMATES_CI_CLOUD_STRIPE_SANDBOX_SECRET_KEY }}
           OPENMATES_CI_CLOUD_STRIPE_SANDBOX_WEBHOOK_SECRET: ${{ secrets.OPENMATES_CI_CLOUD_STRIPE_SANDBOX_WEBHOOK_SECRET }}
           OPENMATES_CI_CLOUD_STRIPE_SANDBOX_PUBLIC_KEY: ${{ secrets.OPENMATES_CI_CLOUD_STRIPE_SANDBOX_PUBLIC_KEY }}
