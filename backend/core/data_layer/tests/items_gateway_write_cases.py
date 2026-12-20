@@ -52,7 +52,7 @@ WRITE_COLLECTIONS = (
     # Daily signup funnel counters and workflow chat deliveries.
     "signup_funnel_daily", "workflow_chat_deliveries", "daily_inspiration_defaults",
     # Workflow repository and notification outbox item mutations.
-    "workflow_chat_notifications", "workflow_encrypted_blobs", "workflow_input_events",
+    "workflow_assistant_proposals", "workflow_chat_notifications", "workflow_encrypted_blobs", "workflow_input_events",
     "workflow_input_mutations", "workflow_input_sessions", "workflow_runs",
     "workflow_template_projections", "workflow_triggers",
 )
@@ -128,6 +128,10 @@ def scenarios(collection: str, fields: dict[str, dict], tag: str) -> list[tuple[
         ("null_violation", [("POST", base, {"json": row(**{text_field: None})})] if text_field else []),
         ("ciphertext_round_trip", [("POST", base, {"json": row(**{text_field: CIPHERTEXT}), "params": {"fields": "*"}})] if text_field else []),
     ]
+    if collection == "workflow_assistant_proposals":
+        # The proposal repository never deletes. Its dedicated parity case
+        # verifies that the private writer cannot delete a terminal record.
+        seq = [scenario for scenario in seq if not scenario[0].startswith("delete_")]
     if collection == "workflow_encrypted_blobs":
         blob = row(ref=f"parity-{tag}-blob", hashed_user_id="a" * 64, kind="workflow_graph",
                    ciphertext=f"vault:v1:{CIPHERTEXT}", checksum="b" * 64,

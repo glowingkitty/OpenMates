@@ -653,6 +653,9 @@ jobs:
       - name: Compare server administrator grants and revocations
         if: ${{ !cancelled() }}
         run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/server_admin_grants_parity.py"
+      - name: Compare workflow assistant proposal transitions
+        if: ${{ !cancelled() }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/workflow_assistant_proposals_parity.py"
       - name: Compare the message window and sync feed with the extensions
         # Independent of the /items comparison: report it even when that step failed.
         if: ${{ !cancelled() }}

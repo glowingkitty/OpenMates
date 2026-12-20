@@ -18,7 +18,7 @@ from copy import deepcopy
 from typing import Any
 
 import httpx
-from backend.core.api.app.services.directus import sync_admin_token
+from backend.core.api.app.services.directus import items_gateway_routing, sync_admin_token
 
 from backend.core.api.app.services.workflow_models import (
     WorkflowAssistantProposal,
@@ -167,12 +167,15 @@ class DirectusWorkflowAssistantProposalRepository:
         ]
         if require_unexpired:
             conditions.append({"expires_at": {"_gt": now}})
-        response = self._request(
-            "PATCH",
-            f"/items/{self.COLLECTION}",
-            params={"filter": json.dumps({"_and": conditions}), "fields": "record_json"},
-            json=self._payload(record),
-        )
+        path = f"/items/{self.COLLECTION}"
+        scope = {"_and": conditions}
+        params = {"fields": "record_json"}
+        payload = self._payload(record)
+        if items_gateway_routing.routes_to_gateway_write("PATCH", f"{self.base_url}{path}", self.base_url):
+            payload = {"query": {"filter": scope, "limit": 1}, "data": payload}
+        else:
+            params["filter"] = json.dumps(scope)
+        response = self._request("PATCH", path, params=params, json=payload)
         items = response.json().get("data") or []
         if len(items) != 1 or not isinstance(items[0].get("record_json"), dict):
             return None
@@ -230,6 +233,12 @@ class DirectusWorkflowAssistantProposalRepository:
         return response.json().get("data") or []
 
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        routed = items_gateway_routing.resolve_sync(method, f"{self.base_url}{path}", self.base_url)
+        if routed is not None:
+            client, relative_path = routed
+            response = client.request(method, relative_path, **kwargs)
+            response.raise_for_status()
+            return response
         headers = {"Authorization": f"Bearer {self._token()}"}
         response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
         if response.status_code == 401:

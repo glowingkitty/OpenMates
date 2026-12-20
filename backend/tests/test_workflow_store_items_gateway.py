@@ -1,5 +1,7 @@
 """The synchronous workflow store reads routed collections from the Rust items gateway (TASK-5733)."""
 # contract-test-file: infrastructure
+import json
+
 import httpx
 import pytest
 
@@ -96,6 +98,57 @@ def test_sync_client_fails_loudly_on_incomplete_configuration(monkeypatch):
     monkeypatch.setenv("OPENMATES_DATA_ITEMS_TOKEN", TOKEN)
     client = data_layer_client.create_sync_client("OPENMATES_DATA_ITEMS_BACKEND", "OPENMATES_DATA_ITEMS_TOKEN")
     assert isinstance(client, httpx.Client) and str(client.base_url) == "http://data-layer:8073/"
+
+
+def test_assistant_transition_sends_owner_status_and_expiry_as_write_predicates(monkeypatch):
+    from backend.core.api.app.services.workflow_assistant_service import DirectusWorkflowAssistantProposalRepository
+    from backend.core.api.app.services.workflow_models import WorkflowAssistantProposalStatus
+
+    requests = []
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    monkeypatch.setenv("OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS", "workflow_assistant_proposals")
+    owner_hash = "a" * 64
+    repository = DirectusWorkflowAssistantProposalRepository(base_url="http://cms:8055")
+    repository.get = lambda *_: {
+        "proposal_id": "p1",
+        "owner_hash": owner_hash,
+        "action": "update",
+        "risk_level": "elevated",
+        "expires_at": 100,
+        "encrypted_payload_ref": "parity-encrypted-proposal",
+        "created_at": 10,
+        "updated_at": 10,
+    }
+    repository._token = lambda: pytest.fail("the routed transition must not log in to Directus")
+
+    def handle(request):
+        requests.append(request)
+        payload = json.loads(request.content)
+        return httpx.Response(200, json={"data": [{"record_json": payload["data"]["record_json"]}]})
+
+    try:
+        with httpx.Client(base_url="http://data:8073", transport=httpx.MockTransport(handle),
+                          headers={"Authorization": f"Bearer {TOKEN}"}) as writer:
+            monkeypatch.setattr(items_gateway_routing, "_sync_write_client", writer)
+            result = repository.transition(
+                "p1", owner_hash, WorkflowAssistantProposalStatus.PENDING,
+                WorkflowAssistantProposalStatus.EXECUTING, now=50, require_unexpired=True,
+            )
+    finally:
+        repository._client.close()
+
+    assert result["status"] == "executing"
+    (request,) = requests
+    assert request.method == "PATCH" and request.url.path == "/items/workflow_assistant_proposals"
+    assert request.headers["authorization"] == f"Bearer {TOKEN}"
+    assert json.loads(request.content)["query"] == {
+        "filter": {"_and": [
+            {"proposal_id": {"_eq": "p1"}},
+            {"hashed_user_id": {"_eq": owner_hash}},
+            {"status": {"_eq": "pending"}},
+            {"expires_at": {"_gt": 50}},
+        ]}, "limit": 1,
+    }
 
 
 def test_chat_delivery_reads_go_to_the_gateway_without_a_directus_login(monkeypatch):

@@ -93,7 +93,7 @@ EVERYDAY_WRITE_COLLECTIONS = FILES_COLLECTIONS + "," + ",".join("""
     workspace_change_archives signup_funnel_daily workflow_chat_deliveries daily_inspiration_defaults
 """.split())
 WORKFLOW_WRITE_COLLECTIONS = (
-    "workflow_chat_notifications,workflow_encrypted_blobs,workflow_input_events,"
+    "workflow_assistant_proposals,workflow_chat_notifications,workflow_encrypted_blobs,workflow_input_events,"
     "workflow_input_mutations,workflow_input_sessions,workflow_runs,"
     "workflow_template_projections,workflow_triggers"
 )
