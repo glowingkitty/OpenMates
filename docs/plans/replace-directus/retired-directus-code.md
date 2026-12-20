@@ -38,7 +38,9 @@ None is deletable yet: no area has shipped in a release.
 - Directus extension `chat-sync` (`readChanges`, clock): replaced by Rust
   `chat_sync_feed` (`/internal/v1/chat-sync-feed/{changes,clock}`).
   Python rollback branch: the Directus call in
-  `chat_sync_feed_service.py` (used when `rust_feed` is `None`).
+  `chat_sync_feed_service.py` (used when `rust_feed` is `None`). The
+  Directus PostgreSQL listener remains active and still publishes commit
+  hints. Include it in the separate listener cutover before stopping CMS.
 - `chat-archive-transaction` operations `hot_message_window` and
   `hot_message_timeline` (`src/hot-message-window.js`): replaced by Rust
   `chat_message_window`. Python rollback branch: the Directus call in
@@ -102,6 +104,9 @@ None is deletable yet: no area has shipped in a release.
   `personal-privacy-snapshot`, `project-task-sync`,
   `provider-spend-transaction`, `specification-transaction`,
   `storage-usage-metering`.
+- PostgreSQL commit hint listeners in the Directus `chat-sync` and
+  `project-task-sync` extensions. They still send coalesced notifications to
+  the API even when the corresponding reads run on Rust.
 - `/users` writes (184 call sites including auth fields) and `/auth/login`.
 - `/items` writes for billing records and server admin grants (kept on Directus on
   purpose until their own parity cases exist).

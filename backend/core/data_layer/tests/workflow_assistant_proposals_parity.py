@@ -4,6 +4,7 @@ import os
 import uuid
 
 import httpx
+import psycopg
 
 from items_gateway_support import GATEWAY_URL, admin_token, make_clients
 
@@ -35,19 +36,31 @@ def main() -> None:
         assert response.status_code == 200
         return response.json()["data"]
 
-    def assert_record(client: httpx.Client, item: str, status: str) -> None:
-        response = client.get(item, params={"fields": "status,record_json"})
+    def assert_record(client: httpx.Client, item: str, status: str) -> dict:
+        response = client.get(item)
         assert response.status_code == 200
-        assert response.json()["data"] == {
-            "status": status, "record_json": {**base, "status": status},
-        }
+        row = response.json()["data"]
+        assert row["status"] == status
+        assert row["record_json"] == {**base, "status": status}
+        return row
 
-    with legacy, reader, httpx.Client(
+    with legacy, reader, psycopg.connect(os.environ["OM_PARITY_DATABASE_URL"], autocommit=True) as db, httpx.Client(
         base_url=GATEWAY_URL,
         headers={"Authorization": f"Bearer {os.environ['OPENMATES_DATA_ITEMS_WRITE_TOKEN']}"},
         trust_env=False,
         timeout=30,
     ) as writer:
+        def revision_history(item: str) -> list:
+            return db.execute(
+                """
+                SELECT a.action, a."user", r.data, r.delta FROM directus_activity AS a
+                LEFT JOIN directus_revisions AS r ON r.activity = a.id
+                WHERE a.collection = 'workflow_assistant_proposals' AND a.item = %s
+                ORDER BY a.id
+                """,
+                (item.rsplit("/", 1)[-1],),
+            ).fetchall()
+
         response = legacy.post(collection, json={
             "proposal_id": proposal_id,
             "hashed_user_id": owner_hash,
@@ -63,18 +76,33 @@ def main() -> None:
         assert_record(reader, item, "pending")
         assert transition(writer, owner_hash, 50) == [{"record_json": {**base, "status": "executing"}}]
         assert transition(writer, owner_hash, 50) == []
-        assert_record(legacy, item, "executing")
+        executing = assert_record(legacy, item, "executing")
 
         assert writer.delete(item).is_error
         assert_record(reader, item, "executing")
+        (audit_actor,) = db.execute("SELECT actor FROM openmates_data_audit_identity WHERE singleton").fetchone()
+        db.execute("UPDATE openmates_data_audit_identity SET actor = NULL WHERE singleton")
+        try:
+            response = writer.patch(item, json={"status": "approved"})
+            assert response.status_code == 500
+            assert assert_record(reader, item, "executing") == executing
+        finally:
+            db.execute("UPDATE openmates_data_audit_identity SET actor = %s WHERE singleton", (audit_actor,))
+
         response = legacy.patch(item, json={
             "status": "approved",
             "record_json": {**base, "status": "approved"},
         })
         assert response.status_code == 200
-        assert_record(reader, item, "approved")
+        approved = assert_record(reader, item, "approved")
+        created, claimed, completed = revision_history(item)
+        assert [entry[0] for entry in (created, claimed, completed)] == ["create", "update", "update"]
+        assert created[1] and created[1] == claimed[1] == completed[1]
+        assert claimed[2] == executing and completed[2] == approved
+        assert claimed[3] == {"status": "executing", "record_json": executing["record_json"]}
+        assert completed[3] == {"status": "approved", "record_json": approved["record_json"]}
 
-    print("Workflow assistant parity passed (owner, expiry, current status and rollback)")
+    print("Workflow assistant parity passed (audit history, owner, expiry, current status and rollback)")
 
 
 if __name__ == "__main__":

@@ -237,7 +237,9 @@ def write_token_configured() -> bool:
 
 
 def verify_workflow_blob_switch(directus: httpx.Client, reader: httpx.Client, writer: httpx.Client) -> None:
-    """Prove both writers share the same row and the Rust read credential cannot mutate it."""
+    """Prove the writers share a row, audit history and an atomic revision check."""
+    import psycopg
+
     collection = "/items/workflow_encrypted_blobs"
     item_id = str(uuid.uuid4())
     item = f"{collection}/{item_id}"
@@ -276,7 +278,25 @@ def verify_workflow_blob_switch(directus: httpx.Client, reader: httpx.Client, wr
     expected["expires_at"] = verify_atomic_workflow_blob_claim(writer, item_id, expected["hashed_user_id"])
     assert_row(reader)
     assert_row(directus)
-    assert directus.delete(item).status_code == 204
+    assert writer.delete(item).status_code == 204
+    assert directus.get(item).status_code == 403
+    with psycopg.connect(os.environ["OM_PARITY_DATABASE_URL"]) as db:
+        history = db.execute(
+            """
+            SELECT a.action, a."user", r.data, r.delta FROM directus_activity AS a
+            LEFT JOIN directus_revisions AS r ON r.activity = a.id
+            WHERE a.collection = 'workflow_encrypted_blobs' AND a.item = %s
+            ORDER BY a.id
+            """,
+            (item_id,),
+        ).fetchall()
+    assert [entry[0] for entry in history] == ["create", "update", "update", "update", "delete"]
+    assert history[0][1] and all(entry[1] == history[0][1] for entry in history)
+    for entry, expiry in zip(history[1:4], (2, 3, expected["expires_at"]), strict=True):
+        stored, delta = entry[2:]
+        assert stored["ciphertext"] == expected["ciphertext"] and stored["expires_at"] == expiry
+        assert delta == {"expires_at": expiry}
+    assert history[-1][2:] == (None, None)
 
 
 def verify_atomic_workflow_blob_claim(writer: httpx.Client, item_id: str, owner_hash: str) -> int:

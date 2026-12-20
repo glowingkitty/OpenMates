@@ -11,10 +11,16 @@ use axum::{
     routing::post,
 };
 use serde::Deserialize;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use zeroize::Zeroizing;
 
-use crate::{REQUEST_TIMEOUT, authorize, postgres::database_error, valid_owner_hash};
+use crate::{
+    REQUEST_TIMEOUT, authorize, postgres::database_error, valid_owner_hash,
+    write_accountability::Audit,
+};
+
+const COLLECTION: &str = "server_admins";
 
 #[derive(Clone)]
 struct Writer {
@@ -62,16 +68,27 @@ async fn grant(
 
     // Keep the unique owner constraint as the arbiter for competing grants.
     // A prior revoked row must remain intact when a duplicate grant is refused.
-    tokio::time::timeout(
-        REQUEST_TIMEOUT,
-        sqlx::query(
+    tokio::time::timeout(REQUEST_TIMEOUT, async {
+        let mut tx = writer.pool.begin().await?;
+        let id = sqlx::query_scalar::<_, String>(
             "INSERT INTO public.server_admins (id, hashed_user_id, granted_at, is_active)
-             VALUES (gen_random_uuid(), $1, $2::text::timestamptz, TRUE)",
+             VALUES (gen_random_uuid(), $1, $2, TRUE) RETURNING id::text",
         )
-        .bind(grant.owner_hash)
-        .bind(grant.granted_at)
-        .execute(&writer.pool),
-    )
+        .bind(&grant.owner_hash)
+        .bind(&grant.granted_at)
+        .fetch_one(&mut *tx)
+        .await?;
+        let audit = Audit::load(&mut tx, COLLECTION).await?;
+        let delta = json!({
+            "hashed_user_id": grant.owner_hash,
+            "granted_at": grant.granted_at,
+            "is_active": true,
+        });
+        audit
+            .append(&mut tx, COLLECTION, &id, "create", Some((&delta, &delta)))
+            .await?;
+        tx.commit().await
+    })
     .await
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
     .map_err(database_error)?;
@@ -91,22 +108,39 @@ async fn revoke(
 
     // Bind the owner and grant identity together so a stale lookup cannot
     // accidentally revoke a row associated with another account.
-    let result = tokio::time::timeout(
-        REQUEST_TIMEOUT,
-        sqlx::query(
-            "UPDATE public.server_admins
-             SET is_active = FALSE, revoked_at = $3::text::timestamptz
-             WHERE id = $1::text::uuid AND hashed_user_id = $2",
+    let updated = tokio::time::timeout(REQUEST_TIMEOUT, async {
+        let mut tx = writer.pool.begin().await?;
+        let snapshot = sqlx::query_scalar::<_, Value>(
+            "UPDATE public.server_admins AS grant_row
+             SET is_active = FALSE, revoked_at = $3
+             WHERE id = $1::text::uuid AND hashed_user_id = $2
+             RETURNING to_jsonb(grant_row)",
         )
-        .bind(revocation.id)
-        .bind(revocation.owner_hash)
-        .bind(revocation.revoked_at)
-        .execute(&writer.pool),
-    )
+        .bind(&revocation.id)
+        .bind(&revocation.owner_hash)
+        .bind(&revocation.revoked_at)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(snapshot) = &snapshot {
+            let audit = Audit::load(&mut tx, COLLECTION).await?;
+            let delta = json!({"is_active": false, "revoked_at": revocation.revoked_at});
+            audit
+                .append(
+                    &mut tx,
+                    COLLECTION,
+                    &revocation.id,
+                    "update",
+                    Some((snapshot, &delta)),
+                )
+                .await?;
+        }
+        tx.commit().await?;
+        Ok::<_, sqlx::Error>(snapshot.is_some())
+    })
     .await
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
     .map_err(database_error)?;
-    if result.rows_affected() != 1 {
+    if !updated {
         return Err(StatusCode::NOT_FOUND);
     }
     Ok(StatusCode::NO_CONTENT)

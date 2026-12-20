@@ -3,19 +3,11 @@
 import hashlib
 import os
 import uuid
-from datetime import datetime, timezone
 
 import httpx
+import psycopg
 
 from items_gateway_support import GATEWAY_URL, admin_token, make_clients
-
-
-def instant(value: str) -> datetime:
-    """Compare UTC fixture instants across equivalent ISO timestamp spellings."""
-    parsed = datetime.fromisoformat(value)
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
 
 
 def main() -> None:
@@ -35,18 +27,29 @@ def main() -> None:
         assert isinstance(rows, list) and len(rows) == 1
         return rows[0]
 
-    with old, reader, httpx.Client(
+    with old, reader, psycopg.connect(os.environ["OM_PARITY_DATABASE_URL"]) as db, httpx.Client(
         base_url=GATEWAY_URL,
         headers={"Authorization": f"Bearer {os.environ['OPENMATES_DATA_SERVER_ADMIN_TOKEN']}"},
         trust_env=False,
         timeout=30,
     ) as writer:
+        def history(account: dict) -> list:
+            return db.execute(
+                """
+                SELECT a.action, a."user", r.data, r.delta FROM directus_activity AS a
+                LEFT JOIN directus_revisions AS r ON r.activity = a.id
+                WHERE a.collection = 'server_admins' AND a.item = %s
+                ORDER BY a.id
+                """,
+                (account["id"],),
+            ).fetchall()
+
         grant = {"owner_hash": owner_hash, "granted_at": granted_at}
         assert reader.post(f"{base}/grant", json=grant).status_code == 401
         assert writer.post(f"{base}/grant", json=grant).status_code == 204
         stored = row(old)
         assert stored == row(reader)
-        assert stored["is_active"] is True and instant(stored["granted_at"]) == instant(granted_at)
+        assert stored["is_active"] is True and stored["granted_at"] == granted_at
         assert writer.post(f"{base}/grant", json=grant).status_code == 422
         assert row(old) == stored
 
@@ -65,16 +68,37 @@ def main() -> None:
         legacy_revoked = row(old, peer_hash)
         assert legacy_revoked == row(reader, peer_hash)
         assert legacy_revoked["is_active"] is False
-        assert instant(legacy_revoked["revoked_at"]) == instant(revoked_at)
+        assert legacy_revoked["revoked_at"] == revoked_at
         assert old.patch(f"{collection}/{stored['id']}", json={
             "is_active": False, "revoked_at": revoked_at,
         }).status_code == 200
         rust_revoked = row(reader)
         assert rust_revoked == row(old)
         assert rust_revoked["is_active"] is False
-        assert instant(rust_revoked["revoked_at"]) == instant(revoked_at)
+        assert rust_revoked["revoked_at"] == revoked_at
 
-    print("Server admin grant parity passed (both switch directions, duplicate and foreign-grant fencing)")
+        rust_history, directus_history = history(stored), history(peer)
+        assert [entry[0] for entry in rust_history] == ["create", "update"]
+        assert [entry[0] for entry in directus_history] == ["create", "update"]
+        for entries, account in ((rust_history, rust_revoked), (directus_history, legacy_revoked)):
+            create, update = entries
+            assert create[1] and create[1] == update[1]
+            assert create[2] == create[3] == {
+                "hashed_user_id": account["hashed_user_id"], "granted_at": granted_at, "is_active": True,
+            }
+            assert update[2] == account
+            assert update[3] == {"is_active": False, "revoked_at": revoked_at}
+        assert rust_history[0][1] == directus_history[0][1]
+
+    with psycopg.connect(os.environ["OPENMATES_DATA_SERVER_ADMIN_DATABASE_URL"]) as writer_db:
+        try:
+            writer_db.execute("SELECT id FROM directus_revisions LIMIT 1")
+        except psycopg.errors.InsufficientPrivilege:
+            writer_db.rollback()
+        else:
+            raise AssertionError("The administrator grants workload can read revision history")
+
+    print("Server admin grant parity passed (audit history, both switch directions, duplicate and foreign-grant fencing)")
 
 
 if __name__ == "__main__":

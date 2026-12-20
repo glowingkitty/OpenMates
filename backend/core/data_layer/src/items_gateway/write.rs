@@ -6,9 +6,9 @@
 //! created or updated rows are re-read after commit with the request's `fields`
 //! (`readOne`/`readMany`), `204` when nothing readable remains or for deletes, and
 //! `PATCH {keys,data}` applies its URL `filter` only to that re-read, never to the
-//! UPDATE. No `directus_activity`/`directus_revisions` rows are written.
+//! UPDATE. Preserve collection accountability in the same transaction.
 
-use crate::permits::BoundedAcquire;
+use crate::{permits::BoundedAcquire, write_accountability::Audit};
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -152,9 +152,17 @@ async fn insert_one(tx: &mut Tx, table: &Table, record: &Record) -> Result<Strin
                 .collect();
             translate_insert(&error, &table.name, &columns, &pk.name)
         })?;
-    rows.first()
+    let key = rows
+        .first()
         .and_then(|row| row.try_get::<String, _>(0).ok())
-        .ok_or(GatewayError::Internal)
+        .ok_or(GatewayError::Internal)?;
+    let fields = cells
+        .iter()
+        .filter(|(column, _)| record.contains_key(&column.name))
+        .map(|(column, _)| column.name.clone())
+        .collect::<Vec<_>>();
+    audit_rows(tx, table, std::slice::from_ref(&key), "create", &fields).await?;
+    Ok(key)
 }
 
 fn key_list(pk: &Column, keys: &[String], binds: &mut Vec<Bind>) -> String {
@@ -169,6 +177,83 @@ fn key_list(pk: &Column, keys: &[String], binds: &mut Vec<Bind>) -> String {
     }
 }
 
+// Read the locked row with the same serialization as the REST response. A
+// create revision contains the submitted fields; an update also saves a
+// snapshot of the resulting row.
+async fn audit_rows(
+    tx: &mut Tx,
+    table: &Table,
+    keys: &[String],
+    action: &str,
+    delta_fields: &[String],
+) -> Result<(), GatewayError> {
+    let audit = Audit::load(tx, &table.name)
+        .await
+        .map_err(|error| translate(&error))?;
+    if audit == Audit::Disabled {
+        return Ok(());
+    }
+    if audit == Audit::Activity || action == "delete" || delta_fields.is_empty() {
+        for key in keys {
+            audit
+                .append(tx, &table.name, key, action, None)
+                .await
+                .map_err(|error| translate(&error))?;
+        }
+        return Ok(());
+    }
+    let pk = primary(table)?;
+    let columns: Vec<_> = table
+        .columns
+        .iter()
+        .map(|column| serialize::OutCol {
+            key: column.name.clone(),
+            nest: None,
+            kind: column.kind,
+            specials: column.specials.clone(),
+        })
+        .collect();
+    let projection = columns
+        .iter()
+        .map(|column| serialize::projection(column.kind, &quote(&column.key)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut binds = Vec::new();
+    let condition = key_list(pk, keys, &mut binds);
+    let sql = format!(
+        "SELECT {projection} FROM public.{} WHERE {condition}",
+        quote(&table.name)
+    );
+    let rows = bind_all(sqlx::query(&sql), &binds)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(|error| translate(&error))?;
+    for row in rows {
+        let snapshot: Value = serde_json::from_str(&serialize::encode_row(&columns, &row)?)
+            .map_err(|_| GatewayError::Internal)?;
+        let key = key_text(snapshot.get(&pk.name).ok_or(GatewayError::Internal)?)?;
+        let delta: Value = delta_fields
+            .iter()
+            .filter_map(|field| {
+                snapshot
+                    .get(field)
+                    .map(|value| (field.clone(), value.clone()))
+            })
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+        let data = if action == "create" {
+            &delta
+        } else {
+            &snapshot
+        };
+        audit
+            .append(tx, &table.name, &key, action, Some((data, &delta)))
+            .await
+            .map_err(|error| translate(&error))?;
+    }
+    Ok(())
+}
+
 /// `updateMany`: apply one change to every key (the primary key is never updated).
 async fn update_keys(
     tx: &mut Tx,
@@ -179,8 +264,11 @@ async fn update_keys(
     let pk = primary(table)?;
     check_keys(pk, keys)?;
     let cells = prepare(table, Action::Update, record)?;
-    if cells.is_empty() || keys.is_empty() {
+    if keys.is_empty() {
         return Ok(());
+    }
+    if cells.is_empty() {
+        return audit_rows(tx, table, keys, "update", &[]).await;
     }
     let mut binds = Vec::new();
     let sets: Vec<String> = cells
@@ -208,7 +296,11 @@ async fn update_keys(
         .execute(&mut **tx)
         .await
         .map_err(|error| translate_on(&error, &table.name))?;
-    Ok(())
+    let fields = cells
+        .iter()
+        .map(|(column, _)| column.name.clone())
+        .collect::<Vec<_>>();
+    audit_rows(tx, table, keys, "update", &fields).await
 }
 
 async fn delete_keys(tx: &mut Tx, table: &Table, keys: &[String]) -> Result<(), GatewayError> {
@@ -227,7 +319,7 @@ async fn delete_keys(tx: &mut Tx, table: &Table, keys: &[String]) -> Result<(), 
         .execute(&mut **tx)
         .await
         .map_err(|error| translate(&error))?;
-    Ok(())
+    audit_rows(tx, table, keys, "delete", &[]).await
 }
 
 /// `getKeysByQuery`: primary keys matching the request's `query` (default limit applies).

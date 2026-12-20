@@ -97,6 +97,8 @@ WORKFLOW_WRITE_COLLECTIONS = (
     "workflow_input_mutations,workflow_input_sessions,workflow_runs,"
     "workflow_template_projections,workflow_triggers"
 )
+AUDITED_WRITE_AREAS = frozenset({"writes", "workflow-writes", "server-admins"})
+AUDIT_SETTING = "OPENMATES_DATA_WRITE_ACCOUNTABILITY"
 AREAS = {
     "chat": {
         "workloads": (
@@ -287,6 +289,26 @@ def pending_migrations() -> list[str]:
     return [m.name for m in sorted(MIGRATIONS.glob("*.sql")) if m.name not in ledger]
 
 
+def provision_audit_identity(root_env: dict[str, str]) -> None:
+    """Use the same service actor as existing authenticated Directus writes."""
+    email = root_env.get("DATABASE_ADMIN_EMAIL", "").strip()
+    if not email:
+        raise RuntimeError("The audit identity requires the configured CMS service actor")
+    email_hex = email.encode("utf-8").hex()
+    result = psql(
+        "WITH candidates AS ("
+        " SELECT id FROM public.directus_users WHERE status = 'active'"
+        f" AND lower(email) = lower(convert_from(decode('{email_hex}', 'hex'), 'UTF8'))"
+        "), updated AS ("
+        " INSERT INTO public.openmates_data_audit_identity (singleton, actor)"
+        " SELECT true, id FROM candidates WHERE (SELECT count(*) FROM candidates) = 1"
+        " ON CONFLICT (singleton) DO UPDATE SET actor = excluded.actor RETURNING 1"
+        ") SELECT count(*) FROM updated;"
+    )
+    if result.strip() != "1":
+        raise RuntimeError("The configured CMS service actor did not resolve to one active account")
+
+
 def provision(area: str, rotate: bool) -> None:
     """Create or reuse the area's logins and write their credentials."""
     applied = apply_migrations()
@@ -298,6 +320,9 @@ def provision(area: str, rotate: bool) -> None:
     root_env = read_env(ROOT_ENV)
     data_changes: dict[str, str] = {}
     root_changes: dict[str, str] = {"OPENMATES_DATA_URL": SERVICE_URL}
+    if area in AUDITED_WRITE_AREAS:
+        provision_audit_identity(root_env)
+        data_changes[AUDIT_SETTING] = "required"
     for workload in AREAS[area]["workloads"]:
         if not _LOGIN.match(workload.login):
             raise RuntimeError(f"Invalid login name {workload.login}")
@@ -399,6 +424,15 @@ def switch(area: str, target: str, session: str, dry_run: bool) -> None:
             if key.endswith("_WRITE_COLLECTIONS") and writes:
                 if gaps := data_layer_trigger_grants.missing_grants(psql, writes.split(",")):
                     raise RuntimeError("Items writer lacks grants that triggers need: " + "; ".join(gaps))
+        if area in AUDITED_WRITE_AREAS:
+            audit_env = f"{AUDIT_SETTING}=required"
+            active = subprocess.run(
+                ["docker", "inspect", "--format",
+                 '{{range .Config.Env}}{{if eq . "' + audit_env + '"}}enabled{{end}}{{end}}', "data-layer"],
+                check=True, capture_output=True, text=True, timeout=30,
+            ).stdout.strip()
+            if active != "enabled":
+                raise RuntimeError("Provision and restart the data layer with write accountability before switching")
     changes = AREAS[area][target]
     services = python_services()
     print(f"{area} -> {target}: " + ", ".join(f"{k}={v if 'COLLECTIONS' not in k else '<list>'}"

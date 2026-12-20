@@ -34,6 +34,7 @@ mod user_existence;
 mod user_inspiration_opened;
 mod user_inspiration_write;
 mod user_inspirations;
+mod write_accountability;
 
 use std::{env, io, net::SocketAddr, sync::Arc, time::Duration};
 

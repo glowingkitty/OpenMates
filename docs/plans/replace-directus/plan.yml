@@ -22,6 +22,8 @@ dev_cutover:
   acceptance: >-
     Every remaining area switches on dev after a focused isolated parity suite
     proves the existing security, permissions, encryption and revision checks.
+    Compare committed activity and revision records wherever the current writer
+    records them. Check that failed or stale mutations do not advance history.
     Exercise one-setting rollback on the same database. Keep Directus code until
     the area has been stable and shipped. Confirm the full isolated stack and the
     deployed dev stack can run with Directus stopped and Postgres still online.
@@ -218,9 +220,12 @@ phase_1:
         controls. Scripts can inventory storage and consult legacy change logs.
       sources: [backend/core/directus/setup/accountability_policy.py, backend/core/core-compose.dev-overrides.yml, docs/architecture/directus-schema-freeze.md, backend/scripts/inventory_directus_storage.py]
       move: >-
-        Keep historical records. Replace any operational or audit consumer before retiring
-        future vendor log writes. Preserve application audit logs, privacy invalidation and
-        user-visible cache behavior. Keep unrelated Redis state intact.
+        Keep historical records. Preserve each collection's current accountability
+        mode, record actor and mutation details in the same transaction, and compare
+        the stored snapshot and delta with the Directus path in isolated CI. Replace
+        operational and audit consumers before retiring vendor log writes. Preserve
+        application audit logs, privacy invalidation and user-visible cache behavior.
+        Keep unrelated Redis state intact.
     - id: cms-runtime-and-config
       today: >-
         Core/dev/self-host Compose uses cms, cms-setup and cms-database, with startup

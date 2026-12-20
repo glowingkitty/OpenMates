@@ -2,6 +2,7 @@
 
 import ast
 import stat
+from types import SimpleNamespace
 
 import pytest
 
@@ -180,6 +181,24 @@ def test_writes_switch_is_refused_while_a_trigger_needs_a_missing_grant(tmp_path
         helper.switch("writes", "rust", "s1", dry_run=True)
     assert "user_tasks" in seen[0]
 
+
+def test_writes_require_accountability_on_the_running_gateway(tmp_path, monkeypatch):
+    _root_env(tmp_path, monkeypatch, OPENMATES_DATA_ITEMS_BACKEND="rust", OPENMATES_DATA_ITEMS_COLLECTIONS="*",
+              OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS=helper.FILES_COLLECTIONS)
+    monkeypatch.setattr(helper.data_layer_trigger_grants, "missing_grants", lambda psql, tables: [])
+    monkeypatch.setattr(helper, "python_services", lambda: ["api"])
+    monkeypatch.setattr(helper.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stdout=""))
+    with pytest.raises(RuntimeError, match="restart the data layer with write accountability"):
+        helper.switch("writes", "rust", "s1", dry_run=True)
+
+    monkeypatch.setattr(helper.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stdout="enabled\n"))
+    helper.switch("writes", "rust", "s1", dry_run=True)
+
+
+def test_audit_identity_requires_one_active_account(monkeypatch):
+    monkeypatch.setattr(helper, "psql", lambda sql: "0\n")
+    with pytest.raises(RuntimeError, match="did not resolve to one active account"):
+        helper.provision_audit_identity({"DATABASE_ADMIN_EMAIL": "fixture@example.org"})
 
 
 def test_switch_to_rust_is_refused_while_a_migration_is_not_applied(tmp_path, monkeypatch):
