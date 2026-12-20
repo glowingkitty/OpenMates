@@ -16,6 +16,7 @@ export {};
 const { requireRealInference } = require('./helpers/real-inference-guard');
 const { useRealInferenceDefaultModel } = require('./helpers/real-inference-release');
 const { test } = require('./console-monitor');
+const { configureCloudSignupUiForCi } = require('./signup-flow-helpers');
 
 requireRealInference(
 	'usage-token-breakdown release journey',
@@ -23,5 +24,11 @@ requireRealInference(
 );
 
 useRealInferenceDefaultModel(test);
+
+// The billing journey runs on the private-cloud stack: the browser must see the
+// official-cloud edition (Billing in Settings), like the other billing journeys.
+test.beforeEach(async ({ page }: { page: import('@playwright/test').Page }) => {
+	await configureCloudSignupUiForCi(page);
+});
 
 require('./usage-token-breakdown.spec');
