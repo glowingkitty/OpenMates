@@ -1442,6 +1442,7 @@
         "real-inference-release-usage-token-breakdown.spec.ts",
         "real-inference-chat-notice-headline.spec.ts",
         "real-inference-chat-open-speed.spec.ts",
+        "real-inference-web-reply-speed.spec.ts",
         "real-inference-cli-audio-transcribe.spec.ts",
         "real-inference-cli-workflows-ai-chat.spec.ts",
         "real-inference-tui-artifact-steering.spec.ts",
