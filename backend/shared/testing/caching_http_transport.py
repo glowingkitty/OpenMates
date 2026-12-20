@@ -202,6 +202,11 @@ def create_http_client(category: str, **httpx_kwargs: Any) -> httpx.AsyncClient:
         # Extract proxy from kwargs — it must go on the real transport, not the client
         # (httpx doesn't allow both transport= and proxy= on the same client)
         proxy = httpx_kwargs.pop("proxy", None)
+        # An explicit transport does not read the environment proxy, so isolated
+        # stacks that reach providers only through their egress gateway (the
+        # real-inference and private-cloud CI profiles) would resolve the
+        # provider host directly and fail. Carry the environment proxy over.
+        proxy = proxy or os.getenv("HTTPS_PROXY") or os.getenv("https_proxy")
         transport_kwargs: dict[str, Any] = {}
         if proxy:
             transport_kwargs["proxy"] = proxy

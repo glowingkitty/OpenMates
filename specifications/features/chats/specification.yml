@@ -431,6 +431,12 @@ assertions:
     last-opened updates, which leave its ready message window in place. Background work an open starts (such as
     collecting embed edits made elsewhere) begins only after the opened chat's messages are shown, so it never
     delays reading them.
+- id: chats.open.server-read-after-failed-admission
+  type: behavior
+  must: A chat that the local cache cannot show (for example after signing out and back in, with an empty local
+    store) is read from the server as soon as it is opened. A server check that failed earlier, such as one that
+    ran while the sign-in was still completing, never holds that read back until its retry pause ends and never
+    leaves the opened chat on an error or a Try Again button while the connection is online.
 - id: chats.rendering.embed-loading-placeholder
   type: behavior
   must: Wherever an embed preview card will render in a message, an inline group or an opened chat's history, a

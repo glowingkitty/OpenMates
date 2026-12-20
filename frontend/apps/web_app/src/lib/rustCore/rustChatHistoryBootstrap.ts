@@ -193,9 +193,9 @@ export function installRustChatHistory(): () => void {
 	};
 
 	/** One live session; re-admitted lazily after a failure closed the previous one. */
-	const ensureSession = (confirmedVoiceChat = false): Promise<ProductionSavedChatSession> => {
+	const ensureSession = (confirmedVoiceChat = false, bypassBackoff = false): Promise<ProductionSavedChatSession> => {
 		if (session && !session.signal.aborted) return Promise.resolve(session);
-		if (!confirmedVoiceChat && (!navigator.onLine || (!pending && Date.now() < serverCheckBlockedUntil))) {
+		if (!confirmedVoiceChat && (!navigator.onLine || (!pending && !bypassBackoff && Date.now() < serverCheckBlockedUntil))) {
 			return Promise.reject(new Error('unavailable'));
 		}
 		if (!pending) markRustStage('session-start');
@@ -235,7 +235,10 @@ export function installRustChatHistory(): () => void {
 			if (!navigator.onLine) throw new Error('chat_unavailable');
 		};
 		currentIntent();
-		let owner = await ensureSession();
+		// A chat the cache cannot show needs the server now: an admission that failed
+		// earlier (for example while the TS sign-in was still completing after a
+		// re-login) must not leave the opened chat in an error until the backoff ends.
+		let owner = await ensureSession(false, true);
 		currentIntent();
 		if (recoveringOwner && owner.status.principal !== recoveringOwner) throw new Error('invalidated_snapshot');
 		selected = chatId;

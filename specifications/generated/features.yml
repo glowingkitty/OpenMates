@@ -3227,7 +3227,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 38
+  assertions: 39
   surfaces:
     web:
       status: failing
@@ -3236,9 +3236,9 @@ features:
       assertions:
         passing: 14
         failing: 15
-        not_run: 7
+        not_run: 8
         missing: 3
-        counted: 39
+        counted: 40
       failing_tests:
       - frontend/apps/web_app/tests/apple-chat-history-contracts.spec.ts › captures ${dimension.id} stable history manifest
       - frontend/apps/web_app/tests/apple-chat-ui-contracts.spec.ts › captures ${dimension.id} chat UI umbrella contract
@@ -3467,8 +3467,8 @@ features:
         passing: 14
         failing: 4
         not_run: 1
-        missing: 19
-        counted: 38
+        missing: 20
+        counted: 39
       failing_tests:
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testLegacyPreflightAcknowledgementPreservesSendWithoutRecoveryClaim
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testSavedChatCommitsTheExactPreflightInferencePayload
@@ -3562,8 +3562,8 @@ features:
         passing: 1
         failing: 5
         not_run: 10
-        missing: 22
-        counted: 38
+        missing: 23
+        counted: 39
       failing_tests:
       - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
         follow-up, show, restart, TUI and logout

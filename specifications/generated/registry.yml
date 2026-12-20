@@ -790,7 +790,7 @@ specifications:
     version: 7
     status: approved
     path: features/chats
-    fingerprint: e441693aa1371d6d276bc7134f604236c8cecdc76781f93db0b2bce9ded5f6ea
+    fingerprint: 018ea4ada3e249c29df107330d8cd47032abdfa9958f1606818b8fbaf9ff40d2
     required_applies_to:
     - cli
     - gui.web
@@ -10984,6 +10984,15 @@ assertions:
     specification_id: feature.chats
     type: behavior
     fingerprint: 08d1fc41c3190ce407d234594d8c2f2ee84441a9134fdc59560b8e91bf67324e
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  chats.open.server-read-after-failed-admission:
+    specification: feature.chats@7
+    specification_id: feature.chats
+    type: behavior
+    fingerprint: b1692cf4955d58097568b481559127a8c72bf5de50dda38608e288ff3105e727
     required_applies_to:
     - cli
     - gui.web
