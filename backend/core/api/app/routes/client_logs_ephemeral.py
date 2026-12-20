@@ -126,8 +126,8 @@ class EphemeralClientLogsRequest(BaseModel):
     def validate_logs_not_empty(cls, v: List[EphemeralLogEntry]) -> List[EphemeralLogEntry]:
         if not v:
             raise ValueError("logs must contain at least one entry")
-        if len(v) > 50:
-            raise ValueError("Maximum 50 log entries per batch")
+        if len(v) > 200:
+            raise ValueError("Maximum 200 log entries per batch")
         return v
 
     @field_validator("session_pseudonym")

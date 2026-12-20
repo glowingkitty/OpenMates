@@ -581,7 +581,7 @@ specifications:
     version: 1
     status: draft
     path: features/apple-on-device-speech
-    fingerprint: 40904806501181e0ef7e730f6d09d19da4bc3bb1ed321bc62b1bc95f5242587d
+    fingerprint: 72f3ad9fe7081e72a2f3f6672064bab22a34793f8f353ba9a9e8670d0e3e9ef2
     required_applies_to:
     - gui.web
     - gui.apple
@@ -930,7 +930,7 @@ specifications:
     version: 1
     status: draft
     path: features/issue-reporting
-    fingerprint: a8065cf87fe56d7a1d8c6c56747b4978fd80f2ab0d5b0a121e70d5b0b043a3d5
+    fingerprint: ebdea3676cbeaaafb56910b01261035c0944d0fc01ce74dd2cb0b92d69ea5dd9
     required_applies_to:
     - rest_api
     - gui.web
@@ -8138,7 +8138,7 @@ assertions:
     specification: feature.apple-on-device-speech@1
     specification_id: feature.apple-on-device-speech
     type: behavior
-    fingerprint: df36bb1494e30013235a2a0ea9cc6de75e3a163d9fdaeb6414ec93927210c0d9
+    fingerprint: 5d94f45716ab49b812516cdfbc2986c60c388951bc6364605eab7fcd75c03597
     required_applies_to:
     - gui.web
     - gui.apple
@@ -12512,7 +12512,7 @@ assertions:
     specification: feature.issue-reporting@1
     specification_id: feature.issue-reporting
     type: privacy
-    fingerprint: 27c8094f240687b2cd5e10a7d38580f59caa416d8d20646215bd06df58c925e9
+    fingerprint: 309acb986a345ebc19df59222311808f986ab8c928a1eb1271939b5d4db8558f
     required_applies_to:
     - rest_api
     - gui.web

@@ -59,4 +59,16 @@ final class OnDeviceSpeechTests: XCTestCase {
         XCTAssertEqual(WebShellSpeechBridge.vocabulary("not a list"), [])
         #endif
     }
+
+    // contract-test: supporting surface=gui.apple assertions=apple-on-device-speech.default-on-device
+    func testFinishWaitEndsWhenTheLastPassNeverCompletes() async {
+        #if os(iOS)
+        let hung = await VozLiveSession.completes(within: .milliseconds(50)) {
+            try? await Task.sleep(for: .seconds(30))
+        }
+        XCTAssertFalse(hung)
+        let quick = await VozLiveSession.completes(within: .seconds(5)) {}
+        XCTAssertTrue(quick)
+        #endif
+    }
 }

@@ -48,7 +48,15 @@ assertions:
       While the model is downloading or waiting for Wi-Fi, for languages the
       model does not cover, when the bridge is missing (browsers) and when the
       user turned on Cloud transcription, the existing cloud transcription is
-      used unchanged and billed as before.
+      used unchanged and billed as before. When the phone's transcriber fails
+      during use (a session does not start within 15 s, a chunk is refused or
+      unanswered, or the final text takes longer than 12 s; the app ends its own
+      final pass after 8 s), the recording is not lost: a dictation continues on
+      cloud transcription with the audio captured so far, and a voice call
+      resumes on the same chat with server transcription instead of ending.
+      Recordings in the next 10 minutes then use cloud transcription. A voice
+      call uses the phone only after the server's `ready` confirms
+      `transcription: device`; otherwise it streams microphone audio as before.
     depends_on: [models.SpeechModelState, examples.routing]
   - id: apple-on-device-speech.cloud-opt-in-shows-cost
     type: behavior

@@ -8,6 +8,12 @@
  * text and `correction` resolves as skipped. There is no server correction
  * pass, so dictation works fully offline and costs nothing.
  *
+ * When the phone's transcriber fails (does not start in time, stops answering
+ * or refuses audio), the recording is not lost: the audio captured so far is
+ * handed to `fallback`, which continues on the server, and the handle follows
+ * that recording from then on. The next recordings use the server for a while
+ * (`reportOnDeviceTranscriptionFailure`).
+ *
  * Specification: specifications/features/apple-on-device-speech/specification.yml
  * Assertions: apple-on-device-speech.default-on-device
  */
@@ -18,17 +24,26 @@ import type {
   RealtimeTranscriptionResult,
 } from './audioRealtimeTranscription';
 import { downsampleAudio, pcm16Base64 } from './pcmAudio';
-import { speechText, startNativeSpeech, type NativeSpeechSession } from './nativeSpeech';
+import {
+  reportOnDeviceTranscriptionFailure, speechText, startNativeSpeech, type NativeSpeechSession,
+} from './nativeSpeech';
 
 export const ON_DEVICE_TRANSCRIPTION_MODEL = 'voz-on-device';
 // Audio captured while the phone's transcriber starts (about 2 s).
 const MAX_QUEUED_CHUNKS = 48;
+// Audio kept for a server fallback: about five minutes of 16 kHz PCM chunks.
+const MAX_RECORDED_CHUNKS = 7_200;
 
 interface OnDeviceOptions {
   onTranscript?: (transcript: string) => void;
   onStatus?: (status: 'connecting' | 'listening' | 'correcting' | 'failed') => void;
   /** Recognition hints (chat title words, names); optional for dictation. */
   vocabulary?: readonly string[];
+  /**
+   * Continues this recording on the server with the audio captured so far
+   * (16 kHz PCM16 base64 chunks, oldest first). Without it a failure rejects.
+   */
+  fallback?: (recorded: string[]) => AudioRealtimeTranscriptionHandle;
 }
 
 export function startOnDeviceTranscription(
@@ -45,6 +60,9 @@ export function startOnDeviceTranscription(
   let settled = false;
   let live = '';
   const queued: string[] = [];
+  let recorded: string[] | null = options.fallback ? [] : null;
+  let server: AudioRealtimeTranscriptionHandle | null = null;
+  let chatId: string | null = null;
 
   let resolveTranscription!: (value: RealtimeTranscriptionResult) => void;
   let rejectTranscription!: (reason: Error) => void;
@@ -83,6 +101,26 @@ export function startOnDeviceTranscription(
     rejectCorrection(error);
   };
 
+  /** The phone could not transcribe: continue on the server, or fail without a fallback. */
+  const fallBack = (reason: string | Error) => {
+    if (settled || server) return;
+    const audio = recorded;
+    if (!options.fallback || !audio) { fail(reason); return; }
+    reportOnDeviceTranscriptionFailure('dictation');
+    session?.cancel();
+    session = null;
+    stopAudioGraph();
+    recorded = null;
+    queued.length = 0;
+    const next = options.fallback(audio);
+    server = next;
+    if (chatId) next.setChatId(chatId);
+    next.transcription.then((value) => { settled = true; resolveTranscription(value); },
+      (error: Error) => { settled = true; rejectTranscription(error); });
+    next.correction.then(resolveCorrection, rejectCorrection);
+    if (finished) next.finish();
+  };
+
   const complete = async () => {
     if (!session || settled) return;
     try {
@@ -94,7 +132,7 @@ export function startOnDeviceTranscription(
       resolveTranscription(result);
       resolveCorrection({ ...result, transcriptOriginal: text, useCorrected: false, correctionSkipped: true });
     } catch (error) {
-      fail(error instanceof Error ? error : 'On-device transcription failed');
+      fallBack(error instanceof Error ? error : 'On-device transcription failed');
     }
   };
 
@@ -103,12 +141,12 @@ export function startOnDeviceTranscription(
     purpose: 'dictation',
     vocabulary: options.vocabulary ?? [],
     onUpdate: (update) => {
-      if (settled) return;
+      if (settled || server) return;
       live = speechText(update);
       options.onTranscript?.(live);
     },
   }).then((started) => {
-    if (cancelled) {
+    if (cancelled || server) {
       started.cancel();
       return;
     }
@@ -116,7 +154,7 @@ export function startOnDeviceTranscription(
     options.onStatus?.('listening');
     for (const chunk of queued.splice(0)) started.append(chunk);
     if (finished) void complete();
-  }, (error) => fail(error instanceof Error ? error : 'On-device transcription failed'));
+  }, (error) => fallBack(error instanceof Error ? error : 'On-device transcription failed'));
 
   try {
     const audioWindow = window as typeof window & { webkitAudioContext?: typeof AudioContext };
@@ -131,11 +169,15 @@ export function startOnDeviceTranscription(
     processor.connect(silentGain);
     silentGain.connect(context.destination);
     processor.onaudioprocess = (event) => {
-      if (finished || cancelled) return;
+      if (finished || cancelled || server) return;
       const audio = pcm16Base64(downsampleAudio(event.inputBuffer.getChannelData(0), event.inputBuffer.sampleRate));
+      if (recorded) {
+        if (recorded.length < MAX_RECORDED_CHUNKS) recorded.push(audio);
+        else recorded = null;
+      }
       if (session) session.append(audio);
       else if (queued.length < MAX_QUEUED_CHUNKS) queued.push(audio);
-      else fail('On-device transcription did not start in time');
+      else fallBack('On-device transcription did not start in time');
     };
     if (context.state === 'suspended') void context.resume();
   } catch (error) {
@@ -148,14 +190,19 @@ export function startOnDeviceTranscription(
     finish() {
       if (finished || cancelled) return;
       finished = true;
+      if (server) { server.finish(); return; }
       stopAudioGraph();
       void complete();
     },
     cancel() {
       if (cancelled) return;
+      if (server) { cancelled = true; server.cancel(); return; }
       fail('Realtime transcription cancelled');
     },
-    // No server session to bill: the recording's chat is irrelevant here.
-    setChatId() {},
+    // Only a server fallback bills a session, so only it needs the chat.
+    setChatId(id: string) {
+      chatId = id;
+      server?.setChatId(id);
+    },
   };
 }

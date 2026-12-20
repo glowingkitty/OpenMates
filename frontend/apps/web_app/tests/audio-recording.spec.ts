@@ -706,14 +706,68 @@ test('Apple app dictation is transcribed on the device without a transcription s
 	// No diagnostic-capture check: that event belongs to the server transcription socket.
 	await dispatchHoldAndReleaseMicButton(page, micButton, 2000);
 	await expect(editor).toHaveText('Please review now', { timeout: 30000 });
+	// A second dictation in a row works the same way (no session state left behind).
+	await editor.fill('');
+	await dispatchHoldAndReleaseMicButton(page, await waitForMicButton(page), 2000);
+	await expect(editor).toHaveText('review', { timeout: 30000 });
 	const calls = await page.evaluate(() => (window as any).__openmatesSpeechBridgeCalls as Array<{ type: string; bytes?: number }>);
 	const types = calls.map((call) => call.type);
-	expect(types).toContain('speech.start');
-	expect(types).toContain('speech.finish');
+	expect(types.filter((type) => type === 'speech.start')).toHaveLength(2);
+	expect(types.filter((type) => type === 'speech.finish')).toHaveLength(2);
 	expect(calls.filter((call) => call.type === 'speech.append' && (call.bytes ?? 0) > 0).length).toBeGreaterThan(0);
 	expect(transcriptionSockets).toBe(0);
 	expect(audioUploadRequests).toBe(0);
 	expect(batchTranscriptionRequests).toBe(0);
+});
+
+// contract-test: direct surface=gui.web assertions=apple-on-device-speech.cloud-fallback
+test('Apple app dictation continues on the server with the recorded audio when the device transcriber fails', async ({ page }) => {
+	test.setTimeout(120000);
+	// The bridge opens a session but refuses its audio, like a stuck or lost native session.
+	await page.addInitScript(() => {
+		const calls: Array<{ type: string }> = [];
+		(window as any).__openmatesSpeechBridgeCalls = calls;
+		(window as any).__openmatesNativeShell = Object.freeze({ platform: 'ios' });
+		(window as any).webkit = { messageHandlers: { openmatesNative: { postMessage: async (message: any) => {
+			calls.push({ type: message.type });
+			switch (message.type) {
+				case 'speech.status': return { state: 'ready' };
+				case 'speech.start': return { session_id: 'device-1' };
+				case 'speech.append': throw new Error('unknown-session');
+				case 'speech.cancel': return { ok: true };
+				case 'hello': return { platform: 'ios', bridge_version: 1 };
+				default: return {};
+			}
+		} } } };
+	});
+	const replayedChunks: number[] = [];
+	await page.routeWebSocket('**/v1/apps/audio/realtime-transcription*', (socket: any) => {
+		let chunks = 0;
+		socket.send(JSON.stringify({ type: 'session.ready' }));
+		socket.onMessage((payload: string) => {
+			const message = JSON.parse(payload);
+			if (message.type === 'input_audio.append') chunks++;
+			if (message.type !== 'input_audio.end') return;
+			replayedChunks.push(chunks);
+			socket.send(JSON.stringify({ type: 'transcription.done', transcript: 'review', model: 'test-realtime' }));
+			socket.send(JSON.stringify({ type: 'correction.skipped' }));
+		});
+	});
+	await setupAndFocusMessageField(page);
+	const editor = getEditableEditor(page);
+	const micButton = await waitForMicButton(page);
+	await dispatchHoldAndReleaseMicButton(page, micButton, 2000);
+	await expect(editor).toHaveText('review', { timeout: 30000 });
+	expect(replayedChunks).toHaveLength(1);
+	expect(replayedChunks[0]).toBeGreaterThan(0);
+	const firstCalls = await page.evaluate(() => (window as any).__openmatesSpeechBridgeCalls.length as number);
+	// The next dictation goes straight to the server instead of failing the same way.
+	await editor.fill('');
+	await dispatchHoldAndReleaseMicButton(page, await waitForMicButton(page), 2000);
+	await expect(editor).toHaveText('review', { timeout: 30000 });
+	expect(replayedChunks).toHaveLength(2);
+	const calls = await page.evaluate(() => (window as any).__openmatesSpeechBridgeCalls as Array<{ type: string }>);
+	expect(calls.slice(firstCalls).filter((call) => call.type === 'speech.start')).toHaveLength(0);
 });
 
 // contract-test: direct surface=gui.web assertions=message-input.audio.editable-transcript,message-input.recording.lifecycle

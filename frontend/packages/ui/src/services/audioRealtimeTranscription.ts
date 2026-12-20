@@ -121,9 +121,23 @@ export function startAudioRealtimeTranscription(
   options: StartOptions = {},
 ): AudioRealtimeTranscriptionHandle {
   // Apple app: the phone transcribes; no audio or text goes to the server.
+  // If the phone's transcriber fails, the recording continues on the server
+  // with the audio captured so far, so the user's words are never lost.
   if (onDeviceTranscriptionActive()) {
-    return startOnDeviceTranscription(stream, { onTranscript: options.onTranscript, onStatus: options.onStatus });
+    return startOnDeviceTranscription(stream, {
+      onTranscript: options.onTranscript,
+      onStatus: options.onStatus,
+      fallback: (recorded) => startServerRealtimeTranscription(stream, options, recorded),
+    });
   }
+  return startServerRealtimeTranscription(stream, options, []);
+}
+
+function startServerRealtimeTranscription(
+  stream: MediaStream,
+  options: StartOptions,
+  prefillAudio: readonly string[],
+): AudioRealtimeTranscriptionHandle {
   let socket: WebSocket | null = null;
   let context: AudioContext | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
@@ -139,7 +153,8 @@ export function startAudioRealtimeTranscription(
   let transcript = '';
   let rawResult: RealtimeTranscriptionResult | null = null;
   let pendingChatId: string | null = null;
-  const queuedChunks: string[] = [];
+  // Audio a failed on-device attempt already captured goes first.
+  const queuedChunks: string[] = [...prefillAudio];
 
   let resolveTranscription!: (value: RealtimeTranscriptionResult) => void;
   let rejectTranscription!: (reason: Error) => void;
@@ -342,7 +357,7 @@ export function startAudioRealtimeTranscription(
       if (finished || cancelled) return;
       if (ready && socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'input_audio.append', audio }));
-      } else if (queuedChunks.length < MAX_QUEUED_CHUNKS) {
+      } else if (queuedChunks.length < MAX_QUEUED_CHUNKS + prefillAudio.length) {
         queuedChunks.push(audio);
       } else {
         cancelled = true;

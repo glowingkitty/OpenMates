@@ -126,14 +126,47 @@ final class VozLiveSession: @unchecked Sendable {
         }
     }
 
+    /// Longest wait for the last pass. The model is many times faster than speech, so this
+    /// only ends a session whose final update never arrives; the text so far is returned.
+    static let finishTimeout: Duration = .seconds(8)
+
     /// No more audio: a last pass commits everything; returns the whole text.
     func finish() async -> String {
         let pending = lock.withLock { tail }
-        await pending?.value
-        await session.finish()
-        await forwarding?.value
+        let forwarding = self.forwarding
+        let completed = await Self.completes(within: Self.finishTimeout) { [session] in
+            await pending?.value
+            await session.finish()
+            await forwarding?.value
+        }
+        if !completed {
+            forwarding?.cancel()
+            NativeDiagnostics.event("on_device_speech_finish_timeout", category: "on_device_speech", level: .warning)
+        }
         let update = lock.withLock { last }
         return [update.committed, update.tentative].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// Runs `work` and reports whether it ended within `limit`. A late `work` keeps running
+    /// detached; the caller does not wait for it.
+    static func completes(within limit: Duration, _ work: @escaping @Sendable () async -> Void) async -> Bool {
+        let once = Once()
+        return await withCheckedContinuation { continuation in
+            Task {
+                await work()
+                if once.claim() { continuation.resume(returning: true) }
+            }
+            Task {
+                try? await Task.sleep(for: limit)
+                if once.claim() { continuation.resume(returning: false) }
+            }
+        }
+    }
+
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var claimed = false
+        func claim() -> Bool { lock.withLock { if claimed { return false }; claimed = true; return true } }
     }
 
     func cancel() {

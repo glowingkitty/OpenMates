@@ -104,7 +104,7 @@ assertions:
     depends_on: [models.DiagnosticCapture, examples.compact_logs]
   - id: issue-reporting.logs.role-aware-forwarding
     type: privacy
-    must: An administrator's app forwards all-level diagnostics to the administrator log stream in background batches by default; every other authenticated user sends only warnings and errors unless they opted out, and all levels only during a debug-log session they started themselves. Every forwarded entry is metadata only (counts, durations, error codes, hashed or prefixed identifiers) and never carries message text, decrypted content, keys or tokens.
+    must: An administrator's app forwards all-level diagnostics to the administrator log stream in background batches by default; every other authenticated user sends only warnings and errors unless they opted out, and all levels only during a debug-log session they started themselves. Every forwarded entry is metadata only (counts, durations, error codes, hashed or prefixed identifiers) and never carries message text, decrypted content, keys or tokens. A background batch holds up to 200 entries, and every log endpoint (administrator, default diagnostics, E2E) accepts a batch of that size, so no forwarded batch is refused for its size.
     depends_on: [models.DiagnosticCapture, examples.role_aware_forwarding]
   - id: issue-reporting.logs.native-performance-metadata
     type: behavior

@@ -5841,8 +5841,8 @@ features:
       assertions:
         passing: 2
         failing: 1
-        not_run: 2
-        missing: 7
+        not_run: 3
+        missing: 6
         counted: 12
       failing_tests:
       - frontend/apps/web_app/tests/report-issue-flow.spec.ts › Report issue API accepts long user-written titles
@@ -5853,9 +5853,9 @@ features:
       - backend/tests/test_issue_report_email_task.py
       - backend/tests/test_admin_debug_log_query.py
       - backend/tests/test_apple_startup_timings.py
+      - backend/tests/test_client_log_batch_limit.py
       - backend/tests/test_issue_report_archive.py
-      - backend/tests/test_issue_report_auth.py
-      unit_test_files: 8
+      unit_test_files: 9
     sdk_npm:
       status: not_planned
       source: intent
@@ -21359,9 +21359,9 @@ features:
       source: tests
       intent: planned
       assertions:
-        passing: 1
+        passing: 2
         failing: 0
-        not_run: 4
+        not_run: 3
         missing: 0
         counted: 5
       key_tests: []
@@ -21379,8 +21379,8 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 3
-        missing: 2
+        not_run: 4
+        missing: 1
         counted: 5
       key_tests: []
       e2e_tests: []

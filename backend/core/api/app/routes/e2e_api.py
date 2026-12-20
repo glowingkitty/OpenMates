@@ -92,8 +92,8 @@ class E2EClientLogsRequest(BaseModel):
     def validate_logs_not_empty(cls, v: List[E2ELogEntry]) -> List[E2ELogEntry]:
         if not v:
             raise ValueError("logs must contain at least one entry")
-        if len(v) > 50:
-            raise ValueError("Maximum 50 log entries per batch")
+        if len(v) > 200:
+            raise ValueError("Maximum 200 log entries per batch")
         return v
 
 

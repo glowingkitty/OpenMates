@@ -67,16 +67,46 @@ export const CLOUD_TRANSCRIPTION_CREDITS_PER_MINUTE = 15;
 export const VOZ_MODEL_BYTES = 336_665_673;
 const MAX_VOCABULARY_TERMS = 100;
 const MAX_TERM_CHARS = 64;
+/** Longest wait for the app to open a session (a model still loading counts). */
+export const NATIVE_SPEECH_START_TIMEOUT_MS = 15_000;
+/** Longest wait for the final text after the last chunk. */
+export const NATIVE_SPEECH_FINISH_TIMEOUT_MS = 12_000;
+const NATIVE_SPEECH_APPEND_TIMEOUT_MS = 5_000;
+/**
+ * After the phone's transcriber failed, recordings use the server for a while
+ * instead of failing the same way again (the next app start tries the phone).
+ */
+export const ON_DEVICE_FAILURE_BACKOFF_MS = 10 * 60_000;
+let onDeviceUnhealthyUntil = 0;
 
 let status: NativeSpeechStatus = { state: "unavailable" };
 const statusListeners = new Set<(value: NativeSpeechStatus) => void>();
 const sessions = new Map<string, (update: NativeSpeechUpdate) => void>();
 let installed = false;
 
-async function call<T>(type: string, payload: Record<string, unknown> = {}): Promise<T> {
+export class NativeSpeechTimeoutError extends Error {
+  constructor(readonly step: string) {
+    super(`On-device transcription did not answer (${step})`);
+    this.name = "NativeSpeechTimeoutError";
+  }
+}
+
+async function call<T>(type: string, payload: Record<string, unknown> = {}, timeoutMs?: number): Promise<T> {
   const handler = window.webkit?.messageHandlers?.openmatesNative;
   if (!handler) throw new Error("Native app bridge unavailable");
-  return (await handler.postMessage({ type, ...payload })) as T;
+  const reply = handler.postMessage({ type, ...payload }) as Promise<T>;
+  if (!timeoutMs) return reply;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      reply,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new NativeSpeechTimeoutError(type)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function setStatus(value: NativeSpeechStatus): void {
@@ -135,7 +165,18 @@ export function setCloudTranscriptionChosen(enabled: boolean): void {
 
 /** The app transcribes on the phone right now (model ready, language covered, not opted out). */
 export function onDeviceTranscriptionActive(): boolean {
-  return isNativeAppShell() && !cloudTranscriptionChosen() && status.state === "ready";
+  return isNativeAppShell() && !cloudTranscriptionChosen() && status.state === "ready" &&
+    Date.now() >= onDeviceUnhealthyUntil;
+}
+
+/**
+ * The phone's transcriber failed (did not start, stopped answering or lost
+ * audio): the current recording falls back to the server and the next ones
+ * use the server for ON_DEVICE_FAILURE_BACKOFF_MS. Logs only the purpose.
+ */
+export function reportOnDeviceTranscriptionFailure(purpose: "dictation" | "call"): void {
+  onDeviceUnhealthyUntil = Date.now() + ON_DEVICE_FAILURE_BACKOFF_MS;
+  console.warn(`[NativeSpeech] On-device transcription failed (${purpose}); using server transcription for now`);
 }
 
 /**
@@ -185,29 +226,42 @@ export async function startNativeSpeech(options: {
   const started = await call<{ session_id?: unknown }>("speech.start", {
     purpose: options.purpose,
     vocabulary: speechVocabulary(options.vocabulary),
-  });
+  }, NATIVE_SPEECH_START_TIMEOUT_MS);
   const sessionId = started?.session_id;
   if (typeof sessionId !== "string" || !sessionId) throw new Error("On-device transcription did not start");
   sessions.set(sessionId, options.onUpdate);
   let open = true;
-  // Appends keep their order: each waits for the previous reply.
+  // Appends keep their order: each waits for the previous reply. The first
+  // refused or unanswered chunk ends the session: finish() then rejects, so
+  // the caller falls back instead of returning text with a gap.
   let appended: Promise<unknown> = Promise.resolve();
+  let appendError: Error | null = null;
   const close = () => {
     open = false;
     sessions.delete(sessionId);
   };
   return {
     append(audio) {
-      if (!open) return;
-      appended = appended.then(() => call("speech.append", { session_id: sessionId, audio }));
+      if (!open || appendError) return;
+      appended = appended.then(() => appendError ? undefined :
+        call("speech.append", { session_id: sessionId, audio }, NATIVE_SPEECH_APPEND_TIMEOUT_MS)
+          .catch((error: unknown) => {
+            appendError = error instanceof Error ? error : new Error("On-device transcription lost audio");
+          }));
     },
     async finish() {
       if (!open) throw new Error("On-device transcription already ended");
       open = false;
       try {
         await appended;
-        const result = await call<{ text?: unknown }>("speech.finish", { session_id: sessionId });
+        if (appendError) throw appendError;
+        const result = await call<{ text?: unknown }>("speech.finish", { session_id: sessionId },
+          NATIVE_SPEECH_FINISH_TIMEOUT_MS);
         return typeof result?.text === "string" ? result.text.trim() : "";
+      } catch (error) {
+        // Free the app's session too, so a stuck one never blocks the next recording.
+        void call("speech.cancel", { session_id: sessionId }).catch(() => undefined);
+        throw error;
       } finally {
         sessions.delete(sessionId);
       }
@@ -228,6 +282,7 @@ export function speechText(update: Pick<NativeSpeechUpdate, "committed" | "tenta
 /** Test hook: forget cached state between unit tests. */
 export function resetNativeSpeechForTests(): void {
   installed = false;
+  onDeviceUnhealthyUntil = 0;
   status = { state: "unavailable" };
   statusListeners.clear();
   sessions.clear();

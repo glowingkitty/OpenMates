@@ -31,7 +31,7 @@ import { VoiceCallCuePlayer, type VoiceCallCue } from './voiceCallCues';
 import { isWaitingLine, playWaitingLine, replayLastAnswer, waitingLineText } from './voiceCallWaiting';
 import { ensureVoiceCallPrivacyAcknowledgement } from './voiceCallPrivacy';
 import { VoiceCallCamera, type VoiceCallCameraFacing, type VoiceCallVisualSource } from './voiceCallCamera';
-import { onDeviceTranscriptionActive } from './nativeSpeech';
+import { onDeviceTranscriptionActive, reportOnDeviceTranscriptionFailure } from './nativeSpeech';
 import { VoiceCallDeviceTranscriber } from './voiceCallDeviceTranscription';
 import type { VoiceHeardBoundary } from '../types/chat';
 import type { ChatSynchronizationService } from './chatSyncService';
@@ -478,13 +478,17 @@ export class VoiceCallController implements VoiceCallControllerLike {
         return sent;
       },
       () => this.specialTerms ?? [],
-      () => { if (current()) this.fail('connection_failed'); },
+      (error) => { if (current()) this.fallBackToServerTranscription(generation, error); },
     ) : null;
     this.deviceTranscriber = transcriber;
+    // `this.deviceTranscriber` (not the local) decides each chunk: it is dropped
+    // when the server does not confirm device transcription or the phone's
+    // transcriber fails, and the call then streams audio to the server.
     const gate = new VoiceCallAudioGate({
       onAudio: (data) => {
-        if (transcriber) {
-          if (current() && this.state.status === 'live' && !this.state.muted && !this.reconnecting) transcriber.audio(data);
+        const device = this.deviceTranscriber;
+        if (device) {
+          if (current() && this.state.status === 'live' && !this.state.muted && !this.reconnecting) device.audio(data);
           return;
         }
         if (current() && this.state.status === 'live' && !this.state.muted && !this.reconnecting &&
@@ -492,8 +496,9 @@ export class VoiceCallController implements VoiceCallControllerLike {
         else if (current() && this.state.status === 'live' && !this.state.muted) this.unansweredAudioSince ??= performance.now();
       },
       onAudioEnd: (verifiedSilence) => {
-        if (transcriber) {
-          if (current() && this.state.status === 'live' && !this.reconnecting) transcriber.end();
+        const device = this.deviceTranscriber;
+        if (device) {
+          if (current() && this.state.status === 'live' && !this.reconnecting) device.end();
           return;
         }
         if (current() && this.state.status === 'live' && !this.reconnecting &&
@@ -735,6 +740,32 @@ export class VoiceCallController implements VoiceCallControllerLike {
   }
 
   /** A dead socket right after being away is resumed instead of ending the call. */
+  /**
+   * Device transcription only when the server confirmed it on `ready`. A
+   * server without it (older deploy) opened its own transcriber, so the call
+   * streams microphone audio as before instead of sending unknown events.
+   */
+  private adoptTranscriptionMode(message: Record<string, unknown>): void {
+    if (!this.deviceTranscriber || message.transcription === 'device') return;
+    console.warn('[VoiceCall] Server did not confirm device transcription; using server transcription');
+    this.deviceTranscriber.cancel();
+    this.deviceTranscriber = null;
+  }
+
+  /**
+   * The phone's transcriber failed during a call: re-open the call with server
+   * transcription (the same resume path as a lost socket) instead of ending it.
+   */
+  private fallBackToServerTranscription(generation: number, error: Error): void {
+    if (generation !== this.generation || !this.deviceTranscriber) return;
+    console.warn('[VoiceCall] On-device transcription failed; resuming with server transcription', error.name);
+    reportOnDeviceTranscriptionFailure('call');
+    this.deviceTranscriber.cancel();
+    this.deviceTranscriber = null;
+    if (this.state.status === 'live' && !this.reconnecting) void this.reconnect(generation);
+    else if (this.state.status === 'connecting') this.fail('connection_failed');
+  }
+
   private socketLost(generation: number): void {
     if (generation !== this.generation || this.reconnecting) return;
     if (this.state.status === 'live' && this.background?.awayRecently) {
@@ -820,6 +851,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
       // Until the resumed call is ready, only its readiness or refusal matters.
       if (message.type === 'ready' && typeof message.call_id === 'string' &&
           message.speech_output_transport === SPEECH_OUTPUT_TRANSPORT) {
+        this.adoptTranscriptionMode(message);
         this.audioGate?.setVerifiedEndpoint(message.verified_endpoint === true);
         this.adoptResumedCall(message.call_id);
         this.resumeWaiter('ready');
@@ -849,6 +881,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
       case 'ready': {
         if (this.state.status !== 'connecting' || typeof message.call_id !== 'string') return;
         if (message.speech_output_transport !== SPEECH_OUTPUT_TRANSPORT) { this.fail('call_unavailable'); return; }
+        this.adoptTranscriptionMode(message);
         this.deferProjectContext = message.fast_voice_project_context === true;
         this.audioGate?.setVerifiedEndpoint(message.verified_endpoint === true);
         this.startedAt = performance.now();

@@ -37,11 +37,12 @@ class FakeAudioContext {
 }
 
 /** The app side of the bridge: records messages, answers like the Swift bridge. */
-function installFakeApp(state = 'ready') {
+function installFakeApp(state = 'ready', refuse: string[] = []) {
   const posted: Message[] = [];
   let sessions = 0;
   const postMessage = vi.fn(async (message: Message) => {
     posted.push(message);
+    if (refuse.includes(message.type)) throw new Error('unknown-session');
     switch (message.type) {
       case 'speech.status': return { state };
       case 'speech.start': sessions += 1; return { session_id: `s${sessions}` };
@@ -63,13 +64,29 @@ describe('on-device speech in the Apple app', () => {
   let context: FakeAudioContext;
   const sockets: unknown[] = [];
 
+  const serverSockets: FakeSocket[] = [];
+  class FakeSocket {
+    static OPEN = 1;
+    static CLOSING = 2;
+    readyState = 1;
+    sent: Array<Record<string, unknown>> = [];
+    onmessage: ((event: { data: string }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    constructor(readonly url: string) { sockets.push(url); serverSockets.push(this); }
+    send(frame: string) { this.sent.push(JSON.parse(frame)); }
+    close() { this.readyState = 3; }
+    receive(message: Record<string, unknown>) { this.onmessage?.({ data: JSON.stringify(message) }); }
+  }
+
   beforeEach(() => {
     resetNativeSpeechForTests();
     localStorage.clear();
     context = new FakeAudioContext();
     vi.stubGlobal('AudioContext', class { constructor() { return context; } });
-    vi.stubGlobal('WebSocket', class { constructor(url: string) { sockets.push(url); } });
+    vi.stubGlobal('WebSocket', FakeSocket);
     sockets.length = 0;
+    serverSockets.length = 0;
   });
 
   afterEach(() => {
@@ -157,5 +174,42 @@ describe('on-device speech in the Apple app', () => {
   it('bounds and de-duplicates recognition hints', () => {
     expect(speechVocabulary([' Orbitex ', 'orbitex', '', 'x'.repeat(65), 'Kessler  Lab'])).toEqual(['Orbitex', 'Kessler Lab']);
     expect(speechVocabulary(Array.from({ length: 150 }, (_, index) => `term${index}`))).toHaveLength(100);
+  });
+  // contract-test: direct surface=gui.web assertions=apple-on-device-speech.cloud-fallback
+  it('continues a dictation on the server with the recorded audio when the app refuses audio', async () => {
+    const app = installFakeApp('ready', ['speech.append']);
+    installNativeSpeech();
+    await flush();
+    const handle = startAudioRealtimeTranscription({} as MediaStream, {});
+    context.speak();
+    await flush();
+    context.speak();
+    handle.setChatId('chat-1');
+    handle.finish();
+    await vi.waitFor(() => expect(serverSockets).toHaveLength(1));
+    // The next recordings skip the phone until it is healthy again.
+    expect(onDeviceTranscriptionActive()).toBe(false);
+    expect(app.posted.some((message) => message.type === 'speech.cancel')).toBe(true);
+    const socket = serverSockets[0];
+    socket.receive({ type: 'session.ready' });
+    expect(socket.sent.map((frame) => frame.type)).toEqual(['input_audio.append', 'input_audio.append', 'session.metadata', 'input_audio.end']);
+    socket.receive({ type: 'transcription.done', transcript: 'Book a table for two.' });
+    socket.receive({ type: 'correction.skipped' });
+    await expect(handle.correction).resolves.toMatchObject({ transcript: 'Book a table for two.', correctionSkipped: true });
+  });
+
+  // contract-test: direct surface=gui.web assertions=apple-on-device-speech.cloud-fallback
+  it('uses the server for a dictation when the app cannot start a session', async () => {
+    installFakeApp('ready', ['speech.start']);
+    installNativeSpeech();
+    await flush();
+    const handle = startAudioRealtimeTranscription({} as MediaStream, {});
+    await vi.waitFor(() => expect(serverSockets).toHaveLength(1));
+    context.speak();
+    handle.finish();
+    serverSockets[0].receive({ type: 'session.ready' });
+    expect(serverSockets[0].sent.map((frame) => frame.type)).toEqual(['input_audio.append', 'input_audio.end']);
+    serverSockets[0].receive({ type: 'transcription.done', transcript: 'Hello' });
+    await expect(handle.transcription).resolves.toMatchObject({ transcript: 'Hello' });
   });
 });

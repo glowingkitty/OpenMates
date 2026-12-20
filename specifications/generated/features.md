@@ -208,7 +208,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Apple Tasks widget](#apple-tasks-widget) | — | tested 3/3 |  | — | — | — | — | — | off | off | unreleased |
 | [Apple Watch companion](#apple-watch) | — | partial 3/19 | **FAIL** 16/19 | — | — | tested 1/1 | — | — | off | off | unreleased |
 | [Apple Workflow widget](#apple-workflow-widget) | — | tested 3/3 |  | — | — | — | — | — | off | off | unreleased |
-| [On-device speech to text](#apple-on-device-speech) | partial 1/5 | not run 0/5 | — | — | — | impl | — | — | off | off | unreleased |
+| [On-device speech to text](#apple-on-device-speech) | partial 2/5 | not run 0/5 | — | — | — | impl | — | — | off | off | unreleased |
 
 ## Platform
 
@@ -1868,7 +1868,7 @@ Report a problem with optional diagnostic context and get a stable confirmation.
 | Apple | partial 6/12 | 6 pass · 0 fail · 3 not run · 3 no test | [ChatFlowParityUITests.swift](../../apple/OpenMatesUITests/ChatFlowParityUITests.swift)<br>[SettingsFullParityUITests.swift](../../apple/OpenMatesUITests/SettingsFullParityUITests.swift)<br>2 unit test file(s), e.g. [SettingsFullParityTests.swift](../../apple/OpenMatesTests/SettingsFullParityTests.swift), [NativePerformanceSignalsTests.swift](../../apple/OpenMatesTests/NativePerformanceSignalsTests.swift) |
 | CLI | impl | — | — |
 | TUI | — | — | — |
-| REST API | **FAIL** 2/12 | 2 pass · 1 fail · 2 not run · 7 no test | [report-issue-flow.spec.ts](../../frontend/apps/web_app/tests/report-issue-flow.spec.ts)<br>8 unit test file(s), e.g. [test_issue_report_email_task.py](../../backend/tests/test_issue_report_email_task.py), [test_admin_debug_log_query.py](../../backend/tests/test_admin_debug_log_query.py)<br>❌ [report-issue-flow.spec.ts › Report issue API accepts long user-written titles](../../frontend/apps/web_app/tests/report-issue-flow.spec.ts › Report issue API accepts long user-written titles) |
+| REST API | **FAIL** 2/12 | 2 pass · 1 fail · 3 not run · 6 no test | [report-issue-flow.spec.ts](../../frontend/apps/web_app/tests/report-issue-flow.spec.ts)<br>9 unit test file(s), e.g. [test_issue_report_email_task.py](../../backend/tests/test_issue_report_email_task.py), [test_admin_debug_log_query.py](../../backend/tests/test_admin_debug_log_query.py)<br>❌ [report-issue-flow.spec.ts › Report issue API accepts long user-written titles](../../frontend/apps/web_app/tests/report-issue-flow.spec.ts › Report issue API accepts long user-written titles) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 
@@ -2315,8 +2315,8 @@ The Apple app transcribes dictation and voice-call speech on the phone by defaul
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | partial 1/5 | 1 pass · 0 fail · 4 not run · 0 no test | [audio-recording.spec.ts](../../frontend/apps/web_app/tests/audio-recording.spec.ts)<br>[settings-speech-to-text.spec.ts](../../frontend/apps/web_app/tests/components/settings-speech-to-text.spec.ts)<br>2 unit test file(s), e.g. [nativeSpeech.test.ts](../../frontend/packages/ui/src/services/__tests__/nativeSpeech.test.ts), [voiceCallPrivacy.test.ts](../../frontend/packages/ui/src/services/__tests__/voiceCallPrivacy.test.ts) |
-| Apple | not run 0/5 | 0 pass · 0 fail · 3 not run · 2 no test | 1 unit test file(s), e.g. [OnDeviceSpeechTests.swift](../../apple/OpenMatesTests/OnDeviceSpeechTests.swift) |
+| Web | partial 2/5 | 2 pass · 0 fail · 3 not run · 0 no test | [audio-recording.spec.ts](../../frontend/apps/web_app/tests/audio-recording.spec.ts)<br>[settings-speech-to-text.spec.ts](../../frontend/apps/web_app/tests/components/settings-speech-to-text.spec.ts)<br>2 unit test file(s), e.g. [nativeSpeech.test.ts](../../frontend/packages/ui/src/services/__tests__/nativeSpeech.test.ts), [voiceCallPrivacy.test.ts](../../frontend/packages/ui/src/services/__tests__/voiceCallPrivacy.test.ts) |
+| Apple | not run 0/5 | 0 pass · 0 fail · 4 not run · 1 no test | 1 unit test file(s), e.g. [OnDeviceSpeechTests.swift](../../apple/OpenMatesTests/OnDeviceSpeechTests.swift) |
 | Watch | — | — | — |
 | CLI | — | — | — |
 | TUI | — | — | — |
