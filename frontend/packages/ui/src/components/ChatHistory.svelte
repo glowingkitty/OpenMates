@@ -55,6 +55,7 @@ import { storageArchiveFetch } from "../config/api";
     renderPlanRequestFailed,
     resolveAssistantRenderPlan,
   } from '../services/rustCore/parse/renderPlanBranch';
+  import { answersAwaitingPlans, OPEN_PLAN_HOLD_MAX_MS } from '../services/rustCore/parse/openPlanHold';
   import { StreamingRenderScheduler } from '../message_parsing/streamingRenderScheduler';
   import { truncateTiptapContent } from '../utils/messageTruncation';
   import { orderSharedInteractiveQuestionMessages } from '../utils/sharedInteractiveQuestionOrdering';
@@ -1897,6 +1898,20 @@ import { storageArchiveFetch } from "../config/api";
   // delays the open's own history read (embedNoticeReconcileSchedule.ts).
   const reconciledEmbedNoticeChats = new Set<string>();
   const openedHistoryShown = $derived(messages.length > 0 && messages[0]?.original_message?.chat_id === currentChatId);
+
+  // Fresh-device open: the opened chat stays hidden (at most OPEN_PLAN_HOLD_MAX_MS) while its
+  // newest settled answers still wait for their render plan, so the user's message and the
+  // answer appear in one frame instead of the answer arriving a moment later (openPlanHold.ts).
+  let planHoldReleasedFor = $state<string | null>(null);
+  const answersWaitForPlans = $derived(renderPlansAreAsync() && answersAwaitingPlans(displayMessages, EMPTY_DOC));
+  const holdOpenForPlans = $derived(openedHistoryShown && answersWaitForPlans && planHoldReleasedFor !== currentChatId);
+  $effect(() => {
+    const chatId = currentChatId;
+    if (!chatId || !openedHistoryShown) return;
+    if (!answersWaitForPlans) { planHoldReleasedFor = chatId; return; }
+    const timer = setTimeout(() => { planHoldReleasedFor = chatId; }, OPEN_PLAN_HOLD_MAX_MS);
+    return () => clearTimeout(timer);
+  });
   $effect(() => {
     const chatId = currentChatId;
     const historyShown = openedHistoryShown;
@@ -3511,6 +3526,7 @@ import { storageArchiveFetch } from "../config/api";
     {#if showMessages}
         <div class="chat-history-content" bind:this={timelineContentEl} class:has-timeline={timelineEnabled}
              data-testid="chat-history-content"
+             style:visibility={holdOpenForPlans ? 'hidden' : undefined}
               class:has-messages={displayMessages.length > 0}
               class:has-header={showChatHeader}
               class:has-team-reminder={Boolean($activeTeamId && !isExampleChat && !isSharedChat)}

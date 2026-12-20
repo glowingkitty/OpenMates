@@ -790,7 +790,7 @@ specifications:
     version: 7
     status: approved
     path: features/chats
-    fingerprint: c4e694772c136815d11c18bc6a67fefdb8e50f8b2af3c57ba11b113542279997
+    fingerprint: e441693aa1371d6d276bc7134f604236c8cecdc76781f93db0b2bce9ded5f6ea
     required_applies_to:
     - cli
     - gui.web
@@ -10992,7 +10992,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: behavior
-    fingerprint: e92182bf25261d8b71b63cfd17968a13a7db0f0b21383d06582fb7c39aa7579c
+    fingerprint: d63c05bbc4e6c95e22759f389860f7e1601a71aef02f6fd3bac0016603c707fe
     required_applies_to:
     - cli
     - gui.web
