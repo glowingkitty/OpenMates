@@ -3560,6 +3560,7 @@ export class GroupRenderer implements EmbedRenderer {
     groupWrapper.appendChild(scrollContainer);
     content.appendChild(groupWrapper);
 
+    const itemWrappers: { item: EmbedNodeAttributes; itemWrapper: HTMLElement }[] = [];
     for (const item of items) {
       const itemWrapper = document.createElement("div");
       itemWrapper.className = "embed-group-item";
@@ -3573,7 +3574,13 @@ export class GroupRenderer implements EmbedRenderer {
       );
 
       scrollContainer.appendChild(itemWrapper);
+      // Every card holds its final size before the first one resolves, so the group
+      // never grows on screen while its cards mount one after another (TASK-3650).
+      attachEmbedLoadingPlaceholder(itemWrapper);
+      itemWrappers.push({ item, itemWrapper });
+    }
 
+    for (const { item, itemWrapper } of itemWrappers) {
       await this.mountCodePreview(item, itemWrapper);
     }
 
