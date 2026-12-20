@@ -79,7 +79,10 @@ def routes_to_gateway_write(method: str, url: str, base_url: str | None) -> bool
         return False
     if method.upper() not in WRITE_METHODS or not base_url or not url.startswith(base_url):
         return False
-    match = _ITEM_PATH.match(url[len(base_url):].split("?", 1)[0])
+    path = url[len(base_url):].split("?", 1)[0]
+    if method.upper() == "POST" and path == "/items/email_delivery_suppressions":
+        return os.getenv("OPENMATES_EMAIL_FEEDBACK_BACKEND") == "rust"
+    match = _ITEM_PATH.match(path)
     return bool(match) and match.group(1) in _write_collections()
 
 

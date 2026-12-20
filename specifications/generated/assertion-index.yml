@@ -159941,77 +159941,77 @@ assertions:
     supporting_tests:
     - &id20172
       path: backend/tests/test_email_delivery_feedback.py
-      line: 81
+      line: 114
       name: test_reason_classification
       surface: rest_api
     - &id20173
       path: backend/tests/test_email_delivery_feedback.py
-      line: 86
+      line: 119
       name: test_replay_and_out_of_order_leave_original_cooldown_unchanged
       surface: rest_api
     - &id20174
       path: backend/tests/test_email_delivery_feedback.py
-      line: 96
+      line: 129
       name: test_unknown_failure_needs_three_distinct_events_and_never_blocks_forever
       surface: rest_api
     - &id20175
       path: backend/tests/test_email_delivery_feedback.py
-      line: 108
+      line: 141
       name: test_retries_for_one_message_do_not_count_as_distinct_failures
       surface: rest_api
     - &id20176
       path: backend/tests/test_email_delivery_feedback.py
-      line: 122
+      line: 155
       name: test_delivered_does_not_clear_permanent_recipient_failure
       surface: rest_api
     - &id20177
       path: backend/tests/test_email_delivery_feedback.py
-      line: 130
+      line: 163
       name: test_environment_tags_and_legacy_scope_require_local_hashed_identity
       surface: rest_api
     - &id20178
       path: backend/tests/test_email_delivery_feedback.py
-      line: 145
+      line: 178
       name: test_eligibility_has_no_cache_dependency_and_database_failure_is_closed
       surface: rest_api
     - &id20179
       path: backend/tests/test_email_delivery_feedback.py
-      line: 159
+      line: 192
       name: test_actual_directus_http_errors_cannot_be_interpreted_as_empty_history
       surface: rest_api
     - &id20180
       path: backend/tests/test_email_delivery_feedback.py
-      line: 174
+      line: 207
       name: test_provider_newsletter_opt_out_does_not_block_account_security_mail
       surface: rest_api
     - &id20181
       path: backend/tests/test_email_delivery_feedback.py
-      line: 183
+      line: 216
       name: test_global_ignore_and_expired_cooldown
       surface: rest_api
     - &id20182
       path: backend/tests/test_email_delivery_feedback.py
-      line: 195
+      line: 228
       name: test_concurrent_newer_delivered_event_wins_compare_and_swap
       surface: rest_api
     - &id20183
       path: backend/tests/test_email_delivery_feedback.py
-      line: 217
+      line: 250
       name: test_poll_to_durable_state_and_sender_alert_is_separate_and_idempotent
       surface: rest_api
     - &id20184
       path: backend/tests/test_email_delivery_feedback.py
-      line: 247
+      line: 280
       name: test_read_only_pagination_is_bounded_and_http_failure_never_reports_healthy
       surface: rest_api
     - &id20185
       path: backend/tests/test_email_delivery_feedback.py
-      line: 268
+      line: 301
       name: test_isolated_directus_suppression_roundtrip
       surface: rest_api
     - &id20186
       path: backend/tests/test_email_delivery_feedback.py
-      line: 324
+      line: 357
       name: test_opt_in_brevo_read_only_event_contract
       surface: rest_api
     - &id20190
@@ -160385,82 +160385,82 @@ assertions:
       surface: rest_api
     - &id20241
       path: backend/tests/test_email_delivery_feedback.py
-      line: 81
+      line: 114
       name: test_reason_classification
       surface: rest_api
     - &id20242
       path: backend/tests/test_email_delivery_feedback.py
-      line: 86
+      line: 119
       name: test_replay_and_out_of_order_leave_original_cooldown_unchanged
       surface: rest_api
     - &id20243
       path: backend/tests/test_email_delivery_feedback.py
-      line: 96
+      line: 129
       name: test_unknown_failure_needs_three_distinct_events_and_never_blocks_forever
       surface: rest_api
     - &id20244
       path: backend/tests/test_email_delivery_feedback.py
-      line: 108
+      line: 141
       name: test_retries_for_one_message_do_not_count_as_distinct_failures
       surface: rest_api
     - &id20245
       path: backend/tests/test_email_delivery_feedback.py
-      line: 115
+      line: 148
       name: test_unknown_failure_after_expired_cooldown_keeps_recipient_eligible
       surface: rest_api
     - &id20246
       path: backend/tests/test_email_delivery_feedback.py
-      line: 122
+      line: 155
       name: test_delivered_does_not_clear_permanent_recipient_failure
       surface: rest_api
     - &id20247
       path: backend/tests/test_email_delivery_feedback.py
-      line: 130
+      line: 163
       name: test_environment_tags_and_legacy_scope_require_local_hashed_identity
       surface: rest_api
     - &id20248
       path: backend/tests/test_email_delivery_feedback.py
-      line: 145
+      line: 178
       name: test_eligibility_has_no_cache_dependency_and_database_failure_is_closed
       surface: rest_api
     - &id20249
       path: backend/tests/test_email_delivery_feedback.py
-      line: 159
+      line: 192
       name: test_actual_directus_http_errors_cannot_be_interpreted_as_empty_history
       surface: rest_api
     - &id20250
       path: backend/tests/test_email_delivery_feedback.py
-      line: 174
+      line: 207
       name: test_provider_newsletter_opt_out_does_not_block_account_security_mail
       surface: rest_api
     - &id20251
       path: backend/tests/test_email_delivery_feedback.py
-      line: 183
+      line: 216
       name: test_global_ignore_and_expired_cooldown
       surface: rest_api
     - &id20252
       path: backend/tests/test_email_delivery_feedback.py
-      line: 195
+      line: 228
       name: test_concurrent_newer_delivered_event_wins_compare_and_swap
       surface: rest_api
     - &id20253
       path: backend/tests/test_email_delivery_feedback.py
-      line: 217
+      line: 250
       name: test_poll_to_durable_state_and_sender_alert_is_separate_and_idempotent
       surface: rest_api
     - &id20254
       path: backend/tests/test_email_delivery_feedback.py
-      line: 247
+      line: 280
       name: test_read_only_pagination_is_bounded_and_http_failure_never_reports_healthy
       surface: rest_api
     - &id20255
       path: backend/tests/test_email_delivery_feedback.py
-      line: 268
+      line: 301
       name: test_isolated_directus_suppression_roundtrip
       surface: rest_api
     - &id20256
       path: backend/tests/test_email_delivery_feedback.py
-      line: 324
+      line: 357
       name: test_opt_in_brevo_read_only_event_contract
       surface: rest_api
     - &id20257
@@ -163052,77 +163052,77 @@ assertions:
       surface: rest_api
     - &id20583
       path: backend/tests/test_email_delivery_feedback.py
-      line: 81
+      line: 114
       name: test_reason_classification
       surface: rest_api
     - &id20584
       path: backend/tests/test_email_delivery_feedback.py
-      line: 86
+      line: 119
       name: test_replay_and_out_of_order_leave_original_cooldown_unchanged
       surface: rest_api
     - &id20585
       path: backend/tests/test_email_delivery_feedback.py
-      line: 96
+      line: 129
       name: test_unknown_failure_needs_three_distinct_events_and_never_blocks_forever
       surface: rest_api
     - &id20586
       path: backend/tests/test_email_delivery_feedback.py
-      line: 108
+      line: 141
       name: test_retries_for_one_message_do_not_count_as_distinct_failures
       surface: rest_api
     - &id20587
       path: backend/tests/test_email_delivery_feedback.py
-      line: 122
+      line: 155
       name: test_delivered_does_not_clear_permanent_recipient_failure
       surface: rest_api
     - &id20588
       path: backend/tests/test_email_delivery_feedback.py
-      line: 130
+      line: 163
       name: test_environment_tags_and_legacy_scope_require_local_hashed_identity
       surface: rest_api
     - &id20589
       path: backend/tests/test_email_delivery_feedback.py
-      line: 145
+      line: 178
       name: test_eligibility_has_no_cache_dependency_and_database_failure_is_closed
       surface: rest_api
     - &id20590
       path: backend/tests/test_email_delivery_feedback.py
-      line: 159
+      line: 192
       name: test_actual_directus_http_errors_cannot_be_interpreted_as_empty_history
       surface: rest_api
     - &id20591
       path: backend/tests/test_email_delivery_feedback.py
-      line: 174
+      line: 207
       name: test_provider_newsletter_opt_out_does_not_block_account_security_mail
       surface: rest_api
     - &id20592
       path: backend/tests/test_email_delivery_feedback.py
-      line: 183
+      line: 216
       name: test_global_ignore_and_expired_cooldown
       surface: rest_api
     - &id20593
       path: backend/tests/test_email_delivery_feedback.py
-      line: 195
+      line: 228
       name: test_concurrent_newer_delivered_event_wins_compare_and_swap
       surface: rest_api
     - &id20594
       path: backend/tests/test_email_delivery_feedback.py
-      line: 217
+      line: 250
       name: test_poll_to_durable_state_and_sender_alert_is_separate_and_idempotent
       surface: rest_api
     - &id20595
       path: backend/tests/test_email_delivery_feedback.py
-      line: 247
+      line: 280
       name: test_read_only_pagination_is_bounded_and_http_failure_never_reports_healthy
       surface: rest_api
     - &id20596
       path: backend/tests/test_email_delivery_feedback.py
-      line: 268
+      line: 301
       name: test_isolated_directus_suppression_roundtrip
       surface: rest_api
     - &id20597
       path: backend/tests/test_email_delivery_feedback.py
-      line: 324
+      line: 357
       name: test_opt_in_brevo_read_only_event_contract
       surface: rest_api
     - &id20598

@@ -16,6 +16,8 @@ from uuid import NAMESPACE_URL, uuid5
 
 import httpx
 
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
+
 logger = logging.getLogger(__name__)
 COLLECTION = "email_delivery_suppressions"
 ENVIRONMENTS = {"development", "production", "staging", "self-host", "ci", "other"}
@@ -24,6 +26,11 @@ FAILURES = {"hardbounce", "softbounce", "hardbounces", "softbounces", "blocked",
 
 class DeliveryFeedbackUnavailable(RuntimeError):
     """Eligibility or polling failed; never silently interpret this as no history."""
+
+
+def create_email_feedback_client() -> LoopBoundClient | None:
+    """Keep feedback writes on an independently authenticated workload."""
+    return create_client("OPENMATES_EMAIL_FEEDBACK_BACKEND", "OPENMATES_DATA_EMAIL_FEEDBACK_TOKEN")
 
 
 def delivery_environment(value: str | None = None) -> str:
@@ -227,25 +234,31 @@ async def apply_event(directus, event: dict, *, environment: str) -> bool:
 
 
 async def update_suppression_if_version(directus, row: dict, expected_version: int) -> dict | None:
-    """Scoped atomic CMS endpoint; generic Directus updateMany is not a CAS."""
+    """Apply the event through the selected scope and its atomic version check."""
     try:
-        token = await directus.ensure_auth_token(admin_required=True)
-        if not token:
-            raise DeliveryFeedbackUnavailable("Delivery feedback admin auth unavailable")
-        response = await directus._make_api_request(
-            "POST", f"{directus.base_url}/email-delivery-feedback/",
-            headers={"Authorization": f"Bearer {token}"},
-            json={"id": row["id"], "expected_version": expected_version, "data": row},
-        )
+        payload = {"id": row["id"], "expected_version": expected_version, "data": row}
+        client = getattr(directus, "_email_feedback_client", None)
+        if client is not None:
+            response = await client.post("/internal/v1/email-delivery-feedback", json=payload)
+        else:
+            token = await directus.ensure_auth_token(admin_required=True)
+            if not token:
+                raise DeliveryFeedbackUnavailable("Delivery feedback admin auth unavailable")
+            response = await directus._make_api_request(
+                "POST", f"{directus.base_url}/email-delivery-feedback/",
+                headers={"Authorization": f"Bearer {token}"},
+                json=payload,
+            )
         if response is not None and response.status_code == 409:
             return None
         if response is None or response.status_code != 200:
             raise DeliveryFeedbackUnavailable("Delivery feedback atomic update unavailable")
-        saved = response.json().get("data")
+        decoded = response.json()
+        saved = decoded.get("data") if isinstance(decoded, dict) else None
         if not isinstance(saved, dict) or saved.get("id") != row["id"] or saved.get("version") != expected_version + 1:
             raise DeliveryFeedbackUnavailable("Delivery feedback atomic response invalid")
         return saved
-    except Exception as exc:
+    except (httpx.HTTPError, ValueError) as exc:
         raise DeliveryFeedbackUnavailable("Delivery feedback atomic update unavailable") from exc
 
 

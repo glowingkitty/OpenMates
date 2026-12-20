@@ -97,7 +97,7 @@ WORKFLOW_WRITE_COLLECTIONS = (
     "workflow_input_mutations,workflow_input_sessions,workflow_runs,"
     "workflow_template_projections,workflow_triggers"
 )
-AUDITED_WRITE_AREAS = frozenset({"writes", "workflow-writes", "server-admins"})
+AUDITED_WRITE_AREAS = frozenset({"writes", "workflow-writes", "server-admins", "email-feedback"})
 AUDIT_SETTING = "OPENMATES_DATA_WRITE_ACCOUNTABILITY"
 AREAS = {
     "chat": {
@@ -201,12 +201,25 @@ AREAS = {
     },
     "privacy-snapshot": {
         "requires": ("reads", "rust"),
+        "migration_through": "0023_personal_privacy_snapshot.sql",
         "workloads": (
             Workload("openmates_privacy_snapshot_reader", "om_data_privacy_snapshot",
                      "OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL", "OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN"),
         ),
         "rust": {"OPENMATES_PRIVACY_SNAPSHOT_BACKEND": "rust"},
         "directus": {"OPENMATES_PRIVACY_SNAPSHOT_BACKEND": "directus"},
+    },
+    "email-feedback": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0025_email_feedback_writer.sql",
+        "workloads": (
+            Workload("openmates_items_writer", "om_data_items_write",
+                     "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),
+            Workload("openmates_email_feedback_writer", "om_data_email_feedback_write",
+                     "OPENMATES_DATA_EMAIL_FEEDBACK_DATABASE_URL", "OPENMATES_DATA_EMAIL_FEEDBACK_TOKEN"),
+        ),
+        "rust": {"OPENMATES_EMAIL_FEEDBACK_BACKEND": "rust"},
+        "directus": {"OPENMATES_EMAIL_FEEDBACK_BACKEND": "directus"},
     },
 }
 
@@ -414,7 +427,10 @@ def switch(area: str, target: str, session: str, dry_run: bool) -> None:
             raise RuntimeError(f"Run provision --area {area} first (missing: {', '.join(missing) or 'URL'})")
         # A switch only rebuilds the Python services; grants for newly routed tables
         # come from migrations, which provision applies.
-        if pending := pending_migrations():
+        pending = pending_migrations()
+        if through := AREAS[area].get("migration_through"):
+            pending = [name for name in pending if name <= through]
+        if pending:
             raise RuntimeError(f"Run provision --area {area} first (pending migrations: {', '.join(pending)})")
         if required := AREAS[area].get("requires"):
             base, base_target = required

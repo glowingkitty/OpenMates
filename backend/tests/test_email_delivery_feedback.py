@@ -16,6 +16,7 @@ from backend.core.api.app.services.email_delivery_feedback import (
     reconcile_delivery_feedback, reconcile_events, transition,
     update_suppression_if_version,
 )
+from backend.core.api.app.services.directus.items_gateway_routing import routes_to_gateway_write
 
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
 EMAIL = "receiver@example.test"
@@ -63,6 +64,38 @@ class MemoryDirectus:
             return httpx.Response(409, json={"error": {"code": "version_conflict"}})
         self.rows[item_id] = dict(data)
         return httpx.Response(200, json={"data": data})
+
+
+# contract-test: infrastructure
+@pytest.mark.asyncio
+async def test_selected_feedback_workload_never_uses_cms_admin_auth():
+    client = SimpleNamespace(post=AsyncMock(side_effect=[
+        httpx.Response(409, json={"error": {"code": "version_conflict"}}),
+        httpx.Response(503),
+    ]))
+    store = SimpleNamespace(
+        _email_feedback_client=client,
+        ensure_auth_token=AsyncMock(),
+        _make_api_request=AsyncMock(),
+    )
+    row = {"id": "test-item", "version": 2}
+    assert await update_suppression_if_version(store, row, 1) is None
+    with pytest.raises(DeliveryFeedbackUnavailable):
+        await update_suppression_if_version(store, row, 1)
+    store.ensure_auth_token.assert_not_awaited()
+    store._make_api_request.assert_not_awaited()
+
+
+# contract-test: infrastructure
+def test_feedback_switch_routes_creates_but_keeps_updates_in_the_cas_endpoint(monkeypatch):
+    base = "http://isolated-directus.test"
+    path = f"{base}/items/{COLLECTION}"
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    monkeypatch.setenv("OPENMATES_EMAIL_FEEDBACK_BACKEND", "directus")
+    assert not routes_to_gateway_write("POST", path, base)
+    monkeypatch.setenv("OPENMATES_EMAIL_FEEDBACK_BACKEND", "rust")
+    assert routes_to_gateway_write("POST", path, base)
+    assert not routes_to_gateway_write("PATCH", f"{path}/test-item", base)
 
 
 @pytest.mark.parametrize("kind,reason,expected", [

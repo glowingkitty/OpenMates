@@ -59,6 +59,7 @@ from backend.core.api.app.services.directus.user_plan_methods import UserPlanMet
 from backend.core.api.app.services.directus.user_task_methods import UserTaskMethods
 from backend.core.api.app.services.directus.admin_methods import AdminMethods # Import AdminMethods class
 from backend.core.api.app.services.personal_privacy_snapshot import create_personal_privacy_snapshot_client
+from backend.core.api.app.services.email_delivery_feedback import create_email_feedback_client
 
 from backend.core.api.app.services.directus.health_event_methods import (
     HealthEventMethods,
@@ -253,6 +254,7 @@ class DirectusService:
         self.user_task = UserTaskMethods(self) # Initialize Tasks V1 user-facing task methods
         self.admin = AdminMethods(self) # Initialize AdminMethods
         self._personal_privacy_snapshot_client = create_personal_privacy_snapshot_client()
+        self._email_feedback_client = create_email_feedback_client()
         self._health_event_reader = create_health_event_reader()
         self._health_event_writer = create_health_event_writer()
         self.health_event = HealthEventMethods(self, self._health_event_reader, self._health_event_writer)
@@ -350,6 +352,8 @@ class DirectusService:
             await self._personal_chat_draft_writer.aclose()
         if self._personal_privacy_snapshot_client is not None:
             await self._personal_privacy_snapshot_client.aclose()
+        if self._email_feedback_client is not None:
+            await self._email_feedback_client.aclose()
         if self._upload_image_index_reader is not None:
             await self._upload_image_index_reader.aclose()
         await self._client.aclose()

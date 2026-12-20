@@ -9,6 +9,7 @@ mod chat_message_window;
 mod chat_model_preferences;
 mod chat_sync_changes;
 mod chat_sync_feed;
+mod email_feedback;
 mod health_event_write;
 mod health_events;
 mod inspiration_audit;
@@ -334,6 +335,11 @@ async fn run() -> Result<(), StartupError> {
         let token = register_token("OPENMATES_DATA_SERVER_ADMIN_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(server_admin_grants::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_EMAIL_FEEDBACK_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_EMAIL_FEEDBACK_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_write_workload(&url, 2).await?;
+        router = router.merge(email_feedback::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL")? {
         let token = register_token("OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN", &mut workload_tokens)?;

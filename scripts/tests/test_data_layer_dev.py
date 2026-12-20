@@ -201,6 +201,18 @@ def test_audit_identity_requires_one_active_account(monkeypatch):
         helper.provision_audit_identity({"DATABASE_ADMIN_EMAIL": "fixture@example.org"})
 
 
+def test_privacy_switch_checks_its_own_migration(tmp_path, monkeypatch):
+    _root_env(tmp_path, monkeypatch, OPENMATES_DATA_ITEMS_BACKEND="rust", OPENMATES_DATA_ITEMS_COLLECTIONS="*",
+              OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN="fixture")
+    monkeypatch.setattr(helper, "python_services", lambda: ["api"])
+    monkeypatch.setattr(helper, "pending_migrations", lambda: ["0024_items_write_accountability.sql"])
+    helper.switch("privacy-snapshot", "rust", "s1", dry_run=True)
+
+    monkeypatch.setattr(helper, "pending_migrations", lambda: ["0023_personal_privacy_snapshot.sql"])
+    with pytest.raises(RuntimeError, match="pending migrations: 0023_personal_privacy_snapshot.sql"):
+        helper.switch("privacy-snapshot", "rust", "s1", dry_run=True)
+
+
 def test_switch_to_rust_is_refused_while_a_migration_is_not_applied(tmp_path, monkeypatch):
     # A newly routed table gets its grant from a migration; switching first would send
     # its writes to a gateway role that may not touch it yet (permission denied).
