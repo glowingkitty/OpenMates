@@ -162,6 +162,7 @@ async function measureOpen(page: any, frames: { at: number; dir: string; type: s
 		// appears above or below the visible area is lazy rendering, not pop-in. A late slot
 		// counts as visible pop-in when it appears inside the visible chat area.
 		w.__openSpeedSeen = new WeakSet<Element>();
+		w.__openSpeedHeldSlots = new WeakSet<Element>();
 		// Contentless element label for diagnostics: tag, test id or first class, embed type,
 		// and the index and role of its message.
 		w.__openSpeedLabel = (node: Node | null): string => {
@@ -196,6 +197,15 @@ async function measureOpen(page: any, frames: { at: number; dir: string; type: s
 				for (const el of slotElements) {
 					if (w.__openSpeedSeen.has(el)) continue;
 					w.__openSpeedSeen.add(el);
+					// A card that takes the place of a placeholder already shown is the approved fade-in,
+					// not a pop-in; a placeholder that itself appears late still counts.
+					const isHost = el.hasAttribute('data-embed-loading-placeholder-host');
+					if (isHost && el.parentElement) w.__openSpeedHeldSlots.add(el.parentElement);
+					if (!isHost) {
+						let held = false;
+						for (let a = el.parentElement; a && a !== history; a = a.parentElement) if (w.__openSpeedHeldSlots.has(a)) { held = true; break; }
+						if (held) continue;
+					}
 					if (state.slotMounts.length < 24) state.slotMounts.push(`${Math.round(performance.now() - (state.clickAt as number))}ms ${w.__openSpeedLabel(el)}${el.closest('p') ? ' in-paragraph' : ''}`);
 					if (state.firstAt === null) continue;
 					if (w.__openSpeedOnScreen(el)) {
@@ -250,7 +260,10 @@ async function measureOpen(page: any, frames: { at: number; dir: string; type: s
 		s.firstAt = s.clickAt + firstMs;
 		const history = document.querySelector('[data-testid="chat-history-content"]');
 		s.embedsAtFirst = (window as any).__openSpeedSlots(history);
-		for (const el of (window as any).__openSpeedSlotElements(history)) (window as any).__openSpeedSeen.add(el);
+		for (const el of (window as any).__openSpeedSlotElements(history)) {
+			(window as any).__openSpeedSeen.add(el);
+			if (el.hasAttribute('data-embed-loading-placeholder-host') && el.parentElement) (window as any).__openSpeedHeldSlots.add(el.parentElement);
+		}
 		s.cardsAtFirst = history?.querySelectorAll('[data-embed-id]').length ?? 0;
 		s.placeholdersAtFirst = history?.querySelectorAll('[data-embed-loading-placeholder-host]').length ?? 0;
 		s.heightAtFirst = Math.round(history?.getBoundingClientRect().height ?? 0);

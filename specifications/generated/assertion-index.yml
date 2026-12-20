@@ -100508,7 +100508,7 @@ assertions:
       surface: gui.apple
     - &id12557
       path: frontend/apps/web_app/tests/real-inference-chat-open-speed.spec.ts
-      line: 328
+      line: 341
       name: opening a chat shows its text at once and nothing shifts afterwards
       surface: gui.web
     - &id12558
@@ -101386,7 +101386,7 @@ assertions:
     direct_tests:
     - &id12631
       path: frontend/apps/web_app/tests/real-inference-chat-open-speed.spec.ts
-      line: 328
+      line: 341
       name: opening a chat shows its text at once and nothing shifts afterwards
       surface: gui.web
     supporting_tests: []
@@ -125991,7 +125991,7 @@ assertions:
       surface: gui.web
     - &id15881
       path: frontend/apps/web_app/tests/real-inference-chat-open-speed.spec.ts
-      line: 328
+      line: 341
       name: opening a chat shows its text at once and nothing shifts afterwards
       surface: gui.web
     - &id15882
