@@ -24,6 +24,7 @@
 	import { browser } from '$app/environment';
 	import { setupI18n } from '@repo/ui/i18n/setup';
 	import { page, updated } from '$app/state';
+	import { activateNewAppShellVersion } from '$lib/appShellCache';
 	import { beforeNavigate } from '$app/navigation';
 	import { installContentZoom } from '$lib/actions/contentZoom';
 
@@ -126,12 +127,15 @@
 		if (updateReloadStarted) return;
 		updateReloadStarted = true;
 
-		if (targetUrl) {
-			window.location.href = targetUrl;
-			return;
-		}
-
-		window.location.reload();
+		// Apple app: the device-kept shell serves the reload, so let the new
+		// version take over first (TASK-6546). Browsers: no worker, no wait.
+		void activateNewAppShellVersion().then(() => {
+			if (targetUrl) {
+				window.location.href = targetUrl;
+				return;
+			}
+			window.location.reload();
+		});
 	}
 
 	onMount(() => {

@@ -85,6 +85,27 @@ assertions:
       refreshes it in the background with a cookie-less request, and loads from
       the network instead when the page has not reported ready within 12 seconds.
     depends_on: [examples.shell]
+  - id: apple-web-interface.shell.device-app-shell
+    type: behavior
+    must: >
+      Inside the Apple app on an app-bound host (Info.plist WKAppBoundDomains),
+      the web app registers its service worker, which keeps the version's start
+      document and the files it loads (same origin, GET, scripts, styles, fonts,
+      images; never API calls, auth requests or user data), serves the start
+      document from the device at once (online, offline or with the server
+      failing), keeps hashed files cache-first, keeps the previous version's
+      files, and lets a new version take over only at the next launch or a
+      deliberate update reload. Browsers register no web-app service worker.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.shell.never-raw-server-error
+    type: behavior
+    must: >
+      The app never shows a raw server error page: a 5xx answer to the app's own
+      page is refused and the kept page stays (or shows) while the load is
+      retried quietly (2 s, 5 s, 15 s, then every 30 s), and a failed load of an
+      outdated code file or an unexpected 5xx error in the web app reloads once
+      quietly (at most once per 30 seconds) before any error text shows.
+    depends_on: [examples.shell]
   - id: apple-web-interface.bridge.native-media-grant
     type: security
     must: >

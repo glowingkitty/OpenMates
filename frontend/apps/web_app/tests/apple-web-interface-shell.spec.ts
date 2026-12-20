@@ -15,6 +15,11 @@ const { getTestAccount } = require('./signup-flow-helpers');
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
 const { keepAuthCookiesOnPlainHttpWebKit } = require('./helpers/webkit-local-cookies');
 
+// The app shell's service worker (TASK-6546) is not under test here; once it
+// controls the page Playwright no longer routes its requests, so the WebKit
+// cookie shim above would stop seeing /v1/auth/ responses.
+test.use({ serviceWorkers: 'block' });
+
 const { email: TEST_EMAIL, password: TEST_PASSWORD, otpKey: TEST_OTP_KEY } = getTestAccount();
 
 const SHELL_SCRIPT = `

@@ -149,6 +149,32 @@ export function nativeHaptic(cue: NativeHapticCue = "tap"): void {
   });
 }
 
+/**
+ * Tells the app whether the web app's files are kept on the device (the app
+ * shell service worker), so the next launch loads through it instead of the
+ * app's kept start document (TASK-6546). Fire and forget.
+ */
+export function reportNativeAppShellKept(kept: boolean): void {
+  if (!isNativeAppShell()) return;
+  call("appShell", { kept }).catch(() => {
+    console.warn("[NativeAppShell] app shell state not reported");
+  });
+}
+
+let chatVisibleReported = false;
+
+/**
+ * Tells the app once per page load that the first chat's messages are on
+ * screen, so the app logs launch-to-chat time (TASK-6546). Timing only.
+ */
+export function reportNativeChatVisible(): void {
+  if (chatVisibleReported || !isNativeAppShell()) return;
+  chatVisibleReported = true;
+  call("chatVisible").catch(() => {
+    console.warn("[NativeAppShell] chat visible signal failed");
+  });
+}
+
 let started = false;
 
 /**

@@ -21,6 +21,11 @@ const {
 const { getE2EDebugUrl, withMockMarker } = require('./signup-flow-helpers');
 const { keepAuthCookiesOnPlainHttpWebKit } = require('./helpers/webkit-local-cookies');
 
+// The app shell's service worker (TASK-6546) is not under test here; once it
+// controls the page Playwright no longer routes its requests, so the WebKit
+// cookie shim would stop seeing /v1/auth/ responses.
+test.use({ serviceWorkers: 'block' });
+
 const IPHONE_VIEWPORT = { width: 390, height: 844 };
 
 const SHELL_SCRIPT = `

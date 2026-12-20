@@ -49,6 +49,15 @@ final class WebShellBridge: NSObject {
             replyHandler(helloReply(), nil)
         case "ready":
             replyHandler(["elapsedMS": controller.pageDidBecomeReady()], nil)
+        case "chatVisible":
+            replyHandler(["elapsedMS": controller.chatDidBecomeVisible()], nil)
+        case "appShell":
+            guard let kept = body["kept"] as? Bool else {
+                replyHandler(nil, "invalid-message")
+                return
+            }
+            controller.appShellKeptDidChange(kept)
+            replyHandler(["ok": true], nil)
         case "theme":
             if let dark = body["dark"] as? Bool { controller.pageThemeDidChange(isDark: dark) }
             replyHandler(["ok": true], nil)

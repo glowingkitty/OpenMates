@@ -149,5 +149,10 @@
 	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>OpenMates uses your photo library when you choose an image to attach to a chat.</string>
+	<key>WKAppBoundDomains</key>
+	<array>
+		<string>openmates.org</string>
+		<string>app.dev.openmates.org</string>
+	</array>
 </dict>
 </plist>

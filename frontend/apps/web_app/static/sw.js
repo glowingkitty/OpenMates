@@ -1,4 +1,6 @@
-// OpenMates no longer ships a web-app service worker.
+// OpenMates no longer ships a web-app service worker for browsers. (The Apple
+// app's web interface registers src/service-worker.ts as /service-worker.js;
+// browsers never do, see docs/architecture/apple/web-interface-shell.md.)
 //
 // This file only exists so old Workbox installations that request /sw.js during
 // their update check receive an unregistering worker instead of a 404. It must

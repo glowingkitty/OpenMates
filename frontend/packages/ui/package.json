@@ -30,6 +30,10 @@
     "./components/*": "./src/components/*",
     "./types/embedPreviewPresentation": "./src/types/embedPreviewPresentation.ts",
     "./types/recommendations": "./src/types/recommendations.ts",
+    "./services/nativeAppShell": {
+      "types": "./src/services/nativeAppShell.ts",
+      "default": "./src/services/nativeAppShell.ts"
+    },
     "./services/voiceCall": {
       "types": "./src/services/voiceCall.ts",
       "default": "./src/services/voiceCall.ts"

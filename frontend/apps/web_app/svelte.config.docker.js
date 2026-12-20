@@ -8,6 +8,12 @@ const config = {
 		runes: true
 	},
 	kit: {
+		serviceWorker: {
+			// src/service-worker.ts runs only inside the Apple app's web interface
+			// and is registered there by $lib/appShellCache (TASK-6546); browsers
+			// keep no web-app service worker (static/sw.js).
+			register: false
+		},
 		adapter: adapter({
 			pages: 'build',
 			assets: 'build',

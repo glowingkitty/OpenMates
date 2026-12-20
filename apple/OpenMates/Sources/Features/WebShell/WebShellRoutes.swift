@@ -3,7 +3,8 @@
 //
 // Design: docs/architecture/apple/web-interface-shell.md
 // Specification: specifications/features/apple-web-interface/specification.yml
-// Assertions: apple-web-interface.push.tap-opens-chat, apple-web-interface.shell.offline-cached-start
+// Assertions: apple-web-interface.push.tap-opens-chat, apple-web-interface.shell.offline-cached-start,
+//   apple-web-interface.shell.device-app-shell, apple-web-interface.shell.never-raw-server-error
 
 import Foundation
 import WebKit
@@ -51,6 +52,30 @@ enum WebShellRoutes {
         let trusted = originProtocol.lowercased() == "https" && !appHost.isEmpty
             && originHost.lowercased() == appHost.lowercased() && originPort == 0
         return trusted ? .grant : .deny
+    }
+
+    /// The hosts listed under `WKAppBoundDomains` in the app's Info.plist.
+    static var bundleAppBoundDomains: [String] {
+        Bundle.main.object(forInfoDictionaryKey: "WKAppBoundDomains") as? [String] ?? []
+    }
+
+    /// Only an app-bound host can run the web app's service worker inside the
+    /// app (WebKit's rule), so only there the shell limits navigation to those
+    /// hosts. Other servers (self-hosted) load as before, without it.
+    static func isAppBoundHost(_ host: String, boundDomains: [String]) -> Bool {
+        let host = host.lowercased()
+        return !host.isEmpty && boundDomains.contains { $0.lowercased() == host }
+    }
+
+    /// A server error page for the whole app (not an embedded frame) is never shown.
+    static func isServerErrorPage(statusCode: Int, isMainFrame: Bool) -> Bool {
+        isMainFrame && statusCode >= 500
+    }
+
+    /// Quiet retries while the server fails: 2 s, 5 s, 15 s, then every 30 s.
+    static func serverRetryDelay(attempt: Int) -> Duration {
+        let seconds = [2, 5, 15]
+        return .seconds(attempt < seconds.count ? seconds[max(attempt, 0)] : 30)
     }
 
     private static func encode(_ value: String) -> String {

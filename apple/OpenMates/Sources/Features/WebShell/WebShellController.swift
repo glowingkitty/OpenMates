@@ -11,6 +11,12 @@
 // small HTML document plus data. That document is sent `no-store`, so the app
 // keeps its own copy (`WebShellDocumentSnapshot`) and shows it at once, online
 // or offline, then refreshes it in the background (TASK-6155).
+// App shell on the device (TASK-6546, owner report on TestFlight 118): on the
+// app-bound hosts (Info.plist `WKAppBoundDomains`) the web app's service worker
+// keeps the start document and its files; once the page reports it is in place,
+// launches load the real URL and the worker answers from the device, online,
+// offline or with the server down. A server error page (5xx) is never shown:
+// the kept page stays and the load is retried quietly.
 //
 // Security: encryption, keys, sync and permission checks are the web app's own,
 // unchanged. The data store is WebKit's persistent default store for this app
@@ -22,7 +28,8 @@
 // Specification: specifications/features/apple-web-interface/specification.yml
 // Assertions: apple-web-interface.shell.real-origin, apple-web-interface.shell.foreign-hosts-external,
 //   apple-web-interface.shell.offline-cached-start, apple-web-interface.bridge.app-origin-only,
-//   apple-web-interface.shell.instant-start, apple-web-interface.bridge.native-media-grant
+//   apple-web-interface.shell.instant-start, apple-web-interface.bridge.native-media-grant,
+//   apple-web-interface.shell.device-app-shell, apple-web-interface.shell.never-raw-server-error
 
 #if os(iOS)
 import Combine
@@ -50,6 +57,10 @@ final class WebShellController: NSObject, ObservableObject {
     static let snapshotReadyTimeout: Duration = .seconds(12)
     private var cancellables: Set<AnyCancellable> = []
     private var downloads: [ObjectIdentifier: URL] = [:]
+    private var serverRetry: Task<Void, Never>?
+    private var serverRetryAttempt = 0
+    private var chatVisible = false
+    private var startSource = "network"
     private let launchUptime = ProcessInfo.processInfo.systemUptime
 
     override init() {
@@ -62,6 +73,9 @@ final class WebShellController: NSObject, ObservableObject {
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.preferences.isElementFullscreenEnabled = true
         configuration.applicationNameForUserAgent = Self.userAgentSuffix
+        // The service worker runs inside the app only for app-bound hosts.
+        configuration.limitsNavigationsToAppBoundDomains = WebShellRoutes.isAppBoundHost(
+            appOrigin.host() ?? "", boundDomains: WebShellRoutes.bundleAppBoundDomains)
         let content = WKUserContentController()
         content.addUserScript(WKUserScript(source: WebShellBridge.documentStartScript,
                                            injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -94,7 +108,15 @@ final class WebShellController: NSObject, ObservableObject {
         guard !hasStartedLoading else { return }
         hasStartedLoading = true
         appOrigin = ServerConfiguration.current.webAppURL
-        if !loadFromSnapshot() { load(cachePolicy: .useProtocolCachePolicy) }
+        if appShellKept {
+            // The service worker answers from the device; no network wait.
+            startSource = "device_app_shell"
+            load(cachePolicy: .useProtocolCachePolicy)
+        } else if loadFromSnapshot() {
+            startSource = "kept_start_page"
+        } else {
+            load(cachePolicy: .useProtocolCachePolicy)
+        }
         let origin = appOrigin
         let snapshot = snapshot
         Task.detached(priority: .utility) { await snapshot.refresh(origin: origin) }
@@ -139,6 +161,36 @@ final class WebShellController: NSObject, ObservableObject {
             self.load(cachePolicy: .useProtocolCachePolicy)
         }
         return true
+    }
+
+    private var appShellKeptKey: String { "webShell.appShellKept." + (appOrigin.host()?.lowercased() ?? "") }
+
+    /// True once the page reported that its service worker keeps the app's files.
+    private var appShellKept: Bool {
+        webView.configuration.limitsNavigationsToAppBoundDomains
+            && UserDefaults.standard.bool(forKey: appShellKeptKey)
+    }
+
+    func appShellKeptDidChange(_ kept: Bool) {
+        NativeDiagnostics.event("web_shell_app_shell_kept", category: "app_interface", flags: ["kept": kept])
+        UserDefaults.standard.set(kept, forKey: appShellKeptKey)
+    }
+
+    /// The server answered the start with an error page: keep or show the kept
+    /// page and try again quietly; the error page itself never shows.
+    private func serverDidFail(statusCode: Int) {
+        NativeDiagnostics.warning("Web shell start answered \(statusCode); showing the kept page and retrying",
+                                  category: "app_interface")
+        if !pageReady && !loadedFromSnapshot && loadFromSnapshot() { return }
+        guard !pageReady else { return }
+        serverRetry?.cancel()
+        let delay = WebShellRoutes.serverRetryDelay(attempt: serverRetryAttempt)
+        serverRetryAttempt += 1
+        serverRetry = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled, !self.pageReady else { return }
+            self.load(cachePolicy: .useProtocolCachePolicy)
+        }
     }
 
     // MARK: Routing from native (notification taps, links)
@@ -196,6 +248,21 @@ final class WebShellController: NSObject, ObservableObject {
 
     // MARK: Bridge callbacks
 
+    /// The first chat's messages are on screen: the launch time Marco judges.
+    func chatDidBecomeVisible() -> Int {
+        let elapsed = Int((ProcessInfo.processInfo.systemUptime - launchUptime) * 1000)
+        if !chatVisible {
+            chatVisible = true
+            NativeDiagnostics.event("web_shell_chat_visible", category: "app_interface",
+                                    flags: ["device_app_shell": startSource == "device_app_shell",
+                                            "kept_start_page": startSource == "kept_start_page"],
+                                    counts: ["elapsed_ms": elapsed])
+            NativeDiagnostics.info("Web shell chat visible after \(elapsed) ms (\(startSource))",
+                                   category: "app_interface")
+        }
+        return elapsed
+    }
+
     func pageDidBecomeReady() -> Int {
         let elapsed = Int((ProcessInfo.processInfo.systemUptime - launchUptime) * 1000)
         if !pageReady {
@@ -204,6 +271,8 @@ final class WebShellController: NSObject, ObservableObject {
         }
         pageReady = true
         snapshotWatchdog?.cancel()
+        serverRetry?.cancel()
+        serverRetryAttempt = 0
         if let pendingChat {
             self.pendingChat = nil
             openChat(chatID: pendingChat.chatID, embedID: pendingChat.embedID)
@@ -270,7 +339,13 @@ extension WebShellController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async
         -> WKNavigationResponsePolicy {
-        navigationResponse.canShowMIMEType ? .allow : .download
+        if let http = navigationResponse.response as? HTTPURLResponse,
+           WebShellRoutes.isServerErrorPage(statusCode: http.statusCode,
+                                            isMainFrame: navigationResponse.isForMainFrame) {
+            serverDidFail(statusCode: http.statusCode)
+            return .cancel
+        }
+        return navigationResponse.canShowMIMEType ? .allow : .download
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {

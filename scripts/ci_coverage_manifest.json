@@ -1084,6 +1084,7 @@
         "location-security-flow.spec.ts",
         "long-chat-history.spec.ts",
         "apple-web-interface-shell.spec.ts",
+        "apple-web-interface-offline-start.spec.ts",
         "logout-blocked-userdb-relogin.spec.ts",
         "model-toggle-settings.spec.ts",
         "mistral-large4-model-picker.spec.ts",

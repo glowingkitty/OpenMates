@@ -617,7 +617,7 @@ specifications:
     version: 1
     status: draft
     path: features/apple-web-interface
-    fingerprint: 654cc6ce98edb92f2109ee6b847d04fc8154c6a6d413411d0d667c1b3f7ffbe3
+    fingerprint: 91cfc3450e71be5333b9252434e18ec48c2025f84221394fd2b7493be699bd62
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8428,6 +8428,22 @@ assertions:
     specification_id: feature.apple-web-interface
     type: behavior
     fingerprint: 0f537ebf1a711621500d4c9500fdcf8e96774bb1e4d1cc98bb3d87b0a8bb0977
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.shell.device-app-shell:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: daafbea9cc8168c62295f11481d5f969be5801e518319da110c95af71338aa35
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.shell.never-raw-server-error:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: 1076efff410662dfb53884f627a55272fa65a3e3e69cfc965faff9c6e47ece1b
     required_applies_to:
     - gui.web
     - gui.apple

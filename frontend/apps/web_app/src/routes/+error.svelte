@@ -16,8 +16,18 @@
     import { onMount } from 'svelte';
     import { page } from '$app/stores';
     import { goto } from '$app/navigation';
+    import { recoverFromOutdatedCode } from '$lib/appShellCache';
+
+    // An unexpected error (500, usually outdated code after a deploy): reload
+    // once quietly; the message shows only when that already failed (TASK-6546).
+    // Deliberate errors (403 and others below 500) show at once.
+    let showError = $state($page.status < 500);
 
     onMount(() => {
+        if ($page.status >= 500) {
+            showError = !recoverFromOutdatedCode(`error ${$page.status}`);
+            return;
+        }
         // Only handle 404 errors — let other errors render normally
         if ($page.status === 404) {
             const failedPath = $page.url.pathname + ($page.url.search || '');
@@ -29,7 +39,7 @@
     });
 </script>
 
-{#if $page.status !== 404}
+{#if $page.status !== 404 && showError}
     <!-- Non-404 errors: render a minimal error UI -->
     <div class="error-page">
         <h1>{$page.status}</h1>

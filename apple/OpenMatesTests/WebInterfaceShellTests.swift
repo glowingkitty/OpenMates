@@ -138,5 +138,26 @@ final class WebInterfaceShellTests: XCTestCase {
         haptics.webRequested(.accepted)
         XCTAssertEqual(played, [.lightTap, .accepted])
     }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.device-app-shell
+    func testServiceWorkerHostsAreTheAppBoundDomainsOnly() {
+        let bound = WebShellRoutes.bundleAppBoundDomains
+        XCTAssertEqual(Set(bound), ["openmates.org", "app.dev.openmates.org"])
+        XCTAssertTrue(WebShellRoutes.isAppBoundHost("openmates.org", boundDomains: bound))
+        XCTAssertTrue(WebShellRoutes.isAppBoundHost("App.Dev.OpenMates.org", boundDomains: bound))
+        XCTAssertFalse(WebShellRoutes.isAppBoundHost("openmates.example.org", boundDomains: bound))
+        XCTAssertFalse(WebShellRoutes.isAppBoundHost("", boundDomains: bound))
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.never-raw-server-error
+    func testServerErrorPagesAreNeverShownAndRetriedQuietly() {
+        XCTAssertTrue(WebShellRoutes.isServerErrorPage(statusCode: 500, isMainFrame: true))
+        XCTAssertTrue(WebShellRoutes.isServerErrorPage(statusCode: 503, isMainFrame: true))
+        XCTAssertFalse(WebShellRoutes.isServerErrorPage(statusCode: 500, isMainFrame: false))
+        XCTAssertFalse(WebShellRoutes.isServerErrorPage(statusCode: 404, isMainFrame: true))
+        XCTAssertFalse(WebShellRoutes.isServerErrorPage(statusCode: 200, isMainFrame: true))
+        XCTAssertEqual((0...5).map { WebShellRoutes.serverRetryDelay(attempt: $0) },
+                       [.seconds(2), .seconds(5), .seconds(15), .seconds(30), .seconds(30), .seconds(30)])
+    }
     #endif
 }

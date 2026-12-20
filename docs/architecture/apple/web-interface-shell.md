@@ -61,6 +61,45 @@ device store, which the web app reads before any network check and before it
 reports "ready". If "ready" does not arrive within 12 seconds (the page's files
 are gone or outdated), the shell loads from the network.
 
+## App shell on the device (TASK-6546)
+
+Owner report on TestFlight 118 (19 Dec): the first launch after an update showed
+a blank screen and then the web app's own "500 Internal Error" page; later starts
+stayed blank for seconds. The web app had been deployed six times that evening;
+the page the phone still had asked for code files the new deployment no longer
+served, and SvelteKit fell into `+error.svelte`. The dev API logged no 5xx in
+that window.
+
+- **Service worker, Apple app only.** `frontend/apps/web_app/src/service-worker.ts`
+  is registered by `$lib/appShellCache` only when the page runs inside the shell
+  (`svelte.config.js` `serviceWorker.register: false`). Browsers keep no web-app
+  service worker (`static/sw.js` stays the unregister-only worker of the 27 May
+  decision, which removed the PWA after stale cached code damaged encryption
+  metadata). It keeps the start document `/` and the files it loads, plus
+  SvelteKit `/_app/` files and `static/` files on first use: same origin, GET,
+  no query. It never touches API calls, auth requests or user data; chats stay
+  in the web app's client-side encrypted IndexedDB.
+- **Versions.** One cache per app version. The start document always comes from
+  the active version's cache, so a page and its files always match. Hashed files
+  are served from any version's cache first. A new version installs in the
+  background and waits; it takes over at the next launch, or when the update
+  notice reloads (`activateNewAppShellVersion`), never in the middle of a session.
+  On activation only this version's and the previous version's caches remain.
+- **WebKit rule.** WKWebView runs service workers only for app-bound domains:
+  `WKAppBoundDomains` in `apple/OpenMates/Resources/Info.plist` lists `openmates.org` and
+  `app.dev.openmates.org`, and the shell sets
+  `limitsNavigationsToAppBoundDomains` when the selected server is one of them
+  (other hosts open in the system browser anyway; embedded frames are not
+  limited). Self-hosted servers load as before, without a service worker.
+- **Launch.** Once the page reports `appShell {kept: true}` over the bridge, the
+  next launch loads the real URL and the worker answers from the device; before
+  that the kept start document (TASK-6155) is used.
+- **Never a raw error.** A 5xx answer to the app's own page is refused by the
+  shell; the kept page stays or shows and the load is retried quietly (2 s, 5 s,
+  15 s, then every 30 s). In the web app, a failed load of an outdated file
+  (`vite:preloadError`) or a 5xx error page reloads once quietly (at most once
+  per 30 s) before any error text shows.
+
 ## Navigation and permissions
 
 `WebShellController.swift`

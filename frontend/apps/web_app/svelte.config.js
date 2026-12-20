@@ -28,6 +28,12 @@ const config = {
 			// which return HTML instead of JS (MIME type error, blank page).
 			relative: false
 		},
+		serviceWorker: {
+			// src/service-worker.ts runs only inside the Apple app's web interface
+			// and is registered there by $lib/appShellCache (TASK-6546); browsers
+			// keep no web-app service worker (static/sw.js).
+			register: false
+		},
 		files: {
 			assets: 'static'
 		},

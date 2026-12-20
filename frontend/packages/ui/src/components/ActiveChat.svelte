@@ -59,6 +59,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     import { reportOpenedChatFrame } from '../services/rustCore/startupOpenedChats';
     import { canPreparePersonalLatestHistory, preparePersonalLatestHistory, readRustChatHistoryPage, readRustChatHistoryWindow } from '../services/rustCore/activeChatRustHistory';
     import { markOpenStage } from '../utils/openStageMarks';
+    import { reportNativeChatVisible } from '../services/nativeAppShell';
     import { getWorkspaceCacheIdentity } from '../services/workspaceQueryCache';
     import { getWorkspaceCacheEpoch } from '../services/workspaceCacheLifecycle';
     import { VisibleMessageReceipts } from '../services/visibleMessageReceipts';
@@ -11035,7 +11036,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
 
         cacheDisplayedChatWindow(chat.chat_id, thisLoadEpoch, thisLoadRevision, chat);
         // Breakdown: DOM committed, then the next frame (fixed names, no content).
-        void tick().then(() => { markOpenStage('messages-dom'); requestAnimationFrame(() => markOpenStage('messages-frame')); });
+        void tick().then(() => { markOpenStage('messages-dom'); requestAnimationFrame(() => { markOpenStage('messages-frame'); reportNativeChatVisible(); }); });
 
         // ─── Autoplay video deep link ────────────────────────────────────
         // Passed explicitly via loadChat options rather than read from window.location.hash
