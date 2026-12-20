@@ -149,6 +149,21 @@ def test_internal_generation_validation_and_unsupported_fallback(
     assert call.kwargs["headers"]["Cache-Control"] == "no-store"
 
 
+# contract-test: infrastructure
+def test_missing_rust_privacy_snapshot_cannot_fall_back_to_directus():
+    client = SimpleNamespace(post=AsyncMock(return_value=SimpleNamespace(status_code=404)))
+    service = SimpleNamespace(_personal_privacy_snapshot_client=client, _make_api_request=AsyncMock())
+
+    with pytest.raises(RuntimeError, match="Personal privacy snapshot unavailable"):
+        asyncio.run(read_personal_privacy_snapshot(service, "owner", GENERATION))
+
+    client.post.assert_awaited_once_with(
+        "/internal/v1/personal-privacy-snapshot",
+        json={"user_id": "owner", "known_generation": GENERATION},
+    )
+    service._make_api_request.assert_not_awaited()
+
+
 # contract-test: direct surface=rest_api assertions=ai-model-routing.preprocessing.prepared-privacy
 def test_receipt_successful_exact_lost_ack_replay_keeps_durable_idempotency():
     state = PersonalPrivacySocketState()

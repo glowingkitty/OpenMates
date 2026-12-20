@@ -27,8 +27,8 @@ itself) can move module by module.
 | reads (every other `/items` read, `*`) | 19 Dec 02:45 | no | `switch --area reads --to directus` |
 | writes (82 tables, Projects and archive rollout included) | 19 Dec 05:24 | no | `switch --area writes --to directus` |
 | writes: `signup_funnel_daily`, `workflow_chat_deliveries` (migration 0019) | 19 Dec 21:31, grants applied after the 21:41 flush | no | same switch |
-| writes: `daily_inspiration_defaults` (migration 0020) | 20 Dec | no | same switch |
-| workflow item writes (migration 0020) | 20 Dec | no | `switch --area workflow-writes --to directus` |
+| writes: `daily_inspiration_defaults` (migration 0020) | 20 Dec trial, rolled back | no | same switch |
+| workflow item writes (migration 0020) | 20 Dec trial, rolled back | no | `switch --area workflow-writes --to directus` |
 
 None is deletable yet: no area has shipped in a release.
 
@@ -64,13 +64,13 @@ None is deletable yet: no area has shipped in a release.
 - Directus role permissions and `directus_collections` metadata used only by
   those REST calls (schema stays: the tables are plain Postgres tables).
 
-### workflow item writes
+### workflow item write trial
 
 - The Directus write branches for encrypted blobs, chat notifications, input
   events, input mutations, input sessions, runs, template projections and
-  triggers are retained for rollback. The active dev revision had the same
-  backend tree as the GitHub parity revision. No selected natural write was
-  observed in the first two minutes after restart.
+  triggers are active again. The trial revision had the same backend tree as
+  the GitHub parity revision. No selected natural write was observed in the
+  first two minutes after restart.
 - The exact-revision items-gateway job passed 1,674 parity cases with zero
   failures and confirmed 121 chat hot-read response pairs. The focused isolated
   workflow test also verified byte preservation across the backend switch and
@@ -78,13 +78,20 @@ None is deletable yet: no area has shipped in a release.
 
 ## Still on Directus (not retired)
 
-- The workflow assistant proposal repository still has its own Directus path and
-  needs parity for its conditional status transition.
-- Server-admin grant and revoke calls still use the legacy branch until the dev
-  switch. The private Rust writer passed isolated same-database tests in both
-  directions, including duplicate grants and foreign-owner revocation. Its
+- The workflow assistant proposal repository retains its Directus path. The
+  Rust conditional transition and rollback passed the isolated row comparisons.
+  Keep the switch on Directus until the activity and revision comparison passes.
+- Server-admin grant and revoke calls still use the legacy branch. The private
+  Rust writer passed isolated row comparisons in both directions, including
+  duplicate grants and foreign-owner revocation. Exact timestamp spelling and
+  audit-history parity are still required before switching. Its
   rollback is `switch --area server-admins --to directus`. The separate
   `directus_users.is_admin` update stays with the account-write migration.
+- The audit-policy check found activity and revision history for the trial
+  workflow collections, administrator grants and daily inspiration defaults.
+  The workflow and daily inspiration trials were rolled back on 20 Dec and
+  the Directus item cache was cleared. The separately tested Rust atomic
+  revision guard remains live.
 
 - Transaction extensions, all fast (p95 under 60 ms):
   `workflow-runtime-transaction`, `chat-recovery-transaction`,

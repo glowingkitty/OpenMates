@@ -21,6 +21,7 @@ mod items_gateway;
 mod onboarding_usecases;
 mod permits;
 mod personal_chat_draft;
+mod personal_privacy_snapshot;
 mod pg_json;
 mod postgres;
 mod reminder_create;
@@ -332,6 +333,11 @@ async fn run() -> Result<(), StartupError> {
         let token = register_token("OPENMATES_DATA_SERVER_ADMIN_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(server_admin_grants::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_write_workload(&url, 2).await?;
+        router = router.merge(personal_privacy_snapshot::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_PREFERENCES_DATABASE_URL")? {
         const CHAT_PREFERENCE_CONNECTIONS: u32 = 2;

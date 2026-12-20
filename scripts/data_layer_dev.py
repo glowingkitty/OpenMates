@@ -197,6 +197,15 @@ AREAS = {
         "rust": {"OPENMATES_SERVER_ADMIN_WRITE_BACKEND": "rust"},
         "directus": {"OPENMATES_SERVER_ADMIN_WRITE_BACKEND": "directus"},
     },
+    "privacy-snapshot": {
+        "requires": ("reads", "rust"),
+        "workloads": (
+            Workload("openmates_privacy_snapshot_reader", "om_data_privacy_snapshot",
+                     "OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL", "OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PRIVACY_SNAPSHOT_BACKEND": "rust"},
+        "directus": {"OPENMATES_PRIVACY_SNAPSHOT_BACKEND": "directus"},
+    },
 }
 
 

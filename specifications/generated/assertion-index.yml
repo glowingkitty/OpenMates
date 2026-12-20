@@ -30918,32 +30918,32 @@ assertions:
       surface: rest_api
     - &id3915
       path: backend/tests/test_personal_privacy_generation.py
-      line: 153
+      line: 168
       name: test_receipt_successful_exact_lost_ack_replay_keeps_durable_idempotency
       surface: rest_api
     - &id3916
       path: backend/tests/test_personal_privacy_generation.py
-      line: 176
+      line: 191
       name: test_privacy_generation_migration_is_packaged_for_every_setup_path
       surface: rest_api
     - &id3917
       path: backend/tests/test_personal_privacy_generation.py
-      line: 199
+      line: 214
       name: test_parallel_turn_receipts_survive_reverse_admission_and_accepted_replay
       surface: rest_api
     - &id3918
       path: backend/tests/test_personal_privacy_generation.py
-      line: 234
+      line: 249
       name: test_live_pending_capacity_is_explicit_and_only_expired_proofs_are_pruned
       surface: rest_api
     - &id3919
       path: backend/tests/test_personal_privacy_generation.py
-      line: 255
+      line: 270
       name: test_unknown_receipt_and_failed_targeted_attempt_preserve_unrelated_turn
       surface: rest_api
     - &id3920
       path: backend/tests/test_personal_privacy_generation.py
-      line: 283
+      line: 298
       name: test_accepted_replay_registry_is_bounded_and_expires_without_live_eviction
       surface: rest_api
     - &id3921
@@ -89796,7 +89796,7 @@ assertions:
       surface: rest_api
     - &id11207
       path: backend/tests/test_personal_privacy_generation.py
-      line: 255
+      line: 270
       name: test_unknown_receipt_and_failed_targeted_attempt_preserve_unrelated_turn
       surface: rest_api
     - &id11208
@@ -115604,12 +115604,12 @@ assertions:
       surface: rest_api
     - &id14618
       path: backend/tests/test_personal_privacy_generation.py
-      line: 199
+      line: 214
       name: test_parallel_turn_receipts_survive_reverse_admission_and_accepted_replay
       surface: rest_api
     - &id14619
       path: backend/tests/test_personal_privacy_generation.py
-      line: 283
+      line: 298
       name: test_accepted_replay_registry_is_bounded_and_expires_without_live_eviction
       surface: rest_api
     - &id14628

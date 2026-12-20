@@ -531,6 +531,7 @@ jobs:
       OPENMATES_DATA_ITEMS_DATABASE_URL: postgres://items_gateway_reader:local_fixture_items_password@127.0.0.1:5432/directus
       OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL: postgres://items_gateway_writer:local_fixture_items_write_password@127.0.0.1:5432/directus
       OPENMATES_DATA_SERVER_ADMIN_DATABASE_URL: postgres://server_admin_writer:local_fixture_admin_writer@127.0.0.1:5432/directus
+      OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL: postgres://privacy_snapshot_reader:local_fixture_privacy_reader@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL: postgres://chat_window_reader:local_fixture_window_password@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL: postgres://chat_sync_reader:local_fixture_sync_password@127.0.0.1:5432/directus
       PYTHONPATH: .
@@ -600,6 +601,8 @@ jobs:
           GRANT om_data_items_write TO items_gateway_writer;
           CREATE ROLE server_admin_writer LOGIN PASSWORD 'local_fixture_admin_writer';
           GRANT om_data_server_admin_write TO server_admin_writer;
+          CREATE ROLE privacy_snapshot_reader LOGIN PASSWORD 'local_fixture_privacy_reader';
+          GRANT om_data_privacy_snapshot TO privacy_snapshot_reader;
           CREATE ROLE chat_window_reader LOGIN PASSWORD 'local_fixture_window_password';
           GRANT om_data_chat_message_window_read TO chat_window_reader;
           CREATE ROLE chat_sync_reader LOGIN PASSWORD 'local_fixture_sync_password';
@@ -625,6 +628,9 @@ jobs:
           admin_grant_token="$(openssl rand -hex 32)"
           echo "::add-mask::$admin_grant_token"
           printf 'OPENMATES_DATA_SERVER_ADMIN_TOKEN=%s\n' "$admin_grant_token" >>"$GITHUB_ENV"
+          privacy_snapshot_token="$(openssl rand -hex 32)"
+          echo "::add-mask::$privacy_snapshot_token"
+          printf 'OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN=%s\n' "$privacy_snapshot_token" >>"$GITHUB_ENV"
           window_token="$(openssl rand -hex 32)"; sync_token="$(openssl rand -hex 32)"
           echo "::add-mask::$window_token"; echo "::add-mask::$sync_token"
           printf 'OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=%s\nOPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=%s\n' \
@@ -634,6 +640,7 @@ jobs:
             -e OPENMATES_DATA_ITEMS_DATABASE_URL -e "OPENMATES_DATA_ITEMS_TOKEN=$items_token" \
             -e OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL -e "OPENMATES_DATA_ITEMS_WRITE_TOKEN=$items_write_token" \
             -e OPENMATES_DATA_SERVER_ADMIN_DATABASE_URL -e "OPENMATES_DATA_SERVER_ADMIN_TOKEN=$admin_grant_token" \
+            -e OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL -e "OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN=$privacy_snapshot_token" \
             -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \
             -e OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL -e "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=$sync_token" \
             openmates-data-parity:local
@@ -656,6 +663,9 @@ jobs:
       - name: Compare workflow assistant proposal transitions
         if: ${{ !cancelled() }}
         run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/workflow_assistant_proposals_parity.py"
+      - name: Compare authoritative Personal Memory snapshots and generation checks
+        if: ${{ !cancelled() }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/personal_privacy_snapshot_parity.py"
       - name: Compare the message window and sync feed with the extensions
         # Independent of the /items comparison: report it even when that step failed.
         if: ${{ !cancelled() }}
