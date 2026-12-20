@@ -26,7 +26,7 @@ itself) can move module by module.
 | files (upload, file and embed tables) | 18 Dec 22:50 | no | `switch --area files --to directus` |
 | reads (every other `/items` read, `*`) | 19 Dec 02:45 | no | `switch --area reads --to directus` |
 | writes (82 tables, Projects and archive rollout included) | 19 Dec 05:24 | no | `switch --area writes --to directus` |
-| writes: `signup_funnel_daily`, `workflow_chat_deliveries` (migration 0019) | 19 Dec 21:31 | no | same switch |
+| writes: `signup_funnel_daily`, `workflow_chat_deliveries` (migration 0019) | 19 Dec 21:31, grants applied after the 21:41 flush | no | same switch |
 
 None is deletable yet: no area has shipped in a release.
 
@@ -50,9 +50,9 @@ None is deletable yet: no area has shipped in a release.
 - Directus REST `/items` serving for their tables.
 
 ### reads, writes
-- Directus REST `GET /items/*` for every table, and `POST/PATCH/DELETE
-  /items/<table>` for the 84 tables in `OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS`.
-  With these, no backend `/items` call reaches Directus on dev any more.
+- Calls through the Python items router use Rust for generic reads and for
+  writes to the 84 tables in `OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS` on dev.
+  Keep the Directus REST handlers while requests still reach them.
 - Python: the Directus branch of `items_gateway_routing.resolve()` /
   `resolve_sync()` callers (`DirectusService._make_api_request`, workflow
   store, workflow chat delivery) for routed calls.
@@ -73,6 +73,24 @@ None is deletable yet: no area has shipped in a release.
 - `/users` writes (184 call sites including auth fields) and `/auth/login`.
 - `/items` writes for billing records and server admin grants (kept on Directus on
   purpose until their own parity cases exist).
+- Dev CMS access logs between 19 Dec 21:32 and 20 Dec 12:33 UTC also show
+  writes to `workflow_chat_notifications`, `workflow_encrypted_blobs`,
+  `daily_inspiration_defaults`, `creator_income`, and `user_task_archives`.
+  The logs show deletes against `browser_pool_claims`, `browser_pool`, and
+  `messages` despite those tables being on the Python router's write list.
+  The CMS logs alone do not identify the callers.
+
+## Migration 0019 verification
+
+- The isolated parity run on `f45a405dc5` passed the create, update and delete
+  cases for both tables. See
+  [Rust data layer parity](https://github.com/glowingkitty/OpenMates/actions/runs/50540053313).
+- The 21:41 signup flush received HTTP 500 because the writer grants had not
+  been applied. After the grants were applied, archived dev logs show 13
+  successful Rust PATCH requests starting at 21:51 UTC. The CMS logs show
+  zero requests for either table in the observation window.
+- Archived dev logs show successful Rust reads for workflow chat deliveries.
+  The write evidence for that table comes from the isolated parity run.
 
 ## Memory
 
@@ -81,6 +99,7 @@ Measured with `docker stats` on dev:
 | When | Directus (`cms`) | Rust `data-layer` | Note |
 |---|---|---|---|
 | 19 Dec 19:40, all five areas on Rust | 381 MiB | 17 MiB | `cms` running since 15 Dec |
+| 20 Dec 12:32, migration 0019 in use | 376 MiB | 17 MiB | Point-in-time sample, rounded to MiB |
 
 Directus is one Node process that keeps serving the extensions above, so its
 memory does not shrink per area. The per-area effect shows as Directus request
