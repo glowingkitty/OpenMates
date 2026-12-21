@@ -110,7 +110,7 @@ def main() -> None:
         # Settling a previous-period attempt does not credit the new grant.
         assert check(native("settle", attempt_id=rollover_attempt, actual_microusd=70)) == {"settled": True}
         assert db.execute(
-            "SELECT remaining_microusd, tracked_commitment_microusd FROM provider_credit_pools WHERE id = %s",
+            "SELECT remaining_microusd::bigint, tracked_commitment_microusd::bigint FROM provider_credit_pools WHERE id = %s",
             (pool,),
         ).fetchone() == (1000, 0)
         db.execute(

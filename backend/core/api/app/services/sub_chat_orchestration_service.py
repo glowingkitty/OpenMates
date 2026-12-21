@@ -27,6 +27,11 @@ def _personal_charge_reader() -> LoopBoundClient | None:
 
 
 @lru_cache(maxsize=1)
+def _personal_charge_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_PERSONAL_CHARGE_WRITE_BACKEND", "OPENMATES_DATA_PERSONAL_CHARGE_WRITE_TOKEN")
+
+
+@lru_cache(maxsize=1)
 def _personal_refund_writer() -> LoopBoundClient | None:
     return create_client("OPENMATES_PERSONAL_REFUND_BACKEND", "OPENMATES_DATA_PERSONAL_REFUND_TOKEN")
 
@@ -108,6 +113,8 @@ class SubChatOrchestrationService:
             raise TypeError("Sub-chat orchestration operation data must be a mapping")
         if operation == "get_personal_charge" and (reader := _personal_charge_reader()) is not None:
             response = await reader.post("/internal/v1/personal-charge-receipt", json=dict(data))
+        elif operation == "commit_personal_charge" and (writer := _personal_charge_writer()) is not None:
+            response = await writer.post("/internal/v1/personal-charge", json=dict(data))
         elif operation == "commit_personal_refund" and (writer := _personal_refund_writer()) is not None:
             response = await writer.post("/internal/v1/personal-refund", json=dict(data))
         else:

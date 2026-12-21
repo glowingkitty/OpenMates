@@ -554,6 +554,10 @@ jobs:
       OPENMATES_DATA_PROVIDER_SPEND_READ_DATABASE_URL: postgres://provider_spend_reader:local_fixture_provider_spend_read@127.0.0.1:5432/directus
       OPENMATES_DATA_PROVIDER_SPEND_WRITE_DATABASE_URL: postgres://provider_spend_writer:local_fixture_provider_spend_write@127.0.0.1:5432/directus
       OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_DATABASE_URL: postgres://task_snapshot:local_fixture_task_snapshot@127.0.0.1:5432/directus
+      OPENMATES_DATA_SPECIFICATION_WRITE_DATABASE_URL: postgres://specification_writer:local_fixture_specification@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_DATABASE_URL: postgres://account_login:local_fixture_account_login@127.0.0.1:5432/directus
+      OPENMATES_DATA_STORAGE_METERING_DATABASE_URL: postgres://storage_metering:local_fixture_storage_metering@127.0.0.1:5432/directus
+      OPENMATES_DATA_PERSONAL_CHARGE_WRITE_DATABASE_URL: postgres://personal_charge_writer:local_fixture_personal_charge_write@127.0.0.1:5432/directus
       OPENMATES_DATA_WRITE_ACCOUNTABILITY: required
       OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL: postgres://chat_window_reader:local_fixture_window_password@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL: postgres://chat_sync_reader:local_fixture_sync_password@127.0.0.1:5432/directus
@@ -673,6 +677,14 @@ jobs:
           GRANT om_data_provider_spend_write TO provider_spend_writer;
           CREATE ROLE task_snapshot LOGIN PASSWORD 'local_fixture_task_snapshot';
           GRANT om_data_project_task_sync_snapshot TO task_snapshot;
+          CREATE ROLE specification_writer LOGIN PASSWORD 'local_fixture_specification';
+          GRANT om_data_specification_write TO specification_writer;
+          CREATE ROLE account_login LOGIN PASSWORD 'local_fixture_account_login';
+          GRANT om_data_account_session_login TO account_login;
+          CREATE ROLE storage_metering LOGIN PASSWORD 'local_fixture_storage_metering';
+          GRANT om_data_storage_metering TO storage_metering;
+          CREATE ROLE personal_charge_writer LOGIN PASSWORD 'local_fixture_personal_charge_write';
+          GRANT om_data_personal_charge_write TO personal_charge_writer;
           INSERT INTO public.openmates_data_audit_identity (actor)
           SELECT id FROM public.directus_users WHERE email = '$DATABASE_ADMIN_EMAIL';
           CREATE ROLE chat_window_reader LOGIN PASSWORD 'local_fixture_window_password';
@@ -733,7 +745,8 @@ jobs:
           printf 'OPENMATES_DATA_PERSONAL_CHARGE_READ_TOKEN=%s\n' "$personal_charge_token" >>"$GITHUB_ENV"
           for workload in CHAT_QUEUE_READ CHAT_MESSAGE_VERSION SERVER_ADMIN_PROJECTION PROJECT_TASK_CHAT_DELETION \
             PERSONAL_REFUND ACCOUNT_SESSION_REFRESH ACCOUNT_SECURITY_METADATA INFERENCE_DISPATCH_RECEIPT \
-            PROVIDER_SPEND_READ PROVIDER_SPEND_WRITE PROJECT_TASK_SYNC_SNAPSHOT; do
+                PROVIDER_SPEND_READ PROVIDER_SPEND_WRITE PROJECT_TASK_SYNC_SNAPSHOT SPECIFICATION_WRITE \
+                ACCOUNT_SESSION_LOGIN STORAGE_METERING PERSONAL_CHARGE_WRITE; do
             token_env="OPENMATES_DATA_${workload}_TOKEN"
             token_value="$(openssl rand -hex 32)"
             echo "::add-mask::$token_value"
@@ -772,6 +785,10 @@ jobs:
             -e OPENMATES_DATA_PROVIDER_SPEND_READ_DATABASE_URL -e OPENMATES_DATA_PROVIDER_SPEND_READ_TOKEN \
             -e OPENMATES_DATA_PROVIDER_SPEND_WRITE_DATABASE_URL -e OPENMATES_DATA_PROVIDER_SPEND_WRITE_TOKEN \
             -e OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_DATABASE_URL -e OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_TOKEN \
+            -e OPENMATES_DATA_SPECIFICATION_WRITE_DATABASE_URL -e OPENMATES_DATA_SPECIFICATION_WRITE_TOKEN \
+            -e OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_TOKEN \
+            -e OPENMATES_DATA_STORAGE_METERING_DATABASE_URL -e OPENMATES_DATA_STORAGE_METERING_TOKEN \
+            -e OPENMATES_DATA_PERSONAL_CHARGE_WRITE_DATABASE_URL -e OPENMATES_DATA_PERSONAL_CHARGE_WRITE_TOKEN \
             -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \
             -e OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL -e "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=$sync_token" \
             openmates-data-parity:local
@@ -861,6 +878,21 @@ jobs:
       - name: Compare Project Task snapshots, cursor replay and retention
         if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
         run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/project_task_sync_snapshot_parity.py"
+      - name: Compare encrypted Specification revisions, approval and rollback
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/specification_writer_parity.py"
+      - name: Compare first-party login, account policies and durable session audit
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        env:
+          OM_PARITY_LOGIN_API_CLIENT: "1"
+          OPENMATES_ACCOUNT_SESSION_LOGIN_BACKEND: rust
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/account_session_login_parity.py"
+      - name: Compare aggregate storage billing and incomplete metadata fences
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/storage_metering_parity.py"
+      - name: Compare Personal charge, encrypted usage and billing reservation settlement
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/personal_charge_writer_parity.py"
       - name: Verify native chat and Project Task commit hints and retries
         if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
         run: |

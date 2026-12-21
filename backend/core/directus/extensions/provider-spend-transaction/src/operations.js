@@ -127,7 +127,8 @@ async function reconcilePool(database, data, now) {
     }
     const pending = await trx(ATTEMPTS)
       .where({ pool_id: id, period_end: pool.expires_at })
-      .where('finish_by', '>', now).whereNull('settled_microusd').sum({ total: 'reserved_microusd' }).first();
+      .where('finish_by', '>', now).whereNull('settled_microusd')
+      .select(trx.raw('SUM(reserved_microusd::bigint) AS total')).first();
     // A provider snapshot can lag an in-flight call. Retain all unresolved
     // holds. Reconcile again once their final cost is known.
     const remaining = observed - Number(pending.total ?? 0);
@@ -248,8 +249,8 @@ async function spendHistory(database, now) {
   const start = new Date(end.getTime() - 8 * 86_400_000);
   const data = await database(ATTEMPTS).select('pool_id')
     .select(database.raw("to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day"))
-    .select(database.raw('COALESCE(SUM(settled_microusd), 0) AS settled'))
-    .select(database.raw('COALESCE(SUM(reserved_microusd) FILTER (WHERE settled_microusd IS NULL), 0) AS held'))
+    .select(database.raw('COALESCE(SUM(settled_microusd::bigint), 0) AS settled'))
+    .select(database.raw('COALESCE(SUM(reserved_microusd::bigint) FILTER (WHERE settled_microusd IS NULL), 0) AS held'))
     .where('created_at', '>=', start).where('created_at', '<', end)
     .groupBy('pool_id', database.raw('2')).orderBy('day').orderBy('pool_id');
   return { daily: data.map((row) => ({

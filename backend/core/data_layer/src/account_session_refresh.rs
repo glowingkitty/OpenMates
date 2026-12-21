@@ -37,7 +37,7 @@ enum Account {
 }
 
 #[derive(Deserialize)]
-struct Policy {
+pub(crate) struct Policy {
     app_access: bool,
     admin_access: bool,
     ip_access: Option<String>,
@@ -64,7 +64,11 @@ pub(crate) fn router(pool: PgPool, token: Zeroizing<String>) -> Router {
         })
 }
 
-fn effective_access(ip: IpAddr, policies: &[Policy]) -> Result<(bool, bool), StatusCode> {
+/// Apply the pinned provider's role and user application permissions for this peer.
+pub(crate) fn effective_access(
+    ip: IpAddr,
+    policies: &[Policy],
+) -> Result<(bool, bool), StatusCode> {
     let mut app_access = false;
     for policy in policies {
         if let Some(restrictions) = policy

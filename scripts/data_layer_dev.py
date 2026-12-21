@@ -426,6 +426,42 @@ AREAS = {
         "rust": {"OPENMATES_PROJECT_TASK_SYNC_SNAPSHOT_BACKEND": "rust"},
         "directus": {"OPENMATES_PROJECT_TASK_SYNC_SNAPSHOT_BACKEND": "directus"},
     },
+    "specification-write": {
+        "migration_through": "0047_specification_writer.sql",
+        "workloads": (
+            Workload("openmates_specification_writer", "om_data_specification_write",
+                     "OPENMATES_DATA_SPECIFICATION_WRITE_DATABASE_URL", "OPENMATES_DATA_SPECIFICATION_WRITE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_SPECIFICATION_WRITE_BACKEND": "rust"},
+        "directus": {"OPENMATES_SPECIFICATION_WRITE_BACKEND": "directus"},
+    },
+    "account-session-login": {
+        "migration_through": "0048_account_session_login.sql",
+        "workloads": (
+            Workload("openmates_account_session_login", "om_data_account_session_login",
+                     "OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_DATABASE_URL", "OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_SESSION_LOGIN_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_SESSION_LOGIN_BACKEND": "directus"},
+    },
+    "storage-metering": {
+        "migration_through": "0049_storage_usage_metering.sql",
+        "workloads": (
+            Workload("openmates_storage_metering", "om_data_storage_metering",
+                     "OPENMATES_DATA_STORAGE_METERING_DATABASE_URL", "OPENMATES_DATA_STORAGE_METERING_TOKEN"),
+        ),
+        "rust": {"OPENMATES_STORAGE_METERING_BACKEND": "rust"},
+        "directus": {"OPENMATES_STORAGE_METERING_BACKEND": "directus"},
+    },
+    "personal-charge-write": {
+        "migration_through": "0050_personal_charge_writer.sql",
+        "workloads": (
+            Workload("openmates_personal_charge_writer", "om_data_personal_charge_write",
+                     "OPENMATES_DATA_PERSONAL_CHARGE_WRITE_DATABASE_URL", "OPENMATES_DATA_PERSONAL_CHARGE_WRITE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PERSONAL_CHARGE_WRITE_BACKEND": "rust"},
+        "directus": {"OPENMATES_PERSONAL_CHARGE_WRITE_BACKEND": "directus"},
+    },
 }
 
 

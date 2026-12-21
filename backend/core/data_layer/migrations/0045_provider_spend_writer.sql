@@ -23,6 +23,7 @@ CREATE FUNCTION public.openmates_lock_provider_spend_pool(pool_id text, observed
 RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog
+SET TimeZone = 'UTC'
 AS $lock$
 DECLARE
     ledger_pool public.provider_credit_pools%ROWTYPE;
@@ -50,6 +51,7 @@ CREATE FUNCTION public.openmates_write_provider_spend(operation text, request js
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
+SET TimeZone = 'UTC'
 AS $write$
 DECLARE
     observed_at timestamptz := date_trunc('milliseconds', statement_timestamp());
@@ -97,7 +99,7 @@ BEGIN
         PERFORM public.openmates_lock_provider_spend_pool(target_pool, observed_at);
         RETURN jsonb_build_object(
             'id', key_row.id, 'pool_id', key_row.pool_id,
-            'expires_at', to_char(key_row.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+            'expires_at', to_char(key_row.expires_at::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
         );
     WHEN 'reserve' THEN
         money := (request ->> 'upper_bound_microusd')::bigint;
@@ -145,16 +147,16 @@ BEGIN
         pool := public.openmates_lock_provider_spend_pool(attempt_row.pool_id, observed_at);
         SELECT * INTO STRICT attempt_row FROM public.provider_credit_attempts WHERE id = attempt_id;
         IF attempt_row.settled_microusd IS NOT NULL THEN
-            IF attempt_row.settled_microusd <> money THEN
+            IF attempt_row.settled_microusd::bigint <> money THEN
                 RAISE EXCEPTION 'settlement_conflict' USING ERRCODE = 'OM409';
             END IF;
             RETURN jsonb_build_object('settled', true);
         END IF;
         IF (pool ->> 'expires_at')::timestamptz = date_trunc('milliseconds', attempt_row.period_end) THEN
-            remaining_amount := attempt_row.reserved_microusd - money;
+            remaining_amount := attempt_row.reserved_microusd::bigint - money;
             UPDATE public.provider_credit_pools AS credits SET
-                remaining_microusd = credits.remaining_microusd + remaining_amount,
-                tracked_commitment_microusd = credits.tracked_commitment_microusd - remaining_amount
+                remaining_microusd = credits.remaining_microusd::bigint + remaining_amount,
+                tracked_commitment_microusd = credits.tracked_commitment_microusd::bigint - remaining_amount
             WHERE credits.id = attempt_row.pool_id;
         END IF;
         UPDATE public.provider_credit_attempts SET settled_microusd = money WHERE id = attempt_id;
@@ -182,7 +184,7 @@ BEGIN
              OR (request -> 'expected_balance_microusd') IS DISTINCT FROM (pool -> 'remaining_microusd')) THEN
             RAISE EXCEPTION 'balance_changed_during_refresh' USING ERRCODE = 'OM409';
         END IF;
-        SELECT coalesce(sum(attempt.reserved_microusd), 0) INTO money
+        SELECT coalesce(sum(attempt.reserved_microusd::bigint), 0) INTO money
         FROM public.provider_credit_attempts AS attempt WHERE attempt.pool_id = target_pool
           AND attempt.period_end = expires_at AND attempt.finish_by > observed_at
           AND attempt.settled_microusd IS NULL;

@@ -9,6 +9,7 @@ publish = false
 resolver = "3"
 
 [dependencies]
+argon2 = { version = "=0.5.3", features = ["zeroize"] }
 axum = { version = "0.8.6", default-features = false, features = ["http1", "json", "query", "tokio"] }
 base64 = "0.22.1"
 chrono = { version = "0.4.42", default-features = false, features = ["std"] }

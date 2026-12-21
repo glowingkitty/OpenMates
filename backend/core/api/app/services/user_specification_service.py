@@ -8,7 +8,12 @@ import hashlib
 import json
 import logging
 import os
+from functools import lru_cache
 from typing import Any
+
+import httpx
+
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
 
 logger = logging.getLogger(__name__)
 HEAD_FIELDS = (
@@ -21,6 +26,12 @@ REVISION_FIELDS = (
     "project_surface_catalog_revision_id,encrypted_title,encrypted_summary,"
     "encrypted_specification_document,approval_state,approved_by_hash,approved_at,created_at"
 )
+
+
+@lru_cache(maxsize=1)
+def native_specification_writer() -> LoopBoundClient | None:
+    """Use the independently scoped Specification transaction when enabled."""
+    return create_client("OPENMATES_SPECIFICATION_WRITE_BACKEND", "OPENMATES_DATA_SPECIFICATION_WRITE_TOKEN")
 
 
 def hash_id(value: str) -> str:
@@ -129,15 +140,21 @@ class UserSpecificationService:
     ) -> dict[str, Any]:
         """Authorize the Project, then atomically publish content or exact approval."""
         scope = await self._scope(project_id, user_id, team_id)
-        token = os.environ.get("INTERNAL_API_SHARED_TOKEN")
-        if not token:
-            raise SpecificationError("specification_storage_unavailable", 503)
-        response = await self.directus._make_api_request(
-            "POST", f"{self.directus.base_url.rstrip('/')}/specification-transaction",
-            headers={"X-Internal-Service-Token": token},
-            json={**payload, **scope, "operation": operation, "specification_id": specification_id,
-                  "project_id": project_id, "actor_hash": hash_id(user_id)},
-        )
+        body = {**payload, **scope, "operation": operation, "specification_id": specification_id,
+                "project_id": project_id, "actor_hash": hash_id(user_id)}
+        if (native_writer := native_specification_writer()) is not None:
+            try:
+                response = await native_writer.post("/internal/v1/specification-transaction", json=body)
+            except httpx.TransportError as error:
+                raise SpecificationError("specification_storage_unavailable", 503) from error
+        else:
+            token = os.environ.get("INTERNAL_API_SHARED_TOKEN")
+            if not token:
+                raise SpecificationError("specification_storage_unavailable", 503)
+            response = await self.directus._make_api_request(
+                "POST", f"{self.directus.base_url.rstrip('/')}/specification-transaction",
+                headers={"X-Internal-Service-Token": token}, json=body,
+            )
         if response is None:
             raise SpecificationError("specification_storage_unavailable", 503)
         if response.status_code in {400, 404, 409}:

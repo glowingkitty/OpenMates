@@ -19,6 +19,24 @@ def native_refresh_client() -> LoopBoundClient | None:
     )
 
 
+def mint_first_party_access_token(result: dict[str, Any], signing_key: str) -> str:
+    """Keep the issuer, claims and expiry understood by existing session callers."""
+    now = int(time.time())
+    return jwt.encode(
+        {
+            "id": result["id"],
+            "role": result["role"],
+            "app_access": result["app_access"],
+            "admin_access": result["admin_access"],
+            "iat": now,
+            "exp": now + ACCESS_TOKEN_TTL_SECONDS,
+            "iss": "directus",
+        },
+        signing_key,
+        algorithm="HS256",
+    )
+
+
 async def refresh_with_rust(
     client: LoopBoundClient, previous_token: str,
 ) -> tuple[bool, dict[str, Any] | None, str]:
@@ -39,20 +57,7 @@ async def refresh_with_rust(
     replacement = result["refresh_token"]
     if not isinstance(replacement, str) or not replacement or replacement == previous_token:
         raise SessionRefreshUnavailable()
-    now = int(time.time())
-    access_token = jwt.encode(
-        {
-            "id": result["id"],
-            "role": result["role"],
-            "app_access": result["app_access"],
-            "admin_access": result["admin_access"],
-            "iat": now,
-            "exp": now + ACCESS_TOKEN_TTL_SECONDS,
-            "iss": "directus",
-        },
-        signing_key,
-        algorithm="HS256",
-    )
+    access_token = mint_first_party_access_token(result, signing_key)
     return True, {
         "cookies": {"directus_refresh_token": replacement},
         "data": {"access_token": access_token, "expires": ACCESS_TOKEN_TTL_SECONDS * 1000},

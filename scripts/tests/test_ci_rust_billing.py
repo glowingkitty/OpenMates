@@ -41,3 +41,17 @@ def test_billing_private_cloud_candidate_configures_the_exact_source(tmp_path):
     assert services["runner-gateway"]["environment"] == {}
     assert rust["environment"]["OPENMATES_DATA_ITEMS_TOKEN"] != rust["environment"][billing_key]
     assert rust["environment"][billing_key] != rust["environment"][charge_key]
+
+    assert "OPENMATES_PERSONAL_CHARGE_WRITE_BACKEND" not in services["api"]["environment"]
+    (migrations / "0040_personal_refund_writer.sql").touch()
+    (migrations / "0050_personal_charge_writer.sql").touch()
+    configure_rust_billing(services, source, "fixture-db")
+    assert services["data-layer-setup"]["entrypoint"][-2:] == ["0040_personal_refund_writer", "0050_personal_charge_writer"]
+    rust = services["data-layer"]["environment"]
+    for service in ("api", "core-worker"):
+        environment = services[service]["environment"]
+        for workload in ("PERSONAL_REFUND", "PERSONAL_CHARGE_WRITE"):
+            assert environment[f"OPENMATES_{workload}_BACKEND"] == "rust"
+            token = f"OPENMATES_DATA_{workload}_TOKEN"
+            assert environment[token] == rust[token]
+            assert environment[token] != rust[charge_key]

@@ -24,15 +24,16 @@ CREATE FUNCTION public.openmates_provider_pool_projection(
 ) RETURNS jsonb
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog
+SET TimeZone = 'UTC'
 AS $projection$
 DECLARE
-    expiry_utc timestamp := pool.expires_at AT TIME ZONE 'UTC';
+    expiry_utc timestamp := pool.expires_at::timestamptz AT TIME ZONE 'UTC';
     now_utc timestamp := observed_at AT TIME ZONE 'UTC';
     month_utc timestamp;
     hour_offset interval;
-    grant_amount bigint := pool.grant_microusd;
-    remaining_amount bigint := pool.remaining_microusd;
-    commitment bigint := coalesce(pool.tracked_commitment_microusd, 0);
+    grant_amount bigint := pool.grant_microusd::bigint;
+    remaining_amount bigint := pool.remaining_microusd::bigint;
+    commitment bigint := coalesce(pool.tracked_commitment_microusd::bigint, 0);
 BEGIN
     IF pool.monthly_grant_microusd IS NOT NULL AND expiry_utc <= now_utc THEN
         -- The anchor is the original day, even after a shorter month.
@@ -46,16 +47,16 @@ BEGIN
             EXIT WHEN expiry_utc > now_utc;
             month_utc := month_utc + interval '1 month';
         END LOOP;
-        grant_amount := pool.monthly_grant_microusd;
+        grant_amount := pool.monthly_grant_microusd::bigint;
         remaining_amount := grant_amount;
         commitment := 0;
     END IF;
     RETURN jsonb_build_object(
         'id', pool.id, 'balance_source', pool.balance_source, 'grant_microusd', grant_amount,
         'remaining_microusd', remaining_amount, 'tracked_commitment_microusd', commitment,
-        'budget_microusd', pool.budget_microusd,
+        'budget_microusd', pool.budget_microusd::bigint,
         'expires_at', to_char(expiry_utc, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-        'monthly_grant_microusd', pool.monthly_grant_microusd, 'allow_paid', pool.allow_paid,
+        'monthly_grant_microusd', pool.monthly_grant_microusd::bigint, 'allow_paid', pool.allow_paid,
         'expired', expiry_utc <= now_utc
     );
 END;
@@ -68,6 +69,7 @@ CREATE FUNCTION public.openmates_list_provider_spend_pools()
 RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog
+SET TimeZone = 'UTC'
 AS $list$
     SELECT jsonb_build_object(
         'pools', coalesce((
@@ -77,7 +79,7 @@ AS $list$
         'keys', coalesce((
             SELECT jsonb_agg(jsonb_build_object(
                 'id', provider_key.id, 'pool_id', provider_key.pool_id,
-                'expires_at', to_char(provider_key.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+                'expires_at', to_char(provider_key.expires_at::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
             ) ORDER BY provider_key.id)
             FROM public.provider_credit_keys AS provider_key
         ), '[]'::jsonb)
@@ -90,13 +92,14 @@ CREATE FUNCTION public.openmates_read_provider_spend_history()
 RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog
+SET TimeZone = 'UTC'
 AS $history$
     WITH utc_end AS (
         SELECT date_trunc('day', statement_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS midnight
     ), daily AS (
-        SELECT attempt.pool_id, to_char(attempt.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
-               coalesce(sum(attempt.settled_microusd), 0) AS settled_microusd,
-               coalesce(sum(attempt.reserved_microusd) FILTER (WHERE attempt.settled_microusd IS NULL), 0) AS held_microusd
+        SELECT attempt.pool_id, to_char(attempt.created_at::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+               coalesce(sum(attempt.settled_microusd::bigint), 0) AS settled_microusd,
+               coalesce(sum(attempt.reserved_microusd::bigint) FILTER (WHERE attempt.settled_microusd IS NULL), 0) AS held_microusd
         FROM public.provider_credit_attempts AS attempt CROSS JOIN utc_end
         WHERE attempt.created_at >= utc_end.midnight - interval '192 hours'
           AND attempt.created_at < utc_end.midnight

@@ -86827,7 +86827,7 @@ assertions:
       surface: rest_api
     - &id10768
       path: backend/tests/test_session_refresh_coordination.py
-      line: 320
+      line: 324
       name: test_published_grace_preserves_pair_deadline_and_ack
       surface: rest_api
     - &id10769
@@ -87270,7 +87270,7 @@ assertions:
       surface: rest_api
     - &id10822
       path: backend/tests/test_session_refresh_coordination.py
-      line: 320
+      line: 324
       name: test_published_grace_preserves_pair_deadline_and_ack
       surface: rest_api
     supporting_tests:
@@ -87501,37 +87501,37 @@ assertions:
       surface: rest_api
     - &id10918
       path: backend/tests/test_session_refresh_coordination.py
-      line: 257
+      line: 261
       name: test_published_grace_cannot_bypass_durable_authority
       surface: rest_api
     - &id10919
       path: backend/tests/test_session_refresh_coordination.py
-      line: 320
+      line: 324
       name: test_published_grace_preserves_pair_deadline_and_ack
       surface: rest_api
     - &id10920
       path: backend/tests/test_session_refresh_coordination.py
-      line: 391
+      line: 395
       name: test_retired_cookie_resolves_through_authentication_entry_guards
       surface: rest_api
     - &id10921
       path: backend/tests/test_session_refresh_coordination.py
-      line: 447
+      line: 451
       name: test_provisional_result_fences_retirement_until_publication
       surface: rest_api
     - &id10922
       path: backend/tests/test_session_refresh_coordination.py
-      line: 500
+      line: 504
       name: test_pending_result_waits_for_publication_then_rechecks_authority
       surface: rest_api
     - &id10923
       path: backend/tests/test_session_refresh_coordination.py
-      line: 531
+      line: 535
       name: test_pending_result_times_out_without_authorizing_old_token
       surface: rest_api
     - &id10924
       path: backend/tests/test_session_refresh_coordination.py
-      line: 585
+      line: 589
       name: test_rotated_cookie_management_uses_guard_verified_successor
       surface: rest_api
     - &id10925
@@ -88912,37 +88912,37 @@ assertions:
       surface: rest_api
     - &id11075
       path: backend/tests/test_session_refresh_coordination.py
-      line: 257
+      line: 261
       name: test_published_grace_cannot_bypass_durable_authority
       surface: rest_api
     - &id11076
       path: backend/tests/test_session_refresh_coordination.py
-      line: 320
+      line: 324
       name: test_published_grace_preserves_pair_deadline_and_ack
       surface: rest_api
     - &id11077
       path: backend/tests/test_session_refresh_coordination.py
-      line: 391
+      line: 395
       name: test_retired_cookie_resolves_through_authentication_entry_guards
       surface: rest_api
     - &id11078
       path: backend/tests/test_session_refresh_coordination.py
-      line: 447
+      line: 451
       name: test_provisional_result_fences_retirement_until_publication
       surface: rest_api
     - &id11079
       path: backend/tests/test_session_refresh_coordination.py
-      line: 500
+      line: 504
       name: test_pending_result_waits_for_publication_then_rechecks_authority
       surface: rest_api
     - &id11080
       path: backend/tests/test_session_refresh_coordination.py
-      line: 531
+      line: 535
       name: test_pending_result_times_out_without_authorizing_old_token
       surface: rest_api
     - &id11081
       path: backend/tests/test_session_refresh_coordination.py
-      line: 585
+      line: 589
       name: test_rotated_cookie_management_uses_guard_verified_successor
       surface: rest_api
     - &id11082
@@ -89879,22 +89879,22 @@ assertions:
       surface: rest_api
     - &id11220
       path: backend/tests/test_session_refresh_coordination.py
-      line: 257
+      line: 261
       name: test_published_grace_cannot_bypass_durable_authority
       surface: rest_api
     - &id11221
       path: backend/tests/test_session_refresh_coordination.py
-      line: 391
+      line: 395
       name: test_retired_cookie_resolves_through_authentication_entry_guards
       surface: rest_api
     - &id11222
       path: backend/tests/test_session_refresh_coordination.py
-      line: 500
+      line: 504
       name: test_pending_result_waits_for_publication_then_rechecks_authority
       surface: rest_api
     - &id11223
       path: backend/tests/test_session_refresh_coordination.py
-      line: 585
+      line: 589
       name: test_rotated_cookie_management_uses_guard_verified_successor
       surface: rest_api
     - &id11224

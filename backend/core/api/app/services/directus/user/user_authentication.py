@@ -133,25 +133,19 @@ async def login_user(self, email: str, password: str) -> Tuple[bool, Optional[Di
         directus_email = f"{hashed_email[:64]}@example.com"
 
         # Step 1: Get access token via login
+        from backend.core.api.app.services.directus.account_session_login_client import open_cookie_session
+
         async with httpx.AsyncClient() as client:
-            login_response = await client.post(
-                f"{self.base_url}/auth/login",
-                json={
-                    "email": directus_email,
-                    "password": password,
-                    "mode": "cookie"
-                }
-            )
+            login_response = await open_cookie_session(client, self.base_url, directus_email, password)
         
         if login_response.status_code != 200:
             if login_response.status_code == 401:
                 logger.info("Login failed. Credentials wrong.")
             else:
-                logger.error(f"Login failed: {login_response.status_code} - {login_response.text}")
+                logger.error("Login failed with HTTP %s", login_response.status_code)
             return False, None, "Login failed. Credentials wrong."
             
-        login_data = login_response.json().get("data", {})
-        access_token = login_data.get("access_token")
+        access_token = login_response.access_token
         
         if not access_token:
             logger.error("No access token received from login")
@@ -568,22 +562,16 @@ async def login_user_with_lookup_hash(
         # Use a hash of the directus_email as the password for Directus authentication
         directus_password = await self.encryption_service.hash_email(directus_email)
         
+        from backend.core.api.app.services.directus.account_session_login_client import open_cookie_session
+
         async with httpx.AsyncClient() as client:
-            session_response = await client.post(
-                f"{self.base_url}/auth/login",
-                json={
-                    "email": directus_email,
-                    "password": directus_password,
-                    "mode": "cookie"
-                }
-            )
+            session_response = await open_cookie_session(client, self.base_url, directus_email, directus_password)
             
             if session_response.status_code != 200:
-                logger.error(f"Failed to create session for user {user_id}: {session_response.status_code} - {session_response.text}")
+                logger.error("Failed to create session with HTTP %s", session_response.status_code)
                 return False, None, "Failed to create session"
                 
-            session_data = session_response.json().get("data", {})
-            access_token = session_data.get("access_token")
+            access_token = session_response.access_token
             
             if not access_token:
                 logger.error("No access token received from session creation")
@@ -749,14 +737,13 @@ async def create_trusted_user_session(self, user_id: str) -> Tuple[bool, Optiona
             return False, None, "Account login identity unavailable"
         directus_email = f"{hashed_email[:64]}@example.com"
         directus_password = await self.encryption_service.hash_email(directus_email)
+        from backend.core.api.app.services.directus.account_session_login_client import open_cookie_session
+
         async with httpx.AsyncClient() as client:
-            login_response = await client.post(
-                f"{self.base_url}/auth/login",
-                json={"email": directus_email, "password": directus_password, "mode": "cookie"},
-            )
+            login_response = await open_cookie_session(client, self.base_url, directus_email, directus_password)
         if login_response.status_code != 200:
             return False, None, "Directus session creation failed"
-        access_token = login_response.json().get("data", {}).get("access_token")
+        access_token = login_response.access_token
         if not access_token:
             return False, None, "Directus access token unavailable"
         valid, token_user = await self.validate_token(access_token)
