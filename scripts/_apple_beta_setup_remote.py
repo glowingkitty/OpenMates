@@ -131,11 +131,10 @@ def submit_build(api, build, detail, group_id):
         raise RuntimeError("Apple does not report this build ready for initial beta submission")
     if detail["attributes"].get("autoNotifyEnabled") is not False:
         api.change("buildBetaDetails", {"autoNotifyEnabled": False}, resource_id=detail["id"])
-    attached = api.list(f"builds/{build_id}/betaGroups")
-    if not any(group["id"] == group_id for group in attached):
-        api.request(f"builds/{build_id}/relationships/betaGroups", method="POST",
-                    data=[{"type": "betaGroups", "id": group_id}])
-        if not any(group["id"] == group_id for group in api.list(f"builds/{build_id}/betaGroups")):
+    group_builds = f"betaGroups/{group_id}/relationships/builds"
+    if not any(item["id"] == build_id for item in api.list(group_builds)):
+        api.request(group_builds, method="POST", data=[{"type": "builds", "id": build_id}])
+        if not any(item["id"] == build_id for item in api.list(group_builds)):
             raise RuntimeError("Apple has not confirmed the event group assignment")
     status = submission_status(api, build_id)
     if status not in ready:

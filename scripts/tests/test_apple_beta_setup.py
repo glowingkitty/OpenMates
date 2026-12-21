@@ -107,9 +107,9 @@ def test_submission_links_only_the_event_group_and_does_not_duplicate_review(aut
                     raise beta.ApiError(404, "absent")
                 return {"data": {"attributes": {"betaReviewState": self.state}}}
             self.posts.append(path)
-            if path.endswith("/relationships/betaGroups"):
-                assert data == [{"type": "betaGroups", "id": "event"}]
-                self.group = [{"id": "event"}]
+            if path == "betaGroups/event/relationships/builds":
+                assert data == [{"type": "builds", "id": "iphone"}]
+                self.group = [{"id": "iphone"}]
                 if auto_submits:
                     self.state = "WAITING_FOR_REVIEW"
             else:
@@ -118,7 +118,7 @@ def test_submission_links_only_the_event_group_and_does_not_duplicate_review(aut
                 self.state = "WAITING_FOR_REVIEW"
 
         def list(self, path):
-            assert path == "builds/iphone/betaGroups"
+            assert path == "betaGroups/event/relationships/builds"
             return self.group
 
     store = SubmissionStore()
@@ -126,7 +126,7 @@ def test_submission_links_only_the_event_group_and_does_not_duplicate_review(aut
     detail = {"attributes": {"externalBuildState": "READY_FOR_BETA_SUBMISSION", "autoNotifyEnabled": False}}
     assert beta.submit_build(store, build, detail, "event") == "WAITING_FOR_REVIEW"
     assert beta.submit_build(store, build, detail, "event") == "WAITING_FOR_REVIEW"
-    assert store.posts == ["builds/iphone/relationships/betaGroups"] + ([] if auto_submits else ["betaAppReviewSubmissions"])
+    assert store.posts == ["betaGroups/event/relationships/builds"] + ([] if auto_submits else ["betaAppReviewSubmissions"])
     build["attributes"]["buildAudienceType"] = "INTERNAL_ONLY"
     with pytest.raises(RuntimeError, match="eligible"):
         beta.submit_build(store, build, detail, "event")
