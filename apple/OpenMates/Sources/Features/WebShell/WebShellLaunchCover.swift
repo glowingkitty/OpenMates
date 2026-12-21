@@ -26,9 +26,9 @@ import WebKit
 
 @MainActor
 final class WebShellLaunchCover {
-    static let maximumAge: TimeInterval = 7 * 24 * 3600
+    nonisolated static let maximumAge: TimeInterval = 7 * 24 * 3600
     /// The cover never stays longer than this, even if the page never reports.
-    static let longestShown: Duration = .seconds(4)
+    nonisolated static let longestShown: Duration = .seconds(4)
 
     private let folder: URL
     private weak var shown: UIView?
