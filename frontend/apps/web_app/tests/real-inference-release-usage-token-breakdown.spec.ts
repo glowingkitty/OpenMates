@@ -27,6 +27,8 @@ requireRealInference(
 // exhaust, which would leave the search skills unbilled. The journey needs billed
 // app skills, not search specifically, so it runs a code skill backed by the sandbox
 // code provider. Every assertion of the original journey stays unchanged.
+// The code skill asks once for the user's permission to send code to its sandbox; the journey allows it.
+process.env.OPENMATES_USAGE_JOURNEY_E2B_CONSENT ??= '1';
 process.env.OPENMATES_USAGE_JOURNEY_PROMPT ??=
 	'Use the code runner to run this Python code and tell me its output: print(sum(range(1, 101)))';
 

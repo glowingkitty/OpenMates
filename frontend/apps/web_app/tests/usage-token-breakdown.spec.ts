@@ -90,6 +90,13 @@ test.describe('Usage Token Breakdown', () => {
 		// The release wrapper may choose another app-skill prompt when a provider behind the default one is unavailable in the sandbox.
 		const appSkillPrompt = process.env.OPENMATES_USAGE_JOURNEY_PROMPT ?? 'Find the latest OpenAI Astra news and related images.';
 		await sendMessage(page, appSkillPrompt, logStep, takeScreenshot);
+		if (process.env.OPENMATES_USAGE_JOURNEY_E2B_CONSENT === '1') {
+			// The code skill asks once for permission to send code to the E2B sandbox; the user allows it.
+			const allowUpload = page.getByTestId('e2b-consent-allow');
+			await expect(allowUpload).toBeVisible({ timeout: 90000 });
+			await allowUpload.click();
+			logStep('Allowed the E2B code upload');
+		}
 		logStep('Message sent, waiting for AI response');
 
 		// Wait for AI response to complete (final message appears)
