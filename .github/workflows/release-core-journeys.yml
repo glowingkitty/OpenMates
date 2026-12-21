@@ -140,7 +140,8 @@ jobs:
   dev-origin-smoke:
     name: Dev origin reachability journey
     needs: [validate-source, deployment-ready]
-    runs-on: ubuntu-latest
+    # Keep Chromium on a host supported by this release's Playwright version.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
