@@ -542,6 +542,10 @@ jobs:
       OPENMATES_DATA_EMBED_SCOPED_READ_DATABASE_URL: postgres://embed_scoped_reader:local_fixture_embed_scoped_read@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_RECOVERY_STATUS_DATABASE_URL: postgres://chat_recovery_status_reader:local_fixture_chat_recovery_status@127.0.0.1:5432/directus
       OPENMATES_DATA_PERSONAL_CHARGE_READ_DATABASE_URL: postgres://personal_charge_reader:local_fixture_personal_charge_read@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_QUEUE_READ_DATABASE_URL: postgres://chat_queue_reader:local_fixture_queue_read@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_MESSAGE_VERSION_DATABASE_URL: postgres://chat_message_version_writer:local_fixture_message_version@127.0.0.1:5432/directus
+      OPENMATES_DATA_SERVER_ADMIN_PROJECTION_DATABASE_URL: postgres://server_admin_projection:local_fixture_admin_projection@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL: postgres://chat_sync_retention:local_fixture_sync_retention@127.0.0.1:5432/directus
       OPENMATES_DATA_WRITE_ACCOUNTABILITY: required
       OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL: postgres://chat_window_reader:local_fixture_window_password@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL: postgres://chat_sync_reader:local_fixture_sync_password@127.0.0.1:5432/directus
@@ -634,6 +638,14 @@ jobs:
           GRANT om_data_chat_recovery_status TO chat_recovery_status_reader;
           CREATE ROLE personal_charge_reader LOGIN PASSWORD 'local_fixture_personal_charge_read';
           GRANT om_data_personal_charge_read TO personal_charge_reader;
+          CREATE ROLE chat_queue_reader LOGIN PASSWORD 'local_fixture_queue_read';
+          GRANT om_data_chat_queue_read TO chat_queue_reader;
+          CREATE ROLE chat_message_version_writer LOGIN PASSWORD 'local_fixture_message_version';
+          GRANT om_data_chat_message_version TO chat_message_version_writer;
+          CREATE ROLE server_admin_projection LOGIN PASSWORD 'local_fixture_admin_projection';
+          GRANT om_data_server_admin_projection TO server_admin_projection;
+          CREATE ROLE chat_sync_retention LOGIN PASSWORD 'local_fixture_sync_retention';
+          GRANT om_data_chat_sync_retention TO chat_sync_retention;
           INSERT INTO public.openmates_data_audit_identity (actor)
           SELECT id FROM public.directus_users WHERE email = '$DATABASE_ADMIN_EMAIL';
           CREATE ROLE chat_window_reader LOGIN PASSWORD 'local_fixture_window_password';
@@ -692,6 +704,13 @@ jobs:
           personal_charge_token="$(openssl rand -hex 32)"
           echo "::add-mask::$personal_charge_token"
           printf 'OPENMATES_DATA_PERSONAL_CHARGE_READ_TOKEN=%s\n' "$personal_charge_token" >>"$GITHUB_ENV"
+          for workload in CHAT_QUEUE_READ CHAT_MESSAGE_VERSION SERVER_ADMIN_PROJECTION; do
+            token_env="OPENMATES_DATA_${workload}_TOKEN"
+            token_value="$(openssl rand -hex 32)"
+            echo "::add-mask::$token_value"
+            printf '%s=%s\n' "$token_env" "$token_value" >>"$GITHUB_ENV"
+            export "$token_env=$token_value"
+          done
           window_token="$(openssl rand -hex 32)"; sync_token="$(openssl rand -hex 32)"
           echo "::add-mask::$window_token"; echo "::add-mask::$sync_token"
           printf 'OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=%s\nOPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=%s\n' \
@@ -712,6 +731,10 @@ jobs:
             -e OPENMATES_DATA_EMBED_SCOPED_READ_DATABASE_URL -e "OPENMATES_DATA_EMBED_SCOPED_READ_TOKEN=$embed_scoped_token" \
             -e OPENMATES_DATA_CHAT_RECOVERY_STATUS_DATABASE_URL -e "OPENMATES_DATA_CHAT_RECOVERY_STATUS_TOKEN=$recovery_status_token" \
             -e OPENMATES_DATA_PERSONAL_CHARGE_READ_DATABASE_URL -e "OPENMATES_DATA_PERSONAL_CHARGE_READ_TOKEN=$personal_charge_token" \
+            -e OPENMATES_DATA_CHAT_QUEUE_READ_DATABASE_URL -e OPENMATES_DATA_CHAT_QUEUE_READ_TOKEN \
+            -e OPENMATES_DATA_CHAT_MESSAGE_VERSION_DATABASE_URL -e OPENMATES_DATA_CHAT_MESSAGE_VERSION_TOKEN \
+            -e OPENMATES_DATA_SERVER_ADMIN_PROJECTION_DATABASE_URL -e OPENMATES_DATA_SERVER_ADMIN_PROJECTION_TOKEN \
+            -e OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL \
             -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \
             -e OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL -e "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=$sync_token" \
             openmates-data-parity:local
@@ -764,6 +787,20 @@ jobs:
       - name: Compare personal charge receipt identity and ciphertext
         if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
         run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/personal_charge_receipt_parity.py"
+      - name: Compare send-queue reads across Personal, Team and Direct chats
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/chat_queue_reads_parity.py"
+      - name: Compare owner-scoped and monotonic chat message versions
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/chat_message_version_parity.py"
+      - name: Compare administrator flag updates and audit history
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/server_admin_projection_parity.py"
+      - name: Verify the shared chat sync retention limit and rollback
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: |
+          docker exec -i "${{ job.services.postgres.id }}" psql -U directus -d directus -v ON_ERROR_STOP=1 -f - \
+            <backend/core/data_layer/tests/chat_sync_retention_parity.sql
       - name: Verify native chat and Project Task commit hints and retries
         if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
         run: |

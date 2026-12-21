@@ -26,11 +26,24 @@ from backend.core.api.app.services.data_layer_client import LoopBoundClient, cre
 logger = logging.getLogger(__name__)
 
 _RECOVERY_STATUS = frozenset({"get_finished_turn", "has_pending_chat_outputs"})
+_QUEUE_READS = frozenset({
+    "list_pending_queued_messages", "get_queued_revision_state", "get_sealed_job_receipt",
+})
 
 
 @lru_cache(maxsize=1)
 def _recovery_status_reader() -> LoopBoundClient | None:
     return create_client("OPENMATES_CHAT_RECOVERY_STATUS_BACKEND", "OPENMATES_DATA_CHAT_RECOVERY_STATUS_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _queue_reader() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_QUEUE_READ_BACKEND", "OPENMATES_DATA_CHAT_QUEUE_READ_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _message_version_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_MESSAGE_VERSION_BACKEND", "OPENMATES_DATA_CHAT_MESSAGE_VERSION_TOKEN")
 
 
 def create_chat_cleanup_writer() -> httpx.AsyncClient | None:
@@ -477,6 +490,10 @@ class ChatRecoveryService:
         draft_writer = getattr(self._directus, "_personal_chat_draft_writer", None)
         if operation in _RECOVERY_STATUS and (status_reader := _recovery_status_reader()) is not None:
             response = await status_reader.post(f"/internal/v1/chat-recovery-status/{operation}", json=dict(data))
+        elif operation in _QUEUE_READS and (queue_reader := _queue_reader()) is not None:
+            response = await queue_reader.post(f"/internal/v1/chat-queue-reads/{operation}", json=dict(data))
+        elif operation == "advance_user_message_version" and (version_writer := _message_version_writer()) is not None:
+            response = await version_writer.post("/internal/v1/chat-message-version", json=dict(data))
         elif (
             isinstance(cleanup_writer, (httpx.AsyncClient, LoopBoundClient))
             and operation == "update_call_cleanup_candidate"

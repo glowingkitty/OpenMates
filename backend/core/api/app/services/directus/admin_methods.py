@@ -28,6 +28,22 @@ class AdminMethods:
     def __init__(self, directus_service):
         self.directus_service = directus_service
 
+    async def _sync_account_admin(self, user_id: str, enabled: bool) -> bool:
+        writer = create_client(
+            "OPENMATES_SERVER_ADMIN_PROJECTION_BACKEND", "OPENMATES_DATA_SERVER_ADMIN_PROJECTION_TOKEN",
+        )
+        if writer is None:
+            await self.directus_service.update_user(user_id, {"is_admin": enabled})
+            return True
+        async with writer as client:
+            response = await client.post(
+                "/internal/v1/server-admin-projection", json={"user_id": user_id, "is_admin": enabled},
+            )
+        if response.status_code in {404, 409}:
+            return False
+        response.raise_for_status()
+        return response.status_code == 204
+
     async def make_user_admin(self, user_id: str) -> bool:
         """
         Grant admin privileges to a user.
@@ -49,7 +65,8 @@ class AdminMethods:
                 
                 # Ensure the is_admin flag is also set on the user record
                 try:
-                    await self.directus_service.update_user(user_id, {"is_admin": True})
+                    if not await self._sync_account_admin(user_id, True):
+                        return False
                     try:
                         cache_updated = await self.directus_service.cache.update_user(user_id, {"is_admin": True})
                         logger.info(f"Updated cached auth session admin flag for user {user_id}: {cache_updated}")
@@ -98,7 +115,8 @@ class AdminMethods:
                 # ALSO update the is_admin field on the user record for quick access
                 # This ensures compatibility with frontend and other parts of the system
                 try:
-                    await self.directus_service.update_user(user_id, {"is_admin": True})
+                    if not await self._sync_account_admin(user_id, True):
+                        return False
                     logger.info(f"Updated user record is_admin flag for user {user_id}")
                     
                     try:
@@ -203,14 +221,15 @@ class AdminMethods:
                 logger.warning(f"Failed to cache admin-status check timestamp: {cache_err}")
             return False
 
+        try:
+            if not await self._sync_account_admin(user_id, True):
+                return False
+        except Exception as user_update_err:
+            logger.warning(f"Failed to repair account admin flag for {user_id}: {user_update_err}")
+
         if user_data is not None:
             user_data["is_admin"] = True
             user_data.pop(ADMIN_STATUS_CHECKED_AT_FIELD, None)
-
-        try:
-            await self.directus_service.update_user(user_id, {"is_admin": True})
-        except Exception as user_update_err:
-            logger.warning(f"Failed to repair user admin flag in Directus for {user_id}: {user_update_err}")
 
         try:
             cache_updated = await self.directus_service.cache.update_user(user_id, {"is_admin": True})
@@ -258,7 +277,8 @@ class AdminMethods:
                 
                 # ALSO update the is_admin field on the user record for quick access
                 try:
-                    await self.directus_service.update_user(user_id, {"is_admin": False})
+                    if not await self._sync_account_admin(user_id, False):
+                        return False
                     logger.info(f"Updated user record is_admin flag (False) for user {user_id}")
                     
                     try:

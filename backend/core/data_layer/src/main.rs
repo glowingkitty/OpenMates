@@ -8,9 +8,11 @@ mod app_analytics_rollup;
 mod chat_cleanup_gate;
 mod chat_message_window;
 mod chat_model_preferences;
+mod chat_queue_reads;
 mod chat_recovery_status;
 mod chat_sync_changes;
 mod chat_sync_feed;
+mod chat_sync_retention;
 mod email_feedback;
 mod embed_scoped_reads;
 mod health_event_write;
@@ -344,6 +346,14 @@ async fn run() -> Result<(), StartupError> {
         let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(server_admin_grants::router(pool, token));
     }
+    if let Some(url) = optional_secret("OPENMATES_DATA_SERVER_ADMIN_PROJECTION_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_SERVER_ADMIN_PROJECTION_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 2).await?;
+        router = router.merge(server_admin_grants::account_projection(pool, token));
+    }
     if let Some(url) = optional_secret("OPENMATES_DATA_EMAIL_FEEDBACK_DATABASE_URL")? {
         let token = register_token("OPENMATES_DATA_EMAIL_FEEDBACK_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_read_write_workload(&url, 2).await?;
@@ -393,6 +403,19 @@ async fn run() -> Result<(), StartupError> {
         )?;
         let pool = postgres::connect_read_workload(&url, 4).await?;
         router = router.merge(chat_recovery_status::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_QUEUE_READ_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_CHAT_QUEUE_READ_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_workload(&url, 4).await?;
+        router = router.merge(chat_queue_reads::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_MESSAGE_VERSION_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_CHAT_MESSAGE_VERSION_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(chat_queue_reads::version_writer(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_PERSONAL_CHARGE_READ_DATABASE_URL")? {
         let token = register_token(
@@ -527,6 +550,7 @@ async fn run() -> Result<(), StartupError> {
         ));
     }
     sync_commit_hints::configure(&mut workload_tokens).await?;
+    chat_sync_retention::configure().await?;
     if workload_tokens.is_empty() {
         return Err(StartupError::NoWorkloads);
     }

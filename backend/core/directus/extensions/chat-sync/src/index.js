@@ -90,8 +90,18 @@ function listenForCommits(database, env, logger) {
 
 function schedulePruning(database, logger) {
   const prune = async () => {
-    try { await pruneExpired(database); }
-    catch { logger.warn({ code: 'chat_sync_prune_deferred' }, 'Chat sync retention deferred'); }
+    try {
+      try {
+        await database.raw('SELECT public.openmates_prune_chat_sync_changes(false)');
+      } catch (error) {
+        // Standalone Directus deployments and older schemas still use the
+        // original job until the native workload migration is applied.
+        if (error.code !== '42883') throw error;
+        await pruneExpired(database);
+      }
+    } catch {
+      logger.warn({ code: 'chat_sync_prune_deferred' }, 'Chat sync retention deferred');
+    }
   };
   setInterval(prune, PRUNE_INTERVAL_MS).unref();
 }

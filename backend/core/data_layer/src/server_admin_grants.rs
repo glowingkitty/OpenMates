@@ -43,6 +43,54 @@ struct Revocation {
     revoked_at: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AdminProjection {
+    user_id: String,
+    is_admin: bool,
+}
+
+/// Register the account flag projection with its own execute-only workload.
+pub(crate) fn account_projection(pool: PgPool, token: Zeroizing<String>) -> Router {
+    Router::new()
+        .route("/internal/v1/server-admin-projection", post(project_flag))
+        .layer(DefaultBodyLimit::max(1024))
+        .with_state(Writer {
+            pool,
+            token: Arc::new(token),
+        })
+}
+
+async fn project_flag(
+    State(writer): State<Writer>,
+    headers: HeaderMap,
+    body: Result<Json<AdminProjection>, JsonRejection>,
+) -> Result<StatusCode, StatusCode> {
+    authorize(&headers, &writer.token)?;
+    let Json(projection) = body.map_err(|rejection| rejection.status())?;
+    if !crate::chat_sync_feed::is_uuid(&projection.user_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let result = tokio::time::timeout(
+        REQUEST_TIMEOUT,
+        sqlx::query_scalar::<_, String>(
+            "SELECT public.openmates_sync_server_admin_projection($1::text::uuid, $2)",
+        )
+        .bind(&projection.user_id)
+        .bind(projection.is_admin)
+        .fetch_one(&writer.pool),
+    )
+    .await
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+    .map_err(database_error)?;
+    match result.as_str() {
+        "updated" => Ok(StatusCode::NO_CONTENT),
+        "account_not_found" => Err(StatusCode::NOT_FOUND),
+        "grant_mismatch" => Err(StatusCode::CONFLICT),
+        _ => Err(StatusCode::INTERNAL_SERVER_ERROR),
+    }
+}
+
 /// Expose only grant and revoke operations to the internal admin workload.
 pub(crate) fn router(pool: PgPool, token: Zeroizing<String>) -> Router {
     Router::new()

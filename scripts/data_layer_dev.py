@@ -55,7 +55,7 @@ class Workload:
     login: str
     group: str
     url_env: str
-    token_env: str
+    token_env: str | None
 
 
 # Chat: messages, chat list, chat open/history, sync and usage (TASK-5733).
@@ -99,6 +99,7 @@ WORKFLOW_WRITE_COLLECTIONS = (
 )
 AUDITED_WRITE_AREAS = frozenset({
     "writes", "workflow-writes", "server-admins", "email-feedback", "account-profile", "billing-items",
+    "server-admin-projection",
 })
 AUDIT_SETTING = "OPENMATES_DATA_WRITE_ACCOUNTABILITY"
 AREAS = {
@@ -315,6 +316,46 @@ AREAS = {
         "rust": {"OPENMATES_PERSONAL_CHARGE_READ_BACKEND": "rust"},
         "directus": {"OPENMATES_PERSONAL_CHARGE_READ_BACKEND": "directus"},
     },
+    "chat-queue-reads": {
+        "requires": ("chat", "rust"),
+        "migration_through": "0035_chat_queue_reader.sql",
+        "workloads": (
+            Workload("openmates_chat_queue_reader", "om_data_chat_queue_read",
+                     "OPENMATES_DATA_CHAT_QUEUE_READ_DATABASE_URL", "OPENMATES_DATA_CHAT_QUEUE_READ_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_QUEUE_READ_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_QUEUE_READ_BACKEND": "directus"},
+    },
+    "chat-message-version": {
+        "requires": ("chat", "rust"),
+        "migration_through": "0036_chat_message_version_writer.sql",
+        "workloads": (
+            Workload("openmates_chat_message_version_writer", "om_data_chat_message_version",
+                     "OPENMATES_DATA_CHAT_MESSAGE_VERSION_DATABASE_URL", "OPENMATES_DATA_CHAT_MESSAGE_VERSION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_MESSAGE_VERSION_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_MESSAGE_VERSION_BACKEND": "directus"},
+    },
+    "server-admin-projection": {
+        "requires": ("server-admins", "rust"),
+        "migration_through": "0037_server_admin_account_projection.sql",
+        "workloads": (
+            Workload("openmates_server_admin_projection", "om_data_server_admin_projection",
+                     "OPENMATES_DATA_SERVER_ADMIN_PROJECTION_DATABASE_URL",
+                     "OPENMATES_DATA_SERVER_ADMIN_PROJECTION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_SERVER_ADMIN_PROJECTION_BACKEND": "rust"},
+        "directus": {"OPENMATES_SERVER_ADMIN_PROJECTION_BACKEND": "directus"},
+    },
+    "chat-sync-retention": {
+        "migration_through": "0038_chat_sync_retention.sql",
+        "workloads": (
+            Workload("openmates_chat_sync_retention", "om_data_chat_sync_retention",
+                     "OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL", None),
+        ),
+        "rust": {},
+        "directus": {},
+    },
 }
 
 
@@ -447,11 +488,12 @@ def provision(area: str, rotate: bool) -> None:
             f"GRANT {workload.group} TO {workload.login};\n"
         )
         data_changes[workload.url_env] = f"postgres://{workload.login}:{password}@{DB_HOST}/{database}"
-        token = root_env.get(workload.token_env, "")
-        if rotate or not re.fullmatch(r"[0-9a-f]{64}", token):
-            token = secrets.token_hex(32)
-        data_changes[workload.token_env] = token
-        root_changes[workload.token_env] = token
+        if workload.token_env:
+            token = root_env.get(workload.token_env, "")
+            if rotate or not re.fullmatch(r"[0-9a-f]{64}", token):
+                token = secrets.token_hex(32)
+            data_changes[workload.token_env] = token
+            root_changes[workload.token_env] = token
         print(f"workload {workload.login}: login ready, member of {workload.group}")
     update_env(DATA_ENV, data_changes)
     os.chmod(DATA_ENV, 0o600)
@@ -514,9 +556,12 @@ def clear_directus_cache() -> None:
 
 def switch(area: str, target: str, session: str, dry_run: bool) -> None:
     """Set the area's switches and recreate every Python service so all read the same values."""
+    if area == "chat-sync-retention":
+        switch_chat_sync_retention(target, dry_run)
+        return
     if target == "rust":
         root_env = read_env(ROOT_ENV)
-        missing = [w.token_env for w in AREAS[area]["workloads"] if not root_env.get(w.token_env)]
+        missing = [w.token_env for w in AREAS[area]["workloads"] if w.token_env and not root_env.get(w.token_env)]
         if missing or not root_env.get("OPENMATES_DATA_URL"):
             raise RuntimeError(f"Run provision --area {area} first (missing: {', '.join(missing) or 'URL'})")
         # A switch only rebuilds the Python services; grants for newly routed tables
@@ -560,17 +605,55 @@ def switch(area: str, target: str, session: str, dry_run: bool) -> None:
         clear_directus_cache()
 
 
+def switch_chat_sync_retention(target: str, dry_run: bool) -> None:
+    """Select the hourly retention process through the shared durable switch."""
+    if target == "rust":
+        setting = "OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL"
+        process_env = subprocess.run(
+            ["docker", "inspect", "--format",
+             '{{range .Config.Env}}{{if eq (index (split . "=") 0) "' + setting + '"}}configured{{end}}{{end}}',
+             "data-layer"],
+            check=True, capture_output=True, text=True, timeout=30,
+        )
+        if process_env.stdout.strip() != "configured" or not read_env(DATA_ENV).get(setting):
+            raise RuntimeError("Provision and restart the data layer with its retention login before switching")
+        legacy = subprocess.run(
+            ["docker", "exec", "cms", "grep", "-qF", "public.openmates_prune_chat_sync_changes(false)",
+             "/directus/extensions/chat-sync/dist/index.js"],
+            check=False, capture_output=True, timeout=30,
+        )
+        if legacy.returncode:
+            raise RuntimeError("Deploy the Directus retention switch support before selecting Rust")
+    print(f"chat-sync-retention -> {target} (database setting)")
+    if dry_run:
+        return
+    use_rust = "true" if target == "rust" else "false"
+    result = psql(
+        "WITH switched AS (UPDATE public.openmates_chat_sync_retention "
+        f"SET use_rust = {use_rust} WHERE singleton RETURNING 1) SELECT count(*) FROM switched;"
+    )
+    if result.strip() != "1":
+        raise RuntimeError("The chat sync retention setting is unavailable")
+
+
 def status() -> None:
     """Show switches and configured workloads without any secret value."""
     root_env = read_env(ROOT_ENV)
     data_env = read_env(DATA_ENV)
+    ledger = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {}
     for area, config in AREAS.items():
         switches = {k: root_env.get(k, "(unset: directus)") for k in config["directus"]}
+        if area == "chat-sync-retention" and config["migration_through"] in ledger:
+            switches["backend"] = psql(
+                "SELECT CASE WHEN use_rust THEN 'rust' ELSE 'directus' END "
+                "FROM public.openmates_chat_sync_retention WHERE singleton;"
+            ).strip()
         print(f"{area}: {json.dumps(switches)}")
         for workload in config["workloads"]:
-            configured = bool(data_env.get(workload.url_env)) and bool(root_env.get(workload.token_env))
+            configured = bool(data_env.get(workload.url_env)) and (
+                not workload.token_env or bool(root_env.get(workload.token_env))
+            )
             print(f"  {workload.login}: {'configured' if configured else 'not configured'}")
-    ledger = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {}
     print(f"migrations recorded: {len(ledger)} of {len(list(MIGRATIONS.glob('*.sql')))}")
 
 

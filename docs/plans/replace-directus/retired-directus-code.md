@@ -34,6 +34,7 @@ itself) can move module by module.
 | workflow authoring receipt and undo reads (migration 0027) | 21 Dec | no | `switch --area workflow-authoring-reads --to directus` |
 | durable refresh credential revocation (migration 0028) | 21 Dec | no | `switch --area session-revocation --to directus` |
 | ordinary account profile updates (migration 0026) | 21 Dec | no | `switch --area account-profile --to directus` |
+| chat and Project Task sync commit hints (migration 0030) | 21 Dec | no | `switch --area sync-hints --to directus` |
 | authoritative Personal Memory snapshots (migration 0023) | 20 Dec | no | `switch --area privacy-snapshot --to directus` |
 
 None is deletable yet: no area has shipped in a release.
@@ -45,8 +46,7 @@ None is deletable yet: no area has shipped in a release.
   `chat_sync_feed` (`/internal/v1/chat-sync-feed/{changes,clock}`).
   Python rollback branch: the Directus call in
   `chat_sync_feed_service.py` (used when `rust_feed` is `None`). The
-  Directus PostgreSQL listener remains active and still publishes commit
-  hints. Include it in the separate listener cutover before stopping CMS.
+  Active commit hint delivery moved with the separate sync-hints switch.
 - `chat-archive-transaction` operations `hot_message_window` and
   `hot_message_timeline` (`src/hot-message-window.js`): replaced by Rust
   `chat_message_window`. Python rollback branch: the Directus call in
@@ -135,6 +135,14 @@ None is deletable yet: no area has shipped in a release.
   and older schemas, including encrypted profile values stored as opaque
   bytes. [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50696534672/job/156435505960)
 
+### Chat and Project Task sync commit hints
+
+- The Directus PostgreSQL listeners remain available for rollback. The API
+  accepts their legacy requests and selects the Rust stream for delivery.
+  The isolated comparison verified commit ordering, coalescing, credentials
+  and delivery retry. Both Rust listeners connected on dev.
+  [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50702103378/job/156453122977)
+
 ## Still on Directus (not retired)
 
 - The separate `directus_users.is_admin` update stays with the account-write
@@ -153,11 +161,9 @@ None is deletable yet: no area has shipped in a release.
   observation window, still called by Python: `project-task-sync`,
   `provider-spend-transaction`, `specification-transaction`,
   `storage-usage-metering`.
-- PostgreSQL commit hint listeners in the Directus `chat-sync` and
-  `project-task-sync` extensions. They still send coalesced notifications to
-  the API even when the corresponding reads run on Rust. Directus also runs
-  the hourly 30-day chat sync log pruning. Task sync still uses the extension
-  for external-chat deletion reconciliation.
+- Directus runs the hourly 30-day chat sync log pruning. Project Task
+  snapshots and external-chat deletion reconciliation still use their
+  Directus extension.
 - `/users` creation, deletion and patches that include auth, permissions,
   account lifecycle, credit, generation or other fields outside the ordinary
   profile allowlist.
