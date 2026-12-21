@@ -91,7 +91,7 @@ from backend.shared.python_utils.learning_mode import (
     is_learning_mode_enabled,
 )
 from backend.shared.python_utils.tracing.ai_observability import ai_phase_span, observe_ai_stream
-from backend.apps.ai.processing.suggested_followup_stream import SuggestedFollowupStream
+from backend.apps.ai.processing.suggested_followup_stream import MAX_SUGGESTION_CHARS, SuggestedFollowupStream
 from backend.apps.ai.processing.active_artifact_steering import (
     ARTIFACT_REVISION_INSTRUCTION, MAX_STEERS_PER_ARTIFACT_CYCLE,
     ArtifactSnapshot,
@@ -1322,7 +1322,8 @@ Acknowledge their choice, explain if it's correct/incorrect, or use their submit
 
 COMPOSER_FOLLOWUP_OUTPUT_REMINDER = (
     "Final output requirement: after every completed answer, append exactly one useful next message "
-    "in the user's voice, at most 400 characters, in the final metadata block below. "
+    f"in the user's voice, as one short sentence on one line, at most {MAX_SUGGESTION_CHARS} characters, "
+    "in the final metadata block below. Aim for 60–80 characters. "
     "Put the markers on their own lines, outside quotes and code fences, with no prose after the closing marker. "
     "Keep the answer self-contained; do not substitute a visible follow-up offer for this metadata. "
     "Omit only for an explicit user decline, safety, or no useful grounded continuation; never add generic filler. "

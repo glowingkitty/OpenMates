@@ -4,6 +4,7 @@ import pytest
 
 from backend.apps.ai.processing.suggested_followup_stream import (
     CLOSE,
+    MAX_SUGGESTION_CHARS,
     OPEN,
     XML_CLOSE,
     SuggestedFollowupCloseStyle,
@@ -35,8 +36,16 @@ def test_single_character_stream_and_language_are_preserved():
     assert parse(source) == ("La respuesta.\n", "¿Puedes darme un ejemplo?")
 
 
+# contract-test: supporting surface=rest_api assertions=chats.followups.main-generated-composer
+def test_accepts_a_suggestion_at_the_character_limit():
+    suggestion = "x" * MAX_SUGGESTION_CHARS
+    assert parse(f"Answer\n{OPEN}{suggestion}{CLOSE}") == ("Answer\n", suggestion)
+
+
 @pytest.mark.parametrize("metadata", [
     f"{OPEN}unfinished",
+    f"{OPEN}{'x' * (MAX_SUGGESTION_CHARS + 1)}{CLOSE}",
+    f"{OPEN}First line\nSecond line{CLOSE}",
     f"{OPEN}{'x' * 401}{CLOSE}",
     f"{OPEN}first{CLOSE}\n{OPEN}second{CLOSE}",
     f"{OPEN}first{CLOSE} extra text",

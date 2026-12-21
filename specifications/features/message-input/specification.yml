@@ -423,7 +423,7 @@ assertions:
   depends_on: [examples.composer_ghost]
 - id: message-input.suggestion.readable-layout
   type: behavior
-  must: The web composer, including in the Apple web shell, wraps the entire suggestion and grows with its text without inner scrolling. The suggestion controls sit below the last line with space between them, including when a phone keyboard reduces the available viewport height.
+  must: The web composer, including in the Apple web shell, shows up to three lines of the suggestion without inner scrolling. One to three lines fit naturally above the controls, including when a phone keyboard reduces the available viewport height. If saved text or narrow wrapping needs more space, the preview ends with an ellipsis on the third line. Accepting still opens the suggestion as editable text before Send.
   depends_on: [examples.composer_ghost]
 - id: message-input.suggestion.dismissal
   type: behavior

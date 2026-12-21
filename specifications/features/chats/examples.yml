@@ -507,6 +507,11 @@ main_composer_suggestion:
   given: An eligible main response includes a useful next question in its trailing suggestion metadata, possibly split across stream chunks.
   when: The response completes successfully and Alice's client stores or synchronizes the suggestion.
   then: The visible and stored answer excludes the metadata; only the current turn can offer the separate ghost, backend durable storage contains ciphertext, and postprocessed chips remain separate.
+- id: keep-oversized-followup-out-of-the-composer
+  assertion_ids: [chats.followups.main-generated-composer]
+  given: A completed answer includes a model-authored follow-up paragraph that exceeds 96 characters.
+  when: The server finishes the answer and postprocessing offers both a long chip and a short question.
+  then: The paragraph stays out of the answer and published suggestion metadata. The first short question can appear in the web composer, and both chips remain available separately.
 october_apple_response:
 - id: apple-authored-order-and-settled-activity
   assertion_ids: [chats.streaming.progressive-presentation, chats.rendering.assistant-document-convergence]

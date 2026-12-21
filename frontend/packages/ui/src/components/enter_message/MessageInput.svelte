@@ -8262,7 +8262,9 @@
                     />
                 {/if}
                 {#if visibleGhostSuggestion}
-                    <div class="composer-ghost-suggestion" data-testid="composer-ghost-suggestion" role="status" in:fade={{ duration: 250 }}>{ghostSuggestion}</div>
+                    <div class="composer-ghost-suggestion" data-testid="composer-ghost-suggestion" role="status" in:fade={{ duration: 250 }}>
+                        <span class="composer-ghost-copy" data-testid="composer-ghost-copy">{ghostSuggestion}</span>
+                    </div>
                 {/if}
             </div>
         </div>

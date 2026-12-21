@@ -596,8 +596,16 @@
   padding-top: 0.5rem;
   color: var(--color-font-tertiary);
   line-height: 1.6;
-  white-space: pre-wrap;
   pointer-events: none;
+}
+
+.composer-ghost-copy {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: clip;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 

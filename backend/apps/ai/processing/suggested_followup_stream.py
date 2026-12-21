@@ -11,7 +11,12 @@ from enum import Enum
 OPEN = "<<suggested_followup_message>>"
 CLOSE = "<</suggested_followup_message>>"
 XML_CLOSE = "</suggested_followup_message>"
-MAX_SUGGESTION_CHARS = 400
+MAX_SUGGESTION_CHARS = 96
+
+
+def is_short_composer_suggestion(value: str | None) -> bool:
+    """Keep authored suggestions to one short line before device-dependent wrapping."""
+    return bool(value and value.strip() and len(value) <= MAX_SUGGESTION_CHARS and len(value.splitlines()) == 1)
 
 
 class SuggestedFollowupOutcome(str, Enum):
@@ -97,7 +102,7 @@ class SuggestedFollowupStream:
                         self._state = "closed"
                         self._close_candidate = ""
                         value = self._metadata.strip()
-                        if not value or len(value) > MAX_SUGGESTION_CHARS or OPEN in value:
+                        if not is_short_composer_suggestion(value) or OPEN in value:
                             self._valid = False
                         else:
                             self._suggestion = value
@@ -153,8 +158,7 @@ def may_publish_suggested_followup(
 ) -> bool:
     """Only successful, final, private-chat turns may expose composer metadata."""
     return bool(
-        suggestion
-        and 0 < len(suggestion) <= 400
+        is_short_composer_suggestion(suggestion)
         and response.strip()
         and not is_error
         and not is_server_error

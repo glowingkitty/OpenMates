@@ -482,7 +482,7 @@ features:
         assertions: ["message-input.drafts.*", "drafts.persistence.local-first-encrypted", "drafts.sync.version-authoritative", "drafts.draft-only.*"]
       - id: suggestions
         name: "Suggestions"
-        description: "Contextual suggestions, wrapped text, dismissal, and keyboard or touch acceptance"
+        description: "Short contextual suggestions, three-line previews, dismissal, and keyboard or touch acceptance"
         assertions: ["message-input.suggestion.*", "message-input.suggestions.*"]
       - id: focus-and-send
         name: "Focus and send"

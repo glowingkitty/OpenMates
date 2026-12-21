@@ -89,7 +89,10 @@ from backend.apps.ai.processing.active_artifact_steering import (
 from backend.apps.ai.processing.agentic_context import attach_memory_receipt_assistant_id
 from backend.apps.ai.tasks.loose_application_files import split_loose_application_files
 from backend.apps.ai.tasks.result_embed_references import append_result_embed_references
-from backend.apps.ai.processing.suggested_followup_stream import may_publish_suggested_followup
+from backend.apps.ai.processing.suggested_followup_stream import (
+    is_short_composer_suggestion,
+    may_publish_suggested_followup,
+)
 from backend.apps.ai.sub_chat_orchestration import (
     build_sequential_child_prompt,
     dispatch_sub_chat_task,
@@ -7972,7 +7975,7 @@ async def _consume_main_processing_stream(
 
             if isinstance(chunk, dict) and chunk.get("__suggested_followup_message__") is True:
                 candidate = chunk.get("suggested_followup_message")
-                if isinstance(candidate, str) and 0 < len(candidate) <= 400:
+                if isinstance(candidate, str) and is_short_composer_suggestion(candidate):
                     suggested_followup_message = candidate
                 continue
 

@@ -55,6 +55,8 @@ interface CompletedSource {
 }
 const completedSources = new BoundedCache<string, CompletedSource>(128 * 1024, 256);
 registerWorkspaceCacheClear(() => completedSources.clear());
+// A chip used in the composer follows the main suggestion's length budget.
+const MAX_COMPOSER_FALLBACK_CHARS = 96;
 
 export interface ComposerFallbackPayload {
   chat_id: string;
@@ -74,8 +76,12 @@ export async function persistPostProcessingComposerFallback(
   if (!source || source.epoch !== getWorkspaceCacheEpoch() || source.main || source.fallback ||
       source.taskId !== payload.task_id || source.userMessageId !== payload.user_message_id ||
       payload.harmful_response !== 0 || !Array.isArray(payload.follow_up_request_suggestions)) return;
-  const text = payload.follow_up_request_suggestions.find((value: unknown) =>
-    typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 400)?.trim();
+  const text = payload.follow_up_request_suggestions.find((value: unknown) => {
+    if (typeof value !== 'string') return false;
+    const candidate = value.trim();
+    return candidate.length > 0 && candidate.length <= MAX_COMPOSER_FALLBACK_CHARS &&
+      !/[\r\n\u2028\u2029]/.test(candidate);
+  })?.trim();
   if (!text) return;
   source.fallback = true;
   const final = { chat_id: payload.chat_id, message_id: source.messageId, task_id: source.taskId,

@@ -4,7 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.apps.ai.processing.suggested_followup_stream import may_publish_suggested_followup
+from backend.apps.ai.processing.suggested_followup_stream import (
+    MAX_SUGGESTION_CHARS,
+    may_publish_suggested_followup,
+)
 
 
 def request(**changes):
@@ -38,10 +41,13 @@ def allowed(data=None, **changes):
 # contract-test: supporting surface=rest_api assertions=chats.followups.main-generated-composer
 def test_successful_final_response_allows_suggestion():
     assert allowed()
+    assert allowed(suggestion="x" * MAX_SUGGESTION_CHARS)
 
 
 @pytest.mark.parametrize("change", [
     {"suggestion": None},
+    {"suggestion": "x" * (MAX_SUGGESTION_CHARS + 1)},
+    {"suggestion": "First line\nSecond line"},
     {"suggestion": "x" * 401},
     {"response": "  "},
     {"is_error": True},

@@ -261,7 +261,7 @@ assertions:
   depends_on: [examples.offline_outbox_replay]
 - id: chats.followups.main-generated-composer
   type: privacy
-  must: Main inference may emit one optional contextual next-user message as trailing metadata separate from the authored answer and existing postprocessor chips. Split delimiters cannot expose metadata in visible or stored answer text. Only a successful eligible current turn delivers the suggestion; durable storage and device sync retain client ciphertext, never its plaintext, and stale sources cannot replace a newer turn's suggestion.
+  must: Main inference may emit one optional contextual next-user message as trailing metadata separate from the authored answer and existing postprocessor chips. It requests one short sentence and publishes only single-line suggestions of at most 96 characters. An oversized or multiline trailer stays out of the answer and is omitted from published suggestion metadata. The web composer may use the first eligible short postprocessor chip as a fallback without changing the separate chips. Split delimiters cannot expose metadata in visible or stored answer text. Only a successful eligible current turn delivers the suggestion; durable storage and device sync retain client ciphertext, never its plaintext, and stale sources cannot replace a newer turn's suggestion.
   depends_on: [examples.main_composer_suggestion]
 - id: chats.persistence.client-encrypted
   type: privacy

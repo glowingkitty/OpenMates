@@ -160,7 +160,10 @@ describe('optional suggestion source CAS outcomes', () => {
     stored(service); await flush(); expect(mocks.send).toHaveBeenCalledTimes(1);
   });
   const fallback = { chat_id: 'chat', task_id: 'task', user_message_id: 'user',
-    harmful_response: 0, follow_up_request_suggestions: ['  First fallback?  ', 'Second fallback?'] };
+    harmful_response: 0, follow_up_request_suggestions: [
+      'Can you compare the available routes, including transfer times and ticket prices, and also list the best places to eat at every stop?',
+      'First line\nSecond line', '  First fallback?  ', 'Second fallback?',
+    ] };
   function setupFallback() {
     const service = Object.assign(new EventTarget(), { activeAITasks: new Map<string, { taskId: string }>() });
     const dispatch = vi.fn();

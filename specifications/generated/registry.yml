@@ -790,7 +790,7 @@ specifications:
     version: 7
     status: approved
     path: features/chats
-    fingerprint: d611cfb11da39626cb11d64a5d24c4d5c910f7eed935f2cbf773d1852e6d0b4c
+    fingerprint: 92441890e2959e92769eef4967c7dd6c274810364787dc8c6584d2e3039c512f
     required_applies_to:
     - cli
     - gui.web
@@ -990,7 +990,7 @@ specifications:
     version: 18
     status: approved
     path: features/message-input
-    fingerprint: b22015893189c23c9af1968121934ffaf45c74b0aa5838bc966b48bcd9d1a211
+    fingerprint: 95b2ab5f0e335f14d94a85ef15a27538beccdb593d9136b33b51143ead4f8c45
     required_applies_to:
     - gui.web
     - gui.apple
@@ -10821,7 +10821,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: privacy
-    fingerprint: 2a6d9e6dff0440e9cc10c31aeec1088ae0b559635d8f33073ee0efff07fe9800
+    fingerprint: 33c2f487d4811a64f3ff8b7e80b4bea967b73ba245e0f1e196e4c776c28d349c
     required_applies_to:
     - cli
     - gui.web
@@ -10983,7 +10983,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: behavior
-    fingerprint: 08d1fc41c3190ce407d234594d8c2f2ee84441a9134fdc59560b8e91bf67324e
+    fingerprint: 3a0b1e7bc9574c13a2dc7915d877c29db6ed8a40289381b45d60298bafefe97a
     required_applies_to:
     - cli
     - gui.web
@@ -10992,7 +10992,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: behavior
-    fingerprint: b1692cf4955d58097568b481559127a8c72bf5de50dda38608e288ff3105e727
+    fingerprint: ac685ad1d31b22eaa95fb1947b9074b229f27b962818a29a9372c72bb51da007
     required_applies_to:
     - cli
     - gui.web
@@ -11055,7 +11055,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: parity
-    fingerprint: 54d2bc478c9b5dc953822ac35e32353d5079ddc790b91abe4e61aa1c691d2450
+    fingerprint: 7565b46f0e9317664a05b8012f99d6c3ca5a99a8b569853adff7841fda62f54b
     required_applies_to:
     - cli
     - gui.web
@@ -13141,7 +13141,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 83c26b5c7242992bfb51122329a5a3f6902635bff994c01f62ac1def431c71b6
+    fingerprint: bcba1220a1116cdeaa0bb36f40529f2450ec9a03506bde70b9a0e74b582b5fe8
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13149,7 +13149,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 4af918a4065e9d52f51570c990af487ed23861f8becfc2069f75531b44372d32
+    fingerprint: 70642e948526db6c3d6f16eb4f03be518e916512c2e4e08b460c71a72726c625
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13157,7 +13157,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: a25d8f591b4aa1636c3577b1ead5623506a09ac583906ceaa7406e09e739ad5f
+    fingerprint: e163455c95407b50d0c682f6fcf77b326eec8afd15b06a20d074b619fbb74dd7
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13165,7 +13165,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 652293cddc00eb99dfa1b8f57baf50c3ee9c71ee43d9e953f5731e037d93b1a7
+    fingerprint: c0d4e0bd5d259890b9f074eee737efbde75dae24bfc86fc98d8f290149920237
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13173,7 +13173,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: d6e71f1efc465433e4b42caacc2f006298a36d53464ad3d5ceb9a4f7e3610ee0
+    fingerprint: a2da927a18eeb05c20e1496c6f9e3a92501a828e1b9b5abee9379f2a2e929320
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13181,7 +13181,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 3080431b4b1f8641889aa72c5e8ccdbbe58f3b3e70534d74c6144d6a9d7f3fc5
+    fingerprint: f78a9f09780f396056543aa14585b269d4bbff1297f738da4064cd20c3e59280
     required_applies_to:
     - gui.web
     - gui.apple

@@ -7475,7 +7475,7 @@ features:
           counted: 0
   - id: suggestions
     name: Suggestions
-    description: Contextual suggestions, wrapped text, dismissal, and keyboard or touch acceptance
+    description: Short contextual suggestions, three-line previews, dismissal, and keyboard or touch acceptance
     assertion_ids:
     - message-input.suggestion.dismissal
     - message-input.suggestion.draft-priority
