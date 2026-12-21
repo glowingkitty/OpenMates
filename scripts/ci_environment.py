@@ -428,6 +428,7 @@ BILLING_LIVE_INFERENCE_SPECS = frozenset({"real-inference-release-usage-token-br
 REAL_INFERENCE_AI_QUEUES = "app_ai,app_ai_routing"
 # Image skills and Code Run sandbox jobs: both are awaited by a paused AI turn.
 REAL_INFERENCE_IMAGE_QUEUES = "app_images,app_code"
+CATALOG_SOURCE_SPEC = "real-inference-release-catalog-sources.spec.ts"
 STACK_START_RETRY_DELAYS = (5, 15)
 
 
@@ -1409,6 +1410,7 @@ def compose_profile(
     web_read_fixture: bool = False,
     rust_owned_send_gate: bool = False,
     real_inference: bool = False,
+    catalog_video: bool = False,
     codex_real_inference: bool = False,
     codex_web_voice: bool = False,
     worker_benchmark: str | None = None,
@@ -1452,6 +1454,10 @@ def compose_profile(
         raise ValueError("Codex real inference requires an isolated real-inference profile")
     if codex_real_inference and codex_web_voice:
         raise ValueError("Terminal and web voice provider profiles are mutually exclusive")
+    if catalog_video and (
+        not real_inference or not object_storage or private_cloud or codex_real_inference or codex_web_voice
+    ):
+        raise ValueError("Catalog video capture requires protected inference and disposable object storage")
     # Real inference may run the internal Workflow runtime (no outside egress),
     # never the credential-free weather workflows, whose egress is open.
     if real_inference and (
@@ -2136,11 +2142,12 @@ def compose_profile(
             # a separate worker so the AI worker can wait for their same-turn
             # outcome. Terminal text tests do not use it.
             images_worker = deepcopy(ai_worker)
-            images_worker["environment"]["CELERY_QUEUES"] = REAL_INFERENCE_IMAGE_QUEUES
+            media_queues = f"{REAL_INFERENCE_IMAGE_QUEUES},app_videos" if catalog_video else REAL_INFERENCE_IMAGE_QUEUES
+            images_worker["environment"]["CELERY_QUEUES"] = media_queues
             images_worker["command"] = [
                 part.replace(
                     f"--queues={REAL_INFERENCE_AI_QUEUES}",
-                    f"--queues={REAL_INFERENCE_IMAGE_QUEUES}",
+                    f"--queues={media_queues}",
                 )
                 for part in ai_worker["command"]
             ]
@@ -3097,10 +3104,12 @@ def run_action(action: str):
             declared_workflow_core_specs
         ):
             raise RuntimeError("Internal Workflow runtime requires its own batch")
+        catalog_video = selected == [CATALOG_SOURCE_SPEC] and needs_real_inference
         needs_storage = (
             bool(storage_specs.intersection(selected))
             or needs_uploads
             or storage_capacity
+            or catalog_video
         )
         if needs_storage:
             for relative in (
@@ -3126,6 +3135,7 @@ def run_action(action: str):
             public_provider=needs_public_provider,
             private_cloud=needs_private_cloud,
             real_inference=needs_real_inference,
+            catalog_video=catalog_video,
             codex_real_inference=codex_real_inference,
             codex_web_voice=codex_web_voice,
             worker_benchmark=selected_worker_benchmark(os.environ),
