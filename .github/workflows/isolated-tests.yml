@@ -1153,8 +1153,8 @@ jobs:
       - name: Provision empty runner-local Codex thread
         if: inputs.mode == 'codex' || (inputs.mode == 'e2e' && (contains(inputs.specs_json, 'tasks-flow.spec.ts') || contains(inputs.specs_json, 'project-task-sync.spec.ts')))
         run: node ../tooling/scripts/ci_codex_fixture.mjs start
-      - name: Install installer workflow parser
-        if: inputs.mode == 'selfhost'
+      - name: Install YAML parser for installer and catalog validation
+        if: inputs.mode == 'selfhost' || (inputs.mode == 'e2e' && inputs.specs_json == '["real-inference-release-catalog-sources.spec.ts"]')
         run: python3 -m pip install pyyaml==6.0.2
       - name: Install Rust toolchain for Rust check
         if: inputs.mode == 'rust-check'
