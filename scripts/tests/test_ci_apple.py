@@ -31,6 +31,21 @@ def test_apple_unit_never_admits_ui_test_selectors():
         ci_apple.validate_specs("apple-unit", ["OpenMatesUITests/A"])
 
 
+def test_notification_service_packaging_selector_runs_on_macos():
+    selector = "OpenMatesMacUITests/NotificationServicePackagingTests/testMacAppEmbedsNotificationService"
+    specs = [selector]
+    assert ci_apple.validate_specs("apple-ui", specs) == specs
+    with pytest.raises(ValueError):
+        ci_apple.validate_specs("apple-ui", [selector, "OpenMatesUITests/A"])
+
+    plan = ci_apple.xcode_plan("apple-ui", Path("/out"), specs)
+    build = next(command for label, command, _, _ in plan if label == ci_apple.BUILD_STEP)
+    test = plan[-1][1]
+    assert build[build.index("-scheme") + 1] == "OpenMates_macOS"
+    assert test[test.index("-destination") + 1] == "platform=macOS"
+    assert test[test.index("-only-testing") + 1] == selector
+
+
 def test_ipad_typed_send_selector_uses_ipad_for_build_and_test():
     specs = [ci_apple.IPAD_TYPED_SEND_SPEC]
     plan = ci_apple.xcode_plan("apple-ui", Path("/out"), specs)

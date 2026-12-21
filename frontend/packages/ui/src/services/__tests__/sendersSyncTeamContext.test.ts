@@ -69,7 +69,7 @@ describe("sendersSync Team context", () => {
       changes, batch_id: expect.any(String),
     });
     const batchId = sendMessage.mock.calls[0][1].batch_id as string;
-    expect(info).toHaveBeenCalledWith("Attempting to sync 1 offline change(s)...");
+    expect(info).not.toHaveBeenCalled();
     userProfile.update((profile) => ({ ...profile, user_id: "user-2" }));
     expect(consumeOfflineSyncBatch(batchId, ["change-1"])).toBeNull();
   });
@@ -84,7 +84,7 @@ describe("sendersSync Team context", () => {
 
     const batchId = sendMessage.mock.calls[0][1].batch_id as string;
     expect(consumeOfflineSyncBatch(batchId, ["change-1"])).toBeNull();
-    expect(info).toHaveBeenCalledWith("Attempting to sync 1 offline change(s)...");
+    expect(info).not.toHaveBeenCalled();
   });
 
   // contract-test: supporting surface=gui.web assertions=sync.startup.bounded-phases

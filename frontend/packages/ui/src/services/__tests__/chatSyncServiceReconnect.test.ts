@@ -614,6 +614,35 @@ describe("Team and Personal context cache handoff", () => {
   });
 });
 
+describe("Draft replay after reconnect sync", () => {
+  // contract-test: supporting surface=gui.web assertions=chats.offline-outbox.ordered-replay
+  it.each(["current", "replaced socket", "switched workspace"] as const)(
+    "rechecks the outbox only for the completed connection and workspace (%s)", async (scope) => {
+      const registered = mocks.webSocketService.on.mock.calls.length;
+      const service = new ChatSynchronizationService();
+      await Promise.resolve();
+      const sync = service as unknown as { webSocketConnected: boolean; socketEpoch: number };
+      sync.webSocketConnected = true;
+      sync.socketEpoch = 1;
+      mocks.activeTeamContext.set({ team: null, teamId: null, epoch: 0 });
+      mocks.workspaceIdentity = 'account-a';
+      const replay = vi.spyOn(service, "sendOfflineChanges").mockResolvedValue(undefined);
+      try {
+        const complete = mocks.webSocketService.on.mock.calls.slice(registered)
+          .find(([event]) => event === "phased_sync_complete")?.[1];
+        expect(complete).toBeTypeOf("function");
+        complete({ phase: "all", team_id: null, context_epoch: 0 });
+        if (scope === "replaced socket") sync.socketEpoch++;
+        if (scope === "switched workspace") mocks.workspaceIdentity = 'account-b';
+        await Promise.resolve();
+        expect(replay).toHaveBeenCalledTimes(scope === "current" ? 1 : 0);
+      } finally {
+        replay.mockRestore();
+        mocks.workspaceIdentity = 'account-a';
+      }
+    });
+});
+
 describe("Personal reconnect embed inventory", () => {
   // contract-test: supporting surface=gui.web assertions=sync.startup.bounded-phases
   it.each([

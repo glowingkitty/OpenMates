@@ -89,6 +89,30 @@ enum LocalModelTransferWatermark {
     }
 }
 
+/// Which downloads may use expensive networks (mobile data, personal hotspot). Every
+/// download may, except URL prefixes registered here as Wi-Fi only until the user allows
+/// mobile data (the on-device speech model, VozModelStore). Resume data keeps the request
+/// it started with, so a changed policy applies to transfers created afterwards.
+enum LocalModelNetworkPolicy {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var restricted: Set<String> = []
+
+    static func setAllowsExpensive(_ allowed: Bool, forURLPrefix prefix: String) {
+        lock.lock(); defer { lock.unlock() }
+        if allowed { restricted.remove(prefix) } else { restricted.insert(prefix) }
+    }
+
+    static func request(for url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        lock.lock(); defer { lock.unlock() }
+        if restricted.contains(where: { url.absoluteString.hasPrefix($0) }) {
+            request.allowsExpensiveNetworkAccess = false
+            request.allowsConstrainedNetworkAccess = false
+        }
+        return request
+    }
+}
+
 #if os(iOS)
 import UIKit
 
@@ -335,7 +359,7 @@ final class LocalModelBackgroundTransfers: NSObject, URLSessionDownloadDelegate,
         let diskResume = try? Data(contentsOf: resumeURL(id))
         let safeResume = LocalModelDownloadRecovery.validatedResumeData(resume ?? diskResume, file: file)
         let task = safeResume.map { session.downloadTask(withResumeData: $0) }
-            ?? session.downloadTask(with: file.url)
+            ?? session.downloadTask(with: LocalModelNetworkPolicy.request(for: file.url))
         task.taskDescription = id.uuidString
         tasks[id] = task
         // Enqueue and release processing under the delegate lock: a very fast

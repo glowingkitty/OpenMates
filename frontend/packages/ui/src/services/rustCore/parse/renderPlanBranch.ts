@@ -14,6 +14,13 @@
  * fallback for block decisions: a refused call is logged and the message keeps
  * its last resolved document.
  *
+ * Final plans are also kept in a bounded memo across chat views (MAX_FINAL_PLANS,
+ * newest kept), keyed by message id and checked against the exact markdown, phase
+ * and chat. Reopening a chat then shows its settled answers in the first frame
+ * instead of an empty message until the Worker answers (TASK-3650). The memo
+ * holds decrypted text, so it is cleared with the other workspace caches (logout,
+ * key or team change).
+ *
  * spec: specifications/surfaces/sdk#sdk.client.thin-platform-boundary
  */
 import {
@@ -21,6 +28,8 @@ import {
 	type AssistantRenderPlan,
 	type CreateAssistantRenderPlanOptions,
 } from '../../../message_parsing/streamingMessageBlocks';
+import { registerWorkspaceCacheClear } from '../../workspaceCacheLifecycle';
+import { markOpenStage } from '../../../utils/openStageMarks';
 
 const RUST_PARSE_BUILD: boolean = import.meta.env.VITE_OPENMATES_RUST_CORE === '1';
 
@@ -39,6 +48,17 @@ interface MessageState {
 const RETRY_DELAYS_MS = [1_000, 3_000, 10_000, 30_000];
 
 const states = new Map<string, MessageState>();
+/** Final plans by message id, oldest first (Map insertion order). */
+const finalPlans = new Map<string, { key: string; plan: AssistantRenderPlan }>();
+export const MAX_FINAL_PLANS = 400;
+registerWorkspaceCacheClear(() => finalPlans.clear());
+
+function rememberFinalPlan(messageId: string, key: string, options: PlanOptions, plan: AssistantRenderPlan): void {
+	if (options.phase !== 'final') return;
+	finalPlans.delete(messageId);
+	finalPlans.set(messageId, { key, plan });
+	while (finalPlans.size > MAX_FINAL_PLANS) finalPlans.delete(finalPlans.keys().next().value as string);
+}
 const readyListeners = new Set<(messageId: string) => void>();
 let generation = 0;
 
@@ -78,12 +98,18 @@ function schedule(
 		// A newer request superseded this one; only the newest needs a plan.
 		if (state.requested !== key) return;
 		try {
+			markOpenStage('plan-request');
 			const { createAssistantRenderPlanRust } = await import('./rustAssistantRenderPlan');
 			const plan = await createAssistantRenderPlanRust(markdown, { ...options, previous: plans.get(messageId) });
 			if (startedIn !== generation) return askToRemap(messageId);
+			// A remembered final plan already answered a newer request: keep it. (A newer
+			// request still in flight does not discard this one: streaming shows each step.)
+			if (state.requested !== key && state.resolved === state.requested) return;
 			plans.set(messageId, plan);
 			state.resolved = key;
 			state.failures = 0;
+			rememberFinalPlan(messageId, key, options, plan);
+			markOpenStage('plan-ready');
 			for (const listener of readyListeners) listener(messageId);
 		} catch (error) {
 			console.error('[rust-parse] assistant render plan failed', error);
@@ -118,6 +144,12 @@ function retryAfterFailure(messageId: string, state: MessageState, key: string, 
 	}, delay);
 }
 
+/** True while a plan for this message was requested and has not resolved or failed yet. */
+export function renderPlanPending(messageId: string): boolean {
+	const state = states.get(messageId);
+	return !!state && state.requested !== '' && state.resolved !== state.requested && state.failures === 0;
+}
+
 /**
  * True after a plan request for this message failed and no plan has resolved
  * since. The page then shows the plain text instead of an empty message.
@@ -142,6 +174,10 @@ export function resolveAssistantRenderPlan(
 		plans.set(messageId, plan);
 		return plan;
 	}
+	// The page already has an empty placeholder for a stream without text.
+	// Leave the Worker free for the first chunk that can produce a document.
+	if (options.phase === 'streaming' && !markdown.trim()) return null;
+
 	const key = keyOf(markdown, options);
 	let state = states.get(messageId);
 	if (!state) {
@@ -149,6 +185,13 @@ export function resolveAssistantRenderPlan(
 		states.set(messageId, state);
 	}
 	if (state.resolved === key) return plans.get(messageId) ?? null;
+	const remembered = finalPlans.get(messageId);
+	if (remembered?.key === key) {
+		plans.set(messageId, remembered.plan);
+		state.requested = key;
+		state.resolved = key;
+		return remembered.plan;
+	}
 	if (state.requested !== key) {
 		state.requested = key;
 		schedule(messageId, markdown, options, plans, state, key);

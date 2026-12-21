@@ -50,7 +50,8 @@ const {
 	assertNoMissingTranslations,
 	fillStripeCardDetails,
 	getTestAccount,
-	setToggleChecked
+	setToggleChecked,
+	configureCloudSignupUiForCi,
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
@@ -131,6 +132,7 @@ test('settings buy credits: completes full Stripe (EU card) purchase flow', asyn
 
 	// ─── Login ────────────────────────────────────────────────────────────────────
 
+	await configureCloudSignupUiForCi(page);
 	await loginToTestAccount(page, log, screenshot);
 	// Allow auth state + decryption to fully propagate before navigating to settings.
 	await page.waitForTimeout(4000);

@@ -1,7 +1,10 @@
 //! Runner-local real native binary package identity and version compatibility.
 //! Empty PATH and private state preserve the source-install probe boundary.
 use serde_json::Value;
-use std::{path::Path, process::{Command, Stdio}};
+use std::{
+    path::Path,
+    process::{Command, Stdio},
+};
 
 fn version(state: &Path, args: &[&str]) -> Vec<u8> {
     let output = Command::new(env!("CARGO_BIN_EXE_openmates"))

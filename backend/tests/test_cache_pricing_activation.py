@@ -11,6 +11,8 @@ from backend.shared.python_utils.cost_plus_pricing import load_pricing_settings
 from backend.apps.ai.processing.model_usage_tracker import build_model_usage_breakdown
 from backend.shared.python_utils.billing_utils import is_cache_tariff_admissible, snapshot_model_tariff
 
+pytestmark = pytest.mark.usefixtures("tariff_review_clock")
+
 
 PROVIDERS = Path(__file__).resolve().parents[1] / "providers"
 ACTIVE = {
@@ -240,3 +242,30 @@ def test_mistral_large_4_missing_read_counter_uses_regular_full_input_rate() -> 
     assert entry["billed_input_tokens"] == 1000
     assert entry["rates"]["input"] == "955"
     assert float(entry["category_credits"]["cache_read"]) == 0
+
+
+# contract-test: supporting surface=rest_api assertions=billing.usage.receipt-token-breakdown
+def test_lapsed_cache_tariff_falls_back_to_ordinary_billing_and_fails_closed() -> None:
+    from datetime import date
+
+    from backend.shared.python_utils.billing_utils import is_cache_tariff_admissible
+    from backend.shared.python_utils.model_pricing import resolve_model_tariff
+
+    policy = {
+        "enabled": True, "status": "verified_for_activation", "eligible_hosts": ["my_provider"],
+        "source_url": "https://example.org/pricing", "reviewed_on": "2026-01-01", "expires_on": "2026-02-01",
+        "write_billing": "included_in_input",
+    }
+    model = {"id": "model-x", "default_server": "my_provider", "cache_pricing": policy,
+             "pricing": {"tokens": {"input": {"per_credit_unit": 100}, "cache_read": {"per_credit_unit": 1000}}}}
+
+    inside = resolve_model_tariff(model, on_date=date(2026, 2, 1))
+    assert inside["cache_pricing"]["enabled"] is True
+    assert is_cache_tariff_admissible(policy, "my_provider", on_date=date(2026, 2, 1)) is True
+
+    lapsed = resolve_model_tariff(model, on_date=date(2026, 2, 2))
+    assert lapsed["cache_pricing"]["enabled"] is False
+    assert lapsed["cache_pricing"]["status"] == "expired_pending_review"
+    assert lapsed["pricing"] == model["pricing"]  # ordinary billing keeps the regular rates
+    assert model["cache_pricing"]["enabled"] is True  # the stored catalog is never mutated
+    assert is_cache_tariff_admissible(policy, "my_provider", on_date=date(2026, 2, 2)) is False

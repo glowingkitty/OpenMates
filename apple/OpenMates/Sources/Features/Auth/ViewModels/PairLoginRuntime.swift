@@ -300,6 +300,7 @@ enum WatchPairLoginConnectivityPayload {
     static let serverUploadBaseURLKey = "server_upload_base_url"
     static let createdAtKey = "created_at"
     static let pinKey = "pin"
+    static let phoneServerDomainKey = "openmates.watch.phone_server_domain"
     static let watchLoginRequestKind = "openmates.watch.pair_login.request"
     static let watchLoginApprovalKind = "openmates.watch.pair_login.approval"
     static let watchLoginAcknowledgmentKind = "openmates.watch.pair_login.acknowledgment"
@@ -313,6 +314,15 @@ enum WatchPairLoginConnectivityPayload {
         "auth_cookie",
         "encrypted_bundle",
     ]
+
+    /// The phone advertises only the chosen server. The Watch still proves the
+    /// pairing on that server before it adopts an account and credentials.
+    static func phoneServerProfile(from context: [String: Any]) -> ServerProfile? {
+        guard let domain = context[phoneServerDomainKey] as? String, domain.utf8.count <= 253,
+              let profile = try? ServerProfile.validatedSelfHostedURL(domain),
+              profile.displayDomain == domain else { return nil }
+        return ServerProfile.from(configuration: profile.endpointConfiguration)
+    }
 
     static func requestMessage(_ request: WatchPairLoginRequest) -> [String: Any] {
         var message = serverProfileFields(request.serverProfile)
@@ -447,6 +457,7 @@ private struct WatchPairReceiptReply: @unchecked Sendable {
 final class WatchPhoneLoginBridge: NSObject, ObservableObject, WCSessionDelegate {
     static let shared = WatchPhoneLoginBridge()
     @Published private(set) var isPhoneReachable = false
+    @Published private(set) var phoneServerProfile: ServerProfile?
 
     private let diagnosticsCategory = "watch_pair_login"
 
@@ -638,7 +649,9 @@ final class WatchPhoneLoginBridge: NSObject, ObservableObject, WCSessionDelegate
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         let isReachable = session.isReachable
+        let profile = WatchPairLoginConnectivityPayload.phoneServerProfile(from: session.receivedApplicationContext)
         dispatchToMain { bridge in
+            bridge.phoneServerProfile = profile
             let errorLabel = error.map { " errorType=\(type(of: $0))" } ?? ""
             NativeDiagnostics.info(
                 "phase=bridge.activationComplete state=\(activationState.rawValue) reachable=\(isReachable)\(errorLabel)",
@@ -646,6 +659,11 @@ final class WatchPhoneLoginBridge: NSObject, ObservableObject, WCSessionDelegate
             )
             bridge.isPhoneReachable = isReachable
         }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
+        let profile = WatchPairLoginConnectivityPayload.phoneServerProfile(from: context)
+        dispatchToMain { $0.phoneServerProfile = profile }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
@@ -738,6 +756,7 @@ final class PhoneWatchLoginBridge: NSObject, ObservableObject, WCSessionDelegate
 
     private let diagnosticsCategory = "watch_pair_login"
 
+    private var webProfileForWatch: ServerProfile?
     private var isAuthenticatedProvider: (@MainActor () -> Bool)?
     private let dependencies: PhoneWatchPairDependencies
     private var generation = UUID()
@@ -791,6 +810,34 @@ final class PhoneWatchLoginBridge: NSObject, ObservableObject, WCSessionDelegate
         authBindings.removeAll()
         pendingRequest = nil
         if cancelRemote, let request { Task { await dependencies.cancel(request) } }
+    }
+
+    func publishWebServerProfile(_ profile: ServerProfile) {
+        webProfileForWatch = profile
+        guard dependencies.usesConnectivity, WCSession.isSupported() else { return }
+        let session = WCSession.default
+        if session.delegate !== self || session.activationState != .activated {
+            session.delegate = self
+            session.activate()
+        } else {
+            sendWebServerProfile(using: session)
+        }
+    }
+
+    private func sendWebServerProfile(using session: WCSession) {
+        guard let profile = webProfileForWatch, AppInterfaceSettings.shared.mode == .web,
+              session.activationState == .activated, session.isPaired, session.isWatchAppInstalled
+        else { return }
+        var context = session.applicationContext
+        let key = WatchPairLoginConnectivityPayload.phoneServerDomainKey
+        guard context[key] as? String != profile.displayDomain else { return }
+        context[key] = profile.displayDomain
+        do {
+            try session.updateApplicationContext(context)
+        } catch {
+            NativeDiagnostics.warning("Watch server selection could not be delivered: \(type(of: error))",
+                                      category: diagnosticsCategory)
+        }
     }
 
     func start(isAuthenticated: @escaping @MainActor () -> Bool) {
@@ -1006,6 +1053,7 @@ final class PhoneWatchLoginBridge: NSObject, ObservableObject, WCSessionDelegate
         let isPaired = session.isPaired
         let isWatchAppInstalled = session.isWatchAppInstalled
         Task { @MainActor in
+            self.sendWebServerProfile(using: .default)
             NativeDiagnostics.info(
                 "phase=phoneBridge.activationComplete state=\(activationState.rawValue) reachable=\(isReachable) paired=\(isPaired) watchAppInstalled=\(isWatchAppInstalled)\(errorLabel)",
                 category: self.diagnosticsCategory

@@ -1,0 +1,18 @@
+schema_version: 2
+profile: concise
+id: short-composer-suggestions
+title: Keep composer follow-up suggestions short
+status: implementing
+goal: "Real follow-up suggestions must be short: at most 2–3 lines on a phone."
+task: 06745d1a-b17c-4c04-94be-44e18dd3763f
+specifications:
+  - feature.chats@7
+  - feature.message-input@18
+scope:
+  - A single concise next message in the main inference prompt and a hard limit on published composer metadata.
+  - The same short limit when a postprocessing chip is offered inside the composer.
+  - An ellipsis after the third displayed line for saved or unusually wide suggestions.
+checks:
+  - Isolated parser and finalization tests at the character limit.
+  - Isolated phone and desktop composer checks for one, two, and three readable lines, clipped overflow, and editable acceptance.
+  - Isolated chat-route coverage for choosing a short fallback when a longer chip precedes it.

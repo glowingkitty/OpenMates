@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// figma-visual-proof: not-required (test or fixture change only, no visual change)
 import { mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +7,11 @@ const { editorCreated } = vi.hoisted(() => ({ editorCreated: vi.fn() }));
 vi.mock("@tiptap/core", () => ({
   Editor: class {
     view = { dom: document.createElement("div") };
+    isDestroyed = false;
+    // Only the members ReadOnlyMessage touches right after construction: the doc walk
+    // that seeds the streaming fade, and the plugin registration for the fade decorations.
+    state = { doc: { descendants: () => undefined } };
+    registerPlugin = vi.fn();
     constructor(options: { element: HTMLElement; content: unknown }) {
       editorCreated(options.content);
       options.element.appendChild(this.view.dom);
@@ -18,23 +24,22 @@ vi.mock("@repo/ui", async () => {
   const { readable } = await import("svelte/store");
   return { text: readable((key: string) => key) };
 });
-vi.mock("../enter_message/extensions/Embed", () => ({ Embed: { name: "embed" } }));
+vi.mock("../enter_message/extensions/Embed", () => ({ Embed: { name: "embed", configure: () => ({ name: "embed" }) } }));
 vi.mock("../enter_message/extensions/MateNode", () => ({ MateNode: { name: "mate" } }));
 vi.mock("../enter_message/extensions/AIModelMentionNode", () => ({ AIModelMentionNode: { name: "model" } }));
 vi.mock("../enter_message/extensions/GenericMentionNode", () => ({ GenericMentionNode: { name: "mention" } }));
 vi.mock("../enter_message/extensions/BestModelMentionNode", () => ({ BestModelMentionNode: { name: "best" } }));
-vi.mock("../enter_message/extensions/EmbedInlineNode", () => ({ EmbedInlineNode: { name: "inline" } }));
+vi.mock("../enter_message/extensions/EmbedInlineNode", () => ({ EmbedInlineNode: { name: "inline", configure: () => ({ name: "inline" }) } }));
 vi.mock("../enter_message/extensions/WikiInlineNode", () => ({ WikiInlineNode: { name: "wiki" } }));
 vi.mock("../enter_message/extensions/SourceQuoteNode", () => ({ SourceQuoteNode: { name: "quote" } }));
-vi.mock("../enter_message/extensions/EmbedPreviewLargeNode", () => ({ EmbedPreviewLargeNode: { name: "preview" } }));
-vi.mock("../enter_message/extensions/InteractiveQuestionNode", () => ({ InteractiveQuestionNode: { configure: () => ({ name: "question" }) } }));
+vi.mock("../enter_message/extensions/EmbedPreviewLargeNode", () => ({ EmbedPreviewLargeNode: { name: "preview", configure: () => ({ name: "preview" }) } }));
+vi.mock("../enter_message/extensions/InteractiveQuestionNode", () => ({ InteractiveQuestionNode: { name: "question", configure: () => ({ name: "question" }) } }));
 vi.mock("../enter_message/extensions/MarkdownExtensions", () => ({ MarkdownExtensions: [] }));
-vi.mock("../enter_message/services/piiDetectionService", () => ({ getPIILabel: () => "Private" }));
 vi.mock("../../stores/piiVisibilityStore", () => ({ piiVisibilityStore: { toggle: vi.fn() } }));
 vi.mock("../../stores/settingsDeepLinkStore", () => ({ settingsDeepLink: {} }));
 vi.mock("../../stores/panelStateStore", () => ({ panelState: {} }));
 vi.mock("../../data/modelsMetadata", () => ({ modelsMetadata: [] }));
-vi.mock("../../data/matesMetadata", () => ({ matesMetadata: [] }));
+vi.mock("../../data/matesMetadata", () => ({ matesMetadata: [], getMatesById: () => ({}) }));
 vi.mock("../../data/providersMetadata", () => ({ providersMetadata: {} }));
 vi.mock("../../stores/appSkillsStore", () => ({ appSkillsStore: { apps: {}, subscribe: () => () => undefined } }));
 

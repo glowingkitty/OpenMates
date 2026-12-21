@@ -17,10 +17,10 @@ use openmates_sdk::{
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
-/// Logical sync cache key of the session's scope (core-owned).
-pub use openmates_sdk::shell_session::cache_key;
 /// Which part of the protected sync cache a command restores before dispatch.
 pub use openmates_sdk::shell_session::CacheLoad;
+/// Logical sync cache key of the session's scope (core-owned).
+pub use openmates_sdk::shell_session::cache_key;
 
 /// The vault passphrase of the running profile, shared between the TUI actor
 /// (login, unlock and pairing set it) and the credential backend the core
@@ -33,13 +33,22 @@ impl SharedPassphrase {
     }
     /// A copy of the current passphrase, if any.
     pub fn get(&self) -> Option<Zeroizing<String>> {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
     pub fn set(&self, passphrase: Option<Zeroizing<String>>) {
-        *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = passphrase;
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = passphrase;
     }
     pub fn is_some(&self) -> bool {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some()
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
     }
     pub fn is_none(&self) -> bool {
         !self.is_some()
@@ -56,10 +65,20 @@ impl CredentialPersistence for NativeCredentials {
     fn load(&self, generation: u64) -> BoxFuture<'_, Result<Option<Session>>> {
         Box::pin(self.store.load_at(generation, self.passphrase.get()))
     }
-    fn store(&self, snapshot: CredentialSnapshot, generation: u64) -> BoxFuture<'_, Result<CredentialSave>> {
+    fn store(
+        &self,
+        snapshot: CredentialSnapshot,
+        generation: u64,
+    ) -> BoxFuture<'_, Result<CredentialSave>> {
         Box::pin(async move {
-            let saved = self.store.save_unless_superseded_at(generation, snapshot.session, self.passphrase.get()).await;
-            crate::native_chat_open_trace::phase("credentials.store", saved.as_ref().map(|_| ()).map_err(|error| *error));
+            let saved = self
+                .store
+                .save_unless_superseded_at(generation, snapshot.session, self.passphrase.get())
+                .await;
+            crate::native_chat_open_trace::phase(
+                "credentials.store",
+                saved.as_ref().map(|_| ()).map_err(|error| *error),
+            );
             Ok(match saved? {
                 SessionSave::Saved(_) => CredentialSave::Saved,
                 SessionSave::Superseded(stored) => CredentialSave::Superseded(Box::new(stored)),
@@ -74,13 +93,22 @@ impl CredentialPersistence for NativeCredentials {
     }
 }
 fn credentials(store: &RuntimeStore, passphrase: Option<Zeroizing<String>>) -> NativeCredentials {
-    NativeCredentials { store: store.clone(), passphrase: SharedPassphrase::new(passphrase) }
+    NativeCredentials {
+        store: store.clone(),
+        passphrase: SharedPassphrase::new(passphrase),
+    }
 }
 
 /// The credential backend the core view-model actor owns for the terminal
 /// session: reads the passphrase from `passphrase` at every call.
-pub fn shared_credentials(store: &RuntimeStore, passphrase: SharedPassphrase) -> std::sync::Arc<dyn CredentialPersistence> {
-    std::sync::Arc::new(NativeCredentials { store: store.clone(), passphrase })
+pub fn shared_credentials(
+    store: &RuntimeStore,
+    passphrase: SharedPassphrase,
+) -> std::sync::Arc<dyn CredentialPersistence> {
+    std::sync::Arc::new(NativeCredentials {
+        store: store.clone(),
+        passphrase,
+    })
 }
 
 /// Account/settings reads and writes that never use cached Chats or embeds.
@@ -127,17 +155,23 @@ pub fn command_cache_load(invocation: &crate::cli::Invocation) -> CacheLoad {
     let path = invocation.command_path();
     let account = path.strip_prefix("settings ").unwrap_or(&path);
     if path == "whoami" {
-        CacheLoad::Deferred { revoke_list_freshness: false }
+        CacheLoad::Deferred {
+            revoke_list_freshness: false,
+        }
     } else if crate::cli::is_direct_apps_command(invocation)
         || DEFERRED_ACCOUNT_COMMANDS.contains(&account)
     {
-        CacheLoad::Deferred { revoke_list_freshness: true }
+        CacheLoad::Deferred {
+            revoke_list_freshness: true,
+        }
     } else if path == "chats list" {
         CacheLoad::Index
     } else if matches!(path.as_str(), "chats show" | "chats messages") {
         // Cache-first open: index + this chat's record only (see chat_details).
         match invocation.positionals.first() {
-            Some(id) if uuid::Uuid::parse_str(id).is_ok_and(|u| u.hyphenated().to_string() == *id) => {
+            Some(id)
+                if uuid::Uuid::parse_str(id).is_ok_and(|u| u.hyphenated().to_string() == *id) =>
+            {
                 CacheLoad::Chat(id.clone())
             }
             _ => CacheLoad::Full,
@@ -175,11 +209,18 @@ pub async fn restore_command_cache(
     cancel: &CancellationToken,
     load: CacheLoad,
 ) -> Result<()> {
-    store.shell().restore(client, &credentials(store, passphrase), cancel, load).await
+    store
+        .shell()
+        .restore(client, &credentials(store, passphrase), cancel, load)
+        .await
 }
 
 /// Cache-first Chat open (`ShellSession::load_cached_chat`).
-pub async fn load_cached_chat(client: &mut Client, store: &RuntimeStore, chat: &str) -> Result<bool> {
+pub async fn load_cached_chat(
+    client: &mut Client,
+    store: &RuntimeStore,
+    chat: &str,
+) -> Result<bool> {
     store.shell().load_cached_chat(client, chat).await
 }
 
@@ -214,8 +255,10 @@ pub fn prepare_command_cache_admission(client: &mut Client, invocation: &crate::
 /// Only an unscoped `chats show|messages <canonical id>` overlaps admission;
 /// --personal/--team transitions keep the ordinary post-admission order.
 fn overlapped_saved_read_chat(invocation: &crate::cli::Invocation) -> Option<&str> {
-    (matches!(invocation.command_path().as_str(), "chats show" | "chats messages")
-        && !invocation.has("personal")
+    (matches!(
+        invocation.command_path().as_str(),
+        "chats show" | "chats messages"
+    ) && !invocation.has("personal")
         && !invocation.has("team")
         && !invocation.has("api-key"))
     .then(|| invocation.positionals.first())
@@ -247,7 +290,10 @@ pub async fn revoke_chat_cache_before_dispatch(
     passphrase: Option<Zeroizing<String>>,
     cancel: &CancellationToken,
 ) -> Result<()> {
-    store.shell().revoke_list_freshness_before_dispatch(client, &credentials(store, passphrase), cancel).await
+    store
+        .shell()
+        .revoke_list_freshness_before_dispatch(client, &credentials(store, passphrase), cancel)
+        .await
 }
 
 /// Single-use evidence of fresh server admission and durable initial save
@@ -285,7 +331,9 @@ impl<'a> FreshSessionAdmission<'a> {
         cancel: &CancellationToken,
     ) -> Result<Self> {
         let credentials = credentials(store, passphrase);
-        shell_session::FreshSessionAdmission::admit(client, store.shell(), &credentials, cancel).await.map(Self)
+        shell_session::FreshSessionAdmission::admit(client, store.shell(), &credentials, cancel)
+            .await
+            .map(Self)
     }
     /// Consume fresh server admission after its durable initial save.
     pub fn prepare_recovery(self) -> Result<()> {
@@ -311,7 +359,10 @@ pub async fn persist(
     store: &RuntimeStore,
     passphrase: Option<Zeroizing<String>>,
 ) -> Result<()> {
-    store.shell().persist(client, &credentials(store, passphrase)).await
+    store
+        .shell()
+        .persist(client, &credentials(store, passphrase))
+        .await
 }
 
 /// `persist` for a candidate that commits against a durable receipt; the core
@@ -322,13 +373,19 @@ pub async fn persist_for<C: DurableCandidate + Sync>(
     passphrase: Option<Zeroizing<String>>,
     candidate: &C,
 ) -> Result<ChatRefreshDurableReceipt> {
-    store.shell().persist_for(client, &credentials(store, passphrase), candidate).await
+    store
+        .shell()
+        .persist_for(client, &credentials(store, passphrase), candidate)
+        .await
 }
 
 /// Local revocation runs even if remote logout is unavailable
 /// (`ShellSession::logout`).
 pub async fn logout(client: &mut Client, store: &RuntimeStore) -> Result<()> {
-    store.shell().logout(client, &credentials(store, None)).await
+    store
+        .shell()
+        .logout(client, &credentials(store, None))
+        .await
 }
 
 #[cfg(test)]

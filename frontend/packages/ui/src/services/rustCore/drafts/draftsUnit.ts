@@ -16,6 +16,7 @@
  * ends; prepared writes not yet acknowledged are freed (their durable intent
  * stays in pending_sync_changes for the page's offline replay).
  */
+import { traceWorker } from '../workerTrace';
 import type { UnitInstallContext } from '../host/sharedWorkerProtocol';
 import { serveUnitPort, UnitRefusal } from '../host/unitPort';
 import { createDraftEffectHandler } from '../browserDraftIO';
@@ -90,6 +91,7 @@ export function installDraftsUnit(context: UnitInstallContext, deps: DraftsUnitD
 		current();
 		const borrowStarted = performance.now();
 		const borrowBusy: Record<string, number> = {};
+		traceWorker('borrow', 'drafts');
 		const borrow = await deps.borrow(principal!, signal, (reason) => { borrowBusy[reason] = (borrowBusy[reason] ?? 0) + 1; });
 		const timing: DraftSaveTiming = { borrowWaitMs: performance.now() - borrowStarted, borrowBusy, prepareMs: 0, effectMs: {} };
 		if (borrow === 'none') throw new UnitRefusal('not_admitted');

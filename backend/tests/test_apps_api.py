@@ -33,6 +33,7 @@ class _StubLimiter:
 
 limiter_stub = types.ModuleType("backend.core.api.app.services.limiter")
 limiter_stub.limiter = _StubLimiter()
+limiter_stub.api_key_or_remote_address = lambda _request: "test-client"
 sys.modules.setdefault("backend.core.api.app.services.limiter", limiter_stub)
 
 googleapiclient_stub = types.ModuleType("googleapiclient")

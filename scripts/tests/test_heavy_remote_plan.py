@@ -28,6 +28,8 @@ ROOT = Path("/w/repo")
     ["cargo", "check", "-p", "openmates"],
     ["cargo", "clippy", "--all-targets"],
     ["npx", "vitest", "run", "src/a.test.ts"],
+    ["pnpm", "exec", "tsc", "--noEmit"],
+    ["pnpm", "exec", "vite", "build"],
     ["pnpm", "--dir", "/w/repo/frontend/packages/ui", "exec", "vitest", "run", "a.test.ts"],
     ["cargo", "build", "-p", "openmates", "--bin", "openmates"],
     ["npm", "run", "build:translations"],

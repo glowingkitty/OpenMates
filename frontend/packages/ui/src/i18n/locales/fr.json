@@ -9126,16 +9126,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "{count}× données sensibles détectées"
+        "text": "{count}× données personnelles trouvées"
       },
       "banner_description": {
-        "text": "Ils seront remplacés par des espaces réservés avant l'envoi. Cliquez sur le texte surligné pour envoyer l'original."
+        "text": "Le texte surligné est masqué avant l'envoi. Touche-le pour choisir."
       },
       "undo_all": {
-        "text": "Annuler tous les remplacements"
+        "text": "Garder tout le texte surligné tel quel"
       },
       "undo_all_short": {
-        "text": "Tout annuler"
+        "text": "Tout garder"
       },
       "click_to_restore": {
         "text": "Cliquez pour conserver l'original"
@@ -9187,6 +9187,21 @@
       },
       "type_crypto_wallet": {
         "text": "portefeuille crypto"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Pas encore envoyé : {count} élément de plus trouvé"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Pas encore envoyé : {count} éléments de plus trouvés"
+      },
+      "banner_description_not_sent": {
+        "text": "Vérifie le nouveau surlignage. Touche-le pour le garder, ou appuie de nouveau sur envoyer pour le masquer."
+      },
+      "menu_keep_this": {
+        "text": "Garder ceci"
+      },
+      "menu_never_flag": {
+        "text": "Ne jamais signaler ce mot"
       }
     },
     "placeholder": {
@@ -19085,6 +19100,86 @@
             "text": "{count} j restants"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Protection de la vie privée"
+      },
+      "privacy_protection_info": {
+        "text": "Tout est vérifié sur cet appareil. Rien de ce que tu écris n'est envoyé ailleurs pour être vérifié."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Cet appareil est un peu lent pour la vérification locale, donc seule la vérification rapide s'exécute (e-mails, numéros de téléphone, numéros de carte et de compte, secrets). La saisie reste fluide."
+      },
+      "what_counts_as_personal": {
+        "text": "Ce qui compte comme personnel"
+      },
+      "street_addresses": {
+        "text": "Adresses postales"
+      },
+      "street_addresses_subtitle": {
+        "text": "Rue avec numéro"
+      },
+      "passport_and_id_numbers": {
+        "text": "Numéros de passeport et de pièce d'identité"
+      },
+      "city_names": {
+        "text": "Noms de villes"
+      },
+      "city_names_subtitle": {
+        "text": "Désactivé : « Berlin » seul n'est pas personnel"
+      },
+      "companies_and_organisations": {
+        "text": "Entreprises et organisations"
+      },
+      "api_keys_and_secrets": {
+        "text": "Clés d'API et autres secrets"
+      },
+      "never_flagged": {
+        "text": "Jamais signalés"
+      },
+      "add_word": {
+        "text": "Ajouter un mot"
+      },
+      "add_word_placeholder": {
+        "text": "Saisis un mot et appuie sur Entrée"
+      },
+      "remove_word": {
+        "text": "Retirer le mot"
+      },
+      "speech": {
+        "title": {
+          "text": "Reconnaissance vocale"
+        },
+        "cloud_toggle": {
+          "text": "Transcription dans le cloud"
+        },
+        "cloud_cost": {
+          "text": "Plus précise · {credits} crédits/min"
+        },
+        "note_cloud": {
+          "text": "Tes enregistrements sont envoyés à notre fournisseur vocal et transcrits chez lui. Coûte {credits} crédits par minute."
+        },
+        "note_device": {
+          "text": "Ta voix est transcrite sur cet appareil. Rien n'est envoyé et cela ne coûte aucun crédit. Un peu moins précise que la transcription dans le cloud."
+        },
+        "downloading": {
+          "text": "Téléchargement du modèle vocal ({size})"
+        },
+        "note_downloading": {
+          "text": "Jusqu'à la fin du téléchargement, la voix est transcrite dans le cloud."
+        },
+        "note_waiting_wifi": {
+          "text": "Le modèle vocal ({size}) se télécharge en Wi-Fi. D'ici là, la voix est transcrite dans le cloud."
+        },
+        "download_cellular": {
+          "text": "Télécharger avec les données mobiles"
+        },
+        "note_unsupported": {
+          "text": "La transcription sur l'appareil ne prend pas encore en charge ta langue, la voix est donc transcrite dans le cloud."
+        },
+        "note_unavailable": {
+          "text": "La transcription sur l'appareil n'est pas disponible pour le moment, la voix est donc transcrite dans le cloud."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22122,6 +22217,9 @@
     },
     "privacy_terms": {
       "text": "Politique de confidentialité d’OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "Cet appareil transcrit l'audio de ton micro ; seul le texte est envoyé à OpenMates (Mistral uniquement si tu actives la transcription dans le cloud). ElevenLabs v4 Turbo génère la voix de l'assistant à partir du texte de réponse et des réglages de voix. La conversation utilise le routage IA et les compétences habituels d'OpenMates. Les fournisseurs peuvent conserver les données des requêtes selon leurs politiques."
     }
   },
   "waiting_list": {

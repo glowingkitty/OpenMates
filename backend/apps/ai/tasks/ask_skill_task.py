@@ -2898,6 +2898,7 @@ async def _async_process_ai_skill_ask_task(
     legacy_batch_proof: Optional[dict] = None,
     stage_one_routing_ref: Optional[str] = None,
     direct_project_claim: Optional["WarmProjectClaim"] = None,
+    direct_chat_claim: Optional["WarmProjectClaim"] = None,
     warm_broker_fallback: Optional["WarmBrokerFallbackClaim"] = None,
 ):
     """
@@ -2914,10 +2915,20 @@ async def _async_process_ai_skill_ask_task(
 
     turn_timeline.bind_request(request_data)
     turn_timeline.mark("worker_task_started")
+    from backend.apps.ai.tasks.warm_project_turn import warm_chat_transport_enabled
+
+    if warm_chat_transport_enabled():
+        from backend.apps.ai.tasks.warm_chat_reply import saved_warm_chat_scope
+
+        saved_warm_chat_scope(request_data, trace="worker")
+    # Open the turn's decision connection while context loads (no user content).
+    from backend.apps.ai.processing.jev_decisions import start_turn_decision_warmup
+    start_turn_decision_warmup()
     from backend.apps.ai.processing.stage_one_handoff import request_fingerprint, load_stage_one
     routing_fingerprint = (request_fingerprint(request_data.model_dump(mode="json"), skill_config.model_dump(mode="json"))
                            if stage_one_routing_ref else "")
     stage_one_snapshot = None
+    routing_context_task = None
     fixed_active_input_reply = False
     independent_reply = False
     # Phase transition JSON is stored as an encrypted system message for chat UI.
@@ -2945,20 +2956,20 @@ async def _async_process_ai_skill_ask_task(
     try:
         with ai_phase_span("setup"):
             secrets_manager = SecretsManager()
-            await secrets_manager.initialize()
+            # Vault initialization and the Redis pool use independent connections.
+            # Join both before constructing the services used to claim this turn.
+            async with _overlap_preparation(secrets_manager.initialize()) as vault_ready:
+                try:
+                    from backend.core.api.app.tasks.celery_config import get_worker_cache_service
+                    cache_service_instance = await get_worker_cache_service()
+                    logger.info(f"[Task ID: {task_id}] Using worker-level CacheService (connection pooling)")
+                except Exception as e:
+                    logger.warning(f"[Task ID: {task_id}] Could not get worker-level CacheService ({e}), creating new instance")
+                    cache_service_instance = CacheService()
+                    await cache_service_instance.client
+                    logger.info(f"[Task ID: {task_id}] CacheService initialized (new instance)")
+                await vault_ready
             logger.info(f"[Task ID: {task_id}] SecretsManager initialized.")
-
-            # PERFORMANCE OPTIMIZATION: Try to use worker-level cache service first
-            # Falls back to creating a new instance if the worker-level service is unavailable
-            try:
-                from backend.core.api.app.tasks.celery_config import get_worker_cache_service
-                cache_service_instance = await get_worker_cache_service()
-                logger.info(f"[Task ID: {task_id}] Using worker-level CacheService (connection pooling)")
-            except Exception as e:
-                logger.warning(f"[Task ID: {task_id}] Could not get worker-level CacheService ({e}), creating new instance")
-                cache_service_instance = CacheService()
-                await cache_service_instance.client
-                logger.info(f"[Task ID: {task_id}] CacheService initialized (new instance)")
 
             encryption_service_instance = EncryptionService(
                 cache_service=cache_service_instance
@@ -2974,7 +2985,7 @@ async def _async_process_ai_skill_ask_task(
         # The direct delivery and its broker fallback can both reach setup.
         # Only the durable winner may publish focus, queue or inference effects.
         early_recovery_claim = None
-        warm_claim = direct_project_claim or warm_broker_fallback
+        warm_claim = direct_project_claim or direct_chat_claim or warm_broker_fallback
         if warm_claim is not None:
             early_recovery_claim = await warm_claim.execute(directus_service_instance, request_data, task_id)
             if not early_recovery_claim.get("claimed"):
@@ -3289,6 +3300,13 @@ async def _async_process_ai_skill_ask_task(
                 "interrupted_by_revocation": False,
                 "_celery_task_state": "SUCCESS",
             }
+        from backend.apps.ai.processing.chat_turn_setup_reads import start_claimed_turn_reads
+
+        routing_context_task = start_claimed_turn_reads(
+            request_data, task_id, cache_service_instance, directus_service_instance,
+            encryption_service_instance, owned_tasks=_owned_metadata_tasks.get(),
+            warm_project=direct_project_claim is not None or warm_broker_fallback is not None,
+        )
 
     except Exception as e:
         logger.error(f"[Task ID: {task_id}] Failed to initialize services: {e}", exc_info=True)
@@ -3495,10 +3513,12 @@ async def _async_process_ai_skill_ask_task(
             "active_summary", task_id, mark_response_summary_active(request_data, task_id)
         )
     deferred_summary_task = None
-    if summary_operation is not None and (opening_model or _defers_active_summary(request_data)):
-        # The public routing decision does not read active summaries. Join the
-        # write at the existing detailed-routing barrier, before any private
-        # summary lookup, or before main if detailed routing is unnecessary.
+    if summary_operation is not None:
+        # The summary write is state, not a model input, so it never gates the
+        # preprocess start. It runs as an owned task and is joined at its
+        # readers: the related-work hook (before_related_summary_read), the
+        # post-preprocess join, main's context-summary barrier, and before the
+        # turn finishes. Errors surface at those joins; drain covers early exits.
         deferred_summary_task = asyncio.create_task(summary_operation)
         _owned_metadata_tasks.get().append(deferred_summary_task)
         summary_operation = None
@@ -3510,16 +3530,19 @@ async def _async_process_ai_skill_ask_task(
                 directus_service_instance, user_vault_key_id,
             ),
         )
+    apps_read = (cache_service_instance.get_discovered_apps_metadata()
+                 if cache_service_instance is not None else None)
     async with _overlap_preparation(summary_operation) as active_summary_task, \
-            _overlap_preparation(artifact_operation) as artifact_task:
+            _overlap_preparation(artifact_operation) as artifact_task, \
+            _overlap_preparation(apps_read) as apps_task:
         configs_started = time.monotonic()
         # --- Load configurations from cache (preloaded by main API server at startup) ---
         # The main API server preloads these into the shared Dragonfly cache during startup.
         # Task workers read from cache to avoid disk I/O and ensure consistency across containers.
         # Fallback to disk loading if cache is empty (e.g., cache expired or server restarted).
 
-        # Mate configuration is independent of required-instruction validation.
-        # Drain this read on failure; no preparation result grants execution authority.
+        # App and Mate metadata are independent of required-instruction validation.
+        # Drain these reads on failure; configuration never grants authority for a tool call.
         async with _overlap_preparation(_load_available_mates(cache_service_instance)) as mates_task:
             base_instructions = await load_validated_base_instructions(cache_service_instance)
             all_mates_configs = await mates_task
@@ -3530,8 +3553,8 @@ async def _async_process_ai_skill_ask_task(
         # This can result in the LLM hallucinating tool results instead of actually calling them.
         discovered_apps_metadata: Dict[str, AppYAML] = {}
         try:
-            if cache_service_instance:
-                cached_metadata = await cache_service_instance.get_discovered_apps_metadata()
+            if apps_task is not None:
+                cached_metadata = await apps_task
                 if cached_metadata:
                     discovered_apps_metadata = cached_metadata
                     # Log discovered apps and their skills for debugging
@@ -3981,10 +4004,13 @@ async def _async_process_ai_skill_ask_task(
 
             from backend.core.api.app.services.client_context_continuation import await_client_context_phase
             turn_timeline.mark("voice_pipeline_client_routing_start")
-            await await_client_context_phase(
-                cache_service=cache_service_instance, request=request_data, phase="routing",
-                encryption_service=encryption_service_instance,
-            )
+            if routing_context_task is not None:
+                await routing_context_task
+            else:
+                await await_client_context_phase(
+                    cache_service=cache_service_instance, request=request_data, phase="routing",
+                    encryption_service=encryption_service_instance,
+                )
             turn_timeline.mark("worker_routing_context_phase_done")
 
             if attach_task is not None and sandbox is not None:
@@ -6097,10 +6123,15 @@ def process_ai_skill_ask_task(
     terminal_class = "worker_interrupted"
     from backend.apps.ai.tasks.warm_project_turn import (
         WARM_PROJECT_BROKER_FALLBACK_HEADER, WarmBrokerFallbackClaim, saved_project_scope,
-        warm_project_transport_enabled,
+        warm_chat_transport_enabled, warm_project_transport_enabled,
     )
 
     retained_scope = saved_project_scope(request_data) if warm_project_transport_enabled() else None
+    retained_chat_scope = None
+    if retained_scope is None and warm_chat_transport_enabled():
+        from backend.apps.ai.tasks.warm_chat_reply import saved_warm_chat_scope
+
+        retained_chat_scope = saved_warm_chat_scope(request_data)
     warm_seed = None
 
     warm_fallback = (
@@ -6361,6 +6392,10 @@ def process_ai_skill_ask_task(
                 from backend.apps.ai.tasks.warm_project_runtime import retain_project_scope
 
                 retain_project_scope(retained_scope, warm_seed)
+            elif retained_chat_scope is not None and task_result_dict.get("status") == "completed":
+                from backend.apps.ai.tasks.warm_project_runtime import retain_chat_scope
+
+                retain_chat_scope(retained_chat_scope)
             return task_result_dict
         else: # Should not happen if _async_process_ai_skill_ask_task always returns a dict
             logger.error(f"[Task ID: {task_id}] Async helper returned unexpected type: {type(task_result_dict)}")
@@ -6642,6 +6677,12 @@ def process_ai_skill_ask_task(
         # Latency marks written in the background finish before the loop closes.
         from backend.shared.python_utils import turn_timeline
         loop.run_until_complete(turn_timeline.flush())
+        import httpx
+        from backend.apps.ai.processing.jev_decisions import close_turn_decision_http_client
+        try:
+            loop.run_until_complete(close_turn_decision_http_client())
+        except (httpx.HTTPError, OSError, RuntimeError):
+            logger.warning("Decision connection cleanup failed", exc_info=True)
         # Provider transports belong to this task's event loop. Close them while
         # that loop is alive; cleanup must never replace the task outcome.
         try:

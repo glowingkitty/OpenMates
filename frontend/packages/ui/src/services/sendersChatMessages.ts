@@ -6,8 +6,8 @@ import { withoutPresentationOnlyEvents } from './contextEntryEvents';
 import { initialChatHistoryGate } from './initialChatHistoryGate';
 import { freshPersonalPrivacyForSend, canReuseEarlyPersonalPrivacyReceipt, filterWithFreshPersonalPrivacy, attachFreshPrivacyReceipt, personalPrivacyMetadataKeys, type PrivacySendReceipt } from "./preparedPrivacyForSend";
 import { createVoiceCallSendDiagnostics } from "./voiceCallTurns";
-import { collectMemoryCatalogForSend, collectProjectSendContextDetails, observeSelectionDetailsStage, preparedProjectInventoryForDetails, selectionDetailsContext } from "./projectSendContextDetails";
-import { attachInlineAdmitDetails, watchInlineContextAcks } from "./inlineAdmitDetails";
+import { collectMemoryCatalogForSend, collectProjectSendContextDetails, observeSelectionDetailsStage, prepareUnfocusedInlineContext, preparedProjectInventoryForDetails, selectionDetailsContext } from "./projectSendContextDetails";
+import { attachInlineAdmitDetails, attachUnfocusedInlineContext, watchInlineContextAcks } from "./inlineAdmitDetails";
 /**
  * sendersChatMessages.ts — Message sending and encrypted storage operations
  *
@@ -21,7 +21,7 @@ import { attachInlineAdmitDetails, watchInlineContextAcks } from "./inlineAdmitD
  */
 import { recordSendPreparationPhase, type ChatSynchronizationService } from "./chatSyncService";
 import { takePrewarmedReceipt } from "./sendPrivacyPrewarm";
-import { reserveFreshProjectRoutingForSend, reservePreparedProjectInventory, takeEarlyProjectPrivacy } from "./earlyProjectRoutingForSend";
+import { getEarlyPersonalTaskPlanContext, reserveFreshProjectRoutingForSend, reservePreparedProjectInventory, takeEarlyProjectPrivacy } from "./earlyProjectRoutingForSend";
 import { getAssistantSpeechPreference, hasAssistantSpeechPreferenceIntent, setAssistantSpeechPreference } from "./assistantSpeechPreference";
 import { chatDB } from "./db";
 import { webSocketService } from "./websocketService";
@@ -1368,6 +1368,25 @@ async function dispatchFastPersonalTurn(input: {
 		}
 	};
 	assertCurrentAdmissionScope();
+	const earlyTaskPlan = getEarlyPersonalTaskPlanContext(message.chat_id, message.message_id);
+	const earlyProjects = reserveFreshProjectRoutingForSend(message.chat_id, message.message_id);
+	let projectDiscovery: ReturnType<typeof listFreshProjectsForSend> | undefined;
+	const consumeEarlyProjects = () => projectDiscovery ??= earlyProjects?.() ?? listFreshProjectsForSend();
+	const initialTeamEpoch = getActiveTeamContextSnapshot().epoch;
+	const initialConnection = webSocketService.getConnectionForSend();
+	const canUseUnfocusedInline = () => initialConnection !== null
+		&& webSocketService.getConnectionForSend() === initialConnection
+		&& getWorkspaceCacheIdentity() === workspaceIdentity && get(authStore).isAuthenticated
+		&& getActiveTeamContextSnapshot().epoch === initialTeamEpoch
+		&& !getActiveTeamContextSnapshot().teamId && !chat.team_id
+		&& supportsSelectionDetailsV2Now() && serviceInstance.supportsUnfocusedInlineAdmitContext();
+	const takeUnfocusedInline = RUST_SEND_PREP_BUILD && !retainedFastAdmission && !input.projectFocusIntent
+		&& !message.voice_mode && !chat.encrypted_active_focus_id && canUseUnfocusedInline()
+		? prepareUnfocusedInlineContext({
+			chatId: message.chat_id, text: message.content ?? '', projects: consumeEarlyProjects(),
+			accounts: postAdmissionConnectedAccounts, taskPlan: earlyTaskPlan, isCurrent: canUseUnfocusedInline,
+			recordPhase: recordSendPreparationPhase,
+		}) : null;
 	recordSendPreparationPhase('admission_credentials_begin');
 	const [encryptedChatKey, chatKey, profile] = await Promise.all([
 		chatDB.getEncryptedChatKey(message.chat_id),
@@ -1589,7 +1608,6 @@ async function dispatchFastPersonalTurn(input: {
 		await updateMessageStatusForSendRetry(serviceInstance, message, "waiting_for_internet");
 		throw new PendingAdmissionCompatibilityError();
 	}
-	const consumeEarlyProjects = reserveFreshProjectRoutingForSend(message.chat_id, message.message_id);
 	const consumePreparedInventory = reservePreparedProjectInventory(message.chat_id, message.message_id);
 	const started = performance.now();
 	const releaseDraftCleanup = reserveDraftContextDispatch(
@@ -1628,6 +1646,21 @@ async function dispatchFastPersonalTurn(input: {
 			},
 		});
 	};
+	const prepareUnfocusedAdmitFrame = (plain: Record<string, unknown>) => {
+		const prepared = takeUnfocusedInline?.();
+		return prepared && attachUnfocusedInlineContext({
+			frame: plain, prepared, identity: contextIdentity,
+			retain: async (phase, proposed) => {
+				const retained = await retainContextPhaseFrameWithSeal(message, chatKey, contextIdentity, phase, proposed);
+				return retained?.created ? retained.sealed : null;
+			},
+			discard: async (phase, sealed) => {
+				await clearPendingMessageJournalIfMatch(
+					message.chat_id, message.message_id, contextPhaseJournalField(phase), sealed, canUseUnfocusedInline,
+				);
+			},
+		});
+	};
 	const ackAbort = new AbortController();
 	const admissionAck = waitForPreflightAcknowledgement(
 		admission.turn_id as string, webSocketService, recordPreflightDebugStep, ackAbort.signal, true,
@@ -1645,11 +1678,12 @@ async function dispatchFastPersonalTurn(input: {
 		assertCurrentAdmissionScope();
 		const inventoryRevision = project || retainedFastAdmission ? undefined : consumePreparedInventory?.readyRevision();
 		const plainFrame = inventoryRevision ? { ...admission, prepared_project_inventory_revision: inventoryRevision } : admission;
-		// Flag-on builds put a focused turn's details into this frame (step 1 of
-		// the Project edit latency plan); the server keeps every check.
+		// The confirmed activation or the current unfocused scope determines which
+		// already-prepared context can travel in the first frame.
 		const inlineFrame = RUST_SEND_PREP_BUILD && inventoryRevision && supportsSelectionDetailsV2Now()
 			&& serviceInstance.supportsInlineAdmitContext()
-			? await prepareInlineAdmitFrame(plainFrame) : null;
+			? await prepareInlineAdmitFrame(plainFrame)
+			: await prepareUnfocusedAdmitFrame(plainFrame);
 		assertCurrentAdmissionScope();
 		const frame = inlineFrame ?? plainFrame;
 		inlineAcks = inlineFrame ? watchInlineContextAcks(contextIdentity, webSocketService) : null;

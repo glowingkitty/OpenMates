@@ -9,6 +9,7 @@ import {
   getRecentChatSelection,
   getRecentChatWindow,
   getRecentChatWindowStats,
+  hasRecentChatWindow,
   invalidateRecentChatWindow,
   invalidateRecentChatWindowForMessage,
   putRecentChatWindow,
@@ -54,6 +55,18 @@ describe('recent decrypted chat windows', () => {
     expect(recentChatHeaderMatches({ ...chat('a'), encrypted_title: 'new cipher' }, warm.header)).toBe(false);
     warm.messages[0].content = 'mutated consumer';
     expect(getRecentChatWindow(chat('a'))?.messages[0].content).toBe('original');
+  });
+
+  // contract-test: supporting surface=gui.web assertions=chat-navigation.open.local-first-coherent
+  it('reports a held window only while it is current, so draft events keep it only then', () => {
+    expect(hasRecentChatWindow('draft-only')).toBe(false);
+    expect(putRecentChatWindow('a', windowFor('a'))).toBe(true);
+    expect(hasRecentChatWindow('a')).toBe(true);
+    invalidateRecentChatWindow('a', 'metadata');
+    expect(hasRecentChatWindow('a')).toBe(false);
+    expect(putRecentChatWindow('a', windowFor('a'))).toBe(true);
+    invalidateWorkspaceCaches();
+    expect(hasRecentChatWindow('a')).toBe(false);
   });
 
   // contract-test: supporting surface=gui.web assertions=chat-navigation.open.local-first-coherent

@@ -25,6 +25,14 @@ if echo "$COMMAND" | grep -qE '\bgh[[:space:]]+(pr|issue|release|api)\b|\bgit\b.
   fi
 fi
 
+# Every command is checked for local compilation and browser automation first,
+# including commands chained with workflow helpers.
+GUARD_CWD=$(jq -r '.tool_input.workdir // .cwd // empty' <<<"$INPUT")
+if ! HOST_HEAVY_OUTPUT=$(python3 "$PROJECT_ROOT/scripts/heavy_local_guard.py" "$COMMAND" "${GUARD_CWD:-$PWD}" 2>&1); then
+  jq -cn --arg reason "$HOST_HEAVY_OUTPUT" '{decision:"block",reason:$reason}' >&2
+  exit 2
+fi
+
 # --- Allow sessions.py deploy (the approved commit/push workflow) ---
 # Tests, proofs and benchmarks never target the shared dev server (owner, 5 Dec 2026):
 # isolated GitHub CI / E2B only; physical-device lane or a verified owner receipt excepted.
@@ -52,7 +60,8 @@ if echo "$COMMAND" | grep -qE 'openmates-marketing'; then
 fi
 
 # --- Block parsed unsafe command invocations without matching quoted data. ---
-if ! PARSED_GUARD_OUTPUT=$(python3 "$PROJECT_ROOT/scripts/safe_bash_guard.py" "$COMMAND" 2>&1); then
+GUARD_CWD=$(jq -r '.tool_input.workdir // .cwd // empty' <<<"$INPUT")
+if ! PARSED_GUARD_OUTPUT=$(python3 "$PROJECT_ROOT/scripts/safe_bash_guard.py" "$COMMAND" "${GUARD_CWD:-$PWD}" 2>&1); then
   printf '%s\n' "$PARSED_GUARD_OUTPUT" >&2
   exit 2
 fi

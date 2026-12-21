@@ -243,6 +243,7 @@ async def _send_initial_server_capabilities(
             "personal_memory_snapshot_v1", "personal_send_context_snapshot_v1", "personal_send_context_snapshot_v2",
             "personal_project_routing_directory_v1", "personal_privacy_only_snapshot_v1",
             "chat_turn_project_activation_v1", "chat_turn_admit_inline_context_v1",
+            "chat_turn_admit_inline_unfocused_v1",
         ]}
         if supports_opened_startup and socket_uses_opened_startup(websocket, None):
             payload["capabilities"].append(STARTUP_OPENED_CAPABILITY)
@@ -916,11 +917,36 @@ async def _check_user_offline_and_send_email(
             response_preview=response_preview,
             message_id=message_id,
             chat_title=chat_title,
-            mate_category=category,
+            task_id=task_id,
         )
     except Exception as e:
         logger.error(f"{log_prefix} Push notification attempt failed: {e}", exc_info=True)
 
+
+
+PUSH_TITLE_WAIT_SECONDS = 20.0
+
+
+async def _wait_for_generated_title(
+    app: FastAPI, cache_service: Any, user_id: str, chat_id: str, task_id: str, cached_user: dict,
+) -> Optional[str]:
+    """A new chat's title is generated beside the answer; wait briefly for its sealed hand-off."""
+    from backend.core.api.app.services.notification_headline_handoff import lookup_vault_key_id, read_title
+
+    try:
+        vault_key_id = cached_user.get("vault_key_id") or await lookup_vault_key_id(
+            cache_service, app.state.directus_service, user_id,
+        )
+        title = await read_title(
+            cache_service=cache_service, encryption_service=app.state.encryption_service,
+            vault_key_id=vault_key_id, user_id=user_id, chat_id=chat_id, task_id=task_id,
+            wait_seconds=PUSH_TITLE_WAIT_SECONDS,
+        )
+    except Exception as exc:  # Optional title: the push still goes out with the answer text.
+        logger.warning("[PUSH_NOTIFY] Generated chat title unavailable (%s)", type(exc).__name__)
+        return None
+    logger.info("[PUSH_NOTIFY] Generated chat title for push found=%s", bool(title))
+    return title
 
 
 async def _send_push_notification_if_enabled(
@@ -930,7 +956,7 @@ async def _send_push_notification_if_enabled(
     response_preview: str,
     message_id: Optional[str] = None,
     chat_title: Optional[str] = None,
-    mate_category: Optional[str] = None,
+    task_id: Optional[str] = None,
 ) -> bool:
     """
     Look up user's push subscription from cache and dispatch push Celery task if enabled.
@@ -1021,11 +1047,12 @@ async def _send_push_notification_if_enabled(
     from backend.core.api.app.services.push_notification_content import compose_push_content
     from backend.core.api.app.services.notification_email_preferences import push_preview_enabled
     language = str(cached_user.get("language") or "en")
-    # Compose the private chat title and named answer preview for device sealing.
+    if not chat_title and not hidden and task_id:
+        chat_title = await _wait_for_generated_title(app, cache_service, user_id, chat_id, task_id, cached_user)
+    # Compose the private chat title and answer preview (no Mate name) for device sealing.
     content = compose_push_content(
         preferences=push_prefs, chat_title=chat_title, hidden=hidden,
         preview_text=notification_preview_text(response_preview, lang=language) if push_preview_enabled(push_prefs) else "",
-        mate_category=mate_category, language=language,
     )
     push_url = f"/?chat={chat_id}"
     push_tag = f"ai-response-{chat_id}"
@@ -2341,6 +2368,18 @@ async def listen_for_ai_typing_indicator_events(app: FastAPI):
                     await _deliver_metadata_event(manager, user_id_uuid, client_event_name,
                                                   client_payload, redis_payload.get("metadata_recovery_job"))
                     logger.info(f"AI Typing Listener: Broadcasted '{client_event_name}' to user {user_id_uuid} with {len(client_payload.get('follow_up_request_suggestions', []))} follow-up suggestions")
+
+                    # Seal the generated title for a push of a chat that had none at send time.
+                    if updated_title:
+                        from backend.core.api.app.services.notification_headline_handoff import stage_title
+                        try:
+                            await stage_title(
+                                cache_service=app.state.cache_service, directus_service=app.state.directus_service,
+                                encryption_service=app.state.encryption_service,
+                                user_id=user_id_uuid, chat_id=chat_id, task_id=task_id, title=updated_title,
+                            )
+                        except Exception as exc:
+                            logger.warning(f"AI Typing Listener: Could not stage notification title ({type(exc).__name__})")
 
                     # Seal the notification type/summary for the push and email paths.
                     # Optional enhancement: a failure leaves the generic notification text.
@@ -4085,6 +4124,7 @@ async def websocket_endpoint(
                 from .handlers.websocket_handlers.client_context_ready_handler import handle_client_context_ready
 
                 await handle_client_context_ready(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager, cache_service=cache_service,
                     directus_service=directus_service, encryption_service=encryption_service,
                     user_id=user_id, device_fingerprint_hash=device_fingerprint_hash,
@@ -4100,6 +4140,7 @@ async def websocket_endpoint(
                 from .handlers.websocket_handlers.client_context_ready_handler import handle_client_context_failed
 
                 await handle_client_context_failed(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager, cache_service=cache_service,
                     directus_service=directus_service, encryption_service=encryption_service,
                     user_id=user_id, device_fingerprint_hash=device_fingerprint_hash,
@@ -4124,6 +4165,7 @@ async def websocket_endpoint(
 
             elif message_type == "assistant_speech":
                 await handle_assistant_speech_event(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager,
                     directus_service=directus_service,
                     cache_service=cache_service,
@@ -4161,6 +4203,7 @@ async def websocket_endpoint(
                     # post-processing write before it, without holding reads.
                     persist_payload = payload
                     metadata_lane.submit(lambda persist_payload=persist_payload: handle_metadata_recovery(
+                        user_otel_attrs=user_otel_attrs,
                         manager=manager, cache_service=cache_service, directus_service=directus_service,
                         user_id=user_id, user_id_hash=user_id_hash,
                         device_fingerprint_hash=device_fingerprint_hash, payload=persist_payload,
@@ -4168,6 +4211,7 @@ async def websocket_endpoint(
                     ))
                 else:
                     await handle_metadata_recovery(
+                        user_otel_attrs=user_otel_attrs,
                         manager=manager, cache_service=cache_service, directus_service=directus_service,
                         user_id=user_id, user_id_hash=user_id_hash,
                         device_fingerprint_hash=device_fingerprint_hash, payload=payload,
@@ -4256,11 +4300,13 @@ async def websocket_endpoint(
                     continue
                 if message_type == "chat_orchestration_job_claim":
                     await handle_chat_orchestration_job_claim(
+                        user_otel_attrs=user_otel_attrs,
                         manager=manager, cache_service=cache_service, user_id=user_id,
                         device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                     )
                 else:
                     await handle_chat_orchestration_job_result(
+                        user_otel_attrs=user_otel_attrs,
                         manager=manager, cache_service=cache_service, encryption_service=encryption_service,
                         user_id=user_id, device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                     )
@@ -4272,6 +4318,7 @@ async def websocket_endpoint(
                 memory_write_handler = (handle_memory_write_job_claim if message_type == "memory_write_job_claim"
                                         else handle_memory_write_job_result)
                 await memory_write_handler(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager,
                     cache_service=cache_service,
                     user_id=user_id,
@@ -4435,6 +4482,7 @@ async def websocket_endpoint(
                     continue
                 queued_revision_request_times.append(now)
                 await handle_revise_queued_message(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager, cache_service=cache_service,
                     directus_service=directus_service,
                     encryption_service=encryption_service,
@@ -4603,6 +4651,7 @@ async def websocket_endpoint(
 
             elif message_type == "replace_withdrawn_assistant_message":
                 await handle_replace_withdrawn_message(
+                    user_otel_attrs=user_otel_attrs,
                     websocket=websocket,
                     manager=manager,
                     cache_service=cache_service,
@@ -4927,6 +4976,7 @@ async def websocket_endpoint(
             elif message_type == "chat_message_viewed":
                 try:
                     viewed = await handle_notification_read_receipt(
+                        user_otel_attrs=user_otel_attrs,
                         directus_service=directus_service, cache_service=cache_service,
                         user_id=user_id, payload=payload,
                     )
@@ -4944,12 +4994,14 @@ async def websocket_endpoint(
                     )
             elif message_type == "team_notification_preview_capabilities":
                 await handle_team_notification_preview_capabilities(
+                    user_otel_attrs=user_otel_attrs,
                     websocket=websocket, manager=manager, directus_service=directus_service,
                     cache_service=cache_service, user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                 )
             elif message_type == "team_notification_preview_stage":
                 await handle_team_notification_preview_stage(
+                    user_otel_attrs=user_otel_attrs,
                     websocket=websocket, manager=manager, directus_service=directus_service,
                     cache_service=cache_service, encryption_service=encryption_service,
                     user_id=user_id, device_fingerprint_hash=device_fingerprint_hash, payload=payload,
@@ -4991,18 +5043,21 @@ async def websocket_endpoint(
                 )
             elif message_type == "project_focus_decision":
                 await handle_project_focus_decision(
+                    user_otel_attrs=user_otel_attrs,
                     websocket=websocket, manager=manager, user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                     cache_service=cache_service, directus_service=directus_service,
                 )
             elif message_type == "project_focus_catalog_result":
                 await handle_project_focus_catalog_result(
+                    user_otel_attrs=user_otel_attrs,
                     websocket=websocket, manager=manager, user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                     cache_service=cache_service, directus_service=directus_service,
                 )
             elif message_type == "project_create_result":
                 await handle_project_create_result(
+                    user_otel_attrs=user_otel_attrs,
                     websocket=websocket, manager=manager, user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                     cache_service=cache_service, directus_service=directus_service,
@@ -5090,6 +5145,7 @@ async def websocket_endpoint(
 
             elif message_type == "call_message_completed":
                 await handle_call_message_completed(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager, cache_service=cache_service,
                     directus_service=directus_service, user_id=user_id,
                     user_id_hash=user_id_hash, session_id=logical_session_id,
@@ -5145,6 +5201,7 @@ async def websocket_endpoint(
 
             elif message_type == "encrypted_suggested_followup_message":
                 await handle_suggested_followup_metadata(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager,
                     cache_service=cache_service,
                     directus_service=directus_service,
@@ -5435,6 +5492,7 @@ async def websocket_endpoint(
                 ))
             elif message_type == "slides_present_state":
                 await handle_slides_present_state(
+                    user_otel_attrs=user_otel_attrs,
                     manager=manager,
                     directus_service=directus_service,
                     user_id=user_id,

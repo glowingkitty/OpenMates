@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
+from backend.apps.ai.utils.instruction_loader import load_base_instructions
 from backend.apps.ai.llm_providers.google_client import (
     GoogleUsageMetadata,
     ParsedGoogleToolCall,
@@ -147,6 +148,23 @@ def _request() -> SimpleNamespace:
         anonymous_reservation_id=PARENT_REQUEST_ID,
         has_image_upload_embed=False,
         embed_file_path_index=None,
+        same_turn_batch_id=None,
+        same_turn_checkpoint=None,
+        continuation_message_id=None,
+        is_async_skill_continuation=False,
+        auto_speak_response=False,
+        created_project_card_reference=None,
+        focus_phase_state=None,
+        legacy_cutover_task_id=None,
+        root_legacy_cutover_task_id=None,
+        root_user_message_id=None,
+        project_app_folders=None,
+        project_code_fences=False,
+        project_fence_bases=None,
+        project_fence_source_id=None,
+        project_file_reference_preview=None,
+        project_focus_candidates=[],
+        _early_task_context=None,
     )
     request.resolved_recovery_inference_task_id = lambda: None
     request.model_dump = lambda **_kwargs: request.__dict__.copy()
@@ -165,6 +183,7 @@ def _preprocessing() -> SimpleNamespace:
         selected_mate_id="mate-anonymous",
         category="general",
         output_language="en",
+        can_proceed=True,
         relevant_embedded_previews=[],
         relevant_focus_modes=[],
         enable_subchats=False,
@@ -334,7 +353,7 @@ def anonymous_continuation_runner(monkeypatch):
     monkeypatch.setattr(
         llm_utils,
         "resolve_default_server_from_provider_config",
-        lambda _model: (None, None),
+        lambda _model, *_args, **_kwargs: (None, None),
     )
     assert main_processor.call_main_llm_stream is llm_utils.call_main_llm_stream
     assert main_processor.ToolProtocolGuard is ToolProtocolGuard
@@ -352,12 +371,12 @@ def anonymous_continuation_runner(monkeypatch):
         monkeypatch.setattr(
             main_processor.config_manager,
             "get_model_pricing",
-            lambda *_args: pricing or MODEL_PRICING,
+            lambda *_args, **_kwargs: pricing or MODEL_PRICING,
         )
         monkeypatch.setattr(
             llm_utils,
             "resolve_fallback_servers_from_provider_config",
-            lambda model_id: (
+            lambda model_id, *_args, **_kwargs: (
                 ["google/hidden-server"]
                 if hidden_server_fallback and model_id == PRIMARY_MODEL
                 else []
@@ -395,7 +414,7 @@ def anonymous_continuation_runner(monkeypatch):
                 "task-anonymous-continuation",
                 _request(),
                 _preprocessing(),
-                {},
+                load_base_instructions(),
                 None,
                 None,
                 None,

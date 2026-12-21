@@ -10,23 +10,23 @@ use crate::{
 use argon2::{Algorithm, Argon2, Block, Params, Version};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use hmac::{Hmac, Mac};
-use rand::{RngCore, rngs::OsRng};
 use openmates_sdk::local_cache::{
     ByteStore, ByteStoreError, CacheAdmission, CacheContext, CacheEngine, Durability,
     FileByteStore, FileIdentity, LockGuard, OperationScope, RevocationFence,
 };
+use rand::{RngCore, rngs::OsRng};
 // Record codec and naming live in the core; these are the names the TUI's
 // session code uses. The rest are test-only helpers for assertions on files.
-pub(crate) use openmates_sdk::local_cache::{
-    open as decrypt, owner_hash as owner_id, seal as encrypt, sha256_hex as digest,
-};
+use openmates_sdk::local_cache::PendingCleanup;
+pub use openmates_sdk::local_cache::StorageMode;
 #[cfg(test)]
 pub(crate) use openmates_sdk::local_cache::{
     MAX_LOCAL_RECORD_BYTES, cache_file_name as cache_name, cache_record_encoded_len,
     encode_bounded_json as encode_bounded_cache,
 };
-pub use openmates_sdk::local_cache::StorageMode;
-use openmates_sdk::local_cache::PendingCleanup;
+pub(crate) use openmates_sdk::local_cache::{
+    open as decrypt, owner_hash as owner_id, seal as encrypt, sha256_hex as digest,
+};
 use openmates_sdk::shell_session::{SessionBeginStore, StoredCredential, begin_session_epoch};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -228,12 +228,15 @@ impl Store {
     }
     pub fn new(path: PathBuf) -> Result<Self> {
         let store = Self::with_backend(path, Arc::new(NativeKeyring))?;
-        let guard = store.bytes.try_lock("runtime.lock").map_err(|error| match error {
-            ByteStoreError::WouldBlock => {
-                Error::Invalid("This state directory is already in use by another native client.")
-            }
-            _ => Error::Io,
-        })?;
+        let guard = store
+            .bytes
+            .try_lock("runtime.lock")
+            .map_err(|error| match error {
+                ByteStoreError::WouldBlock => Error::Invalid(
+                    "This state directory is already in use by another native client.",
+                ),
+                _ => Error::Io,
+            })?;
         *store.runtime_guard.lock().map_err(|_| Error::Io)? = Some(guard);
         Ok(store)
     }
@@ -253,7 +256,10 @@ impl Store {
     /// (a no-op for lifetime-locked stores). Waits a bounded time for a
     /// concurrent one-shot command to finish rather than blocking forever.
     pub fn with_runtime_lock<T>(&self, operation: impl FnOnce() -> Result<T>) -> Result<T> {
-        if !self.per_operation_lock.load(std::sync::atomic::Ordering::SeqCst) {
+        if !self
+            .per_operation_lock
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
             return operation();
         }
         let _guard = self
@@ -392,7 +398,10 @@ impl Store {
     /// the comparison and any following write form one critical section; this
     /// never takes the runtime lock itself, which would deadlock under it.
     pub fn superseded_session(&self, passphrase: Option<&str>) -> Result<Option<Session>> {
-        if !self.per_operation_lock.load(std::sync::atomic::Ordering::SeqCst) {
+        if !self
+            .per_operation_lock
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
             return Ok(None);
         }
         let Some(remembered) = self
@@ -424,7 +433,8 @@ impl Store {
         if let Some(stored) = self.superseded_session(passphrase)? {
             return Ok(SessionSave::Superseded(stored));
         }
-        self.save_session_if_changed(session, passphrase).map(SessionSave::Saved)
+        self.save_session_if_changed(session, passphrase)
+            .map(SessionSave::Saved)
     }
     fn durable_session_current(&self, session: &Session, passphrase: Option<&str>) -> Result<bool> {
         let digest = session_digest(session)?;
@@ -452,7 +462,10 @@ impl Store {
             && envelope.context == context
             && envelope.expires_at == session.paired_session_expires_at
             && fence.context.as_ref() == Some(&context)
-            && fence.admitted.as_ref().is_none_or(|admitted| admitted == &context)
+            && fence
+                .admitted
+                .as_ref()
+                .is_none_or(|admitted| admitted == &context)
             && fence.cleanup.as_ref().is_some_and(|cleanup| {
                 cleanup.mode == envelope.mode && cleanup.owner == envelope.owner
             });
@@ -470,7 +483,10 @@ impl Store {
                 self.bytes.sync(name)?;
             }
             self.bytes.barrier()?;
-            self.remember_durable_session(DurableSession { synced: true, ..remembered });
+            self.remember_durable_session(DurableSession {
+                synced: true,
+                ..remembered
+            });
         }
         Ok(true)
     }
@@ -537,9 +553,13 @@ impl Store {
             let file = self.atomic_write_file("revocation.json", &bytes)?;
             // Optional evidence: unsupported/failed identity capture takes the
             // original second-write path, never grants authority or fails save.
-            FileByteStore::identity(&file).ok().map(|identity| {
-                DurableRevocationIntent { file, identity, bytes }
-            })
+            FileByteStore::identity(&file)
+                .ok()
+                .map(|identity| DurableRevocationIntent {
+                    file,
+                    identity,
+                    bytes,
+                })
         };
         let (mode, salt, key) = match existing.as_ref() {
             Some(record) => {
@@ -595,7 +615,9 @@ impl Store {
         #[cfg(test)]
         {
             let action = self.session_intent_test.lock().unwrap().before_final.take();
-            if let Some(action) = action { action(self); }
+            if let Some(action) = action {
+                action(self);
+            }
         }
         // Only disk/crypto work is allowed while holding this independent fence.
         // A late keyring result must never publish across durable logout.
@@ -610,7 +632,8 @@ impl Store {
         // processes may have replaced the first intent while keyring work ran;
         // only its still-current exact durable descriptor can avoid this write.
         let already_durable = published_intent.as_ref().is_some_and(|intent| {
-            self.reuses_revocation_intent(intent, &final_intent).unwrap_or(false)
+            self.reuses_revocation_intent(intent, &final_intent)
+                .unwrap_or(false)
         });
         if !already_durable {
             self.atomic_write("revocation.json", &final_intent)?;
@@ -745,11 +768,17 @@ impl Store {
     /// Exchange a device/vault-bound offline record with the existing
     /// authenticated journal. The wrapping key stays in this store.
     pub(crate) fn personal_offline_record(
-        &self, session: &Session, passphrase: Option<&str>, replacement: Option<serde_json::Value>,
+        &self,
+        session: &Session,
+        passphrase: Option<&str>,
+        replacement: Option<serde_json::Value>,
     ) -> Result<Option<serde_json::Value>> {
         let epoch = self.active_epoch()?;
-        let Some(record) = self.envelope()? else { return Ok(None) };
-        if record.mode != StorageMode::EncryptedVault || session.active_team_id.is_some()
+        let Some(record) = self.envelope()? else {
+            return Ok(None);
+        };
+        if record.mode != StorageMode::EncryptedVault
+            || session.active_team_id.is_some()
             || record.context != session_context(session)?
             || record.owner != owner_id(&session.hashed_email)
             || record.expires_at != session.paired_session_expires_at
@@ -759,22 +788,31 @@ impl Store {
         }
         record.validate()?;
         let key = self.unwrap_key(&record, passphrase)?;
-        let actual: Session = serde_json::from_slice(&decrypt(&key, &record.ciphertext, &record.aad()?)?)?;
+        let actual: Session =
+            serde_json::from_slice(&decrypt(&key, &record.ciphertext, &record.aad()?)?)?;
         if !actual.matches_stored_session(session) {
             return Ok(None);
         }
         let device = if replacement.is_some() {
             self.device_identity()?
         } else {
-            let Some(bytes) = self.read("sdk-device-id")? else { return Ok(None) };
+            let Some(bytes) = self.read("sdk-device-id")? else {
+                return Ok(None);
+            };
             String::from_utf8(bytes).map_err(|_| Error::Protocol)?
         };
         let context = serde_json::to_string(&(
-            &epoch, self.bytes.directory_instance()?, device, self.vault_binding(&record)?,
+            &epoch,
+            self.bytes.directory_instance()?,
+            device,
+            self.vault_binding(&record)?,
             digest(session.master_key.as_ref()),
         ))?;
         let value = self.update_private_record(
-            &session.hashed_email, &context, "personal-offline-v1", &key,
+            &session.hashed_email,
+            &context,
+            "personal-offline-v1",
+            &key,
             |previous| Ok((replacement, previous.filter(|value| !value.is_null()))),
         )?;
         self.require_epoch(&epoch)?;
@@ -927,7 +965,9 @@ impl Store {
     /// (cache record reads, cache record writes, session.json writes, revocation.json writes)
     #[cfg(test)]
     pub(crate) fn io_counts_for_test(&self) -> (usize, usize, usize, usize) {
-        let load = |counter: &std::sync::atomic::AtomicUsize| counter.load(std::sync::atomic::Ordering::SeqCst);
+        let load = |counter: &std::sync::atomic::AtomicUsize| {
+            counter.load(std::sync::atomic::Ordering::SeqCst)
+        };
         (
             load(&self.io_counts.cache_reads),
             load(&self.io_counts.cache_writes),
@@ -1122,7 +1162,9 @@ impl Store {
         let read = self.bytes.get(name)?;
         #[cfg(test)]
         if read.is_some() && name.starts_with("cache-") {
-            self.io_counts.cache_reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.io_counts
+                .cache_reads
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
         Ok(read)
     }
@@ -1147,7 +1189,9 @@ impl Store {
             return Ok(false);
         }
         let mut actual = Vec::new();
-        (&mut current).take(bytes.len() as u64 + 1).read_to_end(&mut actual)?;
+        (&mut current)
+            .take(bytes.len() as u64 + 1)
+            .read_to_end(&mut actual)?;
         if actual != bytes || FileByteStore::identity(&current)? != intent.identity {
             return Ok(false);
         }
@@ -1163,14 +1207,25 @@ impl Store {
         self.atomic_write_file_with(name, bytes, true)
     }
     /// `sync_directory: false` is only for records a later, synced commit names.
-    fn atomic_write_file_with(&self, name: &str, bytes: &[u8], sync_directory: bool) -> Result<File> {
+    fn atomic_write_file_with(
+        &self,
+        name: &str,
+        bytes: &[u8],
+        sync_directory: bool,
+    ) -> Result<File> {
         #[cfg(test)]
         if name.starts_with("cache-") {
-            self.io_counts.cache_writes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.io_counts
+                .cache_writes
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         } else if name == "revocation.json" {
-            self.io_counts.revocation_writes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.io_counts
+                .revocation_writes
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         } else if name == "session.json" {
-            self.io_counts.session_writes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.io_counts
+                .session_writes
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
         #[cfg(test)]
         {
@@ -1182,21 +1237,25 @@ impl Store {
                 }
             } else if name == "session.json" {
                 state.session_writes += 1;
-                if state.fail_session { return Err(Error::Io); }
-            }
-        }
-        Ok(self.bytes.put_file_hooked(name, bytes, sync_directory, || {
-            #[cfg(test)]
-            {
-                let state = self.session_intent_test.lock().unwrap();
-                if name == "revocation.json"
-                    && state.fail_after_revocation_rename_at == Some(state.revocation_writes)
-                {
-                    return Err(ByteStoreError::Io);
+                if state.fail_session {
+                    return Err(Error::Io);
                 }
             }
-            Ok(())
-        })?)
+        }
+        Ok(self
+            .bytes
+            .put_file_hooked(name, bytes, sync_directory, || {
+                #[cfg(test)]
+                {
+                    let state = self.session_intent_test.lock().unwrap();
+                    if name == "revocation.json"
+                        && state.fail_after_revocation_rename_at == Some(state.revocation_writes)
+                    {
+                        return Err(ByteStoreError::Io);
+                    }
+                }
+                Ok(())
+            })?)
     }
     fn remove(&self, name: &str) -> Result<()> {
         Ok(self.bytes.delete(name)?)
@@ -1222,7 +1281,10 @@ impl SessionBeginStore for Store {
         &self.bytes
     }
     fn stored_credential(&self) -> Result<Option<StoredCredential>> {
-        Ok(self.envelope()?.map(|record| StoredCredential { context: record.context, owner: record.owner }))
+        Ok(self.envelope()?.map(|record| StoredCredential {
+            context: record.context,
+            owner: record.owner,
+        }))
     }
     fn cleanup_pending(&self) -> Result<bool> {
         Ok(self.pending_cleanup()?.is_some())
@@ -1257,10 +1319,16 @@ impl CacheAdmission for Store {
 /// Per-operation hosts hold the runtime lock around every cache operation.
 impl OperationScope for Store {
     fn enter(&self) -> Result<Option<LockGuard>> {
-        if !self.per_operation_lock.load(std::sync::atomic::Ordering::SeqCst) {
+        if !self
+            .per_operation_lock
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
             return Ok(None);
         }
-        Ok(Some(self.bytes.lock_timeout("runtime.lock", std::time::Duration::from_secs(60))?))
+        Ok(Some(self.bytes.lock_timeout(
+            "runtime.lock",
+            std::time::Duration::from_secs(60),
+        )?))
     }
 }
 /// The byte store the core cache engine uses: this directory's records, with
@@ -1274,37 +1342,63 @@ use crate::native_chat_open_trace::cache_error as trace;
 impl ByteStore for CacheBytes {
     type Version = FileIdentity;
     fn get(&self, name: &str) -> std::result::Result<Option<Vec<u8>>, ByteStoreError> {
-        let read = self.inner.get(name).inspect_err(|error| trace("cache.get", *error))?;
+        let read = self
+            .inner
+            .get(name)
+            .inspect_err(|error| trace("cache.get", *error))?;
         #[cfg(test)]
         if read.is_some() && name.starts_with("cache-") {
-            self.io.cache_reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.io
+                .cache_reads
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
         Ok(read)
     }
     fn version(&self, name: &str) -> std::result::Result<Option<FileIdentity>, ByteStoreError> {
-        self.inner.version(name).inspect_err(|error| trace("cache.version", *error))
+        self.inner
+            .version(name)
+            .inspect_err(|error| trace("cache.version", *error))
     }
-    fn put(&self, name: &str, bytes: &[u8], durability: Durability) -> std::result::Result<(), ByteStoreError> {
+    fn put(
+        &self,
+        name: &str,
+        bytes: &[u8],
+        durability: Durability,
+    ) -> std::result::Result<(), ByteStoreError> {
         #[cfg(test)]
         if name.starts_with("cache-") {
-            self.io.cache_writes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.io
+                .cache_writes
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
-        self.inner.put(name, bytes, durability).inspect_err(|error| trace("cache.put", *error))
+        self.inner
+            .put(name, bytes, durability)
+            .inspect_err(|error| trace("cache.put", *error))
     }
     fn delete(&self, name: &str) -> std::result::Result<(), ByteStoreError> {
-        self.inner.delete(name).inspect_err(|error| trace("cache.delete", *error))
+        self.inner
+            .delete(name)
+            .inspect_err(|error| trace("cache.delete", *error))
     }
     fn list(&self, prefix: &str) -> std::result::Result<Vec<String>, ByteStoreError> {
-        self.inner.list(prefix).inspect_err(|error| trace("cache.list", *error))
+        self.inner
+            .list(prefix)
+            .inspect_err(|error| trace("cache.list", *error))
     }
     fn barrier(&self) -> std::result::Result<(), ByteStoreError> {
-        self.inner.barrier().inspect_err(|error| trace("cache.barrier", *error))
+        self.inner
+            .barrier()
+            .inspect_err(|error| trace("cache.barrier", *error))
     }
     fn sync(&self, name: &str) -> std::result::Result<(), ByteStoreError> {
-        self.inner.sync(name).inspect_err(|error| trace("cache.sync", *error))
+        self.inner
+            .sync(name)
+            .inspect_err(|error| trace("cache.sync", *error))
     }
     fn lock(&self, scope: &str) -> std::result::Result<LockGuard, ByteStoreError> {
-        self.inner.lock(scope).inspect_err(|error| trace("cache.lock", *error))
+        self.inner
+            .lock(scope)
+            .inspect_err(|error| trace("cache.lock", *error))
     }
 }
 fn session_context(session: &Session) -> Result<String> {
@@ -1364,14 +1458,21 @@ mod vault_cache_tests {
     fn per_operation_runtime_lock_lets_a_second_client_open_between_operations() {
         let (directory, host, _) = fixture();
         let path = directory.path().to_path_buf();
-        assert!(Store::new(path.clone()).is_err(), "lifetime lock excludes a second client");
+        assert!(
+            Store::new(path.clone()).is_err(),
+            "lifetime lock excludes a second client"
+        );
         host.scope_runtime_lock_to_operations().unwrap();
-        let other = Store::new(path.clone()).expect("a one-shot client opens beside the scoped host");
+        let other =
+            Store::new(path.clone()).expect("a one-shot client opens beside the scoped host");
         drop(other);
         let mut ran = false;
         host.with_runtime_lock(|| {
             ran = true;
-            assert!(Store::new(path.clone()).is_err(), "the lock is held during the operation");
+            assert!(
+                Store::new(path.clone()).is_err(),
+                "the lock is held during the operation"
+            );
             Ok(())
         })
         .unwrap();
@@ -1398,7 +1499,9 @@ mod vault_cache_tests {
             other.save_session(&rotated, Some(HOST_PASSPHRASE)).unwrap();
         }
         assert!(
-            host.superseded_session(Some(HOST_PASSPHRASE)).unwrap().is_some(),
+            host.superseded_session(Some(HOST_PASSPHRASE))
+                .unwrap()
+                .is_some(),
             "the host sees the newer stored session",
         );
         // Re-arm: the lookup above adopted it, so do it again with a fresh rotation.
@@ -1408,7 +1511,10 @@ mod vault_cache_tests {
             other.save_session(&newest, Some(HOST_PASSPHRASE)).unwrap();
         }
         let stale = with_cookie(&session, "stale-host-cookie");
-        match host.save_session_unless_superseded(&stale, Some(HOST_PASSPHRASE)).unwrap() {
+        match host
+            .save_session_unless_superseded(&stale, Some(HOST_PASSPHRASE))
+            .unwrap()
+        {
             SessionSave::Superseded(stored) => {
                 assert_eq!(stored.cookies["session"], "newest-cookie");
             }
@@ -1417,7 +1523,9 @@ mod vault_cache_tests {
         let on_disk = host.load_session(Some(HOST_PASSPHRASE)).unwrap().unwrap();
         assert_eq!(on_disk.cookies["session"], "newest-cookie");
         assert!(
-            host.superseded_session(Some(HOST_PASSPHRASE)).unwrap().is_none(),
+            host.superseded_session(Some(HOST_PASSPHRASE))
+                .unwrap()
+                .is_none(),
             "after adopting, nothing is superseded any more",
         );
     }
@@ -1428,17 +1536,25 @@ mod vault_cache_tests {
         host.save_session(&session, Some(HOST_PASSPHRASE)).unwrap();
         host.scope_runtime_lock_to_operations().unwrap();
         // Not holding the runtime lock: must neither deadlock nor report a newer session.
-        assert!(host.superseded_session(Some(HOST_PASSPHRASE)).unwrap().is_none());
+        assert!(
+            host.superseded_session(Some(HOST_PASSPHRASE))
+                .unwrap()
+                .is_none()
+        );
         let refreshed = with_cookie(&session, "host-refreshed");
         let saved = host
-            .with_runtime_lock(|| host.save_session_unless_superseded(&refreshed, Some(HOST_PASSPHRASE)))
+            .with_runtime_lock(|| {
+                host.save_session_unless_superseded(&refreshed, Some(HOST_PASSPHRASE))
+            })
             .unwrap();
         assert!(matches!(saved, SessionSave::Saved(true)));
         let on_disk = host.load_session(Some(HOST_PASSPHRASE)).unwrap().unwrap();
         assert_eq!(on_disk.cookies["session"], "host-refreshed");
         // And again directly, outside the lock, with a second refresh.
         let again = with_cookie(&session, "host-refreshed-twice");
-        let saved = host.save_session_unless_superseded(&again, Some(HOST_PASSPHRASE)).unwrap();
+        let saved = host
+            .save_session_unless_superseded(&again, Some(HOST_PASSPHRASE))
+            .unwrap();
         assert!(matches!(saved, SessionSave::Saved(true)));
     }
 
@@ -1446,9 +1562,16 @@ mod vault_cache_tests {
     fn lifetime_locked_store_never_reports_a_superseded_session() {
         let (_directory, store, session) = fixture();
         store.save_session(&session, Some(HOST_PASSPHRASE)).unwrap();
-        assert!(store.superseded_session(Some(HOST_PASSPHRASE)).unwrap().is_none());
+        assert!(
+            store
+                .superseded_session(Some(HOST_PASSPHRASE))
+                .unwrap()
+                .is_none()
+        );
         let next = with_cookie(&session, "one-shot-refresh");
-        let saved = store.save_session_unless_superseded(&next, Some(HOST_PASSPHRASE)).unwrap();
+        let saved = store
+            .save_session_unless_superseded(&next, Some(HOST_PASSPHRASE))
+            .unwrap();
         assert!(matches!(saved, SessionSave::Saved(true)));
     }
 
@@ -1752,7 +1875,12 @@ mod cache_record_tests {
     }
     fn write(store: &Store, session: &Session, value: serde_json::Value) {
         store
-            .write_cache(&session.hashed_email, "sync-personal", &session.master_key, &value)
+            .write_cache(
+                &session.hashed_email,
+                "sync-personal",
+                &session.master_key,
+                &value,
+            )
             .unwrap();
     }
     fn serializations(store: &Store) -> usize {
@@ -1782,15 +1910,23 @@ mod cache_record_tests {
         let (_dir, store, mut session) = fixture();
         write(&store, &session, snapshot(1));
         assert!(matches!(
-            store.write_cache("another-owner", "sync-personal", &session.master_key, &snapshot(1)),
+            store.write_cache(
+                "another-owner",
+                "sync-personal",
+                &session.master_key,
+                &snapshot(1)
+            ),
             Err(Error::Forbidden)
         ));
         session.session_id = "fresh-authenticated-context".into();
         store.save_session(&session, None).unwrap();
-        assert!(matches!(
-            store.read_cache(&session.hashed_email, "sync-personal", &session.master_key),
-            Err(Error::Crypto)
-        ), "a record written for the previous context no longer opens");
+        assert!(
+            matches!(
+                store.read_cache(&session.hashed_email, "sync-personal", &session.master_key),
+                Err(Error::Crypto)
+            ),
+            "a record written for the previous context no longer opens"
+        );
         write(&store, &session, snapshot(1));
         let mut expired = store.envelope().unwrap().unwrap();
         expired.expires_at = Some(1);
@@ -1798,7 +1934,12 @@ mod cache_record_tests {
             .atomic_write("session.json", &serde_json::to_vec(&expired).unwrap())
             .unwrap();
         assert!(matches!(
-            store.write_cache(&session.hashed_email, "sync-personal", &session.master_key, &snapshot(1)),
+            store.write_cache(
+                &session.hashed_email,
+                "sync-personal",
+                &session.master_key,
+                &snapshot(1)
+            ),
             Err(Error::Expired)
         ));
     }
@@ -1808,7 +1949,12 @@ mod cache_record_tests {
         write(&store, &session, snapshot(1));
         store.revoke_session().unwrap();
         assert!(matches!(
-            store.write_cache(&session.hashed_email, "sync-personal", &session.master_key, &snapshot(1)),
+            store.write_cache(
+                &session.hashed_email,
+                "sync-personal",
+                &session.master_key,
+                &snapshot(1)
+            ),
             Err(Error::Authentication) | Err(Error::Cancelled)
         ));
         assert_eq!(serializations(&store), 1);
@@ -1819,10 +1965,14 @@ mod cache_record_tests {
         let mut value = snapshot(1);
         value["chat_list_freshness"] = json!({"opaque":"expired-or-untrusted-source-metadata"});
         write(&writer, &session, value.clone());
-        let reader = Store::with_backend(directory.path().to_path_buf(), Arc::new(NoKeyring)).unwrap();
+        let reader =
+            Store::with_backend(directory.path().to_path_buf(), Arc::new(NoKeyring)).unwrap();
         let name = cache_name(&session.hashed_email, "sync-personal");
         let bytes = reader.read(&name).unwrap().unwrap();
-        let returned = reader.read_cache(&session.hashed_email, "sync-personal", &session.master_key).unwrap().unwrap();
+        let returned = reader
+            .read_cache(&session.hashed_email, "sync-personal", &session.master_key)
+            .unwrap()
+            .unwrap();
         assert_eq!(returned, value);
         assert_eq!(reader.read(&name).unwrap().unwrap(), bytes);
     }
@@ -1835,8 +1985,11 @@ mod ordinary_cache_roundtrip_capacity_tests {
         let (mut low, mut high) = (0, MAX_LOCAL_RECORD_BYTES);
         while low < high {
             let middle = low + (high - low + 1) / 2;
-            if cache_record_encoded_len(middle).unwrap() <= MAX_LOCAL_RECORD_BYTES { low = middle; }
-            else { high = middle - 1; }
+            if cache_record_encoded_len(middle).unwrap() <= MAX_LOCAL_RECORD_BYTES {
+                low = middle;
+            } else {
+                high = middle - 1;
+            }
         }
         low
     }
@@ -1844,7 +1997,8 @@ mod ordinary_cache_roundtrip_capacity_tests {
     #[test]
     fn ordinary_writer_largest_record_roundtrips_through_actual_reader() {
         let (_directory, store, session) = super::cache_record_tests::fixture();
-        let mut restored = crate::client::Client::new(&session.api_url, Some(session.clone())).unwrap();
+        let mut restored =
+            crate::client::Client::new(&session.api_url, Some(session.clone())).unwrap();
         // Ordinary restore deliberately drops the initial unsynced selector hint;
         // it cannot import the live read authority used by the owned cache path.
         // Seed the capacity case from that actual ordinary-restore state so the
@@ -1852,54 +2006,137 @@ mod ordinary_cache_roundtrip_capacity_tests {
         let initial = restored.ciphertext_snapshot();
         restored.restore_ciphertext_snapshot(&initial).unwrap();
         let mut value = restored.ciphertext_snapshot();
-        value["chats"]["synthetic-large"] = serde_json::json!({"id":"synthetic-large","encrypted_title":""});
+        value["chats"]["synthetic-large"] =
+            serde_json::json!({"id":"synthetic-large","encrypted_title":""});
         let base = serde_json::to_vec(&value).unwrap().len();
-        value["chats"]["synthetic-large"]["encrypted_title"] = serde_json::json!("x".repeat(largest_plaintext() - base));
-        store.write_cache(&session.hashed_email, "sync-personal", &session.master_key, &value).unwrap();
-        let record = store.read(&cache_name(&session.hashed_email, "sync-personal")).unwrap().unwrap();
-        assert_eq!(record.len(), cache_record_encoded_len(largest_plaintext()).unwrap());
+        value["chats"]["synthetic-large"]["encrypted_title"] =
+            serde_json::json!("x".repeat(largest_plaintext() - base));
+        store
+            .write_cache(
+                &session.hashed_email,
+                "sync-personal",
+                &session.master_key,
+                &value,
+            )
+            .unwrap();
+        let record = store
+            .read(&cache_name(&session.hashed_email, "sync-personal"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            record.len(),
+            cache_record_encoded_len(largest_plaintext()).unwrap()
+        );
         assert!(record.len() <= MAX_LOCAL_RECORD_BYTES);
-        let loaded = store.read_cache(&session.hashed_email, "sync-personal", &session.master_key).unwrap().unwrap();
+        let loaded = store
+            .read_cache(&session.hashed_email, "sync-personal", &session.master_key)
+            .unwrap()
+            .unwrap();
         assert_eq!(loaded, value);
         restored.restore_ciphertext_snapshot(&loaded).unwrap();
-        assert_eq!(restored.ciphertext_snapshot(), value, "actual Client restore retains every cached row");
+        assert_eq!(
+            restored.ciphertext_snapshot(),
+            value,
+            "actual Client restore retains every cached row"
+        );
     }
     // contract-test: supporting surface=cli assertions=cli.runtime.native-rust,cli.migration.complete-compatible
     #[test]
     fn oversized_ordinary_and_owned_writes_preserve_session_file_and_cache() {
         let (directory, store, session) = super::cache_record_tests::fixture();
-        let old = serde_json::json!({"chats":{},"history":{},"wrappers":[],"embeds":{},"embed_keys":[]});
-        store.write_cache(&session.hashed_email, "sync-personal", &session.master_key, &old).unwrap();
+        let old =
+            serde_json::json!({"chats":{},"history":{},"wrappers":[],"embeds":{},"embed_keys":[]});
+        store
+            .write_cache(
+                &session.hashed_email,
+                "sync-personal",
+                &session.master_key,
+                &old,
+            )
+            .unwrap();
         let name = cache_name(&session.hashed_email, "sync-personal");
         let cache = store.read(&name).unwrap().unwrap();
         let credentials = std::fs::read(directory.path().join("session.json")).unwrap();
         let serializations = store.cache_serializations_for_test();
         let over = serde_json::Value::String("x".repeat(largest_plaintext() - 1));
-        assert!(matches!(encode_bounded_cache(&over), Err(Error::Invalid(_))));
-        assert!(store.write_cache(&session.hashed_email, "sync-personal", &session.master_key, &over).is_err());
-        assert!(store.write_cache(&session.hashed_email, "sync-personal", &session.master_key, &over).is_err());
-        assert_eq!(store.cache_serializations_for_test(), serializations, "refuse before encryption/publication without a completed serialization");
+        assert!(matches!(
+            encode_bounded_cache(&over),
+            Err(Error::Invalid(_))
+        ));
+        assert!(
+            store
+                .write_cache(
+                    &session.hashed_email,
+                    "sync-personal",
+                    &session.master_key,
+                    &over
+                )
+                .is_err()
+        );
+        assert!(
+            store
+                .write_cache(
+                    &session.hashed_email,
+                    "sync-personal",
+                    &session.master_key,
+                    &over
+                )
+                .is_err()
+        );
+        assert_eq!(
+            store.cache_serializations_for_test(),
+            serializations,
+            "refuse before encryption/publication without a completed serialization"
+        );
         assert_eq!(store.read(&name).unwrap().unwrap(), cache);
-        assert_eq!(std::fs::read(directory.path().join("session.json")).unwrap(), credentials);
-        assert_eq!(store.read_cache(&session.hashed_email, "sync-personal", &session.master_key).unwrap(), Some(old));
-        assert!(!std::fs::read_dir(directory.path()).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().starts_with(".tmp-")));
+        assert_eq!(
+            std::fs::read(directory.path().join("session.json")).unwrap(),
+            credentials
+        );
+        assert_eq!(
+            store
+                .read_cache(&session.hashed_email, "sync-personal", &session.master_key)
+                .unwrap(),
+            Some(old)
+        );
+        assert!(!std::fs::read_dir(directory.path()).unwrap().any(|entry| {
+            entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".tmp-")
+        }));
     }
     // contract-test: supporting surface=cli assertions=cli.runtime.native-rust,cli.migration.complete-compatible
     #[test]
     fn streaming_capacity_counts_the_actual_json_escapes_without_encryption() {
-        for value in [serde_json::json!({"opaque":"\u{1}\n雪😀\"\\"}), serde_json::json!([1, true, null])] {
+        for value in [
+            serde_json::json!({"opaque":"\u{1}\n雪😀\"\\"}),
+            serde_json::json!([1, true, null]),
+        ] {
             encode_bounded_cache(&value).unwrap();
-            assert!(cache_record_encoded_len(serde_json::to_vec(&value).unwrap().len()).unwrap() <= MAX_LOCAL_RECORD_BYTES);
+            assert!(
+                cache_record_encoded_len(serde_json::to_vec(&value).unwrap().len()).unwrap()
+                    <= MAX_LOCAL_RECORD_BYTES
+            );
         }
-        assert!(encode_bounded_cache(&serde_json::Value::String("\u{1}".repeat(MAX_LOCAL_RECORD_BYTES / 6))).is_err());
+        assert!(
+            encode_bounded_cache(&serde_json::Value::String(
+                "\u{1}".repeat(MAX_LOCAL_RECORD_BYTES / 6)
+            ))
+            .is_err()
+        );
     }
 }
 
 #[cfg(all(test, unix))]
 mod session_intent_once_tests {
     use super::*;
-    use std::{collections::BTreeMap, os::unix::fs::PermissionsExt,
-        sync::atomic::{AtomicBool, AtomicUsize, Ordering}};
+    use std::{
+        collections::BTreeMap,
+        os::unix::fs::PermissionsExt,
+        sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+    };
 
     #[derive(Default)]
     struct Keyring {
@@ -1913,13 +2150,23 @@ mod session_intent_once_tests {
         fn get(&self, _: &str) -> std::result::Result<Zeroizing<Vec<u8>>, KeyringFailure> {
             self.gets.fetch_add(1, Ordering::SeqCst);
             let action = self.get_action.lock().unwrap().take();
-            if let Some(action) = action { action(); }
-            if self.unavailable.load(Ordering::SeqCst) { return Err(KeyringFailure::Unavailable); }
-            self.key.lock().unwrap().clone().ok_or(KeyringFailure::Missing)
+            if let Some(action) = action {
+                action();
+            }
+            if self.unavailable.load(Ordering::SeqCst) {
+                return Err(KeyringFailure::Unavailable);
+            }
+            self.key
+                .lock()
+                .unwrap()
+                .clone()
+                .ok_or(KeyringFailure::Missing)
         }
         fn set(&self, _: &str, key: &[u8]) -> std::result::Result<(), KeyringFailure> {
             self.sets.fetch_add(1, Ordering::SeqCst);
-            if self.unavailable.load(Ordering::SeqCst) { return Err(KeyringFailure::Unavailable); }
+            if self.unavailable.load(Ordering::SeqCst) {
+                return Err(KeyringFailure::Unavailable);
+            }
             *self.key.lock().unwrap() = Some(Zeroizing::new(key.to_vec()));
             Ok(())
         }
@@ -1929,15 +2176,24 @@ mod session_intent_once_tests {
         }
     }
     fn fixture() -> (tempfile::TempDir, Store, Arc<Keyring>, Session) {
-        let directory = tempfile::Builder::new().permissions(std::fs::Permissions::from_mode(0o700)).tempdir().unwrap();
+        let directory = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
         let backend = Arc::new(Keyring::default());
         let store = Store::with_backend(directory.path().to_path_buf(), backend.clone()).unwrap();
         let session = Session {
-            api_url: "https://api.example.invalid".into(), session_id: "synthetic-session".into(),
-            cookies: BTreeMap::from([("session".into(), "synthetic-cookie".into())]), ws_token: None,
-            master_key: Zeroizing::new([7; 32]), hashed_email: "synthetic-owner".into(),
-            user_email_salt: String::new(), email_encryption_key: None, created_at: 1,
-            paired_session_expires_at: None, active_team_id: None,
+            api_url: "https://api.example.invalid".into(),
+            session_id: "synthetic-session".into(),
+            cookies: BTreeMap::from([("session".into(), "synthetic-cookie".into())]),
+            ws_token: None,
+            master_key: Zeroizing::new([7; 32]),
+            hashed_email: "synthetic-owner".into(),
+            user_email_salt: String::new(),
+            email_encryption_key: None,
+            created_at: 1,
+            paired_session_expires_at: None,
+            active_team_id: None,
         };
         (directory, store, backend, session)
     }
@@ -1960,18 +2216,27 @@ mod session_intent_once_tests {
         let previous = store.read("session.json").unwrap().unwrap();
         let intent = store.read("revocation.json").unwrap().unwrap();
         reset(&store);
-        session.cookies.insert("session".into(), "synthetic-rotated".into());
+        session
+            .cookies
+            .insert("session".into(), "synthetic-rotated".into());
         store.save_session(&session, None).unwrap();
         assert_eq!(counts(&store), (1, 1));
         assert_eq!(backend.gets.load(Ordering::SeqCst), 1);
         assert_ne!(store.read("session.json").unwrap().unwrap(), previous);
         assert_eq!(store.read("revocation.json").unwrap().unwrap(), intent);
-        assert_eq!(store.load_session(None).unwrap().unwrap().cookies, session.cookies);
+        assert_eq!(
+            store.load_session(None).unwrap().unwrap().cookies,
+            session.cookies
+        );
         let rotated = store.read("session.json").unwrap().unwrap();
         reset(&store);
         store.save_session(&session, None).unwrap();
         assert_eq!(counts(&store), (1, 1));
-        assert_ne!(store.read("session.json").unwrap().unwrap(), rotated, "unchanged credentials still require a new envelope");
+        assert_ne!(
+            store.read("session.json").unwrap().unwrap(),
+            rotated,
+            "unchanged credentials still require a new envelope"
+        );
     }
     // contract-test: supporting surface=cli assertions=cli.runtime.native-rust,cli.migration.complete-compatible
     #[test]
@@ -1989,13 +2254,20 @@ mod session_intent_once_tests {
     #[test]
     fn first_intent_rename_without_successful_directory_sync_grants_no_receipt() {
         let (_directory, store, backend, session) = fixture();
-        store.session_intent_test.lock().unwrap().fail_after_revocation_rename_at = Some(1);
+        store
+            .session_intent_test
+            .lock()
+            .unwrap()
+            .fail_after_revocation_rename_at = Some(1);
         assert!(matches!(store.save_session(&session, None), Err(Error::Io)));
         assert_eq!(counts(&store), (1, 0));
         assert_eq!(backend.sets.load(Ordering::SeqCst), 0);
         assert_eq!(backend.gets.load(Ordering::SeqCst), 0);
         assert!(store.read("session.json").unwrap().is_none());
-        assert!(store.read("revocation.json").unwrap().is_some(), "renamed bytes are not a successful durable-write ACK");
+        assert!(
+            store.read("revocation.json").unwrap().is_some(),
+            "renamed bytes are not a successful durable-write ACK"
+        );
     }
     // contract-test: supporting surface=cli assertions=cli.runtime.native-rust,cli.migration.complete-compatible
     #[test]
@@ -2018,7 +2290,9 @@ mod session_intent_once_tests {
         for fail_second in [false, true] {
             let (_directory, store, backend, session) = fixture();
             backend.unavailable.store(true, Ordering::SeqCst);
-            if fail_second { store.session_intent_test.lock().unwrap().fail_revocation_at = Some(2); }
+            if fail_second {
+                store.session_intent_test.lock().unwrap().fail_revocation_at = Some(2);
+            }
             let saved = store.save_session(&session, None);
             assert_eq!(counts(&store), (2, usize::from(!fail_second)));
             assert_eq!(backend.sets.load(Ordering::SeqCst), 1);
@@ -2027,9 +2301,18 @@ mod session_intent_once_tests {
                 assert!(store.read("session.json").unwrap().is_none());
             } else {
                 saved.unwrap();
-                assert_eq!(store.fence().unwrap().cleanup.unwrap().mode, StorageMode::RestrictedLocalFile);
-                assert_eq!(store.storage_mode().unwrap(), Some(StorageMode::RestrictedLocalFile));
-                assert_eq!(store.load_session(None).unwrap().unwrap().session_id, session.session_id);
+                assert_eq!(
+                    store.fence().unwrap().cleanup.unwrap().mode,
+                    StorageMode::RestrictedLocalFile
+                );
+                assert_eq!(
+                    store.storage_mode().unwrap(),
+                    Some(StorageMode::RestrictedLocalFile)
+                );
+                assert_eq!(
+                    store.load_session(None).unwrap().unwrap().session_id,
+                    session.session_id
+                );
             }
         }
     }
@@ -2038,19 +2321,29 @@ mod session_intent_once_tests {
     fn vault_fallback_changes_intent_and_repeated_save_keeps_kdf_and_wrong_password_policy() {
         let (_directory, store, backend, session) = fixture();
         backend.unavailable.store(true, Ordering::SeqCst);
-        store.save_session(&session, Some("synthetic-vault-passphrase")).unwrap();
+        store
+            .save_session(&session, Some("synthetic-vault-passphrase"))
+            .unwrap();
         assert_eq!(counts(&store), (2, 1));
-        assert_eq!(store.fence().unwrap().cleanup.unwrap().mode, StorageMode::EncryptedVault);
+        assert_eq!(
+            store.fence().unwrap().cleanup.unwrap().mode,
+            StorageMode::EncryptedVault
+        );
         let derivations = store.vault_derivations.load(Ordering::SeqCst);
         let previous = store.read("session.json").unwrap().unwrap();
         reset(&store);
-        store.save_session(&session, Some("synthetic-vault-passphrase")).unwrap();
+        store
+            .save_session(&session, Some("synthetic-vault-passphrase"))
+            .unwrap();
         assert_eq!(counts(&store), (1, 1));
         assert_eq!(store.vault_derivations.load(Ordering::SeqCst), derivations);
         assert_ne!(store.read("session.json").unwrap().unwrap(), previous);
         let current = store.read("session.json").unwrap().unwrap();
         reset(&store);
-        assert!(matches!(store.save_session(&session, Some("wrong-synthetic-passphrase")), Err(Error::Crypto)));
+        assert!(matches!(
+            store.save_session(&session, Some("wrong-synthetic-passphrase")),
+            Err(Error::Crypto)
+        ));
         assert_eq!(counts(&store), (1, 0));
         assert_eq!(store.read("session.json").unwrap().unwrap(), current);
     }
@@ -2067,7 +2360,11 @@ mod session_intent_once_tests {
             peer.atomic_write("revocation.json", &bytes).unwrap();
         });
         store.save_session(&session, None).unwrap();
-        assert_eq!(counts(&store), (2, 1), "equal bytes on a replacement inode must fall back");
+        assert_eq!(
+            counts(&store),
+            (2, 1),
+            "equal bytes on a replacement inode must fall back"
+        );
     }
     // contract-test: supporting surface=cli assertions=cli.runtime.native-rust,cli.migration.complete-compatible
     #[test]
@@ -2081,7 +2378,8 @@ mod session_intent_once_tests {
             let _lock = peer.lock("revocation.lock").unwrap();
             let mut fence = peer.fence().unwrap();
             fence.cleanup.as_mut().unwrap().owner = "synthetic-different-intent".into();
-            peer.atomic_write("revocation.json", &serde_json::to_vec(&fence).unwrap()).unwrap();
+            peer.atomic_write("revocation.json", &serde_json::to_vec(&fence).unwrap())
+                .unwrap();
         });
         store.save_session(&session, None).unwrap();
         assert_eq!(counts(&store), (2, 1));
@@ -2113,8 +2411,13 @@ mod session_intent_once_tests {
         let previous = store.read("session.json").unwrap().unwrap();
         reset(&store);
         let peer = Store::with_backend(directory.path().to_path_buf(), backend).unwrap();
-        before_final(&store, move |_| { peer.revoke_session().unwrap(); });
-        assert!(matches!(store.save_session(&session, None), Err(Error::Cancelled)));
+        before_final(&store, move |_| {
+            peer.revoke_session().unwrap();
+        });
+        assert!(matches!(
+            store.save_session(&session, None),
+            Err(Error::Cancelled)
+        ));
         assert_eq!(counts(&store), (1, 0));
         assert_eq!(store.read("session.json").unwrap().unwrap(), previous);
         assert!(store.fence().unwrap().revoked);
@@ -2132,14 +2435,21 @@ mod session_intent_once_tests {
         let (release, released) = std::sync::mpsc::sync_channel(1);
         *backend.get_action.lock().unwrap() = Some(Box::new(move || {
             started.send(()).unwrap();
-            released.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            released
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
         }));
         let store = Arc::new(store);
         let writer = store.clone();
         let saving = std::thread::spawn(move || writer.save_session(&session, None));
-        observed.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        observed
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
         peer.revoke_session().unwrap();
-        assert!(peer.fence().unwrap().revoked, "revoke cannot wait on the stalled keyring/session lock");
+        assert!(
+            peer.fence().unwrap().revoked,
+            "revoke cannot wait on the stalled keyring/session lock"
+        );
         release.send(()).unwrap();
         assert!(matches!(saving.join().unwrap(), Err(Error::Cancelled)));
         assert_eq!(counts(&store), (1, 0));
@@ -2155,11 +2465,16 @@ mod session_intent_once_tests {
         let previous_cookies = session.cookies.clone();
         reset(&store);
         store.session_intent_test.lock().unwrap().fail_session = true;
-        session.cookies.insert("session".into(), "synthetic-unpublished".into());
+        session
+            .cookies
+            .insert("session".into(), "synthetic-unpublished".into());
         assert!(matches!(store.save_session(&session, None), Err(Error::Io)));
         assert_eq!(counts(&store), (1, 1));
         assert_eq!(store.read("session.json").unwrap().unwrap(), previous);
-        assert_eq!(store.load_session(None).unwrap().unwrap().cookies, previous_cookies);
+        assert_eq!(
+            store.load_session(None).unwrap().unwrap().cookies,
+            previous_cookies
+        );
     }
     // contract-test: supporting surface=cli assertions=cli.runtime.native-rust,cli.migration.complete-compatible
     #[test]
@@ -2168,10 +2483,15 @@ mod session_intent_once_tests {
         store.save_session(&session, None).unwrap();
         let mut envelope = store.envelope().unwrap().unwrap();
         envelope.ciphertext = "AAAA".into();
-        store.atomic_write("session.json", &serde_json::to_vec(&envelope).unwrap()).unwrap();
+        store
+            .atomic_write("session.json", &serde_json::to_vec(&envelope).unwrap())
+            .unwrap();
         let damaged = store.read("session.json").unwrap().unwrap();
         reset(&store);
-        assert!(matches!(store.save_session(&session, None), Err(Error::Crypto)));
+        assert!(matches!(
+            store.save_session(&session, None),
+            Err(Error::Crypto)
+        ));
         assert_eq!(counts(&store), (1, 0));
         assert_eq!(backend.gets.load(Ordering::SeqCst), 1);
         assert_eq!(store.read("session.json").unwrap().unwrap(), damaged);

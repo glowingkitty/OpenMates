@@ -410,7 +410,7 @@ async def test_audio_generate_ignores_rest_context_fields_for_strict_request_mod
 
 # contract-test: direct surface=rest_api assertions=audio-speak.safety.provider-call-after-approval,audio-speak.billing.success-only
 @pytest.mark.asyncio
-async def test_audio_speak_rejects_before_provider_and_billing(monkeypatch):
+async def test_audio_speak_rejects_before_provider_and_billing(monkeypatch, registered_output_guard):
     import backend.apps.audio.tasks.speak_task as speak_task_module
     import backend.apps.audio.skills.speak_skill as speak_skill_module
 
@@ -563,7 +563,9 @@ async def test_audio_speak_calls_provider_only_after_safeguard_approval(monkeypa
 # contract-test: direct surface=rest_api assertions=audio-speak.request.validated,audio-speak.output.playable-audio,audio-speak.billing.success-only
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model,preflight,charge", [("eleven_flash_v2_5", 14, 3), ("eleven_v4", 21, 5), ("eleven_v4_turbo", 11, 3)])
-async def test_audio_speak_accepts_selected_model_and_charges_model_rate(monkeypatch, model, preflight, charge):
+async def test_audio_speak_accepts_selected_model_and_charges_model_rate(
+    monkeypatch, model, preflight, charge, registered_output_guard,
+):
     import backend.apps.audio.tasks.speak_task as speak_task_module
     import backend.apps.audio.skills.speak_skill as speak_skill_module
     from backend.shared.providers.elevenlabs.models import ElevenLabsAudioResult

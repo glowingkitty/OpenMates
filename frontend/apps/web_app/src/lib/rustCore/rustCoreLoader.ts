@@ -214,6 +214,7 @@ export async function createRustSecondDeviceSession(input: {
 	local?: LocalSavedChatSession | null;
 	observeSelectedAdmission?: true;
 	reusePageAdmission?: true;
+	scopedReader?: true;
 }): Promise<ProductionSavedChatSession> {
 	const [{ createBrowserSavedChatPlatform }, { getApiUrl }, { browserProfileLifecycle }, { admitSecondDeviceSavedChatSession }] = await loadAdmissionModules();
 	// Fixed labels describe only the selected-session spine; cohort warms do not emit them.
@@ -243,6 +244,7 @@ export async function createRustSecondDeviceSession(input: {
 		const session = original
 			? await admitSecondDeviceSavedChatSession({ ...admission, createWorker: async () => original }, original)
 			: local ? await local.upgrade(admission) : await admitSecondDeviceSavedChatSession({ ...admission,
+			scopedReader: input.scopedReader,
 			// A fresh per-page session id makes Rust a separate connection (second device):
 			// the server keys WebSockets by device+session, so reusing the TS tab's id
 			// would replace the TS socket and strand its pending sends.

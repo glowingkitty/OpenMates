@@ -154,6 +154,11 @@ def hook_prompt(payload: dict, now: float | None = None) -> str:
     return json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}})
 
 
+def is_internal_question(entry: dict) -> bool:
+    """Recognize a question in a private inter-chat message."""
+    return any(line.rstrip().endswith("?") for line in str(entry.get("message", "")).splitlines())
+
+
 def deliver_stale(now: float | None = None, directory: Path | None = None,
                   chats: list | None = None, wake: Callable[[object, str], bool] | None = None,
                   max_wait_minutes: int = MAX_WAIT_MINUTES, log: Callable[[dict], None] | None = None) -> list[str]:
@@ -179,6 +184,8 @@ def deliver_stale(now: float | None = None, directory: Path | None = None,
         oldest = min(_at(e) for e in entries)
         chat = by_id.get(recipient)
         if chat is None:
+            if any(is_internal_question(e) and now - _at(e) < 7 * 86400 for e in entries):
+                continue  # The host completion watchdog can reopen the recipient.
             path.unlink(missing_ok=True)
             log({"event": "mailbox_dropped", "recipient": recipient, "count": len(entries), "reason": "recipient gone"})
             handled.append(recipient)
@@ -190,7 +197,9 @@ def deliver_stale(now: float | None = None, directory: Path | None = None,
         if wake(chat, text):
             log({"event": "mailbox_delivered", "recipient": recipient, "count": len(taken)})
             handled.append(recipient)
-        elif now - oldest > RUNNING_RETRY_HOURS * 3600:
+        elif now - oldest > RUNNING_RETRY_HOURS * 3600 and not any(
+            is_internal_question(e) and now - _at(e) < 7 * 86400 for e in taken
+        ):
             log({"event": "mailbox_dropped", "recipient": recipient, "count": len(taken), "reason": "unreachable"})
             handled.append(recipient)
         else:  # put them back (the file may have grown meanwhile) and retry next minute

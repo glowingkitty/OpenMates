@@ -985,7 +985,8 @@ def test_team_recovery_send_skips_personal_cache_completeness_gate(monkeypatch, 
     encryption_service = SimpleNamespace(
         encrypt_with_user_key=AsyncMock(return_value=("encrypted-current", 1)),
         encrypt_many_with_user_key=AsyncMock(side_effect=lambda contents, _: [(f"vault:v1:history-{index}", 1) for index, _ in enumerate(contents)]),
-        decrypt_with_user_key=AsyncMock(side_effect=["@openmates summarize this", "Earlier owner note"]),
+        decrypt_with_user_key=AsyncMock(side_effect=["@openmates summarize this"]),
+        decrypt_many_with_user_key=AsyncMock(return_value=["Earlier owner note"]),
     )
     enqueue = AsyncMock(
         return_value={
@@ -1169,6 +1170,7 @@ def test_recovery_send_marks_enqueue_failed_when_dispatch_returns_no_task(monkey
     encryption_service = SimpleNamespace(
         encrypt_with_user_key=AsyncMock(return_value=("encrypted-current", 1)),
         decrypt_with_user_key=AsyncMock(return_value="retry me"),
+        decrypt_many_with_user_key=AsyncMock(side_effect=lambda cts, _k: ["retry me"] * len(cts)),
     )
     enqueue = AsyncMock(side_effect=enqueue_after_preference_start)
     recovery_calls = []
@@ -1242,6 +1244,140 @@ def test_recovery_send_marks_enqueue_failed_when_dispatch_returns_no_task(monkey
     cache_service.set_active_ai_task.assert_not_awaited()
     error_payloads = [call for call in manager.calls if call[:2] == ("send_personal_message", "error")]
     assert error_payloads
+
+
+def test_outbox_release_failure_blocks_dispatch(monkeypatch):
+    from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler
+
+    manager = FakeManager()
+    cutover = SimpleNamespace(get_epoch=AsyncMock(return_value=1))
+    preference_started = asyncio.Event()
+    release_preferences = asyncio.Event()
+
+    async def delayed_preferences(*_args):
+        preference_started.set()
+        await release_preferences.wait()
+        return {"language": "de"}
+
+    async def enqueue_after_preference_start(**_kwargs):
+        # The preference RPC is deliberately held open until enqueue starts.
+        await asyncio.wait_for(preference_started.wait(), timeout=1)
+        release_preferences.set()
+        return {
+            "inference_task_id": "task-123", "outbox_id": "outbox-123",
+            "committed_messages_v": 2,
+        }
+    cached_current_message = json.dumps(
+        {
+            "id": "msg-current",
+            "chat_id": "chat-123",
+            "role": "user",
+            "sender_name": "user",
+            "encrypted_content": "encrypted-current",
+            "created_at": 1_700_000_010,
+        }
+    )
+    cache_service = SimpleNamespace(
+        set=AsyncMock(return_value=True),
+        get=AsyncMock(return_value=None),
+        get_user_vault_key_id=AsyncMock(return_value="vault-key-123"),
+        save_chat_message_and_update_versions=AsyncMock(
+            return_value={"messages_v": 2, "last_edited_overall_timestamp": 1_700_000_010}
+        ),
+        increment_and_tombstone_user_draft=AsyncMock(return_value=1),
+        get_ai_messages_history=AsyncMock(return_value=[cached_current_message]),
+        get_user_by_id=AsyncMock(return_value={"language": "en"}),
+        get_chat_list_item_data=AsyncMock(return_value={}),
+        get_active_ai_task=AsyncMock(return_value=None),
+        has_queued_messages=AsyncMock(return_value=False),
+        set_active_ai_task=AsyncMock(),
+        try_claim_active_ai_task=AsyncMock(return_value=True),
+        clear_active_ai_task_if_matches=AsyncMock(return_value=True),
+        update_user=AsyncMock(),
+    )
+    directus_service = SimpleNamespace(
+        chat=SimpleNamespace(
+            get_chat_metadata=AsyncMock(return_value={
+                "id": "chat-123", "hashed_user_id": hash_id("user-123"),
+                "chat_visibility": None, "messages_v": 1, "title_v": 1,
+            }),
+            check_chat_ownership=AsyncMock(return_value=True),
+            release_inference_outbox=AsyncMock(return_value={"status": "unavailable"}),
+        ),
+        get_user_profile=AsyncMock(),
+        get_user_fields_direct=AsyncMock(side_effect=delayed_preferences),
+    )
+    encryption_service = SimpleNamespace(
+        encrypt_with_user_key=AsyncMock(return_value=("encrypted-current", 1)),
+        decrypt_with_user_key=AsyncMock(return_value="retry me"),
+        decrypt_many_with_user_key=AsyncMock(side_effect=lambda cts, _k: ["retry me"] * len(cts)),
+    )
+    enqueue = AsyncMock(side_effect=enqueue_after_preference_start)
+    recovery_calls = []
+
+    class FakeRecoveryService:
+        def __init__(self, directus_service):
+            self.directus_service = directus_service
+
+        async def execute(self, operation, data):
+            recovery_calls.append((operation, data))
+            return {"failed": True}
+
+    monkeypatch.setitem(
+        sys.modules,
+        "backend.core.api.app.services.embed_service",
+        SimpleNamespace(EmbedService=FakeEmbedService),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "backend.core.api.app.services.skill_registry",
+        SimpleNamespace(get_global_registry=lambda: FakeNoTaskSkillRegistry(manager)),
+    )
+    monkeypatch.setattr(message_received_handler, "enqueue_chat_turn", enqueue)
+    monkeypatch.setattr(message_received_handler, "ChatRecoveryService", FakeRecoveryService)
+    monkeypatch.setattr(
+        message_received_handler,
+        "ChatRecoveryCutoverController",
+        lambda cache, directus: cutover,
+    )
+
+    try:
+        asyncio.run(
+            asyncio.wait_for(message_received_handler.handle_message_received(
+                websocket=SimpleNamespace(scope={}),
+                manager=manager,
+                cache_service=cache_service,
+                directus_service=directus_service,
+                encryption_service=encryption_service,
+                user_id="user-123",
+                device_fingerprint_hash="device-123",
+                payload={
+                    "chat_id": "chat-123",
+                    "protocol_version": 1,
+                    "preflight_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                    "turn_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                    "recovery_public_key": "recovery-public-key",
+                    "chat_key_version": 1,
+                    "message": {
+                        "message_id": "msg-current",
+                        "role": "user",
+                        "content": "retry me",
+                        "created_at": 1_700_000_010,
+                        "chat_has_title": True,
+                    },
+                },
+            ), timeout=3)
+        )
+
+
+    except RuntimeError as exc:
+        assert "outbox" in str(exc)
+
+    # A failed outbox release must stop the dispatch, while the draft clear
+    # that now runs concurrently with admission has still been performed.
+    assert ("dispatch_skill", "ai", "ask", "chat-123") not in manager.calls
+    directus_service.chat.release_inference_outbox.assert_awaited_once()
+    cache_service.increment_and_tombstone_user_draft.assert_awaited()
 
 
 @pytest.mark.parametrize("guard_override", [
@@ -1649,7 +1785,8 @@ def test_existing_personal_chat_rejects_user_user_ai_cache_history(monkeypatch):
     )
     encryption_service = SimpleNamespace(
         encrypt_with_user_key=AsyncMock(return_value=("encrypted-current", 1)),
-        decrypt_with_user_key=AsyncMock(side_effect=["follow-up", "first question"]),
+        decrypt_with_user_key=AsyncMock(side_effect=["follow-up"]),
+        decrypt_many_with_user_key=AsyncMock(return_value=["first question"]),
     )
 
     monkeypatch.setitem(
@@ -1820,6 +1957,7 @@ async def test_atomic_first_personal_plain_history_reuses_saved_row(
     encryption = SimpleNamespace(
         encrypt_with_user_key=AsyncMock(return_value=("encrypted-current", 1)),
         decrypt_with_user_key=AsyncMock(return_value=expected_content),
+        decrypt_many_with_user_key=AsyncMock(side_effect=lambda cts, _k: [expected_content] * len(cts)),
     )
     manager = FakeManager()
     enqueue = AsyncMock(return_value=enqueue_result)
@@ -1861,7 +1999,8 @@ async def test_atomic_first_personal_plain_history_reuses_saved_row(
 
     assert ("dispatch_skill", "ai", "ask", chat_id) in manager.calls
     assert cache.get_ai_messages_history.await_count == history_reads
-    assert encryption.decrypt_with_user_key.await_count == history_reads
+    assert encryption.decrypt_with_user_key.await_count == 0
+    assert encryption.decrypt_many_with_user_key.await_count == history_reads
     assert encryption.encrypt_with_user_key.await_args.args[0] == expected_content
     assert cache.save_chat_message_and_update_versions.await_count == 1
     assert cache.save_chat_message_and_update_versions.await_args.kwargs["explicit_messages_v"] == 1

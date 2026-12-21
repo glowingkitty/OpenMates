@@ -8,8 +8,10 @@
 from __future__ import annotations
 
 import base64
+import json
 from typing import Any
 
+import httpx
 import pytest
 
 from backend.core.api.app.services.directus.chat_model_preference_methods import (
@@ -206,6 +208,51 @@ async def test_chat_model_preference_conflict_returns_server_record() -> None:
         )
 
     assert exc_info.value.server_record == server_record
+
+
+# contract-test: direct surface=rest_api assertions=ai-model-routing.chat-selection.encrypted-user-chat-scope
+@pytest.mark.asyncio
+async def test_rust_preference_writer_requires_cleanup_and_keeps_conflict_record(monkeypatch) -> None:
+    from backend.core.api.app.services.chat_recovery_service import ChatRecoveryService
+
+    record = {
+        "id": "pref-1", "hashed_user_id": hash_user_id("user-1"), "chat_id": "chat-1",
+        "encrypted_selected_ai_model": _format_d_ciphertext(), "preference_v": 2, "updated_at": 10,
+    }
+    calls = []
+
+    async def refuse_cleanup(self, operation, data):
+        assert operation == "update_call_cleanup_candidate" and data["mode"] == "disqualify"
+        assert data["hashed_user_id"] == record["hashed_user_id"] and data["chat_id"] == "chat-1"
+        raise RuntimeError("cleanup refused")
+
+    async def allow_cleanup(self, operation, data):
+        calls.append("cleanup")
+        return {"disqualified": True}
+
+    def conflict(request):
+        calls.append("rust")
+        payload = json.loads(request.content)
+        assert payload["owner_hash"] == record["hashed_user_id"] and payload["chat_id"] == "chat-1"
+        assert payload["encrypted_selected_ai_model"] == _format_d_ciphertext()
+        assert payload["expected_preference_v"] == 1
+        return httpx.Response(409, json=record)
+
+    async with httpx.AsyncClient(base_url="http://fixture", transport=httpx.MockTransport(conflict)) as client:
+        methods = ChatModelPreferenceMethods(None, writer=client)
+        change = {
+            "user_id": "user-1", "chat_id": "chat-1",
+            "encrypted_selected_ai_model": _format_d_ciphertext(), "expected_preference_v": 1,
+        }
+        monkeypatch.setattr(ChatRecoveryService, "execute", refuse_cleanup)
+        with pytest.raises(RuntimeError, match="cleanup refused"):
+            await methods.upsert_preference(**change)
+        assert calls == []
+        monkeypatch.setattr(ChatRecoveryService, "execute", allow_cleanup)
+        with pytest.raises(ChatModelPreferenceConflictError) as failure:
+            await methods.upsert_preference(**change)
+        assert calls == ["cleanup", "rust"]
+        assert failure.value.server_record == record
 
 
 @pytest.fixture(autouse=True)

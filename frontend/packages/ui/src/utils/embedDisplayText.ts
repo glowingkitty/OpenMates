@@ -17,8 +17,8 @@ const CARRIER_LABELS: Record<string, string> = {
   ice: "ICE",
   ic: "IC",
   ec: "EC",
-  ExampleCoach: "ExampleCoach",
-  ExampleCoachzug: "ExampleCoach",
+  examplecoach: "ExampleCoach",
+  examplecoachzug: "ExampleCoach",
 };
 
 function formatCarrierLabel(raw: string): string {

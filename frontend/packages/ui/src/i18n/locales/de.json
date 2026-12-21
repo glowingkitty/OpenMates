@@ -11656,16 +11656,16 @@
         "text": "Die Erkennung persönlicher Daten konnte nicht abgeschlossen werden. Deine Nachricht wurde nicht gesendet. Starte die Prüfung neu und sende erneut."
       },
       "banner_title": {
-        "text": "{count}× sensible Daten erkannt"
+        "text": "{count}× persönliche Daten gefunden"
       },
       "banner_description": {
-        "text": "Diese werden vor dem Senden durch Platzhalter ersetzt. Klicke auf markierten Text, um stattdessen das Original zu senden."
+        "text": "Markierter Text wird vor dem Senden versteckt. Tippe darauf, um zu wählen."
       },
       "undo_all": {
-        "text": "Alle Ersetzungen rückgängig machen"
+        "text": "Allen markierten Text unverändert lassen"
       },
       "undo_all_short": {
-        "text": "Alle rückgängig"
+        "text": "Alle behalten"
       },
       "click_to_restore": {
         "text": "Klicken um Original zu behalten"
@@ -11717,6 +11717,21 @@
       },
       "type_crypto_wallet": {
         "text": "Krypto-Wallet"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Noch nicht gesendet: {count} weiterer Eintrag gefunden"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Noch nicht gesendet: {count} weitere Einträge gefunden"
+      },
+      "banner_description_not_sent": {
+        "text": "Prüfe die neue Markierung. Tippe darauf, um sie zu behalten, oder sende erneut, um sie zu verstecken."
+      },
+      "menu_keep_this": {
+        "text": "Das behalten"
+      },
+      "menu_never_flag": {
+        "text": "Dieses Wort nie markieren"
       }
     },
     "placeholder": {
@@ -15751,7 +15766,7 @@
               "text": "Lokaler Textschutz — Redact von Desert Ant Labs (Niederlande)"
             },
             "description": {
-              "text": "Die erweiterte Texterkennung nutzt Redact von Desert Ant Labs und ist standardmäßig aktiviert. Die Textanalyse läuft lokal in deinem Browser. OpenMates stellt die freigegebenen Modell- und Laufzeitdateien bereit; im Web musst du sie nicht von Hugging Face herunterladen. Wenn du die erweiterte Erkennung in den Datenschutzeinstellungen ausschaltest, werden Redact und seine Lizenzanfragen nicht mehr genutzt. Der vollständige grundlegende Textdetektor bleibt verfügbar.\n\nRedact benötigt SDK-Lizenzierungs- und Aktivierungsanfragen direkt von deinem Browser an Desert Ant Labs. Diese Anfragen enthalten eine Browserinstallations-UUID für die Lizenz- und Gerätezählung, Modell- und SDK-Versionen, die Plattform, den Hostnamen der Anwendung und ein signiertes Lizenz-Token. OpenMates kontrolliert die lokale Speicherung der Installationskennung und nutzt sie ausschließlich als Lizenzmetadaten. Der Anbieter sieht außerdem deine IP-Adresse, Browser-Anfrageheader (einschließlich Origin) und den Zeitpunkt der Anfragen. Der untersuchte Text, Erkennungsergebnisse, Platzhalterzuordnungen und deine OpenMates-Konto-ID sind in diesen Anfragen nicht enthalten.\n\nDesert Ant Labs handelt gemäß seiner Lizenz als eigenständiger Verantwortlicher für diese Lizenztelemetrie. Diese Funktion ist weder anonym noch vollständig offline; OpenMates verspricht keine bestimmte Aufbewahrungsfrist beim Anbieter. Die lokale Erkennung kann personenbezogene Daten übersehen. Der Schutz eingetippter Nachrichten gilt nicht für Sprachaufnahmen, Rohtranskripte, hochgeladene Dateien, Referenzbilder, Kalenderinhalte oder anbieterspezifische Eingaben, sofern eine Funktion nicht ausdrücklich etwas anderes angibt."
+              "text": "Die erweiterte Texterkennung nutzt Redact von Desert Ant Labs und ist standardmäßig aktiviert. Die Textanalyse läuft lokal in deinem Browser. OpenMates stellt die freigegebenen Modell- und Laufzeitdateien bereit; im Web musst du sie nicht von Hugging Face herunterladen. Wenn du die erweiterte Erkennung in den Datenschutzeinstellungen ausschaltest, werden Redact und seine Lizenzanfragen nicht mehr genutzt. Der vollständige grundlegende Textdetektor bleibt verfügbar.\n\nRedact benötigt SDK-Lizenzierungs- und Aktivierungsanfragen direkt von deinem Browser an Desert Ant Labs. Diese Anfragen enthalten eine Browserinstallations-UUID für die Lizenz- und Gerätezählung, Modell- und SDK-Versionen, die Plattform, den Hostnamen der Anwendung und ein signiertes Lizenz-Token. OpenMates kontrolliert die lokale Speicherung der Installationskennung und nutzt sie ausschließlich als Lizenzmetadaten. Der Anbieter sieht außerdem deine IP-Adresse, Browser-Anfrageheader (einschließlich Origin) und den Zeitpunkt der Anfragen. Der untersuchte Text, Erkennungsergebnisse, Platzhalterzuordnungen und deine OpenMates-Konto-ID sind in diesen Anfragen nicht enthalten.\n\nDesert Ant Labs handelt gemäß seiner Lizenz als eigenständiger Verantwortlicher für diese Lizenztelemetrie. Diese Funktion ist weder anonym noch vollständig offline; OpenMates verspricht keine bestimmte Aufbewahrungsfrist beim Anbieter. Die lokale Erkennung kann personenbezogene Daten übersehen. Der Schutz eingetippter Nachrichten gilt nicht für Sprachaufnahmen, Rohtranskripte, hochgeladene Dateien, Referenzbilder, Kalenderinhalte oder anbieterspezifische Eingaben, sofern eine Funktion nicht ausdrücklich etwas anderes angibt.\n\nIn der Apple-App wandelt Voz von Desert Ant Labs (basierend auf NVIDIA Parakeet, CC BY 4.0) Sprache auf deinem Gerät in Text um und ist dort standardmäßig aktiviert; Audio und Transkripte gelangen nie zu Desert Ant Labs. Die Modelldateien (etwa 340 MB) werden einmalig von Hugging Face heruntergeladen, das deine IP-Adresse und die angefragten Dateien sieht; der Download wartet auf WLAN, sofern du mobile Daten nicht erlaubst. Etwa einmal im Monat sendet Voz eine Lizenzprüfung an Desert Ant Labs mit einer gehashten Geräteinstallationskennung, Modellname und -version, SDK-Version, Plattform und der Bundle-ID der App; die Transkription ohne Internet wird dadurch nie blockiert. Wenn du in den Datenschutzeinstellungen die Cloud-Transkription einschaltest, wird Voz nicht mehr genutzt."
             }
           },
           "license_link": {
@@ -16324,7 +16339,7 @@
             "text": "Was passiert, wenn ich Audio aufnehme?"
           },
           "answer": {
-            "text": "Audio wird über TLS durch das bei Hetzner gehostete OpenMates-Backend übertragen und zur Transkription an Mistral gesendet. Echtzeitaudio wird gestreamt; hochgeladene Aufnahmen werden vor der dauerhaften Speicherung von unserem Upload-Dienst verschlüsselt und nur im Arbeitsspeicher des Servers für die Transkription entschlüsselt. Das Rohtranskript wird anschließend an Google Gemini oder bei aktiviertem Inception-Korrekturweg an Inception Mercury gesendet, um offensichtliche Transkriptionsfehler zu korrigieren und einen Titel zu erstellen. Bei Audio und Rohtranskripten erfolgt nicht die Platzhalterersetzung, die für geeignete eingetippte Chatnachrichten verwendet wird. OpenMates speichert Aufnahmen und Transkripte als verschlüsselte Kontoinhalte, Mistral, Google oder Inception können API-Anfragedaten jedoch nach ihren eigenen Richtlinien aufbewahren."
+            "text": "Audio wird über TLS durch das bei Hetzner gehostete OpenMates-Backend übertragen und zur Transkription an Mistral gesendet. Echtzeitaudio wird gestreamt; hochgeladene Aufnahmen werden vor der dauerhaften Speicherung von unserem Upload-Dienst verschlüsselt und nur im Arbeitsspeicher des Servers für die Transkription entschlüsselt. Das Rohtranskript wird anschließend an Google Gemini oder bei aktiviertem Inception-Korrekturweg an Inception Mercury gesendet, um offensichtliche Transkriptionsfehler zu korrigieren und einen Titel zu erstellen. Bei Audio und Rohtranskripten erfolgt nicht die Platzhalterersetzung, die für geeignete eingetippte Chatnachrichten verwendet wird. OpenMates speichert Aufnahmen und Transkripte als verschlüsselte Kontoinhalte, Mistral, Google oder Inception können API-Anfragedaten jedoch nach ihren eigenen Richtlinien aufbewahren. In der Apple-App wird Diktat standardmäßig mit Voz von Desert Ant Labs auf deinem Gerät transkribiert; Audio und Transkript werden weder zur Transkription noch zur Korrektur gesendet, und es werden keine Credits berechnet. Der oben beschriebene Serverweg wird genutzt, bis das Sprachmodell heruntergeladen ist, für nicht unterstützte Sprachen oder wenn du in den Datenschutzeinstellungen die Cloud-Transkription einschaltest."
           }
         },
         "voice_calls": {
@@ -16332,7 +16347,7 @@
             "text": "Was passiert während eines Sprachanrufs?"
           },
           "answer": {
-            "text": "Während eines Sprachanrufs wird Mikrofon-Audio über TLS durch OpenMates an Mistral Voxtral zur Echtzeit-Transkription übertragen. Bei rohem Mikrofon-Audio erfolgt keine Ersetzung personenbezogener Daten durch Platzhalter. Abgeschlossene Nutzertranskripte und gesendeter Text durchlaufen die normale verschlüsselte Chat-Verarbeitung von OpenMates, einschließlich geeigneter Text-Datenschutzfunktionen, automatischer KI-Auswahl, Skills und Berechtigungen. Bei aktivierter schneller Sprachverarbeitung kann Inception Mercury oder ersatzweise Anthropic Claude Haiku ein vorläufiges Transkript und Anweisungen für eine kurze Eröffnung erhalten. Ändert sich der Wortlaut, wird der Entwurf verworfen. ElevenLabs v4 Turbo erhält vorlesbaren Assistententext und kuratierte Stimmeinstellungen zur Erzeugung gesprochener Antworten; Mikrofon-Audio erhält ElevenLabs auf diesem Verarbeitungspfad nicht. Nutzer- und vollständige Assistentennachrichten werden vor der dauerhaften Synchronisierung oder Speicherung verschlüsselt. Erzeugtes Anrufaudio wird vorübergehend gestreamt und nicht als OpenMates-Audiodatei gespeichert; Sprachanrufe speichern keine Mikrofonaufnahme. OpenMates speichert Anrufaudio und Transkripte nicht dauerhaft im Klartext. Mistral, ElevenLabs und die durch die normale KI-Auswahl bestimmten Anbieter können API-Anfragedaten gemäß ihren eigenen Richtlinien aufbewahren."
+            "text": "Während eines Sprachanrufs wird Mikrofon-Audio über TLS durch OpenMates an Mistral Voxtral zur Echtzeit-Transkription übertragen. Bei rohem Mikrofon-Audio erfolgt keine Ersetzung personenbezogener Daten durch Platzhalter. Abgeschlossene Nutzertranskripte und gesendeter Text durchlaufen die normale verschlüsselte Chat-Verarbeitung von OpenMates, einschließlich geeigneter Text-Datenschutzfunktionen, automatischer KI-Auswahl, Skills und Berechtigungen. Bei aktivierter schneller Sprachverarbeitung kann Inception Mercury oder ersatzweise Anthropic Claude Haiku ein vorläufiges Transkript und Anweisungen für eine kurze Eröffnung erhalten. Ändert sich der Wortlaut, wird der Entwurf verworfen. ElevenLabs v4 Turbo erhält vorlesbaren Assistententext und kuratierte Stimmeinstellungen zur Erzeugung gesprochener Antworten; Mikrofon-Audio erhält ElevenLabs auf diesem Verarbeitungspfad nicht. Nutzer- und vollständige Assistentennachrichten werden vor der dauerhaften Synchronisierung oder Speicherung verschlüsselt. Erzeugtes Anrufaudio wird vorübergehend gestreamt und nicht als OpenMates-Audiodatei gespeichert; Sprachanrufe speichern keine Mikrofonaufnahme. OpenMates speichert Anrufaudio und Transkripte nicht dauerhaft im Klartext. Mistral, ElevenLabs und die durch die normale KI-Auswahl bestimmten Anbieter können API-Anfragedaten gemäß ihren eigenen Richtlinien aufbewahren. In der Apple-App wird deine Seite des Anrufs standardmäßig mit Voz von Desert Ant Labs auf deinem Gerät transkribiert; Mikrofon-Audio wird weder an OpenMates noch an Mistral gesendet, nur der erkannte Text geht in den Anruf ein, und es werden keine Credits für die Transkription berechnet. Der Serverweg wird genutzt, bis das Sprachmodell heruntergeladen ist, für nicht unterstützte Sprachen oder wenn du in den Datenschutzeinstellungen die Cloud-Transkription einschaltest."
           }
         },
         "storage_protection_v2": {
@@ -17136,6 +17151,42 @@
     },
     "login_with_phone_or_pc": {
       "text": "Mit Telefon oder PC einloggen"
+    },
+    "server_connect_self_hosted": {
+      "text": "Mit einem selbst gehosteten Server verbinden"
+    },
+    "server_change": {
+      "text": "Server: {domain} · Ändern"
+    },
+    "server_choose": {
+      "text": "Server auswählen"
+    },
+    "server_production": {
+      "text": "Produktion"
+    },
+    "server_development": {
+      "text": "Entwicklung"
+    },
+    "server_custom": {
+      "text": "Eigene URL"
+    },
+    "server_url": {
+      "text": "Server-URL"
+    },
+    "server_connect": {
+      "text": "Verbinden"
+    },
+    "server_invalid_url": {
+      "text": "Gib eine HTTPS-Serveradresse ein."
+    },
+    "server_unreachable": {
+      "text": "Der Server ist nicht erreichbar. Prüfe die Adresse und versuche es erneut."
+    },
+    "server_not_openmates": {
+      "text": "Unter dieser Adresse scheint OpenMates nicht zu laufen."
+    },
+    "server_switch_unavailable": {
+      "text": "Der Server konnte nicht gewechselt werden. Melde dich ab und versuche es erneut."
     }
   },
   "mate_descriptions": {
@@ -23734,6 +23785,86 @@
             "text": "{count} Tg. verbleibend"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Datenschutz-Schutz"
+      },
+      "privacy_protection_info": {
+        "text": "Alles wird auf diesem Gerät geprüft. Nichts, was du tippst, wird zur Prüfung irgendwohin gesendet."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Dieses Gerät ist für die Prüfung auf dem Gerät etwas langsam, deshalb läuft nur die schnelle Prüfung (E-Mails, Telefonnummern, Karten- und Bankdaten, Geheimnisse). Das Tippen bleibt schnell."
+      },
+      "what_counts_as_personal": {
+        "text": "Was als persönlich gilt"
+      },
+      "street_addresses": {
+        "text": "Straßenadressen"
+      },
+      "street_addresses_subtitle": {
+        "text": "Straße mit Hausnummer"
+      },
+      "passport_and_id_numbers": {
+        "text": "Pass- und Ausweisnummern"
+      },
+      "city_names": {
+        "text": "Städtenamen"
+      },
+      "city_names_subtitle": {
+        "text": "Aus: „Berlin“ ist allein nicht persönlich"
+      },
+      "companies_and_organisations": {
+        "text": "Firmen und Organisationen"
+      },
+      "api_keys_and_secrets": {
+        "text": "API-Schlüssel und andere Geheimnisse"
+      },
+      "never_flagged": {
+        "text": "Nie markiert"
+      },
+      "add_word": {
+        "text": "Wort hinzufügen"
+      },
+      "add_word_placeholder": {
+        "text": "Wort eingeben und Enter drücken"
+      },
+      "remove_word": {
+        "text": "Wort entfernen"
+      },
+      "speech": {
+        "title": {
+          "text": "Sprache zu Text"
+        },
+        "cloud_toggle": {
+          "text": "Cloud-Transkription"
+        },
+        "cloud_cost": {
+          "text": "Genauer · {credits} Credits/Min."
+        },
+        "note_cloud": {
+          "text": "Deine Aufnahmen werden an unseren Sprachanbieter gesendet und dort in Text umgewandelt. Kostet {credits} Credits pro Minute."
+        },
+        "note_device": {
+          "text": "Deine Sprache wird auf diesem Gerät in Text umgewandelt. Nichts wird gesendet und es kostet keine Credits. Etwas ungenauer als die Cloud-Transkription."
+        },
+        "downloading": {
+          "text": "Sprachmodell wird geladen ({size})"
+        },
+        "note_downloading": {
+          "text": "Bis der Download fertig ist, wird Sprache in der Cloud transkribiert."
+        },
+        "note_waiting_wifi": {
+          "text": "Das Sprachmodell ({size}) wird im WLAN geladen. Bis dahin wird Sprache in der Cloud transkribiert."
+        },
+        "download_cellular": {
+          "text": "Über mobile Daten laden"
+        },
+        "note_unsupported": {
+          "text": "Die Transkription auf dem Gerät unterstützt deine Sprache noch nicht, daher wird Sprache in der Cloud transkribiert."
+        },
+        "note_unavailable": {
+          "text": "Die Transkription auf dem Gerät ist gerade nicht verfügbar, daher wird Sprache in der Cloud transkribiert."
+        }
       }
     },
     "terms_and_conditions": {
@@ -28570,6 +28701,9 @@
     },
     "screen_failed": {
       "text": "Die Bildschirmfreigabe ist nicht verfügbar. Bitte versuche es erneut."
+    },
+    "privacy_description_on_device": {
+      "text": "Dieses Gerät transkribiert dein Mikrofon-Audio; nur der Text geht an OpenMates (Mistral nur, wenn du die Cloud-Transkription einschaltest). ElevenLabs v4 Turbo erzeugt die Assistentenstimme aus Antworttext und Stimmeinstellungen. Dein Gespräch nutzt die normale KI-Auswahl und Skills von OpenMates. Anbieter können Anfragedaten gemäß ihren Richtlinien aufbewahren."
     }
   },
   "waiting_list": {

@@ -23,7 +23,7 @@ def app_source(app_id):
 
 
 # contract-test: supporting surface=rest_api assertions=workspace-shell.nav.released-surfaces-visible,app-skills.history.renderable
-@pytest.mark.parametrize("app_id,skill_id", [("events", "search"), ("travel", "get_flight")])
+@pytest.mark.parametrize("app_id,skill_id", [("travel", "get_flight")])
 def test_retired_execution_is_filtered_but_saved_content_contracts_remain(app_id, skill_id):
     source = app_source(app_id)
     availability = FeatureAvailabilityService(
@@ -62,7 +62,7 @@ async def test_official_ccc_transcripts_remain_available_without_credentials(mod
 
 
 # contract-test: supporting surface=rest_api assertions=workspace-shell.nav.released-surfaces-visible
-@pytest.mark.parametrize("capability_id", ["events.search", "travel.get_flight"])
+@pytest.mark.parametrize("capability_id", ["shopping.search_products", "travel.get_flight"])
 def test_filesystem_workflow_discovery_does_not_reenable_paused_skills(capability_id):
     from backend.core.api.app.services.workflow_capability_registry import (
         WORKFLOW_SKILL_NOT_REGISTERED,

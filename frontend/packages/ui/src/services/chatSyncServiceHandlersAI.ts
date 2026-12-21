@@ -26,6 +26,7 @@ import { isChatVisiblyActive } from "./chatNotificationVisibility";
 import { announceChatMessageOnce, isFinalizedChatMessage, noteChatMessageCard } from "./chatMessageNotificationReceipt";
 import type { EmbedType } from "../message_parsing/types";
 import { notificationStore } from "../stores/notificationStore";
+import { notificationBodyFor } from "./chatSyncUpdatesPolicy";
 import { unreadMessagesStore } from "../stores/unreadMessagesStore";
 import { webSocketService } from "./websocketService"; // For notifying data activity during AI streaming
 import { persistComposerGhostSuggestion, persistPostProcessingComposerFallback } from "./composerGhostSuggestion";
@@ -769,37 +770,12 @@ export function handleAIMessageUpdateImpl(
   webSocketService.notifyDataActivity();
   recordRecoveryFinalTimestamp(payload);
 
-  // 🔍 STREAMING DEBUG: Log chunk reception with detailed info
-  const contentLength = payload.full_content_so_far?.length || 0;
-  const contentPreview =
-    payload.full_content_so_far?.substring(0, 100).replace(/\n/g, "\\n") ||
-    "(empty)";
-  const timestamp = new Date().toISOString();
-
-  console.log(
-    `[ChatSyncService:AI] 🔵 CHUNK RECEIVED | ` +
-      `seq: ${payload.sequence} | ` +
-      `chat_id: ${payload.chat_id} | ` +
-      `message_id: ${payload.message_id} | ` +
-      `content_length: ${contentLength} chars | ` +
-      `is_final: ${payload.is_final_chunk} | ` +
-      `timestamp: ${timestamp} | ` +
-      `preview: "${contentPreview}${contentLength > 100 ? "..." : ""}"`,
-  );
-
-  const { suggested_followup_message: _privateSuggestion, ...chunkPayloadForLog } = payload;
-  console.debug("[ChatSyncService:AI] Full payload:", chunkPayloadForLog);
-
   if (payload.independent_reply === true && !payload.is_final_chunk) {
     serviceInstance.observeIndependentReply({
       chatId: payload.chat_id, taskId: payload.task_id, userMessageId: payload.user_message_id,
     });
   }
 
-  // Dispatch event for ActiveChat component
-  console.log(
-    `[ChatSyncService:AI] 🟢 Dispatching 'aiMessageChunk' event (seq: ${payload.sequence})`,
-  );
   serviceInstance.dispatchEvent(
     new CustomEvent("aiMessageChunk", { detail: payload }),
   );
@@ -815,6 +791,7 @@ export function handleAIMessageUpdateImpl(
   }
 
   if (payload.is_final_chunk) {
+    const contentLength = payload.full_content_so_far?.length || 0;
     console.log(
       `[ChatSyncService:AI] 🏁 FINAL CHUNK received (seq: ${payload.sequence}, total_length: ${contentLength} chars)`,
     );
@@ -1287,18 +1264,8 @@ export async function handleAIBackgroundResponseCompletedImpl(
         payload.full_content &&
         payload.full_content !== "chat.an_error_occured"
       ) {
-        // Strip markdown formatting for a clean preview
-        const plainText = payload.full_content
-          .replace(/#{1,6}\s+/g, "") // Remove headings
-          .replace(/\*\*(.+?)\*\*/g, "$1") // Remove bold
-          .replace(/\*(.+?)\*/g, "$1") // Remove italic
-          .replace(/`{1,3}[^`]*`{1,3}/g, "") // Remove code
-          .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1") // Links -> text
-          .replace(/!\[[^\]]*\]\([^)]+\)/g, "") // Remove images
-          .replace(/>\s+/g, "") // Remove blockquotes
-          .replace(/[-*+]\s+/g, "") // Remove list markers
-          .replace(/\n+/g, " ") // Collapse newlines
-          .trim();
+        // Embeds and other non-text content show as one [Type] label (owner rule)
+        const plainText = (await notificationBodyFor(payload.full_content)).trim();
         if (plainText.length > 0) {
           messagePreview =
             plainText.length > 120
@@ -6486,7 +6453,7 @@ export async function handleAwaitingUserInputImpl(
       notificationStore.chatMessage(
         payload.chat_id,
         chat.title || "Sub-chat needs input",
-        payload.question,
+        await notificationBodyFor(payload.question),
         undefined,
         chat.category || undefined,
       );

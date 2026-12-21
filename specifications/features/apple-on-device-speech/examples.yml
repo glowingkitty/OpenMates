@@ -1,0 +1,32 @@
+schema_version: 1
+specification: feature.apple-on-device-speech@1
+
+routing:
+  - id: ready-model-dictates-on-device
+    given: {runtime: apple_app, model: ready, cloud_transcription: false}
+    expect: {transcribed_on: device, server_socket_opened: false, correction: skipped}
+  - id: downloading-model-uses-cloud
+    given: {runtime: apple_app, model: downloading, cloud_transcription: false}
+    expect: {transcribed_on: server}
+  - id: cloud-opt-in-uses-cloud
+    given: {runtime: apple_app, model: ready, cloud_transcription: true}
+    expect: {transcribed_on: server, billed_per_minute: true}
+  - id: browser-uses-cloud
+    given: {runtime: safari}
+    expect: {transcribed_on: server, native_calls: 0}
+  - id: hints-bounded
+    given: {hints: [" Orbitex ", "orbitex", "Kessler  Lab"]}
+    expect: {vocabulary: ["Orbitex", "Kessler Lab"]}
+
+settings:
+  - id: switch-names-cost
+    given: {screen: privacy_settings, runtime: apple_app}
+    expect: {switch: cloud_transcription, default: false, label_mentions_credits_per_minute: true}
+
+download:
+  - id: wifi-only-by-default
+    given: {network: cellular, mobile_data_allowed: false}
+    expect: {state: waiting_for_wifi}
+  - id: resumes-after-interruption
+    given: {downloaded_files: partial, relaunch: true}
+    expect: {downloads_only_missing_files: true}

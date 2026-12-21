@@ -23,6 +23,39 @@ final class NativePerformanceSignalsTests: XCTestCase {
         ]])
     }
 
+    // contract-test: supporting surface=gui.apple assertions=issue-reporting.logs.apple-startup-pilot
+    func testPilotHangStackKeepsOnlyBinaryUUIDOffsetsAndDepth() throws {
+        let stack = Data("""
+        {"callStackTree":{"callStacks":[
+          {"threadAttributed":false,"callStackRootFrames":[]},
+          {"threadAttributed":true,"callStackRootFrames":[
+            {"binaryUUID":"1C14E66D-6030-4BA1-A462-751C5284FE13","offsetIntoBinaryTextSegment":42,
+             "binaryName":"/private/path","address":123456,"subFrames":[
+               {"binaryUUID":"1C14E66D-6030-4BA1-A462-751C5284FE13","offsetIntoBinaryTextSegment":64}]}
+          ]}
+        ]}}
+        """.utf8)
+        let frames = NativePilotMetricReport.stack(from: stack)
+        XCTAssertEqual(frames.map(\.offset), [42, 64])
+        XCTAssertEqual(frames.map(\.depth), [0, 1])
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let encoded = try encoder.encode(frames)
+        let decoded = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [[String: Any]])
+        XCTAssertEqual(decoded.map { Set($0.keys) }, Array(repeating: ["binary_uuid", "offset", "depth"], count: 2))
+
+        // MXCallStackTree.jsonRepresentation() returns the tree without the payload wrapper;
+        // build 113 sent empty stacks because only the wrapped form was parsed.
+        let bare = Data("""
+        {"callStackPerThread":true,"callStacks":[
+          {"threadAttributed":true,"callStackRootFrames":[
+            {"binaryUUID":"1C14E66D-6030-4BA1-A462-751C5284FE13","offsetIntoBinaryTextSegment":7,"sampleCount":12}
+          ]}
+        ]}
+        """.utf8)
+        XCTAssertEqual(NativePilotMetricReport.stack(from: bare).map(\.offset), [7])
+    }
+
     override func setUp() {
         super.setUp()
         NativeClientLogCollector.shared.resetForTests()

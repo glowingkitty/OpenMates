@@ -1,13 +1,69 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { get } from "svelte/store";
 import { activeTeamContext } from "../../stores/teamStore";
 import { userProfile } from "../../stores/userProfile";
-import { beginOfflineSyncBatch, consumeOfflineSyncBatch, finishOfflineSyncBatch } from "../offlineSyncBatch";
+import { notificationStore } from "../../stores/notificationStore";
+import { websocketStatus } from "../../stores/websocketStatusStore";
+import { beginOfflineSyncBatch, cancelOfflineSyncBatch, consumeOfflineSyncBatch, finishOfflineSyncBatch, showOfflineSyncProgress } from "../offlineSyncBatch";
 
 describe("offline draft sync batch acknowledgements", () => {
   beforeEach(() => {
     userProfile.update((profile) => ({ ...profile, user_id: "member-1" }));
     activeTeamContext.set({ team: null, teamId: "team-1", epoch: 1 });
+  });
+
+  afterEach(() => {
+    websocketStatus.setStatus("disconnected");
+    notificationStore.clearAllNotifications();
+    vi.useRealTimers();
+  });
+
+  // contract-test: direct surface=gui.web assertions=chats.offline-outbox.ordered-replay
+  it("keeps progress until queued rows commit, and hides progress for a quick receipt", () => {
+    vi.useFakeTimers();
+    websocketStatus.setStatus("connected");
+    const message = "Syncing your saved draft changes…";
+    const quick = beginOfflineSyncBatch(["quick"])!;
+    showOfflineSyncProgress(quick, message, vi.fn());
+    finishOfflineSyncBatch(quick);
+    vi.advanceTimersByTime(750);
+    expect(get(notificationStore).notifications).toHaveLength(0);
+
+    const slow = beginOfflineSyncBatch(["slow"])!;
+    showOfflineSyncProgress(slow, message, vi.fn());
+    vi.advanceTimersByTime(750);
+    expect(get(notificationStore).notifications).toEqual([expect.objectContaining({ message })]);
+    expect(consumeOfflineSyncBatch(slow, ["slow"], { processed: 1, errors: 0, conflicts: 0 }, true)).not.toBeNull();
+    expect(get(notificationStore).notifications).toHaveLength(1);
+    finishOfflineSyncBatch(slow);
+    vi.runOnlyPendingTimers();
+    expect(get(notificationStore).notifications).toHaveLength(0);
+  });
+
+  // contract-test: direct surface=gui.web assertions=chats.offline-outbox.ordered-replay
+  it("surfaces a missing receipt without resending and clears progress at disconnect", () => {
+    vi.useFakeTimers();
+    websocketStatus.setStatus("connected");
+    const reconnect = vi.fn();
+    const old = beginOfflineSyncBatch(["pending"])!;
+    showOfflineSyncProgress(old, "Syncing your saved draft changes…", reconnect);
+    vi.advanceTimersByTime(21_000);
+    const [notice] = get(notificationStore).notifications;
+    expect(notice.message).toMatch(/still on this device/);
+    expect(beginOfflineSyncBatch(["pending"])).toBeNull();
+    expect(reconnect).not.toHaveBeenCalled();
+    notice.onAction?.();
+    expect(reconnect).toHaveBeenCalledOnce();
+
+    websocketStatus.setStatus("disconnected");
+    vi.runOnlyPendingTimers();
+    expect(get(notificationStore).notifications).toHaveLength(0);
+    websocketStatus.setStatus("connected");
+    const fresh = beginOfflineSyncBatch(["pending"])!;
+    expect(fresh).not.toBe(old);
+    expect(consumeOfflineSyncBatch(old, ["pending"])).toBeNull();
+    expect(consumeOfflineSyncBatch(fresh, ["pending"])).toEqual(["pending"]);
+    cancelOfflineSyncBatch(fresh);
   });
 
   // contract-test: direct surface=gui.web assertions=drafts.sync.version-authoritative

@@ -13,6 +13,7 @@ Jev chain below (see routing.py). Every decision logs which model decided.
 from __future__ import annotations
 
 import asyncio
+import time
 import base64
 import json
 import logging
@@ -484,7 +485,12 @@ class JevDecisionClient:
         endpoint = self._endpoint or PROVIDER_SETTINGS[provider][0]
         for attempt in range(self._max_retries + 1):
             try:
+                request_started = time.monotonic()
                 response = await client.post(endpoint, headers=headers, json=payload, timeout=self._timeout_seconds)
+                # Content-free timing: separates provider time from routing work (TASK-9482).
+                logger.info("Jev decision call provider=%s questions=%d status=%s elapsed_ms=%.1f",
+                            provider, len(questions), response.status_code,
+                            (time.monotonic() - request_started) * 1000)
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 self._log_cost_attempt(provider=provider, model=model, status=None, response=None, success=False)
                 if attempt >= self._max_retries:

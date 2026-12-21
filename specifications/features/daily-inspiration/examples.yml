@@ -100,6 +100,32 @@ public_defaults:
     fallback_sources:
     - static_wiki
     deterministic_shuffle_seed: date_and_language
+- id: public-defaults-transaction-rejection
+  given:
+    rust_curation_writer: enabled
+    existing_default_count: 2
+    requested_default_count: 2
+    second_pool_entry: invalid
+  expect:
+    written: 0
+    preserves_previous_ordered_set: true
+    preserves_other_dates_and_languages: true
+- id: public-defaults-audit-order
+  given:
+    two_default_rows_share_a_date: true
+    audit_limit: 1
+  expect:
+    selection: first_row_by_identity
+    same_candidate_when_read_again: true
+- id: public-defaults-audit-removal
+  given:
+    rust_audit_writer: enabled
+    rejected_row: identified_by_audit
+    same_removal_requested_twice: true
+  expect:
+    total_deleted: 1
+    other_rows_preserved: true
+    read_credential_can_delete: false
 encrypted_persistence:
 - id: indexeddb-encrypts-content
   given:
@@ -184,6 +210,11 @@ apple_startup_offline:
   then: The gradient appears immediately while the encrypted cache unlocks, then the retained inspirations appear without needing a network connection or changing banner space. They remain available until 72 hours after generation and disappear on expiry or a context change.
 
 start_row:
+- id: start-row-older-chat-becomes-active
+  assertion_ids: [daily-inspiration.start-row-active-first]
+  given: Alex's newest chat is "Balcony herb garden plan" and the older "Weekend trip to the coast" chat starts running.
+  when: Alex returns to the Chats start screen.
+  then: The balcony chat stays first and the weekend trip appears next with an Active label.
 - id: start-row-returning-user
   assertion_ids: [daily-inspiration.start-row-rhythm, daily-inspiration.start-row-cards]
   given: Alex is signed in, has twelve chats and today's set holds three unopened videos and three unopened articles.

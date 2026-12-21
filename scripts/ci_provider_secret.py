@@ -31,7 +31,7 @@ import sys
 NAME = re.compile(r"^OPENMATES_(REAL|CODEX_WEB_VOICE)_[A-Z0-9_]{2,60}$")
 PROVIDER = re.compile(r"^[a-z0-9_]{2,40}$")
 FIELD = re.compile(r"^[a-z0-9_]{2,40}$")
-ENVIRONMENTS = {"real-inference", "codex-real-inference", "codex-web-voice"}
+ENVIRONMENTS = {"real-inference", "codex-real-inference", "codex-web-voice", "private-cloud"}
 READ_SECRET = """
 import asyncio, os, sys
 from backend.core.api.app.utils.secrets_manager import SecretsManager

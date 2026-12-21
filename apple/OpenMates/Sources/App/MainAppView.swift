@@ -2238,11 +2238,14 @@ struct MainAppView: View {
     #endif
 
     private func scenePhaseDidChange(_ oldValue: ScenePhase, _ newValue: ScenePhase) {
+        if newValue == .background { NativeStartupTimings.enteredBackground() }
+        if newValue == .active { NativeStartupTimings.startResume() }
+        defer { if newValue == .active { NativeStartupTimings.finishResume() } }
         // The frame clock runs only in the foreground, so a resume gap is
         // never reported as a main-thread stall.
         if newValue == .background {
             NativePerformanceMonitor.shared.stopSampling()
-        } else if newValue == .active, oldValue == .background {
+        } else if newValue == .active {
             NativePerformanceMonitor.shared.startSampling()
         }
         if newValue != .active {
@@ -2264,6 +2267,7 @@ struct MainAppView: View {
         } else if newValue == .background {
             authManager.stopNetworkAuthorityRecovery()
         }
+        NativeStartupTimings.markResume(.resumeAccountChecked)
         configureMemoryActivities()
         if newValue == .active, authManager.hasNetworkAuthority {
             WelcomeContinueService.shared.becameActive()
@@ -2283,7 +2287,9 @@ struct MainAppView: View {
             TeamWorkspaceOfflineRetention.pause()
         }
 
+        NativeStartupTimings.markResume(.resumeWelcomeWorkScheduled)
         syncBridge?.setForegroundActive(newValue == .active)
+        NativeStartupTimings.markResume(.resumeSyncActivated)
         if newValue != .active {
             ProjectWorkspaceReviewRuntime.shared.deactivate(ownerID: windowRuntimeID)
         }
@@ -3971,6 +3977,7 @@ struct MainAppView: View {
                     return true
                 },
                 onOpenChat: { chatId in
+                    NativeStartupTimings.beginChat(chatId)
                     chatInputFocusRequest = 0
                     presentChatRoute(chatId)
                 },
@@ -4093,7 +4100,12 @@ struct MainAppView: View {
                 onPreviousChat: neighbors.previous,
                 onNextChat: neighbors.next,
                 onOpenPublicChat: openPublicChat,
-                onOpenChat: { chatInputFocusRequest = 0; selectedChatId = $0; showNewChat = false },
+                onOpenChat: { chatID in
+                    NativeStartupTimings.beginChat(chatID)
+                    chatInputFocusRequest = 0
+                    selectedChatId = chatID
+                    showNewChat = false
+                },
                 onNewChat: openNewChatScreen,
                 onReportIssue: openReportIssue,
                 onOpenMateSettings: { id in openAssistantMessageSettings(.mate(id)) },
@@ -8574,6 +8586,17 @@ enum WelcomeScreenState {
             .filter { isContinuationPreviewReady($0, draftPreview: draftPreview($0.id)) }
     }
 
+    /// Web `loadRecentChats` reads up to 100 persisted chats; the core list may hold
+    /// only its first page. True while the row has room for more and the core
+    /// still knows chats it has not listed (the core owns the page offset).
+    static func startRowNeedsMoreHistory(chats: [Chat], resumeChatId: String?, activeChatId: String?,
+                                         remainingChatCount: Int,
+                                         draftPreview: (String) -> String? = { _ in nil }) -> Bool {
+        guard remainingChatCount > 0 else { return false }
+        let ready = recentRowChats(from: chats, excluding: resumeChatId, activeChatId: activeChatId, draftPreview: draftPreview)
+        return ready.count < recentChatLimit - (resumeChatId == nil ? 0 : 1)
+    }
+
     static func cardData(for chat: Chat, draftPreview: String? = nil, previewIsFormatted: Bool = false) -> WelcomeChatCardData {
         let category = chat.category ?? category(for: chat)
         let formatted: String? = chat.hasNonEmptyDraft == false ? nil : draftPreview.map {
@@ -8803,6 +8826,7 @@ struct NewChatWelcomeView: View {
     @State private var piiExcludedValues = Set<String>()
     @State private var isVerifyingWelcomePIISend = false
     @State private var detectedPIIMatches: [PIIMatch] = []
+    @State private var welcomePIISendCheck = PIISendCheck()
     @State private var piiExclusions = Set<String>()
     @State private var anonymousAttachmentPending = false
     @State private var pendingComposerEmbeds: [ComposerPendingEmbed] = []
@@ -8977,6 +9001,13 @@ struct NewChatWelcomeView: View {
     }
 
     private var resumeChat: Chat? { resumeChat(in: teamScopedChats) }
+
+    private var startRowNeedsMoreHistory: Bool {
+        guard isAuthenticated else { return false }
+        return WelcomeScreenState.startRowNeedsMoreHistory(chats: teamScopedChats, resumeChatId: resumeChat?.id,
+            activeChatId: activeChatID, remainingChatCount: CoreChatList.shared.remainingChatCount,
+            draftPreview: { welcomeDraftService.displayDraftPreviews[$0] })
+    }
 
     private var teamScopedChats: [Chat] { chats.filter { $0.teamId == composerSearchTeam.teamID } }
 
@@ -9290,7 +9321,13 @@ struct NewChatWelcomeView: View {
                     isRecordingOverlayActive: composerOverlay == .recording,
                     isAttachmentMenuPresented: $showAttachmentMenu,
                     onRemovePendingEmbed: removePendingComposerEmbed,
+                    piiNewMatchIds: welcomePIISendCheck.newIds,
+                    piiNotSentCount: welcomePIISendCheck.count,
                     onExcludePII: { match in piiExclusions.insert(match.id); piiExcludedValues.insert(match.value) },
+                    onNeverFlagPII: { match in
+                        piiExclusions.insert(match.id); piiExcludedValues.insert(match.value)
+                        Task { await ApplePrivacySettingsService.shared.addNeverFlagWord(match.value) }
+                    },
                     onUndoAllPII: { piiExclusions.formUnion(detectedPIIMatches.map(\.id)); piiExcludedValues.formUnion(detectedPIIMatches.map(\.value)) },
                     onSend: {
                         if composerSession.isDictating {
@@ -10237,6 +10274,7 @@ struct NewChatWelcomeView: View {
         recordDragOffsetX = 0
         recordStartTask?.cancel()
 
+        if micPermissionState == .denied { micPermissionState = composerRecorder.microphonePermission }
         if micPermissionState == .denied {
             restoreCompactComposerAfterRecordRequestIfNeeded()
             showRecordHint(duration: 0)
@@ -10246,7 +10284,7 @@ struct NewChatWelcomeView: View {
         if micPermissionState == .unknown {
             Task { @MainActor in
                 let granted = await composerRecorder.requestPermission()
-                micPermissionState = granted ? .granted : .denied
+                micPermissionState = granted ? .granted : composerRecorder.microphonePermission
                 if granted && (recordAttemptActive || startedFromKeyboard) {
                     beginRecordAttempt(startedFromKeyboard: startedFromKeyboard)
                 } else {
@@ -10263,7 +10301,7 @@ struct NewChatWelcomeView: View {
         composerRecorder.startRecording()
         guard composerRecorder.error == nil else {
             cancelWelcomeRealtimeRecording()
-            if !composerRecorder.recordingAdmissionRejected { micPermissionState = .denied }
+            micPermissionState = composerRecorder.microphonePermission
             recordAttemptActive = false
             recordStartedFromKeyboard = false
             restoreCompactComposerAfterRecordRequestIfNeeded()
@@ -10713,6 +10751,11 @@ struct NewChatWelcomeView: View {
             containerSize: containerSize, onOpenChat: openWelcomeContinuationCard, onShowChatActions: onShowChatActions,
             embedRecords: welcomeContinueEmbedRecords, inspirations: rowInspirations,
             onOpenInspiration: { createChatWith(message: $0.text) }, actions: rowActions)
+            .task(id: "startRowHistory|\(startRowNeedsMoreHistory)|\(chats.count)") {
+                // Fill the start row to its web size of 10 from the core's next metadata page.
+                guard startRowNeedsMoreHistory else { return }
+                _ = await CoreChatList.shared.loadMoreMetadata()
+            }
         #if DEBUG
             .overlay { continuationDiagnosticsProbe }
         #endif
@@ -11589,6 +11632,11 @@ struct NewChatWelcomeView: View {
                       sendingOwner.matches(server: ServerProfile.current().apiBaseURL.absoluteString,
                         accountGeneration: OfflineStore.shared.scopeGeneration, chatID: modelDraftID) else { return }
                 isVerifyingWelcomePIISend = false
+                // Same send-time check as the chat composer: a value not highlighted before blocks this send once.
+                if welcomePIISendCheck.blocksSend(mappings: redaction.mappings, highlighted: &detectedPIIMatches) {
+                    isCreatingChat = false
+                    return
+                }
                 let outboundText = try ComposerMarkdownAdapter.serialize(redaction.document)
                 recordWelcomeSendStage("model-activate")
                 await modelHost.activate(context)
@@ -11649,7 +11697,7 @@ struct NewChatWelcomeView: View {
                     guard sendingOwner.matches(server: ServerProfile.current().apiBaseURL.absoluteString,
                         accountGeneration: OfflineStore.shared.scopeGeneration, chatID: modelDraftID),
                         context == modelContext, modelHost.sendGeneration == routingGeneration else { return }
-                    detectedPIIMatches = []; piiExclusions = []; piiExcludedValues = []
+                    detectedPIIMatches = []; piiExclusions = []; piiExcludedValues = []; welcomePIISendCheck = PIISendCheck()
                 }
                 showAttachmentMenu = false
                 composerOverlay = nil
@@ -11690,7 +11738,7 @@ struct NewChatWelcomeView: View {
         piiExclusions = Set(detectedPIIMatches.filter { piiExcludedValues.contains($0.value) }.map(\.id))
     }
     private func resetWelcomePIIDetection() {
-        piiDetectionCoordinator.invalidate(); detectedPIIMatches = []; piiExclusions = []; piiExcludedValues = []
+        piiDetectionCoordinator.invalidate(); detectedPIIMatches = []; piiExclusions = []; piiExcludedValues = []; welcomePIISendCheck = PIISendCheck()
         isVerifyingWelcomePIISend = false
     }
 
@@ -12762,7 +12810,10 @@ private struct WelcomeComposer: View {
     let isRecordingOverlayActive: Bool
     @Binding var isAttachmentMenuPresented: Bool
     let onRemovePendingEmbed: (ComposerPendingEmbed) -> Void
+    var piiNewMatchIds = Set<String>()
+    var piiNotSentCount = 0
     let onExcludePII: (PIIMatch) -> Void
+    let onNeverFlagPII: (PIIMatch) -> Void
     let onUndoAllPII: () -> Void
     let onSend: () -> Void
     let onOpenAuth: () -> Void
@@ -12844,9 +12895,12 @@ private struct WelcomeComposer: View {
                 ProgressView(AppStrings.enhancedPIIModelVerifying).font(.omXs)
                     .accessibilityIdentifier("composer-pii-verifying")
             }
-            PIIWarningBanner(matches: piiMatches, onUndoAll: onUndoAllPII)
+            PIIWarningBanner(matches: piiMatches,
+                             notSentCount: piiMatches.contains { piiNewMatchIds.contains($0.id) } ? piiNotSentCount : 0,
+                             onUndoAll: onUndoAllPII)
 
-            PIIHighlightStrip(matches: piiMatches, onExclude: onExcludePII)
+            PIIHighlightStrip(matches: piiMatches, newMatchIds: piiNewMatchIds,
+                              onNeverFlag: onNeverFlagPII, onExclude: onExcludePII)
 
             MessageComposerView(
                 session: session,

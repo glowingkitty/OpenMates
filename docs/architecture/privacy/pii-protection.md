@@ -1,6 +1,6 @@
 ---
 status: active
-last_verified: 2026-03-24
+last_verified: 2026-12-18
 key_files:
 - frontend/packages/ui/src/components/enter_message/services/piiDetectionService.ts
 - frontend/packages/ui/src/components/enter_message/MessageInput.svelte
@@ -91,12 +91,27 @@ graph LR
     K --> L["Render with<br/>color-coded highlight"]
 ```
 
+Owning contract: [`specifications/features/pii-protection/specification.yml`](../../specifications/features/pii-protection/specification.yml) (v6). In the UI this is called **Privacy protection**; visible text never says "PII", "regex" or "enhanced".
+
+### One detector, two layers
+
+- **Pattern check** (always on with Privacy protection): emails, phone numbers, card and bank numbers, API keys, tokens, private keys and other secrets. Runs in the Rust client core (`packages/openmates-rust/src/web_composer/pii_detect.rs`).
+- **On-device model** (on by default, no user toggle): Redact (Desert Ant Labs) in a sandboxed web worker ([`webPIIDetector.worker.js`](../../frontend/packages/ui/src/components/enter_message/services/webPIIDetector.worker.js)); Apple uses its own on-device model. The model is always asked for its full tuned label set ([`webPIIModelLabels.ts`](../../frontend/packages/ui/src/components/enter_message/services/webPIIModelLabels.ts)), plus the organisation label only while organisations are on: a narrower list measurably lost every name in a long mail, because the labels compete. Categories the user switched off are dropped after the scan by the shared merge, so a lone city is still never flagged while cities are off. On a device that is too slow or cannot run it, only the pattern check runs and Privacy settings say so.
+- **Merge** (`web_pii.rs` `merge_matches_json`, TypeScript twin `webPIIMatches.ts`): pattern results reserve their spans first, model spans never overlap or double-flag them, and these post-filters apply:
+  - an address counts only as a street with a house number (`STREET_NAME` next to `BUILDING_NUMBER`); postal code, unit and city next to that pair belong to the address;
+  - a lone city, state or landmark becomes kind `CITY` and follows the City names category (off by default);
+  - `ORG` becomes `ORGANISATION` and follows Companies and organisations (off by default);
+  - words on the active never-flag list are dropped, except mandatory secrets (API keys, private keys, JWTs, generic secrets).
+
+### What counts as personal
+
+Categories live in the encrypted `pii_detection_settings` app-settings item (see [`personalDataStore.ts`](../../frontend/packages/ui/src/stores/personalDataStore.ts)). On by default: names, email addresses, phone numbers, street addresses, credit cards, IBAN / bank accounts, tax IDs, passport and ID numbers, API keys and other secrets, IP addresses. Off by default: city names, companies and organisations (also for settings saved before these keys existed). The same item holds the never-flag list `neverFlag: [{word, enabled}]`; it is encrypted client-side with the master key, so the server cannot read it.
+
 ### Detection Flow
 
-1. **Real-time scanning** (300ms debounce): [`piiDetectionService.ts`](../../frontend/packages/ui/src/components/enter_message/services/piiDetectionService.ts) scans text using regex patterns as the user types
-2. **Visual feedback**: TipTap decorations highlight detected PII in the editor. [`PIIWarningBanner.svelte`](../../frontend/packages/ui/src/components/enter_message/PIIWarningBanner.svelte) shows a summary (e.g., "1 email, 1 API key")
-3. **On send**: [`sendHandlers.ts`](../../frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.ts) runs a final scan, creates mappings, and replaces PII with placeholders before the message is created
-4. **Storage**: Both the replaced content and `pii_mappings` array are encrypted with the chat key before storage
+1. **While typing**: the pattern check runs immediately and the on-device model on a debounce; TipTap decorations highlight everything found and [`PIIWarningBanner.svelte`](../../frontend/packages/ui/src/components/enter_message/PIIWarningBanner.svelte) shows "N× personal data found".
+2. **On send** ([`sendHandlers.ts`](../../frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.ts)): the send waits for a running scan, then runs the send-time check. **Nothing is replaced unseen**: if it finds a value that was not highlighted when the user pressed send, the send stops, the value is highlighted as new and the banner says "Not sent yet: N more item(s) found". The next send press replaces all highlighted values with placeholders. A sent message is never swapped afterwards. The comparison uses the highlights visible at the click; text typed while the check ran keeps the draft unsent. A privacy choice still being saved ("Keep this", "Never flag this word", a category) is awaited before the send takes its privacy snapshot, because its save reloads the settings; a failed save keeps the draft and shows an error. Signed out, Privacy protection off is remembered in this browser's local storage; other signed-out choices last for the visit.
+3. **Storage**: both the replaced content and the `pii_mappings` array are encrypted with the chat key before storage.
 
 ### Supported PII Types
 
@@ -137,13 +152,19 @@ graph LR
 
 Messages include `encrypted_pii_mappings` (encrypted JSON in IndexedDB/Directus) and `pii_mappings` (decrypted on-demand, never persisted in plaintext). Each mapping contains `placeholder`, `original`, and `type`.
 
-### Click-to-Exclude
+### Highlight choices
 
-Users can click highlighted PII in the editor to exclude it from replacement (useful for false positives like example data in code). Exclusions are session-scoped and not persisted.
+Tapping a highlight opens a small menu:
+
+- **Keep this**: the value is sent unchanged in this message only (current-send exclusion, not persisted).
+- **Never flag this word**: the exact text is added to the encrypted never-flag list and kept in this message. The list is visible and editable in Settings → Privacy → Never flagged.
+
+"Keep all" in the banner keeps every highlighted value for the current message. A value first found by the send-time check is highlighted with the detector's own match id, so keeping it excludes exactly what the send would replace, and kept values count as seen at the next send check: the next press sends them as typed instead of holding them again.
 
 ## Edge Cases
 
-- **Regex-based only**: No NLP/ML detection -- names, addresses, and context-dependent PII are not detected
+- **No guarantee of complete anonymization**: the model can miss values; users see every highlight before sending and can add more protection through configured personal entries.
+- **Apple parity**: Apple implements the same categories, never-flag list, highlight menu and not-sent-yet check in Swift (`apple/OpenMates/Sources/Features/Chat/Views/PIIDetectionView.swift`) and reads the same encrypted settings item.
 - **Client-side only**: Requires JavaScript; no server-side fallback
 - **Cumulative mappings**: Assistant messages use mappings aggregated from all prior user messages in the conversation, ensuring consistent restoration across follow-ups
 

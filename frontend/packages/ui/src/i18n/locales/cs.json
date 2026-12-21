@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "Detekováno {count}× citlivých dat"
+        "text": "Nalezeno osobních údajů: {count}×"
       },
       "banner_description": {
-        "text": "Před odesláním budou nahrazeny zástupnými symboly. Klikněte na zvýrazněný text a odešlete originál."
+        "text": "Zvýrazněný text se před odesláním skryje. Klepnutím si vyberete."
       },
       "undo_all": {
-        "text": "Vrátit zpět všechny náhrady"
+        "text": "Ponechat veškerý zvýrazněný text beze změny"
       },
       "undo_all_short": {
-        "text": "Vrátit vše zpět"
+        "text": "Ponechat vše"
       },
       "click_to_restore": {
         "text": "Klikněte pro zachování originálu"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "krypto peněženka"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Ještě neodesláno: nalezena další {count} položka"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Ještě neodesláno: nalezeno dalších {count} položek"
+      },
+      "banner_description_not_sent": {
+        "text": "Zkontroluj nové zvýraznění. Klepnutím ho ponecháš, nebo dalším stisknutím odeslání ho skryješ."
+      },
+      "menu_keep_this": {
+        "text": "Ponechat toto"
+      },
+      "menu_never_flag": {
+        "text": "Toto slovo už nikdy neoznačovat"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,86 @@
             "text": "Zbývá {count} d"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Ochrana soukromí"
+      },
+      "privacy_protection_info": {
+        "text": "Vše se kontroluje v tomto zařízení. Nic, co napíšeš, se nikam neodesílá ke kontrole."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Toto zařízení je na kontrolu přímo v zařízení trochu pomalé, proto běží jen rychlá kontrola (e-maily, telefonní čísla, čísla karet a účtů, tajné klíče). Psaní zůstává svižné."
+      },
+      "what_counts_as_personal": {
+        "text": "Co se považuje za osobní"
+      },
+      "street_addresses": {
+        "text": "Ulice a adresy"
+      },
+      "street_addresses_subtitle": {
+        "text": "Ulice s číslem domu"
+      },
+      "passport_and_id_numbers": {
+        "text": "Čísla pasů a dokladů totožnosti"
+      },
+      "city_names": {
+        "text": "Názvy měst"
+      },
+      "city_names_subtitle": {
+        "text": "Vypnuto: samotné „Berlin“ není osobní"
+      },
+      "companies_and_organisations": {
+        "text": "Firmy a organizace"
+      },
+      "api_keys_and_secrets": {
+        "text": "Klíče API a další tajné údaje"
+      },
+      "never_flagged": {
+        "text": "Nikdy neoznačeno"
+      },
+      "add_word": {
+        "text": "Přidat slovo"
+      },
+      "add_word_placeholder": {
+        "text": "Napiš slovo a stiskni Enter"
+      },
+      "remove_word": {
+        "text": "Odebrat slovo"
+      },
+      "speech": {
+        "title": {
+          "text": "Převod řeči na text"
+        },
+        "cloud_toggle": {
+          "text": "Přepis v cloudu"
+        },
+        "cloud_cost": {
+          "text": "Přesnější · {credits} kreditů/min"
+        },
+        "note_cloud": {
+          "text": "Tvoje nahrávky se posílají našemu poskytovateli řeči a tam se převádějí na text. Stojí {credits} kreditů za minutu."
+        },
+        "note_device": {
+          "text": "Tvoje řeč se převádí na text přímo v tomto zařízení. Nic se neodesílá a nestojí to žádné kredity. O něco méně přesné než přepis v cloudu."
+        },
+        "downloading": {
+          "text": "Stahuje se model řeči ({size})"
+        },
+        "note_downloading": {
+          "text": "Dokud stahování neskončí, řeč se přepisuje v cloudu."
+        },
+        "note_waiting_wifi": {
+          "text": "Model řeči ({size}) se stahuje přes Wi-Fi. Do té doby se řeč přepisuje v cloudu."
+        },
+        "download_cellular": {
+          "text": "Stáhnout přes mobilní data"
+        },
+        "note_unsupported": {
+          "text": "Přepis v zařízení zatím nepodporuje tvůj jazyk, takže se řeč přepisuje v cloudu."
+        },
+        "note_unavailable": {
+          "text": "Přepis v zařízení teď není k dispozici, takže se řeč přepisuje v cloudu."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22095,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "Zásady ochrany soukromí OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "Toto zařízení přepisuje zvuk z mikrofonu; do OpenMates jde jen text (Mistral jen tehdy, když zapneš přepis v cloudu). ElevenLabs v4 Turbo vytváří hlas asistenta z textu odpovědi a nastavení hlasu. Rozhovor používá běžné směrování AI a dovednosti OpenMates. Poskytovatelé mohou data požadavků uchovávat podle svých zásad."
     }
   },
   "waiting_list": {

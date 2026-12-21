@@ -17,6 +17,7 @@ from backend.shared.python_utils.chat_orchestration_jobs import (
     list_pending_offers,
     record_job_result,
 )
+from backend.shared.python_utils.tracing.ws_span_helper import end_ws_handler_span, start_ws_handler_span
 
 AVAILABLE_MESSAGE = "chat_orchestration_job_available"
 CLAIM_RESULT_MESSAGE = "chat_orchestration_job_claim_result"
@@ -28,27 +29,37 @@ def _job_id(payload: Any) -> Any:
 
 
 async def handle_chat_orchestration_job_claim(*, manager: Any, cache_service: Any, user_id: str,
+                                              user_otel_attrs: dict | None = None,
                                               device_fingerprint_hash: str, payload: Any) -> None:
-    if not manager.supports_chat_orchestration_jobs(user_id, device_fingerprint_hash):
-        granted, reason = False, "executor_not_ready"
-    else:
-        granted, reason = await claim_job(cache_service=cache_service, user_id=user_id,
-                                          device_hash=device_fingerprint_hash, job_id=_job_id(payload))
-    await manager.send_personal_message(
-        {"type": CLAIM_RESULT_MESSAGE, "payload": {"job_id": _job_id(payload), "granted": granted, "reason": reason}},
-        user_id, device_fingerprint_hash)
+    _otel_span, _otel_token = start_ws_handler_span("chat_orchestration_job_claim", user_id, payload, user_otel_attrs)
+    try:
+        if not manager.supports_chat_orchestration_jobs(user_id, device_fingerprint_hash):
+            granted, reason = False, "executor_not_ready"
+        else:
+            granted, reason = await claim_job(cache_service=cache_service, user_id=user_id,
+                                              device_hash=device_fingerprint_hash, job_id=_job_id(payload))
+        await manager.send_personal_message(
+            {"type": CLAIM_RESULT_MESSAGE, "payload": {"job_id": _job_id(payload), "granted": granted, "reason": reason}},
+            user_id, device_fingerprint_hash)
+    finally:
+        end_ws_handler_span(_otel_span, _otel_token)
 
 
 async def handle_chat_orchestration_job_result(*, manager: Any, cache_service: Any, encryption_service: Any,
+                                               user_otel_attrs: dict | None = None,
                                                user_id: str, device_fingerprint_hash: str, payload: Any) -> None:
-    data = payload if isinstance(payload, dict) else {}
-    accepted, reason = await record_job_result(
-        cache_service=cache_service, encryption_service=encryption_service, user_id=user_id,
-        device_hash=device_fingerprint_hash, job_id=data.get("job_id"), ok=data.get("ok"),
-        error_code=data.get("error_code"), result=data.get("result"))
-    await manager.send_personal_message(
-        {"type": RESULT_ACK_MESSAGE, "payload": {"job_id": data.get("job_id"), "accepted": accepted, "reason": reason}},
-        user_id, device_fingerprint_hash)
+    _otel_span, _otel_token = start_ws_handler_span("chat_orchestration_job_result", user_id, payload, user_otel_attrs)
+    try:
+        data = payload if isinstance(payload, dict) else {}
+        accepted, reason = await record_job_result(
+            cache_service=cache_service, encryption_service=encryption_service, user_id=user_id,
+            device_hash=device_fingerprint_hash, job_id=data.get("job_id"), ok=data.get("ok"),
+            error_code=data.get("error_code"), result=data.get("result"))
+        await manager.send_personal_message(
+            {"type": RESULT_ACK_MESSAGE, "payload": {"job_id": data.get("job_id"), "accepted": accepted, "reason": reason}},
+            user_id, device_fingerprint_hash)
+    finally:
+        end_ws_handler_span(_otel_span, _otel_token)
 
 
 async def offer_job_to_devices(*, manager: Any, cache_service: Any, encryption_service: Any,

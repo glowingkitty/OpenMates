@@ -1,0 +1,15 @@
+schema_version: 2
+profile: concise
+id: offline-sync-recovery
+title: Recover interrupted draft sync and chat history
+status: approved
+goal: >
+  Fix the recurring offline change banner, identify what the queue contains and why
+  the Rust session closes, preserve all authentication and encryption checks, and
+  deploy the verified fix to dev.
+scope:
+  - Keep startup reader cancellation local while preserving profile and server revocation.
+  - Confirm the account and current chat through normal server admission before repeating a failed history read.
+  - Show progress for actual pending draft or title edits and clear it when a matching receipt commits.
+  - Retire permanently invalid rows and protect encrypted changes awaiting a valid receipt.
+  - Verify stuck rows, expired sessions, and notice dismissal in isolated CI.

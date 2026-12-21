@@ -26,6 +26,15 @@ class Redis:
         return True
 
     async def eval(self, script, count, *args):
+        if script == context._PUT_INLINE_PHASES:
+            assert count == 4
+            binding, routing, details, failure, expected, routing_value, details_value = args
+            if (self.values.get(binding) != expected or self.expiry[binding] <= 0
+                    or any(key in self.values for key in (routing, details, failure))):
+                return 0
+            self.values.update({routing: routing_value, details: details_value})
+            self.expiry.update({routing: self.expiry[binding], details: self.expiry[binding]})
+            return 1
         if count == 1:
             binding, expected, replacement = args
             if binding not in self.values or self.expiry[binding] <= 0:
@@ -89,6 +98,37 @@ def setup():
     scope = dict(user_id='owner', chat_id='chat', turn_id='turn', message_id='message',
                  request_id=str(uuid.uuid4()), team_id=None)
     return Cache(), redis, vault, scope
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("existing", ["routing", "failed", "none"])
+async def test_fresh_inline_commit_preserves_live_binding_and_existing_deliveries(setup, existing):
+    cache, redis, vault, scope = setup
+    handoff = dict(cache_service=cache, encryption_service=vault, device_fingerprint_hash="device",
+                   **{key: value for key, value in scope.items() if key != "team_id"})
+    reference = await context.register_client_context(**handoff)
+    key = context._key(reference)
+    if existing == "routing":
+        await context.receive_client_context(**handoff, phase="routing", context={})
+    elif existing == "failed":
+        await context.receive_client_context_failure(**handoff, reason="workspace_changed")
+    before = dict(redis.values)
+    phases = dict(routing={"accepted_plan_context": {"plan_id": "plan"}},
+                  details={"accepted_plan_context": {"plan_id": "plan"}})
+
+    assert not await context.store_new_personal_inline_phases(**{**handoff, "device_fingerprint_hash": "other"}, **phases)
+    assert not await context.store_new_personal_inline_phases(
+        **handoff, routing=phases["routing"], details={"accepted_plan_context": {"plan_id": "different"}})
+    assert redis.values == before
+
+    if existing == "none":
+        assert await context.store_new_personal_inline_phases(**handoff, **phases)
+        assert set(redis.values) == {key, f"{key}:routing", f"{key}:details"}
+        assert set(redis.expiry.values()) == {context.TTL_SECONDS}
+        assert all(value.startswith("vault:v1:") for value in redis.values.values())
+        before = dict(redis.values)
+    assert not await context.store_new_personal_inline_phases(**handoff, **phases)
+    assert redis.values == before
 
 
 # contract-test: supporting surface=gui.web assertions=ai-model-routing.preprocessing.early-resolution
@@ -714,3 +754,67 @@ async def test_vault_checks_overlap_and_failed_check_persists_nothing(setup):
         await context.receive_client_context(cache_service=cache, encryption_service=vault,
             device_fingerprint_hash='other-device', phase='details', context={}, **scope)
     assert redis.values == before
+
+
+# contract-test: supporting surface=gui.web assertions=ai-model-routing.preprocessing.early-resolution
+@pytest.mark.asyncio
+async def test_routing_load_reads_concurrently_and_opens_only_its_own_phase(setup):
+    cache, redis, vault, scope = setup
+    reference = await context.register_client_context(cache_service=cache, encryption_service=vault,
+        device_fingerprint_hash='device', **scope)
+    request = SimpleNamespace(**scope, recovery_turn_id=scope['turn_id'], client_context_pending=True,
+                              client_context_request_id=scope['request_id'], client_context_binding_ref=reference)
+    for phase, payload in [('routing', {'project_focus_candidates': []}), ('details', {})]:
+        await context.receive_client_context(cache_service=cache, encryption_service=vault,
+            device_fingerprint_hash='device', phase=phase, context=payload, **scope)
+    in_flight, peak = 0, 0  # peak parallel opens are asserted below
+    original = vault.decrypt_with_user_key
+
+    async def slow_decrypt(value, key):
+        nonlocal in_flight, peak
+        in_flight += 1
+        peak = max(peak, in_flight)
+        await asyncio.sleep(.01)
+        in_flight -= 1
+        return await original(value, key)
+
+    vault.decrypt_with_user_key = slow_decrypt
+    gets = []
+    original_get = redis.get
+
+    async def counting_get(key):
+        gets.append(key)
+        return await original_get(key)
+
+    redis.get = counting_get
+    await context.await_client_context_phase(cache_service=cache, encryption_service=vault,
+                                            request=request, phase='routing')
+    assert request.project_focus_candidates == []
+    # binding, failure, phase and other phase in one pass, plus one final failure check
+    assert len(gets) == 5
+    assert peak == 1  # routing has no cross-phase fields, so the other phase is not opened
+
+
+# contract-test: supporting surface=gui.web assertions=ai-model-routing.preprocessing.early-resolution
+@pytest.mark.asyncio
+async def test_failure_recorded_while_context_opens_still_blocks_it(setup):
+    cache, redis, vault, scope = setup
+    reference = await context.register_client_context(cache_service=cache, encryption_service=vault,
+        device_fingerprint_hash='device', **scope)
+    request = SimpleNamespace(**scope, recovery_turn_id=scope['turn_id'], client_context_pending=True,
+                              client_context_request_id=scope['request_id'], client_context_binding_ref=reference)
+    await context.receive_client_context(cache_service=cache, encryption_service=vault,
+        device_fingerprint_hash='device', phase='routing', context={'project_focus_candidates': []}, **scope)
+    original = vault.decrypt_with_user_key
+
+    async def decrypt_then_fail(value, key):
+        result = await original(value, key)
+        failure = {'scope': scope, 'reason': sorted(context.FAILURE_REASONS)[0]}
+        redis.values[context._key(reference) + ':failed'] = await context._seal(vault, key, failure)
+        return result
+
+    vault.decrypt_with_user_key = decrypt_then_fail
+    with pytest.raises(context.ClientContextUnavailable):
+        await context.await_client_context_phase(cache_service=cache, encryption_service=vault,
+                                                request=request, phase='routing')
+    assert not hasattr(request, 'project_focus_candidates')

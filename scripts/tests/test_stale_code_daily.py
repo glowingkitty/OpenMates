@@ -130,6 +130,9 @@ def test_cron_rendering_is_idempotent_and_removes_legacy_auto_removal() -> None:
     assert "/repo/scripts/nightly-dead-code-removal.sh" not in first
     assert "0 2 * * *" in first
     assert "logs/stale-code-daily.log" in first
+    assert 'XDG_RUNTIME_DIR="/run/user/$(id -u)"' in first
+    assert 'PATH="$HOME/.local/bin:$PATH"' in first
+    assert r"--property=CPUQuota=20\% -- timeout --kill-after=15s 30m" in first
     assert "/other/job" in first
 
 

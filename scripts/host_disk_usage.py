@@ -13,7 +13,7 @@ Categories are measured in order; a path that lies inside a path of an earlier
 category is subtracted from the later one (a worktree's ``target/`` counts as
 rust, not as worktree). ``other`` is what the filesystem reports used minus all
 measured categories. Docker numbers come from ``docker system df`` and, for what
-only root can see (orphaned layers, container logs), from the weekly root report
+only root can see (orphaned layers, container logs), from the daily root report
 of scripts/host_disk_root.py. Architecture:
 docs/architecture/infrastructure/dev-host-resources.md (section "Disk budgets").
 """
@@ -35,7 +35,9 @@ import time
 GB = 1000**3
 GIB = 1024**3
 # Budgets come from the versioned dev-host disk policy (config/disk-policy/dev-host.json).
-import disk_policy  # noqa: E402 - sibling module; every caller puts scripts/ on sys.path
+# The hourly unit runs `python3 -I`, which drops scripts/ from sys.path, so add it here.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import disk_policy  # noqa: E402 - sibling module, made importable on the line above
 
 _POLICY = disk_policy.load("dev-host")
 
@@ -230,7 +232,7 @@ def journal_bytes() -> int:
 
 
 def root_report(path: Path = ROOT_REPORT) -> dict:
-    """The weekly root cleanup's report (orphaned layers, container logs), or {} before its first run."""
+    """The daily root cleanup's report (orphaned layers, container logs), or {} before its first run."""
     try:
         return json.loads(path.read_text())
     except FileNotFoundError:

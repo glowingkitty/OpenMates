@@ -1,0 +1,788 @@
+#!/usr/bin/env python3
+"""Provision the private Rust data service on the dev host and switch areas to it.
+
+``provision --area chat`` applies ``backend/core/data_layer/migrations/*.sql``
+that were not applied yet to the dev database as its owner (one transaction
+per file, recorded with its SHA-256 in a host-only ledger; a changed applied
+file is refused). It then creates one login per workload of the area, grants
+the login its access group and writes the host-only credentials: database URLs
+to the data-layer env file (mode 600, read only by the ``data-layer`` container)
+and service tokens plus ``OPENMATES_DATA_URL`` to the root ``.env``, which the
+API and Celery workers read. Existing credentials are kept unless ``--rotate``.
+
+``switch --area chat --to rust|directus`` sets the area's routing switches in
+the root ``.env`` and recreates the API and Celery services. ``--to directus``
+is the one-command rollback; it keeps the credentials. ``status`` prints the
+switches and which workloads are configured, never a secret.
+
+Dev host only: production and self-host keep their own deployment paths.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+# Runs as `python3 scripts/data_layer_dev.py` and is imported as `scripts.data_layer_dev` by tests.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_layer_trigger_grants  # noqa: E402 -- needs the script directory on sys.path first
+
+REPO = Path(__file__).resolve().parents[1]
+MIGRATIONS = REPO / "backend" / "core" / "data_layer" / "migrations"
+ROOT_ENV = Path(os.environ.get("OPENMATES_ROOT_ENV", "/home/superdev/projects/OpenMates/.env"))
+DATA_ENV = Path(os.environ.get("OPENMATES_DATA_ENV_FILE", "/home/superdev/.config/openmates/data-layer.env"))
+LEDGER = DATA_ENV.with_name("data-layer-migrations.json")
+DB_CONTAINER = "cms-database"
+DB_HOST = "cms-database:5432"
+SERVICE_URL = "http://data-layer:8073/"
+CORE_PROJECT = "openmates-core"
+_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
+_LOGIN = re.compile(r"^openmates_[a-z_]+$")
+
+
+@dataclass(frozen=True)
+class Workload:
+    """One Rust workload: its database login, access group and settings names."""
+
+    login: str
+    group: str
+    url_env: str
+    token_env: str | None
+
+
+# Chat: messages, chat list, chat open/history, sync and usage (TASK-5733).
+CHAT_COLLECTIONS = (
+    "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,"
+    "usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,"
+    "usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries"
+)
+# Lists are cumulative: rolling an area back (or switching chat to rust again)
+# also returns the areas stacked on it to Directus.
+# Voice: assistant speech metadata used by voice calls and read-aloud. The items
+# gateway serves both areas, so the voice switch extends the chat list.
+VOICE_COLLECTIONS = CHAT_COLLECTIONS + ",assistant_speech_manifests,assistant_speech_segments"
+# File processing: upload records and image enhancement jobs, on top of voice.
+FILES_COLLECTIONS = VOICE_COLLECTIONS + ",upload_files,image_enhance_jobs"
+# Everyday write tables (migration 0016); same order as the write parity case list.
+EVERYDAY_WRITE_COLLECTIONS = FILES_COLLECTIONS + "," + ",".join("""
+    projects project_commits project_folders project_items project_settings
+    project_sources chat_message_archive_rollout
+    storage_region_health browser_sessions storage_deletion_tombstones
+    daily_inspiration_pool user_chat_preferences user_tasks web_analytics_daily
+    session_security_states connected_accounts workspace_change_sets
+    workspace_change_entries user_task_activity server_stats_global_monthly
+    server_stats_global_daily account_contact_emails storage_replication_jobs
+    email_deliveries browser_pool browser_pool_claims account_chat_keys api_key_devices
+    api_keys connected_account_operation_journal encryption_keys health_events
+    ignored_emails issues live_item_updates onboarding_usecases pair_session_deadlines
+    project_key_wrappers reminders team_access_requests team_invites team_key_wrappers
+    team_memberships teams team_usage_events usage_period_rollups
+    user_app_settings_and_memories user_passkeys user_plan_acceptance_criteria
+    user_plan_assumptions user_plan_check_links user_plan_execution_contexts
+    user_plan_key_wrappers user_plan_learnings user_plan_reference_patterns
+    user_plan_revisions user_plans user_plan_verification_runs user_plan_verifications
+    user_task_execution_contexts user_task_key_wrappers user_work_dependencies webhooks
+    workspace_change_archives signup_funnel_daily workflow_chat_deliveries daily_inspiration_defaults
+""".split())
+WORKFLOW_WRITE_COLLECTIONS = (
+    "workflow_assistant_proposals,workflow_chat_notifications,workflow_encrypted_blobs,workflow_input_events,"
+    "workflow_input_mutations,workflow_input_sessions,workflow_runs,"
+    "workflow_template_projections,workflow_triggers"
+)
+AUDITED_WRITE_AREAS = frozenset({
+    "writes", "workflow-writes", "server-admins", "email-feedback", "account-profile", "billing-items",
+    "server-admin-projection", "account-security-metadata",
+})
+AUDIT_SETTING = "OPENMATES_DATA_WRITE_ACCOUNTABILITY"
+AREAS = {
+    "chat": {
+        "workloads": (
+            Workload("openmates_items_reader", "om_data_items_read",
+                     "OPENMATES_DATA_ITEMS_DATABASE_URL", "OPENMATES_DATA_ITEMS_TOKEN"),
+            Workload("openmates_items_writer", "om_data_items_write",
+                     "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),
+            Workload("openmates_chat_window_reader", "om_data_chat_message_window_read",
+                     "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL", "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN"),
+            Workload("openmates_chat_sync_reader", "om_data_chat_sync_read",
+                     "OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL", "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN"),
+        ),
+        "rust": {
+            "OPENMATES_DATA_ITEMS_BACKEND": "rust",
+            "OPENMATES_DATA_ITEMS_COLLECTIONS": CHAT_COLLECTIONS,
+            "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": CHAT_COLLECTIONS,
+            "OPENMATES_CHAT_MESSAGE_WINDOW_BACKEND": "rust",
+            "OPENMATES_CHAT_SYNC_FEED_BACKEND": "rust",
+        },
+        "directus": {
+            "OPENMATES_DATA_ITEMS_BACKEND": "directus",
+            "OPENMATES_CHAT_MESSAGE_WINDOW_BACKEND": "directus",
+            "OPENMATES_CHAT_SYNC_FEED_BACKEND": "directus",
+        },
+    },    "voice": {
+        # Needs chat on Rust (same gateway logins); rolling voice back keeps chat on Rust.
+        "requires": ("chat", "rust"),
+        "workloads": (
+            Workload("openmates_items_reader", "om_data_items_read",
+                     "OPENMATES_DATA_ITEMS_DATABASE_URL", "OPENMATES_DATA_ITEMS_TOKEN"),
+            Workload("openmates_items_writer", "om_data_items_write",
+                     "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),
+        ),
+        "rust": {
+            "OPENMATES_DATA_ITEMS_COLLECTIONS": VOICE_COLLECTIONS,
+            "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": VOICE_COLLECTIONS,
+        },
+        "directus": {
+            "OPENMATES_DATA_ITEMS_COLLECTIONS": CHAT_COLLECTIONS,
+            "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": CHAT_COLLECTIONS,
+        },
+    },    "files": {
+        # Stacked on voice; rolling files back keeps chat and voice on Rust.
+        "requires": ("voice", "rust"),
+        "workloads": (
+            Workload("openmates_items_reader", "om_data_items_read",
+                     "OPENMATES_DATA_ITEMS_DATABASE_URL", "OPENMATES_DATA_ITEMS_TOKEN"),
+            Workload("openmates_items_writer", "om_data_items_write",
+                     "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),
+        ),
+        "rust": {
+            "OPENMATES_DATA_ITEMS_COLLECTIONS": FILES_COLLECTIONS,
+            "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": FILES_COLLECTIONS,
+        },
+        "directus": {
+            "OPENMATES_DATA_ITEMS_COLLECTIONS": VOICE_COLLECTIONS,
+            "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": VOICE_COLLECTIONS,
+        },
+    },    "reads": {
+        # Every remaining collection and /users read through Rust; writes keep the
+        # parity-tested lists. Proven by the schema sweep of every collection plus a
+        # replay of real dev queries against Directus and Rust.
+        "requires": ("files", "rust"),
+        "workloads": (
+            Workload("openmates_items_reader", "om_data_items_read",
+                     "OPENMATES_DATA_ITEMS_DATABASE_URL", "OPENMATES_DATA_ITEMS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_DATA_ITEMS_COLLECTIONS": "*"},
+        "directus": {"OPENMATES_DATA_ITEMS_COLLECTIONS": FILES_COLLECTIONS},
+    },
+    "writes": {
+        # Writes of the remaining everyday tables (migrations 0016-0018, Projects and
+        # archive rollout markers included); billing records, server admins and
+        # /users stay Directus writes.
+        "requires": ("reads", "rust"),
+        "migration_through": "0024_items_write_accountability.sql",
+        "workloads": (
+            Workload("openmates_items_writer", "om_data_items_write",
+                     "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": EVERYDAY_WRITE_COLLECTIONS},
+        "directus": {"OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": FILES_COLLECTIONS},
+    },
+    "workflow-writes": {
+        "requires": ("writes", "rust"),
+        "migration_through": "0024_items_write_accountability.sql",
+        "workloads": (
+            Workload("openmates_items_writer", "om_data_items_write",
+                     "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS": WORKFLOW_WRITE_COLLECTIONS},
+        "directus": {"OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS": ""},
+    },
+    "server-admins": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0024_items_write_accountability.sql",
+        "workloads": (
+            Workload("openmates_server_admin_writer", "om_data_server_admin_write",
+                     "OPENMATES_DATA_SERVER_ADMIN_DATABASE_URL", "OPENMATES_DATA_SERVER_ADMIN_TOKEN"),
+        ),
+        "rust": {"OPENMATES_SERVER_ADMIN_WRITE_BACKEND": "rust"},
+        "directus": {"OPENMATES_SERVER_ADMIN_WRITE_BACKEND": "directus"},
+    },
+    "privacy-snapshot": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0023_personal_privacy_snapshot.sql",
+        "workloads": (
+            Workload("openmates_privacy_snapshot_reader", "om_data_privacy_snapshot",
+                     "OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL", "OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PRIVACY_SNAPSHOT_BACKEND": "rust"},
+        "directus": {"OPENMATES_PRIVACY_SNAPSHOT_BACKEND": "directus"},
+    },
+    "email-feedback": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0025_email_feedback_writer.sql",
+        "workloads": (
+            Workload("openmates_items_writer", "om_data_items_write",
+                     "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),
+            Workload("openmates_email_feedback_writer", "om_data_email_feedback_write",
+                     "OPENMATES_DATA_EMAIL_FEEDBACK_DATABASE_URL", "OPENMATES_DATA_EMAIL_FEEDBACK_TOKEN"),
+        ),
+        "rust": {"OPENMATES_EMAIL_FEEDBACK_BACKEND": "rust"},
+        "directus": {"OPENMATES_EMAIL_FEEDBACK_BACKEND": "directus"},
+    },
+    "account-profile": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0026_account_profile_writer.sql",
+        "workloads": (
+            Workload("openmates_account_profile_writer", "om_data_account_profile_write",
+                     "OPENMATES_DATA_ACCOUNT_PROFILE_DATABASE_URL", "OPENMATES_DATA_ACCOUNT_PROFILE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_PROFILE_WRITE_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_PROFILE_WRITE_BACKEND": "directus"},
+    },
+    "workflow-authoring-reads": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0027_workflow_authoring_reads.sql",
+        "workloads": (
+            Workload("openmates_workflow_authoring_reader", "om_data_workflow_authoring_read",
+                     "OPENMATES_DATA_WORKFLOW_AUTHORING_READ_DATABASE_URL", "OPENMATES_DATA_WORKFLOW_AUTHORING_READ_TOKEN"),
+        ),
+        "rust": {"OPENMATES_WORKFLOW_AUTHORING_READ_BACKEND": "rust"},
+        "directus": {"OPENMATES_WORKFLOW_AUTHORING_READ_BACKEND": "directus"},
+    },
+    "session-revocation": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0028_session_revocation.sql",
+        "workloads": (
+            Workload("openmates_session_revoker", "om_data_session_revoke",
+                     "OPENMATES_DATA_SESSION_REVOCATION_DATABASE_URL", "OPENMATES_DATA_SESSION_REVOCATION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_SESSION_REVOCATION_BACKEND": "rust"},
+        "directus": {"OPENMATES_SESSION_REVOCATION_BACKEND": "directus"},
+    },
+    "billing-items": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0029_billing_item_writer.sql",
+        "workloads": (
+            Workload("openmates_billing_item_writer", "om_data_billing_items_write",
+                     "OPENMATES_DATA_BILLING_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_BILLING_ITEMS_WRITE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_BILLING_ITEMS_BACKEND": "rust"},
+        "directus": {"OPENMATES_BILLING_ITEMS_BACKEND": "directus"},
+    },
+    "sync-hints": {
+        "migration_through": "0030_sync_commit_listener.sql",
+        "workloads": (
+            Workload("openmates_sync_commit_listener", "om_data_sync_commit_listener",
+                     "OPENMATES_DATA_SYNC_HINTS_DATABASE_URL", "OPENMATES_DATA_SYNC_HINTS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_SYNC_HINTS_BACKEND": "rust"},
+        "directus": {"OPENMATES_SYNC_HINTS_BACKEND": "directus"},
+    },
+    "workflow-run-status": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0031_workflow_run_status.sql",
+        "workloads": (
+            Workload("openmates_workflow_run_status_writer", "om_data_workflow_run_status",
+                     "OPENMATES_DATA_WORKFLOW_RUN_STATUS_DATABASE_URL", "OPENMATES_DATA_WORKFLOW_RUN_STATUS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_WORKFLOW_RUN_STATUS_BACKEND": "rust"},
+        "directus": {"OPENMATES_WORKFLOW_RUN_STATUS_BACKEND": "directus"},
+    },
+    "embed-scoped-reads": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0032_embed_scoped_reader.sql",
+        "workloads": (
+            Workload("openmates_embed_scoped_reader", "om_data_embed_scoped_read",
+                     "OPENMATES_DATA_EMBED_SCOPED_READ_DATABASE_URL", "OPENMATES_DATA_EMBED_SCOPED_READ_TOKEN"),
+        ),
+        "rust": {"OPENMATES_EMBED_SCOPED_READ_BACKEND": "rust"},
+        "directus": {"OPENMATES_EMBED_SCOPED_READ_BACKEND": "directus"},
+    },
+    "chat-recovery-status": {
+        "requires": ("chat", "rust"),
+        "migration_through": "0033_chat_recovery_status_reader.sql",
+        "workloads": (
+            Workload("openmates_chat_recovery_status_reader", "om_data_chat_recovery_status",
+                     "OPENMATES_DATA_CHAT_RECOVERY_STATUS_DATABASE_URL", "OPENMATES_DATA_CHAT_RECOVERY_STATUS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_RECOVERY_STATUS_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_RECOVERY_STATUS_BACKEND": "directus"},
+    },
+    "personal-charge-read": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0034_personal_charge_receipt.sql",
+        "workloads": (
+            Workload("openmates_personal_charge_reader", "om_data_personal_charge_read",
+                     "OPENMATES_DATA_PERSONAL_CHARGE_READ_DATABASE_URL", "OPENMATES_DATA_PERSONAL_CHARGE_READ_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PERSONAL_CHARGE_READ_BACKEND": "rust"},
+        "directus": {"OPENMATES_PERSONAL_CHARGE_READ_BACKEND": "directus"},
+    },
+    "chat-queue-reads": {
+        "requires": ("chat", "rust"),
+        "migration_through": "0035_chat_queue_reader.sql",
+        "workloads": (
+            Workload("openmates_chat_queue_reader", "om_data_chat_queue_read",
+                     "OPENMATES_DATA_CHAT_QUEUE_READ_DATABASE_URL", "OPENMATES_DATA_CHAT_QUEUE_READ_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_QUEUE_READ_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_QUEUE_READ_BACKEND": "directus"},
+    },
+    "chat-message-version": {
+        "requires": ("chat", "rust"),
+        "migration_through": "0036_chat_message_version_writer.sql",
+        "workloads": (
+            Workload("openmates_chat_message_version_writer", "om_data_chat_message_version",
+                     "OPENMATES_DATA_CHAT_MESSAGE_VERSION_DATABASE_URL", "OPENMATES_DATA_CHAT_MESSAGE_VERSION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_MESSAGE_VERSION_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_MESSAGE_VERSION_BACKEND": "directus"},
+    },
+    "server-admin-projection": {
+        "requires": ("server-admins", "rust"),
+        "migration_through": "0037_server_admin_account_projection.sql",
+        "workloads": (
+            Workload("openmates_server_admin_projection", "om_data_server_admin_projection",
+                     "OPENMATES_DATA_SERVER_ADMIN_PROJECTION_DATABASE_URL",
+                     "OPENMATES_DATA_SERVER_ADMIN_PROJECTION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_SERVER_ADMIN_PROJECTION_BACKEND": "rust"},
+        "directus": {"OPENMATES_SERVER_ADMIN_PROJECTION_BACKEND": "directus"},
+    },
+    "chat-sync-retention": {
+        "migration_through": "0038_chat_sync_retention.sql",
+        "workloads": (
+            Workload("openmates_chat_sync_retention", "om_data_chat_sync_retention",
+                     "OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL", None),
+        ),
+        "rust": {},
+        "directus": {},
+    },
+    "project-task-chat-deletion": {
+        "migration_through": "0039_project_task_chat_deletion.sql",
+        "workloads": (
+            Workload("openmates_project_task_chat_deletion", "om_data_project_task_chat_deletion",
+                     "OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_DATABASE_URL",
+                     "OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PROJECT_TASK_CHAT_DELETION_BACKEND": "rust"},
+        "directus": {"OPENMATES_PROJECT_TASK_CHAT_DELETION_BACKEND": "directus"},
+    },
+    "personal-refund": {
+        "migration_through": "0040_personal_refund_writer.sql",
+        "workloads": (
+            Workload("openmates_personal_refund_writer", "om_data_personal_refund",
+                     "OPENMATES_DATA_PERSONAL_REFUND_DATABASE_URL", "OPENMATES_DATA_PERSONAL_REFUND_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PERSONAL_REFUND_BACKEND": "rust"},
+        "directus": {"OPENMATES_PERSONAL_REFUND_BACKEND": "directus"},
+    },
+    "account-session-refresh": {
+        "migration_through": "0041_account_session_refresh.sql",
+        "workloads": (
+            Workload("openmates_account_session_refresh", "om_data_account_session_refresh",
+                     "OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL",
+                     "OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_SESSION_REFRESH_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_SESSION_REFRESH_BACKEND": "directus"},
+    },
+    "account-security-metadata": {
+        "migration_through": "0042_account_security_metadata.sql",
+        "workloads": (
+            Workload("openmates_account_security_metadata", "om_data_account_security_metadata",
+                     "OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL",
+                     "OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_SECURITY_METADATA_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_SECURITY_METADATA_BACKEND": "directus"},
+    },
+    "inference-dispatch-receipt": {
+        "migration_through": "0043_inference_dispatch_receipt.sql",
+        "workloads": (
+            Workload("openmates_inference_dispatch_receipt", "om_data_inference_dispatch_receipt",
+                     "OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL",
+                     "OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_TOKEN"),
+        ),
+        "rust": {"OPENMATES_INFERENCE_DISPATCH_RECEIPT_BACKEND": "rust"},
+        "directus": {"OPENMATES_INFERENCE_DISPATCH_RECEIPT_BACKEND": "directus"},
+    },
+    "provider-spend": {
+        "migration_through": "0045_provider_spend_writer.sql",
+        "workloads": (
+            Workload("openmates_provider_spend_reader", "om_data_provider_spend_read",
+                     "OPENMATES_DATA_PROVIDER_SPEND_READ_DATABASE_URL", "OPENMATES_DATA_PROVIDER_SPEND_READ_TOKEN"),
+            Workload("openmates_provider_spend_writer", "om_data_provider_spend_write",
+                     "OPENMATES_DATA_PROVIDER_SPEND_WRITE_DATABASE_URL", "OPENMATES_DATA_PROVIDER_SPEND_WRITE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PROVIDER_SPEND_BACKEND": "rust"},
+        "directus": {"OPENMATES_PROVIDER_SPEND_BACKEND": "directus"},
+    },
+    "project-task-sync-snapshot": {
+        "migration_through": "0046_project_task_sync_snapshot.sql",
+        "workloads": (
+            Workload("openmates_project_task_sync_snapshot", "om_data_project_task_sync_snapshot",
+                     "OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_DATABASE_URL",
+                     "OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PROJECT_TASK_SYNC_SNAPSHOT_BACKEND": "rust"},
+        "directus": {"OPENMATES_PROJECT_TASK_SYNC_SNAPSHOT_BACKEND": "directus"},
+    },
+    "specification-write": {
+        "migration_through": "0047_specification_writer.sql",
+        "workloads": (
+            Workload("openmates_specification_writer", "om_data_specification_write",
+                     "OPENMATES_DATA_SPECIFICATION_WRITE_DATABASE_URL", "OPENMATES_DATA_SPECIFICATION_WRITE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_SPECIFICATION_WRITE_BACKEND": "rust"},
+        "directus": {"OPENMATES_SPECIFICATION_WRITE_BACKEND": "directus"},
+    },
+    "account-session-login": {
+        "migration_through": "0048_account_session_login.sql",
+        "workloads": (
+            Workload("openmates_account_session_login", "om_data_account_session_login",
+                     "OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_DATABASE_URL", "OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_SESSION_LOGIN_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_SESSION_LOGIN_BACKEND": "directus"},
+    },
+    "storage-metering": {
+        "migration_through": "0049_storage_usage_metering.sql",
+        "workloads": (
+            Workload("openmates_storage_metering", "om_data_storage_metering",
+                     "OPENMATES_DATA_STORAGE_METERING_DATABASE_URL", "OPENMATES_DATA_STORAGE_METERING_TOKEN"),
+        ),
+        "rust": {"OPENMATES_STORAGE_METERING_BACKEND": "rust"},
+        "directus": {"OPENMATES_STORAGE_METERING_BACKEND": "directus"},
+    },
+    "personal-charge-write": {
+        "migration_through": "0050_personal_charge_writer.sql",
+        "workloads": (
+            Workload("openmates_personal_charge_writer", "om_data_personal_charge_write",
+                     "OPENMATES_DATA_PERSONAL_CHARGE_WRITE_DATABASE_URL", "OPENMATES_DATA_PERSONAL_CHARGE_WRITE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PERSONAL_CHARGE_WRITE_BACKEND": "rust"},
+        "directus": {"OPENMATES_PERSONAL_CHARGE_WRITE_BACKEND": "directus"},
+    },
+}
+
+
+def read_env(path: Path) -> dict[str, str]:
+    """Parse simple KEY=VALUE lines; later lines win, as in Compose."""
+    values: dict[str, str] = {}
+    if path.is_file():
+        for line in path.read_text().splitlines():
+            key, sep, value = line.partition("=")
+            if sep and _KEY.match(key.strip()):
+                values[key.strip()] = value.strip()
+    return values
+
+
+def update_env(path: Path, changes: dict[str, str]) -> None:
+    """Replace or append keys in place, keeping every other line and the file mode."""
+    for key, value in changes.items():
+        if not _KEY.match(key) or "\n" in value:
+            raise ValueError(f"Refusing an invalid setting for {key}")
+    lines = path.read_text().splitlines() if path.is_file() else []
+    seen = set()
+    out = []
+    for line in lines:
+        key = line.partition("=")[0].strip()
+        if key in changes:
+            if key in seen:
+                continue
+            out.append(f"{key}={changes[key]}")
+            seen.add(key)
+        else:
+            out.append(line)
+    out.extend(f"{key}={value}" for key, value in changes.items() if key not in seen)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    temporary = path.with_name(path.name + ".tmp")
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as handle:
+        handle.write("\n".join(out) + "\n")
+    os.chmod(temporary, mode)
+    os.replace(temporary, path)
+
+
+def psql(sql: str, *, single_transaction: bool = False) -> str:
+    """Run SQL from stdin as the database owner inside the dev database container."""
+    flags = "--single-transaction " if single_transaction else ""
+    result = subprocess.run(
+        ["docker", "exec", "-i", DB_CONTAINER, "sh", "-c",
+         f'exec psql -X -At -v ON_ERROR_STOP=1 {flags}-U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -'],
+        input=sql, text=True, capture_output=True, timeout=120, check=False,
+    )
+    if result.returncode:
+        # psql may quote the failing statement; hide any generated password in it.
+        stderr = re.sub(r"[0-9a-f]{64}", "<redacted>", result.stderr.strip())
+        raise RuntimeError(f"psql failed: {stderr[-600:]}")
+    return result.stdout
+
+
+def apply_migrations() -> list[str]:
+    """Apply new migration files in name order and record their hashes."""
+    ledger = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {}
+    applied = []
+    for migration in sorted(MIGRATIONS.glob("*.sql")):
+        digest = hashlib.sha256(migration.read_bytes()).hexdigest()
+        if migration.name in ledger:
+            if ledger[migration.name] != digest:
+                raise RuntimeError(f"{migration.name} changed after it was applied; add a new migration instead")
+            continue
+        psql(migration.read_text(), single_transaction=True)
+        ledger[migration.name] = digest
+        LEDGER.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        LEDGER.write_text(json.dumps(ledger, indent=1, sort_keys=True) + "\n")
+        applied.append(migration.name)
+    return applied
+
+
+def pending_migrations() -> list[str]:
+    """Migration files the host ledger has not recorded as applied yet."""
+    ledger = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {}
+    return [m.name for m in sorted(MIGRATIONS.glob("*.sql")) if m.name not in ledger]
+
+
+def provision_audit_identity(root_env: dict[str, str]) -> None:
+    """Use the same service actor as existing authenticated Directus writes."""
+    email = root_env.get("DATABASE_ADMIN_EMAIL", "").strip()
+    if not email:
+        raise RuntimeError("The audit identity requires the configured CMS service actor")
+    email_hex = email.encode("utf-8").hex()
+    result = psql(
+        "WITH candidates AS ("
+        " SELECT id FROM public.directus_users WHERE status = 'active'"
+        f" AND lower(email) = lower(convert_from(decode('{email_hex}', 'hex'), 'UTF8'))"
+        "), updated AS ("
+        " INSERT INTO public.openmates_data_audit_identity (singleton, actor)"
+        " SELECT true, id FROM candidates WHERE (SELECT count(*) FROM candidates) = 1"
+        " ON CONFLICT (singleton) DO UPDATE SET actor = excluded.actor RETURNING 1"
+        ") SELECT count(*) FROM updated;"
+    )
+    if result.strip() != "1":
+        raise RuntimeError("The configured CMS service actor did not resolve to one active account")
+
+
+def provision(area: str, rotate: bool) -> None:
+    """Create or reuse the area's logins and write their credentials."""
+    applied = apply_migrations()
+    print(f"migrations applied now: {', '.join(applied) or 'none (all recorded)'}")
+    database = read_env(ROOT_ENV).get("DATABASE_NAME")
+    if not database or not re.fullmatch(r"[A-Za-z0-9_]+", database):
+        raise RuntimeError("DATABASE_NAME is missing or invalid in the root .env")
+    data_env = read_env(DATA_ENV)
+    root_env = read_env(ROOT_ENV)
+    data_changes: dict[str, str] = {}
+    root_changes: dict[str, str] = {"OPENMATES_DATA_URL": SERVICE_URL}
+    if area in AUDITED_WRITE_AREAS:
+        provision_audit_identity(root_env)
+        data_changes[AUDIT_SETTING] = "required"
+    for workload in AREAS[area]["workloads"]:
+        if not _LOGIN.match(workload.login):
+            raise RuntimeError(f"Invalid login name {workload.login}")
+        existing = data_env.get(workload.url_env, "")
+        match = re.fullmatch(rf"postgres://{workload.login}:([0-9a-f]{{64}})@{DB_HOST}/{database}", existing)
+        password = match.group(1) if match and not rotate else secrets.token_hex(32)
+        psql(
+            "DO $do$ BEGIN\n"
+            f"  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{workload.login}') THEN\n"
+            f"    CREATE ROLE {workload.login} LOGIN INHERIT;\n"
+            "  END IF;\n"
+            "END $do$;\n"
+            f"ALTER ROLE {workload.login} WITH LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+            f"NOREPLICATION NOBYPASSRLS PASSWORD '{password}';\n"
+            f"GRANT {workload.group} TO {workload.login};\n"
+        )
+        data_changes[workload.url_env] = f"postgres://{workload.login}:{password}@{DB_HOST}/{database}"
+        if workload.token_env:
+            token = root_env.get(workload.token_env, "")
+            if rotate or not re.fullmatch(r"[0-9a-f]{64}", token):
+                token = secrets.token_hex(32)
+            data_changes[workload.token_env] = token
+            root_changes[workload.token_env] = token
+        print(f"workload {workload.login}: login ready, member of {workload.group}")
+    update_env(DATA_ENV, data_changes)
+    os.chmod(DATA_ENV, 0o600)
+    update_env(ROOT_ENV, root_changes)
+    print(f"credentials written to {DATA_ENV} (600) and the root .env; values not shown")
+
+
+def python_services() -> list[str]:
+    """Running Compose services that run the API image (API, workers, scheduler)."""
+    output = subprocess.run(
+        ["docker", "ps", "--filter", f"label=com.docker.compose.project={CORE_PROJECT}",
+         "--format", '{{.Label "com.docker.compose.service"}} {{.Image}}'],
+        text=True, capture_output=True, check=True, timeout=30,
+    ).stdout
+    services = sorted({line.split()[0] for line in output.splitlines()
+                       if re.search(r"openmates-(api|docs-worker):|dev-celery", line)})
+    if "api" not in services:
+        raise RuntimeError("The API service is not running; refusing a partial switch")
+    return services
+
+
+def _is_active(root_env: dict[str, str], switches: dict[str, str]) -> bool:
+    """True when the root env already applies these switches.
+
+    Collection lists are cumulative (chat, then voice, then files), so a list
+    counts as applied when all its tables are routed; other switches must match.
+    """
+    for key, value in switches.items():
+        if "COLLECTIONS" in key:
+            routed = set(root_env.get(key, "").split(","))
+            if "*" not in routed and not set(value.split(",")) <= routed:
+                return False
+        elif root_env.get(key) != value:
+            return False
+    return True
+
+
+# Directus caches GET responses (CACHE_ENABLED). Writes through Rust do not purge
+# that cache, so reads returning to Directus must start from an empty cache.
+CLEAR_DIRECTUS_CACHE = """
+import asyncio, httpx
+from backend.core.api.app.services.directus.directus import DirectusService
+async def main():
+    service = DirectusService()
+    token = await service.ensure_auth_token(admin_required=True)
+    async with httpx.AsyncClient(trust_env=False) as client:
+        response = await client.post(f"{service.base_url}/utils/cache/clear",
+                                     headers={"Authorization": f"Bearer {token}"})
+    response.raise_for_status()
+asyncio.run(main())
+"""
+
+
+def clear_directus_cache() -> None:
+    """Empty the Directus response cache through its admin endpoint, via the api container."""
+    subprocess.run(["docker", "exec", "-w", "/app", "api", "python3", "-c", CLEAR_DIRECTUS_CACHE],
+                   check=True, capture_output=True, text=True)
+    print("cleared the Directus item cache")
+
+
+def switch(area: str, target: str, session: str, dry_run: bool) -> None:
+    """Set the area's switches and recreate every Python service so all read the same values."""
+    if area == "chat-sync-retention":
+        switch_chat_sync_retention(target, dry_run)
+        return
+    if target == "rust":
+        root_env = read_env(ROOT_ENV)
+        missing = [w.token_env for w in AREAS[area]["workloads"] if w.token_env and not root_env.get(w.token_env)]
+        if missing or not root_env.get("OPENMATES_DATA_URL"):
+            raise RuntimeError(f"Run provision --area {area} first (missing: {', '.join(missing) or 'URL'})")
+        # A switch only rebuilds the Python services; grants for newly routed tables
+        # come from migrations, which provision applies.
+        pending = pending_migrations()
+        if through := AREAS[area].get("migration_through"):
+            pending = [name for name in pending if name <= through]
+        if pending:
+            raise RuntimeError(f"Run provision --area {area} first (pending migrations: {', '.join(pending)})")
+        if required := AREAS[area].get("requires"):
+            base, base_target = required
+            if not _is_active(root_env, AREAS[base][base_target]):
+                raise RuntimeError(f"Switch {base} to {base_target} before {area}")
+        for key, writes in AREAS[area]["rust"].items():
+            if key.endswith("_WRITE_COLLECTIONS") and writes:
+                if gaps := data_layer_trigger_grants.missing_grants(psql, writes.split(",")):
+                    raise RuntimeError("Items writer lacks grants that triggers need: " + "; ".join(gaps))
+        if area in AUDITED_WRITE_AREAS:
+            audit_env = f"{AUDIT_SETTING}=required"
+            active = subprocess.run(
+                ["docker", "inspect", "--format",
+                 '{{range .Config.Env}}{{if eq . "' + audit_env + '"}}enabled{{end}}{{end}}', "data-layer"],
+                check=True, capture_output=True, text=True, timeout=30,
+            ).stdout.strip()
+            if active != "enabled":
+                raise RuntimeError("Provision and restart the data layer with write accountability before switching")
+    changes = AREAS[area][target]
+    services = python_services()
+    print(f"{area} -> {target}: " + ", ".join(f"{k}={v if 'COLLECTIONS' not in k else '<list>'}"
+                                              for k, v in changes.items()))
+    print(f"recreating: {', '.join(services)}")
+    if dry_run:
+        return
+    update_env(ROOT_ENV, dict(changes))
+    command = [sys.executable, str(REPO / "scripts" / "sessions.py"), "docker", "restart",
+               "--session", session, "--build"]
+    for service in services:
+        command += ["--service", service]
+    subprocess.run(command, check=True, cwd=REPO)
+    if target == "directus":
+        clear_directus_cache()
+
+
+def switch_chat_sync_retention(target: str, dry_run: bool) -> None:
+    """Select the hourly retention process through the shared durable switch."""
+    if target == "rust":
+        setting = "OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL"
+        process_env = subprocess.run(
+            ["docker", "inspect", "--format",
+             '{{range .Config.Env}}{{if eq (index (split . "=") 0) "' + setting + '"}}configured{{end}}{{end}}',
+             "data-layer"],
+            check=True, capture_output=True, text=True, timeout=30,
+        )
+        if process_env.stdout.strip() != "configured" or not read_env(DATA_ENV).get(setting):
+            raise RuntimeError("Provision and restart the data layer with its retention login before switching")
+        legacy = subprocess.run(
+            ["docker", "exec", "cms", "grep", "-qF", "public.openmates_prune_chat_sync_changes(false)",
+             "/directus/extensions/chat-sync/dist/index.js"],
+            check=False, capture_output=True, timeout=30,
+        )
+        if legacy.returncode:
+            raise RuntimeError("Deploy the Directus retention switch support before selecting Rust")
+    print(f"chat-sync-retention -> {target} (database setting)")
+    if dry_run:
+        return
+    use_rust = "true" if target == "rust" else "false"
+    result = psql(
+        "WITH switched AS (UPDATE public.openmates_chat_sync_retention "
+        f"SET use_rust = {use_rust} WHERE singleton RETURNING 1) SELECT count(*) FROM switched;"
+    )
+    if result.strip() != "1":
+        raise RuntimeError("The chat sync retention setting is unavailable")
+
+
+def status() -> None:
+    """Show switches and configured workloads without any secret value."""
+    root_env = read_env(ROOT_ENV)
+    data_env = read_env(DATA_ENV)
+    ledger = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {}
+    for area, config in AREAS.items():
+        switches = {k: root_env.get(k, "(unset: directus)") for k in config["directus"]}
+        if area == "chat-sync-retention" and config["migration_through"] in ledger:
+            switches["backend"] = psql(
+                "SELECT CASE WHEN use_rust THEN 'rust' ELSE 'directus' END "
+                "FROM public.openmates_chat_sync_retention WHERE singleton;"
+            ).strip()
+        print(f"{area}: {json.dumps(switches)}")
+        for workload in config["workloads"]:
+            configured = bool(data_env.get(workload.url_env)) and (
+                not workload.token_env or bool(root_env.get(workload.token_env))
+            )
+            print(f"  {workload.login}: {'configured' if configured else 'not configured'}")
+    print(f"migrations recorded: {len(ledger)} of {len(list(MIGRATIONS.glob('*.sql')))}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p_provision = sub.add_parser("provision", help="Apply migrations and create the area's logins")
+    p_provision.add_argument("--area", choices=sorted(AREAS), required=True)
+    p_provision.add_argument("--rotate", action="store_true", help="Replace existing passwords and tokens")
+    p_switch = sub.add_parser("switch", help="Route an area to rust or back to directus")
+    p_switch.add_argument("--area", choices=sorted(AREAS), required=True)
+    p_switch.add_argument("--to", choices=("rust", "directus"), required=True)
+    p_switch.add_argument("--session", required=True, help="sessions.py ID used for the coordinated restart")
+    p_switch.add_argument("--dry-run", action="store_true")
+    sub.add_parser("status", help="Show switches and configured workloads")
+    args = parser.parse_args()
+    if args.command == "provision":
+        provision(args.area, args.rotate)
+    elif args.command == "switch":
+        switch(args.area, args.to, args.session, args.dry_run)
+    else:
+        status()
+
+
+if __name__ == "__main__":
+    main()

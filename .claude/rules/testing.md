@@ -61,7 +61,19 @@ paths:
   `vite`/`svelte-kit`/`pnpm build`, local
   headless-browser benches) may run on the dev server only through
   `python3 scripts/heavy_slot.py run -- <command>`. `.claude/hooks/bash-guard.sh`
-  blocks direct runs. One heavy command per chat at a time; parallel lanes
+  blocks direct runs. For every other project on the host (and Codex chats),
+  `scripts/dev_host_heavy_hook.py` runs from the user-level Claude and Codex
+  hooks and refuses builds and test suites before they start (no override;
+  this includes project wrappers like `scripts/cargo.sh test`, Go, Bun, Deno,
+  make/just, JVM, CMake/Ninja and PlatformIO builds) and names the command
+  to run instead: `e2b-run [--cwd DIR] -- <command>` (`scripts/e2b_run.py`,
+  the same in every project: uploads the checkout including uncommitted
+  files, installs JS dependencies from the lockfile, streams output, copies
+  created files back; in OpenMates it hands plain commands to heavy_slot).
+  Agent shells also get PATH shims (`scripts/agent_shims.py`) that send
+  builds started by scripts, git hooks and Makefiles to `e2b-run` instead;
+  the connector's workload watchdog stops any that still start (SIGTERM, then
+  SIGKILL after 8 s). One heavy command per chat at a time; parallel lanes
   queue, they never bypass it.
   - E2B first: `cargo test/check/clippy/build` (host target), `vitest` without
     `-u`, the translation build, `svelte-check`/`svelte-kit sync` and Playwright
@@ -306,3 +318,10 @@ tooling follow the normal delivery rules above.
 5. No video means not done: do not mark the Task Done or call the work
    verified. If capture is impossible, say why and what is unproven; only the
    user can waive the video.
+
+## E2B and CI usage is pre-approved (owner, 19 Dec)
+E2B and GitHub CI test runs, including private sandboxes (private cloud overlay,
+payment providers in test mode, throwaway database deleted after each run), never
+need owner approval. Keep a technical per-run cap as a default safety limit, but
+never ask Marco about E2B/CI usage, sandboxes or caps. Missing test-mode provider
+keys: send only `openmates server env set <NAME>` commands, never ask for values.

@@ -25,7 +25,7 @@ struct NativeCompiledPersonalPrivacy: Equatable, Sendable {
         let accountSettings: [String: Any]
         if let encrypted = snapshot["encrypted_settings"] as? String { accountSettings = try await object(encrypted) }
         else { accountSettings = [:] }
-        var enabled = true, disabled = Set<String>(), entries: [PersonalDataForDetection] = [], keys = Set<String>()
+        var enabled = true, disabled = PIIPrivacySettings.defaultDisabledCategories, neverFlag = Set<String>(), entries: [PersonalDataForDetection] = [], keys = Set<String>()
         var ids = Set<String>(), preferenceFound = false
         for row in memories {
             guard let id = row["id"] as? String, !id.isEmpty, ids.insert(id).inserted,
@@ -40,8 +40,16 @@ struct NativeCompiledPersonalPrivacy: Equatable, Sendable {
                 guard !preferenceFound else { throw NativePersonalPrivacyError.invalidSnapshot }
                 preferenceFound = true
                 enabled = body["masterEnabled"] as? Bool != false
-                if let categories = body["categories"] as? [String: Bool] { disabled = Set(categories.filter { !$0.value }.map(\.key)) }
-                else if body["categories"] != nil { throw NativePersonalPrivacyError.invalidSnapshot }
+                if let categories = body["categories"] as? [String: Bool] {
+                    for (key, on) in categories { if on { disabled.remove(key) } else { disabled.insert(key) } }
+                } else if body["categories"] != nil { throw NativePersonalPrivacyError.invalidSnapshot }
+                if let words = body["neverFlag"] as? [[String: Any]] {
+                    neverFlag = Set(words.compactMap { row -> String? in
+                        guard row["enabled"] as? Bool != false, let word = row["word"] as? String else { return nil }
+                        let normalized = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                        return normalized.isEmpty ? nil : normalized
+                    })
+                }
             } else if type == "personal_data_entry", body["enabled"] as? Bool != false {
                 guard let text = body["textToHide"] as? String, let replacement = body["replaceWith"] as? String else { throw NativePersonalPrivacyError.invalidSnapshot }
                 let address = (body["addressLines"] as? [String: Any] ?? [:]).values.compactMap { $0 as? String }
@@ -53,7 +61,7 @@ struct NativeCompiledPersonalPrivacy: Equatable, Sendable {
             keys.insert("openmates-memories")
         }
         return Self(settings: PIIPrivacySettings(masterEnabled: enabled, disabledCategories: disabled,
-            personalDataEntries: entries.sorted { $0.id < $1.id }), metadataKeys: keys.sorted())
+            personalDataEntries: entries.sorted { $0.id < $1.id }, neverFlagWords: neverFlag), metadataKeys: keys.sorted())
     }
 }
 

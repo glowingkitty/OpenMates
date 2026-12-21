@@ -457,6 +457,7 @@ async def _run_mocked_protocol_guard_main_processor(
     )
 
     request_data = SimpleNamespace(
+        project_fence_bases=None,
         chat_id="chat-1",
         message_id="message-1",
         user_id="user-1",
@@ -1188,6 +1189,10 @@ async def test_named_project_replacement_needs_only_one_model_call_after_commit(
         "write_back": {"committed": [read.path] if committed else []},
     })
     monkeypatch.setattr(project_read_fanout, "run_read_text_in_sandbox", sandbox)
+    # A consenting hosted Project writes edits as diff fences (covered by the warm-edit
+    # tests); this test exercises the named-file tool-call path, so fence mode is off.
+    from backend.apps.ai.processing import project_code_fence_commit
+    monkeypatch.setattr(project_code_fence_commit, "project_code_fence_mode", AsyncMock(return_value=False))
     client = asyncio.get_running_loop().create_future()
     client.set_result(None)
     cache = SimpleNamespace(client=client, get=AsyncMock(return_value=None), set=AsyncMock(return_value=True))
@@ -1290,7 +1295,7 @@ async def test_browse_form_guidance_loads_only_when_browse_is_selected(monkeypat
     )
     prompt = calls[0]["system_prompt"]
     assert ("Filling a web form together with the user" in prompt) is (selected == ["web-browse"])
-    assert "Never submit, send or finish the form yourself" in prompt or selected != ["web-browse"]
+    assert "wait for the user's explicit confirmation" in prompt or selected != ["web-browse"]
     # The session cap covers the whole form and cannot be raised later; a reached
     # cap is reported, never hidden behind claimed fills.
     assert ("`max_credits: 1000`" in prompt and "`budget_exceeded`" in prompt) is (selected == ["web-browse"])
@@ -1324,7 +1329,7 @@ def _configured_baseline_search_skills():
 async def test_baseline_searches_reach_provider_without_preprocessing_selection(monkeypatch, selected_apps):
     from backend.apps.ai.processing.tool_generator import generate_tools_from_apps
     baseline = _configured_baseline_search_skills()
-    assert set(baseline) == {"web-search", "images-search"}
+    assert set(baseline) == {"web-search", "images-search", "videos-search"}
     _output, calls = await _run_mocked_protocol_guard_main_processor(
         monkeypatch, [["Answer without needing a search."]],
         discovered_apps_metadata=_baseline_search_test_catalog(),
@@ -1333,7 +1338,8 @@ async def test_baseline_searches_reach_provider_without_preprocessing_selection(
         on_tool_generation=lambda kwargs: generate_tools_from_apps(**kwargs),
     )
     assert len(calls) == 1
-    assert {tool["function"]["name"] for tool in calls[0]["tools"]} == set(baseline)
+    # The test catalogue has no videos app, so its baseline skill is not offered.
+    assert {tool["function"]["name"] for tool in calls[0]["tools"]} == set(baseline) - {"videos-search"}
     assert "WEB_APP_GUIDANCE" in calls[0]["system_prompt"]
     assert "IMAGES_APP_GUIDANCE" in calls[0]["system_prompt"]
     assert "UNRELATED_APP_GUIDANCE" not in calls[0]["system_prompt"]
@@ -1355,7 +1361,7 @@ async def test_baseline_searches_preserve_tool_permissions(monkeypatch, restrict
             "relevant_app_skills": ["web-read"] if restriction == "exact" else [],
             "user_requested_skills_only": restriction == "exact"},
         request_overrides={"user_preferences": {"apps_enabled": False}} if restriction == "disabled" else {},
-        all_mates_configs=[SimpleNamespace(id="mate-1", default_system_prompt="Mate guidance.",
+        all_mates_configs=[SimpleNamespace(id="mate-1", default_system_prompt="Mate guidance.", learning_mode_system_prompt="Learning.", voice_system_prompt="Voice.", voice_learning_mode_system_prompt="Voice learning.", collaborative_build_system_prompt=None,
             tools=[] if restriction == "mate-none" else ["web"])] if restriction.startswith("mate-") else [],
         always_include_skills=_configured_baseline_search_skills(),
         on_tool_generation=lambda kwargs: generate_tools_from_apps(**kwargs),
@@ -1453,7 +1459,7 @@ async def test_proven_first_turn_fact_omits_interactive_protocol_in_provider_pro
             "creator_and_used_model_instruction": identity,
         },
         all_mates_configs=[SimpleNamespace(
-            id="mate-1", default_system_prompt=persona, tools=None,
+            id="mate-1", default_system_prompt=persona, tools=None, learning_mode_system_prompt="Learning.", voice_system_prompt="Voice.", voice_learning_mode_system_prompt="Voice learning.", collaborative_build_system_prompt=None,
         )],
         user_overrides_for_main=SimpleNamespace(
             skills=None, wikipedia_references=[], has_overrides=False,
@@ -1483,7 +1489,10 @@ async def test_tool_guidance_matches_final_forwarded_capability(monkeypatch, for
     directus_service = None
     request_overrides = {}
     if forwarded_kind == "task_create":
-        task_context = TaskToolContext(user_id="user-1", chat_id="chat-1")
+        task_context = TaskToolContext(
+        user_id="user-1", chat_id="chat-1",
+        attached_tasks=[{"task_id": "task-1", "status": "open", "primary_chat_id": "chat-1", "version": 1}],
+    )
         monkeypatch.setattr(main_processor, "resolve_task_tool_context", AsyncMock(return_value=task_context))
         directus_service = SimpleNamespace(user_task=object())
         request_overrides["client_capabilities"] = ["task_update_jobs"]
@@ -1516,10 +1525,11 @@ async def test_tool_guidance_matches_final_forwarded_capability(monkeypatch, for
 
     assert len(calls) == 1
     primary = calls[0]["system_prompt"]
-    assert [tool["function"]["name"] for tool in calls[0]["tools"]] == [
-        {"task_create": "task_create", "app_skill": "web-search",
-         "start_sub_chats": "start_sub_chats"}[forwarded_kind]
-    ]
+    # Task creation is the inline task block; an attached open Task gets the runtime edit tools.
+    assert [tool["function"]["name"] for tool in calls[0]["tools"]] == {
+        "task_create": ["task_update", "task_complete", "task_move", "task_block"],
+        "app_skill": ["web-search"], "start_sub_chats": ["start_sub_chats"],
+    }[forwarded_kind]
     assert safety in primary
     assert main_processor.INTERACTIVE_QUESTIONS_INSTRUCTION in primary
     assert (discipline in primary) is not expose_subchats
@@ -1561,7 +1571,10 @@ async def test_simple_personal_turn_forwards_task_tool_only_for_task_intent(
     """Exercise the real main loop's Task boundary with a mocked provider."""
     from backend.apps.ai.processing.task_tool_context import TaskToolContext
 
-    task_lookup = AsyncMock(return_value=TaskToolContext(user_id="user-1", chat_id="chat-1"))
+    task_lookup = AsyncMock(return_value=TaskToolContext(
+        user_id="user-1", chat_id="chat-1",
+        attached_tasks=[{"task_id": "task-1", "status": "open", "primary_chat_id": "chat-1", "version": 1}],
+    ))
     monkeypatch.setattr(main_processor, "resolve_task_tool_context", task_lookup)
     output, calls = await _run_mocked_protocol_guard_main_processor(
         monkeypatch, [["Madrid."]],
@@ -1587,7 +1600,7 @@ async def test_simple_personal_turn_forwards_task_tool_only_for_task_intent(
 
     assert len(calls) == 1
     assert [tool["function"]["name"] for tool in calls[0]["tools"]] == (
-        ["task_create"] if expects_task_tool else []
+        ["task_update", "task_complete", "task_move", "task_block"] if expects_task_tool else []
     )
     assert task_lookup.await_count == int(expects_task_tool)
     assert "Madrid." in "".join(chunk for chunk in output if isinstance(chunk, str))
@@ -1852,7 +1865,7 @@ def test_personal_main_dispatch_applies_read_only_wallet_fit_before_provider(mon
     ))
     assert "admitted_max_tokens" not in exhausted_calls[0]
     assert "Must not reach provider." not in exhausted_output
-    assert exhausted_output[-1] == {"__main_processing_failure__": True, "reason": "stream_error"}
+    assert exhausted_output[-1] == {"__main_processing_failure__": True, "reason": "insufficient_credits"}
 
 
 # contract-test: supporting surface=gui.web assertions=billing.usage.receipt-token-breakdown
@@ -2462,6 +2475,35 @@ def test_diff_prompt_uses_directus_file_path_metadata_when_cache_misses() -> Non
     ) is True
 
 
+def test_first_turn_queries_both_embed_indexes_concurrently(monkeypatch) -> None:
+    async def check() -> bool:
+        cache_entered = asyncio.Event()
+        directus_entered = asyncio.Event()
+
+        async def cache_lookup(*args) -> bool:
+            cache_entered.set()
+            await directus_entered.wait()
+            return False
+
+        async def directus_lookup(*args) -> bool:
+            directus_entered.set()
+            await cache_entered.wait()
+            return True
+
+        from backend.apps.ai.processing import diffable_embed_prompt
+
+        monkeypatch.setattr(diffable_embed_prompt, "_has_diffable_embeds_in_cache", cache_lookup)
+        monkeypatch.setattr(diffable_embed_prompt, "_has_diffable_embeds_in_directus", directus_lookup)
+        request = SimpleNamespace(
+            chat_id="chat-1", recovery_task_id="task-1", chat_has_title=False, team_id=None,
+            is_incognito=False, is_anonymous=False, is_external=False, voice_mode=False,
+            message_history=[SimpleNamespace(role="user", content="Write a helper function.")],
+        )
+        return await asyncio.wait_for(_has_diffable_embeds_for_prompt(request), timeout=1)
+
+    assert asyncio.run(check()) is True
+
+
 def test_diff_prompt_skips_when_no_prior_embed_reference_exists() -> None:
     request = SimpleNamespace(
         message_history=[SimpleNamespace(role="user", content="Write a brand new helper function.")],
@@ -2775,6 +2817,8 @@ async def test_actual_safety_fixture_survives_every_answer_recovery_provider_req
 
 @pytest.mark.parametrize("container_present", [True, False])
 def test_diff_prompt_shared_config_prefers_container_with_repository_fallback(monkeypatch, tmp_path, container_present):
+    from backend.apps.ai.processing import diffable_embed_prompt
+
     container_config = tmp_path / "embed_types.yml"
     if container_present:
         container_config.write_text(
@@ -2784,30 +2828,35 @@ def test_diff_prompt_shared_config_prefers_container_with_repository_fallback(mo
     def lookup(value):
         return container_config if value == "/shared/config/embed_types.yml" else Path(value)
 
-    monkeypatch.setattr(main_processor, "Path", lookup)
-    main_processor._diffable_embed_types_from_shared_config.cache_clear()
+    monkeypatch.setattr(diffable_embed_prompt, "Path", lookup)
+    diffable_embed_prompt._diffable_embed_types_from_shared_config.cache_clear()
     try:
-        result = main_processor._diffable_embed_types_from_shared_config()
+        result = diffable_embed_prompt._diffable_embed_types_from_shared_config()
         if container_present:
             assert result == {"container-artifact"}
         else:
-            assert "sheet" in result
+            # The repository file no longer lists diff-editable types: the app
+            # metadata and the processor's fallback set own them.
+            assert result == set()
+            assert "sheet" in diffable_embed_prompt._FALLBACK_DIFF_EDITABLE_EMBED_TYPES
     finally:
-        main_processor._diffable_embed_types_from_shared_config.cache_clear()
+        diffable_embed_prompt._diffable_embed_types_from_shared_config.cache_clear()
 
 
 def test_diff_prompt_shared_config_reports_container_read_failure(monkeypatch, tmp_path, caplog):
+    from backend.apps.ai.processing import diffable_embed_prompt
+
     container_config = tmp_path / "embed_types.yml"
     container_config.write_text("embed_types: [invalid", encoding="utf-8")
-    monkeypatch.setattr(main_processor, "Path", lambda _value: container_config)
-    monkeypatch.setattr(main_processor.logger, "handlers", [caplog.handler])
-    monkeypatch.setattr(main_processor.logger, "propagate", False)
-    main_processor._diffable_embed_types_from_shared_config.cache_clear()
+    monkeypatch.setattr(diffable_embed_prompt, "Path", lambda _value: container_config)
+    monkeypatch.setattr(diffable_embed_prompt.logger, "handlers", [caplog.handler])
+    monkeypatch.setattr(diffable_embed_prompt.logger, "propagate", False)
+    diffable_embed_prompt._diffable_embed_types_from_shared_config.cache_clear()
     try:
-        assert main_processor._diffable_embed_types_from_shared_config() == set()
+        assert diffable_embed_prompt._diffable_embed_types_from_shared_config() == set()
         assert "Could not read shared embed type metadata" in caplog.text
     finally:
-        main_processor._diffable_embed_types_from_shared_config.cache_clear()
+        diffable_embed_prompt._diffable_embed_types_from_shared_config.cache_clear()
 
 
 # contract-test: supporting surface=rest_api assertions=app-skills.execution.registered-validated
@@ -2907,7 +2956,7 @@ async def test_real_shopping_answer_policy_survives_every_model_dispatch(monkeyp
 
     app = yaml.safe_load((Path(__file__).resolve().parents[1] / "apps/shopping/app.yml").read_text())
     instructions = [AppInstructionDefinition.model_validate(row) for row in app["instructions"]]
-    [policy] = instructions
+    [policy] = [row for row in instructions if row.instruction.startswith("**Shopping answer grounding**")]
     assert policy.tool_phase_only is False
     assert policy.categories is None and policy.for_embed_types is None
     answer = "The catalogue names a striped beige fabric; its similarity score is 3.1/4."

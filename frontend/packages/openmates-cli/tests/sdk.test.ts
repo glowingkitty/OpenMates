@@ -351,7 +351,7 @@ describe("OpenMates SDK", () => {
     const masterKey = generateSalt(32);
     const material = await createApiKeyCryptoMaterial("SDK Listed Key", bytesToBase64(masterKey));
     await withServer((request, response) => {
-      assert.equal(request.headers.authorization, `Bearer ${material.apiKey}`);
+      assert.equal(request.headers.authorization, `Bearer ${material.apiKey.split(".")[0]}`);
       response.setHeader("content-type", "application/json");
       if (request.url === "/v1/sdk/session") {
         response.end(JSON.stringify({
@@ -719,7 +719,7 @@ describe("OpenMates SDK", () => {
       `/v1/sdk/chats/recovery/${taskId}/claim`,
       `/v1/sdk/chats/recovery/${taskId}/persist`,
     ]);
-    assert.ok(requests.every((request) => request.authorization === `Bearer ${apiKey}`));
+    assert.ok(requests.every((request) => request.authorization === `Bearer ${apiKey.split(".")[0]}`));
     const saved = requests[1].body;
     assert.equal(saved.save_to_account, true);
     assert.equal(saved.protocol_version, 1);
@@ -980,7 +980,7 @@ describe("OpenMates SDK", () => {
 
     await withServer((request, response) => {
       seenUrls.push(`${request.method} ${request.url}`);
-      assert.equal(request.headers.authorization, `Bearer ${material.apiKey}`);
+      assert.equal(request.headers.authorization, `Bearer ${material.apiKey.split(".")[0]}`);
       response.writeHead(200, { "content-type": "application/json" });
       if (request.url === "/v1/sdk/session") {
         response.end(JSON.stringify({

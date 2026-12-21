@@ -10,12 +10,12 @@ use tokio_util::sync::CancellationToken;
 
 #[path = "chat_export_cmd.rs"]
 mod chat_export_cmd;
-#[path = "design_embroidery_cmd.rs"]
-mod design_embroidery_cmd;
 #[path = "chat_media.rs"]
 mod chat_media;
 #[path = "chat_rewrite.rs"]
 mod chat_rewrite;
+#[path = "design_embroidery_cmd.rs"]
+mod design_embroidery_cmd;
 #[path = "recovery.rs"]
 mod recovery;
 
@@ -53,7 +53,10 @@ pub(super) async fn execute(
         return Box::pin(chat_export_cmd::execute(invocation, client, cancel)).await;
     }
     if super::electronics_bom_cmd::supported(invocation) {
-        return Box::pin(super::electronics_bom_cmd::execute(invocation, client, cancel)).await;
+        return Box::pin(super::electronics_bom_cmd::execute(
+            invocation, client, cancel,
+        ))
+        .await;
     }
     if design_embroidery_cmd::supported(invocation) {
         return Box::pin(design_embroidery_cmd::execute(invocation, client, cancel)).await;

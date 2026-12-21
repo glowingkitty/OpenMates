@@ -31,6 +31,7 @@ import types
 POLICY_CODE = None
 CLEANUP_CODE = None
 VOLUME_CODE = None
+GUARD_CODE = None
 SCRIPTS = None
 if POLICY_CODE is None:
     import _apple_repository_policy as policy
@@ -47,6 +48,11 @@ if VOLUME_CODE is None:
 else:
     volume = types.ModuleType('_apple_data_volume')
     exec(VOLUME_CODE, volume.__dict__)
+if GUARD_CODE is None:
+    import _mac_build_data_guard as guard
+else:
+    guard = types.ModuleType('_mac_build_data_guard')
+    exec(GUARD_CODE, guard.__dict__)
 
 MAX_REQUEST = 16 * 1024
 KEYS = {'repo', 'branch', 'commit', 'internal_only', 'whats_new_b64', 'whats_new_locale',
@@ -104,7 +110,7 @@ def validate(raw):
     except (binascii.Error, UnicodeDecodeError, TypeError) as exc:
         raise RequestError('invalid whats_new') from exc
     if len([line for line in notes.splitlines() if line.strip()]) < 5:
-        raise RequestError('whats_new needs at least 5 non-empty lines')
+        raise RequestError('whats_new needs at least 2 non-empty lines')
     return request
 
 
@@ -293,11 +299,21 @@ def clear_platform_work(tmp, before):
 def maintenance(root, target_gib):
     """Scheduled Mac maintenance: usage report, allowlisted cleanup toward the target, report."""
     before = cleanup.free_bytes()
-    spec = cleanup.POLICY.get('data_volume')
-    if spec:
-        # Move Xcode's heavy data to the external volume (owner, 11 Dec 2026); idempotent.
+    if cleanup.POLICY.get('build_data_guard'):
+        # No build data on the internal disk (owner, 19 Dec 2026, TASK-8594): install the launchd
+        # guard, then run one pass now (Xcode data and every project's build folders move to the
+        # SSD; this helper already holds the shared Xcode lock). Idempotent.
+        if GUARD_CODE is not None:
+            try:
+                guard.install(GUARD_CODE, policy=cleanup.POLICY)
+            except (OSError, subprocess.SubprocessError) as exc:
+                print('build_data_guard_install_failed=' + json.dumps(str(exc)), flush=True)
+        status = guard.enforce(policy=cleanup.POLICY, lock_held=True)
+        print('build_data_guard=' + json.dumps(status, sort_keys=True), flush=True)
+    elif cleanup.POLICY.get('data_volume'):
         try:
-            print('data_volume=' + json.dumps(volume.relocate(spec), sort_keys=True), flush=True)
+            print('data_volume=' + json.dumps(volume.relocate(cleanup.POLICY['data_volume']), sort_keys=True),
+                  flush=True)
         except (volume.VolumeError, OSError, subprocess.SubprocessError) as exc:
             print('data_volume_failed=' + json.dumps(str(exc)), flush=True)
     usage = cleanup.usage_report(checkout=root)

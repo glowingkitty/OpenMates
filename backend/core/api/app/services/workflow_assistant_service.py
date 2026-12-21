@@ -18,6 +18,7 @@ from copy import deepcopy
 from typing import Any
 
 import httpx
+from backend.core.api.app.services.directus import items_gateway_routing, sync_admin_token
 
 from backend.core.api.app.services.workflow_models import (
     WorkflowAssistantProposal,
@@ -120,7 +121,6 @@ class DirectusWorkflowAssistantProposalRepository:
         self.token = token or os.getenv("DIRECTUS_TOKEN")
         self.admin_email = os.getenv("DATABASE_ADMIN_EMAIL")
         self.admin_password = os.getenv("DATABASE_ADMIN_PASSWORD")
-        self._admin_token: str | None = None
         self._client = httpx.Client(timeout=5.0)
 
     def save(self, record: dict[str, Any]) -> dict[str, Any]:
@@ -167,12 +167,15 @@ class DirectusWorkflowAssistantProposalRepository:
         ]
         if require_unexpired:
             conditions.append({"expires_at": {"_gt": now}})
-        response = self._request(
-            "PATCH",
-            f"/items/{self.COLLECTION}",
-            params={"filter": json.dumps({"_and": conditions}), "fields": "record_json"},
-            json=self._payload(record),
-        )
+        path = f"/items/{self.COLLECTION}"
+        scope = {"_and": conditions}
+        params = {"fields": "record_json"}
+        payload = self._payload(record)
+        if items_gateway_routing.routes_to_gateway_write("PATCH", f"{self.base_url}{path}", self.base_url):
+            payload = {"query": {"filter": scope, "limit": 1}, "data": payload}
+        else:
+            params["filter"] = json.dumps(scope)
+        response = self._request("PATCH", path, params=params, json=payload)
         items = response.json().get("data") or []
         if len(items) != 1 or not isinstance(items[0].get("record_json"), dict):
             return None
@@ -230,29 +233,31 @@ class DirectusWorkflowAssistantProposalRepository:
         return response.json().get("data") or []
 
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        routed = items_gateway_routing.resolve_sync(method, f"{self.base_url}{path}", self.base_url)
+        if routed is not None:
+            client, relative_path = routed
+            response = client.request(method, relative_path, **kwargs)
+            response.raise_for_status()
+            return response
         headers = {"Authorization": f"Bearer {self._token()}"}
         response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
+        if response.status_code == 401:
+            rejected = headers["Authorization"].removeprefix("Bearer ")
+            headers["Authorization"] = f"Bearer {self._refresh_token(rejected)}"
+            response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
         response.raise_for_status()
         return response
 
     def _token(self) -> str:
-        if self.token:
-            return self.token
-        if self._admin_token:
-            return self._admin_token
-        if not self.admin_email or not self.admin_password:
-            raise RuntimeError("Directus workflow proposals require DIRECTUS_TOKEN or admin credentials")
-        response = self._client.post(
-            f"{self.base_url}/auth/login",
-            json={"email": self.admin_email, "password": self.admin_password},
+        # Shared with every repository instance and the async DirectusService:
+        # one Directus login per token lifetime, not one per instance.
+        return sync_admin_token.static_token(self.token) or sync_admin_token.admin_token(
+            self._client, self.base_url, self.admin_email, self.admin_password,
         )
-        response.raise_for_status()
-        token = response.json().get("data", {}).get("access_token")
-        if not isinstance(token, str) or not token:
-            raise RuntimeError("Directus admin login did not return an access token")
-        self._admin_token = token
-        return token
 
+    def _refresh_token(self, rejected: str) -> str:
+        sync_admin_token.reject(rejected, static=self.token)
+        return self._token()
 
 class WorkflowAssistantService:
     """Owner-scoped drafts and cancellable assistant-triggered workflow runs."""

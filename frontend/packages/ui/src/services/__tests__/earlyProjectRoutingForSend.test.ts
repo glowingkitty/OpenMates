@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => {
   const scope = { workspace: 'account-a|personal', teamId: null as string | null,
     teamEpoch: 1, authenticated: true };
   return { scope, read: vi.fn(), prepare: vi.fn(), phases: vi.fn(),
-    beginPrivacy: vi.fn(), claimPrewarmed: vi.fn(), store: <T>(read: () => T) => ({ subscribe(run: (value: T) => void) {
+    beginPrivacy: vi.fn(), claimPrewarmed: vi.fn(), readTaskPlan: vi.fn(), store: <T>(read: () => T) => ({ subscribe(run: (value: T) => void) {
       run(read()); return () => undefined;
     } }),
   };
@@ -21,8 +21,9 @@ vi.mock('../projectService', () => ({
 vi.mock('../projectState/decide', () => ({ PROJECT_RUST_CORE: true }));
 vi.mock('../preparedPrivacyForSend', () => ({ beginPersonalPrivacyForFocusedSend: mocks.beginPrivacy }));
 vi.mock('../sendPrivacyPrewarm', () => ({ claimPrewarmedReceipt: mocks.claimPrewarmed }));
+vi.mock('../sendTaskPlanPrewarm', () => ({ readPersonalTaskPlanContext: mocks.readTaskPlan }));
 
-import { beginFreshProjectRoutingForSend, forgetFreshProjectRoutingForSend,
+import { beginFreshProjectRoutingForSend, forgetFreshProjectRoutingForSend, getEarlyPersonalTaskPlanContext,
   reserveFreshProjectRoutingForSend, reservePreparedProjectInventory, takeEarlyProjectPrivacy } from '../earlyProjectRoutingForSend';
 
 function pending<T>() {
@@ -65,6 +66,22 @@ describe('click-time fresh Project read', () => {
     fresh.resolve({ projects: [{ project_id: 'project-1' }], mutationVersion: 4 });
     await expect(accepted).resolves.toEqual({ projects: [{ project_id: 'project-1' }], mutationVersion: 4 });
     expect(reserveFreshProjectRoutingForSend(input.chatId, input.messageId)).toBeNull();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission
+  it('prepares ordinary Task and Plan context at click for only the exact scoped message', () => {
+    const taskPlan = { tasks: Promise.resolve([]), plan: Promise.resolve(null) };
+    mocks.read.mockResolvedValue({ projects: [], mutationVersion: 1 });
+    mocks.readTaskPlan.mockReturnValue(taskPlan);
+
+    beginFreshProjectRoutingForSend({ ...input, inlineUnfocused: true });
+
+    expect(mocks.readTaskPlan).toHaveBeenCalledWith(input.chatId);
+    expect(getEarlyPersonalTaskPlanContext(input.chatId, 'another-message')).toBeUndefined();
+    expect(getEarlyPersonalTaskPlanContext('another-chat', input.messageId)).toBeUndefined();
+    expect(getEarlyPersonalTaskPlanContext(input.chatId, input.messageId)).toBe(taskPlan);
+    mocks.scope.teamEpoch += 1;
+    expect(getEarlyPersonalTaskPlanContext(input.chatId, input.messageId)).toBeUndefined();
   });
 
   // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission

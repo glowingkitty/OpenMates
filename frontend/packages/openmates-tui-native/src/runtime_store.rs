@@ -9,7 +9,10 @@ use crate::{
     error::{Error, Result},
     storage::{CacheBytes, Session, SessionSave, StorageMode, Store},
 };
-use openmates_sdk::{local_cache::{CacheStore, OrderedBlocking}, shell_session::ShellSession};
+use openmates_sdk::{
+    local_cache::{CacheStore, OrderedBlocking},
+    shell_session::ShellSession,
+};
 use serde_json::Value;
 use std::{
     path::PathBuf,
@@ -53,9 +56,19 @@ impl RuntimeStore {
     /// admission hook and operation scope and shares one ordered queue.
     fn from_store(store: Arc<Store>) -> Self {
         let ops = OrderedBlocking::new();
-        let cache = CacheStore::new(store.cache_engine().clone(), store.clone(), store.clone(), ops.clone());
+        let cache = CacheStore::new(
+            store.cache_engine().clone(),
+            store.clone(),
+            store.clone(),
+            ops.clone(),
+        );
         let session = ShellSession::new(cache.clone());
-        Self { store, cache, ops, session }
+        Self {
+            store,
+            cache,
+            ops,
+            session,
+        }
     }
     /// The core session runtime of this profile (see `session_runtime`).
     pub fn shell(&self) -> &ShellSession<CacheBytes> {
@@ -92,7 +105,8 @@ impl RuntimeStore {
         &self,
         operation: impl FnOnce(Arc<Store>) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        self.blocking_at(Some(self.ops.generation()), operation).await
+        self.blocking_at(Some(self.ops.generation()), operation)
+            .await
     }
     pub async fn load(&self, passphrase: Option<Zeroizing<String>>) -> Result<Option<Session>> {
         self.load_at(self.ops.generation(), passphrase).await
@@ -225,7 +239,10 @@ impl RuntimeStore {
         passphrase: Option<Zeroizing<String>>,
     ) -> Result<bool> {
         self.blocking_current(move |store| {
-            store.save_session_if_changed(&session, passphrase.as_ref().map(|secret| secret.as_str()))
+            store.save_session_if_changed(
+                &session,
+                passphrase.as_ref().map(|secret| secret.as_str()),
+            )
         })
         .await
     }
@@ -238,7 +255,8 @@ impl RuntimeStore {
         session: Session,
         passphrase: Option<Zeroizing<String>>,
     ) -> Result<SessionSave> {
-        self.save_unless_superseded_at(self.ops.generation(), session, passphrase).await
+        self.save_unless_superseded_at(self.ops.generation(), session, passphrase)
+            .await
     }
     /// `save_unless_superseded` refusing once the queue moved past `generation`.
     pub(crate) async fn save_unless_superseded_at(
@@ -289,7 +307,9 @@ impl RuntimeStore {
         master: Key,
         prepared: crate::storage::PreparedSections,
     ) -> Result<bool> {
-        self.cache.write_sections(owner, key, master, prepared).await
+        self.cache
+            .write_sections(owner, key, master, prepared)
+            .await
     }
     pub async fn storage_mode(&self) -> Result<Option<StorageMode>> {
         self.blocking(move |store| store.storage_mode()).await
@@ -304,37 +324,56 @@ impl RuntimeStore {
     /// credential generation without exposing keys to the terminal actor.
     #[doc(hidden)]
     pub async fn read_personal_offline_receipt(
-        &self, session: Session, passphrase: Option<Zeroizing<String>>,
+        &self,
+        session: Session,
+        passphrase: Option<Zeroizing<String>>,
     ) -> Result<Option<openmates_sdk::client::NativePersonalOfflineReceipt>> {
-        self.personal_offline_record(session, passphrase, None).await?
-            .map(serde_json::from_value).transpose().map_err(Error::from)
+        self.personal_offline_record(session, passphrase, None)
+            .await?
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(Error::from)
     }
 
     /// Write only an opaque issuance from genuine online admission.
     #[doc(hidden)]
     pub async fn seal_personal_offline_receipt(
-        &self, session: Session, passphrase: Option<Zeroizing<String>>,
+        &self,
+        session: Session,
+        passphrase: Option<Zeroizing<String>>,
         issuance: openmates_sdk::client::NativePersonalOfflineIssuance,
     ) -> Result<()> {
-        self.personal_offline_record(session, passphrase, Some(issuance.into_vault_record()?)).await?;
+        self.personal_offline_record(session, passphrase, Some(issuance.into_vault_record()?))
+            .await?;
         Ok(())
     }
 
     /// Retire a previously sealed grant without changing the vault mode.
     #[doc(hidden)]
     pub async fn revoke_personal_offline_receipt(
-        &self, session: Session, passphrase: Option<Zeroizing<String>>,
+        &self,
+        session: Session,
+        passphrase: Option<Zeroizing<String>>,
     ) -> Result<()> {
-        self.personal_offline_record(session, passphrase, Some(Value::Null)).await?;
+        self.personal_offline_record(session, passphrase, Some(Value::Null))
+            .await?;
         Ok(())
     }
 
     async fn personal_offline_record(
-        &self, session: Session, passphrase: Option<Zeroizing<String>>, replacement: Option<Value>,
+        &self,
+        session: Session,
+        passphrase: Option<Zeroizing<String>>,
+        replacement: Option<Value>,
     ) -> Result<Option<Value>> {
         self.blocking_current(move |store| {
-            store.personal_offline_record(&session, passphrase.as_deref().map(String::as_str), replacement)
-        }).await
+            store.personal_offline_record(
+                &session,
+                passphrase.as_deref().map(String::as_str),
+                replacement,
+            )
+        })
+        .await
     }
 
     pub async fn update_private_record<T: Send + 'static>(
@@ -364,7 +403,10 @@ impl RuntimeStore {
 mod tests {
     use super::*;
     use crate::storage::{CredentialBackend, KeyringFailure};
-    use std::sync::{Mutex as BlockingMutex, atomic::{AtomicU64, AtomicU8}};
+    use std::sync::{
+        Mutex as BlockingMutex,
+        atomic::{AtomicU8, AtomicU64},
+    };
 
     struct StalledBackend {
         secret: BlockingMutex<Option<Zeroizing<Vec<u8>>>>,
@@ -469,29 +511,75 @@ mod tests {
     #[tokio::test]
     async fn oversized_full_persist_refuses_before_credentials_and_preserves_cached_rows() {
         let (directory, runtime, _backend, _release, session) = isolated();
-        let mut prior = crate::client::Client::new(&session.api_url, Some(session.clone())).unwrap();
-        crate::session_runtime::persist(&mut prior, &runtime, None).await.unwrap();
+        let mut prior =
+            crate::client::Client::new(&session.api_url, Some(session.clone())).unwrap();
+        crate::session_runtime::persist(&mut prior, &runtime, None)
+            .await
+            .unwrap();
         let cache_key = crate::session_runtime::cache_key(&session);
-        let old_cache = runtime.read_cache(session.hashed_email.clone(), cache_key.clone(), session.master_key.clone()).await.unwrap();
+        let old_cache = runtime
+            .read_cache(
+                session.hashed_email.clone(),
+                cache_key.clone(),
+                session.master_key.clone(),
+            )
+            .await
+            .unwrap();
         let credentials = std::fs::read(directory.path().join("session.json")).unwrap();
         let revocation = std::fs::read(directory.path().join("revocation.json")).unwrap();
-        let mut changed = session.clone(); changed.session_id = "unpublished-new-admission".into();
-        let mut client = crate::client::Client::new(&changed.api_url, Some(changed.clone())).unwrap();
+        let mut changed = session.clone();
+        changed.session_id = "unpublished-new-admission".into();
+        let mut client =
+            crate::client::Client::new(&changed.api_url, Some(changed.clone())).unwrap();
         let mut snapshot = client.ciphertext_snapshot();
         snapshot["chats"]["synthetic-large"] = serde_json::json!({"id":"synthetic-large","encrypted_title":"x".repeat(crate::storage::MAX_LOCAL_RECORD_BYTES)});
         client.restore_ciphertext_snapshot(&snapshot).unwrap();
         drop(snapshot);
         let generation = runtime.generation();
         let serializations = runtime.store.cache_serializations_for_test();
-        assert!(matches!(crate::session_runtime::persist(&mut client, &runtime, None).await, Err(Error::Invalid(_))));
-        assert_eq!(std::fs::read(directory.path().join("session.json")).unwrap(), credentials);
-        assert_eq!(std::fs::read(directory.path().join("revocation.json")).unwrap(), revocation);
-        assert_eq!(runtime.read_cache(session.hashed_email.clone(), cache_key, session.master_key.clone()).await.unwrap(), old_cache);
-        assert_eq!(runtime.load(None).await.unwrap().unwrap().session_id, session.session_id);
+        assert!(matches!(
+            crate::session_runtime::persist(&mut client, &runtime, None).await,
+            Err(Error::Invalid(_))
+        ));
+        assert_eq!(
+            std::fs::read(directory.path().join("session.json")).unwrap(),
+            credentials
+        );
+        assert_eq!(
+            std::fs::read(directory.path().join("revocation.json")).unwrap(),
+            revocation
+        );
+        assert_eq!(
+            runtime
+                .read_cache(
+                    session.hashed_email.clone(),
+                    cache_key,
+                    session.master_key.clone()
+                )
+                .await
+                .unwrap(),
+            old_cache
+        );
+        assert_eq!(
+            runtime.load(None).await.unwrap().unwrap().session_id,
+            session.session_id
+        );
         assert_eq!(runtime.generation(), generation);
-        assert_eq!(runtime.store.cache_serializations_for_test(), serializations);
-        assert_eq!(client.ciphertext_snapshot()["chats"]["synthetic-large"]["encrypted_title"].as_str().unwrap().len(), crate::storage::MAX_LOCAL_RECORD_BYTES);
-        assert_eq!(client.credential_snapshot().unwrap().session.session_id, changed.session_id);
+        assert_eq!(
+            runtime.store.cache_serializations_for_test(),
+            serializations
+        );
+        assert_eq!(
+            client.ciphertext_snapshot()["chats"]["synthetic-large"]["encrypted_title"]
+                .as_str()
+                .unwrap()
+                .len(),
+            crate::storage::MAX_LOCAL_RECORD_BYTES
+        );
+        assert_eq!(
+            client.credential_snapshot().unwrap().session.session_id,
+            changed.session_id
+        );
         // persist returns at the capacity guard, before its only ACK call.
         // The SDK has no public ACK getter; do not invent one for this test.
     }
@@ -556,7 +644,11 @@ mod tests {
         // Change detection encodes the bounded sections once per persist.
         assert_eq!(runtime.store.cache_serializations_for_test(), 2);
         assert_eq!(std::fs::read(&cache_path).unwrap(), first_cache);
-        assert_eq!(runtime.store.io_counts_for_test(), first_io, "second persist read and wrote nothing");
+        assert_eq!(
+            runtime.store.io_counts_for_test(),
+            first_io,
+            "second persist read and wrote nothing"
+        );
         assert!(runtime.load(None).await.unwrap().is_some());
 
         // The same real persistence boundary must still refuse after revocation;
@@ -573,12 +665,17 @@ mod tests {
         // Revocation erased all durable evidence. Pure bounded preparation runs
         // before credential save; its one encoding grants no disk/ACK right.
         assert_eq!(runtime.store.cache_serializations_for_test(), 3);
-        assert_eq!(std::fs::read(directory.path().join("session.json")).unwrap(), revoked_session);
-        assert_eq!(std::fs::read(directory.path().join("revocation.json")).unwrap(), revoked_fence);
+        assert_eq!(
+            std::fs::read(directory.path().join("session.json")).unwrap(),
+            revoked_session
+        );
+        assert_eq!(
+            std::fs::read(directory.path().join("revocation.json")).unwrap(),
+            revoked_fence
+        );
         assert_eq!(std::fs::read(&cache_path).unwrap(), first_cache);
         assert!(runtime.load(None).await.unwrap().is_none());
     }
-
 
     // Real peer, SDK authentication, encrypted history and RuntimeStore persist.
     // The queue is held only by this module's test: no product test-hook exists.
@@ -916,10 +1013,19 @@ mod tests {
     async fn prepared_and_preparing_cache_cannot_cross_logout_generation() {
         let (directory, runtime, _backend, _release, session) = isolated();
         runtime.save(session.clone(), None).await.unwrap();
-        let prepared = runtime.prepare_sync_sections(serde_json::json!({"chats":{}}), None).await.unwrap();
+        let prepared = runtime
+            .prepare_sync_sections(serde_json::json!({"chats":{}}), None)
+            .await
+            .unwrap();
         let held = runtime.ops().hold().await;
-        let mut preparing = Box::pin(runtime.prepare_sync_sections(serde_json::json!({"chats":{}}), None));
-        let mut publishing = Box::pin(runtime.write_sync_sections(session.hashed_email.clone(), "sync-personal".into(), session.master_key.clone(), prepared));
+        let mut preparing =
+            Box::pin(runtime.prepare_sync_sections(serde_json::json!({"chats":{}}), None));
+        let mut publishing = Box::pin(runtime.write_sync_sections(
+            session.hashed_email.clone(),
+            "sync-personal".into(),
+            session.master_key.clone(),
+            prepared,
+        ));
         assert!(futures_util::poll!(preparing.as_mut()).is_pending());
         assert!(futures_util::poll!(publishing.as_mut()).is_pending());
         let worker = runtime.clone();

@@ -1,8 +1,10 @@
 # .github/workflows/release-core-journeys.yml
 #
 # Dev-to-main release gate for core availability plus all signup and billing journeys.
-# The dev host prepares Docker services and publishes a commit status first;
-# GitHub then validates deployment state and runs the canonical Playwright matrix.
+# The dev host prepares Docker services and publishes a commit status first. Every
+# application journey runs in isolated CI (private sandbox for the official-cloud
+# billing journeys); the gate requires the evidence for the exact dev head and runs
+# the dev-origin reachability journey itself. It never runs against the shared dev server.
 
 name: "Release Gate: Core Journeys"
 run-name: "Core journeys ${{ github.event.pull_request.head.sha || inputs.checkout_ref }}"
@@ -30,7 +32,6 @@ jobs:
       contents: read
     outputs:
       checkout_ref: ${{ steps.target.outputs.checkout_ref }}
-      matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - name: Validate trusted dev source
         env:
@@ -70,12 +71,6 @@ jobs:
             echo "Release target must equal the current origin/dev head"
             exit 1
           }
-      - name: Build canonical core matrix
-        id: matrix
-        run: |
-          set -euo pipefail
-          matrix="$(python3 -c 'from scripts.run_tests import print_core_journey_matrix; print_core_journey_matrix()')"
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   deployment-ready:
     name: Verify release candidate deployment
@@ -108,10 +103,6 @@ jobs:
           require_context "Vercel – open-mates-webapp"
           require_context "Vercel – openmates-website"
           require_context "$RELEASE_CONTEXT"
-      - name: Reject retired shared-dev release verification
-        run: |
-          echo "::error::Release journey coverage requires verified isolated GitHub evidence, including cloud-only billing/signup behavior. Shared-dev fallback is forbidden."
-          exit 1
       - name: Require reachable dev endpoints
         env:
           WEB_URL: ${{ secrets.E2E_DEV_TEST_BASE_URL }}
@@ -123,41 +114,64 @@ jobs:
           curl --fail --silent --show-error --location --max-time 20 "$WEB_URL" >/dev/null
           curl --fail --silent --show-error --location --max-time 20 "$API_URL/health" >/dev/null
 
-  core-journeys:
-    name: Core journey / ${{ matrix.spec }}
-    needs: [validate-source, deployment-ready]
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.validate-source.outputs.matrix) }}
+  isolated-evidence:
+    name: Verify isolated journey evidence
+    needs: validate-source
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-    uses: ./.github/workflows/playwright-spec.yml
-    with:
-      spec: ${{ matrix.spec }}
-      account: ${{ matrix.account }}
-      checkout_ref: ${{ needs.validate-source.outputs.checkout_ref }}
-      use_mocks: true
-      use_live_mocks: true
-      allow_credential_updates: false
-    secrets:
-      E2E_DEV_API_URL: ${{ secrets.E2E_DEV_API_URL || secrets.OPENMATES_API_URL }}
-      E2E_DEV_TEST_BASE_URL: ${{ secrets.E2E_DEV_TEST_BASE_URL }}
-      OPENMATES_TEST_ACCOUNT_API_KEY: ${{ secrets.OPENMATES_TEST_ACCOUNT_API_KEY }}
-      OPENMATES_TEST_ACCOUNTS_EXPANDED_JSON: ${{ secrets.OPENMATES_TEST_ACCOUNTS_EXPANDED_JSON }}
-      TEST_ACCOUNT_EMAIL: ${{ secrets[format('OPENMATES_TEST_ACCOUNT_{0}_EMAIL', matrix.account)] }}
-      TEST_ACCOUNT_PASSWORD: ${{ secrets[format('OPENMATES_TEST_ACCOUNT_{0}_PASSWORD', matrix.account)] }}
-      TEST_ACCOUNT_OTP_KEY: ${{ secrets[format('OPENMATES_TEST_ACCOUNT_{0}_OTP_KEY', matrix.account)] }}
-      SIGNUP_TEST_EMAIL_DOMAINS: ${{ secrets.SIGNUP_TEST_EMAIL_DOMAINS }}
-      E2E_SIGNUP_INVITE_CODE: ${{ secrets.E2E_SIGNUP_INVITE_CODE }}
-      GMAIL_CLIENT_ID: ${{ secrets.GMAIL_CLIENT_ID }}
-      GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
-      GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
-      GMAIL_TEST_ADDRESS: ${{ secrets.GMAIL_TEST_ADDRESS }}
+      statuses: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.validate-source.outputs.checkout_ref }}
+          persist-credentials: false
+      - name: Require isolated evidence for every release journey
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ needs.validate-source.outputs.checkout_ref }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release_journey_evidence.py verify --sha "$TARGET_SHA" || {
+            echo "Run the isolated release journeys for this dev head, then: python3 scripts/release_journey_evidence.py publish --head $TARGET_SHA"
+            exit 1
+          }
+
+  dev-origin-smoke:
+    name: Dev origin reachability journey
+    needs: [validate-source, deployment-ready]
+    # Keep Chromium on a host supported by this release's Playwright version.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.validate-source.outputs.checkout_ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install browser
+        working-directory: frontend/apps/web_app
+        run: npx playwright install --with-deps chromium
+      - name: Run the dev origin reachability journey
+        working-directory: frontend/apps/web_app
+        env:
+          PLAYWRIGHT_TEST_BASE_URL: ${{ secrets.E2E_DEV_TEST_BASE_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$PLAYWRIGHT_TEST_BASE_URL" || { echo "E2E_DEV_TEST_BASE_URL is not configured"; exit 1; }
+          npx playwright test dev-smoke/dev-smoke-reachability.spec.ts
 
   core-journeys-gate:
     name: Release Gate / Core Journeys
     if: always()
-    needs: [validate-source, deployment-ready, core-journeys]
+    needs: [validate-source, deployment-ready, isolated-evidence, dev-origin-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -166,12 +180,15 @@ jobs:
         env:
           VALIDATE_RESULT: ${{ needs.validate-source.result }}
           DEPLOYMENT_RESULT: ${{ needs.deployment-ready.result }}
-          CORE_RESULT: ${{ needs.core-journeys.result }}
+          EVIDENCE_RESULT: ${{ needs.isolated-evidence.result }}
+          SMOKE_RESULT: ${{ needs.dev-origin-smoke.result }}
         run: |
           set -euo pipefail
           echo "Validation: $VALIDATE_RESULT"
           echo "Deployment: $DEPLOYMENT_RESULT"
-          echo "Core journeys: $CORE_RESULT"
+          echo "Isolated evidence: $EVIDENCE_RESULT"
+          echo "Dev origin smoke: $SMOKE_RESULT"
           test "$VALIDATE_RESULT" = "success"
           test "$DEPLOYMENT_RESULT" = "success"
-          test "$CORE_RESULT" = "success"
+          test "$EVIDENCE_RESULT" = "success"
+          test "$SMOKE_RESULT" = "success"

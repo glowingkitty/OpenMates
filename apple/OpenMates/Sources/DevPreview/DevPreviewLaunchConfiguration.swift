@@ -84,6 +84,7 @@ enum DevPreviewComponent: String, CaseIterable, Hashable {
     case workflows
     case notification
     case storage
+    case privacyProtection = "privacy-protection"
     case sharedRecipient = "shared-recipient"
 
     var descriptor: DevPreviewComponentDescriptor { DevPreviewComponentRegistry.descriptor(for: self) }
@@ -143,6 +144,8 @@ enum DevPreviewComponentRegistry {
             return .init(component: component, webComponentPath: "projects/ProjectsPage", nativeRendererNames: ["ProjectsWorkspaceView", "ProjectsSidebarView"], variants: ["default", "landing", "folders", "readme", "tasks", "connectedSource", "localFolderSource", "multipleSources", "largeConnectedSource", "legacyConnectedSource", "rootFiles", "truncatedConnectedSource", "offlineConnectedSource", "offlineCachedSource", "sidebar", "chats", "applicationFolder", "timeline"], hostSupport: .componentHost)
         case .storage:
             return .init(component: component, webComponentPath: "settings/SettingsTeams", nativeRendererNames: ["StoragePersonalSummaryView", "TeamStorageStatusView", "StorageNoticeView"], variants: ["default", "personal", "current", "unpaid", "disabled", "manual-review", "selection-fencing"], hostSupport: .componentHost)
+        case .privacyProtection:
+            return .init(component: component, webComponentPath: "settings/privacy/SettingsHidePersonalData", nativeRendererNames: ["PrivacyProtectionInfoBoxes", "PrivacyNeverFlagSection", "PIIHighlightStrip", "PIIWarningBanner"], variants: ["settings", "highlightMenu", "foundAtSend"], hostSupport: .componentHost)
         case .notification:
             return .init(component: component, webComponentPath: "Notification", nativeRendererNames: ["InAppNotificationCard"], variants: ["default", "connection", "progress", "stack", "offline-offer", "offline-reduced", "offline-ready"], hostSupport: .componentHost)
         case .sharedRecipient:

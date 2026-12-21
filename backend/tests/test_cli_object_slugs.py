@@ -247,7 +247,8 @@ async def test_plaintext_slug_fields_are_rejected_before_directus_write() -> Non
 
 
 # contract-test: direct surface=rest_api assertions=cli.slugs.encrypted-stable,workflows.surface.semantic-parity
-def test_workflow_service_persists_and_returns_encrypted_slug_metadata() -> None:
+def test_workflow_service_persists_and_returns_encrypted_slug_metadata(monkeypatch) -> None:
+    monkeypatch.setenv("INTERNAL_API_SHARED_TOKEN", "test-internal-token")
     repository = DirectusWorkflowRepository(base_url="http://directus.test", token="test-token")
     directus = FakeDirectusClient()
     setattr(repository, "_client", directus)

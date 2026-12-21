@@ -13,6 +13,19 @@ import {
   shouldDispatchDraftChatAsNewChat,
 } from './sendClassification';
 
+// Module-level listeners in the sync services need a real emitter; these suites cover pure routing logic only.
+vi.mock('../../../services/chatSyncService', () => ({
+  chatSyncService: {
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+    sendNewMessage: vi.fn(),
+  },
+  recordSendPreparationPhase: vi.fn(),
+}));
+vi.mock('../../../services/preparedPrivacyForSend', () => ({ registerPersonalPrivacyExclusions: vi.fn() }));
+vi.mock('../../../services/sendersChatMessages', () => ({ isPreflightAcknowledgementTimeout: vi.fn(() => false) }));
+
 vi.mock('../../../utils/platform', () => ({
   isDesktop: vi.fn(() => true),
 }));
@@ -156,6 +169,8 @@ describe('shouldAwaitAITaskStart', () => {
 
 describe('createKeyboardHandlingExtension', () => {
   // contract-test: direct surface=gui.web assertions=message-input.send.ownership,message-input.drafts.preview-persistence
+  // The first import of ./sendHandlers loads the whole send module graph (about 5 s cold
+  // in CI sandboxes); the timeout covers that import, not the behavior under test.
   it('lets plain Enter insert a newline instead of dispatching send events', async () => {
     const { createKeyboardHandlingExtension } = await import('./sendHandlers');
     const fakeEditor = {
@@ -178,5 +193,5 @@ describe('createKeyboardHandlingExtension', () => {
 
     expect(handled).toBe(false);
     expect(fakeEditor.view.dom.dispatchEvent).not.toHaveBeenCalled();
-  });
+  }, 30_000);
 });

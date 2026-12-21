@@ -58,6 +58,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     import { fetchAuthenticatedChatMessageWindow } from '../services/authenticatedChatMessageWindow';
     import { reportOpenedChatFrame } from '../services/rustCore/startupOpenedChats';
     import { canPreparePersonalLatestHistory, preparePersonalLatestHistory, readRustChatHistoryPage, readRustChatHistoryWindow } from '../services/rustCore/activeChatRustHistory';
+    import { markOpenStage } from '../utils/openStageMarks';
+    import { reportNativeChatVisible } from '../services/nativeAppShell';
     import { getWorkspaceCacheIdentity } from '../services/workspaceQueryCache';
     import { getWorkspaceCacheEpoch } from '../services/workspaceCacheLifecycle';
     import { VisibleMessageReceipts } from '../services/visibleMessageReceipts';
@@ -199,7 +201,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     import StartScreenUpcomingEntry from './welcome/StartScreenUpcomingEntry.svelte';
     import StartScreenRowActions, { type StartScreenRowAction } from './welcome/StartScreenRowActions.svelte';
     import StartScreenChatSuggestions from './welcome/StartScreenChatSuggestions.svelte';
-    import { interleaveStartRow, selectChatRowInspirations, type StartRowEntry } from '../utils/startScreenRow';
+    import { interleaveStartRow, leadWithNewestStartChat, newestStartChatFirst, selectChatRowInspirations, type StartRowEntry } from '../utils/startScreenRow';
     import { sendInspirationViewed } from '../services/dailyInspirationViewed';
     import { loadDefaultInspirations } from '../demo_chats/loadDefaultInspirations';
     import GuestInterestTags from './GuestInterestTags.svelte';
@@ -3301,9 +3303,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     }
 
     // ─── Recent Chats Horizontal Scroll ────────────────────────────────
-    // Additional recent chats shown alongside the primary resume card in
-    // a horizontal scrollable row.  The resume card is always first/centered;
-    // extra chats scroll to the right.
+    // Additional recent chats shown alongside active, reminder and resume cards.
+    // The newest created chat takes the first, centred slot.
     type RecentChatMeta = {
         chat: Chat;
         title: string | null;
@@ -3381,24 +3382,11 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     let upcomingEmbedItem = $derived(
         priorityContinueItems.find((item): item is SavedEmbedContinueCandidate => item.kind === 'embed') ?? null
     );
-    let hasVisibleResumeChat = $derived.by(() =>
-        !!resumeChatData &&
-        !priorityContinueChatIds.has(resumeChatData.chat_id) &&
-        priorityChatItems.length < RECENT_CHATS_TOTAL
-    );
-    let visibleRecentChats = $derived.by(() => {
-        const remainingSlots = Math.max(
-            RECENT_CHATS_TOTAL - priorityChatItems.length - (hasVisibleResumeChat ? 1 : 0),
-            0
-        );
-        return recentChats
-            .filter((meta) => meta.chat.chat_id !== resumeChatData?.chat_id && !priorityContinueChatIds.has(meta.chat.chat_id))
-            .slice(0, remainingSlots);
-    });
     let recentChatsScrollEl = $state<HTMLElement | null>(null);
     // Set to true the first time the user manually scrolls the carousel so
     // that reactive effects don't snap it back to the initial position.
     let recentChatsScrolledByUser = false;
+    let recentChatsRequestId = 0;
     // Incremented by event handlers (chatDeleted, chatUpdated, syncComplete,
     // visibilitychange) to trigger the $effect that calls loadRecentChats().
     let carouselInvalidationCounter = $state(0);
@@ -3414,8 +3402,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     );
 
     // ── Authenticated start row (TASK-1321) ─────────────────────────────────
-    // One row of large chat cards: the user's own chats (reminder-priority chats,
-    // the last opened chat, then recent chats; at most 10) with today's unopened
+    // One row of large chat cards: the newest chat, then other chats with active,
+    // reminder and resume priority (at most 10), with today's unopened
     // video and article inspirations interleaved: two own chats, then one
     // inspiration after every third own chat. A user without chats sees only the
     // inspirations. Rhythm and selection: utils/startScreenRow.ts.
@@ -3468,18 +3456,28 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     });
     let activeStartRowChatIds = $derived(new Set(activeStartRowMetas.map((meta) => meta.chat.chat_id)));
 
-    let ownStartRowItems = $derived.by((): OwnStartRowItem[] => [
-        ...activeStartRowMetas.map((meta) => ({ type: 'active' as const, meta })),
-        ...priorityChatItems
-            .filter((item) => !activeStartRowChatIds.has(item.chat.chat_id))
-            .map((item) => ({ type: 'priority' as const, item })),
-        ...(resumeChatData && hasVisibleResumeChat && !activeStartRowChatIds.has(resumeChatData.chat_id)
-            ? [{ type: 'resume' as const, chat: resumeChatData }]
-            : []),
-        ...visibleRecentChats
-            .filter((meta) => !activeStartRowChatIds.has(meta.chat.chat_id))
-            .map((meta) => ({ type: 'recent' as const, meta })),
-    ]);
+    let ownStartRowItems = $derived.by((): OwnStartRowItem[] => {
+        const resume = resumeChatData;
+        const items: OwnStartRowItem[] = [
+            ...activeStartRowMetas.map((meta) => ({ type: 'active' as const, meta })),
+            ...priorityChatItems
+                .filter((item) => !activeStartRowChatIds.has(item.chat.chat_id))
+                .map((item) => ({ type: 'priority' as const, item })),
+            ...(resume && !priorityContinueChatIds.has(resume.chat_id) && !activeStartRowChatIds.has(resume.chat_id)
+                ? [{ type: 'resume' as const, chat: resume }]
+                : []),
+            ...recentChats
+                .filter(({ chat }) => chat.chat_id !== resume?.chat_id &&
+                    !activeStartRowChatIds.has(chat.chat_id) && !priorityContinueChatIds.has(chat.chat_id))
+                .map((meta) => ({ type: 'recent' as const, meta })),
+        ];
+        return leadWithNewestStartChat(items, (item) => {
+            if (item.type === 'example') return null;
+            if (item.type === 'resume') return item.chat;
+            const meta = item.type === 'priority' ? item.item : item.meta;
+            return meta.draftPreview && !meta.title ? null : meta.chat;
+        });
+    });
 
     // Cards that join the row after it has settled (a chat became active, a new chat) fade in
     // from below; the first fill after opening the page does not animate.
@@ -3552,7 +3550,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         if (own.type === 'priority') return `priority:${own.item.chat.chat_id}`;
         if (own.type === 'resume') return `resume:${own.chat.chat_id}`;
         if (own.type === 'example') return `example:${own.meta.chat.chat_id}`;
-        // A distinct key, so a chat that becomes active fades in at the front instead of sliding there.
+        // A distinct key lets a chat fade in when it becomes active.
         if (own.type === 'active') return `active:${own.meta.chat.chat_id}`;
         return `recent:${own.meta.chat.chat_id}`;
     }
@@ -3667,47 +3665,38 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         }
     }
 
-    /**
-     * Load up to RECENT_CHATS_TOTAL recent real chats from IndexedDB.
-     * The primary resume chat is excluded, while a last-opened draft-only chat
-     * stays in this list so it can use the dedicated draft card.
-     */
-    async function loadRecentChats(): Promise<void> {
-        if (!$authStore.isAuthenticated) return;
+    /** Rank persisted roots by creation before loading card metadata. */
+    async function loadRecentChats(requestId: number): Promise<void> {
         const contextTeamId = $activeTeamId;
+        const currentActiveChatId = activeChatStore.get();
         try {
-            await chatDB.init();
-            // Always read from IndexedDB — chatListCache is designed for sidebar
-            // (Chats.svelte) remount performance, not the welcome screen. Using
-            // the cache here causes stale sort order when returning from a chat.
-            const chats = await chatDB.getAllChats(undefined, { limit: 100, teamId: contextTeamId, rootsOnly: true });
-            const filteredChats = chats.filter((c) =>
-                !isPublicChat(c.chat_id) &&
-                !c.parent_id &&
-                !c.is_sub_chat &&
-                isChatInActiveTeamContext(c, contextTeamId)
+            // Read raw rows so ranking does not decrypt the entire history. The
+            // sidebar's activity-limited query can exclude the newest created chat.
+            const chats = await chatDB.getAllChats(undefined, { teamId: contextTeamId, rootsOnly: true, decrypt: false });
+            const candidates = chats.filter((chat) =>
+                !isPublicChat(chat.chat_id) && !chat.is_hidden_candidate && chat.chat_id !== currentActiveChatId
             );
-            // In Continue, an established chat keeps its real activity rank when it has an unsent follow-up.
-            const sorted = await sortChatsForList(filteredChats, [], 'draft-only-chats');
+            const sent = candidates.filter((chat) => !isPersistedDraftOnlyChat(chat)).sort(newestStartChatFirst);
+            let newest: RecentChatMeta | null = null;
+            // A just-created chat uses its first message while its title is generated.
+            // Empty shells never get the reserved first slot.
+            for (const chat of sent) {
+                if (requestId !== recentChatsRequestId) return;
+                const meta = await buildRecentChatMeta(chat);
+                if (meta.title) {
+                    newest = meta;
+                    break;
+                }
+            }
 
-            // Exclude the primary resume chat (it's rendered separately)
-            // and the currently active/open chat (avoid showing a draft that's
-            // already visible in the message input).
-            const lastOpenedId = $userProfile.last_opened;
-            const currentActiveChatId = activeChatStore.get();
-            const lastOpenedChat = sorted.find((chat) => chat.chat_id === lastOpenedId);
-            const hasResumeChat = !!lastOpenedChat && !isPersistedDraftOnlyChat(lastOpenedChat);
-            const remaining = sorted.filter((c) =>
-                (!hasResumeChat || c.chat_id !== lastOpenedId) && c.chat_id !== currentActiveChatId
-            );
-            const limit = hasResumeChat ? RECENT_CHATS_TOTAL - 1 : RECENT_CHATS_TOTAL;
-            const topChats = remaining.slice(0, limit);
-
-            const metas: RecentChatMeta[] = await Promise.all(
-                topChats.map((chat) => buildRecentChatMeta(chat))
-            );
-            // An empty chat (no title, no draft, no user message) is never a card.
-            recentChats = metas.filter((meta) => !!(meta.title || meta.draftPreview));
+            // Keep the existing pin, draft and activity order for the other cards.
+            const remaining = candidates.slice(0, 100).filter((chat) => chat.chat_id !== newest?.chat.chat_id);
+            const sorted = await sortChatsForList(remaining, [], 'draft-only-chats');
+            const metas = await Promise.all(sorted.slice(0, RECENT_CHATS_TOTAL).map((chat) => buildRecentChatMeta(chat)));
+            if (newest) metas.unshift(newest);
+            if (requestId === recentChatsRequestId && showWelcome && $authStore.isAuthenticated && $activeTeamId === contextTeamId) {
+                recentChats = metas.filter((meta) => !!(meta.title || meta.draftPreview));
+            }
         } catch (err) {
             console.warn('[ActiveChat] Failed to load recent chats:', err);
         }
@@ -3783,13 +3772,9 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         if (!recentChatsScrollEl) return;
         await tick();
         const container = recentChatsScrollEl;
-        const firstItem = container.querySelector('.resume-chat-large-card') as HTMLElement | null;
-        if (!firstItem) return;
-        const containerWidth = container.offsetWidth;
-        const itemLeft = firstItem.offsetLeft;
-        const itemWidth = firstItem.offsetWidth;
-        const scrollTarget = itemLeft - (containerWidth / 2) + (itemWidth / 2);
-        container.scrollLeft = Math.max(0, scrollTarget);
+        if (!container || recentChatsScrolledByUser) return;
+        // The row's leading padding already centres its first card at scroll zero.
+        container.scrollLeft = 0;
     }
 
     /**
@@ -3894,10 +3879,11 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
      * a single IndexedDB read (300ms window, matching Chats.svelte pattern).
      */
     function loadRecentChatsDebounced(): void {
+        const requestId = ++recentChatsRequestId;
         if (_carouselRefreshTimer) clearTimeout(_carouselRefreshTimer);
         _carouselRefreshTimer = setTimeout(() => {
             _carouselRefreshTimer = null;
-            loadRecentChats().then(() => {
+            loadRecentChats(requestId).then(() => {
                 if (!recentChatsScrolledByUser) centerFirstRecentChat();
             });
         }, 300);
@@ -3920,6 +3906,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         void carouselInvalidationCounter;
         void contextTeamId;
         if (!isWelcome) {
+            recentChatsRequestId++;
+            recentChatsScrolledByUser = false;
             nonAuthRecentChatsRequestId++;
             recentChats = [];
             priorityContinueItems = [];
@@ -3966,10 +3954,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     // user has intentionally swiped the carousel (prevents snap-back).
     $effect(() => {
         const el = recentChatsScrollEl;
-        void recentChats.length;
-        void priorityContinueItems.length;
-        void nonAuthRecentChats.length;
-        void resumeChatData;
+        const firstEntry = startRowEntries[0];
+        void (firstEntry && getStartRowEntryKey(firstEntry));
         if (!el) return;
 
         if (!recentChatsScrolledByUser) {
@@ -3977,8 +3963,9 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         }
 
         function onUserScroll() {
+            if (!el || el.scrollLeft === 0) return;
             recentChatsScrolledByUser = true;
-            el!.removeEventListener('scroll', onUserScroll);
+            el.removeEventListener('scroll', onUserScroll);
         }
         el.addEventListener('scroll', onUserScroll, { passive: true });
         return () => el.removeEventListener('scroll', onUserScroll);
@@ -9946,6 +9933,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
      export async function loadChat(chat: Chat, options?: { scrollToLatestResponse?: boolean; scrollToTop?: boolean; autoplayVideo?: boolean; messageId?: string | null; preserveActiveComposer?: boolean; recentCacheRetries?: number; serverClassifiedSaved?: boolean }) {
          // Fixed-name open-to-rendered breakdown mark (Rust-core builds only; no content).
          if (import.meta.env.VITE_OPENMATES_RUST_CORE === '1') performance.mark('openmates:rust:load-chat');
+         markOpenStage(options?.recentCacheRetries ? 'load-chat-retry' : 'load-chat');
          if (options?.preserveActiveComposer && isPersistedDraftOnlyChat(chat)) {
              // A late autosave can finish after dismissal. It may adopt the
              // current editor, but cannot reopen a draft the user just parked.
@@ -9990,6 +9978,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
            const recentWindow = !options?.messageId && $authStore.isAuthenticated && !isPublicChat(chat.chat_id) && !chat.is_incognito && !chat.is_anonymous && !isPersistedDraftOnlyChat(chat)
                ? getRecentChatWindow(chat)
                : null;
+           markOpenStage(recentWindow ? 'recent-window-hit' : 'recent-window-miss');
            if (isInitialWarmContinuation && !recentWindow) {
                // A key, account, or canonical mutation invalidated the shell
                // before the persisted chat arrived. Do not retain its plaintext.
@@ -10213,6 +10202,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
          }
 
          currentChat = freshChat || chat; // currentChat is now just metadata
+         markOpenStage('chat-row');
 
          // getChat already classified the persisted wrapper. Start the same
          // latest read while the raw draft fields and encrypted header load.
@@ -10264,6 +10254,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
          }
 
           const isCurrentDraftOnlyChat = !options?.serverClassifiedSaved && isPersistedDraftOnlyChat(currentChat);
+          markOpenStage('raw-chat');
 
          // ─── Chat Header: restore title/category/icon for all chat types ────────────────
          // Universal header restoration: handles public/demo, incognito, and regular chats.
@@ -10480,6 +10471,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         if (earlyHistory && (!isCurrentLoadTarget() || activeChatStore.get() !== chat.chat_id ||
             getWorkspaceCacheIdentity() !== earlyHistoryScope)) return;
 
+        markOpenStage('header-ready');
         let newMessages: ChatMessageModel[] = [];
         let messageLoadFailed = false;
         let backgroundMessageWindowRepair: Promise<Awaited<ReturnType<typeof fetchAuthenticatedMessageWindow>> | null> | null = null;
@@ -10603,6 +10595,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                         selectedChat.encrypted_chat_key === freshChat?.encrypted_chat_key &&
                         selectedChat.key_version === freshChat?.key_version;
                     if (import.meta.env.VITE_OPENMATES_RUST_CORE === '1') performance.mark('openmates:rust:history-load');
+                    markOpenStage('history-request');
                     // Apply the same compression checkpoints before publication.
                     const [checkpoints, rustRead] = await Promise.all([
                         loadCompressionCheckpointsForChat(selectedChat.chat_id),
@@ -10621,6 +10614,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                     ]);
                     if (!isCurrentLoadTarget() || (useEarlyHistory &&
                         (activeChatStore.get() !== selectedChat.chat_id || getWorkspaceCacheIdentity() !== earlyHistoryScope))) return;
+                    markOpenStage(rustRead ? `history-window-${rustRead.source}` : 'history-window-ts');
                     currentCompressionCheckpoints = checkpoints;
                     const latestCheckpoint = [...checkpoints].sort((a, b) => b.created_at - a.created_at)[0];
                     rustOwnedHistory ||= !!rustRead;
@@ -10984,10 +10978,13 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         // Prune with the chatState unit before the revision guard so nothing awaits between the guard and the commit.
         let rustPrunedNewMessages: ChatMessageModel[] | null = null;
         if (currentChat?.chat_id && !isPublicChat(currentChat.chat_id) && !currentChat.is_incognito && !currentChat.is_anonymous) {
+            markOpenStage('prune-start');
             rustPrunedNewMessages = await pruneCurrentDecryptedMessageWindowRust(newMessages);
+            markOpenStage('prune-end');
         }
         if (!isCurrentLoadTarget()) return;
         if (thisLoadRevision !== getRecentChatRevision(chat.chat_id)) {
+            markOpenStage('revision-changed-retry');
             // A canonical write landed during this read. Retry after the transaction
             // settles so an older window cannot revive edited or deleted content.
             // Keep retrying while this remains the selected chat; a cold view must
@@ -11000,6 +10997,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         }
 
         currentMessages = rustPrunedNewMessages ?? newMessages;
+        markOpenStage('messages-published');
         // Commit the canonical window to ChatHistory before the follow-up
         // metadata awaits below. Its same-chat prop effect deliberately keeps
         // an already rendered document until updateMessages is called.
@@ -11022,6 +11020,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         console.debug(`[ActiveChat] loadChat: showWelcome=${showWelcome}, messageCount=${currentMessages.length}, chatId=${currentChat?.chat_id}`);
 
         cacheDisplayedChatWindow(chat.chat_id, thisLoadEpoch, thisLoadRevision, chat);
+        // Breakdown: DOM committed, then the next frame (fixed names, no content).
+        void tick().then(() => { markOpenStage('messages-dom'); requestAnimationFrame(() => { markOpenStage('messages-frame'); reportNativeChatVisible(); }); });
 
         // ─── Autoplay video deep link ────────────────────────────────────
         // Passed explicitly via loadChat options rather than read from window.location.hash

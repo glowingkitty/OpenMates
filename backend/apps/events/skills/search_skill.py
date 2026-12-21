@@ -123,7 +123,7 @@ class SearchRequestItem(BaseModel):
         default=None,
         description=(
             "Known conference schedule to search with the Conference Schedule provider. "
-            "Supported values include GPN24, 39C3, 38C3, and 37C3."
+            "Supported values include 40C3 (Chaos Communication Congress, Hamburg, 27-30 Dec 2026), GPN24, 39C3, 38C3, and 37C3."
         ),
     )
     past_events: bool = Field(
@@ -1103,7 +1103,7 @@ class SearchSkill(BaseSkill):
             if query:
                 # A named schedule source never broadens; say what it holds so the next call can use auto.
                 return request_id, [], (
-                    "The official conference schedules cover only GPN24, 39C3, 38C3 and 37C3, so nothing was "
+                    "The official conference schedules cover only 40C3, GPN24, 39C3, 38C3 and 37C3, so nothing was "
                     "searched. Search again with provider auto to find this conference."), 0, [], []
             return request_id, [], "Event search needs a topic or a known conference schedule.", 0, [], []
         criteria = normalize_relevance_criteria(req.get("relevance_criteria"))

@@ -94,6 +94,7 @@ const {
 const {
 	loginToTestAccount,
 	sendMessage,
+	setChatSidebarOpen,
 	startNewChat,
 	waitForAssistantMessage
 } = require('./helpers/chat-test-helpers');
@@ -334,6 +335,54 @@ test('recovers AI response after connection drop during streaming', async ({ pag
 	logCheckpoint('AI response recovered after connection drop.');
 
 	// Cleanup: delete the chat
+	await deleteActiveChat(page, logCheckpoint);
+});
+
+// contract-test: direct surface=gui.web assertions=chats.open.cache-first-after-reconnect
+test('opens a cached chat from cache right after reconnecting, without a Try Again state', async ({ page, context }: { page: any; context: any }) => {
+	page.on('console', (msg: any) => {
+		consoleLogs.push(`[${new Date().toISOString()}] [${msg.type()}] ${msg.text()}`);
+	});
+	test.slow();
+	test.setTimeout(180000);
+
+	const aiProtocolEvents = observeAiProtocol(page);
+	const { logCheckpoint, takeStepScreenshot } = await loginAndNavigateToChat(page, test, 'RECONNECT_OPEN');
+	aiProtocolEvents.length = 0;
+	const chatId = await sendMessageAndGetChatId(
+		page,
+		withMockMarker('Plan my open source conference visit.', 'chat_recommendations'),
+		logCheckpoint
+	);
+	await waitForAssistantOrAiProtocolError(page, aiProtocolEvents, chatId);
+	const assistantMessage = page.getByTestId('message-assistant');
+	await expect(assistantMessage.last()).toContainText('A conference plan should balance talks, hallway time, and rest.', { timeout: 60000 });
+	await expect(page.getByTestId('typing-indicator')).toHaveCount(0, { timeout: 10000 });
+
+	// Leave the chat, then lose and regain the connection (the owner's flight-mode report).
+	await startNewChat(page, logCheckpoint);
+	await expect(page.getByTestId('message-assistant')).toHaveCount(0, { timeout: 10000 });
+	logCheckpoint('Going offline for a few seconds...');
+	await context.setOffline(true);
+	// playwright-determinism: allow (the scenario is a few seconds of lost connection)
+	await page.waitForTimeout(4000);
+	await context.setOffline(false);
+	// Open at once: the server check is still re-running.
+	// playwright-determinism: allow (opens inside the reconnect window on purpose)
+	await page.waitForTimeout(300);
+	logCheckpoint('Reopening the chat right after reconnect.');
+	await setChatSidebarOpen(page, true, logCheckpoint);
+	const openedAt = Date.now();
+	await page.locator(`[data-testid="chat-item-wrapper"][data-chat-id="${chatId}"]`).first().click();
+	await expect(assistantMessage.last()).toContainText('A conference plan should balance talks, hallway time, and rest.', { timeout: 5000 });
+	logCheckpoint('Cached messages visible after reconnect.', { ms: Date.now() - openedAt });
+	// The server check settles in the background; no error state may replace the messages.
+	// playwright-determinism: allow (proves an absence: no Try Again appears within this window)
+	await page.waitForTimeout(5000);
+	await expect(page.getByTestId('active-chat-history-retry')).toHaveCount(0);
+	await expect(assistantMessage.last()).toBeVisible();
+	await takeStepScreenshot(page, 'reopened-after-reconnect');
+
 	await deleteActiveChat(page, logCheckpoint);
 });
 

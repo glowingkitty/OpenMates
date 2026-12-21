@@ -15,7 +15,7 @@ from backend.shared.python_utils import turn_timeline
 
 from backend.core.api.app.services.project_warm_session_directory import (
     WarmProjectLease,
-    WarmProjectScope,
+    WarmTurnScope,
     WarmProjectSessionDirectory,
 )
 from backend.core.api.app.services.project_warm_turn_envelope import (
@@ -51,7 +51,7 @@ class WarmProjectTurnDispatch:
         self.envelope = envelope
 
     async def dispatch(
-        self, turn: WarmProjectTurn, scope: WarmProjectScope, vault_key_id: str,
+        self, turn: WarmProjectTurn, scope: WarmTurnScope, vault_key_id: str,
         invocation: dict[str, Any], timeline: dict[str, Any] | None = None,
     ) -> bool:
         """Return whether the owning worker proved an exact durable claim.
@@ -79,7 +79,7 @@ class WarmProjectTurnDispatch:
             return False
 
     async def _notify_and_wait(
-        self, turn: WarmProjectTurn, scope: WarmProjectScope, lease: WarmProjectLease,
+        self, turn: WarmProjectTurn, scope: WarmTurnScope, lease: WarmProjectLease,
         marks: dict[str, Any],
     ) -> bool:
         channel = _receipt_channel(turn)
@@ -105,7 +105,7 @@ class WarmProjectTurnDispatch:
         return False
 
     async def decline(
-        self, turn: WarmProjectTurn, scope: WarmProjectScope, lease: WarmProjectLease,
+        self, turn: WarmProjectTurn, scope: WarmTurnScope, lease: WarmProjectLease,
     ) -> bool:
         """Trigger prompt fallback when the exact owning worker cannot take this turn."""
         try:
@@ -116,7 +116,7 @@ class WarmProjectTurnDispatch:
             return False
 
     async def acknowledge_claim(
-        self, turn: WarmProjectTurn, scope: WarmProjectScope, lease: WarmProjectLease,
+        self, turn: WarmProjectTurn, scope: WarmTurnScope, lease: WarmProjectLease,
         claim: dict[str, Any],
     ) -> bool:
         """Publish only after the current worker wins the actual outbox claim."""

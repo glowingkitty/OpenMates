@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "{count}× data sensitif terdeteksi"
+        "text": "{count}× data pribadi ditemukan"
       },
       "banner_description": {
-        "text": "Ini akan diganti dengan placeholder sebelum dikirim. Klik teks yang disorot untuk mengirim aslinya."
+        "text": "Teks yang disorot disembunyikan sebelum dikirim. Ketuk untuk memilih."
       },
       "undo_all": {
-        "text": "Batalkan semua penggantian"
+        "text": "Biarkan semua teks yang disorot apa adanya"
       },
       "undo_all_short": {
-        "text": "Batalkan semua"
+        "text": "Biarkan semua"
       },
       "click_to_restore": {
         "text": "Klik untuk mempertahankan aslinya"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "dompet kripto"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Belum terkirim: ditemukan {count} item lagi"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Belum terkirim: ditemukan {count} item lagi"
+      },
+      "banner_description_not_sent": {
+        "text": "Periksa sorotan baru. Ketuk untuk mempertahankannya, atau tekan kirim lagi untuk menyembunyikannya."
+      },
+      "menu_keep_this": {
+        "text": "Pertahankan ini"
+      },
+      "menu_never_flag": {
+        "text": "Jangan pernah tandai kata ini"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,86 @@
             "text": "Sisa {count}h"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Perlindungan privasi"
+      },
+      "privacy_protection_info": {
+        "text": "Semuanya diperiksa di perangkat ini. Tidak ada yang kamu ketik dikirim ke mana pun untuk diperiksa."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Perangkat ini agak lambat untuk pemeriksaan di perangkat, jadi hanya pemeriksaan cepat yang berjalan (email, nomor telepon, nomor kartu dan rekening, rahasia). Mengetik tetap lancar."
+      },
+      "what_counts_as_personal": {
+        "text": "Yang dianggap pribadi"
+      },
+      "street_addresses": {
+        "text": "Alamat jalan"
+      },
+      "street_addresses_subtitle": {
+        "text": "Jalan dengan nomor rumah"
+      },
+      "passport_and_id_numbers": {
+        "text": "Nomor paspor dan ID"
+      },
+      "city_names": {
+        "text": "Nama kota"
+      },
+      "city_names_subtitle": {
+        "text": "Nonaktif: “Berlin” saja bukan data pribadi"
+      },
+      "companies_and_organisations": {
+        "text": "Perusahaan dan organisasi"
+      },
+      "api_keys_and_secrets": {
+        "text": "Kunci API dan rahasia lainnya"
+      },
+      "never_flagged": {
+        "text": "Tidak pernah ditandai"
+      },
+      "add_word": {
+        "text": "Tambah kata"
+      },
+      "add_word_placeholder": {
+        "text": "Ketik kata lalu tekan Enter"
+      },
+      "remove_word": {
+        "text": "Hapus kata"
+      },
+      "speech": {
+        "title": {
+          "text": "Ucapan ke teks"
+        },
+        "cloud_toggle": {
+          "text": "Transkripsi cloud"
+        },
+        "cloud_cost": {
+          "text": "Lebih akurat · {credits} kredit/menit"
+        },
+        "note_cloud": {
+          "text": "Rekamanmu dikirim ke penyedia suara kami dan diubah menjadi teks di sana. Menggunakan {credits} kredit per menit."
+        },
+        "note_device": {
+          "text": "Ucapanmu diubah menjadi teks di perangkat ini. Tidak ada yang dikirim dan tidak memakai kredit. Sedikit kurang akurat dibanding transkripsi cloud."
+        },
+        "downloading": {
+          "text": "Mengunduh model suara ({size})"
+        },
+        "note_downloading": {
+          "text": "Sampai unduhan selesai, ucapan ditranskripsi di cloud."
+        },
+        "note_waiting_wifi": {
+          "text": "Model suara ({size}) diunduh lewat Wi-Fi. Sampai saat itu, ucapan ditranskripsi di cloud."
+        },
+        "download_cellular": {
+          "text": "Unduh dengan data seluler"
+        },
+        "note_unsupported": {
+          "text": "Transkripsi di perangkat belum mendukung bahasamu, jadi ucapan ditranskripsi di cloud."
+        },
+        "note_unavailable": {
+          "text": "Transkripsi di perangkat sedang tidak tersedia, jadi ucapan ditranskripsi di cloud."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22095,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "Kebijakan privasi OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "Perangkat ini mentranskripsi audio mikrofonmu; hanya teks yang dikirim ke OpenMates (Mistral hanya jika kamu mengaktifkan transkripsi cloud). ElevenLabs v4 Turbo membuat suara asisten dari teks balasan dan pengaturan suara. Percakapanmu memakai perutean AI dan skill OpenMates seperti biasa. Penyedia dapat menyimpan data permintaan sesuai kebijakan mereka."
     }
   },
   "waiting_list": {

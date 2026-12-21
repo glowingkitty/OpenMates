@@ -11,11 +11,14 @@ from uuid import UUID
 
 from backend.shared.python_utils import turn_timeline
 from backend.core.api.app.services.project_warm_session_directory import (
+    WARM_CHAT_IDLE_SECONDS,
     WARM_PROJECT_IDLE_SECONDS,
     WARM_PROJECT_MAX_PER_WORKER,
+    WarmChatScope,
     WarmProjectLease,
     WarmProjectScope,
     WarmProjectSessionDirectory,
+    WarmTurnScope,
     WarmWorkerAddress,
 )
 from backend.core.api.app.services.project_warm_prime import parse_prime_signal
@@ -38,9 +41,9 @@ class WarmProjectResources(Protocol):
 
 @dataclass(slots=True)
 class WarmProjectSession:
-    scope: WarmProjectScope
+    scope: WarmTurnScope
     lease: WarmProjectLease
-    resources: WarmProjectResources
+    resources: WarmProjectResources | None
     idle_timer: asyncio.TimerHandle | None = None
     busy: bool = False
     # Turns still running on this session: one foreground turn plus tails.
@@ -93,7 +96,7 @@ class WarmProjectWorker:
         self._retaining: set[str] = set()
 
     async def retain(
-        self, scope: WarmProjectScope, resources: WarmProjectResources,
+        self, scope: WarmTurnScope, resources: WarmProjectResources | None,
         rights: WarmProjectRights | None = None, seed: WarmSessionSeed | None = None,
     ) -> bool:
         """Adopt resources for a verified scope. The caller owns them on failure.
@@ -139,9 +142,8 @@ class WarmProjectWorker:
         return True
 
     def _schedule_expiry(self, session: WarmProjectSession) -> None:
-        session.idle_timer = asyncio.get_running_loop().call_later(
-            WARM_PROJECT_IDLE_SECONDS, self._start_expiry, session,
-        )
+        idle = WARM_CHAT_IDLE_SECONDS if isinstance(session.scope, WarmChatScope) else WARM_PROJECT_IDLE_SECONDS
+        session.idle_timer = asyncio.get_running_loop().call_later(idle, self._start_expiry, session)
 
     def _start_expiry(self, session: WarmProjectSession) -> None:
         task = asyncio.create_task(self._expire(session))
@@ -172,7 +174,8 @@ class WarmProjectWorker:
         try:
             if primed is not None:
                 await primed[1].close()
-            await session.resources.aclose()
+            if session.resources is not None:
+                await session.resources.aclose()
         finally:
             await self.directory.release(session.scope, session.lease)
 
@@ -183,6 +186,8 @@ class WarmProjectWorker:
         # This task runs one turn, so its timeline binding cannot leak to another.
         turn_timeline.bind_turn(str(turn.turn_id), str(session.scope.owner_id))
         turn_timeline.mark("warm_turn_received")
+        if isinstance(session.scope, WarmChatScope):
+            turn_timeline.mark("warm_chat_session_received")
 
         def release() -> None:
             nonlocal released
@@ -270,6 +275,7 @@ class WarmProjectWorker:
         """Let an idle session start the next turn's model call early; no turn is accepted."""
         session = self._sessions.get(scope_key)
         if (self._prime_turn is None or session is None or self._closing or session.busy
+                or isinstance(session.scope, WarmChatScope)
                 or session.retired or session.lease.session_id.hex != session_id
                 or (session.priming is not None and not session.priming.done())):
             return

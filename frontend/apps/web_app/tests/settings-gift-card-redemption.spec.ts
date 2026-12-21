@@ -16,7 +16,8 @@ const {
 	createSignupLogger,
 	archiveExistingScreenshots,
 	createStepScreenshotter,
-	getTestAccount
+	getTestAccount,
+	configureCloudSignupUiForCi,
 } = require('./signup-flow-helpers');
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
@@ -56,6 +57,7 @@ test('settings gift cards: seeded code redeems through real payment API', async 
 		redemptionResponses.push({ status: response.status(), payload });
 	});
 
+	await configureCloudSignupUiForCi(page);
 	await loginToTestAccount(page, log, screenshot);
 
 	await page.evaluate(() => {

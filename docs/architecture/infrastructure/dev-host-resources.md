@@ -376,7 +376,7 @@ target steady state is about 57% of the 300 GB disk.
 
 Root-only part (`scripts/host_disk_root.py`, installed by
 `sudo bash scripts/host-disk-root-setup.sh` as `/usr/local/sbin/openmates-host-disk-root`,
-timer `openmates-host-disk-root.timer`, Sundays 03:30 UTC):
+timer `openmates-host-disk-root.timer`, daily 03:30 UTC, and started by `disk_policy.py run --apply` at 85% or more through a one-command sudoers rule):
 
 - Orphaned overlay2 layers: a folder is kept when Docker's layer database
   (`cache-id`, `mount-id`, `init-id`), the GraphDriver data of any image or

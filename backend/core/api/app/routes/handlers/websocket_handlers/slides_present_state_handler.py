@@ -13,6 +13,7 @@ import logging
 import re
 import time
 from typing import Any
+from backend.shared.python_utils.tracing.ws_span_helper import end_ws_handler_span, start_ws_handler_span
 
 logger = logging.getLogger(__name__)
 
@@ -66,41 +67,46 @@ async def handle_slides_present_state(
     user_id: str,
     device_fingerprint_hash: str,
     payload: Any,
+    user_otel_attrs: dict | None = None,
 ) -> None:
-    payload = payload if isinstance(payload, dict) else {}
-    embed_id = payload.get("embed_id")
-    ciphertext = payload.get("ciphertext")
+    _otel_span, _otel_token = start_ws_handler_span("slides_present_state", user_id, payload, user_otel_attrs)
+    try:
+        payload = payload if isinstance(payload, dict) else {}
+        embed_id = payload.get("embed_id")
+        ciphertext = payload.get("ciphertext")
 
-    async def reject(code: str) -> None:
-        await manager.send_personal_message(
-            {
-                "type": "slides_present_state_rejected",
-                "payload": {
-                    "embed_id": embed_id if isinstance(embed_id, str) and len(embed_id) <= 128 else None,
-                    "code": code,
+        async def reject(code: str) -> None:
+            await manager.send_personal_message(
+                {
+                    "type": "slides_present_state_rejected",
+                    "payload": {
+                        "embed_id": embed_id if isinstance(embed_id, str) and len(embed_id) <= 128 else None,
+                        "code": code,
+                    },
                 },
-            },
-            user_id,
-            device_fingerprint_hash,
+                user_id,
+                device_fingerprint_hash,
+            )
+
+        if not isinstance(embed_id, str) or not _EMBED_ID.fullmatch(embed_id) or not isinstance(ciphertext, str) or not ciphertext:
+            await reject("invalid")
+            return
+        if len(ciphertext) > MAX_CIPHERTEXT_CHARS:
+            await reject("too_large")
+            return
+        now = time.monotonic()
+        if _rate_limited((user_id, embed_id), now):
+            await reject("rate_limited")
+            return
+        if not await _owns_embed(directus_service, user_id, embed_id, now):
+            await reject("forbidden")
+            return
+
+        logger.debug("slides_present_state relay embed_hash=%s ciphertext_len=%d", _hash(embed_id)[:12], len(ciphertext))
+        await manager.broadcast_to_user(
+            message={"type": "slides_present_state", "payload": {"embed_id": embed_id, "ciphertext": ciphertext}},
+            user_id=user_id,
+            exclude_device_hash=device_fingerprint_hash,
         )
-
-    if not isinstance(embed_id, str) or not _EMBED_ID.fullmatch(embed_id) or not isinstance(ciphertext, str) or not ciphertext:
-        await reject("invalid")
-        return
-    if len(ciphertext) > MAX_CIPHERTEXT_CHARS:
-        await reject("too_large")
-        return
-    now = time.monotonic()
-    if _rate_limited((user_id, embed_id), now):
-        await reject("rate_limited")
-        return
-    if not await _owns_embed(directus_service, user_id, embed_id, now):
-        await reject("forbidden")
-        return
-
-    logger.debug("slides_present_state relay embed_hash=%s ciphertext_len=%d", _hash(embed_id)[:12], len(ciphertext))
-    await manager.broadcast_to_user(
-        message={"type": "slides_present_state", "payload": {"embed_id": embed_id, "ciphertext": ciphertext}},
-        user_id=user_id,
-        exclude_device_hash=device_fingerprint_hash,
-    )
+    finally:
+        end_ws_handler_span(_otel_span, _otel_token)

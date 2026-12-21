@@ -131,7 +131,7 @@ def test_targets_from_multiple_placeholders() -> None:
 # contract-test: supporting surface=rest_api assertions=app-skills.progress.live-status
 @pytest.mark.asyncio
 async def test_on_provider_done_runs_per_provider_and_failure_is_contained(monkeypatch) -> None:
-    async def fake_run_one(app_id, skill_id, provider_id, input_item, secrets_manager):
+    async def fake_run_one(app_id, skill_id, provider_id, input_item, secrets_manager, timeout_seconds=None):
         await asyncio.sleep({"slow": 0.05, "fast": 0.0}[provider_id])
         return pd.InstalledProviderOutcome(provider_id, results=[{"title": provider_id}])
 

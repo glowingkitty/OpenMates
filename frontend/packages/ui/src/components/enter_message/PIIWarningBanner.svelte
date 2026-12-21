@@ -5,8 +5,10 @@
     Shows:
     - Lock icon + headline with the detection count ("2× sensitive data detected"),
       so users notice entries that are scrolled out of view in long drafts
-    - One-line hint: highlights become placeholders; tap one to send the original
-    - Small "Undo all" text link to keep every original value
+    - One-line hint: highlighted text is hidden before sending; tap it to choose
+    - Small "Keep all" text link to keep every original value
+    - When the send-time check found items the user had not seen, the banner says
+      "Not sent yet: N more items found" and the message stays in the composer
 
     The whole banner preserves composer focus (data-preserve-composer-focus):
     tapping it must never collapse the open draft. The undo link prevents the
@@ -24,7 +26,9 @@
         onUndoAll: () => void;
     }
 
-    let { matches, onUndoAll }: Props = $props();
+    let { matches, newMatchIds = new Set<string>(), onUndoAll }: Props = $props();
+
+    let newCount = $derived(matches.filter((match) => newMatchIds.has(match.id)).length);
 
     let isVisible = $derived(matches.length > 0);
 </script>
@@ -33,6 +37,7 @@
     <div
         class="pii-warning-banner"
         data-testid="pii-warning-banner"
+        data-not-sent={newCount > 0 ? "true" : undefined}
         data-preserve-composer-focus="true"
         transition:slide={{ duration: 200 }}
         role="alert"
@@ -41,10 +46,14 @@
         <span class="clickable-icon icon_lock banner-icon" aria-hidden="true"></span>
         <div class="banner-text">
             <span class="banner-title" data-testid="banner-title">
-                {$text('enter_message.pii.banner_title', { values: { count: matches.length } })}
+                {#if newCount > 0}
+                    {$text(newCount === 1 ? 'enter_message.pii.banner_title_not_sent_one' : 'enter_message.pii.banner_title_not_sent_other', { values: { count: newCount } })}
+                {:else}
+                    {$text('enter_message.pii.banner_title', { values: { count: matches.length } })}
+                {/if}
             </span>
             <span class="banner-description" data-testid="banner-description">
-                {$text('enter_message.pii.banner_description')}
+                {$text(newCount > 0 ? 'enter_message.pii.banner_description_not_sent' : 'enter_message.pii.banner_description')}
             </span>
             <button
                 type="button"

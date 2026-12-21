@@ -99,44 +99,95 @@ fn actual_parser_admits_flags_and_separates_read_from_existing_mutations() {
 
 #[test]
 fn actual_draft_refresh_parser_and_read_policy_match_maintained_scalar_oracle() {
-    let oracle: Value = serde_json::from_str(include_str!("../../tests/fixtures/draft-refresh-oracle.json")).unwrap();
+    let oracle: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/draft-refresh-oracle.json"
+    ))
+    .unwrap();
     assert_eq!(oracle["cases"].as_array().unwrap().len(), 42);
     for case in oracle["cases"].as_array().unwrap() {
-        let argv=case["argv"].as_array().unwrap().iter().map(|value| value.as_str().unwrap());
-        let parsed=super::super::parse_from(argv).unwrap();
-        let i=parsed.invocation.as_ref().unwrap();
-        let expected=case.get("refreshFlag").filter(|value| !value.is_null());
-        assert_eq!(i.flags.get("refresh"),expected,"{:?}",case["argv"]);
-        assert_eq!(force_refresh(i),case["forceRefresh"].as_bool().unwrap(),"{:?}",case["argv"]);
+        let argv = case["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap());
+        let parsed = super::super::parse_from(argv).unwrap();
+        let i = parsed.invocation.as_ref().unwrap();
+        let expected = case.get("refreshFlag").filter(|value| !value.is_null());
+        assert_eq!(i.flags.get("refresh"), expected, "{:?}", case["argv"]);
+        assert_eq!(
+            force_refresh(i),
+            case["forceRefresh"].as_bool().unwrap(),
+            "{:?}",
+            case["argv"]
+        );
         assert!(supported(i));
         assert!(super::super::requirements(i).supported);
     }
 }
 #[test]
 fn refresh_optional_presence_is_scoped_and_does_not_rewrite_other_families() {
-    let registry=super::super::catalog().flags.iter().find(|flag| flag.long=="refresh").unwrap();
-    assert_eq!(registry.arity,"value");
-    assert_eq!(registry.arity_overrides.get("drafts").map(String::as_str),Some("optional_value_presence"));
-    for argv in [vec!["openmates","chats","list","--refresh","true"],vec!["openmates","history","list","--refresh"],vec!["openmates","apps","search","--refresh=false"]] {
-        let mut raw=argv.into_iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
-        let before=raw.clone();normalize_refresh_arguments(&mut raw);assert_eq!(raw,before);
+    let registry = super::super::catalog()
+        .flags
+        .iter()
+        .find(|flag| flag.long == "refresh")
+        .unwrap();
+    assert_eq!(registry.arity, "value");
+    assert_eq!(
+        registry.arity_overrides.get("drafts").map(String::as_str),
+        Some("optional_value_presence")
+    );
+    for argv in [
+        vec!["openmates", "chats", "list", "--refresh", "true"],
+        vec!["openmates", "history", "list", "--refresh"],
+        vec!["openmates", "apps", "search", "--refresh=false"],
+    ] {
+        let mut raw = argv
+            .into_iter()
+            .map(std::ffi::OsString::from)
+            .collect::<Vec<_>>();
+        let before = raw.clone();
+        normalize_refresh_arguments(&mut raw);
+        assert_eq!(raw, before);
     }
 }
 
 #[test]
 fn public_parser_rejects_raw_nul_before_presence_capture_without_echoing_values() {
     for argv in [
-        vec!["openmates", "drafts", "list", "--refresh=\0openmates_presence"],
-        vec!["openmates", "drafts", "get", "synthetic-id", "--refresh", "\0openmates_presence"],
-        vec!["openmates", "--api-key", "synthetic-secret\0private", "drafts", "list"],
+        vec![
+            "openmates",
+            "drafts",
+            "list",
+            "--refresh=\0openmates_presence",
+        ],
+        vec![
+            "openmates",
+            "drafts",
+            "get",
+            "synthetic-id",
+            "--refresh",
+            "\0openmates_presence",
+        ],
+        vec![
+            "openmates",
+            "--api-key",
+            "synthetic-secret\0private",
+            "drafts",
+            "list",
+        ],
     ] {
-        let result=super::super::parse_from(argv);
-        let Err(error)=result else { panic!("Raw NUL must not reach capture or Clap"); };
-        assert_eq!(error.kind(),clap::error::ErrorKind::InvalidValue);
-        let message=error.to_string();
+        let result = super::super::parse_from(argv);
+        let Err(error) = result else {
+            panic!("Raw NUL must not reach capture or Clap");
+        };
+        assert_eq!(error.kind(), clap::error::ErrorKind::InvalidValue);
+        let message = error.to_string();
         assert!(message.contains("must not contain NUL bytes"));
         for private in ["synthetic-secret", "openmates_presence", "private", "\0"] {
-            assert!(!message.contains(private),"NUL refusal must not echo input");
+            assert!(
+                !message.contains(private),
+                "NUL refusal must not echo input"
+            );
         }
     }
 }
@@ -144,9 +195,14 @@ fn public_parser_rejects_raw_nul_before_presence_capture_without_echoing_values(
 #[test]
 fn refresh_read_support_never_admits_clear_mutation_flags() {
     let id = "11111111-1111-4111-8111-111111111111";
-    for refresh in [vec!["--refresh"], vec!["--refresh=true"], vec!["--refresh=false"],
-        vec!["--refresh", "true"], vec!["--refresh", "false"], vec!["--refresh="]]
-    {
+    for refresh in [
+        vec!["--refresh"],
+        vec!["--refresh=true"],
+        vec!["--refresh=false"],
+        vec!["--refresh", "true"],
+        vec!["--refresh", "false"],
+        vec!["--refresh="],
+    ] {
         let mut argv = vec!["openmates", "drafts", "clear", id];
         argv.extend(refresh);
         let Err(error) = super::super::parse_from(argv) else {

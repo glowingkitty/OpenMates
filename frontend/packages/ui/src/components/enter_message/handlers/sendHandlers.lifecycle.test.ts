@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => {
     getActiveAITaskIdForChat: vi.fn(() => null),
     sendSetActiveChat: vi.fn(async () => undefined),
     sendNewMessage: vi.fn(),
+    supportsUnfocusedInlineAdmitContext: vi.fn(() => false),
     beginEmptyConnectedAccountLookup: vi.fn(async () => null),
     sendDeleteMessage: vi.fn(async () => undefined),
   };
@@ -79,6 +80,8 @@ const mocks = vi.hoisted(() => {
     cancelDraftSave: vi.fn(),
     enhancement: { ready: true },
     waitForEnhancementReady: vi.fn(async () => undefined),
+    waitForPrivacyMutations: vi.fn(async () => true),
+    hasPendingPrivacyMutations: vi.fn(() => false),
   };
 });
 
@@ -118,7 +121,7 @@ vi.mock('../../../stores/appSettingsMemoriesPermissionStore', () => ({ appSettin
 vi.mock('../../../stores/editMessageStore', () => ({ editMessageStore: mocks.store(null), cancelEdit: vi.fn() }));
 vi.mock('../../../stores/incognitoModeStore', () => ({ incognitoMode: { get: vi.fn(() => false) } }));
 vi.mock('../../../stores/notificationStore', () => ({ notificationStore: { error: mocks.notifyError, addNotificationWithOptions: mocks.notify, updateNotification: mocks.updateNotification, cancelAutoDismiss: mocks.cancelNotificationAutoDismiss, removeNotification: mocks.removeNotification } }));
-vi.mock('../../../stores/personalDataStore', () => ({ personalDataStore: { settings: mocks.store(mocks.privacySettings), enhancementReady: { subscribe(run: (ready: boolean) => void) { run(mocks.enhancement.ready); return () => undefined; } }, waitForEnhancementReady: mocks.waitForEnhancementReady, enabledEntries: mocks.store([]) } }));
+vi.mock('../../../stores/personalDataStore', () => ({ personalDataStore: { settings: mocks.store(mocks.privacySettings), enhancementReady: { subscribe(run: (ready: boolean) => void) { run(mocks.enhancement.ready); return () => undefined; } }, waitForEnhancementReady: mocks.waitForEnhancementReady, waitForPrivacyMutations: mocks.waitForPrivacyMutations, hasPendingPrivacyMutations: mocks.hasPendingPrivacyMutations, enabledEntries: mocks.store([]) } }));
 vi.mock('../services/piiDetectionService', async (importOriginal) => ({
   ...await importOriginal<typeof import('../services/piiDetectionService')>(),
   detectPII: vi.fn(() => []), replacePIIWithPlaceholders: vi.fn(), createPIIMappingsForStorage: vi.fn(() => []),
@@ -378,6 +381,34 @@ describe('handleSend authenticated acceptance lifecycle', () => {
     }
   });
 
+  // contract-test: supporting surface=gui.web assertions=pii.composer.highlight-choices,message-input.send.ownership
+  it('waits for a just-made privacy choice to finish saving before taking the send snapshot', async () => {
+    mocks.chatSyncService.sendNewMessage.mockResolvedValue(undefined);
+    mocks.chatDB.getMessage.mockResolvedValue(null);
+    let saved!: (ok: boolean) => void;
+    mocks.hasPendingPrivacyMutations.mockReturnValueOnce(true);
+    mocks.waitForPrivacyMutations.mockImplementationOnce(() => new Promise<boolean>((resolve) => { saved = resolve; }));
+    const { editor } = makeEditor(false);
+    const send = handleSend(editor, vi.fn(), vi.fn(), 'chat-auth');
+    await vi.waitFor(() => expect(mocks.waitForPrivacyMutations).toHaveBeenCalledOnce());
+    expect(mocks.chatSyncService.sendNewMessage).not.toHaveBeenCalled();
+    saved(true);
+    expect(await send).toBe(true);
+    expect(mocks.chatSyncService.sendNewMessage).toHaveBeenCalledOnce();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=pii.composer.highlight-choices,message-input.send.ownership
+  it('keeps the draft and tells the user when a just-made privacy choice could not be saved', async () => {
+    mocks.chatSyncService.sendNewMessage.mockResolvedValue(undefined);
+    mocks.hasPendingPrivacyMutations.mockReturnValueOnce(true);
+    mocks.waitForPrivacyMutations.mockRejectedValueOnce(new Error('Personal privacy changes could not finish saving'));
+    const { editor } = makeEditor(false);
+    expect(await handleSend(editor, vi.fn(), vi.fn(), 'chat-auth')).toBe(false);
+    expect(mocks.chatSyncService.sendNewMessage).not.toHaveBeenCalled();
+    expect(mocks.notifyError).toHaveBeenCalledOnce();
+    expect(editor.getText()).not.toBe('');
+  });
+
   // contract-test: supporting surface=gui.web assertions=message-input.send.ownership
   it('sends a followup when active-chat PII mappings contain reactive proxies', async () => {
     mocks.chatSyncService.sendNewMessage.mockResolvedValue(undefined);
@@ -630,6 +661,33 @@ describe('handleSend authenticated acceptance lifecycle', () => {
     expect(mocks.chatDB.updateChat).not.toHaveBeenCalled();
     release();
     await sending;
+  });
+
+  // contract-test: direct surface=gui.web assertions=message-input.send.ownership
+  it('reads a newly committed chat while saving its first message and waits before dispatch', async () => {
+    mocks.draftState.currentChatId = null;
+    mocks.chatDB.getTransaction.mockImplementationOnce(async () => ({ objectStore: () => ({ get: () => {
+      const request: { result: null; onsuccess?: () => void } = { result: null };
+      queueMicrotask(() => request.onsuccess?.());
+      return request;
+    } }) }));
+    mocks.chatSyncService.sendNewMessage.mockResolvedValue(undefined);
+    let release!: () => void;
+    mocks.chatDB.saveMessage.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { release = resolve; }),
+    );
+    const { editor } = makeEditor(false);
+    const sending = handleSend(editor, vi.fn(), vi.fn());
+    await vi.waitFor(() => expect(mocks.chatDB.saveMessage).toHaveBeenCalled());
+    try {
+      expect(mocks.chatDB.addChat).toHaveBeenCalledWith(expect.objectContaining({ chat_id: expect.any(String) }));
+      expect(mocks.chatDB.getChat).toHaveBeenCalledWith(expect.any(String));
+      expect(mocks.chatDB.getChat.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.chatDB.addChat.mock.invocationCallOrder[0]);
+      expect(mocks.chatSyncService.sendNewMessage).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+    expect(await sending).toBe(true);
   });
 
   // contract-test: direct surface=gui.web assertions=message-input.send.ownership
@@ -1117,15 +1175,15 @@ describe('on-device send privacy preparation', () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,message-input.privacy-context
-  it.each(['settings', 'enhanced', 'team', 'account'] as const)('does not send a scan result after %s change', async (change) => {
+  it.each(['settings', 'never-flag', 'team', 'account'] as const)('does not send a scan result after %s change', async (change) => {
     let finishScan!: () => void;
     mocks.scanGate.mockImplementationOnce(() => new Promise<void>((resolve) => { finishScan = resolve; }));
     const { editor } = makeEditor(false);
     const sending = handleSend(editor, vi.fn(), vi.fn(), 'chat-auth');
     await vi.waitFor(() => expect(mocks.scanGate).toHaveBeenCalled());
     if (change === 'settings') mocks.privacySettings.masterEnabled = false;
-    else if (change === 'enhanced') {
-      mocks.privacySettings.enhancedEnabled = false;
+    else if (change === 'never-flag') {
+      Object.assign(mocks.privacySettings, { neverFlag: [{ word: 'Acme', enabled: true }] });
       editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Newer typing during opt-out' }] }] });
     }
     else if (change === 'team') mocks.teamContext.epoch++;
@@ -1133,7 +1191,7 @@ describe('on-device send privacy preparation', () => {
     finishScan();
     expect(await sending).toBe(false);
     expect(mocks.chatSyncService.sendNewMessage).not.toHaveBeenCalled();
-    if (change === 'enhanced') expect(JSON.stringify(editor.getJSON())).toContain('Newer typing during opt-out');
+    if (change === 'never-flag') expect(JSON.stringify(editor.getJSON())).toContain('Newer typing during opt-out');
   });
 
   // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,message-input.privacy-context
@@ -1149,9 +1207,8 @@ describe('on-device send privacy preparation', () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,message-input.privacy-context
-  it.each([true, false])('redacts recording text in TOON with enhancement %s while preserving opaque metadata and encrypted mappings', async enhanced => {
+  it.each([true, false])('redacts recording text in TOON with the on-device model available %s while preserving opaque metadata and encrypted mappings', async enhanced => {
     mocks.webPIIEnabled.mockReturnValue(enhanced);
-    mocks.privacySettings.enhancedEnabled = enhanced;
     const facade = await import('../services/webPIIDetectionService');
     const pii = await import('../services/piiDetectionService');
     vi.mocked(pii.detectPII).mockImplementation((value) => value.includes('person@example.test') ? [{

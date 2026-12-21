@@ -118,10 +118,17 @@ def test_compose_mounts_private_volume_only_api_and_task_worker_and_marks_backup
             if "apps-recommendations-data:/app/data/apps-recommendations" in service.get("volumes", []):
                 owners.append(name)
                 assert service["environment"]["APPS_RECOMMENDATIONS_DIR"] == "/app/data/apps-recommendations"
-        assert set(owners) == {"api", "task-worker"}
+        assert set(owners) == {"api", "task-worker", "background-worker", "lite-background-worker"}
+        # Workers start as their unprivileged service account; the images create the
+        # volume directory with that owner, so no root-time chown/chmod runs at startup.
+        for name in set(owners) - {"api"}:
+            assert document["services"][name]["user"] == "celeryuser"
         command = str(document["services"]["task-worker"]["command"])
-        assert "chmod 700 /app/data/apps-recommendations" in command
-        assert "chown -R celeryuser:celeryuser /app/data/apps-recommendations" in command
+        assert "chown" not in command and "chmod" not in command and "gosu" not in command
+    for dockerfile in ("backend/core/api/Dockerfile.celery", "backend/core/api/Dockerfile.selfhost"):
+        text = (root / dockerfile).read_text()
+        prepared = text.split("install -d -o celeryuser -g celeryuser -m 0750", 1)[1].split("\n\n", 1)[0]
+        assert "/app/data/apps-recommendations" in prepared
     # Managed backup is an explicit env/config/Postgres allowlist, not a volume
     # archive. Do not add temporary payloads to that list or staging copy code.
     backup = (root / "frontend/packages/openmates-cli/src/serverPlanning.ts").read_text()

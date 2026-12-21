@@ -86,7 +86,7 @@ async def test_opening_speech_recovers_one_preflight_read_timeout_without_replay
     assert result["generated_asset_id"] == redelivery["generated_asset_id"]
     assert case.probe.call_count == 2
     case.sleep.assert_awaited_once_with(case.module.STORAGE_PREFLIGHT_RETRY_SECONDS)
-    case.safety.assert_awaited_once()
+    case.safety.assert_not_awaited()
     case.credits.assert_awaited_once()
     case.provider.assert_awaited_once()
     case.store.assert_awaited_once()

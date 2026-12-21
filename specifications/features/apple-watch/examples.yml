@@ -149,3 +149,14 @@ local_transcription:
     given: Local transcription is pending or the current Watch build lacks a supported native runtime.
     when: The user cancels, leaves the foreground or changes account, or attempts transcription on the unsupported build.
     then: No late text enters another draft, existing owned text remains available, unsupported execution is truthful, and no network transcription fallback or duplicate live-call transcript starts.
+
+
+phone_server:
+  - id: paired-phone-suggests-development
+    given: The paired iPhone uses Development, and the Watch is signed out.
+    when: Open Login on the Watch after the phone has announced its server.
+    then: The Watch starts pairing with Development and can still choose a custom URL.
+  - id: phone-switch-keeps-watch-session
+    given: The Watch is signed in to a self-hosted instance.
+    when: The iPhone signs out and switches to production.
+    then: The authenticated Watch keeps its existing server and account.

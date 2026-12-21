@@ -9,20 +9,31 @@ import uuid
 from typing import Any
 
 from backend.core.api.app.schemas.auth import PersonalMemoriesSnapshot
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
+
+
+def create_personal_privacy_snapshot_client() -> LoopBoundClient | None:
+    """Keep the internal snapshot credential separate from other data workloads."""
+    return create_client("OPENMATES_PRIVACY_SNAPSHOT_BACKEND", "OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN")
 
 
 async def read_personal_privacy_snapshot(directus: Any, user_id: str, known_generation: str | None = None) -> dict | None:
     """None means an older CMS/enforcement; callers must do a full fresh read."""
-    secret = os.environ.get("INTERNAL_API_SHARED_TOKEN")
-    if not secret:
-        return None
-    response = await directus._make_api_request(
-        "POST", f"{directus.base_url}/personal-privacy-snapshot",
-        json={"user_id": user_id, "known_generation": known_generation},
-        headers={"x-internal-service-token": secret, "Cache-Control": "no-store"},
-    )
-    if response.status_code == 404:
-        return None
+    payload = {"user_id": user_id, "known_generation": known_generation}
+    client = getattr(directus, "_personal_privacy_snapshot_client", None)
+    if client is not None:
+        response = await client.post("/internal/v1/personal-privacy-snapshot", json=payload)
+    else:
+        secret = os.environ.get("INTERNAL_API_SHARED_TOKEN")
+        if not secret:
+            return None
+        response = await directus._make_api_request(
+            "POST", f"{directus.base_url}/personal-privacy-snapshot",
+            json=payload,
+            headers={"x-internal-service-token": secret, "Cache-Control": "no-store"},
+        )
+        if response.status_code == 404:
+            return None
     if response.status_code != 200:
         raise RuntimeError("Personal privacy snapshot unavailable")
     result = response.json().get("data")

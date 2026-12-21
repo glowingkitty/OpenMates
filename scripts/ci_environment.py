@@ -27,6 +27,7 @@ import subprocess
 import sys
 import time
 import signal
+import urllib.parse
 
 try:
     from scripts import ci_worker_benchmark as benchmark
@@ -213,6 +214,25 @@ def mail_capture_specs(harness_manifest: dict, candidate_root: Path) -> set[str]
     return set(harness_specs) | set(candidate_specs)
 
 
+def private_cloud_specs(harness_manifest: dict, candidate_root: Path) -> set[str]:
+    """Specs that need the official-cloud billing overlay in the disposable stack."""
+    candidate_manifest = json.loads(
+        (candidate_root / "scripts/ci_coverage_manifest.json").read_text()
+    )
+    harness_specs = (
+        harness_manifest["groups"].get("private_cloud_journeys", {}).get("specs", [])
+    )
+    candidate_specs = (
+        candidate_manifest["groups"].get("private_cloud_journeys", {}).get("specs", [])
+    )
+    if any(
+        not isinstance(specs, list) or not all(isinstance(spec, str) for spec in specs)
+        for specs in (harness_specs, candidate_specs)
+    ):
+        raise RuntimeError("Invalid private_cloud_journeys specs in CI coverage manifest")
+    return set(harness_specs) | set(candidate_specs)
+
+
 def upload_specs(harness_manifest: dict, candidate_root: Path) -> set[str]:
     """Include candidate upload dependencies without removing harness requirements."""
     candidate_manifest = json.loads(
@@ -355,15 +375,60 @@ SCOPED_CODEX_VAULT_IMAGE = (
     "mirror.gcr.io/hashicorp/vault:1.19@sha256:"
     "c4298db7f9b2ea8cab452cbff5877749087913aa035fcae62026cf16132929f5"
 )
+# Official-cloud billing journeys: provider test-mode values enter the
+# disposable Vault only from job environment aliases
+# OPENMATES_CI_CLOUD_<PROVIDER>_<FIELD>. Vault path: kv/data/providers/<provider>;
+# fields mirror what the backend payment/invoice services read.
+PRIVATE_CLOUD_ALIAS_PREFIX = "OPENMATES_CI_CLOUD_"
+PRIVATE_CLOUD_PROVIDERS = {
+    "stripe": {
+        "required": ("sandbox_secret_key", "sandbox_webhook_secret"),
+        "optional": ("sandbox_public_key",),
+        "alias": "STRIPE",
+    },
+    "revolut_business": {
+        "required": ("sandbox_iban", "sandbox_bic", "sandbox_account_holder_name"),
+        "optional": (
+            "sandbox_webhook_secret", "sandbox_account_id", "sandbox_client_id",
+            "sandbox_refresh_token", "sandbox_private_key_pem", "sandbox_client_assertion",
+            "sandbox_account_holder_address_line1", "sandbox_account_holder_address_line2",
+            "sandbox_account_holder_postal_code", "sandbox_account_holder_city",
+            "sandbox_account_holder_country",
+        ),
+        "alias": "REVOLUT_BUSINESS",
+    },
+    "invoice_ninja": {
+        "required": ("url", "sandbox_api_key"),
+        "optional": (),
+        "alias": "INVOICE_NINJA",
+    },
+}
+PRIVATE_CLOUD_ALIASES = {
+    f"{PRIVATE_CLOUD_ALIAS_PREFIX}{spec['alias']}_{field.upper()}": (provider, field)
+    for provider, spec in PRIVATE_CLOUD_PROVIDERS.items()
+    for field in (*spec["required"], *spec["optional"])
+}
+PRIVATE_CLOUD_OVERLAY_RELATIVE = "test-results/ci-private/cloud-overlay/backend/openmatescloud"
+PRIVATE_CLOUD_OVERLAY_ENV = {
+    "OPENMATES_CLOUD_OVERLAY_PACKAGE": "OpenMatesCloud",
+    "OPENMATES_CLOUD_OVERLAY_ENABLED": "true",
+    "OPENMATES_DEPLOYMENT_MODE": "official_cloud",
+}
+PRIVATE_CLOUD_FRONTEND_URLS = "http://localhost:5173,https://app.dev.openmates.org"
 PROVIDER_KEY_ALIASES = frozenset(
-    alias for providers in (
-        REAL_INFERENCE_PROVIDERS, CODEX_REAL_INFERENCE_PROVIDERS, CODEX_WEB_VOICE_PROVIDERS
-    ) for _field, alias in providers.values()
+    {
+        alias for providers in (
+            REAL_INFERENCE_PROVIDERS, CODEX_REAL_INFERENCE_PROVIDERS, CODEX_WEB_VOICE_PROVIDERS
+        ) for _field, alias in providers.values()
+    } | set(PRIVATE_CLOUD_ALIASES)
 )
 REAL_INFERENCE_SPEC_PREFIX = "real-inference-"
+# The single release journey that needs the billing edition and live replies.
+BILLING_LIVE_INFERENCE_SPECS = frozenset({"real-inference-release-usage-token-breakdown.spec.ts"})
 REAL_INFERENCE_AI_QUEUES = "app_ai,app_ai_routing"
 # Image skills and Code Run sandbox jobs: both are awaited by a paused AI turn.
 REAL_INFERENCE_IMAGE_QUEUES = "app_images,app_code"
+CATALOG_SOURCE_SPEC = "real-inference-release-catalog-sources.spec.ts"
 STACK_START_RETRY_DELAYS = (5, 15)
 
 
@@ -1264,6 +1329,60 @@ def directus_process_environment(processes: int, cache_password: str) -> dict[st
     }
 
 
+def private_cloud_overlay_path() -> str:
+    """Fail closed unless the staged overlay is a real directory tree, no symlinks."""
+    base = Path(SOURCE)
+    overlay = base / PRIVATE_CLOUD_OVERLAY_RELATIVE
+    current = base
+    for part in Path(PRIVATE_CLOUD_OVERLAY_RELATIVE).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("Private-cloud overlay path cannot contain a symlink")
+    if not overlay.is_dir():
+        raise ValueError(
+            "Private-cloud profile requires the staged overlay at "
+            f"{PRIVATE_CLOUD_OVERLAY_RELATIVE}"
+        )
+    return str(overlay)
+
+
+def private_cloud_seed_values(environ) -> dict[str, dict[str, str]]:
+    """Validate and collect provider test-mode values from allowlisted aliases."""
+    if environ.get("CI_PRIVATE_CLOUD") != "1":
+        raise RuntimeError("Private-cloud seeding requires CI_PRIVATE_CLOUD=1")
+    if environ.get("GITHUB_REF") != "refs/heads/dev":
+        raise RuntimeError("Private-cloud seeding is limited to the dev branch")
+    unknown = [
+        name for name in environ
+        if name.startswith(PRIVATE_CLOUD_ALIAS_PREFIX) and name not in PRIVATE_CLOUD_ALIASES
+    ]
+    if unknown:
+        raise RuntimeError("Private-cloud alias is not on the allowlist")
+    values: dict[str, dict[str, str]] = {}
+    for alias, (provider, field) in PRIVATE_CLOUD_ALIASES.items():
+        value = environ.get(alias)
+        if not value:
+            continue
+        if not (field.startswith("sandbox_") or field == "url"):
+            raise RuntimeError("Private-cloud seeding accepts test-mode fields only")
+        values.setdefault(provider, {})[field] = value
+    for provider, fields in values.items():
+        if any(field not in fields for field in PRIVATE_CLOUD_PROVIDERS[provider]["required"]):
+            raise RuntimeError(f"Private-cloud provider {provider} lacks required test-mode fields")
+    if not values:
+        raise RuntimeError("Private-cloud seeding found no provider values")
+    url = values.get("invoice_ninja", {}).get("url")
+    if url is not None:
+        if __package__:
+            from .ci_tcp_gateway import PRIVATE_CLOUD_HOSTS
+        else:
+            from ci_tcp_gateway import PRIVATE_CLOUD_HOSTS
+        host = urllib.parse.urlsplit(url)
+        if host.scheme != "https" or host.hostname not in PRIVATE_CLOUD_HOSTS:
+            raise RuntimeError("Invoice provider URL is not an allowlisted https host")
+    return values
+
+
 def compose_profile(
     source_hash: str,
     *,
@@ -1291,17 +1410,54 @@ def compose_profile(
     web_read_fixture: bool = False,
     rust_owned_send_gate: bool = False,
     real_inference: bool = False,
+    catalog_video: bool = False,
     codex_real_inference: bool = False,
     codex_web_voice: bool = False,
     worker_benchmark: str | None = None,
+    private_cloud: bool = False,
 ) -> dict:
     """Return an independent profile; never interpolate the operator environment."""
+    if private_cloud:
+        if (
+            codex_real_inference
+            or codex_web_voice
+            or ai_fixtures
+            or public_provider
+            or storage_capacity
+            or billing_profile is not None
+            or voice_camera
+            or workflows
+            or workflow_runtime
+            or web_read_fixture
+            or offline_preview
+            or storage_accountability
+            or rust_owned_send_gate
+            or object_storage
+            or uploads
+            or telemetry_proxy
+            or detached_docs
+            or worker_benchmark
+        ):
+            raise ValueError(
+                "Private-cloud runs use their own profile, never mixed with replay, "
+                "real-inference or storage profiles"
+            )
+        overlay = private_cloud_overlay_path()
+        # The payment specs read confirmation emails from the capture service.
+        mail_capture = True
+        # Purchase invoices are stored as PDFs in object storage before the
+        # confirmation email is sent; a disposable store stands in for it.
+        object_storage = True
     if worker_benchmark and not codex_web_voice:
         raise ValueError("Worker benchmarks require the isolated web voice profile")
     if (codex_real_inference or codex_web_voice) and not real_inference:
         raise ValueError("Codex real inference requires an isolated real-inference profile")
     if codex_real_inference and codex_web_voice:
         raise ValueError("Terminal and web voice provider profiles are mutually exclusive")
+    if catalog_video and (
+        not real_inference or not object_storage or private_cloud or codex_real_inference or codex_web_voice
+    ):
+        raise ValueError("Catalog video capture requires protected inference and disposable object storage")
     # Real inference may run the internal Workflow runtime (no outside egress),
     # never the credential-free weather workflows, whose egress is open.
     if real_inference and (
@@ -1395,6 +1551,7 @@ def compose_profile(
         or workflow_runtime
         or telemetry_proxy
         or real_inference
+        or private_cloud
     )
     if workflows and isolate_backend:
         raise ValueError(
@@ -1985,11 +2142,12 @@ def compose_profile(
             # a separate worker so the AI worker can wait for their same-turn
             # outcome. Terminal text tests do not use it.
             images_worker = deepcopy(ai_worker)
-            images_worker["environment"]["CELERY_QUEUES"] = REAL_INFERENCE_IMAGE_QUEUES
+            media_queues = f"{REAL_INFERENCE_IMAGE_QUEUES},app_videos" if catalog_video else REAL_INFERENCE_IMAGE_QUEUES
+            images_worker["environment"]["CELERY_QUEUES"] = media_queues
             images_worker["command"] = [
                 part.replace(
                     f"--queues={REAL_INFERENCE_AI_QUEUES}",
-                    f"--queues={REAL_INFERENCE_IMAGE_QUEUES}",
+                    f"--queues={media_queues}",
                 )
                 for part in ai_worker["command"]
             ]
@@ -2013,12 +2171,48 @@ def compose_profile(
                 VAULT_ADDR="http://127.0.0.1:8200",
                 VAULT_TOKEN=credentials["vault"],
             )
-        else:
+        elif not private_cloud:
+            # The combined billing journey (private cloud + live replies) seeds the
+            # keyed providers into the disposable Vault in the protected seed step,
+            # like the sandbox payment values, so no key name enters the profile.
             vault_init["CI_REAL_INFERENCE"] = "1"
             vault_init["CI_REAL_INFERENCE_PROVIDERS"] = json.dumps(REAL_INFERENCE_PROVIDERS)
             for _field, name in REAL_INFERENCE_PROVIDERS.values():
                 # The frozen generic lane loads its provider environment by name.
                 vault_init[name] = None
+
+    if private_cloud:
+        services["runner-gateway"]["environment"]["OPENMATES_CI_PRIVATE_CLOUD_PROXY"] = "1"
+        overlay_mount = f"{overlay}:/app/openmatescloud:ro"
+        for name, service in services.items():
+            if f"{SOURCE}/backend:/app/backend:ro" not in service.get("volumes", []):
+                continue
+            service["volumes"] = [*service["volumes"], overlay_mount]
+            service["environment"] = {
+                **service["environment"],
+                **PRIVATE_CLOUD_OVERLAY_ENV,
+                # Official-cloud billing needs the runtime witnesses to agree: the
+                # hosting domain (first non-local frontend URL) must be an official
+                # development subdomain. The address is only a configuration value in
+                # this isolated stack; nothing resolves or is exposed through it.
+                "FRONTEND_URLS": PRIVATE_CLOUD_FRONTEND_URLS,
+                "CI": "true",
+                "OPENMATES_CI_ISOLATED": "1",
+                "OPENMATES_CI_PRIVATE_CLOUD": "1",
+                "HTTPS_PROXY": "http://runner-gateway:3128",
+            }
+        # Provider values are seeded into the disposable Vault by the protected
+        # seed step and then loaded from it; the start step carries none.
+        services["vault-init"]["environment"]["CI_CODEX_VAULT_PRESEEDED"] = "1"
+        services["vault"]["environment"].update(
+            VAULT_ADDR="http://127.0.0.1:8200",
+            VAULT_TOKEN=credentials["vault"],
+        )
+        if __package__:
+            from .ci_rust_billing import configure_rust_billing
+        else:
+            from ci_rust_billing import configure_rust_billing
+        configure_rust_billing(services, Path(SOURCE), credentials["database"])
 
     if workflows or workflow_runtime:
         workflow_queues = QUEUES + ",workflow"
@@ -2880,8 +3074,14 @@ def run_action(action: str):
         )
         mail_specs = mail_capture_specs(manifest, Path(SOURCE))
         needs_public_provider = bool(public_specs.intersection(selected))
+        cloud_specs = private_cloud_specs(manifest, Path(SOURCE))
+        needs_private_cloud = bool(cloud_specs.intersection(selected))
+        if needs_private_cloud and not set(selected).issubset(cloud_specs):
+            raise RuntimeError("Private-cloud journeys run in their own batch")
         # Trusted harness list only: a candidate cannot add itself to the keyed group.
         real_specs = set(manifest["groups"].get("real_inference", {}).get("specs", []))
+        if needs_private_cloud and real_specs.intersection(selected) and set(selected) != BILLING_LIVE_INFERENCE_SPECS:
+            raise RuntimeError("Only the billing live-inference journey mixes private cloud with real inference")
         codex_real_inference = selects_codex_real_inference(selected, real_specs, os.environ)
         codex_web_voice = selects_codex_web_voice(selected, real_specs, os.environ)
         needs_real_inference = bool(real_specs.intersection(selected))
@@ -2904,10 +3104,12 @@ def run_action(action: str):
             declared_workflow_core_specs
         ):
             raise RuntimeError("Internal Workflow runtime requires its own batch")
+        catalog_video = selected == [CATALOG_SOURCE_SPEC] and needs_real_inference
         needs_storage = (
             bool(storage_specs.intersection(selected))
             or needs_uploads
             or storage_capacity
+            or catalog_video
         )
         if needs_storage:
             for relative in (
@@ -2931,7 +3133,9 @@ def run_action(action: str):
             object_storage=needs_storage,
             uploads=needs_uploads,
             public_provider=needs_public_provider,
+            private_cloud=needs_private_cloud,
             real_inference=needs_real_inference,
+            catalog_video=catalog_video,
             codex_real_inference=codex_real_inference,
             codex_web_voice=codex_web_voice,
             worker_benchmark=selected_worker_benchmark(os.environ),
@@ -2939,7 +3143,7 @@ def run_action(action: str):
             workflow_runtime=needs_workflow_core,
             account_emails=account_emails,
             offline_preview=offline_preview,
-            mail_capture=bool(mail_specs.intersection(selected)),
+            mail_capture=bool(mail_specs.intersection(selected)) and not needs_private_cloud,
             public_website_newsletter="website-newsletter-delivery.spec.ts" in selected,
             storage_capacity=storage_capacity,
             detached_docs="storage-detached-producer.spec.ts" in selected,
@@ -3044,6 +3248,51 @@ def run_action(action: str):
             for path in paths:
                 output.write(f"subject/{path.as_posix()}\n")
             output.write("OPENMATES_SCOPED_PROOF\n")
+    elif action in {"seed", "start"} and os.environ.get("CI_PRIVATE_CLOUD") == "1":
+        profile = json.loads(COMPOSE_PATH.read_text())
+        if (
+            profile["services"]["api"]["environment"].get("OPENMATES_CI_PRIVATE_CLOUD") != "1"
+            or any(
+                PROVIDER_KEY_ALIASES.intersection(service.get("environment", {}))
+                for service in profile["services"].values()
+            )
+        ):
+            raise RuntimeError("Private-cloud run requires the private-cloud profile without keys")
+        report_path = Path(SOURCE) / "test-results/ci-vault-seed.json"
+        if action == "seed":
+            values = private_cloud_seed_values(os.environ)
+            if profile["services"]["api"]["environment"].get("OPENMATES_CI_REAL_INFERENCE") == "1":
+                for provider, (field, alias) in REAL_INFERENCE_PROVIDERS.items():
+                    if not os.environ.get(alias, "").strip():
+                        raise RuntimeError("Live-inference journey lacks a configured provider key")
+                    values[provider] = {field: os.environ[alias]}
+            for alias in PROVIDER_KEY_ALIASES:
+                os.environ.pop(alias, None)
+            report = {"outcome": "failed"}
+            try:
+                seed_scoped_vault(values)
+                report = {"outcome": "ready", "providers": sorted(values)}
+            finally:
+                values.clear()
+                report_path.write_text(json.dumps(report))
+        else:
+            if os.environ.get("GITHUB_REF") != "refs/heads/dev":
+                raise RuntimeError("Private-cloud start is limited to the dev branch")
+            # Ordinary job steps pass the real-inference aliases by name, empty; only a value is a key.
+            # The protected environment also carries the live-inference keys; they were
+            # consumed by the seed step and never reach this profile, so drop them here.
+            for _field, alias in REAL_INFERENCE_PROVIDERS.values():
+                os.environ.pop(alias, None)
+            if any(os.environ.get(alias) for alias in PROVIDER_KEY_ALIASES):
+                raise RuntimeError("Provider aliases are forbidden during candidate startup")
+            seeded = json.loads(report_path.read_text())
+            if seeded.get("outcome") != "ready" or not set(seeded.get("providers", [])) <= (
+                set(PRIVATE_CLOUD_PROVIDERS) | set(REAL_INFERENCE_PROVIDERS)
+            ):
+                raise RuntimeError("Private-cloud Vault seed did not complete")
+            if "data-layer" in profile["services"]:
+                compose("build", "data-layer", timeout=600)
+            start_with_evidence({name: {} for name in seeded["providers"]})
     elif action in {"seed", "start"}:
         scoped = scoped_codex_run()
         if action == "seed" and not scoped:

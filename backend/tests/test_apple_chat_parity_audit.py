@@ -1,3 +1,4 @@
+# contract-test-file: tooling
 """Unit tests for the Apple chat parity audit.
 
 The audit is a deterministic guardrail for native chat-window loading and visual
@@ -13,6 +14,10 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+# The script imports sibling helpers by bare name, so scripts/ must be importable.
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
 AUDIT_PATH = REPO_ROOT / "scripts" / "apple_chat_parity_audit.py"
 spec = importlib.util.spec_from_file_location("apple_chat_parity_audit", AUDIT_PATH)
 assert spec and spec.loader

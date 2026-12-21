@@ -60,3 +60,26 @@ fn selects_three_videos_and_three_articles_from_a_legacy_snapshot() {
     records.push(row("article-a", "wiki", now - 1.0));
     assert!(select(&records, now).is_none());
 }
+
+// contract-test: supporting surface=gui.apple assertions=daily-inspiration.personalized-priority
+#[test]
+fn other_surface_records_do_not_displace_the_chats_set() {
+    let now = 1_800_000_000.0;
+    let mut records = Vec::new();
+    for (id, kind) in [
+        ("video-a", "video"),
+        ("video-b", "video"),
+        ("video-c", "video"),
+        ("article-a", "wiki"),
+        ("article-b", "wiki"),
+        ("article-c", "wiki"),
+    ] {
+        records.push(row(id, kind, now - 100.0));
+    }
+    let mut project = row("project-newer", "video", now - 1.0);
+    project["surface"] = json!("projects");
+    records.push(project);
+    let snapshot = select(&records, now).expect("chats set stays complete");
+    let body: Value = serde_json::from_slice(&snapshot).unwrap();
+    assert_eq!(body["inspirations"].as_array().unwrap().len(), 6);
+}

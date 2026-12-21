@@ -376,7 +376,11 @@ async def test_generated_child_metadata_uses_typed_root_identity_and_never_seals
             return {"record_id": data["record_id"], "state": "PENDING"}
         async def execute(self, *args): raise AssertionError("Child metadata must not enter generic same-chat metadata jobs")
     directus_module.DirectusService, cache_module.CacheService = Directus, Cache
+    directus_module.__path__ = [str(Path(__file__).parents[1] / "core/api/app/services/directus")]
+    directus_impl = ModuleType("backend.core.api.app.services.directus.directus")
+    directus_impl.DirectusService = Directus
     monkeypatch.setitem(sys.modules, directus_module.__name__, directus_module)
+    monkeypatch.setitem(sys.modules, directus_impl.__name__, directus_impl)
     monkeypatch.setitem(sys.modules, cache_module.__name__, cache_module)
     monkeypatch.setattr(chat_recovery_service, "ChatRecoveryService", Service)
     child_id = "99999999-9999-4999-8999-999999999999"

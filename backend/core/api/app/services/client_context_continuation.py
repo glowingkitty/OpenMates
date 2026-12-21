@@ -60,6 +60,16 @@ redis.call('set', KEYS[2], ARGV[1], 'EX', remaining)
 return 1
 """
 
+_PUT_INLINE_PHASES = """
+local remaining = redis.call('pttl', KEYS[1])
+if remaining <= 0 or redis.call('get', KEYS[1]) ~= ARGV[1]
+    or redis.call('exists', KEYS[4]) == 1 then return 0 end
+if redis.call('msetnx', KEYS[2], ARGV[2], KEYS[3], ARGV[3]) == 0 then return 0 end
+redis.call('pexpire', KEYS[2], remaining)
+redis.call('pexpire', KEYS[3], remaining)
+return 1
+"""
+
 _PUT_FAILURE = """
 local remaining = redis.call('ttl', KEYS[1])
 if remaining <= 0 then return 0 end
@@ -178,15 +188,23 @@ async def _open(encryption: Any, vault_key_id: str, ciphertext: Any) -> dict:
 async def _check_cross_phase_selection(*, client: Any, key: str, phase: str,
                                        scope: dict, context: dict, encryption: Any,
                                        vault_key_id: str,
-                                       checked_ciphertext: str | bytes | None = None) -> str | bytes | None:
-    """A later phase cannot replace selection metadata committed by the other."""
+                                       checked_ciphertext: str | bytes | None = None,
+                                       prefetched: tuple[Any, Any] | None = None) -> str | bytes | None:
+    """A later phase cannot replace selection metadata committed by the other.
+
+    `prefetched` is (other sealed value, task opening it) read concurrently with
+    the phase itself; the same checks apply to it.
+    """
     if not _CROSS_PHASE_FIELDS.intersection(context):
         return None
     other_phase = "details" if phase == "routing" else "routing"
-    other_sealed = await client.get(key + ":" + other_phase)
+    if prefetched is not None:
+        other_sealed, opening = prefetched
+    else:
+        other_sealed, opening = await client.get(key + ":" + other_phase), None
     if not other_sealed or other_sealed == checked_ciphertext:
         return other_sealed
-    other = await _open(encryption, vault_key_id, other_sealed)
+    other = await opening if opening is not None else await _open(encryption, vault_key_id, other_sealed)
     if other.get("scope") != scope or other.get("phase") != other_phase:
         raise ClientContextUnavailable("Context scope mismatch")
     other_context = validate_context(other_phase, other.get("context"))
@@ -227,6 +245,40 @@ async def register_client_context(*, cache_service: Any, encryption_service: Any
             if status != 1:
                 raise ClientContextUnavailable("Context binding changed during replay")
     return reference
+
+
+async def store_new_personal_inline_phases(
+    *, cache_service: Any, encryption_service: Any, user_id: str,
+    device_fingerprint_hash: str, chat_id: str, turn_id: str, message_id: str,
+    request_id: str, routing: dict, details: dict,
+) -> bool:
+    """Commit a fresh Personal pair under the same binding and expiry as single phases."""
+    scope = _scope(user_id=user_id, chat_id=chat_id, turn_id=turn_id,
+                   message_id=message_id, request_id=request_id)
+    validate_context("routing", routing)
+    validate_context("details", details)
+    if any(field in routing and field in details and routing[field] != details[field]
+           for field in _CROSS_PHASE_FIELDS):
+        return False
+    client = await cache_service.client
+    vault_key_id = await cache_service.get_user_vault_key_id(user_id)
+    if not client or not vault_key_id:
+        return False
+    key = _key(_reference(scope))
+    sealed_binding = await client.get(key)
+    if not sealed_binding:
+        return False
+    binding, sealed_routing, sealed_details = await asyncio.gather(
+        _open(encryption_service, vault_key_id, sealed_binding),
+        _seal(encryption_service, vault_key_id, {"scope": scope, "phase": "routing", "context": routing}),
+        _seal(encryption_service, vault_key_id, {"scope": scope, "phase": "details", "context": details}),
+    )
+    if binding != {"scope": scope, "device": device_fingerprint_hash}:
+        return False
+    return bool(await client.eval(
+        _PUT_INLINE_PHASES, 4, key, key + ":routing", key + ":details", key + ":failed",
+        sealed_binding, sealed_routing, sealed_details,
+    ))
 
 
 async def receive_client_context(*, cache_service: Any, encryption_service: Any,
@@ -334,6 +386,11 @@ async def _raise_if_failed(*, client: Any, key: str, scope: dict,
     sealed = await client.get(key + ":failed")
     if not sealed:
         return
+    await _raise_failed_record(sealed, scope=scope, encryption=encryption, vault_key_id=vault_key_id)
+
+
+async def _raise_failed_record(sealed: Any, *, scope: dict, encryption: Any, vault_key_id: str) -> None:
+    """Always raises: a validated failure record, or an invalid-marker error."""
     record = await _open(encryption, vault_key_id, sealed)
     if record.get("scope") != scope or record.get("reason") not in FAILURE_REASONS:
         raise ClientContextUnavailable("Invalid context failure marker")
@@ -362,19 +419,26 @@ async def await_client_context_phase(*, cache_service: Any, request: Any, phase:
     if not client or not vault_key_id:
         raise ClientContextUnavailable("Context handoff unavailable")
     key = _key(reference)
-    await _raise_if_failed(client=client, key=key, scope=scope,
-                           encryption=encryption_service, vault_key_id=vault_key_id)
     if getattr(request, "_client_context_" + phase + "_loaded", False):
+        await _raise_if_failed(client=client, key=key, scope=scope,
+                               encryption=encryption_service, vault_key_id=vault_key_id)
         return
     deadline = time.monotonic() + min(max(timeout, 0), WAIT_SECONDS)
     turn_timeline.mark(f"worker_context_{phase}_wait")
+    other_phase = "details" if phase == "routing" else "routing"
     while True:
-        if not await client.get(key):
+        # One concurrent read of every key this pass needs. The failure marker
+        # is judged first, so a recorded failure still wins over any context.
+        binding, failed, sealed, other_sealed = await asyncio.gather(
+            client.get(key), client.get(key + ":failed"),
+            client.get(key + ":" + phase), client.get(key + ":" + other_phase))
+        if failed:
+            await _raise_failed_record(failed, scope=scope, encryption=encryption_service,
+                                       vault_key_id=vault_key_id)
+        if not binding:
             raise ClientContextUnavailable("Context binding expired")
-        await _raise_if_failed(client=client, key=key, scope=scope,
-                               encryption=encryption_service, vault_key_id=vault_key_id)
-        sealed = await client.get(key + ":" + phase)
         if sealed:
+            # The other phase is opened only when its selection fields matter.
             record = await _open(encryption_service, vault_key_id, sealed)
             if record.get("scope") != scope or record.get("phase") != phase:
                 raise ClientContextUnavailable("Context scope mismatch")
@@ -382,7 +446,9 @@ async def await_client_context_phase(*, cache_service: Any, request: Any, phase:
             await _check_cross_phase_selection(
                 client=client, key=key, phase=phase, scope=scope, context=context,
                 encryption=encryption_service, vault_key_id=vault_key_id,
+                prefetched=(other_sealed, None),
             )
+            # A failure recorded while the context was opened still blocks it.
             await _raise_if_failed(client=client, key=key, scope=scope,
                                    encryption=encryption_service, vault_key_id=vault_key_id)
             for field, value in context.items():

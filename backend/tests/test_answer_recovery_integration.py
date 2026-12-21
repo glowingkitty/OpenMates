@@ -244,6 +244,7 @@ def _preprocessing(
         selected_mate_id="mate-1",
         category="general",
         output_language="en",
+        can_proceed=True,
         relevant_embedded_previews=[],
         relevant_focus_modes=[],
         enable_subchats=False,
@@ -596,7 +597,7 @@ async def test_selected_card_correction_survives_recovery_without_executing_fabr
         assert [variant["properties"]["kind"]["const"]
                 for variant in schema["properties"]["items"]["items"]["oneOf"][:-1]] == ["events.event"]
         assert "tv.movie" not in system[0]
-        assert "Never create a second card for an item that already has a card in this chat" in system[0]
+        assert "Do not use openmates_embeds to make a second group for those results" in system[0]
         assert "never copy internal app_id/skill_id envelopes" in system[0]
         assert "does not edit or replace the stored original" in system[0]
         assert "preserve photographer credit, source URLs and licence URLs" in system[0]

@@ -17,6 +17,7 @@ function wireOptions(options: PIIDetectionOptions): ComposerDetectOptions {
 	return {
 		excludedIds: options.excludedIds ? [...options.excludedIds] : undefined,
 		disabledCategories: options.disabledCategories ? [...options.disabledCategories] : undefined,
+		neverFlag: options.neverFlag ? [...options.neverFlag] : undefined,
 		personalDataEntries: options.personalDataEntries?.map((entry) => ({ ...entry, additionalTexts: entry.additionalTexts ? [...entry.additionalTexts] : undefined })),
 	};
 }

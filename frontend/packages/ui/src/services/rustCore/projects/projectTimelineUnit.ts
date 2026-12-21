@@ -5,6 +5,7 @@
  * coreClientBorrow; the core reads the page, resolves paths and builds the
  * presentation JSON; restore is the core's `restore_project_commit`.
  */
+import { traceWorker } from '../workerTrace';
 import type { UnitInstallContext } from '../host/sharedWorkerProtocol';
 import { serveUnitPort, UnitRefusal, type UnitHandlers } from '../host/unitPort';
 import { borrowCoreClient } from '../drafts/coreClientBorrow';
@@ -62,7 +63,7 @@ function parseRestore(raw: unknown): ProjectCommitRestoreResult {
 }
 
 const defaultDeps = (): ProjectTimelineDeps => ({
-	borrow: (principal, signal, timeoutMs) => borrowCoreClient(principal, signal, timeoutMs)
+	borrow: (principal, signal, timeoutMs) => { traceWorker('borrow', 'project-timeline'); return borrowCoreClient(principal, signal, timeoutMs); }
 });
 
 export function createProjectTimelineHandlers(principal: string, deps: ProjectTimelineDeps,

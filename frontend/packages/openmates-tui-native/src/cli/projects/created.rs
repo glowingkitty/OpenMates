@@ -24,7 +24,10 @@ pub(in crate::cli) fn card_text(card: &Value) -> String {
             "Project {} was not created: it needs your confirmation to create it on a machine.\n",
             field("name")
         ),
-        Some("declined") => format!("Project {} was declined; nothing was created.\n", field("name")),
+        Some("declined") => format!(
+            "Project {} was declined; nothing was created.\n",
+            field("name")
+        ),
         Some("undone") => format!("Project {} was removed again (undone).\n", field("name")),
         _ => format!(
             "No project was created ({}); the assistant answered in the chat.\n",

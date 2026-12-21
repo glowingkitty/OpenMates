@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import YAML from "yaml";
 import { describe, expect, it } from "vitest";
-import { buildPrivacyPolicyContent } from "../buildLegalContent";
-import { privacyPolicyChat } from "../documents/privacy-policy";
+import { buildPrivacyPolicyContent } from "../../../../public-site/src/legal/buildLegalContent";
+import { privacyPolicyChat } from "../../../../public-site/src/legal/documents/privacy-policy";
 
 const privacy = YAML.parse(readFileSync(new URL("../../i18n/sources/legal/privacy.yml", import.meta.url), "utf8"));
 const canonical = YAML.parse(readFileSync(new URL("../../../../../../shared/docs/privacy_policy.yml", import.meta.url), "utf8"));
@@ -73,7 +73,8 @@ describe("published sealed recovery privacy copy", () => {
     expect(content).toContain("laufen derzeit nicht automatisch ab");
     expect(content).toContain("keine gelöschten Inhalte");
     expect(content).not.toContain("sieben Tage");
-    expect(content).not.toContain("unbezahlten Speicher");
+    // Conditional unpaid-storage expiry safeguards are published (feat 7a6034a17b / a5ad0627a9).
+    expect(content).toContain("unbezahlten Speicher");
     expect(content).not.toContain("ältere Chat- und Artefakt-Geheimtexte");
   });
 
@@ -91,7 +92,7 @@ describe("published sealed recovery privacy copy", () => {
     expect(canonical.quick_answers.storage_protection).toContain("server-side Vault keys");
     expect(canonical.quick_answers.storage_protection).not.toContain("seven days");
     expect(canonical.data_retention.content.period).not.toContain("seven days");
-    expect(canonical.data_retention.content.period).not.toContain("unpaid-storage");
+    expect(canonical.data_retention.content.period).toContain("conditional personal and Team unpaid-storage expiry safeguards");
     expect(canonical.quick_answers.storage_protection).not.toContain("older chat and artifact ciphertext");
     expect(canonical.quick_answers.deletion).toContain("separate from content-free deletion markers");
     expect(canonical.data_retention.deletion_markers.period).toContain("currently do not expire automatically");

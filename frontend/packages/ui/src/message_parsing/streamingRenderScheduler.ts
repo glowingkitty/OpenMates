@@ -48,10 +48,14 @@ export class StreamingRenderScheduler<T> {
 
     if (this.timer) return;
     const elapsed = Date.now() - this.lastFlushAt;
+    if (elapsed >= this.intervalMs) {
+      this.flush("stream");
+      return;
+    }
     this.timer = setTimeout(() => {
       this.timer = null;
       this.flush("stream");
-    }, Math.max(0, this.intervalMs - elapsed));
+    }, this.intervalMs - elapsed);
   }
 
   complete(value: T, revision: number): void {

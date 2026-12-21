@@ -56,8 +56,7 @@ def seal_and_open(language: str) -> tuple[dict, dict, int]:
         notification_preview_text,
     )
     content = compose_push_content(preferences={}, chat_title=CHAT_TITLE, hidden=False,
-                                   preview_text=notification_preview_text(SYNTHETIC_REPLY, lang=language),
-                                   mate_category="general_knowledge", language=language)
+                                   preview_text=notification_preview_text(SYNTHETIC_REPLY, lang=language))
     private = x25519.X25519PrivateKey.generate()
     public = private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     target = {"type": "apns", "token": "synthetic-device", "encryption_version": APNS_ENCRYPTION_VERSION,
@@ -90,7 +89,8 @@ def seal_and_open(language: str) -> tuple[dict, dict, int]:
     assert opened["title"] == CHAT_TITLE and opened["body"].endswith("…") and "\n" in opened["body"]
     expected_name = {"en": "George", "de": "Albert"}.get(language)
     if expected_name:
-        assert expected_name not in wire_text and opened["body"].splitlines()[0] == expected_name
+        # Title is the chat title, body the answer text: no Mate name anywhere.
+        assert expected_name not in wire_text and expected_name not in opened["body"]
     assert "synthetic code" not in opened["body"] and "app_skill_use" not in opened["body"]
     size = len(json.dumps(wire, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
     return wire, opened, size

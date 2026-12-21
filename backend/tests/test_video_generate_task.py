@@ -225,7 +225,7 @@ async def test_unknown_video_model_is_refused_before_any_cost(monkeypatch):
     monkeypatch.setattr(video_task_module, "generate_omni_video", provider_mock)
     with pytest.raises(ValueError, match="Unknown video model"):
         await video_task_module._async_generate_video(_FakeTask(), "videos", "generate", {
-            "prompt": "a robot", "user_id": "user-1", "model": "gemini-omni-1.2-flash"})
+            "prompt": "a robot", "user_id": "user-1", "model": "my_provider-video-unlisted"})
     provider_mock.assert_not_awaited()
 
 

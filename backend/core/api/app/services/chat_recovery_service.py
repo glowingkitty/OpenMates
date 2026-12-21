@@ -15,10 +15,52 @@ import hmac
 import json
 import asyncio
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any
+
+import httpx
+
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
 
 
 logger = logging.getLogger(__name__)
+
+_RECOVERY_STATUS = frozenset({"get_finished_turn", "has_pending_chat_outputs"})
+_QUEUE_READS = frozenset({
+    "list_pending_queued_messages", "get_queued_revision_state", "get_sealed_job_receipt",
+})
+
+
+@lru_cache(maxsize=1)
+def _recovery_status_reader() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_RECOVERY_STATUS_BACKEND", "OPENMATES_DATA_CHAT_RECOVERY_STATUS_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _queue_reader() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_QUEUE_READ_BACKEND", "OPENMATES_DATA_CHAT_QUEUE_READ_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _message_version_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_MESSAGE_VERSION_BACKEND", "OPENMATES_DATA_CHAT_MESSAGE_VERSION_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _inference_dispatch_writer() -> LoopBoundClient | None:
+    return create_client(
+        "OPENMATES_INFERENCE_DISPATCH_RECEIPT_BACKEND", "OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_TOKEN",
+    )
+
+
+def create_chat_cleanup_writer() -> httpx.AsyncClient | None:
+    """Provision the independently scoped private call cleanup writer."""
+    return create_client("OPENMATES_CHAT_CLEANUP_BACKEND", "OPENMATES_DATA_CHAT_CLEANUP_TOKEN")
+
+
+def create_personal_chat_draft_writer() -> httpx.AsyncClient | None:
+    """Provision the independently scoped immutable chat draft writer."""
+    return create_client("OPENMATES_PERSONAL_CHAT_DRAFT_BACKEND", "OPENMATES_DATA_PERSONAL_CHAT_DRAFT_TOKEN")
 
 RECOVERY_OPERATIONS = {
     "register_personal_chat_draft",
@@ -451,20 +493,37 @@ class ChatRecoveryService:
             raise ValueError("Unsupported chat recovery operation")
         if not isinstance(data, Mapping):
             raise TypeError("Chat recovery operation data must be a mapping")
-        internal_token = os.getenv("INTERNAL_API_SHARED_TOKEN")
-        if not internal_token:
-            raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for chat recovery transactions")
-
-        response = await self._directus._make_api_request(
-            "POST",
-            f"{self._directus.base_url.rstrip('/')}/chat-recovery-transaction",
-            headers={"X-Internal-Service-Token": internal_token},
-            json={"operation": operation, "data": dict(data)},
-        )
+        cleanup_writer = getattr(self._directus, "_chat_cleanup_writer", None)
+        draft_writer = getattr(self._directus, "_personal_chat_draft_writer", None)
+        if operation in _RECOVERY_STATUS and (status_reader := _recovery_status_reader()) is not None:
+            response = await status_reader.post(f"/internal/v1/chat-recovery-status/{operation}", json=dict(data))
+        elif operation in _QUEUE_READS and (queue_reader := _queue_reader()) is not None:
+            response = await queue_reader.post(f"/internal/v1/chat-queue-reads/{operation}", json=dict(data))
+        elif operation == "advance_user_message_version" and (version_writer := _message_version_writer()) is not None:
+            response = await version_writer.post("/internal/v1/chat-message-version", json=dict(data))
+        elif operation == "mark_outbox_dispatched" and (dispatch_writer := _inference_dispatch_writer()) is not None:
+            response = await dispatch_writer.post("/internal/v1/inference-dispatch-receipt", json=dict(data))
+        elif (
+            isinstance(cleanup_writer, (httpx.AsyncClient, LoopBoundClient))
+            and operation == "update_call_cleanup_candidate"
+        ):
+            response = await cleanup_writer.post("/internal/v1/chat-cleanup/update", json=dict(data))
+        elif isinstance(draft_writer, (httpx.AsyncClient, LoopBoundClient)) and operation == "register_personal_chat_draft":
+            response = await draft_writer.post("/internal/v1/personal-chat-draft/register", json=dict(data))
+        else:
+            internal_token = os.getenv("INTERNAL_API_SHARED_TOKEN")
+            if not internal_token:
+                raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for chat recovery transactions")
+            response = await self._directus._make_api_request(
+                "POST",
+                f"{self._directus.base_url.rstrip('/')}/chat-recovery-transaction",
+                headers={"X-Internal-Service-Token": internal_token},
+                json={"operation": operation, "data": dict(data)},
+            )
         try:
             payload = response.json()
         except (TypeError, ValueError) as exc:
-            raise RuntimeError("Chat recovery extension returned malformed JSON") from exc
+            raise RuntimeError("Chat recovery service returned malformed JSON") from exc
 
         if response.status_code != 200:
             error = payload.get("error") if isinstance(payload, dict) else None
@@ -480,7 +539,7 @@ class ChatRecoveryService:
 
         result = payload.get("data") if isinstance(payload, dict) else None
         if not isinstance(result, dict):
-            raise RuntimeError("Chat recovery extension returned malformed success data")
+            raise RuntimeError("Chat recovery service returned malformed success data")
         return result
 
 

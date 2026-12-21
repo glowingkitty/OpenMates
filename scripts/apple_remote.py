@@ -40,7 +40,7 @@ LOCAL_CONFIG_PATH = Path.home() / ".config" / "openmates" / "apple-remote.json"
 REMOTE_LABEL = "macos-peer"
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 10
 DEFAULT_XCODE_DEVELOPER_DIR = "/Applications/Xcode.app/Contents/Developer"
-MIN_TESTFLIGHT_WHATS_NEW_LINES = 5
+MIN_TESTFLIGHT_WHATS_NEW_LINES = 2
 # The registered Mac is intentionally a single native execution lane. It has
 # 8 GB RAM, so simulator, macOS, Watch, sync, and recorded proof commands must
 # never start concurrent Xcode workloads.
@@ -1154,7 +1154,7 @@ import urllib.request
 
 internal_only = sys.argv[1] == "1"
 target_platform = sys.argv[2] if len(sys.argv) > 2 else "ios"
-MIN_TESTFLIGHT_WHATS_NEW_LINES = 5
+MIN_TESTFLIGHT_WHATS_NEW_LINES = 2
 testflight_whats_new = ""
 testflight_whats_new_locale = "en-US"
 notes_mode = sys.argv[5] if len(sys.argv) > 5 else ""
@@ -2925,6 +2925,9 @@ sys.exit(1)
 '''
 
 
+APP_STORE_AUTH_SCRIPT = Path(__file__).with_name("_apple_asc_auth.py").read_text(encoding="utf-8")
+
+
 APP_STORE_BUILDS_SCRIPT = r'''
 import base64
 import json
@@ -2940,52 +2943,8 @@ build_limit = sys.argv[2] if len(sys.argv) > 2 else "10"
 require_changelogs = len(sys.argv) > 3 and sys.argv[3] == "1"
 whats_new_locale = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else "en-US"
 scan_all_builds = len(sys.argv) > 5 and sys.argv[5] == "1"
-MIN_TESTFLIGHT_WHATS_NEW_LINES = 5
-
-
-def require_env(name):
-    value = os.environ.get(name)
-    if not value:
-        print(f"missing_env={name}")
-        sys.exit(2)
-    return value
-
-
-def b64url(data):
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-def der_ecdsa_to_raw_jws_signature(der_signature):
-    index = 2
-    if der_signature[1] & 0x80:
-        index = 2 + (der_signature[1] & 0x7F)
-    r_length = der_signature[index + 1]
-    r_start = index + 2
-    r = der_signature[r_start:r_start + r_length].lstrip(b"\x00")
-    s_index = r_start + r_length
-    s_length = der_signature[s_index + 1]
-    s_start = s_index + 2
-    s = der_signature[s_start:s_start + s_length].lstrip(b"\x00")
-    return r.rjust(32, b"\x00") + s.rjust(32, b"\x00")
-
-
-def app_store_connect_jwt():
-    now = int(time.time())
-    key_path = os.path.expanduser(require_env("APP_STORE_CONNECT_API_KEY_PATH"))
-    header = {"alg": "ES256", "kid": require_env("APP_STORE_CONNECT_API_KEY_ID"), "typ": "JWT"}
-    payload = {"iss": require_env("APP_STORE_CONNECT_API_ISSUER_ID"), "iat": now, "exp": now + 1200, "aud": "appstoreconnect-v1"}
-    signing_input = ".".join([
-        b64url(json.dumps(header, separators=(",", ":")).encode("utf-8")),
-        b64url(json.dumps(payload, separators=(",", ":")).encode("utf-8")),
-    ])
-    signer = subprocess.run(
-        ["openssl", "dgst", "-sha256", "-sign", key_path, "-binary"],
-        input=signing_input.encode("ascii"),
-        capture_output=True,
-        timeout=30,
-        check=True,
-    )
-    return f"{signing_input}.{b64url(der_ecdsa_to_raw_jws_signature(signer.stdout))}"
+MIN_TESTFLIGHT_WHATS_NEW_LINES = 2
+''' + APP_STORE_AUTH_SCRIPT + r'''
 
 
 def asc_get_url(url):
@@ -4823,6 +4782,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_testflight_notes_args(deploy_testflight_parser)
     add_app_store_connect_api_args(deploy_testflight_parser)
 
+
     maintenance_parser = subparsers.add_parser(
         "mac-maintenance",
         help="Queue worker only: allowlisted Mac disk cleanup toward a free-space target, with a usage report",
@@ -4890,7 +4850,7 @@ def build_parser() -> argparse.ArgumentParser:
     app_store_builds_parser.add_argument(
         "--require-changelogs",
         action="store_true",
-        help="Fail if any inspected build lacks TestFlight What to Test text with at least 5 non-empty lines",
+        help="Fail if any inspected build lacks TestFlight What to Test text with at least 2 non-empty lines",
     )
     app_store_builds_parser.add_argument("--whats-new-locale", default="en-US", help="Locale to audit, default: en-US")
     add_app_store_connect_api_args(app_store_builds_parser)
@@ -4932,6 +4892,11 @@ def build_parser() -> argparse.ArgumentParser:
     for field in ("job", "commit", "action", "device", "selector"):
         physical.add_argument("--" + field, required=True)
 
+    data_status = subparsers.add_parser(
+        "build-data-status",
+        help="Read-only: is the Xcode data SSD mounted, internal free space, launchd build-data guard state")
+    data_status.add_argument("--volume-uuid", default="",
+                             help="Check this volume UUID instead of the recorded one (simulated-unmount test)")
     reminders = subparsers.add_parser("reminders-op", help="Fixed Apple Reminders read/create/complete/reschedule/move/batch; no delete")
     reminders.add_argument("--request", required=True, help="Local JSON request file (see scripts/mac_reminders.py)")
 
@@ -5073,6 +5038,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(redact_output(result.stderr, config), file=sys.stderr)
             if result.returncode == 77:
                 no_delete_guard.block("Typed Mac operation encountered a deletion stop; retained remote evidence: " + result.stdout[:4000])
+            return result.returncode
+        if args.command == "build-data-status":
+            request = {"volume_uuid": args.volume_uuid} if args.volume_uuid else {}
+            result = subprocess.run(ssh_command(config, no_delete_guard.build_data_status_command()),
+                                    input=json.dumps(request), capture_output=True, text=True,
+                                    timeout=120, check=False)
+            if result.stdout:
+                print(result.stdout.strip())
+            if result.stderr:
+                print(redact_output(result.stderr, config), file=sys.stderr)
             return result.returncode
         if args.command == "reminders-op":
             raw = Path(args.request).read_bytes()

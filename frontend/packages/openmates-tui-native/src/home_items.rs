@@ -32,10 +32,26 @@ mod apps_tests {
     // contract-test: supporting surface=cli assertions=terminal-ui.workspaces.web-aligned
     #[test]
     fn featured_apps_follow_home_order_and_browse_shows_the_rest_by_name() {
-        let app = |id: &str| Item { id: id.into(), title: id.to_uppercase(), ..Item::default() };
-        let apps = vec![app("zeta"), app("audio"), app("web"), app("alpha"), app("travel")];
+        let app = |id: &str| Item {
+            id: id.into(),
+            title: id.to_uppercase(),
+            ..Item::default()
+        };
+        let apps = vec![
+            app("zeta"),
+            app("audio"),
+            app("web"),
+            app("alpha"),
+            app("travel"),
+        ];
         let ids = |items: Vec<Item>| items.into_iter().map(|item| item.id).collect::<Vec<_>>();
-        assert_eq!(ids(featured_apps(apps.clone(), false)), ["web", "travel", "audio"]);
-        assert_eq!(ids(featured_apps(apps, true)), ["web", "travel", "audio", "alpha", "zeta"]);
+        assert_eq!(
+            ids(featured_apps(apps.clone(), false)),
+            ["web", "travel", "audio"]
+        );
+        assert_eq!(
+            ids(featured_apps(apps, true)),
+            ["web", "travel", "audio", "alpha", "zeta"]
+        );
     }
 }

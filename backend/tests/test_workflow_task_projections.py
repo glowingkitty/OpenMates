@@ -263,7 +263,10 @@ async def test_tasks_route_merges_workflow_run_projection_without_user_task_pers
 
     assert [task["task_id"] for task in response["tasks"]] == ["user-task", "workflow-run:run-1"]
     assert response["tasks"][1]["source"] == "workflow_run"
-    directus.get_items.assert_awaited_once()
+    # One read for the user's tasks and one for the owner-scoped creator-eligibility receipt;
+    # neither touches workflow projections, which are merged from the repository.
+    assert directus.get_items.await_count == 2
+    assert directus.get_items.await_args_list[-1].args[0] == "user_task_activity"
 
     contextual_response = await user_tasks.list_user_tasks.__wrapped__(
         request=SimpleNamespace(),

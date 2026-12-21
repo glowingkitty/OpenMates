@@ -1072,6 +1072,19 @@
             return; // Skip Intersection Observer for streaming messages
         }
 
+        // A message that is already on screen (or within the same 500px margin) when it
+        // mounts builds its body now, in the frame that shows the chat: waiting for the
+        // observer's first callback showed an opened chat's answer one or more frames after
+        // the rest of the chat (TASK-3650).
+        const observedElement = editorElement.closest('.chat-message') ?? editorElement;
+        const mountedRect = observedElement.getBoundingClientRect();
+        const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+        if (mountedRect.height > 0 && mountedRect.bottom >= -500 && mountedRect.top <= viewportHeight + 500) {
+            isVisible = true;
+            createEditor();
+            return;
+        }
+
         // Performance optimization: Use Intersection Observer for lazy initialization
         // Only create the TipTap editor when the message becomes visible
         const observer = new IntersectionObserver(
@@ -1098,7 +1111,7 @@
         // card that pushes its editor below the scrollport. Observe the message
         // so its body initializes together with that visible leading content;
         // rootMargin alone cannot expand an ancestor's clipped scrollport.
-        observer.observe(editorElement.closest('.chat-message') ?? editorElement);
+        observer.observe(observedElement);
 
         // Cleanup observer on component destroy
         return () => {

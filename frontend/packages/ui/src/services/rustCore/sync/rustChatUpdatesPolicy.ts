@@ -24,6 +24,12 @@ export async function messagePreview(content: string | undefined): Promise<strin
 	return text;
 }
 
+/** Notification body of a message: embeds as one `[Type]` label (Rust `sync_notification_body`). */
+export async function notificationBody(content: string | undefined | null): Promise<string> {
+	const { body } = await syncCall('notificationBody', { content: content ?? null });
+	return body;
+}
+
 /** Validated thinking fields of a recovered payload; throws the TypeScript error texts. */
 export async function recoveredThinkingFields(payload: Record<string, unknown>): Promise<Partial<Message>> {
 	const outcome = await syncCall('thinkingFields', { payload: thinkingFieldsRequest(payload) });

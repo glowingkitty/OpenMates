@@ -40,7 +40,7 @@ def test_code_instruction_uses_notebook_artifacts_for_jupyter_requests() -> None
 
 def test_code_instruction_routes_vector_graphics_to_the_images_generate_skill() -> None:
     instruction = CODE_BLOCK_INSTRUCTION_PATH.read_text(encoding="utf-8")
-    start = instruction.index("**11. Vector graphics (SVG):**")
+    start = instruction.index("**10. Vector graphics (SVG):**")
     section = instruction[start:]
 
     assert "images-generate" in section
@@ -163,7 +163,7 @@ def test_price_products_asks_first_and_quotes_only_sheet_numbers() -> None:
     skill = (root / "business/focus_modes/price-products/SKILL.md").read_text()
     assert "Do NOT build a sheet" in skill
     assert "never recompute" in skill
-    assert "what should I charge" in skill
+    assert "what should I charge" in " ".join(skill.split())
     assert "what should I charge" in " ".join((root / "business/app.yml").read_text().split())
 
 

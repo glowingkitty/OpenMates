@@ -218,7 +218,11 @@ export async function policyBoundary(trx, chat, data = {}, now = Math.floor(Date
   if (!Array.isArray(prefix) || !prefix.length) return defer('no_new_prefix');
   if (prefix.some(row => !canonical(row))) return defer('unsupported_canonical_ciphertext');
   for (let index = 1; index < prefix.length; index++) {
-    if (cmp(pos(prefix[index - 1]), pos(prefix[index])) >= 0) return defer('unstable_message_order');
+    const order = cmp(pos(prefix[index - 1]), pos(prefix[index]));
+    // Two codes so an operator can tell a repeated message position (data
+    // duplication) from rows the database returned out of byte order.
+    if (order === 0) return defer('duplicate_message_position');
+    if (order > 0) return defer('unstable_message_order');
   }
   const end = pos(prefix[prefix.length - 1]);
   const sourceMessageIds = prefix.map(row => row.client_message_id);

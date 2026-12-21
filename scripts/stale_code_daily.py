@@ -193,7 +193,13 @@ def render_crontab(existing: str, project_root: Path) -> str:
     root = shlex.quote(str(project_root))
     runner = shlex.quote(str(project_root / "scripts" / "stale_code_daily.py"))
     log_path = shlex.quote(str(project_root / "logs" / "stale-code-daily.log"))
-    command = f"{CRON_SCHEDULE} cd {root} && python3 {runner} >> {log_path} 2>&1"
+    cpu_quota = r"20\%"  # Cron treats an unescaped percent as a newline.
+    command = (
+        f"{CRON_SCHEDULE} cd {root} && "
+        'XDG_RUNTIME_DIR="/run/user/$(id -u)" PATH="$HOME/.local/bin:$PATH" '
+        f"systemd-run --user --scope --quiet --collect --property=CPUQuota={cpu_quota} -- "
+        f"timeout --kill-after=15s 30m python3 {runner} >> {log_path} 2>&1"
+    )
     lines.extend(
         [
             "",

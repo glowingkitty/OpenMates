@@ -1,0 +1,176 @@
+{
+  "schema": "notification-body-text/v1",
+  "rule": "Embeds and other non-text content become one [Type] label; surrounding text stays; label-only lines join neighbours with a space; adjacent identical labels collapse. Spec: notifications.body.embed-labels.",
+  "vectors": [
+    {
+      "id": "raw-unified-diff-in-workflow-template",
+      "content": "Changed: --- previous page\n+++ current page\n@@ -5,11 +5,13 @@\n context line\n-old date\n+new date\nThe page now lists two new dates.",
+      "body": "Changed: [Diff] The page now lists two new dates."
+    },
+    {
+      "id": "fenced-diff",
+      "content": "Here is the change:\n```diff\n-a\n+b\n```\nApplied.",
+      "body": "Here is the change: [Diff] Applied."
+    },
+    {
+      "id": "fenced-code-with-text-around",
+      "content": "Here's the script:\n```python\nprint(1)\n```\nThis script renames all files.",
+      "body": "Here's the script: [Code] This script renames all files."
+    },
+    {
+      "id": "code-embed-reference-first",
+      "content": "```json\n{\"type\": \"code\", \"embed_id\": \"embed-1\"}\n```\nThis script renames all files.",
+      "body": "[Code] This script renames all files."
+    },
+    {
+      "id": "sheet-embed-reference",
+      "content": "Your budget: ```json\n{\"type\": \"sheet\", \"embed_id\": \"embed-2\"}\n```",
+      "body": "Your budget: [Sheet]"
+    },
+    {
+      "id": "markdown-table",
+      "content": "| Item | Cost |\n|---|---|\n| Soil | 12 |\nTotals above.",
+      "body": "[Sheet] Totals above."
+    },
+    {
+      "id": "doc-embed-reference",
+      "content": "```json\n{\"type\": \"document\", \"embed_id\": \"embed-3\"}\n```\nThe draft is ready.",
+      "body": "[Doc] The draft is ready."
+    },
+    {
+      "id": "pdf-embed-reference",
+      "content": "Summary of ```json\n{\"type\": \"pdf\", \"embed_id\": \"embed-4\"}\n```",
+      "body": "Summary of [Doc]"
+    },
+    {
+      "id": "image-markdown-collapses",
+      "content": "Look ![cat](https://example.org/a.png) ![dog](https://example.org/b.png) nice",
+      "body": "Look [Image] nice"
+    },
+    {
+      "id": "image-embed-reference",
+      "content": "```json\n{\"type\": \"image\", \"embed_id\": \"embed-5\"}\n```\nA raised bed in spring.",
+      "body": "[Image] A raised bed in spring."
+    },
+    {
+      "id": "video-embed-reference",
+      "content": "Watch this: ```json\n{\"type\": \"video\", \"embed_id\": \"embed-6\"}\n```",
+      "body": "Watch this: [Video]"
+    },
+    {
+      "id": "audio-embed-reference",
+      "content": "```json\n{\"type\": \"audio\", \"embed_id\": \"embed-7\"}\n```\nYour recording.",
+      "body": "[Audio] Your recording."
+    },
+    {
+      "id": "file-embed-reference",
+      "content": "```json\n{\"type\": \"file\", \"embed_id\": \"embed-8\"}\n```\nAttached.",
+      "body": "[File] Attached."
+    },
+    {
+      "id": "map-bare-json",
+      "content": "{\"type\": \"map\", \"embed_id\": \"embed-9\"} Here is the venue.",
+      "body": "[Map] Here is the venue."
+    },
+    {
+      "id": "event-embed-reference",
+      "content": "Saved: ```json\n{\"type\": \"event\", \"embed_id\": \"embed-10\"}\n```",
+      "body": "Saved: [Event]"
+    },
+    {
+      "id": "diagram-mermaid-fence",
+      "content": "Flow:\n```mermaid\ngraph TD; A-->B\n```",
+      "body": "Flow: [Diagram]"
+    },
+    {
+      "id": "chart-embed-reference",
+      "content": "```json\n{\"type\": \"math_plot\", \"embed_id\": \"embed-11\"}\n``` The curve rises.",
+      "body": "[Chart] The curve rises."
+    },
+    {
+      "id": "unknown-embed-type-is-file",
+      "content": "```json\n{\"type\": \"brand_new_kind\", \"embed_id\": \"embed-12\"}\n``` Done.",
+      "body": "[File] Done."
+    },
+    {
+      "id": "app-skill-news",
+      "content": "```json\n{\"type\": \"app_skill_use\", \"app_id\": \"news\", \"skill_id\": \"search\", \"query\": \"AI\"}\n```\n\nI tried to pull the **latest** AI headlines.",
+      "body": "[News] I tried to pull the latest AI headlines."
+    },
+    {
+      "id": "app-skill-maps",
+      "content": "```json\n{\"type\": \"app_skill_use\", \"app_id\": \"maps\", \"skill_id\": \"search\", \"query\": \"cafe\"}\n```\nTwo cafes are close.",
+      "body": "[Map] Two cafes are close."
+    },
+    {
+      "id": "inline-embed-link",
+      "content": "See [3 Images](embed:abc-123) above.",
+      "body": "See [Image] above."
+    },
+    {
+      "id": "unfinished-fence-while-streaming",
+      "content": "Partial ```python\nprint(",
+      "body": "Partial [Code]"
+    },
+    {
+      "id": "plain-two-lines-unchanged",
+      "content": "Good morning from VIDEOTEST\nView workflow run",
+      "body": "Good morning from VIDEOTEST\nView workflow run"
+    },
+    {
+      "id": "markdown-stripped",
+      "content": "# Title\n- one\n- two *x* and `y`\n> quoted [link](https://example.org)",
+      "body": "Title\none\ntwo x and y\nquoted link"
+    },
+    {
+      "id": "cut-off-reference-dropped",
+      "content": "Readable first.\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":",
+      "body": "Readable first."
+    },
+    {
+      "id": "cut-off-typed-reference-labelled",
+      "content": "Summary. {\"type\":\"image\",\"embed_id\":\"x",
+      "body": "Summary. [Image]"
+    },
+    {
+      "id": "app-skill-without-app-shows-nothing",
+      "content": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"fixture\"}\n```\nHuman explanation.",
+      "body": "Human explanation."
+    },
+    {
+      "id": "unknown-app-title-cased",
+      "content": "```json\n{\"type\": \"app_skill_use\", \"app_id\": \"private-app\", \"skill_id\": \"x\"}\n```",
+      "body": "[Private App]"
+    },
+    {
+      "id": "non-embed-json-is-code",
+      "content": "Result: {\"total\": 3, \"items\": []} done",
+      "body": "Result: [Code] done"
+    },
+    {
+      "id": "markdown-table-short-separator",
+      "content": "| Plant | Spacing |\n|---|:--:|\n| Tomato | 50 cm |\n\n---\nWater daily.",
+      "body": "[Sheet] Water daily."
+    },
+    {
+      "id": "prose-with-json-words",
+      "content": "JSON objects can contain app_skill_use and embed_id words.",
+      "body": "JSON objects can contain app_skill_use and embed_id words."
+    },
+    {
+      "id": "adjacent-different-labels-kept",
+      "content": "```json\n{\"type\": \"code\", \"embed_id\": \"a\"}\n```\n```json\n{\"type\": \"sheet\", \"embed_id\": \"b\"}\n```\nBoth ready.",
+      "body": "[Code] [Sheet] Both ready."
+    },
+    {
+      "id": "empty",
+      "content": "",
+      "body": ""
+    },
+    {
+      "id": "only-embed",
+      "content": "```json\n{\"type\": \"code\", \"embed_id\": \"embed-13\"}\n```",
+      "body": "[Code]"
+    }
+  ]
+}

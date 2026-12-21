@@ -217,6 +217,10 @@ def test_directus_refresh_distinguishes_invalid_credentials_from_unavailability(
     from pathlib import Path
     lookup_name = "backend.core.api.app.services.directus.user.user_lookup"
     monkeypatch.setitem(sys.modules, lookup_name, SimpleNamespace(hash_username=lambda value: value))
+    revocation_name = "backend.core.api.app.services.directus.user.session_revocation"
+    monkeypatch.setitem(sys.modules, revocation_name, SimpleNamespace(
+        revoke_account_credentials=AsyncMock(), revoke_refresh_credential=AsyncMock(),
+    ))
     source = Path(__file__).parents[1] / "core/api/app/services/directus/user/user_authentication.py"
     spec = importlib.util.spec_from_file_location("refresh_authentication_under_test", source)
     user_authentication = importlib.util.module_from_spec(spec)

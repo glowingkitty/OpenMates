@@ -64,6 +64,7 @@
     embedRefIndexVersion,
   } from '../../services/embedStore';
   import { shouldHydrateCarouselSlide } from './embedPreviewHydration';
+  import { rememberLargePreviewHeight, rememberedLargePreviewHeight } from './largePreviewHeights';
   import { bodyMayShowEmbed } from '../../message_parsing/bodyEmbedPolicy';
 
 
@@ -291,6 +292,7 @@
   // container width and set the shell min-height accordingly.
   let wrapperEl = $state<HTMLElement | null>(null);
   let isExpanded = $state(false);
+  let containerWidth = $state(0);
 
   // First card's measured rendered height — published to overlays so their
   // translateY matches the actual rendered shell precisely.
@@ -337,6 +339,7 @@
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         isExpanded = entry.contentRect.width > 400;
+        containerWidth = Math.round(entry.contentRect.width);
         const el = entry.target as HTMLElement;
         // Include margin-bottom in the measurement so overlay translateY
         // accounts for the flow gap created by the dots spacing margin
@@ -351,8 +354,18 @@
 
   // Before hydration reserve a placeholder; afterwards the active card owns
   // flow height, including when carousel siblings have different content sizes.
-  let shellMinHeight = $derived(navigationBounds ? 0 : isExpanded ? 365 : 215);
-  let cardSurfaceHeight = $derived(navigationBounds ? navigationBounds.top + navigationBounds.height : undefined);
+  let measuredSurfaceHeight = $derived(navigationBounds ? navigationBounds.top + navigationBounds.height : undefined);
+  // A preview shown before (a reopened chat) reserves its last rendered height at this width,
+  // so the card arriving a few frames after the text does not move it (TASK-3650).
+  let heightKey = $derived(runRef && runRef.length > 0 ? `run:${runRef}` : `ref:${embedRef}`);
+  let rememberedHeight = $derived(rememberedLargePreviewHeight(heightKey, containerWidth));
+  let cardSurfaceHeight = $derived(measuredSurfaceHeight ?? rememberedHeight ?? undefined);
+  let shellMinHeight = $derived(navigationBounds || rememberedHeight !== null ? 0 : isExpanded ? 365 : 215);
+  $effect(() => {
+    if (measuredSurfaceHeight !== undefined && containerWidth > 0) {
+      rememberLargePreviewHeight(heightKey, containerWidth, Math.round(measuredSurfaceHeight));
+    }
+  });
 
   // First card publishes its actual rendered height so overlay cards can match
   // the translateY precisely. Falls back to shellMinHeight before measurement.

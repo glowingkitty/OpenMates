@@ -3,6 +3,7 @@
 import { mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import RecordAudio from '../RecordAudio.svelte';
+import { authStore } from '../../../stores/authStore';
 
 const realtimeMocks = vi.hoisted(() => ({
     finish: vi.fn(),
@@ -101,6 +102,8 @@ describe('RecordAudio finalization', () => {
 
     beforeEach(() => {
         vi.useFakeTimers();
+        // Signed-out Send is never disabled (message-input.signed-out-two-states); these flows cover the signed-in busy state.
+        authStore.update((state) => ({ ...state, isInitialized: true, isAuthenticated: true }));
         FakeMediaRecorder.instances = [];
         realtimeMocks.finish.mockReset();
         realtimeMocks.cancel.mockReset();

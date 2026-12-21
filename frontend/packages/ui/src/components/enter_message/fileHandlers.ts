@@ -18,6 +18,7 @@ import { get } from 'svelte/store';
 import { text } from '../../i18n/translations';
 import { notificationStore } from '../../stores/notificationStore';
 import type { XlsxRemovedFeature } from './utils/xlsxSheetConverter';
+import { nativeHaptic } from "../../services/nativeAppShell";
 
 // File size limits (consider moving to a config file later)
 const FILE_SIZE_LIMITS = {
@@ -66,6 +67,7 @@ export async function processFiles(
     alert(`Total file size exceeds ${FILE_SIZE_LIMITS.TOTAL_MAX_SIZE}MB`);
     return;
   }
+  if (files.length > 0) nativeHaptic("tap"); // Apple app web interface (TASK-6155)
 
   // No need to set initial content - the editor will handle empty state
   const pendingLocalEmbeds: FileEmbedNodeContent[] = [];

@@ -10,14 +10,20 @@ use std::path::Path;
 /// `~/…` for paths under the home directory, otherwise the full path.
 pub fn display(path: &Path) -> String {
     let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
-    match home.as_deref().and_then(|home| path.strip_prefix(home).ok()) {
+    match home
+        .as_deref()
+        .and_then(|home| path.strip_prefix(home).ok())
+    {
         Some(rest) if !rest.as_os_str().is_empty() => format!("~/{}", rest.display()),
         _ => path.display().to_string(),
     }
 }
 fn quoted(path: &Path) -> String {
     let shown = display(path);
-    if shown.chars().all(|c| c.is_ascii_alphanumeric() || "/~._-".contains(c)) {
+    if shown
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "/~._-".contains(c))
+    {
         shown
     } else {
         format!("'{}'", shown.replace('\'', "'\\''"))
@@ -68,7 +74,9 @@ pub fn state_dir_problem(state_dir: &Path) -> Option<String> {
     }
     let entries = std::fs::read_dir(state_dir).ok()?;
     for entry in entries.flatten().take(4096) {
-        let Ok(kind) = entry.file_type() else { continue };
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
         if kind.is_symlink() {
             continue;
         }
@@ -121,12 +129,18 @@ mod tests {
         std::fs::write(&file, b"x").unwrap();
         set(&file, 0o644);
         let message = state_dir_problem(&state).unwrap();
-        assert!(message.contains("credential-key") && message.contains("chmod 600"), "{message}");
+        assert!(
+            message.contains("credential-key") && message.contains("chmod 600"),
+            "{message}"
+        );
         assert!(preflight(&state).is_ok());
         let explained = explain(&state, crate::error::Error::Io).to_string();
         assert!(explained.contains("credential-key"), "{explained}");
         set(&file, 0o600);
-        assert!(matches!(explain(&state, crate::error::Error::Io), CliError::Client(_)));
+        assert!(matches!(
+            explain(&state, crate::error::Error::Io),
+            CliError::Client(_)
+        ));
         assert!(preflight(&root.path().join("missing")).is_ok());
     }
 }

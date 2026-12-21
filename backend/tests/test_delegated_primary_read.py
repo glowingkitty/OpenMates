@@ -412,7 +412,7 @@ async def test_observed_search_only_catalog_adds_real_read_only_for_authorized_s
     _, calls = await run(fixture_patches, streams, request_overrides=request,
         preprocessing_overrides={"selected_app_ids": ["news", "web"], "relevant_app_skills": observed_selection,
                                  "user_requested_skills_only": case == "exact-request"},
-        all_mates_configs=[SimpleNamespace(id="mate-1", default_system_prompt="Research assistant.",
+        all_mates_configs=[SimpleNamespace(id="mate-1", default_system_prompt="Research assistant.", learning_mode_system_prompt="Learning.", voice_system_prompt="Voice.", voice_learning_mode_system_prompt="Voice learning.", collaborative_build_system_prompt=None,
             tools=["news"] if case == "mate-forbidden" else None)])
     offered = [tool["function"]["name"] for tool in generated[0]]
     assert "web-read" not in observed_selection

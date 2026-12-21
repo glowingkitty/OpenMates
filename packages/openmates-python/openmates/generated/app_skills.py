@@ -1660,9 +1660,9 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                  'this over web search. Use for upcoming events in a city, a country, a region '
                  'such as Europe, or worldwide, for the largest or best-known conference on a '
                  'topic, and for the dates of a named conference. Results come from public web '
-                 'pages and, for GPN24, 39C3, 38C3 and 37C3, from their official schedules (set '
-                 'conference only for those). Without a city give only a topic query. Include '
-                 'past_events only when requested. Never',
+                 'pages and, for 40C3 (Chaos Communication Congress), GPN24, 39C3, 38C3 and 37C3, '
+                 'from their official schedules (set conference only for those). Without a city '
+                 'give only a topic query. Include pa',
   'description_key': 'events.search.description',
   'output_schema': {'properties': {'events': {'example': [{'canonical_url': 'https://example.invalid/events/ai',
                                                            'date_end': '2026-09-23T20:00:00+02:00',
@@ -1916,6 +1916,7 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                         'schedule.',
                                          'enum': ['auto',
                                                   'pretalx',
+                                                  '40C3',
                                                   'GPN24',
                                                   '39C3',
                                                   '38C3',
@@ -1927,9 +1928,9 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                         'city (set location), or in a country, a '
                                                         'region such as Europe or worldwide (omit '
                                                         'location; results come from public web '
-                                                        'pages). Set conference only for GPN24, '
-                                                        '39C3, 38C3 or 37C3. IDs are generated '
-                                                        'when omitted.',
+                                                        'pages). Set conference only for 40C3, '
+                                                        'GPN24, 39C3, 38C3 or 37C3. IDs are '
+                                                        'generated when omitted.',
                                          'items': {'properties': {'concert_tags': {'description': 'Reserved '
                                                                                                   'tags; '
                                                                                                   'no '
@@ -1947,6 +1948,7 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                                 'search. '
                                                                                                 'Supported '
                                                                                                 'values: '
+                                                                                                '40C3, '
                                                                                                 'GPN24, '
                                                                                                 '39C3, '
                                                                                                 '38C3, '
@@ -2131,6 +2133,7 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                               'available '
                                                                                               'source. '
                                                                                               'pretalx, '
+                                                                                              '40C3, '
                                                                                               'GPN24, '
                                                                                               '39C3, '
                                                                                               '38C3 '
@@ -2139,7 +2142,7 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                               'are '
                                                                                               'only '
                                                                                               'those '
-                                                                                              'four '
+                                                                                              'five '
                                                                                               'official '
                                                                                               'schedules; '
                                                                                               'never '
@@ -5066,11 +5069,16 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                                                                   'x-ui': {'basic': False}}},
                                                                                               'type': 'object'},
                                                                                     'type': 'array'},
-                                                                        'warnings': {'items': {'properties': {'code': {'type': 'string'},
-                                                                                                              'country': {'type': 'string'},
-                                                                                                              'message': {'type': 'string'},
-                                                                                                              'provider': {'type': 'string'},
-                                                                                                              'request_id': {'type': 'string'}},
+                                                                        'warnings': {'items': {'properties': {'code': {'type': 'string',
+                                                                                                                       'x-ui': {'basic': False}},
+                                                                                                              'country': {'type': 'string',
+                                                                                                                          'x-ui': {'basic': False}},
+                                                                                                              'message': {'type': 'string',
+                                                                                                                          'x-ui': {'basic': False}},
+                                                                                                              'provider': {'type': 'string',
+                                                                                                                           'x-ui': {'basic': False}},
+                                                                                                              'request_id': {'type': 'string',
+                                                                                                                             'x-ui': {'basic': False}}},
                                                                                                'type': 'object'},
                                                                                      'type': 'array'}},
                                                          'type': 'object'},
@@ -5078,11 +5086,16 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                    'skill_id': {'type': 'string'},
                                    'status': {'type': 'string'},
                                    'success': {'type': 'boolean'},
-                                   'warnings': {'items': {'properties': {'code': {'type': 'string'},
-                                                                         'country': {'type': 'string'},
-                                                                         'message': {'type': 'string'},
-                                                                         'provider': {'type': 'string'},
-                                                                         'request_id': {'type': 'string'}},
+                                   'warnings': {'items': {'properties': {'code': {'type': 'string',
+                                                                                  'x-ui': {'basic': False}},
+                                                                         'country': {'type': 'string',
+                                                                                     'x-ui': {'basic': False}},
+                                                                         'message': {'type': 'string',
+                                                                                     'x-ui': {'basic': False}},
+                                                                         'provider': {'type': 'string',
+                                                                                      'x-ui': {'basic': False}},
+                                                                         'request_id': {'type': 'string',
+                                                                                        'x-ui': {'basic': False}}},
                                                           'type': 'object'},
                                                 'type': 'array'}},
                     'type': 'object'},
@@ -5818,18 +5831,23 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                           'location.\n',
                                                                            'properties': {'latitude': {'maximum': 90,
                                                                                                        'minimum': -90,
-                                                                                                       'type': 'number'},
+                                                                                                       'type': 'number',
+                                                                                                       'x-ui': {'basic': False}},
                                                                                           'longitude': {'maximum': 180,
                                                                                                         'minimum': -180,
-                                                                                                        'type': 'number'},
+                                                                                                        'type': 'number',
+                                                                                                        'x-ui': {'basic': False}},
                                                                                           'name': {'maxLength': 200,
                                                                                                    'minLength': 2,
-                                                                                                   'type': 'string'},
+                                                                                                   'type': 'string',
+                                                                                                   'x-ui': {'basic': False}},
                                                                                           'radiusMeters': {'default': 10000,
                                                                                                            'maximum': 50000,
                                                                                                            'minimum': 1,
-                                                                                                           'type': 'integer'}},
-                                                                           'type': 'object'},
+                                                                                                           'type': 'integer',
+                                                                                                           'x-ui': {'basic': False}}},
+                                                                           'type': 'object',
+                                                                           'x-ui': {'basic': False}},
                                                                   'categories': {'description': 'Direct '
                                                                                                 'OpenStreetMap '
                                                                                                 'discovery '
@@ -5861,7 +5879,8 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                  'maxItems': 6,
                                                                                  'minItems': 1,
                                                                                  'type': 'array',
-                                                                                 'uniqueItems': True},
+                                                                                 'uniqueItems': True,
+                                                                                 'x-ui': {'basic': False}},
                                                                   'includeReviews': {'default': False,
                                                                                      'description': 'If '
                                                                                                     'true, '
@@ -6030,7 +6049,8 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                             'each '
                                                                                             'place.',
                                                                              'pattern': '^\\d{4}-\\d{2}-\\d{2}$',
-                                                                             'type': 'string'},
+                                                                             'type': 'string',
+                                                                             'x-ui': {'basic': False}},
                                                                   'openUntil': {'description': 'Hard '
                                                                                                'closing-time '
                                                                                                'filter: '
@@ -6069,7 +6089,8 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                                'discovery '
                                                                                                'categories.',
                                                                                 'pattern': '^(?:[01]\\d|2[0-3]):[0-5]\\d$',
-                                                                                'type': 'string'},
+                                                                                'type': 'string',
+                                                                                'x-ui': {'basic': False}},
                                                                   'osmEnrichment': {'default': 'auto',
                                                                                     'description': 'Optional '
                                                                                                    'OSM/Geoapify '
@@ -10573,15 +10594,21 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                               'this value to detect and report a '
                                                               'missing forecast.',
                                                'items': {'properties': {'condition': {'type': ['string',
-                                                                                               'null']},
-                                                                        'date': {'type': 'string'},
+                                                                                               'null'],
+                                                                                      'x-ui': {'basic': False}},
+                                                                        'date': {'type': 'string',
+                                                                                 'x-ui': {'basic': False}},
                                                                         'precipitation_probability_max_pct': {'type': ['number',
-                                                                                                                       'null']},
+                                                                                                                       'null'],
+                                                                                                              'x-ui': {'basic': False}},
                                                                         'temperature_max_c': {'type': ['number',
-                                                                                                       'null']},
+                                                                                                       'null'],
+                                                                                              'x-ui': {'basic': False}},
                                                                         'temperature_min_c': {'type': ['number',
-                                                                                                       'null']},
-                                                                        'title': {'type': 'string'}},
+                                                                                                       'null'],
+                                                                                              'x-ui': {'basic': False}},
+                                                                        'title': {'type': 'string',
+                                                                                  'x-ui': {'basic': False}}},
                                                          'type': 'object'},
                                                'type': 'array',
                                                'x-ui': {'basic': False}},
@@ -11502,7 +11529,7 @@ class EventsAppSkills:
         self._run_skill = run_skill
 
     def search(self, input_data: dict[str, Any], *, prompt_injection_protection: bool | None = None) -> dict[str, Any]:
-        """Find events and conferences and when and where they happen, anywhere; prefer this over web search. Use for upcoming events in a city, a country, a region such as Europe, or worldwide, for the largest or best-known conference on a topic, and for the dates of a named conference. Results come from public web pages and, for GPN24, 39C3, 38C3 and 37C3, from their official schedules (set conference only for those). Without a city give only a topic query. Include past_events only when requested. Never
+        """Find events and conferences and when and where they happen, anywhere; prefer this over web search. Use for upcoming events in a city, a country, a region such as Europe, or worldwide, for the largest or best-known conference on a topic, and for the dates of a named conference. Results come from public web pages and, for 40C3 (Chaos Communication Congress), GPN24, 39C3, 38C3 and 37C3, from their official schedules (set conference only for those). Without a city give only a topic query. Include pa
 
         Description key: events.search.description
         Skill: events/search

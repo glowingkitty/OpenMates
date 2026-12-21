@@ -1,12 +1,20 @@
 // contract-test: supporting surface=cli assertions=cli.surface.semantic-parity
-use super::*;
 use super::tests::{mock, parsed};
+use super::*;
 
 #[tokio::test]
 async fn account_delete_refuses_code_flags_before_any_request() {
     let (mut client, server) = mock(vec![]).await;
     for args in [
-        vec!["openmates", "settings", "account", "delete", "--yes", "--email-code", "123456"],
+        vec![
+            "openmates",
+            "settings",
+            "account",
+            "delete",
+            "--yes",
+            "--email-code",
+            "123456",
+        ],
         vec!["openmates", "account", "delete", "--totp-code", "123456"],
     ] {
         let invocation = parsed(&args);

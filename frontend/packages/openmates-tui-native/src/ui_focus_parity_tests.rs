@@ -5,7 +5,11 @@ fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
 }
 fn chat_item(id: &str) -> Item {
-    Item { id: id.into(), title: format!("Chat {id}"), ..Default::default() }
+    Item {
+        id: id.into(),
+        title: format!("Chat {id}"),
+        ..Default::default()
+    }
 }
 fn chats_home() -> Ui {
     let mut ui = Ui::new();
@@ -14,7 +18,9 @@ fn chats_home() -> Ui {
     ui
 }
 fn typed(ui: &mut Ui, text: &str) -> Vec<UiCommand> {
-    text.chars().flat_map(|c| ui.key(key(KeyCode::Char(c)))).collect()
+    text.chars()
+        .flat_map(|c| ui.key(key(KeyCode::Char(c))))
+        .collect()
 }
 
 #[test]
@@ -45,7 +51,12 @@ fn chat_home_arrows_and_enter_still_select_and_open_cards() {
 
 #[test]
 fn slash_on_an_empty_draft_starts_a_command_from_any_workspace() {
-    for workspace in [Workspace::Projects, Workspace::Tasks, Workspace::Workflows, Workspace::Apps] {
+    for workspace in [
+        Workspace::Projects,
+        Workspace::Tasks,
+        Workspace::Workflows,
+        Workspace::Apps,
+    ] {
         let mut ui = chats_home();
         ui.nav(workspace);
         assert!(ui.focus == Focus::Content);
@@ -97,7 +108,11 @@ fn screen(ui: &mut Ui) -> String {
     terminal.draw(|frame| ui.draw(frame)).unwrap();
     let buffer = terminal.backend().buffer().clone();
     (0..38)
-        .map(|y| (0..120).map(|x| buffer[(x, y)].symbol().to_owned()).collect::<String>())
+        .map(|y| {
+            (0..120)
+                .map(|x| buffer[(x, y)].symbol().to_owned())
+                .collect::<String>()
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -108,15 +123,26 @@ fn home_shows_ts_navigation_hint_and_places_the_pager_hint_under_the_pager() {
     let text = screen(&mut ui);
     assert!(text.lines().next().unwrap().contains("Ctrl+G navigation"));
     let lines: Vec<&str> = text.lines().collect();
-    let pager = lines.iter().position(|l| l.contains("Chat 1 of")).expect("pager");
+    let pager = lines
+        .iter()
+        .position(|l| l.contains("Chat 1 of"))
+        .expect("pager");
     assert!(lines[pager + 1].contains("←/→ choose  ·  Enter open  ·  Tab write"));
-    assert!(lines.iter().any(|l| l.trim() == "Continue where you left off"));
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.trim() == "Continue where you left off")
+    );
 }
 
 #[test]
 fn opened_chat_header_has_the_chats_breadcrumb() {
     let mut ui = chats_home();
-    ui.set_chat(Chat { id: "a".into(), title: "Trip plan".into(), ..Chat::default() });
+    ui.set_chat(Chat {
+        id: "a".into(),
+        title: "Trip plan".into(),
+        ..Chat::default()
+    });
     let text = screen(&mut ui);
     assert!(text.contains("› Chats › Trip plan"));
 }
@@ -128,14 +154,24 @@ fn composer_has_model_send_row_and_context_hint() {
     assert!(text.contains("Model: Auto"));
     assert!(text.contains("Send ↵"));
     assert!(text.contains("←/→ chat   Enter open   Tab write   Ctrl+B sidebar"));
-    ui.set_chat(Chat { id: "a".into(), title: "Trip".into(), ..Chat::default() });
-    assert!(screen(&mut ui).contains("Enter send   Alt+Enter newline   Esc chats   Ctrl+B sidebar"));
+    ui.set_chat(Chat {
+        id: "a".into(),
+        title: "Trip".into(),
+        ..Chat::default()
+    });
+    assert!(
+        screen(&mut ui).contains("Enter send   Alt+Enter newline   Esc chats   Ctrl+B sidebar")
+    );
 }
 
 #[test]
 fn opened_chat_has_a_more_action_that_opens_the_palette() {
     let mut ui = chats_home();
-    ui.set_chat(Chat { id: "a".into(), title: "Trip".into(), ..Chat::default() });
+    ui.set_chat(Chat {
+        id: "a".into(),
+        title: "Trip".into(),
+        ..Chat::default()
+    });
     assert!(screen(&mut ui).contains("More"));
     ui.activate(HitAction::Actions);
     assert!(ui.form.is_some());
@@ -164,14 +200,19 @@ fn apps_home_matches_the_ts_featured_apps_screen() {
     let mut ui = Ui::new();
     ui.set_authenticated(true);
     ui.workspace = Workspace::Apps;
-    let apps = ["zeta", "web", "news", "alpha"].map(|id| app_item(id, 3, "work")).to_vec();
+    let apps = ["zeta", "web", "news", "alpha"]
+        .map(|id| app_item(id, 3, "work"))
+        .to_vec();
     ui.set_items(Workspace::Apps, apps);
     let text = screen(&mut ui);
     assert!(text.contains("What app do you want to use?"));
     assert!(text.contains("App 1 of 2"));
     assert!(text.contains("3 skills · work"));
     assert!(text.contains("/browse Show all  ·  /search Search apps"));
-    assert!(text.contains("Search the web"), "hardcoded apps inspiration banner");
+    assert!(
+        text.contains("Search the web"),
+        "hardcoded apps inspiration banner"
+    );
     typed(&mut ui, "/browse");
     ui.key(key(KeyCode::Enter));
     assert!(screen(&mut ui).contains("App 1 of 4"));

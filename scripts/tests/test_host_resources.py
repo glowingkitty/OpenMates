@@ -75,6 +75,7 @@ def calls(monkeypatch) -> Calls:
         return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
     monkeypatch.setattr(res, "zellij_servers", lambda: {})
+    monkeypatch.setattr(res, "zellij_culprit", lambda pid: "busiest: cargo 300% CPU (pid 7, chat 1be5033e, build/test)")
     monkeypatch.setattr(res, "_zellij_action", fake_zellij)
     return record
 
@@ -245,6 +246,7 @@ def test_zellij_over_limit_alerts_once_after_five_minutes(tmp_path, calls, monke
     for minute in range(0, 12):
         res.tick(sample(8), HEALTHY, tmp_path, tmp_path, now=NOW + minute * 60)
     assert len(calls.alerts) == 1 and "3.0 GiB RAM" in calls.alerts[0]
+    assert "busiest: cargo 300% CPU (pid 7, chat 1be5033e, build/test)" in calls.alerts[0]
     # healing ran first: the two bars closed on the first tick, nothing left later
     assert "no bar plugins left in `claude`" in calls.alerts[0]
     monkeypatch.setattr(res, "zellij_servers", lambda: zellij(0.4, 0))
@@ -304,7 +306,9 @@ def test_alert_question_passes_the_push_guard():
     import push_decision_guard
 
     problems = ["memory PSI 40.0 > 20 (stopped 1 idle chats)",
-                "zellij session `claude` (pid 1) uses 8.5 GiB RAM (limit 2 GiB) and 1400% CPU"]
+                "zellij session `claude` (pid 1) uses 8.5 GiB RAM (limit 2 GiB) and 1400% CPU",
+                "zellij session `onesies-by-glowingkitty` (pid 1) uses 450% CPU (limit 200%); "
+                "busiest: chrome-headless-shell 300% CPU (pid 5, chat 1be5033e, build/test)"]
     for problem in problems:
         for after in (0, res.ALERT_AFTER_SECONDS):
             question = res.alert_question(problem, after)
@@ -332,3 +336,70 @@ def test_sent_alert_fits_the_push_limit(tmp_path, monkeypatch):
         answer = sent[-1][sent[-1].index("--recommendation") + 1]
         assert push_decision_guard.shape_error(question, answer, []) == ""
         assert len(f"{question} Recommendation: {answer}") <= discord_summary.ASK_MAX
+
+
+def _fake_process(proc, pid: int, ppid: int, ticks: int, argv: list[bytes], env: bytes = b"") -> None:
+    folder = proc / str(pid)
+    folder.mkdir(exist_ok=True)
+    (folder / "stat").write_text(f"{pid} (x) S {ppid} 0 0 0 0 0 0 0 0 0 {ticks} 0 0 0 0 0 0 0 0 0 100 0")
+    (folder / "cmdline").write_bytes(b"\0".join(argv) + b"\0")
+    (folder / "environ").write_bytes(env)
+
+
+# contract-test: tooling
+def test_zellij_culprit_names_the_busiest_pane_process_its_chat_and_build(tmp_path):
+    """TASK-1761: an alert that named only `chats` left the owner to find the cause."""
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    _fake_process(proc, 10, 1, 0, [b"zellij", b"--server", b"/run/chats"])
+    _fake_process(proc, 11, 10, 0, [b"claude", b"--session-id", b"1be5033e-aaaa-bbbb-cccc-000000000000"])
+    _fake_process(proc, 12, 11, 0, [b"cargo", b"build", b"-p", b"shop"])
+    _fake_process(proc, 13, 10, 0, [b"bash"], b"OPENMATES_CHAT_ID=233770f3-0000\0")
+    _fake_process(proc, 99, 1, 0, [b"rustc", b"unrelated"])
+
+    def busy(_seconds):
+        _fake_process(proc, 12, 11, 300, [b"cargo", b"build", b"-p", b"shop"])
+        _fake_process(proc, 13, 10, 20, [b"bash"], b"OPENMATES_CHAT_ID=233770f3-0000\0")
+        _fake_process(proc, 99, 1, 900, [b"rustc", b"unrelated"])
+
+    text = res.zellij_culprit(10, proc, sleep=busy, clock_ticks=100)
+    assert text == ("busiest: cargo 300% CPU (pid 12, chat 1be5033e, build/test), "
+                    "bash 20% CPU (pid 13, chat 233770f3)")
+    assert res.zellij_culprit(10, proc, sleep=lambda _s: None, clock_ticks=100) == "no busy pane process"
+
+
+# contract-test: tooling
+def test_zellij_alert_question_names_process_and_chat():
+    problem = ("zellij session `chats` (pid 7407) uses 12.7 GiB RAM (limit 2 GiB); "
+               "busiest: cargo 340% CPU (pid 5, chat 1be5033e, build/test)")
+    question = res.alert_question(problem, res.ZELLIJ_ALERT_AFTER_SECONDS)
+    assert "chats 12.7 GiB RAM, cargo 340% CPU chat 1be5033e" in question
+    assert len(question) <= 120 and question.endswith("?")
+
+
+def test_failing_cleanups_names_the_latest_failed_kind(tmp_path):
+    import sqlite3
+    ledger = tmp_path / "ledger.sqlite3"
+    with sqlite3.connect(ledger) as db:
+        db.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, created_at REAL, kind TEXT, detail TEXT)")
+        rows = [(NOW, "cleanup", json.dumps({"kind": "host", "returncode": 1,
+                                             "error": "Host cleanup did not return a valid structured report"})),
+                (NOW + 1, "cleanup", json.dumps({"kind": "docker", "returncode": 0})),
+                (NOW + 2, "cleanup", json.dumps({"kind": "worktrees", "returncode": 1})),
+                (NOW + 3, "cleanup", json.dumps({"kind": "worktrees", "returncode": 0}))]
+        db.executemany("INSERT INTO events (created_at, kind, detail) VALUES (?,?,?)", rows)
+    assert res.failing_cleanups(NOW - 1, ledger) == [
+        "host (Host cleanup did not return a valid structured report)"]
+    assert res.failing_cleanups(NOW + 1, ledger) == []
+    assert res.failing_cleanups(NOW, tmp_path / "missing.sqlite3") == []
+
+
+def test_disk_notice_says_when_cleanup_itself_is_failing(tmp_path, monkeypatch):
+    notices = []
+    state = {"disk_policy_at": NOW}
+    problem = "disk 96% used, 12 GiB free (limits 83% / 10 GiB)"
+    for minute in (0, 61):
+        res.disk_incidents(state, {"disk": problem, "disk_high": problem}, NOW + minute * 60, tmp_path,
+                           send=lambda text: notices.append(text) or True,
+                           failing=lambda since: ["host (exit 1)"])
+    assert len(notices) == 1 and "cleanup failing: host (exit 1)" in notices[0]

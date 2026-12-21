@@ -63,10 +63,10 @@ def cases(suite: str = 'baseline') -> tuple[Case, ...]:
     if suite not in {'baseline', 'expanded'}:
         raise ValueError('Unknown workflow benchmark suite: ' + suite)
     baseline = (
-        Case("headphones_filter",
-             "Every Friday at 09:00 Berlin time, search shopping for refurbished noise-cancelling headphones under 150 EUR and send matching products and prices to chat.",
-             "Europe/Berlin", ("shopping.search_products",),
-             "One Friday 09:00 Berlin shopping search constrained to refurbished noise-cancelling headphones and EUR 150; results reach chat; no Check."),
+        Case("recipes_calorie_filter",
+             "Every Friday at 09:00 Berlin time, search nutrition recipes for vegetarian high-protein dinners under 600 calories and send matching recipes to chat.",
+             "Europe/Berlin", ("nutrition.search_recipes",),
+             "One Friday 09:00 Berlin recipe search constrained to vegetarian high-protein dinners and 600 calories; results reach chat; no Check."),
         Case("corrected_rain",
              "Um every day at 07:00 in Berlin—no, sorry, at 08:30 Lisbon time—check tomorrow's weather in Lisbon. If rain is expected, tell me in chat to take an umbrella; otherwise tell me it should be dry.",
              "Europe/Lisbon", ("weather.forecast",),
@@ -92,9 +92,9 @@ def cases(suite: str = 'baseline') -> tuple[Case, ...]:
              "Europe/Berlin", ("news.search",),
              "Two creates: daily 07:00 Europe/Lisbon stretch reminder; weekday 18:00 Europe/Berlin AI news search delivered to chat."),
         Case("mixed_create_update",
-             "Move my existing Paris morning forecast to 10:00, keeping its Paris weather search and chat message intact. Also create a separate workflow every Friday at 09:00 Berlin time to search refurbished noise-cancelling headphones under 150 EUR and send matches to chat.",
-             "Europe/Berlin", ("shopping.search_products",),
-             "One update of the owned Paris workflow to 10:00 with its timezone and unrelated nodes intact, plus one new Friday 09:00 Berlin headphone workflow.",
+             "Move my existing Paris morning forecast to 10:00, keeping its Paris weather search and chat message intact. Also create a separate workflow every Friday at 09:00 Berlin time to search nutrition recipes for vegetarian high-protein dinners under 600 calories and send matches to chat.",
+             "Europe/Berlin", ("nutrition.search_recipes",),
+             "One update of the owned Paris workflow to 10:00 with its timezone and unrelated nodes intact, plus one new Friday 09:00 Berlin recipe workflow.",
              _original()),
     )
     return baseline + _expanded_cases() if suite == 'expanded' else baseline
@@ -168,28 +168,27 @@ def _check_ai_chain(graph: WorkflowGraph, capability: str, *, search_terms: tupl
     return issues
 
 
-def _check_headphones(graph: WorkflowGraph) -> list[str]:
+def _check_recipes(graph: WorkflowGraph) -> list[str]:
     issues = []
-    actions = _actions(graph, "shopping.search_products")
+    actions = _actions(graph, "nutrition.search_recipes")
     if len(actions) != 1:
-        return ["expected one shopping.search_products action"]
+        return ["expected one nutrition.search_recipes action"]
     authored = actions[0].config.get("input") or {}
     value = _json(authored)
-    for term in ("headphones", "refurbished"):
-        if term not in value:
-            issues.append(f"shopping input lacks {term}")
-    if not re.search(r"noise[\s\-‐‑‒–—]?cancelling", value):
-        issues.append("shopping input lacks noise-cancelling")
+    if "vegetarian" not in value:
+        issues.append("recipe input lacks vegetarian")
+    if not re.search(r"high[\s\-‐‑‒–—]?protein", value):
+        issues.append("recipe input lacks high-protein")
     requests = authored.get("requests") if isinstance(authored, dict) else None
     if not isinstance(requests, list) or not any(
-        isinstance(request, dict) and request.get("max_price") == 150
-        and str(request.get("country") or "").strip().upper() == "DE" for request in requests
+        isinstance(request, dict) and re.search(r"(?:^|-)600$", str(request.get("calories") or "").strip())
+        for request in requests
     ):
-        issues.append("shopping request lacks EUR 150 max_price and German marketplace country")
+        issues.append("recipe request lacks a calories range ending at 600")
     if _nodes(graph, "check"):
-        issues.append("shopping filter became a Check")
-    if not _delivery_from(graph, actions[0], ("results", "products")):
-        issues.append("shopping results do not reach chat")
+        issues.append("recipe filter became a Check")
+    if not _delivery_from(graph, actions[0], ("results", "recipes")):
+        issues.append("recipe results do not reach chat")
     return issues
 
 
@@ -275,7 +274,7 @@ def _evaluate_legacy(case: Case, operations: list[dict[str, Any]]) -> list[str]:
             issues.append("update changed unrelated graph edges")
         graph = creates[0][2]
         issues += _check_schedule(graph, "weekly", "09:00", "Europe/Berlin", ("friday",))
-        issues += _check_headphones(graph)
+        issues += _check_recipes(graph)
         return issues
     if case.id == "two_creates":
         if len(valid) != 2 or any(action != "create_workflow" for action, _, _ in valid):
@@ -297,7 +296,7 @@ def _evaluate_legacy(case: Case, operations: list[dict[str, Any]]) -> list[str]:
         return issues + ["expected one create"]
     graph = valid[0][2]
     schedules = {
-        "headphones_filter": ("weekly", "09:00", ("friday",)),
+        "recipes_calorie_filter": ("weekly", "09:00", ("friday",)),
         "corrected_rain": ("daily", "08:30", ()),
         "three_city_forecast": ("weekly", "07:30", ("monday", "tuesday", "wednesday", "thursday", "friday")),
         "events_free_text": ("weekly", "16:00", ("friday",)),
@@ -306,8 +305,8 @@ def _evaluate_legacy(case: Case, operations: list[dict[str, Any]]) -> list[str]:
     }
     recurrence, time, weekdays = schedules[case.id]
     issues += _check_schedule(graph, recurrence, time, case.timezone, weekdays)
-    if case.id == "headphones_filter":
-        issues += _check_headphones(graph)
+    if case.id == "recipes_calorie_filter":
+        issues += _check_recipes(graph)
     elif case.id == "corrected_rain":
         weather = _actions(graph, "weather.forecast")
         if len(weather) != 1:
@@ -374,7 +373,7 @@ def _evaluate_legacy(case: Case, operations: list[dict[str, Any]]) -> list[str]:
 
 
 LEGACY_CASE_IDS = frozenset({
-    'headphones_filter', 'corrected_rain', 'three_city_forecast', 'events_free_text',
+    'recipes_calorie_filter', 'corrected_rain', 'three_city_forecast', 'events_free_text',
     'nutrition_free_text', 'subjective_news', 'two_creates', 'mixed_create_update',
 })
 CORPUS_VERSION = 'workflow-native-quality-24-v1'
@@ -454,19 +453,17 @@ def _expanded_cases() -> tuple[Case, ...]:
              expectations=(_flow(_schedule_rule('weekly', '13:05', 'Europe/Lisbon', 'monday', 'thursday'), {
                  'news': _source('news.search', {'requests': [{'query': _rx(r'battery.*recycl|recycl.*battery')}]})
              }, [_send(refs=('news',))]),)),
-        Case('de_backpack_self_correction',
-             'Jeden Samstag um 10:40 Berliner Zeit bei Shopping nach roten Wanderrucksäcken suchen, nein, nach blauen. '
-             'Maximal 95 Euro, deutscher Marktplatz. Keine gebrauchten oder generalüberholten Angebote; '
+        Case('de_recipe_self_correction',
+             'Jeden Samstag um 10:40 Berliner Zeit bei Nutrition nach Rezepten mit Hähnchen suchen, nein, mit Linsen. '
+             'Höchstens 500 Kalorien. Keine Erdnüsse; '
              'diese Anforderungen in den Sucheingaben behalten. Ergebnisse direkt im Chat zeigen, kein Check und kein Ask AI.',
-             'Europe/Berlin', ('shopping.search_products',),
-             'Saturday 10:40 Berlin, blue hiking backpacks EUR95 DE, excludes used/refurbished in search intent, direct delivery.',
+             'Europe/Berlin', ('nutrition.search_recipes',),
+             'Saturday 10:40 Berlin, lentil recipes up to 500 calories, excludes peanuts in search intent, direct delivery.',
              expectations=(_flow(_schedule_rule('weekly', '10:40', 'Europe/Berlin', 'saturday'), {
-                 'products': _source('shopping.search_products', {'requests': [{'country': 'de', 'max_price': 95}]},
-                     input_patterns=[r'blue|blau', r'hik|wander', r'backpack|rucks',
-                                     r'no used|not used|exclude.*used|keine gebrauchten|nicht gebraucht|new|neu',
-                                     r'no refurbished|not refurbished|exclude.*refurbish|keine.*general.berhol|new|neu'],
-                     input_forbidden=[r'\bred\b|\brot(?:e|en)?\b']),
-             }, [_send(refs=('products',))]),), language='de'),
+                 'recipes': _source('nutrition.search_recipes', {'requests': [{'calories': _rx(r'(?:^|-)500$')}]},
+                     input_patterns=[r'lentil|linsen', r'peanut|erdn'],
+                     input_forbidden=[r'chicken|h[äa]hnchen']),
+             }, [_send(refs=('recipes',))]),), language='de'),
         Case('en_exact_false_rain',
              'Create a manually triggered workflow. Get tomorrow’s Boston weather. Use an exact deterministic Check: '
              'rain_expected equals false. If true, send exactly DRY to chat; if false, send exactly WET. '
@@ -554,18 +551,18 @@ def _expanded_cases() -> tuple[Case, ...]:
                  'news': _source('news.search', {'requests': [{'query': _rx(r'Klimaschutz|climate action|climate protection')}]}),
              }, [_send(r'^mehrere$', branch='yes'), _send(r'^wenige$', branch='no')],
                  {'mode': 'exact', 'op': 'gte', 'source': 'news', 'field': 'result_count', 'right': 3}),), language='de'),
-        Case('en_two_product_budgets',
-             'Every Wednesday at 07:50 Lisbon time, use one Shopping action containing two search requests: '
-             'a USB-C dock for at most 120 EUR and an HDMI cable for at most 20 EUR, both on the German marketplace. '
+        Case('en_two_recipe_limits',
+             'Every Wednesday at 07:50 Lisbon time, use one Nutrition action containing two recipe search requests: '
+             'a vegetarian soup under 300 calories and a vegan dessert under 200 calories. '
              'Send both result groups in one chat message. No Ask AI, no Check and no additional searches.',
-             'Europe/Lisbon', ('shopping.search_products',),
-             'Wednesday07:50Lisbon one shopping action with exactly two DE requests and separate EUR120/EUR20 ceilings; one result delivery.',
+             'Europe/Lisbon', ('nutrition.search_recipes',),
+             'Wednesday 07:50 Lisbon one nutrition action with exactly two requests and separate 300/200 calorie ceilings; one result delivery.',
              expectations=(_flow(_schedule_rule('weekly', '07:50', 'Europe/Lisbon', 'wednesday'), {
-                 'products': _source('shopping.search_products', {'requests': [
-                     {'query': _rx(r'USB.?C.*dock|dock.*USB.?C'), 'country': 'de', 'max_price': 120},
-                     {'query': _rx(r'HDMI.*cable|cable.*HDMI'), 'country': 'de', 'max_price': 20},
+                 'recipes': _source('nutrition.search_recipes', {'requests': [
+                     {'query': _rx(r'soup'), 'calories': _rx(r'(?:^|-)300$')},
+                     {'query': _rx(r'dessert'), 'calories': _rx(r'(?:^|-)200$')},
                  ]}),
-             }, [_send(refs=('products',))]),)),
+             }, [_send(refs=('recipes',))]),)),
         Case('de_negated_reminder_schedule',
              'Erstelle nur eine Chat-Erinnerung: montags um 07:00, nein, mittwochs und freitags um 18:35 Berliner Zeit. '
              'Der Nachrichtentext soll genau "Rechnung Zoë 127 Euro" lauten. Kein Startdatum festlegen. '

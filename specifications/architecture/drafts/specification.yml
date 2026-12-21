@@ -120,7 +120,7 @@ assertions:
     depends_on: [models.AuthenticatedDraft, examples.persistence]
   - id: drafts.sync.version-authoritative
     type: invariant
-    must: Draft reconciliation applies only authoritative newer per-user draft versions, preserves active unsaved local editor content and local embed references, and treats draft_v=0 as deletion only when delivered as explicit authoritative draft evidence.
+    must: Draft reconciliation applies only authoritative newer per-user draft versions, preserves active unsaved local editor content and local embed references, and treats draft_v=0 as deletion only when delivered as explicit authoritative draft evidence. An offline draft change behind the server's newer per-user draft version, or one the server can never apply (chat no longer writable, unknown type, missing fields, over the size limit), is reported once and acknowledged by change id, so the client drops it from its offline queue instead of replaying it on every reconnect. An empty composer for a chat with no saved, synced or pending draft sends no draft deletion.
     depends_on: [models.DraftSyncUpdate, examples.sync_reconciliation]
   - id: drafts.draft-only.lifecycle
     type: behavior

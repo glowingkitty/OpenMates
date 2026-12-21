@@ -104,7 +104,7 @@ assertions:
     depends_on: [models.DiagnosticCapture, examples.compact_logs]
   - id: issue-reporting.logs.role-aware-forwarding
     type: privacy
-    must: An administrator's app forwards all-level diagnostics to the administrator log stream in background batches by default; every other authenticated user sends only warnings and errors unless they opted out, and all levels only during a debug-log session they started themselves. Every forwarded entry is metadata only (counts, durations, error codes, hashed or prefixed identifiers) and never carries message text, decrypted content, keys or tokens.
+    must: An administrator's app forwards all-level diagnostics to the administrator log stream in background batches by default; every other authenticated user sends only warnings and errors unless they opted out, and all levels only during a debug-log session they started themselves. Every forwarded entry is metadata only (counts, durations, error codes, hashed or prefixed identifiers) and never carries message text, decrypted content, keys or tokens. A background batch holds up to 200 entries, and every log endpoint (administrator, default diagnostics, E2E) accepts a batch of that size, so no forwarded batch is refused for its size.
     depends_on: [models.DiagnosticCapture, examples.role_aware_forwarding]
   - id: issue-reporting.logs.native-performance-metadata
     type: behavior
@@ -112,7 +112,7 @@ assertions:
     depends_on: [models.DiagnosticCapture, examples.native_performance_metadata]
   - id: issue-reporting.logs.apple-startup-pilot
     type: privacy
-    must: The Apple startup pilot is off until the single permitted development account explicitly opts in. While consent is active, the app may send fixed startup and first deliberate chat-open step names with monotonic elapsed milliseconds to the first-party development API. Timing samples contain no content, account, chat or device identifiers, and expire after seven days. The production API, ordinary diagnostics and issue attachments do not carry pilot samples. Revocation or expiry blocks further uploads.
+    must: The Apple performance pilot is off until the single permitted development account explicitly opts in. The app automatically sends fixed cold-start, deliberate chat-open and foreground-resume steps with monotonic milliseconds to the first-party development API. Chat-open measurement starts when consent arrives and remains available after startup finishes. The app automatically forwards MetricKit launch and resume histograms and hang durations with bounded symbolication stacks when iOS delivers them. Stack frames carry only binary UUIDs, text offsets and depth. Samples exclude content, account, chat and device identifiers, paths and absolute addresses, and expire after seven days. The production API, ordinary diagnostics and issue attachments do not carry pilot samples. Revocation or expiry blocks further uploads.
     depends_on: [models.DiagnosticCapture, examples.apple_startup_pilot]
 
 applies_to:

@@ -219,7 +219,8 @@ async def test_uploaded_image_respects_explicit_google_override(
     )
     assert result["selected_llm_for_main_id"] == f"google/{model_id}"
     assert result["model_override_applied"] is True
-    assert result["selected_llm_thinking_level"] is None
+    # An explicit Gemini choice never falls to Google's slow dynamic thinking.
+    assert result["selected_llm_thinking_level"] == "LOW"
 
 
 # contract-test: supporting surface=rest_api assertions=ai-model-routing.precedence.chat-over-tier-over-auto,ai-model-routing.defaults.google-tier-profiles
@@ -240,7 +241,14 @@ async def test_uploaded_image_preserves_saved_tier_default(image_routing_config,
     )
     assert result["selected_llm_for_main_id"] == model_id
     assert result["model_override_applied"] is True
-    assert result["selected_llm_thinking_level"] is None
+    # Saved Gemini defaults get the tier's profile level (else LOW); others none.
+    expected_level = {
+        ("google/gemini-3.8-flash", "low"): "LOW", ("google/gemini-3.8-flash", "medium"): "MEDIUM",
+        ("google/gemini-3.8-flash", "high"): "HIGH", ("google/gemini-3.8-flash", "max"): "HIGH",
+        ("google/gemini-4-argon", "low"): "LOW", ("google/gemini-4-argon", "medium"): "LOW",
+        ("google/gemini-4-argon", "high"): "LOW", ("google/gemini-4-argon", "max"): "HIGH",
+    }.get((model_id, tier))
+    assert result["selected_llm_thinking_level"] == expected_level
 
 
 # contract-test: supporting surface=rest_api assertions=ai-model-routing.defaults.google-tier-profiles

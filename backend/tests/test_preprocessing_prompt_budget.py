@@ -12,7 +12,7 @@ import yaml
 BASE_INSTRUCTIONS = (
     Path(__file__).resolve().parents[1] / "apps" / "ai" / "base_instructions.yml"
 )
-PREPROCESSOR = Path(__file__).resolve().parents[1] / "apps" / "ai" / "processing" / "preprocessor.py"
+PREPROCESSOR = Path(__file__).resolve().parents[1] / "apps" / "ai" / "processing" / "jev_preprocessing.py"
 
 
 def _preprocessing_tool() -> dict:
@@ -34,7 +34,9 @@ def test_dynamic_catalogues_have_one_canonical_expansion_site() -> None:
 
 def test_static_routing_contract_stays_compact() -> None:
     """Verbose duplicated policy must not silently regrow the foreground prompt."""
-    serialized = json.dumps(_preprocessing_tool(), separators=(",", ":"))
+    document = yaml.safe_load(BASE_INSTRUCTIONS.read_text(encoding="utf-8"))
+    fast_tool = document["fast_preprocess_request_tool"]["function"]
+    serialized = json.dumps(fast_tool, separators=(",", ":"))
 
     assert len(serialized) < 7000
 
@@ -49,18 +51,19 @@ def test_catalogue_output_fields_reference_canonical_guidance() -> None:
 
 def test_healthy_preprocessing_path_has_one_provider_call_site() -> None:
     module = ast.parse(PREPROCESSOR.read_text(encoding="utf-8"))
-    handle = next(
-        node
-        for node in module.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and node.name == "handle_preprocessing"
-    )
+    handlers = [
+        node for node in module.body
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name in {"_evaluate_preprocessing_questions", "_evaluate_sized_preprocessing_questions"}
+    ]
+    assert len(handlers) == 2
     calls = [
         node
+        for handle in handlers
         for node in ast.walk(handle)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
-        and node.func.id == "call_preprocessing_llm"
+        and node.func.id == "evaluate_jev_decisions"
     ]
     assert len(calls) == 1
 

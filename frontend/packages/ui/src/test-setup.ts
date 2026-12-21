@@ -6,8 +6,26 @@
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { resolve } from "node:path";
-import { vi } from "vitest";
+import { afterAll, vi } from "vitest";
 import { installUnitFetchGuard } from "./test-mocks/unit-fetch-guard";
+
+// jsdom's window.close (environment teardown) calls the global timer functions. A file that ends
+// with them replaced or removed (fake timers, stubbed globals) makes teardown fail with
+// `clearInterval is not defined`, which Vitest reports as an unhandled error for the whole run.
+const environmentTimers = {
+  setInterval: globalThis.setInterval,
+  clearInterval: globalThis.clearInterval,
+  setTimeout: globalThis.setTimeout,
+  clearTimeout: globalThis.clearTimeout,
+};
+afterAll(() => {
+  vi.useRealTimers();
+  for (const [name, original] of Object.entries(environmentTimers)) {
+    if (typeof (globalThis as Record<string, unknown>)[name] !== "function") {
+      Object.defineProperty(globalThis, name, { value: original, configurable: true, writable: true });
+    }
+  }
+});
 
 // Keep a rejecting transport as the original baseline even after mock cleanup.
 installUnitFetchGuard(globalThis);

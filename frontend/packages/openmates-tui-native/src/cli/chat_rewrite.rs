@@ -9,7 +9,8 @@ use tokio_util::sync::CancellationToken;
 
 const FORK_USAGE: &str = "Missing fork target. Usage: openmates chats fork <chat-id> --from-message <message-id> [--title <title>] [--json]";
 const REWIND_USAGE: &str = "Missing rewind target. Usage: openmates chats rewind <chat-id> --to-message <message-id> [--send <prompt>] [--dry-run] [--yes] [--json]";
-const RETRY_USAGE: &str = "Missing chat ID. Usage: openmates chats retry <chat-id> [--dry-run] [--yes] [--json]";
+const RETRY_USAGE: &str =
+    "Missing chat ID. Usage: openmates chats retry <chat-id> [--dry-run] [--yes] [--json]";
 
 pub(super) fn supported(invocation: &Invocation) -> bool {
     matches!(
@@ -57,7 +58,9 @@ fn canonical(id: &str) -> Result<(), CliError> {
         .ok()
         .is_none_or(|parsed| parsed.hyphenated().to_string() != id)
     {
-        return Err(CliError::Invalid("A canonical full chat ID is required.".into()));
+        return Err(CliError::Invalid(
+            "A canonical full chat ID is required.".into(),
+        ));
     }
     Ok(())
 }
@@ -115,7 +118,10 @@ pub(super) async fn execute_key(
             }
             let rewrite = sdk.chats().rewrite_state(id).await?;
             let index = boundary(rewrite.state(), to.unwrap_or_default())?;
-            let result = sdk.chats().rewind(&rewrite, index, dry, i.boolean("yes")).await?;
+            let result = sdk
+                .chats()
+                .rewind(&rewrite, index, dry, i.boolean("yes"))
+                .await?;
             let text = rewind_text(&result);
             handlers::output(i, result, text)
         }
@@ -160,7 +166,11 @@ pub(super) fn fork_text(result: &Value) -> String {
     )
 }
 
-async fn rewind(i: &Invocation, client: &mut Client, cancel: CancellationToken) -> Result<CliOutput, CliError> {
+async fn rewind(
+    i: &Invocation,
+    client: &mut Client,
+    cancel: CancellationToken,
+) -> Result<CliOutput, CliError> {
     handlers::flags(i, &["to-message", "send", "dry-run", "yes"])?;
     let to = nonempty(i.text("to-message"));
     let id = chat_id(i, to.is_some(), REWIND_USAGE)?;
@@ -172,7 +182,10 @@ async fn rewind(i: &Invocation, client: &mut Client, cancel: CancellationToken) 
         Some(text) => {
             let resolved = client.resolve_mentions(text).await?;
             if let Some(message) = send::unresolved_mentions_message(&resolved.unresolved) {
-                return Err(CliError::Contract { code: "unknown_mention", message });
+                return Err(CliError::Contract {
+                    code: "unknown_mention",
+                    message,
+                });
             }
             Some(zeroize::Zeroizing::new(resolved.processed_message))
         }
@@ -180,7 +193,9 @@ async fn rewind(i: &Invocation, client: &mut Client, cancel: CancellationToken) 
     };
     let state = client.chat_rewrite_state(id).await?;
     let index = boundary(&state, to)?;
-    let mut result = client.rewind_chat(&state, index, dry, i.boolean("yes")).await?;
+    let mut result = client
+        .rewind_chat(&state, index, dry, i.boolean("yes"))
+        .await?;
     if let Some(prompt) = prompt {
         result["response"] = resend(client, state.chat_id(), &prompt, cancel).await?;
     }
@@ -188,12 +203,18 @@ async fn rewind(i: &Invocation, client: &mut Client, cancel: CancellationToken) 
     handlers::output(i, result, text)
 }
 
-async fn retry(i: &Invocation, client: &mut Client, cancel: CancellationToken) -> Result<CliOutput, CliError> {
+async fn retry(
+    i: &Invocation,
+    client: &mut Client,
+    cancel: CancellationToken,
+) -> Result<CliOutput, CliError> {
     handlers::flags(i, &["dry-run", "yes"])?;
     let id = chat_id(i, true, RETRY_USAGE)?;
     admit(i, id)?;
     let state = client.chat_rewrite_state(id).await?;
-    let (mut result, prompt) = client.retry_chat(&state, dry_run(i), i.boolean("yes")).await?;
+    let (mut result, prompt) = client
+        .retry_chat(&state, dry_run(i), i.boolean("yes"))
+        .await?;
     if let Some(prompt) = prompt {
         result["response"] = resend(client, state.chat_id(), &prompt, cancel).await?;
     }
@@ -202,7 +223,12 @@ async fn retry(i: &Invocation, client: &mut Client, cancel: CancellationToken) -
 }
 
 /// The follow-up turn after a confirmed rewind; its JSON matches `chats send`.
-async fn resend(client: &mut Client, chat_id: &str, prompt: &str, cancel: CancellationToken) -> Result<Value, CliError> {
+async fn resend(
+    client: &mut Client,
+    chat_id: &str,
+    prompt: &str,
+    cancel: CancellationToken,
+) -> Result<Value, CliError> {
     let (tx, mut updates) = mpsc::channel(64);
     let operation = client.send(Some(chat_id), prompt, SendOptions::default(), tx, cancel);
     tokio::pin!(operation);
@@ -219,7 +245,10 @@ async fn resend(client: &mut Client, chat_id: &str, prompt: &str, cancel: Cancel
 pub(super) fn rewind_text(result: &Value) -> String {
     let dry = result.get("dry_run") == Some(&Value::Bool(true));
     let (count, ids) = if dry {
-        ("planned_deleted_message_count", "planned_deleted_message_ids")
+        (
+            "planned_deleted_message_count",
+            "planned_deleted_message_ids",
+        )
     } else {
         ("deleted_message_count", "deleted_message_ids")
     };
@@ -237,7 +266,11 @@ pub(super) fn rewind_text(result: &Value) -> String {
         if dry { "Would delete" } else { "Deleted" },
         if count == "1" { "" } else { "s" },
     );
-    if let Some(ids) = result.get(ids).and_then(Value::as_array).filter(|ids| !ids.is_empty()) {
+    if let Some(ids) = result
+        .get(ids)
+        .and_then(Value::as_array)
+        .filter(|ids| !ids.is_empty())
+    {
         let ids: Vec<String> = ids.iter().map(|id| js(Some(id))).collect();
         out.push_str(&ids.join(", "));
         out.push('\n');

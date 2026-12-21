@@ -81,7 +81,7 @@ export function installRustChatHistory(): () => void {
 			let target = '';
 			let readGeneration = 0;
 			const retained = await createRustSecondDeviceSession({
-				signal, currentSelection: () => ({ chatId: target, selectionGeneration: readGeneration, revision: 0 }),
+				signal, scopedReader: true, currentSelection: () => ({ chatId: target, selectionGeneration: readGeneration, revision: 0 }),
 			});
 			return {
 				async read(chatId, selector) {
@@ -193,9 +193,9 @@ export function installRustChatHistory(): () => void {
 	};
 
 	/** One live session; re-admitted lazily after a failure closed the previous one. */
-	const ensureSession = (confirmedVoiceChat = false): Promise<ProductionSavedChatSession> => {
+	const ensureSession = (confirmedVoiceChat = false, bypassBackoff = false): Promise<ProductionSavedChatSession> => {
 		if (session && !session.signal.aborted) return Promise.resolve(session);
-		if (!confirmedVoiceChat && (!navigator.onLine || (!pending && Date.now() < serverCheckBlockedUntil))) {
+		if (!confirmedVoiceChat && (!navigator.onLine || (!pending && !bypassBackoff && Date.now() < serverCheckBlockedUntil))) {
 			return Promise.reject(new Error('unavailable'));
 		}
 		if (!pending) markRustStage('session-start');
@@ -235,7 +235,10 @@ export function installRustChatHistory(): () => void {
 			if (!navigator.onLine) throw new Error('chat_unavailable');
 		};
 		currentIntent();
-		let owner = await ensureSession();
+		// A chat the cache cannot show needs the server now: an admission that failed
+		// earlier (for example while the TS sign-in was still completing after a
+		// re-login) must not leave the opened chat in an error until the backoff ends.
+		let owner = await ensureSession(false, true);
 		currentIntent();
 		if (recoveringOwner && owner.status.principal !== recoveringOwner) throw new Error('invalidated_snapshot');
 		selected = chatId;
@@ -254,7 +257,10 @@ export function installRustChatHistory(): () => void {
 				// A core refusal of this chat's cold page keeps the session (and the
 				// live rows it holds); the saved read below answers instead.
 				if (!isRecoverableSelectedHistoryFailure(error) &&
-					!(error instanceof Error && error.message === 'chat_unavailable')) throw error;
+					!(error instanceof Error && error.message === 'chat_unavailable')) {
+					if (!owner.signal.aborted || rustFailureCode(error) !== 'session_expired' || workspace === null) throw error;
+					return serverRead(chatId, anchorMessageId, intent, workspace, principal);
+				}
 			} finally {
 				if (activeColdRead === cold) activeColdRead = null;
 			}
@@ -273,7 +279,13 @@ export function installRustChatHistory(): () => void {
 		} catch (error) {
 			// Reads are serialized, so a read-stage "unavailable" is Rust's explicit
 			// unsupported-view refusal (role/queue shape), not a busy session.
-			if (rustFailureCode(error) === 'unavailable') throw new RustHistoryRefusal('unsupported_view');
+			const code = rustFailureCode(error);
+			if (code === 'unavailable') throw new RustHistoryRefusal('unsupported_view');
+			// Re-check the current login once through normal server admission. A
+			// closed owner supplies no data and cannot authorize the retry.
+			if (!recoveringOwner && workspace !== null && owner.signal.aborted && code === 'session_expired') {
+				return serverRead(chatId, anchorMessageId, intent, workspace, owner.status.principal);
+			}
 			throw error;
 		}
 		assertWindowIntent(intent, workspace);
@@ -366,7 +378,29 @@ export function installRustChatHistory(): () => void {
 		}
 		const owner = session && !session.signal.aborted ? session : null;
 		if (!navigator.onLine) return readOffline();
-		if (!owner) return { window: await serverRead(chatId, anchorMessageId, intent, workspace), source: 'server', reconcile: null };
+		if (!owner && early && !early.signal.aborted) return { window: await serverRead(chatId, anchorMessageId, intent, workspace), source: 'server', reconcile: null };
+		if (!owner) {
+			// No local read ran: after a reconnect the transport loss retired the server-checked
+			// session and the local one was already used once. Reopen the local session and serve
+			// the cached window first, then re-run the server check after render (the same order as
+			// the early read above). Never wait on that check here: it needs the WebSocket, which
+			// may still be down. A chat the cache does not hold is read from the server as before.
+			const reopened = await ensureLocal(true);
+			assertWindowIntent(intent, workspace);
+			if (reopened && !reopened.signal.aborted) {
+				const { read: cachedRead } = await readLocal(reopened, chatId, anchorMessageId, intent, workspace);
+				assertWindowIntent(intent, workspace);
+				if (cachedRead) {
+					markRustStage('read-cache-after-reconnect');
+					void afterRender().then(() => {
+						if (navigator.onLine && !lifetime.signal.aborted) return ensureSession();
+					}).catch(() => undefined);
+					return cachedRead;
+				}
+			}
+			return { window: await serverRead(chatId, anchorMessageId, intent, workspace), source: 'server', reconcile: null };
+		}
+		const admittedOwner = owner;
 		selected = chatId;
 		generation++;
 		let cached: RustHistoryRead | null;
@@ -381,7 +415,7 @@ export function installRustChatHistory(): () => void {
 				markRustStage('cache-read-start');
 				let read: LocalChatReadback | null = null;
 				try {
-					await owner.publishCachedPage(anchorMessageId ? { direction: 'around', anchorMessageId } : { direction: 'latest' },
+					await admittedOwner.publishCachedPage(anchorMessageId ? { direction: 'around', anchorMessageId } : { direction: 'latest' },
 						published => { read = published; }, signal);
 				} catch (error) {
 					if (rustFailureCode(error) !== 'chat_unavailable') throw error;
@@ -399,7 +433,7 @@ export function installRustChatHistory(): () => void {
 		} catch (error) {
 			if (!isRecoverableSelectedHistoryFailure(error) || !workspace || getWorkspaceCacheIdentity() !== workspace) throw error;
 			// The cache host authorized no data. The current intent gets one independent canonical read.
-			return { window: await serverRead(chatId, anchorMessageId, intent, workspace, owner.status.principal),
+			return { window: await serverRead(chatId, anchorMessageId, intent, workspace, admittedOwner.status.principal),
 				source: 'server', reconcile: null };
 		}
 		assertWindowIntent(intent, workspace);
@@ -487,7 +521,8 @@ export function installRustChatHistory(): () => void {
 			if (workspace !== null && activeColdRead?.workspace === workspace && activeColdRead.chatId !== chatId) {
 				activeColdRead.stop.abort();
 			}
-			const result = enqueue(() => read(chatId, anchorMessageId, intent, workspace)).finally(() => {
+			// `read-dequeued`: how long the open waited behind earlier queued core work.
+			const result = enqueue(() => { markRustStage('read-dequeued'); return read(chatId, anchorMessageId, intent, workspace); }).finally(() => {
 				if (pendingWindow?.result === result) pendingWindow = null;
 			});
 			pendingWindow = { chatId, anchorMessageId, workspace, online, result };

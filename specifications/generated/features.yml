@@ -4,22 +4,22 @@ schema_version: 2
 source: specifications/features.yml
 results_as_of: '2026-11-16'
 summary:
-  features: 134
+  features: 136
   enabled_on_prod: 120
   enabled_on_dev: 123
   status_by_surface:
     web:
       live: 4
-      partial: 21
+      partial: 22
       failing: 54
-      not_run: 18
+      not_run: 19
       implemented: 18
       not_planned: 19
     apple:
       tested: 12
       partial: 38
       failing: 5
-      not_run: 3
+      not_run: 5
       implemented: 39
       in_progress: 7
       planned: 5
@@ -29,6 +29,7 @@ summary:
       partial: 3
       failing: 1
       not_run: 2
+      not_planned: 2
     cli:
       partial: 20
       failing: 8
@@ -37,34 +38,34 @@ summary:
       in_progress: 3
       planned: 2
       unverified: 1
-      not_planned: 33
+      not_planned: 35
     tui:
       live: 2
       failing: 13
       not_run: 3
       implemented: 57
       in_progress: 9
-      not_planned: 50
+      not_planned: 52
     rest_api:
       live: 5
       tested: 2
       partial: 35
       failing: 16
-      not_run: 32
-      implemented: 14
+      not_run: 33
+      implemented: 15
       unverified: 1
       not_planned: 29
     sdk_npm:
       partial: 3
       not_run: 20
       implemented: 50
-      not_planned: 61
+      not_planned: 63
     sdk_pypi:
       partial: 3
       not_run: 18
       implemented: 42
       in_progress: 9
-      not_planned: 62
+      not_planned: 64
 unmapped:
   specifications: []
   apps: []
@@ -1333,7 +1334,7 @@ features:
       - backend/tests/test_assistant_speech_worker.py
       - backend/tests/test_assistant_speech_streaming.py
       - backend/tests/test_assistant_speech_asset_publication.py
-      - backend/tests/test_assistant_speech_projection.py
+      - backend/tests/test_assistant_speech_live_worker.py
       unit_test_files: 22
     sdk_npm:
       status: not_planned
@@ -1622,6 +1623,7 @@ features:
       - frontend/apps/web_app/tests/anonymous-production-repair.spec.ts
       - frontend/apps/web_app/tests/anonymous-usage-limit.spec.ts
       - frontend/apps/web_app/tests/billing-settlement-recovery.spec.ts
+      - frontend/apps/web_app/tests/buy-credits-flow.spec.ts
       - frontend/apps/web_app/tests/components/ai-model-cache-pricing.spec.ts
       - frontend/apps/web_app/tests/components/anonymous-usage-limit.spec.ts
       - frontend/apps/web_app/tests/components/app-skill-model-cache-pricing.spec.ts
@@ -1795,7 +1797,7 @@ features:
 - id: shared-embed-fullscreen
   name: Shared content embed fullscreen
   kind: core
-  description: Compact identity, shared controls, and an embed-scoped follow-up composer.
+  description: Compact identity, shared controls, pinch-to-open on touch previews, and an embed-scoped follow-up composer.
   specifications:
   - id: feature.shared-embed-fullscreen
     status: draft
@@ -1807,7 +1809,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 4
+  assertions: 5
   surfaces:
     web:
       status: not_run
@@ -1816,16 +1818,18 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 4
+        not_run: 5
         missing: 0
-        counted: 4
+        counted: 5
       key_tests: []
       e2e_tests:
+      - frontend/apps/web_app/tests/components/content-image-gestures.spec.ts
       - frontend/apps/web_app/tests/components/design-document.spec.ts
       - frontend/apps/web_app/tests/components/embed-fullscreen-header.spec.ts
       - frontend/apps/web_app/tests/embed-fullscreen-followup.spec.ts
       - frontend/apps/web_app/tests/project-embed-follow-up.spec.ts
       - frontend/apps/web_app/tests/real-inference-project-embed-follow-up.spec.ts
+      - frontend/apps/web_app/tests/uploaded-image-gestures.spec.ts
       key_unit_tests: []
       unit_test_files: 0
     apple:
@@ -1836,8 +1840,8 @@ features:
         passing: 0
         failing: 0
         not_run: 4
-        missing: 0
-        counted: 4
+        missing: 1
+        counted: 5
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/EmbedCompactChromeParityUITests.swift
@@ -2199,8 +2203,8 @@ features:
       assertions:
         passing: 5
         failing: 4
-        not_run: 4
-        missing: 3
+        not_run: 5
+        missing: 2
         counted: 16
       failing_tests:
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts › groups saved chats, navigates deep folders and reveals
@@ -2221,6 +2225,7 @@ features:
       - frontend/apps/web_app/tests/new-chat-pinned-sort.spec.ts
       - frontend/apps/web_app/tests/notification-email-links.spec.ts
       - frontend/apps/web_app/tests/persisted-draft-discovery.spec.ts
+      - frontend/apps/web_app/tests/real-inference-chat-open-speed.spec.ts
       - frontend/apps/web_app/tests/startup-sync-contract.spec.ts
       - frontend/apps/web_app/tests/stop-new-chat-draft.spec.ts
       key_unit_tests:
@@ -3224,18 +3229,18 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 36
+  assertions: 40
   surfaces:
     web:
       status: failing
       source: tests
       intent: implemented
       assertions:
-        passing: 13
+        passing: 14
         failing: 15
-        not_run: 6
-        missing: 3
-        counted: 37
+        not_run: 8
+        missing: 4
+        counted: 41
       failing_tests:
       - frontend/apps/web_app/tests/apple-chat-history-contracts.spec.ts › captures ${dimension.id} stable history manifest
       - frontend/apps/web_app/tests/apple-chat-ui-contracts.spec.ts › captures ${dimension.id} chat UI umbrella contract
@@ -3358,6 +3363,7 @@ features:
       - frontend/apps/web_app/tests/components/diagram-html-real-examples.spec.ts
       - frontend/apps/web_app/tests/components/docs-public-model.spec.ts
       - frontend/apps/web_app/tests/components/embed-fullscreen-followup.spec.ts
+      - frontend/apps/web_app/tests/components/embed-loading-placeholder.spec.ts
       - frontend/apps/web_app/tests/components/embed-preview-info-top.spec.ts
       - frontend/apps/web_app/tests/components/embed-workspace.spec.ts
       - frontend/apps/web_app/tests/components/event-reference-hydration.spec.ts
@@ -3423,9 +3429,11 @@ features:
       - frontend/apps/web_app/tests/multi-tab-encryption.spec.ts
       - frontend/apps/web_app/tests/native-cache-selected-tools.spec.ts
       - frontend/apps/web_app/tests/offline-draft-replay.spec.ts
+      - frontend/apps/web_app/tests/offline-sync-notice.spec.ts
       - frontend/apps/web_app/tests/persisted-draft-discovery.spec.ts
       - frontend/apps/web_app/tests/personal-account-model-loading.spec.ts
       - frontend/apps/web_app/tests/questionnaire-recipe-options-public.spec.ts
+      - frontend/apps/web_app/tests/real-inference-chat-open-speed.spec.ts
       - frontend/apps/web_app/tests/real-inference-image-upload-svg.spec.ts
       - frontend/apps/web_app/tests/real-inference-sub-chats.spec.ts
       - frontend/apps/web_app/tests/search-parent-preview-stress.spec.ts
@@ -3439,7 +3447,6 @@ features:
       - frontend/apps/web_app/tests/storage-recovery-canonical-receipts.spec.ts
       - frontend/apps/web_app/tests/storage-recovery-replay.spec.ts
       - frontend/apps/web_app/tests/sub-chats-flow.spec.ts
-      - frontend/apps/web_app/tests/uploaded-image-gestures.spec.ts
       - frontend/apps/web_app/tests/voice-call.spec.ts
       - frontend/apps/web_app/tests/voice-first-preflight-order.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-chat.spec.ts
@@ -3453,7 +3460,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/sendersChatMessagesAIResponse.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersChatUpdates.test.ts
-      unit_test_files: 166
+      unit_test_files: 174
     apple:
       status: failing
       source: tests
@@ -3462,8 +3469,8 @@ features:
         passing: 14
         failing: 4
         not_run: 1
-        missing: 17
-        counted: 36
+        missing: 21
+        counted: 40
       failing_tests:
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testLegacyPreflightAcknowledgementPreservesSendWithoutRecoveryClaim
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testSavedChatCommitsTheExactPreflightInferencePayload
@@ -3557,8 +3564,8 @@ features:
         passing: 1
         failing: 5
         not_run: 10
-        missing: 20
-        counted: 36
+        missing: 24
+        counted: 40
       failing_tests:
       - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
         follow-up, show, restart, TUI and logout
@@ -3631,7 +3638,7 @@ features:
       - backend/tests/test_stream_consumer_recovery.py
       - backend/tests/test_agent_context_history_transport.py
       - backend/tests/test_chat_completion_recovery_retention.py
-      unit_test_files: 79
+      unit_test_files: 80
     sdk_npm:
       status: not_run
       source: tests
@@ -3666,12 +3673,13 @@ features:
   subfeatures:
   - id: send-and-delivery
     name: Sending and delivery
-    description: Immediate send, idempotent messages, haptic confirmation, offline ordered replay
+    description: Immediate send, idempotent messages, haptic confirmation, and ordered offline replay with receipt-based status
     assertion_ids:
     - chats.message.confirmed-haptic
     - chats.message.identity-idempotent
     - chats.offline-outbox.ordered-replay
     - chats.send.immediate-admission
+    - chats.send.warm-personal-worker
     surfaces:
       web:
         status: failing
@@ -3681,8 +3689,8 @@ features:
           passing: 2
           failing: 1
           not_run: 0
-          missing: 1
-          counted: 4
+          missing: 2
+          counted: 5
         failing_tests:
         - frontend/apps/web_app/tests/connection-resilience.spec.ts › secondary client recovers exactly one saved assistant
           message after origin disconnect and cold boot
@@ -3696,8 +3704,8 @@ features:
           passing: 3
           failing: 0
           not_run: 0
-          missing: 1
-          counted: 4
+          missing: 2
+          counted: 5
       watchos:
         status: tested
         source: tests
@@ -3716,8 +3724,8 @@ features:
           passing: 0
           failing: 2
           not_run: 0
-          missing: 2
-          counted: 4
+          missing: 3
+          counted: 5
         failing_tests:
         - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
           follow-up, show, restart, TUI and logout
@@ -4738,8 +4746,7 @@ features:
 - id: continue-carousel
   name: Continue Carousel
   kind: core
-  description: The Chats start screen promotes timely chats in its row and shows the next saved event as a compact entry below
-    it.
+  description: The Chats start screen centres the newest created chat first and shows the next saved event below the row.
   specifications:
   - id: feature.continue-carousel
     status: draft
@@ -4751,7 +4758,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 3
+  assertions: 4
   surfaces:
     web:
       status: partial
@@ -4760,13 +4767,14 @@ features:
       assertions:
         passing: 1
         failing: 0
-        not_run: 3
+        not_run: 4
         missing: 0
-        counted: 4
+        counted: 5
       key_tests:
       - frontend/apps/web_app/tests/components/idle-decorative-motion.spec.ts
       e2e_tests:
       - frontend/apps/web_app/tests/components/start-screen-row.spec.ts
+      - frontend/apps/web_app/tests/recent-chats-creation-order.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-continue-carousel.spec.ts
       key_unit_tests:
       - frontend/packages/ui/src/services/__tests__/continueCarouselService.test.ts
@@ -4780,8 +4788,8 @@ features:
         passing: 2
         failing: 0
         not_run: 0
-        missing: 1
-        counted: 3
+        missing: 2
+        counted: 4
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/WelcomeContinueUITests.swift
@@ -4883,7 +4891,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 16
+  assertions: 18
   surfaces:
     web:
       status: partial
@@ -4893,10 +4901,10 @@ features:
         passing: 9
         failing: 0
         not_run: 6
-        missing: 1
-        counted: 16
+        missing: 3
+        counted: 18
       key_tests: []
-      evidence: Continue keeps established chats ordered by chat activity when they have an unsent draft.
+      evidence: Continue keeps the newest created chat first when older chats are opened or updated.
       e2e_tests:
       - frontend/apps/web_app/tests/apple-parity-reference-screens.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
@@ -4931,8 +4939,8 @@ features:
         passing: 9
         failing: 0
         not_run: 4
-        missing: 3
-        counted: 16
+        missing: 5
+        counted: 18
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/AppleParityScreensUITests.swift
@@ -4987,9 +4995,11 @@ features:
         passing: 0
         failing: 0
         not_run: 4
-        missing: 12
-        counted: 16
+        missing: 14
+        counted: 18
       key_tests: []
+      evidence: The optional Rust curation writer atomically replaces a date and language set. Audit reads use stable batches,
+        and removal requires a separate audit credential.
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_daily_inspiration_public_defaults.py
@@ -5728,8 +5738,8 @@ features:
 - id: issue-reporting
   name: Issue Reporting
   kind: core
-  description: Report a problem with optional diagnostic context and get a stable confirmation. Apple development has a separate
-    opt-in startup timing pilot.
+  description: Report a problem with optional diagnostic context and get a stable confirmation. Apple development has an opt-in
+    performance and hang pilot.
   specifications:
   - id: feature.issue-reporting
     status: draft
@@ -5834,8 +5844,8 @@ features:
       assertions:
         passing: 2
         failing: 1
-        not_run: 2
-        missing: 7
+        not_run: 3
+        missing: 6
         counted: 12
       failing_tests:
       - frontend/apps/web_app/tests/report-issue-flow.spec.ts › Report issue API accepts long user-written titles
@@ -5846,9 +5856,9 @@ features:
       - backend/tests/test_issue_report_email_task.py
       - backend/tests/test_admin_debug_log_query.py
       - backend/tests/test_apple_startup_timings.py
+      - backend/tests/test_client_log_batch_limit.py
       - backend/tests/test_issue_report_archive.py
-      - backend/tests/test_issue_report_auth.py
-      unit_test_files: 8
+      unit_test_files: 9
     sdk_npm:
       status: not_planned
       source: intent
@@ -6787,7 +6797,7 @@ features:
 - id: message-input
   name: Message Input
   kind: core
-  description: 'The chat composer: text, attachments, drafts, voice recording, suggestions and send.'
+  description: 'The chat composer: text, attachments, drafts, dictation, voice recording, suggestions and send.'
   specifications:
   - id: feature.message-input
     status: approved
@@ -6800,7 +6810,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 27
+  assertions: 28
   surfaces:
     web:
       status: failing
@@ -6809,9 +6819,9 @@ features:
       assertions:
         passing: 9
         failing: 13
-        not_run: 4
+        not_run: 5
         missing: 1
-        counted: 27
+        counted: 28
       failing_tests:
       - frontend/apps/web_app/tests/apple-chat-history-contracts.spec.ts › captures ${dimension.id} stable history manifest
       - frontend/apps/web_app/tests/apple-chat-ui-contracts.spec.ts › captures ${dimension.id} chat UI umbrella contract
@@ -6932,11 +6942,11 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 12
+        passing: 13
         failing: 1
         not_run: 1
         missing: 13
-        counted: 27
+        counted: 28
       failing_tests:
       - apple/OpenMatesUITests/ChatHistoryFullParityUITests.swift › testStreamingThinkingAndComposerStopMatchWebContract
       key_tests: []
@@ -6966,10 +6976,10 @@ features:
       - apple/OpenMatesUITests/WorkflowsParityUITests.swift
       - apple/OpenMatesUITests/WorkspaceContinuationLayoutUITests.swift
       key_unit_tests:
+      - apple/OpenMatesTests/MessageComposerConfigurationTests.swift
       - apple/OpenMatesTests/NativeComposerSessionTests.swift
       - apple/OpenMatesTests/NativeComposerTextViewAdapterTests.swift
       - apple/OpenMatesTests/ChatSendPipelineParityTests.swift
-      - apple/OpenMatesTests/MessageComposerConfigurationTests.swift
       - apple/OpenMatesTests/AudioRealtimeTranscriptionClientTests.swift
       unit_test_files: 33
       platforms:
@@ -7468,12 +7478,13 @@ features:
           counted: 0
   - id: suggestions
     name: Suggestions
-    description: Contextual suggestions, acceptance, dismissal, keyboard/touch
+    description: Short contextual suggestions, three-line previews, dismissal, and keyboard or touch acceptance
     assertion_ids:
     - message-input.suggestion.dismissal
     - message-input.suggestion.draft-priority
     - message-input.suggestion.editable-acceptance
     - message-input.suggestion.keyboard-ownership
+    - message-input.suggestion.readable-layout
     - message-input.suggestion.touch-acceptance
     - message-input.suggestions.contextual
     surfaces:
@@ -7484,9 +7495,9 @@ features:
         assertions:
           passing: 2
           failing: 1
-          not_run: 3
+          not_run: 4
           missing: 0
-          counted: 6
+          counted: 7
         failing_tests:
         - frontend/apps/web_app/tests/components/chat-composer-focus.spec.ts › focus and deep-link prefill hide welcome, preserve
           its layout and restore drafts at ${width}x${height}
@@ -7503,11 +7514,11 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 1
+          passing: 2
           failing: 0
           not_run: 0
           missing: 5
-          counted: 6
+          counted: 7
       cli:
         status: unverified
         source: intent
@@ -7756,25 +7767,29 @@ features:
           missing: 0
           counted: 0
   - id: pii-highlighting
-    name: PII highlighting
-    description: Detect, redact or exclude personal data in the composer
+    name: Privacy protection highlights
+    description: Highlight personal data before sending; Keep this, Never flag this word, and a send that stops on anything
+      not yet shown
     assertion_ids:
     - message-input.privacy-context
+    - pii.composer.category-choices
     - pii.composer.city-not-personal
     - pii.composer.detect-redact-exclude
     - pii.composer.embed-references-not-scanned
+    - pii.composer.highlight-choices
     - pii.composer.mention-labels-not-scanned
+    - pii.composer.nothing-replaced-unseen
     surfaces:
       web:
         status: failing
         source: tests
         intent: unverified
         assertions:
-          passing: 3
+          passing: 6
           failing: 1
           not_run: 1
           missing: 0
-          counted: 5
+          counted: 8
         failing_tests:
         - frontend/apps/web_app/tests/components/anonymous-usage-limit.spec.ts › guest limit replaces Send with Sign up and
           a notification at ${width}px
@@ -7785,9 +7800,9 @@ features:
         assertions:
           passing: 2
           failing: 0
-          not_run: 0
-          missing: 3
-          counted: 5
+          not_run: 4
+          missing: 2
+          counted: 8
       cli:
         status: not_run
         source: tests
@@ -7796,8 +7811,8 @@ features:
           passing: 0
           failing: 0
           not_run: 1
-          missing: 4
-          counted: 5
+          missing: 7
+          counted: 8
       tui:
         status: unverified
         source: intent
@@ -8222,7 +8237,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 28
+  assertions: 29
   surfaces:
     web:
       status: failing
@@ -8231,9 +8246,9 @@ features:
       assertions:
         passing: 15
         failing: 9
-        not_run: 0
+        not_run: 1
         missing: 4
-        counted: 28
+        counted: 29
       failing_tests:
       - frontend/apps/web_app/tests/chat-error-report-consent.spec.ts › shows notification and submits details only after
         user confirmation
@@ -8279,7 +8294,7 @@ features:
       - frontend/apps/web_app/src/lib/workflowCompletionRoute.test.ts
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersChatUpdates.test.ts
       - backend/tests/test_bank_transfer_duplicate_reference_email.py
-      unit_test_files: 18
+      unit_test_files: 19
     apple:
       status: partial
       source: tests
@@ -8288,8 +8303,8 @@ features:
         passing: 8
         failing: 0
         not_run: 0
-        missing: 20
-        counted: 28
+        missing: 21
+        counted: 29
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/SettingsFullParityUITests.swift
@@ -8312,8 +8327,8 @@ features:
         passing: 0
         failing: 0
         not_run: 3
-        missing: 25
-        counted: 28
+        missing: 26
+        counted: 29
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -8343,9 +8358,9 @@ features:
       assertions:
         passing: 5
         failing: 0
-        not_run: 11
+        not_run: 12
         missing: 12
-        counted: 28
+        counted: 29
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/chat-response-email.spec.ts
@@ -8357,7 +8372,7 @@ features:
       - backend/tests/test_workflow_digest_email.py
       - backend/core/directus/extensions/workflow-runtime-transaction/test/delivery-history.test.js
       - backend/tests/test_email_delivery_guard_retry.py
-      unit_test_files: 28
+      unit_test_files: 30
     sdk_npm:
       status: implemented
       source: intent
@@ -8366,8 +8381,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 28
-        counted: 28
+        missing: 29
+        counted: 29
       key_tests: []
       evidence: OpenMatesNotifications in sdk.ts and sdk.py
       e2e_tests: []
@@ -8381,17 +8396,18 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 28
-        counted: 28
+        missing: 29
+        counted: 29
       key_tests: []
       evidence: OpenMatesNotifications in sdk.ts and sdk.py
       e2e_tests: []
       key_unit_tests: []
       unit_test_files: 0
 - id: pii-protection
-  name: PII Placeholder Protection
+  name: Privacy Protection (personal data placeholders)
   kind: core
-  description: Personal data in a message is replaced with placeholders before it reaches the server or a model.
+  description: Personal data the user saw highlighted is replaced with placeholders before it reaches the server or a model;
+    users choose what counts as personal and which words are never flagged.
   specifications:
   - id: feature.pii-protection
     status: approved
@@ -8404,28 +8420,30 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 13
+  assertions: 16
   surfaces:
     web:
       status: failing
       source: tests
       intent: implemented
       assertions:
-        passing: 9
+        passing: 12
         failing: 2
         not_run: 1
         missing: 1
-        counted: 13
+        counted: 16
       failing_tests:
       - frontend/apps/web_app/tests/plumber-privacy-example.spec.ts › ${profile.device} protects approved fictional plumber
         contacts
       key_tests: []
       e2e_tests:
+      - frontend/apps/web_app/tests/apple-web-interface-privacy.spec.ts
       - frontend/apps/web_app/tests/apps-workspace.spec.ts
       - frontend/apps/web_app/tests/components/audio-recording-compact-send.spec.ts
       - frontend/apps/web_app/tests/components/composer-local-pii.spec.ts
       - frontend/apps/web_app/tests/components/notification-grouping.spec.ts
       - frontend/apps/web_app/tests/components/privacy-enhanced-pii.spec.ts
+      - frontend/apps/web_app/tests/components/privacy-settings.spec.ts
       - frontend/apps/web_app/tests/components/read-only-message-pii-labels.spec.ts
       - frontend/apps/web_app/tests/file-attachment-code-flow.spec.ts
       - frontend/apps/web_app/tests/pii-detection-flow.spec.ts
@@ -8440,9 +8458,9 @@ features:
       - frontend/packages/ui/src/components/enter_message/services/__tests__/webPIIDetectionService.test.ts
       - frontend/packages/ui/src/components/enter_message/services/__tests__/webPIIMatches.test.ts
       - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.lifecycle.test.ts
+      - frontend/packages/ui/src/stores/__tests__/personalDataStore.test.ts
       - frontend/packages/ui/src/components/enter_message/services/__tests__/embedContentRedaction.test.ts
-      - frontend/packages/ui/src/services/__tests__/piiDisplayAliases.test.ts
-      unit_test_files: 23
+      unit_test_files: 26
     apple:
       status: partial
       source: tests
@@ -8450,22 +8468,22 @@ features:
       assertions:
         passing: 4
         failing: 0
-        not_run: 0
-        missing: 9
-        counted: 13
+        not_run: 4
+        missing: 8
+        counted: 16
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ChatOpeningScalabilityUITests.swift
       - apple/OpenMatesUITests/ComposerPIIDetectionUITests.swift
       - apple/OpenMatesUITests/MessageInputAttachmentUITests.swift
-      - apple/OpenMatesUITests/SettingsPrivacyParityUITests.swift
+      - apple/OpenMatesUITests/PrivacyProtectionUITests.swift
       key_unit_tests:
+      - apple/OpenMatesTests/PrivacyProtectionDetectionTests.swift
       - apple/OpenMatesTests/NativeComposerMentionPIITests.swift
       - apple/OpenMatesTests/ChatSendPipelineParityTests.swift
       - apple/OpenMatesTests/ComposerPIIDetectionCoordinatorTests.swift
       - apple/OpenMatesTests/StreamingClientFanoutTests.swift
-      - apple/OpenMatesTests/BackgroundChatSenderParityTests.swift
-      unit_test_files: 7
+      unit_test_files: 8
       platforms:
       - ios
       - ipados
@@ -8478,8 +8496,8 @@ features:
         passing: 2
         failing: 0
         not_run: 0
-        missing: 11
-        counted: 13
+        missing: 14
+        counted: 16
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-privacy.spec.ts
@@ -10473,7 +10491,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 63
+  assertions: 64
   surfaces:
     web:
       status: failing
@@ -10482,9 +10500,9 @@ features:
       assertions:
         passing: 34
         failing: 7
-        not_run: 19
+        not_run: 20
         missing: 10
-        counted: 70
+        counted: 71
       failing_tests:
       - frontend/apps/web_app/tests/components/voice-call-audio-gate.spec.ts › keeps continuous upload after an actual model
         fetch failure
@@ -10551,7 +10569,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/voiceCallMessages.test.ts
       - frontend/packages/ui/src/components/videocall/callAudio.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
-      unit_test_files: 82
+      unit_test_files: 83
     apple:
       status: partial
       source: tests
@@ -10560,8 +10578,8 @@ features:
         passing: 33
         failing: 0
         not_run: 0
-        missing: 23
-        counted: 56
+        missing: 24
+        counted: 57
       key_tests:
       - apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
       e2e_tests:
@@ -10635,9 +10653,9 @@ features:
       assertions:
         passing: 17
         failing: 0
-        not_run: 9
+        not_run: 10
         missing: 0
-        counted: 26
+        counted: 27
       key_tests:
       - backend/tests/test_voice_call_protocol.py
       - backend/tests/test_voice_call_admission.py
@@ -10647,9 +10665,9 @@ features:
       - backend/tests/test_voice_realtime_turn.py
       - backend/tests/test_voice_status.py
       - backend/tests/test_call_message_completed_handler.py
+      - backend/tests/test_voice_call_device_transcription.py
       - backend/tests/test_guest_voice_call.py
-      - backend/tests/test_preprocessing_voice_delivery.py
-      unit_test_files: 35
+      unit_test_files: 36
     sdk_npm:
       status: not_planned
       source: intent
@@ -12500,7 +12518,6 @@ features:
       - frontend/apps/web_app/tests/components/design-document.spec.ts
       - frontend/apps/web_app/tests/design-document-view.spec.ts
       e2e_tests:
-      - frontend/apps/web_app/tests/components/content-image-gestures.spec.ts
       - frontend/apps/web_app/tests/components/design-document.spec.ts
       - frontend/apps/web_app/tests/components/design-editor.spec.ts
       - frontend/apps/web_app/tests/components/design-embroidery-embed.spec.ts
@@ -13506,7 +13523,7 @@ features:
     - skill:events:search
     dev: enabled
     prod: enabled
-  assertions: 13
+  assertions: 14
   surfaces:
     web:
       status: failing
@@ -13516,8 +13533,8 @@ features:
         passing: 3
         failing: 2
         not_run: 3
-        missing: 8
-        counted: 16
+        missing: 9
+        counted: 17
       failing_tests:
       - frontend/apps/web_app/tests/components/apps-request-composer.spec.ts › event fullscreen forwards visible event fields
         while excluding raw and nested transport metadata
@@ -13548,8 +13565,8 @@ features:
         passing: 1
         failing: 0
         not_run: 0
-        missing: 12
-        counted: 13
+        missing: 13
+        counted: 14
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -13568,8 +13585,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 13
-        counted: 13
+        missing: 14
+        counted: 14
       key_tests: []
       evidence: openmates apps events search
       e2e_tests: []
@@ -13597,9 +13614,9 @@ features:
       assertions:
         passing: 11
         failing: 1
-        not_run: 1
+        not_run: 2
         missing: 0
-        counted: 13
+        counted: 14
       failing_tests:
       - backend/tests/test_events_search_output_safety.py › test_events_search_titles_and_descriptions_are_semantically_scanned
       key_tests: []
@@ -13610,7 +13627,7 @@ features:
       - backend/tests/test_app_skill_processing_quality.py
       - backend/tests/test_events_provider_routing.py
       - backend/tests/test_search_relevance.py
-      unit_test_files: 11
+      unit_test_files: 12
     sdk_npm:
       status: implemented
       source: intent
@@ -13619,8 +13636,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 13
-        counted: 13
+        missing: 14
+        counted: 14
       key_tests: []
       evidence: src/generated/appSkills.ts apps.events (generic skill call)
       e2e_tests: []
@@ -13634,8 +13651,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 13
-        counted: 13
+        missing: 14
+        counted: 14
       key_tests: []
       evidence: generated/app_skills.py apps.events (generic skill call)
       e2e_tests: []
@@ -20597,7 +20614,7 @@ features:
       - backend/tests/test_workflow_chat_invocation.py
       - backend/tests/test_workflows_models.py
       - backend/core/directus/extensions/workflow-runtime-transaction/test/delivery-history.test.js
-      unit_test_files: 79
+      unit_test_files: 81
     sdk_npm:
       status: not_run
       source: tests
@@ -21073,6 +21090,7 @@ features:
         counted: 8
       key_tests: []
       e2e_tests:
+      - apple/OpenMatesMacUITests/NotificationServicePackagingTests.swift
       - apple/OpenMatesUITests/BackgroundChatNotificationUITests.swift
       - apple/OpenMatesUITests/ChatNavigationParityUITests.swift
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift
@@ -21082,7 +21100,7 @@ features:
       - apple/OpenMatesTests/ChatSendPipelineParityTests.swift
       - apple/OpenMatesTests/NotificationPreviewCryptoTests.swift
       - backend/tests/test_completion_push_cache_fallback.py
-      unit_test_files: 19
+      unit_test_files: 20
       platforms:
       - ios
       - ipados
@@ -21149,9 +21167,295 @@ features:
       key_unit_tests:
       - backend/tests/test_completion_push_cache_fallback.py
       - backend/tests/test_unified_notifications.py
+      - backend/tests/test_workflow_chat_notifications.py
+      - backend/tests/test_auth_session_security_isolation.py
       - backend/tests/test_push_notification_preview_pq.py
-      - scripts/tests/test_apple_notification_contract_test.py
-      unit_test_files: 4
+      unit_test_files: 6
+    sdk_npm:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_pypi:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+- id: apple-web-interface
+  name: Apple app web interface
+  kind: apple
+  description: The iPhone app shows the selected production, development or self-hosted web app full screen in a thin native
+    shell.
+  specifications:
+  - id: feature.apple-web-interface
+    status: draft
+    path: specifications/features/apple-web-interface
+  apps: []
+  product_features: []
+  release: unreleased
+  flags:
+    ids:
+    - platform:ios
+    dev: disabled
+    prod: disabled
+  assertions: 23
+  surfaces:
+    web:
+      status: not_run
+      source: tests
+      intent: implemented
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 14
+        missing: 9
+        counted: 23
+      key_tests: []
+      e2e_tests:
+      - frontend/apps/web_app/tests/apple-web-interface-camera.spec.ts
+      - frontend/apps/web_app/tests/apple-web-interface-iphone.spec.ts
+      - frontend/apps/web_app/tests/apple-web-interface-offline-start.spec.ts
+      - frontend/apps/web_app/tests/apple-web-interface-shell.spec.ts
+      key_unit_tests:
+      - frontend/packages/ui/src/services/nativeAppShell.test.ts
+      - frontend/packages/ui/src/services/__tests__/nativeAppShellRoutes.test.ts
+      unit_test_files: 2
+    apple:
+      status: not_run
+      source: tests
+      intent: implemented
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 17
+        missing: 6
+        counted: 23
+      key_tests: []
+      e2e_tests:
+      - apple/OpenMatesUITests/WebInterfaceShellUITests.swift
+      key_unit_tests:
+      - apple/OpenMatesTests/WebInterfaceShellTests.swift
+      unit_test_files: 1
+      platforms:
+      - ios
+      - ipados
+      - macos
+    watchos:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    cli:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    tui:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    rest_api:
+      status: not_run
+      source: tests
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 1
+        missing: 0
+        counted: 1
+      conflict: marked not_planned, but tests on rest_api exist
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests:
+      - backend/tests/test_apple_startup_timings.py
+      unit_test_files: 1
+    sdk_npm:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_pypi:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+- id: apple-on-device-speech
+  name: On-device speech to text
+  kind: apple
+  description: The Apple app transcribes dictation and voice-call speech on the phone by default; cloud transcription is a
+    paid opt-in.
+  specifications:
+  - id: feature.apple-on-device-speech
+    status: draft
+    path: specifications/features/apple-on-device-speech
+  apps: []
+  product_features: []
+  release: unreleased
+  flags:
+    ids:
+    - platform:ios
+    dev: disabled
+    prod: disabled
+  assertions: 5
+  surfaces:
+    web:
+      status: partial
+      source: tests
+      intent: planned
+      assertions:
+        passing: 2
+        failing: 0
+        not_run: 3
+        missing: 0
+        counted: 5
+      key_tests: []
+      e2e_tests:
+      - frontend/apps/web_app/tests/audio-recording.spec.ts
+      - frontend/apps/web_app/tests/components/settings-speech-to-text.spec.ts
+      key_unit_tests:
+      - frontend/packages/ui/src/services/__tests__/nativeSpeech.test.ts
+      - frontend/packages/ui/src/services/__tests__/voiceCallPrivacy.test.ts
+      unit_test_files: 2
+    apple:
+      status: not_run
+      source: tests
+      intent: implemented
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 4
+        missing: 1
+        counted: 5
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests:
+      - apple/OpenMatesTests/OnDeviceSpeechTests.swift
+      unit_test_files: 1
+      platforms:
+      - ios
+      - ipados
+      - macos
+    watchos:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    cli:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    tui:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    rest_api:
+      status: implemented
+      source: intent
+      intent: implemented
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
     sdk_npm:
       status: not_planned
       source: intent
@@ -21731,7 +22035,7 @@ features:
     - platform:apple-watch
     dev: disabled
     prod: disabled
-  assertions: 19
+  assertions: 20
   surfaces:
     web:
       status: not_planned
@@ -21754,16 +22058,17 @@ features:
       assertions:
         passing: 3
         failing: 0
-        not_run: 0
+        not_run: 1
         missing: 16
-        counted: 19
+        counted: 20
       key_tests: []
       e2e_tests: []
       key_unit_tests:
       - apple/OpenMatesTests/NativeSessionTransportTests.swift
       - apple/OpenMatesTests/PostQuantumFlowTimingTests.swift
+      - apple/OpenMatesTests/WebInterfaceShellTests.swift
       - backend/tests/test_watch_chat_metadata_payload.py
-      unit_test_files: 3
+      unit_test_files: 4
       platforms:
       - ios
       - ipados
@@ -24136,6 +24441,7 @@ features:
       - frontend/apps/web_app/tests/draft-clear-cleanup.spec.ts
       - frontend/apps/web_app/tests/draft-embed-preview.spec.ts
       - frontend/apps/web_app/tests/offline-draft-replay.spec.ts
+      - frontend/apps/web_app/tests/offline-sync-notice.spec.ts
       - frontend/apps/web_app/tests/recent-chats-with-drafts.spec.ts
       - frontend/apps/web_app/tests/stop-new-chat-draft.spec.ts
       - frontend/apps/web_app/tests/teams-settings-context.spec.ts
@@ -24928,10 +25234,10 @@ features:
       - frontend/apps/web_app/tests/storage-team-portability.spec.ts
       key_unit_tests:
       - backend/core/directus/extensions/chat-archive-transaction/test/operations.test.js
+      - backend/core/directus/extensions/chat-archive-transaction/test/warm-policy.test.js
       - backend/tests/test_account_export_streaming_storage.py
       - backend/tests/test_chat_message_archive_pages.py
       - backend/tests/test_embed_version_routes.py
-      - backend/core/directus/extensions/chat-archive-transaction/test/warm-policy.test.js
       unit_test_files: 99
     sdk_npm:
       status: not_run

@@ -127,6 +127,7 @@ final class WatchPairLoginState: ObservableObject {
 struct WatchPairLoginView: View {
     @ObservedObject var authStore: WatchAuthStore
     @StateObject private var pairState: WatchPairLoginState
+    @State private var followsPhoneServer = true
     @StateObject private var phoneBridge = WatchPhoneLoginBridge.shared
     @State private var showSelfHostedInput = false
     @State private var domainEditorVisible = false
@@ -291,7 +292,16 @@ struct WatchPairLoginView: View {
                 onApproval: { approval in handlePhoneApproval(approval) },
                 onAcknowledgment: { acknowledgment in handlePhoneAcknowledgment(acknowledgment) }
             )
+            if followsPhoneServer, let profile = phoneBridge.phoneServerProfile {
+                pairState.serverProfile = profile
+            }
             startPairingIfNeeded()
+        }
+        .onChange(of: phoneBridge.phoneServerProfile) { _, profile in
+            guard uiTestFixture == nil, followsPhoneServer, let profile, profile != pairState.serverProfile,
+                  !pairState.isSubmitting, !pairState.phonePINAccepted, pairState.pin.isEmpty
+            else { return }
+            startPairing(serverProfile: profile, force: true)
         }
         .onDisappear { leavePairing() }
         .onChange(of: phoneBridge.isPhoneReachable) { _, isReachable in
@@ -626,6 +636,7 @@ struct WatchPairLoginView: View {
         } else {
             Button {
                 if uiTestFixture != nil {
+                    followsPhoneServer = false
                     pairState.serverProfile = .production
                     pairState.token = nil
                     pairState.pairURLString = nil
@@ -901,6 +912,7 @@ struct WatchPairLoginView: View {
     private func connectSelfHostedServer() {
         do {
             let profile = try ServerProfile.validatedSelfHostedURL(pairState.customDomain)
+            followsPhoneServer = false
             selfHostedError = nil
             showSelfHostedInput = false
             startPairing(serverProfile: profile, force: true)

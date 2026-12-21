@@ -58,13 +58,18 @@ pub(super) fn parse(source: &str) -> Result<WorkflowFileDocument, CliError> {
     validate_workflow_file(&document)?;
     Ok(document)
 }
-pub(super) fn filename(title:&str)->String{openmates_sdk::work::workflow_file_name(title)}
+pub(super) fn filename(title: &str) -> String {
+    openmates_sdk::work::workflow_file_name(title)
+}
 pub(super) fn write(path: &str, document: &WorkflowFileDocument) -> Result<(), CliError> {
     extension(path)?;
-    let (_,source)=openmates_sdk::work::serialize_workflow_file(document).map_err(|error|match error{
-        Error::Invalid("Workflow export exceeds the file size limit.")=>CliError::Invalid("Workflow export exceeds the file size limit.".into()),
-        other=>CliError::Client(other),
-    })?;
+    let (_, source) =
+        openmates_sdk::work::serialize_workflow_file(document).map_err(|error| match error {
+            Error::Invalid("Workflow export exceeds the file size limit.") => {
+                CliError::Invalid("Workflow export exceeds the file size limit.".into())
+            }
+            other => CliError::Client(other),
+        })?;
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]

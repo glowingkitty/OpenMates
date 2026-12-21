@@ -4,23 +4,64 @@ use super::*;
 #[test]
 fn saved_chat_reads_load_only_their_chat_section() {
     let id = "22222222-2222-4222-8222-222222222222";
-    let parse = |args: &[&str]| crate::cli::parse_from(args.iter().copied()).unwrap().invocation.unwrap();
-    assert_eq!(command_cache_load(&parse(&["openmates", "chats", "show", id, "--json"])), CacheLoad::Chat(id.into()));
-    assert_eq!(command_cache_load(&parse(&["openmates", "chats", "messages", id])), CacheLoad::Chat(id.into()));
+    let parse = |args: &[&str]| {
+        crate::cli::parse_from(args.iter().copied())
+            .unwrap()
+            .invocation
+            .unwrap()
+    };
+    assert_eq!(
+        command_cache_load(&parse(&["openmates", "chats", "show", id, "--json"])),
+        CacheLoad::Chat(id.into())
+    );
+    assert_eq!(
+        command_cache_load(&parse(&["openmates", "chats", "messages", id])),
+        CacheLoad::Chat(id.into())
+    );
     // Short IDs resolve through the full cache, as before.
-    assert_eq!(command_cache_load(&parse(&["openmates", "chats", "show", "22222222"])), CacheLoad::Full);
-    assert_eq!(command_cache_load(&parse(&["openmates", "chats", "list"])), CacheLoad::Index);
+    assert_eq!(
+        command_cache_load(&parse(&["openmates", "chats", "show", "22222222"])),
+        CacheLoad::Full
+    );
+    assert_eq!(
+        command_cache_load(&parse(&["openmates", "chats", "list"])),
+        CacheLoad::Index
+    );
 }
 #[test]
 fn only_canonical_selected_reads_overlap_admission() {
     let id = "22222222-2222-4222-8222-222222222222";
-    let parse = |args: &[&str]| crate::cli::parse_from(args.iter().copied()).unwrap().invocation.unwrap();
+    let parse = |args: &[&str]| {
+        crate::cli::parse_from(args.iter().copied())
+            .unwrap()
+            .invocation
+            .unwrap()
+    };
     let overlapped = |args: &[&str]| overlapped_saved_read_chat(&parse(args)).map(str::to_owned);
-    assert_eq!(overlapped(&["openmates", "chats", "show", id, "--json"]), Some(id.into()));
-    assert_eq!(overlapped(&["openmates", "chats", "messages", id]), Some(id.into()));
+    assert_eq!(
+        overlapped(&["openmates", "chats", "show", id, "--json"]),
+        Some(id.into())
+    );
+    assert_eq!(
+        overlapped(&["openmates", "chats", "messages", id]),
+        Some(id.into())
+    );
     // Short IDs, API-key commands and other commands keep the ordinary path.
-    assert_eq!(overlapped(&["openmates", "chats", "show", "22222222"]), None);
-    assert_eq!(overlapped(&["openmates", "chats", "show", id, "--api-key", "synthetic-key"]), None);
+    assert_eq!(
+        overlapped(&["openmates", "chats", "show", "22222222"]),
+        None
+    );
+    assert_eq!(
+        overlapped(&[
+            "openmates",
+            "chats",
+            "show",
+            id,
+            "--api-key",
+            "synthetic-key"
+        ]),
+        None
+    );
     assert_eq!(overlapped(&["openmates", "chats", "list"]), None);
 }
 #[tokio::test]

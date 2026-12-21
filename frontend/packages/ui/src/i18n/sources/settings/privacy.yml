@@ -4365,10 +4365,6 @@ enhanced_pii_model.verifying:
   de: Personenbezogene Daten werden auf diesem Gerät geprüft…
   verified_by_human: []
 
-enhanced_protection:
-  context: Independent default-on toggle for optional on-device model enhancement; baseline personal-data protection remains active when disabled
-  en: Enhanced personal data protection
-  verified_by_human: []
 connected_accounts.provider_figma:
   context: Provider display name for Figma connected accounts.
   en: Figma
@@ -4376,4 +4372,628 @@ connected_accounts.provider_figma:
 connected_accounts.app_design:
   context: App label for Design connected accounts.
   en: Design
+  verified_by_human: []
+privacy_protection:
+  context: Title of the single master switch on the privacy settings page
+  en: "Privacy protection"
+  de: "Datenschutz-Schutz"
+  zh: "隐私保护"
+  es: "Protección de privacidad"
+  fr: "Protection de la vie privée"
+  pt: "Proteção de privacidade"
+  ru: "Защита конфиденциальности"
+  ja: "プライバシー保護"
+  ko: "개인정보 보호"
+  it: "Protezione della privacy"
+  tr: "Gizlilik koruması"
+  vi: "Bảo vệ quyền riêng tư"
+  id: "Perlindungan privasi"
+  pl: "Ochrona prywatności"
+  nl: "Privacybescherming"
+  ar: "حماية الخصوصية"
+  hi: "गोपनीयता सुरक्षा"
+  th: "การปกป้องความเป็นส่วนตัว"
+  cs: "Ochrana soukromí"
+  sv: "Integritetsskydd"
+  he: "הגנת פרטיות"
+  verified_by_human: []
+privacy_protection_info:
+  context: Info box under the master switch
+  en: "Everything is checked on this device. Nothing you type is sent anywhere to be checked."
+  de: "Alles wird auf diesem Gerät geprüft. Nichts, was du tippst, wird zur Prüfung irgendwohin gesendet."
+  zh: "所有内容都在此设备上检查。你输入的任何内容都不会被发送到别处进行检查。"
+  es: "Todo se comprueba en este dispositivo. Nada de lo que escribes se envía a ningún sitio para comprobarlo."
+  fr: "Tout est vérifié sur cet appareil. Rien de ce que tu écris n'est envoyé ailleurs pour être vérifié."
+  pt: "Tudo é verificado neste dispositivo. Nada do que você digita é enviado para outro lugar para ser verificado."
+  ru: "Всё проверяется на этом устройстве. Ничего из того, что ты вводишь, не отправляется куда-либо для проверки."
+  ja: "すべてこのデバイス上でチェックされます。入力した内容がチェックのためにどこかへ送信されることはありません。"
+  ko: "모든 검사는 이 기기에서 이루어집니다. 입력한 내용은 검사를 위해 어디로도 전송되지 않습니다."
+  it: "Tutto viene controllato su questo dispositivo. Nulla di ciò che scrivi viene inviato altrove per essere controllato."
+  tr: "Her şey bu cihazda kontrol edilir. Yazdığın hiçbir şey kontrol için bir yere gönderilmez."
+  vi: "Mọi thứ đều được kiểm tra ngay trên thiết bị này. Không có gì bạn gõ được gửi đi đâu để kiểm tra."
+  id: "Semuanya diperiksa di perangkat ini. Tidak ada yang kamu ketik dikirim ke mana pun untuk diperiksa."
+  pl: "Wszystko jest sprawdzane na tym urządzeniu. Nic, co wpisujesz, nie jest nigdzie wysyłane do sprawdzenia."
+  nl: "Alles wordt op dit apparaat gecontroleerd. Niets van wat je typt wordt ergens naartoe gestuurd om gecontroleerd te worden."
+  ar: "يتم فحص كل شيء على هذا الجهاز. لا يُرسل أي شيء تكتبه إلى أي مكان لفحصه."
+  hi: "सब कुछ इसी डिवाइस पर जाँचा जाता है। आप जो भी टाइप करते हैं, वह जाँच के लिए कहीं नहीं भेजा जाता।"
+  th: "ทุกอย่างถูกตรวจสอบบนอุปกรณ์เครื่องนี้ ไม่มีสิ่งที่คุณพิมพ์ถูกส่งไปที่ไหนเพื่อตรวจสอบ"
+  cs: "Vše se kontroluje v tomto zařízení. Nic, co napíšeš, se nikam neodesílá ke kontrole."
+  sv: "Allt kontrolleras på den här enheten. Inget du skriver skickas någonstans för att kontrolleras."
+  he: "הכול נבדק במכשיר הזה. שום דבר שאתה מקליד לא נשלח לשום מקום כדי להיבדק."
+  verified_by_human: []
+privacy_protection_slow_device:
+  context: Info box when the on-device check fell back to the quick check on a slow device
+  en: "This device is a bit slow for the on-device check, so only the quick check runs (emails, phone numbers, card and bank numbers, secrets). Typing stays fast."
+  de: "Dieses Gerät ist für die Prüfung auf dem Gerät etwas langsam, deshalb läuft nur die schnelle Prüfung (E-Mails, Telefonnummern, Karten- und Bankdaten, Geheimnisse). Das Tippen bleibt schnell."
+  zh: "此设备运行设备端检查有点慢,因此只运行快速检查(电子邮件、电话号码、银行卡和银行账号、密钥)。输入依然流畅。"
+  es: "Este dispositivo es un poco lento para la comprobación en el dispositivo, así que solo se ejecuta la comprobación rápida (correos, teléfonos, números de tarjeta y de cuenta, secretos). Escribir sigue siendo fluido."
+  fr: "Cet appareil est un peu lent pour la vérification locale, donc seule la vérification rapide s'exécute (e-mails, numéros de téléphone, numéros de carte et de compte, secrets). La saisie reste fluide."
+  pt: "Este dispositivo é um pouco lento para a verificação no dispositivo, então só a verificação rápida é executada (e-mails, telefones, números de cartão e de conta, segredos). Digitar continua rápido."
+  ru: "Это устройство немного медленное для проверки на устройстве, поэтому работает только быстрая проверка (e-mail, телефоны, номера карт и счетов, секреты). Набор текста остаётся быстрым."
+  ja: "このデバイスではデバイス上のチェックがやや重いため、クイックチェック(メール、電話番号、カード・口座番号、シークレット)のみ実行されます。入力は快適なままです。"
+  ko: "이 기기는 기기 내 검사를 실행하기에 다소 느려서 빠른 검사(이메일, 전화번호, 카드·계좌번호, 비밀 정보)만 실행됩니다. 입력은 계속 빠르게 유지됩니다."
+  it: "Questo dispositivo è un po' lento per il controllo sul dispositivo, quindi viene eseguito solo il controllo rapido (e-mail, numeri di telefono, numeri di carta e di conto, segreti). Scrivere resta fluido."
+  tr: "Bu cihaz, cihaz üzerindeki kontrol için biraz yavaş; bu yüzden yalnızca hızlı kontrol çalışır (e-postalar, telefon numaraları, kart ve banka numaraları, gizli anahtarlar). Yazmak hızlı kalır."
+  vi: "Thiết bị này hơi chậm để kiểm tra ngay trên máy, nên chỉ chạy kiểm tra nhanh (email, số điện thoại, số thẻ và số tài khoản ngân hàng, khóa bí mật). Việc gõ vẫn nhanh."
+  id: "Perangkat ini agak lambat untuk pemeriksaan di perangkat, jadi hanya pemeriksaan cepat yang berjalan (email, nomor telepon, nomor kartu dan rekening, rahasia). Mengetik tetap lancar."
+  pl: "To urządzenie jest trochę za wolne na sprawdzanie na urządzeniu, więc działa tylko szybkie sprawdzanie (e-maile, numery telefonów, numery kart i kont, klucze i hasła). Pisanie pozostaje płynne."
+  nl: "Dit apparaat is wat traag voor de controle op het apparaat, dus alleen de snelle controle draait (e-mails, telefoonnummers, kaart- en rekeningnummers, geheimen). Typen blijft snel."
+  ar: "هذا الجهاز بطيء قليلًا للفحص على الجهاز، لذا يعمل الفحص السريع فقط (البريد الإلكتروني وأرقام الهواتف وأرقام البطاقات والحسابات المصرفية والأسرار). تبقى الكتابة سريعة."
+  hi: "इस डिवाइस पर डिवाइस-पर जाँच थोड़ी धीमी है, इसलिए केवल तेज़ जाँच चलती है (ईमेल, फ़ोन नंबर, कार्ड और बैंक नंबर, गोपनीय कुंजियाँ)। टाइपिंग तेज़ बनी रहती है।"
+  th: "อุปกรณ์นี้ช้าไปเล็กน้อยสำหรับการตรวจสอบบนอุปกรณ์ จึงทำงานเฉพาะการตรวจสอบแบบเร็ว (อีเมล เบอร์โทร เลขบัตรและเลขบัญชี ข้อมูลลับ) การพิมพ์ยังลื่นไหลเหมือนเดิม"
+  cs: "Toto zařízení je na kontrolu přímo v zařízení trochu pomalé, proto běží jen rychlá kontrola (e-maily, telefonní čísla, čísla karet a účtů, tajné klíče). Psaní zůstává svižné."
+  sv: "Den här enheten är lite långsam för kontrollen på enheten, så bara snabbkontrollen körs (e-post, telefonnummer, kort- och kontonummer, hemligheter). Det går fortfarande snabbt att skriva."
+  he: "המכשיר הזה קצת איטי לבדיקה על המכשיר, ולכן רצה רק הבדיקה המהירה (אימיילים, מספרי טלפון, מספרי כרטיס וחשבון בנק, סודות). ההקלדה נשארת מהירה."
+  verified_by_human: []
+what_counts_as_personal:
+  context: Section heading listing what counts as personal data
+  en: "What counts as personal"
+  de: "Was als persönlich gilt"
+  zh: "哪些算个人信息"
+  es: "Qué cuenta como personal"
+  fr: "Ce qui compte comme personnel"
+  pt: "O que conta como pessoal"
+  ru: "Что считается личным"
+  ja: "個人情報として扱うもの"
+  ko: "개인 정보로 보는 항목"
+  it: "Cosa conta come personale"
+  tr: "Nelerin kişisel sayıldığı"
+  vi: "Những gì được coi là cá nhân"
+  id: "Yang dianggap pribadi"
+  pl: "Co uznajemy za dane osobiste"
+  nl: "Wat als persoonlijk telt"
+  ar: "ما يُعدّ شخصيًا"
+  hi: "क्या व्यक्तिगत माना जाता है"
+  th: "สิ่งที่นับเป็นข้อมูลส่วนตัว"
+  cs: "Co se považuje za osobní"
+  sv: "Vad som räknas som personligt"
+  he: "מה נחשב אישי"
+  verified_by_human: []
+street_addresses:
+  context: Toggle label for street addresses
+  en: "Street addresses"
+  de: "Straßenadressen"
+  zh: "街道地址"
+  es: "Direcciones postales"
+  fr: "Adresses postales"
+  pt: "Endereços"
+  ru: "Адреса улиц"
+  ja: "住所"
+  ko: "도로명 주소"
+  it: "Indirizzi stradali"
+  tr: "Sokak adresleri"
+  vi: "Địa chỉ đường phố"
+  id: "Alamat jalan"
+  pl: "Adresy ulic"
+  nl: "Straatadressen"
+  ar: "عناوين الشوارع"
+  hi: "सड़क के पते"
+  th: "ที่อยู่ถนน"
+  cs: "Ulice a adresy"
+  sv: "Gatuadresser"
+  he: "כתובות רחוב"
+  verified_by_human: []
+street_addresses_subtitle:
+  context: Subtitle explaining street addresses
+  en: "Street with house number"
+  de: "Straße mit Hausnummer"
+  zh: "街道名加门牌号"
+  es: "Calle con número de casa"
+  fr: "Rue avec numéro"
+  pt: "Rua com número da casa"
+  ru: "Улица с номером дома"
+  ja: "番地付きの通り名"
+  ko: "번지가 포함된 도로명"
+  it: "Via con numero civico"
+  tr: "Sokak ve kapı numarası"
+  vi: "Tên đường kèm số nhà"
+  id: "Jalan dengan nomor rumah"
+  pl: "Ulica z numerem domu"
+  nl: "Straat met huisnummer"
+  ar: "الشارع مع رقم المنزل"
+  hi: "मकान नंबर सहित सड़क"
+  th: "ถนนพร้อมเลขที่บ้าน"
+  cs: "Ulice s číslem domu"
+  sv: "Gata med husnummer"
+  he: "רחוב עם מספר בית"
+  verified_by_human: []
+passport_and_id_numbers:
+  context: Toggle label covering passports, ID cards and driving licences
+  en: "Passport and ID numbers"
+  de: "Pass- und Ausweisnummern"
+  zh: "护照和证件号码"
+  es: "Números de pasaporte y de identificación"
+  fr: "Numéros de passeport et de pièce d'identité"
+  pt: "Números de passaporte e de documentos"
+  ru: "Номера паспортов и удостоверений"
+  ja: "パスポート番号・身分証明書番号"
+  ko: "여권 및 신분증 번호"
+  it: "Numeri di passaporto e di documenti d'identità"
+  tr: "Pasaport ve kimlik numaraları"
+  vi: "Số hộ chiếu và giấy tờ tùy thân"
+  id: "Nomor paspor dan ID"
+  pl: "Numery paszportów i dokumentów tożsamości"
+  nl: "Paspoort- en ID-nummers"
+  ar: "أرقام جوازات السفر والهويات"
+  hi: "पासपोर्ट और पहचान पत्र नंबर"
+  th: "เลขหนังสือเดินทางและบัตรประจำตัว"
+  cs: "Čísla pasů a dokladů totožnosti"
+  sv: "Pass- och ID-nummer"
+  he: "מספרי דרכון ותעודות זהות"
+  verified_by_human: []
+city_names:
+  context: Toggle label for city names (off by default)
+  en: "City names"
+  de: "Städtenamen"
+  zh: "城市名称"
+  es: "Nombres de ciudades"
+  fr: "Noms de villes"
+  pt: "Nomes de cidades"
+  ru: "Названия городов"
+  ja: "都市名"
+  ko: "도시 이름"
+  it: "Nomi di città"
+  tr: "Şehir adları"
+  vi: "Tên thành phố"
+  id: "Nama kota"
+  pl: "Nazwy miast"
+  nl: "Plaatsnamen"
+  ar: "أسماء المدن"
+  hi: "शहरों के नाम"
+  th: "ชื่อเมือง"
+  cs: "Názvy měst"
+  sv: "Stadsnamn"
+  he: "שמות ערים"
+  verified_by_human: []
+city_names_subtitle:
+  context: Subtitle for city names
+  en: "Off: “Berlin” is not personal on its own"
+  de: "Aus: „Berlin“ ist allein nicht persönlich"
+  zh: "关闭:单独的“Berlin”不算个人信息"
+  es: "Desactivado: «Berlin» por sí solo no es personal"
+  fr: "Désactivé : « Berlin » seul n'est pas personnel"
+  pt: "Desativado: “Berlin” sozinho não é pessoal"
+  ru: "Выкл.: «Berlin» само по себе не личное"
+  ja: "オフ:「Berlin」だけでは個人情報になりません"
+  ko: "끄면 “Berlin”만으로는 개인 정보가 아닙니다"
+  it: "Disattivato: «Berlin» da solo non è personale"
+  tr: "Kapalı: tek başına “Berlin” kişisel değildir"
+  vi: "Tắt: riêng “Berlin” không phải là thông tin cá nhân"
+  id: "Nonaktif: “Berlin” saja bukan data pribadi"
+  pl: "Wyłączone: samo „Berlin” nie jest osobiste"
+  nl: "Uit: “Berlin” op zichzelf is niet persoonlijk"
+  ar: "متوقف: «Berlin» وحدها ليست شخصية"
+  hi: "बंद: अकेला “Berlin” व्यक्तिगत नहीं है"
+  th: "ปิด: “Berlin” เพียงอย่างเดียวไม่ถือเป็นข้อมูลส่วนตัว"
+  cs: "Vypnuto: samotné „Berlin“ není osobní"
+  sv: "Av: ”Berlin” ensamt är inte personligt"
+  he: "כבוי: “Berlin” לבדה אינה אישית"
+  verified_by_human: []
+companies_and_organisations:
+  context: Toggle label for company and organisation names (off by default)
+  en: "Companies and organisations"
+  de: "Firmen und Organisationen"
+  zh: "公司和组织"
+  es: "Empresas y organizaciones"
+  fr: "Entreprises et organisations"
+  pt: "Empresas e organizações"
+  ru: "Компании и организации"
+  ja: "企業・組織"
+  ko: "회사 및 단체"
+  it: "Aziende e organizzazioni"
+  tr: "Şirketler ve kuruluşlar"
+  vi: "Công ty và tổ chức"
+  id: "Perusahaan dan organisasi"
+  pl: "Firmy i organizacje"
+  nl: "Bedrijven en organisaties"
+  ar: "الشركات والمنظمات"
+  hi: "कंपनियाँ और संगठन"
+  th: "บริษัทและองค์กร"
+  cs: "Firmy a organizace"
+  sv: "Företag och organisationer"
+  he: "חברות וארגונים"
+  verified_by_human: []
+api_keys_and_secrets:
+  context: Toggle label covering API keys, tokens and other secrets
+  en: "API keys and other secrets"
+  de: "API-Schlüssel und andere Geheimnisse"
+  zh: "API 密钥和其他机密"
+  es: "Claves de API y otros secretos"
+  fr: "Clés d'API et autres secrets"
+  pt: "Chaves de API e outros segredos"
+  ru: "API-ключи и другие секреты"
+  ja: "APIキーなどのシークレット"
+  ko: "API 키 및 기타 비밀 정보"
+  it: "Chiavi API e altri segreti"
+  tr: "API anahtarları ve diğer gizli bilgiler"
+  vi: "Khóa API và các bí mật khác"
+  id: "Kunci API dan rahasia lainnya"
+  pl: "Klucze API i inne sekrety"
+  nl: "API-sleutels en andere geheimen"
+  ar: "مفاتيح API وأسرار أخرى"
+  hi: "API कुंजियाँ और अन्य गोपनीय जानकारी"
+  th: "คีย์ API และข้อมูลลับอื่น ๆ"
+  cs: "Klíče API a další tajné údaje"
+  sv: "API-nycklar och andra hemligheter"
+  he: "מפתחות API וסודות אחרים"
+  verified_by_human: []
+never_flagged:
+  context: Section heading for words that are never flagged
+  en: "Never flagged"
+  de: "Nie markiert"
+  zh: "从不标记"
+  es: "Nunca marcadas"
+  fr: "Jamais signalés"
+  pt: "Nunca sinalizadas"
+  ru: "Никогда не отмечать"
+  ja: "マークしない単語"
+  ko: "표시하지 않음"
+  it: "Mai segnalate"
+  tr: "Asla işaretlenmeyenler"
+  vi: "Không bao giờ đánh dấu"
+  id: "Tidak pernah ditandai"
+  pl: "Nigdy nie oznaczane"
+  nl: "Nooit gemarkeerd"
+  ar: "لا يُميَّز أبدًا"
+  hi: "कभी चिह्नित नहीं"
+  th: "ไม่ทำเครื่องหมายเลย"
+  cs: "Nikdy neoznačeno"
+  sv: "Markeras aldrig"
+  he: "לעולם לא מסומן"
+  verified_by_human: []
+add_word:
+  context: Row to add a word to the never flagged list
+  en: "Add word"
+  de: "Wort hinzufügen"
+  zh: "添加词语"
+  es: "Añadir palabra"
+  fr: "Ajouter un mot"
+  pt: "Adicionar palavra"
+  ru: "Добавить слово"
+  ja: "単語を追加"
+  ko: "단어 추가"
+  it: "Aggiungi parola"
+  tr: "Kelime ekle"
+  vi: "Thêm từ"
+  id: "Tambah kata"
+  pl: "Dodaj słowo"
+  nl: "Woord toevoegen"
+  ar: "إضافة كلمة"
+  hi: "शब्द जोड़ें"
+  th: "เพิ่มคำ"
+  cs: "Přidat slovo"
+  sv: "Lägg till ord"
+  he: "הוסף מילה"
+  verified_by_human: []
+add_word_placeholder:
+  context: Placeholder for the never flagged word input
+  en: "Type a word and press Enter"
+  de: "Wort eingeben und Enter drücken"
+  zh: "输入词语后按回车"
+  es: "Escribe una palabra y pulsa Intro"
+  fr: "Saisis un mot et appuie sur Entrée"
+  pt: "Digite uma palavra e pressione Enter"
+  ru: "Введи слово и нажми Enter"
+  ja: "単語を入力してEnterを押す"
+  ko: "단어를 입력하고 Enter를 누르세요"
+  it: "Scrivi una parola e premi Invio"
+  tr: "Bir kelime yaz ve Enter'a bas"
+  vi: "Nhập một từ rồi nhấn Enter"
+  id: "Ketik kata lalu tekan Enter"
+  pl: "Wpisz słowo i naciśnij Enter"
+  nl: "Typ een woord en druk op Enter"
+  ar: "اكتب كلمة واضغط Enter"
+  hi: "एक शब्द लिखें और Enter दबाएँ"
+  th: "พิมพ์คำแล้วกด Enter"
+  cs: "Napiš slovo a stiskni Enter"
+  sv: "Skriv ett ord och tryck på Enter"
+  he: "הקלד מילה ולחץ על Enter"
+  verified_by_human: []
+remove_word:
+  context: Accessibility label and button to remove a word from the Never flagged list
+  en: "Remove word"
+  de: "Wort entfernen"
+  zh: "移除词语"
+  es: "Quitar palabra"
+  fr: "Retirer le mot"
+  pt: "Remover palavra"
+  ru: "Удалить слово"
+  ja: "単語を削除"
+  ko: "단어 삭제"
+  it: "Rimuovi parola"
+  tr: "Kelimeyi kaldır"
+  vi: "Xóa từ"
+  id: "Hapus kata"
+  pl: "Usuń słowo"
+  nl: "Woord verwijderen"
+  ar: "إزالة الكلمة"
+  hi: "शब्द हटाएँ"
+  th: "ลบคำ"
+  cs: "Odebrat slovo"
+  sv: "Ta bort ord"
+  he: "הסר מילה"
+  verified_by_human: []
+speech.title:
+  context: Section heading for speech to text in Privacy settings (Apple app only)
+  en: Speech to text
+  de: Sprache zu Text
+  zh: 语音转文字
+  es: Voz a texto
+  fr: Reconnaissance vocale
+  pt: Voz para texto
+  ru: Речь в текст
+  ja: 音声入力
+  ko: 음성을 텍스트로
+  it: Dettatura
+  tr: Konuşmayı metne çevirme
+  vi: Chuyển giọng nói thành văn bản
+  id: Ucapan ke teks
+  pl: Mowa na tekst
+  nl: Spraak naar tekst
+  ar: تحويل الكلام إلى نص
+  hi: वाक् से टेक्स्ट
+  th: แปลงเสียงเป็นข้อความ
+  cs: Převod řeči na text
+  sv: Tal till text
+  he: המרת דיבור לטקסט
+  verified_by_human: []
+speech.cloud_toggle:
+  context: 'Toggle label: use paid cloud transcription instead of on-device transcription'
+  en: Cloud transcription
+  de: Cloud-Transkription
+  zh: 云端转写
+  es: Transcripción en la nube
+  fr: Transcription dans le cloud
+  pt: Transcrição na nuvem
+  ru: Облачная расшифровка
+  ja: クラウド文字起こし
+  ko: 클라우드 전사
+  it: Trascrizione nel cloud
+  tr: Bulutta yazıya dökme
+  vi: Chuyển văn bản trên đám mây
+  id: Transkripsi cloud
+  pl: Transkrypcja w chmurze
+  nl: Transcriptie in de cloud
+  ar: النسخ السحابي
+  hi: क्लाउड ट्रांसक्रिप्शन
+  th: ถอดความบนคลาวด์
+  cs: Přepis v cloudu
+  sv: Transkribering i molnet
+  he: תמלול בענן
+  verified_by_human: []
+speech.cloud_cost:
+  context: Small line above the cloud transcription toggle; {credits} is the number of credits per minute
+  en: More accurate · {credits} credits/min
+  de: Genauer · {credits} Credits/Min.
+  zh: 更准确 · 每分钟 {credits} 积分
+  es: Más precisa · {credits} créditos/min
+  fr: Plus précise · {credits} crédits/min
+  pt: Mais precisa · {credits} créditos/min
+  ru: Точнее · {credits} кредитов/мин
+  ja: より正確 · 1分あたり{credits}クレジット
+  ko: 더 정확함 · 분당 {credits}크레딧
+  it: Più precisa · {credits} crediti/min
+  tr: Daha doğru · dakikada {credits} kredi
+  vi: Chính xác hơn · {credits} tín dụng/phút
+  id: Lebih akurat · {credits} kredit/menit
+  pl: Dokładniejsza · {credits} kredytów/min
+  nl: Nauwkeuriger · {credits} credits/min
+  ar: أدق · {credits} رصيد/دقيقة
+  hi: अधिक सटीक · {credits} क्रेडिट/मिनट
+  th: แม่นยำกว่า · {credits} เครดิต/นาที
+  cs: Přesnější · {credits} kreditů/min
+  sv: Mer exakt · {credits} krediter/min
+  he: מדויק יותר · {credits} קרדיטים לדקה
+  verified_by_human: []
+speech.note_cloud:
+  context: Note when cloud transcription is on; {credits} is credits per minute
+  en: Your recordings are sent to our speech provider and turned into text there. Uses {credits} credits per minute.
+  de: Deine Aufnahmen werden an unseren Sprachanbieter gesendet und dort in Text umgewandelt. Kostet {credits} Credits pro Minute.
+  zh: 你的录音会发送给我们的语音服务商并在那里转为文字。每分钟消耗 {credits} 积分。
+  es: Tus grabaciones se envían a nuestro proveedor de voz y se convierten allí en texto. Usa {credits} créditos por minuto.
+  fr: Tes enregistrements sont envoyés à notre fournisseur vocal et transcrits chez lui. Coûte {credits} crédits par minute.
+  pt: Suas gravações são enviadas ao nosso provedor de voz e convertidas em texto lá. Usa {credits} créditos por minuto.
+  ru: Твои записи отправляются нашему поставщику распознавания речи и превращаются там в текст. Стоит {credits} кредитов в минуту.
+  ja: 録音は音声プロバイダーに送られ、そこで文字に変換されます。1分あたり{credits}クレジットかかります。
+  ko: 녹음은 음성 제공업체로 전송되어 그곳에서 텍스트로 변환됩니다. 분당 {credits}크레딧이 사용됩니다.
+  it: Le tue registrazioni vengono inviate al nostro fornitore vocale e trasformate lì in testo. Costa {credits} crediti al minuto.
+  tr: Kayıtların konuşma sağlayıcımıza gönderilir ve orada metne dönüştürülür. Dakikada {credits} kredi kullanır.
+  vi: Bản ghi của bạn được gửi tới nhà cung cấp giọng nói của chúng tôi và chuyển thành văn bản ở đó. Tốn {credits} tín dụng mỗi phút.
+  id: Rekamanmu dikirim ke penyedia suara kami dan diubah menjadi teks di sana. Menggunakan {credits} kredit per menit.
+  pl: Twoje nagrania są wysyłane do naszego dostawcy mowy i tam zamieniane na tekst. Kosztuje {credits} kredytów za minutę.
+  nl: Je opnames worden naar onze spraakprovider gestuurd en daar omgezet in tekst. Kost {credits} credits per minuut.
+  ar: تُرسل تسجيلاتك إلى مزوّد الكلام لدينا وتُحوَّل هناك إلى نص. تستهلك {credits} رصيدًا في الدقيقة.
+  hi: आपकी रिकॉर्डिंग हमारे स्पीच प्रदाता को भेजी जाती है और वहीं टेक्स्ट में बदली जाती है। प्रति मिनट {credits} क्रेडिट लगते हैं।
+  th: เสียงที่บันทึกจะถูกส่งไปยังผู้ให้บริการเสียงของเราและแปลงเป็นข้อความที่นั่น ใช้ {credits} เครดิตต่อนาที
+  cs: Tvoje nahrávky se posílají našemu poskytovateli řeči a tam se převádějí na text. Stojí {credits} kreditů za minutu.
+  sv: Dina inspelningar skickas till vår talleverantör och blir text där. Kostar {credits} krediter per minut.
+  he: ההקלטות שלך נשלחות לספק הדיבור שלנו ומומרות שם לטקסט. עולה {credits} קרדיטים לדקה.
+  verified_by_human: []
+speech.note_device:
+  context: Note when speech is transcribed on the device (default in the Apple app)
+  en: Your speech is turned into text on this device. Nothing is sent and it costs no credits. Slightly less accurate than cloud transcription.
+  de: Deine Sprache wird auf diesem Gerät in Text umgewandelt. Nichts wird gesendet und es kostet keine Credits. Etwas ungenauer als die Cloud-Transkription.
+  zh: 你的语音会在这台设备上转为文字。不会发送任何内容，也不消耗积分。准确度略低于云端转写。
+  es: Tu voz se convierte en texto en este dispositivo. No se envía nada y no cuesta créditos. Algo menos precisa que la transcripción en la nube.
+  fr: Ta voix est transcrite sur cet appareil. Rien n'est envoyé et cela ne coûte aucun crédit. Un peu moins précise que la transcription dans le cloud.
+  pt: Sua fala é convertida em texto neste dispositivo. Nada é enviado e não custa créditos. Um pouco menos precisa que a transcrição na nuvem.
+  ru: Твоя речь превращается в текст на этом устройстве. Ничего не отправляется, кредиты не списываются. Чуть менее точно, чем облачная расшифровка.
+  ja: 音声はこのデバイス上で文字に変換されます。何も送信されず、クレジットもかかりません。クラウド文字起こしより少し精度が下がります。
+  ko: 음성이 이 기기에서 텍스트로 변환됩니다. 아무것도 전송되지 않으며 크레딧도 들지 않습니다. 클라우드 전사보다 약간 덜 정확합니다.
+  it: La tua voce viene trasformata in testo su questo dispositivo. Non viene inviato nulla e non costa crediti. Leggermente meno precisa della trascrizione nel cloud.
+  tr: Konuşman bu cihazda metne dönüştürülür. Hiçbir şey gönderilmez ve kredi harcanmaz. Bulutta yazıya dökmekten biraz daha az doğrudur.
+  vi: Giọng nói của bạn được chuyển thành văn bản ngay trên thiết bị này. Không gửi gì đi và không tốn tín dụng. Kém chính xác hơn một chút so với chuyển văn bản trên đám mây.
+  id: Ucapanmu diubah menjadi teks di perangkat ini. Tidak ada yang dikirim dan tidak memakai kredit. Sedikit kurang akurat dibanding transkripsi cloud.
+  pl: Twoja mowa jest zamieniana na tekst na tym urządzeniu. Nic nie jest wysyłane i nie kosztuje to kredytów. Nieco mniej dokładna niż transkrypcja w chmurze.
+  nl: Je spraak wordt op dit apparaat omgezet in tekst. Er wordt niets verstuurd en het kost geen credits. Iets minder nauwkeurig dan transcriptie in de cloud.
+  ar: يُحوَّل كلامك إلى نص على هذا الجهاز. لا يُرسل أي شيء ولا يستهلك أي رصيد. أقل دقة بقليل من النسخ السحابي.
+  hi: आपकी आवाज़ इसी डिवाइस पर टेक्स्ट में बदली जाती है। कुछ भी नहीं भेजा जाता और कोई क्रेडिट नहीं लगता। क्लाउड ट्रांसक्रिप्शन से थोड़ी कम सटीक।
+  th: เสียงพูดของคุณจะถูกแปลงเป็นข้อความบนอุปกรณ์นี้ ไม่มีการส่งข้อมูลใดออกไปและไม่ใช้เครดิต แม่นยำน้อยกว่าการถอดความบนคลาวด์เล็กน้อย
+  cs: Tvoje řeč se převádí na text přímo v tomto zařízení. Nic se neodesílá a nestojí to žádné kredity. O něco méně přesné než přepis v cloudu.
+  sv: Ditt tal blir text på den här enheten. Inget skickas och det kostar inga krediter. Något mindre exakt än transkribering i molnet.
+  he: הדיבור שלך מומר לטקסט במכשיר הזה. שום דבר לא נשלח וזה לא עולה קרדיטים. מעט פחות מדויק מתמלול בענן.
+  verified_by_human: []
+speech.downloading:
+  context: Progress bar label while the on-device speech model downloads; {size} is e.g. 337 MB
+  en: Downloading the speech model ({size})
+  de: Sprachmodell wird geladen ({size})
+  zh: 正在下载语音模型（{size}）
+  es: Descargando el modelo de voz ({size})
+  fr: Téléchargement du modèle vocal ({size})
+  pt: Baixando o modelo de voz ({size})
+  ru: Загрузка речевой модели ({size})
+  ja: 音声モデルをダウンロード中（{size}）
+  ko: 음성 모델 다운로드 중({size})
+  it: Download del modello vocale ({size})
+  tr: Konuşma modeli indiriliyor ({size})
+  vi: Đang tải mô hình giọng nói ({size})
+  id: Mengunduh model suara ({size})
+  pl: Pobieranie modelu mowy ({size})
+  nl: Spraakmodel downloaden ({size})
+  ar: جارٍ تنزيل نموذج الكلام ({size})
+  hi: स्पीच मॉडल डाउनलोड हो रहा है ({size})
+  th: กำลังดาวน์โหลดโมเดลเสียง ({size})
+  cs: Stahuje se model řeči ({size})
+  sv: Laddar ned talmodellen ({size})
+  he: מוריד את מודל הדיבור ({size})
+  verified_by_human: []
+speech.note_downloading:
+  context: Note under the speech model download progress
+  en: Until the download finishes, speech is transcribed in the cloud.
+  de: Bis der Download fertig ist, wird Sprache in der Cloud transkribiert.
+  zh: 下载完成前，语音会在云端转写。
+  es: Hasta que termine la descarga, la voz se transcribe en la nube.
+  fr: Jusqu'à la fin du téléchargement, la voix est transcrite dans le cloud.
+  pt: Até o download terminar, a fala é transcrita na nuvem.
+  ru: Пока загрузка не завершится, речь расшифровывается в облаке.
+  ja: ダウンロードが終わるまでは、音声はクラウドで文字起こしされます。
+  ko: 다운로드가 끝날 때까지 음성은 클라우드에서 전사됩니다.
+  it: Finché il download non è completo, la voce viene trascritta nel cloud.
+  tr: İndirme bitene kadar konuşma bulutta yazıya dökülür.
+  vi: Cho đến khi tải xong, giọng nói được chuyển văn bản trên đám mây.
+  id: Sampai unduhan selesai, ucapan ditranskripsi di cloud.
+  pl: Do zakończenia pobierania mowa jest transkrybowana w chmurze.
+  nl: Tot de download klaar is, wordt spraak in de cloud getranscribeerd.
+  ar: إلى أن يكتمل التنزيل، يُنسخ الكلام في السحابة.
+  hi: डाउनलोड पूरा होने तक आवाज़ क्लाउड में ट्रांसक्राइब होती है।
+  th: ระหว่างที่ดาวน์โหลดยังไม่เสร็จ เสียงพูดจะถูกถอดความบนคลาวด์
+  cs: Dokud stahování neskončí, řeč se přepisuje v cloudu.
+  sv: Tills nedladdningen är klar transkriberas tal i molnet.
+  he: עד שההורדה תסתיים, הדיבור מתומלל בענן.
+  verified_by_human: []
+speech.note_waiting_wifi:
+  context: Note while the speech model waits for Wi-Fi; {size} is e.g. 337 MB
+  en: The speech model ({size}) downloads on Wi-Fi. Until then, speech is transcribed in the cloud.
+  de: Das Sprachmodell ({size}) wird im WLAN geladen. Bis dahin wird Sprache in der Cloud transkribiert.
+  zh: 语音模型（{size}）会在连接 Wi-Fi 时下载。在此之前，语音会在云端转写。
+  es: El modelo de voz ({size}) se descarga con Wi-Fi. Hasta entonces, la voz se transcribe en la nube.
+  fr: Le modèle vocal ({size}) se télécharge en Wi-Fi. D'ici là, la voix est transcrite dans le cloud.
+  pt: O modelo de voz ({size}) é baixado no Wi-Fi. Até lá, a fala é transcrita na nuvem.
+  ru: Речевая модель ({size}) загружается по Wi-Fi. До тех пор речь расшифровывается в облаке.
+  ja: 音声モデル（{size}）はWi-Fi接続時にダウンロードされます。それまでは音声はクラウドで文字起こしされます。
+  ko: 음성 모델({size})은 Wi-Fi에서 다운로드됩니다. 그때까지 음성은 클라우드에서 전사됩니다.
+  it: Il modello vocale ({size}) si scarica con il Wi-Fi. Fino ad allora la voce viene trascritta nel cloud.
+  tr: Konuşma modeli ({size}) Wi-Fi'da indirilir. O zamana kadar konuşma bulutta yazıya dökülür.
+  vi: Mô hình giọng nói ({size}) sẽ tải qua Wi-Fi. Trước đó, giọng nói được chuyển văn bản trên đám mây.
+  id: Model suara ({size}) diunduh lewat Wi-Fi. Sampai saat itu, ucapan ditranskripsi di cloud.
+  pl: Model mowy ({size}) pobiera się przez Wi-Fi. Do tego czasu mowa jest transkrybowana w chmurze.
+  nl: Het spraakmodel ({size}) wordt via wifi gedownload. Tot die tijd wordt spraak in de cloud getranscribeerd.
+  ar: يُنزَّل نموذج الكلام ({size}) عبر Wi-Fi. وحتى ذلك الحين يُنسخ الكلام في السحابة.
+  hi: स्पीच मॉडल ({size}) वाई-फ़ाई पर डाउनलोड होता है। तब तक आवाज़ क्लाउड में ट्रांसक्राइब होती है।
+  th: โมเดลเสียง ({size}) จะดาวน์โหลดผ่าน Wi-Fi ระหว่างนี้เสียงพูดจะถูกถอดความบนคลาวด์
+  cs: Model řeči ({size}) se stahuje přes Wi-Fi. Do té doby se řeč přepisuje v cloudu.
+  sv: Talmodellen ({size}) laddas ned via wifi. Tills dess transkriberas tal i molnet.
+  he: מודל הדיבור ({size}) יורד ברשת Wi-Fi. עד אז הדיבור מתומלל בענן.
+  verified_by_human: []
+speech.download_cellular:
+  context: 'Button: allow the speech model download over mobile data'
+  en: Download over mobile data
+  de: Über mobile Daten laden
+  zh: 使用移动数据下载
+  es: Descargar con datos móviles
+  fr: Télécharger avec les données mobiles
+  pt: Baixar com dados móveis
+  ru: Загрузить через мобильный интернет
+  ja: モバイルデータでダウンロード
+  ko: 모바일 데이터로 다운로드
+  it: Scarica con i dati mobili
+  tr: Mobil veriyle indir
+  vi: Tải bằng dữ liệu di động
+  id: Unduh dengan data seluler
+  pl: Pobierz przez dane komórkowe
+  nl: Downloaden via mobiele data
+  ar: التنزيل عبر بيانات الجوال
+  hi: मोबाइल डेटा से डाउनलोड करें
+  th: ดาวน์โหลดผ่านข้อมูลมือถือ
+  cs: Stáhnout přes mobilní data
+  sv: Ladda ned via mobildata
+  he: הורדה באמצעות נתונים סלולריים
+  verified_by_human: []
+speech.note_unsupported:
+  context: Note when the device language is not covered by on-device transcription
+  en: On-device transcription doesn't support your language yet, so speech is transcribed in the cloud.
+  de: Die Transkription auf dem Gerät unterstützt deine Sprache noch nicht, daher wird Sprache in der Cloud transkribiert.
+  zh: 设备端转写暂不支持你的语言，因此语音会在云端转写。
+  es: La transcripción en el dispositivo aún no admite tu idioma, así que la voz se transcribe en la nube.
+  fr: La transcription sur l'appareil ne prend pas encore en charge ta langue, la voix est donc transcrite dans le cloud.
+  pt: A transcrição no dispositivo ainda não suporta seu idioma, então a fala é transcrita na nuvem.
+  ru: Расшифровка на устройстве пока не поддерживает твой язык, поэтому речь расшифровывается в облаке.
+  ja: 端末上の文字起こしはまだお使いの言語に対応していないため、音声はクラウドで文字起こしされます。
+  ko: 기기 내 전사는 아직 사용 중인 언어를 지원하지 않아 음성은 클라우드에서 전사됩니다.
+  it: La trascrizione sul dispositivo non supporta ancora la tua lingua, quindi la voce viene trascritta nel cloud.
+  tr: Cihazda yazıya dökme henüz dilini desteklemiyor, bu yüzden konuşma bulutta yazıya dökülür.
+  vi: Chuyển văn bản trên thiết bị chưa hỗ trợ ngôn ngữ của bạn, nên giọng nói được chuyển văn bản trên đám mây.
+  id: Transkripsi di perangkat belum mendukung bahasamu, jadi ucapan ditranskripsi di cloud.
+  pl: Transkrypcja na urządzeniu nie obsługuje jeszcze twojego języka, więc mowa jest transkrybowana w chmurze.
+  nl: Transcriptie op het apparaat ondersteunt je taal nog niet, dus spraak wordt in de cloud getranscribeerd.
+  ar: لا يدعم النسخ على الجهاز لغتك بعد، لذا يُنسخ الكلام في السحابة.
+  hi: डिवाइस पर ट्रांसक्रिप्शन अभी आपकी भाषा का समर्थन नहीं करता, इसलिए आवाज़ क्लाउड में ट्रांसक्राइब होती है।
+  th: การถอดความบนอุปกรณ์ยังไม่รองรับภาษาของคุณ เสียงพูดจึงถูกถอดความบนคลาวด์
+  cs: Přepis v zařízení zatím nepodporuje tvůj jazyk, takže se řeč přepisuje v cloudu.
+  sv: Transkribering på enheten stöder inte ditt språk ännu, så tal transkriberas i molnet.
+  he: התמלול במכשיר עדיין לא תומך בשפה שלך, ולכן הדיבור מתומלל בענן.
+  verified_by_human: []
+speech.note_unavailable:
+  context: Note when on-device transcription failed or is not available on this device
+  en: On-device transcription isn't available right now, so speech is transcribed in the cloud.
+  de: Die Transkription auf dem Gerät ist gerade nicht verfügbar, daher wird Sprache in der Cloud transkribiert.
+  zh: 设备端转写当前不可用，因此语音会在云端转写。
+  es: La transcripción en el dispositivo no está disponible ahora, así que la voz se transcribe en la nube.
+  fr: La transcription sur l'appareil n'est pas disponible pour le moment, la voix est donc transcrite dans le cloud.
+  pt: A transcrição no dispositivo não está disponível agora, então a fala é transcrita na nuvem.
+  ru: Расшифровка на устройстве сейчас недоступна, поэтому речь расшифровывается в облаке.
+  ja: 端末上の文字起こしは現在利用できないため、音声はクラウドで文字起こしされます。
+  ko: 지금은 기기 내 전사를 사용할 수 없어 음성은 클라우드에서 전사됩니다.
+  it: La trascrizione sul dispositivo non è disponibile al momento, quindi la voce viene trascritta nel cloud.
+  tr: Cihazda yazıya dökme şu anda kullanılamıyor, bu yüzden konuşma bulutta yazıya dökülür.
+  vi: Chuyển văn bản trên thiết bị hiện không khả dụng, nên giọng nói được chuyển văn bản trên đám mây.
+  id: Transkripsi di perangkat sedang tidak tersedia, jadi ucapan ditranskripsi di cloud.
+  pl: Transkrypcja na urządzeniu jest teraz niedostępna, więc mowa jest transkrybowana w chmurze.
+  nl: Transcriptie op het apparaat is nu niet beschikbaar, dus spraak wordt in de cloud getranscribeerd.
+  ar: النسخ على الجهاز غير متاح الآن، لذا يُنسخ الكلام في السحابة.
+  hi: डिवाइस पर ट्रांसक्रिप्शन अभी उपलब्ध नहीं है, इसलिए आवाज़ क्लाउड में ट्रांसक्राइब होती है।
+  th: การถอดความบนอุปกรณ์ยังใช้ไม่ได้ในขณะนี้ เสียงพูดจึงถูกถอดความบนคลาวด์
+  cs: Přepis v zařízení teď není k dispozici, takže se řeč přepisuje v cloudu.
+  sv: Transkribering på enheten är inte tillgänglig just nu, så tal transkriberas i molnet.
+  he: התמלול במכשיר לא זמין כרגע, ולכן הדיבור מתומלל בענן.
   verified_by_human: []

@@ -63,6 +63,11 @@ fn usable_record(record: &Value, now_seconds: f64) -> Option<(f64, &str, &Value)
     let phrase = record.get("phrase")?.as_str()?;
     let category = record.get("category")?.as_str()?;
     let content_type = record.get("content_type")?.as_str()?;
+    // Web `inspirationSurface`: a missing surface is a Chats inspiration. Projects and
+    // Workflows records must not take a slot of the six-card Chats set.
+    if record.get("surface").and_then(Value::as_str).is_some_and(|surface| surface != "chats") {
+        return None;
+    }
     let retired_guest = record
         .pointer("/feature/feature_id")
         .and_then(Value::as_str)

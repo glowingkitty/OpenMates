@@ -78,6 +78,11 @@ def consume(monkeypatch):
             FakeEmbedService.update_json_content_embed_content.side_effect = update
 
         monkeypatch.setattr(stream_consumer, "handle_main_processing", main_stream)
+        # The production probe rate-limits Celery state reads to one per 250 ms;
+        # an unthrottled probe makes the revocation on the final chunk deterministic.
+        probe_class = stream_consumer._RevocationProbe
+        monkeypatch.setattr(stream_consumer, "_RevocationProbe",
+                            lambda task_id: probe_class(task_id, interval=0.0))
         monkeypatch.setattr(stream_consumer.celery_config.app, "AsyncResult",
                             lambda _: SimpleNamespace(state=state["value"]))
         monkeypatch.setattr("backend.core.api.app.services.embed_service.EmbedService", FakeEmbedService)

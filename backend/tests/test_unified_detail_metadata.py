@@ -153,8 +153,24 @@ class ChatMetadataManager:
         self.broadcasts.append((message, user_id, exclude_device_hash))
 
 
-class ChatMetadataDirectus:
+class RecoveryTransactionTransport:
+    """Directus transport double that accepts chat-recovery transactions."""
+
+    base_url = "http://directus.test"
+
+    def __init__(self) -> None:
+        self.recovery_requests: list[dict[str, object]] = []
+
+    async def _make_api_request(self, method: str, url: str, **kwargs) -> SimpleNamespace:
+        assert method == "POST"
+        assert url.endswith("/chat-recovery-transaction")
+        self.recovery_requests.append(kwargs["json"])
+        return SimpleNamespace(status_code=200, json=lambda: {"data": {}})
+
+
+class ChatMetadataDirectus(RecoveryTransactionTransport):
     def __init__(self, *, is_owner: bool, metadata_v: int = 4, title_v: int = 7) -> None:
+        super().__init__()
         owner_hash = "4f031bbae19672579c80b55bc57d3a3d8a0644b35f4c4b5324680ece9bb50439"
         self.chat = SimpleNamespace(
             check_chat_ownership=AsyncMock(return_value=is_owner),
@@ -191,8 +207,9 @@ class TitleUpdateCache:
         return True
 
 
-class TitleUpdateDirectus:
+class TitleUpdateDirectus(RecoveryTransactionTransport):
     def __init__(self) -> None:
+        super().__init__()
         self.chat = SimpleNamespace(
             get_chat_metadata=AsyncMock(
                 return_value={
@@ -300,6 +317,12 @@ async def send_chat_metadata(
         payload=payload,
     )
     return manager
+
+
+@pytest.fixture(autouse=True)
+def _chat_recovery_internal_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Chat recovery transactions refuse to run without the internal API token."""
+    monkeypatch.setenv("INTERNAL_API_SHARED_TOKEN", "test-internal-token")
 
 
 @pytest.mark.asyncio
@@ -1041,8 +1064,9 @@ async def test_key_only_websocket_shell_is_durably_empty_for_recovery_preflight(
             stored.update(payload)
             return dict(stored), False
 
-    class DirectusDouble:
+    class DirectusDouble(RecoveryTransactionTransport):
         def __init__(self) -> None:
+            super().__init__()
             self.chat = ChatStore()
 
         async def ensure_auth_token(self) -> None:

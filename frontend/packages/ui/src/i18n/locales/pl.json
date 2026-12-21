@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "Wykryto {count}× dane wrażliwe"
+        "text": "Znaleziono danych osobistych: {count}"
       },
       "banner_description": {
-        "text": "Przed wysłaniem zostaną zastąpione symbolami zastępczymi. Kliknij wyróżniony tekst, aby wysłać oryginał."
+        "text": "Podświetlony tekst zostanie ukryty przed wysłaniem. Dotknij go, aby wybrać."
       },
       "undo_all": {
-        "text": "Cofnij wszystkie zamiany"
+        "text": "Zostaw cały podświetlony tekst bez zmian"
       },
       "undo_all_short": {
-        "text": "Cofnij wszystko"
+        "text": "Zostaw wszystko"
       },
       "click_to_restore": {
         "text": "Kliknij, aby zachować oryginał"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "portfel krypto"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Jeszcze nie wysłano: znaleziono jeszcze {count} element"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Jeszcze nie wysłano: znaleziono jeszcze {count} elementów"
+      },
+      "banner_description_not_sent": {
+        "text": "Sprawdź nowe podświetlenie. Dotknij go, aby zachować tekst, lub naciśnij wyślij ponownie, aby go ukryć."
+      },
+      "menu_keep_this": {
+        "text": "Zachowaj to"
+      },
+      "menu_never_flag": {
+        "text": "Nigdy nie oznaczaj tego słowa"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,86 @@
             "text": "Pozostało: {count} d"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Ochrona prywatności"
+      },
+      "privacy_protection_info": {
+        "text": "Wszystko jest sprawdzane na tym urządzeniu. Nic, co wpisujesz, nie jest nigdzie wysyłane do sprawdzenia."
+      },
+      "privacy_protection_slow_device": {
+        "text": "To urządzenie jest trochę za wolne na sprawdzanie na urządzeniu, więc działa tylko szybkie sprawdzanie (e-maile, numery telefonów, numery kart i kont, klucze i hasła). Pisanie pozostaje płynne."
+      },
+      "what_counts_as_personal": {
+        "text": "Co uznajemy za dane osobiste"
+      },
+      "street_addresses": {
+        "text": "Adresy ulic"
+      },
+      "street_addresses_subtitle": {
+        "text": "Ulica z numerem domu"
+      },
+      "passport_and_id_numbers": {
+        "text": "Numery paszportów i dokumentów tożsamości"
+      },
+      "city_names": {
+        "text": "Nazwy miast"
+      },
+      "city_names_subtitle": {
+        "text": "Wyłączone: samo „Berlin” nie jest osobiste"
+      },
+      "companies_and_organisations": {
+        "text": "Firmy i organizacje"
+      },
+      "api_keys_and_secrets": {
+        "text": "Klucze API i inne sekrety"
+      },
+      "never_flagged": {
+        "text": "Nigdy nie oznaczane"
+      },
+      "add_word": {
+        "text": "Dodaj słowo"
+      },
+      "add_word_placeholder": {
+        "text": "Wpisz słowo i naciśnij Enter"
+      },
+      "remove_word": {
+        "text": "Usuń słowo"
+      },
+      "speech": {
+        "title": {
+          "text": "Mowa na tekst"
+        },
+        "cloud_toggle": {
+          "text": "Transkrypcja w chmurze"
+        },
+        "cloud_cost": {
+          "text": "Dokładniejsza · {credits} kredytów/min"
+        },
+        "note_cloud": {
+          "text": "Twoje nagrania są wysyłane do naszego dostawcy mowy i tam zamieniane na tekst. Kosztuje {credits} kredytów za minutę."
+        },
+        "note_device": {
+          "text": "Twoja mowa jest zamieniana na tekst na tym urządzeniu. Nic nie jest wysyłane i nie kosztuje to kredytów. Nieco mniej dokładna niż transkrypcja w chmurze."
+        },
+        "downloading": {
+          "text": "Pobieranie modelu mowy ({size})"
+        },
+        "note_downloading": {
+          "text": "Do zakończenia pobierania mowa jest transkrybowana w chmurze."
+        },
+        "note_waiting_wifi": {
+          "text": "Model mowy ({size}) pobiera się przez Wi-Fi. Do tego czasu mowa jest transkrybowana w chmurze."
+        },
+        "download_cellular": {
+          "text": "Pobierz przez dane komórkowe"
+        },
+        "note_unsupported": {
+          "text": "Transkrypcja na urządzeniu nie obsługuje jeszcze twojego języka, więc mowa jest transkrybowana w chmurze."
+        },
+        "note_unavailable": {
+          "text": "Transkrypcja na urządzeniu jest teraz niedostępna, więc mowa jest transkrybowana w chmurze."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22095,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "Polityka prywatności OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "To urządzenie transkrybuje dźwięk z mikrofonu; do OpenMates trafia tylko tekst (Mistral tylko wtedy, gdy włączysz transkrypcję w chmurze). ElevenLabs v4 Turbo generuje głos asystenta z tekstu odpowiedzi i ustawień głosu. Rozmowa korzysta ze zwykłego kierowania AI i umiejętności OpenMates. Dostawcy mogą przechowywać dane żądań zgodnie ze swoimi zasadami."
     }
   },
   "waiting_list": {

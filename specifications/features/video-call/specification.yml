@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.video-call
-version: 30
+version: 31
 status: draft
 title: Chat-bound Voice And Video Calls
 summary: Voxtral transcription and AssemblyAI TTS-1 speech with ElevenLabs fallback connect authenticated web and supported Apple calls to the existing encrypted chat pre/main/post
@@ -260,6 +260,20 @@ assertions:
     authorization/admission fails. Provider keys stay server-side. Raw microphone audio reaches the disclosed voice provider
     before text PII masking; transcript/media plaintext is never logged or durably retained server-side. Saved chat messages
     use client encryption, not provider transcript storage.
+  depends_on:
+  - examples.privacy
+- id: video-call.audio.on-device-transcription
+  type: behavior
+  must: >-
+    The Apple app transcribes the caller's speech on the phone by default (Voz by Desert Ant Labs, an on-device
+    model) and starts the call with `transcription: "device"`. Such a call opens no speech-to-text provider, refuses
+    microphone audio frames, accepts only bounded `device_transcript` text updates (utterance id, full text so far,
+    committed prefix, final flag; rate- and size-limited) and runs them through the same turn start, revision,
+    endpointing, echo filtering and complete-turn admission as server transcription. Its ready frame names provider
+    `device`, billing basis `chat_usage` and zero transcription rates, and no transcription is charged. A device
+    final ends the turn without the trailing-text grace. Server-transcribed calls refuse `device_transcript`. The
+    Apple app uses server transcription while the on-device model is not yet downloaded, for languages the model
+    does not cover, and when the user turned on Cloud transcription in Privacy settings.
   depends_on:
   - examples.privacy
 - id: video-call.guest-calls

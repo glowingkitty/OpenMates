@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "זוהו {count}× נתונים רגישים"
+        "text": "נמצאו {count} פריטי מידע אישי"
       },
       "banner_description": {
-        "text": "אלו יוחלפו בממלאי מקום לפני השליחה. לחץ על הטקסט המודגש כדי לשלוח את המקור במקום."
+        "text": "טקסט מסומן יוסתר לפני השליחה. הקש עליו כדי לבחור."
       },
       "undo_all": {
-        "text": "בטל את כל ההחלפות"
+        "text": "השאר את כל הטקסט המסומן כפי שנכתב"
       },
       "undo_all_short": {
-        "text": "בטל הכל"
+        "text": "השאר הכול"
       },
       "click_to_restore": {
         "text": "לחץ כדי לשמור על המקור"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "ארנק קריפטו"
+      },
+      "banner_title_not_sent_one": {
+        "text": "עדיין לא נשלח: נמצא עוד {count} פריט"
+      },
+      "banner_title_not_sent_other": {
+        "text": "עדיין לא נשלח: נמצאו עוד {count} פריטים"
+      },
+      "banner_description_not_sent": {
+        "text": "בדוק את הסימון החדש. הקש עליו כדי לשמור אותו, או לחץ על שלח שוב כדי להסתיר אותו."
+      },
+      "menu_keep_this": {
+        "text": "השאר את זה"
+      },
+      "menu_never_flag": {
+        "text": "לעולם אל תסמן את המילה הזו"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,86 @@
             "text": "נותרו עוד {count} ימים"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "הגנת פרטיות"
+      },
+      "privacy_protection_info": {
+        "text": "הכול נבדק במכשיר הזה. שום דבר שאתה מקליד לא נשלח לשום מקום כדי להיבדק."
+      },
+      "privacy_protection_slow_device": {
+        "text": "המכשיר הזה קצת איטי לבדיקה על המכשיר, ולכן רצה רק הבדיקה המהירה (אימיילים, מספרי טלפון, מספרי כרטיס וחשבון בנק, סודות). ההקלדה נשארת מהירה."
+      },
+      "what_counts_as_personal": {
+        "text": "מה נחשב אישי"
+      },
+      "street_addresses": {
+        "text": "כתובות רחוב"
+      },
+      "street_addresses_subtitle": {
+        "text": "רחוב עם מספר בית"
+      },
+      "passport_and_id_numbers": {
+        "text": "מספרי דרכון ותעודות זהות"
+      },
+      "city_names": {
+        "text": "שמות ערים"
+      },
+      "city_names_subtitle": {
+        "text": "כבוי: “Berlin” לבדה אינה אישית"
+      },
+      "companies_and_organisations": {
+        "text": "חברות וארגונים"
+      },
+      "api_keys_and_secrets": {
+        "text": "מפתחות API וסודות אחרים"
+      },
+      "never_flagged": {
+        "text": "לעולם לא מסומן"
+      },
+      "add_word": {
+        "text": "הוסף מילה"
+      },
+      "add_word_placeholder": {
+        "text": "הקלד מילה ולחץ על Enter"
+      },
+      "remove_word": {
+        "text": "הסר מילה"
+      },
+      "speech": {
+        "title": {
+          "text": "המרת דיבור לטקסט"
+        },
+        "cloud_toggle": {
+          "text": "תמלול בענן"
+        },
+        "cloud_cost": {
+          "text": "מדויק יותר · {credits} קרדיטים לדקה"
+        },
+        "note_cloud": {
+          "text": "ההקלטות שלך נשלחות לספק הדיבור שלנו ומומרות שם לטקסט. עולה {credits} קרדיטים לדקה."
+        },
+        "note_device": {
+          "text": "הדיבור שלך מומר לטקסט במכשיר הזה. שום דבר לא נשלח וזה לא עולה קרדיטים. מעט פחות מדויק מתמלול בענן."
+        },
+        "downloading": {
+          "text": "מוריד את מודל הדיבור ({size})"
+        },
+        "note_downloading": {
+          "text": "עד שההורדה תסתיים, הדיבור מתומלל בענן."
+        },
+        "note_waiting_wifi": {
+          "text": "מודל הדיבור ({size}) יורד ברשת Wi-Fi. עד אז הדיבור מתומלל בענן."
+        },
+        "download_cellular": {
+          "text": "הורדה באמצעות נתונים סלולריים"
+        },
+        "note_unsupported": {
+          "text": "התמלול במכשיר עדיין לא תומך בשפה שלך, ולכן הדיבור מתומלל בענן."
+        },
+        "note_unavailable": {
+          "text": "התמלול במכשיר לא זמין כרגע, ולכן הדיבור מתומלל בענן."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22095,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "מדיניות הפרטיות של OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "המכשיר הזה מתמלל את שמע המיקרופון שלך; רק הטקסט נשלח ל-OpenMates (Mistral רק אם תפעיל תמלול בענן). ElevenLabs v4 Turbo יוצר את קול העוזר מטקסט התשובה ומהגדרות הקול. השיחה משתמשת בניתוב ה-AI ובמיומנויות הרגילים של OpenMates. ספקים עשויים לשמור נתוני בקשות לפי המדיניות שלהם."
     }
   },
   "waiting_list": {

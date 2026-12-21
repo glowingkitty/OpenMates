@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "{count}× gevoelige gegevens gedetecteerd"
+        "text": "{count}× persoonlijke gegevens gevonden"
       },
       "banner_description": {
-        "text": "Deze worden vóór verzending vervangen door tijdelijke aanduidingen. Klik op gemarkeerde tekst om het origineel te verzenden."
+        "text": "Gemarkeerde tekst wordt verborgen voor het verzenden. Tik erop om te kiezen."
       },
       "undo_all": {
-        "text": "Alle vervangingen ongedaan maken"
+        "text": "Alle gemarkeerde tekst laten staan zoals geschreven"
       },
       "undo_all_short": {
-        "text": "Alles ongedaan maken"
+        "text": "Alles laten staan"
       },
       "click_to_restore": {
         "text": "Klik om het origineel te behouden"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "cryptoportefeuille"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Nog niet verzonden: nog {count} item gevonden"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Nog niet verzonden: nog {count} items gevonden"
+      },
+      "banner_description_not_sent": {
+        "text": "Bekijk de nieuwe markering. Tik erop om hem te behouden, of druk nogmaals op verzenden om hem te verbergen."
+      },
+      "menu_keep_this": {
+        "text": "Dit behouden"
+      },
+      "menu_never_flag": {
+        "text": "Dit woord nooit markeren"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,86 @@
             "text": "Nog {count}d"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Privacybescherming"
+      },
+      "privacy_protection_info": {
+        "text": "Alles wordt op dit apparaat gecontroleerd. Niets van wat je typt wordt ergens naartoe gestuurd om gecontroleerd te worden."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Dit apparaat is wat traag voor de controle op het apparaat, dus alleen de snelle controle draait (e-mails, telefoonnummers, kaart- en rekeningnummers, geheimen). Typen blijft snel."
+      },
+      "what_counts_as_personal": {
+        "text": "Wat als persoonlijk telt"
+      },
+      "street_addresses": {
+        "text": "Straatadressen"
+      },
+      "street_addresses_subtitle": {
+        "text": "Straat met huisnummer"
+      },
+      "passport_and_id_numbers": {
+        "text": "Paspoort- en ID-nummers"
+      },
+      "city_names": {
+        "text": "Plaatsnamen"
+      },
+      "city_names_subtitle": {
+        "text": "Uit: “Berlin” op zichzelf is niet persoonlijk"
+      },
+      "companies_and_organisations": {
+        "text": "Bedrijven en organisaties"
+      },
+      "api_keys_and_secrets": {
+        "text": "API-sleutels en andere geheimen"
+      },
+      "never_flagged": {
+        "text": "Nooit gemarkeerd"
+      },
+      "add_word": {
+        "text": "Woord toevoegen"
+      },
+      "add_word_placeholder": {
+        "text": "Typ een woord en druk op Enter"
+      },
+      "remove_word": {
+        "text": "Woord verwijderen"
+      },
+      "speech": {
+        "title": {
+          "text": "Spraak naar tekst"
+        },
+        "cloud_toggle": {
+          "text": "Transcriptie in de cloud"
+        },
+        "cloud_cost": {
+          "text": "Nauwkeuriger · {credits} credits/min"
+        },
+        "note_cloud": {
+          "text": "Je opnames worden naar onze spraakprovider gestuurd en daar omgezet in tekst. Kost {credits} credits per minuut."
+        },
+        "note_device": {
+          "text": "Je spraak wordt op dit apparaat omgezet in tekst. Er wordt niets verstuurd en het kost geen credits. Iets minder nauwkeurig dan transcriptie in de cloud."
+        },
+        "downloading": {
+          "text": "Spraakmodel downloaden ({size})"
+        },
+        "note_downloading": {
+          "text": "Tot de download klaar is, wordt spraak in de cloud getranscribeerd."
+        },
+        "note_waiting_wifi": {
+          "text": "Het spraakmodel ({size}) wordt via wifi gedownload. Tot die tijd wordt spraak in de cloud getranscribeerd."
+        },
+        "download_cellular": {
+          "text": "Downloaden via mobiele data"
+        },
+        "note_unsupported": {
+          "text": "Transcriptie op het apparaat ondersteunt je taal nog niet, dus spraak wordt in de cloud getranscribeerd."
+        },
+        "note_unavailable": {
+          "text": "Transcriptie op het apparaat is nu niet beschikbaar, dus spraak wordt in de cloud getranscribeerd."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22095,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "Privacybeleid van OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "Dit apparaat transcribeert je microfoongeluid; alleen de tekst gaat naar OpenMates (Mistral alleen als je transcriptie in de cloud aanzet). ElevenLabs v4 Turbo maakt de assistentstem uit antwoordtekst en steminstellingen. Je gesprek gebruikt de normale AI-routering en skills van OpenMates. Providers kunnen verzoekgegevens bewaren volgens hun beleid."
     }
   },
   "waiting_list": {

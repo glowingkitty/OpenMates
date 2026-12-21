@@ -31,7 +31,6 @@ from backend.core.api.app.services.notification_email_preferences import (
     push_chat_title_enabled,
     push_preview_enabled,
 )
-from backend.core.api.app.services.translations import TranslationService
 
 GENERIC_PUSH_TITLE = "OpenMates"
 CHAT_TITLE_CHARS = 120
@@ -72,18 +71,16 @@ def truncate_at_word(text: str, limit: int) -> str:
 
 def compose_push_content(
     *, preferences: Any, chat_title: Optional[str], preview_text: str, hidden: bool,
-    mate_category: Optional[str] = None, language: str = "en",
 ) -> PushContent:
-    """Return what to seal, or the generic text when nothing is allowed."""
+    """Return what to seal, or the generic text when nothing is allowed.
+
+    Title is the chat title and body is the message text only: no Mate name is
+    added to either (owner decision, 19 Dec 2026).
+    """
     if hidden:
         return PushContent(GENERIC_PUSH_TITLE, "", None, None)
     title = " ".join((chat_title or "").split())
     sealed_title = truncate_at_word(title, CHAT_TITLE_CHARS) if title and push_chat_title_enabled(preferences) else None
     body = preview_text.strip() if push_preview_enabled(preferences) and preview_text else ""
-    if body and mate_category:
-        key = f"mates.{mate_category}"
-        name = TranslationService().get_nested_translation(key, language)
-        if isinstance(name, str) and name.strip() and name != key:
-            body = "\n".join((" ".join(name.split()), body))
     body = truncate_at_word(body, EXCERPT_CHARS)
     return PushContent(sealed_title or GENERIC_PUSH_TITLE, body, sealed_title, None)

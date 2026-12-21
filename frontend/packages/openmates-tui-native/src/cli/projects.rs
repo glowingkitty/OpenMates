@@ -3,7 +3,6 @@ mod ask;
 mod command_protection;
 mod command_settings;
 mod commits;
-mod timeline;
 mod created;
 mod files;
 mod focus;
@@ -12,6 +11,7 @@ mod items;
 mod remote_create;
 mod remote_ops;
 mod sources;
+mod timeline;
 use super::{CliError, CliOutput, Invocation, task_input as input};
 use crate::{client::Client, error::Error, runtime_store::RuntimeStore};
 use openmates_sdk::{
@@ -419,7 +419,10 @@ async fn execute_service(
     if i.path.get(1).map(String::as_str) == Some("items") {
         return items::execute(i, &mut service).await;
     }
-    if matches!(i.command_path().as_str(), "projects created" | "projects undo-create") {
+    if matches!(
+        i.command_path().as_str(),
+        "projects created" | "projects undo-create"
+    ) {
         return created::execute(i, &mut service).await;
     }
     if i.command_path() == "projects commit" {
@@ -709,7 +712,9 @@ mod tests {
         assert!(delegated.boolean("personal"));
         assert_eq!(delegated.text("project"), Some("canonical"));
         let output = with_project(
-            CliOutput::json(&json!({"tasks":[],"complete":true})).ok().unwrap(),
+            CliOutput::json(&json!({"tasks":[],"complete":true}))
+                .ok()
+                .unwrap(),
             "canonical",
             true,
         )

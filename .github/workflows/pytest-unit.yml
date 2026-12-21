@@ -18,11 +18,15 @@ on:
     paths:
       - "backend/**"
       - "packages/openmates-python/**"
+      - ".github/workflows/pytest-unit.yml"
+      - "scripts/ci_pytest_isolated.py"
   pull_request:
     branches: [dev]
     paths:
       - "backend/**"
       - "packages/openmates-python/**"
+      - ".github/workflows/pytest-unit.yml"
+      - "scripts/ci_pytest_isolated.py"
   workflow_dispatch:
     inputs:
       checkout_ref:
@@ -64,25 +68,25 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           TEST_TARGETS_JSON: ${{ inputs.test_targets_json || '' }}
         run: |
+          set -o pipefail
           mkdir -p $GITHUB_WORKSPACE/test-results
-          cd backend
-          mapfile -t PYTEST_TARGETS < <(python3 -c 'import json, os; values=json.loads(os.environ.get("TEST_TARGETS_JSON") or "[]"); print("\n".join(v.removeprefix("backend/") for v in values), end="")')
-          if [ ${#PYTEST_TARGETS[@]} -eq 0 ]; then PYTEST_TARGETS=(tests/); fi
-          set +e
-          pytest "${PYTEST_TARGETS[@]}" \
-            -m "not integration and not slow and not vault and not benchmark and not provider_contract" \
-            -v --tb=short --color=no \
-            --ignore=tests/fixtures \
-            --ignore=tests/provider_contracts \
-            --ignore=tests/test_encryption_service.py \
-            --ignore=tests/test_integration_encryption.py \
-            --ignore=tests/test_status_service_v2.py \
-            --continue-on-collection-errors \
-            --json-report --json-report-file=$GITHUB_WORKSPACE/test-results/pytest-results.json \
-            2>&1 | tee $GITHUB_WORKSPACE/test-results/pytest-output.txt
-          PYTEST_EXIT=${PIPESTATUS[0]}
-          set -e
-          if [ $PYTEST_EXIT -ne 0 ]; then exit $PYTEST_EXIT; fi
+          report="$GITHUB_WORKSPACE/test-results/pytest-results.json"
+          marker="not integration and not slow and not vault and not benchmark and not provider_contract"
+          ignores=(backend/tests/test_encryption_service.py backend/tests/test_integration_encryption.py backend/tests/test_status_service_v2.py)
+          targets=$(python3 -c 'import json, os; values=json.loads(os.environ.get("TEST_TARGETS_JSON") or "[]"); print("\n".join(v if v.startswith("backend/") else f"backend/{v}" for v in values))')
+          if [ -z "$targets" ]; then
+            python3 scripts/ci_pytest_isolated.py --report "$report" \
+              --ignore "${ignores[0]}" --ignore "${ignores[1]}" --ignore "${ignores[2]}" \
+              -- -m "$marker" --tb=short --color=no \
+              2>&1 | tee "$GITHUB_WORKSPACE/test-results/pytest-output.txt"
+          else
+            mapfile -t PYTEST_TARGETS <<< "$targets"
+            python3 -m pytest "${PYTEST_TARGETS[@]}" -m "$marker" -v --tb=short --color=no \
+              --ignore=backend/tests/fixtures --ignore=backend/tests/provider_contracts \
+              --ignore="${ignores[0]}" --ignore="${ignores[1]}" --ignore="${ignores[2]}" \
+              --continue-on-collection-errors --json-report --json-report-file="$report" \
+              2>&1 | tee "$GITHUB_WORKSPACE/test-results/pytest-output.txt"
+          fi
       - name: Run Python SDK account import tests
         if: ${{ inputs.test_targets_json == '' }}
         id: python_sdk_account_import_tests

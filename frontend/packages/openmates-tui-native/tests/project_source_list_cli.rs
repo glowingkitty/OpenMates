@@ -137,7 +137,12 @@ impl Fixture {
     async fn run(&self, json_output: bool, selector: Option<&str>) -> std::process::Output {
         self.run_with_extra(json_output, selector, &[]).await
     }
-    async fn run_with_extra(&self, json_output: bool, selector: Option<&str>, extra: &[&str]) -> std::process::Output {
+    async fn run_with_extra(
+        &self,
+        json_output: bool,
+        selector: Option<&str>,
+        extra: &[&str],
+    ) -> std::process::Output {
         let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_openmates"));
         command
             .env_clear()
@@ -245,17 +250,32 @@ async fn actual_command_preserves_missing_project_exit_and_propagates_shared_sou
 #[tokio::test]
 async fn actual_command_uses_first_project_selector_and_ignores_later_positionals() {
     let f = Fixture::new().await;
-    let output = f.run_with_extra(true, Some(PROJECT), &["ignored-later-selector"]).await;
-    assert!(output.status.success(), "source list with original extra positional failed");
+    let output = f
+        .run_with_extra(true, Some(PROJECT), &["ignored-later-selector"])
+        .await;
+    assert!(
+        output.status.success(),
+        "source list with original extra positional failed"
+    );
     assert!(output.stderr.is_empty());
     let value: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(value["project_id"], PROJECT);
     assert_eq!(value["sources"].as_array().unwrap().len(), 2);
-    assert!(value["sources"].as_array().unwrap().iter().all(|row| row.as_object().unwrap().len() == 6));
+    assert!(
+        value["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row.as_object().unwrap().len() == 6)
+    );
     assert!(!String::from_utf8_lossy(&output.stdout).contains("encrypted_metadata"));
     let requests = f.requests.lock().unwrap();
     assert_eq!(requests.len(), 3);
-    assert!(requests.iter().all(|request| !request.contains("ignored-later-selector")));
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.contains("ignored-later-selector"))
+    );
     drop(requests);
     f.finish().await;
 }

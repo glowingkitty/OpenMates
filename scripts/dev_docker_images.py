@@ -34,6 +34,7 @@ IMAGES = {
     "vault-setup": ("backend/core/vault/setup", "Dockerfile", "openmates-vault-setup"),
     "admin": (".", "backend/admin_sidecar/Dockerfile", "openmates-admin-sidecar"),
     "webapp": (".", "frontend/apps/web_app/Dockerfile", "openmates-webapp"),
+    "data-layer": ("backend/core/data_layer", "Dockerfile", "openmates-data-layer"),
 }
 
 WEB_ARGS = {
@@ -145,7 +146,9 @@ def _pull(kind: str, source: str) -> bool:
         return True
     result = _run("docker", "pull", "--platform", "linux/arm64", ref, timeout=420)
     if result.returncode:
-        if re.search(r"manifest unknown|not found", result.stderr, re.IGNORECASE):
+        # GHCR answers "denied" for a package that has never been published, so the
+        # first image of a new service (for example data-layer) is built, not refused.
+        if re.search(r"manifest unknown|not found|denied", result.stderr, re.IGNORECASE):
             return False
         raise RuntimeError(f"Could not pull {ref}: {result.stderr.strip()}")
     if not _local_image(ref, source):

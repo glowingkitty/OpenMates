@@ -59,6 +59,12 @@ const binding: TransferBinding = {
 	},
 	transfer_export_draft_kind: (input) => (calls.push(`draftKind ${input}`), JSON.stringify({ kind: 'ok', cleartext: JSON.parse(input).draft.startsWith('plain') })),
 	transfer_export_yaml: (input) => (calls.push(`exportYaml ${input}`), JSON.stringify({ kind: 'ok', yaml: 'chat:\n  title: T' })),
+	// ZIP export and Account Export exports: the unit requires them to install, but these tests do not exercise them.
+	transfer_zip_chat_plan: () => { throw new Error('unexpected transfer_zip_chat_plan'); },
+	transfer_zip_code_files: () => { throw new Error('unexpected transfer_zip_code_files'); },
+	transfer_zip_application: () => { throw new Error('unexpected transfer_zip_application'); },
+	transfer_zip_bulk_name: () => { throw new Error('unexpected transfer_zip_bulk_name'); },
+	transfer_account_export_archive: () => { throw new Error('unexpected transfer_account_export_archive'); },
 };
 
 function fakeWorker() {

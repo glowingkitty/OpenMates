@@ -444,11 +444,11 @@ struct ChatView: View {
 
     @Environment(\.nativeVoiceCallRuntime) private var voiceCallRuntime
     @State private var voiceCallEditorID = UUID()
+    @State private var composerGhost: (chatId: String, messageId: String, text: String)?
+    @State private var dismissedGhostMessageId: String?
     @StateObject private var viewModel = ChatViewModel()
     @StateObject private var handoffManager = HandoffManager()
     @StateObject private var piiPrivacySettingsStore = PIIPrivacySettingsStore.shared
-    @StateObject private var enhancedPIIModelController = EnhancedPIIModelDownloadController.shared
-    @StateObject private var enhancedPIIRecommendationStore = EnhancedPIIRecommendationStore.shared
     @StateObject private var composerSession = NativeComposerSession()
     @ObservedObject private var draftService = DraftService.shared
     @ObservedObject private var projectReviews = ProjectWorkspaceReviewRuntime.shared
@@ -493,6 +493,7 @@ struct ChatView: View {
     @StateObject private var piiDetectionCoordinator = ComposerPIIDetectionCoordinator()
     @ObservedObject private var piiDetectionService = EnhancedPIIDetectionService.shared
     @State private var piiExcludedValues = Set<String>()
+    @State private var piiSendCheck = PIISendCheck()
     @State private var isVerifyingPIISend = false
     @State private var composerSearchRecentlyFocused = false
     @State private var composerSearchFocusTask: Task<Void, Never>?
@@ -577,6 +578,20 @@ struct ChatView: View {
     private var messageText: String {
         get { composerSession.canonicalMarkdown }
         nonmutating set { composerSession.replaceMarkdown(newValue) }
+    }
+
+    /// Same visibility rules as ActiveChat.visibleComposerGhostText: no stale turn, never while streaming.
+    private var composerGhostText: String? {
+        guard let ghost = composerGhost, ghost.chatId == chatId, !viewModel.isStreaming,
+              viewModel.messages.last?.role == .assistant, dismissedGhostMessageId != ghost.messageId,
+              !isDemoOrLegalChat else { return nil }
+        return ghost.text
+    }
+
+    private func acceptComposerGhost() {
+        guard let ghost = composerGhost, composerGhostText != nil, messageText.isEmpty else { return }
+        dismissedGhostMessageId = ghost.messageId
+        messageText = ghost.text
     }
 
     private var composerHasEmbed: Bool {
@@ -876,6 +891,14 @@ struct ChatView: View {
         }
         .onChange(of: EmbedUpdatedPlacement.candidateKey(displayedChatMessages), initial: true) { _, _ in
             embedUpdates = EmbedUpdatedPlacement(messages: displayedChatMessages)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .composerGhostSuggestion)) { note in
+            guard let info = note.userInfo, let cid = info["chatId"] as? String, cid == chatId,
+                  let mid = info["messageId"] as? String, let text = info["text"] as? String else { return }
+            composerGhost = (cid, mid, text)
+        }
+        .onChange(of: viewModel.isStreaming) { _, streaming in
+            if streaming { composerGhost = nil }
         }
         .onReceive(NotificationCenter.default.publisher(for: .embedVersionHeadChanged)) { _ in
             Task { await viewModel.refreshEmbedsAfterVersionChange() }
@@ -3623,6 +3646,8 @@ struct ChatView: View {
                 onSubmit: sendMessage,
                 inlineFieldContent: nil,
                 overlayAtBottom: recordingOverlayActive && composerSession.isDictating,
+                ghostSuggestion: composerGhostText,
+                onAcceptGhost: acceptComposerGhost,
                 idleFieldContent: compact && !overlayActive ? idleFieldControls : nil,
                 showsDraftPreview: draftPreview,
                 draftPreviewMicrophone: AnyView(recordGestureButton),
@@ -3639,22 +3664,16 @@ struct ChatView: View {
                     ProgressView(AppStrings.enhancedPIIModelVerifying).font(.omXs)
                         .accessibilityIdentifier("composer-pii-verifying")
                 }
-                PIIWarningBanner(matches: activePIIMatches) {
+                PIIWarningBanner(matches: activePIIMatches,
+                                 notSentCount: activePIIMatches.filter { piiSendCheck.newIds.contains($0.id) }.isEmpty ? 0 : piiSendCheck.count) {
                     piiExclusions.formUnion(detectedPIIMatches.map(\.id)); piiExcludedValues.formUnion(detectedPIIMatches.map(\.value))
                 }
 
-                if enhancedPIIModelController.isDownloadConfigured,
-                   enhancedPIIRecommendationStore.shouldRecommend(
-                       regexMatches: activePIIMatches,
-                       modelStatus: enhancedPIIModelController.status
-                   ) {
-                    EnhancedPIIModelSuggestionBanner(
-                        onDownload: { Task { await enhancedPIIModelController.performPrimaryAction() } },
-                        onDismiss: { enhancedPIIRecommendationStore.dismiss() }
-                    )
-                }
-
-                PIIHighlightStrip(matches: activePIIMatches) { match in
+                PIIHighlightStrip(
+                    matches: activePIIMatches,
+                    newMatchIds: piiSendCheck.newIds,
+                    onNeverFlag: { match in neverFlagComposerPII(match) }
+                ) { match in
                     excludeComposerPII(match.id)
                 }
 
@@ -4350,6 +4369,8 @@ struct ChatView: View {
         guard context.owner.matches(server: ServerProfile.current().apiBaseURL.absoluteString,
             accountGeneration: OfflineStore.shared.scopeGeneration, chatID: viewModel.chat?.id),
             sendOptions == piiPrivacySettingsStore.detectionOptions(), piiComposerForeground else { throw CancellationError() }
+        // Same send-time check as the live composer: a value not highlighted before blocks this send once.
+        if piiSendCheckBlocksSend(redaction.mappings) { throw ComposerDeferredSendError.sendFailed }
         let markdown = try ComposerMarkdownAdapter.serialize(redaction.document)
         let piiMappings = PIIDetector.mergePIIMappings(rewrite.appliedMappings + redaction.mappings)
         viewModel.error = nil
@@ -4373,7 +4394,7 @@ struct ChatView: View {
         if composerSession.canonicalMarkdown.isEmpty { dismissAcceptedComposer() }
         detectedPIIMatches = []
         piiExclusions = []
-        piiExcludedValues = []
+        piiExcludedValues = []; piiSendCheck = PIISendCheck()
         mentionQuery = nil
         deferredComposerSendRevisions.remove(snapshot.documentRevision)
         deferredComposerSendContexts.removeValue(forKey: snapshot.requestId)
@@ -4943,6 +4964,7 @@ struct ChatView: View {
             #if DEBUG
             recordComposerSendFixturePhase("verification-returned")
             #endif
+            if piiSendCheckBlocksSend(redaction.mappings) { return }
             text = try ComposerMarkdownAdapter.serialize(redaction.document)
             piiMappings = PIIDetector.mergePIIMappings(rewrite.appliedMappings + redaction.mappings)
         } catch {
@@ -5106,7 +5128,7 @@ struct ChatView: View {
                     hydrateEncryptedDraftAttachments(queuedEditPriorAttachments)
                     queuedEditPriorAttachments = []
                 } else { messageText = "" }
-                detectedPIIMatches = []; piiExclusions = []; piiExcludedValues = []; mentionQuery = nil
+                detectedPIIMatches = []; piiExclusions = []; piiExcludedValues = []; piiSendCheck = PIISendCheck(); mentionQuery = nil
                 if messageText.isEmpty { dismissAcceptedComposer() }
             }
             if editingContextMessage?.id == editingID { editingContextMessage = nil; preEditDraft = nil }
@@ -5122,7 +5144,7 @@ struct ChatView: View {
         draftSaveTask?.cancel()
         suppressNextDraftSave = false
         messageText = ""
-        detectedPIIMatches = []; piiExclusions = []; piiExcludedValues = []; mentionQuery = nil
+        detectedPIIMatches = []; piiExclusions = []; piiExcludedValues = []; piiSendCheck = PIISendCheck(); mentionQuery = nil
         dismissAcceptedComposer()
         scheduleEncryptedDraftSave()
     }
@@ -5441,8 +5463,17 @@ struct ChatView: View {
         guard let match = detectedPIIMatches.first(where: { $0.id == id }) else { return }
         piiExclusions.insert(id); piiExcludedValues.insert(match.value)
     }
+    private func neverFlagComposerPII(_ match: PIIMatch) {
+        excludeComposerPII(match.id)
+        Task { await ApplePrivacySettingsService.shared.addNeverFlagWord(match.value) }
+    }
+    /// The send-time check never swaps the message silently: anything it finds that was not
+    /// highlighted is highlighted as new and the message waits for a second send.
+    private func piiSendCheckBlocksSend(_ mappings: [PIIMapping]) -> Bool {
+        piiSendCheck.blocksSend(mappings: mappings, highlighted: &detectedPIIMatches)
+    }
     private func resetComposerPIIDetection() {
-        piiDetectionCoordinator.invalidate(); detectedPIIMatches = []; piiExclusions = []; piiExcludedValues = []
+        piiDetectionCoordinator.invalidate(); detectedPIIMatches = []; piiExclusions = []; piiExcludedValues = []; piiSendCheck = PIISendCheck()
         isVerifyingPIISend = false
     }
     private func excludedPIIOriginals(in document: ComposerDocumentV1, excludedIds: Set<String>) -> Set<String> {

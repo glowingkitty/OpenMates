@@ -12,6 +12,7 @@ use crossterm::event::{
 };
 use editor::Editor;
 use markdown::{Link, Row};
+use openmates_sdk::{SendQueueMode, view_model::RequestId};
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
@@ -19,7 +20,6 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
 };
-use openmates_sdk::{SendQueueMode, view_model::RequestId};
 use serde_json::{Value, json};
 use unicode_width::UnicodeWidthStr;
 use zeroize::Zeroizing;
@@ -63,7 +63,10 @@ pub enum UiCommand {
         vault_passphrase: Option<Zeroizing<String>>,
     },
     Cancel,
-    StopSend { request: RequestId, task: Option<(String, String)> },
+    StopSend {
+        request: RequestId,
+        task: Option<(String, String)>,
+    },
     /// Mark a chat read on every device (feature.chat-unread@1).
     MarkRead(String),
     OpenUrl(String),
@@ -261,7 +264,11 @@ struct Settings {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum CachedChatState { Refreshing, Offline, Settled }
+enum CachedChatState {
+    Refreshing,
+    Offline,
+    Settled,
+}
 
 pub struct Ui {
     workspace: Workspace,
@@ -348,7 +355,11 @@ fn field_list<'a>(item: &'a Item, key: &str) -> &'a [Value] {
 }
 /// Cards per row: 2 wide cards like the TS carousel on regular terminals.
 fn home_card_columns(width: u16) -> usize {
-    if width >= 70 { 2 } else { (width / 30).clamp(1, 2) as usize }
+    if width >= 70 {
+        2
+    } else {
+        (width / 30).clamp(1, 2) as usize
+    }
 }
 /// Context hint under the composer text (TS composer footer, real Rust keys only).
 fn composer_hint(chat_open: bool) -> &'static str {
@@ -372,7 +383,10 @@ fn workspace_prompt(workspace: Workspace) -> &'static str {
 fn pager_text(workspace: Workspace, selected: usize, total: usize, has_embeds: bool) -> String {
     let n = selected + 1;
     match workspace {
-        Workspace::Chats => format!("{} {n} of {total}", if has_embeds { "Item" } else { "Chat" }),
+        Workspace::Chats => format!(
+            "{} {n} of {total}",
+            if has_embeds { "Item" } else { "Chat" }
+        ),
         Workspace::Apps => format!("App {n} of {total}"),
         Workspace::Projects => format!("Project {n} of {total} · ←/→ choose project · Enter open"),
         _ => format!("{n} of {total}"),
@@ -569,8 +583,17 @@ impl Ui {
         if let Some((key, _)) = self.pending_send.take() {
             self.drafts.remove(&format!("__retry__:{key}"));
         }
-        if let Delivery::Submitted { chat_id, message_id } | Delivery::Admitted { chat_id, message_id } = &self.delivery {
-            self.uncertain_turns.retain(|id, turn| id != chat_id || turn.message_id != *message_id);
+        if let Delivery::Submitted {
+            chat_id,
+            message_id,
+        }
+        | Delivery::Admitted {
+            chat_id,
+            message_id,
+        } = &self.delivery
+        {
+            self.uncertain_turns
+                .retain(|id, turn| id != chat_id || turn.message_id != *message_id);
         }
         self.delivery = Delivery::Staged;
         self.streaming = false;
@@ -590,7 +613,9 @@ impl Ui {
         self.hits.clear();
     }
     /// Set the account count supplied by the shared chat projection.
-    pub fn set_chat_total(&mut self, total: Option<u64>) { self.chat_total = total; }
+    pub fn set_chat_total(&mut self, total: Option<u64>) {
+        self.chat_total = total;
+    }
     pub fn set_items(&mut self, workspace: Workspace, mut items: Vec<Item>) {
         let i = index(workspace);
         let selected_id = matches!(workspace, Workspace::Chats | Workspace::Tasks)
@@ -642,7 +667,10 @@ impl Ui {
     }
     /// The live update of the open chat (from the core's live window).
     pub fn apply_live_selection(&mut self, selection: crate::client::ChatSelectionUpdate) {
-        let cached_settlement = matches!(&selection, crate::client::ChatSelectionUpdate::CacheSettled(_));
+        let cached_settlement = matches!(
+            &selection,
+            crate::client::ChatSelectionUpdate::CacheSettled(_)
+        );
         match selection {
             crate::client::ChatSelectionUpdate::Updated(chat)
             | crate::client::ChatSelectionUpdate::CacheSettled(chat) => {
@@ -667,8 +695,13 @@ impl Ui {
                     self.cached_chat_state = cached_settlement.then_some(CachedChatState::Settled);
                     self.chat_layout = None;
                     self.hits.clear();
-                    if cached_settlement { self.set_status("Showing all cached messages · download fetches full history"); }
-                    else if cached_handoff { self.set_status("Chat refreshed"); }
+                    if cached_settlement {
+                        self.set_status(
+                            "Showing all cached messages · download fetches full history",
+                        );
+                    } else if cached_handoff {
+                        self.set_status("Chat refreshed");
+                    }
                 }
             }
             crate::client::ChatSelectionUpdate::Unavailable { chat_id } => {
@@ -724,17 +757,26 @@ impl Ui {
         if !self.authenticated || chat.id.is_empty() {
             return;
         }
-        let same = self.chat.as_ref().is_some_and(|current| current.id == chat.id);
+        let same = self
+            .chat
+            .as_ref()
+            .is_some_and(|current| current.id == chat.id);
         // Never replace an own-send optimistic/streaming transcript with older
         // cached rows. Background sends remain owned under their original ID.
-        if same && (!self.is_cached_chat_read_only() || self.streaming || self.pending_send.is_some()) {
+        if same
+            && (!self.is_cached_chat_read_only() || self.streaming || self.pending_send.is_some())
+        {
             return;
         }
         if !same {
             self.remember_draft();
             // A question belongs to the transcript from which it was opened,
             // unlike the independent delivery/consent journal.
-            if self.form.as_ref().is_some_and(|form| matches!(form.purpose, FormPurpose::Question(_))) {
+            if self
+                .form
+                .as_ref()
+                .is_some_and(|form| matches!(form.purpose, FormPurpose::Question(_)))
+            {
                 self.form = None;
             }
             self.set_status("Saved chat selected");
@@ -769,9 +811,16 @@ impl Ui {
     /// Source-tagged offline data remains display-only; even an existing
     /// canonical/optimistic transcript cannot turn this result into an ACK.
     pub fn set_cached_chat_offline(&mut self, chat: Chat) {
-        if !self.authenticated || chat.id.is_empty() { return; }
-        let same = self.chat.as_ref().is_some_and(|current| current.id == chat.id);
-        if !same { self.set_cached_chat(chat); }
+        if !self.authenticated || chat.id.is_empty() {
+            return;
+        }
+        let same = self
+            .chat
+            .as_ref()
+            .is_some_and(|current| current.id == chat.id);
+        if !same {
+            self.set_cached_chat(chat);
+        }
         if self.chat.is_some() {
             self.cached_chat_state = Some(CachedChatState::Offline);
             self.hits.clear();
@@ -791,7 +840,11 @@ impl Ui {
         self.chat.is_some() && self.cached_chat_state == Some(CachedChatState::Refreshing)
     }
     pub fn is_cached_chat_read_only(&self) -> bool {
-        self.chat.is_some() && matches!(self.cached_chat_state, Some(CachedChatState::Refreshing | CachedChatState::Offline))
+        self.chat.is_some()
+            && matches!(
+                self.cached_chat_state,
+                Some(CachedChatState::Refreshing | CachedChatState::Offline)
+            )
     }
     /// Denial/cancel/expiry hides a preview, preserving draft binding and all
     /// uncertain/accepted-effect state. A bare cached frame is never restored.
@@ -799,19 +852,34 @@ impl Ui {
     /// online authorization, durable save and credential ACK. Strict share and
     /// download commands still fetch full history independently.
     pub fn set_settled_chat(&mut self, chat: Chat) {
-        if !self.authenticated || chat.id.is_empty() { return; }
-        let same = self.chat.as_ref().is_some_and(|current| current.id == chat.id);
-        if same && (self.streaming || self.pending_send.is_some()) { return; }
+        if !self.authenticated || chat.id.is_empty() {
+            return;
+        }
+        let same = self
+            .chat
+            .as_ref()
+            .is_some_and(|current| current.id == chat.id);
+        if same && (self.streaming || self.pending_send.is_some()) {
+            return;
+        }
         // A freshly authorized settlement replaces same-ID canonical/cache rows
         // without using set_chat's delivery/uncertainty reconciliation.
         if same {
-            self.chat = Some(chat); self.chat_layout = None; self.hits.clear();
-        } else { self.set_cached_chat(chat); }
+            self.chat = Some(chat);
+            self.chat_layout = None;
+            self.hits.clear();
+        } else {
+            self.set_cached_chat(chat);
+        }
         self.cached_chat_state = Some(CachedChatState::Settled);
         self.set_status("Showing all cached messages · download fetches full history");
     }
     pub fn hide_cached_chat(&mut self) {
-        if self.chat_origin.as_ref().is_some_and(|(_, _, _, cached)| cached.is_some()) {
+        if self
+            .chat_origin
+            .as_ref()
+            .is_some_and(|(_, _, _, cached)| cached.is_some())
+        {
             self.chat_origin = None;
         }
         if self.chat.is_some() && self.cached_chat_state.is_some() {
@@ -826,23 +894,41 @@ impl Ui {
     }
     /// The chat whose turn is still running (TS `runningTuiChatGroups`).
     fn running_chat_id(&self) -> Option<String> {
-        self.active_turn.as_ref().filter(|_| self.streaming).map(|turn| turn.chat_id.clone())
-            .or_else(|| self.followups.values().find(|turn| turn.is_streaming()).map(|turn| turn.chat_id.clone()))
+        self.active_turn
+            .as_ref()
+            .filter(|_| self.streaming)
+            .map(|turn| turn.chat_id.clone())
+            .or_else(|| {
+                self.followups
+                    .values()
+                    .find(|turn| turn.is_streaming())
+                    .map(|turn| turn.chat_id.clone())
+            })
     }
     fn visible_chat_streaming(&self) -> bool {
         self.is_streaming_chat(self.chat.as_ref().map(|chat| chat.id.as_str()))
     }
     fn cached_action_blocked(&mut self) -> bool {
-        if !self.is_cached_chat_read_only() { return false; }
+        if !self.is_cached_chat_read_only() {
+            return false;
+        }
         self.set_status("This cached chat is read-only; wait for a current result before sending, copying, sharing or exporting");
         true
     }
     pub fn set_chat(&mut self, chat: Chat) {
         let cached_handoff = self.is_cached_chat_read_only()
-            && self.chat.as_ref().is_some_and(|current| current.id == chat.id);
+            && self
+                .chat
+                .as_ref()
+                .is_some_and(|current| current.id == chat.id);
         let retained_view = cached_handoff.then_some((self.scroll, self.follow_tail, self.focus));
-        let other_send_streaming = cached_handoff && self.streaming && self.pending_send.is_some()
-            && self.active_turn.as_ref().is_some_and(|turn| turn.chat_id != chat.id);
+        let other_send_streaming = cached_handoff
+            && self.streaming
+            && self.pending_send.is_some()
+            && self
+                .active_turn
+                .as_ref()
+                .is_some_and(|turn| turn.chat_id != chat.id);
         self.cached_chat_state = None;
         self.reconcile_followups(&chat);
         if self.uncertain_turns.get(&chat.id).is_some_and(|turn| {
@@ -871,7 +957,9 @@ impl Ui {
         }
         self.workspace = Workspace::Chats;
         self.chat = Some(chat);
-        if !cached_handoff { self.restore_draft(); }
+        if !cached_handoff {
+            self.restore_draft();
+        }
         self.detail = None;
         self.scroll = 0;
         self.follow_tail = true;
@@ -879,7 +967,9 @@ impl Ui {
         self.streaming = other_send_streaming;
         self.latest_reply_rows = None;
         if let Some((scroll, follow, focus)) = retained_view {
-            self.scroll = scroll; self.follow_tail = follow; self.focus = focus;
+            self.scroll = scroll;
+            self.follow_tail = follow;
+            self.focus = focus;
             // The refreshed transcript may hold newer replies than the cached
             // one the anchor was computed on; follow them if the reader has
             // not moved since the anchor was applied.
@@ -891,13 +981,16 @@ impl Ui {
             self.arm_unread_anchor(&id);
         }
         self.hits.clear();
-        if cached_handoff { self.set_status("Chat refreshed"); }
+        if cached_handoff {
+            self.set_status("Chat refreshed");
+        }
     }
     pub fn set_item(&mut self, workspace: Workspace, item: Item) {
         self.remember_draft();
         if workspace == Workspace::Apps {
             if let Some(chat) = self.chat.take() {
-                self.chat_origin = Some((chat, self.scroll, self.follow_tail, self.cached_chat_state));
+                self.chat_origin =
+                    Some((chat, self.scroll, self.follow_tail, self.cached_chat_state));
             }
             if let Some(previous) = self.detail.clone() {
                 if self.workspace == Workspace::Apps && previous.id != item.id {
@@ -972,7 +1065,10 @@ impl Ui {
         self.username = markdown::clean(value);
     }
     /// Cached name for the first paint; never replaces an authenticated one.
-    pub fn set_inspirations(&mut self, list: Vec<openmates_sdk::client::overview::inspirations::Inspiration>) {
+    pub fn set_inspirations(
+        &mut self,
+        list: Vec<openmates_sdk::client::overview::inspirations::Inspiration>,
+    ) {
         self.inspirations = list;
         self.inspiration_index = 0;
     }
@@ -1129,8 +1225,14 @@ impl Ui {
                     form.context = Some(context);
                 }
             }
-            StreamUpdate::TaskAssigned { chat_id, message_id, task_id } => {
-                if let Some(turn) = self.active_turn.as_mut() { turn.assign_task(&chat_id, &message_id, task_id); }
+            StreamUpdate::TaskAssigned {
+                chat_id,
+                message_id,
+                task_id,
+            } => {
+                if let Some(turn) = self.active_turn.as_mut() {
+                    turn.assign_task(&chat_id, &message_id, task_id);
+                }
             }
             StreamUpdate::Content { .. } | StreamUpdate::Status(_) => {}
         }
@@ -1232,8 +1334,15 @@ impl Ui {
                     turn.update_content(chat, content, thinking, mate);
                 }
             }
-            StreamUpdate::Completed { chat_id, message_id, content } => {
-                if let Some(turn) = self.active_turn.as_ref().filter(|turn| turn.chat_id == chat_id)
+            StreamUpdate::Completed {
+                chat_id,
+                message_id,
+                content,
+            } => {
+                if let Some(turn) = self
+                    .active_turn
+                    .as_ref()
+                    .filter(|turn| turn.chat_id == chat_id)
                     && let Some(chat) = self.chat.as_mut().filter(|chat| chat.id == chat_id)
                     && let Some(status) = turn.complete(chat, message_id, content)
                 {
@@ -1271,8 +1380,14 @@ impl Ui {
                 self.hits.clear();
             }
             StreamUpdate::Status(status) => self.set_status(&status),
-            StreamUpdate::TaskAssigned { chat_id, message_id, task_id } => {
-                if let Some(turn) = self.active_turn.as_mut() { turn.assign_task(&chat_id, &message_id, task_id); }
+            StreamUpdate::TaskAssigned {
+                chat_id,
+                message_id,
+                task_id,
+            } => {
+                if let Some(turn) = self.active_turn.as_mut() {
+                    turn.assign_task(&chat_id, &message_id, task_id);
+                }
             }
         }
     }
@@ -1422,7 +1537,8 @@ impl Ui {
                 }
                 KeyCode::Char('q') => return vec![UiCommand::Quit],
                 KeyCode::Char('o') if !self.banner_pool().is_empty() => {
-                    self.inspiration_index = (self.inspiration_index + 1) % self.banner_pool().len();
+                    self.inspiration_index =
+                        (self.inspiration_index + 1) % self.banner_pool().len();
                     return vec![];
                 }
                 KeyCode::Char('y') => {
@@ -1447,7 +1563,11 @@ impl Ui {
             if self.focus != Focus::Navigation {
                 self.navigation_return = self.focus;
             }
-            self.navigation_index = if self.settings.is_some() { 5 } else { index(self.workspace) };
+            self.navigation_index = if self.settings.is_some() {
+                5
+            } else {
+                index(self.workspace)
+            };
             self.focus = Focus::Navigation;
             self.hits.clear();
             return vec![];
@@ -1498,7 +1618,9 @@ impl Ui {
         // command from any focus, and typing on the chat home starts a draft
         // instead of triggering card shortcuts; Enter still opens the card.
         let plain_char = matches!(event.code, KeyCode::Char(_))
-            && !event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+            && !event
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
         if plain_char && self.settings.is_none() && self.focus != Focus::Composer {
             let slash = event.code == KeyCode::Char('/') && self.draft.text.is_empty();
             let chat_home = self.focus == Focus::Content
@@ -1555,7 +1677,10 @@ impl Ui {
         }
         if self.focus == Focus::Sidebar
             && self.settings.is_none()
-            && matches!(event.code, KeyCode::Home | KeyCode::End | KeyCode::PageUp | KeyCode::PageDown)
+            && matches!(
+                event.code,
+                KeyCode::Home | KeyCode::End | KeyCode::PageUp | KeyCode::PageDown
+            )
         {
             let i = index(Workspace::Chats);
             let last = self.items[i].len().saturating_sub(1);
@@ -1893,8 +2018,17 @@ impl Ui {
         }
     }
     fn activate(&mut self, action: HitAction) -> Vec<UiCommand> {
-        if matches!(&action, HitAction::Copy | HitAction::Edit | HitAction::Delete | HitAction::Run | HitAction::Toggle)
-            && self.cached_action_blocked() { return vec![]; }
+        if matches!(
+            &action,
+            HitAction::Copy
+                | HitAction::Edit
+                | HitAction::Delete
+                | HitAction::Run
+                | HitAction::Toggle
+        ) && self.cached_action_blocked()
+        {
+            return vec![];
+        }
         match action {
             HitAction::SkillRun=>{self.app_input_form();vec![]},
             HitAction::DenyConsent=>{if let Some(form)=self.form.take()&& let FormPurpose::Consent{request_id,..}=form.purpose{return vec![UiCommand::Consent{request_id,approved_ids:vec![]}];}vec![]},
@@ -1934,8 +2068,12 @@ impl Ui {
     /// Placeholder text per workspace, as in the TS TUI composer.
     fn composer_placeholder(&self) -> &'static str {
         match self.workspace {
-            Workspace::Projects if self.chat.is_none() => "Name a new project  ·  /search to browse",
-            Workspace::Workflows if self.chat.is_none() => "Describe new workflow  ·  /search to browse",
+            Workspace::Projects if self.chat.is_none() => {
+                "Name a new project  ·  /search to browse"
+            }
+            Workspace::Workflows if self.chat.is_none() => {
+                "Describe new workflow  ·  /search to browse"
+            }
             Workspace::Tasks if self.chat.is_none() => "Add or update tasks  ·  /search to browse",
             Workspace::Apps if self.chat.is_none() => "Search apps or type / for actions",
             Workspace::Chats if self.chat.is_some() => "Ask a follow-up, use @file, or type /help",
@@ -1945,7 +2083,10 @@ impl Ui {
     fn composer_creates_item(&self) -> bool {
         self.chat.is_none()
             && self.detail.is_none()
-            && matches!(self.workspace, Workspace::Projects | Workspace::Workflows | Workspace::Tasks)
+            && matches!(
+                self.workspace,
+                Workspace::Projects | Workspace::Workflows | Workspace::Tasks
+            )
     }
     fn send(&mut self) -> Vec<UiCommand> {
         if self.draft.text.trim().is_empty() {
@@ -1971,8 +2112,14 @@ impl Ui {
             }
             return vec![];
         }
-        if self.cached_action_blocked() { return vec![]; }
-        if self.uncertain_turns.contains_key(&self.draft_key()) || self.failed_followup(&self.draft_key()).is_some_and(FollowupTurn::has_submission) {
+        if self.cached_action_blocked() {
+            return vec![];
+        }
+        if self.uncertain_turns.contains_key(&self.draft_key())
+            || self
+                .failed_followup(&self.draft_key())
+                .is_some_and(FollowupTurn::has_submission)
+        {
             self.set_status("Refresh this chat to check its previous message before sending again");
             return vec![];
         }
@@ -1985,7 +2132,10 @@ impl Ui {
             self.status = "Sending follow-up…".into();
             return vec![UiCommand::Send { chat_id, text }];
         }
-        if self.streaming || self.pending_send.is_some() || self.followups.values().any(FollowupTurn::is_pending) {
+        if self.streaming
+            || self.pending_send.is_some()
+            || self.followups.values().any(FollowupTurn::is_pending)
+        {
             self.status = "Response in progress · Ctrl+C stops it".into();
             return vec![];
         }
@@ -2020,12 +2170,21 @@ impl Ui {
                     self.last_uncertain.clone()
                 };
                 let draft_key = self.draft_key();
-                if let Some(id) = id.or_else(|| self.failed_followup(&draft_key).map(|turn| turn.chat_id.clone())) {
-                    let pending = self.uncertain_turns.get(&id).map(|turn| turn.text.as_str())
+                if let Some(id) = id.or_else(|| {
+                    self.failed_followup(&draft_key)
+                        .map(|turn| turn.chat_id.clone())
+                }) {
+                    let pending = self
+                        .uncertain_turns
+                        .get(&id)
+                        .map(|turn| turn.text.as_str())
                         .or_else(|| self.failed_followup(&id).map(|turn| turn.text.as_str()));
                     if let Some(text) = pending {
-                        return if name == "/copy-pending" { vec![UiCommand::Copy(text.to_owned())] }
-                            else { vec![UiCommand::Open(Workspace::Chats, id)] };
+                        return if name == "/copy-pending" {
+                            vec![UiCommand::Copy(text.to_owned())]
+                        } else {
+                            vec![UiCommand::Open(Workspace::Chats, id)]
+                        };
                     }
                 }
                 self.status = "No uncertain message is awaiting confirmation".into();
@@ -2033,7 +2192,9 @@ impl Ui {
             }
             "/retry" => {
                 if self.uncertain_turns.contains_key(&self.draft_key())
-                    || self.failed_followup(&self.draft_key()).is_some_and(FollowupTurn::has_submission)
+                    || self
+                        .failed_followup(&self.draft_key())
+                        .is_some_and(FollowupTurn::has_submission)
                 {
                     self.set_status(
                         "This message may already be delivered. Use /pending instead of retrying.",
@@ -2041,7 +2202,8 @@ impl Ui {
                     return vec![];
                 }
                 if self.draft.text.is_empty() {
-                    if let Some(text) = self.drafts.get(&format!("__retry__:{}", self.draft_key())) {
+                    if let Some(text) = self.drafts.get(&format!("__retry__:{}", self.draft_key()))
+                    {
                         self.draft = Editor::from(text);
                         self.focus = Focus::Composer;
                     } else if let Some(request) = self.failed_followup_request(&self.draft_key())
@@ -2142,7 +2304,15 @@ impl Ui {
             "/workflow-toggle" => self.activate(HitAction::Toggle),
             "/embed" | "/wiki" if !value.is_empty() => vec![UiCommand::Open(
                 Workspace::Apps,
-                format!("{}:{}", &name[1..], if name == "/embed" { embeds::resolve_alias(self.chat.as_ref(), value) } else { value.into() }),
+                format!(
+                    "{}:{}",
+                    &name[1..],
+                    if name == "/embed" {
+                        embeds::resolve_alias(self.chat.as_ref(), value)
+                    } else {
+                        value.into()
+                    }
+                ),
             )],
             "/chat" | "/project" | "/task" | "/workflow" if !value.is_empty() => {
                 let workspace = match name {
@@ -2161,7 +2331,9 @@ impl Ui {
         }
     }
     fn share_form(&mut self) {
-        if self.cached_action_blocked() { return; }
+        if self.cached_action_blocked() {
+            return;
+        }
         let Some(chat) = &self.chat else {
             self.status = "Open a chat to configure sharing".into();
             return;
@@ -2206,7 +2378,9 @@ impl Ui {
         ));
     }
     fn download_form(&mut self) {
-        if self.cached_action_blocked() { return; }
+        if self.cached_action_blocked() {
+            return;
+        }
         let Some((workspace, id)) = self
             .chat
             .as_ref()
@@ -2501,7 +2675,9 @@ impl Ui {
         }
     }
     fn question_form(&mut self, question: Value) {
-        if self.cached_action_blocked() { return; }
+        if self.cached_action_blocked() {
+            return;
+        }
         match questions::fields(&question) {
             Ok(fields) => {
                 self.form = Some(Form::new(
@@ -2664,10 +2840,20 @@ impl Ui {
         vec![]
     }
     fn submit_form(&mut self) -> Vec<UiCommand> {
-        if self.is_cached_chat_read_only() && self.form.as_ref().is_some_and(|form| matches!(&form.purpose,
-            FormPurpose::Share(_) | FormPurpose::Question(_) | FormPurpose::Download(Workspace::Chats, _)
-            | FormPurpose::Edit(Workspace::Chats, _) | FormPurpose::Delete(Workspace::Chats, _))) {
-            self.cached_action_blocked(); return vec![];
+        if self.is_cached_chat_read_only()
+            && self.form.as_ref().is_some_and(|form| {
+                matches!(
+                    &form.purpose,
+                    FormPurpose::Share(_)
+                        | FormPurpose::Question(_)
+                        | FormPurpose::Download(Workspace::Chats, _)
+                        | FormPurpose::Edit(Workspace::Chats, _)
+                        | FormPurpose::Delete(Workspace::Chats, _)
+                )
+            })
+        {
+            self.cached_action_blocked();
+            return vec![];
         }
         let Some(form) = self.form.as_mut() else {
             return vec![];
@@ -3102,10 +3288,23 @@ impl Ui {
             self.scroll = previous_scroll;
         }
         let presentation_status = if self.is_cached_chat_read_only() {
-            format!("Cached chat · {} · recent messages only │ {}", if self.cached_chat_state == Some(CachedChatState::Offline) { "offline" } else { "refreshing" }, self.status)
-        } else { self.status.clone() };
+            format!(
+                "Cached chat · {} · recent messages only │ {}",
+                if self.cached_chat_state == Some(CachedChatState::Offline) {
+                    "offline"
+                } else {
+                    "refreshing"
+                },
+                self.status
+            )
+        } else {
+            self.status.clone()
+        };
         let status = if self.selecting {
-            format!(" Selection mode · Ctrl+Y pointer mode  │  {}", presentation_status)
+            format!(
+                " Selection mode · Ctrl+Y pointer mode  │  {}",
+                presentation_status
+            )
         } else {
             format!(" {}  │  Ctrl+K actions · F1 help", presentation_status)
         };
@@ -3180,10 +3379,18 @@ impl Ui {
         );
         frame.render_widget(
             Paragraph::new(if self.focus == Focus::Navigation {
-                format!("Navigate: {} · ←/→ · Enter · Esc", Workspace::ALL[self.navigation_index].label())
+                format!(
+                    "Navigate: {} · ←/→ · Enter · Esc",
+                    Workspace::ALL[self.navigation_index].label()
+                )
             } else {
                 "─".repeat(area.width as usize)
-            }).style(Style::default().fg(if self.focus == Focus::Navigation { ACCENT } else { BORDER })),
+            })
+            .style(Style::default().fg(if self.focus == Focus::Navigation {
+                ACCENT
+            } else {
+                BORDER
+            })),
             Rect::new(area.x, area.y + 1, area.width, 1),
         );
     }
@@ -3288,7 +3495,11 @@ impl Ui {
             composer_height,
         );
         let title = if self.is_cached_chat_read_only() {
-            if self.cached_chat_state == Some(CachedChatState::Offline) { " Cached chat · offline · draft preserved " } else { " Cached chat · refreshing · draft preserved " }
+            if self.cached_chat_state == Some(CachedChatState::Offline) {
+                " Cached chat · offline · draft preserved "
+            } else {
+                " Cached chat · refreshing · draft preserved "
+            }
         } else if self.visible_chat_streaming() {
             " Response streaming · Ctrl+C stop "
         } else {
@@ -3296,16 +3507,37 @@ impl Ui {
         };
         frame.render_widget(panel(title, self.focus == Focus::Composer), composer);
         let full_inner = inset(composer, 1, 1);
-        let footer_rows = if full_inner.height > footer_rows { footer_rows } else { 0 };
-        let inner = Rect::new(full_inner.x, full_inner.y, full_inner.width, full_inner.height - footer_rows);
+        let footer_rows = if full_inner.height > footer_rows {
+            footer_rows
+        } else {
+            0
+        };
+        let inner = Rect::new(
+            full_inner.x,
+            full_inner.y,
+            full_inner.width,
+            full_inner.height - footer_rows,
+        );
         if footer_rows == 2 {
-            let send = if self.visible_chat_streaming() { "Send follow-up ↵" } else { "Send ↵" };
-            let model = format!("Model: Auto{}{send}", " ".repeat((full_inner.width as usize).saturating_sub(12 + send.width())));
+            let send = if self.visible_chat_streaming() {
+                "Send follow-up ↵"
+            } else {
+                "Send ↵"
+            };
+            let model = format!(
+                "Model: Auto{}{send}",
+                " ".repeat((full_inner.width as usize).saturating_sub(12 + send.width()))
+            );
             let hint = composer_hint(self.chat.is_some());
             for (offset, text) in [model, hint.to_owned()].into_iter().enumerate() {
                 frame.render_widget(
                     Paragraph::new(text).style(Style::default().fg(MUTED)),
-                    Rect::new(full_inner.x, inner.bottom() + offset as u16, full_inner.width, 1),
+                    Rect::new(
+                        full_inner.x,
+                        inner.bottom() + offset as u16,
+                        full_inner.width,
+                        1,
+                    ),
                 );
             }
         }
@@ -3360,21 +3592,34 @@ impl Ui {
         let pool = self.banner_pool();
         let area = match pool.get(self.inspiration_index % pool.len().max(1)) {
             Some(inspiration) if area.height >= 26 => {
-                let title = inspiration.feature_title.as_deref().filter(|t| !t.is_empty()).unwrap_or(
-                    if inspiration.title.is_empty() { "Daily inspiration" } else { &inspiration.title },
-                );
+                let title = inspiration
+                    .feature_title
+                    .as_deref()
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or(if inspiration.title.is_empty() {
+                        "Daily inspiration"
+                    } else {
+                        &inspiration.title
+                    });
                 let band = Rect::new(area.x, area.y, area.width, 6);
                 let text = vec![
                     Line::from("DAILY INSPIRATION  ‹  Ctrl+O explore  ›"),
                     Line::default(),
                     Line::from(markdown::clean(&inspiration.phrase)),
-                    Line::from(Span::styled(markdown::clean(title), Style::default().bold())),
+                    Line::from(Span::styled(
+                        markdown::clean(title),
+                        Style::default().bold(),
+                    )),
                 ];
                 frame.render_widget(
                     Paragraph::new(text)
                         .wrap(Wrap { trim: true })
                         .alignment(ratatui::layout::Alignment::Center)
-                        .style(Style::default().fg(Color::White).bg(app_color(&inspiration.category))),
+                        .style(
+                            Style::default()
+                                .fg(Color::White)
+                                .bg(app_color(&inspiration.category)),
+                        ),
                     band,
                 );
                 Rect::new(area.x, area.y + 7, area.width, area.height - 7)
@@ -3404,7 +3649,9 @@ impl Ui {
         let help = match self.workspace {
             Workspace::Chats => "Continue where you left off",
             Workspace::Apps => "Use your apps directly and return to saved results.",
-            Workspace::Projects if !self.username.is_empty() => workspace_prompt(Workspace::Projects),
+            Workspace::Projects if !self.username.is_empty() => {
+                workspace_prompt(Workspace::Projects)
+            }
             Workspace::Projects => "",
             Workspace::Workflows => "Automate with Workflows · n create · Enter open",
             _ => "",
@@ -3449,7 +3696,12 @@ impl Ui {
         }
         let count = home_card_columns(area.width);
         let capped = area.width.min(88);
-        let area = Rect::new(area.x + (area.width - capped) / 2, area.y, capped, area.height);
+        let area = Rect::new(
+            area.x + (area.width - capped) / 2,
+            area.y,
+            capped,
+            area.height,
+        );
         let selected = self.selected[index(self.workspace)];
         let start = (selected / count) * count;
         let card_width = area.width / count as u16;
@@ -3492,14 +3744,31 @@ impl Ui {
             if matches!(self.workspace, Workspace::Chats | Workspace::Apps) && inner.height > 3 {
                 // TS home footer: due-soon label, else the category, else "Chat"; apps show "N skills · category".
                 let footer = if self.workspace == Workspace::Apps {
-                    let skills = item.fields.get("skills").and_then(|v| v.as_array()).map_or(0, Vec::len);
-                    match item.fields.get("category").and_then(|v| v.as_str()).filter(|c| !c.is_empty()) {
-                        Some(category) => format!("{skills} skills · {}", category.replace('_', " ")),
+                    let skills = item
+                        .fields
+                        .get("skills")
+                        .and_then(|v| v.as_array())
+                        .map_or(0, Vec::len);
+                    match item
+                        .fields
+                        .get("category")
+                        .and_then(|v| v.as_str())
+                        .filter(|c| !c.is_empty())
+                    {
+                        Some(category) => {
+                            format!("{skills} skills · {}", category.replace('_', " "))
+                        }
                         None => format!("{skills} skills"),
                     }
                 } else {
-                    item.fields.get("footer").and_then(|value| value.as_str()).map(str::to_owned)
-                        .or_else(|| Some(item.category.replace('_', " ")).filter(|category| !category.is_empty()))
+                    item.fields
+                        .get("footer")
+                        .and_then(|value| value.as_str())
+                        .map(str::to_owned)
+                        .or_else(|| {
+                            Some(item.category.replace('_', " "))
+                                .filter(|category| !category.is_empty())
+                        })
                         .unwrap_or_else(|| "Chat".to_owned())
                 };
                 body.height = inner.height - 2;
@@ -3526,8 +3795,8 @@ impl Ui {
                     items.len(),
                     items.iter().any(|item| item.id.starts_with("embed:")),
                 ))
-                    .alignment(ratatui::layout::Alignment::Center)
-                    .style(Style::default().fg(MUTED)),
+                .alignment(ratatui::layout::Alignment::Center)
+                .style(Style::default().fg(MUTED)),
                 Rect::new(area.x + 3, area.y + 11, area.width.saturating_sub(6), 1),
             );
             self.button(
@@ -3538,7 +3807,10 @@ impl Ui {
                 false,
             );
             if self.workspace == Workspace::Apps && area.height > 15 {
-                for (row, text) in [(12, "←/→ choose app  ·  Enter open  ·  Tab focus"), (13, "/browse Show all  ·  /search Search apps")] {
+                for (row, text) in [
+                    (12, "←/→ choose app  ·  Enter open  ·  Tab focus"),
+                    (13, "/browse Show all  ·  /search Search apps"),
+                ] {
                     frame.render_widget(
                         Paragraph::new(text)
                             .alignment(ratatui::layout::Alignment::Center)
@@ -3737,7 +4009,10 @@ impl Ui {
             7
         };
         frame.render_widget(
-            Paragraph::new(chat_title_line(&markdown::clean(&title), area.width.saturating_sub(7 + actions))),
+            Paragraph::new(chat_title_line(
+                &markdown::clean(&title),
+                area.width.saturating_sub(7 + actions),
+            )),
             Rect::new(x, area.y, area.width.saturating_sub(7 + actions), 1),
         );
         if area.width > 32 {
@@ -3801,7 +4076,10 @@ impl Ui {
                 // embed-user-edits.event.collapse: a run of embed edits is one quiet line.
                 let message = match item {
                     crate::cli::embed_update_notice::TranscriptItem::Notice(line) => {
-                        rows.push(markdown::styled(format!("· {line}"), Style::default().fg(MUTED).italic()));
+                        rows.push(markdown::styled(
+                            format!("· {line}"),
+                            Style::default().fg(MUTED).italic(),
+                        ));
                         rows.push(vec![]);
                         continue;
                     }
@@ -3837,8 +4115,11 @@ impl Ui {
                         Style::default().fg(MUTED).italic(),
                     ));
                 }
-                if let Some(chat) = self.chat.as_ref() { embeds::register(chat); }
-                let (message_rows, at) = embeds::message_rows(message, body.width as usize, selected_embed.as_deref());
+                if let Some(chat) = self.chat.as_ref() {
+                    embeds::register(chat);
+                }
+                let (message_rows, at) =
+                    embeds::message_rows(message, body.width as usize, selected_embed.as_deref());
                 selected_row = selected_row.or(at.map(|at| rows.len() + at));
                 rows.extend(message_rows);
                 latest = Some((start, rows.len().saturating_sub(1)));
@@ -4374,7 +4655,7 @@ impl Ui {
         }
         let entries: &[(&str, &str)] = match route {
             "" => {
-                return settings_catalog::main_pages(self.authenticated, self.settings_restricted)
+                return settings_catalog::main_pages(self.authenticated, self.settings_restricted);
             }
             "ai" => &[("ai/models", "Default AI models")],
             "account" => &[
@@ -4483,7 +4764,11 @@ impl Ui {
                 format!(
                     "{} · Personal{}",
                     self.username,
-                    if self.settings_restricted { " · Paired session" } else { "" }
+                    if self.settings_restricted {
+                        " · Paired session"
+                    } else {
+                        ""
+                    }
                 )
             } else {
                 "Settings".into()
@@ -5629,15 +5914,26 @@ mod tests {
                 }
                 _ => {
                     render(&mut ui, 120, 38);
-                    let rect = ui.hits.iter().find(|hit| matches!(hit.action, HitAction::Settings)).unwrap().rect;
+                    let rect = ui
+                        .hits
+                        .iter()
+                        .find(|hit| matches!(hit.action, HitAction::Settings))
+                        .unwrap()
+                        .rect;
                     ui.mouse(left(rect.x, rect.y))
                 }
             };
-            assert!(matches!(&commands[..], [UiCommand::Refresh(Workspace::Settings)]));
+            assert!(matches!(
+                &commands[..],
+                [UiCommand::Refresh(Workspace::Settings)]
+            ));
             assert!(ui.settings.as_ref().unwrap().focus_before == Focus::Composer);
             assert!(ui.focus == Focus::Content);
             assert!(ui.form.is_none());
-            assert!(matches!(&ui.key(key(KeyCode::Esc))[..], [UiCommand::Refresh(Workspace::Settings)]));
+            assert!(matches!(
+                &ui.key(key(KeyCode::Esc))[..],
+                [UiCommand::Refresh(Workspace::Settings)]
+            ));
             assert!(ui.settings.is_none());
             assert!(ui.focus == Focus::Composer);
             assert!(ui.key(key(KeyCode::Char('!'))).is_empty());
@@ -5654,14 +5950,20 @@ mod tests {
         ui.focus = Focus::Sidebar;
         ui.paste("ignored outside composer");
         ui.key(ctrl('g'));
-        assert!(matches!(&ui.key(ctrl('6'))[..], [UiCommand::Refresh(Workspace::Settings)]));
+        assert!(matches!(
+            &ui.key(ctrl('6'))[..],
+            [UiCommand::Refresh(Workspace::Settings)]
+        ));
         assert!(ui.settings.as_ref().unwrap().focus_before == Focus::Sidebar);
         ui.key(ctrl('g'));
         ui.streaming = true;
         assert!(matches!(&ui.key(ctrl('c'))[..], [UiCommand::Cancel]));
         // Closing through the same global shortcut restores the saved owner,
         // even when Navigation was entered from inside Settings.
-        assert!(matches!(&ui.key(ctrl('s'))[..], [UiCommand::Refresh(Workspace::Settings)]));
+        assert!(matches!(
+            &ui.key(ctrl('s'))[..],
+            [UiCommand::Refresh(Workspace::Settings)]
+        ));
         assert!(ui.settings.is_none());
         assert!(ui.focus == Focus::Sidebar);
         assert!(ui.sidebar);
@@ -5701,24 +6003,38 @@ mod tests {
         ui.paste("remember this chat draft");
         assert!(ui.key(ctrl('g')).is_empty());
         assert!(ui.key(key(KeyCode::Right)).is_empty());
-        assert!(matches!(&ui.key(key(KeyCode::Enter))[..], [UiCommand::Refresh(Workspace::Apps)]));
+        assert!(matches!(
+            &ui.key(key(KeyCode::Enter))[..],
+            [UiCommand::Refresh(Workspace::Apps)]
+        ));
         assert!(ui.workspace == Workspace::Apps);
         assert!(ui.focus == Focus::Content);
         assert!(!render(&mut ui, 120, 38).contains("Navigate:"));
         assert!(ui.key(ctrl('g')).is_empty());
-        for _ in 0..4 { assert!(ui.key(key(KeyCode::Right)).is_empty()); }
-        assert!(matches!(&ui.key(key(KeyCode::Enter))[..], [UiCommand::Refresh(Workspace::Settings)]));
+        for _ in 0..4 {
+            assert!(ui.key(key(KeyCode::Right)).is_empty());
+        }
+        assert!(matches!(
+            &ui.key(key(KeyCode::Enter))[..],
+            [UiCommand::Refresh(Workspace::Settings)]
+        ));
         assert!(ui.settings.is_some());
         assert!(ui.focus == Focus::Content);
         assert!(ui.key(ctrl('g')).is_empty());
         assert!(render(&mut ui, 120, 38).contains("Navigate: Settings"));
-        assert!(matches!(&ui.key(key(KeyCode::Enter))[..], [UiCommand::Refresh(Workspace::Settings)]));
+        assert!(matches!(
+            &ui.key(key(KeyCode::Enter))[..],
+            [UiCommand::Refresh(Workspace::Settings)]
+        ));
         assert!(ui.settings.is_none());
         assert!(ui.focus == Focus::Content);
         ui.settings_toggle();
         ui.key(ctrl('g'));
         ui.key(key(KeyCode::Right)); // Settings wraps to Chats.
-        assert!(matches!(&ui.key(key(KeyCode::Enter))[..], [UiCommand::Refresh(Workspace::Chats)]));
+        assert!(matches!(
+            &ui.key(key(KeyCode::Enter))[..],
+            [UiCommand::Refresh(Workspace::Chats)]
+        ));
         assert!(ui.settings.is_none());
         assert!(ui.workspace == Workspace::Chats);
         // Returning to the original chat must recover its unsent draft.
@@ -5732,7 +6048,10 @@ mod tests {
         let mut ui = Ui::demo(2, 3);
         ui.key(key(KeyCode::F(1)));
         assert!(ui.key(ctrl('g')).is_empty());
-        assert!(matches!(ui.form.as_ref().map(|form| &form.purpose), Some(FormPurpose::Help)));
+        assert!(matches!(
+            ui.form.as_ref().map(|form| &form.purpose),
+            Some(FormPurpose::Help)
+        ));
         assert!(ui.focus == Focus::Composer);
         ui.key(key(KeyCode::Esc));
         ui.sidebar = true;
@@ -5755,14 +6074,21 @@ mod tests {
             ui.sidebar = sidebar;
             ui.paste("unsent 界 navigation draft");
             let chat = ui.selected_chat_id().map(str::to_owned);
-            let zones = if sidebar {vec![Focus::Composer, Focus::Sidebar, Focus::Content]} else {vec![Focus::Composer, Focus::Content]};
+            let zones = if sidebar {
+                vec![Focus::Composer, Focus::Sidebar, Focus::Content]
+            } else {
+                vec![Focus::Composer, Focus::Content]
+            };
             ui.scroll = 17;
             ui.follow_tail = false;
             for (i, focus) in zones.iter().enumerate() {
                 ui.focus = *focus;
                 assert!(ui.key(key(KeyCode::Tab)).is_empty());
                 assert!(ui.focus == zones[(i + 1) % zones.len()]);
-                for reverse in [KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT), KeyEvent::new(KeyCode::Tab, KeyModifiers::SHIFT)] {
+                for reverse in [
+                    KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT),
+                    KeyEvent::new(KeyCode::Tab, KeyModifiers::SHIFT),
+                ] {
                     ui.focus = *focus;
                     assert!(ui.key(reverse).is_empty());
                     assert!(ui.focus == zones[(i + zones.len() - 1) % zones.len()]);
@@ -5786,7 +6112,14 @@ mod tests {
         ui.scroll = 17;
         ui.follow_tail = false;
         let i = index(Workspace::Chats);
-        for (code, expected) in [(KeyCode::PageDown, 3), (KeyCode::PageDown, 6), (KeyCode::PageDown, 7), (KeyCode::PageUp, 4), (KeyCode::Home, 0), (KeyCode::End, 7)] {
+        for (code, expected) in [
+            (KeyCode::PageDown, 3),
+            (KeyCode::PageDown, 6),
+            (KeyCode::PageDown, 7),
+            (KeyCode::PageUp, 4),
+            (KeyCode::Home, 0),
+            (KeyCode::End, 7),
+        ] {
             assert!(ui.key(key(code)).is_empty());
             assert_eq!(ui.selected[i], expected);
             assert_eq!(ui.scroll, 17);
@@ -5803,7 +6136,12 @@ mod tests {
         assert_eq!(ui.selected[i], 1);
         assert_eq!(ui.scroll, 17);
         ui.set_items(Workspace::Chats, vec![]);
-        for code in [KeyCode::End, KeyCode::PageDown, KeyCode::PageUp, KeyCode::Home] {
+        for code in [
+            KeyCode::End,
+            KeyCode::PageDown,
+            KeyCode::PageUp,
+            KeyCode::Home,
+        ] {
             assert!(ui.key(key(code)).is_empty());
             assert_eq!(ui.selected[i], 0);
             assert_eq!(ui.scroll, 17);
@@ -5820,8 +6158,14 @@ mod tests {
         assert!(ui.key(key(KeyCode::End)).is_empty());
         assert_eq!(ui.draft.cursor, ui.draft.text.len());
         assert!(ui.key(key(KeyCode::F(1))).is_empty());
-        assert!(ui.key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT)).is_empty());
-        assert!(matches!(ui.form.as_ref().map(|form| &form.purpose), Some(FormPurpose::Help)));
+        assert!(
+            ui.key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT))
+                .is_empty()
+        );
+        assert!(matches!(
+            ui.form.as_ref().map(|form| &form.purpose),
+            Some(FormPurpose::Help)
+        ));
         assert!(ui.focus == Focus::Composer);
         assert_eq!(ui.draft.text.as_str(), "draft 界");
         assert!(ui.key(key(KeyCode::Esc)).is_empty());
@@ -5838,13 +6182,19 @@ mod tests {
             let original_chat = ui.selected_chat_id().map(str::to_owned);
             ui.palette_query = Editor::from("old filter");
             assert!(ui.key(ctrl(shortcut)).is_empty());
-            assert!(matches!(ui.form.as_ref().map(|form| &form.purpose), Some(FormPurpose::Palette)));
+            assert!(matches!(
+                ui.form.as_ref().map(|form| &form.purpose),
+                Some(FormPurpose::Palette)
+            ));
             assert!(ui.palette_query.text.is_empty());
             assert!(render(&mut ui, 120, 38).contains("Actions · Escape closes"));
             ui.paste("help");
             assert_eq!(ui.palette_actions(), vec![("Help", "/help")]);
             assert!(ui.key(key(KeyCode::Enter)).is_empty());
-            assert!(matches!(ui.form.as_ref().map(|form| &form.purpose), Some(FormPurpose::Help)));
+            assert!(matches!(
+                ui.form.as_ref().map(|form| &form.purpose),
+                Some(FormPurpose::Help)
+            ));
             assert!(render(&mut ui, 120, 38).contains("Keyboard shortcuts"));
             assert!(ui.key(key(KeyCode::Esc)).is_empty());
             assert!(ui.form.is_none());
@@ -6530,7 +6880,10 @@ mod tests {
             } else {
                 ui.command("/stop")
             };
-            assert!(matches!(&commands[..], [UiCommand::StopSend { task: None, .. }]));
+            assert!(matches!(
+                &commands[..],
+                [UiCommand::StopSend { task: None, .. }]
+            ));
             assert!(ui.pending_send.is_some());
             assert!(ui.draft.text.is_empty());
             ui.background_stream(StreamUpdate::Started {

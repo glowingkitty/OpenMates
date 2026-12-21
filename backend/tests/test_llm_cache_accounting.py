@@ -27,6 +27,8 @@ from backend.shared.python_utils.billing_utils import (
     snapshot_model_tariff,
 )
 
+pytestmark = pytest.mark.usefixtures("tariff_review_clock")
+
 
 def _pricing(enabled: bool = False) -> dict:
     return {

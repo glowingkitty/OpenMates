@@ -160,6 +160,13 @@ test('shows compact address labels while preserving unique wire tokens and owner
 	skipWithoutCredentials(test, TEST_EMAIL, TEST_PASSWORD, TEST_OTP_KEY);
 
 	const logCheckpoint = createRedactingLogger('PII_PLACEHOLDER_REWRITE');
+	// The detector's own lifecycle lines say why a highlight is missing (reset, time limit, model state).
+	page.on('console', (message: any) => {
+		const text = message.text();
+		if (text.startsWith('[webPII]') || text.includes('PIIDetector') || text.includes('LiteRT')) {
+			console.log(`[browser ${message.type()}] ${text.slice(0, 300)}`);
+		}
+	});
 	const outboundFrames: CapturedOutboundFrame[] = [];
 	captureOutboundInferenceFrames(page, outboundFrames);
 	await page.addInitScript(() => {

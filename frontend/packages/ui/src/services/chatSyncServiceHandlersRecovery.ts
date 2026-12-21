@@ -25,7 +25,7 @@ import { getApiEndpoint, storageArchiveFetch } from "../config/api";
 import { userDB } from "./userDB";
 import { chatKeyManager, computeKeyFingerprint } from "./encryption/ChatKeyManager";
 import { ensureChatKeySafeForWrite } from "./chatKeyWriteGuard";
-import { messagePreview, recoveredThinkingFields, RUST_UPDATES_POLICY, rustUpdatesPolicy } from "./chatSyncUpdatesPolicy";
+import { noticeBody, notificationBodyFor, recoveredThinkingFields, RUST_UPDATES_POLICY, rustUpdatesPolicy } from "./chatSyncUpdatesPolicy";
 import { webSocketService } from "./websocketService";
 import { aiTypingStore } from "../stores/aiTypingStore";
 import { notificationStore } from "../stores/notificationStore";
@@ -1406,9 +1406,7 @@ export async function handleRecoveryJobsAvailableImpl(
         unreadMessagesStore.incrementUnread(job.chat_id, job.assistant_message_id);
         noteChatMessageCard("recovery", job.chat_id);
         const previewStarted = Date.now();
-        const preview = RUST_UPDATES_POLICY
-          ? await (await rustUpdatesPolicy()).messagePreview(recovered.content)
-          : messagePreview(recovered.content);
+        const preview = noticeBody(await notificationBodyFor(recovered.content));
         notificationStore.chatMessage(
           job.chat_id,
           updatedChat.title || "New message",

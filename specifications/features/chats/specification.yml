@@ -240,7 +240,11 @@ assertions:
   depends_on: [examples.independent_metadata]
 - id: chats.send.immediate-admission
   type: behavior
-  must: Eligible personal web and TUI submissions immediately hand off the user snapshot, clear the composer and send the encrypted durable admission with transient inference intent without waiting for its acknowledgement or unrelated context discovery. Saved turn, message, task and billing identities remain idempotent. Required private context may arrive in correlated phases, missing context fails safely, and pending encrypted recovery is retained until admission and required context are acknowledged. On the server a turn's admission and context frames never wait for the previous turn's client-encrypted post-processing metadata write on the same connection; that write runs beside the turn with all its checks, and every other chat frame still waits for it. Team human-only messages do not start AI.
+  must: Eligible personal web and TUI submissions immediately hand off the user snapshot, clear the composer and send the encrypted durable admission with transient inference intent without waiting for its acknowledgement or unrelated context discovery. Saved turn, message, task and billing identities remain idempotent. Ready Personal web routing and selection context may travel with the first admission frame. The server applies both under the same checks as separate correlated phases and confirms the Project scope used to prepare them. A fresh unfocused pair can be stored in one transaction at the binding's existing expiry, with both ciphertexts checked against the exact admitted binding. Cold, oversized or unconfirmed context may arrive in separate phases. Missing context fails safely, and pending encrypted recovery is retained until admission and required context are acknowledged. On the server a turn's admission and context frames never wait for the previous turn's client-encrypted post-processing metadata write on the same connection; that write runs beside the turn with all its checks, and every other chat frame still waits for it. Team human-only messages do not start AI.
+  depends_on: [examples.immediate_admission]
+- id: chats.send.warm-personal-worker
+  type: behavior
+  must: In development, an eligible saved Personal chat can reuse the same worker for its next turn within three idle minutes, subject to a hard server limit. The worker claims the exact durable turn again, validates current scope and credit, and completes preprocessing before requesting the main reply. The warm lease retains no prior message or authorization data. A missing, expired or unavailable lease leaves the ordinary delivery path available.
   depends_on: [examples.immediate_admission]
 - id: chats.titles.first-message-fallback
   type: behavior
@@ -257,11 +261,11 @@ assertions:
   - models.ChatMessage
 - id: chats.offline-outbox.ordered-replay
   type: invariant
-  must: Changes queued while offline replay in durable insertion order per chat, Team and component (draft or title), never by version counters that reset on deletion. A group whose chronology is ambiguous (several legacy rows, legacy mixed with ordered rows, or invalid or duplicate insertion orders) stays queued instead of being guessed. A deferred draft deletion replays only while the chat has no local draft and the editor has no unsaved changes, so an older delete never overwrites a newer draft. A batch receipt retires only the rows it covers, and a late acknowledgement cannot delete a row that was replaced under the same ID. Replay is idempotent, and web decisions are identical whether made by the TypeScript or the shared Rust implementation.
+  must: Changes queued while offline replay in durable insertion order per chat, Team and component (draft or title), never by version counters that reset on deletion. A group whose chronology is ambiguous (several legacy rows, legacy mixed with ordered rows, or invalid or duplicate insertion orders) stays queued instead of being guessed. A deferred draft deletion replays only while the chat has no local draft and the editor has no unsaved changes, so an older delete never overwrites a newer draft. A batch receipt retires only the rows it covers, and a late acknowledgement cannot delete a row that was replaced under the same ID. Replay is idempotent, and web decisions are identical whether made by the TypeScript or the shared Rust implementation. A final rejection retires only its acknowledged queue row and explains the outcome. The web and iPhone web-mode app show sync progress for pending draft or title edits that take time to confirm. Automatic cleanup after sending has no progress notice. The notice clears on confirmed local cleanup, on disconnect, or when the workspace changes. Replay checks again when chat context has finished synchronizing on that connection. A delayed receipt keeps its reservation and offers reconnection; ambiguous older changes remain on the device and explain why they cannot sync.
   depends_on: [examples.offline_outbox_replay]
 - id: chats.followups.main-generated-composer
   type: privacy
-  must: Main inference may emit one optional contextual next-user message as trailing metadata separate from the authored answer and existing postprocessor chips. Split delimiters cannot expose metadata in visible or stored answer text. Only a successful eligible current turn delivers the suggestion; durable storage and device sync retain client ciphertext, never its plaintext, and stale sources cannot replace a newer turn's suggestion.
+  must: Main inference may emit one optional contextual next-user message as trailing metadata separate from the authored answer and existing postprocessor chips. It requests one short sentence and publishes only single-line suggestions of at most 96 characters. An oversized or multiline trailer stays out of the answer and is omitted from published suggestion metadata. The web composer may use the first eligible short postprocessor chip as a fallback without changing the separate chips. Split delimiters cannot expose metadata in visible or stored answer text. Only a successful eligible current turn delivers the suggestion; durable storage and device sync retain client ciphertext, never its plaintext, and stale sources cannot replace a newer turn's suggestion.
   depends_on: [examples.main_composer_suggestion]
 - id: chats.persistence.client-encrypted
   type: privacy
@@ -422,6 +426,42 @@ assertions:
   depends_on:
   - models.AssistantRenderDocument
   - examples.assistant_rendering
+- id: chats.open.cache-first-after-reconnect
+  type: behavior
+  must: Opening a chat whose messages are in the local encrypted cache shows them from that cache, also right
+    after the connection came back (flight mode off, network switch) while the server check is still re-running.
+    A network failure of that check never replaces cached messages with an error or a Try Again button; only a
+    server rejection (signed out, revoked access) does. Reopening a chat is not slowed by its own draft or
+    last-opened updates, which leave its ready message window in place. Background work an open starts (such as
+    collecting embed edits made elsewhere) begins only after the opened chat's messages are shown, so it never
+    delays reading them. Ending a background history reader leaves the foreground login active.
+    An interrupted server read may retry once through a fresh server check for the same selected chat and account.
+  depends_on: [examples.history_reader_lifetime]
+- id: chats.open.server-read-after-failed-admission
+  type: behavior
+  must: A chat that the local cache cannot show (for example after signing out and back in, with an empty local
+    store) is read from the server as soon as it is opened. A server check that failed earlier, such as one that
+    ran while the sign-in was still completing, never holds that read back until its retry pause ends and never
+    leaves the opened chat on an error or a Try Again button while the connection is online.
+- id: chats.rendering.embed-loading-placeholder
+  type: behavior
+  must: Wherever an embed preview card will render in a message, an inline group or an opened chat's history, a
+    loading placeholder of the card's final size shows at once, so the text around it never moves when the
+    preview arrives. The placeholder mirrors the result card (one fixed 300x200 size on every viewport, the card
+    surface in light and dark mode, the app icon corner at the top left, title and subtitle lines beside it,
+    content lines below) and only its lines shimmer. A preview that arrives within moments (cached chats) simply
+    takes its place; a later one fades in over it in the same space. A renderer that clears its slot while it
+    waits for data gets the placeholder back, including when the slot is still detached from the document.
+    The code card starts its code under the
+    header and fades out at the bottom instead of cutting a line. Messages already on screen when a chat opens
+    show their text in the same frame as the rest of the chat, and a large embed preview shown before keeps its
+    last rendered height when its chat is opened again, so nothing on screen moves after the text appears. On a
+    device that has not shown the chat before, the opened chat appears once its newest answers are laid out (at
+    most 400 ms), so an answer never shows up after its question. A group of code cards shows its frame and card
+    placeholders in the same frame as the text.
+  depends_on:
+  - models.AssistantRenderDocument
+  - examples.assistant_rendering
 - id: chats.rendering.skill-card-call-order
   type: behavior
   must: Skill cards of different skills in one assistant message appear in call order, left to right, and the
@@ -444,7 +484,7 @@ assertions:
   - examples.inline_entities
 - id: chats.rendering.image-gestures
   type: behavior
-  must: Pinching or double-tapping images on the web or in a fullscreen Apple image viewer magnifies only
+  must: Pinching or double-tapping images outside embed preview cards on the web, or in a fullscreen Apple image viewer, magnifies only
     the image within its media area.
     A magnified image pans without moving the rest of the interface. A pinch keeps the page at its existing
     scale and does not navigate or reload it. Switching between the graphic and stitches views of an
@@ -532,7 +572,8 @@ assertions:
   must: Newly streamed assistant text in the web app smoothly fades from zero to full opacity in brief successive
     chunks. Earlier text remains stable rather than fading again on every update. Rendering preserves canonical
     content, Markdown structure, links, selection, copy behavior and source-order embeds. Animation does not buffer
-    incoming content, delay ordered streaming events or change terminal delivery. Reduced-motion preferences show
+    incoming content, delay ordered streaming events or change terminal delivery. The first nonempty text starts
+    rendering without waiting for the cadence used to coalesce later updates. Reduced-motion preferences show
     content immediately at full opacity.
   depends_on:
   - models.ChatStreamDelivery

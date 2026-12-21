@@ -12,7 +12,14 @@ use tokio_util::sync::CancellationToken;
 
 const USAGE: &str = "Usage: openmates recovery full-sync --project <project-id> --root <external-root>; openmates recovery validate --file <path>; openmates recovery restore --file <path> --dry-run|--confirm-restore";
 const UNKNOWN: &str = "Unknown recovery command. Use full-sync, validate, or restore.";
-const FLAGS: &[&str] = &["project", "root", "recovery-root", "file", "dry-run", "confirm-restore"];
+const FLAGS: &[&str] = &[
+    "project",
+    "root",
+    "recovery-root",
+    "file",
+    "dry-run",
+    "confirm-restore",
+];
 const ROOT_ENV: &str = "OPENMATES_WORK_RECOVERY_ROOT";
 
 pub(super) fn supported(invocation: &Invocation) -> bool {
@@ -25,7 +32,10 @@ pub(super) fn supported(invocation: &Invocation) -> bool {
 /// Bare `recovery` (usage or unknown-subcommand error) and the file-only
 /// `recovery validate` need no credentials.
 pub(super) fn is_public(invocation: &Invocation) -> bool {
-    matches!(invocation.command_path().as_str(), "recovery" | "recovery validate")
+    matches!(
+        invocation.command_path().as_str(),
+        "recovery" | "recovery validate"
+    )
 }
 
 pub(super) fn public(invocation: &Invocation) -> Option<Result<CliOutput, CliError>> {
@@ -73,7 +83,10 @@ fn failure(error: RecoveryError) -> CliError {
 
 /// Runtime failures exit 1 like npm's thrown errors; usage errors stay Invalid.
 fn failed(message: String) -> CliError {
-    CliError::Contract { code: "command_failed", message }
+    CliError::Contract {
+        code: "command_failed",
+        message,
+    }
 }
 
 /// npm `requiredStringFlag`: a trimmed nonempty value or `Missing <label>.`.
@@ -92,14 +105,21 @@ fn first_positional(invocation: &Invocation) -> Option<&str> {
 /// Read, parse and validate a projection file without any credentials.
 fn read_document(invocation: &Invocation) -> Result<Value, CliError> {
     let path = required(
-        invocation.text("file").or_else(|| first_positional(invocation)),
+        invocation
+            .text("file")
+            .or_else(|| first_positional(invocation)),
         "--file <projection.yml>",
     )?;
     if !std::path::Path::new(&path).exists() {
-        return Err(failed(format!("Recovery projection does not exist: {path}")));
+        return Err(failed(format!(
+            "Recovery projection does not exist: {path}"
+        )));
     }
-    let source = std::fs::read_to_string(&path)
-        .map_err(|error| failed(format!("Recovery projection could not be read: {path}: {error}")))?;
+    let source = std::fs::read_to_string(&path).map_err(|error| {
+        failed(format!(
+            "Recovery projection could not be read: {path}: {error}"
+        ))
+    })?;
     let document = projection::parse_document(&source).map_err(failure)?;
     projection::validate_document(&document).map_err(failure)?;
     Ok(document)
@@ -137,13 +157,20 @@ async fn full_sync(invocation: &Invocation, client: &mut Client) -> Result<CliOu
             ))
         })?;
     let selector = required(
-        invocation.text("project").or_else(|| first_positional(invocation)),
+        invocation
+            .text("project")
+            .or_else(|| first_positional(invocation)),
         "--project <project-id>",
     )?;
     let project_id = resolve_project(client, &selector).await?;
-    let document = client.plans().recovery_document(&project_id).await.map_err(failure)?;
+    let document = client
+        .plans()
+        .recovery_document(&project_id)
+        .await
+        .map_err(failure)?;
     let path = projection::projection_path(&root, &project_id);
-    projection::write_document_atomically(std::path::Path::new(&path), &document).map_err(failure)?;
+    projection::write_document_atomically(std::path::Path::new(&path), &document)
+        .map_err(failure)?;
     handlers::output(
         invocation,
         json!({"project_id": project_id, "path": path}),
@@ -162,7 +189,11 @@ async fn restore(invocation: &Invocation, client: &mut Client) -> Result<CliOutp
         ));
     }
     if invocation.boolean("dry-run") {
-        let report = client.plans().recovery_dry_run(&document, &project_id).await.map_err(failure)?;
+        let report = client
+            .plans()
+            .recovery_dry_run(&document, &project_id)
+            .await
+            .map_err(failure)?;
         return CliOutput::json(&report);
     }
     if !invocation.boolean("confirm-restore") {
@@ -170,7 +201,11 @@ async fn restore(invocation: &Invocation, client: &mut Client) -> Result<CliOutp
             "Recovery restore requires --confirm-restore and an explicit --project. Use --dry-run first.".into(),
         ));
     }
-    let applied = client.plans().recovery_restore(&document, &project_id).await.map_err(failure)?;
+    let applied = client
+        .plans()
+        .recovery_restore(&document, &project_id)
+        .await
+        .map_err(failure)?;
     handlers::output(
         invocation,
         json!({"restored": true, "project_id": project_id, "applied": applied}),

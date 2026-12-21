@@ -12,7 +12,7 @@ from uuid import UUID
 
 from backend.core.api.app.services.project_warm_session_directory import (
     WarmProjectLease,
-    WarmProjectScope,
+    WarmTurnScope,
 )
 
 _MAX_BYTES = 512 * 1024
@@ -39,7 +39,7 @@ class WarmProjectTurn:
     def key(self) -> str:
         return "ai:{warm-project}:turn:" + self.task_id.hex
 
-    def binding(self, scope: WarmProjectScope, lease: WarmProjectLease) -> dict[str, str]:
+    def binding(self, scope: WarmTurnScope, lease: WarmProjectLease) -> dict[str, str]:
         return {
             "scope": scope.key,
             "lease": lease.record,
@@ -57,7 +57,7 @@ class WarmProjectTurnEnvelope:
         self.encryption = encryption
 
     async def put(
-        self, turn: WarmProjectTurn, scope: WarmProjectScope, lease: WarmProjectLease,
+        self, turn: WarmProjectTurn, scope: WarmTurnScope, lease: WarmProjectLease,
         vault_key_id: str, invocation: dict[str, Any],
     ) -> bool:
         if not vault_key_id or lease.activation_id != scope.activation_id:
@@ -76,7 +76,7 @@ class WarmProjectTurnEnvelope:
         ))
 
     async def load(
-        self, turn: WarmProjectTurn, scope: WarmProjectScope, lease: WarmProjectLease,
+        self, turn: WarmProjectTurn, scope: WarmTurnScope, lease: WarmProjectLease,
         vault_key_id: str,
     ) -> dict[str, Any] | None:
         if not vault_key_id or lease.activation_id != scope.activation_id:

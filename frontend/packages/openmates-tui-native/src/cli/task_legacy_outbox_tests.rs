@@ -1,7 +1,7 @@
 //! Draining npm-written Task outbox fixtures into the native journal: locks, scope matching, migration marking.
 use super::*;
-use crate::{client::Client, runtime_store::RuntimeStore};
 use crate::storage::Session;
+use crate::{client::Client, runtime_store::RuntimeStore};
 use zeroize::Zeroizing;
 
 const FIXTURE: &str = include_str!(

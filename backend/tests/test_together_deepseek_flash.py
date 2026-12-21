@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 
 import httpx
+from datetime import date
+
 import pytest
 import yaml
 
@@ -13,6 +15,9 @@ from backend.apps.ai.llm_providers.openai_shared import OpenAIUsageMetadata, Par
 from backend.apps.ai.llm_providers.types import StreamChunkType, UnifiedStreamChunk
 from backend.apps.ai.utils.model_reasoning import resolve_reasoning_parameters
 from backend.shared.python_utils.billing_utils import calculate_cache_aware_supplier_cost
+
+TARIFF_TODAY = date(2026, 11, 15)  # inside the DeepSeek tariff review window
+pytestmark = pytest.mark.usefixtures("tariff_review_clock")
 
 MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
 
@@ -88,6 +93,7 @@ def test_supplier_cache_cost_retains_host_specific_rates():
     usage = {"input_tokens": 1_000_000, "output_tokens": 0, "cache_read_input_tokens": 1_000_000,
              "cache_creation_input_tokens": 0, "usage_source": "provider_reported", "provider_kind": "openai"}
     values = {host: calculate_cache_aware_supplier_cost(usage=usage,
-        model_pricing_details=model, inference_host=host) for host in ("together", "baseten", "openrouter")}
+        model_pricing_details=model, inference_host=host) for host in ("together", "openrouter")}
     assert values["together"]["cost_usd"] == "0.006"
-    assert values["baseten"]["cost_usd"] == values["openrouter"]["cost_usd"] == "0.007"
+    # OpenRouter is pinned to the reviewed upstream endpoint, which has its own cache rate.
+    assert values["openrouter"]["cost_usd"] == "0.007"

@@ -272,3 +272,21 @@ event_sounds:
     given: Alice opened the web app in a new tab and has not clicked or typed yet.
     when: An error notification becomes visible.
     then: The card is shown silently and the one-time notice is not used up.
+
+notification_body_labels:
+  - id: workflow-website-change-diff
+    assertion_ids: [notifications.body.embed-labels]
+    given: Alice's Workflow watches a web page and sends "Changed:" followed by the page diff to her chat.
+    when: The output notification reaches her iPhone lock screen.
+    then: 'The body reads "Changed: [Diff]" followed by the text after the diff, with no "---", "+++" or "@@" lines.'
+  - id: chat-reply-code-first
+    assertion_ids: [notifications.body.embed-labels]
+    given: A reply starts with a code block and then explains it.
+    when: The completion notification shows on web, iOS or macOS.
+    then: The body reads "[Code] This script renames all files…" and never shows the code or its fence.
+  - id: table-and-images
+    assertion_ids: [notifications.body.embed-labels]
+    given: A reply has a markdown table and two images between sentences.
+    when: Its notification is shown.
+    then: The table is "[Sheet]", the two images are one "[Image]", and the sentences around them stay readable.
+

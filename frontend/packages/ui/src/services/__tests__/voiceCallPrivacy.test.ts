@@ -3,6 +3,8 @@ import { get } from 'svelte/store';
 vi.mock('../../config/api', () => ({ getApiUrl: () => 'https://first-party.invalid' }));
 // Consent behavior uses URL data only; Vite component specs exercise real module linkage.
 vi.mock('../../config/links', () => ({ externalLinks: { legal: { privacyPolicy: '/legal/privacy' } } }));
+const onDevice = vi.hoisted(() => ({ active: false }));
+vi.mock('../nativeSpeech', () => ({ onDeviceTranscriptionActive: () => onDevice.active }));
 vi.mock('../../i18n/translations', async () => { const { readable } = await import('svelte/store'); return { text: readable((key: string) => key) }; });
 import { notificationStore } from '../../stores/notificationStore';
 import { ensureVoiceCallPrivacyAcknowledgement } from '../voiceCallPrivacy';
@@ -15,7 +17,17 @@ const opened = async () => { await vi.waitFor(() => expect(notice()).toBeDefined
 describe('first-call server-profile acknowledgement through shared notifications', () => {
   let fetcher: ReturnType<typeof vi.fn>;
   beforeEach(() => { notificationStore.clearAllNotifications(); fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher); });
-  afterEach(() => { notificationStore.clearAllNotifications(); vi.unstubAllGlobals(); });
+  afterEach(() => { notificationStore.clearAllNotifications(); vi.unstubAllGlobals(); onDevice.active = false; });
+
+  // contract-test: direct surface=gui.web assertions=apple-on-device-speech.default-on-device
+  it('names on-device transcription instead of Mistral when the Apple app transcribes the caller', async () => {
+    onDevice.active = true;
+    fetcher.mockResolvedValueOnce(response(absent));
+    const pending = ensureVoiceCallPrivacyAcknowledgement(new AbortController().signal, () => {});
+    const current = await opened();
+    expect(current.message).toBe('voicecall.privacy_description_on_device');
+    current.onSecondaryAction!(); expect(await pending).toBe(false);
+  });
 
   // contract-test: direct surface=gui.web assertions=video-call.privacy.first-call-warning
   it('checks the authoritative profile across launches without repeating a saved warning', async () => {

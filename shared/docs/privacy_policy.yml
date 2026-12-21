@@ -88,6 +88,12 @@ quick_answers:
     substitution used for eligible typed chat messages. OpenMates stores the
     recording and transcript as encrypted account content, but Mistral and
     Google or Inception may retain API request data under their own policies.
+    In the Apple app, dictation is transcribed on your device by default with
+    Voz by Desert Ant Labs: the audio and the transcript are not sent to
+    Mistral, Google, Inception or OpenMates for transcription or correction,
+    and no credits are charged. Until the speech model is downloaded, for
+    languages it does not cover, or when you turn on cloud transcription in
+    privacy settings, the server path described above is used instead.
   voice_calls: >
     During a voice call, microphone audio travels over TLS through OpenMates to
     Mistral Voxtral for realtime transcription. Raw microphone audio does not
@@ -105,6 +111,12 @@ quick_answers:
     save a microphone recording. OpenMates does not durably retain plaintext call
     audio or transcripts. Mistral, ElevenLabs, AssemblyAI and the AI providers selected by
     normal routing may retain API request data under their own policies.
+    In the Apple app, your side of the call is transcribed on your device by
+    default with Voz by Desert Ant Labs: microphone audio is not sent to
+    OpenMates or Mistral, only the resulting text enters the call pipeline
+    described above, and no transcription credits are charged. The server path
+    is used until the speech model is downloaded, for languages it does not
+    cover, or when you turn on cloud transcription in privacy settings.
   model_training: >
     OpenMates does not use private chats to train OpenMates-owned AI models. For
     third-party providers, training use depends on the provider. Most audited
@@ -315,10 +327,12 @@ provider_groups:
         used_for:
           - Local enhanced personal-data detection in eligible text
           - Mandatory SDK licensing, activation and monthly active device counting
+          - On-device speech to text in the Apple app (Voz), on by default there
         data_shared:
           - Browser installation UUID used for licensing; OpenMates controls its local storage and uses it only as license metadata
           - Model and SDK versions, platform, application hostname and signed license token
           - IP address, browser request headers including Origin, and request timing visible to the vendor
+          - "Voz in the Apple app: a hashed device installation id, model name and version, SDK version, platform and the app's bundle identifier, about once a month"
         data_not_shared:
           - Text being scanned, detection results, placeholder mappings and OpenMates account ID
         data_handling: >
@@ -332,6 +346,13 @@ provider_groups:
           requests; basic text protection remains available. Detection can miss
           personal data and does not extend typed-message protection to audio,
           raw transcripts, files or provider-specific inputs.
+          In the Apple app, Voz (based on NVIDIA Parakeet, CC BY 4.0) turns speech
+          into text on the device; audio and transcripts never go to Desert Ant
+          Labs. Its model files (about 340 MB) are downloaded once from Hugging
+          Face, which sees your IP address and the files requested; the download
+          waits for Wi-Fi unless you allow mobile data. Voz's licence check is
+          the only other network use and never blocks transcription offline.
+          Turning on cloud transcription in privacy settings stops using Voz.
 
   # =====================================================================
   # Group A — Always active. Every user's data touches these.

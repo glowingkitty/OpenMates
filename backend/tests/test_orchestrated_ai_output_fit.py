@@ -55,10 +55,9 @@ def _admit(request, *, spent=806, held=200, input_quote=900, model_limit=65536,
                  "SubChatOrchestrationProtocolError": ProtocolError,
                  "SubChatOrchestrationService": Service,
                  "is_sub_chat_continuation": lambda req: req.is_sub_chat_continuation,
-                 "_normal_chat_cache_pricing_scope": lambda _: False,
                  "_quote_ai_iteration_credits": quote,
                  "logger": SimpleNamespace(info=lambda *args: None, warning=lambda *args: None),
-                 "config_manager": SimpleNamespace(get_model_pricing=lambda *args: {
+                 "config_manager": SimpleNamespace(get_model_pricing=lambda *args, **kwargs: {
                      "reasoning": reasoning, "features": {"max_output_tokens": model_limit}})}
     constants = [node for node in tree.body if isinstance(node, ast.Assign)
                  and any(isinstance(target, ast.Name) and target.id in {
@@ -66,7 +65,7 @@ def _admit(request, *, spent=806, held=200, input_quote=900, model_limit=65536,
                      "ANONYMOUS_AI_MAX_OUTPUT_TOKENS",
                  } for target in node.targets)]
     exec(compile(ast.Module(body=constants, type_ignores=[]), str(source), "exec"), namespace)
-    names = [fitter_name, "_max_affordable_ai_output_tokens", "_orchestrated_ai_output_token_limit", "_reserve_ai_iteration"]
+    names = [fitter_name, "_customer_cache_pricing_scope", "_max_affordable_ai_output_tokens", "_orchestrated_ai_output_token_limit", "_reserve_ai_iteration"]
     exec(compile(ast.Module(body=[functions[name] for name in names], type_ignores=[]), str(source), "exec"), namespace)
 
     # Use the actual main-loop cap/fitter/reservation assignments and its typed
@@ -89,7 +88,8 @@ def _admit(request, *, spent=806, held=200, input_quote=900, model_limit=65536,
     body.body[0].body = [ast.Try(body=assignments, handlers=[budget_handler], orelse=[], finalbody=[]), ast.Break()]
     provider_call = next(call for node in preparation.body for call in ast.walk(node)
                          if isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
-                         and call.func.id == "call_main_llm_stream")
+                         and call.func.id == "warm_main_llm_stream"
+                         and any(arg.arg == "max_tokens" for arg in call.keywords))
     provider_limit = next(keyword.value for keyword in provider_call.keywords if keyword.arg == "max_tokens")
     body.body.append(ast.Assign(targets=[ast.Name(id="provider_output_limit", ctx=ast.Store())], value=provider_limit))
     body.body += ast.parse("return current_output_token_limit, current_ai_operation_id, preparation_failure_reason, current_model_index, provider_output_limit").body

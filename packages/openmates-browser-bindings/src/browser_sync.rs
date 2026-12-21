@@ -69,6 +69,12 @@ pub fn sync_message_preview(input_json: &str) -> Result<String, JsValue> {
     js(updates::preview_json(input_json))
 }
 
+/// Notification body of a message (embeds as `[Type]` labels).
+#[wasm_bindgen]
+pub fn sync_notification_body(input_json: &str) -> Result<String, JsValue> {
+    js(openmates_sdk::notification_body::notification_body_json(input_json))
+}
+
 /// Validation of the thinking fields of a recovered message.
 #[wasm_bindgen]
 pub fn sync_thinking_fields(input_json: &str) -> Result<String, JsValue> {

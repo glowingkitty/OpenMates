@@ -420,6 +420,7 @@ const mockWebSocketService = vi.hoisted(() => ({
   sendMessage: vi.fn(),
   notifyDataActivity: vi.fn(),
   isConnected: vi.fn(() => true),
+  getConnectionForSend: vi.fn(() => null),
 }));
 
 const mockEncryptWithChatKey = vi.hoisted(() => vi.fn());

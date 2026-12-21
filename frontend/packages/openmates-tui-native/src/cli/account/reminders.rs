@@ -1,9 +1,15 @@
 //! Thin settings/reminders presentation. Core owns auth, decoding and its one
 //! cancellable 61-second HTTP-429 retry; this module never performs transport.
-use super::super::{global_history::{js_number_string, js_string}, handlers, terminal_text};
+use super::super::{
+    global_history::{js_number_string, js_string},
+    handlers, terminal_text,
+};
 use super::{CliError, CliOutput, Invocation};
 use crate::client::Client;
-use serde::{Serialize, Serializer, ser::{SerializeMap, SerializeSeq}};
+use serde::{
+    Serialize, Serializer,
+    ser::{SerializeMap, SerializeSeq},
+};
 use serde_json::Value;
 use std::fmt::Write;
 
@@ -23,8 +29,11 @@ pub(super) async fn execute(
         .await
         .map_err(settings_error)?;
     if invocation.boolean("json") {
-        let mut stdout = serde_json::to_string_pretty(&JavascriptJson::root(response.value(), response.root_keys()))
-            .map_err(|_| CliError::Client(crate::error::Error::Protocol))?;
+        let mut stdout = serde_json::to_string_pretty(&JavascriptJson::root(
+            response.value(),
+            response.root_keys(),
+        ))
+        .map_err(|_| CliError::Client(crate::error::Error::Protocol))?;
         stdout.push('\n');
         return Ok(CliOutput {
             stdout,
@@ -68,9 +77,17 @@ struct JavascriptJson<'a> {
 }
 impl<'a> JavascriptJson<'a> {
     fn root(value: &'a Value, root_keys: &'a [String]) -> Self {
-        Self { value, root_keys: Some(root_keys) }
+        Self {
+            value,
+            root_keys: Some(root_keys),
+        }
     }
-    fn nested(value: &'a Value) -> Self { Self { value, root_keys: None } }
+    fn nested(value: &'a Value) -> Self {
+        Self {
+            value,
+            root_keys: None,
+        }
+    }
 }
 impl Serialize for JavascriptJson<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -79,7 +96,9 @@ impl Serialize for JavascriptJson<'_> {
             Value::Bool(value) => serializer.serialize_bool(*value),
             Value::String(value) => serializer.serialize_str(value),
             Value::Number(value) => {
-                let number = value.as_f64().filter(|number| number.is_finite())
+                let number = value
+                    .as_f64()
+                    .filter(|number| number.is_finite())
                     .ok_or_else(|| serde::ser::Error::custom("Unsupported presentation number"))?;
                 let token = serde_json::value::RawValue::from_string(js_number_string(number))
                     .map_err(serde::ser::Error::custom)?;
@@ -87,7 +106,9 @@ impl Serialize for JavascriptJson<'_> {
             }
             Value::Array(values) => {
                 let mut sequence = serializer.serialize_seq(Some(values.len()))?;
-                for value in values { sequence.serialize_element(&Self::nested(value))?; }
+                for value in values {
+                    sequence.serialize_element(&Self::nested(value))?;
+                }
                 sequence.end()
             }
             Value::Object(values) => {
@@ -99,7 +120,9 @@ impl Serialize for JavascriptJson<'_> {
                         }
                     }
                 } else {
-                    for (key, value) in values { object.serialize_entry(key, &Self::nested(value))?; }
+                    for (key, value) in values {
+                        object.serialize_entry(key, &Self::nested(value))?;
+                    }
                 }
                 object.end()
             }
@@ -270,8 +293,10 @@ fn billing(
             continue;
         }
         let text = if v.is_object() || v.is_array() {
-            terminal_text(&serde_json::to_string(&JavascriptJson::nested(v))
-                .map_err(|_| CliError::Client(crate::error::Error::Protocol))?)
+            terminal_text(
+                &serde_json::to_string(&JavascriptJson::nested(v))
+                    .map_err(|_| CliError::Client(crate::error::Error::Protocol))?,
+            )
         } else {
             scalar(v)
         };

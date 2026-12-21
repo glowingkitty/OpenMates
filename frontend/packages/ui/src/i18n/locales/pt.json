@@ -9126,16 +9126,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "{count}× dados sensíveis detectados"
+        "text": "{count}× dados pessoais encontrados"
       },
       "banner_description": {
-        "text": "Serão substituídos por marcadores antes do envio. Clique no texto destacado para enviar o original."
+        "text": "O texto destacado é ocultado antes do envio. Toque nele para escolher."
       },
       "undo_all": {
-        "text": "Desfazer todas as substituições"
+        "text": "Manter todo o texto destacado como está"
       },
       "undo_all_short": {
-        "text": "Desfazer tudo"
+        "text": "Manter tudo"
       },
       "click_to_restore": {
         "text": "Clique para manter o original"
@@ -9187,6 +9187,21 @@
       },
       "type_crypto_wallet": {
         "text": "carteira cripto"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Ainda não enviado: mais {count} item encontrado"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Ainda não enviado: mais {count} itens encontrados"
+      },
+      "banner_description_not_sent": {
+        "text": "Confira o novo destaque. Toque nele para mantê-lo ou pressione enviar de novo para ocultá-lo."
+      },
+      "menu_keep_this": {
+        "text": "Manter este"
+      },
+      "menu_never_flag": {
+        "text": "Nunca sinalizar esta palavra"
       }
     },
     "placeholder": {
@@ -19085,6 +19100,86 @@
             "text": "{count}d restantes"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Proteção de privacidade"
+      },
+      "privacy_protection_info": {
+        "text": "Tudo é verificado neste dispositivo. Nada do que você digita é enviado para outro lugar para ser verificado."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Este dispositivo é um pouco lento para a verificação no dispositivo, então só a verificação rápida é executada (e-mails, telefones, números de cartão e de conta, segredos). Digitar continua rápido."
+      },
+      "what_counts_as_personal": {
+        "text": "O que conta como pessoal"
+      },
+      "street_addresses": {
+        "text": "Endereços"
+      },
+      "street_addresses_subtitle": {
+        "text": "Rua com número da casa"
+      },
+      "passport_and_id_numbers": {
+        "text": "Números de passaporte e de documentos"
+      },
+      "city_names": {
+        "text": "Nomes de cidades"
+      },
+      "city_names_subtitle": {
+        "text": "Desativado: “Berlin” sozinho não é pessoal"
+      },
+      "companies_and_organisations": {
+        "text": "Empresas e organizações"
+      },
+      "api_keys_and_secrets": {
+        "text": "Chaves de API e outros segredos"
+      },
+      "never_flagged": {
+        "text": "Nunca sinalizadas"
+      },
+      "add_word": {
+        "text": "Adicionar palavra"
+      },
+      "add_word_placeholder": {
+        "text": "Digite uma palavra e pressione Enter"
+      },
+      "remove_word": {
+        "text": "Remover palavra"
+      },
+      "speech": {
+        "title": {
+          "text": "Voz para texto"
+        },
+        "cloud_toggle": {
+          "text": "Transcrição na nuvem"
+        },
+        "cloud_cost": {
+          "text": "Mais precisa · {credits} créditos/min"
+        },
+        "note_cloud": {
+          "text": "Suas gravações são enviadas ao nosso provedor de voz e convertidas em texto lá. Usa {credits} créditos por minuto."
+        },
+        "note_device": {
+          "text": "Sua fala é convertida em texto neste dispositivo. Nada é enviado e não custa créditos. Um pouco menos precisa que a transcrição na nuvem."
+        },
+        "downloading": {
+          "text": "Baixando o modelo de voz ({size})"
+        },
+        "note_downloading": {
+          "text": "Até o download terminar, a fala é transcrita na nuvem."
+        },
+        "note_waiting_wifi": {
+          "text": "O modelo de voz ({size}) é baixado no Wi-Fi. Até lá, a fala é transcrita na nuvem."
+        },
+        "download_cellular": {
+          "text": "Baixar com dados móveis"
+        },
+        "note_unsupported": {
+          "text": "A transcrição no dispositivo ainda não suporta seu idioma, então a fala é transcrita na nuvem."
+        },
+        "note_unavailable": {
+          "text": "A transcrição no dispositivo não está disponível agora, então a fala é transcrita na nuvem."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22122,6 +22217,9 @@
     },
     "privacy_terms": {
       "text": "Política de privacidade do OpenMates"
+    },
+    "privacy_description_on_device": {
+      "text": "Este dispositivo transcreve o áudio do seu microfone; só o texto vai para a OpenMates (Mistral só se você ativar a transcrição na nuvem). O ElevenLabs v4 Turbo gera a voz do assistente a partir do texto da resposta e das configurações de voz. A conversa usa o roteamento de IA e as habilidades normais da OpenMates. Os provedores podem reter dados das solicitações conforme suas políticas."
     }
   },
   "waiting_list": {

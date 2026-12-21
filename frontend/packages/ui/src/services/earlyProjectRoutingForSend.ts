@@ -9,6 +9,7 @@ import { PROJECT_RUST_CORE } from './projectState/decide';
 import type { PrivacySendReceipt } from './preparedPrivacyForSend';
 import { claimPrewarmedReceipt } from './sendPrivacyPrewarm';
 import { claimPrewarmedProjectInventory } from './projectInventoryPrewarm';
+import { readPersonalTaskPlanContext, type PreparedTaskPlanContext } from './sendTaskPlanPrewarm';
 
 type ProjectRows = Awaited<ReturnType<typeof listFreshProjectsForSend>>;
 type Scope = { workspace: string; teamEpoch: number };
@@ -16,7 +17,7 @@ type Entry = Scope & {
   chatId: string;
   draftChatId: string | null;
 } & (
-  { kind: 'routing'; promise: Promise<ProjectRows> }
+  { kind: 'routing'; promise: Promise<ProjectRows>; taskPlan?: PreparedTaskPlanContext }
   | { kind: 'inventory'; prepared: PreparedPersonalProjectInventory | null;
       privacy?: Promise<PrivacySendReceipt | null> }
 );
@@ -36,6 +37,7 @@ export function beginFreshProjectRoutingForSend(input: {
   messageId: string;
   draftChatId: string | null;
   focused?: true;
+  inlineUnfocused?: boolean;
   recordPhase: (phase: string) => void;
 }): void {
   const scope = personalScope();
@@ -81,8 +83,11 @@ export function beginFreshProjectRoutingForSend(input: {
   // The ACK may arrive after the read has failed. Preserve that rejection for
   // the admitted turn while observing it immediately to avoid an unhandled one.
   void promise.catch(() => undefined);
+  const taskPlan = input.inlineUnfocused ? readPersonalTaskPlanContext(input.chatId) : undefined;
+  void taskPlan?.tasks.catch(() => undefined);
+  void taskPlan?.plan.catch(() => undefined);
   pending.set(input.messageId, { ...scope, kind: 'routing', chatId: input.chatId,
-    draftChatId: input.draftChatId, promise });
+    draftChatId: input.draftChatId, promise, taskPlan });
 }
 
 function observeClickPrivacy(
@@ -111,6 +116,16 @@ function reserve<K extends Entry['kind']>(chatId: string, messageId: string, kin
     return scope && entry.workspace === scope.workspace && entry.teamEpoch === scope.teamEpoch
       ? entry as Extract<Entry, { kind: K }> : null;
   };
+}
+
+/** Share the click's independent Task and Plan work before the routing reservation moves. */
+export function getEarlyPersonalTaskPlanContext(chatId: string, messageId: string): PreparedTaskPlanContext | undefined {
+  const entry = pending.get(messageId);
+  const scope = personalScope();
+  if (entry?.kind === 'routing' && entry.chatId === chatId && scope
+      && entry.workspace === scope.workspace && entry.teamEpoch === scope.teamEpoch) {
+    return entry.taskPlan;
+  }
 }
 
 /** Move ownership to the sender and open the result only after its exact ACK. */

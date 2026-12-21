@@ -99,13 +99,8 @@ enum PushCompletionNoticePolicy {
         } ?? [] : []
         let excerpt = String(lines.joined(separator: "\n").prefix(1200))
         guard !excerpt.isEmpty || title != nil else { return nil }
-        let category = message.category ?? chat.category ?? message.appId
-        let mateName = ChatAssistantIdentityPolicy.explicitDisplayName(message.senderName) ?? category.flatMap { category in
-            let key = "mates.\(category)"
-            let localized = AppStrings.localized(key)
-            return localized == key ? nil : localized
-        }
-        let body = excerpt.isEmpty ? AppStrings.newMessageReceived : [mateName, excerpt].compactMap { $0 }.joined(separator: "\n")
+        // Title is the chat title, body the message text: no Mate name (owner, 19 Dec 2026).
+        let body = excerpt.isEmpty ? AppStrings.newMessageReceived : excerpt
         return .init(title: title, body: body)
     }
 
@@ -597,6 +592,10 @@ final class PushNotificationManager: NSObject, ObservableObject {
     }
     @Published var pendingWorkflowCompletion: WorkflowCompletionRoute?
     @Published var pendingEmbedId: String?
+    /// A tapped notification's web app hash route (web interface only): the chat,
+    /// its message and any Workflow context. `WebShellController` opens it and
+    /// clears it, whether the tap started the app, woke it or arrived in front.
+    @Published var pendingWebShellFragment: String?
     @Published private(set) var replyQueueRevision = 0
     private static let replyLedgerKey = "openmates.notification.replyLedger.v1"
     private var completedReplyIds = Set<String>()
@@ -620,12 +619,16 @@ final class PushNotificationManager: NSObject, ObservableObject {
             guard let self else { throw CancellationError() }
             let publicKey = NotificationPreviewCrypto.loadOrCreatePublicKey()
             var body: [String: Any] = [
-                "token": token, "platform": "apns", "environment": Self.apnsEnvironment,
+                "token": token, "platform": Self.apnsPlatform, "environment": Self.apnsEnvironment,
                 "encryption_version": NotificationPreviewCrypto.encryptionVersion,
                 "device_id": Self.installationID
             ]
             body["alerts_enabled"] = self.permissionAuthorized && context.notificationsEnabled
-            body["preview_enabled"] = context.notificationsEnabled
+            // The device can always open sealed previews. What a preview may show
+            // (chat title, answer text) is the account's choice, applied by the
+            // server before sealing. Tying this to the alert switch turned every
+            // preview off whenever the session profile reported alerts as off.
+            body["preview_enabled"] = true
             var replyBinding: NotificationReplyBinding?
             if let publicKey {
                 body["notification_public_key"] = publicKey
@@ -1223,6 +1226,14 @@ final class PushNotificationManager: NSObject, ObservableObject {
         return created
     }
 
+    static var apnsPlatform: String {
+        #if os(macOS)
+        "macos"
+        #else
+        "ios"
+        #endif
+    }
+
     private static var apnsEnvironment: String {
         #if DEBUG
         "sandbox"
@@ -1473,8 +1484,18 @@ extension PushNotificationManager: UNUserNotificationCenterDelegate {
             Task { @MainActor in
                 defer { completion.complete() }
                 guard categoryIdentifier == Self.NotificationAction.chatMessageCategory,
-                      let route, route.chatID != nil else { return }
-                pendingWorkflowCompletion = route
+                      let route, let chatID = route.chatID else {
+                    NativeDiagnostics.warning("Workflow notification tap had no chat route", category: "push_notifications")
+                    return
+                }
+                if AppInterfaceSettings.shared.mode == .web {
+                    // The web interface opens the Workflow's chat message itself.
+                    NativeDiagnostics.info("Workflow notification tap routed to the web interface", category: "push_notifications")
+                    pendingWebShellFragment = WebShellRoutes.notificationFragment(
+                        chatID: chatID, embedID: nil, messageID: route.messageID, workflow: route)
+                } else {
+                    pendingWorkflowCompletion = route
+                }
                 UnreadMessagesStore.shared.resynchronizeBadge()
             }
             return
@@ -1571,8 +1592,14 @@ extension PushNotificationManager: UNUserNotificationCenterDelegate {
             actionIdentifier == UNNotificationDefaultActionIdentifier {
             NativeDiagnostics.info("Notification open action received", category: "push_notifications")
             completionCatchUpIntent = ChatNotificationCatchUpIntent(chatID: chatId, messageID: messageID)
-            pendingEmbedId = embedId
-            pendingChatId = chatId
+            if AppInterfaceSettings.shared.mode == .web {
+                NativeDiagnostics.info("Notification tap routed to the web interface", category: "push_notifications")
+                pendingWebShellFragment = WebShellRoutes.notificationFragment(
+                    chatID: chatId, embedID: embedId, messageID: messageID, workflow: nil)
+            } else {
+                pendingEmbedId = embedId
+                pendingChatId = chatId
+            }
             // Chat activation clears only its target; retain other unread chats.
             UnreadMessagesStore.shared.resynchronizeBadge()
         }
@@ -1610,5 +1637,57 @@ extension PushNotificationManager: UNUserNotificationCenterDelegate {
         }
         if !deliveredIDs.isEmpty { center.removeDeliveredNotifications(withIdentifiers: deliveredIDs) }
         if !pendingIDs.isEmpty { center.removePendingNotificationRequests(withIdentifiers: pendingIDs) }
+    }
+}
+
+// MARK: Web interface registration (TASK-4146)
+
+/// What the web interface needs to register this installation itself. The web
+/// app posts it to `/v1/notifications/register-device` with its own session, so
+/// the account check stays the server's. The preview key pair stays in the
+/// Keychain; only its public half leaves the device, exactly as in native mode.
+struct WebShellPushRegistration: Equatable, Sendable {
+    let permission: String
+    let token: String?
+    let deviceID: String
+    let environment: String
+    let publicKey: String?
+    let encryptionVersion: String
+}
+
+extension PushNotificationManager {
+    func webShellRegistration(prompt: Bool) async -> WebShellPushRegistration {
+        let center = UNUserNotificationCenter.current()
+        var status = await center.notificationSettings().authorizationStatus
+        if status == .notDetermined, prompt {
+            _ = await requestPermission()
+            status = await center.notificationSettings().authorizationStatus
+        }
+        let permission: String
+        switch status {
+        case .authorized, .provisional, .ephemeral: permission = "granted"
+        case .denied: permission = "denied"
+        default: permission = "default"
+        }
+        // APNs hands out the current token on each registration; the stored one
+        // is only a fallback when this launch has not received one in time.
+        if permission == "granted", installationToken == nil {
+            await registerForRemoteNotifications()
+            for _ in 0..<50 where installationToken == nil {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        let token = installationToken ?? storedDeviceToken()
+        return WebShellPushRegistration(
+            permission: permission, token: permission == "granted" ? token : nil,
+            deviceID: Self.installationID, environment: Self.apnsEnvironment,
+            publicKey: NotificationPreviewCrypto.loadOrCreatePublicKey(),
+            encryptionVersion: NotificationPreviewCrypto.encryptionVersion)
+    }
+
+    private func storedDeviceToken() -> String? {
+        guard let stored = try? KeychainHelper.load(key: Self.deviceTokenKey),
+              let token = String(data: stored, encoding: .utf8), !token.isEmpty else { return nil }
+        return token
     }
 }

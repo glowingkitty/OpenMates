@@ -15,6 +15,12 @@ boundary_and_history:
   assertion_ids:
   - events-search.request.validated
   - events-search.discovery.web-pages
+- id: events-search-congress-live-schedule
+  given: Alice asks for lockpicking workshops at 40C3 while the congress is on.
+  when: Events Search reads the organizers' merged schedule and Hub feed, refreshed within the last 15 minutes.
+  then: Each result says "At 40C3 · ticket required", shows time and room (or "room to be announced") and links to the
+    official event page.
+  assertion_ids: [events-search.conference.live-schedule]
 - id: events-search-providers-explicit
   given: Alice explicitly selects an unavailable event provider.
   when: Events search processes that request.

@@ -6,7 +6,7 @@ single consenting account. Redis is the pilot's authoritative, expiring store.
 
 import os
 from enum import StrEnum
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -41,6 +41,33 @@ class Step(StrEnum):
     CHAT_HISTORY_TASK_STARTED = "chat-history-task-started"
     CHAT_LOAD_STARTED = "chat-load-started"
     CHAT_FIRST_MESSAGE_APPEARED = "chat-first-message-appeared"
+    RESUME_HANDLER_STARTED = "resume-handler-started"
+    RESUME_ACCOUNT_CHECKED = "resume-account-checked"
+    RESUME_WELCOME_WORK_SCHEDULED = "resume-welcome-work-scheduled"
+    RESUME_SYNC_ACTIVATED = "resume-sync-activated"
+    RESUME_HANDLER_RETURNED = "resume-handler-returned"
+    RESUME_MAIN_QUEUE_TURN = "resume-main-queue-turn"
+    # Web interface (the web app inside the app's web view, TASK-6546): cold
+    # start from the tap, and a return from the background ("resume" steps).
+    SHELL_APP_INIT = "shell-app-init"
+    SHELL_LAUNCH_FINISHED = "shell-launch-finished"
+    SHELL_WEBVIEW_CREATED = "shell-webview-created"
+    SHELL_LOAD_STARTED = "shell-load-started"
+    SHELL_PAGE_COMMITTED = "shell-page-committed"
+    SHELL_HTML_RECEIVED = "shell-html-received"
+    SHELL_HTML_PARSED = "shell-html-parsed"
+    SHELL_SCRIPTS_STARTED = "shell-scripts-started"
+    SHELL_FIRST_PAINT = "shell-first-paint"
+    SHELL_LANGUAGE_READY = "shell-language-ready"
+    SHELL_PAGE_MOUNTED = "shell-page-mounted"
+    SHELL_START_SCREEN_READY = "shell-start-screen-ready"
+    SHELL_CHAT_LIST_SHOWN = "shell-chat-list-shown"
+    SHELL_CHAT_VISIBLE = "shell-chat-visible"
+    SHELL_SESSION_CONFIRMED = "shell-session-confirmed"
+    SHELL_SOCKET_OPENED = "shell-socket-opened"
+    SHELL_SYNC_COMPLETE = "shell-sync-complete"
+    SHELL_RESUME_PAINTED = "shell-resume-painted"
+    SHELL_RESUME_SOCKET_OPENED = "shell-resume-socket-opened"
 
 
 class Timing(BaseModel):
@@ -50,13 +77,45 @@ class Timing(BaseModel):
     elapsed_ms: int = Field(strict=True, ge=0, le=120_000)
 
 
+class StackFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    binary_uuid: UUID
+    offset: int = Field(strict=True, ge=0, le=2**40)
+    depth: int = Field(strict=True, ge=0, le=63)
+
+
+class Hang(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    duration_ms: int = Field(strict=True, ge=0, le=120_000)
+    frames: list[StackFrame] = Field(max_length=64)
+
+
+class LaunchBucket(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    class Kind(StrEnum):
+        FIRST_DRAW = "first-draw"
+        RESUME = "resume"
+
+    kind: Kind
+    start_ms: int = Field(strict=True, ge=0, le=120_000)
+    end_ms: int = Field(strict=True, ge=0, le=120_000)
+    count: int = Field(strict=True, gt=0, le=1_000_000)
+
+
 class Timeline(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    timings: list[Timing] = Field(min_length=1, max_length=len(Step))
+    timings: list[Timing] = Field(default_factory=list, max_length=len(Step))
+    hangs: list[Hang] = Field(default_factory=list, max_length=4)
+    launch_metrics: list[LaunchBucket] = Field(default_factory=list, max_length=32)
 
     @model_validator(mode="after")
     def unique_steps(self) -> "Timeline":
+        if not (self.timings or self.hangs or self.launch_metrics):
+            raise ValueError("Empty performance sample")
         if len({timing.step for timing in self.timings}) != len(self.timings):
             raise ValueError("Repeated timing step")
         return self
@@ -105,7 +164,7 @@ async def store_timeline(
         CONSENT_KEY,
         SAMPLE_PREFIX + uuid4().hex,
         str(user.id),
-        timeline.model_dump_json(),
+        timeline.model_dump_json(exclude_unset=True),
         RETENTION_SECONDS,
     )
     if not accepted:

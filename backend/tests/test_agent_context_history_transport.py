@@ -163,7 +163,7 @@ async def test_next_turn_handler_recache_and_queued_worker_transport_remove_priv
     cache.get.return_value = 'next-user'
     focus_history = await rebuild_focus_continuation_history(
         cache_service=cache,
-        encryption_service=SimpleNamespace(decrypt_with_user_key=AsyncMock(return_value='decrypted')),
+        encryption_service=SimpleNamespace(decrypt_with_user_key=AsyncMock(return_value='decrypted'), decrypt_many_with_user_key=AsyncMock(side_effect=lambda cts, _k: ['decrypted'] * len(cts))),
         pending_context={'user_id': 'owner', 'chat_id': 'chat', 'message_id': 'next-user'},
         user_vault_key_id='vault-key',
     )

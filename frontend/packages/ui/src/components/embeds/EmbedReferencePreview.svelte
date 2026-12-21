@@ -19,6 +19,7 @@
   import { getEmbedRenderer } from '../enter_message/extensions/embed_renderers';
   import { disposeEmbedTree } from '../enter_message/extensions/embed_renderers/mountedEmbedLifecycle';
   import { normalizeEmbedType } from '../../data/embedRegistry.generated';
+  import { attachEmbedLoadingPlaceholder } from './embedLoadingPlaceholder';
   import InteractiveQuestionContainer from '../interactive_questions/InteractiveQuestionContainer.svelte';
   import type { InteractiveQuestionPayload } from '../interactive_questions/types';
   import { parseInteractiveQuestionPayloadCandidate } from '../interactive_questions/utils/questionState';
@@ -38,6 +39,21 @@
 
   let containerEl = $state<HTMLElement | null>(null);
   let errorText = $state<string | null>(null);
+
+  // Small previews hold the result card's size with the embed loading placeholder until
+  // the preview mounts (TASK-3650); an error replaces it. Large previews keep their own
+  // placeholder in EmbedPreviewLarge.
+  let detachLoadingPlaceholder: (() => void) | null = null;
+  $effect(() => {
+    const holding = loading && !errorText && variant !== 'large' && !!containerEl;
+    if (holding && !detachLoadingPlaceholder && containerEl) {
+      detachLoadingPlaceholder = attachEmbedLoadingPlaceholder(containerEl);
+    } else if (!holding && detachLoadingPlaceholder) {
+      detachLoadingPlaceholder();
+      detachLoadingPlaceholder = null;
+    }
+  });
+  onDestroy(() => detachLoadingPlaceholder?.());
   let loading = $state(true);
   let mountedPreviewComponent: ReturnType<typeof mount> | null = null;
 
@@ -448,7 +464,7 @@
 </script>
 
 <div class="embed-reference-preview embed-reference-preview--{variant}">
-  {#if loading}
+  {#if loading && variant === 'large'}
     <div class="embed-reference-preview-placeholder">Loading preview...</div>
   {/if}
 

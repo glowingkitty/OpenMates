@@ -328,6 +328,40 @@ final class AppSessionCoordinator: ObservableObject {
     }
 }
 
+/// The native interface's client runtime: the client core, its chat list and
+/// window, chat actions and drafts. Started once, at launch or on a switch back
+/// from the web interface.
+@MainActor
+enum NativeInterfaceRuntime {
+    private(set) static var isLaunched = false
+
+    static func launchIfNeeded() {
+        guard !isLaunched else { return }
+        isLaunched = true
+        // The client core, its cache and its listener exist from app start,
+        // and so do its chat list, which holds the cached list before the network,
+        // and its chat window, the message source of the open chat, and its chat
+        // actions (send, edit, stop, delete, fork), which stream into that window,
+        // and its composer drafts (save, clear).
+        #if OPENMATES_CORE_TEST_SUPPORT
+        // UI-test fixtures: the core starts over seeded rows; `launch()` keeps it.
+        _ = CoreUITestSeed.launchIfRequested()
+        #endif
+        CoreSession.launch()
+        CoreChatList.launch()
+        CoreChatWindow.launch()
+        CoreChatActions.launch()
+        CoreDrafts.launch()
+        #if OPENMATES_CORE_TEST_SUPPORT
+        CoreUITestSeed.startIfLaunched()
+        #endif
+        #if DEBUG && os(iOS)
+        // Realistic chat-open benchmark probe; waits for the first window itself.
+        Task { @MainActor in DevChatOpenProbe.shared.installIfRequested() }
+        #endif
+    }
+}
+
 /// Language refresh can suspend on the network independently of session restore.
 @MainActor
 enum NativeAppStartup {
@@ -465,6 +499,7 @@ struct OpenMatesApp: App {
     @StateObject private var pushManager = PushNotificationManager.shared
     @StateObject private var locManager = LocalizationManager.shared
     @StateObject private var offlineStore = OfflineStore.shared
+    @StateObject private var interfaceSettings = AppInterfaceSettings.shared
 
     #if os(iOS)
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
@@ -476,6 +511,9 @@ struct OpenMatesApp: App {
     init() {
         NativeStartupTimings.beginLaunch()
         defer { NativeStartupTimings.mark(.appInitFinished) }
+        #if os(iOS)
+        WebShellLaunchTimes.mark(.appInit)
+        #endif
         #if DEBUG
         if NativeStartupBenchmark.isEnabled {
             _ = NativeStartupBenchmark.appEntryUptimeMS
@@ -502,22 +540,12 @@ struct OpenMatesApp: App {
         // and its chat window, the message source of the open chat, and its chat
         // actions (send, edit, stop, delete, fork), which stream into that window,
         // and its composer drafts (save, clear).
-        #if OPENMATES_CORE_TEST_SUPPORT
-        // UI-test fixtures: the core starts over seeded rows; `launch()` keeps it.
-        _ = CoreUITestSeed.launchIfRequested()
-        #endif
-        CoreSession.launch()
-        CoreChatList.launch()
-        CoreChatWindow.launch()
-        CoreChatActions.launch()
-        CoreDrafts.launch()
-        #if OPENMATES_CORE_TEST_SUPPORT
-        CoreUITestSeed.startIfLaunched()
-        #endif
-        #if DEBUG && os(iOS)
-        // Realistic chat-open benchmark probe; waits for the first window itself.
-        Task { @MainActor in DevChatOpenProbe.shared.installIfRequested() }
-        #endif
+        // The web interface (TASK-4146) runs the web app's own client; the native
+        // client core starts only for the native interface or a switch back to it.
+        if AppInterfaceSettings.launchMode() == .native {
+            NativeInterfaceRuntime.launchIfNeeded()
+        }
+        // Hang reports stay on in both interfaces so they can be compared.
         NativeMetricKitReporter.shared.start()
     }
 
@@ -546,6 +574,8 @@ struct OpenMatesApp: App {
         // The saved account preference must not override that comparison state.
         if DevPreviewLaunchConfiguration.current != nil { return nil }
         #endif
+        // The web page owns its theme in the web interface; the shell follows it.
+        if interfaceSettings.mode == .web { return nil }
         return themeManager.resolvedScheme
     }
 
@@ -578,9 +608,19 @@ struct OpenMatesApp: App {
                         KeychainHelper.debugSelfTest()
                     }
                     #endif
+                    guard interfaceSettings.mode == .native else {
+                        await locManager.restoreSavedLanguage()
+                        return
+                    }
                     await NativeAppStartup.run(
                         restoreSession: { [authManager] in await authManager.checkSession() },
                         refreshTranslations: { [locManager] in await locManager.restoreSavedLanguage() })
+                }
+                .onChange(of: interfaceSettings.mode) { _, mode in
+                    // Switching back to native mid-session starts its runtime and restores its session.
+                    guard mode == .native, !NativeInterfaceRuntime.isLaunched else { return }
+                    NativeInterfaceRuntime.launchIfNeeded()
+                    Task { await authManager.checkSession() }
                 }
                 .onChange(of: authManager.state) { _, newState in
                     #if DEBUG
@@ -1489,6 +1529,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         PushNotificationManager.shared.configureForLaunch()
         application.shortcutItems = AppQuickAction.shortcutItems
+        WebShellLaunchTimes.mark(.launchFinished)
+        // Web interface (TASK-6546): create the web view and request the start
+        // page now, while SwiftUI builds its first frame, instead of when the
+        // view first appears. A background launch (push, refresh) does not.
+        if AppInterfaceSettings.launchMode() == .web, application.applicationState != .background {
+            WebShellController.shared.startIfNeeded()
+        }
         Task {
             await LocalModelStore.shared.waitUntilRestored()
             await LocalModelLiveActivityCoordinator.shared.reconcileRestoredDownloads()

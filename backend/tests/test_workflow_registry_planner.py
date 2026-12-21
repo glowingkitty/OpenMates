@@ -565,24 +565,23 @@ async def test_unused_jev_check_candidates_do_not_force_a_check_or_correction(mo
 
 # contract-test: supporting surface=rest_api assertions=workflows.authoring.compact-plan
 @pytest.mark.asyncio
-async def test_price_filter_completes_without_a_check_despite_jev_control_hints(monkeypatch):
+async def test_calorie_filter_completes_without_a_check_despite_jev_control_hints(monkeypatch):
     configure(monkeypatch, check_mode="both", chat_delivery=False,
-              capability_ids=("shopping.search_products", "weather.forecast", "ai.ask"))
-    raw = {"operation": "create", "title": "Headphones", "description": "Matching products under 150 euros",
+              capability_ids=("nutrition.search_recipes", "weather.forecast", "ai.ask"))
+    raw = {"operation": "create", "title": "Light dinners", "description": "Matching recipes under 600 calories",
            "icon": "help-circle", "schedule": {"type": "weekly", "time": "18:00", "weekdays": ["friday"]},
-           "steps": [{"kind": "app", "id": "products", "capability": "shopping.search_products", "input": {
-               "requests": [{"query": "noise-cancelling headphones", "category": "electronics",
-                             "country": "de", "max_price": 150}]}},
-                     {"kind": "send", "id": "delivery", "title": "Headphones", "message": [
-                         {"ref": {"step": "products", "field": "results"}}]}]}
+           "steps": [{"kind": "app", "id": "recipes", "capability": "nutrition.search_recipes", "input": {
+               "requests": [{"query": "vegetarian dinner", "calories": "100-600"}]}},
+                     {"kind": "send", "id": "delivery", "title": "Light dinners", "message": [
+                         {"ref": {"step": "recipes", "field": "results"}}]}]}
     author = Author(raw)
     result = await module.WorkflowRegistryPlanner(secrets_manager=None)._plan(
-        "Every Friday at 18:00 UTC find headphones under 150 euros and send the matching products in chat",
+        "Every Friday at 18:00 UTC find vegetarian dinner recipes under 600 calories and send the matching recipes in chat",
         {"timezone": "UTC"}, object(), author)
     assert result["action"] == "create_workflow" and author.calls == 1
     assert [node["type"] for node in result["graph"]["nodes"]] == [
         "schedule_trigger", "app_skill_action", "send_chat_message"]
-    assert result["graph"]["nodes"][1]["config"]["input"]["requests"][0]["max_price"] == 150
+    assert result["graph"]["nodes"][1]["config"]["input"]["requests"][0]["calories"] == "100-600"
 
 
 # contract-test: supporting surface=rest_api assertions=workflows.authoring.compact-plan

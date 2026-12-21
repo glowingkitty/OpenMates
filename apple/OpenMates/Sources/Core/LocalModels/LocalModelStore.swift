@@ -965,7 +965,9 @@ final class LocalModelStore: ObservableObject {
         // stale staging is discarded, and active owners are never disturbed.
         var pendingInstalls: [LocalModelPendingInstall] = []
         if jobs.isEmpty, let entries = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
-            for entry in entries where entry.lastPathComponent.hasPrefix("partial-") {
+            // On-device speech stages its own model under `partial-voz-` (VozModelStore).
+            for entry in entries where entry.lastPathComponent.hasPrefix("partial-")
+                && !entry.lastPathComponent.hasPrefix("partial-voz-") {
                 if recoverBackgroundDownloads,
                    let data = try? Data(contentsOf: entry.appendingPathComponent(".pending-install.json")),
                    let pending = try? JSONDecoder().decode(LocalModelPendingInstall.self, from: data),

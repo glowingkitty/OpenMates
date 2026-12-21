@@ -26,6 +26,52 @@ import httpx
 import pytest
 from PIL import Image
 
+
+def _ensure_importable_redis() -> None:
+    """Make ``redis.exceptions`` importable before test modules install stubs.
+
+    Many test modules install a bare ``redis`` stub when ``redis`` is not yet in
+    ``sys.modules``. A stub that is not a package breaks product modules that
+    use ``from redis.exceptions import ...`` (collection ImportError). Import
+    the real package when it is installed; otherwise register a stub package
+    that carries the exception submodule.
+    """
+    import importlib.util
+    import sys
+    import types
+
+    if "redis" in sys.modules:
+        return
+    if importlib.util.find_spec("redis") is not None:
+        import redis  # noqa: F401  (side effect: real package wins over stubs)
+        import redis.asyncio  # noqa: F401
+        import redis.exceptions  # noqa: F401
+        return
+    redis_stub = types.ModuleType("redis")
+    redis_stub.__path__ = []  # marks the stub as a package so submodules import
+    redis_asyncio_stub = types.ModuleType("redis.asyncio")
+    redis_exceptions_stub = types.ModuleType("redis.exceptions")
+    redis_exceptions_stub.RedisError = Exception
+    redis_exceptions_stub.ConnectionError = ConnectionError
+    redis_exceptions_stub.TimeoutError = TimeoutError
+    redis_exceptions_stub.ResponseError = Exception
+    redis_exceptions_stub.WatchError = Exception
+
+    class _UnusedRedis:
+        def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+            raise AssertionError("real Redis is not used by these unit tests")
+
+    redis_asyncio_stub.Redis = _UnusedRedis
+    redis_stub.Redis = _UnusedRedis
+    redis_stub.asyncio = redis_asyncio_stub
+    redis_stub.exceptions = redis_exceptions_stub
+    sys.modules["redis"] = redis_stub
+    sys.modules["redis.asyncio"] = redis_asyncio_stub
+    sys.modules["redis.exceptions"] = redis_exceptions_stub
+
+
+_ensure_importable_redis()
+
 try:
     from dotenv import load_dotenv
 except ImportError:
@@ -295,3 +341,56 @@ def _no_kept_project_source_rows():
     project_source_rows_memo.clear()
     yield
     project_source_rows_memo.clear()
+
+
+_CI_STORE_AND_MAIL_ENV = (
+    "CI",
+    "CI_MAIL_CAPTURE",
+    "OPENMATES_CI_ISOLATED",
+    "OPENMATES_CI_MAIL_CAPTURE",
+    "S3_ENDPOINT_URL",
+)
+
+
+@pytest.fixture(autouse=True)
+def _newsletter_tests_start_outside_the_isolated_ci_stack(request, monkeypatch):
+    """Newsletter tests state their own store and mail-capture mode.
+
+    The isolated CI runner exports CI indicators that switch the newsletter
+    publisher to the CI object store and the mail policy to capture mode. The
+    production guards stay unchanged; tests that cover the CI mode set these
+    variables themselves.
+    """
+    if "newsletter" not in request.module.__name__:
+        return
+    for key in _CI_STORE_AND_MAIL_ENV:
+        monkeypatch.delenv(key, raising=False)
+
+
+@pytest.fixture
+def tariff_review_clock(request, monkeypatch):
+    """Pin the cache-tariff admission clock inside the catalogs' review windows.
+
+    Provider catalogs carry evidence-review windows for verified cache tariffs
+    and production admission fails closed once they lapse. Tests that exercise
+    the catalog's own tariffs through ``snapshot_model_tariff`` would otherwise
+    start failing on the review deadline day. A module may set ``TARIFF_TODAY``
+    (a ``datetime.date``) to pick another date in the window it needs.
+    """
+    from datetime import date as real_date
+
+    from backend.shared.python_utils import billing_utils
+
+    pinned = getattr(request.module, "TARIFF_TODAY", real_date(2026, 12, 5))
+
+    class PinnedDate(real_date):
+        @classmethod
+        def today(cls):
+            return pinned
+
+    monkeypatch.setattr(billing_utils, "date", PinnedDate)
+    # Tariff resolution (config_manager.get_model_pricing) lapses cache tariffs on its own clock.
+    from backend.shared.python_utils import model_pricing
+
+    monkeypatch.setattr(model_pricing, "utc_today", lambda: pinned)
+    return pinned

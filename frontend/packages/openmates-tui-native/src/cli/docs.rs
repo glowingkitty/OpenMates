@@ -138,7 +138,9 @@ pub async fn execute(
     if privacy_cmd::supported(i) {
         return privacy_cmd::execute(i);
     }
-    if super::utility::is_network_public(i) { return super::utility::execute_public(i).await; }
+    if super::utility::is_network_public(i) {
+        return super::utility::execute_public(i).await;
+    }
     if super::account::connected_accounts::is_public(i) {
         return super::account::connected_accounts::execute_public(i);
     }
@@ -311,7 +313,11 @@ async fn wiki(i: &Invocation, client: &mut Client) -> Result<CliOutput, CliError
         Err(Error::Cancelled) => return Err(Error::Cancelled.into()),
         Err(_) => None,
     };
-    let guide_value = suggestions.as_ref().map(serde_json::to_value).transpose().map_err(Error::from)?;
+    let guide_value = suggestions
+        .as_ref()
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(Error::from)?;
     summary = openmates_sdk::client::compose_wikipedia_article(summary, guide_value.as_ref())?;
     if i.boolean("json") {
         return CliOutput::json(&summary);

@@ -190,17 +190,12 @@ _SKILL_FIXTURES: tuple[
 
 def _declared_schema(capability_id: str) -> dict[str, Any]:
     capability = WorkflowCapabilityRegistry(_FilesystemWorkflowMetadataRegistry()).get_capability(capability_id)
-    if capability_id in {"events.search", "travel.get_flight", "openmates.get-docs"}:
+    if capability_id in {"travel.get_flight", "openmates.get-docs"}:
         # Paused execution must not retire the schema of already-saved results.
         assert not capability.enabled
         assert capability.reason == "WORKFLOW_SKILL_NOT_REGISTERED"
-        if capability_id == "events.search":
-            source = _FilesystemWorkflowMetadataRegistry().get_metadata("events")
-            skill = next(item for item in source["skills"] if item["id"] == "search")
-            schema = skill["workflow"]["output_schema"]
-        else:
-            classifications = yaml.safe_load(WORKFLOW_CLASSIFICATION_FILE.read_text())["capabilities"]
-            schema = classifications[capability_id]["output_schema"]
+        classifications = yaml.safe_load(WORKFLOW_CLASSIFICATION_FILE.read_text())["capabilities"]
+        schema = classifications[capability_id]["output_schema"]
         assert isinstance(schema, dict)
         return schema
     if capability_id == "openmates.share-usecase":

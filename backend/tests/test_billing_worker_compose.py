@@ -92,8 +92,8 @@ def test_api_image_packages_worker_and_billing_translation_runtime() -> None:
     dockerfile = API_DOCKERFILE.read_text(encoding="utf-8")
 
     assert "gosu" in dockerfile
-    assert "groupadd --system celeryuser" in dockerfile
-    assert "useradd --system --gid celeryuser" in dockerfile
+    assert "groupadd --gid 1000 celeryuser" in dockerfile
+    assert "useradd --uid 1000 --gid celeryuser" in dockerfile
     assert "frontend/packages/ui/src/i18n/locales" in dockerfile
 
 

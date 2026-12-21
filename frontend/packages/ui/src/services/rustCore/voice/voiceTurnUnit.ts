@@ -6,6 +6,7 @@
  * (voice_turn_commit); the prepared turn lives in wasm behind `voiceId`, so
  * no secret crosses this unit.
  */
+import { traceWorker } from '../workerTrace';
 import type { UnitInstallContext } from '../host/sharedWorkerProtocol';
 import { serveUnitPort, UnitRefusal, type UnitHandlers } from '../host/unitPort';
 import { borrowCoreClient } from '../drafts/coreClientBorrow';
@@ -64,6 +65,7 @@ export function createVoiceTurnHandlers(principal: string, deps: VoiceTurnDeps,
 	lifetime: AbortSignal): UnitHandlers<VoiceTurnProtocol> {
 	async function withClient<T>(run: (client: VoiceTurnClient, handle: string, generation: number) => Promise<T> | T,
 		drainSocketFrames = true): Promise<T> {
+		traceWorker('borrow', 'voice-turn');
 		const borrow = await deps.borrow(principal, lifetime, VOICE_TURN_BORROW_TIMEOUT_MS, drainSocketFrames);
 		if (borrow === 'none') throw new UnitRefusal('not_admitted');
 		if (borrow === 'busy') throw new UnitRefusal('core_busy');

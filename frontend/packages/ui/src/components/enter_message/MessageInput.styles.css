@@ -21,6 +21,11 @@
   letter-spacing: inherit;
 }
 
+/* Found by the final check at send: the message was not sent, the user has not seen this yet. */
+:global(.ProseMirror .pii-highlight.new) {
+  outline: 2px solid var(--color-warning);
+}
+
 /* Live-dictated text sweeps a gradient while the recording's correction pass
    runs; the recording pill below keeps its colored background meanwhile. */
 :global(.ProseMirror .recording-transcript-processing) {
@@ -591,8 +596,16 @@
   padding-top: 0.5rem;
   color: var(--color-font-tertiary);
   line-height: 1.6;
-  white-space: pre-wrap;
   pointer-events: none;
+}
+
+.composer-ghost-copy {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: clip;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 

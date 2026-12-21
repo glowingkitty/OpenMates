@@ -13,7 +13,7 @@ vi.mock('../projectService', () => api);
 vi.mock('../../demo_chats', () => ({ isDemoChat: () => false, isLegalChat: () => false, isPublicChat: () => false }));
 vi.mock('../../config/api', () => ({ getApiEndpoint: (path: string) => path }));
 vi.mock('../../message_parsing/utils', () => ({ computeSHA256: async (id: string) => `hash:${id}` }));
-vi.mock('../../stores/teamStore', () => ({ getActiveTeamContextSnapshot: () => context }));
+vi.mock('../../stores/teamStore', () => ({ getActiveTeamContextSnapshot: () => context, setActiveTeamContext: vi.fn(), TEAMS_UPDATED_EVENT: 'openmates:teams-updated' }));
 vi.mock('../../stores/userProfile', async () => ({ userProfile: (await import('svelte/store')).writable({ user_id: 'organize-test' }) }));
 vi.mock('../chatMetadataCache', () => ({ chatMetadataCache: { getDecryptedMetadata: async (chat: Chat) => ({ title: chat.title }) } }));
 vi.mock('../projectBrowserEvents', () => ({ broadcastProjectFilesChanged: vi.fn() }));

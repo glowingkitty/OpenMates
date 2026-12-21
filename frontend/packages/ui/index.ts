@@ -182,6 +182,8 @@ export { handleNotebookRunOutputSyncedImpl } from "./src/services/handlersNotebo
 export { handleMessageHighlightAddedImpl } from "./src/services/handlersMessageHighlights";
 export { shareMetadataQueue } from "./src/services/shareMetadataQueue"; // Export share metadata queue service
 export { pushNotificationService } from "./src/services/pushNotificationService"; // Export push notification service
+export { startNativeAppShell, isNativeAppShell, nativeHaptic, reportNativeAppShellKept, consumeNativeRoutes } from "./src/services/nativeAppShell"; // Apple app web interface bridge (TASK-4146)
+export type { NativeHapticCue } from "./src/services/nativeAppShell";
 export {
   saveSharedChatKey,
   getSharedChatKey,

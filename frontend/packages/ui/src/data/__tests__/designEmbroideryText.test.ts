@@ -46,7 +46,7 @@ describe('design.embroidery text and content reading', () => {
 			notes: [{ code: 'tiny_details_removed', text: '3 detail(s) too small to sew left out', count: 3 }, { code: 'scaled', text: 'x' }],
 		});
 		expect(design.aesNonce).toBe('bm9uY2U=');
-		expect(design.notes[0]).toEqual({ code: 'tiny_details_removed', text: '3 detail(s) too small to sew left out', count: 3 });
+		expect(design.notes[0]).toEqual({ code: "tiny_details_removed", text: "3 detail(s) too small to sew left out", count: 3, mm: null });
 		expect(design.notes[1].count).toBeNull();
 		expect(noteTranslationKey('tiny_details_removed')).toBe('embeds.design.embroidery.note.tiny_details_removed');
 		expect(noteTranslationKey('unsolved_live_text')).toBe('embeds.design.embroidery.note.unsolved_live_text');

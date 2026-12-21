@@ -1,0 +1,25 @@
+schema_version: 2
+profile: concise
+id: chat-live-activities
+title: Live Activities for running chats
+status: draft
+goal: >-
+  Show all running parent chats in one Live Activity on the iPhone Lock Screen and in the Dynamic Island.
+  Review the calibrated web preview first, then prove the approved native design on the simulator and ship it in TestFlight.
+scope:
+  - Preview Lock Screen, compact, minimal and expanded Dynamic Island, and Apple Watch Smart Stack.
+  - List parent runs in sidebar-style rows, with chats waiting on a question, choice or approval ahead of other active chats.
+  - Fit up to three leading rows and a +N more link within the Lock Screen limit. Show two rows in the expanded Island and the total with a waiting indicator in compact and minimal presentations.
+  - Put Open on the far right and Stop immediately to its left. Arm Stop for four seconds for a single run and require a second tap with authentication.
+  - Reuse authenticated Apple chat routing, APNs delivery infrastructure, and the existing chat cancellation path.
+  - Use the existing encrypted Active Chats widget snapshot policy for local display, including hidden chat redaction.
+  - Replace the retired processing ActivityKit path with a dedicated attribute type. Preserve downloads, saved memories and voice call activities.
+  - Keep titles and mate artwork local to the phone. Send generic status, an approved app-skill label when relevant, and timing for remote starts and updates. Keep message text out of every ActivityKit push.
+  - Resolve chat routing from the authenticated device inventory. Open the full running list when a pushed row cannot yet be identified and keep Stop unavailable for that row. Require account and current run checks before cancelling.
+  - Coalesce routine updates, end on terminal state, and replace near the system expiry only while the same run remains eligible.
+  - Update the Apple Live Activities and Apple notifications Specifications, example payloads and relevant tests with implementation.
+verification:
+  - Review the deployed web proposal and record the owner's approval before native implementation.
+  - Verify APNs lifecycle and payload privacy in isolated CI, including device revocation, terminal state, token rotation, duplicate delivery, parent filtering, remote starts and payload byte limits.
+  - Capture native presentation and routing evidence on the simulator with the shared Apple queue.
+  - Verify the exact dev revision and record the TestFlight release through the Mac queue.

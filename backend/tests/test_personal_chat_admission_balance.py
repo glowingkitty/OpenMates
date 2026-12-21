@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from backend.apps.ai.processing import preprocessor
+from backend.apps.ai.processing import chat_turn_setup_reads, preprocessor
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
 from backend.core.api.app.services.billing_service import BillingService
 from backend.core.api.app.utils import server_mode
@@ -107,8 +107,11 @@ async def test_admission_does_not_repair_projection_after_lock_loss():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("prefetch", [False, True])
 @pytest.mark.parametrize("balance,admitted", [(1, True), (0, False), (-1, False), (-500, False)])
-async def test_personal_preprocessor_stops_before_provider_when_balance_not_positive(monkeypatch, balance, admitted):
+async def test_personal_preprocessor_stops_before_provider_when_balance_not_positive(
+    monkeypatch, balance, admitted, prefetch,
+):
     class ReachedRouting(Exception):
         pass
 
@@ -125,6 +128,9 @@ async def test_personal_preprocessor_stops_before_provider_when_balance_not_posi
     monkeypatch.setattr(server_mode, "is_payment_enabled", lambda: True)
     monkeypatch.setattr(BillingService, "get_authoritative_personal_balance", balance_read)
     monkeypatch.setattr(preprocessor, "load_skill_ledger", load_ledger)
+    if prefetch:
+        await chat_turn_setup_reads.start_personal_credit_read(request, cache, None, None)
+        load_ledger.assert_not_awaited()
 
     kwargs = dict(
         request_data=request, base_instructions={}, skill_config=SimpleNamespace(),
@@ -145,7 +151,8 @@ async def test_personal_preprocessor_stops_before_provider_when_balance_not_posi
 
 
 @pytest.mark.asyncio
-async def test_personal_preprocessor_fails_closed_when_balance_unavailable(monkeypatch):
+@pytest.mark.parametrize("prefetch", [False, True])
+async def test_personal_preprocessor_fails_closed_when_balance_unavailable(monkeypatch, prefetch):
     request = AskSkillRequest(
         chat_id="chat-test", message_id="message-test", user_id=USER_ID,
         user_id_hash=USER_HASH,
@@ -159,10 +166,12 @@ async def test_personal_preprocessor_fails_closed_when_balance_unavailable(monke
         AsyncMock(side_effect=ValueError("No decryptable balance")),
     )
     monkeypatch.setattr(preprocessor, "load_skill_ledger", load_ledger)
+    cache = SimpleNamespace(get_user_by_id=AsyncMock(return_value={"credits": 100}))
+    if prefetch:
+        chat_turn_setup_reads.start_personal_credit_read(request, cache, None, None)
     result = await preprocessor.handle_preprocessing(
         request_data=request, base_instructions={}, skill_config=SimpleNamespace(),
-        cache_service=SimpleNamespace(get_user_by_id=AsyncMock(return_value={"credits": 100})),
-        secrets_manager=None, directus_service=None, encryption_service=None,
+        cache_service=cache, secrets_manager=None, directus_service=None, encryption_service=None,
     )
     assert result.can_proceed is False
     assert result.rejection_reason == "credit_balance_unavailable"
@@ -170,7 +179,8 @@ async def test_personal_preprocessor_fails_closed_when_balance_unavailable(monke
 
 
 @pytest.mark.asyncio
-async def test_auto_topup_must_raise_authoritative_balance_before_admission(monkeypatch):
+@pytest.mark.parametrize("prefetch", [False, True])
+async def test_auto_topup_must_raise_authoritative_balance_before_admission(monkeypatch, prefetch):
     request = AskSkillRequest(
         chat_id="chat-test", message_id="message-test", user_id=USER_ID,
         user_id_hash=USER_HASH,
@@ -188,6 +198,10 @@ async def test_auto_topup_must_raise_authoritative_balance_before_admission(monk
     monkeypatch.setattr(BillingService, "_trigger_low_balance_topup", trigger)
     monkeypatch.setattr(preprocessor, "load_skill_ledger", load_ledger)
     monkeypatch.setattr(preprocessor.asyncio, "sleep", AsyncMock())
+    if prefetch:
+        await chat_turn_setup_reads.start_personal_credit_read(request, cache, None, None)
+        trigger.assert_not_awaited()
+        load_ledger.assert_not_awaited()
 
     result = await preprocessor.handle_preprocessing(
         request_data=request, base_instructions={}, skill_config=SimpleNamespace(),
@@ -198,3 +212,22 @@ async def test_auto_topup_must_raise_authoritative_balance_before_admission(monk
     assert balance_read.await_count == 2
     trigger.assert_awaited_once_with(USER_ID, cached_user)
     load_ledger.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_personal_credit_gate_discards_stale_read(monkeypatch):
+    request = AskSkillRequest(
+        chat_id="chat-test", message_id="message-test", user_id=USER_ID,
+        user_id_hash=USER_HASH, message_history=[],
+    )
+    cache = SimpleNamespace(get_user_by_id=AsyncMock(return_value={}))
+    balance_read = AsyncMock(side_effect=[1, 0])
+    monkeypatch.setattr(server_mode, "is_payment_enabled", lambda: True)
+    monkeypatch.setattr(BillingService, "get_authoritative_personal_balance", balance_read)
+    monkeypatch.setattr(chat_turn_setup_reads, "PERSONAL_CREDIT_READ_MAX_AGE_SECONDS", 0)
+
+    await chat_turn_setup_reads.start_personal_credit_read(request, cache, None, None)
+    result = await preprocessor.check_preprocessing_credits(request, cache, None)
+
+    assert result.rejection_reason == "insufficient_credits"
+    assert balance_read.await_count == 2

@@ -6,7 +6,7 @@
 //! Spec: `code-run.tests.recorded-evidence`.
 use super::{CliError, CliOutput};
 use openmates_sdk::test_result_embed::TestResultEmbed;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Render a decrypted embed version read (`embed_id`, `version_number`, `content`).
 ///

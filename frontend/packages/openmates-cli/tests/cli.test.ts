@@ -5331,6 +5331,8 @@ describe("documented CLI command reference", () => {
       const stdout = await runCliAsync(["account", "export", "--domains", "chats", "--format", "directory", "--output", outputDir, "--json"], {
         HOME: tempHome,
         USERPROFILE: tempHome,
+        // CI exports its own API URL, which would win over the session file's mock server.
+        OPENMATES_API_URL: `http://127.0.0.1:${address.port}`,
       });
       const result = JSON.parse(stdout) as { archive?: { output?: string } };
       assert.equal(result.archive?.output, outputDir);
@@ -5345,6 +5347,8 @@ describe("documented CLI command reference", () => {
       const statusStdout = await runCliAsync(["account", "export", "status", "export-1", "--json"], {
         HOME: tempHome,
         USERPROFILE: tempHome,
+        // CI exports its own API URL, which would win over the session file's mock server.
+        OPENMATES_API_URL: `http://127.0.0.1:${address.port}`,
       });
       assert.equal((JSON.parse(statusStdout) as { export?: { status?: string } }).export?.status, "complete");
       assert.equal(requests.filter((request) => request === "POST /v1/account-exports").length, 1);

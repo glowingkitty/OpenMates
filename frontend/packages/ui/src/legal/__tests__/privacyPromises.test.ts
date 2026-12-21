@@ -1,3 +1,4 @@
+// contract-test-file: infrastructure
 // frontend/packages/ui/src/legal/__tests__/privacyPromises.test.ts
 // Vitest meta-test for the generated Privacy Promises module and its
 // integration with buildPrivacyPolicyContent(). Complements
@@ -17,7 +18,7 @@ import {
   PRIVACY_PROMISES,
   SURFACED_PRIVACY_PROMISES,
 } from "../privacyPromises.generated";
-import { buildPrivacyPolicyContent } from "../buildLegalContent";
+import { buildPrivacyPolicyContent } from "../../../../public-site/src/legal/buildLegalContent";
 
 // Test translator: returns a marker string containing the key so we can
 // assert which keys were consulted without needing a real i18n store.
@@ -59,7 +60,9 @@ describe("buildPrivacyPolicyContent — Privacy Promises section", () => {
   it("renders every surfaced promise as a level-3 heading with a description", () => {
     for (const promise of SURFACED_PRIVACY_PROMISES) {
       const headingKey = `${promise.i18n_key}.heading`;
-      const descriptionKey = `${promise.i18n_key}.description`;
+      const descriptionKey = promise.id === "cryptographic-erasure"
+        ? `${promise.i18n_key}.description_v2`
+        : `${promise.i18n_key}.description`;
       expect(rendered).toContain(`### {{${headingKey}}}`);
       expect(rendered).toContain(`{{${descriptionKey}}}`);
     }

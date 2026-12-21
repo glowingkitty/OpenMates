@@ -1564,6 +1564,7 @@ export class ChatSynchronizationService extends EventTarget {
       const typedPayload = payload as PhasedSyncCompletePayload;
       if (!this.isPayloadForActiveContext(typedPayload)) return;
       const workspace = getWorkspaceCacheIdentity();
+      const completedSocket = this.socketEpoch;
       if (this.webSocketConnected && workspace && !typedPayload.team_id &&
           typeof typedPayload.context_epoch === "number" && typedPayload.phase === "all" &&
           this.serverCapabilityGate.supportsPersonalOpenedChatStartup()) {
@@ -1572,6 +1573,15 @@ export class ChatSynchronizationService extends EventTarget {
       void phasedSyncHandlers.handlePhasedSyncCompleteImpl(this, typedPayload).then(() => {
         const chatId = activeChatStore.get();
         if (chatId) this.requestQueuedMessages(chatId);
+        // A reconnect can start replay before draft chat metadata is restored.
+        // Recheck at completion on the same socket and workspace; a submitted
+        // batch still reserves its rows, so this cannot duplicate that batch.
+        if (typedPayload.phase === "all" && this.webSocketConnected && workspace &&
+            this.socketEpoch === completedSocket && getWorkspaceCacheIdentity() === workspace) {
+          void this.sendOfflineChanges().catch((error) => {
+            console.warn("[ChatSyncService] Offline replay after chat sync failed:", error);
+          });
+        }
       });
     });
     webSocketService.on("phased_sync_retryable_error", (payload) => {
@@ -3153,6 +3163,10 @@ export class ChatSynchronizationService extends EventTarget {
 
   public supportsInlineAdmitContext(): boolean {
     return this.serverCapabilityGate.supportsInlineAdmitContext();
+  }
+
+  public supportsUnfocusedInlineAdmitContext(): boolean {
+    return this.serverCapabilityGate.supportsUnfocusedInlineAdmitContext();
   }
 
   private async sendNewMessageCore(

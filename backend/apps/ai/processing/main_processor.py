@@ -18,14 +18,17 @@ import hashlib
 import hmac
 import time
 import uuid
-from functools import lru_cache
 from contextvars import ContextVar
 from contextlib import contextmanager
-from pathlib import Path
 from toon_format import encode
-import yaml
+from backend.apps.ai.processing.diffable_embed_prompt import (
+    _has_diffable_embeds_for_prompt, _message_content,
+)
 from backend.shared.app_packages.billing import is_installed_only_group
 from backend.shared.python_utils import turn_timeline
+from backend.apps.ai.processing.prelude_concurrency import (
+    await_prelude_read, decrypt_entries_concurrently, start_prelude_read,
+)
 from backend.shared.python_utils.recent_work_summary_client import authoritative_context_turn_id
 from backend.shared.python_utils.calendar_action_journal import calendar_undo_payload
 from backend.shared.python_utils.voice_call_admission import paused_voice_delivery
@@ -88,7 +91,7 @@ from backend.shared.python_utils.learning_mode import (
     is_learning_mode_enabled,
 )
 from backend.shared.python_utils.tracing.ai_observability import ai_phase_span, observe_ai_stream
-from backend.apps.ai.processing.suggested_followup_stream import SuggestedFollowupStream
+from backend.apps.ai.processing.suggested_followup_stream import MAX_SUGGESTION_CHARS, SuggestedFollowupStream
 from backend.apps.ai.processing.active_artifact_steering import (
     ARTIFACT_REVISION_INSTRUCTION, MAX_STEERS_PER_ARTIFACT_CYCLE,
     ArtifactSnapshot,
@@ -947,44 +950,6 @@ DELEGATED_DEEP_RESEARCH_INSTRUCTION = (
     "counterfactuals; benefits, profits, and incentives alone do not establish intent or causal share."
 )
 
-_FALLBACK_DIFF_EDITABLE_EMBED_TYPES = frozenset({
-    "code",
-    "code-code",
-    "document",
-    "docs-doc",
-    "deck",
-    "slides-deck",
-    "template",
-    "slides-template",
-    "email",
-    "mail",
-    "mail-email",
-    "mermaid",
-    "diagrams-mermaid",
-    "diagram_html",
-    "diagrams-html",
-    "mindmap",
-    "mindmaps-mindmap",
-    "pcb_schematic",
-    "schematic",
-    "electronics-pcb-schematic",
-    "sheet",
-    "task",
-    "tasks-task",
-})
-_TYPE_MARKER_RE = re.compile(
-    r'(?:(?:"type"|"embed_type")\s*:\s*"([^"\n]+)"|\b(?:type|embed_type)\s*:\s*([A-Za-z0-9_-]+))',
-    re.IGNORECASE,
-)
-
-
-def _message_content(message: Any) -> Optional[str]:
-    content = message.content if hasattr(message, "content") else (
-        message.get("content") if isinstance(message, dict) else None
-    )
-    return content if isinstance(content, str) else None
-
-
 def _iter_user_request_texts(request_data: AskSkillRequest) -> List[str]:
     texts: List[str] = []
     current_user_content = getattr(request_data, "current_user_content", None)
@@ -1052,194 +1017,6 @@ def _llm_history_message(message: Any) -> Dict[str, Any]:
         payload["sender_name"] = "user"
     return payload
 
-
-def _metadata_value(item: Any, field_name: str) -> Any:
-    if isinstance(item, dict):
-        return item.get(field_name)
-    return getattr(item, field_name, None)
-
-
-def _add_embed_type_identifier(diffable_types: set[str], value: Any) -> None:
-    if isinstance(value, str) and value.strip():
-        diffable_types.add(value.strip().lower())
-
-
-def _diffable_embed_types_from_apps_metadata(apps_metadata: Any) -> set[str]:
-    diffable_types: set[str] = set()
-    if not isinstance(apps_metadata, dict):
-        return diffable_types
-
-    for app_metadata in apps_metadata.values():
-        for embed_type_def in _metadata_value(app_metadata, "embed_types") or []:
-            content_catalog = _metadata_value(embed_type_def, "content_catalog") or {}
-            if not isinstance(content_catalog, dict):
-                continue
-            if not content_catalog.get("enabled") or not content_catalog.get("diff_editable"):
-                continue
-            _add_embed_type_identifier(diffable_types, _metadata_value(embed_type_def, "id"))
-            _add_embed_type_identifier(diffable_types, _metadata_value(embed_type_def, "backend_type"))
-            _add_embed_type_identifier(diffable_types, _metadata_value(embed_type_def, "frontend_type"))
-            _add_embed_type_identifier(diffable_types, content_catalog.get("content_type_id"))
-    return diffable_types
-
-
-@lru_cache(maxsize=1)
-def _diffable_embed_types_from_shared_config() -> set[str]:
-    diffable_types: set[str] = set()
-    shared_config_path = Path("/shared/config/embed_types.yml")
-    if not shared_config_path.exists():
-        shared_config_path = Path(__file__).resolve().parents[4] / "shared/config/embed_types.yml"
-    try:
-        shared_config = yaml.safe_load(shared_config_path.read_text(encoding="utf-8")) or {}
-    except Exception as exc:
-        logger.warning(f"[DIFF_PROMPT] Could not read shared embed type metadata: {exc}", exc_info=True)
-        return diffable_types
-
-    for embed_type_def in shared_config.get("embed_types", []):
-        content_catalog = embed_type_def.get("content_catalog") or {}
-        if not content_catalog.get("enabled") or not content_catalog.get("diff_editable"):
-            continue
-        _add_embed_type_identifier(diffable_types, embed_type_def.get("id"))
-        _add_embed_type_identifier(diffable_types, embed_type_def.get("backend_type"))
-        _add_embed_type_identifier(diffable_types, embed_type_def.get("frontend_type"))
-        _add_embed_type_identifier(diffable_types, content_catalog.get("content_type_id"))
-    return diffable_types
-
-
-async def _get_diffable_embed_types(
-    cache_service: Optional[CacheService],
-    log_prefix: str,
-) -> set[str]:
-    diffable_types = set(_FALLBACK_DIFF_EDITABLE_EMBED_TYPES)
-    diffable_types.update(_diffable_embed_types_from_shared_config())
-    get_discovered_apps_metadata = getattr(cache_service, "get_discovered_apps_metadata", None)
-    if not callable(get_discovered_apps_metadata):
-        return diffable_types
-
-    try:
-        apps_metadata = await get_discovered_apps_metadata()
-    except Exception as exc:
-        logger.warning(
-            f"{log_prefix} [DIFF_PROMPT] Could not read app metadata for "
-            f"diff-editable embed types: {exc}",
-            exc_info=True,
-        )
-        return diffable_types
-
-    diffable_types.update(_diffable_embed_types_from_apps_metadata(apps_metadata))
-    return diffable_types
-
-
-def _message_has_diffable_type_marker(content: str, diffable_embed_types: set[str]) -> bool:
-    for match in _TYPE_MARKER_RE.finditer(content):
-        marker_value = match.group(1) or match.group(2)
-        if isinstance(marker_value, str) and marker_value.lower() in diffable_embed_types:
-            return True
-    return False
-
-
-def _embed_data_has_diffable_type(embed_data: Any, diffable_embed_types: set[str]) -> bool:
-    if not isinstance(embed_data, dict):
-        return False
-
-    for field_name in (
-        "type",
-        "embed_type",
-        "backend_type",
-        "frontend_type",
-        "content_type_id",
-    ):
-        embed_type = embed_data.get(field_name)
-        if isinstance(embed_type, str) and embed_type.lower() in diffable_embed_types:
-            return True
-    return False
-
-
-async def _has_diffable_embeds_in_cache(
-    request_data: AskSkillRequest,
-    cache_service: Optional[CacheService],
-    diffable_embed_types: set[str],
-    log_prefix: str,
-) -> bool:
-    if not cache_service or not getattr(request_data, "chat_id", None):
-        return False
-
-    get_chat_embed_ids = getattr(cache_service, "get_chat_embed_ids", None)
-    get_embed_from_cache = getattr(cache_service, "get_embed_from_cache", None)
-    if not callable(get_chat_embed_ids) or not callable(get_embed_from_cache):
-        return False
-
-    try:
-        embed_ids = await get_chat_embed_ids(request_data.chat_id)
-    except Exception as exc:
-        logger.warning(f"{log_prefix} [DIFF_PROMPT] Could not read chat embed index from cache: {exc}", exc_info=True)
-        return False
-
-    for embed_id in embed_ids or []:
-        try:
-            embed_data = await get_embed_from_cache(str(embed_id))
-        except Exception as exc:
-            logger.warning(f"{log_prefix} [DIFF_PROMPT] Could not read cached embed {embed_id}: {exc}", exc_info=True)
-            continue
-        if _embed_data_has_diffable_type(embed_data, diffable_embed_types):
-            return True
-
-    return False
-
-
-async def _has_diffable_embeds_in_directus(
-    request_data: AskSkillRequest,
-    directus_service: Optional[DirectusService],
-    diffable_embed_types: set[str],
-    log_prefix: str,
-) -> bool:
-    if not directus_service or not getattr(request_data, "chat_id", None):
-        return False
-
-    embed_methods = getattr(directus_service, "embed", None)
-    get_embeds_by_hashed_chat_id = getattr(embed_methods, "get_embeds_by_hashed_chat_id", None)
-    if not callable(get_embeds_by_hashed_chat_id):
-        return False
-
-    hashed_chat_id = hashlib.sha256(request_data.chat_id.encode()).hexdigest()
-    try:
-        embeds = await get_embeds_by_hashed_chat_id(hashed_chat_id)
-    except Exception as exc:
-        logger.warning(f"{log_prefix} [DIFF_PROMPT] Could not read chat embeds from Directus: {exc}", exc_info=True)
-        return False
-
-    for embed_data in embeds or []:
-        # Persisted embed types are encrypted, but editable file-backed artifacts
-        # retain file_path metadata. Use this only as a DB fallback when prompt
-        # history and Redis did not expose a direct type signal.
-        if _embed_data_has_diffable_type(embed_data, diffable_embed_types) or embed_data.get("file_path"):
-            return True
-
-    return False
-
-
-async def _has_diffable_embeds_for_prompt(
-    request_data: AskSkillRequest,
-    cache_service: Optional[CacheService] = None,
-    directus_service: Optional[DirectusService] = None,
-    log_prefix: str = "",
-) -> bool:
-    """Return True when the LLM can target an existing artifact with a diff fence."""
-    diffable_embed_types = await _get_diffable_embed_types(cache_service, log_prefix)
-    for message in request_data.message_history:
-        content = _message_content(message)
-        if content and _message_has_diffable_type_marker(content, diffable_embed_types):
-            return True
-
-    # Resolved history can expose only the server-side ref index to this stage.
-    # The stream consumer already uses the same index to resolve diff:<embed_ref>.
-    if getattr(request_data, "embed_file_path_index", None):
-        return True
-
-    if await _has_diffable_embeds_in_cache(request_data, cache_service, diffable_embed_types, log_prefix):
-        return True
-
-    return await _has_diffable_embeds_in_directus(request_data, directus_service, diffable_embed_types, log_prefix)
 
 INTERACTIVE_QUESTIONS_INSTRUCTION = """
 # INTERACTIVE QUESTIONS PROTOCOL
@@ -1319,7 +1096,8 @@ Acknowledge their choice, explain if it's correct/incorrect, or use their submit
 
 COMPOSER_FOLLOWUP_OUTPUT_REMINDER = (
     "Final output requirement: after every completed answer, append exactly one useful next message "
-    "in the user's voice, at most 400 characters, in the final metadata block below. "
+    f"in the user's voice, as one short sentence on one line, at most {MAX_SUGGESTION_CHARS} characters, "
+    "in the final metadata block below. Aim for 60–80 characters. "
     "Put the markers on their own lines, outside quotes and code fences, with no prose after the closing marker. "
     "Keep the answer self-contained; do not substitute a visible follow-up offer for this metadata. "
     "Omit only for an explicit user decline, safety, or no useful grounded continuation; never add generic filler. "
@@ -4637,6 +4415,29 @@ async def handle_main_processing(
     # we auto-interpret this as a rejection of the previous request.
     # This ensures we only process the NEW message, not both.
     turn_timeline.mark("worker_main_pre_pending_memories")
+    # Independent reads start now and are awaited where their result is first used.
+    memory_cache_read = None
+    if preprocessing_results.load_app_settings_and_memories and cache_service:
+        async def _read_requested_memories_from_cache():
+            requested = [
+                key for key in preprocessing_results.load_app_settings_and_memories
+                if not is_removed_app_memory_key(key)
+            ]
+            mentioned_cleartext = getattr(request_data, "mentioned_settings_memories_cleartext", None)
+            if isinstance(mentioned_cleartext, dict):
+                for key in mentioned_cleartext:
+                    if key not in requested and not is_removed_app_memory_key(key):
+                        requested.append(key)
+            return requested, await cache_service.get_app_settings_memories_batch_from_cache(
+                user_id=request_data.user_id, chat_id=request_data.chat_id, requested_keys=requested,
+            )
+        memory_cache_read = start_prelude_read(
+            _read_requested_memories_from_cache(), name="memory_cache", log_prefix=log_prefix)
+    diffable_embeds_read = start_prelude_read(
+        _diffable_embeds_for_main_prompt(
+            task_id, request_data, cache_service=cache_service,
+            directus_service=directus_service, log_prefix=log_prefix,
+        ), name="diffable_embeds", log_prefix=log_prefix)
     if cache_service:
         try:
             pending_context = await cache_service.get_pending_app_settings_memories_request(request_data.chat_id)
@@ -4703,30 +4504,7 @@ async def handle_main_processing(
     if preprocessing_results.load_app_settings_and_memories and cache_service:
         logger.debug(f"{log_prefix} Preprocessing requested app settings/memories: {preprocessing_results.load_app_settings_and_memories}")
         try:
-            requested_keys = [
-                key
-                for key in preprocessing_results.load_app_settings_and_memories
-                if not is_removed_app_memory_key(key)
-            ]
-            # Include keys from client-mentioned cleartext so we have a full set; they are already in loaded_app_settings_and_memories_content
-            if getattr(request_data, "mentioned_settings_memories_cleartext", None):
-                mentioned = request_data.mentioned_settings_memories_cleartext
-                if isinstance(mentioned, dict):
-                    for key in mentioned:
-                        if (
-                            key not in requested_keys
-                            and not is_removed_app_memory_key(key)
-                        ):
-                            requested_keys.append(key)
-            
-            # Check cache first (similar to how embeds are handled)
-            # Cache stores vault-encrypted data that server can decrypt for AI processing
-            # Chat-specific caching ensures app settings/memories are evicted with the chat
-            cached_data = await cache_service.get_app_settings_memories_batch_from_cache(
-                user_id=request_data.user_id,
-                chat_id=request_data.chat_id,
-                requested_keys=requested_keys
-            )
+            requested_keys, cached_data = await await_prelude_read(memory_cache_read)
             
             if cached_data:
                 logger.info(f"{log_prefix} Found {len(cached_data)} app settings/memories entries in cache")
@@ -4734,7 +4512,8 @@ async def handle_main_processing(
                 # IMPORTANT: Decrypt the vault-encrypted content before passing to LLM
                 # The cache stores: {"app_id": ..., "item_key": ..., "content": "<encrypted>", "cached_at": ...}
                 # We need to decrypt "content" and pass only the decrypted content to the LLM
-                for key, cache_entry in cached_data.items():
+                async def _decrypt_memory_entry(key, cache_entry):
+                    """Return (usable, value); unusable entries are logged and skipped."""
                     try:
                         encrypted_content = cache_entry.get("content")
                         if encrypted_content and user_vault_key_id and encryption_service:
@@ -4747,7 +4526,6 @@ async def handle_main_processing(
                                 # Try to parse as JSON (content might be serialized JSON)
                                 try:
                                     parsed_content = json.loads(decrypted_content)
-                                    loaded_app_settings_and_memories_content[key] = parsed_content
                                     content_type = type(parsed_content).__name__
                                     if isinstance(parsed_content, list):
                                         content_metadata = f"list_len={len(parsed_content)}"
@@ -4760,13 +4538,14 @@ async def handle_main_processing(
                                         f"{log_prefix} Successfully decrypted app settings/memories for {key} "
                                         f"(type={content_type}, {content_metadata})"
                                     )
+                                    return True, parsed_content
                                 except json.JSONDecodeError:
                                     # If not JSON, use as plain string
-                                    loaded_app_settings_and_memories_content[key] = decrypted_content
                                     logger.info(
                                         f"{log_prefix} Successfully decrypted app settings/memories for {key} "
                                         f"(type=str, length={len(decrypted_content)})"
                                     )
+                                    return True, decrypted_content
                             else:
                                 logger.warning(f"{log_prefix} Failed to decrypt app settings/memories for {key}")
                         else:
@@ -4774,7 +4553,12 @@ async def handle_main_processing(
                             logger.warning(f"{log_prefix} Cannot decrypt app settings/memories for {key} - missing encryption_service or user_vault_key_id")
                     except Exception as decrypt_error:
                         logger.error(f"{log_prefix} Error decrypting app settings/memories for {key}: {decrypt_error}", exc_info=True)
-            
+                    return False, None
+
+                for key, (usable, decrypted_value) in await decrypt_entries_concurrently(cached_data, _decrypt_memory_entry):
+                    if usable:
+                        loaded_app_settings_and_memories_content[key] = decrypted_value
+
             # Check if we need to create a new request for missing keys.
             # Keys already in loaded_app_settings_and_memories_content (from client cleartext or cache) must not be requested again.
             missing_keys = [
@@ -5264,7 +5048,7 @@ async def handle_main_processing(
             return None, ""
 
     early_task_context_read = asyncio.ensure_future(read_task_context()) if (
-        task_tools_enabled and not request_data.is_incognito
+        task_tools_enabled and not request_data.is_incognito and not skip_empty_task_runtime
     ) else None
     if early_task_context_read is None and getattr(request_data, "_early_task_context", None) is not None:
         request_data._early_task_context.cancel()
@@ -5401,11 +5185,22 @@ async def handle_main_processing(
         continues_user_turn, focus_modes_after_project_creation,
     )
     turn_timeline.mark("worker_main_pre_project_reference")
-    created_project_reference = await created_project_activation_reference(
+    created_project_reference_read = start_prelude_read(created_project_activation_reference(
         task_id=task_id, request_data=request_data, active_project_focus=active_project_focus,
         cache_service=cache_service, directus_service=directus_service,
         encryption_service=encryption_service, user_vault_key_id=user_vault_key_id, log_prefix=log_prefix,
-    )
+    ), name="created_project_reference", log_prefix=log_prefix)
+    # Both reads depend only on request data, so the carried references load while
+    # the created-Project reference resolves.
+    from backend.apps.ai.processing.carried_reply_references import load_reply_references
+
+    carried_references_read = start_prelude_read(load_reply_references(
+        cache_service, user_id=request_data.user_id, chat_id=request_data.chat_id,
+        message_id=getattr(request_data, "continuation_message_id", None) or task_id,
+    ), name="carried_references", log_prefix=log_prefix) if (
+        getattr(request_data, "continuation_message_id", None)
+        or getattr(request_data, "is_async_skill_continuation", False)) else None
+    created_project_reference = await await_prelude_read(created_project_reference_read)
     if created_project_reference:
         # Kept on the request so the continuation snapshots of async skills
         # started below carry it into every later rewrite of this reply.
@@ -5415,7 +5210,7 @@ async def handle_main_processing(
     # A continuation rewrites this reply from empty: the earlier steps' cards
     # (Run, Read files, file changes, created Project) lead it again, in order.
     from backend.apps.ai.processing.carried_reply_references import (
-        load_reply_references, reference_block, reference_embed_id,
+        reference_block, reference_embed_id,
     )
 
     carried_embed_ids: set[str] = set()
@@ -5423,10 +5218,7 @@ async def handle_main_processing(
     # Only a continuation or same-turn resume rewrites an existing reply; a
     # reply's first stream has nothing earlier to carry.
     turn_timeline.mark("worker_main_created_reference_done")
-    carried_references = await load_reply_references(
-        cache_service, user_id=request_data.user_id, chat_id=request_data.chat_id,
-        message_id=continuation_message_id or task_id,
-    ) if (continuation_message_id or getattr(request_data, "is_async_skill_continuation", False)) else []
+    carried_references = await await_prelude_read(carried_references_read) if carried_references_read else []
     turn_timeline.mark("worker_main_carried_references_done")
     for carried_reference in carried_references:
         carried_embed_ids.add(carried_reference["embed_id"])
@@ -5905,12 +5697,7 @@ async def handle_main_processing(
     # Inject diff editing instruction when diffable embeds (code/document/sheet) exist in history.
     # This teaches the LLM to output unified diffs instead of regenerating full content.
     turn_timeline.mark("worker_main_pre_diffable_embeds")
-    _has_diffable_embeds = await _diffable_embeds_for_main_prompt(
-        task_id, request_data,
-        cache_service=cache_service,
-        directus_service=directus_service,
-        log_prefix=log_prefix,
-    )
+    _has_diffable_embeds = await await_prelude_read(diffable_embeds_read)
     mark_project_reference_setup("diffable_embeds")
     turn_timeline.mark("worker_main_diffable_embeds_done")
     if _has_diffable_embeds:
@@ -8538,7 +8325,7 @@ async def handle_main_processing(
                 break
             except AuthenticatedReservationLimitError:
                 logger.warning("%s Authenticated inference capacity exhausted before provider dispatch", log_prefix)
-                preparation_failure_reason = "stream_error"
+                preparation_failure_reason = "insufficient_credits"
                 break
             except AuthenticatedReservationError:
                 logger.error("%s Authenticated inference reservation failed before provider dispatch", log_prefix, exc_info=True)
@@ -9373,7 +9160,11 @@ async def handle_main_processing(
             logger.warning("%s Authenticated provider dispatch stopped by reservation: %s", log_prefix, type(admission_error).__name__)
             for billing_event in await terminal_billing_usage_events():
                 yield billing_event
-            yield main_processing_failure("stream_error")
+            yield main_processing_failure(
+                "insufficient_credits"
+                if isinstance(admission_error, AuthenticatedReservationLimitError)
+                else "stream_error"
+            )
             break
         except AllServersFailedError as asf_err:
             # All servers for the current model failed before yielding any content.

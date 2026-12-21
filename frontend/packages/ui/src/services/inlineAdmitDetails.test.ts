@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const sendPrepCall = vi.fn();
 vi.mock('./rustCore/send/sendPrepUnitClient', () => ({ sendPrepCall: (...args: unknown[]) => sendPrepCall(...args) }));
 
-import { attachInlineAdmitDetails, watchInlineContextAcks } from './inlineAdmitDetails';
+import { attachInlineAdmitDetails, attachUnfocusedInlineContext, watchInlineContextAcks } from './inlineAdmitDetails';
 
 const identity = { chat_id: 'c', turn_id: 't', message_id: 'm', request_id: 'r' };
 
@@ -83,6 +83,30 @@ describe('inline admit details', () => {
 			['routing', { ...identity, phase: 'routing', context: {} }],
 			['details', { ...identity, phase: 'details', context: { a: 1 } }],
 		]);
+	});
+
+	// contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission
+	it('retains both ordinary phases and discards an unsent phase when the directory changes', async () => {
+		const routing = { project_focus_candidates: [] };
+		const details = { memory_catalog: [] };
+		const frame = { turn_id: 't' };
+		const payload = { ...frame, inline_context: { routing, details } };
+		sendPrepCall.mockResolvedValue({ payload });
+		let current = true;
+		const retain = vi.fn(async (phase: string, _frame: Record<string, unknown>) => phase);
+		const discard = vi.fn(async (_phase: string, _sealed: string) => undefined);
+		const input = { frame, identity, retain, discard, prepared: { routing, details, isCurrent: () => current } };
+
+		expect(await attachUnfocusedInlineContext(input)).toEqual({ ...payload, inline_context_unfocused: true });
+		expect(retain.mock.calls).toEqual([
+			['routing', { ...identity, phase: 'routing', context: routing }],
+			['details', { ...identity, phase: 'details', context: details }],
+		]);
+		expect(discard).not.toHaveBeenCalled();
+
+		retain.mockImplementationOnce(async phase => { current = false; return phase; });
+		expect(await attachUnfocusedInlineContext(input)).toBeNull();
+		expect(discard.mock.calls).toEqual([['routing', 'routing']]);
 	});
 
 	// contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission

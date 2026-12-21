@@ -41,6 +41,11 @@ export class ServerCapabilityGate {
       && this.capabilities?.has('chat_turn_admit_inline_context_v1') === true;
   }
 
+  supportsUnfocusedInlineAdmitContext(): boolean {
+    return this.supportsInlineAdmitContext()
+      && this.capabilities?.has('chat_turn_admit_inline_unfocused_v1') === true;
+  }
+
   supportsContextFailure(): boolean {
     return this.supportsImmediateChatAdmission()
       && this.capabilities?.has('chat_turn_context_failure_v1') === true;

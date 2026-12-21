@@ -100,7 +100,7 @@ def test_parent_input_budget_failure_remains_a_budget_admission_error():
                  "SubChatOrchestrationProtocolError": ProtocolError,
                  "SubChatOrchestrationService": Service,
                  "is_sub_chat_continuation": lambda _: True,
-                 "_normal_chat_cache_pricing_scope": lambda _: False,
+                 "_customer_cache_pricing_scope": lambda _: False,
                  "_max_affordable_ai_output_tokens": lambda **kwargs: None}
     exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), "exec"), namespace)
     request = SimpleNamespace(orchestration_id="root", user_id_hash="owner")

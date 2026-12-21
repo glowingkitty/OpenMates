@@ -1,4 +1,5 @@
 /** Worker adapter for the shared Rust Task job writer (feature.task-inline-embeds). */
+import { traceWorker } from '../workerTrace';
 import { borrowCoreClient } from '../drafts/coreClientBorrow';
 import type { UnitInstallContext } from '../host/sharedWorkerProtocol';
 import { createUnitPort, serveUnitPort, UnitRefusal } from '../host/unitPort';
@@ -31,6 +32,7 @@ export function installTaskJobsUnit(context: UnitInstallContext): () => void {
       const operation = AbortSignal.any([signal, lifetime]);
       const relay = createUnitPort<TaskJobSocketProtocol>(socket);
       try {
+        traceWorker('borrow', 'task-jobs');
         const borrow = await borrowCoreClient(principal, operation, 15_000);
         if (borrow === 'none') throw new UnitRefusal('not_admitted');
         if (borrow === 'local') throw new UnitRefusal('local_session');

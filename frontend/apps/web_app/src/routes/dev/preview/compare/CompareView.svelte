@@ -1,11 +1,11 @@
 <!--
   Side-by-side before/after review of one UI proposal (owner UI approval rule, 6 Dec 2026).
-  Each side is the ordinary bare preview page in an iframe; the Apple column shows
-  simulator screenshots when the proposal has them.
+  Apple proposals can use a simulator capture for the current native screen
+  and show the proposed browser fixture next to its simulator calibration.
   Flow: docs/architecture/frontend/ui-approval.md.
 -->
 <script lang="ts">
-	import type { UiProposal } from '@repo/ui/components/ui-proposals/types';
+	import type { UiProposal, UiProposalCapture } from '@repo/ui/components/ui-proposals/types';
 	import { CAPTURE_CANVAS_PADDING, DEFAULT_HEIGHT, sideUrl } from './compareConfig';
 
 	interface Props {
@@ -21,7 +21,15 @@
 	let frameWidth = $derived(width + 2 * CAPTURE_CANVAS_PADDING);
 	let beforeSrc = $derived(proposal.before ? sideUrl(proposal.before, { theme, width }) : null);
 	let afterSrc = $derived(sideUrl(proposal.after, { theme, width }));
+
 </script>
+
+{#snippet capture(image: UiProposalCapture, alt: string)}
+	<div class="layout-capture" style:width="{frameWidth}px" style:aspect-ratio="{frameWidth} / {height}">
+		<img src={image.url} {alt} style:width="{image.width * 100 / frameWidth}%"
+			style:top="{(image.top ?? 0) * 100 / height}%" />
+	</div>
+{/snippet}
 
 <main class="compare" data-testid="ui-compare">
 	<header>
@@ -34,7 +42,11 @@
 	<div class="sides">
 		<section data-testid="ui-compare-before">
 			<h2>Before: current dev build</h2>
-			{#if beforeSrc}
+			{#if proposal.beforeCapture}
+				{@render capture(proposal.beforeCapture, 'Current layout')}
+			{:else if proposal.apple?.before}
+				<img src={proposal.apple.before} alt="Apple before" />
+			{:else if beforeSrc}
 				<iframe title="Before" src={beforeSrc} style:width="{frameWidth}px" style:height="{height}px"></iframe>
 			{:else}
 				<p class="empty" style:width="{frameWidth}px">New component: nothing exists yet.</p>
@@ -42,13 +54,17 @@
 		</section>
 		<section data-testid="ui-compare-after">
 			<h2>After: proposal</h2>
-			<iframe title="After" src={afterSrc} style:width="{frameWidth}px" style:height="{height}px"></iframe>
+			{#if proposal.afterCapture}
+				{@render capture(proposal.afterCapture, 'Proposed layout')}
+				<a href={afterSrc} class="interactive-capture" target="_blank" rel="noopener" data-sveltekit-reload>Open interactive preview</a>
+			{:else}
+				<iframe title="After" src={afterSrc} style:width="{frameWidth}px" style:height="{height}px"></iframe>
+			{/if}
 		</section>
-		{#if proposal.apple?.before || proposal.apple?.after}
+		{#if proposal.apple?.after}
 			<section data-testid="ui-compare-apple">
 				<h2>Apple: simulator</h2>
-				{#if proposal.apple.before}<img src={proposal.apple.before} alt="Apple before" />{/if}
-				{#if proposal.apple.after}<img src={proposal.apple.after} alt="Apple after" />{/if}
+				<img src={proposal.apple.after} alt="Apple after" />
 			</section>
 		{/if}
 	</div>
@@ -63,16 +79,16 @@
 		min-height: 100vh;
 	}
 	h1 {
-		font-size: 1.25rem;
+		font-size: var(--font-size-h3);
 		margin: 0 0 6px;
 	}
 	h2 {
-		font-size: 0.875rem;
+		font-size: var(--font-size-small);
 		margin: 0 0 8px;
 		color: var(--color-font-secondary, #666);
 	}
 	.reuses {
-		font-size: 0.8125rem;
+		font-size: var(--font-size-xs);
 		color: var(--color-font-secondary, #666);
 	}
 	.sides {
@@ -81,10 +97,13 @@
 		gap: 24px;
 		margin-top: 16px;
 	}
+	.sides > section {
+		max-width: 100%;
+	}
 	iframe,
 	.empty {
 		border: 1px solid var(--color-grey-30, #ddd);
-		border-radius: 12px;
+		border-radius: calc(1.5 * var(--border-radius-medium));
 		background: var(--color-grey-10, #f6f6f6);
 		max-width: 100%;
 	}
@@ -95,8 +114,28 @@
 	img {
 		display: block;
 		max-height: 640px;
-		max-width: 360px;
-		border-radius: 12px;
+		max-width: min(100%, 360px);
+		border-radius: calc(1.5 * var(--border-radius-medium));
 		margin-bottom: 12px;
+	}
+	.layout-capture {
+		position: relative;
+		overflow: hidden;
+		max-width: 100%;
+		border: 1px solid var(--color-grey-30, #ddd);
+		border-radius: calc(1.5 * var(--border-radius-medium));
+		box-sizing: border-box;
+		margin-bottom: 12px;
+	}
+	.layout-capture img {
+		position: absolute;
+		left: 50%;
+		transform: translateX(-50%);
+		max-height: none;
+		max-width: none;
+	}
+	.interactive-capture {
+		display: block;
+		font-size: var(--font-size-small);
 	}
 </style>

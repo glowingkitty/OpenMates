@@ -41,6 +41,7 @@ import { clearCachedAudio } from "../components/embeds/audio/audioEmbedCrypto";
 import { purgeConnectedProjectDownloadStaging } from "../services/projectRemoteDownload";
 import { activeChatStore } from "./activeChatStore";
 import { clientLogForwarder } from "../services/clientLogForwarder";
+import { reportNativeSignedOut, unregisterNativeShellPush } from "../services/nativeAppShell";
 import { resetUserAvailableSkills } from "./appSkillsStore";
 import { workflowWorkspaceStore } from "./workflowWorkspaceStore";
 import { applyServerDarkMode } from "./theme";
@@ -667,6 +668,17 @@ export async function logout(callbacks?: LogoutCallbacks): Promise<boolean> {
       try {
         if (typeof localStorage !== "undefined") {
           localStorage.setItem("openmates_needs_cleanup", "true");
+        }
+        // Inside the Apple app's web interface, remove this phone's push target
+        // while the session cookie still exists, so a signed-out phone stops
+        // receiving this account's notifications (TASK-4146).
+        await reportNativeSignedOut().catch((error: unknown) =>
+          console.warn("[AuthStore] Native launch cover not deleted:", error),
+        );
+        if (!callbacks?.skipServerLogout && loginSessionGeneration === logoutGeneration) {
+          await unregisterNativeShellPush().catch((error: unknown) =>
+            console.warn("[AuthStore] Native push unregistration failed:", error),
+          );
         }
         // Peer tabs drop their local session now and release their database
         // connections before this tab deletes the databases.

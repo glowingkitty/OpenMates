@@ -167,6 +167,32 @@ services:
       # Expose Directus only on localhost for SSH forwarding
       - "127.0.0.1:8055:8055"
 
+  # Private Rust data service (dev only, docs/plans/replace-directus/plan.yml).
+  # scripts/data_layer_dev.py provisions its database logins and writes the
+  # host-only credentials file; without that file it starts with no workloads.
+  # Python routes an area to it only when that area's switch is "rust".
+  data-layer:
+    build:
+      context: ./data_layer
+      dockerfile: Dockerfile
+    container_name: data-layer
+    restart: unless-stopped
+    env_file:
+      - path: ${OPENMATES_DATA_ENV_FILE:-/home/superdev/.config/openmates/data-layer.env}
+        required: false
+    environment:
+      OPENMATES_DATA_BIND: 0.0.0.0:8073
+    depends_on:
+      cms-database:
+        condition: service_healthy
+    networks:
+      - openmates
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
   # Grafana removed — see docker-compose.yml for details.
   # grafana:
   #   ports:

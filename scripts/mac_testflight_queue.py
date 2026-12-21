@@ -46,6 +46,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Iterator, Sequence
 
+import testflight_notes
 from _apple_physical_device import ACTIONS as PHYSICAL_ACTIONS, validate_request as validate_physical_request
 
 def _deployed_scripts() -> Path:
@@ -81,7 +82,8 @@ ENQUEUE_REFUSAL = ("TestFlight uploads go through the global queue: run `python3
                    "mac_testflight_queue.py enqueue --app openmates --commit <sha>` and wait via the waiter it registers.")
 
 
-MIN_WHATS_NEW_LINES = 5  # matches apple_remote.MIN_TESTFLIGHT_WHATS_NEW_LINES
+LISTED_STATE_FILE = "testflight-listed-openmates.json"
+MIN_WHATS_NEW_LINES = 2  # matches apple_remote.MIN_TESTFLIGHT_WHATS_NEW_LINES
 MAINTENANCE_APP = "mac-maintenance"
 MAINTENANCE_IDENTITY = "openmates-mac-maintenance"
 MAINTENANCE_TARGET_GIB = 40
@@ -91,6 +93,22 @@ MAX_DISK_REQUEUES = 2
 DISK_FAILURE = re.compile(r"No space left on device|free after automatic cleanup|free on this Mac after the "
                           r"safe cleanup|not enough (?:disk )?space|disk (?:is )?full|ENOSPC", re.I)
 ALERT_STATE = "maintenance-alert.json"
+# No build data on the Mac's internal disk (owner, 19 Dec 2026, TASK-8594): every job first asks the
+# Mac (read-only) whether the Xcode data SSD is mounted. Without it a build stops at once with
+# SSD_MISSING_EXIT, is held as `ssd_blocked`, Marco gets one question per spell, and `ssd-check`
+# (systemd timer, every 10 min) requeues the held builds once the SSD is back.
+SSD_ALERT_STATE = "ssd-alert.json"
+SSD_MISSING_EXIT = 75
+SSD_WATCH_IDENTITY = "openmates-mac-ssd-watch"
+SIMULATED_MISSING_UUID = "00000000-0000-0000-0000-000000000000"
+GUARD_STALE_SECONDS = 3 * 600 + 300
+# macOS privacy protection keeps the launchd guard from writing to the external volume, so the
+# moves it cannot make run over ssh as a maintenance pass, at most once per this interval.
+GUARD_HANDOFF_SECONDS = 30 * 60
+SETTLING = "changed in the last minutes"
+SSD_QUESTION = ('❓ Build Mac: the Xcode data SSD "Photos & More" is not mounted (or still locked), so Mac '
+                "builds are stopped; they never fall back to the internal disk. Can you plug it in and unlock it? "
+                "Recommendation: connect it now; stopped builds restart on their own within 10 minutes.")
 
 
 class QueueError(RuntimeError):
@@ -150,7 +168,8 @@ def _save(entries: list[dict]) -> None:
     tmp.replace(path)
 
 
-def build_steps(app: str, commit: str, branch: str, whats_new_file: str = "") -> list[list[str]]:
+def build_steps(app: str, commit: str, branch: str, whats_new_file: str = "",
+                *, external_capable: bool = False) -> list[list[str]]:
     """Clean checkout step, then the build/upload step, per app (argv lists)."""
     py = sys.executable
     if app == "openmates":
@@ -158,8 +177,13 @@ def build_steps(app: str, commit: str, branch: str, whats_new_file: str = "") ->
         if not whats_new_file:
             raise QueueError("openmates needs --whats-new-file (TestFlight What to Test text, at least "
                              f"{MIN_WHATS_NEW_LINES} non-empty lines)")
-        return [[py, str(SCRIPTS / "apple_remote.py"), "deploy-latest-testflight", "--branch", branch,
-                 "--commit", commit, "--whats-new-file", whats_new_file]]
+        command = [py, str(SCRIPTS / "apple_remote.py"), "deploy-latest-testflight", "--branch", branch,
+                   "--commit", commit, "--whats-new-file", whats_new_file]
+        if external_capable:
+            command.append("--external-capable")
+        return [command]
+    if external_capable:
+        raise QueueError("--external-capable is supported only for OpenMates")
     if app in (extra := other_apps()):
         # Another project on this host, configured by the operator outside this repository
         # (other_apps). Its release script ships its own checkout's HEAD and moves the Mac
@@ -210,12 +234,18 @@ def register_waiter(chat: str, key: str, request_id: str, app: str, commit: str)
                        check=False, capture_output=True)
 
 
-def enqueue(app: str, commit: str, branch: str, chat: str, whats_new: str = "") -> dict:
+def enqueue(app: str, commit: str, branch: str, chat: str, whats_new: str = "",
+            *, external_capable: bool = False) -> dict:
     if not re.fullmatch(r"[0-9a-fA-F]{7,40}", commit):
         raise QueueError("commit must be a hex sha")
     entry = {"id": uuid.uuid4().hex[:8], "app": app, "commit": commit, "branch": branch, "chat": chat,
-             "status": "waiting", "enqueued_at": time.time()}
+             "status": "waiting", "enqueued_at": time.time(), "external_capable": external_capable}
     entry["key"] = f"mac-testflight-{entry['id']}"
+    if app == "openmates" and not whats_new.strip():
+        # No hand-written text: New in this build (since the last uploaded build) + Worth testing.
+        whats_new, keys = testflight_notes.render_for_build(
+            SCRIPTS.parent, commit, state_dir() / LISTED_STATE_FILE)
+        (state_dir() / f"{entry['id']}-listed.json").write_text(json.dumps(keys), encoding="utf-8")
     if whats_new.strip():
         if len([line for line in whats_new.splitlines() if line.strip()]) < MIN_WHATS_NEW_LINES:
             raise QueueError(f"What to Test text needs at least {MIN_WHATS_NEW_LINES} non-empty lines")
@@ -223,7 +253,7 @@ def enqueue(app: str, commit: str, branch: str, chat: str, whats_new: str = "") 
         notes = state_dir() / f"{entry['id']}-whats-new.txt"
         notes.write_text(whats_new.strip() + "\n", encoding="utf-8")
         entry["whats_new_file"] = str(notes)
-    build_steps(app, commit, branch, entry.get("whats_new_file", ""))  # validates inputs early
+    build_steps(app, commit, branch, entry.get("whats_new_file", ""), external_capable=external_capable)
     with _locked("queue.lock"):
         entries = _load()
         entries.append(entry)
@@ -346,19 +376,144 @@ def _after_maintenance(entries: list[dict], maintenance: dict, code: int, notify
     if code or result.get("status") == "below_minimum":
         return
     for blocked in [e for e in entries if e["status"] == "disk_blocked"]:
-        blocked["status"] = "requeued"
-        retry = {k: blocked[k] for k in ("app", "commit", "branch", "chat") if k in blocked}
-        retry.update(id=uuid.uuid4().hex[:8], status="waiting", enqueued_at=time.time(),
-                     disk_requeues=blocked.get("disk_requeues", 0) + 1, requeue_of=blocked["id"])
-        retry["key"] = f"mac-testflight-{retry['id']}"
-        register_waiter(retry["chat"], retry["key"], retry["id"], retry["app"], retry["commit"])
-        for optional in ("whats_new_file", "action", "device", "selector"):
-            if optional in blocked:
-                retry[optional] = blocked[optional]
-        entries.append(retry)
-        notify(blocked["chat"], blocked["key"], f"Mac disk space is fixed ({_gib(result.get('free_after'))} free): "
-               f"request {blocked['id']} ({blocked['app']} {blocked['commit'][:10]}) was requeued automatically "
-               f"as {retry['id']}; continue where you stopped and check your state first.")
+        retry = _requeue(entries, blocked, notify, f"Mac disk space is fixed ({_gib(result.get('free_after'))} free)")
+        retry["disk_requeues"] += 1
+
+
+def _requeue(entries: list[dict], blocked: dict, notify: Notify, reason: str) -> dict:
+    """A fresh waiting copy of a held build; the held entry is marked requeued."""
+    blocked["status"] = "requeued"
+    retry = {k: blocked[k] for k in ("app", "commit", "branch", "chat") if k in blocked}
+    retry.update(id=uuid.uuid4().hex[:8], status="waiting", enqueued_at=time.time(),
+                 disk_requeues=blocked.get("disk_requeues", 0), requeue_of=blocked["id"])
+    retry["key"] = f"mac-testflight-{retry['id']}"
+    register_waiter(retry["chat"], retry["key"], retry["id"], retry["app"], retry["commit"])
+    for optional in ("whats_new_file", "external_capable", "action", "device", "selector"):
+        if optional in blocked:
+            retry[optional] = blocked[optional]
+    entries.append(retry)
+    notify(blocked["chat"], blocked["key"], f"{reason}: request {blocked['id']} ({blocked['app']} "
+           f"{blocked['commit'][:10]}) was requeued automatically as {retry['id']}; continue where you stopped "
+           "and check your state first.")
+    return retry
+
+
+def build_data_status(volume_uuid: str = "") -> dict:
+    """The Mac's read-only build-data status (apple_remote.py build-data-status), or {"error": ...}."""
+    argv = [sys.executable, str(SCRIPTS / "apple_remote.py"), "build-data-status"]
+    if volume_uuid:
+        argv += ["--volume-uuid", volume_uuid]
+    env = dict(os.environ)
+    if not any(env.get(k) for k in ("CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID",
+                                    "CODEX_SESSION_ID")):
+        # The systemd timer has no chat: like the scheduled maintenance it gets one fixed identity.
+        env.update(CLAUDE_SESSION_ID=SSD_WATCH_IDENTITY, CLAUDE_CODE_SESSION_ID=SSD_WATCH_IDENTITY)
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=240, check=False, env=env)
+    except subprocess.TimeoutExpired:
+        return {"error": "the Mac did not answer the build-data status check"}
+    for line in reversed(result.stdout.splitlines()):
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except ValueError:
+                break
+    return {"error": f"no build-data status from the Mac (exit {result.returncode})"}
+
+
+def ssd_problem(status: dict) -> tuple[str, str]:
+    """(kind, message) of what Marco must hear about, or ("", "")."""
+    if status.get("error"):
+        return "", ""  # Mac unreachable: the build itself reports that
+    if not status.get("ssd_mounted"):
+        return "ssd_missing", SSD_QUESTION
+    guard = status.get("guard") or {}
+    threshold = int(guard.get("alert_free_bytes") or 20 * 1024 ** 3)
+    free = int(status.get("internal_free") or 0)
+    if free < threshold:
+        left = ", ".join(guard.get("internal") or []) or "no build folders"
+        return "low_free_space", (f"Build Mac internal disk: only {_gib(free)} free (alert below {_gib(threshold)}). "
+                                  f"Build data still internal: {left}. The guard keeps moving build data to the SSD.")
+    return "", ""
+
+
+def preflight(entry: dict, log: Path, reader=None, alert=None, volume_uuid: str = "") -> int:
+    """Stop a build before it starts when the SSD is missing; 0 lets it run."""
+    if entry["app"] == MAINTENANCE_APP:
+        return 0
+    reader = reader or build_data_status
+    status = reader(volume_uuid) if volume_uuid else reader()
+    if status.get("error") or status.get("ssd_mounted"):
+        return 0
+    with log.open("a", encoding="utf-8") as out:
+        out.write("[mac-queue] FAILED: the Xcode data SSD (\"Photos & More\") is not mounted or still locked; "
+                  "the build stopped before it started (no fallback to the internal disk). It restarts on its own "
+                  "when the SSD is back.\n")
+    _alert_once("ssd_missing", SSD_QUESTION, alert or alert_owner)
+    return SSD_MISSING_EXIT
+
+
+def _alert_once(kind: str, text: str, alert) -> bool:
+    path = state_dir() / SSD_ALERT_STATE
+    try:
+        sent = json.loads(path.read_text()).get("kind")
+    except (OSError, ValueError):
+        sent = None
+    if sent == kind:
+        return False
+    if alert(text):
+        path.write_text(json.dumps({"kind": kind, "at": time.time()}))
+        return True
+    return False
+
+
+def _guard_needs_handoff(guard: dict, entries: list[dict], now: float) -> bool:
+    """True when the Mac guard left build data on the internal disk for a reason other than an
+    active build, and no maintenance is queued, running or finished within the handoff interval."""
+    stuck = [path for path, why in (guard.get("skipped") or {}).items() if SETTLING not in str(why)]
+    if not stuck and not guard.get("errors"):
+        return False
+    return not any(e["app"] == MAINTENANCE_APP and (
+        e["status"] in ("waiting", "running")
+        or now - float(e.get("finished_at") or e.get("enqueued_at") or 0) < GUARD_HANDOFF_SECONDS)
+        for e in entries)
+
+
+def ssd_check(reader=None, alert=None, notify: Notify = notify_chat, simulate: bool = False) -> dict:
+    """Timer pass: alert once per spell, requeue ssd_blocked builds when the SSD is back,
+    queue a maintenance when the Mac guard is missing or stale. `simulate` checks an unknown
+    volume UUID on the real Mac and only prints what would be sent."""
+    reader = reader or build_data_status
+    status = reader(SIMULATED_MISSING_UUID) if simulate else reader()
+    kind, text = ssd_problem(status)
+    report = {"status": {k: status.get(k) for k in ("ssd_mounted", "internal_free", "guard_loaded", "simulated",
+                                                      "error")}, "alert_kind": kind, "alert_text": text}
+    if simulate:
+        report["would_stop_builds_with_exit"] = SSD_MISSING_EXIT if kind == "ssd_missing" else 0
+        return report
+    if status.get("error"):
+        return report
+    if kind:
+        report["alert_sent"] = _alert_once(kind, text, alert or alert_owner)
+    else:
+        (state_dir() / SSD_ALERT_STATE).unlink(missing_ok=True)
+    requeued = []
+    with _locked("queue.lock"):
+        entries = _load()
+        if status.get("ssd_mounted"):
+            for blocked in [e for e in entries if e["status"] == "ssd_blocked"]:
+                requeued.append(_requeue(entries, blocked, notify, "The Mac's Xcode data SSD is back")["id"])
+        guard = status.get("guard") or {}
+        if status.get("ssd_mounted") and (not status.get("guard_loaded")
+                                          or time.time() - int(guard.get("checked_at") or 0) > GUARD_STALE_SECONDS):
+            report["maintenance"] = _add_maintenance(entries, "build-data guard missing or stale")["id"]
+        elif status.get("ssd_mounted") and _guard_needs_handoff(guard, entries, time.time()):
+            report["maintenance"] = _add_maintenance(entries, "build data the Mac guard could not move")["id"]
+        _save(entries)
+    report["requeued"] = requeued
+    if requeued or report.get("maintenance"):
+        start_worker_detached()
+    return report
 
 
 def enqueue_device(commit: str, chat: str, action: str, device: str, selector: str = "") -> dict:
@@ -401,8 +556,12 @@ def pick_next(notify: Notify = notify_chat) -> dict | None:
             return None
         # Disk maintenance goes first: the builds waiting behind it need its space.
         waiting.sort(key=lambda e: e["app"] != MAINTENANCE_APP)
-        app = waiting[0]["app"]
-        same = waiting[:1] if app in (PHYSICAL_APP, MAINTENANCE_APP) else [e for e in waiting if e["app"] == app]
+        oldest = waiting[0]
+        app = oldest["app"]
+        same = waiting[:1] if app in (PHYSICAL_APP, MAINTENANCE_APP) else [
+            e for e in waiting
+            if e["app"] == app and e.get("external_capable", False) == oldest.get("external_capable", False)
+        ]
         chosen = same[-1]
         for old in same[:-1]:
             old["status"] = "superseded"
@@ -424,9 +583,19 @@ def finish(entry_id: str, code: int, notify: Notify = notify_chat, alert=None) -
             e["status"] = "done" if code == 0 else "failed"
             e["exit_code"] = code
             e["finished_at"] = time.time()
+            listed = state_dir() / f"{entry_id}-listed.json"
+            if code == 0 and e["app"] == "openmates" and listed.is_file():
+                testflight_notes.record_listed(state_dir() / LISTED_STATE_FILE,
+                                               json.loads(listed.read_text(encoding="utf-8")))
             log = state_dir() / f"{entry_id}.log"
             if e["app"] == MAINTENANCE_APP:
                 _after_maintenance(entries, e, code, notify, alert or alert_owner)
+                continue
+            if code == SSD_MISSING_EXIT:
+                e["status"] = "ssd_blocked"
+                notify(e["chat"], e["key"], f"Mac TestFlight request {entry_id} ({e['app']} {e['commit'][:10]}) "
+                       "stopped before it started: the Mac's Xcode data SSD is not mounted. Marco was asked to plug "
+                       "it in; the build restarts on its own when it is back. Do not ask anyone again.")
                 continue
             if code and e.get("disk_requeues", 0) < MAX_DISK_REQUEUES and disk_failure(log):
                 # Not the chat's problem: clean the Mac and build again (owner, 5 Dec 2026).
@@ -462,6 +631,8 @@ def run_entry(entry: dict, runner: Callable[..., int] | None = None) -> int:
             )
         if result.returncode:
             return result.returncode
+    if (stopped := preflight(entry, log)):
+        return stopped
     if entry["app"] == MAINTENANCE_APP:
         steps = maintenance_steps()
         # Every step runs: one project's cleanup failing must not skip the other's.
@@ -476,7 +647,8 @@ def run_entry(entry: dict, runner: Callable[..., int] | None = None) -> int:
                   "--job", entry["id"], "--commit", entry["commit"], "--action", entry["action"],
                   "--device", entry["device"], "--selector", entry["selector"]]]
     else:
-        steps = build_steps(entry["app"], entry["commit"], entry["branch"], entry.get("whats_new_file", ""))
+        steps = build_steps(entry["app"], entry["commit"], entry["branch"], entry.get("whats_new_file", ""),
+                            external_capable=entry.get("external_capable", False))
     with os.fdopen(os.open(log, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600), "ab") as out:
         for argv in steps:
             code = (runner or (lambda a, e, o: subprocess.run(a, env=e, stdout=o, stderr=subprocess.STDOUT,
@@ -538,6 +710,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     enq.add_argument("--branch", default="dev")
     enq.add_argument("--chat", default=os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
     enq.add_argument("--whats-new-file", default="", help="TestFlight What to Test text (required for openmates)")
+    enq.add_argument("--external-capable", action="store_true",
+                     help="Upload OpenMates for possible external testing, without submitting for review")
     device = sub.add_parser("enqueue-device")
     device.add_argument("--commit", required=True)
     device.add_argument("--chat", default=os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
@@ -548,13 +722,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     maint = sub.add_parser("enqueue-maintenance")
     maint.add_argument("--reason", default="scheduled")
     maint.add_argument("--chat", default="")
+    check = sub.add_parser("ssd-check", help="Is the Mac's Xcode data SSD mounted and the internal disk free? "
+                                             "Alerts once, requeues held builds (systemd timer)")
+    check.add_argument("--simulate-unmounted", action="store_true",
+                       help="Check an unknown volume UUID on the real Mac; print, never alert or requeue")
     sub.add_parser("status")
     sub.add_parser("work")
     args = parser.parse_args(argv)
     try:
         if args.cmd == "enqueue":
             notes = Path(args.whats_new_file).read_text(encoding="utf-8") if args.whats_new_file else ""
-            entry = enqueue(args.app, args.commit, args.branch, args.chat, notes)
+            entry = enqueue(args.app, args.commit, args.branch, args.chat, notes,
+                            external_capable=args.external_capable)
             start_worker_detached()
             print(f"queued {entry['id']} position {entry['position']}; a waiter is registered, end your turn "
                   f"(the chat is woken when it is built, superseded or failed)")
@@ -568,6 +747,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             entry = enqueue_maintenance(args.reason, args.chat)
             start_worker_detached()
             print(f"queued Mac maintenance {entry['id']} at position {entry['position']}")
+        elif args.cmd == "ssd-check":
+            print(json.dumps(ssd_check(simulate=args.simulate_unmounted), sort_keys=True))
         elif args.cmd == "status":
             for e in _load():
                 print(e["id"], e["app"], e["commit"][:10], e["status"], e.get("superseded_by", ""))

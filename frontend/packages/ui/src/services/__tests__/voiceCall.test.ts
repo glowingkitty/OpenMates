@@ -109,6 +109,17 @@ vi.mock('../voiceCallBackground', () => ({ VOICE_CALL_AWAY_GRACE_MS: 90_000, Voi
   prime = vi.fn(); start = vi.fn(); stop = vi.fn();
   constructor(readonly options: { onAway: () => void; onReturn: (awayMs: number) => void }) { backgrounds.instances.push(this); }
 } }));
+const device = vi.hoisted(() => ({ active: false, failures: [] as string[], transcribers: [] as Array<{
+  audio: ReturnType<typeof vi.fn>; end: ReturnType<typeof vi.fn>;
+  cancel: ReturnType<typeof vi.fn>; onError: (error: Error) => void }> }));
+vi.mock('../nativeSpeech', () => ({
+  onDeviceTranscriptionActive: () => device.active,
+  reportOnDeviceTranscriptionFailure: (purpose: string) => { device.failures.push(purpose); },
+}));
+vi.mock('../voiceCallDeviceTranscription', () => ({ VoiceCallDeviceTranscriber: class {
+  audio = vi.fn(); end = vi.fn(); cancel = vi.fn();
+  constructor(_send: unknown, _terms: unknown, readonly onError: (error: Error) => void) { device.transcribers.push(this); }
+} }));
 vi.mock('../voiceCallLifecycle', () => ({ recordCallLifecycle:persistence.lifecycle }));
 vi.mock('../voiceCallMessages', () => ({
   VoiceCallContextError: class extends Error {
@@ -219,6 +230,7 @@ describe('integrated voice call typed turns', () => {
       readyState = 1;
       send = vi.fn();
       close = vi.fn();
+      addEventListener = vi.fn();
       constructor() { sockets.push(this); }
     }
     vi.stubGlobal('WebSocket', Socket);
@@ -1357,5 +1369,61 @@ it('notifies an exact call-turn credit rejection immediately and ignores unrelat
   expect(get(notificationStore).notifications).toMatchObject([{type:'error',message:'settings.billing.insufficient_credits_error'}]);
   notificationStore.clearAllNotifications();
 });
+
+  // contract-test: supporting surface=gui.web assertions=video-call.audio.on-device-transcription
+  it('streams microphone audio when the server does not confirm on-device transcription', async () => {
+    device.active = true; device.transcribers.length = 0; device.failures.length = 0;
+    try {
+      const { controller, sockets } = startingController();
+      await controller.start('chat-1');
+      const gate = gates.instances[0];
+      sockets[0].onopen!();
+      expect(JSON.parse(sockets[0].send.mock.calls[0][0])).toMatchObject({ type: 'start', transcription: 'device' });
+      sockets[0].send.mockClear();
+      // An older server ignores the request and opens its own transcriber.
+      sockets[0].onmessage!({ data: JSON.stringify({ type: 'ready', speech_output_transport: 'mp3_turn_stream_v2', call_id: 'call-1' }) });
+      expect(device.transcribers[0].cancel).toHaveBeenCalled();
+      gate.callbacks.onAudio('pcm');
+      gate.callbacks.onAudioEnd();
+      expect(device.transcribers[0].audio).not.toHaveBeenCalled();
+      expect(sockets[0].send.mock.calls.map(([frame]) => JSON.parse(frame).type)).toEqual(['mic_audio', 'audio_stream_end']);
+      controller.hangup();
+    } finally { device.active = false; }
+  });
+
+  // contract-test: supporting surface=gui.web assertions=video-call.audio.on-device-transcription
+  it('resumes the call with server transcription when the phone transcriber fails', async () => {
+    device.active = true; device.transcribers.length = 0; device.failures.length = 0;
+    try {
+      const { controller, sockets } = startingController();
+      await controller.start('chat-1');
+      const gate = gates.instances[0];
+      sockets[0].onopen!();
+      sockets[0].send.mockClear();
+      sockets[0].onmessage!({ data: JSON.stringify({ type: 'ready', speech_output_transport: 'mp3_turn_stream_v2',
+        call_id: 'call-1', transcription: 'device', provider: 'device' }) });
+      gate.callbacks.onAudio('pcm');
+      expect(device.transcribers[0].audio).toHaveBeenCalledWith('pcm');
+      expect(sockets[0].send).not.toHaveBeenCalled();
+      device.transcribers[0].onError(new Error('On-device transcription did not answer'));
+      expect(device.failures).toEqual(['call']);
+      expect(get(controller)).toMatchObject({ status: 'live', connection: 'reconnecting' });
+      await vi.waitFor(() => expect(sockets).toHaveLength(2));
+      sockets[1].onopen!();
+      const resumed = JSON.parse(sockets[1].send.mock.calls[0][0]);
+      expect(resumed).toMatchObject({ type: 'start', chat_id: 'chat-1' });
+      expect(resumed.transcription).toBeUndefined();
+      sockets[1].send.mockClear();
+      sockets[1].onmessage!({ data: JSON.stringify({ type: 'ready', speech_output_transport: 'mp3_turn_stream_v2', call_id: 'call-1' }) });
+      // Audio is dropped until the resume completes, then streams to the server.
+      await vi.waitFor(() => {
+        sockets[1].send.mockClear();
+        gate.callbacks.onAudio('pcm-2');
+        expect(sockets[1].send.mock.calls.map(([frame]) => JSON.parse(frame))).toEqual([{ type: 'mic_audio', data: 'pcm-2' }]);
+      });
+      expect(get(controller).connection).toBeNull();
+      controller.hangup();
+    } finally { device.active = false; }
+  });
 
 });

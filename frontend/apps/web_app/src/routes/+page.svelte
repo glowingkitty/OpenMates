@@ -97,7 +97,9 @@
 		isProgrammaticEmbedHashUpdate,
 		cryptoReady
 	} from '@repo/ui';
-	import { pushNotificationService } from '@repo/ui';
+	import { consumeNativeRoutes, pushNotificationService, startNativeAppShell } from '@repo/ui';
+	import { startAppShellCache } from '$lib/appShellCache';
+	import { markShellStart, watchShellSync } from '$lib/shellStartTimes';
 	import { settingsMenuVisible } from '@repo/ui/components/Settings.svelte';
 	import { voiceCallController } from '@repo/ui/services/voiceCall';
 	import { VOICE_CALL_PILL_CONTEXT } from '@repo/ui/components/voicecall/voiceCallHeaderContext';
@@ -2157,6 +2159,17 @@
 		}
 	});
 
+	// Apple app notification taps: the shell hands over the tapped chat (and its
+	// Workflow message) as a hash route at any point of the start. It opens through
+	// the same pending-deep-link path as a link opened before login, once the
+	// session is checked, so a cold or cache-first start never drops it.
+	$effect(() => {
+		if (!authSessionValidated || $forcedLogoutInProgress) return;
+		return consumeNativeRoutes((hash) =>
+			handlePendingDeepLink(new CustomEvent('processPendingDeepLink', { detail: { hash } }))
+		);
+	});
+
 	$effect(() => {
 		if (!authSessionValidated || $forcedLogoutInProgress || !pendingBootstrapEmbedLink) return;
 		const pending = pendingBootstrapEmbedLink;
@@ -2512,6 +2525,17 @@
 		pushNotificationService.initialize().catch((err) => {
 			console.error('[+page.svelte] Push notification service init failed:', err);
 		});
+
+		// Inside the Apple app's web interface: tell the app the page is ready
+		// (cold start timing, queued notification taps), mirror the theme and ask
+		// for persistent storage (TASK-4146). No-op in browsers.
+		startNativeAppShell();
+		// Keep the app's files on the device for instant and offline starts
+		// (Apple app only, TASK-6546).
+		startAppShellCache();
+		// Apple app only: cold/warm start timeline (TASK-6546).
+		markShellStart('shell-page-mounted');
+		watchShellSync(chatSyncService);
 
 		// CRITICAL: Set optimistic auth state BEFORE processing deep links
 		// This ensures settings deep links that require auth (like account/delete) work correctly in new tabs

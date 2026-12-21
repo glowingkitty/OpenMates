@@ -49,6 +49,7 @@ export interface SyncUnitProtocol extends UnitProtocol, InboundProtocol, Recover
 	staleDraftPlan: { request: { probe: SyncStaleDraftProbeEntry[]; result: unknown }; response: SyncStaleDraftStep[] };
 	messageKeyPlan: { request: { messages: JsonRecord[] }; response: SyncMessageKeyGroup[] };
 	messagePreview: { request: { content?: string | null }; response: { units: number[] } };
+	notificationBody: { request: { content?: string | null }; response: { body: string } };
 	thinkingFields: { request: { payload: JsonRecord }; response: SyncThinkingFields };
 }
 
@@ -64,6 +65,7 @@ export interface SyncBinding extends RecoveryBinding {
 	sync_stale_draft_plan(input: string): string;
 	sync_message_key_plan(input: string): string;
 	sync_message_preview(input: string): string;
+	sync_notification_body(input: string): string;
 	sync_thinking_fields(input: string): string;
 	sync_draft_shell(input: string): string;
 	sync_update_frame(input: string): string;
@@ -86,6 +88,7 @@ export const SYNC_OPS: Readonly<Record<keyof SyncUnitProtocol & string, keyof Sy
 	staleDraftPlan: 'sync_stale_draft_plan',
 	messageKeyPlan: 'sync_message_key_plan',
 	messagePreview: 'sync_message_preview',
+	notificationBody: 'sync_notification_body',
 	thinkingFields: 'sync_thinking_fields',
 	...INBOUND_OPS,
 	...RECOVERY_OPS,

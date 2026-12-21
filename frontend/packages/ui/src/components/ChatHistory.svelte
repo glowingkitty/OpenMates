@@ -31,6 +31,7 @@ import { storageArchiveFetch } from "../config/api";
   import { e2bConsentAnswerOf } from '../services/rustCore/e2bConsent/e2bConsentClient';
   import { embedEventRows, embedUpdatedCandidateKey, isEmbedUpdatedCandidate, placeEmbedUpdatedGroups, type EmbedUpdatedPlacement } from './embedUpdatedHistory';
   import { EMBED_EDITS_ENABLED, groupEmbedUpdatedEvents, reconcileEmbedNotices } from '../services/rustCore/embeds/embedEditSession';
+  import { scheduleEmbedNoticeReconcile } from '../services/rustCore/embeds/embedNoticeReconcileSchedule';
   import { dispatchEmbedFullscreen } from '../services/embedFullscreenController';
   import SystemMessageNotice from './SystemMessageNotice.svelte';
   import { RECOMMENDATIONS_IN_BUILD } from '../services/chatRecommendationsPersistence';
@@ -52,8 +53,11 @@ import { storageArchiveFetch } from "../config/api";
     renderPlansAreAsync,
     resetRenderPlanState,
     renderPlanRequestFailed,
+    renderPlanPending,
     resolveAssistantRenderPlan,
   } from '../services/rustCore/parse/renderPlanBranch';
+  import { answersAwaitingPlans, OPEN_PLAN_HOLD_MAX_MS } from '../services/rustCore/parse/openPlanHold';
+  import { markOpenStage } from '../utils/openStageMarks';
   import { StreamingRenderScheduler } from '../message_parsing/streamingRenderScheduler';
   import { truncateTiptapContent } from '../utils/messageTruncation';
   import { orderSharedInteractiveQuestionMessages } from '../utils/sharedInteractiveQuestionOrdering';
@@ -1892,15 +1896,38 @@ import { storageArchiveFetch } from "../config/api";
     return () => { stale = true; };
   });
   // Chat open: the core writes this chat's pending "embed updated" events (edits made elsewhere).
+  // It runs after the opened chat's messages are shown, so its core-client borrow never
+  // delays the open's own history read (embedNoticeReconcileSchedule.ts).
   const reconciledEmbedNoticeChats = new Set<string>();
+  const openedHistoryShown = $derived(messages.length > 0 && messages[0]?.original_message?.chat_id === currentChatId);
+
+  // Fresh-device open: the opened chat stays hidden (at most OPEN_PLAN_HOLD_MAX_MS) while its
+  // newest settled answers still wait for their render plan, so the user's message and the
+  // answer appear in one frame instead of the answer arriving a moment later (openPlanHold.ts).
+  let planHoldReleasedFor = $state<string | null>(null);
+  const answersWaitForPlans = $derived(renderPlansAreAsync() && answersAwaitingPlans(displayMessages, (m) => renderPlanPending(m.original_message?.message_id ?? m.id)));
+  const holdOpenForPlans = $derived(openedHistoryShown && answersWaitForPlans && planHoldReleasedFor !== currentChatId);
   $effect(() => {
     const chatId = currentChatId;
+    if (!chatId || !openedHistoryShown) return;
+    if (planHoldReleasedFor === chatId) return;
+    if (!answersWaitForPlans) { markOpenStage('plan-hold-done'); planHoldReleasedFor = chatId; return; }
+    markOpenStage('plan-hold-start');
+    const timer = setTimeout(() => { markOpenStage('plan-hold-cap'); planHoldReleasedFor = chatId; }, OPEN_PLAN_HOLD_MAX_MS);
+    return () => clearTimeout(timer);
+  });
+  $effect(() => {
+    const chatId = currentChatId;
+    const historyShown = openedHistoryShown;
     if (!EMBED_EDITS_ENABLED || !chatId || !$authStore.isAuthenticated || isSharedChat || isExampleChat || isIncognito
-      || isPublicChat(chatId) || reconciledEmbedNoticeChats.has(chatId)) return;
-    reconciledEmbedNoticeChats.add(chatId);
-    reconcileEmbedNotices(chatId)
-      .then((report) => { if (report.deferred) console.warn('[ChatHistory] Embed update notices deferred:', report.deferred); })
-      .catch((error) => console.warn('[ChatHistory] Embed update notices not reconciled:', error?.code ?? error));
+      || isPublicChat(chatId) || untrack(() => reconciledEmbedNoticeChats.has(chatId))) return;
+    return scheduleEmbedNoticeReconcile(() => {
+      if (reconciledEmbedNoticeChats.has(chatId)) return;
+      reconciledEmbedNoticeChats.add(chatId);
+      reconcileEmbedNotices(chatId)
+        .then((report) => { if (report.deferred) console.warn('[ChatHistory] Embed update notices deferred:', report.deferred); })
+        .catch((error) => console.warn('[ChatHistory] Embed update notices not reconciled:', error?.code ?? error));
+    }, historyShown);
   });
 
   function historyRowOf(msg: InternalMessage): { id: string; role: string; content: string } {
@@ -2642,7 +2669,8 @@ import { storageArchiveFetch } from "../config/api";
               scheduler: getStreamingRenderScheduler(newMessage.message_id),
               value: { message: newMessage, piiMappings },
               revision,
-              semanticBoundary: newMessage.content.slice(previousRevision?.content.length || 0).includes('\n\n') ||
+              semanticBoundary: (!previousRevision?.content.trim() && newMessage.content.trim().length > 0) ||
+                newMessage.content.slice(previousRevision?.content.length || 0).includes('\n\n') ||
                 /```\s*$/.test(newMessage.content),
             });
 
@@ -3503,6 +3531,7 @@ import { storageArchiveFetch } from "../config/api";
     {#if showMessages}
         <div class="chat-history-content" bind:this={timelineContentEl} class:has-timeline={timelineEnabled}
              data-testid="chat-history-content"
+             style:visibility={holdOpenForPlans ? 'hidden' : undefined}
               class:has-messages={displayMessages.length > 0}
               class:has-header={showChatHeader}
               class:has-team-reminder={Boolean($activeTeamId && !isExampleChat && !isSharedChat)}

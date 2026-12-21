@@ -77,6 +77,28 @@ def test_running_background_refuses_done(state, capsys, monkeypatch):
     assert_refused(capsys, "background command", extra=["--dry-run"])
 
 
+def test_status_line_refresh_is_not_a_background_command(monkeypatch):
+    import claude_idle_chats
+
+    tree = {10: [11, 12], 12: [13]}
+    argv = {11: ["/bin/sh", "-c", "python3 /repo/scripts/claude_usage_statusline.py"],
+            12: ["/bin/sh", "-c", "python3 /repo/scripts/claude_usage_statusline.py"],
+            13: ["python3", "/repo/scripts/claude_usage_statusline.py"]}
+
+    class FakePath(type(policy.Path())):
+        def read_text(self, *args, **kwargs):
+            parts = self.parts
+            if parts[:2] == ("/", "proc") and parts[-1] == "children":
+                return " ".join(map(str, tree.get(int(parts[2]), [])))
+            return super().read_text(*args, **kwargs)
+
+    monkeypatch.setattr(policy, "Path", FakePath)
+    monkeypatch.setattr(claude_idle_chats, "_cmdline_args", lambda pid: argv.get(pid, []))
+    assert not policy.other_commands(10)
+    argv[11] = ["sleep", "600"]
+    assert policy.other_commands(10)
+
+
 def test_live_task_and_private_verification_required(state, capsys, monkeypatch):
     monkeypatch.setattr(policy, "linked_tasks", lambda *_: [{"status": "todo", "short_id": "TASK-2"}])
     assert_refused(capsys, "Mark TASK-2 done", extra=["--dry-run"])
@@ -156,6 +178,22 @@ def test_git_project_completion_still_checks_waits(state, git_project, capsys):
     policy.claude_chat_waiters.add(lifecycle, CHAT, "background", "Release verification")
     assert_refused(capsys, "still has a registered wait",
                    extra=["--dry-run", "--merged-revision", git_project[0], "--force"])
+
+
+def test_platform_evidence_receives_the_reported_release_revision(tmp_path, monkeypatch):
+    connector = tmp_path / "projects/openmates-dev-mcp/chat_completion.py"
+    connector.parent.mkdir(parents=True)
+    connector.touch()
+    monkeypatch.setattr(policy.Path, "home", lambda: tmp_path)
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs["env"]["OPENMATES_CHAT_ID"]))
+        return policy.subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(policy.subprocess, "run", run)
+    policy.check_platform_evidence(CHAT, tmp_path, "a" * 40)
+    assert calls == [(["python3", str(connector), "check-repo", str(tmp_path), "a" * 40], CHAT)]
 
 
 def test_git_project_queued_completion_rechecks_merged_commit(state, git_project, monkeypatch):

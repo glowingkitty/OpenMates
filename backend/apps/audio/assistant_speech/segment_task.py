@@ -261,6 +261,8 @@ async def _async_generate_assistant_speech_segment(task: BaseServiceTask, argume
         if live_call:
             if profile.provider != "mistral" and profile.version != 3:
                 raise RuntimeError("Live speech profile is unavailable")
+            # An ended call or lost lease cancels the segment before any provider client exists.
+            await ensure_active()
             client = AssistantSpeechReplayStreamClient(live_mock_audio) if live_mock_audio else MistralSpeechClient(secrets_manager=task._secrets_manager)
             live_request = profile.mistral_request() if profile.provider == "mistral" else {
                 "voice_id": str(profile.elevenlabs_request()["voice_id"]), "model": profile.model,

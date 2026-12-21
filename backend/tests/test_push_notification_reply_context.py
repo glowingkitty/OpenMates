@@ -240,6 +240,7 @@ def test_exact_completed_message_and_authoritative_workspace_reach_task(monkeypa
     monkeypatch.setattr("backend.core.api.app.services.notification_presence.has_active_human", AsyncMock(return_value=False))
     namespace = {"logger": logging.getLogger(__name__), "asyncio": SimpleNamespace(sleep=AsyncMock()),
         "time": time, "uuid": uuid,
+        "_wait_for_generated_title": AsyncMock(return_value="Trip planning"),
         "NotificationEventService": lambda _: SimpleNamespace(create_chat_assistant_message_event=AsyncMock())}
     push, _ = load_functions("routes/websockets.py", ["_send_push_notification_if_enabled", "_check_user_offline_and_send_email"], namespace)
     namespace["_send_push_notification_if_enabled"] = push

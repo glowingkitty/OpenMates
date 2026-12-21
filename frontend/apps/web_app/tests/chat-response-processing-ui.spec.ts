@@ -385,7 +385,7 @@ test('finishes the response before optional metadata and accepts late chips with
   });
 
   // contract-test: direct surface=gui.web assertions=chats.followups.main-generated-composer,message-input.suggestion.draft-priority,message-input.suggestion.editable-acceptance
-  test('uses current-turn post-processing when main metadata is absent without changing a draft', async ({ page }: { page: any }) => {
+  test('uses a short current-turn fallback when main metadata is absent without changing a draft', async ({ page }: { page: any }) => {
     await openFixtureChat(page);
     await emitStage(page, 'task-initiated');
     await emitStage(page, 'preprocessing');
@@ -401,7 +401,11 @@ test('finishes the response before optional metadata and accepts late chips with
     await page.evaluate(({ fixture, text }) => {
       (window as any).__openmatesE2ELifecycle.emit('post_processing_completed', {
         chat_id: fixture.chat_id, task_id: fixture.task_id, user_message_id: fixture.user_message_id,
-        follow_up_request_suggestions: [text], new_chat_request_suggestions: [],
+        follow_up_request_suggestions: [
+          'Could you compare the available routes, including transfer times and ticket prices, and list the best places to eat at every stop?',
+          text,
+        ],
+        new_chat_request_suggestions: [],
         chat_summary: '', chat_tags: [], harmful_response: 0,
       });
     }, { fixture: FIXTURE, text: suggestion });

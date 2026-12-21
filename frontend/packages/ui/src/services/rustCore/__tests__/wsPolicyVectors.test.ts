@@ -4,9 +4,9 @@
 // test drives the real websocketService.ts with a fake WebSocket and fake timers
 // and fails if its observable behaviour (scheduled reconnect delay, attempt and
 // abnormal-closure counters, events, status, socket close, connect calls) drifts
-// from the vectors; web_ws/tests.rs replays the same file against Rust.
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+// from the vectors; web_ws/tests.rs replays the same file against Rust. The service
+// delegates its decisions to the shared Rust `ws` unit; plain Vitest has no wasm Worker,
+// so the unit is the vector-backed reference binding (wsVectorBackedUnit.ts).
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // navigator.connection must exist before the service is constructed: it registers its
@@ -14,6 +14,21 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 const mocks = vi.hoisted(() => {
 	const connection = new EventTarget();
 	Object.defineProperty(navigator, 'connection', { value: connection, configurable: true });
+	// The service starts a login connect at import time. An inert socket keeps that attempt from
+	// opening a real (jsdom) connection whose refused-connect close would run the close policy
+	// during a vector case (a stray 1006 close and its reconnect timer).
+	class InertWebSocket {
+		static OPEN = 1;
+		readyState = 0;
+		onopen: unknown = null;
+		onmessage: unknown = null;
+		onerror: unknown = null;
+		onclose: unknown = null;
+		constructor(public url: string) {}
+		send() {}
+		close() {}
+	}
+	vi.stubGlobal('WebSocket', InertWebSocket);
 	return { sessionValid: true, connection };
 });
 
@@ -30,9 +45,8 @@ import { get } from 'svelte/store';
 import { webSocketService } from '../../websocketService';
 import { authStore } from '../../../stores/authState';
 import { websocketStatus } from '../../../stores/websocketStatusStore';
+import { registerVectorBackedWsUnit, wsVectors as vectors } from './wsVectorBackedUnit';
 
-const VECTORS = resolve(__dirname, '../../../../../../../packages/openmates-rust/src/web_ws/ts_vectors.json');
-const vectors = JSON.parse(readFileSync(VECTORS, 'utf8'));
 
 class FakeWebSocket {
 	static OPEN = 1;
@@ -58,21 +72,32 @@ type Internals = {
 const svc = webSocketService as unknown as Internals;
 const EVENTS = ['reAuthRequired', 'authError', 'connection_failed_reconnect'];
 
-beforeAll(() => {
-	// The import-time login connect opened a real (jsdom) socket: detach it so its late close is ignored.
-	const stray = svc.ws as unknown as { onopen: unknown; onclose: unknown; onerror: unknown; onmessage: unknown; close(): void } | null;
-	if (stray) {
-		stray.onopen = stray.onclose = stray.onerror = stray.onmessage = null;
-		stray.close();
+beforeAll(async () => {
+	// The import-time login connect may still be preparing (token refresh) and then opens a real
+	// (jsdom) socket whose refused connection closes with 1006 during a vector case, through the
+	// now asynchronous Rust unit round trip. Supersede that attempt and detach any socket it opened.
+	svc.connectionGeneration += 1;
+	const detach = () => {
+		const stray = svc.ws as unknown as { onopen: unknown; onclose: unknown; onerror: unknown; onmessage: unknown; close(): void } | null;
+		if (stray) {
+			stray.onopen = stray.onclose = stray.onerror = stray.onmessage = null;
+			stray.close();
+		}
+		svc.ws = null;
+		svc.connectionPromise = null;
+		svc.preparationPromise = null;
+	};
+	detach();
+	for (let i = 0; i < 5; i++) {
+		await new Promise<void>((done) => setTimeout(done, 20));
+		detach();
 	}
-	svc.ws = null;
-	svc.connectionPromise = null;
-	svc.preparationPromise = null;
 });
 
 const warns: string[] = [];
 let events: Array<[string, unknown]> = [];
 let timeouts: number[] = [];
+let timeoutStacks: string[] = [];
 let connectCalls = 0;
 
 function reset(authenticated: boolean, attempts: number, consecutive: number) {
@@ -95,7 +120,9 @@ function reset(authenticated: boolean, attempts: number, consecutive: number) {
 
 for (const name of EVENTS) svc.addEventListener(name, (event) => events.push([name, (event as CustomEvent).detail ?? null]));
 
+let unregisterUnit: (() => void) | null = null;
 beforeEach(() => {
+	unregisterUnit = registerVectorBackedWsUnit();
 	vi.useFakeTimers();
 	vi.setSystemTime(1_700_000_000_000);
 	vi.stubGlobal('WebSocket', FakeWebSocket);
@@ -106,19 +133,25 @@ beforeEach(() => {
 	vi.spyOn(console, 'log').mockImplementation(() => undefined);
 	const realSetTimeout = globalThis.setTimeout;
 	vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, delay?: number, ...rest: unknown[]) => {
-		timeouts.push(delay ?? 0);
+		// Only the service's own timers count: the shared-core host's request and control timeouts are not policy effects.
+		const stack = new Error().stack ?? '';
+		if (!stack.includes('/rustCore/host/')) { timeouts.push(delay ?? 0); timeoutStacks.push(`${delay}: ${stack.split('\n').slice(2, 6).join(' | ')}`); }
 		return realSetTimeout(fn, delay, ...rest);
 	}) as typeof setTimeout);
 	vi.spyOn(svc, 'connect').mockImplementation(async () => { connectCalls++; });
 });
 afterEach(() => {
+	unregisterUnit?.();
 	reset(true, 0, 0);
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 	vi.useRealTimers();
 });
 
-async function flush() { for (let i = 0; i < 6; i++) await vi.advanceTimersByTimeAsync(0); }
+// The service's onclose does not return its async policy continuation (Rust unit round trips, then the session
+// refresh, then the second round trip), so awaiting onclose is not enough: drain generously so no continuation
+// of this case can run after the next case reset its timer log.
+async function flush() { for (let i = 0; i < 40; i++) await vi.advanceTimersByTimeAsync(0); }
 
 /** A fresh socket whose close handlers were installed by the real connectAttempt. */
 async function openSocket(authenticated: boolean, attempts: number, consecutive: number): Promise<FakeWebSocket> {
@@ -128,8 +161,12 @@ async function openSocket(authenticated: boolean, attempts: number, consecutive:
 	svc.connectAttempt(svc.connectionGeneration).catch(() => undefined);
 	for (let i = 0; i < 20 && !FakeWebSocket.last; i++) await vi.advanceTimersByTimeAsync(0);
 	const socket = FakeWebSocket.last!;
+	// Let every continuation still in flight (a close handler of an earlier socket finishing its round trips,
+	// the connect attempt's own setup) settle before the observation logs are cleared, so none lands in this case.
+	await flush();
 	authStore.set({ isAuthenticated: authenticated, isInitialized: true } as never);
 	timeouts = [];
+	timeoutStacks = [];
 	events = [];
 	return socket;
 }
@@ -164,7 +201,7 @@ describe.skipIf(import.meta.env.VITE_OPENMATES_RUST_CORE === '1')('web WebSocket
 				warns.length = 0;
 				await socket.onclose!({ code: c.in.code, reason: c.in.reason, wasClean: c.in.wasClean });
 				await flush();
-				const note = `${label} sessionValid=${valid} warns=${JSON.stringify(warns.slice(-6))}`;
+				const note = `${label} sessionValid=${valid} warns=${JSON.stringify(warns.slice(-6))} timers=${JSON.stringify(timeoutStacks)}`;
 				if (c.out.kind === 'policyViolation') {
 					expect(events.map(([name, detail]) => (name === 'reAuthRequired' ? `${name}:${(detail as { type: string }).type}` : name)), note)
 						.toEqual([c.out.reAuth ? `reAuthRequired:${c.out.reAuth}` : 'authError']);

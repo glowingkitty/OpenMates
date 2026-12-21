@@ -3,9 +3,13 @@ import { getApiUrl } from '../config/api';
 import { getWebSocketToken } from '../utils/cookies';
 import { getSessionId } from '../utils/sessionId';
 import { getAnonymousClientId } from './anonymousChatIdentity';
+import { downsampleAudio, pcm16Base64 } from './pcmAudio';
+import { onDeviceTranscriptionActive } from './nativeSpeech';
+import { startOnDeviceTranscription } from './onDeviceTranscription';
+
+export { downsampleAudio } from './pcmAudio';
 
 export const REALTIME_TRANSCRIPTION_MODEL = 'voxtral-mini-transcribe-realtime-3-0';
-const TARGET_SAMPLE_RATE = 16_000;
 const MAX_QUEUED_CHUNKS = 96;
 const WS_TOKEN_REFRESH_LEEWAY_SECONDS = 30;
 
@@ -112,39 +116,27 @@ async function refreshWebSocketToken(): Promise<string> {
   return token;
 }
 
-function pcm16Base64(samples: Float32Array): string {
-  const bytes = new Uint8Array(samples.length * 2);
-  const view = new DataView(bytes.buffer);
-  for (let index = 0; index < samples.length; index += 1) {
-    const sample = Math.max(-1, Math.min(1, samples[index]));
-    view.setInt16(index * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
-  }
-  let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(
-      ...Array.from(bytes.subarray(offset, offset + 0x8000)),
-    );
-  }
-  return btoa(binary);
-}
-
-export function downsampleAudio(input: Float32Array, sourceRate: number): Float32Array {
-  if (sourceRate === TARGET_SAMPLE_RATE) return input;
-  const ratio = sourceRate / TARGET_SAMPLE_RATE;
-  const output = new Float32Array(Math.max(1, Math.floor(input.length / ratio)));
-  for (let outputIndex = 0; outputIndex < output.length; outputIndex += 1) {
-    const start = Math.floor(outputIndex * ratio);
-    const end = Math.min(input.length, Math.max(start + 1, Math.floor((outputIndex + 1) * ratio)));
-    let sum = 0;
-    for (let inputIndex = start; inputIndex < end; inputIndex += 1) sum += input[inputIndex];
-    output[outputIndex] = sum / (end - start);
-  }
-  return output;
-}
-
 export function startAudioRealtimeTranscription(
   stream: MediaStream,
   options: StartOptions = {},
+): AudioRealtimeTranscriptionHandle {
+  // Apple app: the phone transcribes; no audio or text goes to the server.
+  // If the phone's transcriber fails, the recording continues on the server
+  // with the audio captured so far, so the user's words are never lost.
+  if (onDeviceTranscriptionActive()) {
+    return startOnDeviceTranscription(stream, {
+      onTranscript: options.onTranscript,
+      onStatus: options.onStatus,
+      fallback: (recorded) => startServerRealtimeTranscription(stream, options, recorded),
+    });
+  }
+  return startServerRealtimeTranscription(stream, options, []);
+}
+
+function startServerRealtimeTranscription(
+  stream: MediaStream,
+  options: StartOptions,
+  prefillAudio: readonly string[],
 ): AudioRealtimeTranscriptionHandle {
   let socket: WebSocket | null = null;
   let context: AudioContext | null = null;
@@ -161,7 +153,8 @@ export function startAudioRealtimeTranscription(
   let transcript = '';
   let rawResult: RealtimeTranscriptionResult | null = null;
   let pendingChatId: string | null = null;
-  const queuedChunks: string[] = [];
+  // Audio a failed on-device attempt already captured goes first.
+  const queuedChunks: string[] = [...prefillAudio];
 
   let resolveTranscription!: (value: RealtimeTranscriptionResult) => void;
   let rejectTranscription!: (reason: Error) => void;
@@ -364,7 +357,7 @@ export function startAudioRealtimeTranscription(
       if (finished || cancelled) return;
       if (ready && socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'input_audio.append', audio }));
-      } else if (queuedChunks.length < MAX_QUEUED_CHUNKS) {
+      } else if (queuedChunks.length < MAX_QUEUED_CHUNKS + prefillAudio.length) {
         queuedChunks.push(audio);
       } else {
         cancelled = true;

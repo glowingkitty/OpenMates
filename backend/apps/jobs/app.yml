@@ -322,11 +322,11 @@ skills:
             items:
               type: object
               properties:
-                request_id: {type: string}
-                provider: {type: string}
-                country: {type: string}
-                code: {type: string}
-                message: {type: string}
+                request_id: {type: string, x-ui: {basic: false}}
+                provider: {type: string, x-ui: {basic: false}}
+                country: {type: string, x-ui: {basic: false}}
+                code: {type: string, x-ui: {basic: false}}
+                message: {type: string, x-ui: {basic: false}}
           results:
             type: array
             x-ui: {basic: true}
@@ -403,11 +403,11 @@ skills:
           items:
             type: object
             properties:
-              request_id: {type: string}
-              provider: {type: string}
-              country: {type: string}
-              code: {type: string}
-              message: {type: string}
+              request_id: {type: string, x-ui: {basic: false}}
+              provider: {type: string, x-ui: {basic: false}}
+              country: {type: string, x-ui: {basic: false}}
+              code: {type: string, x-ui: {basic: false}}
+              message: {type: string, x-ui: {basic: false}}
         results:
           type: array
           description: Request groups; each group contains its own listings and errors.
@@ -426,11 +426,11 @@ skills:
                 items:
                   type: object
                   properties:
-                    request_id: {type: string}
-                    provider: {type: string}
-                    country: {type: string}
-                    code: {type: string}
-                    message: {type: string}
+                    request_id: {type: string, x-ui: {basic: false}}
+                    provider: {type: string, x-ui: {basic: false}}
+                    country: {type: string, x-ui: {basic: false}}
+                    code: {type: string, x-ui: {basic: false}}
+                    message: {type: string, x-ui: {basic: false}}
               results:
                 type: array
                 items: *jobs_listing_schema

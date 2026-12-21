@@ -82,12 +82,18 @@ async fn run_with_list_stages(
     if cli::embed_user_edit_supported(&invocation) && api_key.is_some() {
         return Err(CliError::Unsupported{command:invocation.command_path(),reason:"Embed versions made by the user (Enhance, restore) need a signed-in Personal session; API keys cannot save them.".into()});
     }
-    if invocation.command_path()=="embeds share" && api_key.is_some() {
+    if invocation.command_path() == "embeds share" && api_key.is_some() {
         return Err(CliError::Unsupported{command:invocation.command_path(),reason:"Personal Cookie embed sharing never substitutes an API key or opens a Cookie profile for it.".into()});
     }
     // Explicit key-only embed slice: reject before resolving/opening any Cookie
     // or Team profile. SDK coverage does not establish Cookie auth parity.
-    if cli::sdk_embeds_supported(&invocation) && !matches!(invocation.command_path().as_str(), "embeds versions show" | "embeds test-result") && api_key.is_none() {
+    if cli::sdk_embeds_supported(&invocation)
+        && !matches!(
+            invocation.command_path().as_str(),
+            "embeds versions show" | "embeds test-result"
+        )
+        && api_key.is_none()
+    {
         return Err(CliError::Unsupported { command: invocation.command_path(), reason: "This native embed slice requires an explicit API key; Cookie and Team embed parity remain required and no profile was loaded.".into() });
     }
     let cancel = CancellationToken::new();
@@ -167,12 +173,24 @@ async fn run_with_list_stages(
         let invocation = normalized.as_ref().unwrap_or(&invocation);
         let key_account = cli::sdk_key_account_supported(invocation);
         let key_command = cli::sdk_key_command_supported(invocation);
-        if !key_account && !key_command && invocation.command_path() != "apps code get_docs" && invocation.path.first().is_none_or(|name| {
-            !matches!(
-                name.as_str(),
-                "tasks" | "plans" | "checks" | "specifications" | "projects" | "workflows" | "history" | "drafts" | "embeds"
-            )
-        }) {
+        if !key_account
+            && !key_command
+            && invocation.command_path() != "apps code get_docs"
+            && invocation.path.first().is_none_or(|name| {
+                !matches!(
+                    name.as_str(),
+                    "tasks"
+                        | "plans"
+                        | "checks"
+                        | "specifications"
+                        | "projects"
+                        | "workflows"
+                        | "history"
+                        | "drafts"
+                        | "embeds"
+                )
+            })
+        {
             return Err(CliError::Unsupported{command:invocation.command_path(),reason:"This native API-key command route is not implemented yet; session credentials were not loaded or mixed with the key.".into()});
         }
         let installed = server::installed_api(&resolved.state_dir)?;
@@ -223,7 +241,13 @@ async fn run_with_list_stages(
                         cli::execute_sdk_apps(invocation, &mut sdk, cancel.clone()).await
                     }
                     Some("embeds") => {
-                        cli::execute_sdk_embeds_with_gate(invocation, &mut sdk, cancel.clone(), draft_private_gate.as_ref()).await
+                        cli::execute_sdk_embeds_with_gate(
+                            invocation,
+                            &mut sdk,
+                            cancel.clone(),
+                            draft_private_gate.as_ref(),
+                        )
+                        .await
                     }
                     Some("drafts") => {
                         cli::execute_sdk_drafts(invocation, &mut sdk, cancel.clone()).await
@@ -379,9 +403,24 @@ async fn run_with_list_stages(
             passphrase = Some(prompt("New credential vault passphrase: ", cancel.clone()).await?);
         }
         if provisioning {
-            cli::execute_e2e_provisioning(&invocation, &mut client, &store, passphrase.clone(), &api, &cancel).await
+            cli::execute_e2e_provisioning(
+                &invocation,
+                &mut client,
+                &store,
+                passphrase.clone(),
+                &api,
+                &cancel,
+            )
+            .await
         } else {
-            cli::signup::execute(&invocation, &mut client, &store, passphrase.clone(), &cancel).await
+            cli::signup::execute(
+                &invocation,
+                &mut client,
+                &store,
+                passphrase.clone(),
+                &cancel,
+            )
+            .await
         }
     } else if login {
         login_pair(
@@ -400,8 +439,14 @@ async fn run_with_list_stages(
         // Restore authenticated local ciphertext before any save can replace it
         // with the new Client's initially empty snapshot. Never publish it here.
         let cache_load = session_runtime::command_cache_load(&invocation);
-        session_runtime::restore_command_cache(&mut client, &store, passphrase.clone(), &cancel, cache_load)
-            .await?;
+        session_runtime::restore_command_cache(
+            &mut client,
+            &store,
+            passphrase.clone(),
+            &cancel,
+            cache_load,
+        )
+        .await?;
         stages.record(Stage::CacheRestored);
         session_runtime::prepare_command_cache_admission(&mut client, &invocation);
         stages.record(Stage::AdmissionStarted);
@@ -445,7 +490,8 @@ async fn run_with_list_stages(
                         | "drafts list"
                         | "drafts get"
                         | "embeds share"
-                ) || cli::is_direct_apps_command(&invocation) {
+                ) || cli::is_direct_apps_command(&invocation)
+                {
                     // Capture the original profile scope BEFORE the command
                     // temporarily applies --personal/--team and restores it.
                     saved_read_admission = Some(if is_draft_private_read(&invocation) {
@@ -459,17 +505,40 @@ async fn run_with_list_stages(
                 let result = if let Some(output) = whoami_output {
                     output
                 } else if cli::is_direct_apps_command(&invocation) {
-                    cancellable(cli::execute_direct_apps_admitted(&invocation,&mut client,&store,cancel.clone()),
-                        &cancel,Duration::from_secs(2)).await.and_then(|(output,scope)| {
-                            if let Some(Ok(admission))=&mut saved_read_admission {admission.app_scope=Some(scope);}
-                            output
-                        })
-                } else if invocation.command_path()=="embeds share" {
-                    cancellable(cli::execute_cookie_embed_share_admitted(&invocation,&mut client,cancel.clone()),
-                        &cancel,Duration::from_secs(2)).await.map(|(output,read)|{
-                            if let Some(Ok(admission))=&mut saved_read_admission {admission.embed_share=Some(read);}
-                            output
-                        })
+                    cancellable(
+                        cli::execute_direct_apps_admitted(
+                            &invocation,
+                            &mut client,
+                            &store,
+                            cancel.clone(),
+                        ),
+                        &cancel,
+                        Duration::from_secs(2),
+                    )
+                    .await
+                    .and_then(|(output, scope)| {
+                        if let Some(Ok(admission)) = &mut saved_read_admission {
+                            admission.app_scope = Some(scope);
+                        }
+                        output
+                    })
+                } else if invocation.command_path() == "embeds share" {
+                    cancellable(
+                        cli::execute_cookie_embed_share_admitted(
+                            &invocation,
+                            &mut client,
+                            cancel.clone(),
+                        ),
+                        &cancel,
+                        Duration::from_secs(2),
+                    )
+                    .await
+                    .map(|(output, read)| {
+                        if let Some(Ok(admission)) = &mut saved_read_admission {
+                            admission.embed_share = Some(read);
+                        }
+                        output
+                    })
                 } else {
                     cancellable(
                         cli::execute_with_foreground_recovery_admitted(
@@ -477,14 +546,19 @@ async fn run_with_list_stages(
                             &mut client,
                             cancel.clone(),
                             cli::ApplicationRecoveryContext::new(&store, passphrase.clone())
-                                .with_list_stage_observer(if stages.is_enabled() { Some(&list_stage_observer) } else { None }),
+                                .with_list_stage_observer(if stages.is_enabled() {
+                                    Some(&list_stage_observer)
+                                } else {
+                                    None
+                                }),
                         ),
                         &cancel,
                         Duration::from_secs(2),
                     )
-                    .await.map(|(output,full_read)| {
-                        if let Some(Ok(admission))=&mut saved_read_admission {
-                            admission.full_read=full_read;
+                    .await
+                    .map(|(output, full_read)| {
+                        if let Some(Ok(admission)) = &mut saved_read_admission {
+                            admission.full_read = full_read;
                         }
                         output
                     })
@@ -514,12 +588,16 @@ async fn run_with_list_stages(
             let pending = PendingOutput::new(output);
             #[cfg(test)]
             let pending = final_output_test_hook::capture(pending, &cancel);
-            let admission=admission?;
-            finish_saved_read_output(pending, persist_saved_read_final(&admission,&mut client,&store,passphrase,&cancel)).await
+            let admission = admission?;
+            finish_saved_read_output(
+                pending,
+                persist_saved_read_final(&admission, &mut client, &store, passphrase, &cancel),
+            )
+            .await
         }
-        (Err(error),Some(Ok(admission))) if admission.app_scope.is_some() => {
-            let mut pending=PendingAppError(Some(error));
-            persist_saved_read_final(&admission,&mut client,&store,passphrase,&cancel).await?;
+        (Err(error), Some(Ok(admission))) if admission.app_scope.is_some() => {
+            let mut pending = PendingAppError(Some(error));
+            persist_saved_read_final(&admission, &mut client, &store, passphrase, &cancel).await?;
             Err(pending.0.take().ok_or(Error::Protocol)?)
         }
         (Err(error), Some(Ok(admission))) if store.generation() != admission.store_generation => {
@@ -553,16 +631,23 @@ async fn run_with_list_stages(
 }
 
 async fn persist_saved_read_final(
-    admission:&SavedReadOutputAdmission,client:&mut Client,store:&RuntimeStore,
-    passphrase:Option<Zeroizing<String>>,cancel:&CancellationToken,
-)->Result<(),Error> {
-    if cancel.is_cancelled() {return Err(Error::Cancelled);}
-    admission.check(client,store)?;
-    session_runtime::persist(client,store,passphrase).await?;
+    admission: &SavedReadOutputAdmission,
+    client: &mut Client,
+    store: &RuntimeStore,
+    passphrase: Option<Zeroizing<String>>,
+    cancel: &CancellationToken,
+) -> Result<(), Error> {
+    if cancel.is_cancelled() {
+        return Err(Error::Cancelled);
+    }
+    admission.check(client, store)?;
+    session_runtime::persist(client, store, passphrase).await?;
     #[cfg(test)]
-    final_saved_read_persist_test_hook::wait(client,cancel).await;
-    if cancel.is_cancelled() {return Err(Error::Cancelled);}
-    admission.check(client,store)
+    final_saved_read_persist_test_hook::wait(client, cancel).await;
+    if cancel.is_cancelled() {
+        return Err(Error::Cancelled);
+    }
+    admission.check(client, store)
 }
 
 fn is_draft_private_read(invocation: &Invocation) -> bool {
@@ -590,7 +675,11 @@ fn finish_key_draft_output(
 }
 struct PendingAppError(Option<CliError>);
 impl Drop for PendingAppError {
-    fn drop(&mut self){if let Some(error)=self.0.as_mut(){cli::erase_error(error);}}
+    fn drop(&mut self) {
+        if let Some(error) = self.0.as_mut() {
+            cli::erase_error(error);
+        }
+    }
 }
 struct SavedReadOutputAdmission {
     api_url: String,
@@ -599,7 +688,7 @@ struct SavedReadOutputAdmission {
     team_id: Option<String>,
     store_generation: u64,
     draft_scope: Option<openmates_sdk::client::DraftReadAdmission>,
-    embed_share:Option<openmates_sdk::client::saved_embed::SavedEmbedRead>,
+    embed_share: Option<openmates_sdk::client::saved_embed::SavedEmbedRead>,
     app_scope: Option<openmates_sdk::client::DirectAppSkillAdmission>,
     full_read: Option<openmates_sdk::client::full_chat_read::FullChatReadAdmission>,
 }
@@ -619,7 +708,7 @@ impl SavedReadOutputAdmission {
             team_id: session.active_team_id.clone(),
             store_generation: store.generation(),
             draft_scope: None,
-            embed_share:None,
+            embed_share: None,
             app_scope: None,
             full_read: None,
         })
@@ -645,9 +734,15 @@ impl SavedReadOutputAdmission {
             return Err(Error::Cancelled);
         }
         if plaintext {
-            if let Some(read)=&self.embed_share {read.check(client)?;}
-            if let Some(app_scope)=&self.app_scope {app_scope.check(client)?;}
-            if let Some(full_read)=&self.full_read {full_read.check(client)?;}
+            if let Some(read) = &self.embed_share {
+                read.check(client)?;
+            }
+            if let Some(app_scope) = &self.app_scope {
+                app_scope.check(client)?;
+            }
+            if let Some(full_read) = &self.full_read {
+                full_read.check(client)?;
+            }
         }
         if let Some(scope) = &self.draft_scope {
             if plaintext {
@@ -759,26 +854,50 @@ mod final_output_test_hook {
 
 #[cfg(test)]
 mod final_saved_read_persist_test_hook {
-    use super::{CancellationToken,Client};
-    use std::sync::{Arc,Mutex};
+    use super::{CancellationToken, Client};
+    use std::sync::{Arc, Mutex};
     #[derive(Default)]
-    pub(super) struct Barrier {pub(super) persisted:tokio::sync::Notify,pub(super) resume:tokio::sync::Notify,action:Mutex<Option<Box<dyn FnOnce(&mut Client)+Send>>>}
-    static ACTIVE:Mutex<Option<(CancellationToken,Arc<Barrier>)>>=Mutex::new(None);
+    pub(super) struct Barrier {
+        pub(super) persisted: tokio::sync::Notify,
+        pub(super) resume: tokio::sync::Notify,
+        action: Mutex<Option<Box<dyn FnOnce(&mut Client) + Send>>>,
+    }
+    static ACTIVE: Mutex<Option<(CancellationToken, Arc<Barrier>)>> = Mutex::new(None);
     pub(super) struct Guard;
-    impl Drop for Guard {fn drop(&mut self){ACTIVE.lock().unwrap().take();}}
-    pub(super) fn install(cancel:&CancellationToken)->(Guard,Arc<Barrier>){
-        let barrier=Arc::new(Barrier::default());let mut slot=ACTIVE.lock().unwrap();
-        assert!(slot.is_none());*slot=Some((cancel.clone(),barrier.clone()));(Guard,barrier)
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            ACTIVE.lock().unwrap().take();
+        }
     }
-    pub(super) fn install_action(cancel:&CancellationToken,action:impl FnOnce(&mut Client)+Send+'static)->(Guard,Arc<Barrier>){
-        let (guard,barrier)=install(cancel);*barrier.action.lock().unwrap()=Some(Box::new(action));(guard,barrier)
+    pub(super) fn install(cancel: &CancellationToken) -> (Guard, Arc<Barrier>) {
+        let barrier = Arc::new(Barrier::default());
+        let mut slot = ACTIVE.lock().unwrap();
+        assert!(slot.is_none());
+        *slot = Some((cancel.clone(), barrier.clone()));
+        (Guard, barrier)
     }
-    pub(super) async fn wait(client:&mut Client,cancel:&CancellationToken){
-        let barrier=ACTIVE.lock().unwrap().as_ref().filter(|(owner,_)|owner==cancel).map(|(_,barrier)|barrier.clone());
-        if let Some(barrier)=barrier {
-            barrier.persisted.notify_one();barrier.resume.notified().await;
-            let action=barrier.action.lock().unwrap().take();
-            if let Some(action)=action {action(client);}
+    pub(super) fn install_action(
+        cancel: &CancellationToken,
+        action: impl FnOnce(&mut Client) + Send + 'static,
+    ) -> (Guard, Arc<Barrier>) {
+        let (guard, barrier) = install(cancel);
+        *barrier.action.lock().unwrap() = Some(Box::new(action));
+        (guard, barrier)
+    }
+    pub(super) async fn wait(client: &mut Client, cancel: &CancellationToken) {
+        let barrier = ACTIVE
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|(owner, _)| owner == cancel)
+            .map(|(_, barrier)| barrier.clone());
+        if let Some(barrier) = barrier {
+            barrier.persisted.notify_one();
+            barrier.resume.notified().await;
+            let action = barrier.action.lock().unwrap().take();
+            if let Some(action) = action {
+                action(client);
+            }
         }
     }
 }
@@ -1123,7 +1242,9 @@ fn server_group_usage(action: &str) -> Option<Result<CliOutput, CliError>> {
             let server = help.find_subcommand_mut("server")?;
             return Some(Ok(CliOutput::text(server.render_long_help().to_string())));
         }
-        "ai" => "Usage: openmates server ai models <add|list|test|remove> | openmates server ai key <openrouter|openmates> | openmates server ai status",
+        "ai" => {
+            "Usage: openmates server ai models <add|list|test|remove> | openmates server ai key <openrouter|openmates> | openmates server ai status"
+        }
         "notifications" => {
             "Usage: openmates server notifications test --channel email|discord|webhook|all [--json]"
         }
@@ -1468,9 +1589,7 @@ mod tests {
             host_state.join("profiles/codex-personal")
         );
         assert_eq!(context.profile.state_dir, host_state);
-        let store =
-            openmates::storage::Store::encrypted_vault(account.state_dir.clone())
-                .unwrap();
+        let store = openmates::storage::Store::encrypted_vault(account.state_dir.clone()).unwrap();
         cli::trusted_account::save(store.state_dir(), "expected-fixture-user")
             .unwrap_or_else(|error| panic!("{error}"));
         let expected = cli::trusted_account::load(&account.state_dir)
@@ -1667,17 +1786,10 @@ mod tests {
 
     struct FinalFenceNoKeyring;
     impl openmates::storage::CredentialBackend for FinalFenceNoKeyring {
-        fn get(
-            &self,
-            _: &str,
-        ) -> Result<Zeroizing<Vec<u8>>, openmates::storage::KeyringFailure> {
+        fn get(&self, _: &str) -> Result<Zeroizing<Vec<u8>>, openmates::storage::KeyringFailure> {
             Err(openmates::storage::KeyringFailure::Unavailable)
         }
-        fn set(
-            &self,
-            _: &str,
-            _: &[u8],
-        ) -> Result<(), openmates::storage::KeyringFailure> {
+        fn set(&self, _: &str, _: &[u8]) -> Result<(), openmates::storage::KeyringFailure> {
             Err(openmates::storage::KeyringFailure::Unavailable)
         }
         fn delete(&self, _: &str) -> Result<(), openmates::storage::KeyringFailure> {
@@ -1695,11 +1807,12 @@ mod tests {
     async fn final_fence_fixture_for(
         draft: Option<serde_json::Value>,
     ) -> (tempfile::TempDir, String, tokio::task::JoinHandle<usize>) {
-        final_fence_fixture_with_apps(draft,false).await
+        final_fence_fixture_with_apps(draft, false).await
     }
     async fn final_fence_fixture_with_apps(
-        draft:Option<serde_json::Value>,direct_apps:bool,
-    )->(tempfile::TempDir,String,tokio::task::JoinHandle<usize>) {
+        draft: Option<serde_json::Value>,
+        direct_apps: bool,
+    ) -> (tempfile::TempDir, String, tokio::task::JoinHandle<usize>) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         // Do not mutate shared process environment or admit an installed account.
         for name in [
@@ -1785,24 +1898,44 @@ mod tests {
             let body = r#"{"success":true,"ws_token":"synthetic-final-ws","user":{"id":"synthetic-final-fence-account"}}"#;
             socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: auth_refresh_token=synthetic-final-rotated; Path=/; HttpOnly\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
             if direct_apps {
-                let mut observed=1usize;
+                let mut observed = 1usize;
                 loop {
-                    assert!(observed<8,"bounded direct CLI protocol");
-                    let (mut socket,_)=listener.accept().await.unwrap();let mut bytes=vec![];let mut part=[0u8;4096];
-                    let (end,length)=loop {
-                        let n=socket.read(&mut part).await.unwrap();assert!(n>0);bytes.extend_from_slice(&part[..n]);
-                        if let Some(end)=bytes.windows(4).position(|b|b==b"\r\n\r\n") {
-                            let headers=std::str::from_utf8(&bytes[..end]).unwrap();
-                            let len=headers.lines().filter_map(|s|s.split_once(':')).find(|(k,_)|k.eq_ignore_ascii_case("content-length")).map(|(_,v)|v.trim().parse::<usize>().unwrap()).unwrap_or(0);
-                            break(end+4,len);
+                    assert!(observed < 8, "bounded direct CLI protocol");
+                    let (mut socket, _) = listener.accept().await.unwrap();
+                    let mut bytes = vec![];
+                    let mut part = [0u8; 4096];
+                    let (end, length) = loop {
+                        let n = socket.read(&mut part).await.unwrap();
+                        assert!(n > 0);
+                        bytes.extend_from_slice(&part[..n]);
+                        if let Some(end) = bytes.windows(4).position(|b| b == b"\r\n\r\n") {
+                            let headers = std::str::from_utf8(&bytes[..end]).unwrap();
+                            let len = headers
+                                .lines()
+                                .filter_map(|s| s.split_once(':'))
+                                .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                                .map(|(_, v)| v.trim().parse::<usize>().unwrap())
+                                .unwrap_or(0);
+                            break (end + 4, len);
                         }
                     };
-                    while bytes.len()<end+length{let n=socket.read(&mut part).await.unwrap();assert!(n>0);bytes.extend_from_slice(&part[..n]);}
-                    let headers=std::str::from_utf8(&bytes[..end]).unwrap();
-                    assert!(headers.to_ascii_lowercase().contains("cookie:"));assert!(!headers.to_ascii_lowercase().contains("authorization:"));
-                    let line=headers.lines().next().unwrap();let payload=if length>0{serde_json::from_slice::<serde_json::Value>(&bytes[end..end+length]).unwrap()}else{json!(null)};
-                    observed+=1;
-                    let final_result=line.starts_with("POST /v1/apps/code/skills/get_docs ");
+                    while bytes.len() < end + length {
+                        let n = socket.read(&mut part).await.unwrap();
+                        assert!(n > 0);
+                        bytes.extend_from_slice(&part[..n]);
+                    }
+                    let headers = std::str::from_utf8(&bytes[..end]).unwrap();
+                    assert!(headers.to_ascii_lowercase().contains("cookie:"));
+                    assert!(!headers.to_ascii_lowercase().contains("authorization:"));
+                    let line = headers.lines().next().unwrap();
+                    let payload = if length > 0 {
+                        serde_json::from_slice::<serde_json::Value>(&bytes[end..end + length])
+                            .unwrap()
+                    } else {
+                        json!(null)
+                    };
+                    observed += 1;
+                    let final_result = line.starts_with("POST /v1/apps/code/skills/get_docs ");
                     let body=if final_result {
                         assert_eq!(payload,json!({"library":"React","question":"Synthetic docs?"}));
                         json!({"success":true,"credits_charged":0,"data":{"documentation":"Synthetic documentation"}})
@@ -1813,7 +1946,9 @@ mod tests {
                         json!({"success":true,"ws_token":"synthetic-final-ws","user":{"id":"synthetic-final-fence-account"}})
                     }.to_string();
                     socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
-                    if final_result{return observed;}
+                    if final_result {
+                        return observed;
+                    }
                 }
             }
             if let Some(draft) = draft {
@@ -1970,10 +2105,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn actual_runtime_whoami_final_save_never_touches_an_obstructed_cache() {
-        use std::sync::{
-            Arc, Mutex,
-            atomic::AtomicBool,
-        };
+        use std::sync::{Arc, Mutex, atomic::AtomicBool};
         let (directory, api, peer) = final_fence_fixture().await;
         let proof = Arc::new(Mutex::new(None));
         let callback_proof = proof.clone();
@@ -2183,49 +2315,116 @@ mod tests {
     }
     #[tokio::test]
     async fn direct_result_final_boundary_keeps_original_policy_child_and_store_fences() {
-        use std::sync::{Arc,atomic::{AtomicBool,Ordering}};
-        for denial in ["original_gate","current_policy","caller","store"] {
-            let directory=tempfile::tempdir().unwrap();
-            let store=RuntimeStore::new(Some(directory.path().join("profile")),false).await.unwrap();
-            let api="https://api.example.invalid";
-            let session=openmates_sdk::Session{api_url:api.into(),session_id:"synthetic".into(),cookies:BTreeMap::new(),ws_token:None,master_key:Zeroizing::new([7;32]),hashed_email:"synthetic".into(),user_email_salt:String::new(),email_encryption_key:None,created_at:1,paired_session_expires_at:None,active_team_id:None};
-            let mut client=Client::new(api,Some(session)).unwrap();
-            let cancel=CancellationToken::new();client.set_operation_cancel(cancel.clone());
-            let denied=Arc::new(AtomicBool::new(false));let observed=denied.clone();
-            client.set_private_operation_gate(Some(Arc::new(move ||if observed.load(Ordering::Acquire){Err(Error::Forbidden)}else{Ok(())})));
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        for denial in ["original_gate", "current_policy", "caller", "store"] {
+            let directory = tempfile::tempdir().unwrap();
+            let store = RuntimeStore::new(Some(directory.path().join("profile")), false)
+                .await
+                .unwrap();
+            let api = "https://api.example.invalid";
+            let session = openmates_sdk::Session {
+                api_url: api.into(),
+                session_id: "synthetic".into(),
+                cookies: BTreeMap::new(),
+                ws_token: None,
+                master_key: Zeroizing::new([7; 32]),
+                hashed_email: "synthetic".into(),
+                user_email_salt: String::new(),
+                email_encryption_key: None,
+                created_at: 1,
+                paired_session_expires_at: None,
+                active_team_id: None,
+            };
+            let mut client = Client::new(api, Some(session)).unwrap();
+            let cancel = CancellationToken::new();
+            client.set_operation_cancel(cancel.clone());
+            let denied = Arc::new(AtomicBool::new(false));
+            let observed = denied.clone();
+            client.set_private_operation_gate(Some(Arc::new(move || {
+                if observed.load(Ordering::Acquire) {
+                    Err(Error::Forbidden)
+                } else {
+                    Ok(())
+                }
+            })));
             // Genuine restrictive core scope; the outer DTO is test-only and
             // can never produce a successful grant or authentic server result.
-            let original=client.direct_app_skill_admission().unwrap();
-            let admission=SavedReadOutputAdmission{api_url:api.into(),owner:"synthetic".into(),account_id:"synthetic".into(),team_id:None,store_generation:store.generation(),draft_scope:None,embed_share:None,app_scope:Some(original),full_read:None};
-            client.set_private_operation_gate(Some(Arc::new(||Ok(()))));
+            let original = client.direct_app_skill_admission().unwrap();
+            let admission = SavedReadOutputAdmission {
+                api_url: api.into(),
+                owner: "synthetic".into(),
+                account_id: "synthetic".into(),
+                team_id: None,
+                store_generation: store.generation(),
+                draft_scope: None,
+                embed_share: None,
+                app_scope: Some(original),
+                full_read: None,
+            };
+            client.set_private_operation_gate(Some(Arc::new(|| Ok(()))));
             match denial {
-                "original_gate"=>denied.store(true,Ordering::Release),
-                "current_policy"=>client.set_privacy_options(openmates_sdk::privacy::PrivacyOptions{enhanced:true}),
-                "caller"=>cancel.cancel(),
-                "store"=>store.revoke().await.unwrap(),_=>unreachable!(),
+                "original_gate" => denied.store(true, Ordering::Release),
+                "current_policy" => client
+                    .set_privacy_options(openmates_sdk::privacy::PrivacyOptions { enhanced: true }),
+                "caller" => cancel.cancel(),
+                "store" => store.revoke().await.unwrap(),
+                _ => unreachable!(),
             }
-            let wiped=Arc::new(AtomicBool::new(false));
-            let mut pending=PendingOutput::new(CliOutput{stdout:"synthetic private direct result".into(),stderr:String::new(),exit_code:0});
-            pending.wiped_on_drop=Some(wiped.clone());
-            let result=finish_saved_read_output(pending,persist_saved_read_final(&admission,&mut client,&store,None,&cancel)).await;
-            assert!(matches!(result,Err(CliError::Client(_))),"{denial}");
-            assert!(wiped.load(Ordering::Acquire),"{denial}");
+            let wiped = Arc::new(AtomicBool::new(false));
+            let mut pending = PendingOutput::new(CliOutput {
+                stdout: "synthetic private direct result".into(),
+                stderr: String::new(),
+                exit_code: 0,
+            });
+            pending.wiped_on_drop = Some(wiped.clone());
+            let result = finish_saved_read_output(
+                pending,
+                persist_saved_read_final(&admission, &mut client, &store, None, &cancel),
+            )
+            .await;
+            assert!(matches!(result, Err(CliError::Client(_))), "{denial}");
+            assert!(wiped.load(Ordering::Acquire), "{denial}");
         }
     }
 
     // contract-test: supporting surface=cli assertions=cli.migration.complete-compatible
-    #[tokio::test(flavor="current_thread")]
+    #[tokio::test(flavor = "current_thread")]
     async fn actual_native_runtime_direct_apps_returns_original_json_without_saved_graph() {
-        let (directory,api,peer)=final_fence_fixture_with_apps(None,true).await;
-        let parsed=cli::parse_from(["openmates","--api-url",&api,"--state-dir",directory.path().to_str().unwrap(),"apps","code","get_docs","--input",r#"{"library":"React","question":"Synthetic docs?"}"#,"--json"]).unwrap();
-        let output=tokio::time::timeout(Duration::from_secs(10),run(parsed.globals,parsed.invocation.unwrap())).await.unwrap().unwrap_or_else(|_| panic!("synthetic native direct app dispatch failed"));
-        assert_eq!(output.exit_code,0);assert!(output.stderr.is_empty());
-        assert_eq!(serde_json::from_str::<serde_json::Value>(&output.stdout).unwrap(),json!({"success":true,"credits_charged":0,"data":{"documentation":"Synthetic documentation"}}));
-        assert!(peer.await.unwrap()>=3);
+        let (directory, api, peer) = final_fence_fixture_with_apps(None, true).await;
+        let parsed = cli::parse_from([
+            "openmates",
+            "--api-url",
+            &api,
+            "--state-dir",
+            directory.path().to_str().unwrap(),
+            "apps",
+            "code",
+            "get_docs",
+            "--input",
+            r#"{"library":"React","question":"Synthetic docs?"}"#,
+            "--json",
+        ])
+        .unwrap();
+        let output = tokio::time::timeout(
+            Duration::from_secs(10),
+            run(parsed.globals, parsed.invocation.unwrap()),
+        )
+        .await
+        .unwrap()
+        .unwrap_or_else(|_| panic!("synthetic native direct app dispatch failed"));
+        assert_eq!(output.exit_code, 0);
+        assert!(output.stderr.is_empty());
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&output.stdout).unwrap(),
+            json!({"success":true,"credits_charged":0,"data":{"documentation":"Synthetic documentation"}})
+        );
+        assert!(peer.await.unwrap() >= 3);
     }
-
 }
 
 #[cfg(test)]
-#[path="command_runtime_full_read_tests.rs"]
+#[path = "command_runtime_full_read_tests.rs"]
 mod full_read_final_tests;

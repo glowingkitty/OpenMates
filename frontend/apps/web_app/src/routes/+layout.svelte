@@ -24,10 +24,17 @@
 	import { browser } from '$app/environment';
 	import { setupI18n } from '@repo/ui/i18n/setup';
 	import { page, updated } from '$app/state';
+	import { activateNewAppShellVersion } from '$lib/appShellCache';
+	import { markShellStart } from '$lib/shellStartTimes';
 	import { beforeNavigate } from '$app/navigation';
 	import { installContentZoom } from '$lib/actions/contentZoom';
 
 	let loaded = $state(false);
+	// The startup spinner appears only when the dictionary takes noticeably long;
+	// a normal start goes straight from the background to the app (TASK-6546).
+	const STARTUP_SPINNER_DELAY_MS = 600;
+	let startupSlow = $state(false);
+	const startupSpinnerTimer = browser ? setTimeout(() => (startupSlow = true), STARTUP_SPINNER_DELAY_MS) : undefined;
 	let { children } = $props();
 	let isSeoRoute = $derived(
 		['/landing', '/example', '/intro', '/legal', '/events', '/announcements', '/tips'].some((path) =>
@@ -126,12 +133,15 @@
 		if (updateReloadStarted) return;
 		updateReloadStarted = true;
 
-		if (targetUrl) {
-			window.location.href = targetUrl;
-			return;
-		}
-
-		window.location.reload();
+		// Apple app: the device-kept shell serves the reload, so let the new
+		// version take over first (TASK-6546). Browsers: no worker, no wait.
+		void activateNewAppShellVersion().then(() => {
+			if (targetUrl) {
+				window.location.href = targetUrl;
+				return;
+			}
+			window.location.reload();
+		});
 	}
 
 	onMount(() => {
@@ -159,6 +169,8 @@
 		// Only dictionary/local preference readiness gates app text. Auth and sync start afterwards.
 		await setupI18n();
 		loaded = true;
+		clearTimeout(startupSpinnerTimer);
+		markShellStart('shell-language-ready');
 		if (!isSeoRoute) {
 			const [metaTags, connectionStatusController, metaConfig, serverStatus] = await Promise.all([
 				import('@repo/ui/components/MetaTags.svelte'),
@@ -324,7 +336,7 @@
 		{@render children()}
 	{:else}
 		<div class="language-startup" data-testid="language-startup" aria-busy="true">
-			<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="60 40" /></svg>
+			{#if startupSlow}<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="60 40" /></svg>{/if}
 		</div>
 	{/if}
 </main>

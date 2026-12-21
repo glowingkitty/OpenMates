@@ -24,25 +24,20 @@ async function mockLocalAvailability(page: import('@playwright/test').Page) {
   await page.route('**/v1/anonymous/free-usage/status**', route => route.fulfill({ json: availability }));
 }
 
-/** The protection section shows exactly two labelled toggles; disclosures live in the privacy policy. */
-async function expectOnlyLabelledToggles(page: import('@playwright/test').Page) {
+/** The protection section has one labelled switch; the old "Enhanced" switch is gone. */
+async function expectOnlyMasterToggle(page: import('@playwright/test').Page) {
   const master = page.getByTestId('personal-data-master-protection');
-  const enhanced = page.getByTestId('enhanced-personal-data-protection');
-  await expect(master).toContainText('Hide personal data');
-  await expect(enhanced).toContainText('Enhanced personal data protection');
+  await expect(master).toContainText('Privacy protection');
+  await expect(page.getByTestId('enhanced-personal-data-protection')).toHaveCount(0);
+  await expect(page.getByText(/Enhanced personal data protection/)).toHaveCount(0);
   for (const id of ['pii-model-disclosure', 'pii-model-attribution', 'pii-provider-privacy']) {
     await expect(page.getByTestId(id)).toHaveCount(0);
   }
   await expect(page.getByText(/Desert Ant Labs|auto replace sensitive data/)).toHaveCount(0);
-  const masterBox = await master.boundingBox();
-  const enhancedBox = await enhanced.boundingBox();
-  expect(masterBox && enhancedBox).toBeTruthy();
-  // No text block may sit between the two toggle rows.
-  expect(enhancedBox!.y - (masterBox!.y + masterBox!.height)).toBeLessThan(24);
 }
 
 // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,pii.web.provider-disclosure
-test('persists enhanced opt-out through reload and keeps basic composer checks without starting the model', async ({ page, context }) => {
+test('persists the privacy protection opt-out through reload and starts no model while it is off', async ({ page, context }) => {
   test.setTimeout(90000);
   let workerRequests = 0;
   let vendorRequests = 0;
@@ -53,25 +48,20 @@ test('persists enhanced opt-out through reload and keeps basic composer checks w
   await mockLocalAvailability(page);
   await page.goto(PRIVACY);
   await waitForComponentPreview(page);
-  const row = page.getByTestId('enhanced-personal-data-protection');
-  const toggle = row.getByTestId('enhanced-personal-data-protection-toggle');
+  const row = page.getByTestId('personal-data-master-protection');
+  const toggle = row.getByTestId('personal-data-master-protection-toggle');
   const input = row.locator('input[type="checkbox"]');
-  await expect(row).toContainText('Enhanced personal data protection');
   await expect(input).toBeEnabled();
   await expect(input).toBeChecked();
-  for (const id of ['personal-data-master-protection', 'enhanced-personal-data-protection']) {
-    const icon = page.getByTestId(id).locator('span').first();
-    await expect.poll(() => icon.evaluate(async element => {
-      const mask = getComputedStyle(element, '::after').maskImage;
-      const url = /^url\(["']?(.*?)["']?\)$/.exec(mask)?.[1];
-      if (!url) return [];
-      const svg = new DOMParser().parseFromString(await (await fetch(url)).text(), 'image/svg+xml');
-      return [...svg.querySelectorAll('path')].map(path => path.getAttribute('d'));
-    })).toEqual(ANONYM_PATHS);
-    const bounds = await icon.boundingBox();
-    expect(bounds && bounds.width > 0 && bounds.height > 0).toBeTruthy();
-  }
-  await expectOnlyLabelledToggles(page);
+  const icon = row.locator('span').first();
+  await expect.poll(() => icon.evaluate(async element => {
+    const mask = getComputedStyle(element, '::after').maskImage;
+    const url = /^url\(["']?(.*?)["']?\)$/.exec(mask)?.[1];
+    if (!url) return [];
+    const svg = new DOMParser().parseFromString(await (await fetch(url)).text(), 'image/svg+xml');
+    return [...svg.querySelectorAll('path')].map(path => path.getAttribute('d'));
+  })).toEqual(ANONYM_PATHS);
+  await expectOnlyMasterToggle(page);
   await toggle.hover();
   await toggle.focus();
   await toggle.press('Enter');
@@ -80,17 +70,16 @@ test('persists enhanced opt-out through reload and keeps basic composer checks w
   await waitForComponentPreview(page);
   await expect(input).toBeEnabled();
   await expect(input).not.toBeChecked();
-  await expectOnlyLabelledToggles(page);
+  await expectOnlyMasterToggle(page);
   const box = await row.boundingBox();
   expect(box && box.width > 400 && box.height > 0).toBeTruthy();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: test.info().outputPath('privacy-enhanced-off.png'), fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('privacy-protection-off.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileRow = await row.boundingBox();
   expect(mobileRow && mobileRow.width > 280).toBeTruthy();
-  await expectOnlyLabelledToggles(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: test.info().outputPath('privacy-enhanced-off-mobile.png'), fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('privacy-protection-off-mobile.png'), fullPage: true });
   await page.setViewportSize({ width: 1440, height: 900 });
 
   await page.goto(COMPOSER);
@@ -99,8 +88,7 @@ test('persists enhanced opt-out through reload and keeps basic composer checks w
   await focusComposer(page);
   const editor = page.getByTestId('message-editor').getByRole('textbox');
   await editor.fill('Our customer Amina Okafor lives at 42 Maple Avenue. Email private.reference@example.net.');
-  await expect(page.getByTestId('pii-highlight').filter({ hasText: 'private.reference@example.net' })).toHaveAttribute('data-pii-type', 'EMAIL');
-  await expect(page.getByTestId('pii-highlight').filter({ hasText: /Amina|Maple/ })).toHaveCount(0);
+  await expect(page.getByTestId('pii-highlight')).toHaveCount(0);
   await expect(page.getByTestId('pii-model-status')).toHaveCount(0);
   expect(workerRequests).toBe(0);
   expect(vendorRequests).toBe(0);

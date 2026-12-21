@@ -24,8 +24,25 @@ pub(super) fn main_pages(authenticated: bool, restricted: bool) -> Vec<(String, 
     ];
     let mut rows: Vec<_> = all
         .iter()
-        .filter(|(route, _, _)| authenticated || !matches!(*route, "ai" | "privacy" | "teams" | "mates" | "notifications" | "interface" | "account" | "developers" | "settings_memories" | "billing" | "projects"))
-        .filter(|(route, _, _)| !restricted || !matches!(*route, "account" | "settings_memories" | "billing"))
+        .filter(|(route, _, _)| {
+            authenticated
+                || !matches!(
+                    *route,
+                    "ai" | "privacy"
+                        | "teams"
+                        | "mates"
+                        | "notifications"
+                        | "interface"
+                        | "account"
+                        | "developers"
+                        | "settings_memories"
+                        | "billing"
+                        | "projects"
+                )
+        })
+        .filter(|(route, _, _)| {
+            !restricted || !matches!(*route, "account" | "settings_memories" | "billing")
+        })
         .map(|(r, t, w)| (r.to_string(), t.to_string(), *w))
         .collect();
     // Billing is only offered when payments are enabled; the native client has
@@ -50,7 +67,19 @@ mod tests {
         let rows = main_pages(true, true);
         assert_eq!(
             titles(&rows),
-            ["AI", "Privacy", "Projects", "Teams", "Mates", "Notifications", "Interface", "Developers", "Support & Community", "Newsletter", "Log out"]
+            [
+                "AI",
+                "Privacy",
+                "Projects",
+                "Teams",
+                "Mates",
+                "Notifications",
+                "Interface",
+                "Developers",
+                "Support & Community",
+                "Newsletter",
+                "Log out"
+            ]
         );
         assert!(rows[2].2 && rows[8].2);
     }

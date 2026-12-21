@@ -3,7 +3,6 @@
 # Authenticated Projects V1 API. All user-facing metadata is already encrypted
 # by the client; the API only stores hashed identifiers and opaque ciphertexts.
 
-import asyncio
 import hashlib
 import logging
 import time
@@ -620,23 +619,16 @@ async def list_projects(
     for project in projects:
         project["item_count"] = item_counts.get(hash_id(str(project.get("project_id") or "")), 0)
     role = str(membership.get("role")) if membership else None
-    projection_limit = asyncio.Semaphore(8)
-
-    async def project_with_fresh_wrappers(project: Dict[str, Any]) -> Dict[str, Any]:
-        async with projection_limit:
-            return await _project_client_projection(directus_service, project, current_user.id, team_id, role)
-
-    # Each projection performs its own scoped wrapper read. Gather preserves
-    # source order; wait for all reads so a failure cannot leave background
-    # tasks using request services after the response has failed.
-    projected = await asyncio.gather(
-        *(project_with_fresh_wrappers(project) for project in projects),
-        return_exceptions=True,
+    # One owner-scoped wrapper read for the whole list instead of one per Project:
+    # the web send path reads this list on every message (TASK-9482).
+    wrappers = await directus_service.project.list_key_wrappers_for_projects(
+        current_user.id, [str(project["project_id"]) for project in projects], team_id=team_id,
     )
-    for result in projected:
-        if isinstance(result, BaseException):
-            raise result
-    return {"projects": projected}
+    permissions = _project_mutation_permissions(role)
+    return {"projects": [
+        {**project, "key_wrappers": wrappers[str(project["project_id"])], "mutation_permissions": permissions}
+        for project in projects
+    ]}
 
 
 @router.post("")

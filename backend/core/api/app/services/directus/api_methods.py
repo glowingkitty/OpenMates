@@ -3,6 +3,8 @@ import asyncio
 import httpx
 from fastapi import HTTPException
 
+from backend.core.api.app.services.directus import account_profile_routing, items_gateway_routing
+
 logger = logging.getLogger(__name__)
 
 # Connection-level errors that indicate CMS is temporarily unreachable.
@@ -69,7 +71,7 @@ def _plaintext_private_field_violation(collection: str, payload: dict) -> dict |
         ),
     }
 
-async def _make_api_request(self, method, url, headers=None, **kwargs):
+async def _make_api_request(self, method, url, headers=None, *, account_profile_write=False, **kwargs):
     """Make an API request with token refresh and connection retry capability.
 
     Token errors (401) retry up to max_retries (3) with 1s delay.
@@ -82,6 +84,23 @@ async def _make_api_request(self, method, url, headers=None, **kwargs):
     max_connection_retries = 5
     total_retries = max(self.max_retries, max_connection_retries)
     connection_failures = 0
+
+    # Rust workloads use their own client and credential.
+    origin = getattr(self, "base_url", None)
+    gateway = None
+    if account_profile_write and method.upper() == "PATCH":
+        gateway = account_profile_routing.resolve(
+            getattr(self, "_account_profile_client", None), url, origin, kwargs.get("json"),
+            security_client=getattr(self, "_account_security_client", None),
+        )
+    if gateway is None:
+        gateway = items_gateway_routing.resolve(method, url, origin)
+    if gateway is not None:
+        request_client, url = gateway
+        headers = {key: value for key, value in headers.items() if key.lower() != "authorization"}
+        caller_authorization = True
+    else:
+        request_client = self._client
 
     for attempt in range(total_retries):
         if attempt > 0:
@@ -100,7 +119,7 @@ async def _make_api_request(self, method, url, headers=None, **kwargs):
             # Define timeout per attempt (consistent with update_user)
             request_timeout = 3.0
             # Use the shared client from self._client
-            response = await self._client.request(
+            response = await request_client.request(
                 method,
                 url,
                 headers=headers,
@@ -209,7 +228,7 @@ async def create_item(self, collection: str, payload: dict, admin_required: bool
 
     try:
         headers = {}
-        if admin_required:
+        if admin_required and not items_gateway_routing.routes_to_gateway_write("POST", url, self.base_url):
             # Use the shared cached admin-token path so service-only collection
             # writes do not fall back to a regular user token on login failure.
             token = await self.ensure_auth_token(admin_required=True)
@@ -282,11 +301,11 @@ async def delete_item(self, collection: str, item_id: str, admin_required: bool 
     url = f"{self.base_url}/items/{collection}/{item_id}"
     
     try:
+        # No explicit credential: _make_api_request uses the shared cached admin
+        # token (refreshing it on expiry) or the Rust gateway's own service token.
+        # A login here cost ~500 ms of Directus argon2 on every call.
         headers = {}
-        if admin_required:
-            token = await self.login_admin()
-            headers["Authorization"] = f"Bearer {token}"
-        
+
         response = await self._make_api_request("DELETE", url, headers=headers)
         
         if 200 <= response.status_code < 300:
@@ -322,10 +341,10 @@ async def delete_items(self, collection: str, filter_dict: dict, admin_required:
     url = f"{self.base_url}/items/{collection}"
 
     try:
+        # No explicit credential: _make_api_request uses the shared cached admin
+        # token (refreshing it on expiry) or the Rust gateway's own service token.
+        # A login here cost ~500 ms of Directus argon2 on every sweep.
         headers = {}
-        if admin_required:
-            token = await self.login_admin()
-            headers["Authorization"] = f"Bearer {token}"
 
         # Step 1: Fetch IDs of items matching the filter
         fetch_params = {

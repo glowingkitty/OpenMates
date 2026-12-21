@@ -167,6 +167,10 @@ attachments:
     suggestions_visible: false
     signup_required_before_send: true
 recording:
+- id: apple-input-start-failure-can-retry
+  given: Microphone permission is granted and the Apple welcome composer encounters a temporary audio input failure.
+  when: The user taps the microphone again after audio input becomes available.
+  then: Dictation starts without reopening Settings, and spoken words appear in the editable draft.
 - id: pointer-hold-starts-focused-overlay
   given:
     mic_permission: granted
@@ -336,6 +340,19 @@ composer_ghost:
   given: Alice receives a completed comparison and her empty web composer offers a relevant next question as faint ghost text.
   when: Alice focuses the composer and presses Tab, or taps Use suggestion on her phone.
   then: The suggestion becomes ordinary editable text without sending; Alice can change it before pressing Send, and separate followup chips remain available.
+- id: read-a-wrapped-suggestion
+  assertion_ids:
+  - message-input.suggestion.readable-layout
+  - message-input.suggestion.keyboard-ownership
+  - message-input.suggestion.touch-acceptance
+  given: Alice gets a follow-up question about adjusting the seams and pockets on a jacket she is sewing.
+  when: She focuses the empty message box on her iPhone, then opens the same chat on her laptop.
+  then: The full question wraps above the controls on both screens without scrolling inside the message box. Her iPhone shows Use suggestion alone until she uses a hardware keyboard to navigate. Her laptop also shows the Tab hint.
+- id: cut-a-saved-suggestion-preview-cleanly
+  assertion_ids: [message-input.suggestion.readable-layout]
+  given: Alice reopens an older chat whose saved follow-up suggestion would wrap to five lines on her phone.
+  when: She focuses the empty message box.
+  then: The preview ends with an ellipsis on line three, and Use suggestion sits below with no inner scrolling. If she accepts, she can review and edit the full draft before sending it.
 - id: user-draft-and-context-own-composer
   assertion_ids:
   - message-input.suggestion.dismissal

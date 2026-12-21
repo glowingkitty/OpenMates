@@ -9,16 +9,40 @@ import time
 from typing import Dict, Any, Optional
 from datetime import datetime, timezone
 
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
+
 logger = logging.getLogger(__name__)
 
 ADMIN_STATUS_CHECKED_AT_FIELD = "_admin_status_checked_at"
 ADMIN_STATUS_RECHECK_SECONDS = 300
+_ADMIN_GRANTS_PATH = "/internal/v1/server-admin-grants"
+
+
+def _admin_grant_client() -> LoopBoundClient | None:
+    """Return the separate grant writer when its backend is enabled."""
+    return create_client("OPENMATES_SERVER_ADMIN_WRITE_BACKEND", "OPENMATES_DATA_SERVER_ADMIN_TOKEN")
 
 class AdminMethods:
     """Methods for managing server administrators"""
 
     def __init__(self, directus_service):
         self.directus_service = directus_service
+
+    async def _sync_account_admin(self, user_id: str, enabled: bool) -> bool:
+        writer = create_client(
+            "OPENMATES_SERVER_ADMIN_PROJECTION_BACKEND", "OPENMATES_DATA_SERVER_ADMIN_PROJECTION_TOKEN",
+        )
+        if writer is None:
+            await self.directus_service.update_user(user_id, {"is_admin": enabled})
+            return True
+        async with writer as client:
+            response = await client.post(
+                "/internal/v1/server-admin-projection", json={"user_id": user_id, "is_admin": enabled},
+            )
+        if response.status_code in {404, 409}:
+            return False
+        response.raise_for_status()
+        return response.status_code == 204
 
     async def make_user_admin(self, user_id: str) -> bool:
         """
@@ -41,7 +65,8 @@ class AdminMethods:
                 
                 # Ensure the is_admin flag is also set on the user record
                 try:
-                    await self.directus_service.update_user(user_id, {"is_admin": True})
+                    if not await self._sync_account_admin(user_id, True):
+                        return False
                     try:
                         cache_updated = await self.directus_service.cache.update_user(user_id, {"is_admin": True})
                         logger.info(f"Updated cached auth session admin flag for user {user_id}: {cache_updated}")
@@ -73,14 +98,25 @@ class AdminMethods:
                 "is_active": True
             }
 
-            success, result = await self.directus_service.create_item("server_admins", admin_data)
+            writer = _admin_grant_client()
+            if writer is None:
+                success, result = await self.directus_service.create_item("server_admins", admin_data)
+            else:
+                async with writer as client:
+                    response = await client.post(f"{_ADMIN_GRANTS_PATH}/grant", json={
+                        "owner_hash": hashed_user_id,
+                        "granted_at": admin_data["granted_at"],
+                    })
+                success = response.status_code == 204
+                result = {"status_code": response.status_code}
             if success:
                 logger.info(f"Granted admin privileges to user {user_id}")
                 
                 # ALSO update the is_admin field on the user record for quick access
                 # This ensures compatibility with frontend and other parts of the system
                 try:
-                    await self.directus_service.update_user(user_id, {"is_admin": True})
+                    if not await self._sync_account_admin(user_id, True):
+                        return False
                     logger.info(f"Updated user record is_admin flag for user {user_id}")
                     
                     try:
@@ -185,14 +221,15 @@ class AdminMethods:
                 logger.warning(f"Failed to cache admin-status check timestamp: {cache_err}")
             return False
 
+        try:
+            if not await self._sync_account_admin(user_id, True):
+                return False
+        except Exception as user_update_err:
+            logger.warning(f"Failed to repair account admin flag for {user_id}: {user_update_err}")
+
         if user_data is not None:
             user_data["is_admin"] = True
             user_data.pop(ADMIN_STATUS_CHECKED_AT_FIELD, None)
-
-        try:
-            await self.directus_service.update_user(user_id, {"is_admin": True})
-        except Exception as user_update_err:
-            logger.warning(f"Failed to repair user admin flag in Directus for {user_id}: {user_update_err}")
 
         try:
             cache_updated = await self.directus_service.cache.update_user(user_id, {"is_admin": True})
@@ -219,17 +256,29 @@ class AdminMethods:
                 return True
 
             # Mark admin record as inactive
-            result = await self.directus_service.update_item("server_admins", admin_record["id"], {
-                "is_active": False,
-                "revoked_at": datetime.now(timezone.utc).isoformat()
-            })
+            revoked_at = datetime.now(timezone.utc).isoformat()
+            writer = _admin_grant_client()
+            if writer is None:
+                result = await self.directus_service.update_item("server_admins", admin_record["id"], {
+                    "is_active": False,
+                    "revoked_at": revoked_at,
+                })
+            else:
+                async with writer as client:
+                    response = await client.post(f"{_ADMIN_GRANTS_PATH}/revoke", json={
+                        "id": admin_record["id"],
+                        "owner_hash": hashlib.sha256(user_id.encode()).hexdigest(),
+                        "revoked_at": revoked_at,
+                    })
+                result = response.status_code == 204
 
             if result:
                 logger.info(f"Revoked admin privileges from user {user_id}")
                 
                 # ALSO update the is_admin field on the user record for quick access
                 try:
-                    await self.directus_service.update_user(user_id, {"is_admin": False})
+                    if not await self._sync_account_admin(user_id, False):
+                        return False
                     logger.info(f"Updated user record is_admin flag (False) for user {user_id}")
                     
                     try:

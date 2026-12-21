@@ -61,6 +61,11 @@ def check_workspace(root: Path, chat_id: str) -> None:
                     raise Incomplete("This chat still has commits waiting to be deployed.")
 
 
+# Commands Claude Code itself runs under the chat while it is idle: the status line
+# refreshes every few seconds and used to refuse a finished chat's push at random.
+HARNESS_HELPERS = ("claude_usage_statusline.py",)
+
+
 def other_commands(pid: int) -> bool:
     """Ignore the push command and its ancestors, plus chat and tool servers."""
     from claude_idle_chats import CODEX_HOST, TOOL_SERVER_MARKER, _cmdline_args
@@ -88,7 +93,7 @@ def other_commands(pid: int) -> bool:
             command = Path(args[0]).name
             if child in own or command == CODEX_HOST or "app-server" in args[:4]:
                 parents.append(child)
-            elif TOOL_SERVER_MARKER not in " ".join(args).lower():
+            elif not any(marker in " ".join(args).lower() for marker in (TOOL_SERVER_MARKER, *HARNESS_HELPERS)):
                 return True
     return False
 
@@ -182,6 +187,23 @@ def check_merged_project(project: Path, workspace: Path, ref: str, revision: str
             raise Incomplete("This chat still has commits waiting to be merged.")
 
 
+def check_platform_evidence(chat_id: str, root: Path, merged_revision: str = "") -> None:
+    """Consult the installed dev connector when it owns host-side CI evidence."""
+    connector = Path.home() / "projects/openmates-dev-mcp/chat_completion.py"
+    if not connector.is_file():
+        return
+    command = ["python3", str(connector), "check-repo", str(root)]
+    if merged_revision:
+        command.append(merged_revision)
+    result = subprocess.run(
+        command,
+        env=dict(os.environ, OPENMATES_CHAT_ID=chat_id),
+        capture_output=True, text=True, timeout=55, check=False,
+    )
+    if result.returncode:
+        raise Incomplete(result.stderr.strip() or "The dev connector could not check platform verification.")
+
+
 def require_done(root: Path, chat_id: str, now: float, task_id: str, verification: str,
                  merged_revision: str = "") -> None:
     """Check current lifecycle state and the project’s completion signal."""
@@ -194,9 +216,11 @@ def require_done(root: Path, chat_id: str, now: float, task_id: str, verificatio
         if not verification.strip():
             raise Incomplete("Use --verification to record where the result is live and how you checked it.")
         if project := project_workspace(root, chat_id):
+            check_platform_evidence(chat_id, project[0], merged_revision)
             check_merged_project(*project, merged_revision)
             return
         check_workspace(root, chat_id)
+        check_platform_evidence(chat_id, root)
         tasks = linked_tasks(chat_id)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         raise Incomplete("Could not verify the chat's work or Task status. Try again once those checks are available.") from error

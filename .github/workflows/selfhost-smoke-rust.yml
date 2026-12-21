@@ -189,6 +189,7 @@ jobs:
           build_with_retry -t ghcr.io/glowingkitty/openmates-vault-setup:${IMAGE_TAG} "${image_labels[@]}" -f backend/core/vault/setup/Dockerfile backend/core/vault/setup
           build_with_retry -t ghcr.io/glowingkitty/openmates-admin-sidecar:${IMAGE_TAG} "${image_labels[@]}" -f backend/admin_sidecar/Dockerfile .
           build_with_retry -t ghcr.io/glowingkitty/openmates-webapp:${IMAGE_TAG} "${image_labels[@]}" --build-arg VITE_API_URL=http://localhost:8000 --build-arg VITE_ENV=self_hosted --build-arg OPENMATES_CI_PRECOMPRESS="$OPENMATES_CI_PRECOMPRESS" -f frontend/apps/web_app/Dockerfile .
+          build_with_retry -t "openmates-data-overlap:${IMAGE_TAG}" "${image_labels[@]}" backend/core/data_layer
 
           api_image="ghcr.io/glowingkitty/openmates-api:${IMAGE_TAG}"
           test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$api_image")" = "https://github.com/glowingkitty/OpenMates"
@@ -237,6 +238,10 @@ jobs:
 
           python3 "$GITHUB_WORKSPACE/scripts/check_selfhost_chat_readiness.py" --mode image --milestone fresh --output "$GITHUB_WORKSPACE/test-results/selfhost-chat-readiness-image-fresh.json"
           python3 "$GITHUB_WORKSPACE/scripts/check_selfhost_worker_memory.py" lite | tee "$GITHUB_WORKSPACE/test-results/selfhost-memory-lite.json"
+          python3 "$GITHUB_WORKSPACE/scripts/check_selfhost_data_layer.py" \
+            --image "openmates-data-overlap:${IMAGE_TAG}" \
+            --baseline "$GITHUB_WORKSPACE/test-results/selfhost-memory-lite.json" \
+            | tee "$GITHUB_WORKSPACE/test-results/selfhost-memory-lite-overlap.json"
           # And verify the in-place switch retires the Lite consumers.
           $CLI server start --path "$IMAGE_INSTALL_PATH" --worker-mode standard --server-profile minimal
           python3 "$GITHUB_WORKSPACE/scripts/check_selfhost_worker_memory.py" standard | tee "$GITHUB_WORKSPACE/test-results/selfhost-memory-standard.json"

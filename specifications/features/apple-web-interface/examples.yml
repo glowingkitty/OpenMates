@@ -1,0 +1,83 @@
+schema_version: 1
+specification: feature.apple-web-interface@1
+
+switching:
+  - id: link-switches-to-web
+    given: {stored_choice: native, link: "openmates://app-interface/web"}
+    expect: {mode: web, stored_choice: web}
+  - id: launch-argument-wins
+    given: {stored_choice: web, arguments: ["--app-interface", "native"]}
+    expect: {mode: native}
+  - id: chat-link-is-not-a-switch
+    given: {link: "openmates://chat/chat-1"}
+    expect: {switch_handled: false}
+
+shell:
+  - id: own-origin-loads-inside
+    given: {app_origin: "https://app.example.org", navigation: "https://app.example.org/#chat-id=chat-1"}
+    expect: {loads_in_shell: true}
+  - id: other-host-opens-browser
+    given: {app_origin: "https://app.example.org", navigation: "https://news.example.net/article"}
+    expect: {loads_in_shell: false, opened_in_system_browser: true}
+  - id: offline-start-uses-cache
+    given: {network: offline, previously_opened: true}
+    expect: {retried_from_cache: true, local_chats_visible: true}
+
+server_choice:
+  - id: signed-out-footer
+    given: A fresh TestFlight install is showing sign-in on openmates.org.
+    when: Open the muted footer link, choose Development and connect.
+    then: The app loads app.dev.openmates.org and shows its domain beside Change in the signed-out footer.
+  - id: custom-server-refused
+    given: The server sheet is open on an iPhone using Production.
+    when: Enter an HTTP address, an unreachable HTTPS server, or a reachable site without the OpenMates API.
+    then: The sheet shows the corresponding error and the phone stays on Production.
+
+server_isolation:
+  - id: switch-after-sign-out
+    given: An iPhone previously signed in on Development and has signed out.
+    when: Switch to Production and reopen the app.
+    then: Production opens without using Development cookies, offline data or pending native routes.
+
+viewport:
+  - id: composer-fits-iphone
+    given: The start screen on an iPhone SE, standard iPhone or Pro Max.
+    when: Open the keyboard by tapping the composer, then dismiss the keyboard.
+    then: The whole composer stays visible above the keyboard and returns above the bottom safe area when the keyboard closes.
+
+microphone:
+  - id: recording-and-call
+    given: OpenMates is in web mode on an iPhone with microphone access allowed.
+    when: Speak into a composer recording, then end it and speak in a voice call.
+    then: The recording shows a waveform and captures speech, and the call receives the spoken words.
+
+bridge:
+  - id: foreign-frame-refused
+    given: {frame_origin: "https://ads.example.net", message: push.registration}
+    expect: {answered: false, error: untrusted-origin}
+  - id: browser-has-no-bridge
+    given: {runtime: safari}
+    expect: {native_calls: 0}
+
+push:
+  - id: allowed-and-signed-in-registers
+    given: {permission: granted, signed_in: true}
+    expect: {register_device_called: true, platform: apns, alerts_enabled: true}
+  - id: denied-registers-nothing
+    given: {permission: denied}
+    expect: {register_device_called: false}
+  - id: logout-removes-target-first
+    given: {action: logout, registered: true}
+    expect: {unregister_before_server_logout: true}
+  - id: tap-before-page-ready
+    given: {notification_chat_id: chat-1, page_ready: false}
+    expect: {opened_hash: "chat-id=chat-1"}
+  - id: tap-then-cached-start-retries
+    given: OpenMates is fully closed and a notification for an existing chat is visible.
+    when: Tap the notification and the first cached page load fails.
+    then: The app retries the page and opens that chat at the notification's message.
+
+flows:
+  - id: iphone-core-flows
+    given: {engine: webkit, viewport: {width: 390, height: 844}, shell_bridge: present, account: test}
+    expect: {signed_in: true, push_registered: true, reply_received: true, fullscreen_embed_fits: true, chat_listed: true, reopened_reply_visible: true}

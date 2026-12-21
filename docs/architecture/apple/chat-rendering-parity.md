@@ -1,5 +1,11 @@
 # Apple Chat Rendering Parity
 
+> **Superseded direction (owner, 19 Dec; provisional, final after Marco's iPhone test of web mode):**
+> the Apple app shows the web app in a native shell (`web-interface-shell.md`). Parity comes from the web
+> code itself; do not port further Svelte UI to SwiftUI or add native screens or embed renderers from this
+> document. Native-mode UI changes only for critical bugs while native is the fallback.
+
+
 Status: first executable slice  
 Created: 2026-07-15  
 Owner: Apple/web parity work

@@ -61,9 +61,9 @@ LOAD_GATED_BINARIES = {"svelte-check", "tsc", "tsup", "eslint", "pytest"}
 _heavy_override = False
 
 
-def heavy_local_reason(command: str, args: list[str], full_command: str) -> str | None:
+def heavy_local_reason(command: str, args: list[str], full_command: str, cwd: Path) -> str | None:
     """Block builds/tests/benchmarks on the shared host (see heavy_local_guard)."""
-    reason = heavy_local_guard.heavy_reason(command, args)
+    reason = heavy_local_guard.heavy_reason(command, args, cwd)
     if heavy_local_guard.pytest_invocation(command, args) and reason:
         return f"BLOCKED: {reason}"
     if "--" in args:
@@ -587,7 +587,7 @@ def check_package_script(cwd: Path, script: str, *, visited: set[tuple[Path, str
             if nested:
                 return nested
             continue
-        heavy = heavy_local_guard.heavy_reason(executable, command_args)
+        heavy = heavy_local_guard.heavy_reason(executable, command_args, script_cwd)
         if heavy and not _heavy_override:
             return heavy_local_guard.block_message(
                 f"script {package_json.relative_to(_owning_root(package_json) or package_json.parent)}:{script} runs heavy work ({heavy})"
@@ -724,15 +724,18 @@ def main(argv: list[str]) -> int:
     global _heavy_override
     command = argv[1] if len(argv) > 1 else ""
     _heavy_override = heavy_local_guard.override_requested(tokenize(command))
-    cwd = Path.cwd().resolve()
+    cwd = Path(argv[2] if len(argv) > 2 else Path.cwd()).resolve()
     if _owning_root(cwd) is None:
         cwd = REPO_ROOT
     pending = [(command, cwd)]
     while pending:
         candidate, candidate_cwd = pending.pop()
+        candidate, heredoc_reason = heavy_local_guard.inspect_heredocs(candidate)
+        if heredoc_reason:
+            return block(heavy_local_guard.block_message(heredoc_reason))
         pending.extend((embedded, candidate_cwd) for embedded in embedded_shell_commands(candidate))
         for segment in segments(tokenize(candidate)):
-            executable, args = unwrap_invocation(segment)
+            executable, args = heavy_local_guard.unwrap_local_invocation(segment)
             if executable == "cd":
                 destination = next_non_option(args)
                 resolved = (_resolved_repo_path(candidate_cwd, destination)
@@ -764,7 +767,7 @@ def main(argv: list[str]) -> int:
                     )
                 pending.append((payload, candidate_cwd))
                 continue
-            reason = heavy_local_reason(executable, args, command) or check_invocation(
+            reason = heavy_local_reason(executable, args, command, candidate_cwd) or check_invocation(
                 executable, args, cwd=candidate_cwd
             )
             if reason:

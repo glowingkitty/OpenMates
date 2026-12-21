@@ -22,6 +22,8 @@
     import { userProfile } from '../stores/userProfile';
     // Import new login method components
     import EmailLookup from './EmailLookup.svelte';
+    import AppleServerPicker from './auth/AppleServerPicker.svelte';
+    import { appleServerPicker, selectNativeServer } from '../services/nativeAppShell';
     import PasswordAndTfaOtp from './PasswordAndTfaOtp.svelte';
     import EnterBackupCode from './EnterBackupCode.svelte';
     import EnterRecoveryKey from './EnterRecoveryKey.svelte';
@@ -142,6 +144,8 @@
 
     // Add state to control form visibility using $state (Svelte 5 runes mode)
     let showForm = $state(false);
+    let appleServer = $state<ReturnType<typeof appleServerPicker>>(null);
+    const appleCustomServer = $derived(appleServer?.activeChoice === 'custom');
     
     // Add state for server connection timeout using $state (Svelte 5 runes mode)
     const SERVER_TIMEOUT_MS = 3000; // 3 seconds timeout
@@ -1819,7 +1823,7 @@
     }
 
     function startTrackedConditionalUIPasskey() {
-        if (conditionalUIPasskeyPromise) return;
+        if (appleCustomServer || conditionalUIPasskeyPromise) return;
 
         let trackedPromise: Promise<void>;
         trackedPromise = startConditionalUIPasskey().finally(() => {
@@ -1851,6 +1855,7 @@
 
     // Add debug subscription to track isInSignupProcess changes
     onMount(() => {
+        appleServer = appleServerPicker();
         // CRITICAL: Set screenWidth synchronously at the start of onMount
         // This ensures JavaScript state matches CSS media queries from the first render
         // Without this, screenWidth starts at 0, causing layout mismatch:
@@ -2495,6 +2500,7 @@
                                                 bind:loginFailedWarning
                                                 bind:stayLoggedIn
                                                 isPasskeyLoading={isPasskeyLoading}
+                                                allowPasskeys={!appleCustomServer}
                                                 onPasskeyClick={startPasskeyLogin}
                                                 onCancelPasskey={cancelPasskeyLogin}
                                                 onPairLoginClick={() => setLoginStep('pair-initiate')}
@@ -2708,6 +2714,9 @@
                                 </div>
                             {/if} <!-- End standard login form / rate limit / loading block -->
                         </div> <!-- End form-container -->
+                        {#if appleServer && currentLoginStep === 'email' && showForm && !isLoading && !isPasskeyLoading && !$isCheckingAuth}
+                            <AppleServerPicker {...appleServer} dismissAuthentication={cancelConditionalUIPasskey} onSelect={selectNativeServer} />
+                        {/if}
 
                     </div> <!-- End content-area for login view -->
                 {:else} <!-- Handles currentView !== 'login' -->

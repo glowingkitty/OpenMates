@@ -153,6 +153,14 @@ class FakeRedis:
 class FakeCache:
     def __init__(self, redis: FakeRedis | None = None) -> None:
         self.client = redis or FakeRedis()
+        self.values: dict[str, Any] = {}
+
+    async def get(self, key: str) -> Any:
+        return self.values.get(key)
+
+    async def set(self, key: str, value: Any, ttl: int | None = None) -> bool:
+        self.values[key] = value
+        return True
 
 
 def make_service() -> tuple[AnonymousFreeUsageService, FakeDirectus]:

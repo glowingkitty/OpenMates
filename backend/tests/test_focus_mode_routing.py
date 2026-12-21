@@ -200,8 +200,9 @@ def _focus_prompt_scope(active_focus_id="jobs-career_insights", *, language="en"
     end = next(i for i, n in enumerate(function.body) if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "follow_up_suggestions_enabled" for t in n.targets))
     instruction = "Full focus instruction: ask about constraints.\nPreserve all configured details."
     translator = SimpleNamespace(get_nested_translation=lambda key, lang="en": instruction if lang == "en" and translation_available else None)
-    from backend.apps.ai.processing import focus_layering
-    scope = {**vars(focus_mode_routing), **vars(focus_layering)}
+    from backend.apps.ai.processing import agentic_context, focus_layering
+    scope = {**vars(focus_mode_routing), **vars(focus_layering), "agentic_context": agentic_context,
+             "directus_service": None, "cache_service": None, "turn_timeline": SimpleNamespace(mark=lambda *_: None)}
     # The production slice records setup timing; its enclosing helper is outside
     # this prompt-only test. Preserve all prompt assertions while supplying it.
     scope["mark_project_reference_setup"] = lambda stage: None

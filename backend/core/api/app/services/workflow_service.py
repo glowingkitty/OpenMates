@@ -23,6 +23,8 @@ from datetime import date, datetime
 from typing import Any, Protocol
 
 import httpx
+from backend.core.api.app.services.directus import sync_admin_token
+from backend.core.api.app.services.directus import items_gateway_routing
 from backend.core.api.app.services.directus.team_methods import TeamPermissionError, hash_id
 
 from backend.core.api.app.services.feature_availability_service import (
@@ -634,15 +636,10 @@ class DirectusWorkflowRepository:
     TEMPLATE_PROJECTIONS = "workflow_template_projections"
 
     def authoring_request(self, method: str, path: str, *, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Use only the private, token-guarded Directus transaction endpoint."""
-        token = os.getenv("INTERNAL_API_SHARED_TOKEN")
-        if not token:
-            raise RuntimeError("Workflow authoring transaction requires INTERNAL_API_SHARED_TOKEN")
-        response = self._client.request(
-            method, f"{self.base_url}/workflow-authoring-transaction{path}",
-            headers={"x-internal-service-token": token, "Cache-Control": "no-store"},
-            json=payload, timeout=30.0,
-        )
+        """Use the selected private authoring workload."""
+        from backend.core.api.app.services.workflow_authoring_transaction import request_authoring
+
+        response = request_authoring(self._client, self.base_url, method, path, payload)
         if response.status_code == 409:
             raise WorkflowAuthoringConflictError("Workflow changed while the edit was being prepared. Reload and retry.")
         if not (200 <= response.status_code < 300):
@@ -702,7 +699,6 @@ class DirectusWorkflowRepository:
         self.token = token or os.getenv("DIRECTUS_TOKEN")
         self.admin_email = os.getenv("DATABASE_ADMIN_EMAIL")
         self.admin_password = os.getenv("DATABASE_ADMIN_PASSWORD")
-        self._admin_token: str | None = None
         self._client = httpx.Client(timeout=5.0)
 
     def save_workflow(self, record: dict[str, Any], *, expected_version: int | None = None) -> dict[str, Any]:
@@ -1221,18 +1217,24 @@ class DirectusWorkflowRepository:
         # Fresh reads are required for claim CAS, run deletion fences and delivery ACKs.
         if method.upper() == "GET":
             headers["Cache-Control"] = "no-store"
-        headers.setdefault("Authorization", f"Bearer {self._token()}")
+        # The Rust items gateway (TASK-5733) serves routed collections from PostgreSQL
+        # with its own service token: always fresh, no Directus login.
+        routed = items_gateway_routing.resolve_sync(method, f"{self.base_url}{path}", self.base_url)
+        if routed is None:
+            headers.setdefault("Authorization", f"Bearer {self._token()}")
         # Retry only safe reads, including Directus' explicit load-shedding 503.
         # Never replay runtime transaction POSTs or writes after ambiguous errors.
         read_only = method.upper() in {"GET", "HEAD", "OPTIONS"}
         refreshed_auth = False
         for attempt in range(3):
             try:
-                response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
-                if response.status_code == 401 and not refreshed_auth:
-                    self._admin_token = None
-                    self.token = None
-                    headers["Authorization"] = f"Bearer {self._admin_login_token()}"
+                if routed is not None:
+                    response = routed[0].request(method, routed[1], headers=headers, **kwargs)
+                else:
+                    response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
+                if response.status_code == 401 and not refreshed_auth and routed is None:
+                    rejected = headers["Authorization"].removeprefix("Bearer ")
+                    headers["Authorization"] = f"Bearer {self._refresh_token(rejected)}"
                     refreshed_auth = True
                     response = self._client.request(method, f"{self.base_url}{path}", headers=headers, **kwargs)
             except httpx.TransportError as exc:
@@ -1255,27 +1257,15 @@ class DirectusWorkflowRepository:
         return response
 
     def _token(self) -> str:
-        if self.token:
-            return self.token
-        return self._admin_login_token()
-
-    def _admin_login_token(self) -> str:
-        if self._admin_token:
-            return self._admin_token
-        if not self.admin_email or not self.admin_password:
-            raise RuntimeError("Directus workflow repository requires DIRECTUS_TOKEN or admin credentials")
-        response = self._client.post(
-            f"{self.base_url}/auth/login",
-            json={"email": self.admin_email, "password": self.admin_password},
+        # Shared with every repository instance and the async DirectusService:
+        # one Directus login per token lifetime, not one per instance.
+        return sync_admin_token.static_token(self.token) or sync_admin_token.admin_token(
+            self._client, self.base_url, self.admin_email, self.admin_password,
         )
-        if not (200 <= response.status_code < 300):
-            raise RuntimeError(f"Directus admin login failed for workflow repository: {response.status_code}")
-        token = response.json().get("data", {}).get("access_token")
-        if not token:
-            raise RuntimeError("Directus admin login did not return an access token")
-        self._admin_token = str(token)
-        return self._admin_token
 
+    def _refresh_token(self, rejected: str) -> str:
+        sync_admin_token.reject(rejected, static=self.token)
+        return self._token()
 
 class WorkflowService:
     def __init__(

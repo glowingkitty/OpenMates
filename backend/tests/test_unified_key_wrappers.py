@@ -68,6 +68,10 @@ class FakeDirectusService:
                 allowed_hashes = set(str(param_value).split(","))
                 rows = [row for row in rows if row.get("hashed_chat_id") in allowed_hashes]
                 continue
+            if param_key == "filter[id][_nin]":
+                excluded = set(param_value if isinstance(param_value, list) else str(param_value).split(","))
+                rows = [row for row in rows if row.get("id") not in excluded]
+                continue
             if not param_key.startswith("filter[") or "][_eq]" not in param_key:
                 continue
             field = param_key.removeprefix("filter[").split("]", 1)[0]

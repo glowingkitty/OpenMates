@@ -335,6 +335,10 @@ final class LocalModelLabUITests: XCTestCase {
     private func openLab(privacyDiagnostics: Bool = false, extraArguments: [String] = []) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-disable-auth-cache", "--ui-test-account-settings-fixture", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app_language", "en"] + extraArguments
+        // Privacy diagnostics sit behind the signed-in Hide personal data page.
+        if privacyDiagnostics {
+            app.launchArguments += ["--ui-test-authenticated-chat-navigation", "--ui-test-privacy-settings-fixture"]
+        }
         app.launch()
         XCTAssertTrue(app.buttons["settings-button"].waitForExistence(timeout: 15))
         app.buttons["settings-button"].tap()

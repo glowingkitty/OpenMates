@@ -233,6 +233,9 @@ def main(spec: str = SPEC, title: str = "Design embroidery", doc: str | None = N
         parser.error("real inference is dev-only and cannot run in CI")
     if not args.allow_paid_dev_inference:
         parser.error("explicit paid-dev opt-in required")
+    # The E2B sandbox sets CI; this marker (forwarded as OPENMATES_PROOF_*) tells the
+    # spec's requireRealInference guard that the dev proof harness started the run.
+    os.environ["OPENMATES_PROOF_REAL_DEV"] = "1"
     if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
         parser.error("--revision must be the full deployed dev SHA")
     out = args.output_dir.resolve()

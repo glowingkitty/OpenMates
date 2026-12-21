@@ -88,6 +88,20 @@ def test_image_skills_get_their_own_keyed_worker() -> None:
     assert "app_images" not in services["ai-worker"]["environment"]["CELERY_QUEUES"]
 
 
+def test_catalog_video_runs_on_the_media_worker_with_disposable_storage() -> None:
+    with pytest.raises(ValueError, match="requires protected inference and disposable object storage"):
+        compose_profile("a" * 40, real_inference=True, catalog_video=True)
+
+    profile = compose_profile("a" * 40, real_inference=True, catalog_video=True, object_storage=True)
+    services = profile["services"]
+    media = services["images-worker"]
+    assert media["environment"]["CELERY_QUEUES"] == "app_images,app_code,app_videos"
+    assert "--queues=app_images,app_code,app_videos" in media["command"]
+    assert "object-storage" in services
+    assert services["ai-worker"]["environment"]["CELERY_QUEUES"] == "app_ai,app_ai_routing"
+    assert services["runner-gateway"]["environment"]["OPENMATES_CI_REAL_INFERENCE_PROXY"] == "1"
+
+
 def test_the_vault_seeds_and_checks_exactly_the_keyed_providers() -> None:
     assert "CI_REAL_INFERENCE_PROVIDERS" in VAULT_INITIALIZE
     assert "Real-inference key missing" in VAULT_INITIALIZE
@@ -433,6 +447,7 @@ def test_scoped_teardown_never_prints_failure_diagnostic_details(scoped_lane, mo
     results, _ = scoped_lane
     raw = "SYNTHETIC_PROVIDER_KEY_IN_CLEANUP_DIAGNOSTIC"
     monkeypatch.setenv("GITHUB_RUN_ID", "1")
+    monkeypatch.setattr(ci, "record_container_memory", lambda _path: None)
     def cleanup(args, **kwargs):
         assert kwargs["capture_output"] is True and "down" in args
         if failed:

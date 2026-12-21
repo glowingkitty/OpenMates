@@ -123,6 +123,10 @@ credit_charges:
     then: The request is charged once and the balance becomes -7 credits, with the existing -500 credit floor preserved.
 
 personal_chat_admission:
+  - id: overlapping-wallet-read-still-gates-routing
+    given: The worker has claimed a signed-in user's ordinary personal chat request and the encrypted wallet read reports zero credits.
+    when: Read-only setup finishes while the balance read is running or after it completes.
+    then: No paid routing runs unless the credit gate subsequently verifies a positive balance, including after any automatic top-up.
   - id: admitted-request-can-overdraw-next-request-cannot
     given: A signed-in user has 5 personal credits.
     when: They send a chat request that costs 12 credits and then send a follow-up before buying more credits.

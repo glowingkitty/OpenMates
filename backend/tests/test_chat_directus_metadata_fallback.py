@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 # backend/tests/test_chat_directus_metadata_fallback.py
 #
 # Directus roles can temporarily lag newly added chat metadata fields.
@@ -34,12 +35,16 @@ async def test_metadata_version_permission_fallback_preserves_shared_header_fiel
         "shared_encrypted_category": "encrypted-category",
         "shared_encrypted_icon": "encrypted-icon",
     }
-    directus = SimpleNamespace(get_items=AsyncMock(side_effect=[None, [shared_metadata]]))
+    directus = SimpleNamespace(get_items=AsyncMock(side_effect=[None, None, [shared_metadata]]))
 
     result = await module.ChatMethods(directus).get_chat_metadata(shared_metadata["id"])
 
     assert result == shared_metadata
-    attempted_fields = directus.get_items.await_args_list[1].kwargs["params"]["fields"]
+    # Attempt 1 is the full set, attempt 2 drops only title_is_manual (metadata_v kept),
+    # attempt 3 is the first set without metadata_v.
+    second_fields = directus.get_items.await_args_list[1].kwargs["params"]["fields"].split(",")
+    assert "title_is_manual" not in second_fields and "metadata_v" in second_fields
+    attempted_fields = directus.get_items.await_args_list[2].kwargs["params"]["fields"]
     assert "metadata_v" not in attempted_fields.split(",")
     assert "is_shared" in attempted_fields.split(",")
     assert "shared_encrypted_title" in attempted_fields.split(",")

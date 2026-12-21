@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class PushCompletionNoticePolicyTests: XCTestCase {
     // contract-test: supporting surface=gui.apple assertions=apple-notifications.preview.readable,apple-notifications.payload.privacy-safe
-    func testLocalCompletionShowsMateAndPreviewOnlyWithAccountPreferences() {
+    func testLocalCompletionShowsChatTitleAndAnswerWithoutMateNameOnlyWithAccountPreferences() {
         func chat(hidden: Bool = false) -> Chat {
             Chat(id: "fixture-chat", title: "Garden planning notes", lastMessageAt: nil, createdAt: "",
                  updatedAt: nil, isArchived: false, isPinned: false, appId: nil, encryptedTitle: nil,
@@ -16,14 +16,14 @@ final class PushCompletionNoticePolicyTests: XCTestCase {
             embedRefs: nil, senderName: "George")
         let enabled = PushCompletionNoticePolicy.PreviewPreferences(alertsEnabled: true, includeChatTitle: true, includeAnswerText: true)
         XCTAssertEqual(PushCompletionNoticePolicy.display(chat: chat(), message: message, preferences: enabled),
-                       .init(title: "Garden planning notes", body: "George\nA raised bed works well."))
+                       .init(title: "Garden planning notes", body: "A raised bed works well."))
         XCTAssertNil(PushCompletionNoticePolicy.display(chat: chat(hidden: true), message: message, preferences: enabled))
         let titleOnly = PushCompletionNoticePolicy.PreviewPreferences(alertsEnabled: true, includeChatTitle: true, includeAnswerText: false)
         XCTAssertEqual(PushCompletionNoticePolicy.display(chat: chat(), message: message, preferences: titleOnly),
                        .init(title: "Garden planning notes", body: AppStrings.newMessageReceived))
         let answerOnly = PushCompletionNoticePolicy.PreviewPreferences(alertsEnabled: true, includeChatTitle: false, includeAnswerText: true)
         XCTAssertEqual(PushCompletionNoticePolicy.display(chat: chat(), message: message, preferences: answerOnly),
-                       .init(title: nil, body: "George\nA raised bed works well."))
+                       .init(title: nil, body: "A raised bed works well."))
     }
 
     // contract-test: supporting surface=gui.apple assertions=apple-notifications.action.routing-coherent,apple-notifications.delivery.idempotent-visible,chats.message.identity-idempotent

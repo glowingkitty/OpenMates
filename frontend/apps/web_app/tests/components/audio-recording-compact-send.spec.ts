@@ -346,8 +346,9 @@ test('dictated private data is highlighted live and fades out recording Send unt
   const screenshot = test.info().outputPath('recording-pii-hides-send.png');
   await field.screenshot({ path: screenshot });
   await test.info().attach('Recording with detected private data', { path: screenshot, contentType: 'image/png' });
-  // Tapping the highlight marks it as not private and restores direct Send.
+  // Tapping the highlight and choosing "Keep this" marks it as not private and restores direct Send.
   await highlight.click();
+  await page.getByTestId('pii-keep-this').click();
   await expect(editor.getByTestId('pii-highlight')).toHaveCount(0);
   await expect(send).toBeVisible();
   await expect(send).toBeEnabled();

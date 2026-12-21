@@ -52,26 +52,31 @@ def test_issue_cleanup_does_not_swallow_storage_deletion_failures() -> None:
 
     assert "require_storage_available" in source
     assert "except" not in source
-    assert source.index("if yaml_key_enc or screenshot_key_enc") < source.index("require_storage_available")
+    assert source.index("if yaml_key_enc or has_screenshots") < source.index("require_storage_available")
 
 
 # contract-test: direct surface=rest_api assertions=storage-resilience.jobs.preserve-and-retry
 def test_storage_billing_does_not_reset_state_after_failed_deletion() -> None:
     source = _async_function_source(
         "backend/core/api/app/tasks/storage_billing_tasks.py",
-        "_handle_billing_failure",
+        "_apply_due_expiry",
     )
 
-    assert "require_storage_available" in source
-    assert "except Exception as del_err" not in source
-    assert source.index("delete_all_upload_files_for_user") < source.index("storage_billing_failures': 0")
+    # Expiry deletion now runs inside one atomic orchestration operation that
+    # is guarded by the authoritative balance and debt reads; Python never
+    # resets billing state itself or swallows a failed read.
+    assert "except Exception" not in source
+    assert "storage_billing_failures" not in source
+    assert source.index("list_storage_debt") < source.index("apply_storage_expiry")
+    assert "expected_encrypted_balance" in source
 
     run_source = _async_function_source(
         "backend/core/api/app/tasks/storage_billing_tasks.py",
         "_async_charge_storage_fees",
     )
-    assert "retry_storage_deletion" in run_source
-    assert "raise fresult" not in run_source
+    assert 'logger.exception("[StorageBilling] Owner settlement failed' in run_source
+    assert 'summary["users_failed"] += 1' in run_source
+    assert "storage_billing_failures" not in run_source
 
     deletion_source = _async_function_source(
         "backend/core/api/app/services/directus/embed_methods.py",

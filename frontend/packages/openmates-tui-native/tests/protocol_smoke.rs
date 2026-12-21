@@ -1,15 +1,15 @@
 //! Real product protocol evidence is admitted only by isolated GitHub CI using
 //! a disposable core fixture account. No inference or model selection occurs.
 use futures_util::{SinkExt, StreamExt};
-use openmates_sdk::{
-    ApiKey, ClientOptions, OpenMates, SdkCredentials, SdkOptions,
-    account::{ApiKeyCreateConfirmation, ApiKeyRevokeConfirmation},
-    work::{ProjectCreate, ProjectItemType, ProjectPatch, TaskCreate, TaskPatch},
-};
 use openmates::{
     client::Client,
     error::Error,
     model::{Mutation, Workspace},
+};
+use openmates_sdk::{
+    ApiKey, ClientOptions, OpenMates, SdkCredentials, SdkOptions,
+    account::{ApiKeyCreateConfirmation, ApiKeyRevokeConfirmation},
+    work::{ProjectCreate, ProjectItemType, ProjectPatch, TaskCreate, TaskPatch},
 };
 use serde_json::json;
 
@@ -178,31 +178,53 @@ async fn saved_rename_lifecycle(client: &mut Client) {
     assert!(chat.messages.is_empty());
     // Actual native dispatch and genuine server metadata read; no AI request,
     // selector-derived slug or benchmark ledger is involved. Isolated CI only.
-    let parsed=openmates::cli::parse_from(["openmates","chats","show",id.as_str(),"--json"]).expect("parse full read");
-    let output=openmates::cli::execute(&parsed.invocation.expect("show invocation"),client,tokio_util::sync::CancellationToken::new()).await.unwrap_or_else(|_| panic!("native full metadata dispatch"));
-    assert_eq!(output.exit_code,0);assert!(output.stderr.is_empty());
-    let public:serde_json::Value=serde_json::from_str(&output.stdout).expect("public JSON");
+    let parsed = openmates::cli::parse_from(["openmates", "chats", "show", id.as_str(), "--json"])
+        .expect("parse full read");
+    let output = openmates::cli::execute(
+        &parsed.invocation.expect("show invocation"),
+        client,
+        tokio_util::sync::CancellationToken::new(),
+    )
+    .await
+    .unwrap_or_else(|_| panic!("native full metadata dispatch"));
+    assert_eq!(output.exit_code, 0);
+    assert!(output.stderr.is_empty());
+    let public: serde_json::Value = serde_json::from_str(&output.stdout).expect("public JSON");
     // Original TypeScript chats show --json wraps rich metadata under chat.
     // Keep the real saved-row identity/slug assertions; never flatten or
     // synthesize missing metadata to satisfy this protocol proof.
-    let schema: serde_json::Value = serde_json::from_str(include_str!(
-        "fixtures/chats-show-json.schema.json"
-    )).expect("maintained chats show JSON schema");
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/chats-show-json.schema.json"))
+            .expect("maintained chats show JSON schema");
     let wrapper = public.as_object().expect("chats show JSON object");
-    for field in schema["required"].as_array().expect("wrapper required fields") {
-        assert!(wrapper.contains_key(field.as_str().unwrap()), "missing wrapper field");
+    for field in schema["required"]
+        .as_array()
+        .expect("wrapper required fields")
+    {
+        assert!(
+            wrapper.contains_key(field.as_str().unwrap()),
+            "missing wrapper field"
+        );
     }
-    let metadata = public["chat"].as_object().expect("rich chat metadata object");
-    for field in schema["properties"]["chat"]["required"].as_array().expect("chat required fields") {
-        assert!(metadata.contains_key(field.as_str().unwrap()), "missing rich chat field");
+    let metadata = public["chat"]
+        .as_object()
+        .expect("rich chat metadata object");
+    for field in schema["properties"]["chat"]["required"]
+        .as_array()
+        .expect("chat required fields")
+    {
+        assert!(
+            metadata.contains_key(field.as_str().unwrap()),
+            "missing rich chat field"
+        );
     }
-    assert_eq!(public["chat"]["id"],id);
-    assert_eq!(public["chat"]["slug"],"native-authentic-slug-readback");
-    assert_eq!(public["chat"]["title"],"Saved rename fixture");
-    assert_eq!(public["chat"]["category"],"general_knowledge");
-    assert_eq!(public["messages"],json!([]));
-    assert_eq!(public["follow_up_suggestions"],json!([]));
-    assert_eq!(public["has_more_before"],false);
+    assert_eq!(public["chat"]["id"], id);
+    assert_eq!(public["chat"]["slug"], "native-authentic-slug-readback");
+    assert_eq!(public["chat"]["title"], "Saved rename fixture");
+    assert_eq!(public["chat"]["category"], "general_knowledge");
+    assert_eq!(public["messages"], json!([]));
+    assert_eq!(public["follow_up_suggestions"], json!([]));
+    assert_eq!(public["has_more_before"], false);
     assert!(public.get("id").is_none() && public.get("slug").is_none());
     assert!(public.get("encrypted_slug").is_none());
     assert!(metadata.get("encrypted_slug").is_none());

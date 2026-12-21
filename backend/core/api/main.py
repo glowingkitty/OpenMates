@@ -800,6 +800,11 @@ async def lifespan(app: FastAPI):
             app.state.payment_enabled = payment_enabled
             app.state.is_self_hosted = is_self_hosted
             app.state.is_development = is_development
+            if is_development:
+                # Dev-only: log stacks of event loop stalls over 100 ms (TASK-9482).
+                from backend.core.api.app.utils.event_loop_stall_probe import start_event_loop_stall_probe
+                import asyncio as _asyncio
+                start_event_loop_stall_probe(_asyncio.get_running_loop())
             app.state.server_edition = server_edition
             
             logger.info(
@@ -1415,6 +1420,11 @@ def create_app() -> FastAPI:
     app.include_router(recent_work_internal.router, include_in_schema=False)
     app.include_router(internal_upload_safety.router, include_in_schema=False)  # Internal upload image second opinion
     app.include_router(chat_sync_feed.internal_router, include_in_schema=False)  # Internal chat-sync commit hints
+    app.include_router(chat_sync_feed.rust_hint_router, include_in_schema=False)
+    from backend.core.api.app.routes import task_sync_hints
+
+    app.include_router(task_sync_hints.legacy_router, include_in_schema=False)
+    app.include_router(task_sync_hints.rust_hint_router, include_in_schema=False)
     app.include_router(internal_health.router, include_in_schema=False)
     app.include_router(apps_workspace_requests.router, include_in_schema=False)
     app.include_router(apps_workspace_recommendations.router, include_in_schema=False)

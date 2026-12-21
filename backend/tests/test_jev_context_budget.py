@@ -186,3 +186,38 @@ async def test_pending_batches_cancelled_and_awaited(failure):
     assert 1 <= peak <= 3
     assert active == 0
     assert ended
+
+
+def test_fitting_questions_pack_into_one_batch_validated_once(monkeypatch):
+    """A set that fits is validated as a whole, not once per growing prefix."""
+    calls = []
+    real = JevDecisionClient._validate_request
+
+    def counting(state, questions):
+        calls.append(len(questions))
+        return real(state, questions)
+
+    monkeypatch.setattr(JevDecisionClient, "_validate_request", staticmethod(counting))
+    questions = {f"q{index}": QUESTION for index in range(40)}
+    batches = question_batches({"messages": [{"role": "user", "content": "hi"}]}, questions)
+    assert [list(batch.questions) for batch in batches] == [list(questions)]
+    assert calls == [40]
+
+
+def test_oversized_questions_still_split_greedily():
+    big = {"type": "noul", "instructions": "x " * 9000}
+    questions = {f"q{index}": big for index in range(6)}
+    batches = question_batches({"messages": []}, questions)
+    assert len(batches) > 1
+    assert [key for batch in batches for key in batch.questions] == list(questions)
+
+
+def test_nested_sizing_scope_reuses_the_outer_cache():
+    from backend.shared.providers.typesafe import budget
+
+    with budget.sizing_cache():
+        outer = budget._sizing_cache.get()
+        with budget.sizing_cache():
+            assert budget._sizing_cache.get() is outer
+        assert budget._sizing_cache.get() is outer
+    assert budget._sizing_cache.get() is None

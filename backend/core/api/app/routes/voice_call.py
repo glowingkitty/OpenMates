@@ -59,6 +59,7 @@ from backend.shared.python_utils.voice_pause_decision import (
 )
 from backend.shared.python_utils.voice_call_intent import is_prerecorded_clip_echo
 from backend.shared.providers.live_voice import LiveVoiceSession
+from backend.shared.providers.device_voice import DeviceTranscriptionSession
 from backend.shared.python_utils.voice_call_visuals import VoiceCallVisuals
 from backend.shared.python_utils.voice_call_registry import (
     ACTIVE_TTL_SECONDS, finalize_active_call, issue_message_id, register_active_call, renew_active_call,
@@ -266,6 +267,19 @@ def _likely_end_hints(message: str) -> bool:
     if not isinstance(value, bool):
         raise ValueError("Invalid likely end hint option")
     return value
+
+
+def _device_transcription(message: str) -> bool:
+    """Whether the caller's device transcribes (`transcription: "device"`).
+
+    The Apple app transcribes on the phone and sends only text: no speech
+    provider is opened, no audio is accepted and no transcription is billed
+    (specifications/features/video-call: video-call.audio.on-device-transcription).
+    """
+    value = json.loads(message).get("transcription", "server")
+    if value not in ("server", "device"):
+        raise ValueError("Invalid transcription mode")
+    return value == "device"
 
 
 class TranscriptLimitError(ValueError):
@@ -1129,6 +1143,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     call_id, (time.monotonic() - accepted_at) * 1000)
         chat_id, _summary, _messages, startup_ms = _start(start_message)
         likely_end_hints = _likely_end_hints(start_message)
+        device_transcription = _device_transcription(start_message)
         start_options = json.loads(start_message)
         playback_only_barge_in = start_options.get("playback_only_barge_in", False)
         state_cues = start_options.get("voice_state_cues", False)
@@ -1214,7 +1229,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         logger.info("Voice call start stage=%s call_id=%s elapsed_ms=%d", stage, call_id,
                     (time.monotonic() - accepted_at) * 1000)
         prewarm_task = asyncio.create_task(_prewarm_completion())
-        provider = await _provider(websocket)
+        provider = (DeviceTranscriptionSession(revisions=fast_voice) if device_transcription
+                    else await _provider(websocket))
         await provider.open()
         if fast_voice and isinstance(provider, VoxtralVoiceSession):
             transcription_warmup = asyncio.create_task(provider.prewarm_first_window())
@@ -1228,16 +1244,18 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         # Set before awaiting transport: a send failure/cancellation may still
         # have exposed Ready, so it must never grant null-ID cleanup authority.
         cleanup_ready_exposed = True
-        await send({"type": "ready", "call_id": call_id, "provider": "mistral", "model": provider.model,
+        await send({"type": "ready", "call_id": call_id, "provider": "device" if device_transcription else "mistral",
+                    "model": provider.model,
+                    **({"transcription": "device"} if device_transcription else {}),
                     **({"verified_endpoint": True} if playback_only_barge_in else {}),
                     **({"fast_voice_project_context": True} if fast_voice and playback_on_call_socket else {}),
                     "speech_output_transport": SPEECH_OUTPUT_TRANSPORT,
                     "input_sample_rate": 16000, "output_sample_rate": 24000,
-                    "billing_basis": "speech_duration_and_chat_usage",
+                    "billing_basis": "chat_usage" if device_transcription else "speech_duration_and_chat_usage",
                     "rates": {
-                        "stt_credits_per_second": REALTIME_TRANSCRIPTION_CREDITS_PER_MINUTE / 60,
+                        "stt_credits_per_second": 0 if device_transcription else REALTIME_TRANSCRIPTION_CREDITS_PER_MINUTE / 60,
                         # Older Apple clients require this field on the ready frame.
-                        "stt_credits_per_started_minute": REALTIME_TRANSCRIPTION_CREDITS_PER_MINUTE,
+                        "stt_credits_per_started_minute": 0 if device_transcription else REALTIME_TRANSCRIPTION_CREDITS_PER_MINUTE,
                     },
                     "camera_available": True})
         await prepare_capture_identity()
@@ -1324,6 +1342,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     await send({"type": "ended", "reason": "user"})
                     break
                 if kind == "mic_audio":
+                    if device_transcription:
+                        raise ValueError("Audio is transcribed on the device in this call")
                     chunk = _decode_media(event.get("data"), max_bytes=MAX_AUDIO_CHUNK)
                     if len(chunk) % 2:
                         raise ValueError("PCM audio is invalid")
@@ -1356,6 +1376,17 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     listening = True
                 elif kind == "ping":
                     pass
+                elif kind == "device_transcript":
+                    if not isinstance(provider, DeviceTranscriptionSession):
+                        raise ValueError("Device transcripts need a device transcription call")
+                    if provider.feed(event):
+                        await prepare_capture_identity()
+                        # The device heard these words while this clip played.
+                        clip_text = echo_reference()
+                        if clip_text and current is None:
+                            captured_clip_text = clip_text
+                            captured_clip_until = time.monotonic() + STREAM_RECEIVE_TIMEOUT
+                    listening = event.get("final") is not True
                 elif kind == "hold":
                     if event.get("call_id") != call_id or type(event.get("active")) is not bool:
                         raise ValueError("Invalid hold event")
@@ -1535,7 +1566,9 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         # Keep the semantic decision; only its trailing-word timer
                         # can be skipped. Later microphone input revokes the endpoint.
                         frame = event.get("drained_input_frame")
-                        drained = type(frame) is int and frame == verified_quiet_frame
+                        # A device final carries every word of the utterance.
+                        drained = event.get("device_final") is True or (
+                            type(frame) is int and frame == verified_quiet_frame)
                         if drained:
                             turn_timeline.mark("voice_stt_window_drained", turn_id=current.message_id, user_id=user_id)
                         schedule_endpoint(current, time.monotonic(), local=False, drained=drained)

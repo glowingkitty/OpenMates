@@ -82,14 +82,17 @@ from backend.core.api.app.schemas.chat import AIHistoryMessage
 from backend.shared.python_schemas.app_metadata_schemas import AppYAML
 from backend.apps.ai.utils.mate_utils import MateConfig
 from backend.apps.ai.utils.sheet_formatting import SheetFormattingError, split_formatted_sheet
-from backend.apps.ai.processing.main_processor import handle_main_processing, INTERNAL_API_BASE_URL, INTERNAL_API_SHARED_TOKEN
+from backend.apps.ai.processing.main_processor import AuthenticatedReservationLimitError, handle_main_processing, INTERNAL_API_BASE_URL, INTERNAL_API_SHARED_TOKEN
 from backend.apps.ai.processing.active_artifact_steering import (
     ArtifactSnapshot, artifact_reference, load_artifact_snapshot,
 )
 from backend.apps.ai.processing.agentic_context import attach_memory_receipt_assistant_id
 from backend.apps.ai.tasks.loose_application_files import split_loose_application_files
 from backend.apps.ai.tasks.result_embed_references import append_result_embed_references
-from backend.apps.ai.processing.suggested_followup_stream import may_publish_suggested_followup
+from backend.apps.ai.processing.suggested_followup_stream import (
+    is_short_composer_suggestion,
+    may_publish_suggested_followup,
+)
 from backend.apps.ai.sub_chat_orchestration import (
     build_sequential_child_prompt,
     dispatch_sub_chat_task,
@@ -7972,7 +7975,7 @@ async def _consume_main_processing_stream(
 
             if isinstance(chunk, dict) and chunk.get("__suggested_followup_message__") is True:
                 candidate = chunk.get("suggested_followup_message")
-                if isinstance(candidate, str) and 0 < len(candidate) <= 400:
+                if isinstance(candidate, str) and is_short_composer_suggestion(candidate):
                     suggested_followup_message = candidate
                 continue
 
@@ -11504,6 +11507,10 @@ async def _consume_main_processing_stream(
         was_soft_limited_during_stream = True
     except RequiredRecoveryOutputError:
         raise
+    except AuthenticatedReservationLimitError as credit_limit:
+        logger.warning("%s Main processing stopped, insufficient credits: %s", log_prefix, credit_limit)
+        terminal_failure_reason = terminal_failure_reason or "insufficient_credits"
+        debug_metadata["main_processing_failure_reason"] = terminal_failure_reason
     except Exception as e:
         logger.error(f"{log_prefix} Exception during main processing stream consumption: {e}", exc_info=True)
         stream_exception = e
@@ -11732,7 +11739,11 @@ async def _consume_main_processing_stream(
         # The internal marker, rather than response text, is authoritative. Keep
         # already-streamed safe prose, but add the generic retryable message at the
         # presentation boundary without exposing provider details.
-        presented_error = await _with_self_host_cloud_hint(standardized_error_message)
+        presented_error = (
+            "You don't have enough credits to run this request. Please add credits and try again."
+            if terminal_failure_reason == "insufficient_credits"
+            else await _with_self_host_cloud_hint(standardized_error_message)
+        )
         if aggregated_response.strip():
             aggregated_response = f"{aggregated_response.rstrip()}\n\n{presented_error}"
         else:

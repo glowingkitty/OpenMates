@@ -1,6 +1,6 @@
 fastapi==0.135.1
 uvicorn[standard]==0.40.0
-pydantic[email]==2.11.3
+pydantic[email]==2.12.5
 jsonschema==4.26.0
 httpx==0.28.1
 Protego==0.7.0  # RFC 9309 crawler-exclusion parsing

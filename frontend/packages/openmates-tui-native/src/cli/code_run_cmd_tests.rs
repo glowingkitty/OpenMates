@@ -6,7 +6,10 @@ fn invocation(flags: &[(&str, Value)]) -> Invocation {
     Invocation {
         path: vec!["apps".into(), "code".into(), "run".into()],
         positionals: vec![],
-        flags: flags.iter().map(|(k, v)| ((*k).into(), v.clone())).collect(),
+        flags: flags
+            .iter()
+            .map(|(k, v)| ((*k).into(), v.clone()))
+            .collect(),
     }
 }
 fn finished(output: &str, exit_code: i64) -> Value {
@@ -30,40 +33,69 @@ fn dir_walk_applies_default_ignores_exclude_and_include() {
     write(root, "secret.env", "x");
     let path = root.to_string_lossy().into_owned();
     let body = build_body(
-        &invocation(&[("dir", json!(path)), ("exclude", json!("*.env")), ("entry", json!("lib/util.py"))]),
+        &invocation(&[
+            ("dir", json!(path)),
+            ("exclude", json!("*.env")),
+            ("entry", json!("lib/util.py")),
+        ]),
         false,
     )
     .unwrap_or_else(|_| panic!("body"));
-    let files = body["requests"][0]["files"].as_array().cloned().unwrap_or_default();
+    let files = body["requests"][0]["files"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     let paths: Vec<_> = files.iter().filter_map(|f| f["path"].as_str()).collect();
     assert_eq!(paths, ["lib/util.py", "main.py", "notes.md"]);
     assert_eq!(body["requests"][0]["entry_path"], "lib/util.py");
-    let only_py = build_body(&invocation(&[("dir", json!(path)), ("include", json!("*.py"))]), true)
-        .unwrap_or_else(|_| panic!("body"));
-    assert_eq!(only_py["requests"][0]["files"].as_array().map(Vec::len), Some(2));
+    let only_py = build_body(
+        &invocation(&[("dir", json!(path)), ("include", json!("*.py"))]),
+        true,
+    )
+    .unwrap_or_else(|_| panic!("body"));
+    assert_eq!(
+        only_py["requests"][0]["files"].as_array().map(Vec::len),
+        Some(2)
+    );
     assert_eq!(only_py["allow_e2b_upload"], true);
 }
 
 #[test]
 fn inline_code_and_flags_build_the_documented_body() {
     let body = build_body(
-        &invocation(&[("code", json!("print(1)")), ("language", json!("python")), ("no-internet", json!(true))]),
+        &invocation(&[
+            ("code", json!("print(1)")),
+            ("language", json!("python")),
+            ("no-internet", json!(true)),
+        ]),
         false,
     )
     .unwrap_or_else(|_| panic!("body"));
     assert_eq!(body["requests"][0]["entry_path"], "main.py");
     assert_eq!(body["requests"][0]["enable_internet"], false);
     assert!(body.get("allow_e2b_upload").is_none());
-    let unsafe_name = build_body(&invocation(&[("code", json!("x")), ("source-filename", json!("../x.py"))]), false);
+    let unsafe_name = build_body(
+        &invocation(&[("code", json!("x")), ("source-filename", json!("../x.py"))]),
+        false,
+    );
     assert!(matches!(unsafe_name, Err(CliError::Invalid(m)) if m.contains("Unsafe Code Run path")));
-    assert!(matches!(build_body(&invocation(&[]), false), Err(CliError::Invalid(_))));
+    assert!(matches!(
+        build_body(&invocation(&[]), false),
+        Err(CliError::Invalid(_))
+    ));
 }
 
 #[test]
 fn out_of_scope_flags_are_refused_with_a_typed_error() {
     for flag in ["url", "repo", "chat", "target-embed"] {
-        let result = build_body(&invocation(&[("code", json!("x")), (flag, json!("v"))]), false);
-        assert!(matches!(result, Err(CliError::Unsupported { .. })), "{flag}");
+        let result = build_body(
+            &invocation(&[("code", json!("x")), (flag, json!("v"))]),
+            false,
+        );
+        assert!(
+            matches!(result, Err(CliError::Unsupported { .. })),
+            "{flag}"
+        );
     }
 }
 
@@ -71,9 +103,13 @@ fn out_of_scope_flags_are_refused_with_a_typed_error() {
 async fn human_output_prints_status_line_output_and_succeeds() {
     let i = invocation(&[("code", json!("print(1)")), ("language", json!("python"))]);
     let mut progress = String::new();
-    let out = flow(&i, |line| progress.push_str(line), |_| async { Ok(finished("1\n", 0)) })
-        .await
-        .unwrap_or_else(|_| panic!("run"));
+    let out = flow(
+        &i,
+        |line| progress.push_str(line),
+        |_| async { Ok(finished("1\n", 0)) },
+    )
+    .await
+    .unwrap_or_else(|_| panic!("run"));
     assert_eq!((out.exit_code, out.stdout.as_str()), (0, "1\n"));
     // The starting line is printed before the request, not after the run's output.
     assert_eq!(progress, "Starting Code Run for main.py (1 file)...\n");
@@ -82,8 +118,18 @@ async fn human_output_prints_status_line_output_and_succeeds() {
 
 #[tokio::test]
 async fn failed_run_exits_nonzero_and_json_embeds_final() {
-    let i = invocation(&[("code", json!("x")), ("language", json!("python")), ("json", json!(true))]);
-    let out = flow(&i, |_| panic!("json mode prints no progress"), |_| async { Ok(finished("boom", 3)) }).await.unwrap_or_else(|_| panic!("run"));
+    let i = invocation(&[
+        ("code", json!("x")),
+        ("language", json!("python")),
+        ("json", json!(true)),
+    ]);
+    let out = flow(
+        &i,
+        |_| panic!("json mode prints no progress"),
+        |_| async { Ok(finished("boom", 3)) },
+    )
+    .await
+    .unwrap_or_else(|_| panic!("run"));
     assert_eq!(out.exit_code, 1);
     assert_eq!(out.stderr, "Code Run finished with exit code 3.\n");
     let printed: Value = serde_json::from_str(&out.stdout).unwrap_or_default();
@@ -94,9 +140,18 @@ async fn failed_run_exits_nonzero_and_json_embeds_final() {
 #[tokio::test]
 async fn consent_required_refuses_with_exit_two_without_a_tty() {
     let i = invocation(&[("code", json!("x")), ("language", json!("python"))]);
-    let out = flow(&i, |_| {}, |_| async { Err(Error::Unavailable { code: "e2b_consent_required", reason: "r" }) })
-        .await
-        .unwrap_or_else(|_| panic!("refusal"));
+    let out = flow(
+        &i,
+        |_| {},
+        |_| async {
+            Err(Error::Unavailable {
+                code: "e2b_consent_required",
+                reason: "r",
+            })
+        },
+    )
+    .await
+    .unwrap_or_else(|_| panic!("refusal"));
     assert_eq!(out.exit_code, 2);
     assert!(out.stderr.contains("Nothing was uploaded."));
 }
@@ -104,10 +159,14 @@ async fn consent_required_refuses_with_exit_two_without_a_tty() {
 #[tokio::test]
 async fn allow_flag_sends_upload_consent_from_the_start() {
     let i = invocation(&[("code", json!("x")), ("allow-e2b-upload", json!(true))]);
-    let out = flow(&i, |_| {}, |body| async move {
-        assert_eq!(body["allow_e2b_upload"], true);
-        Ok(finished("ok", 0))
-    })
+    let out = flow(
+        &i,
+        |_| {},
+        |body| async move {
+            assert_eq!(body["allow_e2b_upload"], true);
+            Ok(finished("ok", 0))
+        },
+    )
     .await
     .unwrap_or_else(|_| panic!("run"));
     assert_eq!(out.exit_code, 0);
@@ -116,12 +175,19 @@ async fn allow_flag_sends_upload_consent_from_the_start() {
 /// One-shot loopback API: answers `routes` in order, one connection each.
 async fn api(routes: Vec<(u16, Value)>) -> (String, tokio::task::JoinHandle<Vec<String>>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap_or_else(|_| panic!("bind"));
-    let base = format!("http://{}", listener.local_addr().unwrap_or_else(|_| panic!("addr")));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|_| panic!("bind"));
+    let base = format!(
+        "http://{}",
+        listener.local_addr().unwrap_or_else(|_| panic!("addr"))
+    );
     let task = tokio::spawn(async move {
         let mut lines = vec![];
         for (status, body) in routes {
-            let Ok((mut socket, _)) = listener.accept().await else { break };
+            let Ok((mut socket, _)) = listener.accept().await else {
+                break;
+            };
             let mut bytes = vec![];
             let mut chunk = [0u8; 4096];
             let end = loop {
@@ -139,7 +205,8 @@ async fn api(routes: Vec<(u16, Value)>) -> (String, tokio::task::JoinHandle<Vec<
                 .lines()
                 .find_map(|l| {
                     let (k, v) = l.split_once(':')?;
-                    k.eq_ignore_ascii_case("content-length").then(|| v.trim().parse::<usize>().unwrap_or(0))
+                    k.eq_ignore_ascii_case("content-length")
+                        .then(|| v.trim().parse::<usize>().unwrap_or(0))
                 })
                 .unwrap_or(0);
             while bytes.len() < end + length {
@@ -171,24 +238,49 @@ fn session_client(base: &str) -> crate::client::Client {
 #[tokio::test]
 async fn session_path_posts_the_built_body_and_polls_the_status_path() {
     let accepted = json!({"success":true,"data":{"results":[{"execution_id":"e","status_path":"/v1/code/run/e"}]}});
-    let (base, server) = api(vec![(200, accepted), (200, json!({"status":"finished","exit_code":0,"output":"hi\n"}))]).await;
+    let (base, server) = api(vec![
+        (200, accepted),
+        (
+            200,
+            json!({"status":"finished","exit_code":0,"output":"hi\n"}),
+        ),
+    ])
+    .await;
     let mut client = session_client(&base);
-    let admission = client.direct_app_skill_admission().unwrap_or_else(|_| panic!("admission"));
-    let i = invocation(&[("code", json!("print('hi')")), ("language", json!("python"))]);
-    let out = execute_session(&i, &mut client, &admission).await.unwrap_or_else(|_| panic!("run"));
+    let admission = client
+        .direct_app_skill_admission()
+        .unwrap_or_else(|_| panic!("admission"));
+    let i = invocation(&[
+        ("code", json!("print('hi')")),
+        ("language", json!("python")),
+    ]);
+    let out = execute_session(&i, &mut client, &admission)
+        .await
+        .unwrap_or_else(|_| panic!("run"));
     assert_eq!((out.exit_code, out.stdout.as_str()), (0, "hi\n"));
     let lines = server.await.unwrap_or_default();
-    assert!(lines[0].starts_with("POST /v1/apps/code/skills/run "), "{lines:?}");
+    assert!(
+        lines[0].starts_with("POST /v1/apps/code/skills/run "),
+        "{lines:?}"
+    );
     assert!(lines[1].starts_with("GET /v1/code/run/e "), "{lines:?}");
 }
 
 #[tokio::test]
 async fn session_path_consent_refusal_exits_two_without_a_tty() {
-    let (base, server) = api(vec![(403, json!({"detail":{"code":"e2b_consent_required"}}))]).await;
+    let (base, server) = api(vec![(
+        403,
+        json!({"detail":{"code":"e2b_consent_required"}}),
+    )])
+    .await;
     let mut client = session_client(&base);
-    let admission = client.direct_app_skill_admission().unwrap_or_else(|_| panic!("admission"));
+    let admission = client
+        .direct_app_skill_admission()
+        .unwrap_or_else(|_| panic!("admission"));
     let i = invocation(&[("code", json!("x")), ("language", json!("python"))]);
-    let out = execute_session(&i, &mut client, &admission).await.unwrap_or_else(|_| panic!("refusal"));
+    let out = execute_session(&i, &mut client, &admission)
+        .await
+        .unwrap_or_else(|_| panic!("refusal"));
     assert_eq!(out.exit_code, 2);
     assert!(out.stderr.contains("Nothing was uploaded."));
     drop(server.await);
@@ -204,12 +296,19 @@ async fn server_record_events_print_stdout_and_stderr_on_their_streams() {
             {"kind":"stdout","text":"Lemon pancakes for 6:\n"},
             {"kind":"stderr","text":"note: rounded\n"},
             {"kind":"stdout","text":"  flour_g: 600\n"}]}}]}});
-    let out = flow(&i, |_| {}, |_| {
-        let record = record.clone();
-        async move { Ok(record) }
-    })
+    let out = flow(
+        &i,
+        |_| {},
+        |_| {
+            let record = record.clone();
+            async move { Ok(record) }
+        },
+    )
     .await
     .unwrap_or_else(|_| panic!("run"));
-    assert_eq!((out.exit_code, out.stdout.as_str()), (0, "Lemon pancakes for 6:\n  flour_g: 600\n"));
+    assert_eq!(
+        (out.exit_code, out.stdout.as_str()),
+        (0, "Lemon pancakes for 6:\n  flour_g: 600\n")
+    );
     assert_eq!(out.stderr, "note: rounded\n");
 }

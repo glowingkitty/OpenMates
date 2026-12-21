@@ -10,6 +10,7 @@ import types
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
 
@@ -25,6 +26,29 @@ TARGET_CONNECTION_HASH = "b" * 64
 OTHER_CONNECTION_HASH = "c" * 64
 CURRENT_LOGICAL_SESSION = "current-logical-session"
 TARGET_LOGICAL_SESSION = "target-logical-session"
+
+
+# contract-test: infrastructure
+@pytest.mark.asyncio
+async def test_selected_revocation_workload_never_uses_cms_admin_auth():
+    from backend.core.api.app.services.directus.user.user_authentication import logout_all_sessions, logout_user
+
+    request = httpx.Request("POST", "http://data-layer:8073/internal/v1/session-revocation/account")
+    client = SimpleNamespace(post=AsyncMock(side_effect=[
+        httpx.Response(204),
+        httpx.Response(200, json={"data": {"revoked": 2}}, request=request),
+        httpx.Response(503),
+    ]))
+    service = SimpleNamespace(
+        _session_revocation_client=client,
+        ensure_auth_token=AsyncMock(),
+        get_items=AsyncMock(),
+    )
+    assert await logout_user(service, CURRENT_REFRESH_TOKEN) == (True, "Logout successful")
+    assert await logout_all_sessions(service, USER_ID) == (True, "All 2 sessions logged out")
+    assert not (await logout_user(service, CURRENT_REFRESH_TOKEN))[0]
+    service.ensure_auth_token.assert_not_awaited()
+    service.get_items.assert_not_awaited()
 
 
 class FakeCache:

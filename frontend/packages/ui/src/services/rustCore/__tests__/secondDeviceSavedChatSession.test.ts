@@ -43,8 +43,9 @@ function fixture(readFailure: Error | ((signal: AbortSignal) => Promise<never>),
   const original = async (): Promise<OriginalFirstSessionWorker> => ({
     ...owned, witness: await sources.capture(lifecycle.current()), confirmHandover: vi.fn(),
   });
-  const admit = (first?: OriginalFirstSessionWorker) => admitSecondDeviceSavedChatSession({
-    expectedPrincipal: owner, signal: new AbortController().signal, sources, lifecycle,
+  const admit = (first?: OriginalFirstSessionWorker, readerSignal?: AbortSignal) => admitSecondDeviceSavedChatSession({
+    expectedPrincipal: owner, signal: readerSignal ?? new AbortController().signal, sources, lifecycle,
+    scopedReader: readerSignal ? true : undefined,
     currentSelection: () => ({ ownerId: owner, chatId, teamId: null, workspaceEpoch: 1, selectionGeneration: 1, revision: 0 }),
     page: listeners, createChannel: () => ({ ...listeners, close() {} }),
     createWorker: async () => first ?? owned,
@@ -53,6 +54,46 @@ function fixture(readFailure: Error | ((signal: AbortSignal) => Promise<never>),
 }
 
 describe('second-device saved chat session', () => {
+  // contract-test: supporting surface=gui.web assertions=chats.open.cache-first-after-reconnect,auth.session.authoritative-enforcement
+  it.each(['close', 'abort'] as const)('keeps the selected session after startup reader %s', async (exit) => {
+    const f = fixture(new Error('unused'));
+    const selected = await f.admit();
+    const controller = new AbortController();
+    const reader = await f.admit(undefined, controller.signal);
+    if (exit === 'close') reader.close();
+    else controller.abort();
+
+    expect(reader.signal.aborted).toBe(true);
+    expect(() => reader.assertCurrent()).toThrow('invalidated_snapshot');
+    expect(f.calls.workerClosed).toBe(1);
+    expect(selected.signal.aborted).toBe(false);
+    selected.assertCurrent();
+
+    f.lifecycle.invalidate();
+    expect(selected.signal.aborted).toBe(true);
+    expect(f.calls.workerClosed).toBe(2);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=auth.session.authoritative-enforcement
+  it('an expired session during startup sync publishes nothing and requires fresh server admission', async () => {
+    vi.stubGlobal('indexedDB', {});
+    try {
+      const f = fixture(new Error('session_expired'));
+      const selected = await f.admit();
+      const reader = await f.admit(undefined, new AbortController().signal);
+      const publish = vi.fn();
+      await expect(reader.publishColdPage(publish)).rejects.toThrow('session_expired');
+      expect(publish).not.toHaveBeenCalled();
+      expect(reader.signal.aborted).toBe(true);
+      expect(selected.signal.aborted).toBe(true);
+      const restored = await f.admit();
+      expect(f.calls.restores).toBe(3);
+      expect(restored.status.principal).toBe(selected.status.principal);
+      restored.assertCurrent();
+      restored.close();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   // contract-test: supporting surface=gui.web assertions=auth.session.authoritative-enforcement
   it('fences local reads only for a definitive denial in the exact original scope', () => {
     const scope = { owner, sessionId: 'tab-session', scope: 'personal-snapshot', loginGeneration: 3 };

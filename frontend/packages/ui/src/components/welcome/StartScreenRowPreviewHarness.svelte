@@ -14,7 +14,7 @@
   import StartScreenRowActions, { type StartScreenRowAction } from './StartScreenRowActions.svelte';
   import StartScreenChatSuggestions from './StartScreenChatSuggestions.svelte';
   import { onMount } from 'svelte';
-  import { interleaveStartRow } from '../../utils/startScreenRow';
+  import { interleaveStartRow, leadWithNewestStartChat } from '../../utils/startScreenRow';
   import { startRowCardFlip, startRowCardIn } from '../../utils/startRowMotion';
 
   type PreviewChat = { id: string; title: string; summary: string; category: string; icon: string; pinned?: boolean };
@@ -64,7 +64,12 @@
     ...CHATS.slice(0, ownCount).filter((chat) => !activeIds.includes(chat.id)).map((chat) => ({ ...chat, key: `recent:${chat.id}`, active: false })),
   ]);
   let inspirations = $derived(INSPIRATIONS.slice(0, inspirationCount).map((inspiration) => ({ ...inspiration, key: `inspiration:${inspiration.id}` })));
-  let entries = $derived(interleaveStartRow(own, inspirations));
+  // The garden chat is newest even while an older chat starts running.
+  let ordered = $derived(guest ? own : leadWithNewestStartChat(own, (chat) => ({
+    created_at: CHATS.length - CHATS.findIndex(({ id }) => id === chat.id),
+    chat_id: chat.id,
+  })));
+  let entries = $derived(interleaveStartRow(ordered, inspirations));
   let motionEnabled = $state(false);
   onMount(() => {
     const timer = setTimeout(() => (motionEnabled = true), 300);

@@ -45,7 +45,7 @@ skills:
     preprocessor_hint: >-
       Find events and conferences and when and where they happen, anywhere; prefer this over web search. Use for
       upcoming events in a city, a country, a region such as Europe, or worldwide, for the largest or best-known
-      conference on a topic, and for the dates of a named conference. Results come from public web pages and, for GPN24, 39C3, 38C3
+      conference on a topic, and for the dates of a named conference. Results come from public web pages and, for 40C3 (Chaos Communication Congress), GPN24, 39C3, 38C3
       and 37C3, from their official schedules (set conference only for those). Without a city give only a topic
       query. Include past_events only when requested. Never retry another source or fall back to web search.
     class_path: |
@@ -85,6 +85,10 @@ skills:
       tokens:
         model: inception/mercury-3
     providers:
+      - name: 40C3
+        id: pretalx
+        scope: conference
+        no_api_key: true
       - name: GPN24
         id: pretalx
         scope: conference
@@ -125,6 +129,7 @@ skills:
           enum:
             - auto
             - pretalx
+            - 40C3
             - GPN24
             - 39C3
             - 38C3
@@ -136,7 +141,7 @@ skills:
           description: >-
             Array of event searches. Use for upcoming events and conferences anywhere: in a city (set location), or in a
             country, a region such as Europe or worldwide (omit location; results come from public web pages). Set
-            conference only for GPN24, 39C3, 38C3 or 37C3. IDs are generated when omitted.
+            conference only for 40C3, GPN24, 39C3, 38C3 or 37C3. IDs are generated when omitted.
           items:
             type: object
             x-ui:
@@ -230,7 +235,7 @@ skills:
                 type: string
                 description: >-
                   Leave as auto (the default), which searches public web pages and every available source.
-                  pretalx, GPN24, 39C3, 38C3 and 37C3 are only those four official schedules; never set them for any
+                  pretalx, 40C3, GPN24, 39C3, 38C3 and 37C3 are only those five official schedules; never set them for any
                   other conference, because they search nothing else.
                 enum:
                   - auto
@@ -252,7 +257,7 @@ skills:
                 x-ui:
                   basic: false
                 type: string
-                description: "Known GPN/Congress schedule to search. Supported values: GPN24, 39C3, 38C3, 37C3."
+                description: "Known GPN/Congress schedule to search. Supported values: 40C3, GPN24, 39C3, 38C3, 37C3."
                 enum:
                   - "GPN24"
                   - "39C3"

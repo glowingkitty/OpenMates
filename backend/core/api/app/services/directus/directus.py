@@ -16,6 +16,7 @@ from typing import List, Dict, Any, Optional
 from backend.core.api.app.services.directus.auth_methods import (
     get_auth_lock, clear_tokens, validate_token, login_admin, ensure_auth_token
 )
+from backend.core.api.app.services.directus import items_gateway_routing
 from backend.core.api.app.services.directus.api_methods import _make_api_request, create_item, create_items, delete_item, delete_items # Import delete methods
 from backend.core.api.app.services.directus.invite_methods import get_invite_code, get_all_invite_codes, consume_invite_code
 from backend.core.api.app.services.directus.gift_card_methods import (
@@ -29,11 +30,27 @@ from backend.core.api.app.services.directus.gift_card_methods import (
 )
 from backend.core.api.app.services.directus.chat_methods import ChatMethods # Import ChatMethods class
 from backend.core.api.app.services.directus.chat_key_wrapper_methods import ChatKeyWrapperMethods
-from backend.core.api.app.services.directus.chat_model_preference_methods import ChatModelPreferenceMethods
+from backend.core.api.app.services.directus.chat_model_preference_methods import (
+    ChatModelPreferenceMethods,
+    create_chat_preference_reader,
+    create_chat_preference_writer,
+)
+from backend.core.api.app.services.chat_recovery_service import (
+    create_chat_cleanup_writer,
+    create_personal_chat_draft_writer,
+)
 # from backend.core.api.app.services.directus.app_memory_methods import AppMemoryMethods # Old import, replaced
 from backend.core.api.app.services.directus.app_settings_and_memories_methods import AppSettingsAndMemoriesMethods # New import
 from backend.core.api.app.services.directus.usage import UsageMethods # Corrected import
-from backend.core.api.app.services.directus.analytics_methods import AnalyticsMethods
+from backend.core.api.app.services.directus.analytics_methods import (
+    AnalyticsMethods,
+    create_analytics_reader,
+    create_analytics_writer,
+)
+from backend.core.api.app.services.directus.app_analytics_rollup_methods import (
+    AppAnalyticsRollupMethods,
+    create_analytics_rollup_writer,
+)
 from backend.core.api.app.services.directus.embed_methods import EmbedMethods # Import EmbedMethods class
 from backend.core.api.app.services.directus.project_methods import ProjectMethods
 from backend.core.api.app.services.directus.project_commit_methods import ProjectCommitMethods
@@ -41,12 +58,49 @@ from backend.core.api.app.services.directus.team_methods import TeamMethods
 from backend.core.api.app.services.directus.user_plan_methods import UserPlanMethods
 from backend.core.api.app.services.directus.user_task_methods import UserTaskMethods
 from backend.core.api.app.services.directus.admin_methods import AdminMethods # Import AdminMethods class
+from backend.core.api.app.services.personal_privacy_snapshot import create_personal_privacy_snapshot_client
+from backend.core.api.app.services.email_delivery_feedback import create_email_feedback_client
+from backend.core.api.app.services.directus.account_profile_routing import (
+    create_account_profile_client,
+    create_account_security_client,
+)
+from backend.core.api.app.services.directus.user.session_revocation import create_session_revocation_client
 
-from backend.core.api.app.services.directus.health_event_methods import HealthEventMethods # Import HealthEventMethods class
+from backend.core.api.app.services.directus.health_event_methods import (
+    HealthEventMethods,
+    create_health_event_reader,
+    create_health_event_writer,
+)
+from backend.core.api.app.services.directus.onboarding_usecase_methods import (
+    OnboardingUsecaseMethods,
+    create_onboarding_usecase_writer,
+)
 from backend.core.api.app.services.directus.user_daily_inspiration_methods import UserDailyInspirationMethods # Import UserDailyInspirationMethods class
 from backend.core.api.app.services.directus.daily_inspiration_pool_methods import DailyInspirationPoolMethods  # Pool of cleartext inspirations for default selection
 from backend.core.api.app.services.directus.daily_inspiration_defaults_methods import DailyInspirationDefaultsMethods  # Daily-selected top 3 per language
-from backend.core.api.app.services.directus.reminder_methods import ReminderMethods  # Reminder CRUD (source of truth)
+from backend.core.api.app.services.inspiration_data_client import (
+    create_inspiration_audit_client,
+    create_inspiration_counter_client,
+    create_inspiration_data_client,
+    create_inspiration_pool_writer,
+    create_inspiration_write_client,
+    create_user_inspirations_open_writer,
+    create_user_inspirations_reader,
+    create_user_inspirations_writer,
+)
+from backend.core.api.app.services.directus.reminder_methods import (
+    ReminderMethods,
+    create_reminder_owner_reader,
+    create_reminder_owner_writer,
+    create_reminder_system_reader,
+    create_reminder_system_writer,
+    create_reminder_writer,
+)
+from backend.core.api.app.services.directus.user_identity_methods import UserIdentityMethods, create_user_existence_reader
+from backend.core.api.app.services.directus.upload_image_index_methods import (
+    UploadImageIndexMethods,
+    create_upload_image_index_reader,
+)
 from backend.core.api.app.services.directus.apple_iap_transaction_methods import AppleIAPTransactionMethods  # Apple IAP idempotency ledger
 from backend.core.api.app.services.directus.user.user_creation import create_user
 from backend.core.api.app.services.directus.user.user_authentication import login_user, login_user_with_lookup_hash, create_trusted_user_session, logout_user, logout_all_sessions, refresh_token
@@ -183,10 +237,20 @@ class DirectusService:
         # Initialize method groups
         self.app_settings_and_memories = AppSettingsAndMemoriesMethods(self) # New combined methods
         self.usage = UsageMethods(self, self.encryption_service)
-        self.analytics = AnalyticsMethods(self) # Anonymous analytics methods
+        self._analytics_reader = create_analytics_reader()
+        self._analytics_writer = create_analytics_writer()
+        self.analytics = AnalyticsMethods(self, self._analytics_reader, self._analytics_writer)
+        self._analytics_rollup_writer = create_analytics_rollup_writer()
+        self.analytics_rollup = AppAnalyticsRollupMethods(self, self._analytics_rollup_writer)
         self.chat = ChatMethods(self) # Initialize ChatMethods
         self.chat_key_wrapper = ChatKeyWrapperMethods(self) # Initialize chat key wrapper migration/read helpers
-        self.chat_model_preference = ChatModelPreferenceMethods(self) # Encrypted owner/chat model selector
+        self._chat_preference_reader = create_chat_preference_reader()
+        self._chat_preference_writer = create_chat_preference_writer()
+        self._chat_cleanup_writer = create_chat_cleanup_writer()
+        self._personal_chat_draft_writer = create_personal_chat_draft_writer()
+        self.chat_model_preference = ChatModelPreferenceMethods(
+            self, self._chat_preference_reader, self._chat_preference_writer,
+        )
         self.embed = EmbedMethods(self) # Initialize EmbedMethods
         self.project = ProjectMethods(self) # Initialize ProjectMethods
         self.project_commit = ProjectCommitMethods(self) # Native Project commits (append-only snapshots)
@@ -194,12 +258,50 @@ class DirectusService:
         self.user_plan = UserPlanMethods(self) # Initialize Plans V1 user-facing plan methods
         self.user_task = UserTaskMethods(self) # Initialize Tasks V1 user-facing task methods
         self.admin = AdminMethods(self) # Initialize AdminMethods
-        self.health_event = HealthEventMethods(self) # Initialize HealthEventMethods for historical health tracking
+        self._personal_privacy_snapshot_client = create_personal_privacy_snapshot_client()
+        self._email_feedback_client = create_email_feedback_client()
+        self._account_profile_client = create_account_profile_client()
+        self._account_security_client = create_account_security_client()
+        self._session_revocation_client = create_session_revocation_client()
+        self._health_event_reader = create_health_event_reader()
+        self._health_event_writer = create_health_event_writer()
+        self.health_event = HealthEventMethods(self, self._health_event_reader, self._health_event_writer)
+        self._onboarding_usecase_writer = create_onboarding_usecase_writer()
+        self.onboarding_usecases = OnboardingUsecaseMethods(self, self._onboarding_usecase_writer)
 
-        self.user_daily_inspiration = UserDailyInspirationMethods(self) # User-specific received daily inspirations
-        self.inspiration_pool = DailyInspirationPoolMethods(self)  # Cleartext pool of inspirations for default selection
-        self.inspiration_defaults = DailyInspirationDefaultsMethods(self)  # Daily-selected top 3 per language
-        self.reminder = ReminderMethods(self)  # Reminder CRUD (durable source of truth)
+        self._user_inspirations_reader = create_user_inspirations_reader()
+        self._user_inspirations_open_writer = create_user_inspirations_open_writer()
+        self._user_inspirations_writer = create_user_inspirations_writer()
+        self.user_daily_inspiration = UserDailyInspirationMethods(
+            self, self._user_inspirations_reader, self._user_inspirations_open_writer,
+            self._user_inspirations_writer,
+        )
+        self._inspiration_data_client = create_inspiration_data_client()
+        self._inspiration_write_client = create_inspiration_write_client()
+        self._inspiration_audit_client = create_inspiration_audit_client()
+        self._inspiration_counter_client = create_inspiration_counter_client()
+        self._inspiration_pool_writer = create_inspiration_pool_writer()
+        self.inspiration_pool = DailyInspirationPoolMethods(
+            self, self._inspiration_data_client, self._inspiration_audit_client,
+            self._inspiration_counter_client, self._inspiration_pool_writer,
+        )
+        self.inspiration_defaults = DailyInspirationDefaultsMethods(
+            self, self._inspiration_data_client, self._inspiration_write_client, self._inspiration_audit_client,
+        )
+        self._reminder_owner_reader = create_reminder_owner_reader()
+        self._reminder_system_reader = create_reminder_system_reader()
+        self._reminder_writer = create_reminder_writer()
+        self._reminder_owner_writer = create_reminder_owner_writer()
+        self._reminder_system_writer = create_reminder_system_writer()
+        self.reminder = ReminderMethods(
+            self, self._reminder_owner_reader, self._reminder_system_reader, self._reminder_writer,
+            self._reminder_owner_writer,
+            self._reminder_system_writer,
+        )
+        self._user_existence_reader = create_user_existence_reader()
+        self.user_identity = UserIdentityMethods(self, self._user_existence_reader)
+        self._upload_image_index_reader = create_upload_image_index_reader()
+        self.upload_image_index = UploadImageIndexMethods(self, self._upload_image_index_reader)
         self.apple_iap_transactions = AppleIAPTransactionMethods(self)  # Durable Apple IAP fulfillment ledger
         
         # Initialize server stats service
@@ -208,6 +310,66 @@ class DirectusService:
 
     async def close(self):
         """Close the httpx client."""
+        if self._inspiration_data_client is not None:
+            await self._inspiration_data_client.aclose()
+        if self._inspiration_write_client is not None:
+            await self._inspiration_write_client.aclose()
+        if self._inspiration_audit_client is not None:
+            await self._inspiration_audit_client.aclose()
+        if self._inspiration_counter_client is not None:
+            await self._inspiration_counter_client.aclose()
+        if self._inspiration_pool_writer is not None:
+            await self._inspiration_pool_writer.aclose()
+        if self._user_inspirations_reader is not None:
+            await self._user_inspirations_reader.aclose()
+        if self._user_inspirations_open_writer is not None:
+            await self._user_inspirations_open_writer.aclose()
+        if self._user_inspirations_writer is not None:
+            await self._user_inspirations_writer.aclose()
+        if self._health_event_reader is not None:
+            await self._health_event_reader.aclose()
+        if self._health_event_writer is not None:
+            await self._health_event_writer.aclose()
+        if self._onboarding_usecase_writer is not None:
+            await self._onboarding_usecase_writer.aclose()
+        if self._analytics_reader is not None:
+            await self._analytics_reader.aclose()
+        if self._analytics_writer is not None:
+            await self._analytics_writer.aclose()
+        if self._analytics_rollup_writer is not None:
+            await self._analytics_rollup_writer.aclose()
+        if self._reminder_owner_reader is not None:
+            await self._reminder_owner_reader.aclose()
+        if self._reminder_system_reader is not None:
+            await self._reminder_system_reader.aclose()
+        if self._reminder_writer is not None:
+            await self._reminder_writer.aclose()
+        if self._reminder_owner_writer is not None:
+            await self._reminder_owner_writer.aclose()
+        if self._reminder_system_writer is not None:
+            await self._reminder_system_writer.aclose()
+        if self._user_existence_reader is not None:
+            await self._user_existence_reader.aclose()
+        if self._chat_preference_reader is not None:
+            await self._chat_preference_reader.aclose()
+        if self._chat_preference_writer is not None:
+            await self._chat_preference_writer.aclose()
+        if self._chat_cleanup_writer is not None:
+            await self._chat_cleanup_writer.aclose()
+        if self._personal_chat_draft_writer is not None:
+            await self._personal_chat_draft_writer.aclose()
+        if self._personal_privacy_snapshot_client is not None:
+            await self._personal_privacy_snapshot_client.aclose()
+        if self._email_feedback_client is not None:
+            await self._email_feedback_client.aclose()
+        if self._account_profile_client is not None:
+            await self._account_profile_client.aclose()
+        if self._account_security_client is not None:
+            await self._account_security_client.aclose()
+        if self._session_revocation_client is not None:
+            await self._session_revocation_client.aclose()
+        if self._upload_image_index_reader is not None:
+            await self._upload_image_index_reader.aclose()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:
@@ -244,7 +406,11 @@ class DirectusService:
         # directus_sessions is a system collection that requires admin permissions
         sensitive_collections = ['users', 'directus_users', 'directus_roles', 'directus_permissions', 'user_passkeys', 'usage', 'usage_period_rollups', 'directus_sessions']
         
-        if admin_required or collection in sensitive_collections:
+        # GET and SEARCH route identically, so one check covers both transports.
+        if items_gateway_routing.routes_to_gateway("GET", url, self.base_url):
+            # The Rust items gateway has its own service token; no Directus login.
+            headers = {}
+        elif admin_required or collection in sensitive_collections:
             # Ensure we have a valid admin token for sensitive collections
             admin_token = await self.ensure_auth_token(admin_required=True)
             if not admin_token:
@@ -1290,7 +1456,9 @@ class DirectusService:
         # For sensitive collections or when explicitly requested, use admin token
         sensitive_collections = ['users', 'directus_users', 'directus_roles', 'directus_permissions', 'user_passkeys', 'usage', 'usage_period_rollups', 'directus_sessions', 'demo_chats']
         headers = {}
-        if admin_required or collection in sensitive_collections:
+        if (admin_required or collection in sensitive_collections) and not items_gateway_routing.routes_to_gateway_write(
+            "PATCH", url, self.base_url,
+        ):
             # Ensure we have a valid admin token for sensitive collections
             admin_token = await self.ensure_auth_token(admin_required=True)
             if not admin_token:
@@ -1347,26 +1515,38 @@ class DirectusService:
         """Update one item only when its stored version still matches."""
         self.last_update_error = None
         url = f"{self.base_url}/items/{collection}"
-        params: Dict[str, Any] = {
-            "filter[id][_eq]": item_id,
-            f"filter[{version_field}][_eq]": expected_version,
-            "limit": 1,
-            "fields": "*",
-        }
+        filters = [("id", "_eq", item_id), (version_field, "_eq", expected_version)]
         if owner_hash_field and owner_hash:
-            params[f"filter[{owner_hash_field}][_eq]"] = owner_hash
+            filters.append((owner_hash_field, "_eq", owner_hash))
         for field, value in (extra_filters or {}).items():
-            params[f"filter[{field}][{'_null' if value is None else '_eq'}]"] = True if value is None else value
+            filters.append((field, "_null", True) if value is None else (field, "_eq", value))
 
+        routed = items_gateway_routing.routes_to_gateway_write("PATCH", url, self.base_url)
         headers = {}
-        if admin_required:
-            admin_token = await self.ensure_auth_token(admin_required=True)
-            if not admin_token:
-                logger.error("Failed to get admin token for conditional update in collection: %s", collection)
-                return None
-            headers = {"Authorization": f"Bearer {admin_token}"}
+        body: Dict[str, Any]
+        params: Dict[str, Any]
+        if routed:
+            # The mutation's query selects and locks the row before writing. Its
+            # response projection cannot filter by the pre-update version.
+            body = {"query": {"filter": {"_and": [
+                {field: {operator: value}} for field, operator, value in filters
+            ]}, "limit": 1}, "data": data}
+            params = {"fields": "*"}
+        else:
+            body = {"keys": [item_id], "data": data}
+            params = {
+                **{f"filter[{field}][{operator}]": value for field, operator, value in filters},
+                "limit": 1,
+                "fields": "*",
+            }
+            if admin_required:
+                admin_token = await self.ensure_auth_token(admin_required=True)
+                if not admin_token:
+                    logger.error("Failed to authenticate conditional update in collection %s", collection)
+                    return None
+                headers = {"Authorization": f"Bearer {admin_token}"}
 
-        response_obj = await self._make_api_request("PATCH", url, headers=headers, json={"keys": [item_id], "data": data}, params=params)
+        response_obj = await self._make_api_request("PATCH", url, headers=headers, json=body, params=params)
         if response_obj is None:
             self.last_update_error = {"error": "request returned no response"}
             logger.error("Conditional update for %s/%s returned no response", collection, item_id)
@@ -1381,6 +1561,9 @@ class DirectusService:
             return data_value[0]
         if isinstance(data_value, dict) and data_value:
             return data_value
+        if routed:
+            self.last_update_error = {"error": "conditional update found no matching row"}
+            return None
         rows = await self.get_items(
             collection,
             params={
@@ -1467,26 +1650,23 @@ class DirectusService:
         
         url = f"{self.base_url}/items/{collection}"
         
-        # Get authentication token
-        token = await self.ensure_auth_token()
-        if not token:
-            logger.error("Failed to get authentication token for bulk delete")
-            return False
-        
-        # Prepare headers and body
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json"
-        }
-        body = json.dumps({"keys": item_ids})
-        
+        headers = {}
+        routed = items_gateway_routing.resolve("DELETE", url, self.base_url)
+        if routed is not None:
+            client, url = routed
+        else:
+            token = await self.ensure_auth_token()
+            if not token:
+                logger.error("Failed to authenticate bulk deletion")
+                return False
+            client = self._client
+            headers["Authorization"] = f"Bearer {token}"
+
         try:
-            # Use httpx's generic request() method which supports content for DELETE
-            # The convenience method delete() doesn't support json/content parameters
-            response_obj = await self._client.request(
+            response_obj = await client.request(
                 "DELETE",
                 url,
-                content=body,
+                json={"keys": item_ids},
                 headers=headers,
                 params=params,
                 timeout=3.0
@@ -1496,17 +1676,12 @@ class DirectusService:
                 logger.info(f"Successfully bulk deleted {len(item_ids)} items from collection {collection}")
                 return True
             else:
-                logger.error(
-                    f"Failed to bulk delete {len(item_ids)} items from collection {collection}. "
-                    f"Status: {response_obj.status_code}, Response: {response_obj.text[:200]}"
-                )
+                logger.error("Bulk deletion of %s items from %s returned HTTP %s",
+                             len(item_ids), collection, response_obj.status_code)
                 return False
-                
-        except Exception as e:
-            logger.error(
-                f"Exception during bulk delete of {len(item_ids)} items in collection {collection}: {e}",
-                exc_info=True
-            )
+        except (httpx.HTTPError, ValueError) as error:
+            logger.error("Bulk deletion of %s items from %s failed (%s)",
+                         len(item_ids), collection, type(error).__name__)
             return False
 
     # Authentication methods

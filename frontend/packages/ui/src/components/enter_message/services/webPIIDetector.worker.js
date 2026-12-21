@@ -162,9 +162,9 @@ self.onmessage = ({ data }) => {
     try {
       if (!initialized || !['load', 'scan'].includes(data.kind)) { loadStage = 'worker-message'; throw new Error('PII worker is not initialized'); }
       const redactor = await load();
-      const items = data.kind === 'scan' ? (await redactor.redaction(data.text, { labels: [
-        'GIVEN_NAME', 'SURNAME', 'STREET_NAME', 'BUILDING_NUMBER', 'SECONDARY_ADDRESS', 'CITY', 'STATE', 'ZIP_CODE', 'EMAIL', 'PHONE', 'CREDIT_CARD', 'BANK_ACCOUNT', 'ROUTING_NUMBER', 'IP_ADDRESS', 'GOVERNMENT_ID', 'PASSPORT', 'DRIVERS_LICENSE', 'TAX_ID', 'SSN', 'IMEI',
-      ] })).items : [];
+      const labels = Array.isArray(data.labels) ? data.labels.filter(label => typeof label === 'string') : [];
+      // The host builds the label list from the enabled categories; no labels, no model call.
+      const items = data.kind === 'scan' && labels.length > 0 ? (await redactor.redaction(data.text, { labels })).items : [];
       self.postMessage({ id: data.id, items });
     } catch { diagnostic(modelReady ? 'worker-scan' : loadStage); self.postMessage({ id: data.id, error: true }); }
   });

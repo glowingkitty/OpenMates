@@ -1,0 +1,25 @@
+schema_version: 2
+profile: concise
+id: apple-web-server-choice
+title: Server choice in the iPhone app and on Apple Watch
+status: implementing
+goal: >-
+  The app must let the user choose which OpenMates server to connect to:
+  the official production server by default, Development, or a custom
+  self-hosted server URL.
+scope:
+  in:
+    - Put a muted link below the sign-in options. Open the picker on demand and show a non-default server in the same footer.
+    - Validate the HTTPS address and confirm it serves OpenMates before saving the choice.
+    - Load the selected server's web app and preserve the existing server and account checks for the bridge, credentials, notifications and offline state.
+    - Follow the signed-in iPhone server during Watch pairing and support standalone Watch pairing with a custom OpenMates URL.
+    - Preserve the production default for fresh Release and TestFlight installs.
+  out:
+    - Changes to cryptography, trust checks, passkey relying-party validation or authentication requirements.
+    - Production web deployment and external beta review submission through this task's workspace.
+verification:
+  - Verify the footer stays below the sign-in options, opens Production, Development and Custom URL on demand, and displays the selected non-default domain. Obtain owner approval before wiring the picker into sign-in.
+  - Run the focused component spec, then prove server switching and invalid, unavailable and non-OpenMates address handling in the iPhone flow.
+  - Verify that a switch and relaunch do not reuse the previous server or account's session, notification reply target, Keychain credentials or offline data.
+  - Verify Watch pairing follows the iPhone server and standalone custom pairing retains its own server binding.
+  - Verify a clean Release install starts on production and coordinate one TestFlight build through the Mac queue with the external release task.

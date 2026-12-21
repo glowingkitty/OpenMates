@@ -16,7 +16,11 @@ from lxml import html as lxml_html
 
 from backend.core.api.app.services.email.html_processor import process_brand_name
 from backend.core.api.app.services.email_template import EmailTemplateService
-from backend.shared.python_utils.newsletter_assets import NEWSLETTER_HTML_MAX_BYTES
+from backend.shared.python_utils.newsletter_assets import (
+    NEWSLETTER_HTML_MAX_BYTES,
+    NEWSLETTER_S3_BUCKETS,
+    NEWSLETTER_S3_PREFIX,
+)
 from backend.shared.python_utils.events_newsletter_generator import (
     build_events_email_html,
     build_events_preview_manifest,
@@ -28,6 +32,10 @@ from backend.scripts import send_newsletter
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RUN_AT = datetime.fromisoformat("2026-09-16T12:00:00+02:00")
 BASE_URL = "https://app.dev.openmates.org"
+# The bundled asset index delivers images from the verified development S3 bucket.
+DEV_NEWSLETTER_IMAGE_PREFIX = (
+    f"https://{NEWSLETTER_S3_BUCKETS['development']}.nbg1.your-objectstorage.com/{NEWSLETTER_S3_PREFIX}"
+)
 
 
 # contract-test: direct surface=cli assertions=newsletter.campaign.accessible-event-layout,newsletter.campaign.event-link-fallback
@@ -37,7 +45,7 @@ def test_events_newsletter_html_contains_all_registry_events_without_local_paths
 
     html = build_events_email_html(selected_events, "en", base_url=BASE_URL)
 
-    assert html.count("https://landing.dev.openmates.org/newsletter-assets/") == len(selected_events)
+    assert html.count(DEV_NEWSLETTER_IMAGE_PREFIX) == len(selected_events)
     assert "data:image" not in html
     assert "shared/events/assets" not in html
     assert "Our first ever online meetup" in html
@@ -84,8 +92,8 @@ def test_events_newsletter_context_uses_existing_newsletter_template(monkeypatch
         is_registered=True,
     )
 
-    assert context["newsletter_header_image_src"].startswith("https://landing.dev.openmates.org/newsletter-assets/")
-    assert context["newsletter_header_mobile_image_src"].startswith("https://landing.dev.openmates.org/newsletter-assets/")
+    assert context["newsletter_header_image_src"].startswith(DEV_NEWSLETTER_IMAGE_PREFIX)
+    assert context["newsletter_header_mobile_image_src"].startswith(DEV_NEWSLETTER_IMAGE_PREFIX)
     assert context["newsletter_header_image_alt"] == "Roter OpenMates Events Newsletter Header"
     assert context["newsletter_header_image_width"] == "600px"
     assert context["newsletter_header_mobile_image_width"] == "390px"

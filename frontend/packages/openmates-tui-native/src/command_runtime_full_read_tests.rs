@@ -155,8 +155,14 @@ async fn final_case(ambient_team: bool, full_history: bool, change: Change) {
         .unwrap()
         .to_owned();
     let mut args = vec!["openmates", "chats", "show", &id, "--json"];
-    if ambient_team { args.push("--personal"); }
-    if full_history { args.push("--all"); } else { args.push("--raw"); }
+    if ambient_team {
+        args.push("--personal");
+    }
+    if full_history {
+        args.push("--all");
+    } else {
+        args.push("--raw");
+    }
     let command = invocation(&args);
     let (output, full) = cli::execute_with_foreground_recovery_admitted(
         &command,
@@ -274,17 +280,17 @@ async fn actual_full_json_final_save_restores_ambient_context_and_preserves_orig
         // No override and an actual Team -> Personal read -> Team restoration.
         for ambient_team in [false, true] {
             for full_history in [false, true] {
-            for change in [
-                Change::Permit,
-                Change::OriginalGate,
-                Change::Cancel,
-                Change::Privacy,
-                Change::Forget,
-                Change::SameOwnerReset,
-                Change::Successor,
-            ] {
-                final_case(ambient_team, full_history, change).await;
-            }
+                for change in [
+                    Change::Permit,
+                    Change::OriginalGate,
+                    Change::Cancel,
+                    Change::Privacy,
+                    Change::Forget,
+                    Change::SameOwnerReset,
+                    Change::Successor,
+                ] {
+                    final_case(ambient_team, full_history, change).await;
+                }
             }
         }
     })

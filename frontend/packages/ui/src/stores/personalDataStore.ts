@@ -98,39 +98,20 @@ export interface LocationSettings {
   impreciseByDefault: boolean;
 }
 
+import { DEFAULT_PII_CATEGORIES, isPIICategoryOn, sanitizeNeverFlag, type NeverFlagWord } from "../services/privacyChoices";
+export { DEFAULT_PII_CATEGORIES, isPIICategoryOn, type NeverFlagWord };
+
 /** PII detection category toggle settings */
 export interface PIIDetectionSettings {
   /** Master toggle — if false, no PII detection at all */
   masterEnabled: boolean;
-  /** Optional on-device model; baseline regex and configured entries stay active. */
+  /** Kept for stored-data compatibility only: the on-device model is always on and has no toggle. */
   enhancedEnabled: boolean;
+  /** Words the user never wants flagged. A disabled word stays listed but is not applied. Stored inside the encrypted settings item. */
+  neverFlag: NeverFlagWord[];
   /** Per-category toggles for auto-detected patterns */
   categories: Record<string, boolean>;
 }
-
-// ─── Default PII Categories ────────────────────────────────────────────────
-
-/** Default PII category settings — all enabled by default for maximum privacy */
-const DEFAULT_PII_CATEGORIES: Record<string, boolean> = {
-  // For everyone
-  email_addresses: true,
-  phone_numbers: true,
-  credit_card_numbers: true,
-  iban_bank_account: true,
-  tax_id_vat: true,
-  crypto_wallets: true,
-  social_security_numbers: true,
-  passport_numbers: true,
-  // For developers
-  api_keys: true,
-  jwt_tokens: true,
-  private_keys: true,
-  generic_secrets: true,
-  ip_addresses: true,
-  mac_addresses: true,
-  user_at_hostname: true,
-  home_folder: true,
-};
 
 // ─── Crypto Helpers ─────────────────────────────────────────────────────────
 
@@ -155,8 +136,14 @@ const personalDataEntries = writable<PersonalDataEntry[]>([]);
 const piiDetectionSettings = writable<PIIDetectionSettings>({
   masterEnabled: true,
   enhancedEnabled: true,
+  neverFlag: [],
   categories: { ...DEFAULT_PII_CATEGORIES },
 });
+
+
+/** Words of the "Never flagged" list that are switched on (consumed by detection as `neverFlag`). */
+export const activeNeverFlagWords = derived(piiDetectionSettings, (settings) =>
+  settings.neverFlag.filter((entry) => entry.enabled).map((entry) => entry.word));
 
 /**
  * Storage metadata for each personal data entry — maps PersonalDataEntry.id
@@ -195,6 +182,8 @@ let locationSettingsCreatedAt: number = 0;
 /** Loading state to prevent duplicate concurrent loads */
 const enhancementReadyStore = writable(false);
 const ANONYMOUS_ENHANCEMENT_KEY = "openmates:anonymous:enhanced-pii";
+/** Signed-out opt-out of Privacy protection; only the off state is ever stored. */
+const ANONYMOUS_PROTECTION_OFF_KEY = "openmates:anonymous:privacy-protection-off";
 let enhancementOwner: string | null | undefined;
 let hydrationSequence = 0;
 let privacyMutationEpoch = 0;
@@ -224,6 +213,21 @@ function rememberAccountSync(owner: string | null): void {
   if (account === null) return;
   try { localStorage.setItem(PRIVACY_SYNC_MARKER_PREFIX + account, "1"); }
   catch { /* Storage-restricted browsers keep the in-memory marker only. */ }
+}
+// Set once the account has a saved privacy settings entry (it may hold the Privacy
+// protection opt-out). A cold cache without that entry then waits for the
+// account sync instead of starting the model from defaults.
+const PRIVACY_SETTINGS_MARKER_PREFIX = "openmates:privacy-account-has-settings:";
+function rememberAccountSettings(owner: string | null): void {
+  const account = privacyAccountOf(owner);
+  if (account === null) return;
+  try { localStorage.setItem(PRIVACY_SETTINGS_MARKER_PREFIX + account, "1"); }
+  catch { /* Storage-restricted browsers keep the in-memory state only. */ }
+}
+function accountHadSettings(owner: string | null): boolean {
+  if (owner === null) return false;
+  try { return localStorage.getItem(PRIVACY_SETTINGS_MARKER_PREFIX + privacyAccountOf(owner)) === "1"; }
+  catch { return false; }
 }
 function accountSyncedFor(owner: string | null): boolean {
   if (owner === null) return false;
@@ -339,10 +343,17 @@ async function performLoadFromStorage(privacyOwner: string | null): Promise<void
   enhancementReadyStore.set(false);
   enhancementOwner = privacyOwner;
   if (privacyOwner === null) {
-    let enhancedEnabled = true;
-    try { enhancedEnabled = localStorage.getItem(ANONYMOUS_ENHANCEMENT_KEY) !== "false"; }
+    // The on-device model has no switch any more; drop the stale anonymous preference.
+    try { localStorage.removeItem(ANONYMOUS_ENHANCEMENT_KEY); }
     catch { /* A storage-restricted browser still gets privacy-first defaults. */ }
-    piiDetectionSettings.update(settings => ({ ...settings, enhancedEnabled }));
+    let protectionOff = false;
+    try { protectionOff = localStorage.getItem(ANONYMOUS_PROTECTION_OFF_KEY) === "1"; }
+    catch { /* A storage-restricted browser still gets privacy-first defaults. */ }
+    piiDetectionSettings.update(settings => ({
+      ...settings,
+      enhancedEnabled: true,
+      masterEnabled: !protectionOff,
+    }));
     enhancementReadyStore.set(current());
     return;
   }
@@ -366,7 +377,8 @@ async function performLoadFromStorage(privacyOwner: string | null): Promise<void
     if (!encryptedEntries || encryptedEntries.length === 0) {
       // A cold cache is not evidence that the account has no opt-out.
       // The initial encrypted sync must first establish the missing default.
-      hydrated = accountSyncedFor(privacyOwner);
+      hydrated = accountSyncedFor(privacyOwner)
+        && (privacySyncOwner !== null || !accountHadSettings(privacyOwner));
       return;
     }
     let settingsFailed = false;
@@ -397,13 +409,15 @@ async function performLoadFromStorage(privacyOwner: string | null): Promise<void
         if (plan.kind === "pii") {
           // PII detection settings singleton
           piiSettingsEntryId = entry.id;
+          rememberAccountSettings(privacyOwner);
           piiSettingsItemKey = entry.item_key;
           piiSettingsVersion = entry.item_version;
           piiSettingsCreatedAt = entry.created_at;
 
           piiDetectionSettings.set({
             masterEnabled: plan.masterEnabled as boolean,
-            enhancedEnabled: plan.enhancedEnabled as boolean,
+            enhancedEnabled: true, // the on-device model has no toggle any more
+            neverFlag: sanitizeNeverFlag((data as { neverFlag?: unknown }).neverFlag),
             categories: plan.categories as Record<string, boolean>,
           });
 
@@ -587,6 +601,7 @@ async function persistPiiSettings(): Promise<void> {
   const itemData = {
     masterEnabled: settings.masterEnabled,
     enhancedEnabled: settings.enhancedEnabled,
+    neverFlag: settings.neverFlag,
     categories: settings.categories,
     _original_item_key: "pii_detection_settings",
     settings_group: PII_SETTINGS_ITEM_TYPE,
@@ -611,6 +626,7 @@ async function persistPiiSettings(): Promise<void> {
     );
     assertOwner();
     piiSettingsEntryId = entryId;
+    rememberAccountSettings(privacyOwner);
     piiSettingsItemKey = rawHash.substring(0, 32);
     piiSettingsVersion = 1;
     piiSettingsCreatedAt = nowSeconds;
@@ -881,23 +897,8 @@ const enabledEntries = derived(personalDataEntries, ($entries) =>
  */
 async function toggleMaster(): Promise<void> {
   await requireHydratedPreferences();
-  const privacyOwner = getWorkspaceCacheIdentity();
-  // Update in-memory state immediately
-  piiDetectionSettings.update((settings) => ({
-    ...settings,
-    masterEnabled: !settings.masterEnabled,
-  }));
-
-  // Persist asynchronously
-  try {
-    await persistPiiSettings();
-  } catch (error) {
-    recordPrivacyFailure(error, privacyOwner);
-    console.error(
-      "[PersonalDataStore] Failed to persist master toggle:",
-      error,
-    );
-  }
+  // One save path for both directions, including the signed-out opt-out kept in this browser.
+  await setMasterEnabled(!get(piiDetectionSettings).masterEnabled);
 }
 
 /**
@@ -910,6 +911,15 @@ async function setMasterEnabled(enabled: boolean): Promise<void> {
     ...settings,
     masterEnabled: enabled,
   }));
+
+  if (privacyOwner === null) {
+    // No account key signed out: the opt-out is kept in local storage for this browser.
+    try {
+      if (enabled) localStorage.removeItem(ANONYMOUS_PROTECTION_OFF_KEY);
+      else localStorage.setItem(ANONYMOUS_PROTECTION_OFF_KEY, "1");
+    } catch { /* Storage-restricted browsers keep the choice for this visit only. */ }
+    return;
+  }
 
   try {
     await persistPiiSettings();
@@ -930,19 +940,6 @@ async function requireHydratedPreferences(): Promise<void> {
   }
 }
 
-/** Persist the enhanced preference through the same owner and write fences. */
-async function setEnhancedEnabled(enabled: boolean): Promise<void> {
-  const owner = getWorkspaceCacheIdentity();
-  await requireHydratedPreferences();
-  if (!isEnhancementOwnerCurrent(owner)) throw new Error("Personal privacy owner changed during save");
-  piiDetectionSettings.update(settings => ({ ...settings, enhancedEnabled: enabled }));
-  if (owner === null) {
-    localStorage.setItem(ANONYMOUS_ENHANCEMENT_KEY, String(enabled));
-    return;
-  }
-  await persistPiiSettings();
-}
-
 /**
  * Toggle a specific PII detection category.
  * Updates in-memory state immediately, persists asynchronously.
@@ -954,7 +951,7 @@ async function toggleCategory(category: string): Promise<void> {
     ...settings,
     categories: {
       ...settings.categories,
-      [category]: !settings.categories[category],
+      [category]: !isPIICategoryOn(settings.categories, category),
     },
   }));
 
@@ -974,7 +971,71 @@ async function toggleCategory(category: string): Promise<void> {
  */
 function isCategoryEnabled(category: string): boolean {
   const settings = get(piiDetectionSettings);
-  return settings.masterEnabled && (settings.categories[category] ?? true);
+  return settings.masterEnabled && isPIICategoryOn(settings.categories, category);
+}
+
+/** Switch several categories at once (one row can cover more than one detector key). */
+async function setCategoriesEnabled(categories: string[], enabled: boolean): Promise<void> {
+  await requireHydratedPreferences();
+  const privacyOwner = getWorkspaceCacheIdentity();
+  piiDetectionSettings.update((settings) => ({
+    ...settings,
+    categories: { ...settings.categories, ...Object.fromEntries(categories.map((key) => [key, enabled])) },
+  }));
+  await persistPrivacyChoice(privacyOwner, "category change");
+}
+
+/** Persist a privacy choice; a failed save closes readiness and is rethrown so the caller tells the user. */
+async function persistPrivacyChoice(owner: string | null, what: string): Promise<void> {
+  // Signed out there is no account key to encrypt with: the choice applies for this visit only.
+  if (owner === null) return;
+  try {
+    await persistPiiSettings();
+  } catch (error) {
+    recordPrivacyFailure(error, owner);
+    console.error(`[PersonalDataStore] Failed to persist ${what}:`, error);
+    throw error;
+  }
+}
+
+/** Add a word to the "Never flagged" list (or switch it back on if already listed). */
+export async function addNeverFlagWord(word: string): Promise<void> {
+  const clean = word.trim();
+  if (!clean) return;
+  await requireHydratedPreferences();
+  const owner = getWorkspaceCacheIdentity();
+  piiDetectionSettings.update((settings) => {
+    const existing = settings.neverFlag.some((entry) => entry.word.toLowerCase() === clean.toLowerCase());
+    return {
+      ...settings,
+      neverFlag: existing
+        ? settings.neverFlag.map((entry) => entry.word.toLowerCase() === clean.toLowerCase() ? { ...entry, enabled: true } : entry)
+        : [...settings.neverFlag, { word: clean, enabled: true }],
+    };
+  });
+  await persistPrivacyChoice(owner, "never-flag word");
+}
+
+/** Remove a word from the "Never flagged" list. */
+export async function removeNeverFlagWord(word: string): Promise<void> {
+  await requireHydratedPreferences();
+  const owner = getWorkspaceCacheIdentity();
+  piiDetectionSettings.update((settings) => ({
+    ...settings,
+    neverFlag: settings.neverFlag.filter((entry) => entry.word.toLowerCase() !== word.trim().toLowerCase()),
+  }));
+  await persistPrivacyChoice(owner, "never-flag removal");
+}
+
+/** Switch a listed word on or off; it stays in the list either way. */
+export async function setNeverFlagWordEnabled(word: string, enabled: boolean): Promise<void> {
+  await requireHydratedPreferences();
+  const owner = getWorkspaceCacheIdentity();
+  piiDetectionSettings.update((settings) => ({
+    ...settings,
+    neverFlag: settings.neverFlag.map((entry) => entry.word.toLowerCase() === word.trim().toLowerCase() ? { ...entry, enabled } : entry),
+  }));
+  await persistPrivacyChoice(owner, "never-flag toggle");
 }
 
 // ─── Sync Event Listener ────────────────────────────────────────────────────
@@ -1043,6 +1104,7 @@ function reset(): void {
   piiDetectionSettings.set({
     masterEnabled: true,
     enhancedEnabled: true,
+    neverFlag: [],
     categories: { ...DEFAULT_PII_CATEGORIES },
   });
   locationSettingsStore.set({ impreciseByDefault: true });
@@ -1141,11 +1203,17 @@ export const personalDataStore = {
   toggleMaster: privacyMutation(toggleMaster),
   setMasterEnabled: privacyMutation(setMasterEnabled),
   toggleCategory: privacyMutation(toggleCategory),
-  setEnhancedEnabled: privacyMutation(setEnhancedEnabled),
-  toggleEnhanced: privacyMutation(() => setEnhancedEnabled(!get(piiDetectionSettings).enhancedEnabled)),
+  setCategoriesEnabled: privacyMutation(setCategoriesEnabled),
+  addNeverFlagWord: privacyMutation(addNeverFlagWord),
+  removeNeverFlagWord: privacyMutation(removeNeverFlagWord),
+  setNeverFlagWordEnabled: privacyMutation(setNeverFlagWordEnabled),
+  /** Derived list of active never-flag words for detection options. */
+  activeNeverFlagWords,
   isCategoryEnabled,
   hasPendingPrivacyMutations,
   waitForPrivacyMutations,
+  /** True while a privacy choice of the current account is still being saved. */
+  hasPendingPrivacyMutations,
   acknowledgePrivacyPersistence: () => { privacyPersistenceError = null; },
 
   // Location settings management

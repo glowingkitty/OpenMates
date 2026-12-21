@@ -17,6 +17,8 @@ final class NativeComposerSession: ObservableObject {
     @Published private(set) var hasBlockingEmbeds: Bool
 
     @Published private(set) var isDictating = false
+    /// Hardware Tab in the editor; returns true when the host consumed it (ghost suggestion accepted).
+    var onTabKey: (() -> Bool)?
 
     private struct Dictation {
         var range: NSRange

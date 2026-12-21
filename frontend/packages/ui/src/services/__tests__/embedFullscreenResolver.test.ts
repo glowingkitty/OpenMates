@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ news: () => {}, component: vi.fn(), reload: vi.fn() }));
+const mocks = vi.hoisted(() => ({ news: () => {}, component: vi.fn(), reload: vi.fn(), resolved: vi.fn() }));
+vi.mock('../../components/embeds/ResolvedEmbedFullscreen.svelte', () => ({ default: mocks.resolved }));
 vi.mock('../../components/embeds/news/NewsArticleEmbedFullscreen.svelte', () => ({ default: mocks.news }));
 vi.mock('../../components/embeds/business/BusinessCompanyFinancialsEmbedFullscreen.svelte', () => ({ default: () => {} }));
 vi.mock('../../components/embeds/models3d/Model3DResultEmbedFullscreen.svelte', () => ({ default: () => {} }));
@@ -15,6 +16,14 @@ vi.mock('../../utils/chunkErrorHandler', () => ({
 
 import { hasFullscreenComponent, loadFullscreenComponent, resolveRegistryKey } from '../embedFullscreenResolver';
 
+// Loaded components are wrapped in the shared result presentation; the wrapper
+// hands the original component to the shared fullscreen host as a prop.
+function wrappedComponent(loaded: unknown): unknown {
+  mocks.resolved.mockClear();
+  (loaded as (anchor: unknown, props: object) => void)({}, {});
+  return mocks.resolved.mock.calls[0][1].__fullscreenComponent;
+}
+
 // contract-test: supporting surface=gui.web assertions=chats.rendering.inline-entity-interaction
 describe('fullscreen registry routing', () => {
   // contract-test: supporting surface=gui.web assertions=apps.results.web-retained-graph,apps.presentation.shared-detail-and-recency
@@ -23,7 +32,7 @@ describe('fullscreen registry routing', () => {
       const key = resolveRegistryKey(type, { app_id: 'news', skill_id: 'search', url: 'https://example.test/article' });
       expect(key).toBe('news-article');
       expect(hasFullscreenComponent(key!)).toBe(true);
-      expect(await loadFullscreenComponent(key!)).toBe(mocks.news);
+      expect(wrappedComponent(await loadFullscreenComponent(key!))).toBe(mocks.news);
     }
     expect(resolveRegistryKey('app_skill_use', { app_id: 'news', skill_id: 'search', embed_ids: ['article'] })).toBe('app:news:search');
     expect(resolveRegistryKey('website', { app_id: 'web', skill_id: 'search' })).toBe('web-website');
@@ -124,8 +133,9 @@ describe('fullscreen lazy import recovery', () => {
     await expect(loadFullscreenComponent('maps-place')).rejects.toThrow('Importing a module script failed');
     expect(mocks.reload).not.toHaveBeenCalled();
     expect(await loadFullscreenComponent('maps-place')).toBeNull();
-    expect(await loadFullscreenComponent('maps-place')).toBe(component);
-    expect(await loadFullscreenComponent('maps-place')).toBe(component);
+    const loaded = await loadFullscreenComponent('maps-place');
+    expect(wrappedComponent(loaded)).toBe(component);
+    expect(await loadFullscreenComponent('maps-place')).toBe(loaded);
     expect(mocks.component).toHaveBeenCalledTimes(3);
   });
 });

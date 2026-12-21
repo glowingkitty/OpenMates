@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 """Business company financials skill contract tests.
 
 The Business skill wraps the SEC EDGAR provider in app-skill output suitable for
@@ -171,6 +172,10 @@ async def test_company_financials_caps_company_count() -> None:
     assert "at most 10 companies" in payload["error"]
 
 
+def _schema_property(kind: str, *, basic: bool) -> dict[str, Any]:
+    return {"type": kind, "x-ui": {"basic": basic}}
+
+
 def test_business_app_metadata_declares_parent_child_embeds_and_workflow() -> None:
     app_yml = yaml.safe_load((REPO_ROOT / "backend/apps/business/app.yml").read_text())
 
@@ -204,10 +209,29 @@ def test_business_app_metadata_declares_parent_child_embeds_and_workflow() -> No
         "output_schema": {
             "type": "object",
             "properties": {
-                "summary": {"type": "string"},
-                "result_count": {"type": "integer"},
-                "provider": {"type": "string"},
-                "results": {"type": "array"},
+                "summary": _schema_property("string", basic=False),
+                "result_count": _schema_property("integer", basic=False),
+                "provider": _schema_property("string", basic=False),
+                "results": {
+                    **_schema_property("array", basic=True),
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            **{name: _schema_property(kind, basic=True) for name, kind in (
+                                ("company", "string"), ("ticker", "string"), ("period_type", "string"),
+                                ("fiscal_year", "integer"), ("revenue", "number"), ("net_income", "number"),
+                                ("source_url", "string"),
+                            )},
+                            **{name: _schema_property(kind, basic=False) for name, kind in (
+                                ("cik", "string"), ("country", "string"), ("exchange", "string"),
+                                ("fiscal_quarter", "string"), ("period_start", "string"), ("period_end", "string"),
+                                ("currency", "string"), ("gross_profit", "number"), ("operating_income", "number"),
+                                ("operating_cash_flow", "number"), ("assets", "number"), ("liabilities", "number"),
+                                ("equity", "number"),
+                            )},
+                        },
+                    },
+                },
             },
         },
     }

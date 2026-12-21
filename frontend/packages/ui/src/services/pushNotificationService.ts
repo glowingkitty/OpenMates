@@ -18,6 +18,13 @@ import {
 } from "../stores/pushNotificationStore";
 import { getApiEndpoint, apiEndpoints } from "../config/api";
 import { convertMentionSyntaxToDisplayName } from "../utils/mentionDisplay";
+import { authStore } from "../stores/authStore";
+import {
+  isNativeAppShell,
+  nativePushRegistration,
+  registerNativeShellPush,
+  unregisterNativeShellPush,
+} from "./nativeAppShell";
 
 // Browser check for SSR safety
 const browser = typeof window !== "undefined";
@@ -81,6 +88,11 @@ class PushNotificationService {
   async initialize(): Promise<void> {
     if (!browser) return;
 
+    if (isNativeAppShell()) {
+      await this.initializeNativeShell();
+      return;
+    }
+
     // Refresh permission state from browser
     pushNotificationStore.refreshPermission();
 
@@ -117,10 +129,57 @@ class PushNotificationService {
   }
 
   /**
+   * Inside the Apple app (TASK-4146) the permission is the system's, and this
+   * page registers the app installation whenever a session is signed in, so a
+   * login in this page enables pushes without a restart.
+   */
+  private async initializeNativeShell(): Promise<void> {
+    const registration = await nativePushRegistration(false);
+    pushNotificationStore.setPermission(registration.permission);
+    if (registration.permission !== "granted") return;
+    pushNotificationStore.setEnabled(true);
+    let registeredForSession = false;
+    authStore.subscribe((state) => {
+      if (!state.isAuthenticated) {
+        registeredForSession = false;
+        return;
+      }
+      if (registeredForSession) return;
+      registeredForSession = true;
+      void this.registerNativeShellWithRetry(() => registeredForSession).then((ok) => {
+        if (!ok) registeredForSession = false;
+      });
+    });
+  }
+
+  /**
+   * A registration sent while sign-in is still settling (the session cookie
+   * not yet accepted) is rejected; without a retry the app would miss pushes
+   * for the whole session. Tries a few times with a growing delay while the
+   * session stays signed in.
+   */
+  private async registerNativeShellWithRetry(stillSignedIn: () => boolean): Promise<boolean> {
+    const delaysMs = [0, 2_000, 5_000, 10_000];
+    for (const delay of delaysMs) {
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+      if (!stillSignedIn()) return false;
+      try {
+        await registerNativeShellPush(false);
+        return true;
+      } catch (error: unknown) {
+        console.warn("[PushNotificationService] App device registration attempt failed:", error);
+      }
+    }
+    console.error("[PushNotificationService] App device registration failed after retries");
+    return false;
+  }
+
+  /**
    * Check if push notifications are supported on this platform
    */
   isSupported(): boolean {
     if (!browser) return false;
+    if (isNativeAppShell()) return true;
     return (
       "Notification" in window &&
       "serviceWorker" in navigator &&
@@ -200,6 +259,22 @@ class PushNotificationService {
       return { granted: false, permission: "default", error: "Not in browser" };
     }
 
+    if (isNativeAppShell()) {
+      try {
+        const permission = await registerNativeShellPush(true);
+        pushNotificationStore.setPermission(permission);
+        if (permission === "granted") pushNotificationStore.setEnabled(true);
+        return { granted: permission === "granted", permission };
+      } catch (error) {
+        console.error("[PushNotificationService] App push registration failed:", error);
+        return {
+          granted: false,
+          permission: "default",
+          error: error instanceof Error ? error.message : "Registration failed",
+        };
+      }
+    }
+
     if (!("Notification" in window)) {
       return {
         granted: false,
@@ -266,6 +341,21 @@ class PushNotificationService {
       return { success: false, error: "Not in browser" };
     }
 
+    if (isNativeAppShell()) {
+      try {
+        const permission = await registerNativeShellPush(false);
+        return permission === "granted"
+          ? { success: true }
+          : { success: false, error: "Notifications not allowed" };
+      } catch (error) {
+        console.error("[PushNotificationService] App push registration failed:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Registration failed",
+        };
+      }
+    }
+
     if (!this.serviceWorkerRegistration) {
       try {
         this.serviceWorkerRegistration = await navigator.serviceWorker.ready;
@@ -326,6 +416,16 @@ class PushNotificationService {
    */
   async unsubscribe(): Promise<boolean> {
     if (!browser) return false;
+
+    if (isNativeAppShell()) {
+      try {
+        await unregisterNativeShellPush();
+        return true;
+      } catch (error) {
+        console.error("[PushNotificationService] App push unregistration failed:", error);
+        return false;
+      }
+    }
 
     const state = pushNotificationStore.getState();
     if (!state.subscription) return true;

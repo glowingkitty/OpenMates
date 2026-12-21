@@ -8,7 +8,7 @@
 import { get } from 'svelte/store';
 import { getApiEndpoint } from '../config/api';
 import { userProfile } from '../stores/userProfile';
-import { authStore } from '../stores/authStore';
+import { authStore } from '../stores/authState';
 import { getActiveTeamContextSnapshot, isActiveTeamContext } from '../stores/teamStore';
 import { getWorkspaceCacheEpoch, registerWorkspaceCacheClear } from './workspaceCacheLifecycle';
 import { getKeyFromStorage } from './cryptoService';

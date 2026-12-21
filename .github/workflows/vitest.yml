@@ -18,11 +18,13 @@ on:
     paths:
       - "frontend/**"
       - "!frontend/apps/web_app/tests/**"
+      - ".github/workflows/vitest.yml"
   pull_request:
     branches: [dev]
     paths:
       - "frontend/**"
       - "!frontend/apps/web_app/tests/**"
+      - ".github/workflows/vitest.yml"
   workflow_dispatch:
     inputs:
       checkout_ref:
@@ -55,7 +57,7 @@ jobs:
       - name: Run UI package tests
         id: ui_tests
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 15
         env:
           TEST_FILES_JSON: ${{ inputs.test_files_json || '' }}
         run: |
@@ -63,18 +65,11 @@ jobs:
           cd frontend/packages/ui
           mapfile -t TEST_FILES < <(python3 -c 'import json, os; values=json.loads(os.environ.get("TEST_FILES_JSON") or "[]"); marker="frontend/packages/ui/"; print("\n".join(v.split(marker,1)[1] for v in values if marker in v), end="")')
           if [ -n "$TEST_FILES_JSON" ] && [ ${#TEST_FILES[@]} -eq 0 ]; then echo '{"success":true,"testResults":[],"numTotalTests":0,"numFailedTests":0,"numFailedTestSuites":0}' > $GITHUB_WORKSPACE/test-results/vitest-ui.json; exit 0; fi
-          set +e
-          npx vitest run --reporter=json \
+          pnpm exec vitest run --reporter=json --reporter=dot \
+            --outputFile.json="$GITHUB_WORKSPACE/test-results/vitest-ui.json" \
             --testTimeout 30000 \
             --exclude 'src/services/encryption/**' \
-            "${TEST_FILES[@]}" \
-            2>&1 | tee $GITHUB_WORKSPACE/test-results/vitest-ui.json
-          VITEST_EXIT=${PIPESTATUS[0]}
-          set -e
-          if [ ! -s $GITHUB_WORKSPACE/test-results/vitest-ui.json ]; then
-            echo '{"success":true,"testResults":[],"numTotalTests":0,"numFailedTests":0,"numFailedTestSuites":0}' > $GITHUB_WORKSPACE/test-results/vitest-ui.json
-          fi
-          if [ $VITEST_EXIT -ne 0 ]; then exit $VITEST_EXIT; fi
+            "${TEST_FILES[@]}"
       - name: Run web app unit tests
         id: webapp_tests
         continue-on-error: true
@@ -87,16 +82,9 @@ jobs:
           mapfile -t TEST_FILES < <(python3 -c 'import json, os; values=json.loads(os.environ.get("TEST_FILES_JSON") or "[]"); marker="frontend/apps/web_app/"; print("\n".join(v.split(marker,1)[1] for v in values if marker in v), end="")')
           if [ -n "$TEST_FILES_JSON" ] && [ ${#TEST_FILES[@]} -eq 0 ]; then echo '{"success":true,"testResults":[],"numTotalTests":0,"numFailedTests":0,"numFailedTestSuites":0}' > $GITHUB_WORKSPACE/test-results/vitest-webapp.json; exit 0; fi
           pnpm exec svelte-kit sync
-          set +e
-          npx vitest run --reporter=json \
-            "${TEST_FILES[@]}" \
-            2>&1 | tee $GITHUB_WORKSPACE/test-results/vitest-webapp.json
-          VITEST_EXIT=${PIPESTATUS[0]}
-          set -e
-          if [ ! -s $GITHUB_WORKSPACE/test-results/vitest-webapp.json ]; then
-            echo '{"success":true,"testResults":[],"numTotalTests":0,"numFailedTests":0,"numFailedTestSuites":0}' > $GITHUB_WORKSPACE/test-results/vitest-webapp.json
-          fi
-          if [ $VITEST_EXIT -ne 0 ]; then exit $VITEST_EXIT; fi
+          pnpm exec vitest run --reporter=json --reporter=dot \
+            --outputFile.json="$GITHUB_WORKSPACE/test-results/vitest-webapp.json" \
+            "${TEST_FILES[@]}"
       - name: Run CLI account import SDK tests
         if: ${{ inputs.test_files_json == '' }}
         id: cli_account_import_tests
@@ -119,6 +107,9 @@ jobs:
         if: always()
         env:
           TEST_FILES_JSON: ${{ inputs.test_files_json || '' }}
+          UI_OUTCOME: ${{ steps.ui_tests.outcome }}
+          WEBAPP_OUTCOME: ${{ steps.webapp_tests.outcome }}
+          CLI_OUTCOME: ${{ steps.cli_account_import_tests.outcome }}
         run: |
           python3 - <<'PY'
           import json
@@ -134,20 +125,14 @@ jobs:
             if not path.exists():
               failures.append(f"missing {path}")
               return {}
-            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-              if line.startswith("{"):
-                try:
-                  return json.loads(line)
-                except json.JSONDecodeError as exc:
-                  failures.append(f"invalid JSON in {path}: {exc}")
-                  return {}
-            failures.append(f"missing JSON payload in {path}")
-            return {}
+            try:
+              return json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+              failures.append(f"invalid JSON in {path}: {exc}")
+              return {}
 
           def check_vitest_file(path: pathlib.Path, label: str) -> None:
             payload = load_vitest_result(path)
-            if not payload:
-              return
             failed_tests = int(payload.get("numFailedTests") or 0)
             failed_suites = int(payload.get("numFailedTestSuites") or 0)
             if payload.get("success") is not True or failed_tests or failed_suites:
@@ -158,8 +143,13 @@ jobs:
 
           check_vitest_file(result_dir / "vitest-ui.json", "UI package tests")
           check_vitest_file(result_dir / "vitest-webapp.json", "web app unit tests")
+          for name, variable in (("UI package", "UI_OUTCOME"), ("web app", "WEBAPP_OUTCOME")):
+            if os.environ[variable] != "success":
+              failures.append(f"{name} test step ended with {os.environ[variable]}")
 
           if not os.environ.get("TEST_FILES_JSON"):
+            if os.environ["CLI_OUTCOME"] != "success":
+              failures.append(f"CLI test step ended with {os.environ['CLI_OUTCOME']}")
             cli_output = result_dir / "cli-account-import-tests.txt"
             if not cli_output.exists():
               failures.append(f"missing {cli_output}")

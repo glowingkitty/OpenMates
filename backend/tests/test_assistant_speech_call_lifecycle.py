@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock
 
 
 # contract-test: direct surface=rest_api assertions=video-call.audio.intentional-interruption,video-call.lifecycle.recovery-and-billing
-async def test_ended_call_cancels_queued_speech_before_safety_or_provider_work(monkeypatch):
+async def test_ended_call_cancels_queued_speech_before_provider_work(monkeypatch):
     from backend.apps.audio.assistant_speech import segment_task
     from backend.shared.python_utils import voice_call_admission
 

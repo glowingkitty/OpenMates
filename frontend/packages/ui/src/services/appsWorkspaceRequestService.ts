@@ -46,7 +46,8 @@ async function requestPrivacy(authenticated: boolean) {
   const privacy = new ProjectFilePrivacy({
     enabled: settings.masterEnabled,
     detection: {
-      disabledCategories: new Set(Object.entries(settings.categories).filter(([, enabled]) => !enabled).map(([category]) => category)),
+      disabledCategories: disabledPIICategories(settings.categories),
+      neverFlag: activeNeverFlagWords(settings.neverFlag),
       personalDataEntries: entries.map(entry => ({ id: entry.id, textToHide: entry.textToHide, replaceWith: entry.replaceWith,
         type: entry.type === 'address' ? 'ADDRESS' as const : undefined,
         additionalTexts: entry.type === 'address' && entry.addressLines

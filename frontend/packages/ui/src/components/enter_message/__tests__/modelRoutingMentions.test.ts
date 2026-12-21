@@ -5,13 +5,20 @@
  * Contract: feature.ai-model-routing@1.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
     resolveModelAliasSelection,
     resolveModelMentionSelection,
     type ModelMentionResult,
 } from '../services/mentionSearchService';
 import { canonicalizeAiModelSelection, isAiModelSelectionUsable } from '../../../utils/aiModelSelection';
+
+// Model resolution reads the real catalog without starting Project and WebSocket services.
+vi.mock('../../../services/projectService', () => ({
+    getProjectSettings: vi.fn(),
+    listProjects: vi.fn(),
+    listProjectSources: vi.fn(),
+}));
 
 const EXACT_MODEL_RESULT: ModelMentionResult = {
     id: 'claude-fable-5',

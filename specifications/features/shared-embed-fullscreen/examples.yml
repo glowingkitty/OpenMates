@@ -21,3 +21,8 @@ fullscreen:
     given: The owner opens a stored Code embed and chooses More.
     when: They choose Share embed from the menu that retains Copy and Download.
     then: The existing sharing flow opens for the selected embed and Report Issue stays available in More.
+  - id: pinch-opens-image-preview
+    assertion_ids: [shared-embed-fullscreen.pinch-open]
+    given: The user sees the preview card for an attached photo in the web app on an iPhone.
+    when: They place two fingers on the preview and move them apart.
+    then: The photo opens in the same fullscreen view as a tap. The card's image and the surrounding page stay at their original scale.

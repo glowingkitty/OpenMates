@@ -333,7 +333,10 @@ async fn whoami_never_reads_or_publishes_the_cache_and_keeps_rotated_credentials
             .is_symlink()
     );
     // The target is still the exact pre-admission protected ciphertext.
-    assert_eq!(std::fs::read(cache.with_extension("blocked")).unwrap(), before);
+    assert_eq!(
+        std::fs::read(cache.with_extension("blocked")).unwrap(),
+        before
+    );
     assert_eq!(peer.finish().await, 1);
 }
 

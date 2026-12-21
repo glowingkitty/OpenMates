@@ -76,6 +76,7 @@ const binding: SyncBinding = {
 		return JSON.stringify({ units: c.units });
 	},
 	sync_draft_shell: () => { throw new Error('protocol'); },
+	sync_notification_body: () => { throw new Error('protocol'); },
 	sync_update_frame: () => { throw new Error('protocol'); },
 	sync_draft_apply: () => { throw new Error('protocol'); },
 	sync_message_prep: () => { throw new Error('protocol'); },

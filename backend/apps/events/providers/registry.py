@@ -4,7 +4,7 @@ from typing import Dict, List, Optional
 logger = logging.getLogger(__name__)
 _VALID_PROVIDER_IDS = frozenset({"pretalx"})
 _NAME_TO_ID = {"pretalx": "pretalx", "conference schedule": "pretalx", "conference schedules": "pretalx",
-               **{key: "pretalx" for key in ("gpn", "gpn24", "39c3", "38c3", "37c3")}}
+               **{key: "pretalx" for key in ("gpn", "gpn24", "40c3", "39c3", "38c3", "37c3")}}
 
 def filter_providers(
     requested_providers: Optional[List[str]],

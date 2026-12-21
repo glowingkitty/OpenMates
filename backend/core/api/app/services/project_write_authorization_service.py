@@ -240,6 +240,15 @@ class ProjectWriteAuthorizationService:
             raise ProjectWriteAuthorizationError("PROJECT_FOCUS_CACHE_UNAVAILABLE", status_code=503)
         return binding
 
+    async def has_no_focus_binding(self, *, user_id: str, chat_id: str) -> bool:
+        """Confirm the binding is absent for unfocused inline turn context.
+
+        A live or unreadable binding requires the normal, authorized context
+        path. The no-focus fast path never derives absence from a failed read.
+        """
+        client = await self.cache_service.client
+        return client is not None and not await client.exists(self._focus_key(user_id, chat_id))
+
     async def get_active_focus(self, *, user_id: str, chat_id: str) -> dict[str, Any] | None:
         authorized = await self.get_active_focus_with_project(user_id=user_id, chat_id=chat_id)
         return authorized[0] if authorized else None

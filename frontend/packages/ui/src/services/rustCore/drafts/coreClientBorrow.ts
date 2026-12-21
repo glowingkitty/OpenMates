@@ -17,6 +17,7 @@ import type { WorkerRuntimeState } from '../workerRuntimeState';
 import { retireOriginalClient, runClientPhase } from '../workerRuntimeState';
 import type { RustClient } from '../workerRuntimeTypes';
 import { drainPendingSocketFrames } from '../workerSocketQueue';
+import { traceWorker } from '../workerTrace';
 
 /** Admitted session identity of a borrowed client (read while idle). */
 export interface BorrowedCoreStatus { readonly handle: string; readonly generation: number; readonly principal: string }
@@ -40,18 +41,26 @@ const sources = new Set<WorkerRuntimeState>();
  * released, so a history request that lands in the gap between two of its
  * requests waits a few milliseconds instead of being refused as busy.
  */
-const deferred = new WeakMap<WorkerRuntimeState, { lent: boolean; events: Event[]; deliver: (event: Event) => void }>();
+const deferred = new WeakMap<WorkerRuntimeState, Gate>();
+/**
+ * `holds`: borrowers waiting for this dispatcher while it runs short reads. A
+ * page request arriving then is held like during a borrow, so the waiting
+ * borrower takes the client once the in-flight read ends instead of polling
+ * against a steady stream of reads (embed loads after a reply kept a draft
+ * save, and the send waiting on it, out for seconds).
+ */
+interface Gate { lent: boolean; holds: number; events: Event[]; deliver: (event: Event) => void }
 
 /** Called once per core dispatcher by installBrowserCoreWorker; returns the unregister hook. */
 export function registerCoreClientBorrows(rt: WorkerRuntimeState): () => void {
 	sources.add(rt);
 	const deliver = rt.receiveListener;
-	const gate = { lent: false, events: [] as Event[], deliver };
+	const gate: Gate = { lent: false, holds: 0, events: [], deliver };
 	deferred.set(rt, gate);
 	// The dispatcher re-adds `rt.receiveListener` itself (owned cache reads), so the
 	// gate replaces that one listener rather than adding a second.
 	const gated = (event: Event) => {
-		if (gate.lent || gate.events.length > 0) gate.events.push(event);
+		if (gate.lent || gate.holds > 0 || gate.events.length > 0) { gate.events.push(event); traceWorker('defer', gate.lent ? 'lent' : gate.holds > 0 ? 'held' : 'queued'); }
 		else deliver(event);
 	};
 	rt.endpoint.removeEventListener('message', deliver);
@@ -67,8 +76,9 @@ export function registerCoreClientBorrows(rt: WorkerRuntimeState): () => void {
 /** Delivers requests held during a borrow, stopping if one of them lends the client again. */
 function flushDeferred(rt: WorkerRuntimeState): void {
 	const gate = deferred.get(rt);
-	if (!gate || gate.lent) return;
-	while (gate.events.length > 0 && !gate.lent) gate.deliver(gate.events.shift() as Event);
+	if (!gate || gate.lent || gate.holds > 0) return;
+	if (gate.events.length > 0) traceWorker('flush');
+	while (gate.events.length > 0 && !gate.lent && gate.holds === 0) gate.deliver(gate.events.shift() as Event);
 }
 
 /**
@@ -94,12 +104,14 @@ function busyReason(rt: WorkerRuntimeState): string | null {
 function lend(rt: WorkerRuntimeState, client: RustClient): () => void {
 	rt.busy = true;
 	rt.reading = client;
+	traceWorker('lend');
 	const gate = deferred.get(rt);
 	if (gate) gate.lent = true;
 	let released = false;
 	return () => {
 		if (released) return;
 		released = true;
+		traceWorker('release');
 		if (rt.reading === client) rt.reading = null;
 		rt.busy = false;
 		if (gate) gate.lent = false;
@@ -176,6 +188,41 @@ export function tryBorrowCoreClient(principal: string, observeBusy?: (reason: st
 }
 
 const RETRY_MS = 20;
+/** Busy states that end on their own within one read; a send or sync is never held up. */
+const SHORT_BUSY = new Set(['owned_cache_read', 'cache_read', 'local_read', 'reading', 'request']);
+/**
+ * Longest a waiting borrower holds page requests. Enough for the in-flight read
+ * to end; a dispatcher still busy after that (one long read) serves its page
+ * requests again while the borrower keeps polling as before.
+ */
+const HOLD_MAX_MS = 400;
+
+/**
+ * Holds new page requests on the matching dispatchers that are busy only with
+ * short reads, and stops holding ones that started a send, sync or admission
+ * (those run long; their page requests are never held). `held` collects the holds.
+ */
+function holdShortReads(principal: string, held: Set<WorkerRuntimeState>, options: BorrowOptions): void {
+	for (const rt of sources) {
+		if (!matches(rt, principal) || (options.prefer !== undefined && rt.client !== options.prefer)) continue;
+		const gate = deferred.get(rt);
+		if (!gate) continue;
+		const reason = busyReason(rt);
+		const short = reason !== null && SHORT_BUSY.has(reason);
+		if (short && !held.has(rt)) { held.add(rt); gate.holds += 1; traceWorker('hold', reason); }
+		else if (!short && reason !== null && held.has(rt)) { held.delete(rt); gate.holds -= 1; flushDeferred(rt); }
+	}
+}
+
+function releaseHolds(held: Set<WorkerRuntimeState>): void {
+	for (const rt of held) {
+		const gate = deferred.get(rt);
+		if (gate) gate.holds -= 1;
+		traceWorker('unhold');
+		flushDeferred(rt);
+	}
+	held.clear();
+}
 
 /**
  * Send phases run one at a time through runClientPhase (which holds `reading` and
@@ -211,18 +258,27 @@ async function borrowBetweenSendPhases(principal: string, options: BorrowOptions
 export async function borrowCoreClient(principal: string, signal: AbortSignal, timeoutMs: number,
 	observeBusy?: (reason: string) => void, options: BorrowOptions = {}): Promise<CoreClientBorrow | CoreBorrowRefusal> {
 	const deadline = Date.now() + timeoutMs;
-	for (;;) {
-		if (signal.aborted) throw new Error('cancelled');
-		// Drain first, then borrow with the same busy/admission checks; the borrow is
-		// refused while frames are still queued, so a lent client has applied them all.
-		if (options.drainSocketFrames === true) await drainIdleSources(principal);
-		if (signal.aborted) throw new Error('cancelled');
-		const outcome = tryBorrowCoreClient(principal, observeBusy, options);
-		if (outcome === 'busy' && options.betweenSendPhases === true && options.drainSocketFrames !== true) {
-			const phase = await borrowBetweenSendPhases(principal, options);
-			if (phase) return phase;
+	const held = new Set<WorkerRuntimeState>();
+	const holdUntil = Date.now() + Math.min(HOLD_MAX_MS, timeoutMs);
+	try {
+		for (;;) {
+			if (signal.aborted) throw new Error('cancelled');
+			// Drain first, then borrow with the same busy/admission checks; the borrow is
+			// refused while frames are still queued, so a lent client has applied them all.
+			if (options.drainSocketFrames === true) await drainIdleSources(principal);
+			if (signal.aborted) throw new Error('cancelled');
+			const outcome = tryBorrowCoreClient(principal, observeBusy, options);
+			if (outcome === 'busy' && options.betweenSendPhases === true && options.drainSocketFrames !== true) {
+				const phase = await borrowBetweenSendPhases(principal, options);
+				if (phase) return phase;
+			}
+			if (outcome !== 'busy' || Date.now() >= deadline) return outcome;
+			if (Date.now() < holdUntil) holdShortReads(principal, held, options);
+			else releaseHolds(held);
+			await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
 		}
-		if (outcome !== 'busy' || Date.now() >= deadline) return outcome;
-		await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+	} finally {
+		// A lent client keeps its own gate closed until release; held requests then follow in order.
+		releaseHolds(held);
 	}
 }

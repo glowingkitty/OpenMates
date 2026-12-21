@@ -24,6 +24,7 @@ from backend.apps.ai.assistant_speech.call_mailbox import send_call_speech_comma
 from backend.apps.ai.assistant_speech.warm_call import CallSpeechIdentity, active_warm_speech
 from backend.shared.python_utils.chat_orchestration_spawns import OrchestrationError
 from backend.shared.python_utils import turn_timeline
+from backend.shared.python_utils.tracing.ws_span_helper import end_ws_handler_span, start_ws_handler_span
 from backend.shared.python_utils.fast_voice_settings import fast_voice_model
 from backend.shared.python_utils.voice_call_admission import admit_voice_call_turn
 from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import (
@@ -183,7 +184,7 @@ async def _closed_edit_focus(
     return advice
 
 
-async def handle_chat_turn_admit(
+async def _handle_chat_turn_admit_impl(
     *, websocket: Any, manager: Any, cache_service: Any,
     directus_service: Any, encryption_service: Any,
     user_id: str, user_id_hash: str, device_fingerprint_hash: str,
@@ -228,6 +229,13 @@ async def handle_chat_turn_admit(
             UUID(str(request["client_context_request_id"]))
         if "inline_context" in payload and not inline_context_is_valid(payload["inline_context"]):
             raise ValueError("Invalid inline context")
+        if "inline_context_unfocused" in payload and (
+            payload["inline_context_unfocused"] is not True
+            or set(payload.get("inline_context") or ()) != {"routing", "details"}
+            or "inline_context_activation_id" in payload
+            or payload.get("team_id") is not None
+        ):
+            raise ValueError("Invalid unfocused inline context")
         if "inline_context_activation_id" in payload and (
             "inline_context" not in payload
             or not isinstance(payload["inline_context_activation_id"], str)
@@ -545,6 +553,16 @@ async def handle_chat_turn_admit(
           and isinstance(acknowledgement.get("admission_commitment"), str)) else None
     if isinstance(payload.get("inline_context"), dict):
         # Same checks as the separate frames, stored before dispatch can start.
+        unfocused = payload.get("inline_context_unfocused") is True
+        may_store = bool(binding_ref)
+        if may_store and unfocused and not acknowledgement.get("project_focus"):
+            try:
+                may_store = await ProjectWriteAuthorizationService(
+                    directus_service, cache_service,
+                ).has_no_focus_binding(user_id=user_id, chat_id=payload["chat_id"])
+            except (RedisError, OSError, TimeoutError):
+                logger.info("Unfocused inline context deferred after focus lookup was unavailable")
+                may_store = False
         await store_inline_context(
             manager=manager, cache_service=cache_service, directus_service=directus_service,
             encryption_service=encryption_service, user_id=user_id,
@@ -552,8 +570,9 @@ async def handle_chat_turn_admit(
             turn_id=payload["turn_id"], message_id=payload["message_id"],
             request_id=request.get("client_context_request_id"), team_id=payload.get("team_id"),
             inline=payload["inline_context"],
-            focus_confirmed=bool(acknowledgement.get("project_focus")), bound=bool(binding_ref),
+            focus_confirmed=bool(acknowledgement.get("project_focus")), bound=may_store,
             built_for_activation=payload.get("inline_context_activation_id"),
+            built_without_focus=unfocused,
             confirmed_activation=(acknowledgement.get("project_focus") or {}).get("activation_id"),
             snapshot_confirmed=(
                 "prepared_project_inventory_revision" not in payload
@@ -610,3 +629,16 @@ async def handle_chat_turn_admit(
             raise
         return
     await continue_dispatch()
+
+
+async def handle_chat_turn_admit(
+    *, user_id: str, payload: dict[str, Any], user_otel_attrs: dict | None = None, **kwargs: Any,
+) -> None:
+    """Run the admission flow inside a ws.chat_turn_admit span."""
+    _otel_span, _otel_token = start_ws_handler_span("chat_turn_admit", user_id, payload, user_otel_attrs)
+    try:
+        await _handle_chat_turn_admit_impl(
+            user_id=user_id, payload=payload, user_otel_attrs=user_otel_attrs, **kwargs,
+        )
+    finally:
+        end_ws_handler_span(_otel_span, _otel_token)

@@ -1,5 +1,7 @@
 """Cost-plus customer pricing: one configurable margin, 5-credit rounding, catalog drift guard."""
 
+import importlib.util
+import shutil
 from decimal import Decimal
 from pathlib import Path
 import subprocess
@@ -9,6 +11,7 @@ import pytest
 
 from backend.shared.python_utils.cost_plus_pricing import (
     CostPlusPricingError,
+    apply_price_override,
     PricingSettings,
     credits_for_cost,
     derive_declared_pricing,
@@ -102,6 +105,43 @@ def test_declared_skill_prices_need_a_supplier_cost():
         item="example.skill",
     )
     assert derived == {"fixed": 1, "per_unit": {"credits": 60, "unit_name": "track"}}
+
+
+def _override(**changes):
+    block = {"pricing": {"per_minute": 3}, "reason": "keep the live price", "approved_by": "owner decision pending",
+             "recorded_on": "2026-12-18"}
+    return {**block, **changes}
+
+
+# contract-test: supporting surface=rest_api assertions=billing.models.cost-plus-margin
+def test_price_override_applies_only_when_declared_and_complete():
+    derived = {"per_minute": 5}
+    assert apply_price_override(derived, None, item="a.b") == derived
+    assert apply_price_override(derived, _override(), item="a.b") == {"per_minute": 3}
+    with pytest.raises(CostPlusPricingError, match="missing reason"):
+        apply_price_override(derived, _override(reason=""), item="a.b")
+    with pytest.raises(CostPlusPricingError, match="exactly"):
+        apply_price_override(derived, _override(pricing={"fixed": 3}), item="a.b")
+    with pytest.raises(CostPlusPricingError, match="equals the derived price"):
+        apply_price_override(derived, _override(pricing={"per_minute": 5}), item="a.b")
+
+
+# contract-test: supporting surface=rest_api assertions=billing.models.cost-plus-margin
+def test_undeclared_drift_still_fails_the_catalog_check(tmp_path):
+    copy = tmp_path / "apps"
+    shutil.copytree(ROOT / "backend" / "apps" / "audio", copy / "audio")
+    text = (copy / "audio" / "app.yml").read_text(encoding="utf-8")
+    assert "price_override:" in text
+    block = text[text.index("    price_override:"):text.index("    api_config:", text.index("    price_override:"))]
+    (copy / "audio" / "app.yml").write_text(text.replace(block, ""), encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("derive_customer_prices", ROOT / "scripts" / "derive_customer_prices.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.APPS = copy
+    module.PROVIDERS = ROOT / "backend" / "providers"
+    errors: list[str] = []
+    rows = [r for r in module.iter_items(load_pricing_settings(), errors) if r["item"] == "audio.transcribe"]
+    assert rows and rows[0]["before"] != rows[0]["after"]
 
 
 # contract-test: supporting surface=rest_api assertions=billing.models.cost-plus-margin

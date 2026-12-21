@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextvars import Context
 import logging
 import os
 import time
@@ -21,8 +22,10 @@ from backend.core.api.app.services.focus_read_memo import focus_read_key
 from backend.core.api.app.services.project_warm_rights_epoch import WarmProjectRights, read_rights_epoch
 from backend.core.api.app.services.project_warm_session_directory import (
     WARM_PROJECT_MAX_PER_WORKER,
+    WarmChatScope,
     WarmProjectScope,
     WarmProjectSessionDirectory,
+    WarmTurnScope,
     WarmWorkerAddress,
 )
 from backend.core.api.app.services.project_warm_state import WarmSessionSeed
@@ -66,7 +69,7 @@ class WarmProjectRuntime:
                 return
             self._thread.join(timeout=2)
 
-    def offer(self, scope: WarmProjectScope, seed: WarmSessionSeed | None = None, *,
+    def offer(self, scope: WarmTurnScope, seed: WarmSessionSeed | None = None, *,
               warm_up: bool = False, keep: bool = True) -> None:
         """Try to retain the scope's sandbox in a warm session, without blocking the caller.
 
@@ -82,11 +85,14 @@ class WarmProjectRuntime:
         if loop is None:
             return
         try:
-            loop.call_soon_threadsafe(self._start_offer, scope, seed, warm_up, keep)
+            if isinstance(scope, WarmChatScope):
+                loop.call_soon_threadsafe(self._start_offer, scope, seed, warm_up, keep, context=Context())
+            else:
+                loop.call_soon_threadsafe(self._start_offer, scope, seed, warm_up, keep)
         except RuntimeError:
             return
 
-    def _start_offer(self, scope: WarmProjectScope, seed: WarmSessionSeed | None, warm_up: bool, keep: bool) -> None:
+    def _start_offer(self, scope: WarmTurnScope, seed: WarmSessionSeed | None, warm_up: bool, keep: bool) -> None:
         # A preparation in flight never hides the retention that follows its turn.
         key = f"{scope.key}:{'keep' if keep else 'prepare'}"
         if (self._stop is None or self._stop.is_set() or key in self._offering
@@ -103,9 +109,12 @@ class WarmProjectRuntime:
         if not task.cancelled() and (error := task.exception()) is not None:
             logger.info("Warm Project retention unavailable (%s)", type(error).__name__)
 
-    async def _offer(self, scope: WarmProjectScope, seed: WarmSessionSeed | None = None,
+    async def _offer(self, scope: WarmTurnScope, seed: WarmSessionSeed | None = None,
                      warm_up: bool = False, keep: bool = True) -> None:
         if self._worker is None or self._cache is None or self._directus is None or self._sandbox is None:
+            return
+        if isinstance(scope, WarmChatScope):
+            await self._worker.retain(scope, None)
             return
         if await self._worker.directory.locate(scope) is not None:
             # Warmed at activation or chat open before this turn's seed existed.
@@ -187,6 +196,10 @@ class WarmProjectRuntime:
             dispatch = WarmProjectTurnDispatch(directory, WarmProjectTurnEnvelope(redis, encryption))
 
             async def run_turn(session, turn) -> bool:
+                if isinstance(session.scope, WarmChatScope):
+                    from backend.apps.ai.tasks.warm_chat_reply import execute_warm_chat_reply
+
+                    return await execute_warm_chat_reply(session, turn, dispatch, cache, directus)
                 return await execute_warm_project_turn(session, turn, dispatch, cache, directus)
 
             async def decline_turn(session, turn) -> None:
@@ -213,7 +226,12 @@ class WarmProjectRuntime:
                 for task in pending:
                     task.cancel()
                 await asyncio.gather(*pending, return_exceptions=True)
-                await self._worker.aclose()
+                try:
+                    await self._worker.aclose()
+                finally:
+                    from backend.apps.ai.processing.jev_decisions import close_turn_decision_http_client
+
+                    await close_turn_decision_http_client()
         finally:
             self._worker = None
             self._cache = self._directus = self._sandbox = None
@@ -256,6 +274,12 @@ def retain_project_scope(scope: WarmProjectScope, seed: WarmSessionSeed | None =
     """Offer an eligible Project after its turn without waiting on the worker listener."""
     if _runtime is not None:
         _runtime.offer(scope, seed, warm_up=True)
+
+
+def retain_chat_scope(scope: WarmChatScope) -> None:
+    """Offer a successful Personal reply's chat to the existing worker listener."""
+    if _runtime is not None:
+        _runtime.offer(scope)
 
 
 def warm_project_scope(scope: WarmProjectScope, *, keep: bool = True) -> None:

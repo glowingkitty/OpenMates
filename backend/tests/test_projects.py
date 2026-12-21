@@ -6,7 +6,6 @@ mocked Directus services so they run quickly without a live CMS.
 
 # contract-test-file: infrastructure
 
-import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -217,6 +216,7 @@ async def test_team_project_projection_includes_authorized_wrapper_and_permissio
             count_items_by_project_hash=AsyncMock(return_value={}),
             get_project=AsyncMock(return_value=project),
             list_project_key_wrappers=AsyncMock(return_value=wrappers),
+            list_key_wrappers_for_projects=AsyncMock(return_value={"project-1": wrappers}),
             list_folders=AsyncMock(return_value=[]),
             list_items=AsyncMock(return_value=[]),
         ),
@@ -254,61 +254,32 @@ async def test_team_project_projection_includes_authorized_wrapper_and_permissio
 
 # contract-test: supporting surface=rest_api assertions=projects.access.explicit-context,projects.surface.semantic-parity
 @pytest.mark.anyio
-async def test_project_list_projections_are_bounded_ordered_and_freshly_scoped() -> None:
+async def test_project_list_reads_all_wrappers_in_one_scoped_batch_and_keeps_order() -> None:
     project_ids = [f"project-{index}" for index in range(10)]
     projects = [{"project_id": project_id, "encrypted_name": f"cipher-{project_id}"} for project_id in project_ids]
-    started = asyncio.Event()
-    release = asyncio.Event()
-    last_finished = asyncio.Event()
-    active = 0
-    maximum_active = 0
-    wrapper_calls = []
-    completion_order = []
-
-    async def wrappers(user_id: str, project_id: str, *, team_id: str | None = None):
-        nonlocal active, maximum_active
-        wrapper_calls.append((user_id, project_id, team_id))
-        active += 1
-        maximum_active = max(maximum_active, active)
-        if len(wrapper_calls) == 8:
-            started.set()
-        try:
-            await release.wait()
-            if project_id == project_ids[0]:
-                await last_finished.wait()
-            completion_order.append(project_id)
-            if project_id == project_ids[-1]:
-                last_finished.set()
-            return [{"encrypted_project_key": f"wrapper-{project_id}"}]
-        finally:
-            active -= 1
-
+    batch = AsyncMock(return_value={
+        project_id: [{"encrypted_project_key": f"wrapper-{project_id}"}] for project_id in project_ids
+    })
+    single = AsyncMock(side_effect=AssertionError("per-Project wrapper read"))
     role = AsyncMock(return_value={"role": "member"})
     directus = SimpleNamespace(
         team=SimpleNamespace(require_team_role=role),
         project=SimpleNamespace(
             list_projects=AsyncMock(return_value=projects),
             count_items_by_project_hash=AsyncMock(return_value={}),
-            list_project_key_wrappers=AsyncMock(side_effect=wrappers),
+            list_key_wrappers_for_projects=batch,
+            list_project_key_wrappers=single,
         ),
     )
-    task = asyncio.create_task(list_projects(
+
+    result = await list_projects(
         request=make_request("GET"), include_archived=True, team_id="team-1",
         current_user=SimpleNamespace(id="user-1"), directus_service=directus,
-    ))
-    try:
-        await asyncio.wait_for(started.wait(), timeout=1)
-        assert len(wrapper_calls) == 8
-        assert maximum_active == 8
-        release.set()
-        result = await asyncio.wait_for(task, timeout=1)
-    finally:
-        task.cancel()
+    )
 
+    batch.assert_awaited_once_with("user-1", project_ids, team_id="team-1")
+    single.assert_not_awaited()
     assert [project["project_id"] for project in result["projects"]] == project_ids
-    assert completion_order.index(project_ids[0]) > completion_order.index(project_ids[-1])
-    assert set(wrapper_calls) == {("user-1", project_id, "team-1") for project_id in project_ids}
-    assert len(wrapper_calls) == len(project_ids)
     assert all(project["key_wrappers"] == [{"encrypted_project_key": f"wrapper-{project['project_id']}"}]
                for project in result["projects"])
     assert all(project["mutation_permissions"]["delete"] is False for project in result["projects"])
@@ -317,20 +288,11 @@ async def test_project_list_projections_are_bounded_ordered_and_freshly_scoped()
 
 # contract-test: supporting surface=rest_api assertions=projects.access.explicit-context
 @pytest.mark.anyio
-async def test_project_list_fails_as_a_whole_if_one_fresh_wrapper_read_fails() -> None:
-    project_ids = ["project-0", "project-1", "project-2"]
-    wrapper_calls = []
-
-    async def wrappers(user_id: str, project_id: str, *, team_id: str | None = None):
-        wrapper_calls.append((user_id, project_id, team_id))
-        if project_id == "project-1":
-            raise HTTPException(status_code=503, detail="Wrapper lookup unavailable")
-        return [{"encrypted_project_key": f"wrapper-{project_id}"}]
-
+async def test_project_list_fails_as_a_whole_if_the_wrapper_read_fails() -> None:
     directus = SimpleNamespace(project=SimpleNamespace(
-        list_projects=AsyncMock(return_value=[{"project_id": project_id} for project_id in project_ids]),
+        list_projects=AsyncMock(return_value=[{"project_id": f"project-{index}"} for index in range(3)]),
         count_items_by_project_hash=AsyncMock(return_value={}),
-        list_project_key_wrappers=AsyncMock(side_effect=wrappers),
+        list_key_wrappers_for_projects=AsyncMock(side_effect=HTTPException(status_code=503, detail="Wrapper lookup unavailable")),
     ))
 
     with pytest.raises(HTTPException) as exc_info:
@@ -340,7 +302,38 @@ async def test_project_list_fails_as_a_whole_if_one_fresh_wrapper_read_fails() -
         )
 
     assert exc_info.value.status_code == 503
-    assert wrapper_calls == [("user-1", project_id, None) for project_id in project_ids]
+
+
+@pytest.mark.anyio
+async def test_batched_wrapper_read_is_owner_scoped_chunked_and_capped_per_project() -> None:
+    from backend.core.api.app.services.directus.project_methods import ProjectMethods
+
+    project_ids = [f"project-{index}" for index in range(45)]
+    calls = []
+
+    async def get_items(collection, params=None, **kwargs):
+        calls.append((collection, params, kwargs))
+        hashes = params["filter[hashed_project_id][_in]"].split(",")
+        rows = []
+        for hashed in hashes:
+            count = 60 if hashed == hash_id("project-0") else 1
+            rows.extend({"hashed_project_id": hashed, "id": index} for index in range(count))
+        return rows
+
+    methods = ProjectMethods.__new__(ProjectMethods)
+    methods.directus_service = SimpleNamespace(get_items=get_items)
+    grouped = await methods.list_key_wrappers_for_projects("user-1", project_ids)
+
+    assert [len(params["filter[hashed_project_id][_in]"].split(",")) for _, params, _ in calls] == [40, 5]
+    for collection, params, kwargs in calls:
+        assert collection == "project_key_wrappers"
+        assert params["filter[hashed_user_id][_eq]"] == hash_id("user-1")
+        assert params["filter[hashed_team_id][_null]"] is True
+        assert params["sort"] == "created_at,id"
+        assert kwargs == {"no_cache": True, "raise_on_error": True}
+    assert len(grouped["project-0"]) == 50
+    assert [row["id"] for row in grouped["project-0"]] == list(range(50))
+    assert all(len(grouped[project_id]) == 1 for project_id in project_ids[1:])
 
 
 # contract-test: supporting surface=rest_api assertions=projects.presentation.backfill
@@ -352,7 +345,7 @@ async def test_project_list_reports_the_real_item_count_per_project() -> None:
             {"project_id": "project-1", "item_count": 0},
         ]),
         count_items_by_project_hash=AsyncMock(return_value={hash_id("project-0"): 3}),
-        list_project_key_wrappers=AsyncMock(return_value=[]),
+        list_key_wrappers_for_projects=AsyncMock(return_value={"project-0": [], "project-1": []}),
     ))
 
     listed = await list_projects(

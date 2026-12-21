@@ -265,6 +265,7 @@ async def test_create_project_source_stores_hashed_owned_encrypted_row() -> None
             "encrypted_metadata": "encrypted-metadata",
             "capabilities": ["read", "search"],
             "status": "connected",
+            "host_device_hash": None,
             "created_at": 123,
             "updated_at": 123,
             "last_indexed_at": 122,
@@ -285,6 +286,7 @@ async def test_create_project_source_stores_hashed_owned_encrypted_row() -> None
             "encrypted_metadata": "encrypted-metadata",
             "capabilities": ["read", "search"],
             "status": "connected",
+            "host_device_hash": None,
             "created_at": 123,
             "updated_at": 123,
             "last_indexed_at": 122,
@@ -361,6 +363,7 @@ async def test_list_project_sources_route_returns_owned_sources() -> None:
                 "status": "offline",
                 "source_session_id": None,
                 "key_epoch": None,
+                "host_device_hash": None,
             }
         ]
     }

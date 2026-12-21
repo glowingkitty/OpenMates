@@ -27,6 +27,7 @@
  * on the server meanwhile). `local_session` / `not_admitted` refusals happen
  * before any core call; the page client upgrades its session and resends.
  */
+import { traceWorker } from '../workerTrace';
 import type { UnitInstallContext } from '../host/sharedWorkerProtocol';
 import { serveUnitPort, UnitRefusal, type UnitHandlers } from '../host/unitPort';
 import { borrowCoreClient } from '../drafts/coreClientBorrow';
@@ -176,7 +177,7 @@ function defaultSleep(ms: number, wake: Promise<void>, signal: AbortSignal): Pro
 }
 
 const defaultDeps = (): EmbedEditDeps => ({
-	borrow: (principal, signal, timeoutMs) => borrowCoreClient(principal, signal, timeoutMs),
+	borrow: (principal, signal, timeoutMs) => { traceWorker('borrow', 'embed-edit'); return borrowCoreClient(principal, signal, timeoutMs); },
 	sleep: defaultSleep
 });
 

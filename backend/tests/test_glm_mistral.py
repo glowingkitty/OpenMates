@@ -16,6 +16,8 @@ from backend.apps.ai.utils import llm_utils
 from backend.shared.python_schemas.llm_usage import normalize_provider_usage
 from backend.shared.python_utils.billing_utils import calculate_cache_aware_supplier_cost, snapshot_model_tariff
 
+pytestmark = pytest.mark.usefixtures("tariff_review_clock")
+
 
 def _catalog():
     return yaml.safe_load((Path(__file__).parents[1] / 'providers/zai.yml').read_text())

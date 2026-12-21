@@ -16,6 +16,9 @@ WARM_PROJECT_IDLE_SECONDS = 8 * 60
 _IDLE_MS = WARM_PROJECT_IDLE_SECONDS * 1000
 WARM_PROJECT_MAX_PER_WORKER = 2
 _MAX_PER_HOST = 6
+WARM_CHAT_IDLE_SECONDS = 3 * 60
+_CHAT_LEASE_MS = 9 * 60 * 1000
+_MAX_CHATS_PER_HOST = 8
 
 _CLAIM = """
 local now = redis.call('TIME')
@@ -70,6 +73,26 @@ class WarmProjectScope:
 
 
 @dataclass(frozen=True, slots=True)
+class WarmChatScope:
+    """Reserve a worker for one saved Personal chat, with fresh authority each turn."""
+
+    owner_id: UUID
+    chat_id: UUID
+
+    @property
+    def key(self) -> str:
+        return _PREFIX + "chat-route:" + hashlib.sha256(self.owner_id.bytes + self.chat_id.bytes).hexdigest()
+
+    @property
+    def activation_id(self) -> UUID:
+        """Use the chat identity as the stable lease scope."""
+        return self.chat_id
+
+
+WarmTurnScope = WarmProjectScope | WarmChatScope
+
+
+@dataclass(frozen=True, slots=True)
 class WarmWorkerAddress:
     """Identify a host and a worker process incarnation."""
 
@@ -90,7 +113,7 @@ class WarmProjectLease:
     session_id: UUID
 
     @classmethod
-    def create(cls, address: WarmWorkerAddress, scope: WarmProjectScope) -> WarmProjectLease:
+    def create(cls, address: WarmWorkerAddress, scope: WarmTurnScope) -> WarmProjectLease:
         return cls(address, scope.activation_id, uuid4())
 
     @property
@@ -114,22 +137,26 @@ class WarmProjectSessionDirectory:
         self.redis = redis
 
     @staticmethod
-    def _keys(scope: WarmProjectScope, address: WarmWorkerAddress) -> tuple[str, str, str]:
+    def _keys(scope: WarmTurnScope, address: WarmWorkerAddress) -> tuple[str, str, str]:
+        kind = "chat-" if isinstance(scope, WarmChatScope) else ""
         return (
-            scope.key, _PREFIX + "host:" + address.host_id.hex,
-            _PREFIX + "worker:" + address.worker_id.hex,
+            scope.key, _PREFIX + kind + "host:" + address.host_id.hex,
+            _PREFIX + kind + "worker:" + address.worker_id.hex,
         )
 
-    async def claim(self, scope: WarmProjectScope, lease: WarmProjectLease) -> bool:
+    async def claim(self, scope: WarmTurnScope, lease: WarmProjectLease) -> bool:
         """Register or refresh an idle lease for this exact incarnation."""
         if lease.activation_id != scope.activation_id:
             return False
+        ttl, host_cap = (_CHAT_LEASE_MS, _MAX_CHATS_PER_HOST) if isinstance(scope, WarmChatScope) else (
+            _IDLE_MS, _MAX_PER_HOST,
+        )
         return bool(await self.redis.eval(
             _CLAIM, 3, *self._keys(scope, lease.address), lease.record,
-            _IDLE_MS, _MAX_PER_HOST, WARM_PROJECT_MAX_PER_WORKER, lease.activation_id.hex,
+            ttl, host_cap, WARM_PROJECT_MAX_PER_WORKER, lease.activation_id.hex,
         ))
 
-    async def locate(self, scope: WarmProjectScope) -> WarmProjectLease | None:
+    async def locate(self, scope: WarmTurnScope) -> WarmProjectLease | None:
         """Resolve the current lease for this activation."""
         record = await self.redis.get(scope.key)
         if record is None:
@@ -140,7 +167,7 @@ class WarmProjectSessionDirectory:
             return None
         return lease if lease.activation_id == scope.activation_id else None
 
-    async def release(self, scope: WarmProjectScope, lease: WarmProjectLease) -> bool:
+    async def release(self, scope: WarmTurnScope, lease: WarmProjectLease) -> bool:
         """Release only this session's own lease."""
         if lease.activation_id != scope.activation_id:
             return False
@@ -149,7 +176,7 @@ class WarmProjectSessionDirectory:
         ))
 
     async def notify(
-        self, scope: WarmProjectScope, lease: WarmProjectLease,
+        self, scope: WarmTurnScope, lease: WarmProjectLease,
         task_id: UUID, outbox_id: UUID, turn_id: UUID,
     ) -> bool:
         """Signal only the worker still owning the exact activation and session."""
@@ -157,7 +184,7 @@ class WarmProjectSessionDirectory:
         return await self.publish_if_owned(scope, lease, lease.address.channel, signal)
 
     async def publish_if_owned(
-        self, scope: WarmProjectScope, lease: WarmProjectLease, channel: str, message: bytes | str,
+        self, scope: WarmTurnScope, lease: WarmProjectLease, channel: str, message: bytes | str,
     ) -> bool:
         """Publish a content-free signal conditioned on the exact live lease."""
         if lease.activation_id != scope.activation_id:

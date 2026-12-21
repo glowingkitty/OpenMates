@@ -15,7 +15,7 @@ import { forgetPreparedChatForSend } from "../../../services/preparedChatForSend
 import { beginFreshProjectRoutingForSend, forgetFreshProjectRoutingForSend } from "../../../services/earlyProjectRoutingForSend";
 import { createSendClaimSet, createSendStepTrail, discardEmptyClaimedChatsAfterFailedSend } from "../../../services/drafts/draftSendClaims";
 import { incognitoMode } from "../../../stores/incognitoModeStore";
-import { registerPrewarmedScan, takePrewarmedScan } from "../../../services/sendPrivacyPrewarm";
+import { peekPrewarmedScan, registerPrewarmedScan, takePrewarmedScan } from "../../../services/sendPrivacyPrewarm";
 import { chatSyncService, recordSendPreparationPhase } from "../../../services/chatSyncService"; // Import chatSyncService
 import { failPersonalChatTurn, reservePersonalChatTurn, type PersonalChatTurn } from "../../../services/personalChatTurnBarrier";
 import type { Chat, Message, PIIMapping } from "../../../types/chat"; // Import Message type
@@ -64,6 +64,7 @@ import {
   type PersonalDataEntry,
   type PIIDetectionSettings,
 } from "../../../stores/personalDataStore"; // Privacy settings store
+import { activeNeverFlagWords, disabledPIICategories } from "../../../services/privacyChoices";
 import {
   isDraftOnlyChatMissingDurableKey,
   isUnsupportedTeamIncognitoContext,
@@ -82,6 +83,7 @@ import {
   ProjectFocusSendPreflightError,
   type ProjectFocusSendIntent,
 } from "../../../services/projectFocusSendPreflight";
+import { nativeHaptic } from "../../../services/nativeAppShell";
 
 const ANONYMOUS_DAILY_CREDITS_EXHAUSTED_KEY = "chat.anonymous_free_usage.daily_credits_exhausted";
 const ANONYMOUS_DAILY_CREDITS_EXHAUSTED_DEDUPE_KEY = "anonymous-daily-credits-exhausted";
@@ -477,8 +479,8 @@ function captureSendPrivacy(exclusions: ReadonlySet<string>, mappings = getActiv
   let placeholderSequence = 0;
   const options: PIIDetectionOptions = {
     excludedIds: new Set(exclusions),
-    disabledCategories: new Set(Object.entries(settings.categories)
-      .filter(([, enabled]) => !enabled).map(([category]) => category)),
+    disabledCategories: disabledPIICategories(settings.categories),
+    neverFlag: activeNeverFlagWords(settings.neverFlag),
     personalDataEntries: entries.map((entry: PersonalDataEntry): PersonalDataForDetection => ({
       id: entry.id, textToHide: entry.textToHide, replaceWith: entry.replaceWith,
       type: entry.type === "address" ? "ADDRESS" : undefined,
@@ -562,9 +564,42 @@ export function prewarmEnhancedPrivacyScan(editorJson: Parameters<typeof tipTapT
   registerPrewarmedScan({ text: markdown, policy: snapshot.policy, result });
 }
 
+/**
+ * Nothing is replaced unseen (spec pii.composer.nothing-replaced-unseen): runs the
+ * exact scan the send will use on the routed markdown, registers it so the send
+ * reuses this very result, and returns the values it would replace. Returns null
+ * when the send does not use the on-device model (the pattern check is
+ * deterministic, so the composer preview already shows the same values).
+ */
+export async function scanComposerTextForSend(
+  editorJson: Parameters<typeof tipTapToCanonicalMarkdown>[0],
+  exclusions: ReadonlySet<string>,
+  modelSelection = "auto",
+): Promise<{ type: PIIMatch["type"]; original: string; id: string }[] | null> {
+  if (!get(personalDataStore.enhancementReady) || !get(authStore).isAuthenticated) return null;
+  const markdown = applyChatModelSendRouting(tipTapToCanonicalMarkdown(editorJson).replace(/^\n+/, ""), modelSelection);
+  if (!markdown || markdown.length > WEB_PII_MAX_ENHANCED_CHARS) return null;
+  const snapshot = captureSendPrivacy(exclusions);
+  if (!snapshot.supported || !snapshot.enhanced || !snapshot.enabled) return null;
+  type Scan = { result: Awaited<ReturnType<typeof redactTextForSend>> } | { error: unknown };
+  const fresh = (): Promise<Scan> => {
+    const result = redactTextForSend(markdown, snapshot, false)
+      .then(value => ({ result: value }), error => ({ error }));
+    registerPrewarmedScan({ text: markdown, policy: snapshot.policy, result });
+    return result;
+  };
+  // The typing-time scan of this exact text under this policy is the same scan: reuse it
+  // (the send then takes it too). A typing-time scan dropped for newer text never ran.
+  const prewarmed = await peekPrewarmedScan<Scan>(markdown, snapshot.policy);
+  let scan = prewarmed ? await prewarmed : await fresh();
+  if (prewarmed && "error" in scan && (scan.error as Error | undefined)?.name === "WebPIISupersededError") scan = await fresh();
+  if ("error" in scan) throw scan.error;
+  return scan.result.detected;
+}
+
 async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot, reportFailure = true) {
   privacy.assertCurrent();
-  if (!privacy.enabled) return { markdown, mappings: [] as PIIMapping[], excludedOriginals: new Set<string>() };
+  if (!privacy.enabled) return { markdown, mappings: [] as PIIMapping[], excludedOriginals: new Set<string>(), detected: [] as { type: PIIMatch["type"]; original: string; id: string }[] };
   try {
     const { safeMarkdown, restore } = protectEmbedRefsFromPII(markdown);
     const excludedOriginals = await getExcludedOriginalsForCurrentSend(safeMarkdown, privacy.options, privacy.scanContext);
@@ -588,6 +623,9 @@ async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot,
       markdown: restore(matches.length ? replacePIIWithPlaceholders(rewrite.markdown, matches) : rewrite.markdown),
       mappings: mergePIIMappingsForStorage(rewrite.appliedMappings, createPIIMappingsForStorage(matches)),
       excludedOriginals,
+      /** Values this scan found in the draft itself (not earlier-message rewrites), with the
+       *  detector's own id: the id the send excludes when the user keeps the value. */
+      detected: matches.map(({ type, match, id }) => ({ type, original: match, id })),
     };
   } catch (error) {
     if (error instanceof PrivacySendContextChangedError) throw error;
@@ -831,6 +869,7 @@ export async function handleSend(
   const voiceCall = get(voiceCallController);
   if ((voiceCall.status === 'connecting' || voiceCall.status === 'live') &&
       voiceCall.chatId === currentChatId) return false;
+  nativeHaptic("accepted"); // Apple app web interface (TASK-6155)
   // An opened daily inspiration is an unsaved preview until its first message (TASK-3406).
   const pendingInspiration = materializePendingInspirationChat(currentChatId);
   if (pendingInspiration) await pendingInspiration;
@@ -942,6 +981,18 @@ export async function handleSend(
   // only authoritative once the encrypted account sync lands. Capturing earlier
   // makes assertCurrent() abort the send silently, so wait for that signal first
   // (the click's editor snapshot is already immutable).
+  // A privacy choice made just before Send ("Keep this", "Never flag this word", a category)
+  // is still being saved; its save reloads the preferences. Capturing now would see that
+  // reload as a changed context and stop the send after it shows "sending", so let it land.
+  const privacyChoicesSaved = !personalDataStore.hasPendingPrivacyMutations() || await personalDataStore.waitForPrivacyMutations().catch((error: unknown) => {
+    console.error("[handleSend] Privacy choice did not finish saving:", error);
+    return false;
+  });
+  if (!privacyChoicesSaved) {
+    // The draft stays in the composer; the user sees why and can send again.
+    notificationStore.error(get(text)("common.try_again"));
+    return false;
+  }
   if (!get(personalDataStore.enhancementReady)) await guestDeadline.bound(personalDataStore.waitForEnhancementReady(), "privacy_ready");
   const privacyAtClick = captureSendPrivacy(activePIIExclusions);
   const submittedEmbeds = submittedEmbedNodes(submittedEditorContent);
@@ -1015,7 +1066,8 @@ export async function handleSend(
       const focusedSavedChat = !!currentChatId && options.focusedProjectChatAtClick === currentChatId;
       // Start the existing read during local send preparation. The focus pill
       // is only a scheduling hint. The sender still checks owner and freshness.
-      const projectReadSkip = !firstTurnAtClick && !focusedSavedChat ? 'not_first_turn'
+      const inlineUnfocused = !focusedSavedChat && chatSyncService.supportsUnfocusedInlineAdmitContext();
+      const projectReadSkip = !firstTurnAtClick && !focusedSavedChat && !inlineUnfocused ? 'not_first_turn'
         : sourceDemoIdAtClick ? 'public_source'
         : sendContext.teamId ? 'team'
         : optimisticMessage.status !== 'sending' ? 'not_sending'
@@ -1031,7 +1083,7 @@ export async function handleSend(
       if (!projectReadSkip) {
         beginFreshProjectRoutingForSend({
           chatId: chatIdAtClick, messageId: optimisticMessage.message_id,
-          draftChatId: draftChatIdAtClick, recordPhase: recordSendPreparationPhase,
+          draftChatId: draftChatIdAtClick, recordPhase: recordSendPreparationPhase, inlineUnfocused,
           ...(focusedSavedChat ? { focused: true as const } : {}),
         });
       }
@@ -2309,12 +2361,13 @@ export async function handleSend(
         await chatDB.addChat(newChatData); // Save new chat metadata
         forgetPreparedChatForSend(chatIdToUse);
         createdLocalChatId = chatIdToUse;
-        await chatDB.saveMessage(messagePayload); // Save the first message separately
+        // The chat has committed. Its canonical row can be read while the
+        // first message is encrypted and saved to the separate message store.
+        const newChatRead = chatDB.getChat(chatIdToUse);
+        newChatRead.catch(() => undefined); // surfaced below, after recording the message commit
+        await chatDB.saveMessage(messagePayload);
         persistedMessageId = messagePayload.message_id;
-
-        // Fetch the chat again to ensure we have the consistent DB version for chatToUpdate
-        // This also ensures chatToUpdate has the correct messages_v (which is 1)
-        chatToUpdate = await chatDB.getChat(chatIdToUse);
+        chatToUpdate = await newChatRead;
         if (!chatToUpdate) {
           recordSendDebugStep("send_aborted_created_chat_missing", {
             currentChatId,
@@ -2806,6 +2859,8 @@ export async function handleSend(
   } catch (error) {
     if (error instanceof PrivacyScanFailedError || error instanceof PrivacySendContextChangedError) {
       console.warn("[handleSend] Send stopped before dispatch:", error.name);
+      // Privacy settings changed while sending: say so instead of stopping silently.
+      if (error instanceof PrivacySendContextChangedError) notificationStore.error(get(text)("common.try_again"));
       return false;
     }
     if (error instanceof GuestSendPreparationTimeoutError) {

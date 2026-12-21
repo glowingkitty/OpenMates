@@ -230,7 +230,8 @@ mod tests {
         assert_eq!(input.document.flows[0].steps, ["Open"]);
         let wrapped =
             parse_file(r#"{"specification_id":"s","document":{"title":"T","summary":"S"}}"#)
-                .ok().unwrap();
+                .ok()
+                .unwrap();
         assert_eq!(wrapped.specification_id.as_deref(), Some("s"));
         assert!(parse_file("title: [unclosed").is_err());
     }

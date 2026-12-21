@@ -34,6 +34,7 @@ struct RootView: View {
     @State private var workspaceViewportWidth: CGFloat = 0
 
     @EnvironmentObject var authManager: AuthManager
+    @ObservedObject private var interfaceSettings = AppInterfaceSettings.shared
     #if os(iOS)
     @Environment(\.isExternalDisplayScene) private var isExternalDisplayScene
     #endif
@@ -55,17 +56,17 @@ struct RootView: View {
                 DevPreviewRootView(configuration: devPreviewConfiguration)
                     .id(devPreviewConfiguration)
             } else {
-                rootContent
+                interfaceContent
             }
             #else
-            rootContent
+            interfaceContent
             #endif
         }
         .environment(\.workspaceViewportWidth, workspaceViewportWidth)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { workspaceViewportWidth = $0 }
         .task {
             // Pre-warm the shared web card renderer after first paint (WebCardRenderer.swift).
-            guard WebCardFeature.isEnabled else { return }
+            guard WebCardFeature.isEnabled, interfaceSettings.mode == .native else { return }
             try? await Task.sleep(for: .milliseconds(800))
             WebCardRenderer.shared.warmUp()
         }
@@ -93,6 +94,21 @@ struct RootView: View {
                 devPreviewConfiguration = configuration
             }
         }
+        #endif
+    }
+
+    /// The web interface (TASK-4146) on the phone's own screen; native otherwise.
+    @ViewBuilder
+    private var interfaceContent: some View {
+        #if os(iOS)
+        if interfaceSettings.mode == .web && !isExternalDisplayScene {
+            WebShellHostView()
+                .ignoresSafeArea()
+        } else {
+            rootContent
+        }
+        #else
+        rootContent
         #endif
     }
 

@@ -280,8 +280,12 @@ async def test_team_member_refreshes_original_owners_asset_url(monkeypatch: pyte
 
     async def resolve_chat(_self, operation, data):
         assert operation == "resolve_chat_hashes" and data == {"hashes": [chat_hash]}
-        return {"chats": [{"hashed_chat_id": chat_hash,
+        return {"chats": [{"id": "chat-row-1", "hashed_chat_id": chat_hash,
                            "hashed_team_id": team_hash, "storage_state": "hot"}]}
+
+    async def get_chat_metadata(chat_id, admin_required=False):
+        assert (chat_id, admin_required) == ("chat-row-1", True)
+        return {"id": chat_id, "hashed_team_id": team_hash, "storage_state": "hot"}
 
     async def require_team_role(team_id, user_id, allowed_roles):
         assert (team_id, user_id) == ("team-1", "user-2")
@@ -292,6 +296,7 @@ async def test_team_member_refreshes_original_owners_asset_url(monkeypatch: pyte
         get_items=get_items,
         embed=SimpleNamespace(get_embed_by_id=get_embed),
         team=SimpleNamespace(require_team_role=require_team_role),
+        chat=SimpleNamespace(get_chat_metadata=get_chat_metadata),
     )
     request = Request({
         "type": "http", "method": "GET", "path": "/", "headers": [],
@@ -324,7 +329,7 @@ async def test_team_asset_url_rejects_revoked_or_unreferenced_media(monkeypatch:
     owner_hash = hashlib.sha256(b"user-1").hexdigest()
     embed = {"embed_id": "asset-1", "hashed_user_id": owner_hash,
              "hashed_team_id": team_hash, "hashed_chat_id": chat_hash}
-    chat = {"hashed_chat_id": chat_hash, "hashed_team_id": team_hash,
+    chat = {"id": "chat-row-1", "hashed_chat_id": chat_hash, "hashed_team_id": team_hash,
             "storage_state": "hot"}
     member = {"active": True}
 
@@ -343,9 +348,13 @@ async def test_team_asset_url_rejects_revoked_or_unreferenced_media(monkeypatch:
     async def resolve_chat(_self, _operation, _data):
         return {"chats": [chat] if chat else []}
 
+    async def get_chat_metadata(chat_id, admin_required=False):
+        return {"id": chat_id, "hashed_team_id": team_hash, "storage_state": "hot"}
+
     directus = SimpleNamespace(get_items=get_items,
         embed=SimpleNamespace(get_embed_by_id=get_embed),
-        team=SimpleNamespace(require_team_role=require_team_role))
+        team=SimpleNamespace(require_team_role=require_team_role),
+        chat=SimpleNamespace(get_chat_metadata=get_chat_metadata))
     request = Request({"type": "http", "method": "GET", "path": "/", "headers": [],
                        "scheme": "https", "server": ("api.dev.openmates.org", 443)})
     monkeypatch.setattr(generated_assets_api.ChatMessageArchiveService, "transaction", resolve_chat)
@@ -364,9 +373,9 @@ async def test_team_asset_url_rejects_revoked_or_unreferenced_media(monkeypatch:
     member["active"] = True
     for invalid_chat in ({"hashed_chat_id": chat_hash,
                           "hashed_team_id": hashlib.sha256(b"other-team").hexdigest(),
-                          "storage_state": "hot"},
+                          "storage_state": "hot", "id": "chat-row-1"},
                          {"hashed_chat_id": chat_hash, "hashed_team_id": team_hash,
-                          "storage_state": "deleting"}, {}):
+                          "storage_state": "deleting", "id": "chat-row-1"}, {}):
         chat.clear()
         chat.update(invalid_chat)
         with pytest.raises(generated_assets_api.HTTPException) as denied:
@@ -391,8 +400,8 @@ async def test_team_apps_asset_url_requires_saved_root_reference() -> None:
         return root
 
     directus = SimpleNamespace(embed=SimpleNamespace(get_embed_by_id=get_embed))
-    await _require_live_team_asset_reference("asset-1", child, team_hash, owner_hash, directus)
+    await _require_live_team_asset_reference("asset-1", child, team_hash, owner_hash, directus, "user-2")
     root["embed_ids"] = []
     with pytest.raises(apps_api.HTTPException) as unreferenced:
-        await _require_live_team_asset_reference("asset-1", child, team_hash, owner_hash, directus)
+        await _require_live_team_asset_reference("asset-1", child, team_hash, owner_hash, directus, "user-2")
     assert unreferenced.value.status_code == 404

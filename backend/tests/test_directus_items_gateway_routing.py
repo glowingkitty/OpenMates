@@ -1,0 +1,354 @@
+"""Item operations route to Rust only when enabled, with separate service credentials."""
+# contract-test-file: infrastructure
+import json
+from unittest.mock import AsyncMock
+
+import httpx
+import pytest
+
+from backend.core.api.app.services.directus import items_gateway_routing
+from backend.core.api.app.services.directus.api_methods import _make_api_request
+
+TOKEN = "a" * 64
+
+
+def _service():
+    service = type("Service", (), {})()
+    service.max_retries = 3
+    service.base_url = "http://cms:8055"
+    service.ensure_auth_token = AsyncMock(return_value="directus-token")
+    return service
+
+
+def _gateway(monkeypatch, collections, requests):
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_COLLECTIONS", collections)
+
+    def handle(request):
+        requests.append(request)
+        return httpx.Response(200, json={"data": []})
+
+    client = httpx.AsyncClient(
+        base_url="http://data:8073",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+        transport=httpx.MockTransport(handle),
+    )
+    monkeypatch.setattr(items_gateway_routing, "_client", client)
+    return client
+
+
+async def _directus_request(service, method, url, monkeypatch, **kwargs):
+    seen = []
+
+    def handle(request):
+        seen.append(request)
+        return httpx.Response(200, json={"data": []})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+        service._client = client
+        await _make_api_request(service, method, url, **kwargs)
+    return seen
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["GET", "SEARCH"])
+async def test_enabled_collection_read_goes_to_gateway_with_service_token(monkeypatch, method):
+    gateway_requests = []
+    client = _gateway(monkeypatch, "embeds", gateway_requests)
+    service = _service()
+    seen = await _directus_request(
+        service, method, "http://cms:8055/items/embeds/abc",
+        monkeypatch, headers={"Authorization": "Bearer directus-admin"}, params={"fields": "id"},
+    )
+    await client.aclose()
+    assert seen == []
+    assert len(gateway_requests) == 1
+    request = gateway_requests[0]
+    assert str(request.url) == "http://data:8073/items/embeds/abc?fields=id"
+    assert request.headers["Authorization"] == f"Bearer {TOKEN}"
+    service.ensure_auth_token.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_users_read_routes_through_directus_users_entry(monkeypatch):
+    gateway_requests = []
+    client = _gateway(monkeypatch, "directus_users", gateway_requests)
+    await _directus_request(_service(), "GET", "http://cms:8055/users", monkeypatch)
+    await client.aclose()
+    assert [r.url.path for r in gateway_requests] == ["/users"]
+
+
+@pytest.mark.asyncio
+async def test_profile_writes_use_the_scoped_transport_and_keep_mixed_updates_together(monkeypatch):
+    profile_requests = []
+    service = _service()
+    account_id = "7e46f644-197d-40c3-85cb-1cd279a21098"
+    url = f"{service.base_url}/users/{account_id}"
+
+    def handle(request):
+        profile_requests.append(request)
+        return httpx.Response(503)
+
+    async with httpx.AsyncClient(
+        base_url="http://data:8073",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+        transport=httpx.MockTransport(handle),
+    ) as profile:
+        service._account_profile_client = profile
+        seen = await _directus_request(
+            service, "PATCH", url, monkeypatch, account_profile_write=True, json={"darkmode": True},
+        )
+        assert seen == []
+        assert [request.url.path for request in profile_requests] == [f"/internal/v1/account-profiles/{account_id}"]
+        service.ensure_auth_token.assert_not_awaited()
+
+        mixed = await _directus_request(
+            service, "PATCH", url, monkeypatch, account_profile_write=True,
+            json={"darkmode": True, "encrypted_credit_balance": "fixture-value"},
+        )
+        assert [str(request.url) for request in mixed] == [url]
+        assert len(profile_requests) == 1
+        service.ensure_auth_token.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "method,url",
+    [
+        ("GET", "http://cms:8055/items/chats"),
+        ("POST", "http://cms:8055/items/embeds"),
+        ("PATCH", "http://cms:8055/items/embeds/abc"),
+        ("GET", "http://cms:8055/roles"),
+        ("GET", "http://cms:8055/server/ping"),
+    ],
+)
+async def test_other_requests_stay_on_directus(monkeypatch, method, url):
+    gateway_requests = []
+    client = _gateway(monkeypatch, "embeds", gateway_requests)
+    seen = await _directus_request(_service(), method, url, monkeypatch, headers={"Authorization": "Bearer x"})
+    await client.aclose()
+    assert gateway_requests == []
+    assert len(seen) == 1
+
+
+@pytest.mark.asyncio
+async def test_default_backend_never_uses_gateway(monkeypatch):
+    monkeypatch.delenv("OPENMATES_DATA_ITEMS_BACKEND", raising=False)
+    seen = await _directus_request(_service(), "GET", "http://cms:8055/items/embeds", monkeypatch,
+                                   headers={"Authorization": "Bearer x"})
+    assert len(seen) == 1
+
+
+@pytest.mark.asyncio
+async def test_wildcard_routes_every_item_collection(monkeypatch):
+    gateway_requests = []
+    client = _gateway(monkeypatch, "*", gateway_requests)
+    await _directus_request(_service(), "GET", "http://cms:8055/items/chats", monkeypatch)
+    await client.aclose()
+    assert len(gateway_requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_gateway_failure_is_returned_not_retried_against_directus(monkeypatch):
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_COLLECTIONS", "embeds")
+    client = httpx.AsyncClient(base_url="http://data:8073",
+                               transport=httpx.MockTransport(lambda r: httpx.Response(403, json={"errors": []})))
+    monkeypatch.setattr(items_gateway_routing, "_client", client)
+    service = _service()
+    seen = await _directus_request(service, "GET", "http://cms:8055/items/embeds", monkeypatch)
+    await client.aclose()
+    assert seen == []
+
+
+WRITE_TOKEN = "b" * 64
+
+
+def _write_gateway(monkeypatch, write_collections, requests, status=200):
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_COLLECTIONS", "*")
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS", write_collections)
+
+    def handle(request):
+        requests.append(request)
+        return httpx.Response(status, json={"data": {"id": "x"}})
+
+    client = httpx.AsyncClient(
+        base_url="http://data:8073",
+        headers={"Authorization": f"Bearer {WRITE_TOKEN}"},
+        transport=httpx.MockTransport(handle),
+    )
+    monkeypatch.setattr(items_gateway_routing, "_write_client", client)
+    return client
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["POST", "PATCH", "DELETE"])
+async def test_listed_collection_write_goes_to_gateway_with_write_token(monkeypatch, method):
+    gateway_requests = []
+    client = _write_gateway(monkeypatch, "chats,messages", gateway_requests)
+    seen = await _directus_request(
+        _service(), method, "http://cms:8055/items/chats/abc",
+        monkeypatch, headers={"Authorization": "Bearer directus-admin"}, json={"title": "t"},
+    )
+    await client.aclose()
+
+    assert seen == []
+    assert len(gateway_requests) == 1
+    request = gateway_requests[0]
+    assert request.method == method
+    assert request.url.path == "/items/chats/abc"
+    assert request.headers["authorization"] == f"Bearer {WRITE_TOKEN}"
+
+
+@pytest.mark.asyncio
+async def test_unlisted_collection_write_stays_on_directus(monkeypatch):
+    gateway_requests = []
+    client = _write_gateway(monkeypatch, "chats", gateway_requests)
+    seen = await _directus_request(
+        _service(), "POST", "http://cms:8055/items/invoices", monkeypatch, json={"a": 1},
+    )
+    await client.aclose()
+
+    assert gateway_requests == []
+    assert [request.url.path for request in seen] == ["/items/invoices"]
+
+
+@pytest.mark.asyncio
+async def test_billing_write_has_its_own_switch_and_never_uses_cms_on_error(monkeypatch):
+    from backend.core.api.app.services.directus import billing_gateway_routing
+
+    requests = []
+
+    def billing_request(request):
+        requests.append(request)
+        return httpx.Response(503, json={"errors": []})
+
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "directus")
+    monkeypatch.setenv("OPENMATES_BILLING_ITEMS_BACKEND", "rust")
+    async with httpx.AsyncClient(
+        base_url="http://data:8073",
+        headers={"Authorization": "Bearer isolated-billing-workload"},
+        transport=httpx.MockTransport(billing_request),
+    ) as writer:
+        monkeypatch.setattr(billing_gateway_routing, "async_writer", lambda: writer)
+        service = _service()
+        url = f"{service.base_url}/items/invoices/invoice-id?fields=id"
+        request = {"json": {"encrypted_amount": "fixture:opaque"}}
+        seen = await _directus_request(service, "PATCH", url, monkeypatch, **request)
+        assert seen == []
+        service.ensure_auth_token.assert_not_awaited()
+        (sent,) = requests
+        assert sent.url.path == "/internal/v1/billing-items/invoices/invoice-id"
+        assert sent.url.query == b"fields=id"
+        assert sent.headers["authorization"] == "Bearer isolated-billing-workload"
+
+        monkeypatch.setenv("OPENMATES_BILLING_ITEMS_BACKEND", "directus")
+        seen = await _directus_request(service, "PATCH", url, monkeypatch, **request)
+        assert [request.url.path for request in seen] == ["/items/invoices/invoice-id"]
+        assert len(requests) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("status", "expected"), [(204, True), (503, False)])
+async def test_bulk_delete_uses_the_workflow_writer_without_retry(monkeypatch, status, expected):
+    from backend.core.api.app.services.directus.directus import DirectusService
+
+    requests = []
+    client = _write_gateway(monkeypatch, "messages", requests, status=status)
+    monkeypatch.setenv("OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS", "workflow_encrypted_blobs")
+    service = _service()
+    async with client:
+        assert await DirectusService.bulk_delete_items(service, "workflow_encrypted_blobs", ["b1", "b2"]) is expected
+    service.ensure_auth_token.assert_not_awaited()
+    (request,) = requests
+    assert request.method == "DELETE"
+    assert request.url.path == "/items/workflow_encrypted_blobs"
+    assert request.headers["authorization"] == f"Bearer {WRITE_TOKEN}"
+    assert json.loads(request.content) == {"keys": ["b1", "b2"]}
+
+    monkeypatch.setenv("OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS", "")
+    assert not items_gateway_routing.routes_to_gateway_write(
+        "DELETE", "http://cms:8055/items/workflow_encrypted_blobs", service.base_url,
+    )
+    assert items_gateway_routing.routes_to_gateway_write(
+        "DELETE", "http://cms:8055/items/messages", service.base_url,
+    )
+
+
+@pytest.mark.asyncio
+async def test_admin_required_workflow_update_uses_only_the_workload_credential(monkeypatch):
+    from backend.core.api.app.services.directus.directus import DirectusService
+
+    requests = []
+    client = _write_gateway(monkeypatch, "", requests)
+    monkeypatch.setenv("OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS", "workflow_chat_notifications")
+    service = _service()
+    service._make_api_request = _make_api_request.__get__(service)
+
+    async with client:
+        result = await DirectusService.update_item(
+            service, "workflow_chat_notifications", "n1", {"push_state": "sent"}, admin_required=True,
+        )
+
+    assert result == {"id": "x"}
+    service.ensure_auth_token.assert_not_awaited()
+    (request,) = requests
+    assert request.method == "PATCH"
+    assert request.url.path == "/items/workflow_chat_notifications/n1"
+    assert request.headers["authorization"] == f"Bearer {WRITE_TOKEN}"
+
+
+@pytest.mark.asyncio
+async def test_conditional_rust_write_keeps_scope_predicates_in_the_mutation(monkeypatch):
+    from backend.core.api.app.services.directus.directus import DirectusService
+
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS", "user_chat_preferences")
+    service = _service()
+    service._make_api_request = AsyncMock(return_value=httpx.Response(200, json={"data": []}))
+
+    result = await DirectusService.update_item_if_version(
+        service, "user_chat_preferences", "p1", {"preference_v": 3}, 2,
+        version_field="preference_v", owner_hash_field="hashed_user_id", owner_hash="a" * 64,
+        extra_filters={"encrypted_selected_ai_model": None}, admin_required=True,
+    )
+
+    assert result is None
+    service.ensure_auth_token.assert_not_awaited()
+    assert service._make_api_request.await_args.kwargs["json"] == {
+        "query": {"filter": {"_and": [
+            {"id": {"_eq": "p1"}},
+            {"preference_v": {"_eq": 2}},
+            {"hashed_user_id": {"_eq": "a" * 64}},
+            {"encrypted_selected_ai_model": {"_null": True}},
+        ]}, "limit": 1},
+        "data": {"preference_v": 3},
+    }
+
+
+def test_wildcard_write_list_and_users_never_route(monkeypatch):
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS", "*,directus_users")
+
+    assert not items_gateway_routing.routes_to_gateway_write("POST", "http://cms:8055/items/chats", "http://cms:8055")
+    assert not items_gateway_routing.routes_to_gateway_write("PATCH", "http://cms:8055/users/abc", "http://cms:8055")
+
+
+def test_write_switch_off_keeps_directus(monkeypatch):
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "directus")
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS", "chats")
+
+    assert not items_gateway_routing.routes_to_gateway_write("DELETE", "http://cms:8055/items/chats/a", "http://cms:8055")
+
+
+@pytest.mark.asyncio
+async def test_gateway_write_error_is_not_retried_or_redirected_to_directus(monkeypatch):
+    gateway_requests = []
+    client = _write_gateway(monkeypatch, "chats", gateway_requests, status=503)
+    service = _service()
+    seen = await _directus_request(service, "POST", "http://cms:8055/items/chats", monkeypatch, json={})
+    await client.aclose()
+
+    assert seen == []
+    assert len(gateway_requests) == 1

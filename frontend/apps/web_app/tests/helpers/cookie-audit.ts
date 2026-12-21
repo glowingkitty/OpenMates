@@ -47,6 +47,7 @@ const STRICTLY_NECESSARY_THIRD_PARTY_COOKIES = [
 	{ name: 'm', domain: 'm.stripe.com' },
 	{ name: '__cf_bm', domain: 'hcaptcha.com' },
 	{ name: '__cflb', domain: 'api.hcaptcha.com' },
+	{ name: '__cflb', domain: 'api2.hcaptcha.com' },
 	{ name: 'hmt_id', domain: 'api.hcaptcha.com' }
 ];
 

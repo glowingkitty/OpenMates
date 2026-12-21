@@ -320,7 +320,7 @@ def test_search_tool_schemas_expose_optional_criteria_and_keep_health_excluded()
             assert skill["provider_required"] is True
             assert "unavailable" in hint_lower
         elif app_id == "events":
-            assert "official conference schedules" in hint_lower
+            assert "official schedules" in hint_lower
         else:
             assert "relevance_criteria" in hint_lower
             assert "query" in hint_lower
@@ -332,7 +332,8 @@ def test_search_tool_schemas_expose_optional_criteria_and_keep_health_excluded()
     health = yaml.safe_load((backend_root / "apps" / "health" / "app.yml").read_text())
     health_skill = next(item for item in health["skills"] if item["id"] == "search_appointments")
     health_properties = health_skill["tool_schema"]["properties"]["requests"]["items"]["properties"]
-    assert "relevance_criteria" not in health_properties
+    # The Health appointment Specification defines relevance_criteria for this skill.
+    assert "relevance_criteria" in health_properties
 
 
 def _reversed_ranking(candidates):

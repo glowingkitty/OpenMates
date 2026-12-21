@@ -9099,16 +9099,16 @@
     },
     "pii": {
       "banner_title": {
-        "text": "{count}× hassas veri tespit edildi"
+        "text": "{count}× kişisel veri bulundu"
       },
       "banner_description": {
-        "text": "Göndermeden önce yer tutucularla değiştirilecek. Orijinali göndermek için vurgulanan metne tıklayın."
+        "text": "Vurgulanan metin göndermeden önce gizlenir. Seçmek için üzerine dokun."
       },
       "undo_all": {
-        "text": "Tüm değiştirmeleri geri al"
+        "text": "Vurgulanan tüm metni olduğu gibi bırak"
       },
       "undo_all_short": {
-        "text": "Tümünü geri al"
+        "text": "Hepsini koru"
       },
       "click_to_restore": {
         "text": "Orijinali korumak için tıklayın"
@@ -9160,6 +9160,21 @@
       },
       "type_crypto_wallet": {
         "text": "kripto cüzdanı"
+      },
+      "banner_title_not_sent_one": {
+        "text": "Henüz gönderilmedi: {count} öğe daha bulundu"
+      },
+      "banner_title_not_sent_other": {
+        "text": "Henüz gönderilmedi: {count} öğe daha bulundu"
+      },
+      "banner_description_not_sent": {
+        "text": "Yeni vurguyu kontrol et. Korumak için dokun veya gizlemek için gönder'e tekrar bas."
+      },
+      "menu_keep_this": {
+        "text": "Bunu koru"
+      },
+      "menu_never_flag": {
+        "text": "Bu kelimeyi bir daha işaretleme"
       }
     },
     "placeholder": {
@@ -19058,6 +19073,86 @@
             "text": "{count} gün kaldı"
           }
         }
+      },
+      "privacy_protection": {
+        "text": "Gizlilik koruması"
+      },
+      "privacy_protection_info": {
+        "text": "Her şey bu cihazda kontrol edilir. Yazdığın hiçbir şey kontrol için bir yere gönderilmez."
+      },
+      "privacy_protection_slow_device": {
+        "text": "Bu cihaz, cihaz üzerindeki kontrol için biraz yavaş; bu yüzden yalnızca hızlı kontrol çalışır (e-postalar, telefon numaraları, kart ve banka numaraları, gizli anahtarlar). Yazmak hızlı kalır."
+      },
+      "what_counts_as_personal": {
+        "text": "Nelerin kişisel sayıldığı"
+      },
+      "street_addresses": {
+        "text": "Sokak adresleri"
+      },
+      "street_addresses_subtitle": {
+        "text": "Sokak ve kapı numarası"
+      },
+      "passport_and_id_numbers": {
+        "text": "Pasaport ve kimlik numaraları"
+      },
+      "city_names": {
+        "text": "Şehir adları"
+      },
+      "city_names_subtitle": {
+        "text": "Kapalı: tek başına “Berlin” kişisel değildir"
+      },
+      "companies_and_organisations": {
+        "text": "Şirketler ve kuruluşlar"
+      },
+      "api_keys_and_secrets": {
+        "text": "API anahtarları ve diğer gizli bilgiler"
+      },
+      "never_flagged": {
+        "text": "Asla işaretlenmeyenler"
+      },
+      "add_word": {
+        "text": "Kelime ekle"
+      },
+      "add_word_placeholder": {
+        "text": "Bir kelime yaz ve Enter'a bas"
+      },
+      "remove_word": {
+        "text": "Kelimeyi kaldır"
+      },
+      "speech": {
+        "title": {
+          "text": "Konuşmayı metne çevirme"
+        },
+        "cloud_toggle": {
+          "text": "Bulutta yazıya dökme"
+        },
+        "cloud_cost": {
+          "text": "Daha doğru · dakikada {credits} kredi"
+        },
+        "note_cloud": {
+          "text": "Kayıtların konuşma sağlayıcımıza gönderilir ve orada metne dönüştürülür. Dakikada {credits} kredi kullanır."
+        },
+        "note_device": {
+          "text": "Konuşman bu cihazda metne dönüştürülür. Hiçbir şey gönderilmez ve kredi harcanmaz. Bulutta yazıya dökmekten biraz daha az doğrudur."
+        },
+        "downloading": {
+          "text": "Konuşma modeli indiriliyor ({size})"
+        },
+        "note_downloading": {
+          "text": "İndirme bitene kadar konuşma bulutta yazıya dökülür."
+        },
+        "note_waiting_wifi": {
+          "text": "Konuşma modeli ({size}) Wi-Fi'da indirilir. O zamana kadar konuşma bulutta yazıya dökülür."
+        },
+        "download_cellular": {
+          "text": "Mobil veriyle indir"
+        },
+        "note_unsupported": {
+          "text": "Cihazda yazıya dökme henüz dilini desteklemiyor, bu yüzden konuşma bulutta yazıya dökülür."
+        },
+        "note_unavailable": {
+          "text": "Cihazda yazıya dökme şu anda kullanılamıyor, bu yüzden konuşma bulutta yazıya dökülür."
+        }
       }
     },
     "terms_and_conditions": {
@@ -22095,6 +22190,9 @@
     },
     "privacy_terms": {
       "text": "OpenMates gizlilik politikası"
+    },
+    "privacy_description_on_device": {
+      "text": "Bu cihaz mikrofon sesini yazıya döker; OpenMates'e yalnızca metin gider (Mistral yalnızca bulutta yazıya dökmeyi açarsan kullanılır). ElevenLabs v4 Turbo, asistan sesini yanıt metninden ve ses ayarlarından üretir. Sohbetin OpenMates'in normal yapay zekâ yönlendirmesini ve becerilerini kullanır. Sağlayıcılar istek verilerini kendi politikalarına göre saklayabilir."
     }
   },
   "waiting_list": {

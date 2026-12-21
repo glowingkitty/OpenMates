@@ -44,6 +44,7 @@ const mocks = vi.hoisted(() => ({
     setTeamDraftPendingSync: vi.fn(),
     addChat: vi.fn(),
     batchSaveMessages: vi.fn(),
+    getMessage: vi.fn(),
     saveChatCompressionCheckpoint: vi.fn(),
     updateChat: vi.fn(),
     getMessageCountForChat: vi.fn(),
@@ -539,6 +540,8 @@ describe("handleChatContentBatchResponseImpl", () => {
       },
     );
     mocks.chatDB.batchSaveMessages.mockResolvedValue(undefined);
+    // The reply is new to this device (not stored before the batch).
+    mocks.chatDB.getMessage.mockResolvedValue(null);
     mocks.chatDB.saveChatCompressionCheckpoint.mockResolvedValue(undefined);
     mocks.chatDB.updateChat.mockResolvedValue(undefined);
     mocks.chatDB.getMessageCountForChat.mockResolvedValue(1);

@@ -1,6 +1,6 @@
 """Authoritative, read-only storage quote client.
 
-The internal Directus endpoint groups canonical references by logical
+The internal data endpoint groups canonical references by logical
 (bucket, key) in SQL. Object IDs, ciphertext, and regional replica rows are
 never transferred to the API worker. Incomplete metadata blocks a quote.
 """
@@ -9,8 +9,12 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
+import httpx
+
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
 
 MAX_OWNER_PAGE = 100
 SOURCE_VERSION = "logical-s3-v1"
@@ -26,6 +30,12 @@ CATEGORIES = frozenset({
 UPLOAD_CATEGORIES = frozenset({
     "images", "videos", "audio", "pdf", "code", "docs", "sheets", "archives", "other",
 })
+
+
+@lru_cache(maxsize=1)
+def native_storage_metering() -> LoopBoundClient | None:
+    """Use the aggregate-only Rust workload when its independent switch is enabled."""
+    return create_client("OPENMATES_STORAGE_METERING_BACKEND", "OPENMATES_DATA_STORAGE_METERING_TOKEN")
 
 
 class StorageUsageIncompleteError(RuntimeError):
@@ -92,14 +102,20 @@ class StorageUsageMeteringService:
         self._directus = directus_service
 
     async def _execute(self, body: dict[str, Any]) -> list[Any]:
-        token = os.getenv("INTERNAL_API_SHARED_TOKEN")
-        if not token:
-            raise StorageUsageIncompleteError("storage_metering_internal_token_missing")
-        response = await self._directus._make_api_request(
-            "POST", f"{self._directus.base_url.rstrip('/')}/storage-usage-metering",
-            headers={"X-Internal-Service-Token": token}, json=body,
-        )
-        if response.status_code != 200:
+        if (native_metering := native_storage_metering()) is not None:
+            try:
+                response = await native_metering.post("/internal/v1/storage-usage-metering", json=body)
+            except httpx.TransportError as error:
+                raise StorageUsageIncompleteError("storage_metering_unavailable") from error
+        else:
+            token = os.getenv("INTERNAL_API_SHARED_TOKEN")
+            if not token:
+                raise StorageUsageIncompleteError("storage_metering_internal_token_missing")
+            response = await self._directus._make_api_request(
+                "POST", f"{self._directus.base_url.rstrip('/')}/storage-usage-metering",
+                headers={"X-Internal-Service-Token": token}, json=body,
+            )
+        if response is None or response.status_code != 200:
             raise StorageUsageIncompleteError("storage_metering_unavailable")
         try:
             data = response.json().get("data")

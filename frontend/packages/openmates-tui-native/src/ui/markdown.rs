@@ -430,27 +430,67 @@ mod tests {
     #[test]
     fn unicode_span_layout_matches_per_grapheme_reference() {
         let texts = [
-            "", "界界a界", "👩‍💻👨‍👩‍👧‍👦🇩🇪👍🏽", "a\u{301}b\u{301}",
-            "\u{301}\u{200b}\u{200d}", "لا العربية", "क्‍ष हिन्दी", "\r\n\n\t界\t",
-            "a\u{1b}[31m界\u{7}b", "界\n\n👩‍💻", "abc界def", "\u{fe0f}a\u{2060}",
-            "☀︎☀️🏴‍☠️", "각㍿", "\t\t\t", "尾", 
+            "",
+            "界界a界",
+            "👩‍💻👨‍👩‍👧‍👦🇩🇪👍🏽",
+            "a\u{301}b\u{301}",
+            "\u{301}\u{200b}\u{200d}",
+            "لا العربية",
+            "क्‍ष हिन्दी",
+            "\r\n\n\t界\t",
+            "a\u{1b}[31m界\u{7}b",
+            "界\n\n👩‍💻",
+            "abc界def",
+            "\u{fe0f}a\u{2060}",
+            "☀︎☀️🏴‍☠️",
+            "각㍿",
+            "\t\t\t",
+            "尾",
         ];
-        let links = [None, Some(Link::Url("https://example.test".into())), Some(Link::Embed("result".into()))];
+        let links = [
+            None,
+            Some(Link::Url("https://example.test".into())),
+            Some(Link::Embed("result".into())),
+        ];
         for width in [0, 1, 2, 3, 4, 7, 9, 80] {
             for first in texts {
                 for second in texts {
                     for (index, link) in links.iter().enumerate() {
                         let row = vec![
-                            Part { text: first.into(), style: Style::default().fg(TEXT), link: link.clone() },
-                            Part { text: second.into(), style: Style::default().fg(TEXT), link: links[(index + 1) % links.len()].clone() },
-                            Part { text: first.into(), style: Style::default().fg(MUTED).add_modifier(Modifier::BOLD), link: link.clone() },
-                            Part { text: second.into(), style: Style::default().fg(MUTED).add_modifier(Modifier::BOLD), link: link.clone() },
+                            Part {
+                                text: first.into(),
+                                style: Style::default().fg(TEXT),
+                                link: link.clone(),
+                            },
+                            Part {
+                                text: second.into(),
+                                style: Style::default().fg(TEXT),
+                                link: links[(index + 1) % links.len()].clone(),
+                            },
+                            Part {
+                                text: first.into(),
+                                style: Style::default().fg(MUTED).add_modifier(Modifier::BOLD),
+                                link: link.clone(),
+                            },
+                            Part {
+                                text: second.into(),
+                                style: Style::default().fg(MUTED).add_modifier(Modifier::BOLD),
+                                link: link.clone(),
+                            },
                         ];
                         let expected = legacy_wrap(row.clone(), width);
                         let actual = wrap(row, width);
-                        assert_eq!(actual.len(), expected.len(), "rows: width={width}, first={first:?}, second={second:?}, link={index}");
+                        assert_eq!(
+                            actual.len(),
+                            expected.len(),
+                            "rows: width={width}, first={first:?}, second={second:?}, link={index}"
+                        );
                         for (actual, expected) in actual.iter().zip(&expected) {
-                            assert_eq!(actual.len(), expected.len(), "parts: width={width}, first={first:?}, second={second:?}, link={index}");
+                            assert_eq!(
+                                actual.len(),
+                                expected.len(),
+                                "parts: width={width}, first={first:?}, second={second:?}, link={index}"
+                            );
                             for (actual, expected) in actual.iter().zip(expected) {
                                 assert_eq!(actual.text, expected.text);
                                 assert_eq!(actual.style, expected.style);
@@ -466,18 +506,44 @@ mod tests {
     // contract-test: supporting surface=cli assertions=terminal-ui.workspaces.web-aligned,terminal-pointer.viewport-coherent,cli.migration.complete-compatible
     #[test]
     fn ascii_span_layout_preserves_legacy_rows_styles_and_actions() {
-        let texts = ["", "ascii words repeated across rows", "a\tb\nc", "界a", "a\u{301}b", "👩‍💻 hello", "\r\n", "\u{1b}text", "tail"];
+        let texts = [
+            "",
+            "ascii words repeated across rows",
+            "a\tb\nc",
+            "界a",
+            "a\u{301}b",
+            "👩‍💻 hello",
+            "\r\n",
+            "\u{1b}text",
+            "tail",
+        ];
         for width in [0, 1, 2, 4, 9, 80] {
             for first in texts {
                 for second in texts {
                     let row = vec![
-                        Part { text: first.into(), style: Style::default().fg(TEXT), link: Some(Link::Url("https://example.test".into())) },
-                        Part { text: second.into(), style: Style::default().fg(TEXT), link: Some(Link::Url("https://example.test".into())) },
-                        Part { text: " styled suffix".into(), style: Style::default().fg(MUTED).add_modifier(Modifier::BOLD), link: Some(Link::Embed("result".into())) },
+                        Part {
+                            text: first.into(),
+                            style: Style::default().fg(TEXT),
+                            link: Some(Link::Url("https://example.test".into())),
+                        },
+                        Part {
+                            text: second.into(),
+                            style: Style::default().fg(TEXT),
+                            link: Some(Link::Url("https://example.test".into())),
+                        },
+                        Part {
+                            text: " styled suffix".into(),
+                            style: Style::default().fg(MUTED).add_modifier(Modifier::BOLD),
+                            link: Some(Link::Embed("result".into())),
+                        },
                     ];
                     let expected = legacy_wrap(row.clone(), width);
                     let actual = wrap(row, width);
-                    assert_eq!(actual.len(), expected.len(), "row count: width={width}, first={first:?}, second={second:?}");
+                    assert_eq!(
+                        actual.len(),
+                        expected.len(),
+                        "row count: width={width}, first={first:?}, second={second:?}"
+                    );
                     for (actual, expected) in actual.iter().zip(&expected) {
                         assert_eq!(actual.len(), expected.len(), "part count: width={width}");
                         for (actual, expected) in actual.iter().zip(expected) {

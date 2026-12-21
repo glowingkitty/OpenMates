@@ -52,6 +52,8 @@
 	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
+	<key>DesertAntAPIKey</key>
+	<string>$(DESERT_ANT_API_KEY)</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>OpenMates uses the microphone to record voice messages you choose to send in chat and for voice calls you start.</string>
 	<key>NSCameraUsageDescription</key>
@@ -80,7 +82,10 @@
 		<string>Fonts/LexendDeca-ExtraBold.ttf</string>
 	</array>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>grey-0</string>
+	</dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
@@ -147,5 +152,10 @@
 	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>OpenMates uses your photo library when you choose an image to attach to a chat.</string>
+	<key>WKAppBoundDomains</key>
+	<array>
+		<string>openmates.org</string>
+		<string>app.dev.openmates.org</string>
+	</array>
 </dict>
 </plist>

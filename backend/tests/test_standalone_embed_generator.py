@@ -104,6 +104,7 @@ async def test_standalone_direct_generator_reaches_provider_without_chat_identit
                     "embed_id": EMBED_ID,
                     "external_request": True,
                     "output_filetype": "svg",
+                    "vector_engine": "recraft",
                 },
             )
     finally:

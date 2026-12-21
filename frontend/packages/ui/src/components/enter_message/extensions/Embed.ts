@@ -5,6 +5,7 @@ import { Node, mergeAttributes } from "@tiptap/core";
 import { EmbedNodeAttributes } from "../../../message_parsing/types";
 import { getEmbedRenderer, embedRenderers } from "./embed_renderers";
 import { disposeEmbedTree, isEmbedTargetDisposed } from "./embed_renderers/mountedEmbedLifecycle";
+import { attachEmbedLoadingPlaceholder, CARD_EMBED_TYPES } from "../../embeds/embedLoadingPlaceholder";
 import { groupHandlerRegistry } from "../../../message_parsing/groupHandlers";
 import { cancelUpload, deleteDraftEmbed } from "../embedHandlers";
 import type { Editor } from "@tiptap/core";
@@ -756,6 +757,7 @@ export const Embed = Node.create<EmbedOptions>({
       // Adding an extra embed-unified-container would cause visual artifacts during 3D transforms
       let container: HTMLElement;
       let mountTarget: HTMLElement;
+      let detachLoadingPlaceholder: () => void = () => {};
 
       // Embed types that use Svelte components with UnifiedEmbedPreview - no wrapper needed.
       // These mount directly into the wrapper; the Svelte component provides its own
@@ -833,6 +835,12 @@ export const Embed = Node.create<EmbedOptions>({
         // For app-skill-use: mount directly into wrapper (Svelte component creates unified-embed-preview)
         // For other types: mount into container (renderers create their own content structure)
         console.debug("[Embed] Using renderer for type:", currentAttrs.type);
+
+        // Hold the card's final size until the preview has mounted, so the text around
+        // it never moves (TASK-3650, owner-approved embed loading placeholder).
+        if (CARD_EMBED_TYPES.has(currentAttrs.type)) {
+          detachLoadingPlaceholder = attachEmbedLoadingPlaceholder(mountTarget);
+        }
 
         // If renderer.render is async (returns Promise), handle it
         const renderResult = renderer.render({
@@ -1312,6 +1320,7 @@ export const Embed = Node.create<EmbedOptions>({
           return true;
         },
         destroy: () => {
+          detachLoadingPlaceholder();
           disposeEmbedTree(wrapper);
         },
       };

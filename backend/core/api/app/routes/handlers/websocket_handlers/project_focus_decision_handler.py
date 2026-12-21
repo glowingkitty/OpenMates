@@ -13,6 +13,7 @@ from backend.core.api.app.services.project_focus_request_service import (
 )
 from backend.core.api.app.services.project_focus_routing import validated_focus_candidates_for_project
 from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationError
+from backend.shared.python_utils.tracing.ws_span_helper import end_ws_handler_span, start_ws_handler_span
 
 
 async def _approved_specialists(service, pending, payload, *, user_id, chat_id, directus_service):
@@ -52,63 +53,68 @@ async def _approved_specialists(service, pending, payload, *, user_id, chat_id, 
 async def handle_project_focus_decision(
     *, websocket: Any, manager: Any, cache_service: Any, directus_service: Any,
     user_id: str, device_fingerprint_hash: str, payload: dict[str, Any],
+    user_otel_attrs: dict | None = None,
 ) -> None:
-    chat_id, request_id, accepted = payload.get("chat_id"), payload.get("request_id"), payload.get("accepted")
-    if not isinstance(chat_id, str) or not isinstance(request_id, str) or type(accepted) is not bool:
-        await websocket.send_json({"type": "project_focus_decision_error", "payload": {"code": "invalid_decision"}})
-        return
-    service = ProjectFocusRequestService(cache_service, directus_service)
+    _otel_span, _otel_token = start_ws_handler_span("project_focus_decision", user_id, payload, user_otel_attrs)
     try:
-        if not manager.can_execute_project_file_job(user_id, device_fingerprint_hash, chat_id):
-            raise ProjectWriteAuthorizationError("PROJECT_EXECUTOR_NOT_READY")
-        pending = await service.require_pending(user_id=user_id, chat_id=chat_id, request_id=request_id,
-                                                require_completed_countdown=accepted)
-        if accepted:
-            focus = await service.authorization.get_active_focus(user_id=user_id, chat_id=chat_id)
-            if not focus or focus.get("project_id") != pending["project_id"] or focus.get("team_id") != pending.get("team_id"):
-                raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUIRED")
-        specialists = []
-        if accepted and pending.get("selected_specialist"):
-            try:
-                specialists = await asyncio.wait_for(_approved_specialists(
-                    service, pending, payload, user_id=user_id, chat_id=chat_id,
-                    directus_service=directus_service,
-                ), timeout=1.5)
-            except (ProjectWriteAuthorizationError, HTTPException, httpx.HTTPError, TimeoutError, ValueError):
-                specialists = []
-        consumed = await service.consume_decision(user_id=user_id, chat_id=chat_id,
-                                                  request_id=request_id, accepted=accepted)
-        if not isinstance(consumed, dict) or consumed.get("request_id") != request_id:
-            raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUEST_EXPIRED", status_code=409)
-        if specialists:
-            try:
-                await service.authorization.accept_specialist_focus(
-                    user_id=user_id, chat_id=chat_id, focus_id=specialists[0]["focus_id"],
-                    request_id=request_id,
-                    **({"additional_focus_ids": [row["focus_id"] for row in specialists[1:]]}
-                       if len(specialists) > 1 else {}),
-                )
-            except ProjectWriteAuthorizationError:
-                specialists = []
-        await dispatch_async_skill_continuation(
-            cache_service=cache_service,
-            async_task_id=pending["continuation_id"],
-            completed_results=[{"project_id": pending["project_id"], "access_granted": accepted,
-                                "message": "Project focus activated." if accepted else "User declined Project access. Do not ask again in this turn or access its files."}],
-            project_focus_documents=[{"item_id": row["item_id"], "revision": row["item_revision"],
-                                      "document": row["instruction"]} for row in specialists] or None,
-            selected_specialist_focus_id=specialists[0]["focus_id"] if specialists else None,
-            selected_specialist_title=specialists[0]["title"] if specialists else None,
-            **({"selected_specialist_catalog": [
-                {"id": row["item_id"], "revision": row["item_revision"], "title": row["title"], "summary": ""}
-                for row in specialists
-            ]} if len(specialists) > 1 else {}),
-        )
-        await websocket.send_json({"type": "project_focus_decision_confirmed", "payload": {"chat_id": chat_id, "request_id": request_id}})
-        if specialists:
-            await websocket.send_json({"type": "focus_mode_activated", "payload": {
-                "chat_id": chat_id, "focus_id": specialists[0]["focus_id"],
-                "focus_mode_name": ", ".join(row["title"] for row in specialists),
-            }})
-    except ProjectWriteAuthorizationError as exc:
-        await websocket.send_json({"type": "project_focus_decision_error", "payload": {"chat_id": chat_id, "request_id": request_id, "code": exc.code}})
+        chat_id, request_id, accepted = payload.get("chat_id"), payload.get("request_id"), payload.get("accepted")
+        if not isinstance(chat_id, str) or not isinstance(request_id, str) or type(accepted) is not bool:
+            await websocket.send_json({"type": "project_focus_decision_error", "payload": {"code": "invalid_decision"}})
+            return
+        service = ProjectFocusRequestService(cache_service, directus_service)
+        try:
+            if not manager.can_execute_project_file_job(user_id, device_fingerprint_hash, chat_id):
+                raise ProjectWriteAuthorizationError("PROJECT_EXECUTOR_NOT_READY")
+            pending = await service.require_pending(user_id=user_id, chat_id=chat_id, request_id=request_id,
+                                                    require_completed_countdown=accepted)
+            if accepted:
+                focus = await service.authorization.get_active_focus(user_id=user_id, chat_id=chat_id)
+                if not focus or focus.get("project_id") != pending["project_id"] or focus.get("team_id") != pending.get("team_id"):
+                    raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUIRED")
+            specialists = []
+            if accepted and pending.get("selected_specialist"):
+                try:
+                    specialists = await asyncio.wait_for(_approved_specialists(
+                        service, pending, payload, user_id=user_id, chat_id=chat_id,
+                        directus_service=directus_service,
+                    ), timeout=1.5)
+                except (ProjectWriteAuthorizationError, HTTPException, httpx.HTTPError, TimeoutError, ValueError):
+                    specialists = []
+            consumed = await service.consume_decision(user_id=user_id, chat_id=chat_id,
+                                                      request_id=request_id, accepted=accepted)
+            if not isinstance(consumed, dict) or consumed.get("request_id") != request_id:
+                raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUEST_EXPIRED", status_code=409)
+            if specialists:
+                try:
+                    await service.authorization.accept_specialist_focus(
+                        user_id=user_id, chat_id=chat_id, focus_id=specialists[0]["focus_id"],
+                        request_id=request_id,
+                        **({"additional_focus_ids": [row["focus_id"] for row in specialists[1:]]}
+                           if len(specialists) > 1 else {}),
+                    )
+                except ProjectWriteAuthorizationError:
+                    specialists = []
+            await dispatch_async_skill_continuation(
+                cache_service=cache_service,
+                async_task_id=pending["continuation_id"],
+                completed_results=[{"project_id": pending["project_id"], "access_granted": accepted,
+                                    "message": "Project focus activated." if accepted else "User declined Project access. Do not ask again in this turn or access its files."}],
+                project_focus_documents=[{"item_id": row["item_id"], "revision": row["item_revision"],
+                                          "document": row["instruction"]} for row in specialists] or None,
+                selected_specialist_focus_id=specialists[0]["focus_id"] if specialists else None,
+                selected_specialist_title=specialists[0]["title"] if specialists else None,
+                **({"selected_specialist_catalog": [
+                    {"id": row["item_id"], "revision": row["item_revision"], "title": row["title"], "summary": ""}
+                    for row in specialists
+                ]} if len(specialists) > 1 else {}),
+            )
+            await websocket.send_json({"type": "project_focus_decision_confirmed", "payload": {"chat_id": chat_id, "request_id": request_id}})
+            if specialists:
+                await websocket.send_json({"type": "focus_mode_activated", "payload": {
+                    "chat_id": chat_id, "focus_id": specialists[0]["focus_id"],
+                    "focus_mode_name": ", ".join(row["title"] for row in specialists),
+                }})
+        except ProjectWriteAuthorizationError as exc:
+            await websocket.send_json({"type": "project_focus_decision_error", "payload": {"chat_id": chat_id, "request_id": request_id, "code": exc.code}})
+    finally:
+        end_ws_handler_span(_otel_span, _otel_token)

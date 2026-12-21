@@ -85,51 +85,12 @@ async def issue_memory_permission_request(
         create_app_settings_memories_request_message,
     )
 
-    request_id = await create_app_settings_memories_request_message(
-        chat_id=request_data.chat_id,
-        requested_keys=missing_keys,
-        cache_service=cache_service,
-        connection_manager=None,  # Celery tasks run in separate processes, can't access WebSocket manager directly
-        user_id=request_data.user_id,
-        device_fingerprint_hash=None,  # Will use first available device connection
-        message_id=request_data.message_id,  # User message that triggered this request (for UI display)
-        memory_titles={
-            entry.id: entry.title
-            for entry in request_memory_catalog(request_data)
-            if f"memory:{entry.id}" in missing_keys
-        },
-    )
-
-    if request_id:
-        logger.info(f"{log_prefix} Created app settings/memories request {request_id} - storing pending context and returning")
-        # A call turn says out loud that it waits for the user's tap.
-        from backend.apps.ai.assistant_speech.call_permission_prompt import (
-            build_call_permission_prompt, publish_call_permission_prompt,
-        )
-        await publish_call_permission_prompt(
-            cache_service=cache_service, user_id=request_data.user_id, log_prefix=log_prefix,
-            payload=build_call_permission_prompt(
-                request_data=request_data, mates=mates or [], mate_id=answering_mate_id or request_data.mate_id,
-                language=output_language, request_id=request_id, kind="memory",
-            ),
-        )
-        # IMPORTANT: Store the pending request context so we can re-trigger processing
-        # when user confirms or rejects. The confirmation/rejection acts as a trigger
-        # for a NEW AI processing pass - not a continuation of this task.
-        #
-        # Flow:
-        # 1. This task completes (no LLM response)
-        # 2. Client shows permission dialog
-        # 3. User confirms/rejects (could be seconds or hours later)
-        # 4. Server receives confirmation → triggers NEW ask_skill task
-        # 5. New task finds data in cache (if confirmed) → normal LLM response
-        #
-        # NOTE: We only store minimal context here - NOT the message_history!
-        # The chat history is already cached on the server (recent chat).
-        # When continuing, we retrieve the chat from cache.
+    async def store_pending_context(request_id: str) -> None:
+        # Stored BEFORE the request is published: with Auto include the client
+        # confirms within milliseconds, and the confirmation handler re-triggers
+        # processing from this context (a NEW ask_skill task, not a continuation).
+        # Only minimal context: the chat history is already in the chat cache.
         try:
-            # Store MINIMAL context needed to re-trigger processing
-            # Do NOT store message_history - it's already in the chat cache
             pending_context = build_pending_app_settings_memories_context(
                 request_data=request_data,
                 request_id=request_id,
@@ -155,9 +116,39 @@ async def issue_memory_permission_request(
                 context=pending_context,
                 ttl=86400 * 7  # 7 days - user can confirm/reject within a week
             )
-            logger.info(f"{log_prefix} Stored pending context for request {request_id}")
+            logger.info(f"{log_prefix} Stored pending context for permission ask {request_id}")
         except Exception as e:
-            logger.error(f"{log_prefix} Failed to store pending context: {e}", exc_info=True)
+            logger.error(f"{log_prefix} Failed to store pending context for permission ask {request_id}: {type(e).__name__}")
             # Continue without storing - user will need to send a new message
+
+    request_id = await create_app_settings_memories_request_message(
+        chat_id=request_data.chat_id,
+        requested_keys=missing_keys,
+        cache_service=cache_service,
+        connection_manager=None,  # Celery tasks run in separate processes, can't access WebSocket manager directly
+        user_id=request_data.user_id,
+        device_fingerprint_hash=None,  # Will use first available device connection
+        message_id=request_data.message_id,  # User message that triggered this request (for UI display)
+        memory_titles={
+            entry.id: entry.title
+            for entry in request_memory_catalog(request_data)
+            if f"memory:{entry.id}" in missing_keys
+        },
+        before_publish=store_pending_context,
+    )
+
+    if request_id:
+        logger.info(f"{log_prefix} Permission ask {request_id} published after its pending context")
+        # A call turn says out loud that it waits for the user's tap.
+        from backend.apps.ai.assistant_speech.call_permission_prompt import (
+            build_call_permission_prompt, publish_call_permission_prompt,
+        )
+        await publish_call_permission_prompt(
+            cache_service=cache_service, user_id=request_data.user_id, log_prefix=log_prefix,
+            payload=build_call_permission_prompt(
+                request_data=request_data, mates=mates or [], mate_id=answering_mate_id or request_data.mate_id,
+                language=output_language, request_id=request_id, kind="memory",
+            ),
+        )
 
     return request_id

@@ -2750,14 +2750,15 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 job_id=client_orchestration_job_id(payload, message_payload_from_client),
             )
             turn_origin_is_user = turn_origin["origin"] == "user"
-            if turn_origin_is_user:
-                await reset_streak(cache_service=cache_service, user_id=user_id, chat_id=chat_id)
-            creator_chat_id_for_ai = await classify_chat_message(
+            _streak_reset = reset_streak(
+                cache_service=cache_service, user_id=user_id, chat_id=chat_id,
+            ) if turn_origin_is_user else asyncio.sleep(0)
+            _, creator_chat_id_for_ai = await asyncio.gather(_streak_reset, classify_chat_message(
                 cache_service=cache_service, encryption_service=encryption_service, user_id=user_id,
                 chat_id=chat_id, message_id=str(message_payload_from_client.get("message_id")),
                 job_id=client_orchestration_job_id(payload, message_payload_from_client),
                 creator_chat_id=(chat_metadata_from_db or {}).get("creator_chat_id"),
-            )
+            ))
         except OrchestrationError as orchestration_error:
             # Side effect of a message in a spawned chat; the message itself must still be processed.
             logger.warning(f"Chat orchestration classification failed for chat {chat_id}: {orchestration_error.code}")

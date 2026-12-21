@@ -190,6 +190,58 @@ describe('core client borrow', () => {
 		(borrow as CoreClientBorrow).release();
 	});
 
+	// contract-test: supporting surface=gui.web assertions=sdk.client.thin-platform-boundary,drafts.persistence.local-first-encrypted
+	it('a waiting borrower holds new page reads, takes the client when the in-flight read ends, then delivers them in order', async () => {
+		const client = fakeClient();
+		const delivered: string[] = [];
+		const rt = fakeRuntime(client, { reading: client, receiveListener: (event: Event) => {
+			const data = (event as MessageEvent).data as string;
+			delivered.push(data);
+			// Each delivered read starts at once, as the dispatcher does with queued embed loads.
+			(rt as unknown as { reading: unknown }).reading = client;
+		} });
+		cleanups.push(registerCoreClientBorrows(rt));
+		const send = (data: string) => rt.endpoint.dispatchEvent(new MessageEvent('message', { data }));
+		const pending = borrowCoreClient(PRINCIPAL, new AbortController().signal, 1000);
+		await new Promise((resolve) => setTimeout(resolve, 30));
+		send('read-1');
+		send('read-2');
+		expect(delivered, 'reads arriving while a borrower waits are held').toEqual([]);
+		(rt as unknown as { reading: unknown }).reading = null;
+		const borrow = await pending as CoreClientBorrow;
+		expect(borrow.client, 'the borrower gets the client before the held reads').toBe(client);
+		expect(delivered).toEqual([]);
+		borrow.release();
+		expect(delivered, 'held reads follow in arrival order').toEqual(['read-1', 'read-2']);
+		(rt as unknown as { reading: unknown }).reading = null;
+	});
+
+	// contract-test: supporting surface=gui.web assertions=sdk.client.thin-platform-boundary
+	it('never holds page requests of a sending dispatcher and stops holding after a short window', async () => {
+		const delivered: string[] = [];
+		const sendingRt = fakeRuntime(fakeClient(), { sending: {}, receiveListener: (event: Event) => { delivered.push((event as MessageEvent).data as string); } });
+		cleanups.push(registerCoreClientBorrows(sendingRt));
+		const sendTo = (rt: WorkerRuntimeState, data: string) => rt.endpoint.dispatchEvent(new MessageEvent('message', { data }));
+		const pending = borrowCoreClient(PRINCIPAL, new AbortController().signal, 60);
+		await new Promise((resolve) => setTimeout(resolve, 30));
+		sendTo(sendingRt, 'during-send');
+		expect(delivered, 'a send runs long: its page requests are served').toEqual(['during-send']);
+		await expect(pending).resolves.toBe('busy');
+		cleanups.pop()?.();
+
+		const client = fakeClient();
+		const readingRt = fakeRuntime(client, { reading: client, receiveListener: (event: Event) => { delivered.push((event as MessageEvent).data as string); } });
+		cleanups.push(registerCoreClientBorrows(readingRt));
+		const long = borrowCoreClient(PRINCIPAL, new AbortController().signal, 1000);
+		await new Promise((resolve) => setTimeout(resolve, 30));
+		sendTo(readingRt, 'held');
+		expect(delivered).toEqual(['during-send']);
+		await new Promise((resolve) => setTimeout(resolve, 450));
+		expect(delivered, 'one long read: the hold ends and page requests flow again').toEqual(['during-send', 'held']);
+		(readingRt as unknown as { reading: unknown }).reading = null;
+		((await long) as CoreClientBorrow).release();
+	});
+
 	// contract-test: supporting surface=gui.web assertions=sdk.client.thin-platform-boundary
 	it('lends a sending dispatcher only as one serialized client phase between the send phases', async () => {
 		const client = fakeClient();

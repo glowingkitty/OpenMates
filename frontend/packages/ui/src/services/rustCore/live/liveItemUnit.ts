@@ -4,6 +4,7 @@
  * the page as unit events (liveRemoteUpdate, liveView, livePresence, liveStatus, liveVersion) and its outgoing
  * socket frames as `liveSend` (the page writes them on its WebSocket).
  */
+import { traceWorker } from '../workerTrace';
 import { postUnitEvent, serveUnitPort, UnitRefusal, type UnitHandlers } from '../host/unitPort';
 import type { UnitInstallContext } from '../host/sharedWorkerProtocol';
 import { borrowCoreClient, type BorrowOptions, type CoreBorrowRefusal, type CoreClientBorrow } from '../drafts/coreClientBorrow';
@@ -55,6 +56,7 @@ export function createLiveItemHandlers(binding: LiveItemBinding, connection: str
 	function withClient<T>(call: (client: LiveCoreClient, handle: string, generation: number) => Promise<T>,
 		timeoutMs = BORROW_TIMEOUT_MS, options?: BorrowOptions): Promise<T> {
 		return sequence(async () => {
+			traceWorker('borrow', 'live-item');
 			const borrow = await deps.borrow(principal, signal, timeoutMs, options);
 			if (borrow === 'none') throw new UnitRefusal('not_admitted');
 			if (borrow === 'busy') throw new UnitRefusal('core_busy');

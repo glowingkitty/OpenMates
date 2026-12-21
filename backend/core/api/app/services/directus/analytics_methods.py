@@ -11,10 +11,25 @@ import time
 import json
 from typing import Dict, Any, Optional, List, TYPE_CHECKING
 
+import httpx
+
+from backend.core.api.app.services.data_layer_client import create_client
+
 if TYPE_CHECKING:
     from backend.core.api.app.services.directus.directus import DirectusService
 
 logger = logging.getLogger(__name__)
+
+
+def create_analytics_reader() -> httpx.AsyncClient | None:
+    """Provision the separate popularity-query credential."""
+    return create_client("OPENMATES_ANALYTICS_READ_BACKEND", "OPENMATES_DATA_ANALYTICS_READ_TOKEN")
+
+
+def create_analytics_writer() -> httpx.AsyncClient | None:
+    """Provision the separate anonymous event insertion credential."""
+    return create_client("OPENMATES_ANALYTICS_WRITE_BACKEND", "OPENMATES_DATA_ANALYTICS_WRITE_TOKEN")
+
 
 class AnalyticsMethods:
     """
@@ -23,9 +38,14 @@ class AnalyticsMethods:
     This collection is used for public statistics like "most used apps"
     and does not contain any user-specific or encrypted data.
     """
-    def __init__(self, directus_service_instance: 'DirectusService'):
+    def __init__(
+        self, directus_service_instance: 'DirectusService',
+        reader: httpx.AsyncClient | None = None, writer: httpx.AsyncClient | None = None,
+    ):
         self.directus_service = directus_service_instance
         self.collection = "app_analytics"
+        self._reader = reader
+        self._writer = writer
 
     async def create_analytics_entry(
         self,
@@ -73,6 +93,13 @@ class AnalyticsMethods:
             payload["settings_memory_type"] = settings_memory_type
         
         try:
+            if self._writer is not None:
+                response = await self._writer.post("/internal/v1/app-analytics/events", json=payload)
+                response.raise_for_status()
+                response_data = response.json()
+                if not isinstance(response_data, dict) or not isinstance(response_data.get("id"), str):
+                    return None
+                return response_data["id"]
             success, response_data = await self.directus_service.create_item(self.collection, payload)
             
             if success and response_data and response_data.get("id"):
@@ -109,6 +136,22 @@ class AnalyticsMethods:
         try:
             # Calculate 30 days ago timestamp
             thirty_days_ago = int(time.time()) - (30 * 24 * 60 * 60)
+            if self._reader is not None:
+                if limit < 1:
+                    return []
+                response = await self._reader.get(
+                    "/internal/v1/app-analytics/most-used",
+                    params={"since": thirty_days_ago, "limit": limit},
+                )
+                response.raise_for_status()
+                counts = response.json()
+                if not isinstance(counts, list) or len(counts) > limit or any(
+                    not isinstance(row, dict) or not isinstance(row.get("app_id"), str)
+                    or type(row.get("usage_count")) is not int or row["usage_count"] < 1
+                    for row in counts
+                ):
+                    raise ValueError("Invalid app popularity response")
+                return counts
             
             # Query Directus with filter for last 30 days
             # Only fetch app_id field to minimize data transfer

@@ -1,3 +1,4 @@
+# contract-test-file: infrastructure
 # backend/tests/test_ascii_smuggling_boundaries.py
 #
 # Regression coverage for deterministic ASCII-smuggling removal at LLM
@@ -73,10 +74,12 @@ def lightweight_provider_stubs():
     provider_stubs = {
         "backend.apps.ai.llm_providers.mistral_client": {
             "UnifiedMistralResponse": type("UnifiedMistralResponse", (), {}),
+            "MISTRAL_THINKING_STATE_KEY": "mistral_thinking",
         },
         "backend.apps.ai.llm_providers.google_client": {
             "UnifiedGoogleResponse": type("UnifiedGoogleResponse", (), {}),
             "ParsedGoogleToolCall": type("ParsedGoogleToolCall", (), {}),
+            "GOOGLE_THOUGHT_SIGNATURE_PROVIDER_STATE_KEY": "google_thought_signature",
         },
         "backend.apps.ai.llm_providers.anthropic_client": {
             "UnifiedAnthropicResponse": type("UnifiedAnthropicResponse", (), {}),

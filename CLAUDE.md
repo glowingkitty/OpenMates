@@ -9,7 +9,8 @@ when a skill or this file points to it.
 ## Repository
 - Web: Svelte 5/TypeScript in `frontend/apps/web_app`, `frontend/packages/ui`.
 - Backend: Python/FastAPI in `backend/apps`, `backend/core`, `backend/shared`.
-- Apple: SwiftUI in `apple/`. Request Apple app checks through `python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request openmates`. Submit TestFlight through `scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`. Client core, CLI/TUI and SDKs: shared Rust plus npm/Python SDKs.
+- Apple: the web app in a native shell (web mode; provisional rules in `apple/CLAUDE.md`): UI changes go to the web app, native code only for push, extensions, Watch, Siri, widgets, Keychain/passkeys, offline storage and device bridges; never port Svelte UI to SwiftUI. Code in `apple/`. Request Apple app checks through `python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request openmates`. Submit TestFlight through `scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`. Client core, CLI/TUI and SDKs: shared Rust plus npm/Python SDKs.
+- Build Mac data (owner, 19 Dec, enforced): no build data on the Mac's internal disk. All Xcode and build output (DerivedData, Archives, simulator data, `-derivedDataPath`, `apple/build`, `.local`, caches) lives on the external SSD "Photos & More" (`~/.config/openmates/mac-data-root`); the launchd guard moves anything that lands internally. Without the SSD, builds fail fast and Marco gets a ❓; never fall back to the internal disk. Details: `docs/architecture/infrastructure/disk-cleanup-policy.md`.
 - Notes: `vaults/memory/`. Marketing lives in the sibling `openmates-marketing` repo.
 
 ## Client core
@@ -185,6 +186,11 @@ when a skill or this file points to it.
   provider per call. Treat any Anthropic fallback or billing error as no
   available credits. Use Gemini 3.8 Flash next, then Mercury 3.
 - Every behavior fix/feature updates relevant E2E coverage; never weaken tests.
+- E2B and GitHub CI test runs never need owner approval (owner, 19 Dec): plenty of
+  E2B credits, including private sandboxes with payment test-mode providers and a
+  throwaway database. A technical per-run cap may stay as a default safety limit;
+  never ask Marco about E2B/CI usage, sandboxes or caps. If test-mode provider
+  keys are missing, send only the `openmates server env set <NAME>` commands.
 - OpenMates verifies on isolated GitHub CI, with E2B runners when CI is full.
   For physical-device checks or owner-approved dev exceptions see
   `.claude/rules/testing.md` and `scripts/dev_server_test_guard.py`.

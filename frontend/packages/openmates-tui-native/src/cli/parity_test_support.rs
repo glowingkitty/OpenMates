@@ -32,7 +32,10 @@ pub(super) async fn mock(responses: Vec<Value>) -> (Client, tokio::task::JoinHan
                     let head = String::from_utf8_lossy(&buf[..end]).to_ascii_lowercase();
                     let size = head
                         .lines()
-                        .find_map(|l| l.strip_prefix("content-length:").and_then(|n| n.trim().parse::<usize>().ok()))
+                        .find_map(|l| {
+                            l.strip_prefix("content-length:")
+                                .and_then(|n| n.trim().parse::<usize>().ok())
+                        })
                         .unwrap_or(0);
                     if buf.len() >= end + 4 + size {
                         break;
