@@ -2,6 +2,7 @@
 //! Each enabled workload has a separate credential, permission scope and Postgres pool.
 //! Python continues to own public routes, policy, caching and encryption.
 
+mod account_access_identity;
 mod account_ip_policy;
 mod account_profile;
 mod account_session_login;
@@ -11,6 +12,7 @@ mod app_analytics_rollup;
 mod chat_cleanup_gate;
 mod chat_message_window;
 mod chat_model_preferences;
+mod chat_queue_dispatch;
 mod chat_queue_reads;
 mod chat_recovery_status;
 mod chat_sync_changes;
@@ -21,6 +23,7 @@ mod embed_scoped_reads;
 mod health_event_write;
 mod health_events;
 mod inference_dispatch_receipt;
+mod inference_outbox_release;
 mod inspiration_audit;
 mod inspiration_defaults;
 mod inspiration_interactions;
@@ -56,6 +59,7 @@ mod user_inspiration_opened;
 mod user_inspiration_write;
 mod user_inspirations;
 mod workflow_authoring_reads;
+mod workflow_run_admission;
 mod workflow_run_status;
 mod write_accountability;
 
@@ -529,6 +533,38 @@ async fn run() -> Result<(), StartupError> {
         )?;
         let pool = postgres::connect_read_workload(&url, 4).await?;
         router = router.merge(storage_metering::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(inference_outbox_release::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, 4).await?;
+        router = router.merge(account_access_identity::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(workflow_run_admission::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_QUEUE_DISPATCH_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_CHAT_QUEUE_DISPATCH_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(chat_queue_dispatch::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL")? {
         let token = register_token(

@@ -42,6 +42,7 @@ itself) can move module by module.
 | chat message version bump (migration 0036) | 21 Dec | no | `switch --area chat-message-version --to directus` |
 | `directus_users.is_admin` projection (migration 0037) | 21 Dec | no | `switch --area server-admin-projection --to directus` |
 | chat sync log retention (migration 0038) | 21 Dec | no | `switch --area chat-sync-retention --to directus` |
+| Personal charge commit (migrations 0050 and 0051) | 21 Dec 12:18 on API, later on workers | no | `switch --area personal-charge-write --to directus` |
 | authoritative Personal Memory snapshots (migration 0023) | 20 Dec | no | `switch --area privacy-snapshot --to directus` |
 
 None is deletable yet: no area has shipped in a release.
@@ -184,6 +185,15 @@ None is deletable yet: no area has shipped in a release.
   follow-up adds an explicit gateway denial and checks the denial in the Items
   suite. [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50707616657/job/156470643234)
 
+### Personal charge commit
+
+- The API, workers and scheduler route Personal debits through the Rust charge writer. The
+  `commit_personal_charge` branch in `sub-chat-orchestration-transaction` and
+  its Python routing fallback remain available for rollback. Refund routing is separate.
+- Dev revision `37a3540` charged one credit, recorded one encrypted Code usage
+  row, and returned the same receipt on replay. The full-schema charge and
+  refund parity checks also passed. [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50794746391/job/156753637661)
+
 ## Still on Directus (not retired)
 
 - The audit-policy check found activity and revision history for the trial
@@ -210,7 +220,7 @@ None is deletable yet: no area has shipped in a release.
 - `/items` writes for ordinary billing records, credits and settlement.
   Ordinary billing records have a separately permissioned writer in test.
   Signup and payment journeys use the release chat's isolated test-mode suite.
-- Chat admission, send-queue mutations, credit reservation, charge commit,
+- Chat admission, send-queue mutations, credit reservation, other charge commits,
   recovery mutations, and embed version writes still use Directus extensions. Chat archive
   retention, workflow runtime and authoring transitions, and storage and
   provider metering also retain their legacy transaction paths.

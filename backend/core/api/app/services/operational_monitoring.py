@@ -21,6 +21,8 @@ from typing import Any, Iterable, Mapping
 
 import httpx
 
+from backend.core.api.app.services.directus.items_gateway_routing import legacy_read_headers
+
 from backend.core.api.app.services.purchase_settlement_ledger import (
     PURCHASE_SETTLEMENT_COLLECTION,
     ensure_purchase_ledger_watermark,
@@ -658,12 +660,12 @@ async def _directus_count(
     ]
     if extra_filter:
         filters.append(extra_filter)
-    token = await directus_service.ensure_auth_token(admin_required=True)
+    url = f"{directus_service.base_url}/items/{collection}"
+    headers = await legacy_read_headers(directus_service, url, admin_required=True)
     response = await directus_service._make_api_request(
-        "GET",
-        f"{directus_service.base_url}/items/{collection}",
+        "GET", url,
         params={"limit": 1, "meta": "filter_count", "filter": json.dumps({"_and": filters})},
-        headers={"Authorization": f"Bearer {token}"},
+        headers=headers,
     )
     response.raise_for_status()
     return int(response.json().get("meta", {}).get("filter_count", 0) or 0)
@@ -675,12 +677,12 @@ async def _directus_current_count(
     *,
     filters: dict[str, Any],
 ) -> int:
-    token = await directus_service.ensure_auth_token(admin_required=True)
+    url = f"{directus_service.base_url}/items/{collection}"
+    headers = await legacy_read_headers(directus_service, url, admin_required=True)
     response = await directus_service._make_api_request(
-        "GET",
-        f"{directus_service.base_url}/items/{collection}",
+        "GET", url,
         params={"limit": 1, "meta": "filter_count", "filter": json.dumps(filters)},
-        headers={"Authorization": f"Bearer {token}"},
+        headers=headers,
     )
     response.raise_for_status()
     return int(response.json().get("meta", {}).get("filter_count", 0) or 0)

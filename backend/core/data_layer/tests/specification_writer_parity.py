@@ -70,10 +70,10 @@ def main() -> None:
             owner = None if team else sha('owner')
             team_hash = sha('team') if team else None
             db.execute(
-                'INSERT INTO projects (id, project_id, hashed_user_id, hashed_team_id, encrypted_name, '
-                'encrypted_description, encrypted_icon, encrypted_color, created_at, updated_at, last_opened_at) '
-                'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 1, 1, 1)',
-                (uuid4(), project, owner, team_hash, 'ciphertext-name', 'ciphertext-description',
+                'INSERT INTO projects (id, project_id, hashed_user_id, hashed_team_id, created_by_user_hash, '
+                'encrypted_name, encrypted_description, encrypted_icon, encrypted_color, created_at, updated_at, '
+                'last_opened_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 1, 1, 1)',
+                (uuid4(), project, owner, team_hash, sha('owner'), 'ciphertext-name', 'ciphertext-description',
                  'ciphertext-icon', 'ciphertext-color'),
             )
             wrappers = [{'key_type': 'project', 'hashed_project_id': sha(project),

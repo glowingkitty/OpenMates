@@ -13,10 +13,14 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any
+
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
 
 
 logger = logging.getLogger(__name__)
+_RUN_ADMISSION_OPERATIONS = frozenset({"accept_manual_run", "start_accepted_run", "request_run_cancellation"})
 WORKFLOW_RUNTIME_OPERATIONS = frozenset(
     {
         "list_due_triggers",
@@ -30,6 +34,11 @@ WORKFLOW_RUNTIME_OPERATIONS = frozenset(
         "reconcile_stale_workflow_state",
     }
 )
+
+
+@lru_cache(maxsize=1)
+def _run_admission_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_WORKFLOW_RUN_ADMISSION_BACKEND", "OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_TOKEN")
 
 
 class WorkflowRuntimeProtocolError(RuntimeError):
@@ -53,16 +62,19 @@ class WorkflowRuntimeService:
         if not isinstance(data, Mapping):
             raise TypeError("Workflow runtime operation data must be a mapping")
 
-        internal_token = os.getenv("INTERNAL_API_SHARED_TOKEN")
-        if not internal_token:
-            raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for workflow runtime transactions")
-
-        response = await self._directus._make_api_request(
-            "POST",
-            f"{self._directus.base_url.rstrip('/')}/workflow-runtime-transaction",
-            headers={"X-Internal-Service-Token": internal_token},
-            json={"operation": operation, "data": {"protocol_version": 1, **dict(data)}},
-        )
+        body = {"protocol_version": 1, **dict(data)}
+        if operation in _RUN_ADMISSION_OPERATIONS and (writer := _run_admission_writer()) is not None:
+            response = await writer.post(f"/internal/v1/workflow-run-admission/{operation}", json=body)
+        else:
+            internal_token = os.getenv("INTERNAL_API_SHARED_TOKEN")
+            if not internal_token:
+                raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for workflow runtime transactions")
+            response = await self._directus._make_api_request(
+                "POST",
+                f"{self._directus.base_url.rstrip('/')}/workflow-runtime-transaction",
+                headers={"X-Internal-Service-Token": internal_token},
+                json={"operation": operation, "data": body},
+            )
         try:
             payload = response.json()
         except (TypeError, ValueError) as exc:

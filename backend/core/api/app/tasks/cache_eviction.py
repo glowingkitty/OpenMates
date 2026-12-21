@@ -3,6 +3,7 @@ import os
 import redis # Sync redis client for scan_iter and ttl
 from backend.core.api.app.tasks.celery_config import app
 from backend.core.api.app.services.directus.directus import DirectusService # Import DirectusService class directly
+from backend.core.api.app.services.directus.items_gateway_routing import prefetch_legacy_credentials
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.schemas.chat import CachedChatVersions, CachedChatListItemData
 import asyncio
@@ -59,7 +60,7 @@ async def persist_draft_to_directus_task(user_id: str, chat_id: str, encrypted_d
     """
     logger.info(f"Task persist_draft_to_directus_task: Persisting draft for chat {chat_id} (user: {user_id}), version: {cached_draft_version}")
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    await prefetch_legacy_credentials(directus_service)
     
     update_payload = {
         "draft_content": encrypted_draft_md, # This is the field name in Directus chats.yml
@@ -141,7 +142,7 @@ def periodic_draft_persistence_scan(self):
                     # Fetch draft_version_db from Directus (async)
                     # This requires DirectusService and a method in chat_methods
                     directus_service_instance = DirectusService() # Create a new instance for this async context
-                    asyncio.run(directus_service_instance.ensure_auth_token())
+                    asyncio.run(prefetch_legacy_credentials(directus_service_instance))
                     # Assuming get_chat_metadata can fetch the required 'draft_version_db' if it's in CHAT_METADATA_FIELDS
                     # or if CHAT_METADATA_FIELDS is adjusted.
                     # If 'draft_version_db' is not typically part of general metadata, a more specific method might be needed.

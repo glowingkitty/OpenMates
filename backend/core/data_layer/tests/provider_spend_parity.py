@@ -98,6 +98,16 @@ def main() -> None:
             "UPDATE provider_credit_pools SET expires_at = %s WHERE id IN (%s, %s)",
             (now - timedelta(days=70, minutes=1), pool, alternate_pool),
         )
+        # The generic sweep seeder fills these text-stored amount columns with
+        # placeholder words. Real pools are written only through the validated
+        # writer; Rust refuses malformed amounts instead of projecting NaN.
+        db.execute(
+            "DELETE FROM provider_credit_pools WHERE id NOT IN (%s, %s) AND NOT ("
+            "grant_microusd ~ '^[0-9]+$' AND remaining_microusd ~ '^[0-9]+$' AND "
+            "coalesce(tracked_commitment_microusd, '0') ~ '^[0-9]+$' AND "
+            "coalesce(monthly_grant_microusd, '0') ~ '^[0-9]+$')",
+            (pool, alternate_pool),
+        )
         old_list, new_list = check(directus("list")), check(native("list"))
         assert old_list == new_list
         projected = next(row for row in new_list["pools"] if row["id"] == pool)

@@ -22,6 +22,7 @@ from fastapi import HTTPException
 
 from backend.core.api.app.tasks.celery_config import app
 from backend.core.api.app.services.directus import DirectusService
+from backend.core.api.app.services.directus.items_gateway_routing import prefetch_legacy_credentials
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.utils.encryption import EncryptionService
 from backend.core.api.app.services.billing_service import (
@@ -694,7 +695,7 @@ async def _async_charge_storage_fees() -> dict[str, Any]:
         "users_expired": 0, "periods_waived": 0,
     }
     try:
-        await directus.ensure_auth_token()
+        await prefetch_legacy_credentials(directus)
         await secrets.initialize()
         email_service = EmailTemplateService(secrets_manager=secrets)
         from backend.core.api.app.services.storage_usage_metering import StorageUsageMeteringService
@@ -758,7 +759,7 @@ async def _async_retry_storage_warning_deliveries() -> dict[str, int | str]:
     metering = StorageUsageMeteringService(directus)
     summary: dict[str, int | str] = {"examined": 0, "warnings_delivered": 0, "errors": 0}
     try:
-        await directus.ensure_auth_token()
+        await prefetch_legacy_credentials(directus)
         await secrets.initialize()
         email_service = EmailTemplateService(secrets_manager=secrets)
         # This task runs every two minutes. Bound all provider-capable phases

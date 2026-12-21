@@ -15,6 +15,7 @@ from datetime import datetime, timezone, timedelta
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, model_validator # Import BaseModel and Field for response models
 
 from backend.core.api.app.services.directus import DirectusService
+from backend.core.api.app.services.directus.items_gateway_routing import legacy_read_headers
 from backend.core.api.app.services.direct_chat_access import is_personal_retention_chat
 from backend.core.api.app.services.issue_report_screenshots import (
     MAX_ISSUE_SCREENSHOTS,
@@ -6423,9 +6424,8 @@ async def get_chat_stats(
     logger.info(f"[ChatStats] Fetching total count for user {user_id}")
 
     try:
-        token = await directus_service.ensure_auth_token(admin_required=False)
-        headers = {"Authorization": f"Bearer {token}"}
         url = f"{directus_service.base_url}/items/chats"
+        headers = await legacy_read_headers(directus_service, url, admin_required=False)
         # Use aggregate[count]=* — meta=total_count ignores filters and always
         # returns the collection total, making it useless for per-user counts.
         params = {
@@ -6479,9 +6479,8 @@ async def preview_old_chats(
     )
 
     try:
-        token = await directus_service.ensure_auth_token(admin_required=False)
-        headers = {"Authorization": f"Bearer {token}"}
         url = f"{directus_service.base_url}/items/chats"
+        headers = await legacy_read_headers(directus_service, url, admin_required=False)
         # Use aggregate[count]=* — meta=total_count ignores filters and always
         # returns the collection total, not the filtered count.
         # older_than_days=0 means "all chats" — omit the date filter.

@@ -5,6 +5,8 @@ Celery tasks for flushing cached server statistics to Directus.
 import logging
 import asyncio
 import json
+
+from backend.core.api.app.services.directus.items_gateway_routing import legacy_read_headers
 from datetime import datetime, date
 
 from backend.core.api.app.tasks.celery_config import app
@@ -73,8 +75,7 @@ async def run_flush_server_stats(task: BaseServiceTask):
                     ]
                 })
             }
-            admin_token = await task.directus_service.ensure_auth_token(admin_required=True)
-            headers = {"Authorization": f"Bearer {admin_token}"}
+            headers = await legacy_read_headers(task.directus_service, url, admin_required=True)
             resp = await task.directus_service._make_api_request("GET", url, params=params, headers=headers)
             if resp.status_code == 200:
                 active_subs_count = resp.json().get('meta', {}).get('filter_count', 0)

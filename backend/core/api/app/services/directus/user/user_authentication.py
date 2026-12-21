@@ -153,18 +153,14 @@ async def login_user(self, email: str, password: str) -> Tuple[bool, Optional[Di
 
         logger.info("Got access token from login")
 
-        # Step 2: Use access token to get user data
+        # Step 2: Verify the authenticated account.
+        from backend.core.api.app.services.directus.account_access_identity_client import read_login_account
+
         async with httpx.AsyncClient() as client:
-            user_response = await client.get(
-                f"{self.base_url}/users/me",
-                headers={"Authorization": f"Bearer {access_token}"}
-            )
-            
-            if user_response.status_code != 200:
-                logger.error(f"Failed to get user data: {user_response.status_code}")
+            user_status, user_data = await read_login_account(client, self.base_url, access_token)
+            if user_status != 200:
+                logger.error("Failed to get user data: %s", user_status)
                 return False, None, "Failed to get user data"
-                
-            user_data = user_response.json().get("data", {})
             
             # Step 3: Decrypt user data if needed
             vault_key_id = user_data.get("vault_key_id")
@@ -579,18 +575,16 @@ async def login_user_with_lookup_hash(
                 
             logger.info(f"Created session for user {user_id}")
             
-            # Step 2: Use access token to get full user data (like in login_user)
+            # Step 2: Check that the session belongs to the account that supplied the proof.
+            from backend.core.api.app.services.directus.account_access_identity_client import read_login_account
+
             async with httpx.AsyncClient() as client:
-                user_response = await client.get(
-                    f"{self.base_url}/users/me",
-                    headers={"Authorization": f"Bearer {access_token}"}
+                user_status, user_data = await read_login_account(
+                    client, self.base_url, access_token, expected_account=user_id,
                 )
-                
-                if user_response.status_code != 200:
-                    logger.error(f"Failed to get user data: {user_response.status_code}")
+                if user_status != 200:
+                    logger.error("Failed to get user data: %s", user_status)
                     return False, None, "Failed to get user data"
-                    
-                user_data = user_response.json().get("data", {})
                 
                 # Step 3: Decrypt user data if needed (like in login_user)
                 # IMPORTANT: Preserve encrypted_email_address for caching and later use

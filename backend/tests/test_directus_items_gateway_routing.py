@@ -8,6 +8,8 @@ import pytest
 
 from backend.core.api.app.services.directus import items_gateway_routing
 from backend.core.api.app.services.directus.api_methods import _make_api_request
+from backend.core.api.app.services.directus.user.device_management import add_user_device_hash
+from backend.core.api.app.services.directus.user.user_lookup import add_user_lookup_hash
 
 TOKEN = "a" * 64
 
@@ -109,6 +111,61 @@ async def test_profile_writes_use_the_scoped_transport_and_keep_mixed_updates_to
         assert [str(request.url) for request in mixed] == [url]
         assert len(profile_requests) == 1
         service.ensure_auth_token.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_native_reads_and_worker_startup_need_no_cms_credentials(monkeypatch):
+    service = _service()
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_COLLECTIONS", "chats")
+    await items_gateway_routing.prefetch_legacy_credentials(service)
+    assert await items_gateway_routing.legacy_read_headers(
+        service, f"{service.base_url}/items/chats", admin_required=True,
+    ) == {}
+    service.ensure_auth_token.assert_not_awaited()
+
+    assert await items_gateway_routing.legacy_read_headers(
+        service, f"{service.base_url}/items/embeds", admin_required=True,
+    ) == {"Authorization": "Bearer directus-token"}
+    service.ensure_auth_token.assert_awaited_once_with(admin_required=True)
+    service.ensure_auth_token.reset_mock()
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "directus")
+    await items_gateway_routing.prefetch_legacy_credentials(service)
+    service.ensure_auth_token.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
+async def test_device_and_lookup_helpers_use_the_scoped_security_writer(monkeypatch):
+    seen = []
+    account = "7e46f644-197d-40c3-85cb-1cd279a21098"
+    service = _service()
+    service._make_api_request = _make_api_request.__get__(service)
+    service.cache = type("Cache", (), {
+        "get_user_by_id": AsyncMock(return_value={"connected_devices": "[]"}),
+        "update_user": AsyncMock(return_value=True),
+    })()
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_COLLECTIONS", "directus_users")
+
+    def handle(request):
+        seen.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(204)
+
+    def lookup(_request):
+        return httpx.Response(200, json={"data": {"lookup_hashes": []}})
+
+    async with (
+        httpx.AsyncClient(base_url="http://data:8073", transport=httpx.MockTransport(lookup)) as reader,
+        httpx.AsyncClient(base_url="http://data:8073", transport=httpx.MockTransport(handle)) as writer,
+    ):
+        monkeypatch.setattr(items_gateway_routing, "_client", reader)
+        service._account_security_client = writer
+        assert (await add_user_device_hash(service, account, "fixture-device"))[0]
+        assert (await add_user_lookup_hash(service, account, "fixture-lookup"))[0]
+    assert [path for path, _ in seen] == [f"/internal/v1/account-security-metadata/{account}"] * 2
+    assert json.loads(seen[0][1]["connected_devices"])[0]["hash"] == "fixture-device"
+    assert seen[1][1] == {"lookup_hashes": ["fixture-lookup"]}
+    service.ensure_auth_token.assert_not_awaited()
 
 
 @pytest.mark.asyncio

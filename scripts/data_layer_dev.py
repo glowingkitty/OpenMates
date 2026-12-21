@@ -376,7 +376,7 @@ AREAS = {
         "directus": {"OPENMATES_PERSONAL_REFUND_BACKEND": "directus"},
     },
     "account-session-refresh": {
-        "migration_through": "0041_account_session_refresh.sql",
+        "migration_through": "0057_account_session_account_key.sql",
         "workloads": (
             Workload("openmates_account_session_refresh", "om_data_account_session_refresh",
                      "OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL",
@@ -436,7 +436,7 @@ AREAS = {
         "directus": {"OPENMATES_SPECIFICATION_WRITE_BACKEND": "directus"},
     },
     "account-session-login": {
-        "migration_through": "0048_account_session_login.sql",
+        "migration_through": "0057_account_session_account_key.sql",
         "workloads": (
             Workload("openmates_account_session_login", "om_data_account_session_login",
                      "OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_DATABASE_URL", "OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_TOKEN"),
@@ -461,6 +461,42 @@ AREAS = {
         ),
         "rust": {"OPENMATES_PERSONAL_CHARGE_WRITE_BACKEND": "rust"},
         "directus": {"OPENMATES_PERSONAL_CHARGE_WRITE_BACKEND": "directus"},
+    },
+    "inference-outbox-release": {
+        "migration_through": "0052_inference_outbox_release.sql",
+        "workloads": (
+            Workload("openmates_inference_outbox_release", "om_data_inference_outbox_release",
+                     "OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_DATABASE_URL", "OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_INFERENCE_OUTBOX_RELEASE_BACKEND": "rust"},
+        "directus": {"OPENMATES_INFERENCE_OUTBOX_RELEASE_BACKEND": "directus"},
+    },
+    "account-access-identity": {
+        "migration_through": "0053_account_access_identity.sql",
+        "workloads": (
+            Workload("openmates_account_access_identity", "om_data_account_access_identity",
+                     "OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_DATABASE_URL", "OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_ACCESS_IDENTITY_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_ACCESS_IDENTITY_BACKEND": "directus"},
+    },
+    "workflow-run-admission": {
+        "migration_through": "0054_workflow_run_admission.sql",
+        "workloads": (
+            Workload("openmates_workflow_run_admission", "om_data_workflow_run_admission",
+                     "OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_DATABASE_URL", "OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_WORKFLOW_RUN_ADMISSION_BACKEND": "rust"},
+        "directus": {"OPENMATES_WORKFLOW_RUN_ADMISSION_BACKEND": "directus"},
+    },
+    "chat-queue-dispatch": {
+        "migration_through": "0055_chat_queue_dispatch.sql",
+        "workloads": (
+            Workload("openmates_chat_queue_dispatch", "om_data_chat_queue_dispatch",
+                     "OPENMATES_DATA_CHAT_QUEUE_DISPATCH_DATABASE_URL", "OPENMATES_DATA_CHAT_QUEUE_DISPATCH_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_QUEUE_DISPATCH_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_QUEUE_DISPATCH_BACKEND": "directus"},
     },
 }
 

@@ -13,6 +13,7 @@ from typing import Optional
 
 from backend.core.api.app.tasks.celery_config import app
 from backend.core.api.app.services.directus import DirectusService
+from backend.core.api.app.services.directus.items_gateway_routing import prefetch_legacy_credentials
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.pending_embed_notices import clear_pending_embed_notice
 from backend.core.api.app.schemas.chat import CachedChatListItemData, CachedChatVersions
@@ -187,7 +188,7 @@ async def _async_cleanup_expired_chat_recovery_jobs() -> dict[str, Any]:
     from backend.core.api.app.services.chat_recovery_service import ChatRecoveryProtocolError
 
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    await prefetch_legacy_credentials(directus_service)
     try:
         result = await cleanup_expired_recovery_jobs(directus_service=directus_service)
         result["direct_completion_reconcile"] = (
@@ -217,7 +218,7 @@ async def _async_cleanup_expired_account_exports() -> dict[str, int]:
     from backend.core.api.app.services.account_export_service import AccountExportService
 
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    await prefetch_legacy_credentials(directus_service)
     service = AccountExportService(directus_service=directus_service)
     return await service.purge_expired_exports()
 
@@ -263,7 +264,7 @@ async def _async_persist_chat_title_task(
     """
     logger.info(f"Task _async_persist_chat_title_task (task_id: {task_id}): Persisting title for chat {chat_id}, version: {title_v}")
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    await prefetch_legacy_credentials(directus_service)
 
     # OPE-314: Validate that the title was encrypted with the correct key
     if encrypted_chat_key:
@@ -395,7 +396,7 @@ async def _async_persist_chat_pinned_task(chat_id: str, pinned: bool, task_id: s
         f"Persisting pinned={pinned} for chat {chat_id}"
     )
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    await prefetch_legacy_credentials(directus_service)
 
     fields_to_update = {"pinned": pinned}
 
@@ -458,7 +459,7 @@ async def _async_persist_chat_active_focus_id_task(
     """
     logger.info(f"Task _async_persist_chat_active_focus_id_task (task_id: {task_id}): Persisting active_focus_id for chat {chat_id}")
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    await prefetch_legacy_credentials(directus_service)
 
     fields_to_update = {
         "encrypted_active_focus_id": encrypted_active_focus_id,
@@ -542,7 +543,7 @@ async def _async_persist_user_draft_task(
             await cache_service.close()
 
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    await prefetch_legacy_credentials(directus_service)
 
     try:
         existing_draft = await directus_service.chat.get_user_draft_from_directus(
@@ -692,7 +693,7 @@ async def _async_persist_new_chat_message_task(
     directus_service = DirectusService()
 
     try:
-        await directus_service.ensure_auth_token()
+        await prefetch_legacy_credentials(directus_service)
 
         # CRITICAL: Update sync cache FIRST (cache has priority!)
         # This ensures new chats/messages are immediately available for other devices
@@ -1065,7 +1066,7 @@ async def _async_persist_chat_and_draft_on_logout(
         directus_service = DirectusService()
         cache_service = CacheService()
 
-        await directus_service.ensure_auth_token()
+        await prefetch_legacy_credentials(directus_service)
 
         # 1. Ensure Chat Exists
         chat_metadata = await directus_service.chat.get_chat_metadata(chat_id)
@@ -1240,7 +1241,7 @@ async def _async_persist_delete_chat(
     directus_service = DirectusService()
 
     try:
-        await directus_service.ensure_auth_token()
+        await prefetch_legacy_credentials(directus_service)
 
         # A client retry must never recreate an explicitly deleted chat.
         from backend.core.api.app.services.chat_deletion_fence import require_chat_deletion_fence
@@ -1559,7 +1560,7 @@ async def _async_persist_delete_message(
     directus_service = DirectusService()
 
     try:
-        await directus_service.ensure_auth_token()
+        await prefetch_legacy_credentials(directus_service)
 
         # An archived page remains readable after a hot-row-only deletion. Promote
         # exactly that verified page before deleting the requested message.
@@ -1885,7 +1886,7 @@ async def _async_persist_ai_response_to_directus(
     )
 
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    await prefetch_legacy_credentials(directus_service)
 
     def exact_persisted_assistant(row: Any) -> bool:
         return bool(
@@ -2283,7 +2284,7 @@ async def _async_persist_encrypted_chat_metadata(
     )
 
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    await prefetch_legacy_credentials(directus_service)
 
     try:
         # Check if chat exists
@@ -2852,7 +2853,7 @@ async def _async_persist_new_chat_suggestions(
     )
 
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    await prefetch_legacy_credentials(directus_service)
 
     now_ts = int(datetime.now(timezone.utc).timestamp())
 
@@ -3015,7 +3016,7 @@ async def _async_cleanup_uncompleted_signups_task(task_id: str):
     """
     logger.info(f"Task _async_cleanup_uncompleted_signups_task (task_id: {task_id}): Starting cleanup")
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    await prefetch_legacy_credentials(directus_service)
     
     from datetime import datetime, timedelta, timezone
     import json
@@ -3200,7 +3201,7 @@ async def _async_persist_embed_fallback(
     )
 
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    await prefetch_legacy_credentials(directus_service)
 
     # Step 1: Read any persisted snapshot. Version comparison happens after the
     # cached snapshot is loaded so later server-published versions are not skipped.
@@ -3524,7 +3525,7 @@ async def _async_process_pending_embeds(task_id: str):
         total_processed = 0
         total_resent = 0
         directus_service = DirectusService()
-        await directus_service.ensure_auth_token()
+        await prefetch_legacy_credentials(directus_service)
 
         for user_id in user_ids:
             try:

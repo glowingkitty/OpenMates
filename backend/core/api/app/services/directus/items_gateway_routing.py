@@ -14,6 +14,7 @@ no-retry rule for non-idempotent writes stays in `_make_api_request`.
 
 import os
 import re
+from typing import Any
 
 import httpx
 
@@ -108,6 +109,20 @@ def routes_to_gateway(method: str, url: str, base_url: str | None) -> bool:
         return False
     allowed = _allowed_collections()
     return "*" in allowed or collection in allowed
+
+
+async def prefetch_legacy_credentials(service: Any) -> None:
+    """Keep legacy task startup authentication while Rust mode authenticates each actual request."""
+    if os.getenv(BACKEND_SWITCH, "directus") != "rust":
+        await service.ensure_auth_token()
+
+
+async def legacy_read_headers(service: Any, url: str, *, admin_required: bool) -> dict[str, str]:
+    """Attach the CMS credential only to reads that still use the CMS transport."""
+    if routes_to_gateway("GET", url, service.base_url):
+        return {}
+    token = await service.ensure_auth_token(admin_required=admin_required)
+    return {"Authorization": f"Bearer {token}"}
 
 
 def resolve(

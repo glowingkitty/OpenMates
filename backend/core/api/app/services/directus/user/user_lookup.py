@@ -392,9 +392,11 @@ async def add_user_lookup_hash(self, user_id: str, lookup_hash: str) -> Tuple[bo
         update_url = f"{self.base_url}/users/{user_id}"
         update_data = {"lookup_hashes": lookup_hashes}
         
-        update_response = await self._make_api_request("PATCH", update_url, json=update_data)
+        update_response = await self._make_api_request(
+            "PATCH", update_url, json=update_data, account_profile_write=True,
+        )
         
-        if update_response.status_code == 200:
+        if update_response.status_code in (200, 204):
             return True, "Lookup hash added successfully"
         else:
             error_msg = f"Failed to update user lookup hashes: {update_response.status_code} - {update_response.text}"

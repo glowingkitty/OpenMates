@@ -132,9 +132,9 @@ async def add_user_device_hash(
 
                 user_url = f"{self.base_url}/users/{user_id}"
                 patch_response = await self._make_api_request(
-                    "PATCH", user_url, json={"connected_devices": serialized}
+                    "PATCH", user_url, json={"connected_devices": serialized}, account_profile_write=True,
                 )
-                if patch_response.status_code == 200:
+                if patch_response.status_code in (200, 204):
                     logger.info(f"Updated connected_devices in Directus for user {user_id}")
                     return True, "Device information updated successfully"
                 else:
