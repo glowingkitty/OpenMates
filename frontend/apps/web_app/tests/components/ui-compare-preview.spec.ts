@@ -72,10 +72,12 @@ test('a new component shows an empty before side and unknown proposals say so', 
 
 
 // contract-test: tooling
-test('shows calibrated Live Activity surfaces and previews transitions and actions', async ({ page }, testInfo) => {
+test('shows one Live Activity with waiting chats first and an expiring Stop confirmation', async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 900, height: 1100 });
 	await page.goto(liveActivitiesRoute + '?chrome=0&theme=light&width=420');
 	await expect(page.getByTestId('component-preview-canvas')).toHaveAttribute('data-preview-ready', 'true', { timeout: 30_000 });
+	await page.clock.install();
+
 	const preview = page.getByTestId('live-activities-preview');
 	const lock = preview.getByTestId('live-lock-screen');
 	const expanded = preview.getByTestId('live-expanded');
@@ -83,12 +85,18 @@ test('shows calibrated Live Activity surfaces and previews transitions and actio
 	const minimal = preview.getByTestId('live-minimal');
 	const watch = preview.getByTestId('live-watch');
 
-	await expect(lock).toContainText('Kitchen renovation');
-	await expect(lock).toContainText('Waiting for you');
-	await expect(expanded.getByRole('button', { name: 'Open to reply' })).toBeVisible();
-	await expect(compact).toBeVisible();
-	await expect(minimal).toBeVisible();
-	await expect(watch).toContainText('Waiting for you');
+	await expect(lock.getByRole('listitem')).toHaveCount(3);
+	await expect(lock.getByRole('listitem').nth(0)).toContainText('Kitchen renovation');
+	await expect(lock.getByRole('listitem').nth(1)).toContainText('Monthly budget');
+	await expect(lock.getByRole('listitem').nth(2)).toContainText('Release notes');
+	await expect(lock.getByTestId('lock-overflow')).toHaveText('+2 more');
+	await expect(expanded.getByRole('listitem')).toHaveCount(2);
+	await expect(expanded.getByTestId('expanded-overflow')).toHaveText('+3 more');
+	await expect(compact).toHaveAccessibleName('5 running chats, 2 waiting for you · Open Running chats');
+	await expect(minimal).toHaveAccessibleName('5 running chats, 2 waiting for you · Open Running chats');
+	await expect(watch).toContainText('2 waiting for you');
+	await expect(preview).toContainText('finished its turn with a question or choice for you, or needs your approval');
+
 	for (const panel of [lock, expanded]) {
 		const bounds = await panel.boundingBox();
 		expect(bounds?.width).toBeCloseTo(371);
@@ -99,46 +107,55 @@ test('shows calibrated Live Activity surfaces and previews transitions and actio
 	expect((await minimal.boundingBox())?.width).toBeCloseTo(36.67, 1);
 	expect((await watch.boundingBox())?.width).toBeCloseTo(152);
 	expect((await watch.boundingBox())?.height).toBeCloseTo(69.5);
-	await testInfo.attach('local-waiting-desktop', { body: await preview.screenshot(), contentType: 'image/png' });
+	const stop = lock.getByTestId('lock-stop-kitchen');
+	const open = lock.getByTestId('lock-open-kitchen');
+	const stopBounds = await stop.boundingBox();
+	const openBounds = await open.boundingBox();
+	expect(stopBounds && openBounds && stopBounds.x < openBounds.x).toBe(true);
+	await testInfo.attach('combined-list-desktop', { body: await preview.screenshot(), contentType: 'image/png' });
 
-	await preview.getByRole('button', { name: 'Another device' }).click();
-	await expect(lock).toContainText('Chat running');
-	await expect(preview.getByText('Kitchen renovation', { exact: true })).toHaveCount(0);
-	await expect(lock).toContainText('Web search');
-	await testInfo.attach('remote-generic', { body: await lock.screenshot(), contentType: 'image/png' });
-	await lock.getByRole('button', { name: 'Open chat' }).click();
-	await expect(lock).toContainText('Kitchen renovation');
-	await expect(preview.getByRole('status')).toContainText('after sign-in and chat access checks');
+	await stop.click();
+	await expect(stop).toHaveAccessibleName('Tap again to stop Kitchen renovation');
+	await expect(expanded.getByTestId('expanded-stop-kitchen')).toHaveAccessibleName('Tap again to stop Kitchen renovation');
+	await expect(lock.getByTestId('lock-row-kitchen')).toContainText('Tap again to stop');
+	await expect(lock.getByRole('listitem')).toHaveCount(3);
+	await testInfo.attach('stop-armed', { body: await lock.screenshot(), contentType: 'image/png' });
+	await page.clock.fastForward(4100);
+	await expect(stop).toHaveAccessibleName('Stop Kitchen renovation');
+	await expect(lock.getByTestId('lock-row-kitchen')).toBeVisible();
 
-	for (const phase of ['Thinking', 'Writing', 'Done', 'Failed']) {
-		await preview.getByLabel('Chat state').selectOption({ label: phase });
-		await expect(lock.getByText(phase, { exact: true })).toBeVisible();
-	}
-	await expect(lock.getByRole('button', { name: 'Stop' })).toHaveCount(0);
-	await preview.getByLabel('Chat state').selectOption('writing');
-	await lock.getByRole('button', { name: 'Stop' }).click();
-	await expect(lock.getByText('Stopped', { exact: true })).toBeVisible();
-	await expect(preview.getByRole('status')).toContainText('server confirmation');
-
-	await preview.getByRole('button', { name: 'Many chats' }).click();
-	await expect(lock).toContainText('3 more chats running');
-	await expect(lock).toContainText('1 waiting for you');
-	await expect(lock.getByRole('button', { name: 'Stop' })).toHaveCount(0);
-	await lock.getByRole('button', { name: 'View chats' }).click();
-	await expect(preview.getByRole('status')).toContainText('opens your running chats');
+	await stop.click();
+	await open.click();
+	await expect(preview.getByRole('status')).toContainText('opens Kitchen renovation');
+	await expect(stop).toHaveAccessibleName('Stop Kitchen renovation');
+	await stop.click();
+	await stop.click();
+	await expect(lock.getByTestId('lock-row-kitchen')).toHaveCount(0);
+	await expect(preview.getByRole('status')).toContainText('Kitchen renovation stopped');
+	await expect(lock.getByTestId('lock-overflow')).toHaveText('+1 more');
+	await expect(compact).toHaveAccessibleName('4 running chats, 1 waiting for you · Open Running chats');
+	await lock.getByTestId('lock-overflow').click();
+	await expect(preview.getByRole('status')).toHaveText('Preview: opens Running chats.');
 });
 
 // contract-test: tooling
-test('fits the phone preview and shows the overflow card in dark mode', async ({ page }, testInfo) => {
+test('fits the phone preview and keeps remote titles and Stop unavailable until local sync', async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 390, height: 1000 });
-	await page.goto(liveActivitiesRoute + '?chrome=0&theme=dark&width=326&variant=overflow');
+	await page.goto(liveActivitiesRoute + '?chrome=0&theme=dark&width=326&variant=remote');
 	await expect(page.getByTestId('component-preview-canvas')).toHaveAttribute('data-preview-ready', 'true', { timeout: 30_000 });
 	const preview = page.getByTestId('live-activities-preview');
-	await expect(preview.getByTestId('live-lock-screen')).toContainText('3 more chats running');
+	const lock = preview.getByTestId('live-lock-screen');
+	await expect(lock.getByRole('listitem').first()).toContainText('Chat 1');
+	await expect(preview.getByText('Kitchen renovation', { exact: true })).toHaveCount(0);
+	await expect(lock.getByRole('button', { name: 'Stop Chat 1' })).toBeDisabled();
 	for (const panel of ['live-lock-screen', 'live-expanded', 'live-watch', 'live-minimal', 'live-compact']) {
 		const bounds = await preview.getByTestId(panel).boundingBox();
 		expect(bounds?.x).toBeGreaterThanOrEqual(0);
 		expect(bounds && bounds.x + bounds.width).toBeLessThanOrEqual(390);
 	}
-	await testInfo.attach('overflow-phone-dark', { body: await preview.screenshot(), contentType: 'image/png' });
+	await testInfo.attach('remote-phone-dark', { body: await preview.screenshot(), contentType: 'image/png' });
+	await lock.getByRole('button', { name: 'Open Chat 1' }).click();
+	await expect(preview.getByRole('status')).toContainText('opens Running chats');
+	await expect(lock.getByRole('button', { name: 'Open Kitchen renovation' })).toBeVisible();
+	await expect(lock.getByRole('button', { name: 'Stop Kitchen renovation' })).toBeEnabled();
 });
