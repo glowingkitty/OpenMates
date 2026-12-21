@@ -46,6 +46,13 @@ def _message_version_writer() -> LoopBoundClient | None:
     return create_client("OPENMATES_CHAT_MESSAGE_VERSION_BACKEND", "OPENMATES_DATA_CHAT_MESSAGE_VERSION_TOKEN")
 
 
+@lru_cache(maxsize=1)
+def _inference_dispatch_writer() -> LoopBoundClient | None:
+    return create_client(
+        "OPENMATES_INFERENCE_DISPATCH_RECEIPT_BACKEND", "OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_TOKEN",
+    )
+
+
 def create_chat_cleanup_writer() -> httpx.AsyncClient | None:
     """Provision the independently scoped private call cleanup writer."""
     return create_client("OPENMATES_CHAT_CLEANUP_BACKEND", "OPENMATES_DATA_CHAT_CLEANUP_TOKEN")
@@ -494,6 +501,8 @@ class ChatRecoveryService:
             response = await queue_reader.post(f"/internal/v1/chat-queue-reads/{operation}", json=dict(data))
         elif operation == "advance_user_message_version" and (version_writer := _message_version_writer()) is not None:
             response = await version_writer.post("/internal/v1/chat-message-version", json=dict(data))
+        elif operation == "mark_outbox_dispatched" and (dispatch_writer := _inference_dispatch_writer()) is not None:
+            response = await dispatch_writer.post("/internal/v1/inference-dispatch-receipt", json=dict(data))
         elif (
             isinstance(cleanup_writer, (httpx.AsyncClient, LoopBoundClient))
             and operation == "update_call_cleanup_candidate"

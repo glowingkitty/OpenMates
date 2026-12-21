@@ -3,12 +3,17 @@
 import os
 from datetime import datetime, timezone
 from decimal import Decimal
+from functools import lru_cache
 from typing import Any
 
 import httpx
 
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client, create_sync_client
+
 _PATH = "/provider-spend-transaction/"
 _MAX_MICROUSD = 1_000_000_000_000
+_READS = frozenset({"list", "spend_history"})
+_WRITES = frozenset({"create_pool", "reconcile_pool", "set_paid", "set_budget", "bind_key", "reserve", "settle"})
 
 
 class ProviderSpendError(RuntimeError):
@@ -51,6 +56,32 @@ def _request(operation: str, data: dict[str, Any]) -> tuple[str, dict[str, Any]]
     }
 
 
+def _native_path(operation: str) -> tuple[str, str] | None:
+    if os.getenv("OPENMATES_PROVIDER_SPEND_BACKEND", "directus") == "directus":
+        return None
+    if operation in _READS:
+        return f"/internal/v1/provider-spend-reads/{operation}", "OPENMATES_DATA_PROVIDER_SPEND_READ_TOKEN"
+    if operation in _WRITES:
+        return f"/internal/v1/provider-spend-writes/{operation}", "OPENMATES_DATA_PROVIDER_SPEND_WRITE_TOKEN"
+    raise ProviderSpendError("Provider spend ledger rejected the request (invalid_operation)")
+
+
+@lru_cache(maxsize=2)
+def _native_async(credential: str) -> LoopBoundClient:
+    client = create_client("OPENMATES_PROVIDER_SPEND_BACKEND", credential)
+    if client is None:
+        raise ProviderSpendError("Provider spend ledger is unavailable")
+    return client
+
+
+@lru_cache(maxsize=2)
+def _native_sync(credential: str) -> httpx.Client:
+    client = create_sync_client("OPENMATES_PROVIDER_SPEND_BACKEND", credential)
+    if client is None:
+        raise ProviderSpendError("Provider spend ledger is unavailable")
+    return client
+
+
 def _response(response: httpx.Response) -> dict[str, Any]:
     try:
         payload = response.json()
@@ -71,15 +102,18 @@ def _response(response: httpx.Response) -> dict[str, Any]:
 
 
 class ProviderSpendLedger:
-    """Call the private Directus transaction endpoint with the service token."""
+    """Call the selected private supplier credit ledger."""
 
     def __init__(self, client: httpx.AsyncClient) -> None:
         self.client = client
 
     async def execute(self, operation: str, **data: Any) -> dict[str, Any]:
         """Run an accounting operation; never retry a dispatch reservation."""
-        url, request = _request(operation, data)
         try:
+            if (route := _native_path(operation)) is not None:
+                path, credential = route
+                return _response(await _native_async(credential).post(path, json={"protocol_version": 1, **data}))
+            url, request = _request(operation, data)
             return _response(await self.client.post(url, **request))
         except httpx.HTTPError as exc:
             raise ProviderSpendError("Provider spend ledger is unavailable") from exc
@@ -87,8 +121,11 @@ class ProviderSpendLedger:
 
 def execute_sync(client: httpx.Client, operation: str, **data: Any) -> dict[str, Any]:
     """Run the same transaction protocol from synchronous SDK boundaries."""
-    url, request = _request(operation, data)
     try:
+        if (route := _native_path(operation)) is not None:
+            path, credential = route
+            return _response(_native_sync(credential).post(path, json={"protocol_version": 1, **data}))
+        url, request = _request(operation, data)
         return _response(client.post(url, **request))
     except httpx.HTTPError as exc:
         raise ProviderSpendError("Provider spend ledger is unavailable") from exc

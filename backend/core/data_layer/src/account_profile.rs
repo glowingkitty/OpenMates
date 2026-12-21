@@ -1,4 +1,4 @@
-//! Private writes for ordinary account profile fields.
+//! Private writes for profile and separately permissioned security metadata.
 //! The Python account service owns the caller's authorization and cache state.
 
 use std::sync::Arc;
@@ -9,8 +9,8 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::patch,
 };
-use serde_json::Value;
-use sqlx::{PgPool, types::Json as SqlJson};
+use serde_json::{Value, value::RawValue};
+use sqlx::PgPool;
 use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
@@ -23,22 +23,56 @@ pub(crate) fn router(pool: PgPool, token: Zeroizing<String>) -> Router {
     Router::new()
         .route("/internal/v1/account-profiles/{id}", patch(update))
         .layer(DefaultBodyLimit::max(64 * 1024))
-        .with_state(Workload {
+        .with_state(workload(
+            pool,
+            token,
+            "SELECT public.openmates_patch_account_profile($1::text::uuid, $2::text::jsonb)",
+        ))
+}
+
+/// Register the dedicated workload for security metadata and mixed profile patches.
+pub(crate) fn security_metadata_router(pool: PgPool, token: Zeroizing<String>) -> Router {
+    Router::new()
+        .route("/internal/v1/account-security-metadata/{id}", patch(update))
+        .layer(DefaultBodyLimit::max(1024 * 1024))
+        .with_state(workload(
+            pool,
+            token,
+            "SELECT public.openmates_patch_account_security_metadata($1::text::uuid, $2::text::json)",
+        ))
+}
+
+#[derive(Clone)]
+struct AccountWriter {
+    workload: Workload,
+    statement: &'static str,
+}
+
+fn workload(pool: PgPool, token: Zeroizing<String>, statement: &'static str) -> AccountWriter {
+    AccountWriter {
+        workload: Workload {
             pool,
             read_token: Arc::new(token),
             permits: Arc::new(Semaphore::new(2)),
-        })
+        },
+        statement,
+    }
 }
 
 async fn update(
-    State(workload): State<Workload>,
+    State(AccountWriter {
+        workload,
+        statement,
+    }): State<AccountWriter>,
     headers: HeaderMap,
     Path(id): Path<String>,
-    body: Result<Json<Value>, JsonRejection>,
+    body: Result<Json<Box<RawValue>>, JsonRejection>,
 ) -> Result<StatusCode, StatusCode> {
     workload.authorize(&headers)?;
     let Json(changes) = body.map_err(|rejection| rejection.status())?;
-    if changes.as_object().is_none_or(|fields| fields.is_empty()) {
+    let fields =
+        serde_json::from_str::<Value>(changes.get()).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if fields.as_object().is_none_or(|fields| fields.is_empty()) {
         return Err(StatusCode::BAD_REQUEST);
     }
 
@@ -49,12 +83,10 @@ async fn update(
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let saved = tokio::time::timeout(
         REQUEST_TIMEOUT,
-        sqlx::query_scalar::<_, bool>(
-            "SELECT public.openmates_patch_account_profile($1::text::uuid, $2::jsonb)",
-        )
-        .bind(id)
-        .bind(SqlJson(changes))
-        .fetch_one(&workload.pool),
+        sqlx::query_scalar::<_, bool>(statement)
+            .bind(id)
+            .bind(changes.get())
+            .fetch_one(&workload.pool),
     )
     .await
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?

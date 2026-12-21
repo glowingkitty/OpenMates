@@ -404,9 +404,15 @@ async def refresh_token(self, refresh_token: str) -> Tuple[bool, Optional[Dict[s
     Returns (success, {"cookies": {...}, "data": {...}}, message)
     The response data may contain access_token in the JSON body.
     """
+    from backend.core.api.app.services.directus.account_session_refresh_client import (
+        native_refresh_client,
+        refresh_with_rust,
+    )
     from backend.core.api.app.utils.session_refresh import SessionRefreshUnavailable
 
     try:
+        if (native_client := native_refresh_client()) is not None:
+            return await refresh_with_rust(native_client, refresh_token)
         async with httpx.AsyncClient(timeout=2.0) as client:
             response = await client.post(
                 f"{self.base_url}/auth/refresh",

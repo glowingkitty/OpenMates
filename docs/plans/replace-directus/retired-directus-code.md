@@ -35,6 +35,13 @@ itself) can move module by module.
 | durable refresh credential revocation (migration 0028) | 21 Dec | no | `switch --area session-revocation --to directus` |
 | ordinary account profile updates (migration 0026) | 21 Dec | no | `switch --area account-profile --to directus` |
 | chat and Project Task sync commit hints (migration 0030) | 21 Dec | no | `switch --area sync-hints --to directus` |
+| workflow latest run-status write (migration 0031) | 21 Dec | no | `switch --area workflow-run-status --to directus` |
+| encrypted embed continuation reads (migration 0032) | 21 Dec | no | `switch --area embed-scoped-reads --to directus` |
+| pending and finished chat recovery status (migration 0033) | 21 Dec | no | `switch --area chat-recovery-status --to directus` |
+| chat send-queue reads (migration 0035) | 21 Dec | no | `switch --area chat-queue-reads --to directus` |
+| chat message version bump (migration 0036) | 21 Dec | no | `switch --area chat-message-version --to directus` |
+| `directus_users.is_admin` projection (migration 0037) | 21 Dec | no | `switch --area server-admin-projection --to directus` |
+| chat sync log retention (migration 0038) | 21 Dec | no | `switch --area chat-sync-retention --to directus` |
 | authoritative Personal Memory snapshots (migration 0023) | 20 Dec | no | `switch --area privacy-snapshot --to directus` |
 
 None is deletable yet: no area has shipped in a release.
@@ -143,10 +150,42 @@ None is deletable yet: no area has shipped in a release.
   and delivery retry. Both Rust listeners connected on dev.
   [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50702103378/job/156453122977)
 
+### Workflow latest run status and embed continuation
+
+- The latest-run-status operation in `workflow-runtime-transaction` and its
+  Python fallback remain for rollback. The Rust writer checks run ownership
+  and deletion fences before changing the status.
+- The `/scoped-read` branch of `embed-version-transaction` and the Python
+  fallback remain for rollback. The Rust reader checks the requesting user and
+  key wrapper, and returns the original ciphertext.
+
+### Chat recovery, send queue and message versions
+
+- The status read and queue listing branches of `chat-recovery-transaction`
+  remain for rollback. Native recovery status tests covered pending and
+  finished turns. Queue parity covered Personal, Team and Direct chat access,
+  stable ordering, bounded reads, and queue and job revisions. Queue mutations
+  and recovery operations beyond the status read still use the legacy route.
+- The chat message version update through the Directus item path remains for
+  rollback. The native operation atomically applies the higher version for the
+  owning account and preserves concurrent sync notifications.
+
+### Server-admin projection and chat sync log retention
+
+- The account flag PATCH from `admin_methods.py` remains for rollback. The Rust
+  projection checks the grant ledger and records masked account revisions in the
+  same transaction.
+- The hourly pruning hook in `chat-sync` remains available for rollback. One
+  durable setting selects which process may prune. Both use a strict 30-day
+  age cutoff and a single batch of at most 5,000 rows per hour.
+- The seven dedicated parity checks passed on deployed `4ab4aea`. The Items
+  sweep had two failures because the CMS administrator can see the private
+  retention table, whose database permissions deny the Items reader. The
+  follow-up adds an explicit gateway denial and checks the denial in the Items
+  suite. [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50707616657/job/156470643234)
+
 ## Still on Directus (not retired)
 
-- The separate `directus_users.is_admin` update stays with the account-write
-  migration.
 - The audit-policy check found activity and revision history for the trial
   workflow collections, administrator grants and daily inspiration defaults.
   The workflow and daily inspiration trials were rolled back on 20 Dec and
@@ -161,9 +200,8 @@ None is deletable yet: no area has shipped in a release.
   observation window, still called by Python: `project-task-sync`,
   `provider-spend-transaction`, `specification-transaction`,
   `storage-usage-metering`.
-- Directus runs the hourly 30-day chat sync log pruning. Project Task
-  snapshots and external-chat deletion reconciliation still use their
-  Directus extension.
+- Project Task snapshots and external-chat deletion reconciliation still use
+  their Directus extension.
 - `/users` creation, deletion and patches that include auth, permissions,
   account lifecycle, credit, generation or other fields outside the ordinary
   profile allowlist.
@@ -172,8 +210,8 @@ None is deletable yet: no area has shipped in a release.
 - `/items` writes for ordinary billing records, credits and settlement.
   Ordinary billing records have a separately permissioned writer in test.
   Signup and payment journeys use the release chat's isolated test-mode suite.
-- Chat admission, send queue, credit reservation, charge commit, recovery,
-  and embed version writes still use Directus extensions. Chat archive
+- Chat admission, send-queue mutations, credit reservation, charge commit,
+  recovery mutations, and embed version writes still use Directus extensions. Chat archive
   retention, workflow runtime and authoring transitions, and storage and
   provider metering also retain their legacy transaction paths.
 - Dev CMS access logs between 19 Dec 21:32 and 20 Dec 12:33 UTC also show

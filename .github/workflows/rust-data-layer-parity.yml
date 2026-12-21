@@ -546,6 +546,14 @@ jobs:
       OPENMATES_DATA_CHAT_MESSAGE_VERSION_DATABASE_URL: postgres://chat_message_version_writer:local_fixture_message_version@127.0.0.1:5432/directus
       OPENMATES_DATA_SERVER_ADMIN_PROJECTION_DATABASE_URL: postgres://server_admin_projection:local_fixture_admin_projection@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL: postgres://chat_sync_retention:local_fixture_sync_retention@127.0.0.1:5432/directus
+      OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_DATABASE_URL: postgres://task_deletion:local_fixture_task_deletion@127.0.0.1:5432/directus
+      OPENMATES_DATA_PERSONAL_REFUND_DATABASE_URL: postgres://personal_refund:local_fixture_refund@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL: postgres://account_refresh:local_fixture_account_refresh@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL: postgres://account_security:local_fixture_account_security@127.0.0.1:5432/directus
+      OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL: postgres://inference_dispatch:local_fixture_inference_dispatch@127.0.0.1:5432/directus
+      OPENMATES_DATA_PROVIDER_SPEND_READ_DATABASE_URL: postgres://provider_spend_reader:local_fixture_provider_spend_read@127.0.0.1:5432/directus
+      OPENMATES_DATA_PROVIDER_SPEND_WRITE_DATABASE_URL: postgres://provider_spend_writer:local_fixture_provider_spend_write@127.0.0.1:5432/directus
+      OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_DATABASE_URL: postgres://task_snapshot:local_fixture_task_snapshot@127.0.0.1:5432/directus
       OPENMATES_DATA_WRITE_ACCOUNTABILITY: required
       OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL: postgres://chat_window_reader:local_fixture_window_password@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL: postgres://chat_sync_reader:local_fixture_sync_password@127.0.0.1:5432/directus
@@ -561,6 +569,9 @@ jobs:
           export INTERNAL_API_SHARED_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$INTERNAL_API_SHARED_TOKEN"
           printf 'INTERNAL_API_SHARED_TOKEN=%s\n' "$INTERNAL_API_SHARED_TOKEN" >>"$GITHUB_ENV"
+          directus_signing_key="$(openssl rand -hex 32)"
+          echo "::add-mask::$directus_signing_key"
+          printf 'DIRECTUS_SECRET=%s\n' "$directus_signing_key" >>"$GITHUB_ENV"
           recovery_source=backend/core/directus/extensions/chat-recovery-transaction
           recovery_extension="$RUNNER_TEMP/directus-chat-recovery"
           install -d -m 755 "$recovery_extension/dist"
@@ -579,8 +590,8 @@ jobs:
             extension_mounts+=(--mount "type=bind,src=$RUNNER_TEMP/directus-$name,dst=/directus/extensions/$name,readonly")
           done
           docker run --detach --name parity-directus --network host --entrypoint /bin/sh \
-            -e "KEY=$(openssl rand -hex 32)" -e "SECRET=$(openssl rand -hex 32)" -e "PUBLIC_URL=$OM_PARITY_DIRECTUS_URL" \
-            -e INTERNAL_API_SHARED_TOKEN -e ACCESS_TOKEN_TTL=90m \
+            -e "KEY=$(openssl rand -hex 32)" -e "SECRET=$directus_signing_key" -e "PUBLIC_URL=$OM_PARITY_DIRECTUS_URL" \
+            -e INTERNAL_API_SHARED_TOKEN -e ACCESS_TOKEN_TTL=90m -e REFRESH_TOKEN_TTL=30d \
             "${extension_mounts[@]}" \
             -e "ADMIN_EMAIL=$DATABASE_ADMIN_EMAIL" -e "ADMIN_PASSWORD=$DATABASE_ADMIN_PASSWORD" \
             -e HOST=127.0.0.1 -e DB_CLIENT=pg -e DB_HOST=127.0.0.1 -e DB_PORT=5432 \
@@ -646,6 +657,22 @@ jobs:
           GRANT om_data_server_admin_projection TO server_admin_projection;
           CREATE ROLE chat_sync_retention LOGIN PASSWORD 'local_fixture_sync_retention';
           GRANT om_data_chat_sync_retention TO chat_sync_retention;
+          CREATE ROLE task_deletion LOGIN PASSWORD 'local_fixture_task_deletion';
+          GRANT om_data_project_task_chat_deletion TO task_deletion;
+          CREATE ROLE personal_refund LOGIN PASSWORD 'local_fixture_refund';
+          GRANT om_data_personal_refund TO personal_refund;
+          CREATE ROLE account_refresh LOGIN PASSWORD 'local_fixture_account_refresh';
+          GRANT om_data_account_session_refresh TO account_refresh;
+          CREATE ROLE account_security LOGIN PASSWORD 'local_fixture_account_security';
+          GRANT om_data_account_security_metadata TO account_security;
+          CREATE ROLE inference_dispatch LOGIN PASSWORD 'local_fixture_inference_dispatch';
+          GRANT om_data_inference_dispatch_receipt TO inference_dispatch;
+          CREATE ROLE provider_spend_reader LOGIN PASSWORD 'local_fixture_provider_spend_read';
+          GRANT om_data_provider_spend_read TO provider_spend_reader;
+          CREATE ROLE provider_spend_writer LOGIN PASSWORD 'local_fixture_provider_spend_write';
+          GRANT om_data_provider_spend_write TO provider_spend_writer;
+          CREATE ROLE task_snapshot LOGIN PASSWORD 'local_fixture_task_snapshot';
+          GRANT om_data_project_task_sync_snapshot TO task_snapshot;
           INSERT INTO public.openmates_data_audit_identity (actor)
           SELECT id FROM public.directus_users WHERE email = '$DATABASE_ADMIN_EMAIL';
           CREATE ROLE chat_window_reader LOGIN PASSWORD 'local_fixture_window_password';
@@ -704,7 +731,9 @@ jobs:
           personal_charge_token="$(openssl rand -hex 32)"
           echo "::add-mask::$personal_charge_token"
           printf 'OPENMATES_DATA_PERSONAL_CHARGE_READ_TOKEN=%s\n' "$personal_charge_token" >>"$GITHUB_ENV"
-          for workload in CHAT_QUEUE_READ CHAT_MESSAGE_VERSION SERVER_ADMIN_PROJECTION; do
+          for workload in CHAT_QUEUE_READ CHAT_MESSAGE_VERSION SERVER_ADMIN_PROJECTION PROJECT_TASK_CHAT_DELETION \
+            PERSONAL_REFUND ACCOUNT_SESSION_REFRESH ACCOUNT_SECURITY_METADATA INFERENCE_DISPATCH_RECEIPT \
+            PROVIDER_SPEND_READ PROVIDER_SPEND_WRITE PROJECT_TASK_SYNC_SNAPSHOT; do
             token_env="OPENMATES_DATA_${workload}_TOKEN"
             token_value="$(openssl rand -hex 32)"
             echo "::add-mask::$token_value"
@@ -735,6 +764,14 @@ jobs:
             -e OPENMATES_DATA_CHAT_MESSAGE_VERSION_DATABASE_URL -e OPENMATES_DATA_CHAT_MESSAGE_VERSION_TOKEN \
             -e OPENMATES_DATA_SERVER_ADMIN_PROJECTION_DATABASE_URL -e OPENMATES_DATA_SERVER_ADMIN_PROJECTION_TOKEN \
             -e OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL \
+            -e OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_DATABASE_URL -e OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_TOKEN \
+            -e OPENMATES_DATA_PERSONAL_REFUND_DATABASE_URL -e OPENMATES_DATA_PERSONAL_REFUND_TOKEN \
+            -e OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_TOKEN \
+            -e OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_TOKEN \
+            -e OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL -e OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_TOKEN \
+            -e OPENMATES_DATA_PROVIDER_SPEND_READ_DATABASE_URL -e OPENMATES_DATA_PROVIDER_SPEND_READ_TOKEN \
+            -e OPENMATES_DATA_PROVIDER_SPEND_WRITE_DATABASE_URL -e OPENMATES_DATA_PROVIDER_SPEND_WRITE_TOKEN \
+            -e OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_DATABASE_URL -e OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_TOKEN \
             -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \
             -e OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL -e "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=$sync_token" \
             openmates-data-parity:local
@@ -801,6 +838,29 @@ jobs:
         run: |
           docker exec -i "${{ job.services.postgres.id }}" psql -U directus -d directus -v ON_ERROR_STOP=1 -f - \
             <backend/core/data_layer/tests/chat_sync_retention_parity.sql
+      - name: Compare Project Task chat deletion and repeat acknowledgements
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/project_task_chat_deletion_parity.py"
+      - name: Compare exactly-once personal refunds and encrypted balance updates
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/personal_refund_parity.py"
+      - name: Compare durable account session refresh and token interoperability
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        env:
+          OM_PARITY_REFRESH_API_CLIENT: "1"
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/account_session_refresh_parity.py"
+      - name: Compare mixed profile and account security metadata revisions
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/account_security_metadata_parity.py"
+      - name: Compare inference dispatch and retry receipts
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/inference_dispatch_receipt_parity.py"
+      - name: Compare provider spend holds, settlement and accounting snapshots
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/provider_spend_parity.py"
+      - name: Compare Project Task snapshots, cursor replay and retention
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/project_task_sync_snapshot_parity.py"
       - name: Verify native chat and Project Task commit hints and retries
         if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
         run: |

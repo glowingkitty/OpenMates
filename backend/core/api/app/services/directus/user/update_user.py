@@ -43,7 +43,11 @@ async def update_user(self, user_id: str, update_data: dict) -> bool:
     
     # Step 2: Persist the whole account update through the selected workload.
     url = f"{self.base_url}/users/{user_id}"
-    routing = {"account_profile_write": True} if getattr(self, "_account_profile_client", None) is not None else {}
+    has_account_writer = (
+        getattr(self, "_account_profile_client", None) is not None
+        or getattr(self, "_account_security_client", None) is not None
+    )
+    routing = {"account_profile_write": True} if has_account_writer else {}
     
     # _make_api_request returns the response object on success, or None on failure.
     response_obj = await self._make_api_request(

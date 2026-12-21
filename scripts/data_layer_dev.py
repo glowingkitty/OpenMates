@@ -99,7 +99,7 @@ WORKFLOW_WRITE_COLLECTIONS = (
 )
 AUDITED_WRITE_AREAS = frozenset({
     "writes", "workflow-writes", "server-admins", "email-feedback", "account-profile", "billing-items",
-    "server-admin-projection",
+    "server-admin-projection", "account-security-metadata",
 })
 AUDIT_SETTING = "OPENMATES_DATA_WRITE_ACCOUNTABILITY"
 AREAS = {
@@ -355,6 +355,76 @@ AREAS = {
         ),
         "rust": {},
         "directus": {},
+    },
+    "project-task-chat-deletion": {
+        "migration_through": "0039_project_task_chat_deletion.sql",
+        "workloads": (
+            Workload("openmates_project_task_chat_deletion", "om_data_project_task_chat_deletion",
+                     "OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_DATABASE_URL",
+                     "OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PROJECT_TASK_CHAT_DELETION_BACKEND": "rust"},
+        "directus": {"OPENMATES_PROJECT_TASK_CHAT_DELETION_BACKEND": "directus"},
+    },
+    "personal-refund": {
+        "migration_through": "0040_personal_refund_writer.sql",
+        "workloads": (
+            Workload("openmates_personal_refund_writer", "om_data_personal_refund",
+                     "OPENMATES_DATA_PERSONAL_REFUND_DATABASE_URL", "OPENMATES_DATA_PERSONAL_REFUND_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PERSONAL_REFUND_BACKEND": "rust"},
+        "directus": {"OPENMATES_PERSONAL_REFUND_BACKEND": "directus"},
+    },
+    "account-session-refresh": {
+        "migration_through": "0041_account_session_refresh.sql",
+        "workloads": (
+            Workload("openmates_account_session_refresh", "om_data_account_session_refresh",
+                     "OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL",
+                     "OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_SESSION_REFRESH_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_SESSION_REFRESH_BACKEND": "directus"},
+    },
+    "account-security-metadata": {
+        "migration_through": "0042_account_security_metadata.sql",
+        "workloads": (
+            Workload("openmates_account_security_metadata", "om_data_account_security_metadata",
+                     "OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL",
+                     "OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_SECURITY_METADATA_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_SECURITY_METADATA_BACKEND": "directus"},
+    },
+    "inference-dispatch-receipt": {
+        "migration_through": "0043_inference_dispatch_receipt.sql",
+        "workloads": (
+            Workload("openmates_inference_dispatch_receipt", "om_data_inference_dispatch_receipt",
+                     "OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL",
+                     "OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_TOKEN"),
+        ),
+        "rust": {"OPENMATES_INFERENCE_DISPATCH_RECEIPT_BACKEND": "rust"},
+        "directus": {"OPENMATES_INFERENCE_DISPATCH_RECEIPT_BACKEND": "directus"},
+    },
+    "provider-spend": {
+        "migration_through": "0045_provider_spend_writer.sql",
+        "workloads": (
+            Workload("openmates_provider_spend_reader", "om_data_provider_spend_read",
+                     "OPENMATES_DATA_PROVIDER_SPEND_READ_DATABASE_URL", "OPENMATES_DATA_PROVIDER_SPEND_READ_TOKEN"),
+            Workload("openmates_provider_spend_writer", "om_data_provider_spend_write",
+                     "OPENMATES_DATA_PROVIDER_SPEND_WRITE_DATABASE_URL", "OPENMATES_DATA_PROVIDER_SPEND_WRITE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PROVIDER_SPEND_BACKEND": "rust"},
+        "directus": {"OPENMATES_PROVIDER_SPEND_BACKEND": "directus"},
+    },
+    "project-task-sync-snapshot": {
+        "migration_through": "0046_project_task_sync_snapshot.sql",
+        "workloads": (
+            Workload("openmates_project_task_sync_snapshot", "om_data_project_task_sync_snapshot",
+                     "OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_DATABASE_URL",
+                     "OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PROJECT_TASK_SYNC_SNAPSHOT_BACKEND": "rust"},
+        "directus": {"OPENMATES_PROJECT_TASK_SYNC_SNAPSHOT_BACKEND": "directus"},
     },
 }
 

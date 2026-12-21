@@ -2,7 +2,9 @@
 //! Each enabled workload has a separate credential, permission scope and Postgres pool.
 //! Python continues to own public routes, policy, caching and encryption.
 
+mod account_ip_policy;
 mod account_profile;
+mod account_session_refresh;
 mod app_analytics;
 mod app_analytics_rollup;
 mod chat_cleanup_gate;
@@ -17,6 +19,7 @@ mod email_feedback;
 mod embed_scoped_reads;
 mod health_event_write;
 mod health_events;
+mod inference_dispatch_receipt;
 mod inspiration_audit;
 mod inspiration_defaults;
 mod inspiration_interactions;
@@ -29,8 +32,13 @@ mod permits;
 mod personal_charge_receipt;
 mod personal_chat_draft;
 mod personal_privacy_snapshot;
+mod personal_refund;
 mod pg_json;
 mod postgres;
+mod project_task_chat_deletion;
+mod project_task_sync_snapshot;
+mod provider_spend_reads;
+mod provider_spend_writer;
 mod reminder_create;
 mod reminder_owner_write;
 mod reminder_system_write;
@@ -425,6 +433,67 @@ async fn run() -> Result<(), StartupError> {
         let pool = postgres::connect_read_workload(&url, 4).await?;
         router = router.merge(personal_charge_receipt::router(pool, token));
     }
+    if let Some(url) = optional_secret("OPENMATES_DATA_PERSONAL_REFUND_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_PERSONAL_REFUND_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(personal_refund::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(account_session_refresh::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 2).await?;
+        router = router.merge(account_profile::security_metadata_router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(inference_dispatch_receipt::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(project_task_chat_deletion::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(project_task_sync_snapshot::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_PROVIDER_SPEND_READ_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_PROVIDER_SPEND_READ_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, 4).await?;
+        router = router.merge(provider_spend_reads::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_PROVIDER_SPEND_WRITE_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_PROVIDER_SPEND_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(provider_spend_writer::router(pool, token));
+    }
     if let Some(url) = optional_secret("OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL")? {
         let token = register_token(
             "OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN",
@@ -556,9 +625,12 @@ async fn run() -> Result<(), StartupError> {
     }
     drop(workload_tokens);
     let listener = TcpListener::bind(bind).await?;
-    axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown())
-        .await?;
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await?;
     Ok(())
 }
 

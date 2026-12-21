@@ -130,7 +130,12 @@ pub(crate) struct Catalog {
 impl Catalog {
     /// Resolve `/items/{collection}` without exposing internal system tables.
     pub(crate) fn items_table(&self, name: &str) -> Option<&Table> {
-        if name.starts_with("directus_") || name == "openmates_data_audit_identity" {
+        if name.starts_with("directus_")
+            || matches!(
+                name,
+                "openmates_data_audit_identity" | "openmates_chat_sync_retention"
+            )
+        {
             return None;
         }
         // Directus' schema only holds tables with a primary key; others answer 403.

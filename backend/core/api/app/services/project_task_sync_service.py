@@ -17,13 +17,30 @@ import time
 import uuid
 import weakref
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
+
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
 
 logger = logging.getLogger(__name__)
 MAX_PROJECTS = 16
 RECONCILE_SECONDS = 60
 RECORDS_PER_FRAME = 20
 TEAM_ROLES = {"owner", "admin", "member", "viewer"}
+
+
+@lru_cache(maxsize=1)
+def _task_chat_deletion_writer() -> LoopBoundClient | None:
+    return create_client(
+        "OPENMATES_PROJECT_TASK_CHAT_DELETION_BACKEND", "OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_TOKEN",
+    )
+
+
+@lru_cache(maxsize=1)
+def _task_snapshot_reader() -> LoopBoundClient | None:
+    return create_client(
+        "OPENMATES_PROJECT_TASK_SYNC_SNAPSHOT_BACKEND", "OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_TOKEN",
+    )
 
 
 def scope_key(user_id: str, team_id: str | None) -> str:
@@ -129,20 +146,13 @@ class ProjectTaskSyncService:
     async def unlink_deleted_external_chat(
         self, user_id: str, lookup_hash: str, event_id: str, team_id: str | None = None
     ) -> dict:
-        token = os.getenv("INTERNAL_API_SHARED_TOKEN")
-        if not token:
-            raise RuntimeError("Task sync internal authentication unavailable")
-        response = await self.directus._make_api_request(
-            "POST",
-            f"{self.directus.base_url.rstrip('/')}/project-task-sync/external-chat-deleted",
-            headers={"X-Internal-Service-Token": token},
-            json={
-                "scope": scope_key(user_id, team_id),
-                "provider": "codex",
-                "lookup_hash": lookup_hash,
-                "event_id": event_id,
-            },
-        )
+        data = {
+            "scope": scope_key(user_id, team_id),
+            "provider": "codex",
+            "lookup_hash": lookup_hash,
+            "event_id": event_id,
+        }
+        response = await self._request("/external-chat-deleted", data, _task_chat_deletion_writer())
         if response.status_code != 200:
             raise RuntimeError(
                 "Task chat deletion reconciliation temporarily unavailable"
@@ -153,19 +163,12 @@ class ProjectTaskSyncService:
         return result
 
     async def _read(self, item: Subscription) -> dict:
-        token = os.getenv("INTERNAL_API_SHARED_TOKEN")
-        if not token:
-            raise RuntimeError("Task sync internal authentication unavailable")
-        response = await self.directus._make_api_request(
-            "POST",
-            f"{self.directus.base_url.rstrip('/')}/project-task-sync",
-            headers={"X-Internal-Service-Token": token},
-            json={
-                "scope": scope_key(item.user_id, item.team_id),
-                "project_hash": hashlib.sha256(item.project_id.encode()).hexdigest(),
-                "cursor": item.cursor,
-            },
-        )
+        data = {
+            "scope": scope_key(item.user_id, item.team_id),
+            "project_hash": hashlib.sha256(item.project_id.encode()).hexdigest(),
+            "cursor": item.cursor,
+        }
+        response = await self._request("", data, _task_snapshot_reader())
         if response.status_code != 200:
             raise RuntimeError("Task sync snapshot temporarily unavailable")
         result = response.json().get("data")
@@ -176,6 +179,17 @@ class ProjectTaskSyncService:
         ):
             raise RuntimeError("Invalid Task sync snapshot")
         return result
+
+    async def _request(self, path: str, data: dict, native: LoopBoundClient | None):
+        if native is not None:
+            return await native.post(f"/internal/v1/project-task-sync{path}", json=data)
+        token = os.getenv("INTERNAL_API_SHARED_TOKEN")
+        if not token:
+            raise RuntimeError("Task sync internal authentication unavailable")
+        return await self.directus._make_api_request(
+            "POST", f"{self.directus.base_url.rstrip('/')}/project-task-sync{path}",
+            headers={"X-Internal-Service-Token": token}, json=data,
+        )
 
     async def _deliver(self, websocket: Any, item: Subscription) -> None:
         try:

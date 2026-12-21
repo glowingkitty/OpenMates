@@ -56,11 +56,21 @@ def sweep_cases(collections: list[dict]) -> list[Case]:
     cases = []
     for collection in collections:
         name = collection["collection"]
-        if name == "openmates_data_audit_identity":
-            continue
         path = "/users" if name == "directus_users" else f"/items/{name}"
         cases.append(Case(f"sweep:{name}", "sweep", path, {"limit": -1, "fields": "*"}))
     return cases
+
+
+def verify_private_operational_tables(gateway: httpx.Client) -> list[dict]:
+    """The Items credential must not expose internal audit identity or scheduler state."""
+    results = []
+    for name in seed.PRIVATE_OPERATIONAL_TABLES:
+        response = gateway.get(f"/items/{name}", params={"fields": "*"})
+        problem = None if response.status_code == 403 else f"expected 403, got {response.status_code}"
+        results.append({"name": f"private:{name}", "group": "permissions", "ok": problem is None,
+                        "difference": problem})
+        print(f"{'PASS' if problem is None else 'FAIL'} [permissions] private:{name}")
+    return results
 
 
 def run_sweep(directus: httpx.Client, gateway: httpx.Client, collections: list[dict], schema: seed.Schema) -> list[dict]:
@@ -197,6 +207,7 @@ def main() -> int:
             return 0
         timings: dict = {}
         results = run_cases(directus, gateway, hot_path_cases() + edge_cases(), timings)
+        results += verify_private_operational_tables(gateway)
         results += run_sweep(directus, gateway, collections, schema)
         if write_token_configured():
             # Writes use their own workload token; Directus stays the reference.

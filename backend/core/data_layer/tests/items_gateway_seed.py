@@ -26,6 +26,7 @@ TEAM_CHAT = CHAT_IDS[4]
 OTHER_CHAT = CHAT_IDS[5]
 LONG_CHAT_MESSAGES = 130
 SKIP_SPECIALS = {"date-created", "date-updated", "user-created", "user-updated", "alias", "no-data", "group"}
+PRIVATE_OPERATIONAL_TABLES = ("openmates_data_audit_identity", "openmates_chat_sync_retention")
 SQL_FALLBACKS: list[str] = []
 SQL_REJECTIONS: list[str] = []
 
@@ -42,6 +43,7 @@ def exposed_collections(client: httpx.Client) -> list[dict]:
     """Collections that hold a table and that the gateway must serve."""
     collections = client.get("/collections").json()["data"]
     return [c for c in collections if c["schema"] and not (c["meta"] or {}).get("singleton")
+            and c["collection"] not in PRIVATE_OPERATIONAL_TABLES
             and (not c["collection"].startswith("directus_") or c["collection"] == "directus_users")]
 
 

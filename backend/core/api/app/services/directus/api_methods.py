@@ -91,6 +91,7 @@ async def _make_api_request(self, method, url, headers=None, *, account_profile_
     if account_profile_write and method.upper() == "PATCH":
         gateway = account_profile_routing.resolve(
             getattr(self, "_account_profile_client", None), url, origin, kwargs.get("json"),
+            security_client=getattr(self, "_account_security_client", None),
         )
     if gateway is None:
         gateway = items_gateway_routing.resolve(method, url, origin)
