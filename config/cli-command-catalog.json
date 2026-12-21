@@ -21,7 +21,7 @@
     },
     {
       "path": "frontend/packages/openmates-cli/src/generated/appSkills.ts",
-      "sha256": "64492a04f90afc8b543452b409900c03105c3b30e8e1e2cb2fe0dccc547b55cf"
+      "sha256": "e6e4bcc052f15d59008dbf5459ab80602a68a1e8e1dcf75567297d0df8b31dd8"
     },
     {
       "path": "frontend/packages/openmates-cli/src/generatedFiles.ts",
@@ -20637,6 +20637,58 @@
           "symbol": "printChatsHelp"
         }
       ]
+    },
+    {
+      "long": "part-numbers",
+      "arity": "value",
+      "repeatable": true,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-cli/src/generated/appSkills.ts",
+          "line": 1,
+          "symbol": "APP_SKILL_METADATA:electronics/search_components"
+        }
+      ]
+    },
+    {
+      "long": "package",
+      "arity": "value",
+      "repeatable": true,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-cli/src/generated/appSkills.ts",
+          "line": 1,
+          "symbol": "APP_SKILL_METADATA:electronics/search_components"
+        }
+      ]
+    },
+    {
+      "long": "basic-only",
+      "arity": "switch",
+      "repeatable": true,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-cli/src/generated/appSkills.ts",
+          "line": 1,
+          "symbol": "APP_SKILL_METADATA:electronics/search_components"
+        }
+      ]
+    },
+    {
+      "long": "quantity",
+      "arity": "value",
+      "repeatable": true,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-cli/src/generated/appSkills.ts",
+          "line": 1,
+          "symbol": "APP_SKILL_METADATA:electronics/search_components"
+        }
+      ]
     }
   ],
   "commands": [
@@ -24241,10 +24293,12 @@
         "ambient-temp-c",
         "api-key",
         "api-url",
+        "basic-only",
         "category",
         "disable-prompt-injection-protection",
         "help",
         "id",
+        "in-stock-only",
         "input",
         "input-voltage-max",
         "input-voltage-min",
@@ -24258,7 +24312,11 @@
         "output-dir",
         "output-voltage",
         "overwrite",
+        "package",
+        "part-numbers",
         "profile",
+        "quantity",
+        "query",
         "supply-type"
       ],
       "source_locations": [
@@ -24276,7 +24334,7 @@
               "basic": true
             },
             "type": "array",
-            "description": "Component search requests. Use one request per distinct power rail or component category.\n",
+            "description": "Component search requests. Each request does one of three things: look up exact parts (part_numbers, for example a whole BOM of up to 60 parts), search the catalog by keyword (query with optional category, package, basic_only and in_stock_only), or design a power converter for one rail (category power_converters with the input voltage range, output voltage and output current).\n",
             "items": {
               "type": "object",
               "properties": {
@@ -24286,43 +24344,90 @@
                   },
                   "description": "Optional caller-supplied ID for correlating responses."
                 },
+                "part_numbers": {
+                  "x-ui": {
+                    "basic": true
+                  },
+                  "type": "array",
+                  "maxItems": 60,
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Exact parts to look up: distributor part numbers such as C2040 or manufacturer part numbers such as RP2350B. Returns stock, price breaks and the unit price at quantity per part.\n"
+                },
+                "query": {
+                  "x-ui": {
+                    "basic": true
+                  },
+                  "type": "string",
+                  "description": "Keyword search, for example \"16 channel analog multiplexer\" or \"LDO 3.3V 500mA SOT-23\".\n"
+                },
                 "category": {
                   "x-ui": {
                     "basic": true
                   },
                   "type": "string",
-                  "enum": [
-                    "power_converters"
-                  ],
-                  "description": "Component category. Currently only power_converters is supported."
+                  "description": "Optional category filter for a keyword search, for example microcontrollers, analog_switches, voltage_references or nor_flash. Use power_converters with the voltage and current fields to get power converter designs.\n"
+                },
+                "package": {
+                  "x-ui": {
+                    "basic": false
+                  },
+                  "type": "string",
+                  "description": "Optional package filter for a keyword search, for example SOT-23 or TSSOP-16."
+                },
+                "basic_only": {
+                  "x-ui": {
+                    "basic": false
+                  },
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Only return parts in the assembler's basic parts library (no extended-part setup fee)."
+                },
+                "in_stock_only": {
+                  "x-ui": {
+                    "basic": false
+                  },
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Only return parts that are currently in stock."
+                },
+                "quantity": {
+                  "x-ui": {
+                    "basic": true
+                  },
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 1,
+                  "description": "Quantity per part used to pick the price break for the quoted unit and extended price."
                 },
                 "input_voltage_min": {
                   "x-ui": {
-                    "basic": true
+                    "basic": false
                   },
                   "type": "number",
-                  "description": "Minimum input voltage in volts. For fixed input voltage, use the same value as input_voltage_max."
+                  "description": "Power converters only. Minimum input voltage in volts; for a fixed input use the same value as input_voltage_max."
                 },
                 "input_voltage_max": {
                   "x-ui": {
-                    "basic": true
+                    "basic": false
                   },
                   "type": "number",
-                  "description": "Maximum input voltage in volts. For fixed input voltage, use the same value as input_voltage_min."
+                  "description": "Power converters only. Maximum input voltage in volts."
                 },
                 "output_voltage": {
                   "x-ui": {
-                    "basic": true
+                    "basic": false
                   },
                   "type": "number",
-                  "description": "Target output voltage in volts."
+                  "description": "Power converters only. Target output voltage in volts."
                 },
                 "output_current_max": {
                   "x-ui": {
-                    "basic": true
+                    "basic": false
                   },
                   "type": "number",
-                  "description": "Maximum output current in amps."
+                  "description": "Power converters only. Maximum output current in amps."
                 },
                 "supply_type": {
                   "x-ui": {
@@ -24334,7 +24439,7 @@
                     "ac"
                   ],
                   "default": "dc",
-                  "description": "dc for DC/DC converters, ac for AC/DC converters."
+                  "description": "Power converters only. dc for DC/DC converters, ac for AC/DC converters."
                 },
                 "isolated": {
                   "x-ui": {
@@ -24342,7 +24447,7 @@
                   },
                   "type": "boolean",
                   "default": false,
-                  "description": "Whether the design should be isolated."
+                  "description": "Power converters only. Whether the design should be isolated."
                 },
                 "ambient_temp_c": {
                   "x-ui": {
@@ -24350,7 +24455,7 @@
                   },
                   "type": "number",
                   "default": 30,
-                  "description": "Maximum ambient temperature in degrees Celsius."
+                  "description": "Power converters only. Maximum ambient temperature in degrees Celsius."
                 },
                 "optimization": {
                   "x-ui": {
@@ -24364,24 +24469,16 @@
                     "small_footprint"
                   ],
                   "default": "balanced",
-                  "description": "Optimization goal for component ranking."
+                  "description": "Power converters only. Optimization goal for ranking designs."
                 },
                 "max_results": {
                   "x-ui": {
                     "basic": false
                   },
                   "type": "integer",
-                  "default": 10,
-                  "description": "Maximum number of candidate components to return."
+                  "description": "Maximum results: candidates per looked-up part (default 3) or search results (default 10), at most 20.\n"
                 }
-              },
-              "required": [
-                "category",
-                "input_voltage_min",
-                "input_voltage_max",
-                "output_voltage",
-                "output_current_max"
-              ]
+              }
             }
           }
         },
@@ -24412,7 +24509,7 @@
         "events",
         "search"
       ],
-      "summary": "Find events and conferences and when and where they happen, anywhere; prefer this over web search. Use for upcoming events in a city, a country, a region such as Europe, or worldwide, for the largest or best-known conference on a topic, and for the dates of a named conference. Results come from public web pages and, for GPN24, 39C3, 38C3 and 37C3, from their official schedules (set conference only for those). Without a city give only a topic query. Include past_events only when requested. Never",
+      "summary": "Find events and conferences and when and where they happen, anywhere; prefer this over web search. Use for upcoming events in a city, a country, a region such as Europe, or worldwide, for the largest or best-known conference on a topic, and for the dates of a named conference. Results come from public web pages and, for 40C3 (Chaos Communication Congress), GPN24, 39C3, 38C3 and 37C3, from their official schedules (set conference only for those). Without a city give only a topic query. Include pa",
       "usages": [
         "apps events search [value]"
       ],
@@ -24472,6 +24569,7 @@
             "enum": [
               "auto",
               "pretalx",
+              "40C3",
               "GPN24",
               "39C3",
               "38C3",
@@ -24483,7 +24581,7 @@
               "basic": true
             },
             "type": "array",
-            "description": "Array of event searches. Use for upcoming events and conferences anywhere: in a city (set location), or in a country, a region such as Europe or worldwide (omit location; results come from public web pages). Set conference only for GPN24, 39C3, 38C3 or 37C3. IDs are generated when omitted.",
+            "description": "Array of event searches. Use for upcoming events and conferences anywhere: in a city (set location), or in a country, a region such as Europe or worldwide (omit location; results come from public web pages). Set conference only for 40C3, GPN24, 39C3, 38C3 or 37C3. IDs are generated when omitted.",
             "items": {
               "type": "object",
               "x-ui": {
@@ -24578,7 +24676,7 @@
                     "basic": false
                   },
                   "type": "string",
-                  "description": "Leave as auto (the default), which searches public web pages and every available source. pretalx, GPN24, 39C3, 38C3 and 37C3 are only those four official schedules; never set them for any other conference, because they search nothing else.",
+                  "description": "Leave as auto (the default), which searches public web pages and every available source. pretalx, 40C3, GPN24, 39C3, 38C3 and 37C3 are only those five official schedules; never set them for any other conference, because they search nothing else.",
                   "enum": [
                     "auto",
                     "pretalx",
@@ -24606,7 +24704,7 @@
                     "basic": false
                   },
                   "type": "string",
-                  "description": "Known GPN/Congress schedule to search. Supported values: GPN24, 39C3, 38C3, 37C3.",
+                  "description": "Known GPN/Congress schedule to search. Supported values: 40C3, GPN24, 39C3, 38C3, 37C3.",
                   "enum": [
                     "GPN24",
                     "39C3",
@@ -26891,6 +26989,9 @@
                   "default": 10
                 },
                 "categories": {
+                  "x-ui": {
+                    "basic": false
+                  },
                   "type": "array",
                   "minItems": 1,
                   "maxItems": 6,
@@ -26909,6 +27010,9 @@
                   }
                 },
                 "area": {
+                  "x-ui": {
+                    "basic": false
+                  },
                   "type": "object",
                   "additionalProperties": false,
                   "description": "Discovery circle. Provide either a name (city/region and country) or both latitude and longitude. radiusMeters defaults to 10000 and is bounded to 50000. Only used with categories; never infer the user's current location.\n",
@@ -26916,23 +27020,35 @@
                     "name": {
                       "type": "string",
                       "minLength": 2,
-                      "maxLength": 200
+                      "maxLength": 200,
+                      "x-ui": {
+                        "basic": false
+                      }
                     },
                     "latitude": {
                       "type": "number",
                       "minimum": -90,
-                      "maximum": 90
+                      "maximum": 90,
+                      "x-ui": {
+                        "basic": false
+                      }
                     },
                     "longitude": {
                       "type": "number",
                       "minimum": -180,
-                      "maximum": 180
+                      "maximum": 180,
+                      "x-ui": {
+                        "basic": false
+                      }
                     },
                     "radiusMeters": {
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 50000,
-                      "default": 10000
+                      "default": 10000,
+                      "x-ui": {
+                        "basic": false
+                      }
                     }
                   }
                 },
@@ -27069,11 +27185,17 @@
                   "default": false
                 },
                 "openUntil": {
+                  "x-ui": {
+                    "basic": false
+                  },
                   "type": "string",
                   "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$",
                   "description": "Hard closing-time filter: only places with confirmed hours through this place-local HH:MM time, inclusive. For \"open until at least 9pm\", set \"21:00\". Uses today unless openOn is supplied. Unknown hours are excluded. Not supported with discovery categories."
                 },
                 "openOn": {
+                  "x-ui": {
+                    "basic": false
+                  },
                   "type": "string",
                   "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                   "description": "Optional place-local YYYY-MM-DD date for openUntil. Requires openUntil; defaults to today at each place."
@@ -68335,7 +68457,7 @@
   ],
   "coverage": {
     "command_patterns": 791,
-    "flags": 701,
+    "flags": 705,
     "native_handlers_partial": 786,
     "unsupported": 5,
     "feature_complete": false
