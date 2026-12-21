@@ -8,3 +8,9 @@ One line per change: `- DATE | new|fixed | sentence`. Plain words, no commit has
 - 2026-12-20 | fixed | From the second launch after this update, the app opens from files kept on your phone instead of waiting for the server (please try flight mode too).
 - 2026-12-20 | fixed | If the server fails, the app no longer shows an error page; it keeps your chats on screen and retries quietly.
 - 2026-12-20 | fixed | Dictation and voice calls switch to server transcription instead of stopping when on-device transcription gets stuck.
+- 2026-12-21 | fixed | Swiping on the start screen no longer moves the whole app.
+- 2026-12-21 | fixed | The app now uses the full screen height, and the settings panel opens full width on iPhone.
+- 2026-12-21 | fixed | The arrows and Done bar above the keyboard are gone.
+- 2026-12-21 | fixed | Taking a photo no longer leaves a dark screen: the app reloads at the open chat and keeps the photo and draft.
+- 2026-12-21 | new | A cold start shows your last start screen right away while the app loads.
+- 2026-12-21 | new | Start-up timing is measured on your phone (opt-in) so slow steps can be found.
