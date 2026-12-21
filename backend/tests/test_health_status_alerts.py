@@ -301,6 +301,52 @@ async def test_unkeyed_baseten_is_not_configured_without_error_logs(monkeypatch,
     assert not [r for r in caplog.records if r.levelname in {"ERROR", "CRITICAL"}]
 
 
+@pytest.mark.asyncio
+async def test_unkeyed_hetzner_is_not_configured_without_error_logs(monkeypatch, caplog):
+    from backend.apps.ai.llm_providers import hetzner_client
+
+    class Secrets:
+        async def initialize(self):
+            return None
+
+        async def get_secret(self, **_kwargs):
+            return None
+
+    monkeypatch.delenv(hetzner_client.HETZNER_ENV_KEY, raising=False)
+    monkeypatch.setattr(hct, "SecretsManager", Secrets)
+    with caplog.at_level("DEBUG"):
+        result = await hct._check_provider_health("hetzner")
+    assert result["status"] == "not_configured"
+    assert not [r for r in caplog.records if r.levelname in {"ERROR", "CRITICAL", "WARNING"}]
+
+
+@pytest.mark.asyncio
+async def test_official_cloud_does_not_probe_the_openmates_cloud_server(monkeypatch, caplog):
+    monkeypatch.setenv("OPENMATES_DEPLOYMENT_MODE", "official_cloud")
+    with caplog.at_level("DEBUG"):
+        result = await hct._check_provider_health("openmates")
+    assert result["status"] == "not_configured"
+    assert not [r for r in caplog.records if r.levelname in {"ERROR", "CRITICAL", "WARNING"}]
+
+
+@pytest.mark.asyncio
+async def test_self_host_without_openmates_key_is_not_configured(monkeypatch):
+    from backend.shared.providers.openmates_cloud import client as cloud
+
+    class Secrets:
+        async def initialize(self):
+            return None
+
+    async def no_key(_manager):
+        return None
+
+    monkeypatch.setenv("OPENMATES_DEPLOYMENT_MODE", "self_host")
+    monkeypatch.setattr(cloud, "get_cloud_api_key", no_key)
+    monkeypatch.setattr(hct, "SecretsManager", Secrets)
+    result = await hct._check_provider_health("openmates")
+    assert result["status"] == "not_configured"
+
+
 def test_degraded_report_has_no_baseten_rows_when_not_configured():
     from backend.core.api.app.services.degraded_services_report import build_degraded_issue_report
 
