@@ -419,7 +419,11 @@ assertions:
   depends_on: [examples.composer_ghost]
 - id: message-input.suggestion.keyboard-ownership
   type: behavior
-  must: With the empty composer focused, localized guidance explains Tab acceptance. Tab accepts the visible ghost; Shift+Tab retains normal navigation. User typing owns the draft and hides the ghost; clearing the field shows the same ghost again until a newer reply replaces it. The Apple composer mirrors this. Empty and focused shows it, hardware Tab or the Use suggestion tap accepts it, and it never shows while a reply streams.
+  must: With the empty composer focused, localized guidance explains Tab acceptance on desktop and on touch devices after hardware keyboard navigation is detected. Tab accepts the visible ghost; Shift+Tab retains normal navigation. User typing owns the draft and hides the ghost; clearing the field shows the same ghost again until a newer reply replaces it. Hardware Tab or the Use suggestion tap accepts the ghost, and the ghost never shows while a reply streams.
+  depends_on: [examples.composer_ghost]
+- id: message-input.suggestion.readable-layout
+  type: behavior
+  must: The web composer, including in the Apple web shell, wraps the entire suggestion and grows with its text without inner scrolling. The suggestion controls sit below the last line with space between them, including when a phone keyboard reduces the available viewport height.
   depends_on: [examples.composer_ghost]
 - id: message-input.suggestion.dismissal
   type: behavior
@@ -431,7 +435,7 @@ assertions:
   depends_on: [examples.composer_ghost]
 - id: message-input.suggestion.touch-acceptance
   type: behavior
-  must: A touch user can accept the visible ghost through a localized Use suggestion control and review or change the inserted draft before choosing Send.
+  must: Touch-only users see the localized Use suggestion control without a Tab hint. They can accept the visible ghost and review or change the inserted draft before choosing Send.
   depends_on: [examples.composer_ghost]
 - id: message-input.audio.realtime-voxtral3
   type: behavior

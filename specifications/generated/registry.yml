@@ -990,7 +990,7 @@ specifications:
     version: 18
     status: approved
     path: features/message-input
-    fingerprint: 51bf3d549b6854ee1f942876cc466dc061e48df5c28dcd98f78d3455b7d5e5d5
+    fingerprint: b22015893189c23c9af1968121934ffaf45c74b0aa5838bc966b48bcd9d1a211
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13141,7 +13141,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 6d9b131cf10f3eade559e3dc78557e5c7312793796661c81072f45999df37028
+    fingerprint: 83c26b5c7242992bfb51122329a5a3f6902635bff994c01f62ac1def431c71b6
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13149,7 +13149,15 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 529b287e7a7f039b2e9dda9e3cf48b88ce6af6ef146da4588aeba0e4f3e1720c
+    fingerprint: 4af918a4065e9d52f51570c990af487ed23861f8becfc2069f75531b44372d32
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  message-input.suggestion.readable-layout:
+    specification: feature.message-input@18
+    specification_id: feature.message-input
+    type: behavior
+    fingerprint: a25d8f591b4aa1636c3577b1ead5623506a09ac583906ceaa7406e09e739ad5f
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13157,7 +13165,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 2ff79519a5de3f85c64b88c777ef871115b196d61ee0d4be231b4c70644a91ce
+    fingerprint: 652293cddc00eb99dfa1b8f57baf50c3ee9c71ee43d9e953f5731e037d93b1a7
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13165,7 +13173,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 13a8c2b349bbc566be559a348bf09719a8a4bb1fd6d9d887c6a87318bedf312f
+    fingerprint: d6e71f1efc465433e4b42caacc2f006298a36d53464ad3d5ceb9a4f7e3610ee0
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13173,7 +13181,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 22eff2e48adf2c7e7c8b90598c9e977918672097d84e43d4f23ccbc562c53ab2
+    fingerprint: 3080431b4b1f8641889aa72c5e8ccdbbe58f3b3e70534d74c6144d6a9d7f3fc5
     required_applies_to:
     - gui.web
     - gui.apple

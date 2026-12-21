@@ -6807,7 +6807,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 27
+  assertions: 28
   surfaces:
     web:
       status: failing
@@ -6816,9 +6816,9 @@ features:
       assertions:
         passing: 9
         failing: 13
-        not_run: 4
+        not_run: 5
         missing: 1
-        counted: 27
+        counted: 28
       failing_tests:
       - frontend/apps/web_app/tests/apple-chat-history-contracts.spec.ts › captures ${dimension.id} stable history manifest
       - frontend/apps/web_app/tests/apple-chat-ui-contracts.spec.ts › captures ${dimension.id} chat UI umbrella contract
@@ -6942,8 +6942,8 @@ features:
         passing: 13
         failing: 1
         not_run: 1
-        missing: 12
-        counted: 27
+        missing: 13
+        counted: 28
       failing_tests:
       - apple/OpenMatesUITests/ChatHistoryFullParityUITests.swift › testStreamingThinkingAndComposerStopMatchWebContract
       key_tests: []
@@ -7475,12 +7475,13 @@ features:
           counted: 0
   - id: suggestions
     name: Suggestions
-    description: Contextual suggestions, acceptance, dismissal, keyboard/touch
+    description: Contextual suggestions, wrapped text, dismissal, and keyboard or touch acceptance
     assertion_ids:
     - message-input.suggestion.dismissal
     - message-input.suggestion.draft-priority
     - message-input.suggestion.editable-acceptance
     - message-input.suggestion.keyboard-ownership
+    - message-input.suggestion.readable-layout
     - message-input.suggestion.touch-acceptance
     - message-input.suggestions.contextual
     surfaces:
@@ -7491,9 +7492,9 @@ features:
         assertions:
           passing: 2
           failing: 1
-          not_run: 3
+          not_run: 4
           missing: 0
-          counted: 6
+          counted: 7
         failing_tests:
         - frontend/apps/web_app/tests/components/chat-composer-focus.spec.ts › focus and deep-link prefill hide welcome, preserve
           its layout and restore drafts at ${width}x${height}
@@ -7513,8 +7514,8 @@ features:
           passing: 2
           failing: 0
           not_run: 0
-          missing: 4
-          counted: 6
+          missing: 5
+          counted: 7
       cli:
         status: unverified
         source: intent

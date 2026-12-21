@@ -340,6 +340,14 @@ composer_ghost:
   given: Alice receives a completed comparison and her empty web composer offers a relevant next question as faint ghost text.
   when: Alice focuses the composer and presses Tab, or taps Use suggestion on her phone.
   then: The suggestion becomes ordinary editable text without sending; Alice can change it before pressing Send, and separate followup chips remain available.
+- id: read-a-wrapped-suggestion
+  assertion_ids:
+  - message-input.suggestion.readable-layout
+  - message-input.suggestion.keyboard-ownership
+  - message-input.suggestion.touch-acceptance
+  given: Alice gets a follow-up question about adjusting the seams and pockets on a jacket she is sewing.
+  when: She focuses the empty message box on her iPhone, then opens the same chat on her laptop.
+  then: The full question wraps above the controls on both screens without scrolling inside the message box. Her iPhone shows Use suggestion alone until she uses a hardware keyboard to navigate. Her laptop also shows the Tab hint.
 - id: user-draft-and-context-own-composer
   assertion_ids:
   - message-input.suggestion.dismissal

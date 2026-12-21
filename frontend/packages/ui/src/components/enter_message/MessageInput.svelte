@@ -1007,6 +1007,32 @@
         !startNewChatOnClick && !anonymousFileAttachmentPending
     );
 
+    let hasDesktopPointer = $state(false);
+    let hasUsedHardwareTab = $state(false);
+    let showGhostTabHint = $derived(hasDesktopPointer || hasUsedHardwareTab);
+
+    onMount(() => {
+        // The primary pointer is an initial desktop signal. Touch browsers can
+        // report the same pointer capabilities with or without a keyboard.
+        const desktopPointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+        const updateDesktopPointer = () => { hasDesktopPointer = desktopPointer.matches; };
+        updateDesktopPointer();
+        desktopPointer.addEventListener('change', updateDesktopPointer);
+
+        // Observe Tab before the editor can consume it. Text input, Enter and
+        // Backspace can also come from the software keyboard.
+        const detectHardwareTab = (event: KeyboardEvent) => {
+            if (!event.isTrusted || event.isComposing || event.key !== 'Tab') return;
+            hasUsedHardwareTab = true;
+            window.removeEventListener('keydown', detectHardwareTab, true);
+        };
+        window.addEventListener('keydown', detectHardwareTab, true);
+        return () => {
+            desktopPointer.removeEventListener('change', updateDesktopPointer);
+            window.removeEventListener('keydown', detectHardwareTab, true);
+        };
+    });
+
     function acceptGhostSuggestion() {
         if (!visibleGhostSuggestion || !ghostSuggestion || !editor || editor.isDestroyed || !editor.isEmpty) return;
         const acceptedText = ghostSuggestion.trim();
@@ -2441,6 +2467,11 @@
         if (isInlineCompact) {
             return 'height: 48px; max-height: 48px;';
         }
+        // An unaccepted suggestion is a preview, so let it determine the
+        // panel height even when the keyboard reduces the visible viewport.
+        if (visibleGhostSuggestion) {
+            return 'height: auto; max-height: none;';
+        }
         // Capped by the visible viewport too, so a long draft scrolls inside the field
         // instead of pushing the send button below a phone keyboard.
         return `height: auto; max-height: var(--composer-max-height, ${MESSAGE_FIELD_MAX_HEIGHT}px);`;
@@ -2448,7 +2479,9 @@
 
     // In fullscreen the scrollable content area fills the panel height minus the action buttons row (~120px).
     let messagePanelScrollableStyle = $derived(
-        isFullscreen && recordingShowsDraft
+        visibleGhostSuggestion
+            ? 'flex: none; max-height: none; overflow: visible; padding-bottom: var(--spacing-2);'
+            : isFullscreen && recordingShowsDraft
             ? 'max-height: 100%;'
             : isFullscreen
             ? 'max-height: calc(100% - 120px);'
@@ -8236,7 +8269,9 @@
 
         {#if visibleGhostSuggestion && isMessageFieldFocused}
             <div class="composer-ghost-actions" data-testid="composer-ghost-actions">
-                <span class="composer-ghost-hint">{$text('enter_message.ghost_suggestion.press_tab')}</span>
+                {#if showGhostTabHint}
+                    <span class="composer-ghost-hint">{$text('enter_message.ghost_suggestion.press_tab')}</span>
+                {/if}
                 <button type="button" data-testid="composer-ghost-use" onclick={acceptGhostSuggestion}>{$text('enter_message.ghost_suggestion.use_suggestion')}</button>
             </div>
         {/if}
