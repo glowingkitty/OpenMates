@@ -33315,7 +33315,7 @@ assertions:
       surface: gui.web
     - &id4271
       path: frontend/packages/ui/src/components/enter_message/__tests__/modelRoutingMentions.test.ts
-      line: 48
+      line: 55
       name: normalizes deployed server-prefixed values to stable model-provider identity
       surface: gui.web
     - &id4276
@@ -33827,7 +33827,7 @@ assertions:
       surface: rest_api
     - &id4300
       path: frontend/packages/ui/src/components/enter_message/__tests__/modelRoutingMentions.test.ts
-      line: 48
+      line: 55
       name: normalizes deployed server-prefixed values to stable model-provider identity
       surface: gui.web
     supporting_tests:
@@ -34022,12 +34022,12 @@ assertions:
       surface: gui.web
     - &id4313
       path: frontend/packages/ui/src/components/enter_message/__tests__/modelRoutingMentions.test.ts
-      line: 32
+      line: 39
       name: keeps an exact model mention as one provider/model selection
       surface: gui.web
     - &id4314
       path: frontend/packages/ui/src/components/enter_message/__tests__/modelRoutingMentions.test.ts
-      line: 37
+      line: 44
       name: resolves best and fast aliases to concrete provider/model selections
       surface: gui.web
     supporting_tests:
@@ -34043,7 +34043,7 @@ assertions:
       surface: gui.web
     - &id4315
       path: frontend/packages/ui/src/components/enter_message/__tests__/modelRoutingMentions.test.ts
-      line: 43
+      line: 50
       name: rejects an unknown symbolic alias
       surface: gui.web
     tests:
@@ -34090,7 +34090,7 @@ assertions:
       surface: rest_api
     - &id4324
       path: frontend/packages/ui/src/components/enter_message/__tests__/modelRoutingMentions.test.ts
-      line: 55
+      line: 62
       name: requires at least one enabled healthy hosting route
       surface: gui.web
     - &id4325
