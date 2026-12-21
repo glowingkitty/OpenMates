@@ -245,8 +245,7 @@
       "execution": "e2e",
       "enabling_work": "Use genuine disposable S3-compatible storage with fresh Vault credentials and preserved original persistence/auth assertions; no real mail delivery or Hetzner region failover claim.",
       "specs": [
-        "report-issue-flow.spec.ts",
-        "uploaded-image-gestures.spec.ts"
+        "report-issue-flow.spec.ts"
       ]
     },
     "ai_provider": {
@@ -623,6 +622,7 @@
         "components/landing-mobile-hero.spec.ts",
         "landing-code-replacement.spec.ts",
         "landing-public-example-discovery.spec.ts",
+        "uploaded-image-gestures.spec.ts",
         "components/nutrition-serving-macros.spec.ts",
         "public-example-activity-summary.spec.ts",
         "components/chat-message-openmates-identity.spec.ts",
@@ -993,6 +993,7 @@
       "execution": "e2e",
       "specs": [
         "upload-metadata-privacy.spec.ts",
+        "recent-chats-creation-order.spec.ts",
         "cli-privacy.spec.ts",
         "cli-native-account.spec.ts",
         "cli-native-billing.spec.ts",

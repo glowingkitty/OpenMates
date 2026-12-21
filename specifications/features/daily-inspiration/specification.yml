@@ -132,7 +132,7 @@ models:
       required: true
       constraints:
         max_count: 10
-        order: priority chats, last opened chat, recent chats
+        order: newest created chat, running chats, reminder-priority chats, last opened chat, remaining recent chats
         signed_out: example chats (and the visitor's own anonymous or shared chats); example events leave the row
     max_cards:
       type: integer
@@ -351,9 +351,9 @@ assertions:
 - id: daily-inspiration.start-row-rhythm
   type: behavior
   must: The Chats start screen has no Daily Inspiration banner and no banner heading, signed in or
-    signed out. Its single row shows the user's own chats (reminder-priority chats first, then the last
-    opened chat, then recent chats; for a signed-out visitor the example chats; see
-    daily-inspiration.start-row-active-first for running chats) with today's unopened
+    signed out. Its single row shows the user's own chats (newest created chat first, then running
+    and reminder-priority chats, the last opened chat and remaining recent chats; example chats for
+    a signed-out visitor) with today's unopened
     video and article inspirations interleaved, two own chats first and then one inspiration after every
     third own chat. The row holds at most ten cards in total, inspirations included; inspirations never
     repeat and fill the row alone for a user without chats. "Show all" lists only real chats.
@@ -409,12 +409,12 @@ assertions:
 - id: daily-inspiration.start-row-active-first
   type: behavior
   must: Signed in, every running chat (a chat processing itself, or the visible parent of a running
-    sub-chat, counted once) is always the first card of the Chats start row, before reminder, last-opened
-    and recent chats, and is marked with an "Active" corner label. Below "Hey <name>!" the title reads
+    sub-chat, counted once) is shown with an "Active" corner label. Running chats follow the newest
+    created chat and appear before the remaining reminder, last-opened and recent chats. Below "Hey <name>!" the title reads
     "Continue your recent chats:", or while chats are running "You have 1 chat active:" / "You have N
     chats active:" (translated, singular and plural) as plain text, not a link. A chat that becomes
-    active, or a new chat, fades in from below into the first position while the other cards slide to
-    the right, with the sidebar's easing and duration (300 ms ease-in-out); with reduced motion the
+    active or newly created fades in from below into its ranked position while other cards slide to
+    make room, with the sidebar's easing and duration (300 ms ease-in-out); with reduced motion the
     change is immediate.
   depends_on:
   - models.StartRow

@@ -790,7 +790,7 @@ specifications:
     version: 7
     status: approved
     path: features/chats
-    fingerprint: 22d6f8e593a37a9a2a47d046bfe34924b50cdfa4b386be75fc492311176301a9
+    fingerprint: 3cc2e4780c62feedaa4ae7dd5b6cfe0cad18779c4706379bd5b8e07c449aeeb2
     required_applies_to:
     - cli
     - gui.web
@@ -810,7 +810,7 @@ specifications:
     version: 2
     status: draft
     path: features/continue-carousel
-    fingerprint: 76d4ec46c8d327975ee5ebdf048e384be279fcb31f5d7e384ba0d63f6a28bf3f
+    fingerprint: 4feef67eba512bbb847b69b2831d8c2eb08ba1ca7d505279258b9833652d4bf5
     required_applies_to:
     - gui.web
     - gui.apple
@@ -818,7 +818,7 @@ specifications:
     version: 3
     status: approved
     path: features/daily-inspiration
-    fingerprint: 4b02cdeb5bba394409b2fb64f3a4829c5eb30bad3786aa48785805b95f5f191c
+    fingerprint: b8958590ff266f0d5a0bbac797d20f6e48c497e07a805cd83c679a5b6d8f02ec
     required_applies_to:
     - rest_api
     - gui.web
@@ -1121,7 +1121,7 @@ specifications:
     version: 1
     status: draft
     path: features/shared-embed-fullscreen
-    fingerprint: 64002b1b8b55ca966bcfb716eaf71ba95a5127692a75b42050fa60ecf79b2c45
+    fingerprint: bd597c0d4c90d51765e1cad70cdda3468991d60f748d2e878d2612c582e4778c
     required_applies_to:
     - gui.web
     - gui.apple
@@ -11028,7 +11028,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: behavior
-    fingerprint: 2e5bbf8ec3beccb39883deffff2e812f440ef12e0d7b8bfbddf219ed9239cd58
+    fingerprint: b9df6f5a14cee90f4b6372a2f26dd1f51af3bb7c21f8deb782ef04276156a62c
     required_applies_to:
     - cli
     - gui.web
@@ -11313,6 +11313,14 @@ assertions:
     required_applies_to:
     - gui.web
     - gui.apple
+  continue-carousel.newest-chat-first:
+    specification: feature.continue-carousel@2
+    specification_id: feature.continue-carousel
+    type: behavior
+    fingerprint: 642b86b9c75702738cf7fac364796a4a6529c558179cb380423c90e9560207a1
+    required_applies_to:
+    - gui.web
+    - gui.apple
   continue-carousel.chat.reminder-gated:
     specification: feature.continue-carousel@2
     specification_id: feature.continue-carousel
@@ -11415,7 +11423,7 @@ assertions:
     specification: feature.daily-inspiration@3
     specification_id: feature.daily-inspiration
     type: behavior
-    fingerprint: cff4d43e36c8e1c54915a20b7deca5f2759dfaf7de06c20b2ba38a5e9a21d812
+    fingerprint: bef4df1b8c39af9f1c34cb6b989ae2329c48626a85071c2bcd12df572dcb6b3b
     required_applies_to:
     - rest_api
     - gui.web
@@ -11424,7 +11432,7 @@ assertions:
     specification: feature.daily-inspiration@3
     specification_id: feature.daily-inspiration
     type: behavior
-    fingerprint: 19687efdaa8b6f33de84f3bc731a3d07875078fac84d3253613e0b32bdb2858d
+    fingerprint: 7136b235497c58c506d92db0569d07720ee606270ae3f46d5c2cff34ef5768b6
     required_applies_to:
     - rest_api
     - gui.web
@@ -11433,7 +11441,7 @@ assertions:
     specification: feature.daily-inspiration@3
     specification_id: feature.daily-inspiration
     type: behavior
-    fingerprint: 91930ba6b4aacd76fc5c5cb5ac93b3c2269383045591863472957e07cde0ea9e
+    fingerprint: 258e8020e56b119d079bcab088c008076b7142f72f71f34256e2e7ee913a151d
     required_applies_to:
     - rest_api
     - gui.web
@@ -11442,7 +11450,7 @@ assertions:
     specification: feature.daily-inspiration@3
     specification_id: feature.daily-inspiration
     type: behavior
-    fingerprint: 983612bbbbe10b4141b7b5c70200810719c31c140bb1dfa1680dcba82ea74445
+    fingerprint: 27c3876294251eecc08e2d155ae928d78b6f3105af173149b8e5451536469e54
     required_applies_to:
     - rest_api
     - gui.web
@@ -11451,7 +11459,7 @@ assertions:
     specification: feature.daily-inspiration@3
     specification_id: feature.daily-inspiration
     type: behavior
-    fingerprint: a19a54f32f5993619f180c459b7eb76a826dd911babeebca27869f9cccd2a1c2
+    fingerprint: 920319d2d3f55b989e55b87b0759a4e9efe4a08130443003224dd21bde5146dd
     required_applies_to:
     - rest_api
     - gui.web
@@ -11460,7 +11468,7 @@ assertions:
     specification: feature.daily-inspiration@3
     specification_id: feature.daily-inspiration
     type: behavior
-    fingerprint: 8ce64ea8ae8d272f6e0e72f01b9fc71542dd828ac10fba120b91bd71254bef92
+    fingerprint: 8bc7cb8f63961f0abe8b5a4b5dbaf52edd07dd8d89afd78006478c4f7c080bc6
     required_applies_to:
     - rest_api
     - gui.web
@@ -11469,7 +11477,7 @@ assertions:
     specification: feature.daily-inspiration@3
     specification_id: feature.daily-inspiration
     type: behavior
-    fingerprint: 3f5777f48380480e57a1a3411e6d5fc8fd87b1b8e656671619a09d6f20d31286
+    fingerprint: e60eb2e8a76d180f32e19c5881d4cdd2fc541b06c9e8ac6914865b633df7490e
     required_applies_to:
     - rest_api
     - gui.web
@@ -11478,7 +11486,7 @@ assertions:
     specification: feature.daily-inspiration@3
     specification_id: feature.daily-inspiration
     type: behavior
-    fingerprint: f315928a6adada07f03828702a6a3230af4a4b3c00be948539a67d22f69ae43a
+    fingerprint: 4341c882a7ebd8babeb8a2f8a966bfc8f955eaa9bd12ef6ba5b9a88df5e7b5d5
     required_applies_to:
     - rest_api
     - gui.web
@@ -15765,7 +15773,7 @@ assertions:
     specification: feature.shared-embed-fullscreen@1
     specification_id: feature.shared-embed-fullscreen
     type: behavior
-    fingerprint: 94710def2b39f912f3aece63df9107cf9bbf74f443e349820a3e8074bad76388
+    fingerprint: 58323834d412203d5ac1b1f56416f181cecfe074b8ba9a2644b571d372041b5d
     required_applies_to:
     - gui.web
     - gui.apple
@@ -15773,7 +15781,15 @@ assertions:
     specification: feature.shared-embed-fullscreen@1
     specification_id: feature.shared-embed-fullscreen
     type: behavior
-    fingerprint: 78bc095ed9683899dc4202a394eaa0837bd289e840b4b2f2ed49ab18e9247c3c
+    fingerprint: bc8973273e41e1aa73a583bea873847ba1b08b91e7504ab6a52c6e14daa8974e
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  shared-embed-fullscreen.pinch-open:
+    specification: feature.shared-embed-fullscreen@1
+    specification_id: feature.shared-embed-fullscreen
+    type: behavior
+    fingerprint: a46275cdb10b57d52e092044d46a667957f602506303b61e89a6a880a90ea04b
     required_applies_to:
     - gui.web
     - gui.apple
@@ -15781,7 +15797,7 @@ assertions:
     specification: feature.shared-embed-fullscreen@1
     specification_id: feature.shared-embed-fullscreen
     type: behavior
-    fingerprint: 7b99b2547407ec9fb673977735c876df642b9f5d279584a6629d05988a7d9d1d
+    fingerprint: de4aa0b8875edb543e6975efc60b91f238419da261ab0f52820d094214a7a1a0
     required_applies_to:
     - gui.web
     - gui.apple
@@ -15789,7 +15805,7 @@ assertions:
     specification: feature.shared-embed-fullscreen@1
     specification_id: feature.shared-embed-fullscreen
     type: security
-    fingerprint: 81c685a4427267075f820016edd9da868d03a7b0d4c18aae1e742f4dd220808d
+    fingerprint: 31ed17cb2ca8156dee1ef1dfd84a4c793d1cf3ebb4d516dd30360dce73e4f193
     required_applies_to:
     - gui.web
     - gui.apple

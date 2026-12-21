@@ -9,6 +9,7 @@ summary: >
 
 scope:
   includes:
+    - Creation order for the first card of the authenticated Continue carousel.
     - Time-based eligibility and labels for saved-item and chat cards in the authenticated Continue carousel.
     - Interaction between a saved item's start time and reminders linked to that item.
     - Where an eligible saved item appears: the compact upcoming entry below the start row.
@@ -42,6 +43,10 @@ assertions:
     type: behavior
     must: An eligible saved item (event or appointment) is not a card in the start row, which holds only chats. The soonest one appears as a single compact entry below the row, between the row and the "Show all"/"Search" links, with a coloured circle and the item's icon, its title and its timing label; activating it opens the saved item. Without an eligible saved item no entry is shown.
     depends_on: [models.TimelyContinueCandidate, examples.upcoming_entry]
+  - id: continue-carousel.newest-chat-first
+    type: behavior
+    must: The most recently created chat with a sent message occupies the first, centred card on the Chats start screen immediately after returning from that chat, after reload, and on another device once the chat has synced. Opening or updating an older chat, an older running chat or reminder, and an unsent draft do not take that first slot.
+    depends_on: [examples.newest_chat]
   - id: continue-carousel.chat.reminder-gated
     type: behavior
     must: A reminder linked directly to a chat may promote that chat when the reminder trigger is within 24 hours because the chat has no separate saved-item start time.
@@ -67,7 +72,7 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [saved_item_window, chat_reminder_window, upcoming_entry]
+  required_groups: [saved_item_window, chat_reminder_window, upcoming_entry, newest_chat]
 
 approval_source:
   instruction: Direct user authorization in the current TASK-8137 Codex thread on 2026-10-06 to implement native upcoming saved embed promotion after Mac95 installation.

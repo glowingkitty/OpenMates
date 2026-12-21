@@ -210,6 +210,11 @@ apple_startup_offline:
   then: The gradient appears immediately while the encrypted cache unlocks, then the retained inspirations appear without needing a network connection or changing banner space. They remain available until 72 hours after generation and disappear on expiry or a context change.
 
 start_row:
+- id: start-row-older-chat-becomes-active
+  assertion_ids: [daily-inspiration.start-row-active-first]
+  given: Alex's newest chat is "Balcony herb garden plan" and the older "Weekend trip to the coast" chat starts running.
+  when: Alex returns to the Chats start screen.
+  then: The balcony chat stays first and the weekend trip appears next with an Active label.
 - id: start-row-returning-user
   assertion_ids: [daily-inspiration.start-row-rhythm, daily-inspiration.start-row-cards]
   given: Alex is signed in, has twelve chats and today's set holds three unopened videos and three unopened articles.

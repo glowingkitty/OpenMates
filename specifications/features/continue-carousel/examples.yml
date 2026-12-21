@@ -32,3 +32,9 @@ upcoming_entry:
     given: No saved item starts within 24 hours.
     when: The user opens the Chats start screen.
     then: No upcoming entry is shown below the row.
+
+newest_chat:
+  - id: newest-chat-beats-last-opened
+    given: Taylor sends a message in a new "Packing for Lisbon" chat and later reopens the older "Weekend plans" chat.
+    when: Taylor returns to the Chats start screen, reloads it, or opens it on another synced device.
+    then: The Lisbon chat is the first, centred card, even if the older chat is active or has a reminder.

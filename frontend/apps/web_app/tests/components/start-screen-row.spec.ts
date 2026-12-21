@@ -217,7 +217,7 @@ test.describe('start-screen row', () => {
   }
 
   // contract-test: direct surface=gui.web assertions=daily-inspiration.start-row-active-first
-  test('running chats come first with an Active label; a chat that becomes active fades in at the front', async ({ page }, testInfo) => {
+  test('the newest chat stays first as older running chats fade in with Active labels', async ({ page }, testInfo) => {
     test.setTimeout(90_000);
     for (const viewport of [{ name: 'desktop', width: 1280, height: 800 }, { name: 'phone', width: 390, height: 844 }]) {
       await openPreview(page, viewport.width, viewport.height, 'activeChats');
@@ -232,12 +232,13 @@ test.describe('start-screen row', () => {
       await expectFirstCardCentred(page);
       await attach(page, testInfo, `active-first-${viewport.name}`);
 
-      // A chat starts running: it fades in from below at the front and the others slide right.
-      const secondBefore = await items.nth(0).boundingBox();
+      // A newly running older chat appears after the newest chat.
+      const firstChat = await items.nth(0).getAttribute('data-chat-id');
+      const secondBefore = await items.nth(1).boundingBox();
       await page.waitForTimeout(400); // motion is enabled once the row has settled
       await page.getByTestId('start-row-harness-activate').click();
       await page.waitForTimeout(90);
-      const midway = await items.nth(0).evaluate((node) => {
+      const midway = await items.nth(1).evaluate((node) => {
         const slot = node.parentElement as HTMLElement;
         return { opacity: Number(getComputedStyle(slot).opacity), transform: getComputedStyle(slot).transform };
       });
@@ -247,8 +248,10 @@ test.describe('start-screen row', () => {
       await page.waitForTimeout(450);
       await expect(row.getByTestId('start-row-active-card')).toHaveCount(3);
       await expect(items.nth(0)).toHaveAttribute('data-testid', 'start-row-active-card');
-      const formerFirst = await items.nth(1).boundingBox();
-      expect(formerFirst!.x, 'the former first card slid one slot to the right').toBeGreaterThan(secondBefore!.x + 100);
+      await expect(items.nth(0)).toHaveAttribute('data-chat-id', firstChat!);
+      await expect(items.nth(1)).toHaveAttribute('data-testid', 'start-row-active-card');
+      const formerSecond = await row.locator('[data-chat-id="chat-trip"]').boundingBox();
+      expect(formerSecond!.x, 'the former second card slid to the right').toBeGreaterThan(secondBefore!.x + 100);
       await row.evaluate((node) => node.scrollTo({ left: 0 }));
       await attach(page, testInfo, `active-after-${viewport.name}`);
     }
@@ -258,7 +261,7 @@ test.describe('start-screen row', () => {
     await openPreview(page, 1280, 800, 'activeChats');
     await page.waitForTimeout(400);
     await page.getByTestId('start-row-harness-activate').click();
-    const slotOpacity = await page.getByTestId('recent-chats-scroll-container').locator(ROW_ITEMS).nth(0).evaluate((node) => Number(getComputedStyle(node.parentElement as HTMLElement).opacity));
+    const slotOpacity = await page.getByTestId('recent-chats-scroll-container').locator(ROW_ITEMS).nth(1).evaluate((node) => Number(getComputedStyle(node.parentElement as HTMLElement).opacity));
     expect(slotOpacity).toBe(1);
     await expect(page.getByTestId('start-row-active-pill').first()).toBeVisible();
   });

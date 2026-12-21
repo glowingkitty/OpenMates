@@ -479,7 +479,7 @@ assertions:
   - examples.inline_entities
 - id: chats.rendering.image-gestures
   type: behavior
-  must: Pinching or double-tapping images on the web or in a fullscreen Apple image viewer magnifies only
+  must: Pinching or double-tapping images outside embed preview cards on the web, or in a fullscreen Apple image viewer, magnifies only
     the image within its media area.
     A magnified image pans without moving the rest of the interface. A pinch keeps the page at its existing
     scale and does not navigate or reload it. Switching between the graphic and stitches views of an

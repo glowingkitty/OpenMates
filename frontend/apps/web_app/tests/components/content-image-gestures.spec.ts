@@ -10,7 +10,7 @@ const captureConfig = 'theme=light&background=%23dbeafe&width=390&chrome=0';
 test.describe('Touch zoom stays inside rendered images', () => {
 	test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
-	// contract-test: supporting surface=gui.web assertions=chats.rendering.image-gestures,design-embroidery.result.view-and-download
+	// contract-test: direct surface=gui.web assertions=chats.rendering.image-gestures
 	test('pinches, pans, and double-taps images without moving or reloading the app', async ({ page, context, browserName }, testInfo) => {
 		test.skip(browserName !== 'chromium', 'Uses Chromium mobile touch input through CDP');
 		test.setTimeout(120_000);
@@ -65,14 +65,9 @@ test.describe('Touch zoom stays inside rendered images', () => {
 			expect(await pageState()).toEqual(before);
 		}
 
-		for (const [path, id, name] of [
-			[previewPath, 'image-result-fullscreen-image', 'image'],
-			[cardPreviewPath, 'image-result-preview-image', 'image-preview'],
-		]) {
-			await page.goto(`${path}?${captureConfig}`);
-			await waitForComponentPreview(page);
-			await proveImageZoom(page.getByTestId(id), name);
-		}
+		await page.goto(`${previewPath}?${captureConfig}`);
+		await waitForComponentPreview(page);
+		await proveImageZoom(page.getByTestId('image-result-fullscreen-image'), 'image');
 		for (const [path, name] of [
 			['web/WebsiteEmbedFullscreen', 'website'],
 			['news/NewsArticleEmbedFullscreen', 'news'],
@@ -91,6 +86,50 @@ test.describe('Touch zoom stays inside rendered images', () => {
 		await expect(embroidery).toHaveAttribute('data-view', 'graphic');
 		await expect(embroidery).not.toHaveAttribute('data-content-zoomed', '');
 		await proveImageZoom(embroidery, 'embroidery-graphic');
+	});
+
+	// contract-test: supporting surface=gui.web assertions=shared-embed-fullscreen.pinch-open
+	test('a spread activates the same preview control as a tap without zooming its media', async ({ page, context, browserName }, testInfo) => {
+		test.skip(browserName !== 'chromium', 'Uses Chromium mobile touch input through CDP');
+		const fixture = await page.request.get('/images/examples/group1.jpg');
+		expect(fixture.ok()).toBeTruthy();
+		const photo = await fixture.body();
+		await page.route('**/api/v1/image?*', route => route.fulfill({ contentType: 'image/jpeg', body: photo }));
+		await page.goto(`${cardPreviewPath}?${captureConfig}`);
+		await waitForComponentPreview(page);
+		const card = page.getByTestId('embed-preview');
+		const image = card.getByTestId('image-result-preview-image');
+		await expect(image).toBeVisible();
+		await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+		const expand = page.locator('[data-testid="result-preview-expand"], [data-testid="embed-preview"][role="button"]').first();
+		await expect(expand).toBeVisible();
+		await expand.evaluate(element => {
+			let activations = 0;
+			element.addEventListener('click', () => { element.setAttribute('data-test-activations', String(++activations)); });
+		});
+		const box = await image.boundingBox();
+		expect(box).not.toBeNull();
+		const x = box!.x + box!.width / 2;
+		const y = box!.y + box!.height / 2;
+		const session = await context.newCDPSession(page);
+		const pinch = (type: 'touchStart' | 'touchMove', gap: number) =>
+			session.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x: x - gap, y, id: 1 }, { x: x + gap, y, id: 2 }] });
+		const pageState = () => page.evaluate(() => [visualViewport?.scale, scrollX, scrollY]);
+		const before = await pageState();
+		await pinch('touchStart', 20);
+		await pinch('touchMove', 22);
+		await expect(expand).not.toHaveAttribute('data-test-activations', /.+/);
+		await pinch('touchMove', 38);
+		await pinch('touchMove', 42);
+		await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await expect(expand).toHaveAttribute('data-test-activations', '1');
+		await expect(image).not.toHaveAttribute('data-content-zoomed', '');
+		expect(await image.boundingBox()).toEqual(box);
+		expect(await pageState()).toEqual(before);
+		await testInfo.attach('image-preview-after-pinch', { body: await card.screenshot(), contentType: 'image/png' });
+
+		await expand.tap();
+		await expect(expand).toHaveAttribute('data-test-activations', '2');
 	});
 
 	// contract-test: supporting surface=gui.web assertions=chats.rendering.embed-zoom-view

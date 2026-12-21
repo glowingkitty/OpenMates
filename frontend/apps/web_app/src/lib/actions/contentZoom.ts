@@ -11,6 +11,8 @@ interface View {
 
 interface TouchGesture {
   image: View['image'];
+  preview: HTMLElement | null;
+  opened: boolean;
   start: Point;
   point: Point;
   distance: number;
@@ -24,13 +26,19 @@ const imageSelector = [
   '[data-content-zoom]',
   '[data-content-zoom-surface]',
 ].join(', ');
+const previewSelector = '[data-testid="embed-preview"]';
+const pinchOpenSlop = 12;
 const tapInterval = 300;
 const tapSlop = 24;
 const maxScale = 4;
 const origin = { x: 0, y: 0 };
 
+function previewAt(target: EventTarget | null): HTMLElement | null {
+  return target instanceof Element ? target.closest<HTMLElement>(previewSelector) : null;
+}
+
 function imageAt(target: EventTarget | null): View['image'] | null {
-  if (!(target instanceof Element)) return null;
+  if (!(target instanceof Element) || previewAt(target)) return null;
   const image = target.closest('[data-content-zoom-includes-images]') ?? target.closest(imageSelector);
   if (!(image instanceof HTMLElement || image instanceof SVGElement)) return null;
   if (getContentZoomSurface(image) && target.closest('a, button, input, select, textarea')) return null;
@@ -150,21 +158,37 @@ export function installContentZoom(): () => void {
     event.preventDefault();
     const point = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     const gap = distance(a, b);
-    const surface = getContentZoomSurface(active.image);
-    if (!surface) event.stopPropagation();
-    if (active.distance > 0 && gap > 0) {
-      const factor = gap / active.distance;
-      if (surface?.pinch) {
-        const box = active.image.getBoundingClientRect();
-        surface.pinch(
-          { x: active.point.x - box.left, y: active.point.y - box.top },
-          { x: point.x - box.left, y: point.y - box.top },
-          factor,
-        );
-      } else if (!surface) transform(active.image, active.point, point, factor);
+    if (active.preview) {
+      // Both contacts must start on this card. Establish the initial gap
+      // before deciding if the fingers have spread far enough to open it.
+      const sameCard = Array.from(event.touches).every(({ target }) => previewAt(target) === active.preview);
+      if (sameCard && active.distance === 0) active.distance = gap;
+      if (sameCard && !active.opened && gap - active.distance >= pinchOpenSlop) {
+        active.opened = true;
+        if (active.preview.matches('[role="button"][aria-disabled="false"]')) {
+          active.preview.click();
+        } else {
+          const expand = active.preview.querySelector<HTMLButtonElement>('[data-testid="result-preview-expand"]');
+          if (expand && previewAt(expand) === active.preview) expand.click();
+        }
+      }
+    } else {
+      const surface = getContentZoomSurface(active.image);
+      if (!surface) event.stopPropagation();
+      if (active.distance > 0 && gap > 0) {
+        const factor = gap / active.distance;
+        if (surface?.pinch) {
+          const box = active.image.getBoundingClientRect();
+          surface.pinch(
+            { x: active.point.x - box.left, y: active.point.y - box.top },
+            { x: point.x - box.left, y: point.y - box.top },
+            factor,
+          );
+        } else if (!surface) transform(active.image, active.point, point, factor);
+      }
+      active.point = point;
+      active.distance = gap;
     }
-    active.point = point;
-    active.distance = gap;
     active.consumed = true;
     lastTap = null;
     window.clearTimeout(delayedClick);
@@ -173,13 +197,14 @@ export function installContentZoom(): () => void {
   document.addEventListener('touchstart', event => {
     if (event.touches.length === 1 || !gesture) {
       suppressClick = null;
-      const image = imageAt(event.target);
+      const preview = previewAt(event.target);
+      const image = preview ?? imageAt(event.target);
       if (!image) {
         lastTap = null;
         return;
       }
       const point = pointAt(event.touches[0]);
-      gesture = { image, start: point, point, distance: 0, consumed: false };
+      gesture = { image, preview, opened: false, start: point, point, distance: 0, consumed: false };
     }
     if (event.touches.length === 2) updatePinch(event, gesture);
   }, options);
@@ -192,6 +217,10 @@ export function installContentZoom(): () => void {
       return;
     }
     if (!gesture || !event.touches.length) return;
+    if (gesture.preview && gesture.consumed) {
+      event.preventDefault();
+      return;
+    }
     const point = pointAt(event.touches[0]);
     if (view?.image === gesture.image && (gesture.consumed || distance(gesture.start, point) > 4)) {
       event.preventDefault();
@@ -204,7 +233,7 @@ export function installContentZoom(): () => void {
 
   document.addEventListener('touchend', event => {
     if (!gesture) return;
-    const { image, start, point, consumed } = gesture;
+    const { image, start, point, consumed, preview: gestureForPreview } = gesture;
     if (event.touches.length) {
       gesture.distance = 0;
       gesture.point = pointAt(event.touches[0]);
@@ -216,7 +245,7 @@ export function installContentZoom(): () => void {
       suppressClick = image;
       return;
     }
-    if (distance(start, point) > tapSlop) {
+    if (gestureForPreview || distance(start, point) > tapSlop) {
       lastTap = null;
       return;
     }
@@ -243,18 +272,19 @@ export function installContentZoom(): () => void {
 
   document.addEventListener('click', event => {
     const image = imageAt(event.target);
-    if (!image || !event.isTrusted || event.detail === 0) return;
-    if (suppressClick === image) {
+    if (!event.isTrusted || event.detail === 0) return;
+    if (suppressClick && suppressClick === (image ?? previewAt(event.target))) {
       suppressClick = null;
       event.preventDefault();
       event.stopImmediatePropagation();
       return;
     }
-    // Preserve a single tap's image-link or preview action after checking
+    if (!image) return;
+    // Preserve a single tap's image-link action after checking
     // whether the user intended to double-tap the image.
     const target = event.target;
     if (lastTap?.image === image && performance.now() - lastTap.time <= tapInterval &&
-        target instanceof HTMLElement && target.closest('a, button, [data-testid="embed-preview"]')) {
+        target instanceof HTMLElement && target.closest('a, button')) {
       event.preventDefault();
       event.stopImmediatePropagation();
       window.clearTimeout(delayedClick);
@@ -267,6 +297,10 @@ export function installContentZoom(): () => void {
 
   document.addEventListener('wheel', event => {
     if (!event.ctrlKey) return;
+    if (previewAt(event.target)) {
+      event.preventDefault();
+      return;
+    }
     const image = imageAt(event.target);
     if (!image) return;
     event.preventDefault();
@@ -277,7 +311,7 @@ export function installContentZoom(): () => void {
 
   document.addEventListener('dblclick', event => {
     const image = imageAt(event.target);
-    if (!image || (event.target instanceof Element && event.target.closest('button, a, [data-testid="embed-preview"]'))) return;
+    if (!image || (event.target instanceof Element && event.target.closest('button, a'))) return;
     event.preventDefault();
     toggleZoom(image, pointAt(event));
   }, options);

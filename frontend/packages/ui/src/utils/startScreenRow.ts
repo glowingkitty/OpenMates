@@ -26,6 +26,30 @@ const CHAT_ROW_CONTENT_TYPES = new Set(['video', 'wiki']);
 /** Content type of a recommended workflow inspiration (Workflows row hook). */
 export const WORKFLOW_RECOMMENDATION_CONTENT_TYPE = 'workflow';
 
+type StartChatCreation = { created_at: number; chat_id: string };
+
+/** Use a stable tie break for chats whose persisted creation times are equal. */
+export function newestStartChatFirst(a: StartChatCreation, b: StartChatCreation): number {
+  return b.created_at - a.created_at || b.chat_id.localeCompare(a.chat_id);
+}
+
+/** Reserve the first slot for the newest sent chat, preserving the remaining priorities. */
+export function leadWithNewestStartChat<Item>(
+  items: Item[],
+  getSentChat: (item: Item) => StartChatCreation | null,
+): Item[] {
+  let newest: StartChatCreation | null = null;
+  let first = 0;
+  items.forEach((item, index) => {
+    const chat = getSentChat(item);
+    if (chat && (!newest || newestStartChatFirst(chat, newest) < 0)) {
+      newest = chat;
+      first = index;
+    }
+  });
+  return first === 0 ? items : [items[first], ...items.slice(0, first), ...items.slice(first + 1)];
+}
+
 export type StartRowEntry<Own, Inspiration> =
   | { kind: 'own'; item: Own }
   | { kind: 'inspiration'; item: Inspiration };

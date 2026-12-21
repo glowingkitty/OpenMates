@@ -1797,7 +1797,7 @@ features:
 - id: shared-embed-fullscreen
   name: Shared content embed fullscreen
   kind: core
-  description: Compact identity, shared controls, and an embed-scoped follow-up composer.
+  description: Compact identity, shared controls, pinch-to-open on touch previews, and an embed-scoped follow-up composer.
   specifications:
   - id: feature.shared-embed-fullscreen
     status: draft
@@ -1809,7 +1809,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 4
+  assertions: 5
   surfaces:
     web:
       status: not_run
@@ -1818,16 +1818,18 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 4
+        not_run: 5
         missing: 0
-        counted: 4
+        counted: 5
       key_tests: []
       e2e_tests:
+      - frontend/apps/web_app/tests/components/content-image-gestures.spec.ts
       - frontend/apps/web_app/tests/components/design-document.spec.ts
       - frontend/apps/web_app/tests/components/embed-fullscreen-header.spec.ts
       - frontend/apps/web_app/tests/embed-fullscreen-followup.spec.ts
       - frontend/apps/web_app/tests/project-embed-follow-up.spec.ts
       - frontend/apps/web_app/tests/real-inference-project-embed-follow-up.spec.ts
+      - frontend/apps/web_app/tests/uploaded-image-gestures.spec.ts
       key_unit_tests: []
       unit_test_files: 0
     apple:
@@ -1838,8 +1840,8 @@ features:
         passing: 0
         failing: 0
         not_run: 4
-        missing: 0
-        counted: 4
+        missing: 1
+        counted: 5
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/EmbedCompactChromeParityUITests.swift
@@ -3445,7 +3447,6 @@ features:
       - frontend/apps/web_app/tests/storage-recovery-canonical-receipts.spec.ts
       - frontend/apps/web_app/tests/storage-recovery-replay.spec.ts
       - frontend/apps/web_app/tests/sub-chats-flow.spec.ts
-      - frontend/apps/web_app/tests/uploaded-image-gestures.spec.ts
       - frontend/apps/web_app/tests/voice-call.spec.ts
       - frontend/apps/web_app/tests/voice-first-preflight-order.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-chat.spec.ts
@@ -4744,8 +4745,7 @@ features:
 - id: continue-carousel
   name: Continue Carousel
   kind: core
-  description: The Chats start screen promotes timely chats in its row and shows the next saved event as a compact entry below
-    it.
+  description: The Chats start screen centres the newest created chat first and shows the next saved event below the row.
   specifications:
   - id: feature.continue-carousel
     status: draft
@@ -4757,7 +4757,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 3
+  assertions: 4
   surfaces:
     web:
       status: partial
@@ -4766,13 +4766,14 @@ features:
       assertions:
         passing: 1
         failing: 0
-        not_run: 3
+        not_run: 4
         missing: 0
-        counted: 4
+        counted: 5
       key_tests:
       - frontend/apps/web_app/tests/components/idle-decorative-motion.spec.ts
       e2e_tests:
       - frontend/apps/web_app/tests/components/start-screen-row.spec.ts
+      - frontend/apps/web_app/tests/recent-chats-creation-order.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-continue-carousel.spec.ts
       key_unit_tests:
       - frontend/packages/ui/src/services/__tests__/continueCarouselService.test.ts
@@ -4786,8 +4787,8 @@ features:
         passing: 2
         failing: 0
         not_run: 0
-        missing: 1
-        counted: 3
+        missing: 2
+        counted: 4
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/WelcomeContinueUITests.swift
@@ -4902,7 +4903,7 @@ features:
         missing: 3
         counted: 18
       key_tests: []
-      evidence: Continue keeps established chats ordered by chat activity when they have an unsent draft.
+      evidence: Continue keeps the newest created chat first when older chats are opened or updated.
       e2e_tests:
       - frontend/apps/web_app/tests/apple-parity-reference-screens.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
@@ -12516,7 +12517,6 @@ features:
       - frontend/apps/web_app/tests/components/design-document.spec.ts
       - frontend/apps/web_app/tests/design-document-view.spec.ts
       e2e_tests:
-      - frontend/apps/web_app/tests/components/content-image-gestures.spec.ts
       - frontend/apps/web_app/tests/components/design-document.spec.ts
       - frontend/apps/web_app/tests/components/design-editor.spec.ts
       - frontend/apps/web_app/tests/components/design-embroidery-embed.spec.ts
