@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../projectService', () => ({ getActiveProjectFocus: mocks.currentFocus }));
+vi.mock('../sendTaskPlanPrewarm', () => ({
+  readPersonalTaskPlanContext: () => { throw new Error('Task and Plan reads belong to inline context preparation'); },
+}));
 vi.mock('../projectSendInventory', () => ({ createProjectSendInventory: () => ({ isStale: () => false }) }));
 vi.mock('../agenticProjectContextService', () => ({ collectProjectGuidanceForRequest: mocks.guidance }));
 vi.mock('../ruleDocumentService', () => ({

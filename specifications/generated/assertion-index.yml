@@ -36133,13 +36133,13 @@ assertions:
       surface: cli
     - &id4573
       path: frontend/packages/ui/src/services/__tests__/projectSendContextDetails.test.ts
-      line: 40
+      line: 43
       name: keeps Personal Memory and design collection without reading Project bodies
         for root files
       surface: gui.web
     - &id4574
       path: frontend/packages/ui/src/services/__tests__/projectSendContextDetails.test.ts
-      line: 54
+      line: 57
       name: keeps normal Project checks when the inventory cannot exclude guidance
         (%j)
       surface: gui.web
@@ -50667,7 +50667,7 @@ assertions:
       surface: gui.web
     - &id6301
       path: frontend/packages/ui/src/components/__tests__/readOnlyMessageVisibility.test.ts
-      line: 57
+      line: 56
       name: initializes a visible message whose preceding provenance card pushes its
         body below the scrollport
       surface: gui.web
@@ -50893,7 +50893,7 @@ assertions:
       surface: gui.web
     - &id6330
       path: frontend/packages/ui/src/components/__tests__/readOnlyMessageVisibility.test.ts
-      line: 57
+      line: 56
       name: initializes a visible message whose preceding provenance card pushes its
         body below the scrollport
       surface: gui.web
@@ -113767,34 +113767,34 @@ assertions:
       surface: gui.web
     - &id14471
       path: frontend/packages/ui/src/services/rustCore/__tests__/syncSharedUnit.test.ts
-      line: 140
+      line: 141
       name: merges every vector chat into a record strictly equal to the TypeScript
         merge, key order included
       surface: gui.web
     - &id14472
       path: frontend/packages/ui/src/services/rustCore/__tests__/syncSharedUnit.test.ts
-      line: 155
+      line: 156
       name: settles a master-key plan by unwrapping both wrappers on the page
       surface: gui.web
     - &id14473
       path: frontend/packages/ui/src/services/rustCore/__tests__/syncSharedUnit.test.ts
-      line: 163
+      line: 164
       name: filters synced messages exactly like the TypeScript key guard
       surface: gui.web
     - &id14474
       path: frontend/packages/ui/src/services/rustCore/__tests__/syncSharedUnit.test.ts
-      line: 178
+      line: 179
       name: 'applies the Rust retry steps: schedule, pending, then exhausted completion'
       surface: gui.web
     - &id14475
       path: frontend/packages/ui/src/services/rustCore/__tests__/syncSharedUnit.test.ts
-      line: 214
+      line: 215
       name: previews assistant replies exactly like the TypeScript helper, surrogate
         cuts included
       surface: gui.web
     - &id14476
       path: frontend/packages/ui/src/services/rustCore/__tests__/syncSharedUnit.test.ts
-      line: 225
+      line: 226
       name: validates recovered thinking fields exactly like the TypeScript helper,
         error texts included
       surface: gui.web
@@ -123705,7 +123705,7 @@ assertions:
       surface: gui.web
     - &id15781
       path: frontend/packages/ui/src/components/__tests__/readOnlyMessageVisibility.test.ts
-      line: 95
+      line: 94
       name: keeps offscreen messages lazy and supports standalone read-only bodies
       surface: gui.web
     - &id15782
@@ -156305,7 +156305,7 @@ assertions:
       surface: gui.web
     - &id19734
       path: frontend/packages/ui/src/services/__tests__/projectSendContextDetails.test.ts
-      line: 69
+      line: 72
       name: rejects a stale owner before using any prepared context
       surface: gui.web
     - &id19737
@@ -174343,13 +174343,13 @@ assertions:
       surface: gui.web
     - &id21952
       path: frontend/packages/ui/src/services/__tests__/projectSendContextDetails.test.ts
-      line: 40
+      line: 43
       name: keeps Personal Memory and design collection without reading Project bodies
         for root files
       surface: gui.web
     - &id21953
       path: frontend/packages/ui/src/services/__tests__/projectSendContextDetails.test.ts
-      line: 54
+      line: 57
       name: keeps normal Project checks when the inventory cannot exclude guidance
         (%j)
       surface: gui.web
@@ -237790,12 +237790,12 @@ assertions:
       surface: gui.web
     - &id29928
       path: frontend/packages/ui/src/services/rustCore/__tests__/syncSharedUnit.test.ts
-      line: 133
+      line: 134
       name: refuses a binding without the sync exports
       surface: gui.web
     - &id29929
       path: frontend/packages/ui/src/services/rustCore/__tests__/syncSharedUnit.test.ts
-      line: 207
+      line: 208
       name: rejects with the fixed protocol code instead of falling back to TypeScript
       surface: gui.web
     - &id29930

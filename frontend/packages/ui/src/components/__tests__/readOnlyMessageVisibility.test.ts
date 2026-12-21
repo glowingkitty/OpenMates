@@ -35,7 +35,6 @@ vi.mock("../enter_message/extensions/SourceQuoteNode", () => ({ SourceQuoteNode:
 vi.mock("../enter_message/extensions/EmbedPreviewLargeNode", () => ({ EmbedPreviewLargeNode: { name: "preview", configure: () => ({ name: "preview" }) } }));
 vi.mock("../enter_message/extensions/InteractiveQuestionNode", () => ({ InteractiveQuestionNode: { name: "question", configure: () => ({ name: "question" }) } }));
 vi.mock("../enter_message/extensions/MarkdownExtensions", () => ({ MarkdownExtensions: [] }));
-vi.mock("../enter_message/services/piiDetectionService", () => ({ getPIILabel: () => "Private" }));
 vi.mock("../../stores/piiVisibilityStore", () => ({ piiVisibilityStore: { toggle: vi.fn() } }));
 vi.mock("../../stores/settingsDeepLinkStore", () => ({ settingsDeepLink: {} }));
 vi.mock("../../stores/panelStateStore", () => ({ panelState: {} }));
