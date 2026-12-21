@@ -42,7 +42,6 @@
 //   apple-web-interface.shell.cold-start-timeline, apple-web-interface.shell.content-process-recovery
 
 #if os(iOS)
-import AVFAudio
 import Combine
 import UIKit
 import WebKit
@@ -759,22 +758,7 @@ extension WebShellController: WKUIDelegate {
             isMainFrame: frame.isMainFrame, appHost: appOrigin.host() ?? "")
         NativeDiagnostics.event("web_shell_media_capture", category: "app_interface",
                                 flags: ["granted": decision == .grant])
-        if decision == .grant, Self.isTouchDevice, type == .microphone || type == .cameraAndMicrophone {
-            prepareMicrophoneSession()
-        }
         return decision
-    }
-
-    private func prepareMicrophoneSession() {
-        let session = AVAudioSession.sharedInstance()
-        do {
-            // Complete the input route before WebKit opens capture. Leave echo
-            // cancellation and the recording stream to WebKit and the page.
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
-            try session.setActive(true)
-        } catch {
-            NativeDiagnostics.event("web_shell_microphone_session_failed", category: "app_interface", level: .warning)
-        }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,

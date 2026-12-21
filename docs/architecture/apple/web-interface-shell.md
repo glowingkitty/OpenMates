@@ -155,10 +155,9 @@ and a paired Watch session stays on the server that issued it.
 - Main-frame navigation loads only the app's own https origin (same host, default
   port). Other hosts open in the system browser; other schemes go to the system.
 - The WKUIDelegate grants camera and microphone requests from the main frame of
-  the app origin. The iOS permission prompt still applies. Before granting a
-  microphone request on iPhone or iPad, the shell activates the play-and-record
-  audio session. WebKit captures audio for both the composer and voice calls.
-  Voz receives samples from that stream through the bridge. File, photo and
+  the app origin. The iOS permission prompt still applies. WebKit captures
+  audio for both the composer and voice calls. Voz receives samples from that
+  stream through the bridge. File, photo and
   camera upload use WebKit's pickers. Downloads use `WKDownload` and the share
   sheet.
 - The web view fills the window. The page fits the composer to the intersection
