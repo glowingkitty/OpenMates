@@ -21,8 +21,8 @@ def main() -> None:
         account = str(uuid4())
         owner = hashlib.sha256(account.encode()).hexdigest()
         charge, usage, tree, chat, turn = (str(uuid4()) for _ in range(5))
-        db.execute("INSERT INTO directus_users (id, email, status, encrypted_credit_balance) VALUES (%s, %s, 'active', 'opaque-before')",
-                   (account, f'fixture-{account}@example.org'))
+        db.execute("INSERT INTO directus_users (id, account_id, email, status, encrypted_credit_balance) "
+                   "VALUES (%s, 'TEST846', %s, 'active', 'opaque-before')", (account, f'fixture-{account}@example.org'))
         body = {'protocol_version': 1, 'user_id': account, 'hashed_user_id': owner,
                 'app_id': 'ai', 'skill_id': 'ask', 'charge_id': charge,
                 'requested_credits': 10, 'charged_credits': 8, 'reservation_required': True,
@@ -95,6 +95,23 @@ def main() -> None:
                           'WHERE id = %s', (usage,)).fetchall() == [('opaque-total', 'opaque-input', 'opaque-breakdown')]
         assert db.execute('SELECT encrypted_credit_balance FROM directus_users WHERE id = %s', (account,)).fetchone() == ('opaque-after',)
         rejects({**body, 'requested_credits': 9}, 409, 'charge_identity_mismatch')
+
+        code_charge = f'code-run:{uuid4()}'
+        code_usage = str(uuid4())
+        code = {**body, 'charge_id': code_charge, 'app_id': 'code', 'skill_id': 'run',
+                'reservation_required': False, 'requested_credits': 3, 'charged_credits': 3,
+                'current_credits': 22, 'expected_encrypted_balance': 'opaque-after',
+                'new_encrypted_balance': 'opaque-after-code',
+                'usage_entry': {**body['usage_entry'], 'id': code_usage, 'charge_id': code_charge,
+                                'app_id': 'code', 'skill_id': 'run', 'orchestration_id': None,
+                                'encrypted_code_run_filenames': 'opaque-filenames',
+                                'encrypted_code_run_duration_seconds': 'opaque-duration'}}
+        assert rust(code).json() == {'data': {'charge_id': code_charge, 'charged_credits': 3,
+                                             'encrypted_balance_after': 'opaque-after-code', 'usage_id': code_usage,
+                                             'state': 'committed', 'idempotent': False}}
+        assert directus(code).json()['data']['idempotent'] is True
+        assert db.execute('SELECT encrypted_code_run_filenames, encrypted_code_run_duration_seconds FROM usage '
+                          'WHERE id = %s', (code_usage,)).fetchall() == [('opaque-filenames', 'opaque-duration')]
 
     with psycopg.connect(os.environ['OPENMATES_DATA_PERSONAL_CHARGE_WRITE_DATABASE_URL']) as db:
         assert db.execute('SELECT has_table_privilege(current_user, %s, %s), has_column_privilege(current_user, %s, %s, %s)',
