@@ -617,7 +617,7 @@ specifications:
     version: 1
     status: draft
     path: features/apple-web-interface
-    fingerprint: ee5d853cfff0501a8b15b24c5037bdc7d0d639804a57b719c64bcf14f8a95355
+    fingerprint: 909d89c21104592371164a73d0f1a07ca24fb366cfbf4c103207d01d3f4d69d5
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8475,7 +8475,7 @@ assertions:
     specification: feature.apple-web-interface@1
     specification_id: feature.apple-web-interface
     type: behavior
-    fingerprint: b8816dc81f31261fc2692a0338daa9d2aa60496eddc1efde57e6744027679c20
+    fingerprint: a4e8dfbee6b7845a62423715c2334dd94eeaa7d6a0e2f39f959b2670f7ed5ef3
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8491,7 +8491,7 @@ assertions:
     specification: feature.apple-web-interface@1
     specification_id: feature.apple-web-interface
     type: behavior
-    fingerprint: e690f8634bc36d8fe97aa00634af6a90540c68a33fb86d627e186629785d3185
+    fingerprint: b5ac5a6517e5ea9c6e60e5c8427697b30ae8cae495419935e0b6d7fbf1783df6
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8499,7 +8499,7 @@ assertions:
     specification: feature.apple-web-interface@1
     specification_id: feature.apple-web-interface
     type: security
-    fingerprint: e30da50b9c2da46d99c935352a73459a5e5b5bfcdce2cc8594f1467e23bae224
+    fingerprint: 2253179ad567f3463cdb0a7752d1f2ba0128e9e99263cbd6e27032531c361d8c
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8523,7 +8523,7 @@ assertions:
     specification: feature.apple-web-interface@1
     specification_id: feature.apple-web-interface
     type: behavior
-    fingerprint: df902dfc241f524b0b9a915039c62f78ee51b4168baccfbf224bd6e2ea57a1cb
+    fingerprint: aafab06bc4e41aadac115584e62408ef6bed8c41a854b544b4c9595f46e8fc3e
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8531,7 +8531,7 @@ assertions:
     specification: feature.apple-web-interface@1
     specification_id: feature.apple-web-interface
     type: privacy
-    fingerprint: 31a16ccc166365e91848de8464de92f6d9a6cea970da149e06a5c6bce39b44e3
+    fingerprint: a016986cc100e371b660e6f4e0445d3cbb9887e70d5ab3bfdde9c1fa74bbbd65
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8539,7 +8539,7 @@ assertions:
     specification: feature.apple-web-interface@1
     specification_id: feature.apple-web-interface
     type: behavior
-    fingerprint: 8a86c99c6ba59bd7ffdc9f7c1dc15755ce74ca0ef45744b48fccca0a3cd38899
+    fingerprint: f79587dca97098ae2dbe18b6c37b8e3f597569c3c072c001a6017c1ab6b97b3e
     required_applies_to:
     - gui.web
     - gui.apple

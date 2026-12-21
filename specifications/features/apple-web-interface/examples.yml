@@ -23,6 +23,18 @@ shell:
     given: {network: offline, previously_opened: true}
     expect: {retried_from_cache: true, local_chats_visible: true}
 
+viewport:
+  - id: composer-fits-iphone
+    given: The start screen on an iPhone SE, standard iPhone or Pro Max.
+    when: Open the keyboard by tapping the composer, then dismiss the keyboard.
+    then: The whole composer stays visible above the keyboard and returns above the bottom safe area when the keyboard closes.
+
+microphone:
+  - id: recording-and-call
+    given: OpenMates is in web mode on an iPhone with microphone access allowed.
+    when: Speak into a composer recording, then end it and speak in a voice call.
+    then: The recording shows a waveform and captures speech, and the call receives the spoken words.
+
 bridge:
   - id: foreign-frame-refused
     given: {frame_origin: "https://ads.example.net", message: push.registration}
@@ -44,6 +56,10 @@ push:
   - id: tap-before-page-ready
     given: {notification_chat_id: chat-1, page_ready: false}
     expect: {opened_hash: "chat-id=chat-1"}
+  - id: tap-then-cached-start-retries
+    given: OpenMates is fully closed and a notification for an existing chat is visible.
+    when: Tap the notification and the first cached page load fails.
+    then: The app retries the page and opens that chat at the notification's message.
 
 flows:
   - id: iphone-core-flows

@@ -91,8 +91,8 @@ enum WebShellRoutes {
     /// Camera/microphone decision for a page asking to capture: granted only to
     /// the app's own https origin on the default port, denied to everyone else.
     static func mediaCaptureDecision(originProtocol: String, originHost: String, originPort: Int,
-                                     appHost: String) -> WKPermissionDecision {
-        let trusted = originProtocol.lowercased() == "https" && !appHost.isEmpty
+                                     isMainFrame: Bool, appHost: String) -> WKPermissionDecision {
+        let trusted = isMainFrame && originProtocol.lowercased() == "https" && !appHost.isEmpty
             && originHost.lowercased() == appHost.lowercased() && originPort == 0
         return trusted ? .grant : .deny
     }

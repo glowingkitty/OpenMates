@@ -157,10 +157,11 @@ assertions:
       The web interface fills the whole screen: the page uses viewport-fit
       cover and its background colour runs under the status bar and the home
       indicator, with no band of another colour, while the app's content and
-      buttons stay inside the safe area. On phone widths the settings panel
-      takes the full width below the header, so nothing behind it is half
-      visible.
-    depends_on: [examples.shell]
+      buttons stay inside the safe area. On iPhone SE, standard and Pro Max
+      sizes the entire composer stays above the home indicator or the
+      on-screen keyboard, whichever bounds the visible content. On phone
+      widths the settings panel takes the full width below the header.
+    depends_on: [examples.shell, examples.viewport]
   - id: apple-web-interface.shell.no-accessory-bar
     type: behavior
     must: >
@@ -172,8 +173,9 @@ assertions:
     type: behavior
     must: >
       A cold start shows the last signed-in start screen with its chats in the
-      first frame, as a picture, while the web view starts behind it; the
-      picture goes as soon as the page has drawn its own start screen, and
+      first frame, as a picture, while the web view starts behind it. The
+      app captures the start screen after its own chat cards appear, including
+      when the sidebar is closed. The picture goes once the live page draws, and
       after 4 s at the latest. Touches never reach the page behind the picture.
       The picture is kept only in the app's caches with complete file
       protection, only for the same screen size and at most 7 days, is never
@@ -184,8 +186,10 @@ assertions:
     must: >
       Camera and microphone requests from the main app origin (https, same host,
       default port) are granted by the app without WebKit's own site prompt, so
-      only the one-time system permission appears; every other origin is denied.
-    depends_on: [examples.shell]
+      only the one-time system permission appears. Requests from other origins
+      or embedded frames are denied. On iPhone and iPad both composer recordings
+      and voice calls receive the microphone input when access is allowed.
+    depends_on: [examples.microphone]
   - id: apple-web-interface.bridge.haptics
     type: behavior
     must: >
@@ -232,7 +236,8 @@ assertions:
       (the route waits for the page and opens once the session is checked) or in the
       foreground (handed over at once). The page keeps the newest route in its own
       queue, so a tap during a cold or cache-first start is never lost and a tap on
-      the chat that is already in the URL still opens it.
+      the chat that is already in the URL still opens it. If the cached start
+      document fails to load, its replacement keeps the pending notification tap.
     depends_on: [examples.push]
   - id: apple-web-interface.storage.persistent
     type: behavior
@@ -263,4 +268,4 @@ applies_to:
     exceptions: []
 examples:
   file: examples.yml
-  required_groups: [switching, shell, bridge, push]
+  required_groups: [switching, shell, bridge, push, viewport]

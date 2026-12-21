@@ -134,11 +134,16 @@ line. Step names and milliseconds only.
 
 - Main-frame navigation loads only the app's own https origin (same host, default
   port). Other hosts open in the system browser; other schemes go to the system.
-- Camera and microphone requests are granted only to the app origin (the system
-  permission prompt still applies). File, photo and camera upload use WebKit's
-  standard pickers. Downloads go through `WKDownload` and the share sheet.
-- Keyboard and safe areas follow WebKit's defaults, as in Safari. Both are on the
-  iPhone checklist; any layout change to them goes through UI approval.
+- The WKUIDelegate grants camera and microphone requests from the main frame of
+  the app origin. The iOS permission prompt still applies. Before granting a
+  microphone request on iPhone or iPad, the shell activates the play-and-record
+  audio session. WebKit captures audio for both the composer and voice calls.
+  Voz receives samples from that stream through the bridge. File, photo and
+  camera upload use WebKit's pickers. Downloads use `WKDownload` and the share
+  sheet.
+- The web view fills the window. The page fits the composer to the intersection
+  of the safe area and the visual viewport, so the bottom is clear of the home
+  indicator and the on-screen keyboard.
 
 ## Bridge
 

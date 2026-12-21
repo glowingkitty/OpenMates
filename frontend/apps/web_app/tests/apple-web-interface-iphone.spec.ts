@@ -8,7 +8,7 @@
  * Covers: login, push registration through the app, sending and receiving a
  * reply, an image embed opened full screen, the chat list, and reopening a chat.
  */
-export {};
+import type { Page, TestInfo } from '@playwright/test';
 
 const { expect, test } = require('./helpers/cookie-audit');
 const {
@@ -35,6 +35,9 @@ const SHELL_SCRIPT = `
   });
   window.webkit = Object.assign(window.webkit || {}, { messageHandlers: { openmatesNative: { postMessage: async (message) => {
     window.__shellCalls.push(message.type);
+    if (message.type === 'startScreenShown' && message.signedIn && message.hasChats) {
+      window.__shellCalls.push('kept-start-screen');
+    }
     if (message.type === 'push.registration') {
       return {
         permission: 'granted', token: 'b'.repeat(64), device_id: 'e2e-web-interface-iphone',
@@ -101,7 +104,59 @@ async function attachScreen(page: any, testInfo: any, name: string): Promise<voi
 	await testInfo.attach(name, { body: await page.screenshot(), contentType: 'image/png' });
 }
 
-// contract-test: direct surface=gui.web assertions=apple-web-interface.flows.iphone-core,apple-web-interface.push.web-registers-device,apple-web-interface.shell.fixed-root,apple-web-interface.shell.edge-to-edge
+/**
+ * Playwright WebKit has no iOS safe-area values or software keyboard. Supply
+ * the geometry that WKWebView reports and check the real composer against it.
+ */
+async function expectComposerFitsPhones(page: Page, testInfo: TestInfo): Promise<void> {
+	const phones = [
+		{ name: 'iphone-se', width: 375, height: 667, top: 20, bottom: 0, keyboard: 260 },
+		{ name: 'iphone-standard', width: 390, height: 844, top: 47, bottom: 34, keyboard: 300 },
+		{ name: 'iphone-pro-max', width: 440, height: 956, top: 62, bottom: 34, keyboard: 325 }
+	];
+	const composer = page.getByTestId('message-field').first();
+	const main = page.getByTestId('main-content');
+	const editor = page.getByTestId('message-editor').first();
+
+	for (const phone of phones) {
+		await page.setViewportSize({ width: phone.width, height: phone.height });
+		await page.evaluate(({ top, bottom }) => {
+			document.body.style.top = `${top}px`;
+			document.body.style.bottom = `${bottom}px`;
+			window.dispatchEvent(new Event('resize'));
+		}, phone);
+		for (const state of ['closed', 'open', 'dismissed']) {
+			const keyboardOpen = state === 'open';
+			if (keyboardOpen) {
+				await editor.focus();
+			} else if (state === 'dismissed') {
+				await editor.blur();
+			}
+			const offset = keyboardOpen ? phone.top + 10 : 0;
+			const bottom = phone.height - (keyboardOpen ? phone.keyboard : phone.bottom);
+			const top = Math.max(offset, phone.top);
+			await page.evaluate(({ offset, height }) => {
+				const viewport = window.visualViewport!;
+				Object.defineProperties(viewport, {
+					offsetTop: { configurable: true, value: offset },
+					height: { configurable: true, value: height }
+				});
+				viewport.dispatchEvent(new Event('resize'));
+			}, { offset, height: keyboardOpen ? bottom - offset : phone.height });
+			await expect.poll(async () => {
+				const box = await main.boundingBox();
+				return box ? Math.max(Math.abs(box.y - top), Math.abs(box.y + box.height - bottom)) : Infinity;
+			}, { message: `${phone.name}, keyboard ${state}: shell fits the visible safe area` }).toBeLessThan(1);
+			await expect(composer).toBeVisible();
+			const bounds = await composer.boundingBox();
+			expect(bounds!.y, `${phone.name}, keyboard ${state}: composer top`).toBeGreaterThanOrEqual(top - 1);
+			expect(bounds!.y + bounds!.height, `${phone.name}, keyboard ${state}: composer bottom`).toBeLessThanOrEqual(bottom + 1);
+			await attachScreen(page, testInfo, `${phone.name}-keyboard-${state}`);
+		}
+	}
+}
+
+// contract-test: direct surface=gui.web assertions=apple-web-interface.flows.iphone-core,apple-web-interface.push.web-registers-device,apple-web-interface.shell.fixed-root,apple-web-interface.shell.edge-to-edge,apple-web-interface.push.tap-opens-chat,apple-web-interface.shell.launch-cover
 test('web interface on an iPhone: login, reply, full-screen embed and chat list', async (
 	{ page, browserName }: { page: any; browserName: string },
 	testInfo: any
@@ -189,7 +244,10 @@ test('web interface on an iPhone: login, reply, full-screen embed and chat list'
 	await expect(fullscreen).toBeHidden({ timeout: 15_000 });
 
 	// The chat list shows the chat, and opening it shows its reply again.
-	await startNewChat(page);
+	await page.goto(getE2EDebugUrl('/'), { waitUntil: 'domcontentloaded' });
+	await expect.poll(() => page.evaluate(() => (window as any).__shellCalls), { timeout: 20_000 })
+		.toContain('kept-start-screen');
+	await attachScreen(page, testInfo, '5-start-screen-cover-source');
 	await setChatSidebarOpen(page, true);
 	// The sidebar list (not the welcome screen's resume cards behind it).
 	const listed = page
@@ -208,4 +266,20 @@ test('web interface on an iPhone: login, reply, full-screen embed and chat list'
 	}
 	await expect(page.getByTestId('message-assistant').last()).toContainText('Berlin', { timeout: 30_000 });
 	await attachScreen(page, testInfo, '6-reopened-chat');
+	await expectComposerFitsPhones(page, testInfo);
+
+	// A terminated app opens a new document at this hash. Verify the web part
+	// of the cold tap with a real persisted chat and a specific message.
+	const replyRow = page.getByTestId('message-assistant').last().locator('xpath=ancestor-or-self::*[@data-message-id][1]');
+	const messageId = await replyRow.getAttribute('data-message-id');
+	expect(messageId).toBeTruthy();
+	await page.setViewportSize(IPHONE_VIEWPORT);
+	await startNewChat(page);
+	const route = new URLSearchParams({ 'chat-id': firstChatId!, 'message-id': messageId! });
+	await page.goto(getE2EDebugUrl('/') + '#' + route, { waitUntil: 'domcontentloaded' });
+	await expect(page.getByTestId('active-chat-container')).toHaveAttribute('data-current-chat-id', firstChatId!, {
+		timeout: 30_000
+	});
+	await expect(page.locator(`[data-message-id="${messageId}"]`).first()).toContainText('Berlin', { timeout: 30_000 });
+	await attachScreen(page, testInfo, '7-cold-notification-route');
 });

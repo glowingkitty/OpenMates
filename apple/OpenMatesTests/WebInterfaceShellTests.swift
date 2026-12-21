@@ -100,6 +100,20 @@ final class WebInterfaceShellTests: XCTestCase {
     }
 
     #if os(iOS)
+    // contract-test: supporting surface=gui.apple assertions=apple-web-interface.push.tap-opens-chat
+    func testColdNotificationRouteSurvivesAnOfflineStartRetry() throws {
+        let controller = WebShellController()
+        let fragment = WebShellRoutes.notificationFragment(
+            chatID: "test-chat", embedID: nil, messageID: "test-message", workflow: nil)
+        controller.openFragment(fragment)
+        let first = try XCTUnwrap(controller.lastStartURL)
+        XCTAssertEqual(first.fragment, fragment)
+
+        controller.webView(controller.webView, didFailProvisionalNavigation: nil,
+                           withError: URLError(.notConnectedToInternet))
+        XCTAssertEqual(controller.lastStartURL, first, "A fresh load carries the original notification tap.")
+    }
+
     // contract-test: direct surface=gui.apple assertions=apple-web-interface.bridge.native-media-grant
     func testMediaCaptureIsGrantedNativelyOnlyToTheAppOrigin() {
         // WebKit calls only the exact Objective-C selector; a misnamed Swift method
@@ -107,16 +121,85 @@ final class WebInterfaceShellTests: XCTestCase {
         let selector = #selector(WKUIDelegate.webView(_:requestMediaCapturePermissionFor:initiatedByFrame:type:decisionHandler:))
         XCTAssertTrue(WebShellController.shared.responds(to: selector))
         XCTAssertEqual(WebShellRoutes.mediaCaptureDecision(originProtocol: "https", originHost: "App.Example.org",
-                                                           originPort: 0, appHost: "app.example.org"), .grant)
+                                                           originPort: 0, isMainFrame: true, appHost: "app.example.org"), .grant)
         XCTAssertEqual(WebShellRoutes.mediaCaptureDecision(originProtocol: "https", originHost: "evil.example.net",
-                                                           originPort: 0, appHost: "app.example.org"), .deny)
+                                                           originPort: 0, isMainFrame: true, appHost: "app.example.org"), .deny)
         XCTAssertEqual(WebShellRoutes.mediaCaptureDecision(originProtocol: "http", originHost: "app.example.org",
-                                                           originPort: 0, appHost: "app.example.org"), .deny)
+                                                           originPort: 0, isMainFrame: true, appHost: "app.example.org"), .deny)
         XCTAssertEqual(WebShellRoutes.mediaCaptureDecision(originProtocol: "https", originHost: "app.example.org",
-                                                           originPort: 8443, appHost: "app.example.org"), .deny)
+                                                           originPort: 8443, isMainFrame: true, appHost: "app.example.org"), .deny)
         XCTAssertEqual(WebShellRoutes.mediaCaptureDecision(originProtocol: "https", originHost: "",
-                                                           originPort: 0, appHost: ""), .deny)
+                                                           originPort: 0, isMainFrame: true, appHost: ""), .deny)
+        XCTAssertEqual(WebShellRoutes.mediaCaptureDecision(originProtocol: "https", originHost: "app.example.org",
+                                                           originPort: 0, isMainFrame: false,
+                                                           appHost: "app.example.org"), .deny)
     }
+
+    #if targetEnvironment(simulator)
+    // contract-test: supporting surface=gui.apple assertions=apple-web-interface.bridge.native-media-grant
+    func testSimulatorMicrophoneProducesRecordingAndCallSamples() async throws {
+        let controller = WebShellController()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousWindow = scene.windows.first(where: { $0.isKeyWindow })
+        let window = UIWindow(windowScene: scene)
+        let root = UIViewController()
+        window.rootViewController = root
+        controller.webView.frame = root.view.bounds
+        controller.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        root.view.addSubview(controller.webView)
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previousWindow?.makeKey()
+        }
+        let url = controller.appOrigin.appendingPathComponent("simulator-microphone")
+        controller.webView.loadSimulatedRequest(URLRequest(url: url), responseHTML: "<p>Simulator microphone</p>")
+        try await waitUntil("test page loaded") { controller.webView.url == url && !controller.webView.isLoading }
+
+        // iOS Simulator WebKit supplies a synthetic microphone. Exercise actual
+        // getUserMedia, MediaRecorder and Web Audio in the app's WKWebView.
+        for call in [false, true] {
+            let result = try await controller.webView.callAsyncJavaScript("""
+                const context = new AudioContext();
+                let stream;
+                try {
+                    const audio = { echoCancellation: true, noiseSuppression: true };
+                    if (call) audio.autoGainControl = true;
+                    stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
+                    const source = context.createMediaStreamSource(stream);
+                    const analyser = context.createAnalyser();
+                    source.connect(analyser);
+                    await context.resume();
+                    const recorder = new MediaRecorder(stream);
+                    let recordedBytes = 0;
+                    recorder.ondataavailable = event => { recordedBytes += event.data.size; };
+                    if (!call) recorder.start();
+                    const samples = new Float32Array(analyser.fftSize);
+                    let peak = 0;
+                    const deadline = performance.now() + 4000;
+                    while (performance.now() < deadline && peak < 0.001) {
+                        await new Promise(resolve => setTimeout(resolve, 40));
+                        analyser.getFloatTimeDomainData(samples);
+                        for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+                    }
+                    if (!call) await new Promise(resolve => {
+                        recorder.onstop = resolve;
+                        recorder.stop();
+                    });
+                    return { peak, recordedBytes };
+                } finally {
+                    stream?.getTracks().forEach(track => track.stop());
+                    await context.close();
+                }
+                """, arguments: ["call": call], in: nil, contentWorld: .page)
+            let sample = try XCTUnwrap(result as? [String: NSNumber])
+            XCTAssertGreaterThan(sample["peak"]?.doubleValue ?? 0, 0.001, "Microphone samples must contain a signal.")
+            if !call {
+                XCTAssertGreaterThan(sample["recordedBytes"]?.intValue ?? 0, 0, "MediaRecorder must produce audio.")
+            }
+        }
+    }
+    #endif
 
     // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.instant-start,apple-web-interface.shell.offline-cached-start
     func testStartDocumentIsKeptPerHostAndOnlyWhenItIsTheWebApp() throws {

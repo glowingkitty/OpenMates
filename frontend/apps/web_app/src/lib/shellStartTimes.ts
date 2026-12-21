@@ -174,37 +174,46 @@ export function watchShellSync(sync: EventTarget): void {
 	sync.addEventListener('phasedSyncComplete', () => markShellStart('shell-sync-complete'));
 }
 
-/**
- * The app's launch cover goes once the start screen is painted; once the chat
- * list is painted for a signed-in account, the app keeps a new cover.
- */
-function reportStartScreen(step: string): void {
-	const afterPaint = (report: () => void) =>
-		requestAnimationFrame(() => requestAnimationFrame(report));
-	if (step === 'shell-start-screen-ready') {
-		afterPaint(() => reportNativeStartScreen({ signedIn: false, hasChats: false }));
-	} else if (step === 'shell-chat-list-shown') {
-		afterPaint(() =>
-			reportNativeStartScreen({ signedIn: get(authStore).isAuthenticated, hasChats: true })
-		);
-	}
+const HOME_CHAT_CARD =
+	'[data-testid="recent-chats-scroll-container"] [data-chat-id]:not([data-testid="resume-chat-draft-card"]):not(:has([data-testid="example-chat-badge"]))';
+
+function afterPaint(report: () => void): void {
+	requestAnimationFrame(() => requestAnimationFrame(report));
 }
 
-/** Start screen and chat list: the first time they are in the page. */
+/** Observe the painted start screen and let the native shell keep its cover. */
 function watchDom(): void {
 	const targets: [string, string][] = [
 		['shell-start-screen-ready', '[data-testid="message-editor"]'],
-		['shell-chat-list-shown', '[data-testid="chat-item-wrapper"]']
+		['shell-chat-list-shown', `[data-testid="chat-item-wrapper"], ${HOME_CHAT_CARD}`]
 	];
+	let reportedEditor = false;
+	let requestedCover = false;
 	const check = () => {
 		for (const [step, selector] of targets) {
-			if (coldSteps[step] === undefined && document.querySelector(selector)) {
-				markShellStart(step);
-				reportStartScreen(step);
-			}
+			if (coldSteps[step] === undefined && document.querySelector(selector)) markShellStart(step);
 		}
-		if (targets.every(([step]) => coldSteps[step] !== undefined) || coldSent) observer.disconnect();
+		if (!reportedEditor && document.querySelector('[data-testid="message-editor"]')) {
+			reportedEditor = true;
+			afterPaint(() => reportNativeStartScreen({ signedIn: false, hasChats: false }));
+		}
+		// The sidebar stays closed on iPhone. Only the home row can supply
+		// a start-screen picture, including after chat data arrives late.
+		const homeChat = document.querySelector(HOME_CHAT_CARD);
+		if (!requestedCover && homeChat && get(authStore).isAuthenticated) {
+			requestedCover = true;
+			afterPaint(() => {
+				if (homeChat.isConnected && get(authStore).isAuthenticated) {
+					reportNativeStartScreen({ signedIn: true, hasChats: true });
+				}
+			});
+		}
+		if (requestedCover && reportedEditor && targets.every(([step]) => coldSteps[step] !== undefined)) {
+			observer.disconnect();
+		}
 	};
 	const observer = new MutationObserver(check);
 	observer.observe(document.documentElement, { childList: true, subtree: true });
+	window.setTimeout(() => observer.disconnect(), COLD_DEADLINE_MS);
+	check();
 }

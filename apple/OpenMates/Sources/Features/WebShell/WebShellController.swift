@@ -42,6 +42,7 @@
 //   apple-web-interface.shell.cold-start-timeline, apple-web-interface.shell.content-process-recovery
 
 #if os(iOS)
+import AVFAudio
 import Combine
 import UIKit
 import WebKit
@@ -61,6 +62,7 @@ final class WebShellController: NSObject, ObservableObject {
     /// The web app hash route to open once the page can take it (a notification
     /// tap or link that arrived before or during the start).
     private var pendingFragment: String?
+    private var startURLFragment: String?
     private var retriedFromCache = false
     private var loadedFromSnapshot = false
     private var snapshotWatchdog: Task<Void, Never>?
@@ -162,11 +164,14 @@ final class WebShellController: NSObject, ObservableObject {
 
     private func startURL() -> URL {
         var url = appOrigin
-        // The start document carries the route: the web app opens it as its initial deep link.
+        // Keep the tap until a page reaches ready so a cached or failed load can retry it.
+        startURLFragment = nil
         if let pendingFragment, var components = URLComponents(url: appOrigin, resolvingAgainstBaseURL: false) {
             components.fragment = pendingFragment
-            url = components.url ?? appOrigin
-            self.pendingFragment = nil
+            if let routedURL = components.url {
+                url = routedURL
+                startURLFragment = pendingFragment
+            }
         } else if recovery.pendingReport != nil {
             url = recovery.restoreURL(appOrigin: appOrigin)
         }
@@ -449,12 +454,7 @@ final class WebShellController: NSObject, ObservableObject {
         launchCover.hide()
         guard signedIn, hasChats, !coverKeptThisLaunch else { return }
         coverKeptThisLaunch = true
-        Task { @MainActor [weak self] in
-            // Let the chat list settle (cached rows, then synced rows) first.
-            try? await Task.sleep(for: .milliseconds(1500))
-            guard let self else { return }
-            self.launchCover.keep(from: self.webView)
-        }
+        launchCover.keep(from: webView)
     }
 
     /// Signed out: the kept start screen shows chat titles, so it goes now.
@@ -490,8 +490,11 @@ final class WebShellController: NSObject, ObservableObject {
         serverRetryAttempt = 0
         if let pendingFragment {
             self.pendingFragment = nil
-            openFragment(pendingFragment)
+            if startURLFragment != pendingFragment {
+                openFragment(pendingFragment)
+            }
         }
+        startURLFragment = nil
         return elapsed
     }
 
@@ -627,10 +630,25 @@ extension WebShellController: WKUIDelegate {
                  initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
         let decision = WebShellRoutes.mediaCaptureDecision(
             originProtocol: origin.protocol, originHost: origin.host, originPort: origin.port,
-            appHost: appOrigin.host() ?? "")
+            isMainFrame: frame.isMainFrame, appHost: appOrigin.host() ?? "")
         NativeDiagnostics.event("web_shell_media_capture", category: "app_interface",
                                 flags: ["granted": decision == .grant])
+        if decision == .grant, Self.isTouchDevice, type == .microphone || type == .cameraAndMicrophone {
+            prepareMicrophoneSession()
+        }
         return decision
+    }
+
+    private func prepareMicrophoneSession() {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            // Complete the input route before WebKit opens capture. Leave echo
+            // cancellation and the recording stream to WebKit and the page.
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            try session.setActive(true)
+        } catch {
+            NativeDiagnostics.event("web_shell_microphone_session_failed", category: "app_interface", level: .warning)
+        }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
