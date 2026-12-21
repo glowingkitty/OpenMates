@@ -91,3 +91,42 @@ def test_guard_accepts_only_the_fixed_beta_helper_under_the_filesystem_write_ban
     guard.require_safe_command(command)
     with pytest.raises(guard.UnsupportedRemoteOperation):
         guard.require_safe_command(command + " --submit")
+
+
+@pytest.mark.parametrize("auto_submits", [False, True])
+def test_submission_links_only_the_event_group_and_does_not_duplicate_review(auto_submits):
+    class SubmissionStore:
+        group = []
+        state = None
+        posts = []
+
+        def request(self, path, *, method="GET", data=None):
+            if method == "GET":
+                assert path == "builds/iphone/betaAppReviewSubmission"
+                if self.state is None:
+                    raise beta.ApiError(404, "absent")
+                return {"data": {"attributes": {"betaReviewState": self.state}}}
+            self.posts.append(path)
+            if path.endswith("/relationships/betaGroups"):
+                assert data == [{"type": "betaGroups", "id": "event"}]
+                self.group = [{"id": "event"}]
+                if auto_submits:
+                    self.state = "WAITING_FOR_REVIEW"
+            else:
+                assert path == "betaAppReviewSubmissions"
+                assert data["relationships"]["build"]["data"]["id"] == "iphone"
+                self.state = "WAITING_FOR_REVIEW"
+
+        def list(self, path):
+            assert path == "builds/iphone/betaGroups"
+            return self.group
+
+    store = SubmissionStore()
+    build = {"id": "iphone", "attributes": {"processingState": "VALID", "buildAudienceType": "APP_STORE_ELIGIBLE"}}
+    detail = {"attributes": {"externalBuildState": "READY_FOR_BETA_SUBMISSION", "autoNotifyEnabled": False}}
+    assert beta.submit_build(store, build, detail, "event") == "WAITING_FOR_REVIEW"
+    assert beta.submit_build(store, build, detail, "event") == "WAITING_FOR_REVIEW"
+    assert store.posts == ["builds/iphone/relationships/betaGroups"] + ([] if auto_submits else ["betaAppReviewSubmissions"])
+    build["attributes"]["buildAudienceType"] = "INTERNAL_ONLY"
+    with pytest.raises(RuntimeError, match="eligible"):
+        beta.submit_build(store, build, detail, "event")

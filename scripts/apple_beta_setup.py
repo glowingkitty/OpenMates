@@ -13,7 +13,9 @@ import apple_remote
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", default="", help="Optional iPhone build number to inspect")
-    parser.add_argument("--apply", action="store_true", help="Read proposed beta metadata JSON from stdin and save it")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--apply", action="store_true", help="Read proposed beta metadata JSON from stdin and save it")
+    action.add_argument("--submit-version", help="Submit the exact iPhone version and --build to 40C3 beta review")
     args = parser.parse_args()
     try:
         guard.require_safe_operation("testflight-beta-setup")
@@ -24,6 +26,10 @@ def main():
             fields = json.loads(raw)
         except (ValueError, UnicodeError):
             parser.error("Invalid beta metadata JSON")
+        if args.submit_version:
+            fields = {"submitVersion": args.submit_version}
+        elif isinstance(fields, dict) and "submitVersion" in fields:
+            parser.error("Submission requires --submit-version and --build")
         local_config = apple_remote.load_local_config()
         config = apple_remote.resolve_remote_config(local_config=local_config)
         signing = apple_remote.app_store_connect_api_options(args, local_config)

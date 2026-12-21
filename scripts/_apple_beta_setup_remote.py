@@ -18,7 +18,7 @@ APPLE_API = "https://api.appstoreconnect.apple.com/v1/"
 INFO_FIELDS = ("description", "feedbackEmail", "marketingUrl", "privacyPolicyUrl")
 CONTACT_FIELDS = ("contactFirstName", "contactLastName", "contactEmail", "contactPhone")
 REVIEW_FIELDS = ("notes", "demoAccountName", "demoAccountPassword")
-OTHER_FIELDS = ("createGroup", "contactEmail", "whatsNew")
+OTHER_FIELDS = ("createGroup", "contactEmail", "whatsNew", "submitVersion")
 KEY_ID = re.compile(r"[a-zA-Z0-9-]{1,64}")
 
 
@@ -27,6 +27,12 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+class ApiError(RuntimeError):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
 
 
 class Api:
@@ -49,7 +55,7 @@ class Api:
             details = json.loads(error.read(65536)) if error.headers.get_content_type() == "application/json" else {}
             codes = [item.get("code", "") for item in details.get("errors", [])]
             safe_codes = ", ".join(code for code in codes if re.fullmatch(r"[A-Z0-9_.-]{1,80}", code))
-            raise RuntimeError(f"Apple API {method} {path.split('/')[-1]} returned HTTP {error.code} {safe_codes}".strip()) from None
+            raise ApiError(error.code, f"Apple API {method} {path.split('/')[-1]} returned HTTP {error.code} {safe_codes}".strip()) from None
         if len(body) > 2_000_000:
             raise RuntimeError("Unexpected App Store Connect response size")
         return json.loads(body) if body else {}
@@ -88,6 +94,9 @@ def validate(request):
         raise ValueError("Reviewer email and password must be supplied together")
     if "whatsNew" in fields and not build:
         raise ValueError("What to Test needs an exact iPhone build")
+    if "submitVersion" in fields and (not build or set(fields) != {"submitVersion"}
+                                      or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", fields["submitVersion"])):
+        raise ValueError("Submission needs the exact iPhone version and build as a separate operation")
     signing = request["signing"]
     keys = ("api_key_path", "api_key_id", "api_issuer_id")
     if not isinstance(signing, dict) or set(signing) != set(keys) or not all(isinstance(signing[key], str) for key in keys):
@@ -101,7 +110,52 @@ def validate(request):
     return build, fields, (str(path), signing["api_key_id"], signing["api_issuer_id"])
 
 
-def build_summary(api, app_id, number, locale, whats_new):
+def submission_status(api, build_id):
+    try:
+        submission = api.request(f"builds/{build_id}/betaAppReviewSubmission").get("data")
+    except ApiError as error:
+        if error.status != 404:
+            raise
+        return None
+    return submission["attributes"].get("betaReviewState") if submission else None
+
+
+def submit_build(api, build, detail, group_id):
+    build_id = build["id"]
+    attributes = build["attributes"]
+    if attributes.get("processingState") != "VALID" or attributes.get("buildAudienceType") != "APP_STORE_ELIGIBLE" or attributes.get("expired"):
+        raise RuntimeError("The exact build is not processed and eligible for external testing")
+    ready = {"WAITING_FOR_REVIEW", "IN_REVIEW", "APPROVED"}
+    status = submission_status(api, build_id)
+    if status not in ready and (status is not None or detail["attributes"].get("externalBuildState") != "READY_FOR_BETA_SUBMISSION"):
+        raise RuntimeError("Apple does not report this build ready for initial beta submission")
+    if detail["attributes"].get("autoNotifyEnabled") is not False:
+        api.change("buildBetaDetails", {"autoNotifyEnabled": False}, resource_id=detail["id"])
+    attached = api.list(f"builds/{build_id}/betaGroups")
+    if not any(group["id"] == group_id for group in attached):
+        api.request(f"builds/{build_id}/relationships/betaGroups", method="POST",
+                    data=[{"type": "betaGroups", "id": group_id}])
+        if not any(group["id"] == group_id for group in api.list(f"builds/{build_id}/betaGroups")):
+            raise RuntimeError("Apple has not confirmed the event group assignment")
+    status = submission_status(api, build_id)
+    if status not in ready:
+        try:
+            api.request("betaAppReviewSubmissions", method="POST", data={
+                "type": "betaAppReviewSubmissions",
+                "relationships": {"build": {"data": {"type": "builds", "id": build_id}}},
+            })
+        except ApiError as error:
+            if error.status != 409:
+                raise
+            if submission_status(api, build_id) not in ready:
+                raise
+        status = submission_status(api, build_id)
+    if status not in ready:
+        raise RuntimeError("Apple has not confirmed the beta review submission")
+    return status
+
+
+def build_summary(api, app_id, number, locale, whats_new, submission=None):
     query = {"filter[app]": app_id, "filter[version]": number, "include": "preReleaseVersion"}
     builds = api.request("builds", query=query)
     ios_versions = {item["id"]: item["attributes"]["version"] for item in builds.get("included", [])
@@ -111,7 +165,8 @@ def build_summary(api, app_id, number, locale, whats_new):
         if release not in ios_versions:
             continue
         attributes = build["attributes"]
-        detail = api.request(f"builds/{build['id']}/buildBetaDetail")["data"]["attributes"]
+        details = api.request(f"builds/{build['id']}/buildBetaDetail")["data"]
+        detail = details["attributes"]
         localization_path = f"builds/{build['id']}/betaBuildLocalizations"
         localizations = api.list(localization_path)
         if whats_new:
@@ -122,12 +177,20 @@ def build_summary(api, app_id, number, locale, whats_new):
                 raise RuntimeError("Set the initial What to Test localization through the TestFlight upload")
             api.change("betaBuildLocalizations", {"whatsNew": whats_new}, resource_id=localized["id"])
             localizations = api.list(localization_path)
-        return {"number": number, "version": ios_versions[release], "processing": attributes.get("processingState"),
+        result = {"number": number, "version": ios_versions[release], "processing": attributes.get("processingState"),
                 "audience": attributes.get("buildAudienceType"), "expired": attributes.get("expired"),
                 "non_exempt_encryption": attributes.get("usesNonExemptEncryption"),
                 "external_state": detail.get("externalBuildState"),
                 "what_to_test": {item["attributes"]["locale"]: bool(item["attributes"].get("whatsNew"))
                                  for item in localizations}}
+        if submission:
+            version, group_id = submission
+            if ios_versions[release] != version or not result["what_to_test"].get(locale):
+                raise RuntimeError("The build version or its What to Test localization does not match")
+            result["beta_review_state"] = submit_build(api, build, details, group_id)
+        return result
+    if submission:
+        raise RuntimeError("Apple does not list the exact iPhone build")
     return {"number": number, "found": False}
 
 
@@ -194,7 +257,16 @@ def prepare(api, build, fields):
     except RuntimeError as error:
         report["age_rating_check_error"] = str(error)
     if build:
-        report["build"] = build_summary(api, app_id, build, locale, fields.get("whatsNew"))
+        submission = None
+        if fields.get("submitVersion"):
+            event_groups = [item["id"] for item in groups if item["attributes"]["isInternalGroup"] is False
+                            and item["attributes"]["name"] == GROUP]
+            if len(event_groups) != 1 or not all(report["review_information"].values()):
+                raise RuntimeError("The event group or required reviewer details are incomplete")
+            if not all(report["test_information"].get(locale, {}).get(key) for key in INFO_FIELDS):
+                raise RuntimeError("The required Test Information is incomplete")
+            submission = (fields["submitVersion"], event_groups[0])
+        report["build"] = build_summary(api, app_id, build, locale, fields.get("whatsNew"), submission)
     return report
 
 
