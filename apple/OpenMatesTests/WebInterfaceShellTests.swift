@@ -406,7 +406,12 @@ final class WebInterfaceShellTests: XCTestCase {
                                     "WebKit's content view takes the keyboard focus.")
         XCTAssertNil(content.inputAccessoryView, "No arrows-and-check bar above the keyboard.")
         XCTAssertTrue(WebShellAccessoryBar.hide(in: controller.webView), "Hiding twice is harmless.")
-        XCTAssertTrue(content.canBecomeFirstResponder, "The keyboard itself still comes up.")
+        // Only the bar changes: the content view is a subclass of WebKit's own and takes
+        // focus exactly as a plain web view's does (outside a window both may decline it).
+        let plain = try XCTUnwrap(WebShellAccessoryBar.contentView(of: WKWebView()))
+        XCTAssertTrue(content.isKind(of: type(of: plain)), "The keyboard view keeps WebKit's behaviour.")
+        XCTAssertEqual(content.canBecomeFirstResponder, plain.canBecomeFirstResponder,
+                       "The keyboard itself comes up as it does without the change.")
     }
 
     // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.launch-cover

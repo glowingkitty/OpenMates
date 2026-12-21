@@ -72129,7 +72129,7 @@ assertions:
     direct_tests:
     - &id8915
       path: apple/OpenMatesTests/WebInterfaceShellTests.swift
-      line: 413
+      line: 418
       name: testLaunchCoverShowsTheKeptStartScreenUntilThePageDrawsItsOwn
       surface: gui.apple
     - &id8917
@@ -72146,7 +72146,7 @@ assertions:
     supporting_tests:
     - &id8916
       path: apple/OpenMatesTests/WebInterfaceShellTests.swift
-      line: 445
+      line: 450
       name: testLaunchCoverIsOnlyUsedFreshAndAtTheSameScreenSize
       surface: gui.apple
     tests:
