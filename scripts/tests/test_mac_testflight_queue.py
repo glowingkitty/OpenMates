@@ -57,6 +57,26 @@ def test_one_at_a_time_across_apps():
     assert q.pick_next(lambda *a: None)["app"] == "other-app"
 
 
+def test_external_upload_intent_survives_requeue_and_is_not_superseded_by_internal():
+    external = q.enqueue("openmates", "a" * 40, "dev", "external", NOTES, external_capable=True)
+    internal = add("openmates", "b" * 40, "internal")
+    assert q.pick_next()["id"] == external["id"]
+    entries = q._load()
+    retry = q._requeue(entries, entries[0], lambda *a: None, "SSD reconnected")
+    q._save(entries)
+
+    calls = []
+
+    def runner(argv, _env, _output):
+        calls.append(argv)
+        return 0
+
+    assert q.work(runner, lambda *a: None) == 2
+    assert [entry["id"] for entry in q._load() if entry["status"] == "done"] == [internal["id"], retry["id"]]
+    assert "--external-capable" not in calls[0]
+    assert "--external-capable" in calls[1]
+
+
 def test_work_runs_clean_step_before_build_and_stops_on_failure():
     add("openmates", "a" * 40)
     calls = []

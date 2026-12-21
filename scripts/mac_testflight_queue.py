@@ -168,7 +168,8 @@ def _save(entries: list[dict]) -> None:
     tmp.replace(path)
 
 
-def build_steps(app: str, commit: str, branch: str, whats_new_file: str = "") -> list[list[str]]:
+def build_steps(app: str, commit: str, branch: str, whats_new_file: str = "",
+                *, external_capable: bool = False) -> list[list[str]]:
     """Clean checkout step, then the build/upload step, per app (argv lists)."""
     py = sys.executable
     if app == "openmates":
@@ -176,8 +177,13 @@ def build_steps(app: str, commit: str, branch: str, whats_new_file: str = "") ->
         if not whats_new_file:
             raise QueueError("openmates needs --whats-new-file (TestFlight What to Test text, at least "
                              f"{MIN_WHATS_NEW_LINES} non-empty lines)")
-        return [[py, str(SCRIPTS / "apple_remote.py"), "deploy-latest-testflight", "--branch", branch,
-                 "--commit", commit, "--whats-new-file", whats_new_file]]
+        command = [py, str(SCRIPTS / "apple_remote.py"), "deploy-latest-testflight", "--branch", branch,
+                   "--commit", commit, "--whats-new-file", whats_new_file]
+        if external_capable:
+            command.append("--external-capable")
+        return [command]
+    if external_capable:
+        raise QueueError("--external-capable is supported only for OpenMates")
     if app in (extra := other_apps()):
         # Another project on this host, configured by the operator outside this repository
         # (other_apps). Its release script ships its own checkout's HEAD and moves the Mac
@@ -228,11 +234,12 @@ def register_waiter(chat: str, key: str, request_id: str, app: str, commit: str)
                        check=False, capture_output=True)
 
 
-def enqueue(app: str, commit: str, branch: str, chat: str, whats_new: str = "") -> dict:
+def enqueue(app: str, commit: str, branch: str, chat: str, whats_new: str = "",
+            *, external_capable: bool = False) -> dict:
     if not re.fullmatch(r"[0-9a-fA-F]{7,40}", commit):
         raise QueueError("commit must be a hex sha")
     entry = {"id": uuid.uuid4().hex[:8], "app": app, "commit": commit, "branch": branch, "chat": chat,
-             "status": "waiting", "enqueued_at": time.time()}
+             "status": "waiting", "enqueued_at": time.time(), "external_capable": external_capable}
     entry["key"] = f"mac-testflight-{entry['id']}"
     if app == "openmates" and not whats_new.strip():
         # No hand-written text: New in this build (since the last uploaded build) + Worth testing.
@@ -246,7 +253,7 @@ def enqueue(app: str, commit: str, branch: str, chat: str, whats_new: str = "") 
         notes = state_dir() / f"{entry['id']}-whats-new.txt"
         notes.write_text(whats_new.strip() + "\n", encoding="utf-8")
         entry["whats_new_file"] = str(notes)
-    build_steps(app, commit, branch, entry.get("whats_new_file", ""))  # validates inputs early
+    build_steps(app, commit, branch, entry.get("whats_new_file", ""), external_capable=external_capable)
     with _locked("queue.lock"):
         entries = _load()
         entries.append(entry)
@@ -381,7 +388,7 @@ def _requeue(entries: list[dict], blocked: dict, notify: Notify, reason: str) ->
                  disk_requeues=blocked.get("disk_requeues", 0), requeue_of=blocked["id"])
     retry["key"] = f"mac-testflight-{retry['id']}"
     register_waiter(retry["chat"], retry["key"], retry["id"], retry["app"], retry["commit"])
-    for optional in ("whats_new_file", "action", "device", "selector"):
+    for optional in ("whats_new_file", "external_capable", "action", "device", "selector"):
         if optional in blocked:
             retry[optional] = blocked[optional]
     entries.append(retry)
@@ -549,8 +556,12 @@ def pick_next(notify: Notify = notify_chat) -> dict | None:
             return None
         # Disk maintenance goes first: the builds waiting behind it need its space.
         waiting.sort(key=lambda e: e["app"] != MAINTENANCE_APP)
-        app = waiting[0]["app"]
-        same = waiting[:1] if app in (PHYSICAL_APP, MAINTENANCE_APP) else [e for e in waiting if e["app"] == app]
+        oldest = waiting[0]
+        app = oldest["app"]
+        same = waiting[:1] if app in (PHYSICAL_APP, MAINTENANCE_APP) else [
+            e for e in waiting
+            if e["app"] == app and e.get("external_capable", False) == oldest.get("external_capable", False)
+        ]
         chosen = same[-1]
         for old in same[:-1]:
             old["status"] = "superseded"
@@ -636,7 +647,8 @@ def run_entry(entry: dict, runner: Callable[..., int] | None = None) -> int:
                   "--job", entry["id"], "--commit", entry["commit"], "--action", entry["action"],
                   "--device", entry["device"], "--selector", entry["selector"]]]
     else:
-        steps = build_steps(entry["app"], entry["commit"], entry["branch"], entry.get("whats_new_file", ""))
+        steps = build_steps(entry["app"], entry["commit"], entry["branch"], entry.get("whats_new_file", ""),
+                            external_capable=entry.get("external_capable", False))
     with os.fdopen(os.open(log, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600), "ab") as out:
         for argv in steps:
             code = (runner or (lambda a, e, o: subprocess.run(a, env=e, stdout=o, stderr=subprocess.STDOUT,
@@ -698,6 +710,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     enq.add_argument("--branch", default="dev")
     enq.add_argument("--chat", default=os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
     enq.add_argument("--whats-new-file", default="", help="TestFlight What to Test text (required for openmates)")
+    enq.add_argument("--external-capable", action="store_true",
+                     help="Upload OpenMates for possible external testing, without submitting for review")
     device = sub.add_parser("enqueue-device")
     device.add_argument("--commit", required=True)
     device.add_argument("--chat", default=os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
@@ -718,7 +732,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.cmd == "enqueue":
             notes = Path(args.whats_new_file).read_text(encoding="utf-8") if args.whats_new_file else ""
-            entry = enqueue(args.app, args.commit, args.branch, args.chat, notes)
+            entry = enqueue(args.app, args.commit, args.branch, args.chat, notes,
+                            external_capable=args.external_capable)
             start_worker_detached()
             print(f"queued {entry['id']} position {entry['position']}; a waiter is registered, end your turn "
                   f"(the chat is woken when it is built, superseded or failed)")
