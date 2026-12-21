@@ -72,7 +72,7 @@ test.describe('Usage Token Breakdown', () => {
 
 	// contract-test: direct surface=gui.web assertions=billing.usage.receipt-token-breakdown,billing.surface.semantic-parity
 	test('receipt-style breakdown: sub-items sum to total input', async ({ page }) => {
-		test.setTimeout(120000); // 2 minutes — AI inference + usage fetch
+		test.setTimeout(process.env.OPENMATES_USAGE_JOURNEY_E2B_CONSENT === '1' ? 300000 : 120000); // AI inference + usage fetch; the sandbox code run adds time
 		const logStep = createSignupLogger('USAGE_TOKENS');
 		const takeScreenshot = createStepScreenshotter(logStep, { filenamePrefix: 'usage-token-breakdown' });
 		await archiveExistingScreenshots(logStep);
@@ -88,14 +88,20 @@ test.describe('Usage Token Breakdown', () => {
 
 		// Send a simple message that triggers AI inference with tool definitions
 		// The release wrapper may choose another app-skill prompt when a provider behind the default one is unavailable in the sandbox.
+		// After the upload is allowed the sandbox run and the final answer take longer before usage is billed.
+		const usageEntriesTimeoutMs = process.env.OPENMATES_USAGE_JOURNEY_E2B_CONSENT === '1' ? 120000 : 15000;
 		const appSkillPrompt = process.env.OPENMATES_USAGE_JOURNEY_PROMPT ?? 'Find the latest OpenAI Astra news and related images.';
 		await sendMessage(page, appSkillPrompt, logStep, takeScreenshot);
 		if (process.env.OPENMATES_USAGE_JOURNEY_E2B_CONSENT === '1') {
 			// The code skill asks once for permission to send code to the E2B sandbox; the user allows it.
+			// A retry of this test reuses the account, which already allowed the upload, so no prompt appears then.
 			const allowUpload = page.getByTestId('e2b-consent-allow');
-			await expect(allowUpload).toBeVisible({ timeout: 90000 });
-			await allowUpload.click();
-			logStep('Allowed the E2B code upload');
+			const uploadAnswered = page.getByTestId('e2b-consent-answered');
+			await expect(allowUpload.or(uploadAnswered).first()).toBeVisible({ timeout: 90000 });
+			if (await allowUpload.isVisible()) {
+				await allowUpload.click();
+				logStep('Allowed the E2B code upload');
+			}
 		}
 		logStep('Message sent, waiting for AI response');
 
@@ -155,7 +161,7 @@ test.describe('Usage Token Breakdown', () => {
 					typeof entry.input_tokens === 'number' && entry.input_tokens > 0
 				);
 			}, { chatId: createdChatId, apiOrigin: usageApiOrigin });
-		}, { timeout: 15000 }).toBe(true);
+		}, { timeout: usageEntriesTimeoutMs }).toBe(true);
 
 		await settingsMenu.getByTestId('settings-tab-chats').click();
 		const refreshedOverviewResponsePromise = page.waitForResponse(
