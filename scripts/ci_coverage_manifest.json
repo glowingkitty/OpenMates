@@ -567,6 +567,7 @@
         "components/mail-search-fullscreen.spec.ts",
         "components/agent-context-message.spec.ts",
         "components/ui-compare-preview.spec.ts",
+        "components/iphone-server-picker-proposal.spec.ts",
         "components/share-sheet-composer-proposal.spec.ts",
         "components/privacy-settings.spec.ts",
         "components/figma-connected-accounts.spec.ts",
