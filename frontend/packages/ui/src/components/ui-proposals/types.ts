@@ -21,6 +21,12 @@ export interface UiProposalSide {
 	props?: Record<string, unknown>;
 }
 
+export interface UiProposalCapture {
+	url: string;
+	width: number;
+	top?: number;
+}
+
 export interface UiProposal {
 	/** Short title Marco sees on the review page. */
 	title: string;
@@ -28,10 +34,14 @@ export interface UiProposal {
 	summary: string;
 	/** Existing components this proposal reuses (the reuse-first rule). */
 	reuses: string[];
-	/** The current component; `null` only for a genuinely new component. */
+	/** The current component, or `null` for a new component or a simulator-only proposal. */
 	before: UiProposalSide | null;
+	/** Capture of the current UI when the baseline is provided as an image. */
+	beforeCapture?: UiProposalCapture;
 	/** The proposed look: usually `ui-proposals/<slug>/After`. */
 	after: UiProposalSide;
+	/** Capture linked to the interactive proposed component. */
+	afterCapture?: UiProposalCapture;
 	/** Viewport width of each side in px (default 600). */
 	width?: number;
 	/** Height of each side in px (default 640). */
