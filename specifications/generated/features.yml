@@ -21202,7 +21202,8 @@ features:
 - id: apple-web-interface
   name: Apple app web interface
   kind: apple
-  description: The iPhone app can show the web app full screen in a thin native shell, switchable with the native interface.
+  description: The iPhone app shows the selected production, development or self-hosted web app full screen in a thin native
+    shell.
   specifications:
   - id: feature.apple-web-interface
     status: draft
@@ -21215,7 +21216,7 @@ features:
     - platform:ios
     dev: disabled
     prod: disabled
-  assertions: 21
+  assertions: 23
   surfaces:
     web:
       status: not_run
@@ -21224,9 +21225,9 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 13
-        missing: 8
-        counted: 21
+        not_run: 14
+        missing: 9
+        counted: 23
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/apple-web-interface-camera.spec.ts
@@ -21244,9 +21245,9 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 15
+        not_run: 17
         missing: 6
-        counted: 21
+        counted: 23
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/WebInterfaceShellUITests.swift
@@ -22034,7 +22035,7 @@ features:
     - platform:apple-watch
     dev: disabled
     prod: disabled
-  assertions: 19
+  assertions: 20
   surfaces:
     web:
       status: not_planned
@@ -22057,16 +22058,17 @@ features:
       assertions:
         passing: 3
         failing: 0
-        not_run: 0
+        not_run: 1
         missing: 16
-        counted: 19
+        counted: 20
       key_tests: []
       e2e_tests: []
       key_unit_tests:
       - apple/OpenMatesTests/NativeSessionTransportTests.swift
       - apple/OpenMatesTests/PostQuantumFlowTimingTests.swift
+      - apple/OpenMatesTests/WebInterfaceShellTests.swift
       - backend/tests/test_watch_chat_metadata_payload.py
-      unit_test_files: 3
+      unit_test_files: 4
       platforms:
       - ios
       - ipados

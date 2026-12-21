@@ -12,7 +12,7 @@ export {};
 const { test, expect } = require('./helpers/cookie-audit');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 const { getTestAccount } = require('./signup-flow-helpers');
-const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { loginToTestAccount, openSignupInterface } = require('./helpers/chat-test-helpers');
 const { keepAuthCookiesOnPlainHttpWebKit } = require('./helpers/webkit-local-cookies');
 
 // The app shell's service worker (TASK-6546) is not under test here; once it
@@ -141,4 +141,44 @@ test('web interface registers the app installation and removes it before logout'
 	expect(shellCallLog).toContain('signedOut');
 
 	await page.screenshot({ path: test.info().outputPath('web-interface-after-logout.png') });
+});
+
+
+// contract-test: supporting surface=gui.web assertions=apple-web-interface.server.signed-out-choice
+test('signed-out Apple login opens server choices and keeps the address on a native validation error', async ({ page }: { page: any }, testInfo: any) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(SHELL_SCRIPT + `
+        Object.defineProperty(navigator, 'userAgent', { value: navigator.userAgent + ' OpenMatesServerPicker/1' });
+        const handler = window.webkit.messageHandlers.openmatesNative;
+        const post = handler.postMessage.bind(handler);
+        handler.postMessage = (message) => message.type === 'server.select'
+            ? Promise.resolve({ error: 'invalid_url' })
+            : post(message);
+    `);
+
+    await page.goto('/');
+    await openSignupInterface(page, 30000);
+    await page.getByTestId('tab-login').click();
+    const login = page.getByTestId('login-modal');
+    const footer = login.getByTestId('iphone-server-picker-link');
+    await expect(login.getByTestId('login-email-input')).toBeVisible();
+    await expect(footer).toBeVisible();
+    const position = await login.getByTestId('login-email-input').evaluate((input: Element) => input.getBoundingClientRect().bottom);
+    expect((await footer.boundingBox())?.y).toBeGreaterThan(position);
+
+    await footer.click();
+    const sheet = page.getByRole('dialog', { name: 'Choose a server' });
+    await expect(sheet.getByTestId('iphone-server-option-production')).toBeVisible();
+    await expect(sheet.getByTestId('iphone-server-option-development')).toBeVisible();
+    await sheet.getByTestId('iphone-server-option-custom').check();
+    const address = sheet.getByRole('textbox', { name: 'Server URL' });
+    await address.fill('http://mates.example.org');
+    await sheet.getByRole('button', { name: 'Connect' }).click();
+    await expect(sheet.getByRole('alert')).toHaveText('Enter an HTTPS server address.');
+    await expect(address).toHaveValue('http://mates.example.org');
+    await testInfo.attach('apple-server-selection-invalid-address', {
+        body: await page.screenshot(), contentType: 'image/png'
+    });
+    await sheet.getByRole('button', { name: 'Cancel' }).click();
+    await expect(footer).toBeFocused();
 });

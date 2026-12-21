@@ -10,6 +10,54 @@ import WebKit
 
 @MainActor
 final class WebInterfaceShellTests: XCTestCase {
+    #if os(iOS)
+    // contract-test: supporting surface=gui.apple assertions=apple-web-interface.server.signed-out-choice
+    func testServerSelectionValidatesCustomAddressesAndResolvesHostedProfiles() throws {
+        XCTAssertEqual(try WebShellServerSelection.profile(selection: "production", url: nil), .production)
+        XCTAssertEqual(try WebShellServerSelection.profile(selection: "development", url: nil), .development)
+        XCTAssertEqual(try WebShellServerSelection.profile(selection: "custom", url: "https://mates.example.org"),
+                       .custom(domain: "mates.example.org"))
+        for invalid in ["http://mates.example.org", "https://mates.example.org/login", "https://user@mates.example.org"] {
+            XCTAssertThrowsError(try WebShellServerSelection.profile(selection: "custom", url: invalid))
+        }
+        let external = try XCTUnwrap(URL(string: "https://example.org/server/select?selection=production"))
+        XCTAssertNil(WebShellServerSelection.navigationRequest(external))
+        let duplicate = try XCTUnwrap(URL(string: "openmates://server/select?selection=production&selection=development"))
+        XCTAssertNil(WebShellServerSelection.navigationRequest(duplicate))
+        #if !DEBUG
+        XCTAssertEqual(ServerEndpointConfiguration.defaultSelectedDomain, "openmates.org")
+        #endif
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=apple-web-interface.server.isolated-state
+    func testWebsiteStoresPersistIndependentlyAcrossServerSwitches() throws {
+        let suite = "web-shell-server-choice-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let stores = WebShellWebsiteDataStores(defaults: defaults)
+        let dev = stores.store(for: ServerProfile.development.webBaseURL)
+        let prod = stores.store(for: ServerProfile.production.webBaseURL)
+        let custom = stores.store(for: ServerProfile.custom(domain: "mates.example.org").webBaseURL)
+        XCTAssertNil(dev.identifier, "Keep the store from before the app was upgraded")
+        XCTAssertNotNil(prod.identifier)
+        XCTAssertNotNil(custom.identifier)
+        XCTAssertNotEqual(prod.identifier, custom.identifier)
+        XCTAssertTrue(prod.isPersistent)
+        XCTAssertEqual(WebShellWebsiteDataStores(defaults: defaults).store(for: ServerProfile.production.webBaseURL).identifier,
+                       prod.identifier)
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.phone-server
+    func testPairedWatchReceivesOnlyAValidatedPhoneServerHint() {
+        let key = WatchPairLoginConnectivityPayload.phoneServerDomainKey
+        XCTAssertEqual(WatchPairLoginConnectivityPayload.phoneServerProfile(from: [key: "app.dev.openmates.org"]), .development)
+        XCTAssertEqual(WatchPairLoginConnectivityPayload.phoneServerProfile(from: [key: "mates.example.org"]),
+                       .custom(domain: "mates.example.org"))
+        XCTAssertNil(WatchPairLoginConnectivityPayload.phoneServerProfile(from: [key: "http://mates.example.org"]))
+        XCTAssertNil(WatchPairLoginConnectivityPayload.phoneServerProfile(from: [:]))
+    }
+    #endif
+
     // contract-test: direct surface=gui.apple assertions=apple-web-interface.switch.persisted-choice
     func testLaunchArgumentWinsThenStoredChoiceThenDefault() {
         #if os(iOS)

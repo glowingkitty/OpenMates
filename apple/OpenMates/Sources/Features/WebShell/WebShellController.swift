@@ -54,9 +54,11 @@ final class WebShellController: NSObject, ObservableObject {
     /// Light or dark, as the web page reports it, for the status bar.
     @Published private(set) var pageIsDark: Bool?
 
-    let webView: WKWebView
+    private(set) var webView: WKWebView
     private(set) var appOrigin: URL
-    private let bridge: WebShellBridge
+    private var bridge: WebShellBridge
+    private var signedInOnPage = false
+    private var checkingServer = false
     private var hasStartedLoading = false
     private var pageReady = false
     /// The web app hash route to open once the page can take it (a notification
@@ -81,7 +83,7 @@ final class WebShellController: NSObject, ObservableObject {
     private var livenessTask: Task<Void, Never>?
     private var urlObservation: NSKeyValueObservation?
     /// The picture of the last start screen shown while the page boots.
-    let launchCover = WebShellLaunchCover()
+    private(set) var launchCover: WebShellLaunchCover
     var isPageReady: Bool { pageReady }
     private var coverKeptThisLaunch = false
     /// How often the page was restored this launch, and the last start URL requested (tests).
@@ -89,10 +91,22 @@ final class WebShellController: NSObject, ObservableObject {
     private(set) var lastStartURL: URL?
 
     override init() {
-        appOrigin = ServerConfiguration.current.webAppURL
+        let origin = ServerConfiguration.current.webAppURL
+        appOrigin = origin
         bridge = WebShellBridge()
+        webView = Self.makeWebView(for: origin)
+        launchCover = Self.makeLaunchCover(for: origin)
+        super.init()
+        configureWebView()
+        observeNativeRoutes()
+        observeForeground()
+        observeLiveness()
+        WebShellLaunchTimes.mark(.webViewCreated)
+    }
+
+    private static func makeWebView(for origin: URL) -> WKWebView {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        configuration.websiteDataStore = WebShellWebsiteDataStores().store(for: origin)
         configuration.allowsInlineMediaPlayback = true
         // Voice replies and call audio start from the web app's own controls.
         configuration.mediaTypesRequiringUserActionForPlayback = []
@@ -100,16 +114,29 @@ final class WebShellController: NSObject, ObservableObject {
         configuration.applicationNameForUserAgent = Self.userAgentSuffix
         // The service worker runs inside the app only for app-bound hosts.
         configuration.limitsNavigationsToAppBoundDomains = WebShellRoutes.isAppBoundHost(
-            appOrigin.host() ?? "", boundDomains: WebShellRoutes.bundleAppBoundDomains)
+            origin.host() ?? "", boundDomains: WebShellRoutes.bundleAppBoundDomains)
         let content = WKUserContentController()
-        content.addUserScript(WKUserScript(source: WebShellBridge.documentStartScript,
-                                           injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if configuration.limitsNavigationsToAppBoundDomains {
+            content.addUserScript(WKUserScript(source: WebShellBridge.documentStartScript,
+                                              injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         configuration.userContentController = content
         // Screen size from the start: the page lays out once, before it is on screen.
-        webView = WKWebView(frame: UIScreen.main.bounds, configuration: configuration)
-        super.init()
-        content.addScriptMessageHandler(WeakScriptHandler(target: bridge), contentWorld: .page,
-                                        name: WebShellBridge.handlerName)
+        return WKWebView(frame: UIScreen.main.bounds, configuration: configuration)
+    }
+
+    private static func makeLaunchCover(for origin: URL) -> WebShellLaunchCover {
+        let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let folder = cache.appendingPathComponent("web-shell-cover", isDirectory: true)
+            .appendingPathComponent(origin.host() ?? "unknown", isDirectory: true)
+        return WebShellLaunchCover(folder: folder)
+    }
+
+    private func configureWebView() {
+        if webView.configuration.limitsNavigationsToAppBoundDomains {
+            webView.configuration.userContentController.addScriptMessageHandler(
+                WeakScriptHandler(target: bridge), contentWorld: .page, name: WebShellBridge.handlerName)
+        }
         bridge.controller = self
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -120,29 +147,97 @@ final class WebShellController: NSObject, ObservableObject {
         webView.scrollView.backgroundColor = webView.backgroundColor
         // Phone and iPad only: the iOS app running on a Mac keeps WebKit's own
         // mouse, trackpad and scroll-wheel handling untouched.
-        if Self.isTouchDevice {
+        if Self.isTouchDevice, webView.configuration.limitsNavigationsToAppBoundDomains {
             Self.pinRootScrollView(webView.scrollView)
             WebShellAccessoryBar.hide(in: webView)
         }
         // Safari Web Inspector over a cable, for diagnosing the shell on the test iPhone.
         webView.isInspectable = true
-        observeNativeRoutes()
-        observeForeground()
-        observeLiveness()
-        WebShellLaunchTimes.mark(.webViewCreated)
+    }
+
+    func validatedServer(selection: String?, url: String?, from source: WKWebView) async throws -> ServerProfile {
+        guard source === webView, !signedInOnPage, !checkingServer
+        else { throw WebShellServerSelectionError.unavailable }
+        #if DEBUG
+        // The isolated test host is deliberately pinned by the test runner.
+        guard ProcessInfo.processInfo.environment[ServerConfiguration.backendDomainOverrideKey]?.isEmpty != false
+        else { throw WebShellServerSelectionError.unavailable }
+        #endif
+        checkingServer = true
+        defer { checkingServer = false }
+        let profile = try WebShellServerSelection.profile(selection: selection, url: url)
+        if profile.webBaseURL != appOrigin { try await WebShellServerSelection.verify(profile) }
+        guard !Task.isCancelled, source === webView, !signedInOnPage
+        else { throw WebShellServerSelectionError.unavailable }
+        return profile
+    }
+
+    func switchServer(to profile: ServerProfile) {
+        guard profile.webBaseURL != appOrigin, !signedInOnPage else { return }
+        let previous = webView
+        let container = previous.superview
+        let frame = previous.frame
+        previous.navigationDelegate = nil
+        previous.uiDelegate = nil
+        previous.configuration.userContentController.removeScriptMessageHandler(
+            forName: WebShellBridge.handlerName, contentWorld: .page)
+        previous.stopLoading()
+        previous.removeFromSuperview()
+
+        snapshotWatchdog?.cancel()
+        recoveryTask?.cancel()
+        recoveryTask = nil
+        livenessTask?.cancel()
+        urlObservation?.invalidate()
+        serverRetry?.cancel()
+        serverRetryAttempt = 0
+        launchCover.hide()
+        launchCover.forget()
+        coverKeptThisLaunch = false
+        pendingFragment = nil
+        startURLFragment = nil
+        lastStartURL = nil
+        retriedFromCache = false
+        loadedFromSnapshot = false
+        pageReady = false
+        pageIsDark = nil
+        chatVisible = false
+        hasStartedLoading = false
+        startSource = "network"
+        recovery = WebShellRecovery()
+        let notifications = PushNotificationManager.shared
+        notifications.pendingChatId = nil
+        notifications.pendingEmbedId = nil
+        notifications.pendingWebShellFragment = nil
+
+        appOrigin = profile.webBaseURL
+        let configuration = ServerConfiguration.current
+        ServerConfiguration.current = ServerEndpointConfiguration(
+            selectedDomain: profile.displayDomain, customDomains: configuration.customDomains + [profile.displayDomain])
+        bridge = WebShellBridge()
+        webView = Self.makeWebView(for: appOrigin)
+        launchCover = Self.makeLaunchCover(for: appOrigin)
+        configureWebView()
+        observeWebViewURL()
+
+        webView.frame = frame
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.accessibilityIdentifier = "web-interface-shell"
+        container?.addSubview(webView)
+        startIfNeeded()
     }
 
     static var userAgentSuffix: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
-        return "Mobile/15E148 Safari/604.1 OpenMatesApp/\(version) (\(build))"
+        return "Mobile/15E148 Safari/604.1 OpenMatesApp/\(version) (\(build)) OpenMatesServerPicker/1"
     }
 
     /// Loads the web app once; later calls keep the running page.
     func startIfNeeded() {
         guard !hasStartedLoading else { return }
         hasStartedLoading = true
-        appOrigin = ServerConfiguration.current.webAppURL
+        PhoneWatchLoginBridge.shared.publishWebServerProfile(ServerProfile.current())
         loadStartPage()
         let origin = appOrigin
         let snapshot = snapshot
@@ -155,7 +250,7 @@ final class WebShellController: NSObject, ObservableObject {
             // The service worker answers from the device; no network wait.
             startSource = "device_app_shell"
             load(cachePolicy: .useProtocolCachePolicy)
-        } else if loadFromSnapshot() {
+        } else if webView.configuration.limitsNavigationsToAppBoundDomains, loadFromSnapshot() {
             startSource = "kept_start_page"
         } else {
             load(cachePolicy: .useProtocolCachePolicy)
@@ -200,13 +295,17 @@ final class WebShellController: NSObject, ObservableObject {
     }
 
     /// Checks the page when the app becomes active and every few seconds while it stays active.
-    private func observeLiveness() {
+    private func observeWebViewURL() {
         urlObservation = webView.observe(\.url, options: [.new]) { [weak self] webView, _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.webView === webView else { return }
                 self.recovery.noteURL(webView.url, appOrigin: self.appOrigin)
             }
         }
+    }
+
+    private func observeLiveness() {
+        observeWebViewURL()
         NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.startLivenessChecks() }
@@ -359,7 +458,8 @@ final class WebShellController: NSObject, ObservableObject {
             .compactMap { $0 }
             .receive(on: RunLoop.main)
             .sink { [weak self] chatID in
-                guard let self, AppInterfaceSettings.shared.mode == .web else { return }
+                guard let self, AppInterfaceSettings.shared.mode == .web,
+                      PushNotificationManager.shared.pendingChatId == chatID else { return }
                 let embedID = PushNotificationManager.shared.pendingEmbedId
                 PushNotificationManager.shared.pendingChatId = nil
                 PushNotificationManager.shared.pendingEmbedId = nil
@@ -371,7 +471,7 @@ final class WebShellController: NSObject, ObservableObject {
             .compactMap { $0 }
             .receive(on: RunLoop.main)
             .sink { [weak self] fragment in
-                guard let self else { return }
+                guard let self, PushNotificationManager.shared.pendingWebShellFragment == fragment else { return }
                 PushNotificationManager.shared.pendingWebShellFragment = nil
                 self.openFragment(fragment)
             }
@@ -451,6 +551,7 @@ final class WebShellController: NSObject, ObservableObject {
     /// The page drew its start screen: the launch cover goes, and a signed-in
     /// start screen with chats is kept as the next launch's cover.
     func startScreenDidShow(signedIn: Bool, hasChats: Bool) {
+        signedInOnPage = signedIn
         launchCover.hide()
         guard signedIn, hasChats, !coverKeptThisLaunch else { return }
         coverKeptThisLaunch = true
@@ -459,6 +560,7 @@ final class WebShellController: NSObject, ObservableObject {
 
     /// Signed out: the kept start screen shows chat titles, so it goes now.
     func signedOut() {
+        signedInOnPage = false
         launchCover.forget()
     }
 
@@ -522,6 +624,7 @@ final class WebShellController: NSObject, ObservableObject {
 
     fileprivate func isAppHost(_ url: URL) -> Bool {
         url.scheme?.lowercased() == "https" && url.host()?.lowercased() == appOrigin.host()?.lowercased()
+            && url.port == nil && url.user == nil && url.password == nil
     }
 
     fileprivate func openExternally(_ url: URL) {
@@ -542,8 +645,30 @@ final class WebShellController: NSObject, ObservableObject {
 extension WebShellController: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        guard webView === self.webView else { return (.cancel, preferences) }
         if navigationAction.shouldPerformDownload { return (.download, preferences) }
         guard let url = navigationAction.request.url, let scheme = url.scheme?.lowercased() else {
+            return (.cancel, preferences)
+        }
+        if scheme == "openmates", url.host() == "server" {
+            if !webView.configuration.limitsNavigationsToAppBoundDomains,
+               navigationAction.targetFrame?.isMainFrame == true,
+               isTrusted(navigationAction.sourceFrame),
+               let request = WebShellServerSelection.navigationRequest(url) {
+                Task { @MainActor [weak self, weak webView] in
+                    guard let self, let webView else { return }
+                    do {
+                        let profile = try await self.validatedServer(selection: request.selection, url: request.url, from: webView)
+                        self.switchServer(to: profile)
+                    } catch let error as WebShellServerSelectionError {
+                        if self.webView === webView { _ = await self.presentPanel(message: error.alertMessage, cancellable: false) }
+                    } catch {
+                        if self.webView === webView {
+                            _ = await self.presentPanel(message: WebShellServerSelectionError.unavailable.alertMessage, cancellable: false)
+                        }
+                    }
+                }
+            }
             return (.cancel, preferences)
         }
         switch scheme {
@@ -564,6 +689,7 @@ extension WebShellController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async
         -> WKNavigationResponsePolicy {
+        guard webView === self.webView else { return .cancel }
         if let http = navigationResponse.response as? HTTPURLResponse,
            WebShellRoutes.isServerErrorPage(statusCode: http.statusCode,
                                             isMainFrame: navigationResponse.isForMainFrame) {

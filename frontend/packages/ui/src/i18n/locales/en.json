@@ -17348,6 +17348,42 @@
     },
     "login_with_phone_or_pc": {
       "text": "Login with phone or PC"
+    },
+    "server_connect_self_hosted": {
+      "text": "Connect to a self-hosted server"
+    },
+    "server_change": {
+      "text": "Server: {domain} · Change"
+    },
+    "server_choose": {
+      "text": "Choose a server"
+    },
+    "server_production": {
+      "text": "Production"
+    },
+    "server_development": {
+      "text": "Development"
+    },
+    "server_custom": {
+      "text": "Custom URL"
+    },
+    "server_url": {
+      "text": "Server URL"
+    },
+    "server_connect": {
+      "text": "Connect"
+    },
+    "server_invalid_url": {
+      "text": "Enter an HTTPS server address."
+    },
+    "server_unreachable": {
+      "text": "Couldn’t reach this server. Check the address and try again."
+    },
+    "server_not_openmates": {
+      "text": "This address doesn’t appear to run OpenMates."
+    },
+    "server_switch_unavailable": {
+      "text": "Couldn’t change servers. Sign out and try again."
     }
   },
   "mate_descriptions": {

@@ -24,6 +24,7 @@
         stayLoggedIn = $bindable(false),
         emailInputElement = $bindable<HTMLInputElement | undefined>(undefined),
         isPasskeyLoading = false,
+        allowPasskeys = true,
         onPasskeyClick = () => {},
         onCancelPasskey = () => {},
         onPairLoginClick = undefined
@@ -34,6 +35,7 @@
         stayLoggedIn?: boolean;
         emailInputElement?: HTMLInputElement;
         isPasskeyLoading?: boolean;
+        allowPasskeys?: boolean;
         onPasskeyClick?: () => void;
         onCancelPasskey?: () => void;
         onPairLoginClick?: () => void;
@@ -306,12 +308,12 @@
             </div>
 
             <!-- Passkey login button - second element -->
-            {#if lastAuthMethod === 'passkey'}
+            {#if allowPasskeys && lastAuthMethod === 'passkey'}
                 <div class="last-used-badge-wrapper">
                     <span class="last-used-badge" data-testid="last-used-auth-method-passkey">{$text('login.last_used')}</span>
                 </div>
             {/if}
-            {#if isPasskeyLoading}
+            {#if allowPasskeys && isPasskeyLoading}
                 <button 
                     type="button"
                     class="passkey-button" 
@@ -321,7 +323,7 @@
                     <span class="clickable-icon icon_mail"></span>
                     {$text('login.login_with_email_and_password')}
                 </button>
-            {:else}
+            {:else if allowPasskeys}
                 <button 
                     type="button"
                     class="passkey-button" 

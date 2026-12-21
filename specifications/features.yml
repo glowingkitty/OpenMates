@@ -1549,7 +1549,7 @@ features:
   - id: apple-web-interface
     name: "Apple app web interface"
     kind: apple
-    description: "The iPhone app can show the web app full screen in a thin native shell, switchable with the native interface."
+    description: "The iPhone app shows the selected production, development or self-hosted web app full screen in a thin native shell."
     specifications: [feature.apple-web-interface]
     flags: ["platform:ios"]
     release: unreleased

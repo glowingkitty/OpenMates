@@ -197,7 +197,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 
 | Feature | Web | Apple | Watch | CLI | TUI | REST API | npm SDK | PyPI SDK | Dev | Prod | Release |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| [Apple app web interface](#apple-web-interface) | not run 0/21 | not run 0/21 | — | — | — | not run 0/1 | — | — | off | off | unreleased |
+| [Apple app web interface](#apple-web-interface) | not run 0/23 | not run 0/23 | — | — | — | not run 0/1 | — | — | off | off | unreleased |
 | [Apple Live Activities and Active chats widgets](#apple-live-activities) | — | tested 5/5 |  | — | — | — | — | — | off | off | unreleased |
 | [Apple offline workspaces](#apple-offline-workspaces) | — | partial 4/5 | tested 3/3 | — | — | not run 0/2 | — | — | off | off | unreleased |
 | [Apple optional local model laboratory](#apple-local-model-lab) | — | partial 7/8 | partial 3/4 | — | — | — | — | — | off | off | unreleased |
@@ -206,7 +206,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Apple system Controls](#apple-controls) | — | partial 4/5 |  | — | — | — | — | — | off | off | unreleased |
 | [Apple task board interactions](#apple-task-board-interactions) | — | tested 5/5 |  | — | — | — | — | — | off | off | unreleased |
 | [Apple Tasks widget](#apple-tasks-widget) | — | tested 3/3 |  | — | — | — | — | — | off | off | unreleased |
-| [Apple Watch companion](#apple-watch) | — | partial 3/19 | **FAIL** 16/19 | — | — | tested 1/1 | — | — | off | off | unreleased |
+| [Apple Watch companion](#apple-watch) | — | partial 3/20 | **FAIL** 16/19 | — | — | tested 1/1 | — | — | off | off | unreleased |
 | [Apple Workflow widget](#apple-workflow-widget) | — | tested 3/3 |  | — | — | — | — | — | off | off | unreleased |
 | [On-device speech to text](#apple-on-device-speech) | partial 2/5 | not run 0/5 | — | — | — | impl | — | — | off | off | unreleased |
 
@@ -476,9 +476,9 @@ Runs app skills through one validated contract and sanitises provider output bef
 ### Apple app web interface
 <a id="apple-web-interface"></a>
 
-The iPhone app can show the web app full screen in a thin native shell, switchable with the native interface.
+The iPhone app shows the selected production, development or self-hosted web app full screen in a thin native shell.
 
-- Specifications: [feature.apple-web-interface](../../specifications/features/apple-web-interface/specification.yml) (draft) · 21 assertion(s)
+- Specifications: [feature.apple-web-interface](../../specifications/features/apple-web-interface/specification.yml) (draft) · 23 assertion(s)
 - Flags: `platform:ios` · dev off · prod off · release unreleased
 - Check intent: REST API: marked not_planned, but tests on rest_api exist
 
@@ -486,8 +486,8 @@ The iPhone app can show the web app full screen in a thin native shell, switchab
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | not run 0/21 | 0 pass · 0 fail · 13 not run · 8 no test | [apple-web-interface-camera.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-camera.spec.ts)<br>[apple-web-interface-iphone.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-iphone.spec.ts)<br>[apple-web-interface-offline-start.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-offline-start.spec.ts)<br>[apple-web-interface-shell.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-shell.spec.ts)<br>2 unit test file(s), e.g. [nativeAppShell.test.ts](../../frontend/packages/ui/src/services/nativeAppShell.test.ts), [nativeAppShellRoutes.test.ts](../../frontend/packages/ui/src/services/__tests__/nativeAppShellRoutes.test.ts) |
-| Apple | not run 0/21 | 0 pass · 0 fail · 15 not run · 6 no test | [WebInterfaceShellUITests.swift](../../apple/OpenMatesUITests/WebInterfaceShellUITests.swift)<br>1 unit test file(s), e.g. [WebInterfaceShellTests.swift](../../apple/OpenMatesTests/WebInterfaceShellTests.swift) |
+| Web | not run 0/23 | 0 pass · 0 fail · 14 not run · 9 no test | [apple-web-interface-camera.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-camera.spec.ts)<br>[apple-web-interface-iphone.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-iphone.spec.ts)<br>[apple-web-interface-offline-start.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-offline-start.spec.ts)<br>[apple-web-interface-shell.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-shell.spec.ts)<br>2 unit test file(s), e.g. [nativeAppShell.test.ts](../../frontend/packages/ui/src/services/nativeAppShell.test.ts), [nativeAppShellRoutes.test.ts](../../frontend/packages/ui/src/services/__tests__/nativeAppShellRoutes.test.ts) |
+| Apple | not run 0/23 | 0 pass · 0 fail · 17 not run · 6 no test | [WebInterfaceShellUITests.swift](../../apple/OpenMatesUITests/WebInterfaceShellUITests.swift)<br>1 unit test file(s), e.g. [WebInterfaceShellTests.swift](../../apple/OpenMatesTests/WebInterfaceShellTests.swift) |
 | Watch | — | — | — |
 | CLI | — | — | — |
 | TUI | — | — | — |
@@ -682,7 +682,7 @@ Native home-screen and Lock Screen Tasks widgets show configurable task status a
 
 Apple Watch companion: chats with text and audio replies, Tasks and Workflows.
 
-- Specifications: [feature.apple-watch](../../specifications/features/apple-watch/specification.yml) (draft) · 19 assertion(s)
+- Specifications: [feature.apple-watch](../../specifications/features/apple-watch/specification.yml) (draft) · 20 assertion(s)
 - Flags: `platform:apple-watch` · dev off · prod off · release unreleased
 - Notes: Native iPhone pairing coverage includes the manual exchange PIN. Watch draft coverage checks local restoration and owner-scoped HTTPS reads for opened chats.
 
@@ -691,7 +691,7 @@ Apple Watch companion: chats with text and audio replies, Tasks and Workflows.
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
 | Web | — | — | — |
-| Apple | partial 3/19 | 3 pass · 0 fail · 0 not run · 16 no test | 3 unit test file(s), e.g. [NativeSessionTransportTests.swift](../../apple/OpenMatesTests/NativeSessionTransportTests.swift), [PostQuantumFlowTimingTests.swift](../../apple/OpenMatesTests/PostQuantumFlowTimingTests.swift) |
+| Apple | partial 3/20 | 3 pass · 0 fail · 1 not run · 16 no test | 4 unit test file(s), e.g. [NativeSessionTransportTests.swift](../../apple/OpenMatesTests/NativeSessionTransportTests.swift), [PostQuantumFlowTimingTests.swift](../../apple/OpenMatesTests/PostQuantumFlowTimingTests.swift) |
 | Watch | **FAIL** 16/19 | 16 pass · 3 fail · 0 not run · 0 no test | [WatchPairPhoneReadinessUITests.swift](../../apple/OpenMatesUITests/WatchPairPhoneReadinessUITests.swift)<br>[WatchPhonePairApprovalUITests.swift](../../apple/OpenMatesUITests/WatchPhonePairApprovalUITests.swift)<br>[WatchChatLayoutUITests.swift](../../apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift)<br>[WatchChatShareUITests.swift](../../apple/OpenMatesWatchUITests/WatchChatShareUITests.swift)<br>[WatchFlowUITests.swift](../../apple/OpenMatesWatchUITests/WatchFlowUITests.swift)<br>[WatchGuestWorkspaceUITests.swift](../../apple/OpenMatesWatchUITests/WatchGuestWorkspaceUITests.swift)<br>[WatchLiveNotificationUITests.swift](../../apple/OpenMatesWatchUITests/WatchLiveNotificationUITests.swift)<br>[WatchTasksUITests.swift](../../apple/OpenMatesWatchUITests/WatchTasksUITests.swift)<br>[WatchVoiceCallConsentUITests.swift](../../apple/OpenMatesWatchUITests/WatchVoiceCallConsentUITests.swift)<br>[WatchVoiceEvaluationUITests.swift](../../apple/OpenMatesWatchUITests/WatchVoiceEvaluationUITests.swift)<br>[WatchWorkflowDetailUITests.swift](../../apple/OpenMatesWatchUITests/WatchWorkflowDetailUITests.swift)<br>19 unit test file(s), e.g. [WatchChatRuntimeTests.swift](../../apple/OpenMatesTests/WatchChatRuntimeTests.swift), [WatchEmbedPreviewTests.swift](../../apple/OpenMatesTests/WatchEmbedPreviewTests.swift)<br>❌ [WatchGuestWorkspaceTests.swift › testCatalogSearchAndReadingUseOnlyBundledExamplesAndPreserveMainWrapper](../../apple/OpenMatesTests/WatchGuestWorkspaceTests.swift › testCatalogSearchAndReadingUseOnlyBundledExamplesAndPreserveMainWrapper)<br>❌ [WatchPairCookieCancellationTests.swift › testHermeticTransportActuallyExercisesAutomaticResponseCookieAcceptance](../../apple/OpenMatesTests/WatchPairCookieCancellationTests.swift › testHermeticTransportActuallyExercisesAutomaticResponseCookieAcceptance) |
 | CLI | — | — | — |
 | TUI | — | — | — |

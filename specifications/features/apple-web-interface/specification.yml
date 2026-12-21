@@ -12,7 +12,7 @@ summary: >
 scope:
   includes:
     - The interface switch (launch argument, persisted choice, openmates://app-interface link) on iPhone and iPad.
-    - A WKWebView that loads the web app from the server the app already uses, with its normal cookies, passkeys and permission checks.
+    - A signed-out iPhone can choose the production, development, or an HTTPS self-hosted web app and load it with server-scoped website data.
     - Opening links outside the app's own origin in the system browser.
     - Starting offline from the WebKit HTTP cache.
     - A narrow message bridge answered only for the app's own origin in the main frame.
@@ -56,10 +56,33 @@ assertions:
     type: security
     must: >
       The web interface loads the web app from the same server origin the app uses
-      (production or dev), over https, with WebKit's persistent website data, so
-      login cookies, passkeys and password autofill work as in Safari and no
-      security check of the web app is relaxed.
+      (production, development, or self-hosted), over HTTPS and with a persistent
+      WebKit store for that server. In-app passkeys require a signed associated
+      domain. A custom domain without that association uses the server's
+      available password or pair sign-in. Its web app runs without the
+      app-bound native bridge.
     depends_on: [examples.shell]
+  - id: apple-web-interface.server.signed-out-choice
+    type: behavior
+    must: >
+      The signed-out iPhone login screen has a muted footer link beneath the
+      sign-in options. It opens a sheet for Production, Development and Custom
+      URL. A fresh Release or TestFlight install uses production. On another
+      server the footer shows its domain and a Change action. A custom address
+      must be HTTPS and its public web app and API must respond as OpenMates.
+      A failed check shows the reason and keeps the existing selection.
+    depends_on: [examples.server_choice]
+  - id: apple-web-interface.server.isolated-state
+    type: security
+    must: >
+      Switching replaces the web view at the selected HTTPS origin. Cookies,
+      WebKit data, offline start documents and launch covers stay with their
+      server. Pending work from the previous web view cannot apply to the
+      new one. Native push registration and notification reply authorization
+      use their existing server and account bindings. The app preserves
+      WebKit's app-bound restrictions and does not expose the native bridge
+      to arbitrary custom domains.
+    depends_on: [examples.server_isolation]
   - id: apple-web-interface.shell.foreign-hosts-external
     type: security
     must: >

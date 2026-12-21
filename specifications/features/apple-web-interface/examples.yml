@@ -23,6 +23,22 @@ shell:
     given: {network: offline, previously_opened: true}
     expect: {retried_from_cache: true, local_chats_visible: true}
 
+server_choice:
+  - id: signed-out-footer
+    given: A fresh TestFlight install is showing sign-in on openmates.org.
+    when: Open the muted footer link, choose Development and connect.
+    then: The app loads app.dev.openmates.org and shows its domain beside Change in the signed-out footer.
+  - id: custom-server-refused
+    given: The server sheet is open on an iPhone using Production.
+    when: Enter an HTTP address, an unreachable HTTPS server, or a reachable site without the OpenMates API.
+    then: The sheet shows the corresponding error and the phone stays on Production.
+
+server_isolation:
+  - id: switch-after-sign-out
+    given: An iPhone previously signed in on Development and has signed out.
+    when: Switch to Production and reopen the app.
+    then: Production opens without using Development cookies, offline data or pending native routes.
+
 viewport:
   - id: composer-fits-iphone
     given: The start screen on an iPhone SE, standard iPhone or Pro Max.

@@ -128,6 +128,26 @@ opt-in, development-only upload `/v1/settings/apple-startup-timings`
 (`shell-*` steps; consenting account only) and to one `[ColdStart]` console
 line. Step names and milliseconds only.
 
+## Server choice
+
+A fresh Release or TestFlight install opens `https://openmates.org`. The app uses
+the saved choice after a restart. The signed-out login footer opens Production,
+Development and Custom URL. The shell checks the selected HTTPS site's public
+web app and `/v1/server` API before changing its profile. Each server gets its
+own persistent WebKit store. Existing installations keep their original store
+on the origin selected at upgrade.
+
+Apple passkeys work in the embedded app when the relying party has a signed
+`webcredentials` association. Arbitrary custom domains can use their
+OpenMates password or pair sign-in and the standalone website can use Safari
+passkeys if configured. WebKit restricts the native bridge on non-app-bound
+domains. Their signed-out footer can ask the shell to change servers through
+a main-frame navigation from the currently selected HTTPS origin.
+
+The paired Watch receives the phone's selected domain as a pairing hint. No
+credentials travel with this hint. The Watch can choose its own custom URL,
+and a paired Watch session stays on the server that issued it.
+
 ## Navigation and permissions
 
 `WebShellController.swift`

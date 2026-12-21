@@ -1,7 +1,7 @@
 import { expect, test } from '../helpers/cookie-audit';
 
 // playwright-account: not_required reason=isolated_component_preview
-const previewRoute = '/dev/preview/ui-proposals/iphone-server-picker/After';
+const previewRoute = '/dev/preview/auth/AppleServerPickerPreview';
 
 // contract-test: tooling
 test('keeps server selection in the signed-out iPhone footer and opens it on demand', async ({ page }, testInfo) => {

@@ -610,14 +610,14 @@ specifications:
     version: 6
     status: draft
     path: features/apple-watch
-    fingerprint: 77c3f220e233b6cf2665de13590d06e0bc250000b2bfab67576321e8c63aaee4
+    fingerprint: becfdcee920976ca21b40fe34dc178a9338492cc6e05b8862ab2b9eec4c1a813
     required_applies_to:
     - gui.apple
   feature.apple-web-interface:
     version: 1
     status: draft
     path: features/apple-web-interface
-    fingerprint: 909d89c21104592371164a73d0f1a07ca24fb366cfbf4c103207d01d3f4d69d5
+    fingerprint: b7223a880f78ed2fb01e6921c33a0ec6f4fffcaae465c80d773f7eab8a786eb7
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8285,6 +8285,13 @@ assertions:
     fingerprint: 552e88b6a40a65cbfc0856b90a9b87c5c9aa73622167d96b866d957f344c464b
     required_applies_to:
     - gui.apple
+  apple-watch.pairing.phone-server:
+    specification: feature.apple-watch@6
+    specification_id: feature.apple-watch
+    type: behavior
+    fingerprint: 98579295b7ce8453906d8609b564d3decd522b158516b99e5eead3cc55328e5f
+    required_applies_to:
+    - gui.apple
   apple-watch.pairing.private-session:
     specification: feature.apple-watch@6
     specification_id: feature.apple-watch
@@ -8403,7 +8410,23 @@ assertions:
     specification: feature.apple-web-interface@1
     specification_id: feature.apple-web-interface
     type: security
-    fingerprint: 171b77891446ccb1c289f9b0b97422637306fdafa5997de9b24bbe5947710986
+    fingerprint: e46dfa3a4e90a7ae8e90503b02a5067676498b7365254c9f79f62b6715c6c28f
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.server.signed-out-choice:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: 178f9e52272be692f42633938b24bda46776db294e827a38f040d3208fecd0eb
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.server.isolated-state:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: security
+    fingerprint: afb92292d1147a4864e162fe271862425649cbae1ddcc70eb7b172715f6ba76a
     required_applies_to:
     - gui.web
     - gui.apple

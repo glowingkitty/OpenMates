@@ -109,6 +109,15 @@ assertions:
     '
   depends_on:
   - examples.pairing
+- id: apple-watch.pairing.phone-server
+  type: behavior
+  must: >
+    A signed-out Watch uses the server advertised by its paired iPhone
+    in web mode as the starting target for pairing. The Watch can choose
+    its own validated self-hosted address. A phone server update does not
+    move an authenticated Watch session or change a pairing already being
+    confirmed. The Watch still authenticates against the selected server.
+  depends_on: [examples.phone_server]
 - id: apple-watch.pairing.private-session
   type: invariant
   must: 'Watch pairing exchanges only the opaque token, PIN, and required server identity over WatchConnectivity, rejects

@@ -45,7 +45,7 @@ final class WebShellBridge: NSObject {
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
-        guard let controller, controller.isTrusted(message.frameInfo) else {
+        guard let controller, message.webView === controller.webView, controller.isTrusted(message.frameInfo) else {
             NativeDiagnostics.event("web_shell_bridge_refused", category: "app_interface", flags: [:])
             replyHandler(nil, "untrusted-origin")
             return
@@ -80,10 +80,33 @@ final class WebShellBridge: NSObject {
         case "theme":
             if let dark = body["dark"] as? Bool { controller.pageThemeDidChange(isDark: dark) }
             replyHandler(["ok": true], nil)
+        case "server.select":
+            let selection = body["selection"] as? String
+            let url = body["url"] as? String
+            guard let source = message.webView else {
+                replyHandler(nil, "untrusted-origin")
+                return
+            }
+            Task { @MainActor in
+                do {
+                    let profile = try await controller.validatedServer(selection: selection, url: url, from: source)
+                    replyHandler(["ok": true], nil)
+                    controller.switchServer(to: profile)
+                } catch let error as WebShellServerSelectionError {
+                    replyHandler(["error": error.rawValue], nil)
+                } catch {
+                    replyHandler(["error": WebShellServerSelectionError.unavailable.rawValue], nil)
+                }
+            }
         case "push.registration":
+            let source = message.webView
             let prompt = body["prompt"] as? Bool ?? false
             Task { @MainActor in
                 let registration = await PushNotificationManager.shared.webShellRegistration(prompt: prompt)
+                guard source === controller.webView else {
+                    replyHandler(nil, "server-changed")
+                    return
+                }
                 replyHandler(Self.reply(registration), nil)
             }
         case "haptic":

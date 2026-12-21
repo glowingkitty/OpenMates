@@ -72,6 +72,44 @@ async function call<T>(type: string, payload: Record<string, unknown> = {}): Pro
   return (await handler.postMessage({ type, ...payload })) as T;
 }
 
+export type AppleServerChoice = "production" | "development" | "custom";
+export type AppleServerSelectionError = "invalid_url" | "unreachable" | "not_openmates" | "unavailable";
+
+/**
+ * The shell advertises this picker separately from the native bridge.
+ * Self-hosted pages have no WebKit bridge or Apple passkey association.
+ */
+export function appleServerPicker(): { domain: string; activeChoice: AppleServerChoice } | null {
+  if (!browser || !navigator.userAgent.includes("OpenMatesServerPicker/1")) return null;
+  const domain = window.location.hostname;
+  const activeChoice = domain === "openmates.org" ? "production"
+    : domain === "app.dev.openmates.org" ? "development" : "custom";
+  if (activeChoice !== "custom" && !isNativeAppShell()) return null;
+  return { domain, activeChoice };
+}
+
+export async function selectNativeServer(
+  selection: AppleServerChoice,
+  customURL: string,
+): Promise<AppleServerSelectionError | null> {
+  const picker = appleServerPicker();
+  if (!picker) return "unavailable";
+  if (isNativeAppShell()) {
+    const reply = await call<{ error?: AppleServerSelectionError }>("server.select", {
+      selection, ...(selection === "custom" ? { url: customURL } : {}),
+    });
+    return reply.error ?? null;
+  }
+
+  // A custom main frame can request only this navigation, scoped by the
+  // shell to its selected origin. WebKit never exposes the native bridge.
+  const destination = new URL("openmates://server/select");
+  destination.searchParams.set("selection", selection);
+  if (selection === "custom") destination.searchParams.set("url", customURL);
+  window.location.assign(destination.href);
+  return null;
+}
+
 /**
  * Asks the app for its push registration, optionally showing the system
  * permission prompt first.
