@@ -63,16 +63,25 @@ def run_file(root: Path, test_file: str, pytest_args: list[str], workdir: Path) 
             report = None
     else:
         report = None
-    if report is None and code not in (0, 5):  # 5 = no tests collected (all deselected)
-        report = {
-            "tests": [],
-            "collectors": [{"nodeid": test_file, "outcome": "failed", "longrepr": output[-4000:]}],
-            "summary": {"failed": 1, "total": 1},
-        }
-    if code not in (0, 5):
+    if report is None:
+        report = {"tests": [], "collectors": [], "summary": {}}
+        if code == 0:
+            output += "\nPytest exited successfully without a valid JSON report"
+            code = 1
+    if code not in (0, 5):  # 5 = no tests collected (all deselected)
+        if not any(
+            item.get("outcome") == "failed"
+            for item in report.get("tests", []) + report.get("collectors", [])
+        ):
+            report.setdefault("collectors", []).append(
+                {"nodeid": test_file, "outcome": "failed", "longrepr": output[-4000:]}
+            )
+            summary = report.setdefault("summary", {})
+            summary["failed"] = summary.get("failed", 0) + 1
+            summary["total"] = summary.get("total", 0) + 1
         print(f"::group::FAILED {test_file} (exit {code}, {duration:.0f}s)\n{output[-6000:]}\n::endgroup::",
               flush=True)
-    return report or {"tests": [], "collectors": [], "summary": {}}
+    return report
 
 
 def merge(reports: list[dict]) -> dict:
@@ -99,6 +108,8 @@ def main() -> int:
     root = Path(args.root).resolve()
     ignore = {Path(item).as_posix() for item in args.ignore}
     files = discover_test_files(root, args.tests_dir, ignore)
+    if not files:
+        parser.error(f"no test files found under {args.tests_dir}")
     print(f"Running {len(files)} backend test files, one interpreter each, {args.jobs} at a time", flush=True)
     with tempfile.TemporaryDirectory(prefix="pytest-isolated-") as directory:
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
