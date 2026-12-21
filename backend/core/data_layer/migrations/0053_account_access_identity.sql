@@ -28,6 +28,8 @@ LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog
 SET TimeZone = 'UTC'
 AS $signed$
+    -- directus_users also has an account_id column, which wins over the parameter
+    -- inside its subquery, so the parameter is qualified with the function name.
     SELECT CASE
         WHEN session_token IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM public.directus_sessions AS session
@@ -35,7 +37,7 @@ AS $signed$
             AND session.share IS NOT DISTINCT FROM share_id AND session.expires >= statement_timestamp()
         ) THEN NULL
         WHEN share_id IS NOT NULL THEN jsonb_build_object('share', share_id)
-        WHEN EXISTS (SELECT 1 FROM public.directus_users AS account WHERE account.id = account_id AND account.status = 'active')
+        WHEN EXISTS (SELECT 1 FROM public.directus_users AS account WHERE account.id = openmates_resolve_signed_access_identity.account_id AND account.status = 'active')
             THEN jsonb_build_object('id', account_id)
         ELSE NULL
     END;
