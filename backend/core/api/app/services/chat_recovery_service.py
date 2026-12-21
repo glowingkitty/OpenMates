@@ -15,6 +15,7 @@ import hmac
 import json
 import asyncio
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any
 
 import httpx
@@ -23,6 +24,14 @@ from backend.core.api.app.services.data_layer_client import LoopBoundClient, cre
 
 
 logger = logging.getLogger(__name__)
+
+_RECOVERY_STATUS = frozenset({"get_finished_turn", "has_pending_chat_outputs"})
+
+
+@lru_cache(maxsize=1)
+def _recovery_status_reader() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_RECOVERY_STATUS_BACKEND", "OPENMATES_DATA_CHAT_RECOVERY_STATUS_TOKEN")
+
 
 def create_chat_cleanup_writer() -> httpx.AsyncClient | None:
     """Provision the independently scoped private call cleanup writer."""
@@ -466,7 +475,9 @@ class ChatRecoveryService:
             raise TypeError("Chat recovery operation data must be a mapping")
         cleanup_writer = getattr(self._directus, "_chat_cleanup_writer", None)
         draft_writer = getattr(self._directus, "_personal_chat_draft_writer", None)
-        if (
+        if operation in _RECOVERY_STATUS and (status_reader := _recovery_status_reader()) is not None:
+            response = await status_reader.post(f"/internal/v1/chat-recovery-status/{operation}", json=dict(data))
+        elif (
             isinstance(cleanup_writer, (httpx.AsyncClient, LoopBoundClient))
             and operation == "update_call_cleanup_candidate"
         ):

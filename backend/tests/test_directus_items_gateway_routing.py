@@ -215,6 +215,41 @@ async def test_unlisted_collection_write_stays_on_directus(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_billing_write_has_its_own_switch_and_never_uses_cms_on_error(monkeypatch):
+    from backend.core.api.app.services.directus import billing_gateway_routing
+
+    requests = []
+
+    def billing_request(request):
+        requests.append(request)
+        return httpx.Response(503, json={"errors": []})
+
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "directus")
+    monkeypatch.setenv("OPENMATES_BILLING_ITEMS_BACKEND", "rust")
+    async with httpx.AsyncClient(
+        base_url="http://data:8073",
+        headers={"Authorization": "Bearer isolated-billing-workload"},
+        transport=httpx.MockTransport(billing_request),
+    ) as writer:
+        monkeypatch.setattr(billing_gateway_routing, "async_writer", lambda: writer)
+        service = _service()
+        url = f"{service.base_url}/items/invoices/invoice-id?fields=id"
+        request = {"json": {"encrypted_amount": "fixture:opaque"}}
+        seen = await _directus_request(service, "PATCH", url, monkeypatch, **request)
+        assert seen == []
+        service.ensure_auth_token.assert_not_awaited()
+        (sent,) = requests
+        assert sent.url.path == "/internal/v1/billing-items/invoices/invoice-id"
+        assert sent.url.query == b"fields=id"
+        assert sent.headers["authorization"] == "Bearer isolated-billing-workload"
+
+        monkeypatch.setenv("OPENMATES_BILLING_ITEMS_BACKEND", "directus")
+        seen = await _directus_request(service, "PATCH", url, monkeypatch, **request)
+        assert [request.url.path for request in seen] == ["/items/invoices/invoice-id"]
+        assert len(requests) == 1
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(("status", "expected"), [(204, True), (503, False)])
 async def test_bulk_delete_uses_the_workflow_writer_without_retry(monkeypatch, status, expected):
     from backend.core.api.app.services.directus.directus import DirectusService

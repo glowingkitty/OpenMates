@@ -23,6 +23,11 @@ def _receipt_reader() -> httpx.Client | None:
     return create_sync_client("OPENMATES_WORKFLOW_AUTHORING_READ_BACKEND", "OPENMATES_DATA_WORKFLOW_AUTHORING_READ_TOKEN")
 
 
+@lru_cache(maxsize=1)
+def _run_status_writer() -> httpx.Client | None:
+    return create_sync_client("OPENMATES_WORKFLOW_RUN_STATUS_BACKEND", "OPENMATES_DATA_WORKFLOW_RUN_STATUS_TOKEN")
+
+
 def request_authoring(
     legacy: httpx.Client, origin: str, method: str, path: str, payload: dict[str, Any] | None,
 ) -> httpx.Response:
@@ -30,6 +35,8 @@ def request_authoring(
     headers = {"Cache-Control": "no-store"}
     if method == "POST" and path in _RECEIPT_READS and (reader := _receipt_reader()) is not None:
         return reader.request(method, f"/internal/v1/workflow-authoring{path}", headers=headers, json=payload, timeout=30.0)
+    if method == "POST" and path == "/run-status" and (writer := _run_status_writer()) is not None:
+        return writer.post("/internal/v1/workflow-run-status", headers=headers, json=payload, timeout=30.0)
     token = os.getenv("INTERNAL_API_SHARED_TOKEN")
     if not token:
         raise RuntimeError("Workflow authoring transaction requires INTERNAL_API_SHARED_TOKEN")

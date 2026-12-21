@@ -97,7 +97,9 @@ WORKFLOW_WRITE_COLLECTIONS = (
     "workflow_input_mutations,workflow_input_sessions,workflow_runs,"
     "workflow_template_projections,workflow_triggers"
 )
-AUDITED_WRITE_AREAS = frozenset({"writes", "workflow-writes", "server-admins", "email-feedback", "account-profile"})
+AUDITED_WRITE_AREAS = frozenset({
+    "writes", "workflow-writes", "server-admins", "email-feedback", "account-profile", "billing-items",
+})
 AUDIT_SETTING = "OPENMATES_DATA_WRITE_ACCOUNTABILITY"
 AREAS = {
     "chat": {
@@ -253,6 +255,65 @@ AREAS = {
         ),
         "rust": {"OPENMATES_SESSION_REVOCATION_BACKEND": "rust"},
         "directus": {"OPENMATES_SESSION_REVOCATION_BACKEND": "directus"},
+    },
+    "billing-items": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0029_billing_item_writer.sql",
+        "workloads": (
+            Workload("openmates_billing_item_writer", "om_data_billing_items_write",
+                     "OPENMATES_DATA_BILLING_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_BILLING_ITEMS_WRITE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_BILLING_ITEMS_BACKEND": "rust"},
+        "directus": {"OPENMATES_BILLING_ITEMS_BACKEND": "directus"},
+    },
+    "sync-hints": {
+        "migration_through": "0030_sync_commit_listener.sql",
+        "workloads": (
+            Workload("openmates_sync_commit_listener", "om_data_sync_commit_listener",
+                     "OPENMATES_DATA_SYNC_HINTS_DATABASE_URL", "OPENMATES_DATA_SYNC_HINTS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_SYNC_HINTS_BACKEND": "rust"},
+        "directus": {"OPENMATES_SYNC_HINTS_BACKEND": "directus"},
+    },
+    "workflow-run-status": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0031_workflow_run_status.sql",
+        "workloads": (
+            Workload("openmates_workflow_run_status_writer", "om_data_workflow_run_status",
+                     "OPENMATES_DATA_WORKFLOW_RUN_STATUS_DATABASE_URL", "OPENMATES_DATA_WORKFLOW_RUN_STATUS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_WORKFLOW_RUN_STATUS_BACKEND": "rust"},
+        "directus": {"OPENMATES_WORKFLOW_RUN_STATUS_BACKEND": "directus"},
+    },
+    "embed-scoped-reads": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0032_embed_scoped_reader.sql",
+        "workloads": (
+            Workload("openmates_embed_scoped_reader", "om_data_embed_scoped_read",
+                     "OPENMATES_DATA_EMBED_SCOPED_READ_DATABASE_URL", "OPENMATES_DATA_EMBED_SCOPED_READ_TOKEN"),
+        ),
+        "rust": {"OPENMATES_EMBED_SCOPED_READ_BACKEND": "rust"},
+        "directus": {"OPENMATES_EMBED_SCOPED_READ_BACKEND": "directus"},
+    },
+    "chat-recovery-status": {
+        "requires": ("chat", "rust"),
+        "migration_through": "0033_chat_recovery_status_reader.sql",
+        "workloads": (
+            Workload("openmates_chat_recovery_status_reader", "om_data_chat_recovery_status",
+                     "OPENMATES_DATA_CHAT_RECOVERY_STATUS_DATABASE_URL", "OPENMATES_DATA_CHAT_RECOVERY_STATUS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_RECOVERY_STATUS_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_RECOVERY_STATUS_BACKEND": "directus"},
+    },
+    "personal-charge-read": {
+        "requires": ("reads", "rust"),
+        "migration_through": "0034_personal_charge_receipt.sql",
+        "workloads": (
+            Workload("openmates_personal_charge_reader", "om_data_personal_charge_read",
+                     "OPENMATES_DATA_PERSONAL_CHARGE_READ_DATABASE_URL", "OPENMATES_DATA_PERSONAL_CHARGE_READ_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PERSONAL_CHARGE_READ_BACKEND": "rust"},
+        "directus": {"OPENMATES_PERSONAL_CHARGE_READ_BACKEND": "directus"},
     },
 }
 

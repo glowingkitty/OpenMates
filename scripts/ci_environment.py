@@ -2201,6 +2201,11 @@ def compose_profile(
             VAULT_ADDR="http://127.0.0.1:8200",
             VAULT_TOKEN=credentials["vault"],
         )
+        if __package__:
+            from .ci_rust_billing import configure_rust_billing
+        else:
+            from ci_rust_billing import configure_rust_billing
+        configure_rust_billing(services, Path(SOURCE), credentials["database"])
 
     if workflows or workflow_runtime:
         workflow_queues = QUEUES + ",workflow"
@@ -3275,6 +3280,8 @@ def run_action(action: str):
                 set(PRIVATE_CLOUD_PROVIDERS) | set(REAL_INFERENCE_PROVIDERS)
             ):
                 raise RuntimeError("Private-cloud Vault seed did not complete")
+            if "data-layer" in profile["services"]:
+                compose("build", "data-layer", timeout=600)
             start_with_evidence({name: {} for name in seeded["providers"]})
     elif action in {"seed", "start"}:
         scoped = scoped_codex_run()

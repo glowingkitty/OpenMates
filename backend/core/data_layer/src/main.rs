@@ -8,9 +8,11 @@ mod app_analytics_rollup;
 mod chat_cleanup_gate;
 mod chat_message_window;
 mod chat_model_preferences;
+mod chat_recovery_status;
 mod chat_sync_changes;
 mod chat_sync_feed;
 mod email_feedback;
+mod embed_scoped_reads;
 mod health_event_write;
 mod health_events;
 mod inspiration_audit;
@@ -22,6 +24,7 @@ mod inspiration_write;
 mod items_gateway;
 mod onboarding_usecases;
 mod permits;
+mod personal_charge_receipt;
 mod personal_chat_draft;
 mod personal_privacy_snapshot;
 mod pg_json;
@@ -32,12 +35,14 @@ mod reminder_system_write;
 mod reminders;
 mod server_admin_grants;
 mod session_revocation;
+mod sync_commit_hints;
 mod upload_image_index;
 mod user_existence;
 mod user_inspiration_opened;
 mod user_inspiration_write;
 mod user_inspirations;
 mod workflow_authoring_reads;
+mod workflow_run_status;
 mod write_accountability;
 
 use std::{env, io, net::SocketAddr, sync::Arc, time::Duration};
@@ -350,17 +355,58 @@ async fn run() -> Result<(), StartupError> {
         router = router.merge(account_profile::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_WORKFLOW_AUTHORING_READ_DATABASE_URL")? {
-        let token = register_token("OPENMATES_DATA_WORKFLOW_AUTHORING_READ_TOKEN", &mut workload_tokens)?;
+        let token = register_token(
+            "OPENMATES_DATA_WORKFLOW_AUTHORING_READ_TOKEN",
+            &mut workload_tokens,
+        )?;
         let pool = postgres::connect_read_workload(&url, 4).await?;
         router = router.merge(workflow_authoring_reads::router(pool, token));
     }
+    if let Some(url) = optional_secret("OPENMATES_DATA_WORKFLOW_RUN_STATUS_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_WORKFLOW_RUN_STATUS_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 2).await?;
+        router = router.merge(workflow_run_status::router(pool, token));
+    }
     if let Some(url) = optional_secret("OPENMATES_DATA_SESSION_REVOCATION_DATABASE_URL")? {
-        let token = register_token("OPENMATES_DATA_SESSION_REVOCATION_TOKEN", &mut workload_tokens)?;
+        let token = register_token(
+            "OPENMATES_DATA_SESSION_REVOCATION_TOKEN",
+            &mut workload_tokens,
+        )?;
         let pool = postgres::connect_read_write_workload(&url, 2).await?;
         router = router.merge(session_revocation::router(pool, token));
     }
+    if let Some(url) = optional_secret("OPENMATES_DATA_EMBED_SCOPED_READ_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_EMBED_SCOPED_READ_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, 4).await?;
+        router = router.merge(embed_scoped_reads::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_RECOVERY_STATUS_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_CHAT_RECOVERY_STATUS_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, 4).await?;
+        router = router.merge(chat_recovery_status::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_PERSONAL_CHARGE_READ_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_PERSONAL_CHARGE_READ_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, 4).await?;
+        router = router.merge(personal_charge_receipt::router(pool, token));
+    }
     if let Some(url) = optional_secret("OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL")? {
-        let token = register_token("OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN", &mut workload_tokens)?;
+        let token = register_token(
+            "OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN",
+            &mut workload_tokens,
+        )?;
         let pool = postgres::connect_read_write_workload(&url, 2).await?;
         router = router.merge(personal_privacy_snapshot::router(pool, token));
     }
@@ -411,7 +457,12 @@ async fn run() -> Result<(), StartupError> {
         let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(personal_chat_draft::router(pool, token));
     }
-    if let Some(url) = optional_secret("OPENMATES_DATA_ITEMS_DATABASE_URL")? {
+    let items_url = optional_secret("OPENMATES_DATA_ITEMS_DATABASE_URL")?;
+    let billing_url = optional_secret("OPENMATES_DATA_BILLING_ITEMS_WRITE_DATABASE_URL")?;
+    if billing_url.is_some() && items_url.is_none() {
+        return Err(StartupError::Missing("OPENMATES_DATA_ITEMS_DATABASE_URL"));
+    }
+    if let Some(url) = items_url {
         let token = register_token("OPENMATES_DATA_ITEMS_TOKEN", &mut workload_tokens)?;
         let default_limit = match optional_secret("OPENMATES_DATA_ITEMS_LIMIT_DEFAULT")? {
             Some(value) => value
@@ -435,7 +486,21 @@ async fn run() -> Result<(), StartupError> {
             }
             None => None,
         };
-        router = router.merge(items_gateway::router(pool, token, default_limit, writer).await?);
+        let billing_writer = match billing_url {
+            Some(url) => {
+                let token = register_token(
+                    "OPENMATES_DATA_BILLING_ITEMS_WRITE_TOKEN",
+                    &mut workload_tokens,
+                )?;
+                let pool =
+                    postgres::connect_items_writer(&url, items_gateway::WRITE_CONNECTIONS).await?;
+                Some((pool, token))
+            }
+            None => None,
+        };
+        router = router.merge(
+            items_gateway::router(pool, token, default_limit, writer, billing_writer).await?,
+        );
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL")? {
         const MESSAGE_WINDOW_CONNECTIONS: u32 = 4;
@@ -461,6 +526,7 @@ async fn run() -> Result<(), StartupError> {
             SYNC_FEED_CONNECTIONS as usize,
         ));
     }
+    sync_commit_hints::configure(&mut workload_tokens).await?;
     if workload_tokens.is_empty() {
         return Err(StartupError::NoWorkloads);
     }

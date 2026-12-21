@@ -18,6 +18,7 @@ import re
 import httpx
 
 from backend.core.api.app.services import data_layer_client
+from backend.core.api.app.services.directus import billing_gateway_routing
 
 BACKEND_SWITCH = "OPENMATES_DATA_ITEMS_BACKEND"
 TOKEN_ENV = "OPENMATES_DATA_ITEMS_TOKEN"
@@ -73,13 +74,23 @@ def _gateway_write_client() -> httpx.AsyncClient | None:
     return _write_client
 
 
+def _billing_write_destination(relative: str) -> str | None:
+    match = _ITEM_PATH.match(relative.split("?", 1)[0])
+    if match is None or not billing_gateway_routing.selects(match.group(1)):
+        return None
+    return billing_gateway_routing.relative_path(relative)
+
+
 def routes_to_gateway_write(method: str, url: str, base_url: str | None) -> bool:
     """True when this mutation must go to the Rust gateway instead of Directus."""
-    if os.getenv(BACKEND_SWITCH, "directus") == "directus":
-        return False
     if method.upper() not in WRITE_METHODS or not base_url or not url.startswith(base_url):
         return False
-    path = url[len(base_url):].split("?", 1)[0]
+    relative = url[len(base_url):]
+    if _billing_write_destination(relative) is not None:
+        return True
+    if os.getenv(BACKEND_SWITCH, "directus") == "directus":
+        return False
+    path = relative.split("?", 1)[0]
     if method.upper() == "POST" and path == "/items/email_delivery_suppressions":
         return os.getenv("OPENMATES_EMAIL_FEEDBACK_BACKEND") == "rust"
     match = _ITEM_PATH.match(path)
@@ -99,17 +110,25 @@ def routes_to_gateway(method: str, url: str, base_url: str | None) -> bool:
     return "*" in allowed or collection in allowed
 
 
-def resolve(method: str, url: str, base_url: str | None) -> tuple[httpx.AsyncClient, str] | None:
+def resolve(
+    method: str, url: str, base_url: str | None,
+) -> tuple[httpx.AsyncClient | data_layer_client.LoopBoundClient, str] | None:
     """Return the gateway client and relative path for a routed read or write, else None.
 
     Raises ValueError for an invalid switch or incomplete gateway configuration so a
     misconfigured deployment fails loudly instead of silently reading from Directus.
     """
     if routes_to_gateway_write(method, url, base_url):
+        relative = url[len(base_url):]
+        if billing_path := _billing_write_destination(relative):
+            billing_writer = billing_gateway_routing.async_writer()
+            if billing_writer is None:
+                raise RuntimeError("The billing writer is not configured")
+            return billing_writer, billing_path
         write_client = _gateway_write_client()
         if write_client is None:
             return None
-        return write_client, url[len(base_url):]
+        return write_client, relative
     if not routes_to_gateway(method, url, base_url):
         return None
     client = _gateway_client()
@@ -125,6 +144,12 @@ def resolve_sync(method: str, url: str, base_url: str | None) -> tuple[httpx.Cli
     """
     global _sync_client, _sync_write_client
     if routes_to_gateway_write(method, url, base_url):
+        relative = url[len(base_url):]
+        if billing_path := _billing_write_destination(relative):
+            billing_writer = billing_gateway_routing.sync_writer()
+            if billing_writer is None:
+                raise RuntimeError("The billing writer is not configured")
+            return billing_writer, billing_path
         if _sync_write_client is None:
             _sync_write_client = data_layer_client.create_sync_client(BACKEND_SWITCH, WRITE_TOKEN_ENV)
         client = _sync_write_client

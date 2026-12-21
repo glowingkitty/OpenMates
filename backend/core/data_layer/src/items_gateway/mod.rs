@@ -28,7 +28,7 @@ use axum::{
     extract::{DefaultBodyLimit, Path, State},
     http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
-    routing::any,
+    routing::{any, patch, post},
 };
 use sqlx::PgPool;
 use tokio::sync::Semaphore;
@@ -40,6 +40,23 @@ use error::GatewayError;
 use query::{MetaKind, Query};
 use sql::Bind;
 
+const BILLING_COLLECTIONS: &[&str] = &[
+    "apple_iap_transactions",
+    "billing_order_contexts",
+    "billing_profiles",
+    "creator_income",
+    "credit_notes",
+    "gift_cards",
+    "invoices",
+    "pending_bank_transfers",
+    "redeemed_gift_cards",
+    "referral_attributions",
+    "referral_campaigns",
+    "referral_profiles",
+    "referral_rewards",
+];
+type WriterSettings = (PgPool, Zeroizing<String>);
+
 /// Shared state of the gateway routes.
 #[derive(Clone)]
 struct Gateway {
@@ -50,6 +67,16 @@ struct Gateway {
     default_limit: i64,
     /// Mutation workload (`POST`/`PATCH`/`DELETE`); `None` leaves the gateway read-only.
     writer: Option<write::Writer>,
+    write_scope: Option<&'static [&'static str]>,
+}
+
+impl Gateway {
+    fn items_table(&self, name: &str) -> Option<&Table> {
+        if self.write_scope.is_some_and(|scope| !scope.contains(&name)) {
+            return None;
+        }
+        self.catalog.items_table(name)
+    }
 }
 
 /// Connection budget of the gateway pool.
@@ -66,7 +93,8 @@ pub(crate) async fn router(
     pool: PgPool,
     token: Zeroizing<String>,
     default_limit: i64,
-    writer: Option<(PgPool, Zeroizing<String>)>,
+    writer: Option<WriterSettings>,
+    billing_writer: Option<WriterSettings>,
 ) -> Result<Router, StartupError> {
     let catalog = catalog::load(&pool).await?;
     let state = Gateway {
@@ -79,14 +107,41 @@ pub(crate) async fn router(
             pool,
             token: Arc::new(token),
         }),
+        write_scope: None,
     };
-    Ok(Router::new()
+    let standard = Router::new()
         .route("/items/{collection}", any(collection_route))
         .route("/items/{collection}/{id}", any(item_route))
         .route("/users", any(users_route))
         .route("/users/{id}", any(user_route))
         .layer(DefaultBodyLimit::max(1024 * 1024))
-        .with_state(state))
+        .with_state(state.clone());
+    let Some((pool, token)) = billing_writer else {
+        return Ok(standard);
+    };
+    let billing_state = Gateway {
+        writer: Some(write::Writer {
+            pool,
+            token: Arc::new(token),
+        }),
+        write_scope: Some(BILLING_COLLECTIONS),
+        ..state
+    };
+    Ok(standard.merge(
+        Router::new()
+            .route(
+                "/internal/v1/billing-items/{collection}",
+                post(collection_route)
+                    .patch(collection_route)
+                    .delete(collection_route),
+            )
+            .route(
+                "/internal/v1/billing-items/{collection}/{id}",
+                patch(item_route).delete(item_route),
+            )
+            .layer(DefaultBodyLimit::max(1024 * 1024))
+            .with_state(billing_state),
+    ))
 }
 
 /// Resolve the query for a request: URL parameters for GET, `{"query": ...}` for SEARCH.
@@ -131,7 +186,6 @@ async fn collection_route(
     let mutating = is_mutation(&method);
     authorize_for(&gateway, &headers, mutating)?;
     let table = gateway
-        .catalog
         .items_table(&collection)
         .ok_or(GatewayError::Forbidden)?;
     if let (true, Some(writer)) = (mutating, &gateway.writer) {
@@ -152,7 +206,6 @@ async fn item_route(
     let mutating = is_mutation(&method);
     authorize_for(&gateway, &headers, mutating)?;
     let table = gateway
-        .catalog
         .items_table(&collection)
         .ok_or(GatewayError::Forbidden)?;
     if let (true, Some(writer)) = (mutating, &gateway.writer) {
@@ -226,7 +279,8 @@ async fn read(
     let plan = sql::plan(table, query, gateway.default_limit, key)?;
     let _permit = gateway
         .permits
-        .acquire_bounded().await
+        .acquire_bounded()
+        .await
         .map_err(|_| GatewayError::Unavailable)?;
     let work = async {
         let rows = bind_all(sqlx::query(&plan.sql), &plan.binds)

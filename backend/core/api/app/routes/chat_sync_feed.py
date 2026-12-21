@@ -6,8 +6,9 @@ API surface classification:
   live Team role check, rate limited, no credits. Caddy routes /v1/chats/* to
   FastAPI, which enforces session auth; developer API keys cannot reach it.
   Returns encrypted metadata only, never messages, embeds or plaintext.
-- POST /internal/chat-sync/changed: internal-only (shared service token) hints
-  from the chat-sync Directus extension; content-free scope/revision pairs.
+- POST /internal/chat-sync/changed: internal-only hints from Directus, authorized
+  by the shared service token. The /rust twin uses a separate workload token.
+  Both receive content-free scope/revision pairs.
 """
 
 from __future__ import annotations
@@ -25,9 +26,11 @@ from backend.core.api.app.services.chat_sync_feed_service import (
 )
 from backend.core.api.app.services.limiter import limiter
 from backend.core.api.app.utils.internal_auth import VerifiedInternalRequest
+from backend.core.api.app.utils.sync_hint_source import require_rust_sync_hint_token, uses_rust_sync_hints
 
 router = APIRouter(prefix="/v1", tags=["Chats"])
 internal_router = APIRouter(prefix="/internal", tags=["Internal Services"], dependencies=[VerifiedInternalRequest])
+rust_hint_router = APIRouter(prefix="/internal", dependencies=[Depends(require_rust_sync_hint_token)])
 
 _STATUS = {"team_access_revoked": 403, "invalid_team": 400, "invalid_cursor": 400, "invalid_limit": 400}
 _HINT_SCOPE = re.compile(r"(?:personal|team|user):[0-9a-f]{64}")
@@ -87,7 +90,21 @@ class ChatSyncHints(BaseModel):
 
 @internal_router.post("/chat-sync/changed")
 async def chat_sync_changed(body: ChatSyncHints, request: Request) -> dict[str, bool]:
-    """Coalesced commit hints from the chat-sync Directus listener; no content."""
+    """Receive legacy hints while Directus owns chat notification delivery."""
+    if uses_rust_sync_hints():
+        return {"accepted": False}
+    return await _publish_chat_hints(body, request)
+
+
+@rust_hint_router.post("/chat-sync/changed/rust")
+async def chat_sync_changed_rust(body: ChatSyncHints, request: Request) -> dict[str, bool]:
+    """Receive Rust hints after the listener switch."""
+    if not uses_rust_sync_hints():
+        return {"accepted": False}
+    return await _publish_chat_hints(body, request)
+
+
+async def _publish_chat_hints(body: ChatSyncHints, request: Request) -> dict[str, bool]:
     if any(not _HINT_SCOPE.fullmatch(hint.scope) for hint in body.hints):
         raise HTTPException(status_code=400, detail="invalid_chat_sync_scope")
     try:

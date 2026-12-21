@@ -27,8 +27,13 @@ itself) can move module by module.
 | reads (every other `/items` read, `*`) | 19 Dec 02:45 | no | `switch --area reads --to directus` |
 | writes (82 tables, Projects and archive rollout included) | 19 Dec 05:24 | no | `switch --area writes --to directus` |
 | writes: `signup_funnel_daily`, `workflow_chat_deliveries` (migration 0019) | 19 Dec 21:31, grants applied after the 21:41 flush | no | same switch |
-| writes: `daily_inspiration_defaults` (migration 0020) | 20 Dec trial, rolled back | no | same switch |
-| workflow item writes (migration 0020) | 20 Dec trial, rolled back | no | `switch --area workflow-writes --to directus` |
+| writes: `daily_inspiration_defaults` (migration 0020) | 21 Dec, after the 20 Dec trial and rollback | no | same switch |
+| workflow item and proposal writes (migrations 0020 and 0022) | 21 Dec | no | `switch --area workflow-writes --to directus` |
+| server-admin grant ledger (migration 0021) | 21 Dec | no | `switch --area server-admins --to directus` |
+| email delivery feedback (migration 0025) | 21 Dec | no | `switch --area email-feedback --to directus` |
+| workflow authoring receipt and undo reads (migration 0027) | 21 Dec | no | `switch --area workflow-authoring-reads --to directus` |
+| durable refresh credential revocation (migration 0028) | 21 Dec | no | `switch --area session-revocation --to directus` |
+| ordinary account profile updates (migration 0026) | 21 Dec | no | `switch --area account-profile --to directus` |
 | authoritative Personal Memory snapshots (migration 0023) | 20 Dec | no | `switch --area privacy-snapshot --to directus` |
 
 None is deletable yet: no area has shipped in a release.
@@ -56,7 +61,7 @@ None is deletable yet: no area has shipped in a release.
 
 ### reads, writes
 - Calls through the Python items router use Rust for generic reads and for
-  writes to the 84 tables in `OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS` on dev.
+  writes to the 85 tables in `OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS` on dev.
   Keep the Directus REST handlers while requests still reach them.
 - Python: the Directus branch of `items_gateway_routing.resolve()` /
   `resolve_sync()` callers (`DirectusService._make_api_request`, workflow
@@ -76,29 +81,64 @@ None is deletable yet: no area has shipped in a release.
   full-schema parity. Dev API and workers run `7b375f9` with the same snapshot
   adapter and the Rust switch enabled.
 
-### workflow item write trial
+### Workflow item and proposal writes
 
-- The Directus write branches for encrypted blobs, chat notifications, input
-  events, input mutations, input sessions, runs, template projections and
-  triggers are active again. The trial revision had the same backend tree as
-  the GitHub parity revision. No selected natural write was observed in the
-  first two minutes after restart.
+- The Directus item branches for encrypted blobs, chat notifications, input
+  events, input mutations, input sessions, runs, template projections, triggers
+  and assistant proposals are dormant on dev. The native writer appends
+  matching activity and revision records in the same transaction. The exact
+  `b888318` full-schema CI covered audit parity, owner and state predicates,
+  concurrency and rollback. [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50696534672/job/156435505960)
 - The exact-revision items-gateway job passed 1,674 parity cases with zero
-  failures and confirmed 121 chat hot-read response pairs. The focused isolated
+  failures for the earlier 0020 trial and confirmed 121 chat hot-read response
+  pairs. The focused isolated
   workflow test also verified byte preservation across the backend switch and
   rollback. [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50679379020/job/156381232998)
 
+### Server-admin grant ledger
+
+- The legacy `server_admins` mutations in `admin_methods.py` remain available
+  for rollback. The audit actor, timestamp spelling, grant uniqueness and
+  owner-scoped revocation matched Directus in both switch directions.
+  [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50696534672/job/156435505960)
+
+### Email delivery feedback
+
+- The `email-delivery-feedback` extension and legacy suppression insert path
+  remain for rollback. The Rust writer keeps the same suppression identity,
+  compare-and-swap revision, permanent suppression rules and audit
+  history. [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50696534672/job/156435505960)
+
+### Workflow authoring receipt and undo reads
+
+- The `/receipt` and `/operation` branches in
+  `workflow-authoring-transaction` remain available for rollback. The Rust
+  reader matches owner checks, operation ID and request-hash conflict
+  responses, ordering and opaque undo references. Authoring transaction
+  writes still use the extension.
+  [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50696534672/job/156435505960)
+
+### Durable refresh credential revocation
+
+- The Directus `/auth/logout` branch and legacy account-wide deletion code
+  in `user_authentication.py` remain available for rollback. Native
+  revocation works with existing Directus-issued sessions and cannot
+  enumerate refresh credentials. Logout still uses the separate recovery
+  extension where it invalidates a recovery lease.
+  [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50696534672/job/156435505960)
+
+### Ordinary account profile updates
+
+- The Directus `PATCH /users/{id}` path remains available for rollback.
+  The Rust writer accepts the scoped profile fields and retains the same
+  masked activity and revision history. The isolated suite compared current
+  and older schemas, including encrypted profile values stored as opaque
+  bytes. [GitHub CI evidence](https://github.com/glowingkitty/OpenMates/actions/runs/50696534672/job/156435505960)
+
 ## Still on Directus (not retired)
 
-- The workflow assistant proposal repository retains its Directus path. The
-  Rust conditional transition and rollback passed isolated row, activity and
-  revision comparisons. Keep the switch on Directus until full-schema CI passes.
-- Server-admin grant and revoke calls still use the legacy branch. The private
-  Rust writer passed isolated parity in both directions, including duplicate
-  grants, foreign-owner revocation, exact timestamps and audit-history parity.
-  Full-schema CI is required before switching. Its
-  rollback is `switch --area server-admins --to directus`. The separate
-  `directus_users.is_admin` update stays with the account-write migration.
+- The separate `directus_users.is_admin` update stays with the account-write
+  migration.
 - The audit-policy check found activity and revision history for the trial
   workflow collections, administrator grants and daily inspiration defaults.
   The workflow and daily inspiration trials were rolled back on 20 Dec and
@@ -110,8 +150,7 @@ None is deletable yet: no area has shipped in a release.
   `anonymous-usage-transaction`, `sub-chat-orchestration-transaction`,
   `workflow-authoring-transaction`, `embed-version-transaction`, and the
   remaining `chat-archive-transaction` operations. No traffic in the
-  observation window, still called by Python: `email-delivery-feedback`,
-  `project-task-sync`,
+  observation window, still called by Python: `project-task-sync`,
   `provider-spend-transaction`, `specification-transaction`,
   `storage-usage-metering`.
 - PostgreSQL commit hint listeners in the Directus `chat-sync` and
@@ -119,16 +158,11 @@ None is deletable yet: no area has shipped in a release.
   the API even when the corresponding reads run on Rust. Directus also runs
   the hourly 30-day chat sync log pruning. Task sync still uses the extension
   for external-chat deletion reconciliation.
-- `/users` creation, deletion and patches, including profile settings, auth,
-  permissions, account lifecycle, credit and generation fields. Plain profile
-  patches have a separate Rust candidate (`account-profile`). Its whitelist
-  keeps sensitive and mixed patches on the legacy route. The corrected
-  migration and profile suite passed in E2B on a fresh isolated database.
-- Auth login for end users and internal callers, access-token validation
-  and profile lookup through `/users/me`, refresh and both forms of durable
-  logout. The isolated session revocation candidate passed against existing
-  Directus-issued sessions, including revoke-one, revoke-all, account isolation
-  and rollback. It leaves login and token refresh on Directus.
+- `/users` creation, deletion and patches that include auth, permissions,
+  account lifecycle, credit, generation or other fields outside the ordinary
+  profile allowlist.
+- Auth login for end users and internal callers, access-token validation and
+  profile lookup through `/users/me`, and token refresh.
 - `/items` writes for ordinary billing records, credits and settlement.
   Ordinary billing records have a separately permissioned writer in test.
   Signup and payment journeys use the release chat's isolated test-mode suite.

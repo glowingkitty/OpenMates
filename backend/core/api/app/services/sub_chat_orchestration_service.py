@@ -12,10 +12,18 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any
+
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
 
 
 logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def _personal_charge_reader() -> LoopBoundClient | None:
+    return create_client("OPENMATES_PERSONAL_CHARGE_READ_BACKEND", "OPENMATES_DATA_PERSONAL_CHARGE_READ_TOKEN")
 
 ORCHESTRATION_OPERATIONS = {
     "health_check",
@@ -93,16 +101,18 @@ class SubChatOrchestrationService:
             raise ValueError("Unsupported sub-chat orchestration operation")
         if not isinstance(data, Mapping):
             raise TypeError("Sub-chat orchestration operation data must be a mapping")
-        internal_token = os.getenv("INTERNAL_API_SHARED_TOKEN")
-        if not internal_token:
-            raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for sub-chat orchestration")
-
-        response = await self._directus._make_api_request(
-            "POST",
-            f"{self._directus.base_url.rstrip('/')}/sub-chat-orchestration-transaction",
-            headers={"X-Internal-Service-Token": internal_token},
-            json={"operation": operation, "data": dict(data)},
-        )
+        if operation == "get_personal_charge" and (reader := _personal_charge_reader()) is not None:
+            response = await reader.post("/internal/v1/personal-charge-receipt", json=dict(data))
+        else:
+            internal_token = os.getenv("INTERNAL_API_SHARED_TOKEN")
+            if not internal_token:
+                raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for sub-chat orchestration")
+            response = await self._directus._make_api_request(
+                "POST",
+                f"{self._directus.base_url.rstrip('/')}/sub-chat-orchestration-transaction",
+                headers={"X-Internal-Service-Token": internal_token},
+                json={"operation": operation, "data": dict(data)},
+            )
         try:
             payload = response.json()
         except (TypeError, ValueError) as exc:
