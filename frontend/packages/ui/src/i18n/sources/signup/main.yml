@@ -48,27 +48,27 @@ test_for_free:
   verified_by_human: []
 version_title:
   context: Product version title shown in the app header
-  en: v0.36
-  de: v0.36
-  zh: v0.36
-  es: v0.36
-  fr: v0.36
-  pt: v0.36
-  ru: v0.36
-  ja: v0.36
-  ko: v0.36
-  it: v0.36
-  tr: v0.36
-  vi: v0.36
-  id: v0.36
-  pl: v0.36
-  nl: v0.36
-  ar: v0.36
-  hi: v0.36
-  th: v0.36
-  cs: v0.36
-  sv: "v0.36"
-  he: v0.36
+  en: v0.37
+  de: v0.37
+  zh: v0.37
+  es: v0.37
+  fr: v0.37
+  pt: v0.37
+  ru: v0.37
+  ja: v0.37
+  ko: v0.37
+  it: v0.37
+  tr: v0.37
+  vi: v0.37
+  id: v0.37
+  pl: v0.37
+  nl: v0.37
+  ar: v0.37
+  hi: v0.37
+  th: v0.37
+  cs: v0.37
+  sv: "v0.37"
+  he: v0.37
   verified_by_human: []
 domain_not_allowed:
   context: Error message shown when the domain is not allowed to sign up

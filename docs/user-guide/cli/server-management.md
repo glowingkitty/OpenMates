@@ -82,7 +82,7 @@ Then run the installer:
 openmates server install
 openmates server install --path /opt/openmates
 openmates server install --env-path ~/my-env-file
-openmates server install --image-tag v0.36.0
+openmates server install --image-tag v0.37.0
 openmates server install --role core --profile production
 openmates server install --role upload --path /opt/openmates-upload
 openmates server install --role preview --path /opt/openmates-preview
@@ -224,7 +224,7 @@ openmates server logs --services api,task-worker
 ```
 openmates server update
 openmates server update --dry-run
-openmates server update --image-tag v0.36.0
+openmates server update --image-tag v0.37.0
 openmates server update --channel stable
 openmates server update --channel dev
 openmates server update --services api,task-worker
