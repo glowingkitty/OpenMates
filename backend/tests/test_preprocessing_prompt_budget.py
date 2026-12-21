@@ -51,14 +51,15 @@ def test_catalogue_output_fields_reference_canonical_guidance() -> None:
 
 def test_healthy_preprocessing_path_has_one_provider_call_site() -> None:
     module = ast.parse(PREPROCESSOR.read_text(encoding="utf-8"))
-    handle = next(
-        node
-        for node in module.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and node.name == "_evaluate_preprocessing_questions"
-    )
+    handlers = [
+        node for node in module.body
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name in {"_evaluate_preprocessing_questions", "_evaluate_sized_preprocessing_questions"}
+    ]
+    assert len(handlers) == 2
     calls = [
         node
+        for handle in handlers
         for node in ast.walk(handle)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)

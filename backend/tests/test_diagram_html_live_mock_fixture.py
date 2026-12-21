@@ -251,4 +251,5 @@ def test_diagram_replay_still_enforces_jev_token_budget_before_fixture(diagram_r
                              "criteria": {"none": "No preview"}}}
     with pytest.raises(DecisionRequestTooLarge, match="estimated input tokens"):
         question_batches(state, questions)
-    assert calls == [(state, questions)]
+    # The full batch and its one-question partition must both keep the request intact.
+    assert calls == [(state, questions), (state, questions)]

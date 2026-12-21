@@ -107,6 +107,10 @@ class _Manager:
     async def send_personal_message(self, message, user_id, device_fingerprint_hash):
         self.sent.append(message)
 
+    async def send_request_receipt(self, message, user_id, device_fingerprint_hash, *, websocket):
+        await websocket.send_json(message)
+        return True
+
     async def broadcast_to_user(self, message=None, user_id=None, exclude_device_hash=None, message_content=None):
         self.broadcasts.append(message if message is not None else message_content)
 
@@ -578,6 +582,7 @@ async def test_late_ideabucket_draft_persistence_skips_sent_window(monkeypatch) 
 @pytest.mark.anyio
 async def test_offline_draft_sync_uses_user_specific_draft_version() -> None:
     manager = _Manager()
+    websocket = _WebSocket()
     draft_updates = []
 
     class Cache:
@@ -597,7 +602,7 @@ async def test_offline_draft_sync_uses_user_specific_draft_version() -> None:
             return True
 
     await handle_sync_offline_changes(
-        websocket=_WebSocket(),
+        websocket=websocket,
         manager=manager,
         cache_service=Cache(),
         directus_service=SimpleNamespace(chat=SimpleNamespace(
@@ -621,10 +626,10 @@ async def test_offline_draft_sync_uses_user_specific_draft_version() -> None:
     assert manager.broadcasts[0]["event"] == "chat_draft_updated"
     assert manager.broadcasts[0]["versions"] == {"draft_v": 5}
     assert "user_draft_v" not in str(manager.broadcasts[0])
-    assert manager.sent[-1] == {
+    assert websocket.sent == [{
         "type": "offline_sync_complete",
         "payload": {"processed": 1, "conflicts": 0, "errors": 0},
-    }
+    }]
 
 
 # contract-test: supporting surface=gui.web assertions=drafts.sync.version-authoritative,drafts.draft-only.lifecycle
@@ -1914,20 +1919,25 @@ async def test_offline_team_draft_replay_requires_scope_even_with_cached_version
 
     directus = SimpleNamespace(chat=Chat(), team=Team())
     for team_id in (None, "team-2", "team-1"):
+        websocket = _WebSocket()
         change = {"chat_id": "chat-1", "type": "draft", "value": "cipher-md",
                   "version_before_edit": 0, "change_id": "change-1"}
         if team_id:
             change["team_id"] = team_id
         await handle_sync_offline_changes(
-            websocket=_WebSocket(), manager=manager, cache_service=Cache(),
+            websocket=websocket, manager=manager, cache_service=Cache(),
             directus_service=directus, encryption_service=None,
             user_id="member-1", device_fingerprint_hash="device-1",
             payload={"batch_id": "batch-1", "changes": [change]},
         )
-        assert manager.sent[-1]["payload"] == {
-            "processed": 0, "conflicts": 0, "errors": 1,
-            "batch_id": "batch-1", "successful_change_ids": [],
-        }
+        assert websocket.sent == [{
+            "type": "offline_sync_complete",
+            "payload": {
+                "processed": 0, "conflicts": 0, "errors": 1,
+                # The denied row is retired from the requesting device's queue.
+                "batch_id": "batch-1", "successful_change_ids": ["change-1"],
+            },
+        }]
     assert mutations == []
     assert manager.broadcasts == []
 

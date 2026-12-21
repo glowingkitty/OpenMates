@@ -9928,97 +9928,97 @@ assertions:
       surface: gui.apple
     - &id1244
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 235
+      line: 239
       name: test_update_draft_acknowledges_sender_and_broadcasts_only_ciphertext
       surface: gui.web
     - &id1245
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 320
+      line: 324
       name: test_superseded_update_draft_still_acknowledges_sender_without_publishing
       surface: gui.web
     - &id1246
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 378
+      line: 382
       name: test_update_draft_broadcasts_ideabucket_metadata_without_plaintext
       surface: gui.web
     - &id1247
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 445
+      line: 449
       name: test_update_draft_replaces_ideabucket_processing_window_payload
       surface: gui.web
     - &id1248
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 545
+      line: 549
       name: test_late_ideabucket_draft_persistence_skips_sent_window
       surface: gui.web
     - &id1249
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 798
+      line: 803
       name: test_draft_cache_miss_falls_back_to_encrypted_directus_row
       surface: gui.web
     - &id1250
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 827
+      line: 832
       name: test_version_only_draft_cache_falls_back_to_encrypted_directus_row
       surface: gui.web
     - &id1251
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 857
+      line: 862
       name: test_empty_cached_draft_does_not_hide_persisted_ciphertext
       surface: gui.web
     - &id1252
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 888
+      line: 893
       name: test_corrupt_cached_version_recovers_persisted_draft_without_logging_ciphertext
       surface: gui.web
     - &id1253
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 921
+      line: 926
       name: test_tombstoned_cached_draft_hides_stale_persisted_ciphertext
       surface: gui.web
     - &id1254
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 945
+      line: 950
       name: test_newer_persisted_draft_overrides_stale_cached_ciphertext
       surface: gui.web
     - &id1255
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1135
+      line: 1140
       name: test_session_draft_route_returns_authoritative_ciphertext
       surface: gui.web
     - &id1256
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1166
+      line: 1171
       name: test_session_draft_route_prefers_newer_persisted_directus_draft
       surface: gui.web
     - &id1257
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1222
+      line: 1227
       name: test_session_draft_route_prefers_newer_cache_draft_before_persistence
       surface: gui.web
     - &id1258
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1280
+      line: 1285
       name: test_phase2_delta_sync_resends_newer_draft_ciphertext
       surface: gui.web
     - &id1259
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1430
+      line: 1435
       name: test_phase2_metadata_only_does_not_fetch_chat_key_wrappers
       surface: gui.web
     - &id1260
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1746
+      line: 1751
       name: test_phase2_team_refresh_does_not_synthesize_personal_draft_only_chat
       surface: gui.web
     - &id1261
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1800
+      line: 1805
       name: test_draft_scope_requires_matching_team_and_active_writer
       surface: gui.web
     - &id1262
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1821
+      line: 1826
       name: test_team_member_draft_save_and_delete_are_private_and_acknowledged
       surface: gui.web
     - &id1264
@@ -10994,7 +10994,7 @@ assertions:
       surface: gui.apple
     - &id1417
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 704
+      line: 709
       name: test_delete_draft_cas_rejection_preserves_newer_persisted_draft
       surface: gui.web
     - &id1448
@@ -11425,172 +11425,172 @@ assertions:
       surface: gui.apple
     - &id1410
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 235
+      line: 239
       name: test_update_draft_acknowledges_sender_and_broadcasts_only_ciphertext
       surface: gui.web
     - &id1411
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 320
+      line: 324
       name: test_superseded_update_draft_still_acknowledges_sender_without_publishing
       surface: gui.web
     - &id1412
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 378
+      line: 382
       name: test_update_draft_broadcasts_ideabucket_metadata_without_plaintext
       surface: gui.web
     - &id1413
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 445
+      line: 449
       name: test_update_draft_replaces_ideabucket_processing_window_payload
       surface: gui.web
     - &id1414
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 545
+      line: 549
       name: test_late_ideabucket_draft_persistence_skips_sent_window
       surface: gui.web
     - &id1415
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 579
+      line: 583
       name: test_offline_draft_sync_uses_user_specific_draft_version
       surface: gui.web
     - &id1416
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 632
+      line: 637
       name: test_delete_draft_accepts_canonical_chat_id_and_tombstones_draft_only_chat
       surface: gui.web
     - &id1418
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 749
+      line: 754
       name: test_get_draft_versions_does_not_turn_cache_errors_into_deletions
       surface: gui.web
     - &id1419
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 798
+      line: 803
       name: test_draft_cache_miss_falls_back_to_encrypted_directus_row
       surface: gui.web
     - &id1420
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 827
+      line: 832
       name: test_version_only_draft_cache_falls_back_to_encrypted_directus_row
       surface: gui.web
     - &id1421
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 857
+      line: 862
       name: test_empty_cached_draft_does_not_hide_persisted_ciphertext
       surface: gui.web
     - &id1422
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 888
+      line: 893
       name: test_corrupt_cached_version_recovers_persisted_draft_without_logging_ciphertext
       surface: gui.web
     - &id1423
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 921
+      line: 926
       name: test_tombstoned_cached_draft_hides_stale_persisted_ciphertext
       surface: gui.web
     - &id1424
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 945
+      line: 950
       name: test_newer_persisted_draft_overrides_stale_cached_ciphertext
       surface: gui.web
     - &id1425
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 975
+      line: 980
       name: test_stale_draft_cache_write_does_not_replace_newer_ciphertext
       surface: gui.web
     - &id1426
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1027
+      line: 1032
       name: test_stale_draft_cache_write_does_not_replace_equal_version_tombstone
       surface: gui.web
     - &id1427
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1081
+      line: 1086
       name: test_newer_draft_cache_write_replaces_older_tombstone
       surface: gui.web
     - &id1428
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1135
+      line: 1140
       name: test_session_draft_route_returns_authoritative_ciphertext
       surface: gui.web
     - &id1429
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1166
+      line: 1171
       name: test_session_draft_route_prefers_newer_persisted_directus_draft
       surface: gui.web
     - &id1430
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1222
+      line: 1227
       name: test_session_draft_route_prefers_newer_cache_draft_before_persistence
       surface: gui.web
     - &id1431
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1259
+      line: 1264
       name: test_authoritative_reconciliation_requires_a_complete_server_set
       surface: gui.web
     - &id1432
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1280
+      line: 1285
       name: test_phase2_delta_sync_resends_newer_draft_ciphertext
       surface: gui.web
     - &id1433
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1301
+      line: 1306
       name: test_phase2_delta_sync_resends_authoritative_draft_deletion
       surface: gui.web
     - &id1434
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1318
+      line: 1323
       name: test_phase2_targeted_refresh_bypasses_delta_skip
       surface: gui.web
     - &id1435
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1380
+      line: 1385
       name: test_phase2_tombstone_suppresses_stale_directus_chat_row
       surface: gui.web
     - &id1436
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1430
+      line: 1435
       name: test_phase2_metadata_only_does_not_fetch_chat_key_wrappers
       surface: gui.web
     - &id1437
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1493
+      line: 1498
       name: test_phase2_emits_client_tombstone_when_deleted_chat_is_outside_result_window
       surface: gui.web
     - &id1438
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1553
+      line: 1558
       name: test_phase2_emits_explicit_authoritative_draft_deletion_fields
       surface: gui.web
     - &id1439
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1565
+      line: 1570
       name: test_phase2_synthesizes_encrypted_draft_only_chat_metadata
       surface: gui.web
     - &id1440
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1588
+      line: 1593
       name: test_phase2_synthesizes_ideabucket_draft_only_metadata
       surface: gui.web
     - &id1441
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1614
+      line: 1619
       name: test_phase2_synthesizes_persisted_draft_only_metadata_after_cache_miss
       surface: gui.web
     - &id1442
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1646
+      line: 1651
       name: test_phase2_discovers_persisted_drafts_when_cache_draft_index_is_empty
       surface: gui.web
     - &id1443
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1746
+      line: 1751
       name: test_phase2_team_refresh_does_not_synthesize_personal_draft_only_chat
       surface: gui.web
     - &id1444
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1892
+      line: 1897
       name: test_offline_team_draft_replay_requires_scope_even_with_cached_versions
       surface: gui.web
     - &id1445
@@ -12500,27 +12500,27 @@ assertions:
       surface: gui.apple
     - &id1581
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 632
+      line: 637
       name: test_delete_draft_accepts_canonical_chat_id_and_tombstones_draft_only_chat
       surface: gui.web
     - &id1582
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1565
+      line: 1570
       name: test_phase2_synthesizes_encrypted_draft_only_chat_metadata
       surface: gui.web
     - &id1583
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1588
+      line: 1593
       name: test_phase2_synthesizes_ideabucket_draft_only_metadata
       surface: gui.web
     - &id1584
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1614
+      line: 1619
       name: test_phase2_synthesizes_persisted_draft_only_metadata_after_cache_miss
       surface: gui.web
     - &id1585
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1646
+      line: 1651
       name: test_phase2_discovers_persisted_drafts_when_cache_draft_index_is_empty
       surface: gui.web
     - &id1586
@@ -64833,7 +64833,7 @@ assertions:
       surface: gui.apple
     - &id7987
       path: backend/tests/test_push_notification_reply_context.py
-      line: 316
+      line: 317
       name: test_multi_target_uses_individual_generation_and_stable_logical_notification
       surface: gui.apple
     - &id7988
@@ -65224,22 +65224,22 @@ assertions:
       surface: gui.apple
     - &id8047
       path: backend/tests/test_push_notification_reply_context.py
-      line: 279
+      line: 280
       name: test_worker_forwards_server_recipient_exact_message_and_workspace
       surface: gui.apple
     - &id8048
       path: backend/tests/test_push_notification_reply_context.py
-      line: 293
+      line: 294
       name: test_encrypted_reply_context_survives_truncation_or_no_preview
       surface: gui.apple
     - &id8049
       path: backend/tests/test_push_notification_reply_context.py
-      line: 316
+      line: 317
       name: test_multi_target_uses_individual_generation_and_stable_logical_notification
       surface: gui.apple
     - &id8050
       path: backend/tests/test_push_notification_reply_context.py
-      line: 332
+      line: 333
       name: test_unknown_context_keeps_legacy_or_generic_notification
       surface: gui.apple
     - &id8051
@@ -66123,7 +66123,7 @@ assertions:
       surface: gui.apple
     - &id8162
       path: backend/tests/test_push_notification_reply_context.py
-      line: 293
+      line: 294
       name: test_encrypted_reply_context_survives_truncation_or_no_preview
       surface: gui.apple
     - &id8163
@@ -111721,22 +111721,22 @@ assertions:
       surface: gui.web
     - &id13877
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 145
+      line: 149
       name: test_phase2_durable_deletion_fence_lookup_is_bounded_and_owner_scoped
       surface: gui.web
     - &id13878
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 176
+      line: 180
       name: test_phase2_durable_deletion_fence_lookup_failure_stops_reconciliation
       surface: gui.web
     - &id13879
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 196
+      line: 200
       name: test_phase2_does_not_publish_ready_frame_when_deletion_fence_fails
       surface: gui.web
     - &id13880
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1960
+      line: 1970
       name: test_transient_phase2_failure_sends_typed_retryable_error_without_chats
       surface: gui.web
     - &id13881
@@ -200240,7 +200240,7 @@ assertions:
       surface: rest_api
     - &id25142
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1892
+      line: 1897
       name: test_offline_team_draft_replay_requires_scope_even_with_cached_versions
       surface: gui.web
     - &id25143
@@ -201438,12 +201438,12 @@ assertions:
       surface: rest_api
     - &id25325
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1800
+      line: 1805
       name: test_draft_scope_requires_matching_team_and_active_writer
       surface: gui.web
     - &id25326
       path: backend/tests/test_cross_client_draft_sync.py
-      line: 1821
+      line: 1826
       name: test_team_member_draft_save_and_delete_are_private_and_acknowledged
       surface: gui.web
     - &id25330
