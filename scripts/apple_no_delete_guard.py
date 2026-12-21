@@ -132,6 +132,15 @@ def build_data_status_command():
                        '/usr/bin/python3', '-I', '-B', '-c', helper])
 
 
+def beta_setup_command():
+    """Fixed TestFlight metadata API operation under a filesystem write ban."""
+    import apple_remote
+    helper = Path(__file__).with_name('_apple_beta_setup_remote.py').read_text()
+    helper = helper.replace('from _apple_asc_auth import app_store_connect_jwt', apple_remote.APP_STORE_AUTH_SCRIPT, 1)
+    return shlex.join(['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)(deny file-write*)',
+                       '/usr/bin/python3', '-I', '-B', '-c', helper])
+
+
 def diagnostic_command():
     helper = Path(__file__).with_name('_apple_render_diagnostic.py').read_text()
     return shlex.join(['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)(deny file-write*)',
@@ -282,7 +291,7 @@ def require_safe_command(command: str):
     # shell, git, package-manager, browser, Xcode or arbitrary executable entry.
     if (command in SAFE_COMMANDS or command == remotion_command() or command == native_command()
             or command == reminders_command() or command == release_command()
-            or command == build_data_status_command()):
+            or command == build_data_status_command() or command == beta_setup_command()):
         return
     if command == physical_device_command() and os.environ.get('MAC_TESTFLIGHT_QUEUE_WORKER') == '1':
         return
@@ -297,7 +306,7 @@ def require_safe_operation(operation: str):
         return
     require_unlatched()
     if operation in {'status', 'run', 'finalize-proof', 'remotion-op', 'native-op', 'reminders-op',
-                     'build-data-status'}:
+                     'build-data-status', 'testflight-beta-setup'}:
         return
     if operation == 'deploy-latest-testflight' and os.environ.get('MAC_TESTFLIGHT_QUEUE_WORKER') == '1':
         # Admitted only as release_command(): it verifies the OpenMates checkout root before
