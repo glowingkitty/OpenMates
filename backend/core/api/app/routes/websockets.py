@@ -243,6 +243,7 @@ async def _send_initial_server_capabilities(
             "personal_memory_snapshot_v1", "personal_send_context_snapshot_v1", "personal_send_context_snapshot_v2",
             "personal_project_routing_directory_v1", "personal_privacy_only_snapshot_v1",
             "chat_turn_project_activation_v1", "chat_turn_admit_inline_context_v1",
+            "chat_turn_admit_inline_unfocused_v1",
         ]}
         if supports_opened_startup and socket_uses_opened_startup(websocket, None):
             payload["capabilities"].append(STARTUP_OPENED_CAPABILITY)

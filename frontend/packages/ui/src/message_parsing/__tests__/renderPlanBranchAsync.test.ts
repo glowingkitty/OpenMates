@@ -33,6 +33,21 @@ afterEach(() => {
 });
 
 describe('renderPlanBranch (flag on)', () => {
+	// contract-test: direct surface=gui.web assertions=chats.streaming.web-chunk-fade
+	it('uses the parse Worker for the first text without queuing an empty plan ahead of it', async () => {
+		const rendered = vi.fn(async (markdown: string) => ({ blocks: [markdown] }));
+		const { branch, ready, calls } = await loadFlagOnBranch(rendered);
+		const plans = new Map();
+		expect(branch.resolveAssistantRenderPlan('m1', ' \n', OPTIONS, plans)).toBeNull();
+		await vi.dynamicImportSettled();
+		expect(calls()).toBe(0);
+		expect(branch.resolveAssistantRenderPlan('m1', 'First word', OPTIONS, plans)).toBeNull();
+		await vi.waitFor(() => expect(ready).toEqual(['m1']));
+		expect(rendered).toHaveBeenCalledExactlyOnceWith('First word', 1);
+		expect(calls()).toBe(1);
+		expect(plans.get('m1')).toEqual({ blocks: ['First word'] });
+	});
+
 	// contract-test: direct surface=gui.web assertions=chats.rendering.assistant-document-convergence
 	it('asks the page to remap when a reset lands while the plan resolves, and the remap gets the plan', async () => {
 		let release: () => void = () => undefined;

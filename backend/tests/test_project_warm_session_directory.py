@@ -13,6 +13,10 @@ def scope():
     return warm.WarmProjectScope(uuid4(), uuid4(), uuid4(), uuid4())
 
 
+def chat_scope():
+    return warm.WarmChatScope(uuid4(), uuid4())
+
+
 def address(host=None):
     return warm.WarmWorkerAddress(host or uuid4(), uuid4())
 
@@ -59,26 +63,27 @@ async def test_a_new_activation_takes_over_the_route_of_an_older_one():
 
 
 @pytest.mark.asyncio
-async def test_worker_and_host_capacity_are_enforced_independently():
+@pytest.mark.parametrize(("make_scope", "used_workers"), [(scope, 3), (chat_scope, 4)])
+async def test_worker_and_host_capacity_are_enforced_independently(make_scope, used_workers):
     async with FakeRedis() as redis:
         directory = warm.WarmProjectSessionDirectory(redis)
         host = uuid4()
-        workers = [address(host) for _ in range(4)]
+        workers = [address(host) for _ in range(used_workers + 1)]
         admitted = []
-        for worker in workers[:3]:
+        for worker in workers[:-1]:
             for _ in range(2):
-                new_scope = scope()
+                new_scope = make_scope()
                 lease = warm.WarmProjectLease.create(worker, new_scope)
                 assert await directory.claim(new_scope, lease)
                 admitted.append((new_scope, lease))
-            extra_scope = scope()
+            extra_scope = make_scope()
             assert not await directory.claim(extra_scope, warm.WarmProjectLease.create(worker, extra_scope))
 
-        extra_scope = scope()
+        extra_scope = make_scope()
         extra = warm.WarmProjectLease.create(workers[-1], extra_scope)
         assert not await directory.claim(extra_scope, extra)
         assert await directory.claim(extra_scope, warm.WarmProjectLease.create(address(), extra_scope))
-        other = scope()
+        other = make_scope()
         assert await directory.release(*admitted.pop())
         assert await directory.claim(other, warm.WarmProjectLease.create(workers[-1], other))
 

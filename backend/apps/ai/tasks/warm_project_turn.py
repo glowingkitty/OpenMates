@@ -33,7 +33,7 @@ from backend.core.api.app.services.project_warm_rights_epoch import (
     read_rights_epoch,
 )
 from backend.core.api.app.services.project_warm_session_directory import (
-    WarmProjectScope, WarmProjectSessionDirectory,
+    WarmChatScope, WarmProjectScope, WarmProjectSessionDirectory,
 )
 from backend.core.api.app.services.project_warm_turn_dispatch import WarmProjectTurnDispatch
 from backend.core.api.app.services.project_warm_turn_envelope import (
@@ -70,6 +70,16 @@ def warm_project_transport_enabled() -> bool:
     return features.get("project_warm_sessions") is True
 
 
+def warm_chat_transport_enabled() -> bool:
+    """Enable saved-chat reuse only on configured development workers."""
+    if not warm_project_transport_enabled():
+        return False
+    from backend.core.api.app.utils.config_manager import ConfigManager
+
+    features = ConfigManager().get_backend_config().get("feature_flags") or {}
+    return features.get("chat_reply_warm_sessions") is True
+
+
 @contextmanager
 def bind_released_warm_project_turn(
     task_id: str | None, outbox_id: str | None, turn_id: str | None, cache: Any,
@@ -97,18 +107,33 @@ async def try_warm_project_dispatch(
     """Attempt direct dispatch for an exact admitted turn or keep ordinary routing."""
     admission = _admitted_turn.get()
     if admission is None or not warm_project_transport_enabled():
+        if timeline and request.recovery_task_id:
+            turn_timeline.mark("api_warm_chat_unbound", **timeline)
         return None
     turn, cache = admission
     scope = direct_project_scope(request)
+    if scope is None and warm_chat_transport_enabled():
+        from backend.apps.ai.tasks.warm_chat_reply import saved_warm_chat_scope
+
+        scope = saved_warm_chat_scope(request, trace="api")
+    elif scope is None and timeline and request.recovery_task_id:
+        turn_timeline.mark("api_warm_chat_disabled", **timeline)
     if scope is None or task_id != str(turn.task_id) or request.recovery_turn_id != str(turn.turn_id):
         return None
     try:
+        redis = await cache.client
+        directory = WarmProjectSessionDirectory(redis)
+        if isinstance(scope, WarmChatScope) and await directory.locate(scope) is None:
+            if timeline:
+                turn_timeline.mark("api_warm_chat_no_lease", **timeline)
+            return None
         vault_key = await cache.get_user_vault_key_id(str(scope.owner_id))
         if not vault_key:
+            if isinstance(scope, WarmChatScope) and timeline:
+                turn_timeline.mark("api_warm_chat_missing_vault_key", **timeline)
             return None
-        redis = await cache.client
         transport = WarmProjectTurnDispatch(
-            WarmProjectSessionDirectory(redis),
+            directory,
             WarmProjectTurnEnvelope(redis, EncryptionService(cache_service=cache)),
         )
         return await transport.dispatch(turn, scope, vault_key, invocation, timeline)
@@ -309,7 +334,13 @@ class WarmProjectClaim:
     async def execute(self, directus: Any, request: AskSkillRequest, task_id: str) -> dict[str, Any]:
         """Claim under the same row lock as broker delivery, then emit the receipt."""
         scope, lease = self.session.scope, self.session.lease
-        if (str(self.turn.task_id) != task_id or direct_project_scope(request) != scope
+        if isinstance(scope, WarmChatScope):
+            from backend.apps.ai.tasks.warm_chat_reply import saved_warm_chat_scope
+
+            request_scope = saved_warm_chat_scope(request)
+        else:
+            request_scope = direct_project_scope(request)
+        if (str(self.turn.task_id) != task_id or request_scope != scope
                 or await self.dispatch.directory.locate(scope) != lease):
             return {"claimed": False, "state": "DIRECT_SCOPE_CHANGED"}
         try:
@@ -328,5 +359,7 @@ class WarmProjectClaim:
             raise
         self.owns_turn = claim.get("claimed") is True
         if self.owns_turn:
+            if isinstance(scope, WarmChatScope):
+                turn_timeline.mark("warm_chat_session_claimed")
             await self.dispatch.acknowledge_claim(self.turn, scope, lease, claim)
         return claim

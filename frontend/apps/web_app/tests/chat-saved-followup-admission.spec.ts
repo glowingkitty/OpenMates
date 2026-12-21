@@ -57,7 +57,7 @@ async function sendMessageAndGetChatId(
 }
 
 // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission,chats.message.identity-idempotent
-test('saved Personal follow-up admits full history before phased routing and details', async ({ page }: { page: any }, testInfo: any) => {
+test('saved Personal follow-up admits full history and accepts both context phases before the reply', async ({ page }: { page: any }, testInfo: any) => {
   test.setTimeout(180000);
   const events: Array<Record<string, any>> = [];
   const jobChats = new Map<string, string>();
@@ -75,6 +75,7 @@ test('saved Personal follow-up admits full history before phased routing and det
           expected: body.expected_messages_v, committed: body.committed_messages_v,
           phase: body.phase, state: body.state, status: body.status, contextPending: request?.client_context_pending,
           metadataIncluded: body.encrypted_chat_metadata !== undefined, code: body.code,
+          inlinePhases: Object.keys(body.inline_context ?? {}),
           historyIds: request?.message_history?.map((row: any) => row.message_id),
           historyRoles: request?.message_history?.map((row: any) => row.role) });
       } catch { /* Ignore non-JSON control frames. */ }
@@ -134,17 +135,24 @@ test('saved Personal follow-up admits full history before phased routing and det
   expect(events.some(event => event.direction === 'received' && event.type === 'chat_message_confirmed'
     && event.messageId === admitted.messageId)).toBe(true);
   const admissionIndex = events.indexOf(admitted);
-  const routingIndex = events.findIndex(event => event.direction === 'sent' && event.type === 'chat_turn_context_ready'
-    && event.turnId === admitted.turnId && event.phase === 'routing');
-  const detailsIndex = events.findIndex(event => event.direction === 'sent' && event.type === 'chat_turn_context_ready'
-    && event.turnId === admitted.turnId && event.phase === 'details');
-  expect(routingIndex).toBeGreaterThan(admissionIndex);
-  expect(detailsIndex).toBeGreaterThan(routingIndex);
-  await expect.poll(() => events.findIndex(event => event.direction === 'received' && event.type === 'chat_turn_context_ack'
-    && event.turnId === admitted.turnId && event.phase === 'details' && event.status === 'accepted'),
-    { timeout: 30000 }).toBeGreaterThan(detailsIndex);
+  const acceptedIndex = (phase: string) => events.findIndex(event => event.direction === 'received'
+    && event.type === 'chat_turn_context_ack' && event.turnId === admitted.turnId
+    && event.phase === phase && event.status === 'accepted');
+  let previousOffer = admissionIndex;
+  for (const phase of ['routing', 'details']) {
+    const separateIndex = events.findIndex(event => event.direction === 'sent'
+      && event.type === 'chat_turn_context_ready' && event.turnId === admitted.turnId && event.phase === phase);
+    if (separateIndex < 0) expect(admitted.inlinePhases).toContain(phase);
+    else {
+      expect(separateIndex).toBeGreaterThan(previousOffer);
+      previousOffer = separateIndex;
+    }
+    await expect.poll(() => acceptedIndex(phase), { timeout: 30000 }).toBeGreaterThan(
+      Math.max(admissionIndex, separateIndex),
+    );
+  }
   expect(events.findIndex(event => event.direction === 'received' && event.type === 'ai_message_update'
-    && event.messageId === admitted.messageId)).toBeGreaterThan(detailsIndex);
+    && event.messageId === admitted.messageId)).toBeGreaterThan(previousOffer);
   expect(events.some(event => event.direction === 'sent' && ['chat_message_added', 'chat_turn_preflight'].includes(event.type)
     && event.messageId === admitted.messageId)).toBe(false);
   } finally {

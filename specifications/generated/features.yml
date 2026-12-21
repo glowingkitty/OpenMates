@@ -3229,7 +3229,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 39
+  assertions: 40
   surfaces:
     web:
       status: failing
@@ -3239,8 +3239,8 @@ features:
         passing: 14
         failing: 15
         not_run: 8
-        missing: 3
-        counted: 40
+        missing: 4
+        counted: 41
       failing_tests:
       - frontend/apps/web_app/tests/apple-chat-history-contracts.spec.ts › captures ${dimension.id} stable history manifest
       - frontend/apps/web_app/tests/apple-chat-ui-contracts.spec.ts › captures ${dimension.id} chat UI umbrella contract
@@ -3460,7 +3460,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/sendersChatMessagesAIResponse.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersChatUpdates.test.ts
-      unit_test_files: 173
+      unit_test_files: 174
     apple:
       status: failing
       source: tests
@@ -3469,8 +3469,8 @@ features:
         passing: 14
         failing: 4
         not_run: 1
-        missing: 20
-        counted: 39
+        missing: 21
+        counted: 40
       failing_tests:
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testLegacyPreflightAcknowledgementPreservesSendWithoutRecoveryClaim
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testSavedChatCommitsTheExactPreflightInferencePayload
@@ -3564,8 +3564,8 @@ features:
         passing: 1
         failing: 5
         not_run: 10
-        missing: 23
-        counted: 39
+        missing: 24
+        counted: 40
       failing_tests:
       - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
         follow-up, show, restart, TUI and logout
@@ -3638,7 +3638,7 @@ features:
       - backend/tests/test_stream_consumer_recovery.py
       - backend/tests/test_agent_context_history_transport.py
       - backend/tests/test_chat_completion_recovery_retention.py
-      unit_test_files: 79
+      unit_test_files: 80
     sdk_npm:
       status: not_run
       source: tests
@@ -3679,6 +3679,7 @@ features:
     - chats.message.identity-idempotent
     - chats.offline-outbox.ordered-replay
     - chats.send.immediate-admission
+    - chats.send.warm-personal-worker
     surfaces:
       web:
         status: failing
@@ -3688,8 +3689,8 @@ features:
           passing: 2
           failing: 1
           not_run: 0
-          missing: 1
-          counted: 4
+          missing: 2
+          counted: 5
         failing_tests:
         - frontend/apps/web_app/tests/connection-resilience.spec.ts › secondary client recovers exactly one saved assistant
           message after origin disconnect and cold boot
@@ -3703,8 +3704,8 @@ features:
           passing: 3
           failing: 0
           not_run: 0
-          missing: 1
-          counted: 4
+          missing: 2
+          counted: 5
       watchos:
         status: tested
         source: tests
@@ -3723,8 +3724,8 @@ features:
           passing: 0
           failing: 2
           not_run: 0
-          missing: 2
-          counted: 4
+          missing: 3
+          counted: 5
         failing_tests:
         - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
           follow-up, show, restart, TUI and logout

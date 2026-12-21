@@ -11,13 +11,77 @@ import pytest
 
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
 from backend.apps.ai.tasks import warm_project_turn
+from backend.apps.ai.tasks.warm_chat_reply import saved_warm_chat_scope
 from backend.core.api.app.services.project_warm_session_directory import (
+    WarmChatScope,
     WarmProjectLease,
     WarmProjectScope,
     WarmWorkerAddress,
 )
 from backend.core.api.app.services.project_warm_turn_envelope import WarmProjectTurn
 from backend.core.api.app.services.project_warm_worker import WarmProjectSession
+
+
+# contract-test: supporting surface=gui.web assertions=chats.send.warm-personal-worker
+@pytest.mark.parametrize("override", [
+    {"client_context_pending": False},
+    {"team_id": str(uuid4())},
+    {"is_incognito": True},
+    {"voice_mode": True},
+    {"is_focus_mode_continuation": True},
+    {"is_async_skill_continuation": True},
+    {"admission_context": {"context_revision": "server-admission-v1", "active_project_id": str(uuid4())}},
+    {"admission_context": {"context_revision": "untrusted"}},
+])
+def test_saved_chat_lease_requires_ordinary_personal_admission(override):
+    owner, chat = uuid4(), uuid4()
+    request = AskSkillRequest(
+        user_id=str(owner), user_id_hash=hashlib.sha256(str(owner).encode()).hexdigest(),
+        chat_id=str(chat), message_id=str(uuid4()),
+        message_history=[], client_context_pending=True, recovery_task_id=str(uuid4()),
+        recovery_preflight_id=str(uuid4()), admission_context={"context_revision": "server-admission-v1"},
+    )
+    assert saved_warm_chat_scope(request) == WarmChatScope(owner, chat)
+    assert saved_warm_chat_scope(request.model_copy(update=override)) is None
+
+
+@pytest.mark.asyncio
+async def test_saved_chat_lease_still_requires_exact_durable_claim(monkeypatch):
+    scope = WarmChatScope(uuid4(), uuid4())
+    owner = str(scope.owner_id)
+    turn = WarmProjectTurn(uuid4(), uuid4(), uuid4())
+    request = AskSkillRequest(
+        user_id=owner, user_id_hash=hashlib.sha256(owner.encode()).hexdigest(),
+        chat_id=str(scope.chat_id), message_id=str(uuid4()), message_history=[],
+        client_context_pending=True, recovery_task_id=str(turn.task_id),
+        recovery_turn_id=str(turn.turn_id), recovery_preflight_id=str(uuid4()),
+        admission_context={"context_revision": "server-admission-v1"},
+    )
+    lease = WarmProjectLease.create(WarmWorkerAddress(uuid4(), uuid4()), scope)
+    dispatch = AsyncMock()
+    bound = warm_project_turn.WarmProjectClaim(WarmProjectSession(scope, lease, None), turn, dispatch)
+    durable = {"claimed": True, "state": "RUNNING"}
+    claim = AsyncMock(return_value=durable)
+    monkeypatch.setattr("backend.core.api.app.services.chat_recovery_service.ChatRecoveryService.execute", claim)
+    directus = AsyncMock()
+
+    dispatch.directory.locate.return_value = None
+    assert not (await bound.execute(directus, request, str(turn.task_id)))["claimed"]
+    claim.assert_not_awaited()
+    dispatch.acknowledge_claim.assert_not_awaited()
+
+    dispatch.directory.locate.return_value = lease
+    assert await bound.execute(directus, request, str(turn.task_id)) == durable
+    claim.assert_awaited_once_with("claim_inference", {
+        "protocol_version": 1,
+        "inference_task_id": str(turn.task_id),
+        "expected_preflight_id": request.recovery_preflight_id,
+        "expected_chat_id": str(scope.chat_id),
+        "expected_owner_hash": request.user_id_hash,
+        "expected_turn_id": str(turn.turn_id),
+        "expected_outbox_id": str(turn.outbox_id),
+    })
+    dispatch.acknowledge_claim.assert_awaited_once_with(turn, scope, lease, durable)
 
 
 @pytest.mark.asyncio

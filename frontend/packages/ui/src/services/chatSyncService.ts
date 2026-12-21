@@ -3165,6 +3165,10 @@ export class ChatSynchronizationService extends EventTarget {
     return this.serverCapabilityGate.supportsInlineAdmitContext();
   }
 
+  public supportsUnfocusedInlineAdmitContext(): boolean {
+    return this.serverCapabilityGate.supportsUnfocusedInlineAdmitContext();
+  }
+
   private async sendNewMessageCore(
     message: Message,
     encryptedSuggestionToDelete?: string | null,

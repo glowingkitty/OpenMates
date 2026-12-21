@@ -770,37 +770,12 @@ export function handleAIMessageUpdateImpl(
   webSocketService.notifyDataActivity();
   recordRecoveryFinalTimestamp(payload);
 
-  // 🔍 STREAMING DEBUG: Log chunk reception with detailed info
-  const contentLength = payload.full_content_so_far?.length || 0;
-  const contentPreview =
-    payload.full_content_so_far?.substring(0, 100).replace(/\n/g, "\\n") ||
-    "(empty)";
-  const timestamp = new Date().toISOString();
-
-  console.log(
-    `[ChatSyncService:AI] 🔵 CHUNK RECEIVED | ` +
-      `seq: ${payload.sequence} | ` +
-      `chat_id: ${payload.chat_id} | ` +
-      `message_id: ${payload.message_id} | ` +
-      `content_length: ${contentLength} chars | ` +
-      `is_final: ${payload.is_final_chunk} | ` +
-      `timestamp: ${timestamp} | ` +
-      `preview: "${contentPreview}${contentLength > 100 ? "..." : ""}"`,
-  );
-
-  const { suggested_followup_message: _privateSuggestion, ...chunkPayloadForLog } = payload;
-  console.debug("[ChatSyncService:AI] Full payload:", chunkPayloadForLog);
-
   if (payload.independent_reply === true && !payload.is_final_chunk) {
     serviceInstance.observeIndependentReply({
       chatId: payload.chat_id, taskId: payload.task_id, userMessageId: payload.user_message_id,
     });
   }
 
-  // Dispatch event for ActiveChat component
-  console.log(
-    `[ChatSyncService:AI] 🟢 Dispatching 'aiMessageChunk' event (seq: ${payload.sequence})`,
-  );
   serviceInstance.dispatchEvent(
     new CustomEvent("aiMessageChunk", { detail: payload }),
   );
@@ -816,6 +791,7 @@ export function handleAIMessageUpdateImpl(
   }
 
   if (payload.is_final_chunk) {
+    const contentLength = payload.full_content_so_far?.length || 0;
     console.log(
       `[ChatSyncService:AI] 🏁 FINAL CHUNK received (seq: ${payload.sequence}, total_length: ${contentLength} chars)`,
     );

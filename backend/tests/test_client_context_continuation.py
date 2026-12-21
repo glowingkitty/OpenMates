@@ -26,6 +26,15 @@ class Redis:
         return True
 
     async def eval(self, script, count, *args):
+        if script == context._PUT_INLINE_PHASES:
+            assert count == 4
+            binding, routing, details, failure, expected, routing_value, details_value = args
+            if (self.values.get(binding) != expected or self.expiry[binding] <= 0
+                    or any(key in self.values for key in (routing, details, failure))):
+                return 0
+            self.values.update({routing: routing_value, details: details_value})
+            self.expiry.update({routing: self.expiry[binding], details: self.expiry[binding]})
+            return 1
         if count == 1:
             binding, expected, replacement = args
             if binding not in self.values or self.expiry[binding] <= 0:
@@ -89,6 +98,37 @@ def setup():
     scope = dict(user_id='owner', chat_id='chat', turn_id='turn', message_id='message',
                  request_id=str(uuid.uuid4()), team_id=None)
     return Cache(), redis, vault, scope
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("existing", ["routing", "failed", "none"])
+async def test_fresh_inline_commit_preserves_live_binding_and_existing_deliveries(setup, existing):
+    cache, redis, vault, scope = setup
+    handoff = dict(cache_service=cache, encryption_service=vault, device_fingerprint_hash="device",
+                   **{key: value for key, value in scope.items() if key != "team_id"})
+    reference = await context.register_client_context(**handoff)
+    key = context._key(reference)
+    if existing == "routing":
+        await context.receive_client_context(**handoff, phase="routing", context={})
+    elif existing == "failed":
+        await context.receive_client_context_failure(**handoff, reason="workspace_changed")
+    before = dict(redis.values)
+    phases = dict(routing={"accepted_plan_context": {"plan_id": "plan"}},
+                  details={"accepted_plan_context": {"plan_id": "plan"}})
+
+    assert not await context.store_new_personal_inline_phases(**{**handoff, "device_fingerprint_hash": "other"}, **phases)
+    assert not await context.store_new_personal_inline_phases(
+        **handoff, routing=phases["routing"], details={"accepted_plan_context": {"plan_id": "different"}})
+    assert redis.values == before
+
+    if existing == "none":
+        assert await context.store_new_personal_inline_phases(**handoff, **phases)
+        assert set(redis.values) == {key, f"{key}:routing", f"{key}:details"}
+        assert set(redis.expiry.values()) == {context.TTL_SECONDS}
+        assert all(value.startswith("vault:v1:") for value in redis.values.values())
+        before = dict(redis.values)
+    assert not await context.store_new_personal_inline_phases(**handoff, **phases)
+    assert redis.values == before
 
 
 # contract-test: supporting surface=gui.web assertions=ai-model-routing.preprocessing.early-resolution

@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => {
     getActiveAITaskIdForChat: vi.fn(() => null),
     sendSetActiveChat: vi.fn(async () => undefined),
     sendNewMessage: vi.fn(),
+    supportsUnfocusedInlineAdmitContext: vi.fn(() => false),
     beginEmptyConnectedAccountLookup: vi.fn(async () => null),
     sendDeleteMessage: vi.fn(async () => undefined),
   };
@@ -660,6 +661,33 @@ describe('handleSend authenticated acceptance lifecycle', () => {
     expect(mocks.chatDB.updateChat).not.toHaveBeenCalled();
     release();
     await sending;
+  });
+
+  // contract-test: direct surface=gui.web assertions=message-input.send.ownership
+  it('reads a newly committed chat while saving its first message and waits before dispatch', async () => {
+    mocks.draftState.currentChatId = null;
+    mocks.chatDB.getTransaction.mockImplementationOnce(async () => ({ objectStore: () => ({ get: () => {
+      const request: { result: null; onsuccess?: () => void } = { result: null };
+      queueMicrotask(() => request.onsuccess?.());
+      return request;
+    } }) }));
+    mocks.chatSyncService.sendNewMessage.mockResolvedValue(undefined);
+    let release!: () => void;
+    mocks.chatDB.saveMessage.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { release = resolve; }),
+    );
+    const { editor } = makeEditor(false);
+    const sending = handleSend(editor, vi.fn(), vi.fn());
+    await vi.waitFor(() => expect(mocks.chatDB.saveMessage).toHaveBeenCalled());
+    try {
+      expect(mocks.chatDB.addChat).toHaveBeenCalledWith(expect.objectContaining({ chat_id: expect.any(String) }));
+      expect(mocks.chatDB.getChat).toHaveBeenCalledWith(expect.any(String));
+      expect(mocks.chatDB.getChat.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.chatDB.addChat.mock.invocationCallOrder[0]);
+      expect(mocks.chatSyncService.sendNewMessage).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+    expect(await sending).toBe(true);
   });
 
   // contract-test: direct surface=gui.web assertions=message-input.send.ownership

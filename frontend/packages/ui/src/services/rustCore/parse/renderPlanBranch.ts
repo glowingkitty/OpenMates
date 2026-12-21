@@ -174,6 +174,10 @@ export function resolveAssistantRenderPlan(
 		plans.set(messageId, plan);
 		return plan;
 	}
+	// The page already has an empty placeholder for a stream without text.
+	// Leave the Worker free for the first chunk that can produce a document.
+	if (options.phase === 'streaming' && !markdown.trim()) return null;
+
 	const key = keyOf(markdown, options);
 	let state = states.get(messageId);
 	if (!state) {

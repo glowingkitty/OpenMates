@@ -1066,7 +1066,8 @@ export async function handleSend(
       const focusedSavedChat = !!currentChatId && options.focusedProjectChatAtClick === currentChatId;
       // Start the existing read during local send preparation. The focus pill
       // is only a scheduling hint. The sender still checks owner and freshness.
-      const projectReadSkip = !firstTurnAtClick && !focusedSavedChat ? 'not_first_turn'
+      const inlineUnfocused = !focusedSavedChat && chatSyncService.supportsUnfocusedInlineAdmitContext();
+      const projectReadSkip = !firstTurnAtClick && !focusedSavedChat && !inlineUnfocused ? 'not_first_turn'
         : sourceDemoIdAtClick ? 'public_source'
         : sendContext.teamId ? 'team'
         : optimisticMessage.status !== 'sending' ? 'not_sending'
@@ -1082,7 +1083,7 @@ export async function handleSend(
       if (!projectReadSkip) {
         beginFreshProjectRoutingForSend({
           chatId: chatIdAtClick, messageId: optimisticMessage.message_id,
-          draftChatId: draftChatIdAtClick, recordPhase: recordSendPreparationPhase,
+          draftChatId: draftChatIdAtClick, recordPhase: recordSendPreparationPhase, inlineUnfocused,
           ...(focusedSavedChat ? { focused: true as const } : {}),
         });
       }
@@ -2360,12 +2361,13 @@ export async function handleSend(
         await chatDB.addChat(newChatData); // Save new chat metadata
         forgetPreparedChatForSend(chatIdToUse);
         createdLocalChatId = chatIdToUse;
-        await chatDB.saveMessage(messagePayload); // Save the first message separately
+        // The chat has committed. Its canonical row can be read while the
+        // first message is encrypted and saved to the separate message store.
+        const newChatRead = chatDB.getChat(chatIdToUse);
+        newChatRead.catch(() => undefined); // surfaced below, after recording the message commit
+        await chatDB.saveMessage(messagePayload);
         persistedMessageId = messagePayload.message_id;
-
-        // Fetch the chat again to ensure we have the consistent DB version for chatToUpdate
-        // This also ensures chatToUpdate has the correct messages_v (which is 1)
-        chatToUpdate = await chatDB.getChat(chatIdToUse);
+        chatToUpdate = await newChatRead;
         if (!chatToUpdate) {
           recordSendDebugStep("send_aborted_created_chat_missing", {
             currentChatId,

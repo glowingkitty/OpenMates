@@ -60,6 +60,16 @@ redis.call('set', KEYS[2], ARGV[1], 'EX', remaining)
 return 1
 """
 
+_PUT_INLINE_PHASES = """
+local remaining = redis.call('pttl', KEYS[1])
+if remaining <= 0 or redis.call('get', KEYS[1]) ~= ARGV[1]
+    or redis.call('exists', KEYS[4]) == 1 then return 0 end
+if redis.call('msetnx', KEYS[2], ARGV[2], KEYS[3], ARGV[3]) == 0 then return 0 end
+redis.call('pexpire', KEYS[2], remaining)
+redis.call('pexpire', KEYS[3], remaining)
+return 1
+"""
+
 _PUT_FAILURE = """
 local remaining = redis.call('ttl', KEYS[1])
 if remaining <= 0 then return 0 end
@@ -235,6 +245,40 @@ async def register_client_context(*, cache_service: Any, encryption_service: Any
             if status != 1:
                 raise ClientContextUnavailable("Context binding changed during replay")
     return reference
+
+
+async def store_new_personal_inline_phases(
+    *, cache_service: Any, encryption_service: Any, user_id: str,
+    device_fingerprint_hash: str, chat_id: str, turn_id: str, message_id: str,
+    request_id: str, routing: dict, details: dict,
+) -> bool:
+    """Commit a fresh Personal pair under the same binding and expiry as single phases."""
+    scope = _scope(user_id=user_id, chat_id=chat_id, turn_id=turn_id,
+                   message_id=message_id, request_id=request_id)
+    validate_context("routing", routing)
+    validate_context("details", details)
+    if any(field in routing and field in details and routing[field] != details[field]
+           for field in _CROSS_PHASE_FIELDS):
+        return False
+    client = await cache_service.client
+    vault_key_id = await cache_service.get_user_vault_key_id(user_id)
+    if not client or not vault_key_id:
+        return False
+    key = _key(_reference(scope))
+    sealed_binding = await client.get(key)
+    if not sealed_binding:
+        return False
+    binding, sealed_routing, sealed_details = await asyncio.gather(
+        _open(encryption_service, vault_key_id, sealed_binding),
+        _seal(encryption_service, vault_key_id, {"scope": scope, "phase": "routing", "context": routing}),
+        _seal(encryption_service, vault_key_id, {"scope": scope, "phase": "details", "context": details}),
+    )
+    if binding != {"scope": scope, "device": device_fingerprint_hash}:
+        return False
+    return bool(await client.eval(
+        _PUT_INLINE_PHASES, 4, key, key + ":routing", key + ":details", key + ":failed",
+        sealed_binding, sealed_routing, sealed_details,
+    ))
 
 
 async def receive_client_context(*, cache_service: Any, encryption_service: Any,

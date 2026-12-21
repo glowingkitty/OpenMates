@@ -13,6 +13,7 @@
  * any phase it answers `not_applied` is sent afterwards as an ordinary
  * `chat_turn_context_ready` frame, built fresh for the confirmed focus.
  */
+import type { UnfocusedInlineContext } from './projectSendContextDetails';
 import { sendPrepCall } from './rustCore/send/sendPrepUnitClient';
 
 type Phase = 'routing' | 'details';
@@ -56,6 +57,41 @@ export async function attachInlineAdmitDetails(input: {
 	if (!retained) return null;
 	input.recordPhase('inline_details_ready');
 	return { ...packed.payload, inline_context_activation_id: input.activationId };
+}
+
+/**
+ * Pack both ordinary-turn phases with the same core serializer as a focused
+ * turn. The server applies them only if admission confirms no Project focus.
+ */
+export async function attachUnfocusedInlineContext(input: {
+	frame: Record<string, unknown>;
+	prepared: UnfocusedInlineContext;
+	identity: InlineAdmitIdentity;
+	retain: (phase: Phase, frame: Record<string, unknown>) => Promise<string | null>;
+	discard: (phase: Phase, sealed: string) => Promise<void>;
+}): Promise<Record<string, unknown> | null> {
+	const { frame, prepared, identity, retain, discard } = input;
+	const packed = await sendPrepCall('inlineContext', {
+		op: 'attach', payload: frame, routing: prepared.routing, details: prepared.details,
+	});
+	if (!packed.payload || !prepared.isCurrent()) return null;
+
+	// Remove only this attempt's unsent copies if the directory changed while
+	// retaining. Existing copies belong to exact-ID replay.
+	const written: Array<{ phase: Phase; sealed: string }> = [];
+	let ready = false;
+	try {
+		for (const phase of ['routing', 'details'] as const) {
+			const sealed = await retain(phase, { ...identity, phase, context: prepared[phase] });
+			if (!sealed) return null;
+			written.push({ phase, sealed });
+			if (!prepared.isCurrent()) return null;
+		}
+		ready = true;
+		return { ...packed.payload, inline_context_unfocused: true };
+	} finally {
+		if (!ready) await Promise.all(written.map(({ phase, sealed }) => discard(phase, sealed)));
+	}
 }
 
 /**

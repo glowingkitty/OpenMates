@@ -16,6 +16,7 @@ REAL_INFERENCE_RECOVERY_SPECS = CODEX_REAL_INFERENCE_SPECS | {
     "real-inference-task-inline-embeds.spec.ts",
     # Explicit-Project turns are refused on epoch zero (project_focus_admission_unavailable).
     "real-inference-warm-project-edit.spec.ts",
+    "real-inference-web-reply-speed.spec.ts",
     "real-inference-cli-project-inline-context.spec.ts",
     # The coding-look recording sends from a chat with an explicit Project focus too.
     "real-inference-agentic-coding-look.spec.ts",
@@ -23,6 +24,7 @@ REAL_INFERENCE_RECOVERY_SPECS = CODEX_REAL_INFERENCE_SPECS | {
     CODEX_WEB_VOICE_SPEC,
 }
 FIXTURE_FLAG = "OPENMATES_CI_REAL_INFERENCE_RECOVERY_FIXTURE"
+WARM_SESSIONS_RECEIPT_FLAG = "OPENMATES_CI_REPORT_WARM_CHAT_SESSIONS"
 EXPECTED_ENV = {
     "OPENMATES_CI_REAL_INFERENCE": "1",
     "MOCK_EXTERNAL_APIS": "true",
@@ -52,20 +54,26 @@ async def activate():
     try:
         service = ChatRecoveryService(directus)
         state = await service.execute("get_cutover_state", {{"protocol_version": 1}})
-        if state != {{"protocol_epoch": 0, "sends_paused": False, "legacy_in_flight": 0}}:
-            raise RuntimeError("Disposable Chat recovery did not start at idle epoch zero")
-        try:
-            await service.execute("set_sends_paused", {{"protocol_version": 1, "sends_paused": True}})
-            result = await service.execute("activate_protocol_epoch", {{"protocol_version": 1, "target_epoch": 1}})
-            if result.get("activated") is not True:
-                raise RuntimeError("Disposable Chat recovery activation was refused")
-        finally:
-            await service.execute("set_sends_paused", {{"protocol_version": 1, "sends_paused": False}})
+        if state != {READY!r}:
+            if state != {{"protocol_epoch": 0, "sends_paused": False, "legacy_in_flight": 0}}:
+                raise RuntimeError("Disposable Chat recovery requires an idle epoch")
+            try:
+                await service.execute("set_sends_paused", {{"protocol_version": 1, "sends_paused": True}})
+                result = await service.execute("activate_protocol_epoch", {{"protocol_version": 1, "target_epoch": 1}})
+                if result.get("activated") is not True:
+                    raise RuntimeError("Disposable Chat recovery activation was refused")
+            finally:
+                await service.execute("set_sends_paused", {{"protocol_version": 1, "sends_paused": False}})
         controller = ChatRecoveryCutoverController(cache, directus)
         durable = await controller.get_state(authoritative=True)
         cached = await controller.get_state()
         if durable != {READY!r} or cached != durable:
             raise RuntimeError("Disposable Chat recovery is not ready")
+        if os.getenv({WARM_SESSIONS_RECEIPT_FLAG!r}) == "1":
+            from backend.core.api.app.utils.config_manager import ConfigManager
+
+            flags = ConfigManager().get_backend_config().get("feature_flags") or {{}}
+            durable = dict(durable, warm_sessions=flags.get("chat_reply_warm_sessions") is True)
         print(json.dumps(durable))
     finally:
         await directus.close()
@@ -77,11 +85,14 @@ asyncio.run(activate())
 
 def activate_real_inference_recovery(
     spec_name: str, *, compose_path: Path, require_runner: Callable[[], None], compose: Callable,
+    report_warm_sessions: bool = False,
 ) -> dict:
     """Use the existing cutover transaction after checking the real-inference fixture."""
     require_runner()
     if spec_name not in REAL_INFERENCE_RECOVERY_SPECS:
         raise RuntimeError("Chat recovery requires an approved real-inference spec")
+    if report_warm_sessions and spec_name != "real-inference-web-reply-speed.spec.ts":
+        raise RuntimeError("Warm Chat configuration receipts require the reply speed spec")
     profile = json.loads(compose_path.read_text())
     services = profile.get("services", {})
     api = services.get("api", {})
@@ -101,14 +112,22 @@ def activate_real_inference_recovery(
         or any(api.get("environment", {}).get(key) != value for key, value in EXPECTED_ENV.items())
     ):
         raise RuntimeError("Chat recovery requires the private real-inference profile")
+    fixture_env = ["-e", f"{FIXTURE_FLAG}=1"]
+    if report_warm_sessions:
+        fixture_env.extend(("-e", f"{WARM_SESSIONS_RECEIPT_FLAG}=1"))
     try:
         result = compose(
-            "exec", "-T", "-e", f"{FIXTURE_FLAG}=1", "api", "python", "-c", ACTIVATE,
+            "exec", "-T", *fixture_env, "api", "python", "-c", ACTIVATE,
             capture=True, timeout=60,
         )
         receipt = json.loads(result.stdout.splitlines()[-1])
     except (IndexError, json.JSONDecodeError, subprocess.CalledProcessError):
         raise RuntimeError("Disposable Chat recovery activation omitted its receipt") from None
-    if receipt != READY:
+    expected = READY
+    if report_warm_sessions and isinstance(receipt, dict) and type(receipt.get("warm_sessions")) is bool:
+        expected = dict(READY, warm_sessions=receipt["warm_sessions"])
+    elif report_warm_sessions:
+        raise RuntimeError("Disposable Chat recovery omitted the warm session setting")
+    if receipt != expected:
         raise RuntimeError("Disposable Chat recovery activation was incomplete")
     return receipt

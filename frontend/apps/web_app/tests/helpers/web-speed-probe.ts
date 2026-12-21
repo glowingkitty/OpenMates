@@ -24,6 +24,7 @@ type Options = {
 	modelName: string;
 	typeDelayMs: number;
 	pauseBeforeSendMs: number;
+	turnsPerChat?: number;
 	login: (page: Page) => Promise<void>;
 	verify?: (page: Page, turn: string | undefined, index: number) => Promise<Record<string, number>>;
 };
@@ -46,8 +47,8 @@ type ProbeWindow = Window & {
 /** Measures the composer, wire and first visible answer with either login fixture. */
 export async function runWebSpeedProbe(page: Page, { origin: ORIGIN, output: OUT,
 	sends: SENDS, opens: OPENS, modelQuery: MODEL_QUERY, modelName: MODEL_NAME,
-	typeDelayMs: TYPE_DELAY_MS, pauseBeforeSendMs: PAUSE_BEFORE_SEND_MS, login, verify }: Options) {
-	const inbound: { at: number; type: string; chat_id?: string; model?: string | null; final?: boolean }[] = [];
+	typeDelayMs: TYPE_DELAY_MS, pauseBeforeSendMs: PAUSE_BEFORE_SEND_MS, turnsPerChat = 1, login, verify }: Options) {
+	const inbound: { at: number; type: string; chat_id?: string; model?: string | null; final?: boolean; hasText?: boolean }[] = [];
 	const outbound: { at: number; type: string; turn?: string; inline?: string[] }[] = [];
 	const anyInbound: { at: number; type: string }[] = [];
 	page.on('websocket', socket => {
@@ -58,7 +59,10 @@ export async function runWebSpeedProbe(page: Page, { origin: ORIGIN, output: OUT
 				if (!STREAM_TYPES.has(data.type)) return;
 				const p = data.payload || {};
 				inbound.push({ at: Date.now(), type: data.type, chat_id: p.chat_id,
-					model: p.model_name || p.model || null, final: p.is_final_chunk === true });
+					model: p.model_name || p.model || null, final: p.is_final_chunk === true,
+					hasText: data.type === 'ai_message_update'
+						&& typeof p.full_content_so_far === 'string' && p.full_content_so_far.trim().length > 0,
+				});
 			} catch { /* Binary or non-JSON frames carry no timing marker. */ }
 		});
 		socket.on('framesent', frame => {
@@ -88,9 +92,16 @@ export async function runWebSpeedProbe(page: Page, { origin: ORIGIN, output: OUT
 
 	// Reply start.
 	const sends: Record<string, unknown>[] = [];
+	const sampledChats = new Set<string>();
+	let activeSampledChat: string | null = null;
 	for (let i = 0; i < SENDS; i++) {
-		const button = page.getByTestId('new-chat-button').filter({ visible: true }).first();
-		if (await button.count()) await button.click();
+		const turnInChat = i % turnsPerChat;
+		const group = Math.floor(i / turnsPerChat);
+		const promptIndex = (turnsPerChat > 1 ? i + group : i) % PROMPTS.length;
+		if (turnInChat === 0) {
+			const button = page.getByTestId('new-chat-button').filter({ visible: true }).first();
+			if (await button.count()) await button.click();
+		}
 		await focusMessageEditor(page.getByTestId('message-editor').filter({ visible: true }).first());
 		const typePrompt = async () => {
 			if (MODEL_QUERY) {
@@ -103,8 +114,8 @@ export async function runWebSpeedProbe(page: Page, { origin: ORIGIN, output: OUT
 				await dropdown.waitFor({ state: 'hidden', timeout: 5000 });
 				await page.keyboard.insertText(' ');
 			}
-			if (TYPE_DELAY_MS > 0) await page.keyboard.type(PROMPTS[i % PROMPTS.length], { delay: TYPE_DELAY_MS });
-			else await page.keyboard.insertText(PROMPTS[i % PROMPTS.length]);
+			if (TYPE_DELAY_MS > 0) await page.keyboard.type(PROMPTS[promptIndex], { delay: TYPE_DELAY_MS });
+			else await page.keyboard.insertText(PROMPTS[promptIndex]);
 		};
 		await typePrompt();
 		// The new-chat reset can still clear the picked model; the composer label must name it before Send.
@@ -176,6 +187,14 @@ export async function runWebSpeedProbe(page: Page, { origin: ORIGIN, output: OUT
 		const marks = await page.evaluate(() => ({ click: (window as ProbeWindow).__speedClickAt, answer: (window as ProbeWindow).__speedAnswerAt }));
 		const { click, answer } = marks;
 		if (click === null || answer === null) throw new Error('Send or first-word timing mark is missing');
+		if (turnsPerChat > 1) {
+			const chat = await page.getByTestId('active-chat-container').getAttribute('data-current-chat-id');
+			if (!chat || (turnInChat === 0 ? sampledChats.has(chat) : chat !== activeSampledChat)) {
+				throw new Error(`Sample ${i + 1} finished in an unexpected chat`);
+			}
+			sampledChats.add(chat);
+			activeSampledChat = chat;
+		}
 		const mine = inbound.slice(inboundFrom);
 		// Client send-preparation phases (opt-in recorder) and every frame type in the first 8 s,
 		// so the browser's share of the critical path is visible per sample.
@@ -201,18 +220,23 @@ export async function runWebSpeedProbe(page: Page, { origin: ORIGIN, output: OUT
 		].sort((a, b) => (a[1] as number) - (b[1] as number));
 		const firstOut = outbound.slice(outboundFrom).find(e => e.at >= click);
 		const at = (type: string, final = false) => mine.find(e => e.type === type && (!final || e.final))?.at;
+		const firstTextFrame = mine.find(e => e.hasText)?.at;
 		const rel = (t?: number) => t === undefined ? null : t - click;
-		const admit = outbound.slice(outboundFrom).find(e => e.type === 'chat_turn_admit');
+		const admit = outbound.slice(outboundFrom).find(e => e.type === 'chat_turn_admit' && e.at >= click);
 		const server = verify ? await verify(page, admit?.turn, i) : undefined;
 		sends.push({
-			prompt: i % PROMPTS.length,
+			prompt: promptIndex,
+			turn_in_chat: turnInChat,
 			permission_prompt: permissionPrompt,
 			model: mine.find(e => e.model)?.model ?? null,
 			first_outbound_type: firstOut?.type ?? null,
 			click_to_first_outbound_ms: rel(firstOut?.at),
+			click_to_admission_ms: rel(admit?.at),
 			click_to_typing_started_ms: rel(at('ai_typing_started')),
 			click_to_first_chunk_frame_ms: rel(at('ai_message_update')),
+			click_to_first_nonempty_chunk_ms: rel(firstTextFrame),
 			click_to_first_visible_word_ms: rel(answer),
+			first_nonempty_chunk_to_visible_word_ms: firstTextFrame === undefined ? null : answer - firstTextFrame,
 			click_to_final_chunk_ms: rel(at('ai_message_update', true)),
 			inline_phases: admit?.inline ?? [],
 			server,
@@ -283,8 +307,10 @@ export async function runWebSpeedProbe(page: Page, { origin: ORIGIN, output: OUT
 		...(consolePrefixes.length ? { console_lines: consoleLines } : {}),
 		medians: {
 			click_to_first_outbound_ms: median(timed.map(s => s.click_to_first_outbound_ms as number)),
+			click_to_admission_ms: median(timed.map(s => s.click_to_admission_ms as number)),
 			click_to_typing_started_ms: median(timed.map(s => s.click_to_typing_started_ms as number)),
 			click_to_first_chunk_frame_ms: median(timed.map(s => s.click_to_first_chunk_frame_ms as number)),
+			first_nonempty_chunk_to_visible_word_ms: median(timed.map(s => s.first_nonempty_chunk_to_visible_word_ms as number)),
 			click_to_first_visible_word_ms: median(timed.map(s => s.click_to_first_visible_word_ms as number)),
 			click_to_final_chunk_ms: median(timed.map(s => s.click_to_final_chunk_ms as number)),
 			open_click_to_first_readable_ms: median(opens.map(o => o.click_to_first_readable_ms as number)),

@@ -440,6 +440,10 @@ preview_info_top:
   then: Exactly one existing information bar remains above the details; status, stop and fullscreen actions stay
     visible and usable.
 web_chunk_fade:
+- id: first-text-starts-the-fade-immediately
+  given: Alice's reply starts with a stream update that carries no text.
+  when: The first update with text arrives.
+  then: Rendering and the existing fade start without waiting for the cadence used for later updates.
 - id: appended-text-fades-with-stable-prefix
   given: Sophia's streamed response already shows a sentence and then begins a formatted paragraph with a link.
   when: More text arrives in successive chunks and the response finishes.
@@ -481,11 +485,21 @@ history_reader_lifetime:
   when: Opening the chat cancels the startup history reader.
   then: Alice's selected chat keeps its live session and can finish loading new messages from the server.
 immediate_admission:
+- id: personal-follow-up-reuses-idle-worker
+  assertion_ids: [chats.send.warm-personal-worker]
+  given: Alice's first Personal reply completes on a development worker with room to retain her chat.
+  when: She sends a follow-up inside the idle window and later sends another after the worker lease expires.
+  then: The follow-up can reuse the worker, which freshly validates and claims the turn before preprocessing and the model. The later turn still goes through ordinary admission and delivery.
 - id: cold-context-does-not-delay-send
   assertion_ids: [chats.send.immediate-admission]
   given: Alice submits a personal web or TUI message while account discovery or private Project context is still loading.
   when: The network accepts her admission and later context arrives, or the device reconnects and retries the same turn.
   then: The user row appeared once and the composer cleared immediately; processing uses correlated authorized context without duplicate inference or billing and missing context cannot be mistaken for empty context.
+- id: ready-context-travels-with-ordinary-send
+  assertion_ids: [chats.send.immediate-admission]
+  given: Alice submits a Personal web message after the browser has collected routing and selection context without an active Project focus.
+  when: The server accepts the admission and confirms that the chat has no active Project focus.
+  then: A fresh pair is stored together with the existing expiry. Both phases use the context carried with the encrypted user message and the reply starts without asking for more frames. If the server instead confirms an active Project focus, the browser rebuilds the phases for that focus under the same turn identity.
 - id: personal-memory-precedes-admission-projects-overlap
   assertion_ids: [chats.send.immediate-admission, chats.persistence.client-encrypted]
   given: Alice sends a newly prepared first Personal AI turn on a server supporting phased context while Project discovery is slow.

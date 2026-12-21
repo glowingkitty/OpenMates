@@ -3,7 +3,12 @@
 import { collectDesignSource } from './designSourceForTurn';
 import type { reservePreparedProjectInventory } from './earlyProjectRoutingForSend';
 import type { AdmittedProjectFocus } from './preflightAcknowledgement';
-import { getActiveProjectFocus, type PreparedPersonalProjectInventory } from './projectService';
+import { getActiveProjectFocus, getProjectsMutationVersion, listFreshProjectsForSend, type PreparedPersonalProjectInventory } from './projectService';
+import { collectProjectFocusRoutingCandidates } from './agenticProjectContextService';
+import type { PreparedConnectedAccountSendContext } from './connectedAccountTokenBrokerService';
+import { projectFocusCatalogMetadata } from './postAdmissionContextPhases';
+import { readPersonalTaskPlanContext, type PreparedTaskPlanContext } from './sendTaskPlanPrewarm';
+
 import type { CustomRuleDocument } from '../utils/ruleDocuments';
 
 /** Metadata-only Memory catalog; a catalog failure must not block sending the message. */
@@ -68,6 +73,7 @@ export async function collectProjectSendContextDetails(
 	isCurrent: () => boolean,
 	prepared: Promise<PreparedPersonalProjectInventory | null>,
 	recordPhase: (phase: string) => void,
+	knownUnfocused = false,
 ) {
 	const [context, { collectCustomRuleDocuments }, { createProjectSendInventory }, confirmed] = await Promise.all([
 		import('./agenticProjectContextService'),
@@ -78,7 +84,7 @@ export async function collectProjectSendContextDetails(
 	if (!isCurrent()) throw new Error('Post-admission details owner changed.');
 	recordPhase('selection_details_collect_begin');
 	const sharedFocus = observeSelectionDetailsStage(recordPhase, 'focus',
-		confirmed ? Promise.resolve(confirmed.focus) : getActiveProjectFocus(chatId),
+		confirmed || knownUnfocused ? Promise.resolve(confirmed?.focus ?? null) : getActiveProjectFocus(chatId),
 	);
 	void sharedFocus.catch(() => undefined);
 	const initialFocus = async () => isCurrent() ? await sharedFocus : null;
@@ -128,4 +134,53 @@ export function selectionDetailsContext(parts: {
 		connected_account_token_refs: parts.routedAccounts?.tokenRefs ?? [],
 		...(designSource ? { design_source: designSource } : {}),
 	};
+}
+
+export interface UnfocusedInlineContext {
+	routing: Record<string, unknown>;
+	details: Record<string, unknown>;
+	isCurrent: () => boolean;
+}
+
+/** Start ordinary context preparation beside admission. Cold reads keep the phased path. */
+export function prepareUnfocusedInlineContext(input: {
+	chatId: string;
+	text: string;
+	projects: Promise<Awaited<ReturnType<typeof listFreshProjectsForSend>>>;
+	accounts: Promise<PreparedConnectedAccountSendContext | undefined> | undefined;
+	taskPlan?: PreparedTaskPlanContext;
+	isCurrent: () => boolean;
+	recordPhase: (phase: string) => void;
+}): () => UnfocusedInlineContext | null {
+	let ready: UnfocusedInlineContext | null = null;
+	const { chatId, text, isCurrent, recordPhase } = input;
+	const { tasks, plan } = input.taskPlan ?? readPersonalTaskPlanContext(chatId);
+	const taskSnapshots = observeSelectionDetailsStage(recordPhase, 'inline_tasks', tasks);
+	const acceptedPlanContext = observeSelectionDetailsStage(recordPhase, 'inline_plan', plan);
+	const accounts = observeSelectionDetailsStage(recordPhase, 'inline_accounts', input.accounts ?? Promise.resolve(undefined));
+	// Admission confirms the current binding independently. Until then this
+	// context deliberately excludes Project-specific documents.
+	const projectDetails = collectProjectSendContextDetails(
+		chatId, text, isCurrent, Promise.resolve(null), recordPhase, true,
+	);
+	const routingDetails = input.projects.then(async ({ projects, mutationVersion }) => ({
+		mutationVersion,
+		candidates: await collectProjectFocusRoutingCandidates(projects, null, text),
+	}));
+	void Promise.all([taskSnapshots, acceptedPlanContext, accounts, projectDetails, routingDetails]).then(
+		([relatedTasks, acceptedPlan, accounts, project, { mutationVersion, candidates }]) => {
+			const stillCurrent = () => isCurrent() && getProjectsMutationVersion() === mutationVersion;
+			if (!stillCurrent()) return;
+			ready = {
+				routing: { project_focus_candidates: candidates.slice(0, 40) },
+				details: selectionDetailsContext({
+					tasks: relatedTasks, plan: acceptedPlan, routedAccounts: accounts, project,
+					focusCatalogMetadata: projectFocusCatalogMetadata,
+				}),
+				isCurrent: stillCurrent,
+			};
+			recordPhase('inline_unfocused_context_ready');
+		},
+	).catch(() => recordPhase('inline_unfocused_context_unavailable'));
+	return () => ready?.isCurrent() ? ready : null;
 }

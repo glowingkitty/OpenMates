@@ -2669,7 +2669,8 @@ import { storageArchiveFetch } from "../config/api";
               scheduler: getStreamingRenderScheduler(newMessage.message_id),
               value: { message: newMessage, piiMappings },
               revision,
-              semanticBoundary: newMessage.content.slice(previousRevision?.content.length || 0).includes('\n\n') ||
+              semanticBoundary: (!previousRevision?.content.trim() && newMessage.content.trim().length > 0) ||
+                newMessage.content.slice(previousRevision?.content.length || 0).includes('\n\n') ||
                 /```\s*$/.test(newMessage.content),
             });
 

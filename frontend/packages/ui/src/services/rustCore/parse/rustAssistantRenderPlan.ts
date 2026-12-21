@@ -60,7 +60,11 @@ export async function createAssistantRenderPlanRust(
 	});
 	const tail = planned.tail === null
 		? null
-		: { id: 'assistant-tail', markdown: planned.tail, document: compile(planned.tail, options) };
+		: {
+			id: 'assistant-tail',
+			markdown: planned.tail,
+			document: planned.tail === markdown ? document : compile(planned.tail, options),
+		};
 	return {
 		sourceMarkdown: markdown,
 		phase: options.phase,

@@ -11,6 +11,20 @@ describe("StreamingRenderScheduler", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
+  // contract-test: supporting surface=gui.web assertions=chats.streaming.web-chunk-fade
+  it("publishes immediately when the previous cadence window already closed", () => {
+    const onFlush = vi.fn();
+    const scheduler = new StreamingRenderScheduler<string>({ intervalMs: 80, onFlush });
+    scheduler.seedRenderedRevision(1);
+    vi.advanceTimersByTime(80);
+
+    scheduler.update("First word", 2);
+
+    expect(onFlush).toHaveBeenCalledExactlyOnceWith("First word", 2, "stream");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=chats.rendering.assistant-document-convergence
   it("flushes continuous 30ms updates without exceeding the 80ms cadence", () => {
     const flushes: Array<{ value: string; revision: number; reason: string; at: number }> = [];
     const scheduler = new StreamingRenderScheduler<string>({
@@ -32,6 +46,7 @@ describe("StreamingRenderScheduler", () => {
     expect(flushes[flushes.length - 1]?.revision).toBeGreaterThanOrEqual(32);
   });
 
+  // contract-test: supporting surface=gui.web assertions=chats.rendering.assistant-document-convergence
   it("coalesces pending updates and applies a newer final revision at most once", () => {
     const onFlush = vi.fn();
     const scheduler = new StreamingRenderScheduler<string>({ intervalMs: 80, onFlush });
@@ -55,6 +70,7 @@ describe("StreamingRenderScheduler", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  // contract-test: supporting surface=gui.web assertions=chats.rendering.assistant-document-convergence
   it("flushes a newly complete semantic block without waiting for the cadence timer", () => {
     const onFlush = vi.fn();
     const scheduler = new StreamingRenderScheduler<string>({ intervalMs: 80, onFlush });

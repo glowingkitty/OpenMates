@@ -1,0 +1,33 @@
+schema_version: 2
+profile: concise
+id: web-reply-speed
+title: Web and iOS web-mode reply speed
+status: implementing
+goal: >-
+  In the web app (and therefore the iOS web-mode app), the first word of a reply
+  arrives in about 2 seconds on dev, like voice calls, using the same models.
+scope:
+  in:
+  - Carry ready routing and selection context with the original admission.
+  - Overlap the fresh credit check with permitted preprocessing work and run independent setup reads concurrently.
+  - Keep a bounded per-chat worker session with idle expiry and measure worker memory.
+  - Reduce time from Send to the wire and from first token to first visible word.
+  - Measure provider failures and the second inference call on event search turns.
+  out:
+  - Model changes, early main inference, and weaker privacy, encryption, safety, credit or permission checks.
+  - Chat opening and Rust data-layer ownership changes.
+specifications:
+- feature.chats
+- feature.billing
+acceptance_criteria:
+- Preprocessing finishes before the main model starts and all existing checks remain in force.
+- First visible word is about 2 seconds on dev, with about half a second of overhead outside model calls.
+- Each ordered change has a comparable isolated Playwright cohort of 20 sends per named model.
+- A retained session expires after a few idle minutes and counts toward a hard per-server cap. Capacity exhaustion, expiry, and worker restart preserve the normal durable admission path.
+- Retained resources carry no previous message content or authority into the next turn. Each turn validates fresh scope, current credit, and the complete preprocessing result before calling the main model.
+- Memory is measured before and after the per-chat session change on equivalent isolated worker stacks.
+required_checks:
+- Isolated backend admission tests cover matching context, a changed active Project focus and separate-frame fallback.
+- E2B Playwright records Haiku 5.5 and Sonnet 5.5 with direct Anthropic requests, browser and server timings, and ordinary and event search samples reported separately.
+- The warm-session benchmark distinguishes first turns from follow-ups, records when a session is genuinely reused, and reports AI worker memory before and after each cohort.
+- Dev deployment health is checked for the exact verified source.

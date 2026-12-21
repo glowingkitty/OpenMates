@@ -2475,6 +2475,35 @@ def test_diff_prompt_uses_directus_file_path_metadata_when_cache_misses() -> Non
     ) is True
 
 
+def test_first_turn_queries_both_embed_indexes_concurrently(monkeypatch) -> None:
+    async def check() -> bool:
+        cache_entered = asyncio.Event()
+        directus_entered = asyncio.Event()
+
+        async def cache_lookup(*args) -> bool:
+            cache_entered.set()
+            await directus_entered.wait()
+            return False
+
+        async def directus_lookup(*args) -> bool:
+            directus_entered.set()
+            await cache_entered.wait()
+            return True
+
+        from backend.apps.ai.processing import diffable_embed_prompt
+
+        monkeypatch.setattr(diffable_embed_prompt, "_has_diffable_embeds_in_cache", cache_lookup)
+        monkeypatch.setattr(diffable_embed_prompt, "_has_diffable_embeds_in_directus", directus_lookup)
+        request = SimpleNamespace(
+            chat_id="chat-1", recovery_task_id="task-1", chat_has_title=False, team_id=None,
+            is_incognito=False, is_anonymous=False, is_external=False, voice_mode=False,
+            message_history=[SimpleNamespace(role="user", content="Write a helper function.")],
+        )
+        return await asyncio.wait_for(_has_diffable_embeds_for_prompt(request), timeout=1)
+
+    assert asyncio.run(check()) is True
+
+
 def test_diff_prompt_skips_when_no_prior_embed_reference_exists() -> None:
     request = SimpleNamespace(
         message_history=[SimpleNamespace(role="user", content="Write a brand new helper function.")],
@@ -2788,6 +2817,8 @@ async def test_actual_safety_fixture_survives_every_answer_recovery_provider_req
 
 @pytest.mark.parametrize("container_present", [True, False])
 def test_diff_prompt_shared_config_prefers_container_with_repository_fallback(monkeypatch, tmp_path, container_present):
+    from backend.apps.ai.processing import diffable_embed_prompt
+
     container_config = tmp_path / "embed_types.yml"
     if container_present:
         container_config.write_text(
@@ -2797,33 +2828,35 @@ def test_diff_prompt_shared_config_prefers_container_with_repository_fallback(mo
     def lookup(value):
         return container_config if value == "/shared/config/embed_types.yml" else Path(value)
 
-    monkeypatch.setattr(main_processor, "Path", lookup)
-    main_processor._diffable_embed_types_from_shared_config.cache_clear()
+    monkeypatch.setattr(diffable_embed_prompt, "Path", lookup)
+    diffable_embed_prompt._diffable_embed_types_from_shared_config.cache_clear()
     try:
-        result = main_processor._diffable_embed_types_from_shared_config()
+        result = diffable_embed_prompt._diffable_embed_types_from_shared_config()
         if container_present:
             assert result == {"container-artifact"}
         else:
             # The repository file no longer lists diff-editable types: the app
             # metadata and the processor's fallback set own them.
             assert result == set()
-            assert "sheet" in main_processor._FALLBACK_DIFF_EDITABLE_EMBED_TYPES
+            assert "sheet" in diffable_embed_prompt._FALLBACK_DIFF_EDITABLE_EMBED_TYPES
     finally:
-        main_processor._diffable_embed_types_from_shared_config.cache_clear()
+        diffable_embed_prompt._diffable_embed_types_from_shared_config.cache_clear()
 
 
 def test_diff_prompt_shared_config_reports_container_read_failure(monkeypatch, tmp_path, caplog):
+    from backend.apps.ai.processing import diffable_embed_prompt
+
     container_config = tmp_path / "embed_types.yml"
     container_config.write_text("embed_types: [invalid", encoding="utf-8")
-    monkeypatch.setattr(main_processor, "Path", lambda _value: container_config)
-    monkeypatch.setattr(main_processor.logger, "handlers", [caplog.handler])
-    monkeypatch.setattr(main_processor.logger, "propagate", False)
-    main_processor._diffable_embed_types_from_shared_config.cache_clear()
+    monkeypatch.setattr(diffable_embed_prompt, "Path", lambda _value: container_config)
+    monkeypatch.setattr(diffable_embed_prompt.logger, "handlers", [caplog.handler])
+    monkeypatch.setattr(diffable_embed_prompt.logger, "propagate", False)
+    diffable_embed_prompt._diffable_embed_types_from_shared_config.cache_clear()
     try:
-        assert main_processor._diffable_embed_types_from_shared_config() == set()
+        assert diffable_embed_prompt._diffable_embed_types_from_shared_config() == set()
         assert "Could not read shared embed type metadata" in caplog.text
     finally:
-        main_processor._diffable_embed_types_from_shared_config.cache_clear()
+        diffable_embed_prompt._diffable_embed_types_from_shared_config.cache_clear()
 
 
 # contract-test: supporting surface=rest_api assertions=app-skills.execution.registered-validated

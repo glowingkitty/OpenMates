@@ -19,6 +19,9 @@ from backend.core.api.app.services.cache import CacheService # Corrected import 
 from backend.core.api.app.services.directus.directus import DirectusService # Added for type hinting and reuse
 from backend.core.api.app.utils.encryption import EncryptionService # Added for type hinting and reuse
 from backend.core.api.app.services.translations import TranslationService # For loading translations
+from backend.apps.ai.processing.chat_turn_setup_reads import (
+    insufficient_credits_error_message, take_personal_credit_read,
+)
 from backend.apps.ai.processing.metadata_language import resolve_metadata_language
 from backend.apps.ai.processing.skill_mention_patterns import named_skill_pattern, skill_alias_pattern
 
@@ -1800,44 +1803,6 @@ async def _check_if_disclaimer_needed(
         return True
 
 
-def _get_insufficient_credits_error_message() -> str:
-    """
-    Get the insufficient credits error message from translations.
-    Uses TranslationService which loads translations from cache (pre-loaded on server startup).
-    Falls back to English hardcoded message if translation service fails.
-    
-    Translation structure: settings -> billing -> insufficient_credits_error -> { text: "..." }
-    
-    Returns:
-        Translated error message string
-    """
-    try:
-        # TranslationService uses class-level cache, so it's safe to create a new instance
-        # Translations are pre-loaded on server startup into shared cache
-        translation_service = TranslationService()
-        translations = translation_service.get_translations(lang="en")
-        
-        # Navigate to settings.billing.insufficient_credits_error.text
-        # Translation structure: settings -> billing -> insufficient_credits_error -> { text: "..." }
-        if translations and "settings" in translations:
-            settings = translations["settings"]
-            if settings and isinstance(settings, dict) and "billing" in settings:
-                billing = settings["billing"]
-                if billing and isinstance(billing, dict) and "insufficient_credits_error" in billing:
-                    error_msg = billing["insufficient_credits_error"]
-                    # Translation is stored as a dict with "text" key per _convert_yaml_to_json_structure
-                    if isinstance(error_msg, dict) and "text" in error_msg:
-                        return error_msg["text"]
-                    elif isinstance(error_msg, str):
-                        # Fallback in case structure is different
-                        return error_msg
-    except Exception as e:
-        logger.warning(f"Failed to load insufficient_credits_error translation: {e}. Using fallback message.")
-    
-    # Fallback to English message if translation lookup fails
-    return "You don't have enough credits to complete this request. Please buy more credits or activate auto top-up with a valid payment method."
-
-
 async def _emit_preprocessing_step(
     cache_service: CacheService,
     channel: str,
@@ -1961,7 +1926,8 @@ async def check_preprocessing_credits(
     from backend.core.api.app.utils.server_mode import is_payment_enabled
     
     payment_enabled = is_payment_enabled()
-    
+    early_read = take_personal_credit_read(request_data, payment_enabled)
+
     if payment_enabled and getattr(request_data, "is_anonymous", False):
         logger.info(f"{log_prefix} Anonymous free-usage request. Skipping user credit precheck; shared budget is enforced by the anonymous API route.")
     elif payment_enabled and getattr(request_data, "team_id", None):
@@ -2006,9 +1972,12 @@ async def check_preprocessing_credits(
             encryption_service=encryption_service,
         )
         try:
-            user_credits = await billing_service.get_authoritative_personal_balance(
-                user_id=request_data.user_id, user_id_hash=request_data.user_id_hash,
-            )
+            if early_read is not None:
+                user_credits = await early_read
+            else:
+                user_credits = await billing_service.get_authoritative_personal_balance(
+                    user_id=request_data.user_id, user_id_hash=request_data.user_id_hash,
+                )
         except Exception as exc:
             logger.warning("%s Personal credit admission unavailable: %s", log_prefix, type(exc).__name__)
             return PreprocessingResult(
@@ -2048,7 +2017,7 @@ async def check_preprocessing_credits(
                 return PreprocessingResult(
                     can_proceed=False,
                     rejection_reason="insufficient_credits",
-                    error_message=_get_insufficient_credits_error_message(),
+                    error_message=insufficient_credits_error_message(),
                 )
         logger.info("%s Personal credit admission passed", log_prefix)
     else:
@@ -2056,7 +2025,9 @@ async def check_preprocessing_credits(
         logger.info(f"{log_prefix} Payment disabled (self-hosted mode). Skipping credit check - allowing request to proceed.")
         # Still get user for other processing, but don't check credits
         if request_data.user_id:
-            cached_user = await cache_service.get_user_by_id(request_data.user_id)
+            cached_user = await early_read if early_read is not None else await cache_service.get_user_by_id(
+                request_data.user_id,
+            )
             if not cached_user:
                 logger.warning(f"{log_prefix} Could not retrieve cached user data for user_id: {request_data.user_id}, but continuing (self-hosted mode).")
     # --- End Credit Check ---

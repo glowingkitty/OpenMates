@@ -9,9 +9,26 @@ import pytest
 
 from backend.apps.ai.tasks import warm_project_runtime as runtime
 from backend.core.api.app.services.project_warm_session_directory import (
+    WarmChatScope,
     WarmProjectScope,
     WarmWorkerAddress,
 )
+
+
+@pytest.mark.asyncio
+async def test_runtime_keeps_only_the_saved_chat_lease():
+    scope = WarmChatScope(uuid4(), uuid4())
+    service = runtime.WarmProjectRuntime(WarmWorkerAddress(uuid4(), uuid4()))
+    service._worker = AsyncMock()
+    service._cache = AsyncMock()
+    service._directus = AsyncMock()
+    service._sandbox = AsyncMock()
+
+    await service._offer(scope)
+
+    service._worker.retain.assert_awaited_once_with(scope, None)
+    assert not service._sandbox.mock_calls
+    assert not service._directus.mock_calls
 
 
 @pytest.mark.asyncio

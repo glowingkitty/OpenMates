@@ -79,6 +79,30 @@ async def test_inline_routing_and_details_stored_before_dispatch(lane_admission)
     assert acks(manager) == {"routing": "accepted", "details": "accepted"}
 
 
+# contract-test: supporting surface=rest_api assertions=chats.send.immediate-admission
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("admitted_focus", "cache_focus", "expected"),
+    [(False, False, "accepted"), (False, True, "not_applied"), (True, True, "not_applied")],
+)
+async def test_unfocused_inline_context_respects_the_admitted_focus(
+    lane_admission, admitted_focus, cache_focus, expected,  # noqa: F811 (pytest resolves the imported fixture by name)
+):
+    args, manager, seen, redis = wire(lane_admission, focus=admitted_focus)
+    redis.exists = AsyncMock(return_value=int(cache_focus))
+    redis.eval = AsyncMock(wraps=redis.eval)
+    args["payload"].update(
+        inline_context_unfocused=True,
+        inline_context={"routing": {"project_focus_candidates": []}, "details": {"memory_catalog": []}},
+    )
+
+    await handler.handle_chat_turn_admit(**args)
+
+    assert seen == (["routing", "details"] if expected == "accepted" else [])
+    assert acks(manager) == {"routing": expected, "details": expected}
+    assert any(call.args[0] == context._PUT_INLINE_PHASES for call in redis.eval.call_args_list) == (expected == "accepted")
+
+
 # contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
 @pytest.mark.asyncio
 async def test_details_only_inline_with_confirmed_focus_stores_empty_routing(lane_admission):  # noqa: F811

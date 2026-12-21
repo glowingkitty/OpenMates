@@ -240,7 +240,11 @@ assertions:
   depends_on: [examples.independent_metadata]
 - id: chats.send.immediate-admission
   type: behavior
-  must: Eligible personal web and TUI submissions immediately hand off the user snapshot, clear the composer and send the encrypted durable admission with transient inference intent without waiting for its acknowledgement or unrelated context discovery. Saved turn, message, task and billing identities remain idempotent. Required private context may arrive in correlated phases, missing context fails safely, and pending encrypted recovery is retained until admission and required context are acknowledged. On the server a turn's admission and context frames never wait for the previous turn's client-encrypted post-processing metadata write on the same connection; that write runs beside the turn with all its checks, and every other chat frame still waits for it. Team human-only messages do not start AI.
+  must: Eligible personal web and TUI submissions immediately hand off the user snapshot, clear the composer and send the encrypted durable admission with transient inference intent without waiting for its acknowledgement or unrelated context discovery. Saved turn, message, task and billing identities remain idempotent. Ready Personal web routing and selection context may travel with the first admission frame. The server applies both under the same checks as separate correlated phases and confirms the Project scope used to prepare them. A fresh unfocused pair can be stored in one transaction at the binding's existing expiry, with both ciphertexts checked against the exact admitted binding. Cold, oversized or unconfirmed context may arrive in separate phases. Missing context fails safely, and pending encrypted recovery is retained until admission and required context are acknowledged. On the server a turn's admission and context frames never wait for the previous turn's client-encrypted post-processing metadata write on the same connection; that write runs beside the turn with all its checks, and every other chat frame still waits for it. Team human-only messages do not start AI.
+  depends_on: [examples.immediate_admission]
+- id: chats.send.warm-personal-worker
+  type: behavior
+  must: In development, an eligible saved Personal chat can reuse the same worker for its next turn within three idle minutes, subject to a hard server limit. The worker claims the exact durable turn again, validates current scope and credit, and completes preprocessing before requesting the main reply. The warm lease retains no prior message or authorization data. A missing, expired or unavailable lease leaves the ordinary delivery path available.
   depends_on: [examples.immediate_admission]
 - id: chats.titles.first-message-fallback
   type: behavior
@@ -567,7 +571,8 @@ assertions:
   must: Newly streamed assistant text in the web app smoothly fades from zero to full opacity in brief successive
     chunks. Earlier text remains stable rather than fading again on every update. Rendering preserves canonical
     content, Markdown structure, links, selection, copy behavior and source-order embeds. Animation does not buffer
-    incoming content, delay ordered streaming events or change terminal delivery. Reduced-motion preferences show
+    incoming content, delay ordered streaming events or change terminal delivery. The first nonempty text starts
+    rendering without waiting for the cadence used to coalesce later updates. Reduced-motion preferences show
     content immediately at full opacity.
   depends_on:
   - models.ChatStreamDelivery

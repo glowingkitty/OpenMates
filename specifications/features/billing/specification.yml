@@ -165,7 +165,7 @@ assertions:
     depends_on: [models.CreditBalance, models.CreditSettlement, examples.credit_charges, examples.settlement_concurrency]
   - id: billing.credits.personal-chat-admission
     type: behavior
-    must: A normal first-party personal chat request checks a verified positive credit balance before paid processing, without reserving credits for its main model call. The admitted request may continue into personal overdraft down to -500 under the existing settlement rules. A new request at zero or a negative balance requires added credits before it can run. Missing or unreadable balance information is recovered from the encrypted billing authority or rejects paid processing without guessing available credits. Separate anonymous, Team, workflow and subchat budget rules remain in force.
+    must: A normal first-party personal chat request checks a verified positive credit balance before paid processing, without reserving credits for its main model call. The same turn's balance read may overlap read-only setup after the worker claims the request. Paid routing and automatic top-up still pass through the existing credit gate. The admitted request may continue into personal overdraft down to -500 under the existing settlement rules. A new request at zero or a negative balance requires added credits before it can run. Missing or unreadable balance information is recovered from the encrypted billing authority or rejects paid processing without guessing available credits. Separate anonymous, Team, workflow and subchat budget rules remain in force.
     depends_on: [models.CreditBalance, examples.personal_chat_admission]
   - id: billing.credits.encrypted-authority-cache-projection
     type: invariant

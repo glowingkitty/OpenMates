@@ -29,6 +29,16 @@ export interface PreparedTaskPlanContext {
 	plan: Promise<AcceptedPlanContext | null>;
 }
 
+/** Read account-scoped metadata whose referenced versions the server checks. */
+export function readPersonalTaskPlanContext(chatId: string): PreparedTaskPlanContext {
+	return {
+		tasks: import('./relatedTaskContext')
+			.then(({ collectRelatedTaskSnapshots }) => collectRelatedTaskSnapshots(null, chatId)),
+		plan: import('./acceptedPlanContext')
+			.then(({ collectAcceptedPlanContext }) => collectAcceptedPlanContext({ chatId, teamId: null })),
+	};
+}
+
 interface Slot extends PreparedTaskPlanContext {
 	chatId: string;
 	workspace: string;
@@ -63,11 +73,7 @@ export function composerTaskPlanTyping(focusedChatId: string | null, hasText: bo
 	if (matches(slot, focusedChatId, now, REFRESH_AFTER_MS)) return;
 	const owner = scope();
 	if (!owner) { slot = null; return; }
-	// The same reads the send makes for a Personal chat (no Team scope).
-	const tasks = import('./relatedTaskContext')
-		.then(({ collectRelatedTaskSnapshots }) => collectRelatedTaskSnapshots(null, focusedChatId));
-	const plan = import('./acceptedPlanContext')
-		.then(({ collectAcceptedPlanContext }) => collectAcceptedPlanContext({ chatId: focusedChatId, teamId: null }));
+	const { tasks, plan } = readPersonalTaskPlanContext(focusedChatId);
 	// A failed read is not claimed: the send reads again and sees its error.
 	void tasks.catch(() => { if (slot?.tasks === tasks) slot = null; });
 	void plan.catch(() => { if (slot?.plan === plan) slot = null; });

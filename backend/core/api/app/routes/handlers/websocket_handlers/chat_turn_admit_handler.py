@@ -229,6 +229,13 @@ async def _handle_chat_turn_admit_impl(
             UUID(str(request["client_context_request_id"]))
         if "inline_context" in payload and not inline_context_is_valid(payload["inline_context"]):
             raise ValueError("Invalid inline context")
+        if "inline_context_unfocused" in payload and (
+            payload["inline_context_unfocused"] is not True
+            or set(payload.get("inline_context") or ()) != {"routing", "details"}
+            or "inline_context_activation_id" in payload
+            or payload.get("team_id") is not None
+        ):
+            raise ValueError("Invalid unfocused inline context")
         if "inline_context_activation_id" in payload and (
             "inline_context" not in payload
             or not isinstance(payload["inline_context_activation_id"], str)
@@ -546,6 +553,16 @@ async def _handle_chat_turn_admit_impl(
           and isinstance(acknowledgement.get("admission_commitment"), str)) else None
     if isinstance(payload.get("inline_context"), dict):
         # Same checks as the separate frames, stored before dispatch can start.
+        unfocused = payload.get("inline_context_unfocused") is True
+        may_store = bool(binding_ref)
+        if may_store and unfocused and not acknowledgement.get("project_focus"):
+            try:
+                may_store = await ProjectWriteAuthorizationService(
+                    directus_service, cache_service,
+                ).has_no_focus_binding(user_id=user_id, chat_id=payload["chat_id"])
+            except (RedisError, OSError, TimeoutError):
+                logger.info("Unfocused inline context deferred after focus lookup was unavailable")
+                may_store = False
         await store_inline_context(
             manager=manager, cache_service=cache_service, directus_service=directus_service,
             encryption_service=encryption_service, user_id=user_id,
@@ -553,8 +570,9 @@ async def _handle_chat_turn_admit_impl(
             turn_id=payload["turn_id"], message_id=payload["message_id"],
             request_id=request.get("client_context_request_id"), team_id=payload.get("team_id"),
             inline=payload["inline_context"],
-            focus_confirmed=bool(acknowledgement.get("project_focus")), bound=bool(binding_ref),
+            focus_confirmed=bool(acknowledgement.get("project_focus")), bound=may_store,
             built_for_activation=payload.get("inline_context_activation_id"),
+            built_without_focus=unfocused,
             confirmed_activation=(acknowledgement.get("project_focus") or {}).get("activation_id"),
             snapshot_confirmed=(
                 "prepared_project_inventory_revision" not in payload
