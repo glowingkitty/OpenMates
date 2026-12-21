@@ -619,7 +619,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
             guard let self else { throw CancellationError() }
             let publicKey = NotificationPreviewCrypto.loadOrCreatePublicKey()
             var body: [String: Any] = [
-                "token": token, "platform": "apns", "environment": Self.apnsEnvironment,
+                "token": token, "platform": Self.apnsPlatform, "environment": Self.apnsEnvironment,
                 "encryption_version": NotificationPreviewCrypto.encryptionVersion,
                 "device_id": Self.installationID
             ]
@@ -1224,6 +1224,14 @@ final class PushNotificationManager: NSObject, ObservableObject {
             )
         }
         return created
+    }
+
+    static var apnsPlatform: String {
+        #if os(macOS)
+        "macos"
+        #else
+        "ios"
+        #endif
     }
 
     private static var apnsEnvironment: String {

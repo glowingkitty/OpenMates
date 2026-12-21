@@ -134,7 +134,7 @@ final class WebShellBridge: NSObject {
             "device_id": registration.deviceID,
             "environment": registration.environment,
             "encryption_version": registration.encryptionVersion,
-            "platform": "apns"
+            "platform": PushNotificationManager.apnsPlatform
         ]
         if let token = registration.token { reply["token"] = token }
         if let key = registration.publicKey { reply["notification_public_key"] = key }

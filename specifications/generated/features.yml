@@ -21089,6 +21089,7 @@ features:
         counted: 8
       key_tests: []
       e2e_tests:
+      - apple/OpenMatesMacUITests/NotificationServicePackagingTests.swift
       - apple/OpenMatesUITests/BackgroundChatNotificationUITests.swift
       - apple/OpenMatesUITests/ChatNavigationParityUITests.swift
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift

@@ -133,7 +133,7 @@ assertions:
   - id: apple-notifications.preview.readable
     type: behavior
     must: >-
-      A device-encrypted chat notification shows the chat title as its title. Its body shows only the
+      On iPhone, iPad and Mac, a device-encrypted chat notification shows the chat title as its title. Its body shows only the
       message text: the first lines of the answer in plain text with line breaks preserved. No Mate or
       assistant name appears in the title or the body, for chat replies, Workflow outputs and locally
       scheduled completions alike. A brand-new chat whose title is generated

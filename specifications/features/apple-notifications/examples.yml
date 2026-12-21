@@ -27,6 +27,11 @@ payload_privacy:
     given: The user starts a new chat asking for the latest AI headlines and locks the iPhone before a title exists.
     when: The answer finishes and its chat title is generated a moment later.
     then: The notification shows the generated chat title as the title and the start of the answer as the body, never the generic OpenMates title.
+  - id: mac-chat-preview-and-open
+    assertion_ids: [apple-notifications.preview.readable, apple-notifications.payload.privacy-safe]
+    given: Both preview options are enabled and a reply in Garden planning notes starts with a code block followed by “The script waters the raised beds.”
+    when: The signed-in Mac receives the chat notification while OpenMates is closed, then the user clicks the notification.
+    then: The Mac displays Garden planning notes as the title and “[Code] The script waters the raised beds.” as the body, without the Mate name. Clicking opens Garden planning notes. APNs receives only the generic alert and ciphertext sealed for the Mac.
   - id: background-app-completion
     given: George finishes an answer in Garden planning notes while the background app still receives chat updates.
     when: The iPhone schedules a notification and confirms that the account allows both preview fields.

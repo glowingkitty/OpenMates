@@ -991,6 +991,7 @@
 		71C8113F5B9B4BEDCB08995A /* ProjectRemoteFileFullscreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 349CECC9AAEE70EC448DB930 /* ProjectRemoteFileFullscreenView.swift */; };
 		71D83B78DA5563DD48E7F6BA /* WhistleNativeBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A84EB0B09F6E5BC651FFD704 /* WhistleNativeBridge.swift */; };
 		71E45A9E2BE0FECD1F61E696 /* SettingsMacShellParityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0390B2EB098F2F2998A4E68F /* SettingsMacShellParityUITests.swift */; };
+		71F7B620A731B8B4F59D4C94 /* NotificationServicePackagingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03A9364D96F18B80CB0E7375 /* NotificationServicePackagingTests.swift */; };
 		720B947B1D7CA1D365566D49 /* WorkflowDetailHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C93B617CEA7F159625AFF05C /* WorkflowDetailHeader.swift */; };
 		720DD5483081D40A5E4D12D8 /* ShoppingSearchIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C43AE239545241C55857E2B /* ShoppingSearchIntent.swift */; };
 		721D7C55877098B7252A6BB0 /* DevSignupFlowFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A85BBC3705739B9A76AAC728 /* DevSignupFlowFixture.swift */; };
@@ -2265,6 +2266,7 @@ C2B8C9B3D828780727E26D23 /* ProjectChecksModelTests.swift */ = {isa = PBXFileRef
 		02D357C1960FDACDF812A1CC /* ProjectRemoteSourceClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectRemoteSourceClient.swift; sourceTree = "<group>"; };
 		02E330F991D3B61F74D7827A /* OpenMatesNotificationServiceMacOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OpenMatesNotificationServiceMacOS.entitlements; sourceTree = "<group>"; };
 		0390B2EB098F2F2998A4E68F /* SettingsMacShellParityUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsMacShellParityUITests.swift; sourceTree = "<group>"; };
+		03A9364D96F18B80CB0E7375 /* NotificationServicePackagingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationServicePackagingTests.swift; sourceTree = "<group>"; };
 		03C798AE033E086573BC257A /* TasksWidgetStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksWidgetStrings.swift; sourceTree = "<group>"; };
 		03D3A7D2378D0282470FB1BD /* AccessibilityModifiers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityModifiers.swift; sourceTree = "<group>"; };
 		03F6A73487EB67E6734E689D /* EmbedGrouping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbedGrouping.swift; sourceTree = "<group>"; };
@@ -4872,6 +4874,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 		B304D79C2F549AE155263A51 /* OpenMatesMacUITests */ = {
 			isa = PBXGroup;
 			children = (
+				03A9364D96F18B80CB0E7375 /* NotificationServicePackagingTests.swift */,
 				2A7E32140A0F926610DA97C8 /* SettingsMacPrivacyParityUITests.swift */,
 				7DD5FAE6785AA98FD7A4E13F /* SettingsMacSecurityParityUITests.swift */,
 				0390B2EB098F2F2998A4E68F /* SettingsMacShellParityUITests.swift */,
@@ -7162,6 +7165,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				C002BE9212C042EA1A01E400 /* RealAccountUITestSupport.swift in Sources */,
 				946161DD3504AE35C3734705 /* ChatHistoryMacParityUITests.swift in Sources */,
 				C8B5A508A54D249CF3FF3612 /* MacMenuBarQuickCaptureUITests.swift in Sources */,
+				71F7B620A731B8B4F59D4C94 /* NotificationServicePackagingTests.swift in Sources */,
 				E507121191A7189E161EEB8F /* SettingsMacPrivacyParityUITests.swift in Sources */,
 				1355536DF035D86BDAA71B4C /* SettingsMacSecurityParityUITests.swift in Sources */,
 				71E45A9E2BE0FECD1F61E696 /* SettingsMacShellParityUITests.swift in Sources */,
