@@ -133,6 +133,10 @@ MAC_STARTUP_BENCHMARK_SPECS = {
 MAC_LAUNCH_NAVIGATION_SPEC = (
     "OpenMatesMacUITests/ChatFlowRealAccountUITests/testSplitViewLaunchLeavesRecentChatClosedUntilTapped"
 )
+MAC_UI_SPECS = (
+    MAC_LAUNCH_NAVIGATION_SPEC,
+    "OpenMatesMacUITests/NotificationServicePackagingTests/testMacAppEmbedsNotificationService",
+)
 REALISTIC_CHAT_OPEN_BENCHMARK = "OpenMatesUITests/RealisticChatOpenBenchUITests"
 PERSONAL_CREDENTIAL_KEYS = tuple(
     f"OPENMATES_PERSONAL_TEST_ACOUNT_{suffix}" for suffix in ("EMAIL", "PASSWORD", "OTP_KEY")
@@ -297,7 +301,7 @@ def validate_specs(mode: str, specs: list[str]) -> list[str]:
             raise ValueError("apple-unit target 'all' cannot be combined with others")
         return list(specs)
     if mode == "apple-ui":
-        if startup_benchmark_platform(specs) == "macOS" or specs == [MAC_LAUNCH_NAVIGATION_SPEC]:
+        if startup_benchmark_platform(specs) == "macOS" or (len(specs) == 1 and specs[0] in MAC_UI_SPECS):
             return list(specs)
         if not is_ipad_ui(specs) and any(is_ipad_ui([spec]) for spec in specs if isinstance(spec, str)):
             raise ValueError("iPad simulator tests require their own simulator lane")
@@ -309,7 +313,8 @@ def validate_specs(mode: str, specs: list[str]) -> list[str]:
         ):
             raise ValueError(
                 f"apple-ui targets must be 1-{MAX_UI_SPECS} OpenMatesUITests/<Class>[/<test>] selectors "
-                "or, without mixing, OpenMatesWatchUITests/<Class>[/<test>] selectors"
+                "or, without mixing, OpenMatesWatchUITests/<Class>[/<test>] selectors "
+                "or one supported OpenMatesMacUITests selector"
             )
         return list(specs)
     raise ValueError("Unknown Apple CI mode")
@@ -388,8 +393,8 @@ def xcode_plan(
         for spec in only
     )
     mac_startup = startup_platform == "macOS"
-    mac_navigation = mode == "apple-ui" and specs == [MAC_LAUNCH_NAVIGATION_SPEC]
-    mac_ui = mac_startup or mac_navigation
+    mac_fixture = mode == "apple-ui" and len(specs) == 1 and specs[0] in MAC_UI_SPECS
+    mac_ui = mac_startup or mac_fixture
     allowance = STARTUP_TEST_ALLOWANCE_SECONDS if startup_platform else TEST_ALLOWANCE_SECONDS
     watch = mode == "apple-ui" and is_watch_ui(specs)
     scheme = scheme_override or ("OpenMates_macOS" if mac_ui else WATCH_SCHEME if watch else "OpenMates_iOS")
