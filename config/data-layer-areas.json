@@ -1,0 +1,1084 @@
+{
+  "areas": {
+    "account-profile": {
+      "list_settings": {},
+      "migration_through": "0026_account_profile_writer.sql",
+      "requires": {
+        "area": "reads",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_PROFILE_WRITE_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_PROFILE_WRITE_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_profile_write",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_PROFILE_DATABASE_URL",
+          "login": "openmates_account_profile_writer",
+          "token_env": "OPENMATES_DATA_ACCOUNT_PROFILE_TOKEN"
+        }
+      ]
+    },
+    "account-security-metadata": {
+      "list_settings": {},
+      "migration_through": "0042_account_security_metadata.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_SECURITY_METADATA_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_SECURITY_METADATA_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_security_metadata",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL",
+          "login": "openmates_account_security_metadata",
+          "token_env": "OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_TOKEN"
+        }
+      ]
+    },
+    "account-session-login": {
+      "list_settings": {},
+      "migration_through": "0048_account_session_login.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_SESSION_LOGIN_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_SESSION_LOGIN_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_session_login",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_DATABASE_URL",
+          "login": "openmates_account_session_login",
+          "token_env": "OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_TOKEN"
+        }
+      ]
+    },
+    "account-session-refresh": {
+      "list_settings": {},
+      "migration_through": "0041_account_session_refresh.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_SESSION_REFRESH_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_SESSION_REFRESH_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_session_refresh",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL",
+          "login": "openmates_account_session_refresh",
+          "token_env": "OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_TOKEN"
+        }
+      ]
+    },
+    "billing-items": {
+      "list_settings": {},
+      "migration_through": "0029_billing_item_writer.sql",
+      "requires": {
+        "area": "reads",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_BILLING_ITEMS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_BILLING_ITEMS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_billing_items_write",
+          "database_url_env": "OPENMATES_DATA_BILLING_ITEMS_WRITE_DATABASE_URL",
+          "login": "openmates_billing_item_writer",
+          "token_env": "OPENMATES_DATA_BILLING_ITEMS_WRITE_TOKEN"
+        }
+      ]
+    },
+    "chat": {
+      "list_settings": {
+        "OPENMATES_DATA_ITEMS_COLLECTIONS": [
+          "chats",
+          "messages",
+          "drafts",
+          "embeds",
+          "embed_keys",
+          "chat_key_wrappers",
+          "new_chat_suggestions",
+          "usage",
+          "usage_monthly_api_key_summaries",
+          "usage_monthly_app_summaries",
+          "usage_monthly_chat_summaries",
+          "usage_daily_api_key_summaries",
+          "usage_daily_app_summaries",
+          "usage_daily_chat_summaries"
+        ],
+        "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": [
+          "chats",
+          "messages",
+          "drafts",
+          "embeds",
+          "embed_keys",
+          "chat_key_wrappers",
+          "new_chat_suggestions",
+          "usage",
+          "usage_monthly_api_key_summaries",
+          "usage_monthly_app_summaries",
+          "usage_monthly_chat_summaries",
+          "usage_daily_api_key_summaries",
+          "usage_daily_app_summaries",
+          "usage_daily_chat_summaries"
+        ]
+      },
+      "migration_through": null,
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_MESSAGE_WINDOW_BACKEND": "directus",
+          "OPENMATES_CHAT_SYNC_FEED_BACKEND": "directus",
+          "OPENMATES_DATA_ITEMS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_MESSAGE_WINDOW_BACKEND": "rust",
+          "OPENMATES_CHAT_SYNC_FEED_BACKEND": "rust",
+          "OPENMATES_DATA_ITEMS_BACKEND": "rust",
+          "OPENMATES_DATA_ITEMS_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries",
+          "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_items_read",
+          "database_url_env": "OPENMATES_DATA_ITEMS_DATABASE_URL",
+          "login": "openmates_items_reader",
+          "token_env": "OPENMATES_DATA_ITEMS_TOKEN"
+        },
+        {
+          "access_group": "om_data_items_write",
+          "database_url_env": "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL",
+          "login": "openmates_items_writer",
+          "token_env": "OPENMATES_DATA_ITEMS_WRITE_TOKEN"
+        },
+        {
+          "access_group": "om_data_chat_message_window_read",
+          "database_url_env": "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL",
+          "login": "openmates_chat_window_reader",
+          "token_env": "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN"
+        },
+        {
+          "access_group": "om_data_chat_sync_read",
+          "database_url_env": "OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL",
+          "login": "openmates_chat_sync_reader",
+          "token_env": "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN"
+        }
+      ]
+    },
+    "chat-message-version": {
+      "list_settings": {},
+      "migration_through": "0036_chat_message_version_writer.sql",
+      "requires": {
+        "area": "chat",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_MESSAGE_VERSION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_MESSAGE_VERSION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_message_version",
+          "database_url_env": "OPENMATES_DATA_CHAT_MESSAGE_VERSION_DATABASE_URL",
+          "login": "openmates_chat_message_version_writer",
+          "token_env": "OPENMATES_DATA_CHAT_MESSAGE_VERSION_TOKEN"
+        }
+      ]
+    },
+    "chat-queue-reads": {
+      "list_settings": {},
+      "migration_through": "0035_chat_queue_reader.sql",
+      "requires": {
+        "area": "chat",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_QUEUE_READ_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_QUEUE_READ_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_queue_read",
+          "database_url_env": "OPENMATES_DATA_CHAT_QUEUE_READ_DATABASE_URL",
+          "login": "openmates_chat_queue_reader",
+          "token_env": "OPENMATES_DATA_CHAT_QUEUE_READ_TOKEN"
+        }
+      ]
+    },
+    "chat-recovery-status": {
+      "list_settings": {},
+      "migration_through": "0033_chat_recovery_status_reader.sql",
+      "requires": {
+        "area": "chat",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_RECOVERY_STATUS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_RECOVERY_STATUS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_recovery_status",
+          "database_url_env": "OPENMATES_DATA_CHAT_RECOVERY_STATUS_DATABASE_URL",
+          "login": "openmates_chat_recovery_status_reader",
+          "token_env": "OPENMATES_DATA_CHAT_RECOVERY_STATUS_TOKEN"
+        }
+      ]
+    },
+    "chat-sync-retention": {
+      "list_settings": {},
+      "migration_through": "0038_chat_sync_retention.sql",
+      "requires": null,
+      "routing": {
+        "directus": {},
+        "rust": {}
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_sync_retention",
+          "database_url_env": "OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL",
+          "login": "openmates_chat_sync_retention",
+          "token_env": null
+        }
+      ]
+    },
+    "email-feedback": {
+      "list_settings": {},
+      "migration_through": "0025_email_feedback_writer.sql",
+      "requires": {
+        "area": "reads",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_EMAIL_FEEDBACK_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_EMAIL_FEEDBACK_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_items_write",
+          "database_url_env": "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL",
+          "login": "openmates_items_writer",
+          "token_env": "OPENMATES_DATA_ITEMS_WRITE_TOKEN"
+        },
+        {
+          "access_group": "om_data_email_feedback_write",
+          "database_url_env": "OPENMATES_DATA_EMAIL_FEEDBACK_DATABASE_URL",
+          "login": "openmates_email_feedback_writer",
+          "token_env": "OPENMATES_DATA_EMAIL_FEEDBACK_TOKEN"
+        }
+      ]
+    },
+    "embed-scoped-reads": {
+      "list_settings": {},
+      "migration_through": "0032_embed_scoped_reader.sql",
+      "requires": {
+        "area": "reads",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_EMBED_SCOPED_READ_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_EMBED_SCOPED_READ_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_embed_scoped_read",
+          "database_url_env": "OPENMATES_DATA_EMBED_SCOPED_READ_DATABASE_URL",
+          "login": "openmates_embed_scoped_reader",
+          "token_env": "OPENMATES_DATA_EMBED_SCOPED_READ_TOKEN"
+        }
+      ]
+    },
+    "files": {
+      "list_settings": {
+        "OPENMATES_DATA_ITEMS_COLLECTIONS": [
+          "chats",
+          "messages",
+          "drafts",
+          "embeds",
+          "embed_keys",
+          "chat_key_wrappers",
+          "new_chat_suggestions",
+          "usage",
+          "usage_monthly_api_key_summaries",
+          "usage_monthly_app_summaries",
+          "usage_monthly_chat_summaries",
+          "usage_daily_api_key_summaries",
+          "usage_daily_app_summaries",
+          "usage_daily_chat_summaries",
+          "assistant_speech_manifests",
+          "assistant_speech_segments",
+          "upload_files",
+          "image_enhance_jobs"
+        ],
+        "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": [
+          "chats",
+          "messages",
+          "drafts",
+          "embeds",
+          "embed_keys",
+          "chat_key_wrappers",
+          "new_chat_suggestions",
+          "usage",
+          "usage_monthly_api_key_summaries",
+          "usage_monthly_app_summaries",
+          "usage_monthly_chat_summaries",
+          "usage_daily_api_key_summaries",
+          "usage_daily_app_summaries",
+          "usage_daily_chat_summaries",
+          "assistant_speech_manifests",
+          "assistant_speech_segments",
+          "upload_files",
+          "image_enhance_jobs"
+        ]
+      },
+      "migration_through": null,
+      "requires": {
+        "area": "voice",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_DATA_ITEMS_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments",
+          "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments"
+        },
+        "rust": {
+          "OPENMATES_DATA_ITEMS_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments,upload_files,image_enhance_jobs",
+          "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments,upload_files,image_enhance_jobs"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_items_read",
+          "database_url_env": "OPENMATES_DATA_ITEMS_DATABASE_URL",
+          "login": "openmates_items_reader",
+          "token_env": "OPENMATES_DATA_ITEMS_TOKEN"
+        },
+        {
+          "access_group": "om_data_items_write",
+          "database_url_env": "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL",
+          "login": "openmates_items_writer",
+          "token_env": "OPENMATES_DATA_ITEMS_WRITE_TOKEN"
+        }
+      ]
+    },
+    "inference-dispatch-receipt": {
+      "list_settings": {},
+      "migration_through": "0043_inference_dispatch_receipt.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_INFERENCE_DISPATCH_RECEIPT_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_INFERENCE_DISPATCH_RECEIPT_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_inference_dispatch_receipt",
+          "database_url_env": "OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL",
+          "login": "openmates_inference_dispatch_receipt",
+          "token_env": "OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_TOKEN"
+        }
+      ]
+    },
+    "personal-charge-read": {
+      "list_settings": {},
+      "migration_through": "0034_personal_charge_receipt.sql",
+      "requires": {
+        "area": "reads",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_PERSONAL_CHARGE_READ_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_PERSONAL_CHARGE_READ_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_personal_charge_read",
+          "database_url_env": "OPENMATES_DATA_PERSONAL_CHARGE_READ_DATABASE_URL",
+          "login": "openmates_personal_charge_reader",
+          "token_env": "OPENMATES_DATA_PERSONAL_CHARGE_READ_TOKEN"
+        }
+      ]
+    },
+    "personal-charge-write": {
+      "list_settings": {},
+      "migration_through": "0050_personal_charge_writer.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_PERSONAL_CHARGE_WRITE_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_PERSONAL_CHARGE_WRITE_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_personal_charge_write",
+          "database_url_env": "OPENMATES_DATA_PERSONAL_CHARGE_WRITE_DATABASE_URL",
+          "login": "openmates_personal_charge_writer",
+          "token_env": "OPENMATES_DATA_PERSONAL_CHARGE_WRITE_TOKEN"
+        }
+      ]
+    },
+    "personal-refund": {
+      "list_settings": {},
+      "migration_through": "0040_personal_refund_writer.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_PERSONAL_REFUND_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_PERSONAL_REFUND_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_personal_refund",
+          "database_url_env": "OPENMATES_DATA_PERSONAL_REFUND_DATABASE_URL",
+          "login": "openmates_personal_refund_writer",
+          "token_env": "OPENMATES_DATA_PERSONAL_REFUND_TOKEN"
+        }
+      ]
+    },
+    "privacy-snapshot": {
+      "list_settings": {},
+      "migration_through": "0023_personal_privacy_snapshot.sql",
+      "requires": {
+        "area": "reads",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_PRIVACY_SNAPSHOT_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_PRIVACY_SNAPSHOT_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_privacy_snapshot",
+          "database_url_env": "OPENMATES_DATA_PRIVACY_SNAPSHOT_DATABASE_URL",
+          "login": "openmates_privacy_snapshot_reader",
+          "token_env": "OPENMATES_DATA_PRIVACY_SNAPSHOT_TOKEN"
+        }
+      ]
+    },
+    "project-task-chat-deletion": {
+      "list_settings": {},
+      "migration_through": "0039_project_task_chat_deletion.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_PROJECT_TASK_CHAT_DELETION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_PROJECT_TASK_CHAT_DELETION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_project_task_chat_deletion",
+          "database_url_env": "OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_DATABASE_URL",
+          "login": "openmates_project_task_chat_deletion",
+          "token_env": "OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_TOKEN"
+        }
+      ]
+    },
+    "project-task-sync-snapshot": {
+      "list_settings": {},
+      "migration_through": "0046_project_task_sync_snapshot.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_PROJECT_TASK_SYNC_SNAPSHOT_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_PROJECT_TASK_SYNC_SNAPSHOT_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_project_task_sync_snapshot",
+          "database_url_env": "OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_DATABASE_URL",
+          "login": "openmates_project_task_sync_snapshot",
+          "token_env": "OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_TOKEN"
+        }
+      ]
+    },
+    "provider-spend": {
+      "list_settings": {},
+      "migration_through": "0045_provider_spend_writer.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_PROVIDER_SPEND_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_PROVIDER_SPEND_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_provider_spend_read",
+          "database_url_env": "OPENMATES_DATA_PROVIDER_SPEND_READ_DATABASE_URL",
+          "login": "openmates_provider_spend_reader",
+          "token_env": "OPENMATES_DATA_PROVIDER_SPEND_READ_TOKEN"
+        },
+        {
+          "access_group": "om_data_provider_spend_write",
+          "database_url_env": "OPENMATES_DATA_PROVIDER_SPEND_WRITE_DATABASE_URL",
+          "login": "openmates_provider_spend_writer",
+          "token_env": "OPENMATES_DATA_PROVIDER_SPEND_WRITE_TOKEN"
+        }
+      ]
+    },
+    "reads": {
+      "list_settings": {
+        "OPENMATES_DATA_ITEMS_COLLECTIONS": [
+          "*"
+        ]
+      },
+      "migration_through": null,
+      "requires": {
+        "area": "files",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_DATA_ITEMS_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments,upload_files,image_enhance_jobs"
+        },
+        "rust": {
+          "OPENMATES_DATA_ITEMS_COLLECTIONS": "*"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_items_read",
+          "database_url_env": "OPENMATES_DATA_ITEMS_DATABASE_URL",
+          "login": "openmates_items_reader",
+          "token_env": "OPENMATES_DATA_ITEMS_TOKEN"
+        }
+      ]
+    },
+    "server-admin-projection": {
+      "list_settings": {},
+      "migration_through": "0037_server_admin_account_projection.sql",
+      "requires": {
+        "area": "server-admins",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_SERVER_ADMIN_PROJECTION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_SERVER_ADMIN_PROJECTION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_server_admin_projection",
+          "database_url_env": "OPENMATES_DATA_SERVER_ADMIN_PROJECTION_DATABASE_URL",
+          "login": "openmates_server_admin_projection",
+          "token_env": "OPENMATES_DATA_SERVER_ADMIN_PROJECTION_TOKEN"
+        }
+      ]
+    },
+    "server-admins": {
+      "list_settings": {},
+      "migration_through": "0024_items_write_accountability.sql",
+      "requires": {
+        "area": "reads",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_SERVER_ADMIN_WRITE_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_SERVER_ADMIN_WRITE_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_server_admin_write",
+          "database_url_env": "OPENMATES_DATA_SERVER_ADMIN_DATABASE_URL",
+          "login": "openmates_server_admin_writer",
+          "token_env": "OPENMATES_DATA_SERVER_ADMIN_TOKEN"
+        }
+      ]
+    },
+    "session-revocation": {
+      "list_settings": {},
+      "migration_through": "0028_session_revocation.sql",
+      "requires": {
+        "area": "reads",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_SESSION_REVOCATION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_SESSION_REVOCATION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_session_revoke",
+          "database_url_env": "OPENMATES_DATA_SESSION_REVOCATION_DATABASE_URL",
+          "login": "openmates_session_revoker",
+          "token_env": "OPENMATES_DATA_SESSION_REVOCATION_TOKEN"
+        }
+      ]
+    },
+    "specification-write": {
+      "list_settings": {},
+      "migration_through": "0047_specification_writer.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_SPECIFICATION_WRITE_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_SPECIFICATION_WRITE_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_specification_write",
+          "database_url_env": "OPENMATES_DATA_SPECIFICATION_WRITE_DATABASE_URL",
+          "login": "openmates_specification_writer",
+          "token_env": "OPENMATES_DATA_SPECIFICATION_WRITE_TOKEN"
+        }
+      ]
+    },
+    "storage-metering": {
+      "list_settings": {},
+      "migration_through": "0049_storage_usage_metering.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_STORAGE_METERING_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_STORAGE_METERING_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_storage_metering",
+          "database_url_env": "OPENMATES_DATA_STORAGE_METERING_DATABASE_URL",
+          "login": "openmates_storage_metering",
+          "token_env": "OPENMATES_DATA_STORAGE_METERING_TOKEN"
+        }
+      ]
+    },
+    "sync-hints": {
+      "list_settings": {},
+      "migration_through": "0030_sync_commit_listener.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_SYNC_HINTS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_SYNC_HINTS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_sync_commit_listener",
+          "database_url_env": "OPENMATES_DATA_SYNC_HINTS_DATABASE_URL",
+          "login": "openmates_sync_commit_listener",
+          "token_env": "OPENMATES_DATA_SYNC_HINTS_TOKEN"
+        }
+      ]
+    },
+    "voice": {
+      "list_settings": {
+        "OPENMATES_DATA_ITEMS_COLLECTIONS": [
+          "chats",
+          "messages",
+          "drafts",
+          "embeds",
+          "embed_keys",
+          "chat_key_wrappers",
+          "new_chat_suggestions",
+          "usage",
+          "usage_monthly_api_key_summaries",
+          "usage_monthly_app_summaries",
+          "usage_monthly_chat_summaries",
+          "usage_daily_api_key_summaries",
+          "usage_daily_app_summaries",
+          "usage_daily_chat_summaries",
+          "assistant_speech_manifests",
+          "assistant_speech_segments"
+        ],
+        "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": [
+          "chats",
+          "messages",
+          "drafts",
+          "embeds",
+          "embed_keys",
+          "chat_key_wrappers",
+          "new_chat_suggestions",
+          "usage",
+          "usage_monthly_api_key_summaries",
+          "usage_monthly_app_summaries",
+          "usage_monthly_chat_summaries",
+          "usage_daily_api_key_summaries",
+          "usage_daily_app_summaries",
+          "usage_daily_chat_summaries",
+          "assistant_speech_manifests",
+          "assistant_speech_segments"
+        ]
+      },
+      "migration_through": null,
+      "requires": {
+        "area": "chat",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_DATA_ITEMS_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries",
+          "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries"
+        },
+        "rust": {
+          "OPENMATES_DATA_ITEMS_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments",
+          "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_items_read",
+          "database_url_env": "OPENMATES_DATA_ITEMS_DATABASE_URL",
+          "login": "openmates_items_reader",
+          "token_env": "OPENMATES_DATA_ITEMS_TOKEN"
+        },
+        {
+          "access_group": "om_data_items_write",
+          "database_url_env": "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL",
+          "login": "openmates_items_writer",
+          "token_env": "OPENMATES_DATA_ITEMS_WRITE_TOKEN"
+        }
+      ]
+    },
+    "workflow-authoring-reads": {
+      "list_settings": {},
+      "migration_through": "0027_workflow_authoring_reads.sql",
+      "requires": {
+        "area": "reads",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_WORKFLOW_AUTHORING_READ_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_WORKFLOW_AUTHORING_READ_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_workflow_authoring_read",
+          "database_url_env": "OPENMATES_DATA_WORKFLOW_AUTHORING_READ_DATABASE_URL",
+          "login": "openmates_workflow_authoring_reader",
+          "token_env": "OPENMATES_DATA_WORKFLOW_AUTHORING_READ_TOKEN"
+        }
+      ]
+    },
+    "workflow-run-status": {
+      "list_settings": {},
+      "migration_through": "0031_workflow_run_status.sql",
+      "requires": {
+        "area": "reads",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_WORKFLOW_RUN_STATUS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_WORKFLOW_RUN_STATUS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_workflow_run_status",
+          "database_url_env": "OPENMATES_DATA_WORKFLOW_RUN_STATUS_DATABASE_URL",
+          "login": "openmates_workflow_run_status_writer",
+          "token_env": "OPENMATES_DATA_WORKFLOW_RUN_STATUS_TOKEN"
+        }
+      ]
+    },
+    "workflow-writes": {
+      "list_settings": {
+        "OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS": [
+          "workflow_assistant_proposals",
+          "workflow_chat_notifications",
+          "workflow_encrypted_blobs",
+          "workflow_input_events",
+          "workflow_input_mutations",
+          "workflow_input_sessions",
+          "workflow_runs",
+          "workflow_template_projections",
+          "workflow_triggers"
+        ]
+      },
+      "migration_through": "0024_items_write_accountability.sql",
+      "requires": {
+        "area": "writes",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS": ""
+        },
+        "rust": {
+          "OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS": "workflow_assistant_proposals,workflow_chat_notifications,workflow_encrypted_blobs,workflow_input_events,workflow_input_mutations,workflow_input_sessions,workflow_runs,workflow_template_projections,workflow_triggers"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_items_write",
+          "database_url_env": "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL",
+          "login": "openmates_items_writer",
+          "token_env": "OPENMATES_DATA_ITEMS_WRITE_TOKEN"
+        }
+      ]
+    },
+    "writes": {
+      "list_settings": {
+        "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": [
+          "chats",
+          "messages",
+          "drafts",
+          "embeds",
+          "embed_keys",
+          "chat_key_wrappers",
+          "new_chat_suggestions",
+          "usage",
+          "usage_monthly_api_key_summaries",
+          "usage_monthly_app_summaries",
+          "usage_monthly_chat_summaries",
+          "usage_daily_api_key_summaries",
+          "usage_daily_app_summaries",
+          "usage_daily_chat_summaries",
+          "assistant_speech_manifests",
+          "assistant_speech_segments",
+          "upload_files",
+          "image_enhance_jobs",
+          "projects",
+          "project_commits",
+          "project_folders",
+          "project_items",
+          "project_settings",
+          "project_sources",
+          "chat_message_archive_rollout",
+          "storage_region_health",
+          "browser_sessions",
+          "storage_deletion_tombstones",
+          "daily_inspiration_pool",
+          "user_chat_preferences",
+          "user_tasks",
+          "web_analytics_daily",
+          "session_security_states",
+          "connected_accounts",
+          "workspace_change_sets",
+          "workspace_change_entries",
+          "user_task_activity",
+          "server_stats_global_monthly",
+          "server_stats_global_daily",
+          "account_contact_emails",
+          "storage_replication_jobs",
+          "email_deliveries",
+          "browser_pool",
+          "browser_pool_claims",
+          "account_chat_keys",
+          "api_key_devices",
+          "api_keys",
+          "connected_account_operation_journal",
+          "encryption_keys",
+          "health_events",
+          "ignored_emails",
+          "issues",
+          "live_item_updates",
+          "onboarding_usecases",
+          "pair_session_deadlines",
+          "project_key_wrappers",
+          "reminders",
+          "team_access_requests",
+          "team_invites",
+          "team_key_wrappers",
+          "team_memberships",
+          "teams",
+          "team_usage_events",
+          "usage_period_rollups",
+          "user_app_settings_and_memories",
+          "user_passkeys",
+          "user_plan_acceptance_criteria",
+          "user_plan_assumptions",
+          "user_plan_check_links",
+          "user_plan_execution_contexts",
+          "user_plan_key_wrappers",
+          "user_plan_learnings",
+          "user_plan_reference_patterns",
+          "user_plan_revisions",
+          "user_plans",
+          "user_plan_verification_runs",
+          "user_plan_verifications",
+          "user_task_execution_contexts",
+          "user_task_key_wrappers",
+          "user_work_dependencies",
+          "webhooks",
+          "workspace_change_archives",
+          "signup_funnel_daily",
+          "workflow_chat_deliveries",
+          "daily_inspiration_defaults"
+        ]
+      },
+      "migration_through": "0024_items_write_accountability.sql",
+      "requires": {
+        "area": "reads",
+        "target": "rust"
+      },
+      "routing": {
+        "directus": {
+          "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments,upload_files,image_enhance_jobs"
+        },
+        "rust": {
+          "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments,upload_files,image_enhance_jobs,projects,project_commits,project_folders,project_items,project_settings,project_sources,chat_message_archive_rollout,storage_region_health,browser_sessions,storage_deletion_tombstones,daily_inspiration_pool,user_chat_preferences,user_tasks,web_analytics_daily,session_security_states,connected_accounts,workspace_change_sets,workspace_change_entries,user_task_activity,server_stats_global_monthly,server_stats_global_daily,account_contact_emails,storage_replication_jobs,email_deliveries,browser_pool,browser_pool_claims,account_chat_keys,api_key_devices,api_keys,connected_account_operation_journal,encryption_keys,health_events,ignored_emails,issues,live_item_updates,onboarding_usecases,pair_session_deadlines,project_key_wrappers,reminders,team_access_requests,team_invites,team_key_wrappers,team_memberships,teams,team_usage_events,usage_period_rollups,user_app_settings_and_memories,user_passkeys,user_plan_acceptance_criteria,user_plan_assumptions,user_plan_check_links,user_plan_execution_contexts,user_plan_key_wrappers,user_plan_learnings,user_plan_reference_patterns,user_plan_revisions,user_plans,user_plan_verification_runs,user_plan_verifications,user_task_execution_contexts,user_task_key_wrappers,user_work_dependencies,webhooks,workspace_change_archives,signup_funnel_daily,workflow_chat_deliveries,daily_inspiration_defaults"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_items_write",
+          "database_url_env": "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL",
+          "login": "openmates_items_writer",
+          "token_env": "OPENMATES_DATA_ITEMS_WRITE_TOKEN"
+        }
+      ]
+    }
+  },
+  "migrations": [
+    "0001_workload_roles.sql",
+    "0002_chat_preference_reader.sql",
+    "0003_upload_image_index.sql",
+    "0004_chat_preference_writer.sql",
+    "0005_chat_cleanup_gate.sql",
+    "0006_chat_cleanup_voice_state.sql",
+    "0007_personal_chat_draft.sql",
+    "0008_items_gateway.sql",
+    "0009_chat_message_window.sql",
+    "0010_chat_sync_reader.sql",
+    "0011_items_gateway_writer.sql",
+    "0012_items_gateway_user_policies.sql",
+    "0013_items_gateway_chat_delete_trigger.sql",
+    "0014_items_gateway_voice_writer.sql",
+    "0015_items_gateway_files_writer.sql",
+    "0016_items_gateway_everyday_writer.sql",
+    "0017_items_gateway_trigger_side_tables.sql",
+    "0018_items_gateway_project_writer.sql",
+    "0019_items_gateway_stats_delivery_writer.sql",
+    "0020_items_gateway_workflow_writer.sql",
+    "0021_server_admin_grants.sql",
+    "0022_workflow_assistant_proposal_writer.sql",
+    "0023_personal_privacy_snapshot.sql",
+    "0024_items_write_accountability.sql",
+    "0025_email_feedback_writer.sql",
+    "0026_account_profile_writer.sql",
+    "0027_workflow_authoring_reads.sql",
+    "0028_session_revocation.sql",
+    "0029_billing_item_writer.sql",
+    "0030_sync_commit_listener.sql",
+    "0031_workflow_run_status.sql",
+    "0032_embed_scoped_reader.sql",
+    "0033_chat_recovery_status_reader.sql",
+    "0034_personal_charge_receipt.sql",
+    "0035_chat_queue_reader.sql",
+    "0036_chat_message_version_writer.sql",
+    "0037_server_admin_account_projection.sql",
+    "0038_chat_sync_retention.sql",
+    "0039_project_task_chat_deletion.sql",
+    "0040_personal_refund_writer.sql",
+    "0041_account_session_refresh.sql",
+    "0042_account_security_metadata.sql",
+    "0043_inference_dispatch_receipt.sql",
+    "0044_provider_spend_reads.sql",
+    "0045_provider_spend_writer.sql",
+    "0046_project_task_sync_snapshot.sql",
+    "0047_specification_writer.sql",
+    "0048_account_session_login.sql",
+    "0049_storage_usage_metering.sql",
+    "0050_personal_charge_writer.sql",
+    "0051_billing_account_key.sql"
+  ],
+  "migrations_dir_in_image": "/migrations",
+  "recreate_services": {
+    "also_restart": [
+      "data-layer"
+    ],
+    "image_names": [
+      "openmates-api",
+      "openmates-docs-worker"
+    ],
+    "required_services": [
+      "api"
+    ]
+  },
+  "schema_version": 1
+}

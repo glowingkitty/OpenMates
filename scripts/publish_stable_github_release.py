@@ -40,6 +40,7 @@ STABLE_IMAGES = (
     "openmates-upload-vault-setup",
     "openmates-preview",
     "openmates-webapp",
+    "openmates-data-layer",
     "openmates-ci-schema",
 )
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")

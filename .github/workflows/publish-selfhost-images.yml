@@ -340,6 +340,10 @@ jobs:
             file: backend/preview/Dockerfile
             context: .
             runtime_kind: ''
+          - image: openmates-data-layer
+            file: backend/core/data_layer/Dockerfile
+            context: backend/core/data_layer
+            runtime_kind: ''
           - image: openmates-webapp
             file: frontend/apps/web_app/Dockerfile
             context: .

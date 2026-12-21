@@ -234,3 +234,11 @@ def test_pending_migrations_lists_files_missing_from_the_ledger(tmp_path, monkey
     monkeypatch.setattr(helper, "MIGRATIONS", migrations)
     monkeypatch.setattr(helper, "LEDGER", ledger)
     assert helper.pending_migrations() == ["0002_b.sql"]
+
+
+def test_area_catalog_is_current_and_lists_every_migration():
+    assert helper.catalog(write=False), "run: python3 scripts/data_layer_dev.py catalog --write"
+    built = helper.build_catalog()
+    assert built["migrations"] == sorted(built["migrations"]) and built["migrations"][0].startswith("0001_")
+    for area in built["areas"].values():
+        assert area["migration_through"] is None or area["migration_through"] in built["migrations"]

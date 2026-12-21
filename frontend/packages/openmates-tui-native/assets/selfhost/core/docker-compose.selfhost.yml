@@ -771,6 +771,31 @@ services:
       retries: 3
       start_period: 10s
 
+  # Optional private Rust data layer; off unless the rust-data-layer profile is selected.
+  data-layer:
+    container_name: data-layer
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-data-layer:${OPENMATES_IMAGE_TAG:-v0.37.0}
+    profiles:
+      - rust-data-layer
+    # Workload logins and tokens, written by `openmates server data-layer provision`.
+    # Not required, so installs without the profile never need the file.
+    env_file:
+      - path: ${OPENMATES_DATA_ENV_FILE:-../../.data-layer.env}
+        required: false
+    environment:
+      OPENMATES_DATA_BIND: 0.0.0.0:8073
+    depends_on:
+      cms-database:
+        condition: service_healthy
+    networks:
+      - openmates
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
   # Executes operator-installed app package providers in isolation: no env_file,
   # no Vault/database/cache access, not on the openmates network, packages
   # mounted read-only, non-root, no capabilities, read-only rootfs. Its HTTP API

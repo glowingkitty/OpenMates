@@ -15,6 +15,34 @@ the root ``.env`` and recreates the API and Celery services. ``--to directus``
 is the one-command rollback; it keeps the credentials. ``status`` prints the
 switches and which workloads are configured, never a secret.
 
+``catalog --write`` regenerates ``config/data-layer-areas.json`` from ``AREAS`` and
+the migration directory; ``catalog --check`` fails when the file is stale. The
+Rust CLI reads that file, so its shape is stable (``schema_version`` 1)::
+
+    {
+      "schema_version": 1,
+      "migrations": ["0001_workload_roles.sql", ...],          # apply in this order
+      "migrations_dir_in_image": "/migrations",                # inside openmates-data-layer
+      "recreate_services": {                                   # same for every area
+        "image_names": ["openmates-api", "openmates-docs-worker"],
+        "required_services": ["api"],
+        "also_restart": ["data-layer"]
+      },
+      "areas": {
+        "<area>": {
+          "migration_through": "<file name>" | null,          # last migration the area needs
+          "requires": {"area": "chat", "target": "rust"} | null,
+          "workloads": [{"login": ..., "access_group": ...,
+                         "token_env": ... | null, "database_url_env": ...}],
+          "routing": {
+            "rust":     {"KEY": "value", ...},                # root .env settings for rust
+            "directus": {"KEY": "value", ...}                 # rollback settings
+          },
+          "list_settings": {"KEY": ["collection", ...]}       # routing keys whose value is a comma list
+        }
+      }
+    }
+
 Dev host only: production and self-host keep their own deployment paths.
 """
 
@@ -799,6 +827,52 @@ def status() -> None:
     print(f"migrations recorded: {len(ledger)} of {len(list(MIGRATIONS.glob('*.sql')))}")
 
 
+CATALOG = REPO / "config" / "data-layer-areas.json"
+
+
+def build_catalog() -> dict:
+    """Machine-readable view of AREAS plus the migration order (see module docstring)."""
+    areas = {}
+    for name, config in sorted(AREAS.items()):
+        requires = config.get("requires")
+        areas[name] = {
+            "migration_through": config.get("migration_through"),
+            "requires": {"area": requires[0], "target": requires[1]} if requires else None,
+            "workloads": [
+                {"login": w.login, "access_group": w.group, "token_env": w.token_env,
+                 "database_url_env": w.url_env}
+                for w in config["workloads"]
+            ],
+            "routing": {"rust": dict(config["rust"]), "directus": dict(config["directus"])},
+            "list_settings": {
+                key: value.split(",")
+                for key, value in config["rust"].items()
+                if key.endswith("_COLLECTIONS") and value
+            },
+        }
+    return {
+        "schema_version": 1,
+        "migrations": sorted(m.name for m in MIGRATIONS.glob("*.sql")),
+        "migrations_dir_in_image": "/migrations",
+        "recreate_services": {
+            "image_names": ["openmates-api", "openmates-docs-worker"],
+            "required_services": ["api"],
+            "also_restart": ["data-layer"],
+        },
+        "areas": areas,
+    }
+
+
+def catalog(write: bool) -> bool:
+    """Write the catalog, or return whether the committed file is current."""
+    text = json.dumps(build_catalog(), indent=2, sort_keys=True) + "\n"
+    if write:
+        CATALOG.parent.mkdir(parents=True, exist_ok=True)
+        CATALOG.write_text(text)
+        return True
+    return CATALOG.is_file() and CATALOG.read_text() == text
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -811,8 +885,15 @@ def main() -> None:
     p_switch.add_argument("--session", required=True, help="sessions.py ID used for the coordinated restart")
     p_switch.add_argument("--dry-run", action="store_true")
     sub.add_parser("status", help="Show switches and configured workloads")
+    p_catalog = sub.add_parser("catalog", help="Write or check config/data-layer-areas.json")
+    mode = p_catalog.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--write", action="store_true")
+    mode.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    if args.command == "provision":
+    if args.command == "catalog":
+        if not catalog(args.write):
+            sys.exit("config/data-layer-areas.json is stale; run data_layer_dev.py catalog --write")
+    elif args.command == "provision":
         provision(args.area, args.rotate)
     elif args.command == "switch":
         switch(args.area, args.to, args.session, args.dry_run)
