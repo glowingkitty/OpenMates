@@ -45,8 +45,11 @@ def test_billing_private_cloud_candidate_configures_the_exact_source(tmp_path):
     assert "OPENMATES_PERSONAL_CHARGE_WRITE_BACKEND" not in services["api"]["environment"]
     (migrations / "0040_personal_refund_writer.sql").touch()
     (migrations / "0050_personal_charge_writer.sql").touch()
+    (migrations / "0051_billing_account_key.sql").touch()
     configure_rust_billing(services, source, "fixture-db")
-    assert services["data-layer-setup"]["entrypoint"][-2:] == ["0040_personal_refund_writer", "0050_personal_charge_writer"]
+    assert services["data-layer-setup"]["entrypoint"][-3:] == [
+        "0040_personal_refund_writer", "0050_personal_charge_writer", "0051_billing_account_key",
+    ]
     rust = services["data-layer"]["environment"]
     for service in ("api", "core-worker"):
         environment = services[service]["environment"]

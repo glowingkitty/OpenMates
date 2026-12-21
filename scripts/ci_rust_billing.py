@@ -17,6 +17,7 @@ _TRANSACTION_WRITERS = (
     ("0040_personal_refund_writer", "PERSONAL_REFUND", "billing_fixture_personal_refund"),
     ("0050_personal_charge_writer", "PERSONAL_CHARGE_WRITE", "billing_fixture_personal_charge"),
 )
+_BILLING_ACCOUNT_KEY_MIGRATION = "0051_billing_account_key"
 
 _PROVISION = r'''
 set -eu
@@ -86,6 +87,8 @@ def configure_rust_billing(services: dict, source: Path, database_password: str)
         transaction_server[f"OPENMATES_DATA_{workload}_TOKEN"] = token
         transaction_apps[f"OPENMATES_{workload}_BACKEND"] = "rust"
         transaction_apps[f"OPENMATES_DATA_{workload}_TOKEN"] = token
+    if (migrations / f"{_BILLING_ACCOUNT_KEY_MIGRATION}.sql").is_file():
+        transaction_migrations.append(_BILLING_ACCOUNT_KEY_MIGRATION)
     services["data-layer-setup"] = {
         "image": services["cms-database"]["image"],
         "entrypoint": ["/bin/sh", "-ec", _PROVISION.replace("$", "$$"), "billing-fixtures",
