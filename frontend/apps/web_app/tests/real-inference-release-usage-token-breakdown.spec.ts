@@ -7,7 +7,7 @@
  * The release journey sends live AI requests, so it runs in the keyed isolated
  * stack of the protected `real-inference` environment (manifest group
  * `real_inference`) and never against dev. This file only enforces that
- * guard and then registers the original journey unchanged: no mocks, no
+ * guard and then registers the original journey with a code-skill prompt (see below): no mocks, no
  * weakened assertions. The release evidence counts a pass of this spec as
  * proof of the canonical `usage-token-breakdown.spec.ts` journey (scripts/release_journey_evidence.py).
  */
@@ -22,6 +22,13 @@ requireRealInference(
 	'usage-token-breakdown release journey',
 	process.env.PLAYWRIGHT_TEST_BASE_URL ?? 'http://localhost:5173'
 );
+
+// The sandbox search provider key has a monthly quota that the shared dev usage can
+// exhaust, which would leave the search skills unbilled. The journey needs billed
+// app skills, not search specifically, so it runs a code skill backed by the sandbox
+// code provider. Every assertion of the original journey stays unchanged.
+process.env.OPENMATES_USAGE_JOURNEY_PROMPT ??=
+	'Use the code runner to run this Python code and tell me its output: print(sum(range(1, 101)))';
 
 useRealInferenceDefaultModel(test);
 

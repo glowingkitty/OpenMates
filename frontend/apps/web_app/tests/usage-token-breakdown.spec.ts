@@ -87,7 +87,9 @@ test.describe('Usage Token Breakdown', () => {
 		logStep('Started new chat');
 
 		// Send a simple message that triggers AI inference with tool definitions
-		await sendMessage(page, 'Find the latest OpenAI Astra news and related images.', logStep, takeScreenshot);
+		// The release wrapper may choose another app-skill prompt when a provider behind the default one is unavailable in the sandbox.
+		const appSkillPrompt = process.env.OPENMATES_USAGE_JOURNEY_PROMPT ?? 'Find the latest OpenAI Astra news and related images.';
+		await sendMessage(page, appSkillPrompt, logStep, takeScreenshot);
 		logStep('Message sent, waiting for AI response');
 
 		// Wait for AI response to complete (final message appears)
