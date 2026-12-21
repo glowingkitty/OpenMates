@@ -4,7 +4,7 @@
 // previews and unrelated preview types remain covered by the same path.
 // This guards the reference sent with an encrypted Team chat message.
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseEmbedNodes } from '../../../../message_parsing/embedParsing';
 
 const { createCodeEmbed, createDocEmbed } = vi.hoisted(() => ({
@@ -16,15 +16,17 @@ vi.mock('../embed_renderers', () => ({
   embedRenderers: {},
   getEmbedRenderer: () => ({ render: () => undefined }),
 }));
-vi.mock('../embed_renderers/mountedEmbedLifecycle', () => ({
-  disposeEmbedTree: vi.fn(),
-  isEmbedTargetDisposed: () => false,
-}));
 vi.mock('../../../../message_parsing/groupHandlers', () => ({ groupHandlerRegistry: {} }));
 vi.mock('../../embedHandlers', () => ({ cancelUpload: vi.fn(), deleteDraftEmbed: vi.fn() }));
 vi.mock('../../services/codeEmbedService', () => ({ createCodeEmbed, createDocEmbed }));
 
 import { Embed, waitForCodeDocPreviewUpgrades } from '../Embed';
+
+const destroyPreviews: Array<() => void> = [];
+
+afterEach(() => {
+  for (const destroy of destroyPreviews.splice(0)) destroy();
+});
 
 function mountPreview(attrs: Record<string, unknown>) {
   let currentAttrs = attrs;
@@ -45,7 +47,8 @@ function mountPreview(attrs: Record<string, unknown>) {
   };
   const editor = { state, view: { state, dispatch } };
   const createNodeView = Embed.config.addNodeView!.call(Embed);
-  createNodeView!({ node: { attrs }, getPos: () => 1, editor } as never);
+  const view = createNodeView!({ node: { attrs }, getPos: () => 1, editor } as never);
+  destroyPreviews.push(() => view.destroy?.());
   return { dispatch, setNodeMarkup, editor };
 }
 

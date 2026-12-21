@@ -102,12 +102,13 @@ export function attachEmbedLoadingPlaceholder(slot: HTMLElement): () => void {
     function settle(): void {
         if (finished) return;
         if (hasRenderedContent(slot)) {
-            if (!host.isConnected) slot.prepend(host);
+            if (host.parentNode !== slot) slot.prepend(host);
             finish(true);
             return;
         }
-        // The renderer cleared the slot while it waits for data: keep the space held.
-        if (!host.isConnected) slot.prepend(host);
+        // A detached slot can still contain its placeholder. Moving an existing
+        // child would retrigger this observer and starve the render.
+        if (host.parentNode !== slot) slot.prepend(host);
     }
 
     observer.observe(slot, { childList: true });

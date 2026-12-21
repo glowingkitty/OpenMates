@@ -75,6 +75,22 @@ describe('attachEmbedLoadingPlaceholder', () => {
 	});
 
 	// contract-test: direct surface=gui.web assertions=chats.rendering.embed-loading-placeholder
+	it('restores a detached slot once when a renderer clears it', async () => {
+		slot.remove();
+		const detach = attachEmbedLoadingPlaceholder(slot);
+		const prepend = vi.spyOn(slot, 'prepend');
+		try {
+			slot.replaceChildren();
+			await mutationsSettled();
+			expect(prepend).toHaveBeenCalledOnce();
+			expect(slot.querySelector(PLACEHOLDER)).not.toBeNull();
+		} finally {
+			prepend.mockRestore();
+			detach();
+		}
+	});
+
+	// contract-test: direct surface=gui.web assertions=chats.rendering.embed-loading-placeholder
 	it('adds nothing to a slot that already shows its card', () => {
 		slot.appendChild(card());
 		attachEmbedLoadingPlaceholder(slot);
