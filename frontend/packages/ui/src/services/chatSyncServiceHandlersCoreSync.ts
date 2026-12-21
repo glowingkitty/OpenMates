@@ -35,7 +35,7 @@ async function unwrapTeamOrDirectChatKey(teamId: string, chatId: string, encrypt
   return directChats.unwrapTeamOrDirectChatKey(teamId, chatId, encryptedKey, visibility);
 }
 import { isActiveTeamContext } from "../stores/teamStore";
-import { captureOfflineSyncContext, consumeOfflineSyncBatch, finishOfflineSyncBatch, isOfflineSyncContextCurrent } from "./offlineSyncBatch";
+import { captureOfflineSyncContext, consumeOfflineSyncBatch, finishOfflineSyncBatch, isOfflineSyncContextCurrent, type OfflineSyncBatchResult } from "./offlineSyncBatch";
 import { promoteDeferredTeamDraft } from "./drafts/draftContext";
 import { isChatVisiblyActive } from "./chatNotificationVisibility";
 import { announceChatMessageOnce, noteChatMessageCard } from "./chatMessageNotificationReceipt";
@@ -1238,11 +1238,20 @@ export async function handleOfflineSyncCompleteImpl(
     "[ChatSyncService:CoreSync] Received offline_sync_complete",
   );
   const receiptCounts = { processed: payload.processed, errors: payload.errors, conflicts: payload.conflicts };
-  // Opt-in shared Rust core build: the receipt is decided in the Worker `sendPrep` unit.
-  const result = import.meta.env.VITE_OPENMATES_RUST_CORE === "1"
-    ? await (await import("./rustCore/send/rustOutbox")).rustConsumeOfflineSyncBatch(
-      payload.batch_id, payload.successful_change_ids ?? [], receiptCounts)
-    : consumeOfflineSyncBatch(payload.batch_id, payload.successful_change_ids ?? [], receiptCounts, true);
+  let result: OfflineSyncBatchResult | null;
+  try {
+    result = import.meta.env.VITE_OPENMATES_RUST_CORE === "1"
+      ? await (await import("./rustCore/send/rustOutbox")).rustConsumeOfflineSyncBatch(
+        payload.batch_id, payload.successful_change_ids ?? [], receiptCounts)
+      : consumeOfflineSyncBatch(payload.batch_id, payload.successful_change_ids ?? [], receiptCounts, true);
+  } catch (error) {
+    finishOfflineSyncBatch(payload.batch_id);
+    if (isOfflineSyncContextCurrent(receiptContext)) {
+      notificationStore.warning("Your saved changes are still on this device. They’ll sync the next time you reconnect.");
+    }
+    console.warn("[ChatSyncService:CoreSync] Could not process offline sync receipt:", error);
+    return;
+  }
   if (!result) return;
   chatSyncActivity.completeOffline();
   const finish = (allowReplay: boolean) => {
@@ -1256,8 +1265,8 @@ export async function handleOfflineSyncCompleteImpl(
   const idsToDelete = [...result.successfulIds, ...result.retiredConflictIds];
   const visibleConflicts = Math.max(0, payload.conflicts - result.retiredConflictIds.length);
   if (idsToDelete.length === 0) {
-    if (payload.errors > 0) notificationStore.error(`Offline sync: ${payload.errors} changes could not be applied.`);
-    if (visibleConflicts > 0) notificationStore.warning(`Offline sync: ${visibleConflicts} changes had conflicts.`);
+    if (payload.errors > 0) notificationStore.error("Some saved draft or title changes couldn’t be synced.");
+    if (visibleConflicts > 0) notificationStore.warning("A newer draft or title on the server took priority over your saved changes.");
     serviceInstance.dispatchEvent(new CustomEvent("offlineSyncProcessed", { detail: payload }));
     finish(true);
     return;
@@ -1290,11 +1299,11 @@ export async function handleOfflineSyncCompleteImpl(
       if (!isOfflineSyncContextCurrent(receiptContext)) return;
       if (payload.errors > 0)
         notificationStore.error(
-          `Offline sync: ${payload.errors} changes could not be applied.`,
+          "Some saved draft or title changes couldn’t be synced.",
         );
       if (visibleConflicts > 0)
         notificationStore.warning(
-          `Offline sync: ${visibleConflicts} changes had conflicts.`,
+          "A newer draft or title on the server took priority over your saved changes.",
         );
       serviceInstance.dispatchEvent(
         new CustomEvent("offlineSyncProcessed", { detail: payload }),

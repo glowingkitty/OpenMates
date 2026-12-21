@@ -2,7 +2,8 @@ import { get } from "svelte/store";
 import { activeTeamContext } from "../stores/teamStore";
 import { userProfile } from "../stores/userProfile";
 import { websocketStatus } from "../stores/websocketStatusStore";
-import { getWorkspaceCacheEpoch } from "./workspaceCacheLifecycle";
+import { notificationStore } from "../stores/notificationStore";
+import { getWorkspaceCacheEpoch, registerWorkspaceCacheClear } from "./workspaceCacheLifecycle";
 import { decideOfflineBatchReceipt } from "./offlineBatchReceipt";
 
 export interface OfflineSyncContext {
@@ -36,6 +37,7 @@ interface PendingBatch extends OfflineSyncContext {
   changeIds: Set<string>;
   receiptConsumed?: boolean;
   replayRequested?: boolean;
+  stopProgress?: () => void;
   terminalConflictDeleteIds: Set<string>;
   submittedOrders?: ReadonlyMap<string, { queueOrder: number | undefined; queueToken?: string }>;
 }
@@ -54,10 +56,25 @@ export interface OfflineSyncBatchResult {
 
 let pendingBatch: PendingBatch | null = null;
 let batchSequence = 0;
+
+function clearPendingBatch(): void {
+  const batch = pendingBatch;
+  pendingBatch = null;
+  batch?.stopProgress?.();
+}
+
+function clearStaleBatch(): void {
+  if (pendingBatch && !isOfflineSyncContextCurrent(pendingBatch)) clearPendingBatch();
+}
+
+activeTeamContext.subscribe(clearStaleBatch);
+userProfile.subscribe(clearStaleBatch);
+registerWorkspaceCacheClear(clearStaleBatch);
+
 websocketStatus.subscribe((state) => {
   if (state.status !== "connected") {
     connectionGeneration++;
-    pendingBatch = null;
+    clearPendingBatch();
   }
 });
 
@@ -75,6 +92,7 @@ export function beginOfflineSyncBatch(
     }
     return null;
   }
+  clearStaleBatch();
   const id = `${crypto.randomUUID()}:${++batchSequence}`;
   const submitted = new Set(changeIds);
   pendingBatch = { id, ...captureOfflineSyncContext(),
@@ -84,15 +102,44 @@ export function beginOfflineSyncBatch(
   return id;
 }
 
+/** Show durable user edits only if their receipt is taking long enough to notice. */
+export function showOfflineSyncProgress(id: string, message: string, reconnect: () => void): void {
+  const batch = pendingBatch;
+  if (!batch || batch.id !== id) return;
+  let notice: string | undefined;
+  const removeNotice = () => {
+    if (notice) notificationStore.removeNotification(notice);
+  };
+  const progress = setTimeout(() => {
+    notice = notificationStore.info(message, 0);
+  }, 750);
+  const stalled = setTimeout(() => {
+    removeNotice();
+    notice = notificationStore.addNotificationWithOptions("warning", {
+      message: "Your saved changes are still on this device. Reconnect to try syncing them again.",
+      duration: 0,
+      actionLabel: "Reconnect",
+      onAction: () => {
+        if (pendingBatch === batch && isOfflineSyncContextCurrent(batch)) reconnect();
+      },
+    });
+  }, 20_000);
+  batch.stopProgress = () => {
+    clearTimeout(progress);
+    clearTimeout(stalled);
+    removeNotice();
+  };
+}
+
 export function cancelOfflineSyncBatch(id: string): void {
-  if (pendingBatch?.id === id) pendingBatch = null;
+  if (pendingBatch?.id === id) clearPendingBatch();
 }
 
 /** Release only after acknowledged rows have committed their local cleanup. */
 export function finishOfflineSyncBatch(id: string | undefined): boolean {
   if (!id || pendingBatch?.id !== id) return false;
   const retry = !!pendingBatch.replayRequested && isOfflineSyncContextCurrent(pendingBatch);
-  pendingBatch = null;
+  clearPendingBatch();
   return retry;
 }
 
@@ -108,9 +155,9 @@ export function claimOfflineSyncBatch(
 ): OfflineSyncBatchClaim | null {
   const batch = pendingBatch;
   if (!id || !batch || batch.id !== id || batch.receiptConsumed) return null;
-  if (!isOfflineSyncContextCurrent(batch)) { pendingBatch = null; return null; }
+  if (!isOfflineSyncContextCurrent(batch)) { clearPendingBatch(); return null; }
   if (holdForCleanup) batch.receiptConsumed = true;
-  else pendingBatch = null;
+  else clearPendingBatch();
   return { changeIds: [...batch.changeIds], terminalConflictDeleteIds: [...batch.terminalConflictDeleteIds],
     ...(batch.submittedOrders ? { submittedOrders: batch.submittedOrders } : {}) };
 }

@@ -109,7 +109,7 @@ export async function admitLocalSavedChatSession(input: AdmissionInput): Promise
     closed = true; witness = null; lifetime.abort();
     input.signal.removeEventListener("abort", close);
     const release = releaseInvalidations; releaseInvalidations = null;
-    if (handover) release?.handover(); else release?.();
+    if (handover) release?.releaseListeners(); else release?.();
   };
   const close = () => {
     if (closed) return;
@@ -175,21 +175,28 @@ export async function admitLocalSavedChatSession(input: AdmissionInput): Promise
 }
 
 export async function admitSecondDeviceSavedChatSession(
-  input: AdmissionInput, original?: OriginalFirstSessionWorker,
+  input: AdmissionInput & { scopedReader?: true }, original?: OriginalFirstSessionWorker,
 ): Promise<ProductionSavedChatSession> {
   const lifetime = new AbortController();
   let closed = false, busy = false;
   let witness: ExistingSavedChatProfile | null = null;
   let worker: Awaited<ReturnType<typeof input.createWorker>> | null = original ?? null;
-  let releaseInvalidations: (() => void) | null = null;
+  let releaseInvalidations: ProductionCoreInvalidationRelease | null = null;
   let invalidateSender: (() => void) | null = null;
-  const close = () => {
+  const end = (disposeOnly: boolean) => {
     if (closed) return;
     closed = true; witness = null; invalidateSender?.(); lifetime.abort();
-    input.signal.removeEventListener("abort", close);
-    try { releaseInvalidations?.(); } finally { worker?.close(); }
+    input.signal.removeEventListener("abort", dispose);
+    try {
+      if (disposeOnly) releaseInvalidations?.releaseListeners();
+      else releaseInvalidations?.();
+    } finally { worker?.close(); }
   };
-  input.signal.addEventListener("abort", close, { once: true });
+  const close = () => end(false);
+  // The bounded startup reader owns only its lease. Cancellation fences its
+  // publications and closes its Worker while the selected session stays live.
+  const dispose = () => end(input.scopedReader === true);
+  input.signal.addEventListener("abort", dispose, { once: true });
   try {
     if (input.signal.aborted) throw new Error("cancelled");
     releaseInvalidations = bindProductionCoreInvalidations({ ...input, host: { close } });
@@ -303,6 +310,6 @@ export async function admitSecondDeviceSavedChatSession(
     return Object.freeze({ status, signal: lifetime.signal, publishPage, publishColdPage, publishCachedPage, ingestSocketFrames, admitChat,
       currentSelection: () => input.currentSelection(), assertCurrent: current,
       publish: (publish: (page: SavedChatReadback | LocalChatReadback) => void) => publishPage({ direction: "latest" }, publish),
-      startSend: (text: string) => sender.startSend(text), close });
+      startSend: (text: string) => sender.startSend(text), close: dispose });
   } catch (error) { close(); throw error; }
 }

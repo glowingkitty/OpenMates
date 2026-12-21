@@ -58,9 +58,15 @@ class _Manager:
     def __init__(self) -> None:
         self.sent = []
         self.broadcasts = []
+        self.receipt_socket = None
 
     async def send_personal_message(self, message, user_id, device_fingerprint_hash):
         self.sent.append(message)
+
+    async def send_request_receipt(self, message, user_id, device_fingerprint_hash, *, websocket):
+        self.receipt_socket = websocket
+        self.sent.append(message)
+        return True
 
     async def broadcast_to_user(self, message: dict, user_id: str, exclude_device_hash: str = None):
         self.broadcasts.append(message)
@@ -351,3 +357,32 @@ async def test_offline_changes_that_can_never_apply_are_acknowledged() -> None:
     assert payload["errors"] == 2
     assert payload["processed"] == 0
     assert payload["successful_change_ids"] == ["deleted-chat-draft", "missing-version"]
+
+
+# contract-test: supporting surface=gui.web assertions=chats.offline-outbox.ordered-replay
+@pytest.mark.anyio
+async def test_malformed_offline_rows_retire_on_the_requesting_socket() -> None:
+    manager = _Manager()
+    websocket = _WebSocket()
+    await handle_sync_offline_changes(
+        websocket=websocket,
+        manager=manager,
+        cache_service=None,
+        directus_service=None,
+        encryption_service=None,
+        user_id="user-1",
+        device_fingerprint_hash="device-1",
+        payload={"batch_id": "invalid-batch", "changes": [
+            {"change_id": "old-format", "chat_id": "chat-1", "type": "draft",
+             "value": {"type": "doc"}, "version_before_edit": 1},
+            {"change_id": "invalid-version", "chat_id": "chat-1", "type": "delete_draft",
+             "value": None, "version_before_edit": "one"},
+        ]},
+    )
+
+    assert manager.receipt_socket is websocket
+    assert manager.broadcasts == []
+    assert manager.sent == [{"type": "offline_sync_complete", "payload": {
+        "processed": 0, "conflicts": 0, "errors": 2, "batch_id": "invalid-batch",
+        "successful_change_ids": ["old-format", "invalid-version"],
+    }}]

@@ -160,7 +160,7 @@ test('views and edits a client-side encrypted Design, then reloads its revisions
     await expect(canvas).toHaveAttribute('data-painted-page', 'cover', { timeout: 45_000 });
     await expect(canvas).toHaveAttribute('data-assets-ready', 'true', { timeout: 45_000 });
     await expect.poll(() => centerPixel(canvas)).toEqual([235, 120, 94, 255]);
-    const syncToast = page.getByTestId('notification').filter({ hasText: /Attempting to sync .* offline change/ });
+    const syncToast = page.getByTestId('notification').filter({ hasText: /Syncing your saved (?:draft|title)/ });
     await expect(syncToast).toBeHidden({ timeout: 15_000 });
     const screenshot = info.outputPath('saved-design-after-reload.png');
     await page.getByTestId('design-fullscreen').screenshot({ path: screenshot, animations: 'disabled' });

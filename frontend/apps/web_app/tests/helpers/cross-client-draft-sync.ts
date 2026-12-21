@@ -102,10 +102,14 @@ async function installOfflineWebSocketControl(page: Page): Promise<{
 	frames: WebSocketFrameRecord[];
 	setOffline(offline: boolean): Promise<void>;
 	withholdReceived(types: string[]): void;
+	holdOfflineReceipt(): void;
+	releaseOfflineReceipt(): void;
 }> {
 	const { frames, record } = createWebSocketFrameRecorder();
 	let offline = false;
 	let withheldTypes = new Set<string>();
+	let holdReceipt = false;
+	let heldReceipt: (() => void) | undefined;
 	const routes = new Set<WebSocketRoute>();
 	await page.routeWebSocket(/\/v1\/ws(?:\?|$)/, async (socket) => {
 		if (offline) {
@@ -125,12 +129,24 @@ async function installOfflineWebSocketControl(page: Page): Promise<{
 			record('received', raw);
 			const lastType = frames[frames.length - 1]?.type;
 			if (lastType && withheldTypes.has(lastType)) return;
+			if (holdReceipt && lastType === 'offline_sync_complete') {
+				heldReceipt = () => socket.send(raw);
+				return;
+			}
 			socket.send(raw);
 		});
 		// Keep the default bidirectional forwarding of close events.
 	});
 	return {
 		frames,
+		holdOfflineReceipt() { holdReceipt = true; },
+		releaseOfflineReceipt() {
+			if (!heldReceipt) throw new Error('No offline replay receipt was held');
+			holdReceipt = false;
+			const release = heldReceipt;
+			heldReceipt = undefined;
+			release();
+		},
 		withholdReceived(types: string[]): void {
 			withheldTypes = new Set(types);
 		},

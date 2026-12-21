@@ -257,7 +257,7 @@ assertions:
   - models.ChatMessage
 - id: chats.offline-outbox.ordered-replay
   type: invariant
-  must: Changes queued while offline replay in durable insertion order per chat, Team and component (draft or title), never by version counters that reset on deletion. A group whose chronology is ambiguous (several legacy rows, legacy mixed with ordered rows, or invalid or duplicate insertion orders) stays queued instead of being guessed. A deferred draft deletion replays only while the chat has no local draft and the editor has no unsaved changes, so an older delete never overwrites a newer draft. A batch receipt retires only the rows it covers, and a late acknowledgement cannot delete a row that was replaced under the same ID. Replay is idempotent, and web decisions are identical whether made by the TypeScript or the shared Rust implementation.
+  must: Changes queued while offline replay in durable insertion order per chat, Team and component (draft or title), never by version counters that reset on deletion. A group whose chronology is ambiguous (several legacy rows, legacy mixed with ordered rows, or invalid or duplicate insertion orders) stays queued instead of being guessed. A deferred draft deletion replays only while the chat has no local draft and the editor has no unsaved changes, so an older delete never overwrites a newer draft. A batch receipt retires only the rows it covers, and a late acknowledgement cannot delete a row that was replaced under the same ID. Replay is idempotent, and web decisions are identical whether made by the TypeScript or the shared Rust implementation. A final rejection retires only its acknowledged queue row and explains the outcome. The web and iPhone web-mode app show sync progress for pending draft or title edits that take time to confirm. Automatic cleanup after sending has no progress notice. The notice clears on confirmed local cleanup, on disconnect, or when the workspace changes. Replay checks again when chat context has finished synchronizing on that connection. A delayed receipt keeps its reservation and offers reconnection; ambiguous older changes remain on the device and explain why they cannot sync.
   depends_on: [examples.offline_outbox_replay]
 - id: chats.followups.main-generated-composer
   type: privacy
@@ -430,7 +430,9 @@ assertions:
     server rejection (signed out, revoked access) does. Reopening a chat is not slowed by its own draft or
     last-opened updates, which leave its ready message window in place. Background work an open starts (such as
     collecting embed edits made elsewhere) begins only after the opened chat's messages are shown, so it never
-    delays reading them.
+    delays reading them. Ending a background history reader leaves the foreground login active.
+    An interrupted server read may retry once through a fresh server check for the same selected chat and account.
+  depends_on: [examples.history_reader_lifetime]
 - id: chats.open.server-read-after-failed-admission
   type: behavior
   must: A chat that the local cache cannot show (for example after signing out and back in, with an empty local

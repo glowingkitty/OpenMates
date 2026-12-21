@@ -3427,6 +3427,7 @@ features:
       - frontend/apps/web_app/tests/multi-tab-encryption.spec.ts
       - frontend/apps/web_app/tests/native-cache-selected-tools.spec.ts
       - frontend/apps/web_app/tests/offline-draft-replay.spec.ts
+      - frontend/apps/web_app/tests/offline-sync-notice.spec.ts
       - frontend/apps/web_app/tests/persisted-draft-discovery.spec.ts
       - frontend/apps/web_app/tests/personal-account-model-loading.spec.ts
       - frontend/apps/web_app/tests/questionnaire-recipe-options-public.spec.ts
@@ -3458,7 +3459,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/sendersChatMessagesAIResponse.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersChatUpdates.test.ts
-      unit_test_files: 171
+      unit_test_files: 173
     apple:
       status: failing
       source: tests
@@ -3671,7 +3672,7 @@ features:
   subfeatures:
   - id: send-and-delivery
     name: Sending and delivery
-    description: Immediate send, idempotent messages, haptic confirmation, offline ordered replay
+    description: Immediate send, idempotent messages, haptic confirmation, and ordered offline replay with receipt-based status
     assertion_ids:
     - chats.message.confirmed-haptic
     - chats.message.identity-idempotent
@@ -24433,6 +24434,7 @@ features:
       - frontend/apps/web_app/tests/draft-clear-cleanup.spec.ts
       - frontend/apps/web_app/tests/draft-embed-preview.spec.ts
       - frontend/apps/web_app/tests/offline-draft-replay.spec.ts
+      - frontend/apps/web_app/tests/offline-sync-notice.spec.ts
       - frontend/apps/web_app/tests/recent-chats-with-drafts.spec.ts
       - frontend/apps/web_app/tests/stop-new-chat-draft.spec.ts
       - frontend/apps/web_app/tests/teams-settings-context.spec.ts

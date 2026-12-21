@@ -81,7 +81,7 @@ export function installRustChatHistory(): () => void {
 			let target = '';
 			let readGeneration = 0;
 			const retained = await createRustSecondDeviceSession({
-				signal, currentSelection: () => ({ chatId: target, selectionGeneration: readGeneration, revision: 0 }),
+				signal, scopedReader: true, currentSelection: () => ({ chatId: target, selectionGeneration: readGeneration, revision: 0 }),
 			});
 			return {
 				async read(chatId, selector) {
@@ -257,7 +257,10 @@ export function installRustChatHistory(): () => void {
 				// A core refusal of this chat's cold page keeps the session (and the
 				// live rows it holds); the saved read below answers instead.
 				if (!isRecoverableSelectedHistoryFailure(error) &&
-					!(error instanceof Error && error.message === 'chat_unavailable')) throw error;
+					!(error instanceof Error && error.message === 'chat_unavailable')) {
+					if (!owner.signal.aborted || rustFailureCode(error) !== 'session_expired' || workspace === null) throw error;
+					return serverRead(chatId, anchorMessageId, intent, workspace, principal);
+				}
 			} finally {
 				if (activeColdRead === cold) activeColdRead = null;
 			}
@@ -276,7 +279,13 @@ export function installRustChatHistory(): () => void {
 		} catch (error) {
 			// Reads are serialized, so a read-stage "unavailable" is Rust's explicit
 			// unsupported-view refusal (role/queue shape), not a busy session.
-			if (rustFailureCode(error) === 'unavailable') throw new RustHistoryRefusal('unsupported_view');
+			const code = rustFailureCode(error);
+			if (code === 'unavailable') throw new RustHistoryRefusal('unsupported_view');
+			// Re-check the current login once through normal server admission. A
+			// closed owner supplies no data and cannot authorize the retry.
+			if (!recoveringOwner && workspace !== null && owner.signal.aborted && code === 'session_expired') {
+				return serverRead(chatId, anchorMessageId, intent, workspace, owner.status.principal);
+			}
 			throw error;
 		}
 		assertWindowIntent(intent, workspace);

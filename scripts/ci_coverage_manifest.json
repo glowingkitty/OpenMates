@@ -1172,6 +1172,7 @@
         "example-chat-embed-uuid-isolation.spec.ts",
         "multi-tab-session-routing.spec.ts",
         "offline-draft-replay.spec.ts",
+        "offline-sync-notice.spec.ts",
         "assistant-speech-availability.spec.ts",
         "web-read-public-page.spec.ts",
         "cli-claude-session-tasks.spec.ts",

@@ -14,14 +14,10 @@ export const LEGACY_CRYPTO_CHANNEL = "openmates_crypto_v1";
 export interface ProductionCoreInvalidationRelease {
   /** Revoking teardown: advances the shared lifecycle and closes the host. */
   (): void;
-  /** Same-tick Worker handover to a successor admission that has already
-   * installed (or installs synchronously next) its own invalidation binding.
-   * Releases the listeners only: no lifecycle advance and no host close. The
-   * owner must already have ended its own publications (its `closed` flag), so
-   * nothing this binding guarded can still publish. A lifecycle advance here
-   * would revoke the successor's freshly prepared platform snapshot (`cancelled`).
-   */
-  handover(): void;
+  /** Release listeners after the owner has fenced all its publications. Used
+   * during same-tick handover or disposal of an independent bounded reader.
+   * The caller still owns its Worker shutdown or transfer. */
+  releaseListeners(): void;
 }
 
 export function bindProductionCoreInvalidations(input: {
@@ -47,7 +43,7 @@ export function bindProductionCoreInvalidations(input: {
     releaseAll();
     input.host.close();
   };
-  const handover = () => {
+  const releaseListeners = () => {
     if (closed) return;
     closed = true;
     releaseAll();
@@ -86,6 +82,6 @@ export function bindProductionCoreInvalidations(input: {
     };
     own(() => profile.close());
     own(bindProductionProfileLifetime({ ...input, channel: profile, host: { close:()=>revokeBy("profile_host")() } },revokeBy("profile_lifetime")));
-    return Object.assign(() => close(), { handover });
+    return Object.assign(() => close(), { releaseListeners });
   } catch (error) { close(); throw error; }
 }

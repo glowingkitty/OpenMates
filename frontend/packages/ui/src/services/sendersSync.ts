@@ -18,7 +18,7 @@ import { websocketStatus } from "../stores/websocketStatusStore";
 import { activeTeamContext } from "../stores/teamStore";
 import { resolveDraftChatContext, isDraftChatContextCurrent } from "./drafts/draftContext";
 import { beginOfflineSyncBatch, cancelOfflineSyncBatch, captureOfflineSyncContext,
-	isOfflineSyncContextCurrent, isOfflineSyncWorkspaceCurrent } from "./offlineSyncBatch";
+	isOfflineSyncContextCurrent, isOfflineSyncWorkspaceCurrent, showOfflineSyncProgress } from "./offlineSyncBatch";
 import { orderOfflineChanges } from "./offlineChangeOrder";
 import { isDeferredDeleteReplayable } from "./deferredDeleteReplay";
 
@@ -432,11 +432,11 @@ export async function sendOfflineChangesImpl(): Promise<void> {
 	const { ready, retainedCount } = RUST_SEND_PREP_BUILD
 		? await (await import("./rustCore/send/rustOutbox")).rustOrderOfflineChanges(current)
 		: orderOfflineChanges(current);
-	if (retainedCount > 0) console.warn(
-		`[ChatSyncService:Senders] Retaining ${retainedCount} offline changes with ambiguous edit order.`
+	if (!isOfflineSyncContextCurrent(sendContext) || get(websocketStatus).status !== "connected") return;
+	if (retainedCount > 0) notificationStore.warning(
+		"Some older draft or title changes are still on this device. Their edit order is unknown, so they can’t be safely synced.",
 	);
 	if (ready.length === 0) return;
-	if (!isOfflineSyncContextCurrent(sendContext) || get(websocketStatus).status !== "connected") return;
 	const batchId = beginOfflineSyncBatch(
 		ready.map((change) => change.change_id),
 		ready.filter((change) => change.type === "delete_draft" &&
@@ -446,9 +446,17 @@ export async function sendOfflineChangesImpl(): Promise<void> {
 			{ queueOrder: change.queue_order, queueToken: change.queue_token }])),
 	);
 	if (!batchId) return;
-	notificationStore.info(
-		`Attempting to sync ${ready.length} offline change(s)...`
-	);
+	// A send can queue its own draft cleanup while online. Do not present
+	// that bookkeeping as an edit the user made offline.
+	const edits = ready.filter((change) => !parseDeferredDraftDeleteId(change.change_id));
+	if (edits.length > 0) {
+		const hasTitles = edits.some((change) => change.type === "title");
+		const hasDrafts = edits.some((change) => change.type !== "title");
+		const description = hasTitles && hasDrafts ? "draft and title changes"
+			: hasTitles ? "title changes" : "draft changes";
+		showOfflineSyncProgress(batchId, `Syncing your saved ${description}…`,
+			() => webSocketService.forceReconnect("offline sync receipt delayed"));
+	}
 	const payload: SyncOfflineChangesPayload = { changes: ready, batch_id: batchId };
 	try {
 		await webSocketService.sendMessage("sync_offline_changes", payload);

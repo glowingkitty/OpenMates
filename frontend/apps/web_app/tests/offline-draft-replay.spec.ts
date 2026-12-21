@@ -182,7 +182,7 @@ test.describe('Offline encrypted draft replay', () => {
 		const cliHome = createIsolatedCliHome();
 		const transport = await installOfflineWebSocketControl(page);
 		const frames = transport.frames;
-		const conflictToast = page.getByText(/changes had conflicts/i);
+		const conflictToast = page.getByText(/changes had conflicts|server took priority/i);
 		const proof = createVideoProofRuntime(LOST_RECEIPT_PROOF, {
 			device: 'web-laptop',
 			checkpoints: LOST_RECEIPT_CHECKPOINTS,

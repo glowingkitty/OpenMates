@@ -266,7 +266,7 @@ features:
     subfeatures:
       - id: send-and-delivery
         name: "Sending and delivery"
-        description: "Immediate send, idempotent messages, haptic confirmation, offline ordered replay"
+        description: "Immediate send, idempotent messages, haptic confirmation, and ordered offline replay with receipt-based status"
         assertions: ["chats.send.*", "chats.message.*", "chats.offline-outbox.*"]
       - id: streaming-replies
         name: "Streaming replies"

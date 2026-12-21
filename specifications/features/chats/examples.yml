@@ -464,17 +464,22 @@ offline_outbox_replay:
   assertion_ids: [chats.offline-outbox.ordered-replay]
   given: Alice edits one chat's draft three times while offline, then deletes it, then types a new draft, and the draft version counter reset at the deletion.
   when: The connection returns and the queued changes replay.
-  then: They are sent in the order she made them, so the final draft is the newest text and the older deletion cannot wipe it. A second chat's changes replay independently.
+  then: They are sent in the order she made them, so the final draft is the newest text and the older deletion cannot wipe it. A second chat's changes replay independently. If a draft takes time to confirm, Alice sees that her saved draft is syncing. The notice disappears when her device records the receipt.
 - id: ambiguous-order-stays-queued
   assertion_ids: [chats.offline-outbox.ordered-replay]
   given: An older tab left two queued draft changes for one chat without recorded insertion order.
   when: The connection returns.
-  then: Neither change is sent and both remain queued, while other chats replay normally; nothing is guessed from version numbers.
+  then: Both changes remain on her device and a notice explains that their edit order is unknown. Other chats replay normally.
 - id: deferred-delete-yields-to-newer-draft
   assertion_ids: [chats.offline-outbox.ordered-replay]
   given: Alice queued a draft deletion offline, then typed a new draft in that chat before reconnecting.
   when: The queue replays.
   then: The deletion is not sent and the new draft is saved; a late acknowledgement for the old deletion does not remove the replacement row.
+history_reader_lifetime:
+- id: open-chat-while-background-sync-runs
+  given: Alice taps her most recent chat while the app is filling in recent offline history.
+  when: Opening the chat cancels the startup history reader.
+  then: Alice's selected chat keeps its live session and can finish loading new messages from the server.
 immediate_admission:
 - id: cold-context-does-not-delay-send
   assertion_ids: [chats.send.immediate-admission]

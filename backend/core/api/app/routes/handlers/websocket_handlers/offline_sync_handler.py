@@ -3,7 +3,7 @@ import logging
 import time
 from typing import Dict, Any, List, Optional
 
-from fastapi import WebSocket
+from fastapi import WebSocket, WebSocketDisconnect
 
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.directus.directus import DirectusService # Keep if needed
@@ -190,14 +190,26 @@ async def handle_sync_offline_changes(
                 successful_change_ids.append(change["change_id"])
 
         for change in offline_changes:
+            if not isinstance(change, dict):
+                logger.warning("Skipping malformed offline change item")
+                error_count += 1
+                continue
             try:
                 chat_id = change.get("chat_id")
                 change_type = change.get("type") # "title" or "draft"
                 new_value = change.get("value") # Plain text title or Tiptap JSON draft object/null
                 version_before_edit = change.get("version_before_edit") # Client's version before their offline edit
 
-                if not chat_id or not change_type or version_before_edit is None:
-                    logger.warning(f"Skipping invalid offline change item: {change}. Missing required fields.")
+                valid_value = (
+                    change_type == "title" and isinstance(new_value, str)
+                    or change_type == "draft" and (new_value is None or isinstance(new_value, str))
+                    or change_type == "delete_draft" and new_value is None
+                )
+                preview = change.get("encrypted_draft_preview")
+                if (not isinstance(chat_id, str) or not chat_id or not valid_value
+                        or type(version_before_edit) is not int or version_before_edit < 0
+                        or (preview is not None and not isinstance(preview, str))):
+                    logger.warning("Skipping invalid offline draft or title change")
                     error_count += 1
                     retire(change)
                     continue
@@ -215,7 +227,7 @@ async def handle_sync_offline_changes(
                         error_count += 1
                         retire(change)
                         continue
-                if change_type in {"draft", "delete_draft", "title"} and not await draft_change_allowed(
+                if not await draft_change_allowed(
                     directus_service, user_id, chat_id, team_id,
                 ):
                     # The chat is gone or no longer writable for this user: final.
@@ -250,11 +262,6 @@ async def handle_sync_offline_changes(
                     server_current_version = _cached_version_component(server_versions, f"user_draft_v:{user_id}")
                     component_key = f"user_draft_v:{user_id}"
                     client_version_key = "draft_v"
-                else:
-                    logger.warning(f"Skipping offline change for chat {chat_id}: Unknown change type '{change_type}'.")
-                    error_count += 1
-                    retire(change)
-                    continue
 
                 if server_current_version > version_before_edit and await _draft_replay_already_settled(
                     cache_service, user_id, chat_id, change_type, new_value,
@@ -490,12 +497,12 @@ async def handle_sync_offline_changes(
                     successful_change_ids.append(change["change_id"])
 
             except Exception as e:
-                logger.error(f"Error processing offline change item {change} for user {user_id}: {e}", exc_info=True)
+                logger.error("Error processing offline change (%s)", type(e).__name__)
                 error_count += 1
                 # Attempt to notify client about the specific error?
                 try:
                      await manager.send_personal_message(
-                        message={"type": "error", "payload": {"message": f"Error processing an offline change for chat {change.get('chat_id')}", "change": change}},
+                        message={"type": "error", "payload": {"message": "Error processing a saved draft or title change"}},
                         user_id=user_id, device_fingerprint_hash=device_fingerprint_hash
                      )
                 except Exception:
@@ -504,16 +511,16 @@ async def handle_sync_offline_changes(
         logger.info(f"Finished processing offline changes for user {user_id}. Processed: {processed_count}, Conflicts: {conflict_count}, Errors: {error_count}.")
         # Optionally send a summary confirmation back to the client device
         try:
-            await manager.send_personal_message(
+            await manager.send_request_receipt(
                 message={"type": "offline_sync_complete", "payload": {
                     "processed": processed_count, "conflicts": conflict_count, "errors": error_count,
                     **({"batch_id": payload["batch_id"], "successful_change_ids": successful_change_ids}
                        if isinstance(payload.get("batch_id"), str) else {}),
                 }},
-                user_id=user_id, device_fingerprint_hash=device_fingerprint_hash
+                user_id=user_id, device_fingerprint_hash=device_fingerprint_hash, websocket=websocket,
             )
-        except Exception:
-            pass
+        except (RuntimeError, WebSocketDisconnect):
+            logger.warning("Could not send offline sync receipt on the requesting socket", exc_info=True)
     finally:
         if _otel_span is not None:
             try:
