@@ -17,7 +17,8 @@
  * Design: docs/architecture/apple/web-interface-shell.md
  * Specification: specifications/features/apple-web-interface/specification.yml
  * Assertions: apple-web-interface.push.web-registers-device,
- *   apple-web-interface.push.logout-unregisters, apple-web-interface.storage.persistent
+ *   apple-web-interface.push.logout-unregisters, apple-web-interface.storage.persistent,
+ *   apple-web-interface.shell.cold-start-timeline, apple-web-interface.shell.content-process-recovery
  */
 
 import { getApiEndpoint } from "../config/api";
@@ -162,6 +163,24 @@ export function reportNativeAppShellKept(kept: boolean): void {
   });
 }
 
+/**
+ * Tells the app the page drew its start screen, so its launch cover (a picture
+ * of the last start screen) goes. With `signedIn` and `hasChats` the app keeps
+ * a new picture for the next launch. No content leaves the page.
+ */
+export function reportNativeStartScreen(state: { signedIn: boolean; hasChats: boolean }): void {
+  if (!isNativeAppShell()) return;
+  call("startScreenShown", state).catch(() => {
+    console.warn("[NativeAppShell] start screen signal failed");
+  });
+}
+
+/** Signed out: the app deletes its kept start screen picture (it shows chat titles). */
+export async function reportNativeSignedOut(): Promise<void> {
+  if (!isNativeAppShell()) return;
+  await call("signedOut");
+}
+
 let chatVisibleReported = false;
 
 /**
@@ -174,6 +193,67 @@ export function reportNativeChatVisible(): void {
   call("chatVisible").catch(() => {
     console.warn("[NativeAppShell] chat visible signal failed");
   });
+}
+
+/** The app's own start steps for this launch, as wall-clock epoch milliseconds. */
+export interface NativeLaunchTimes {
+  /** The tap: the process start, or the app's entry point after an iOS pre-warm. */
+  zeroEpochMS?: number;
+  prewarmed: boolean;
+  steps: Record<string, number>;
+}
+
+/**
+ * Asks the app when this launch started and when it created the web view and
+ * requested the page (TASK-6546 cold start timeline). Timing only.
+ */
+export async function nativeLaunchTimes(): Promise<NativeLaunchTimes | null> {
+  if (!isNativeAppShell()) return null;
+  return call<NativeLaunchTimes>("launchTimes");
+}
+
+/** A photo from the app's own camera, already downscaled to at most 2560 px, as JPEG. */
+export interface NativeCameraPhoto {
+  id: string;
+  mime: string;
+  name: string;
+  /** Base64 of the image bytes. */
+  data: string;
+}
+
+/**
+ * True when the app opens the composer's camera itself (bridge version 2 and
+ * later). The app keeps the photo until the page confirms it, so a page that
+ * iOS reloaded while the camera was open still receives it.
+ */
+export function nativeCameraAvailable(): boolean {
+  return isNativeAppShell() && (window.__openmatesNativeShell?.bridgeVersion ?? 0) >= 2;
+}
+
+/** Opens the app's camera; null when the user cancelled. */
+export async function nativeCameraCapture(): Promise<NativeCameraPhoto | null> {
+  const reply = await call<{ photo?: NativeCameraPhoto; cancelled?: boolean }>("camera.capture");
+  return reply.photo ?? null;
+}
+
+/** A photo taken before this page started and not yet added to the composer. */
+export async function nativePendingCameraPhoto(): Promise<NativeCameraPhoto | null> {
+  if (!nativeCameraAvailable()) return null;
+  const reply = await call<{ photo?: NativeCameraPhoto }>("camera.pending");
+  return reply.photo ?? null;
+}
+
+/** Tells the app the photo is in the composer, so it deletes its copy. */
+export async function nativeCameraPhotoConsumed(id: string): Promise<void> {
+  await call("camera.consumed", { id });
+}
+
+/** The photo as a File for the composer's image upload. */
+export function nativeCameraPhotoFile(photo: NativeCameraPhoto): File {
+  const binary = atob(photo.data);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new File([bytes], photo.name, { type: photo.mime });
 }
 
 type NativeRouteConsumer = (hash: string) => void | Promise<void>;

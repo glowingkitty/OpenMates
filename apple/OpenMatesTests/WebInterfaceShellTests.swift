@@ -186,5 +186,147 @@ final class WebInterfaceShellTests: XCTestCase {
         XCTAssertEqual((0...5).map { WebShellRoutes.serverRetryDelay(attempt: $0) },
                        [.seconds(2), .seconds(5), .seconds(15), .seconds(30), .seconds(30), .seconds(30)])
     }
+
+    // contract-test: supporting surface=gui.apple assertions=apple-web-interface.shell.cold-start-timeline
+    func testLaunchTimesCountFromTheTapUnlessIOSPrewarmedTheProcess() {
+        let marks: [WebShellLaunchTimes.Step: Double] = [.appInit: 1_000_400, .webViewCreated: 1_000_450]
+        let cold = WebShellLaunchTimes.launchSnapshot(marks: marks, processStartEpochMS: 1_000_000, prewarmed: false)
+        XCTAssertEqual(cold["zeroEpochMS"] as? Double, 1_000_000)
+        XCTAssertEqual(cold["steps"] as? [String: Double],
+                       ["shell-app-init": 1_000_400, "shell-webview-created": 1_000_450])
+        // A pre-warmed process started long before the tap: count from the app's entry.
+        let prewarmed = WebShellLaunchTimes.launchSnapshot(marks: marks, processStartEpochMS: 990_000, prewarmed: true)
+        XCTAssertEqual(prewarmed["zeroEpochMS"] as? Double, 1_000_400)
+        XCTAssertEqual(prewarmed["prewarmed"] as? Bool, true)
+        let unread = WebShellLaunchTimes.launchSnapshot(marks: [.appInit: 5], processStartEpochMS: nil, prewarmed: false)
+        XCTAssertEqual(unread["zeroEpochMS"] as? Double, 5)
+    }
+    #endif
+
+    #if os(iOS)
+    // contract-test: supporting surface=gui.apple assertions=apple-web-interface.shell.content-process-recovery
+    func testRecoveryRestoresTheOpenChatAndBacksOffWithoutGivingUp() throws {
+        let origin = try XCTUnwrap(URL(string: "https://app.example.org/"))
+        var recovery = WebShellRecovery()
+        recovery.noteURL(URL(string: "https://app.example.org/#chat-id=abc"), appOrigin: origin)
+        recovery.noteURL(URL(string: "https://elsewhere.example.org/#chat-id=other"), appOrigin: origin)
+        XCTAssertEqual(recovery.restoreURL(appOrigin: origin).absoluteString, "https://app.example.org/#chat-id=abc")
+        XCTAssertEqual(recovery.begin(.processEnded), .zero)
+        XCTAssertEqual(recovery.begin(.blank), .zero)
+        XCTAssertEqual(recovery.begin(.unresponsive), .seconds(2))
+        for _ in 0..<10 { _ = recovery.begin(.processEnded) }
+        XCTAssertEqual(recovery.begin(.processEnded), .seconds(10), "Later restores wait at most 10 s and never stop.")
+        let report = try XCTUnwrap(recovery.takeReport())
+        XCTAssertEqual(report.reason, .processEnded)
+        XCTAssertEqual(report.count, 14)
+        XCTAssertNil(recovery.takeReport(), "The page hears about a restore once.")
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=apple-web-interface.shell.content-process-recovery
+    func testCameraPhotosAreDownscaledToTheLongestEdgeLimit() {
+        XCTAssertEqual(WebShellCameraBridge.targetSize(for: CGSize(width: 1512, height: 2016), scale: 2),
+                       CGSize(width: 1920, height: 2560))
+        XCTAssertEqual(WebShellCameraBridge.targetSize(for: CGSize(width: 800, height: 600), scale: 1),
+                       CGSize(width: 800, height: 600))
+        XCTAssertFalse(WebShellCameraBridge.isPhotoID("../secret"), "Only photo ids name kept files.")
+        XCTAssertTrue(WebShellCameraBridge.isPhotoID(UUID().uuidString.lowercased()))
+    }
+
+    /// Kills the real web content process (WebKit's test hook) and checks the
+    /// shell reloads the app at the chat that was open instead of staying blank.
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.content-process-recovery
+    func testKilledWebContentProcessReloadsTheAppAtTheOpenChat() async throws {
+        let controller = WebShellController()
+        controller.startIfNeeded()
+        var components = try XCTUnwrap(URLComponents(url: controller.appOrigin, resolvingAgainstBaseURL: false))
+        components.fragment = "chat-id=recovery-test"
+        let chatURL = try XCTUnwrap(components.url)
+        controller.webView.loadHTMLString("<html><body><p>chat</p></body></html>", baseURL: chatURL)
+        try await waitUntil("the test page is shown") { controller.webView.url?.fragment == "chat-id=recovery-test" && !controller.webView.isLoading }
+
+        let kill = NSSelectorFromString("_killWebContentProcess")
+        if controller.webView.responds(to: kill) {
+            controller.webView.perform(kill)
+        } else {
+            controller.simulateContentProcessEndForTesting()
+        }
+        try await waitUntil("the shell restores the page") { controller.recoveryCount == 1 }
+        try await waitUntil("the reload targets the open chat") {
+            controller.lastStartURL?.fragment == "chat-id=recovery-test"
+        }
+        XCTAssertEqual(controller.recoveryCount, 1, "One process end, one restore.")
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.fixed-root
+    func testTheWebViewsOwnScrollViewNeverScrollsOrBounces() {
+        let controller = WebShellController()
+        let scrollView = controller.webView.scrollView
+        XCTAssertFalse(scrollView.isScrollEnabled, "The page itself never scrolls; its inner areas do.")
+        XCTAssertFalse(scrollView.bounces, "No rubber band that pulls the whole app down.")
+        XCTAssertFalse(scrollView.alwaysBounceVertical)
+        XCTAssertFalse(scrollView.alwaysBounceHorizontal)
+        XCTAssertEqual(scrollView.contentInsetAdjustmentBehavior, .never)
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.no-accessory-bar
+    func testFocusedPageInputsGetNoFormAccessoryBar() throws {
+        let controller = WebShellController()
+        let content = try XCTUnwrap(WebShellAccessoryBar.contentView(of: controller.webView),
+                                    "WebKit's content view takes the keyboard focus.")
+        XCTAssertNil(content.inputAccessoryView, "No arrows-and-check bar above the keyboard.")
+        XCTAssertTrue(WebShellAccessoryBar.hide(in: controller.webView), "Hiding twice is harmless.")
+        XCTAssertTrue(content.canBecomeFirstResponder, "The keyboard itself still comes up.")
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.launch-cover
+    func testLaunchCoverShowsTheKeptStartScreenUntilThePageDrawsItsOwn() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cover-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cover = WebShellLaunchCover(folder: folder)
+        let screen = UIScreen.main
+        let container = UIView(frame: screen.bounds)
+        XCTAssertFalse(cover.show(over: container), "No kept picture, no cover.")
+
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = screen.scale
+        let picture = UIGraphicsImageRenderer(size: screen.bounds.size, format: format).image { context in
+            UIColor.gray.setFill()
+            context.fill(CGRect(origin: .zero, size: screen.bounds.size))
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try XCTUnwrap(picture.jpegData(compressionQuality: 0.8))
+            .write(to: folder.appendingPathComponent("start-screen.jpg"))
+
+        XCTAssertTrue(cover.show(over: container), "The kept start screen is on screen at once.")
+        XCTAssertTrue(cover.isShown)
+        let shown = try XCTUnwrap(container.subviews.last)
+        XCTAssertEqual(shown.accessibilityIdentifier, "web-interface-launch-cover")
+        XCTAssertTrue(shown.isUserInteractionEnabled, "Taps never reach the page behind a picture.")
+        cover.hide()
+        XCTAssertFalse(cover.isShown)
+
+        cover.forget()
+        XCTAssertFalse(cover.show(over: UIView(frame: screen.bounds)), "Signed out: the picture is gone.")
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=apple-web-interface.shell.launch-cover
+    func testLaunchCoverIsOnlyUsedFreshAndAtTheSameScreenSize() {
+        let size = CGSize(width: 390, height: 844)
+        XCTAssertTrue(WebShellLaunchCover.isUsable(pictureSize: size, screenSize: size, age: 60))
+        XCTAssertFalse(WebShellLaunchCover.isUsable(pictureSize: size, screenSize: CGSize(width: 844, height: 390), age: 60),
+                       "Rotated or another device: no cover.")
+        XCTAssertFalse(WebShellLaunchCover.isUsable(pictureSize: size, screenSize: size, age: 8 * 24 * 3600),
+                       "Older than 7 days: no cover.")
+    }
+
+    private func waitUntil(_ what: String, timeout: TimeInterval = 15,
+                           _ condition: @MainActor () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            if Date() > deadline { XCTFail("Timed out waiting until \(what)"); return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
     #endif
 }

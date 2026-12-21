@@ -44,7 +44,42 @@
 				}
 			})();
 		</script>
+		<!-- Inside the Apple app the page itself never scrolls or bounces; only its
+		     inner areas (chat list, chat history, settings) do. Apple web shell:
+		     specifications/features/apple-web-interface (shell.fixed-root). -->
+		<script>
+			// Phones and iPads only; the iPhone app running on a Mac reports touch: false.
+			if (window.__openmatesNativeShell && window.__openmatesNativeShell.touch !== false) {
+				document.documentElement.setAttribute('data-native-shell', '');
+				// Edge to edge: the page's background runs under the status bar and
+				// the home indicator; the app itself stays inside the safe area.
+				var viewport = document.querySelector('meta[name="viewport"]');
+				if (viewport) viewport.setAttribute('content', viewport.getAttribute('content') + ', viewport-fit=cover');
+			}
+		</script>
 		<style>
+			html[data-native-shell] {
+				height: 100%;
+				overflow: hidden;
+				overscroll-behavior: none;
+			}
+
+			/* The body is the safe area: the transform makes it the frame of every
+			   fixed panel (header, sidebar, settings), so buttons never sit under the
+			   status bar or the home indicator, while the html background fills the
+			   whole screen. */
+			html[data-native-shell] body {
+				position: absolute;
+				top: env(safe-area-inset-top);
+				right: env(safe-area-inset-right);
+				bottom: env(safe-area-inset-bottom);
+				left: env(safe-area-inset-left);
+				margin: 0;
+				overflow: hidden;
+				overscroll-behavior: none;
+				transform: translateZ(0);
+			}
+
 			html,
 			body {
 				background-color: #ffffff;

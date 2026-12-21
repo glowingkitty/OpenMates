@@ -7,13 +7,16 @@
 // credentials: the bridge hands out the APNs token, this installation's id and
 // the notification preview public key, reports page readiness and theme,
 // plays named haptic cues (the web view has no vibration API) and opens https
-// links in the system browser. `speech.*` messages go to the on-device
-// transcription bridge (WebShellSpeechBridge.swift).
+// links in the system browser, and hands the page this launch's native start
+// times (epoch milliseconds, timing only). `speech.*` messages go to the on-device
+// transcription bridge (WebShellSpeechBridge.swift), `camera.*` to the native camera
+// (WebShellCameraBridge.swift).
 //
 // Design: docs/architecture/apple/web-interface-shell.md
 // Specification: specifications/features/apple-web-interface/specification.yml
 // Assertions: apple-web-interface.bridge.app-origin-only, apple-web-interface.push.web-registers-device,
-//   apple-web-interface.bridge.haptics
+//   apple-web-interface.bridge.haptics, apple-web-interface.shell.cold-start-timeline,
+//   apple-web-interface.shell.content-process-recovery
 
 #if os(iOS)
 import UIKit
@@ -24,14 +27,21 @@ final class WebShellBridge: NSObject {
     static let handlerName = "openmatesNative"
 
     /// Runs before any page script, so the web app knows it is in the shell at boot.
-    static let documentStartScript = """
-    Object.defineProperty(window, '__openmatesNativeShell', {
-      value: Object.freeze({ platform: 'ios', bridgeVersion: 1 }), writable: false, configurable: false
-    });
-    """
+    /// Bridge version 2: the app opens the composer's camera (`camera.*`).
+    /// `touch` is false for the iOS app running on a Mac: the page then keeps its
+    /// desktop scrolling and layout (no root lock, no safe-area frame).
+    static var documentStartScript: String {
+        """
+        Object.defineProperty(window, '__openmatesNativeShell', {
+          value: Object.freeze({ platform: 'ios', bridgeVersion: 2, touch: \(WebShellController.isTouchDevice) }),
+          writable: false, configurable: false
+        });
+        """
+    }
 
     weak var controller: WebShellController?
     private var speechBridge: WebShellSpeechBridge?
+    private let cameraBridge = WebShellCameraBridge()
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
@@ -49,8 +59,17 @@ final class WebShellBridge: NSObject {
             replyHandler(helloReply(), nil)
         case "ready":
             replyHandler(["elapsedMS": controller.pageDidBecomeReady()], nil)
+        case "launchTimes":
+            replyHandler(WebShellLaunchTimes.snapshot(), nil)
         case "chatVisible":
             replyHandler(["elapsedMS": controller.chatDidBecomeVisible()], nil)
+        case "startScreenShown":
+            controller.startScreenDidShow(signedIn: body["signedIn"] as? Bool ?? false,
+                                          hasChats: body["hasChats"] as? Bool ?? false)
+            replyHandler(["ok": true], nil)
+        case "signedOut":
+            controller.signedOut()
+            replyHandler(["ok": true], nil)
         case "appShell":
             guard let kept = body["kept"] as? Bool else {
                 replyHandler(nil, "invalid-message")
@@ -85,15 +104,25 @@ final class WebShellBridge: NSObject {
             // On-device speech to text (WebShellSpeechBridge.swift).
             if speechBridge == nil { speechBridge = WebShellSpeechBridge(webView: controller.webView) }
             speechBridge?.handle(speech, body: body, reply: replyHandler)
+        case let camera where camera.hasPrefix("camera."):
+            // The composer's camera, downscaled natively (WebShellCameraBridge.swift).
+            cameraBridge.handle(camera, body: body, presenter: Self.topPresenter(of: controller.webView),
+                                reply: replyHandler)
         default:
             replyHandler(nil, "unknown-type")
         }
     }
 
+    private static func topPresenter(of view: UIView) -> UIViewController? {
+        var top = view.window?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        return top
+    }
+
     private func helloReply() -> [String: Any] {
         [
             "platform": "ios",
-            "bridgeVersion": 1,
+            "bridgeVersion": 2,
             "appVersion": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
             "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         ]

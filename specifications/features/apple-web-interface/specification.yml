@@ -106,6 +106,79 @@ assertions:
       outdated code file or an unexpected 5xx error in the web app reloads once
       quietly (at most once per 30 seconds) before any error text shows.
     depends_on: [examples.shell]
+  - id: apple-web-interface.shell.cold-start-timeline
+    type: behavior
+    must: >
+      The app creates the web view and requests the start page while it
+      finishes launching (not when the screen first appears; a background
+      launch does not), the launch screen has the start screen's background
+      colour, and the startup spinner appears only when the language takes
+      longer than 0.6 s. Each cold start records one timeline of step names and
+      milliseconds from the tap (process start, or the app's entry after an iOS
+      pre-warm): app steps (app init, launch finished, web view created, page
+      requested, page committed) and page steps (HTML received and parsed,
+      scripts started, first paint, language ready, page mounted, start screen
+      ready, chat list shown, chat visible, session confirmed, socket open,
+      sync complete); each return from the background records painted again
+      and socket open again. Timelines go only to the opt-in,
+      development-only timing upload of the consenting account and to one
+      console line; they carry no content, identifiers or credentials.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.shell.content-process-recovery
+    type: behavior
+    must: >
+      The web interface never stays blank. When iOS ends the web content
+      process, or the page does not answer a liveness check within 6 s, or it
+      shows no text and no image while the app is active (checked on becoming
+      active and every 15 s), the app reloads the web app from the device (app
+      shell, then the kept start page, then the network) at the chat that was
+      open; the draft text comes back from the web app's own draft store. The
+      composer's camera button opens the app's camera, which hands the page a
+      photo downscaled to at most 2560 px (JPEG) and keeps it until the page
+      confirms it is in the composer, so a page restored meanwhile still adds
+      it. The first restores happen at once, later ones wait at most 10 s, and
+      the app never stops restoring. Each restore is logged with its reason and
+      count only, natively and as one console line of the restored page.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.shell.fixed-root
+    type: behavior
+    must: >
+      Inside the app the page itself never scrolls or bounces: a swipe up or
+      down on the start screen or in a chat leaves the header and the composer
+      where they are, and only the page's inner areas (chat list, chat history,
+      settings) scroll. The web view's own scroll view neither scrolls nor
+      bounces and adds no automatic insets; the page root is the full height
+      with no overflow and no overscroll. Moving content above the keyboard
+      keeps working.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.shell.edge-to-edge
+    type: behavior
+    must: >
+      The web interface fills the whole screen: the page uses viewport-fit
+      cover and its background colour runs under the status bar and the home
+      indicator, with no band of another colour, while the app's content and
+      buttons stay inside the safe area. On phone widths the settings panel
+      takes the full width below the header, so nothing behind it is half
+      visible.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.shell.no-accessory-bar
+    type: behavior
+    must: >
+      A focused field in the page (the composer and every other input) shows
+      the keyboard without WebKit's form accessory bar (previous/next arrows and
+      a check mark); typing, suggestions and dictation keep working.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.shell.launch-cover
+    type: behavior
+    must: >
+      A cold start shows the last signed-in start screen with its chats in the
+      first frame, as a picture, while the web view starts behind it; the
+      picture goes as soon as the page has drawn its own start screen, and
+      after 4 s at the latest. Touches never reach the page behind the picture.
+      The picture is kept only in the app's caches with complete file
+      protection, only for the same screen size and at most 7 days, is never
+      uploaded or logged, and is deleted when the account signs out.
+    depends_on: [examples.shell]
   - id: apple-web-interface.bridge.native-media-grant
     type: security
     must: >

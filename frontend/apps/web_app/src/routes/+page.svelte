@@ -99,6 +99,7 @@
 	} from '@repo/ui';
 	import { consumeNativeRoutes, pushNotificationService, startNativeAppShell } from '@repo/ui';
 	import { startAppShellCache } from '$lib/appShellCache';
+	import { markShellStart, watchShellSync } from '$lib/shellStartTimes';
 	import { settingsMenuVisible } from '@repo/ui/components/Settings.svelte';
 	import { voiceCallController } from '@repo/ui/services/voiceCall';
 	import { VOICE_CALL_PILL_CONTEXT } from '@repo/ui/components/voicecall/voiceCallHeaderContext';
@@ -2532,6 +2533,9 @@
 		// Keep the app's files on the device for instant and offline starts
 		// (Apple app only, TASK-6546).
 		startAppShellCache();
+		// Apple app only: cold/warm start timeline (TASK-6546).
+		markShellStart('shell-page-mounted');
+		watchShellSync(chatSyncService);
 
 		// CRITICAL: Set optimistic auth state BEFORE processing deep links
 		// This ensures settings deep links that require auth (like account/delete) work correctly in new tabs

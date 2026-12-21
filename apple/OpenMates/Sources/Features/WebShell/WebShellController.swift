@@ -17,6 +17,15 @@
 // launches load the real URL and the worker answers from the device, online,
 // offline or with the server down. A server error page (5xx) is never shown:
 // the kept page stays and the load is retried quietly.
+// Cold start (TASK-6546, owner report on TestFlight 120): the app creates the
+// web view and requests the start page while it finishes launching
+// (`AppDelegate`), not when SwiftUI first shows it, and records each start step
+// for the page's timing timeline (`WebShellLaunchTimes`). A return from the
+// background tells the page when the tap happened, so warm starts are timed too.
+// Never blank (owner crash report after an in-app photo): when iOS ends the web
+// content process, or the page stops answering or shows nothing, the app
+// reloads the web app from the device and reopens the chat that was open
+// (`WebShellRecovery`).
 //
 // Security: encryption, keys, sync and permission checks are the web app's own,
 // unchanged. The data store is WebKit's persistent default store for this app
@@ -29,7 +38,8 @@
 // Assertions: apple-web-interface.shell.real-origin, apple-web-interface.shell.foreign-hosts-external,
 //   apple-web-interface.shell.offline-cached-start, apple-web-interface.bridge.app-origin-only,
 //   apple-web-interface.shell.instant-start, apple-web-interface.bridge.native-media-grant,
-//   apple-web-interface.shell.device-app-shell, apple-web-interface.shell.never-raw-server-error
+//   apple-web-interface.shell.device-app-shell, apple-web-interface.shell.never-raw-server-error,
+//   apple-web-interface.shell.cold-start-timeline, apple-web-interface.shell.content-process-recovery
 
 #if os(iOS)
 import Combine
@@ -64,6 +74,17 @@ final class WebShellController: NSObject, ObservableObject {
     private var chatVisible = false
     private var startSource = "network"
     private let launchUptime = ProcessInfo.processInfo.systemUptime
+    private var recovery = WebShellRecovery()
+    private var recoveryTask: Task<Void, Never>?
+    private var livenessTask: Task<Void, Never>?
+    private var urlObservation: NSKeyValueObservation?
+    /// The picture of the last start screen shown while the page boots.
+    let launchCover = WebShellLaunchCover()
+    var isPageReady: Bool { pageReady }
+    private var coverKeptThisLaunch = false
+    /// How often the page was restored this launch, and the last start URL requested (tests).
+    var recoveryCount: Int { recovery.recoveries }
+    private(set) var lastStartURL: URL?
 
     override init() {
         appOrigin = ServerConfiguration.current.webAppURL
@@ -82,7 +103,8 @@ final class WebShellController: NSObject, ObservableObject {
         content.addUserScript(WKUserScript(source: WebShellBridge.documentStartScript,
                                            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         configuration.userContentController = content
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        // Screen size from the start: the page lays out once, before it is on screen.
+        webView = WKWebView(frame: UIScreen.main.bounds, configuration: configuration)
         super.init()
         content.addScriptMessageHandler(WeakScriptHandler(target: bridge), contentWorld: .page,
                                         name: WebShellBridge.handlerName)
@@ -94,9 +116,18 @@ final class WebShellController: NSObject, ObservableObject {
         webView.isOpaque = false
         webView.backgroundColor = UIColor(named: "grey-0") ?? .systemBackground
         webView.scrollView.backgroundColor = webView.backgroundColor
+        // Phone and iPad only: the iOS app running on a Mac keeps WebKit's own
+        // mouse, trackpad and scroll-wheel handling untouched.
+        if Self.isTouchDevice {
+            Self.pinRootScrollView(webView.scrollView)
+            WebShellAccessoryBar.hide(in: webView)
+        }
         // Safari Web Inspector over a cable, for diagnosing the shell on the test iPhone.
         webView.isInspectable = true
         observeNativeRoutes()
+        observeForeground()
+        observeLiveness()
+        WebShellLaunchTimes.mark(.webViewCreated)
     }
 
     static var userAgentSuffix: String {
@@ -110,6 +141,14 @@ final class WebShellController: NSObject, ObservableObject {
         guard !hasStartedLoading else { return }
         hasStartedLoading = true
         appOrigin = ServerConfiguration.current.webAppURL
+        loadStartPage()
+        let origin = appOrigin
+        let snapshot = snapshot
+        Task.detached(priority: .utility) { await snapshot.refresh(origin: origin) }
+    }
+
+    /// The start page from the device first: app shell, then the kept document, then the network.
+    private func loadStartPage() {
         if appShellKept {
             // The service worker answers from the device; no network wait.
             startSource = "device_app_shell"
@@ -119,9 +158,6 @@ final class WebShellController: NSObject, ObservableObject {
         } else {
             load(cachePolicy: .useProtocolCachePolicy)
         }
-        let origin = appOrigin
-        let snapshot = snapshot
-        Task.detached(priority: .utility) { await snapshot.refresh(origin: origin) }
     }
 
     private func startURL() -> URL {
@@ -131,8 +167,102 @@ final class WebShellController: NSObject, ObservableObject {
             components.fragment = pendingFragment
             url = components.url ?? appOrigin
             self.pendingFragment = nil
+        } else if recovery.pendingReport != nil {
+            url = recovery.restoreURL(appOrigin: appOrigin)
         }
+        lastStartURL = url
         return url
+    }
+
+    // MARK: Recovery (never a blank screen)
+
+    /// Reloads the web app from the device and reopens the last open chat.
+    func recoverPage(_ reason: WebShellRecovery.Reason) {
+        guard hasStartedLoading, recoveryTask == nil else { return }
+        let delay = recovery.begin(reason)
+        NativeDiagnostics.event("web_shell_recover", category: "app_interface", level: .warning,
+                                flags: ["process_ended": reason == .processEnded, "unresponsive": reason == .unresponsive,
+                                        "blank": reason == .blank],
+                                counts: ["recoveries": recovery.recoveries])
+        pageReady = false
+        chatVisible = false
+        recoveryTask = Task { @MainActor [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard let self else { return }
+            self.recoveryTask = nil
+            self.loadStartPage()
+        }
+    }
+
+    /// Checks the page when the app becomes active and every few seconds while it stays active.
+    private func observeLiveness() {
+        urlObservation = webView.observe(\.url, options: [.new]) { [weak self] webView, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.recovery.noteURL(webView.url, appOrigin: self.appOrigin)
+            }
+        }
+        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.startLivenessChecks() }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.livenessTask?.cancel()
+                self?.livenessTask = nil
+            }
+            .store(in: &cancellables)
+    }
+
+    private func startLivenessChecks() {
+        livenessTask?.cancel()
+        livenessTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.checkLiveness()
+                try? await Task.sleep(for: WebShellRecovery.probeInterval)
+            }
+        }
+    }
+
+    /// Only a page that was ready is judged: a page still starting has its own watchdogs.
+    func checkLiveness() async {
+        guard hasStartedLoading, pageReady, recoveryTask == nil else { return }
+        let probe = WebShellLivenessProbe()
+        let answer: Bool? = await withCheckedContinuation { continuation in
+            probe.continuation = continuation
+            webView.callAsyncJavaScript(WebShellRecovery.probeScript, arguments: [:], in: nil, in: .page) { result in
+                if case .success(let value) = result { probe.finish((value as? Bool) ?? false) } else { probe.finish(nil) }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: WebShellRecovery.probeTimeout)
+                probe.finish(nil)
+            }
+        }
+        guard pageReady, recoveryTask == nil, !Task.isCancelled else { return }
+        switch answer {
+        case .some(true): return
+        case .some(false): recoverPage(.blank)
+        case .none: recoverPage(.unresponsive)
+        }
+    }
+
+    /// Test hook: what a terminated content process triggers.
+    func simulateContentProcessEndForTesting() {
+        webViewWebContentProcessDidTerminate(webView)
+    }
+
+    /// Tells the reloaded page why it was reloaded, for the opt-in diagnostics.
+    private func reportRecovery() {
+        guard let report = recovery.takeReport() else { return }
+        webView.callAsyncJavaScript(
+            "window.dispatchEvent(new CustomEvent('openmates-native-recovered', { detail: { reason, count } }));",
+            arguments: ["reason": report.reason.rawValue, "count": report.count], in: nil, in: .page) { result in
+            if case .failure(let error) = result {
+                NativeDiagnostics.warning("Web shell recovery report failed: \(type(of: error))", category: "app_interface")
+            }
+        }
     }
 
     private func load(cachePolicy: URLRequest.CachePolicy) {
@@ -140,6 +270,7 @@ final class WebShellController: NSObject, ObservableObject {
         snapshotWatchdog?.cancel()
         NativeDiagnostics.event("web_shell_load", category: "app_interface",
                                 flags: ["from_cache_only": cachePolicy == .returnCacheDataDontLoad])
+        WebShellLaunchTimes.mark(.loadStarted)
         webView.load(URLRequest(url: startURL(), cachePolicy: cachePolicy))
     }
 
@@ -149,6 +280,7 @@ final class WebShellController: NSObject, ObservableObject {
         guard let html = snapshot.load(for: appOrigin) else { return false }
         loadedFromSnapshot = true
         NativeDiagnostics.event("web_shell_load_snapshot", category: "app_interface", flags: [:])
+        WebShellLaunchTimes.mark(.loadStarted)
         webView.loadSimulatedRequest(URLRequest(url: startURL()), responseHTML: html)
         snapshotWatchdog?.cancel()
         snapshotWatchdog = Task { @MainActor [weak self] in
@@ -194,6 +326,25 @@ final class WebShellController: NSObject, ObservableObject {
             guard let self, !Task.isCancelled, !self.pageReady else { return }
             self.load(cachePolicy: .useProtocolCachePolicy)
         }
+    }
+
+    /// A return from the background: the page times how long until it is painted again.
+    private func observeForeground() {
+        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, self.hasStartedLoading else { return }
+                let startedAt = WebShellLaunchTimes.nowEpochMS()
+                self.webView.callAsyncJavaScript(
+                    "window.dispatchEvent(new CustomEvent('openmates-native-resume', { detail: { startedAt } }));",
+                    arguments: ["startedAt": startedAt], in: nil, in: .page) { result in
+                    if case .failure(let error) = result {
+                        NativeDiagnostics.warning("Web shell resume signal failed: \(type(of: error))",
+                                                  category: "app_interface")
+                    }
+                }
+            }
+            .store(in: &cancellables)
     }
 
     // MARK: Routing from native (notification taps, links)
@@ -274,7 +425,42 @@ final class WebShellController: NSObject, ObservableObject {
         }
     }
 
+    /// The page itself never scrolls or bounces (owner, TestFlight 122: a swipe on
+    /// the start screen pulled the whole app down). Only the page's own inner
+    /// areas (chat list, chat history, settings) scroll. WebKit still moves the
+    /// page for the keyboard: that is programmatic and not affected.
+    nonisolated static var isTouchDevice: Bool {
+        !ProcessInfo.processInfo.isiOSAppOnMac && !ProcessInfo.processInfo.isMacCatalystApp
+    }
+
+    static func pinRootScrollView(_ scrollView: UIScrollView) {
+        scrollView.isScrollEnabled = false
+        scrollView.bounces = false
+        scrollView.alwaysBounceVertical = false
+        scrollView.alwaysBounceHorizontal = false
+        scrollView.contentInsetAdjustmentBehavior = .never
+    }
+
     // MARK: Bridge callbacks
+
+    /// The page drew its start screen: the launch cover goes, and a signed-in
+    /// start screen with chats is kept as the next launch's cover.
+    func startScreenDidShow(signedIn: Bool, hasChats: Bool) {
+        launchCover.hide()
+        guard signedIn, hasChats, !coverKeptThisLaunch else { return }
+        coverKeptThisLaunch = true
+        Task { @MainActor [weak self] in
+            // Let the chat list settle (cached rows, then synced rows) first.
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard let self else { return }
+            self.launchCover.keep(from: self.webView)
+        }
+    }
+
+    /// Signed out: the kept start screen shows chat titles, so it goes now.
+    func signedOut() {
+        launchCover.forget()
+    }
 
     /// The first chat's messages are on screen: the launch time Marco judges.
     func chatDidBecomeVisible() -> Int {
@@ -298,6 +484,7 @@ final class WebShellController: NSObject, ObservableObject {
             NativeDiagnostics.info("Web shell page ready after \(elapsed) ms", category: "app_interface")
         }
         pageReady = true
+        reportRecovery()
         snapshotWatchdog?.cancel()
         serverRetry?.cancel()
         serverRetryAttempt = 0
@@ -312,7 +499,14 @@ final class WebShellController: NSObject, ObservableObject {
     func pageThemeDidChange(isDark: Bool) {
         guard pageIsDark != isDark else { return }
         pageIsDark = isDark
-        webView.window?.overrideUserInterfaceStyle = isDark ? .dark : .light
+        applyPageTheme()
+    }
+
+    /// Also called when the web view joins its window: the page started at
+    /// launch, so its theme can arrive before there is a window.
+    func applyPageTheme() {
+        guard let pageIsDark else { return }
+        webView.window?.overrideUserInterfaceStyle = pageIsDark ? .dark : .light
     }
 
     /// The bridge answers only the app's own origin, in the main frame.
@@ -395,14 +589,20 @@ extension WebShellController: WKNavigationDelegate {
         if !loadFromSnapshot() { load(cachePolicy: .returnCacheDataDontLoad) }
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        WebShellLaunchTimes.mark(.pageCommitted)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         retriedFromCache = false
     }
 
+    /// iOS ended the page's process (memory, for example while the camera is
+    /// open): reload from the device, never `reload()`, which repeats a
+    /// simulated (kept) load or waits on the network and can stay blank.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        NativeDiagnostics.warning("Web shell content process ended; reloading", category: "app_interface")
-        pageReady = false
-        webView.reload()
+        NativeDiagnostics.warning("Web shell content process ended; restoring the page", category: "app_interface")
+        recoverPage(.processEnded)
     }
 }
 
@@ -515,6 +715,16 @@ private final class WeakScriptHandler: NSObject, WKScriptMessageHandlerWithReply
             return
         }
         target.userContentController(userContentController, didReceive: message, replyHandler: replyHandler)
+    }
+}
+/// One answer per liveness check: the page's reply or the timeout, whichever comes first.
+@MainActor
+private final class WebShellLivenessProbe {
+    var continuation: CheckedContinuation<Bool?, Never>?
+
+    func finish(_ answer: Bool?) {
+        continuation?.resume(returning: answer)
+        continuation = nil
     }
 }
 #endif

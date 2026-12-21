@@ -51,10 +51,10 @@ summary:
       tested: 2
       partial: 35
       failing: 16
-      not_run: 32
+      not_run: 33
       implemented: 15
       unverified: 1
-      not_planned: 30
+      not_planned: 29
     sdk_npm:
       partial: 3
       not_run: 20
@@ -21213,7 +21213,7 @@ features:
     - platform:ios
     dev: disabled
     prod: disabled
-  assertions: 15
+  assertions: 21
   surfaces:
     web:
       status: not_run
@@ -21222,11 +21222,12 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 8
-        missing: 7
-        counted: 15
+        not_run: 13
+        missing: 8
+        counted: 21
       key_tests: []
       e2e_tests:
+      - frontend/apps/web_app/tests/apple-web-interface-camera.spec.ts
       - frontend/apps/web_app/tests/apple-web-interface-iphone.spec.ts
       - frontend/apps/web_app/tests/apple-web-interface-offline-start.spec.ts
       - frontend/apps/web_app/tests/apple-web-interface-shell.spec.ts
@@ -21241,9 +21242,9 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 10
-        missing: 5
-        counted: 15
+        not_run: 15
+        missing: 6
+        counted: 21
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/WebInterfaceShellUITests.swift
@@ -21297,19 +21298,21 @@ features:
       key_unit_tests: []
       unit_test_files: 0
     rest_api:
-      status: not_planned
-      source: intent
+      status: not_run
+      source: tests
       intent: not_planned
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
+        not_run: 1
         missing: 0
-        counted: 0
+        counted: 1
+      conflict: marked not_planned, but tests on rest_api exist
       key_tests: []
       e2e_tests: []
-      key_unit_tests: []
-      unit_test_files: 0
+      key_unit_tests:
+      - backend/tests/test_apple_startup_timings.py
+      unit_test_files: 1
     sdk_npm:
       status: not_planned
       source: intent

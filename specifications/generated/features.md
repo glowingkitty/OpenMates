@@ -23,7 +23,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 2 |
 | CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 35 |
 | TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 52 |
-| REST API | 5 | 2 | 35 | 16 | 32 | 15 | 0 | 0 | 1 | 30 |
+| REST API | 5 | 2 | 35 | 16 | 33 | 15 | 0 | 0 | 1 | 29 |
 | npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 63 |
 | PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 64 |
 
@@ -197,7 +197,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 
 | Feature | Web | Apple | Watch | CLI | TUI | REST API | npm SDK | PyPI SDK | Dev | Prod | Release |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| [Apple app web interface](#apple-web-interface) | not run 0/15 | not run 0/15 | — | — | — | — | — | — | off | off | unreleased |
+| [Apple app web interface](#apple-web-interface) | not run 0/21 | not run 0/21 | — | — | — | not run 0/1 | — | — | off | off | unreleased |
 | [Apple Live Activities and Active chats widgets](#apple-live-activities) | — | tested 5/5 |  | — | — | — | — | — | off | off | unreleased |
 | [Apple offline workspaces](#apple-offline-workspaces) | — | partial 4/5 | tested 3/3 | — | — | not run 0/2 | — | — | off | off | unreleased |
 | [Apple optional local model laboratory](#apple-local-model-lab) | — | partial 7/8 | partial 3/4 | — | — | — | — | — | off | off | unreleased |
@@ -478,19 +478,20 @@ Runs app skills through one validated contract and sanitises provider output bef
 
 The iPhone app can show the web app full screen in a thin native shell, switchable with the native interface.
 
-- Specifications: [feature.apple-web-interface](../../specifications/features/apple-web-interface/specification.yml) (draft) · 15 assertion(s)
+- Specifications: [feature.apple-web-interface](../../specifications/features/apple-web-interface/specification.yml) (draft) · 21 assertion(s)
 - Flags: `platform:ios` · dev off · prod off · release unreleased
+- Check intent: REST API: marked not_planned, but tests on rest_api exist
 
 <details><summary>Tests per surface</summary>
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | not run 0/15 | 0 pass · 0 fail · 8 not run · 7 no test | [apple-web-interface-iphone.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-iphone.spec.ts)<br>[apple-web-interface-offline-start.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-offline-start.spec.ts)<br>[apple-web-interface-shell.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-shell.spec.ts)<br>2 unit test file(s), e.g. [nativeAppShell.test.ts](../../frontend/packages/ui/src/services/nativeAppShell.test.ts), [nativeAppShellRoutes.test.ts](../../frontend/packages/ui/src/services/__tests__/nativeAppShellRoutes.test.ts) |
-| Apple | not run 0/15 | 0 pass · 0 fail · 10 not run · 5 no test | [WebInterfaceShellUITests.swift](../../apple/OpenMatesUITests/WebInterfaceShellUITests.swift)<br>1 unit test file(s), e.g. [WebInterfaceShellTests.swift](../../apple/OpenMatesTests/WebInterfaceShellTests.swift) |
+| Web | not run 0/21 | 0 pass · 0 fail · 13 not run · 8 no test | [apple-web-interface-camera.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-camera.spec.ts)<br>[apple-web-interface-iphone.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-iphone.spec.ts)<br>[apple-web-interface-offline-start.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-offline-start.spec.ts)<br>[apple-web-interface-shell.spec.ts](../../frontend/apps/web_app/tests/apple-web-interface-shell.spec.ts)<br>2 unit test file(s), e.g. [nativeAppShell.test.ts](../../frontend/packages/ui/src/services/nativeAppShell.test.ts), [nativeAppShellRoutes.test.ts](../../frontend/packages/ui/src/services/__tests__/nativeAppShellRoutes.test.ts) |
+| Apple | not run 0/21 | 0 pass · 0 fail · 15 not run · 6 no test | [WebInterfaceShellUITests.swift](../../apple/OpenMatesUITests/WebInterfaceShellUITests.swift)<br>1 unit test file(s), e.g. [WebInterfaceShellTests.swift](../../apple/OpenMatesTests/WebInterfaceShellTests.swift) |
 | Watch | — | — | — |
 | CLI | — | — | — |
 | TUI | — | — | — |
-| REST API | — | — | — |
+| REST API | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | 1 unit test file(s), e.g. [test_apple_startup_timings.py](../../backend/tests/test_apple_startup_timings.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 

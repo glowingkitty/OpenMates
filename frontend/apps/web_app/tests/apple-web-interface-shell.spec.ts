@@ -29,6 +29,7 @@ const SHELL_SCRIPT = `
   });
   window.webkit = { messageHandlers: { openmatesNative: { postMessage: async (message) => {
     window.__shellCalls.push(message.type);
+    console.info('[shell-call] ' + message.type);
     if (message.type === 'push.registration') {
       return {
         permission: 'granted', token: 'a'.repeat(64), device_id: 'e2e-web-interface-installation',
@@ -40,7 +41,7 @@ const SHELL_SCRIPT = `
   } } } };
 `;
 
-// contract-test: direct surface=gui.web assertions=apple-web-interface.push.web-registers-device,apple-web-interface.push.logout-unregisters,apple-web-interface.storage.persistent
+// contract-test: direct surface=gui.web assertions=apple-web-interface.push.web-registers-device,apple-web-interface.push.logout-unregisters,apple-web-interface.storage.persistent,apple-web-interface.shell.cold-start-timeline,apple-web-interface.shell.launch-cover
 test('web interface registers the app installation and removes it before logout', async ({
 	page,
 	browserName
@@ -58,6 +59,19 @@ test('web interface registers the app installation and removes it before logout'
 		if (url.includes('/v1/notifications/register-device')) order.push('register');
 		if (url.includes('/v1/notifications/unregister-device')) order.push('unregister');
 		if (/\/auth\/logout(\?|$)/.test(url)) order.push('server-logout');
+	});
+	const coldStartLines: string[] = [];
+	// Bridge calls across reloads (logout reloads the page).
+	const shellCallLog: string[] = [];
+	page.on('console', (message: any) => {
+		if (message.text().startsWith('[shell-call] ')) shellCallLog.push(message.text().slice(13));
+		if (message.text().startsWith('[ColdStart] cold')) coldStartLines.push(message.text());
+	});
+	const timingUploads: any[] = [];
+	page.on('request', (request: any) => {
+		if (request.url().includes('/v1/settings/apple-startup-timings') && request.method() === 'POST') {
+			timingUploads.push(request.postDataJSON());
+		}
 	});
 	await keepAuthCookiesOnPlainHttpWebKit(page.context(), browserName);
 	await page.addInitScript(SHELL_SCRIPT);
@@ -88,8 +102,23 @@ test('web interface registers the app installation and removes it before logout'
 	});
 
 	await expect.poll(() => page.evaluate(() => (window as any).__shellCalls)).toEqual(
-		expect.arrayContaining(['ready', 'theme', 'push.registration'])
+		expect.arrayContaining(['ready', 'theme', 'push.registration', 'startScreenShown'])
 	);
+
+	// Cold start timeline (TASK-6546): one line and one timing upload of step
+	// names and milliseconds only; the CI account has no consent, so the server
+	// refuses it, and the page shows nothing.
+	await expect.poll(() => coldStartLines.length, { timeout: 45000 }).toBeGreaterThan(0);
+	const coldLine = coldStartLines[coldStartLines.length - 1];
+	for (const step of ['shell-scripts-started', 'shell-language-ready', 'shell-page-mounted', 'shell-start-screen-ready']) {
+		expect(coldLine, `cold start timeline has ${step}`).toContain(`${step}=`);
+	}
+	await expect.poll(() => timingUploads.length, { timeout: 15000 }).toBeGreaterThan(0);
+	for (const timing of timingUploads[0].timings) {
+		expect(Object.keys(timing).sort()).toEqual(['elapsed_ms', 'step']);
+		expect(timing.step).toMatch(/^shell-[a-z-]+$/);
+	}
+	await page.screenshot({ path: test.info().outputPath('web-interface-signed-in.png') });
 
 	const settings = page.locator('[data-testid="settings-menu"].visible');
 	if (!(await settings.isVisible().catch(() => false))) {
@@ -107,6 +136,9 @@ test('web interface registers the app installation and removes it before logout'
 
 	await expect.poll(() => order.includes('server-logout'), { timeout: 15000 }).toBe(true);
 	expect(order.indexOf('unregister')).toBeLessThan(order.indexOf('server-logout'));
+
+	// The app's kept start screen picture shows chat titles: sign-out deletes it.
+	expect(shellCallLog).toContain('signedOut');
 
 	await page.screenshot({ path: test.info().outputPath('web-interface-after-logout.png') });
 });

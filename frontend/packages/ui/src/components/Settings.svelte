@@ -3681,6 +3681,19 @@ changes to the documentation (to keep the documentation up to date).
         visibility: visible;
     }
 
+    /* Phones: the panel takes the full width below the header, so nothing of the
+       page behind it is half visible (owner, Apple app build 122). */
+    @media (max-width: 500px) {
+        .settings-menu,
+        .settings-menu.visible {
+            inset-inline: 0;
+            bottom: 0;
+            width: auto;
+            border-end-start-radius: 0;
+            border-end-end-radius: 0;
+        }
+    }
+
     @media (min-width: 1101px) {
         :global(.settings-edge-dragging) .settings-menu.visible {
             width: var(--settings-drag-width);

@@ -100,6 +100,34 @@ that window.
   (`vite:preloadError`) or a 5xx error page reloads once quietly (at most once
   per 30 s) before any error text shows.
 
+## Cold start and its timeline (TASK-6546)
+
+Owner report on TestFlight 120: a cold start showed a dark screen for seconds,
+then a spinner, then the app. Changes:
+
+- The app creates the web view and requests the start page in
+  `AppDelegate.didFinishLaunching` (not when SwiftUI first shows the view), at
+  screen size, unless the launch is in the background. The page's theme is
+  applied to the window once the running web view joins it.
+- The launch screen (`UILaunchScreen` in `apple/OpenMates/Resources/Info.plist`)
+  uses the `grey-0` colour asset, the start screen's background (light
+  `#ffffff`, dark `#171717`), instead of the plain system background.
+- The root layout's language spinner (`language-startup`) appears only after
+  0.6 s; a normal start goes from the background straight to the app.
+
+Measurement: `WebShellLaunchTimes.swift` records the app's steps as epoch
+milliseconds (process start from the kernel, or the entry point after an iOS
+pre-warm; app init; launch finished; web view created; page requested; page
+committed) and hands them to the page over the bridge (`launchTimes`).
+`frontend/apps/web_app/src/lib/shellStartTimes.ts` adds the page's steps
+(navigation timing, scripts started, first paint, language ready, page
+mounted, start screen ready, chat list shown, chat visible, session confirmed,
+socket open, sync complete) and sends one timeline per cold start, plus one per
+return from the background (`openmates-native-resume` from the app), to the
+opt-in, development-only upload `/v1/settings/apple-startup-timings`
+(`shell-*` steps; consenting account only) and to one `[ColdStart]` console
+line. Step names and milliseconds only.
+
 ## Navigation and permissions
 
 `WebShellController.swift`
@@ -206,3 +234,40 @@ page reports `ready`.
   size against the isolated stack; the simulator suite proves the shell itself.
 - Web purchases inside the iOS app conflict with App Store rule 3.1.1; this
   must be settled before an App Store release (internal TestFlight is unaffected).
+
+## Never a blank screen: restoring the page (owner crash report, TestFlight 120)
+
+What happened: after a photo from the composer's camera, tapping the message
+field left only the dark app background, with no way back. The page that went
+blank stopped logging at that moment, and a new page started only when the app
+was relaunched. iOS had ended the web content process (memory pressure while
+the system camera was open, with a full-size photo going into the page), and
+the old handler called `reload()`, which repeats a kept (simulated) load or
+waits on the network and can stay blank.
+
+What the app does now (`WebShellRecovery.swift`, `WebShellController.recoverPage`):
+
+- **The process ended** (`webViewWebContentProcessDidTerminate`): reload the web
+  app from the device, the same way as a launch (app shell, then the kept start
+  page, then the network), at the route that was open (`#chat-id=...`, read
+  from the web view's URL, hash changes included).
+- **The page hangs or shows nothing**: when the app becomes active and every
+  15 s while it stays active, a tiny script must answer within 6 s and report
+  text or an image on the page; otherwise the page is restored the same way.
+- **Backoff without giving up**: the first two restores run at once, later ones
+  wait 2, 4, 8 and then 10 s.
+- **Draft text** comes back from the web app's own draft store (saved on blur
+  and page hide).
+- **Photo**: bridge version 2 opens the camera natively (`WebShellCameraBridge`,
+  `camera.capture`). The photo is downscaled to at most 2560 px JPEG and kept
+  in the app's caches folder until the page confirms it (`camera.consumed`). A
+  page restored meanwhile asks for it at start (`camera.pending`). Older pages,
+  and app builds before bridge version 2, keep the web file input.
+- **Diagnostics**: `NativeDiagnostics` event `web_shell_recover` (reason flags and
+  a count) and, in the restored page, one console line `[WebShell] page restored
+  by the app` (reason and count), which reaches the opt-in admin log forwarding.
+
+Tests: `WebInterfaceShellTests.testKilledWebContentProcessReloadsTheAppAtTheOpenChat`
+kills the real content process through WebKit's test hook and checks the reload
+targets the open chat. `apple-web-interface-camera.spec.ts` proves the camera
+button and the kept photo in the web app.

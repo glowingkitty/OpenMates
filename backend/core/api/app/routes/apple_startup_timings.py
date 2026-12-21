@@ -47,6 +47,27 @@ class Step(StrEnum):
     RESUME_SYNC_ACTIVATED = "resume-sync-activated"
     RESUME_HANDLER_RETURNED = "resume-handler-returned"
     RESUME_MAIN_QUEUE_TURN = "resume-main-queue-turn"
+    # Web interface (the web app inside the app's web view, TASK-6546): cold
+    # start from the tap, and a return from the background ("resume" steps).
+    SHELL_APP_INIT = "shell-app-init"
+    SHELL_LAUNCH_FINISHED = "shell-launch-finished"
+    SHELL_WEBVIEW_CREATED = "shell-webview-created"
+    SHELL_LOAD_STARTED = "shell-load-started"
+    SHELL_PAGE_COMMITTED = "shell-page-committed"
+    SHELL_HTML_RECEIVED = "shell-html-received"
+    SHELL_HTML_PARSED = "shell-html-parsed"
+    SHELL_SCRIPTS_STARTED = "shell-scripts-started"
+    SHELL_FIRST_PAINT = "shell-first-paint"
+    SHELL_LANGUAGE_READY = "shell-language-ready"
+    SHELL_PAGE_MOUNTED = "shell-page-mounted"
+    SHELL_START_SCREEN_READY = "shell-start-screen-ready"
+    SHELL_CHAT_LIST_SHOWN = "shell-chat-list-shown"
+    SHELL_CHAT_VISIBLE = "shell-chat-visible"
+    SHELL_SESSION_CONFIRMED = "shell-session-confirmed"
+    SHELL_SOCKET_OPENED = "shell-socket-opened"
+    SHELL_SYNC_COMPLETE = "shell-sync-complete"
+    SHELL_RESUME_PAINTED = "shell-resume-painted"
+    SHELL_RESUME_SOCKET_OPENED = "shell-resume-socket-opened"
 
 
 class Timing(BaseModel):

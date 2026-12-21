@@ -46,11 +46,62 @@ const SHELL_SCRIPT = `
   } } } });
 `;
 
+/**
+ * The page itself never scrolls or bounces in the app (owner, TestFlight 122):
+ * scrolling up and down over the header and the middle of the screen leaves
+ * the header and the composer where they were. The native web view's own
+ * scroll view is pinned too (WebInterfaceShellTests).
+ */
+async function expectRootStaysPut(page: any, testInfo: any, label: string): Promise<void> {
+	const root = await page.evaluate(() => {
+		const html = document.documentElement;
+		const style = getComputedStyle(html);
+		const body = getComputedStyle(document.body);
+		return {
+			marked: html.hasAttribute('data-native-shell'),
+			overflow: style.overflow,
+			bodyOverflow: body.overflow,
+			overscroll: style.overscrollBehaviorY || style.getPropertyValue('overscroll-behavior')
+		};
+	});
+	expect(root.marked, 'the page knows it is in the app').toBe(true);
+	expect(root.overflow).toBe('hidden');
+	expect(root.bodyOverflow).toBe('hidden');
+	expect(root.overscroll).toContain('none');
+	const header = page.getByTestId('global-header');
+	const composer = page.getByTestId('message-editor').first();
+	await expect(header).toBeVisible();
+	await expect(composer).toBeVisible();
+	const before = { header: await header.boundingBox(), composer: await composer.boundingBox() };
+	for (const point of [
+		{ x: IPHONE_VIEWPORT.width / 2, y: (before.header?.y ?? 0) + 10 },
+		{ x: IPHONE_VIEWPORT.width / 2, y: IPHONE_VIEWPORT.height / 2 }
+	]) {
+		await page.mouse.move(point.x, point.y);
+		for (const deltaY of [-800, 800, 800, -800]) {
+			await page.mouse.wheel(0, deltaY);
+			// playwright-determinism: allow (nothing must move: give a bounce time to show)
+			await page.waitForTimeout(150);
+		}
+	}
+	// playwright-determinism: allow (a rubber-band settle has no UI event to wait for)
+	await page.waitForTimeout(400);
+	const scroll = await page.evaluate(() => ({
+		window: window.scrollY,
+		root: document.scrollingElement?.scrollTop ?? 0
+	}));
+	expect(scroll, `${label}: the page itself did not scroll`).toEqual({ window: 0, root: 0 });
+	const after = { header: await header.boundingBox(), composer: await composer.boundingBox() };
+	expect(Math.abs((after.header?.y ?? -1) - (before.header?.y ?? -2)), `${label}: header stayed`).toBeLessThan(1);
+	expect(Math.abs((after.composer?.y ?? -1) - (before.composer?.y ?? -2)), `${label}: composer stayed`).toBeLessThan(1);
+	await attachScreen(page, testInfo, `${label}-after-swipes`);
+}
+
 async function attachScreen(page: any, testInfo: any, name: string): Promise<void> {
 	await testInfo.attach(name, { body: await page.screenshot(), contentType: 'image/png' });
 }
 
-// contract-test: direct surface=gui.web assertions=apple-web-interface.flows.iphone-core,apple-web-interface.push.web-registers-device
+// contract-test: direct surface=gui.web assertions=apple-web-interface.flows.iphone-core,apple-web-interface.push.web-registers-device,apple-web-interface.shell.fixed-root,apple-web-interface.shell.edge-to-edge
 test('web interface on an iPhone: login, reply, full-screen embed and chat list', async (
 	{ page, browserName }: { page: any; browserName: string },
 	testInfo: any
@@ -86,6 +137,23 @@ test('web interface on an iPhone: login, reply, full-screen embed and chat list'
 	expect(calls).toContain('ready');
 	expect(calls).toContain('push.registration');
 	await attachScreen(page, testInfo, '2-signed-in');
+	await expectRootStaysPut(page, testInfo, '2b-start-screen');
+
+	// Edge to edge (owner, build 122): the page lays out under the status bar and
+	// the home indicator, and the settings panel takes the full phone width.
+	expect(await page.locator('meta[name="viewport"]').getAttribute('content')).toContain('viewport-fit=cover');
+	await page.getByTestId('profile-container').click();
+	const settingsPanel = page.locator('[data-testid="settings-menu"].visible');
+	await expect(settingsPanel).toBeVisible({ timeout: 10_000 });
+	// The panel slides in: wait until it reached the left edge.
+	await expect.poll(async () => (await settingsPanel.boundingBox())?.x ?? -1, { timeout: 5_000 }).toBeLessThan(1);
+	const panel = await settingsPanel.boundingBox();
+	expect(panel?.x ?? -1, 'the settings panel starts at the left edge').toBeLessThan(1);
+	expect(panel?.width ?? 0, 'the settings panel is as wide as the phone').toBeGreaterThan(IPHONE_VIEWPORT.width - 1);
+	await attachScreen(page, testInfo, '2c-settings-full-width');
+	// With the menu open, its close icon sits over the profile button.
+	await page.getByTestId('icon-button-close').click();
+	await expect(settingsPanel).toBeHidden({ timeout: 10_000 });
 
 	// Send and receive a reply.
 	await startNewChat(page);
@@ -96,6 +164,7 @@ test('web interface on an iPhone: login, reply, full-screen embed and chat list'
 	const firstChatId = await page.getByTestId('active-chat-container').getAttribute('data-current-chat-id');
 	expect(firstChatId).toBeTruthy();
 	await attachScreen(page, testInfo, '3-reply');
+	await expectRootStaysPut(page, testInfo, '3b-chat');
 
 	// An image embed opens full screen and closes again.
 	const seeded = await page.evaluate(async () => {

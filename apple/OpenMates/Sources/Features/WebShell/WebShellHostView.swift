@@ -14,18 +14,30 @@ import WebKit
 struct WebShellHostView: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let controller = WebShellController.shared
-        let container = UIView()
+        let container = WebShellContainerView()
         container.backgroundColor = controller.webView.backgroundColor
         controller.webView.removeFromSuperview()
         controller.webView.frame = container.bounds
         controller.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         controller.webView.accessibilityIdentifier = "web-interface-shell"
         container.addSubview(controller.webView)
+        // Cold start: the last start screen is on screen at once, until the page draws its own.
+        if !controller.isPageReady, WebShellController.isTouchDevice {
+            controller.launchCover.show(over: container)
+        }
         controller.startIfNeeded()
         controller.consumeExternalURL()
         return container
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
+/// Applies the page's theme once the already running web view is in a window.
+private final class WebShellContainerView: UIView {
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { WebShellController.shared.applyPageTheme() }
+    }
 }
 #endif

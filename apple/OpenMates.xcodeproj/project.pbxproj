@@ -2074,6 +2074,11 @@
 		83AE3A5C350494BF25037D63 /* VozModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7F30CB898645EACADC8A83A /* VozModelStore.swift */; };
 		DA47AAFFEA08C69EB154A507 /* VozSpeechEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFD907E1D15BB453CB3AF94C /* VozSpeechEngine.swift */; };
 		8FC85C10243B89F06FBA0BE1 /* WebShellSpeechBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C91BD2781485388F8609D1B /* WebShellSpeechBridge.swift */; };
+		45EFFBA692C1B9DE3BAC9916 /* WebShellLaunchTimes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E5F7F28286FDF8AB1940ECF /* WebShellLaunchTimes.swift */; };
+		2CFA21C9ADD757C1A7092B55 /* WebShellCameraBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6E195E22F10C11019F1DD4D /* WebShellCameraBridge.swift */; };
+		1AFDAC35D40444899951368E /* WebShellRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BD1074001772BB4908FF21E /* WebShellRecovery.swift */; };
+		94E157B77A1C7CFF86F24657 /* WebShellAccessoryBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A97E23B2B7A37B744CB4D512 /* WebShellAccessoryBar.swift */; };
+		95F6272EA618AA64053AAF5C /* WebShellLaunchCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8594CACEE21AE940AAAF7B34 /* WebShellLaunchCover.swift */; };
 		0E78BBEBF543A951C3D4A393 /* Voz in Frameworks */ = {isa = PBXBuildFile; productRef = 49B238CDF1797A549D4A3DBE /* Voz */; };
 		D546C3B69A95AC636524869F /* DesertAnt in Frameworks */ = {isa = PBXBuildFile; productRef = 5546FD4390F4E95E07C6F8D9 /* DesertAnt */; };
 /* End PBXBuildFile section */
@@ -3398,6 +3403,11 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 		E7F30CB898645EACADC8A83A /* VozModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VozModelStore.swift; sourceTree = "<group>"; };
 		AFD907E1D15BB453CB3AF94C /* VozSpeechEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VozSpeechEngine.swift; sourceTree = "<group>"; };
 		8C91BD2781485388F8609D1B /* WebShellSpeechBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellSpeechBridge.swift; sourceTree = "<group>"; };
+		3E5F7F28286FDF8AB1940ECF /* WebShellLaunchTimes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellLaunchTimes.swift; sourceTree = "<group>"; };
+		C6E195E22F10C11019F1DD4D /* WebShellCameraBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellCameraBridge.swift; sourceTree = "<group>"; };
+		2BD1074001772BB4908FF21E /* WebShellRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellRecovery.swift; sourceTree = "<group>"; };
+		A97E23B2B7A37B744CB4D512 /* WebShellAccessoryBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellAccessoryBar.swift; sourceTree = "<group>"; };
+		8594CACEE21AE940AAAF7B34 /* WebShellLaunchCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShellLaunchCover.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -5427,6 +5437,11 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				1D6017575F0B3AD123BD2C7F /* WebShellController.swift */,
 				7CB99CB5E1A466F605805553 /* WebShellBridge.swift */,
 				8C91BD2781485388F8609D1B /* WebShellSpeechBridge.swift */,
+				3E5F7F28286FDF8AB1940ECF /* WebShellLaunchTimes.swift */,
+				C6E195E22F10C11019F1DD4D /* WebShellCameraBridge.swift */,
+				2BD1074001772BB4908FF21E /* WebShellRecovery.swift */,
+				A97E23B2B7A37B744CB4D512 /* WebShellAccessoryBar.swift */,
+				8594CACEE21AE940AAAF7B34 /* WebShellLaunchCover.swift */,
 				10EC520024E26626E3EF1C51 /* WebShellHostView.swift */,
 			);
 			path = WebShell;
@@ -7537,6 +7552,11 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				83AE3A5C350494BF25037D63 /* VozModelStore.swift in Sources */,
 				DA47AAFFEA08C69EB154A507 /* VozSpeechEngine.swift in Sources */,
 				8FC85C10243B89F06FBA0BE1 /* WebShellSpeechBridge.swift in Sources */,
+				45EFFBA692C1B9DE3BAC9916 /* WebShellLaunchTimes.swift in Sources */,
+				2CFA21C9ADD757C1A7092B55 /* WebShellCameraBridge.swift in Sources */,
+				1AFDAC35D40444899951368E /* WebShellRecovery.swift in Sources */,
+				94E157B77A1C7CFF86F24657 /* WebShellAccessoryBar.swift in Sources */,
+				95F6272EA618AA64053AAF5C /* WebShellLaunchCover.swift in Sources */,
 				ED2357C1FE9650FF57C17630 /* WebShellController.swift in Sources */,
 				24ED39A31A975507E716C0AD /* WebShellRoutes.swift in Sources */,
 				4B1A9C7FD3BEC5A40B1B258D /* WebShellDocumentSnapshot.swift in Sources */,

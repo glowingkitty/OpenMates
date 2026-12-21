@@ -192,6 +192,14 @@
         type PendingSendContext,
     } from '../../stores/pendingUploadStore';
     import { embedStore, type UploadedFileSearchResult } from '../../services/embedStore';
+    import {
+        nativeCameraAvailable,
+        nativeCameraCapture,
+        nativeCameraPhotoConsumed,
+        nativeCameraPhotoFile,
+        nativePendingCameraPhoto,
+        type NativeCameraPhoto
+    } from '../../services/nativeAppShell';
     import { recoverUnavailableModelSelection, type UnavailableModelRecoveryPhase } from '../../services/unavailableModelRecovery';
 
     /** Unclosed block from streaming semantics analysis (code blocks, tables, URLs, etc.) */
@@ -2855,6 +2863,14 @@
         }
 
         setupEventListeners();
+        // After the chat's own draft has loaded, so opening it does not clear the photo.
+        if (nativeCameraAvailable()) {
+            setTimeout(() => {
+                restoreAppCameraPhoto().catch((error) => {
+                    console.warn('[MessageInput] Kept app camera photo not restored:', error instanceof Error ? error.message : 'unknown');
+                });
+            }, 2000);
+        }
 
         resizeObserver = new ResizeObserver(handleResize);
         if (scrollableContent) resizeObserver.observe(scrollableContent);
@@ -5562,7 +5578,46 @@
         });
     }
     function handleCameraClick() {
+        // Apple app: its own camera hands over a downscaled photo and keeps it
+        // until it is in the composer, so a page iOS reloads meanwhile still gets it.
+        if (nativeCameraAvailable()) { void captureWithAppCamera(); return; }
         if (!isDesktop()) openNativeAttachmentPicker(cameraInput); else showCamera = true;
+    }
+
+    async function captureWithAppCamera() {
+        nativeAttachmentPickerOpen = true;
+        editor?.view.dom.blur();
+        let photo: NativeCameraPhoto | null = null;
+        try {
+            photo = await nativeCameraCapture();
+        } catch (error) {
+            console.warn('[MessageInput] App camera unavailable:', error instanceof Error ? error.message : 'unknown');
+        } finally {
+            nativeAttachmentPickerOpen = false;
+        }
+        if (photo) await addAppCameraPhoto(photo);
+    }
+
+    const appCameraPhotoIdsAdded = new Set<string>();
+    async function addAppCameraPhoto(photo: NativeCameraPhoto) {
+        if (!editor || appCameraPhotoIdsAdded.has(photo.id)) return;
+        appCameraPhotoIdsAdded.add(photo.id);
+        const file = nativeCameraPhotoFile(photo);
+        console.info('[MessageInput] App camera photo added:', { kilobytes: Math.round(file.size / 1024) });
+        await insertImage(editor, file, false, undefined, undefined, $authStore.isAuthenticated);
+        hasContent = editorHasSendableText(editor);
+        refreshDraftPreviewState(editor);
+        tick().then(() => {
+            updateEmbedGroupLayouts();
+            observeEmbedGroupContainers();
+        });
+        await nativeCameraPhotoConsumed(photo.id);
+    }
+
+    /** A photo taken before the page was reloaded (the app kept it). */
+    async function restoreAppCameraPhoto() {
+        const photo = await nativePendingCameraPhoto();
+        if (photo) await addAppCameraPhoto(photo);
     }
 
     function openNativeAttachmentPicker(input: HTMLInputElement) {

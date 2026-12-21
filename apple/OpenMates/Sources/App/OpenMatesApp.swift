@@ -511,6 +511,9 @@ struct OpenMatesApp: App {
     init() {
         NativeStartupTimings.beginLaunch()
         defer { NativeStartupTimings.mark(.appInitFinished) }
+        #if os(iOS)
+        WebShellLaunchTimes.mark(.appInit)
+        #endif
         #if DEBUG
         if NativeStartupBenchmark.isEnabled {
             _ = NativeStartupBenchmark.appEntryUptimeMS
@@ -1526,6 +1529,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         PushNotificationManager.shared.configureForLaunch()
         application.shortcutItems = AppQuickAction.shortcutItems
+        WebShellLaunchTimes.mark(.launchFinished)
+        // Web interface (TASK-6546): create the web view and request the start
+        // page now, while SwiftUI builds its first frame, instead of when the
+        // view first appears. A background launch (push, refresh) does not.
+        if AppInterfaceSettings.launchMode() == .web, application.applicationState != .background {
+            WebShellController.shared.startIfNeeded()
+        }
         Task {
             await LocalModelStore.shared.waitUntilRestored()
             await LocalModelLiveActivityCoordinator.shared.reconcileRestoredDownloads()
