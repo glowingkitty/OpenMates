@@ -617,7 +617,7 @@ specifications:
     version: 1
     status: draft
     path: features/apple-web-interface
-    fingerprint: b7223a880f78ed2fb01e6921c33a0ec6f4fffcaae465c80d773f7eab8a786eb7
+    fingerprint: ef56bcb139e45bdca7671a089dc2757faec184af14113216417b3f357d38592c
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8470,7 +8470,7 @@ assertions:
     specification: feature.apple-web-interface@1
     specification_id: feature.apple-web-interface
     type: behavior
-    fingerprint: daafbea9cc8168c62295f11481d5f969be5801e518319da110c95af71338aa35
+    fingerprint: 05877b2d0941058e91e33225e0c01cd3a57a2d1f29fccc32385ea9735687a978
     required_applies_to:
     - gui.web
     - gui.apple
@@ -8511,6 +8511,14 @@ assertions:
     specification_id: feature.apple-web-interface
     type: behavior
     fingerprint: a4e8dfbee6b7845a62423715c2334dd94eeaa7d6a0e2f39f959b2670f7ed5ef3
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  apple-web-interface.shell.ipad-layout:
+    specification: feature.apple-web-interface@1
+    specification_id: feature.apple-web-interface
+    type: behavior
+    fingerprint: ecf5d198b69d0c5ae2c0416f26fe17c939eeffde0bdd558fd6f730bcb846639f
     required_applies_to:
     - gui.web
     - gui.apple

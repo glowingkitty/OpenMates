@@ -53,8 +53,16 @@
 				document.documentElement.setAttribute('data-native-shell', '');
 				// Edge to edge: the page's background runs under the status bar and
 				// the home indicator; the app itself stays inside the safe area.
+				// No page zoom in the app: iOS zooms into a focused field with small
+				// text, and the zoomed page left only the background visible on iPad
+				// in landscape (owner, build 124). Pinch on images is the app's own.
 				var viewport = document.querySelector('meta[name="viewport"]');
-				if (viewport) viewport.setAttribute('content', viewport.getAttribute('content') + ', viewport-fit=cover');
+				if (viewport) {
+					viewport.setAttribute(
+						'content',
+						'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'
+					);
+				}
 			}
 		</script>
 		<style>

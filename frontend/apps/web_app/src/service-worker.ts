@@ -20,6 +20,9 @@
  *   for a new worker in the background on every launch.
  * - Hashed files (`/_app/immutable/...`) never change, so a kept copy is used
  *   first; any version's copy is good. A file not kept yet is fetched and kept.
+ * - A new version keeps all its files while it installs, so a page of that
+ *   version never needs one from the server again (the server keeps only the
+ *   newest version's files).
  * - A new version installs in the background and waits; it takes over at the
  *   next launch or when the page asks for it at a safe moment (never in the
  *   middle of a session). The previous version's cache is kept, so a page of
@@ -35,7 +38,7 @@
 /// <reference lib="webworker" />
 /// <reference types="@sveltejs/kit" />
 
-import { files, version } from '$service-worker';
+import { build, files, version } from '$service-worker';
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
@@ -55,8 +58,18 @@ sw.addEventListener('install', (event) => {
 			const start = await fetch(START_DOCUMENT, { cache: 'reload', credentials: 'same-origin' });
 			if (!start.ok) throw new Error(`start document answered ${start.status}`);
 			await cache.put(START_DOCUMENT, start.clone());
-			// The files the start document loads; lazy screens are kept on first use.
-			await cache.addAll([...new Set(referencedFiles(await start.text()))]);
+			// The files the start document loads: without them the version is not usable.
+			const startFiles = new Set(referencedFiles(await start.text()));
+			await cache.addAll([...startFiles]);
+			// Every other file of this version too (lazy screens, embeds, settings pages):
+			// a deploy removes them from the server, and a page of this version that
+			// opens such a screen later reloaded itself (owner, iPad build 124: "keeps
+			// crashing"). A file that cannot be fetched now is fetched on first use.
+			const rest = build.filter(
+				(path) => !startFiles.has(path) && !NETWORK_ONLY.has(path) && KEPT_EXTENSIONS.test(path)
+			);
+			const missed = await keepAll(cache, rest);
+			if (missed > 0) console.warn(`[AppShell] ${missed} of ${rest.length} app files not kept yet`);
 		})()
 	);
 });
@@ -119,6 +132,16 @@ async function keptFile(request: Request, immutable: boolean): Promise<Response>
 		if (kept) return kept;
 		throw error;
 	}
+}
+
+/** Keeps the files a few at a time; returns how many could not be fetched. */
+async function keepAll(cache: Cache, paths: string[]): Promise<number> {
+	let missed = 0;
+	for (let index = 0; index < paths.length; index += 8) {
+		const results = await Promise.allSettled(paths.slice(index, index + 8).map((path) => cache.add(path)));
+		missed += results.filter((result) => result.status === 'rejected').length;
+	}
+	return missed;
 }
 
 /** Same-origin script, style and preload files named by the start document. */

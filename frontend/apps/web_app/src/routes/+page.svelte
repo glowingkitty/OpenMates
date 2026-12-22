@@ -135,7 +135,16 @@
 	// Phone/small viewports: the chat sidebar is an overlay with a backdrop (TASK-4266).
 	const sidebarOverlayLayout = $derived(isSidebarOverlayViewport(viewportWidth));
 	let sidebarElement = $state<HTMLDivElement | undefined>();
-	const settingsOverlayOpen = $derived($panelState.isSettingsOpen && viewportWidth > 0 && viewportWidth <= SETTINGS_OVERLAY_MAX_WIDTH);
+	// The iPhone and iPad app (touch): the open settings panel, Report Issue included, always
+	// dims the chat behind it and a tap there closes it, also in iPad landscape where the
+	// panel sits beside the chat (owner, iPad build 124). Browsers keep the breakpoint.
+	const nativeTouchShell =
+		typeof document !== 'undefined' && document.documentElement.hasAttribute('data-native-shell');
+	const settingsOverlayOpen = $derived(
+		$panelState.isSettingsOpen &&
+			viewportWidth > 0 &&
+			(viewportWidth <= SETTINGS_OVERLAY_MAX_WIDTH || nativeTouchShell)
+	);
 	// Developer console — activated via /#console-on hash, toggled off via close button
 	let devConsoleOpen = $state(false);
 	// Height (px) reserved for the dev console at the bottom of the viewport

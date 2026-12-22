@@ -15,3 +15,7 @@ One line per change: `- DATE | new|fixed | sentence`. Plain words, no commit has
 - 2026-12-21 | new | A cold start shows your last start screen right away while the app loads.
 - 2026-12-21 | new | Start-up timing is measured on your phone (opt-in) so slow steps can be found.
 - 2026-12-22 | fixed | On the Mac, clicking and scrolling work again, including sideways scrolling of the recent chats with the trackpad or mouse wheel.
+- 2026-12-22 | fixed | iPad: typing in Report Issue in landscape no longer turns the screen blank.
+- 2026-12-22 | fixed | iPad: the start screen fills the whole screen with the message field visible, in every orientation and window size.
+- 2026-12-22 | fixed | Report Issue and the other settings panels dim the chat behind them on iPad too.
+- 2026-12-22 | fixed | The app no longer reloads itself after an update when you open a screen for the first time.

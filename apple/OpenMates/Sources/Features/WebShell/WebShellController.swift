@@ -81,6 +81,8 @@ final class WebShellController: NSObject, ObservableObject {
     private var recoveryTask: Task<Void, Never>?
     private var livenessTask: Task<Void, Never>?
     private var urlObservation: NSKeyValueObservation?
+    /// Keeps the root page at its place (see `pinRootScrollView`).
+    private var rootOffsetObservation: NSKeyValueObservation?
     /// The picture of the last start screen shown while the page boots.
     private(set) var launchCover: WebShellLaunchCover
     var isPageReady: Bool { pageReady }
@@ -148,6 +150,7 @@ final class WebShellController: NSObject, ObservableObject {
         // mouse, trackpad and scroll-wheel handling untouched.
         if Self.isTouchDevice, webView.configuration.limitsNavigationsToAppBoundDomains {
             Self.pinRootScrollView(webView.scrollView)
+            rootOffsetObservation = Self.keepRootInPlace(webView.scrollView)
             WebShellAccessoryBar.hide(in: webView)
         }
         // Safari Web Inspector over a cable, for diagnosing the shell on the test iPhone.
@@ -188,6 +191,7 @@ final class WebShellController: NSObject, ObservableObject {
         recoveryTask = nil
         livenessTask?.cancel()
         urlObservation?.invalidate()
+        rootOffsetObservation?.invalidate()
         serverRetry?.cancel()
         serverRetryAttempt = 0
         launchCover.hide()
@@ -543,6 +547,18 @@ final class WebShellController: NSObject, ObservableObject {
         scrollView.alwaysBounceVertical = false
         scrollView.alwaysBounceHorizontal = false
         scrollView.contentInsetAdjustmentBehavior = .never
+    }
+
+    /// The root page never moves, not even when WebKit reveals a focused field:
+    /// the web view already ends at the keyboard (`WebShellKeyboardFrame`), so the
+    /// field is visible, while a moved page carried the fixed panels off screen
+    /// (owner, iPad build 124: blank screen with the keyboard in landscape).
+    static func keepRootInPlace(_ scrollView: UIScrollView) -> NSKeyValueObservation {
+        scrollView.observe(\.contentOffset, options: [.new]) { scrollView, _ in
+            MainActor.assumeIsolated {
+                if scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
+            }
+        }
     }
 
     // MARK: Bridge callbacks

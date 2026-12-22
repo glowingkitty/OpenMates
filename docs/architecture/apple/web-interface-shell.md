@@ -75,9 +75,13 @@ that window.
   (`svelte.config.js` `serviceWorker.register: false`). Browsers keep no web-app
   service worker (`static/sw.js` stays the unregister-only worker of the 27 May
   decision, which removed the PWA after stale cached code damaged encryption
-  metadata). It keeps the start document `/` and the files it loads, plus
-  SvelteKit `/_app/` files and `static/` files on first use: same origin, GET,
-  no query. It never touches API calls, auth requests or user data; chats stay
+  metadata). It keeps the start document `/` and the files it loads (these must
+  succeed), then every other file of the version (`build` from
+  `$service-worker`, best effort; a file that fails is kept on first use), plus
+  `static/` files on first use: same origin, GET, no query. Keeping the whole
+  version matters because a deploy removes the old version's lazy files from the
+  server: a page of that version opening such a screen later failed to load it
+  and reloaded itself (iPad build 124, seen as "keeps crashing"). It never touches API calls, auth requests or user data; chats stay
   in the web app's client-side encrypted IndexedDB.
 - **Versions.** One cache per app version. The start document always comes from
   the active version's cache, so a page and its files always match. Hashed files
@@ -163,6 +167,16 @@ and a paired Watch session stays on the server that issued it.
 - The web view fills the window. The page fits the composer to the intersection
   of the safe area and the visual viewport, so the bottom is clear of the home
   indicator and the on-screen keyboard.
+- Keyboard and iPad (build 124: Report Issue in landscape went blank). Inside the
+  app the page cannot zoom (`maximum-scale=1, user-scalable=no` in app.html), so
+  WebKit never zooms into a focused small-text field. While a docked keyboard is
+  up the container view ends the web view at the keyboard's top edge
+  (`WebShellKeyboardFrame`, following the keyboard's animation); a floating or
+  split keyboard, or a Stage Manager window above the keyboard, leaves it full
+  size. The root scroll view's offset is held at zero, so WebKit cannot scroll
+  the fixed panels away to reveal a field. In the app, an open settings panel
+  dims the chat at every width (`settings-chat-backdrop`), also in iPad
+  landscape where the panel sits beside the chat.
 
 ## Bridge
 

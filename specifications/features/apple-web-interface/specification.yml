@@ -113,7 +113,8 @@ assertions:
     must: >
       Inside the Apple app on an app-bound host (Info.plist WKAppBoundDomains),
       the web app registers its service worker, which keeps the version's start
-      document and the files it loads (same origin, GET, scripts, styles, fonts,
+      document and, while the version installs, every file of the version (the
+      start files must succeed; same origin, GET, scripts, styles, fonts,
       images; never API calls, auth requests or user data), serves the start
       document from the device at once (online, offline or with the server
       failing), keeps hashed files cache-first, keeps the previous version's
@@ -184,6 +185,19 @@ assertions:
       sizes the entire composer stays above the home indicator or the
       on-screen keyboard, whichever bounds the visible content. On phone
       widths the settings panel takes the full width below the header.
+    depends_on: [examples.shell, examples.viewport]
+  - id: apple-web-interface.shell.ipad-layout
+    type: behavior
+    must: >
+      On iPad in portrait, landscape, Split View and Stage Manager window sizes
+      the page fills the web view with no empty band and the whole composer
+      visible. Inside the app the page never zooms, not even into a focused
+      field. While a docked keyboard is up the web view ends at the keyboard's
+      top edge and the root page never moves, so the focused field and its panel
+      stay visible; a floating or split keyboard leaves the page full size. In
+      the app on phones and iPads an open settings panel, Report Issue included,
+      dims the chat behind it at every width, and a tap on the dimmed chat
+      closes it.
     depends_on: [examples.shell, examples.viewport]
   - id: apple-web-interface.shell.no-accessory-bar
     type: behavior

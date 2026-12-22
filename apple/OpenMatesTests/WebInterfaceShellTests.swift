@@ -456,6 +456,38 @@ final class WebInterfaceShellTests: XCTestCase {
                        "Older than 7 days: no cover.")
     }
 
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.ipad-layout
+    func testWebViewEndsAtADockedKeyboardOnly() {
+        let screen = CGRect(x: 0, y: 0, width: 1180, height: 820)
+        let docked = CGRect(x: 0, y: 422, width: 1180, height: 398)
+        XCTAssertEqual(WebShellKeyboardFrame.overlap(keyboard: docked, in: screen), 398,
+                       "Landscape iPad: the web view ends at the keyboard's top edge.")
+        XCTAssertEqual(WebShellKeyboardFrame.webViewFrame(in: screen, keyboardOverlap: 398),
+                       CGRect(x: 0, y: 0, width: 1180, height: 422))
+        let floating = CGRect(x: 400, y: 300, width: 320, height: 260)
+        XCTAssertEqual(WebShellKeyboardFrame.overlap(keyboard: floating, in: screen), 0,
+                       "A floating keyboard leaves the page full size.")
+        XCTAssertEqual(WebShellKeyboardFrame.overlap(keyboard: .null, in: screen), 0, "Hidden keyboard.")
+        let hidden = CGRect(x: 0, y: 820, width: 1180, height: 398)
+        XCTAssertEqual(WebShellKeyboardFrame.overlap(keyboard: hidden, in: screen), 0, "Keyboard moved off screen.")
+        // Stage Manager: a window that ends above the keyboard is not covered by it.
+        let window = CGRect(x: 100, y: 40, width: 900, height: 360)
+        XCTAssertEqual(WebShellKeyboardFrame.overlap(keyboard: docked, in: window), 0)
+        // A window reaching into the keyboard ends where it starts.
+        let tall = CGRect(x: 100, y: 40, width: 900, height: 780)
+        XCTAssertEqual(WebShellKeyboardFrame.overlap(keyboard: docked, in: tall), 398)
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=apple-web-interface.shell.ipad-layout
+    func testRootPageCannotBeMoved() {
+        let scrollView = UIScrollView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+        scrollView.contentSize = CGSize(width: 400, height: 1200)
+        let observation = WebShellController.keepRootInPlace(scrollView)
+        scrollView.contentOffset = CGPoint(x: 0, y: 300)
+        XCTAssertEqual(scrollView.contentOffset, .zero, "The keyboard cannot scroll the root page away.")
+        observation.invalidate()
+    }
+
     private func waitUntil(_ what: String, timeout: TimeInterval = 15,
                            _ condition: @MainActor () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)

@@ -1090,6 +1090,7 @@
         "apple-web-interface-shell.spec.ts",
         "apple-web-interface-offline-start.spec.ts",
         "apple-web-interface-camera.spec.ts",
+        "apple-web-interface-ipad.spec.ts",
         "logout-blocked-userdb-relogin.spec.ts",
         "model-toggle-settings.spec.ts",
         "mistral-large4-model-picker.spec.ts",
