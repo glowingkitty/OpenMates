@@ -60,7 +60,8 @@ const VOICE_PHASES = [
   'typed_model_first_token', 'typed_model_error_reply', 'typed_model_reply_final',
   'typed_reply_absent', 'typed_reply_without_expected_text', 'typed_reply_received',
   'typed_user_message_verified', 'typed_model_name_verified', 'typed_same_chat_link_verified',
-  'typed_reply_visible',
+  'typed_reply_visible', 'encrypted_rows_http_error', 'encrypted_rows_row_count_mismatch',
+  'encrypted_rows_identity_mismatch', 'encrypted_rows_not_encrypted',
   'encrypted_rows_verified', 'reloaded_chat_verified', 'timing_written', 'mux_started',
   'mux_finished', 'passed',
 ] as const;
@@ -247,21 +248,23 @@ async function readServerMarks(page: Page, api: string, id: string) {
   }, { api, id });
 }
 
-async function verifyEncryptedRows(page: Page, api: string, chatId: string, turns: string[]) {
-  return page.evaluate(async ({ api, chatId, turns }) => {
+type EncryptedRowsState = 'ok' | 'http_error' | 'row_count_mismatch' | 'identity_mismatch' | 'not_encrypted';
+
+async function verifyEncryptedRows(page: Page, api: string, chatId: string, turns: string[]): Promise<EncryptedRowsState> {
+  return page.evaluate(async ({ api, chatId, turns }): Promise<EncryptedRowsState> => {
     const query = new URLSearchParams({ direction: 'latest', limit: '20', respect_compression_boundary: 'false' });
     const response = await fetch(api + '/v1/chats/' + encodeURIComponent(chatId) + '/messages/window?' + query,
       { credentials: 'include', cache: 'no-store' });
-    if (!response.ok) return false;
+    if (!response.ok) return 'http_error';
     const { messages } = await response.json();
-    if (!Array.isArray(messages)) return false;
+    if (!Array.isArray(messages)) return 'http_error';
     const roles = ['user', 'assistant', 'user', 'assistant'];
     const rows = messages.filter(row => row.role === 'user' || row.role === 'assistant');
-    return rows.length === turns.length && turns.every((id, index) => {
-      const row = rows.find(item => item.message_id === id);
-      return row?.role === roles[index] && typeof row.encrypted_content === 'string'
-        && row.encrypted_content.length > 24 && typeof row.content !== 'string';
-    });
+    if (rows.length !== turns.length) return 'row_count_mismatch';
+    const matched = turns.map(id => rows.find(item => item.message_id === id));
+    if (matched.some((row, index) => row?.role !== roles[index])) return 'identity_mismatch';
+    return matched.every(row => typeof row.encrypted_content === 'string'
+      && row.encrypted_content.length > 24 && typeof row.content !== 'string') ? 'ok' : 'not_encrypted';
   }, { api, chatId, turns });
 }
 
@@ -470,7 +473,14 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
       expect(new Set(identities).size).toBe(4);
       phase('typed_reply_visible');
       await timeline.assert('same-chat', async () => {
-        await expect.poll(() => verifyEncryptedRows(page, api, chatId, identities), { timeout: 20_000 }).toBe(true);
+        let rowsState: EncryptedRowsState = 'http_error';
+        try {
+          await expect.poll(async () => (rowsState = await verifyEncryptedRows(page, api, chatId, identities)),
+            { timeout: 20_000 }).toBe('ok');
+        } catch (error) {
+          phase(`encrypted_rows_${rowsState}` as VoicePhase);
+          throw error;
+        }
         phase('encrypted_rows_verified');
         await page.reload();
         await waitForChatReady(page);

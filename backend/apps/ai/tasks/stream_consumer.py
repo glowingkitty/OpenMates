@@ -571,6 +571,18 @@ async def publish_chat_start_voice_confirmation(
     return True
 
 
+def _claim_final_speech_track_early(track: object) -> None:
+    """Start a final call track's durable claim while the model is still thinking.
+
+    Only the turn's final track claims early: a speculative track can be replaced
+    by one with the same track identity, which must still be able to claim it.
+    """
+    from backend.apps.audio.assistant_speech.realtime_turn import RealtimeSpeechTurn
+
+    if isinstance(track, RealtimeSpeechTurn):
+        track.claim_early()
+
+
 async def _dispatch_automatic_assistant_speech_segment(
     *,
     segment: dict[str, object],
@@ -7617,6 +7629,7 @@ async def _consume_main_processing_stream(
                         and (early_voice_track[2].reusable_prewarm() or early_voice_track[2].has_queued_speech())):
                     realtime_speech_turn = early_voice_track[2]
                     turn_timeline.mark("voice_tts_prewarm_reused")
+                    _claim_final_speech_track_early(realtime_speech_turn)
                 else:
                     realtime_speech_turn = make_live_speech_turn(
                         request=request_data, metadata=speech_metadata, profile=voice_profile,
@@ -7627,6 +7640,7 @@ async def _consume_main_processing_stream(
                     if owned_live_speech is not None:
                         owned_live_speech.append(realtime_speech_turn)
                         realtime_speech_turn.prewarm()
+                        _claim_final_speech_track_early(realtime_speech_turn)
 
             async def dispatch_speech_segment(segment):
                 nonlocal waiting_speech_segment

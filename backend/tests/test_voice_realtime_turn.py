@@ -868,3 +868,64 @@ async def test_credit_gate_fails_closed_per_clause():
     await owner.wait()
     assert provider.inputs == ["Funded first clause. "]
     assert events[-1]["payload"]["phase"] == "error"
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.audio.spoken-rich-response
+async def test_early_claim_runs_before_text_and_still_waits_for_clause_registration():
+    owner, provider, events, first, finalize, credits = make_turn()
+    claimed = asyncio.Event()
+
+    async def prepare():
+        claimed.set()
+        return 3
+
+    owner._prepare = prepare
+    owner.prewarm()
+    owner.claim_early()
+    await asyncio.wait_for(claimed.wait(), 1)
+    # The claim alone sends nothing paid and publishes no audio.
+    assert provider.inputs == [] and events == []
+    credits.assert_not_awaited()
+
+    registered = asyncio.Event()
+
+    async def register():
+        await registered.wait()
+
+    handoff = asyncio.create_task(owner.enqueue(span(0, "Paris is the capital."), register=register))
+    try:
+        await asyncio.sleep(0.05)
+        assert provider.inputs == [] and events == []
+        registered.set()
+        await asyncio.wait_for(handoff, 1)
+        await asyncio.wait_for(first.wait(), 1)
+        assert provider.inputs == ["Paris is the capital. "]
+    finally:
+        registered.set()
+        await owner.cancel()
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.audio.spoken-rich-response
+@pytest.mark.parametrize("finish", ["wait", "cancel"])
+async def test_unused_early_claim_is_released_when_the_reply_has_no_speech(finish):
+    owner, provider, events, _first, finalize, credits = make_turn()
+    release_claim = asyncio.Event()
+
+    async def prepare():
+        await release_claim.wait()
+        return 3
+
+    owner._prepare = prepare
+    owner.prewarm()
+    owner.claim_early()
+    await asyncio.sleep(0)
+    # The claim may still be in flight when the reply ends without prose.
+    stop = asyncio.create_task(owner.wait() if finish == "wait" else owner.cancel())
+    await asyncio.sleep(0.05)
+    assert not stop.done()
+    release_claim.set()
+    await asyncio.wait_for(stop, 1)
+    finalize.assert_awaited_once_with(False, 0)
+    assert provider.inputs == [] and events == []
+    await owner.cancel()
+    finalize.assert_awaited_once()

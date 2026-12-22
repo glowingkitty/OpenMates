@@ -256,6 +256,31 @@ class RealtimeSpeechTurn:
         """Start the durable claim early without waiting for it."""
         self._start_prepare()
 
+    def claim_early(self) -> None:
+        """Claim the track once it is the turn's final track, before any text.
+
+        The claim needs no text and sends nothing to the provider; paid input
+        still waits for each clause's registration and credit check. Starting it
+        while the model is still thinking keeps the claim's store round trips
+        off the path to first audio. An unused claim is released by ``wait``.
+        """
+        if self._closed or self._input_finished:
+            return
+        self._start_prepare()
+
+    async def _release_unused_claim(self) -> None:
+        """Finish a claim no provider work used, so the track is not left generating."""
+        if self._prepare_task is None or self._finalized:
+            return
+        outcome = (await asyncio.gather(asyncio.shield(self._prepare_task), return_exceptions=True))[0]
+        if isinstance(outcome, BaseException) or self._finalized:
+            return
+        self._finalized = True
+        try:
+            await self._finalize(False, 0)
+        except Exception:
+            logger.warning("Realtime speech unstarted claim cleanup unavailable")
+
     async def enqueue(
         self, segment: Mapping[str, object], *, register: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
@@ -575,22 +600,20 @@ class RealtimeSpeechTurn:
             # Another stop or an expiring waiter must not cancel the durable
             # finalizer while it decides whether to settle the credit hold.
             await asyncio.gather(asyncio.shield(self._task), return_exceptions=True)
-        elif self._prepare_task is not None and self._prepare_task.done() and not self._finalized:
-            # Registration may succeed before a later semantic handoff fails.
-            # Release the durable claim even though no provider was opened.
-            try:
-                self._prepare_task.result()
-                self._finalized = True
-                await self._finalize(False, 0)
-            except Exception:
-                logger.warning("Realtime speech unstarted claim cleanup unavailable")
+        else:
+            # Registration may succeed before a later semantic handoff fails, and
+            # an early claim may land before any text. Release the durable claim
+            # even though no provider was opened.
+            await self._release_unused_claim()
         await self._close_unused_prewarm()
 
     async def wait(self) -> None:
         """Keep the request loop alive only after canonical final work finished."""
         if self._task is None:
-            # A response with no speakable prose never used its prewarmed transport.
+            # A response with no speakable prose never used its prewarmed transport
+            # or its early claim.
             await self._close_unused_prewarm()
+            await self._release_unused_claim()
         if self._task is not None:
             remaining = max(0.01, self._max_seconds - (monotonic() - self._started))
             try:
