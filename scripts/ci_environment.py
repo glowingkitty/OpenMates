@@ -2868,6 +2868,9 @@ def verify_scoped_timing(receipt: Path, source_commit: str, mode: str | None = N
         "lastVoicedToFinalTranscriptMs", "lastVoicedToAdmissionMs",
         "lastVoicedToAdmissionAckMs", "lastVoicedToProseStartMs",
         "lastVoicedToMatchingAudioBytesMs", "lastVoicedToPlaybackMs",
+        # Browser playback milestones the speech proof records when observed.
+        "lastVoicedToVerifiedSilenceMs", "lastVoicedToMediaAppendMs",
+        "lastVoicedToMediaPlayingMs", "lastVoicedToPlaybackEndMs",
     }
     if mode:
         required |= {"workerProfile", "concurrentTextFirstTokenMs", "followUpFirstTokenMs", "requests", "errors"}

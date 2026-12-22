@@ -75,3 +75,21 @@ def test_only_bounded_numeric_measurements_and_admitted_mode_leave_runner(tmp_pa
             verify_scoped_timing(receipt, commit, "lite")
     receipt.write_text(json.dumps(good | {"errors": 1, "concurrentTextFirstTokenMs": None}))
     verify_scoped_timing(receipt, commit, "lite")
+
+
+def test_scoped_voice_timing_admits_observed_playback_milestones(tmp_path):
+    commit = "b" * 40
+    receipt = tmp_path / "real-web-voice-timing.json"
+    good = {
+        "sourceCommit": commit, "lastVoicedToCueMs": 4203, "lastVoicedToSubstantiveMs": 6278,
+        "sampleRate": 48000, "sameEncryptedChat": True, "lastVoicedToPlaybackMs": 6278,
+        "lastVoicedToVerifiedSilenceMs": 560, "lastVoicedToMediaAppendMs": 6100,
+        "lastVoicedToMediaPlayingMs": 6200, "lastVoicedToPlaybackEndMs": 12400,
+    }
+    receipt.write_text(json.dumps(good))
+    verify_scoped_timing(receipt, commit)
+    for fields in ({"lastVoicedToPlaybackEndMs": -1}, {"lastVoicedToMediaPlayingMs": 45001},
+                   {"lastVoicedToPlaybackMs": 6000}, {"lastVoicedToUnknownMs": 1}):
+        receipt.write_text(json.dumps(good | fields))
+        with pytest.raises(ValueError):
+            verify_scoped_timing(receipt, commit)
