@@ -155,8 +155,13 @@ def enable(profile: dict, source: str, *, compose, write_profile, run_sql, envir
     targets = apply_profile(profile, plan, source)
     write_profile(profile)
     compose("build", SERVICE, timeout=900)
-    compose("up", "-d", "--no-build", SERVICE, timeout=120)
-    compose("up", "-d", "--no-build", "--force-recreate", "--wait", "--wait-timeout", "300", *targets, timeout=420)
+    compose("up", "-d", "--no-build", "--no-deps", SERVICE, timeout=120)
+    # --no-deps: the stack is already up; without it compose also recreates the
+    # one-shot setup containers (cms-setup, vault-init), which fail on a rerun.
+    compose(
+        "up", "-d", "--no-build", "--no-deps", "--force-recreate", "--wait", "--wait-timeout", "300",
+        *targets, timeout=420,
+    )
     areas = len(data_layer_dev.AREAS)
     print(f"DATA-LAYER-RUST-ON areas={areas}")
     return areas

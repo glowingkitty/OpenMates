@@ -78,6 +78,8 @@ def test_enable_orders_steps_and_prints_marker(tmp_path, capsys):
     assert [text for text, single in sql[:2]] == ["SELECT 1;", "SELECT 2;"]
     assert areas == len(data_layer_dev.AREAS) and written
     assert calls[0][:2] == ("build", "data-layer") and "--force-recreate" in calls[-1]
+    # The one-shot setup containers must not be recreated with the services.
+    assert all("--no-deps" in call for call in calls if call[0] == "up")
     out = capsys.readouterr().out
     assert out.strip() == f"DATA-LAYER-RUST-ON areas={areas}"
 
