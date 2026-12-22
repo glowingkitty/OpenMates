@@ -118,7 +118,7 @@ function exactVoiceProofRuntime() {
     || !receipt.services?.api?.running || !receipt.services?.['ai-worker']?.running
     || receipt.worker_benchmark_profile !== BENCHMARK
     || ((BENCHMARK === undefined || BENCHMARK === 'baseline') && !receipt.services?.['speech-worker']?.running)
-    || JSON.stringify(receipt.real_inference_providers) !== JSON.stringify(['assemblyai', 'elevenlabs', 'inception_labs', 'mistral_ai', 'typesafe'])) {
+    || JSON.stringify(receipt.real_inference_providers) !== JSON.stringify(['anthropic', 'assemblyai', 'elevenlabs', 'mistral_ai', 'typesafe'])) {
     throw new Error('The runner did not attest the exact web voice source and providers');
   }
   // The isolated egress list above permits the call's transcription, chat,
