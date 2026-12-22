@@ -116,8 +116,12 @@ fn owner() -> String {
         .collect()
 }
 
+/// The extension derives the identity as sha256 of `actor:root chat:root user message`.
 fn legacy_identity() -> String {
-    "9".repeat(64)
+    Sha256::digest(format!("{ACTOR_USER}:{P_CHAT}:{P_MESSAGE}").as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// Resets producer rows, the chat, a RUNNING preflight, the actor and the protocol singleton.
@@ -278,18 +282,19 @@ async fn output_producer_lifecycle_matches_the_extension() {
             ("verify_claimed_output_producer", task(T_PRODUCER), 404),
             (
                 "register_output_producer_child",
-                producer(json!({"ordinal": 0, "subject_id": P_CHILD, "output_kind": "embed", "output_version": 1})),
+                producer(json!({"ordinal": 1, "subject_id": P_CHILD, "output_kind": "embed", "output_version": 1})),
                 200,
             ),
             (
                 "register_output_producer_child",
-                producer(json!({"ordinal": 0, "subject_id": P_CHILD, "output_kind": "embed", "output_version": 1})),
+                producer(json!({"ordinal": 1, "subject_id": P_CHILD, "output_kind": "embed", "output_version": 1})),
                 200,
             ),
+            // No sealed outputs exist yet, so the extension refuses the close (producer_manifest_unsealed).
             (
                 "close_output_producer",
                 producer(json!({"expected_children": manifest})),
-                200,
+                409,
             ),
             ("resolve_output_producer", task(T_PRODUCER), 200),
             (
@@ -300,8 +305,8 @@ async fn output_producer_lifecycle_matches_the_extension() {
             ),
             (
                 "get_producer_output",
-                producer(json!({"ordinal": 0, "content_commitment": null, "hashed_message_id": null})),
-                404,
+                producer(json!({"ordinal": 0, "hashed_message_id": null})),
+                200,
             ),
         ],
     )

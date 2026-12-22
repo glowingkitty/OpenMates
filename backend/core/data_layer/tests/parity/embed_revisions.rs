@@ -161,8 +161,8 @@ async fn reset(parity: &Parity, extra: &str) {
     parity
         .exec(&format!(
             "INSERT INTO chats (id, hashed_user_id, messages_v) VALUES ('{CHAT}', '{ACTOR}', 1);
-             INSERT INTO projects (id, project_id, hashed_user_id, item_count)
-               VALUES (gen_random_uuid(), '{PROJECT}', '{ACTOR}', 1);
+             INSERT INTO projects (id, project_id, hashed_user_id, created_by_user_hash, item_count)
+               VALUES (gen_random_uuid(), '{PROJECT}', '{ACTOR}', '{ACTOR}', 1);
              {extra}"
         ))
         .await;

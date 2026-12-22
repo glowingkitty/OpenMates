@@ -50,6 +50,33 @@ fn scrub(value: &mut Value) {
     }
 }
 
+/// Named deviation, freeze replies only: for a newly frozen period the extension answers
+/// with its own JS object (byte counts as numbers, `category_bytes` as `JSON.stringify`
+/// text), Rust with the stored row (varchar byte counts, json object). Both storage
+/// tasks discard the freeze reply and read the debt list, which matches exactly, and the
+/// stored rows are compared unchanged; so these three fields are compared by value.
+fn freeze_period_by_value(operation: &str, body: &mut Value) {
+    if !operation.starts_with("freeze_") {
+        return;
+    }
+    let Some(period) = body
+        .pointer_mut("/data/period")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    if let Some(Value::String(text)) = period.get("category_bytes") {
+        let parsed: Value = serde_json::from_str(text).expect("category_bytes is JSON text");
+        period.insert("category_bytes".to_owned(), parsed);
+    }
+    for key in ["measured_bytes", "free_bytes"] {
+        if let Some(Value::String(text)) = period.get(key) {
+            let number: u64 = text.parse().expect("byte count is an integer");
+            period.insert(key.to_owned(), json!(number));
+        }
+    }
+}
+
 impl<'a> Runner<'a> {
     fn new(parity: &'a Parity, rust: bool) -> Self {
         Self {
@@ -80,6 +107,7 @@ impl<'a> Runner<'a> {
             None => reply.body.clone(),
         };
         scrub(&mut body);
+        freeze_period_by_value(operation, &mut body);
         self.replies.push((
             operation.to_owned(),
             Reply {
