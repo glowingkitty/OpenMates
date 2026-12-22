@@ -230,3 +230,15 @@ def test_both_providers_failing_gives_a_plain_list_not_silence():
 
     result = digest.run("morning", WED_1030, complete=broken, dry_run=True)
     assert "Automatic summary unavailable" in result["dry_run"]["OpenMates"]
+
+
+def test_evening_summary_adds_the_dev_server_load_line_when_available(monkeypatch):
+    notification_log.record("t", "[OpenMates] a — ✅", destination="discord", delivered=True, now=TUE_1930 - 60)
+    monkeypatch.setattr(digest, "load_line", lambda: "Dev server load (24 h): calm.")
+    sent = run("evening", TUE_1930)["sent"]
+    assert sorted(sent) == ["Dev server", "OpenMates"] and sent["Dev server"].endswith("Dev server load (24 h): calm.")
+
+
+def test_missing_devhost_binary_leaves_the_line_out(monkeypatch, tmp_path):
+    monkeypatch.setattr(digest, "DEVHOST", str(tmp_path / "missing"))
+    assert digest.load_line() == ""

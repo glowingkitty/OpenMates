@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -35,6 +36,7 @@ TITLES = {"morning": "Morning briefing", "evening": "Evening summary"}
 MAX_ENTRIES = 40
 ENTRY_CHARS = 600
 MESSAGE_CHARS = 1900
+DEVHOST = "/home/superdev/.local/bin/devhost"
 BRACKET = re.compile(r"^\[([^\]\n]{1,60})\] ")
 BOLD = re.compile(r"^[^\w*\[]{0,6}\*\*([^*\n]{1,60})\*\*")
 
@@ -122,6 +124,15 @@ def build_message(mode: str, project: str, entries: list[dict], complete: Callab
     return message if len(message) <= MESSAGE_CHARS else message[:MESSAGE_CHARS - 1] + "…"
 
 
+def load_line() -> str:
+    """One line on the last 24 h of dev server load from the Rust ``devhost`` binary; "" if it is missing or fails."""
+    try:
+        done = subprocess.run([DEVHOST, "respond", "--summary"], capture_output=True, text=True, timeout=20, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return done.stdout.strip().splitlines()[0][:300] if done.returncode == 0 and done.stdout.strip() else ""
+
+
 def run(mode: str, now: float | None = None, *, root: Path | None = None, store: Path | None = None,
         complete: Callable = discord_digest_ai.complete, post: Callable | None = None,
         webhook: Callable[[Path], str] | None = None, dry_run: bool = False, force: bool = False,
@@ -141,6 +152,10 @@ def run(mode: str, now: float | None = None, *, root: Path | None = None, store:
     root = root or store
     groups = select(mode, now, state, root)
     messages = {project: build_message(mode, project, entries, complete, log) for project, entries in sorted(groups.items())}
+    if mode == "evening" and (line := load_line()) and groups:
+        host = messages.get(HOST_PROJECT, f"**{HOST_PROJECT}** · {TITLES[mode]}")
+        messages[HOST_PROJECT] = f"{host}\n{line}"
+        groups.setdefault(HOST_PROJECT, [])
     if dry_run:
         return {"dry_run": messages}
     if post is None:
