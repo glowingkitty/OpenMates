@@ -133,6 +133,11 @@ and the absence of unsubscribe headers when no real subscriber token exists.
 
 ## Preview admission
 
+Default test address (owner rule, 22 Dec 2026): send newsletter and other email tests to
+`testing@openmates.org`. Any `@openmates.org` address may be used for tests and nobody
+asks Marco for a test address again. This covers TEST sends only; a broadcast to
+subscribers always needs his explicit yes.
+
 `--test-to` and newsletter admin previews are test traffic, including ordinary
 personal addresses. Every live preview recipient must be an exact entry in
 `OPENMATES_LIVE_TEST_EMAIL_ALLOWLIST`; plus aliases require their own entries.

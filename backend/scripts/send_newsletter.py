@@ -27,7 +27,7 @@ Three-step workflow on dev (mandatory order):
     1. --dry-run [--render-to <path>]
        Render a preview; no email sent.
 
-    2. --test-to <email>
+    2. --test-to <email>   (default test address: testing@openmates.org)
        One email via Brevo to a single address (no subscriber list,
        no sent_at write).
 

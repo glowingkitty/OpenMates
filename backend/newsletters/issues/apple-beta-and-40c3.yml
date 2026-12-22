@@ -7,55 +7,55 @@ chat_id: null
 # others with send_newsletter.py --design. Set after the owner picks a design.
 design: classic
 subject:
-  en: OpenMates is now on iPhone and iPad, and we're at 40C3
-  de: OpenMates gibt es jetzt für iPhone und iPad, und wir sind auf dem 40C3
+  en: OpenMates for iPhone and iPad (early beta), a year since ZDF, and 40C3
+  de: OpenMates für iPhone und iPad (frühe Beta), ein Jahr nach dem ZDF und 40C3
 title:
-  en: OpenMates on your iPhone and iPad
-  de: OpenMates auf deinem iPhone und iPad
+  en: OpenMates for iPhone and iPad (early beta)
+  de: OpenMates für iPhone und iPad (frühe Beta)
 subtitle:
-  en: Public beta, a year of changes, and see you at 40C3
-  de: Öffentliche Beta, ein Jahr Veränderungen und bis bald auf dem 40C3
+  en: Early beta, a year of changes, and see you at 40C3
+  de: Frühe Beta, ein Jahr Veränderungen und bis bald auf dem 40C3
 preheader:
-  en: Try the new app through TestFlight, look back at a year of OpenMates, and meet us in Hamburg on 29 December.
-  de: Probier die neue App über TestFlight aus, blicke auf ein Jahr OpenMates zurück und triff uns am 29. Dezember in Hamburg.
+  en: Try the early beta through TestFlight, look back at a year of OpenMates, and meet us in Hamburg on 29 December.
+  de: Probier die frühe Beta über TestFlight aus, blicke auf ein Jahr OpenMates zurück und triff uns am 29. Dezember in Hamburg.
 cta_url: https://testflight.apple.com/join/jbHpeV9F
 cta_text:
-  en: Join the beta
-  de: Bei der Beta mitmachen
+  en: Try the early beta
+  de: Frühe Beta ausprobieren
 intro_markdown:
   en: |
     Hi there,
 
-    Marco here, with a short update before the holidays: OpenMates now has an app for iPhone and iPad, it's been a year since the ZDF report, and we'd love to meet you at the Chaos Communication Congress.
+    Marco here, with a short update before the holidays: OpenMates is getting an app for iPhone and iPad (an early beta you can try now), it's been a year since the ZDF report, and we'd love to meet you at the Chaos Communication Congress.
   de: |
     Hallo,
 
-    hier ist Marco mit einem kurzen Update vor den Feiertagen: OpenMates gibt es jetzt als App für iPhone und iPad, der ZDF-Bericht ist ein Jahr her, und wir würden dich gern auf dem Chaos Communication Congress treffen.
+    hier ist Marco mit einem kurzen Update vor den Feiertagen: OpenMates bekommt eine App für iPhone und iPad (eine frühe Beta zum Ausprobieren), der ZDF-Bericht ist ein Jahr her, und wir würden dich gern auf dem Chaos Communication Congress treffen.
 sections:
   - id: apple_beta
     gradient: openmates
     eyebrow:
-      en: New · Public beta
-      de: Neu · Öffentliche Beta
+      en: New · Early beta
+      de: Neu · Frühe Beta
     title:
-      en: The iPhone and iPad app is here
-      de: Die App für iPhone und iPad ist da
+      en: Try the iPhone and iPad app early
+      de: Die App für iPhone und iPad zum frühen Ausprobieren
     body_markdown:
       en: |
-        The OpenMates app for iPhone and iPad is now open to everyone as a public beta. It has the same chats and settings you know from the web, plus a few things only an app can do: notifications that open the right chat, photos straight from the camera into your message, and dictation.
+        The OpenMates app for iPhone and iPad is open to everyone as an early public beta, and we're still fixing known problems, so it isn't polished yet. It has the same chats and settings you know from the web, plus a few things only an app can do: notifications that open the right chat, photos straight from the camera into your message, and dictation.
 
         Open the link on your iPhone or iPad. If asked, install Apple's free TestFlight app first, then tap **Install** and sign in with your OpenMates account.
       de: |
-        Die OpenMates App für iPhone und iPad ist jetzt für alle als öffentliche Beta verfügbar. Sie hat dieselben Chats und Einstellungen wie im Web, dazu ein paar Dinge, die nur eine App kann: Mitteilungen, die direkt den richtigen Chat öffnen, Fotos direkt aus der Kamera in deine Nachricht und Diktieren.
+        Die OpenMates App für iPhone und iPad ist für alle als frühe öffentliche Beta offen, und wir beheben noch bekannte Probleme, sie ist also noch nicht ausgereift. Sie hat dieselben Chats und Einstellungen wie im Web, dazu ein paar Dinge, die nur eine App kann: Mitteilungen, die direkt den richtigen Chat öffnen, Fotos direkt aus der Kamera in deine Nachricht und Diktieren.
 
         Öffne den Link auf deinem iPhone oder iPad. Installiere bei Bedarf zuerst Apples kostenlose TestFlight App, tippe dann auf **Installieren** und melde dich mit deinem OpenMates Konto an.
     cta_text:
-      en: Join the beta
-      de: Bei der Beta mitmachen
+      en: Try the early beta
+      de: Frühe Beta ausprobieren
     cta_url: https://testflight.apple.com/join/jbHpeV9F
     note_markdown:
-      en: It's a beta, so some things may still feel rough. You can send feedback right from TestFlight.
-      de: Es ist eine Beta, manches kann sich noch unfertig anfühlen. Feedback kannst du direkt über TestFlight schicken.
+      en: It's an early beta, so you may hit rough edges, and we'd love your feedback right from TestFlight.
+      de: Es ist eine frühe Beta, du kannst auf Ecken und Kanten stoßen, und wir freuen uns über dein Feedback direkt über TestFlight.
   - id: year_of_changes
     gradient: news
     eyebrow:
