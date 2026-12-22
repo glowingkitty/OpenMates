@@ -51,6 +51,11 @@ REMOTE_BASE = "/home/user/work"
 STAGING = "/home/user"
 RUN_MARKER = "/home/user/.e2b-run-start"
 MAX_UPLOAD_FILE_BYTES = 50 * 2**20
+# The committed tree is packed once per commit by `git archive` and reused; each run then packs
+# only the files that differ from HEAD (TASK-790: packing every file of the checkout in Python
+# for every run cost a full core per upload on the dev host).
+BASE_CACHE = Path.home() / ".cache" / "openmates-e2b-run"
+BASE_CACHE_KEEP = 2  # newest archives kept per repository
 MAX_PULL_BYTES = 300 * 2**20
 UNAVAILABLE = 75
 NESTED_ENV = "OPENMATES_E2B_RUN"
@@ -98,9 +103,58 @@ def source_files(root: Path) -> tuple[list[str], list[str]]:
     return keep, large
 
 
+def _git_names(root: Path, *args: str) -> set[str]:
+    out = subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False)
+    return {os.fsdecode(raw) for raw in out.stdout.split(b"\0") if raw} if out.returncode == 0 else set()
+
+
+def _archive_altered(root: Path, names: set[str]) -> set[str]:
+    """Files `git archive` would leave out or rewrite (export-ignore, export-subst attributes)."""
+    if not names:
+        return set()
+    out = subprocess.run(["git", "-C", str(root), "check-attr", "-z", "--stdin", "export-ignore", "export-subst"],
+                         input=b"\0".join(os.fsencode(name) for name in sorted(names)) + b"\0",
+                         capture_output=True, check=True).stdout.split(b"\0")
+    return {os.fsdecode(out[index]) for index in range(0, len(out) - 2, 3)
+            if out[index + 2] not in (b"unspecified", b"unset")}
+
+
+def split_upload(root: Path, files: list[str]) -> tuple[Path | None, list[str], list[str]]:
+    """(cached HEAD archive or None, files that differ from HEAD, HEAD files to delete after unpacking).
+
+    Unpacking the HEAD archive, then the overlay, then deleting the listed files gives exactly
+    ``files``: the overlay holds modified and untracked files, the delete list holds files that
+    are gone locally or skipped as too large.
+    """
+    head = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "-q", "HEAD^{tree}"],
+                          capture_output=True, text=True, check=False).stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40,64}", head):
+        return None, files, []
+    head_files = _git_names(root, "ls-tree", "-r", "-z", "--name-only", "HEAD")
+    changed = _git_names(root, "diff", "--name-only", "-z", "--no-renames", "HEAD")
+    wanted = set(files)
+    changed |= _archive_altered(root, head_files)
+    overlay = [rel for rel in files if rel not in head_files or rel in changed]
+    remove = sorted(rel for rel in head_files if rel not in wanted)
+    BASE_CACHE.mkdir(parents=True, exist_ok=True)
+    base = BASE_CACHE / f"{re.sub(r'[^A-Za-z0-9._-]', '_', root.name)}-{head}.tar.gz"
+    if not base.is_file():
+        partial = base.with_suffix(f".{os.getpid()}.tmp")
+        subprocess.run(["git", "-C", str(root), "-c", "core.compression=1", "archive", "--format=tar.gz",
+                        "-o", str(partial), head], check=True)
+        partial.replace(base)
+        siblings = sorted(BASE_CACHE.glob(f"{base.name.rsplit('-', 1)[0]}-*.tar.gz"),
+                          key=lambda path: path.stat().st_mtime, reverse=True)
+        for old in siblings[BASE_CACHE_KEEP:]:
+            old.unlink(missing_ok=True)
+    else:
+        os.utime(base)
+    return base, overlay, remove
+
+
 def pack(root: Path, rels: list[str]) -> bytes:
     buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+    with tarfile.open(fileobj=buffer, mode="w:gz", compresslevel=1) as archive:
         for rel in rels:
             archive.add(root / rel, arcname=rel, recursive=False)
     return buffer.getvalue()
@@ -173,7 +227,8 @@ def run(root: Path, rel_cwd: Path, command: str, timeout: int, pull: bool) -> in
     files, large = source_files(root)
     for rel in large:
         say(f"not uploaded (over {MAX_UPLOAD_FILE_BYTES // 2**20} MB): {rel}")
-    archive = pack(root, files)
+    base, overlay, remove = split_upload(root, files)
+    archive = pack(root, overlay)
     remote_root = f"{REMOTE_BASE}/{root.name}"
     remote_cwd = str(Path(remote_root) / rel_cwd)
     slot = e2b_dev_capacity.acquire(f"e2b-run: {root.name}", timeout + 900, announce=say)
@@ -188,11 +243,19 @@ def run(root: Path, rel_cwd: Path, command: str, timeout: int, pull: bool) -> in
         sbx = Sandbox.create(template=heavy_remote.TEMPLATE_ALIAS, timeout=timeout + 900,
                              api_key=heavy_remote.e2b_api_key(), metadata={"purpose": "e2b-run", "repo": root.name})
         try:
-            sbx.files.write(f"{STAGING}/e2b-run-src.tgz", archive)
             quoted = shlex.quote(remote_root)
+            unpack = f"mkdir -p {quoted}"
+            if base is not None:
+                sbx.files.write(f"{STAGING}/e2b-run-base.tgz", base.read_bytes())
+                unpack += f" && tar -xzf {STAGING}/e2b-run-base.tgz -C {quoted}"
+            sbx.files.write(f"{STAGING}/e2b-run-src.tgz", archive)
+            unpack += f" && tar -xzf {STAGING}/e2b-run-src.tgz -C {quoted}"
+            if remove:
+                sbx.files.write(f"{STAGING}/e2b-run-delete.txt", "\0".join(remove))
+                unpack += f" && (cd {quoted} && xargs -0 rm -f -- < {STAGING}/e2b-run-delete.txt)"
             # Absolute paths of the dev host (configs, scripts) resolve to the uploaded copy.
             heavy_remote.checked(
-                sbx, f"mkdir -p {quoted} && tar -xzf {STAGING}/e2b-run-src.tgz -C {quoted} && "
+                sbx, f"{unpack} && "
                      f"sudo mkdir -p {shlex.quote(str(root.parent))} && sudo ln -sfn {quoted} {shlex.quote(str(root))} && "
                      f"cd {quoted} && git init -q && git add -A >/dev/null 2>&1 && "
                      "git -c user.name=e2b -c user.email=e2b@example.org commit -qm snapshot >/dev/null 2>&1; true",
@@ -203,7 +266,7 @@ def run(root: Path, rel_cwd: Path, command: str, timeout: int, pull: bool) -> in
                 heavy_remote.checked(sbx, f"cd {shlex.quote(str(Path(remote_root) / rel))} && CI=1 {installer}",
                                      1200, "dependency install")
             heavy_remote.checked(sbx, f"touch {RUN_MARKER} && sleep 1", 30, "marking the run start")
-            say(f"running in E2B ({heavy_remote.SANDBOX_CPUS} CPUs; {len(files)} files uploaded; "
+            say(f"running in E2B ({heavy_remote.SANDBOX_CPUS} CPUs; {len(files)} files, {len(overlay)} changed since HEAD packed; "
                 f"setup {time.monotonic() - started:.0f}s): {command[:160]}")
             try:
                 result = sbx.commands.run(

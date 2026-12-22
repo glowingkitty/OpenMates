@@ -68,3 +68,38 @@ def test_openmates_plain_commands_hand_over_to_heavy_slot(tmp_path):
 
 def test_other_repositories_take_the_generic_path(tmp_path):
     assert e2b_run.heavy_slot_words(tmp_path, ["npm test"]) == []
+
+
+# contract-test: tooling
+def test_upload_is_cached_head_archive_plus_changed_files(tmp_path, monkeypatch):
+    """Base + overlay - deletions rebuilds the checkout exactly; the base is packed once per commit (TASK-790)."""
+    monkeypatch.setattr(e2b_run, "BASE_CACHE", tmp_path / "cache")
+    root = tmp_path / "repo"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    for name, text in {"keep.txt": "same", "edit.txt": "old", "gone.txt": "x", "skip.txt": "s"}.items():
+        (root / name).write_text(text)
+    (root / ".gitattributes").write_text("skip.txt export-ignore\n")
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.org",
+                    "commit", "-qm", "base"], check=True)
+    (root / "edit.txt").write_text("new")
+    (root / "gone.txt").unlink()
+    (root / "fresh.txt").write_text("untracked")
+    files, _ = e2b_run.source_files(root)
+    base, overlay, remove = e2b_run.split_upload(root, files)
+    assert sorted(overlay) == ["edit.txt", "fresh.txt", "skip.txt"]
+    assert remove == ["gone.txt"]
+    rebuilt = tmp_path / "sandbox"
+    rebuilt.mkdir()
+    with tarfile.open(base) as archive:
+        archive.extractall(rebuilt)  # test-owned archive
+    with tarfile.open(fileobj=io.BytesIO(e2b_run.pack(root, overlay))) as archive:
+        archive.extractall(rebuilt)  # test-owned archive
+    for rel in remove:
+        (rebuilt / rel).unlink(missing_ok=True)
+    assert {p.relative_to(rebuilt).as_posix(): p.read_text() for p in rebuilt.rglob("*") if p.is_file()} == {
+        rel: (root / rel).read_text() for rel in files}
+    stamp = base.stat().st_mtime_ns
+    assert e2b_run.split_upload(root, files)[0] == base and base.stat().st_mtime_ns >= stamp
+    assert len(list((tmp_path / "cache").glob("*.tar.gz"))) == 1

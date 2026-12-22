@@ -44,7 +44,11 @@ CANONICAL_SCRIPTS = Path.home() / "projects" / "OpenMates" / "scripts"
 TOOLS = ("cargo", "rustc", "wasm-pack", "npm", "npx", "pnpm", "yarn", "bun", "deno", "go", "vitest",
          "playwright", "jest", "tsc", "vite", "svelte-check", "svelte-kit", "pytest", "tox", "nox", "gradle",
          "mvn", "make", "gmake", "just", "ninja", "cmake", "meson", "pio", "platformio", "swift", "swiftc",
-         "xcodebuild")
+         "xcodebuild", "eslint", "prettier", "ruff", "mypy", "pyright", "biome", "stylelint", "black")
+# Light checks (lint, format, type checks, `npm run <check>`) run on the host, capped to one
+# core at the lowest CPU and IO priority, so a burst of them in many chats cannot overload it
+# (owner, 22 Dec 2026, TASK-790).
+LIGHT_CPU_QUOTA = "100%"
 APPLE_TOOLS = {"swift", "swiftc", "xcodebuild"}
 BLOCK_START = "# >>> openmates agent shims >>>"
 BLOCK_END = "# <<< openmates agent shims <<<"
@@ -72,6 +76,24 @@ def real_tool(name: str, path: str | None = None) -> str | None:
     return None
 
 
+def capped(argv: list[str]) -> list[str]:
+    """``argv`` in its own user scope with one core, nice 15 and idle IO.
+
+    Without a reachable user manager (no XDG_RUNTIME_DIR bus) it falls back to one
+    pinned CPU, which caps it to one core as well. Inside an already capped run
+    (OPENMATES_LIGHT_CAPPED) it runs as is, so nested tool calls do not stack scopes.
+    """
+    if os.environ.get("OPENMATES_LIGHT_CAPPED"):
+        return argv
+    low = ["/usr/bin/env", "OPENMATES_LIGHT_CAPPED=1", "/usr/bin/nice", "-n", "15", "/usr/bin/ionice", "-c", "3"]
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    if os.path.exists("/usr/bin/systemd-run") and os.path.exists(os.path.join(runtime, "bus")):
+        return ["/usr/bin/systemd-run", "--user", "--scope", "--quiet", "--collect",
+                "-p", f"CPUQuota={LIGHT_CPU_QUOTA}", "-p", "IOWeight=10", "--", *low, *argv]
+    cpu = sorted(os.sched_getaffinity(0))[-1]
+    return ["/usr/bin/taskset", "-c", str(cpu), *low, *argv]
+
+
 def in_checkout(cwd: Path) -> bool:
     return any((parent / ".git").exists() for parent in (cwd, *cwd.parents))
 
@@ -85,7 +107,7 @@ def decide(name: str, args: list[str], cwd: Path) -> tuple[str, list[str] | str]
         real = real_tool(name)
         if real is None:
             return "refuse", f"{name}: command not found"
-        return "exec", [real, *args]
+        return "exec", capped([real, *args]) if heavy_local_guard.restricted_dev_host() else [real, *args]
     command = shlex.join([name, *args])
     if os.environ.get("OPENMATES_E2B_RUN"):
         return "refuse", (f"BLOCKED: {reason.rstrip('.')}, and this call comes from inside e2b-run, which "
