@@ -492,6 +492,8 @@ final class WebShellController: NSObject, ObservableObject {
         switch WebShellRoutes.route(for: url, appOrigin: appOrigin) {
         case .chat(let chatID, let embedID):
             openChat(chatID: chatID, embedID: embedID)
+        case .runningChats:
+            openFragment("running-chats")
         case .page(let pageURL):
             hasStartedLoading = true
             webView.load(URLRequest(url: pageURL))
@@ -499,6 +501,26 @@ final class WebShellController: NSObject, ObservableObject {
             NativeDiagnostics.event("web_shell_link_ignored", category: "app_interface",
                                     flags: ["custom_scheme": url.scheme == "openmates"])
         }
+    }
+
+    func liveChatDetails(chatIDs: [String], accountID: String) async -> [String: [String: String]] {
+        guard pageReady, !chatIDs.isEmpty, let url = webView.url, isAppHost(url) else { return [:] }
+        let origin = appOrigin
+        do {
+            let result = try await webView.callAsyncJavaScript(
+                "return window.__openmatesLiveActivityDetails?.(chatIDs, accountID) ?? {}",
+                arguments: ["chatIDs": chatIDs, "accountID": accountID], in: nil, contentWorld: .page
+            )
+            guard origin == appOrigin, let current = webView.url, isAppHost(current) else { return [:] }
+            return result as? [String: [String: String]] ?? [:]
+        } catch {
+            return [:]
+        }
+    }
+
+    func notifyLiveActivityRegistrationChanged() {
+        guard pageReady, let url = webView.url, isAppHost(url) else { return }
+        webView.evaluateJavaScript("window.__openmatesLiveActivityRegistrationChanged?.()")
     }
 
     func openChat(chatID: String, embedID: String?) {

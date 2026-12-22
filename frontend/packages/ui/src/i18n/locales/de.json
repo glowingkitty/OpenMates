@@ -16912,6 +16912,74 @@
     },
     "multiple_downloads": {
       "text": "{count} Modell-Downloads"
+    },
+    "running": {
+      "activity": {
+        "text": "Live-Aktivität"
+      },
+      "row": {
+        "text": "Chat"
+      },
+      "open": {
+        "text": "Chat öffnen"
+      },
+      "stop": {
+        "text": "Stoppen"
+      },
+      "stop_again": {
+        "text": "Zum Stoppen erneut tippen"
+      },
+      "count": {
+        "text": "{count} laufende Chats"
+      },
+      "waiting_count": {
+        "text": "{count} warten auf dich"
+      },
+      "generic_chat": {
+        "text": "Chat {count}"
+      },
+      "thinking": {
+        "text": "Denkt nach"
+      },
+      "writing": {
+        "text": "Schreibt"
+      },
+      "skill": {
+        "text": "Verwendet eine App-Funktion"
+      },
+      "skill_web_search": {
+        "text": "Sucht im Web"
+      },
+      "skill_web_browse": {
+        "text": "Durchsucht das Web"
+      },
+      "skill_code": {
+        "text": "Führt Code aus"
+      },
+      "skill_image": {
+        "text": "Erstellt ein Bild"
+      },
+      "skill_research": {
+        "text": "Recherchiert"
+      },
+      "waiting": {
+        "text": "Wartet auf dich"
+      },
+      "done": {
+        "text": "Chats abgeschlossen"
+      },
+      "failed": {
+        "text": "Ein Chat ist fehlgeschlagen"
+      },
+      "more": {
+        "text": "+{count} weitere"
+      },
+      "alert_title": {
+        "text": "OpenMates"
+      },
+      "alert_body": {
+        "text": "Ein Chat läuft"
+      }
     }
   },
   "login": {

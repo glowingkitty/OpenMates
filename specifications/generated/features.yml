@@ -16,8 +16,8 @@ summary:
       implemented: 18
       not_planned: 19
     apple:
-      tested: 12
-      partial: 38
+      tested: 11
+      partial: 39
       failing: 5
       not_run: 5
       implemented: 39
@@ -51,10 +51,10 @@ summary:
       tested: 2
       partial: 35
       failing: 16
-      not_run: 33
+      not_run: 34
       implemented: 15
       unverified: 1
-      not_planned: 29
+      not_planned: 28
     sdk_npm:
       partial: 3
       not_run: 20
@@ -20784,7 +20784,7 @@ features:
 - id: apple-live-activities
   name: Apple Live Activities and Active chats widgets
   kind: apple
-  description: Supported lock screens display background download progress and upcoming saved memories.
+  description: Supported Apple surfaces show running parent chats, background downloads and upcoming saved memories.
   specifications:
   - id: feature.apple-live-activities
     status: draft
@@ -20797,7 +20797,7 @@ features:
     - platform:ios
     dev: disabled
     prod: disabled
-  assertions: 5
+  assertions: 9
   surfaces:
     web:
       status: not_planned
@@ -20814,18 +20814,19 @@ features:
       key_unit_tests: []
       unit_test_files: 0
     apple:
-      status: tested
+      status: partial
       source: tests
       intent: implemented
       assertions:
         passing: 5
         failing: 0
-        not_run: 0
-        missing: 0
-        counted: 5
+        not_run: 3
+        missing: 1
+        counted: 9
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ActiveChatsWidgetUITests.swift
+      - apple/OpenMatesUITests/ChatLiveActivityUITests.swift
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift
       - apple/OpenMatesUITests/LocalModelLabUITests.swift
       - apple/OpenMatesUITests/UpcomingMemoryLiveActivityUITests.swift
@@ -20869,19 +20870,21 @@ features:
       key_unit_tests: []
       unit_test_files: 0
     rest_api:
-      status: not_planned
-      source: intent
+      status: not_run
+      source: tests
       intent: not_planned
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
+        not_run: 4
         missing: 0
-        counted: 0
+        counted: 4
+      conflict: marked not_planned, but tests on rest_api exist
       key_tests: []
       e2e_tests: []
-      key_unit_tests: []
-      unit_test_files: 0
+      key_unit_tests:
+      - backend/tests/test_chat_live_activity.py
+      unit_test_files: 1
     sdk_npm:
       status: not_planned
       source: intent

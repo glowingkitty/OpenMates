@@ -68,3 +68,113 @@ multiple_downloads:
   en: "{count} model downloads"
   de: "{count} Modell-Downloads"
   verified_by_human: []
+running.activity:
+  context: iPhone running chats Live Activity label
+  en: "Live Activity"
+  de: "Live-Aktivität"
+  verified_by_human: []
+running.row:
+  context: iPhone running chats Live Activity label
+  en: "Chat"
+  de: "Chat"
+  verified_by_human: []
+running.open:
+  context: iPhone running chats Live Activity label
+  en: "Open chat"
+  de: "Chat öffnen"
+  verified_by_human: []
+running.stop:
+  context: iPhone running chats Live Activity label
+  en: "Stop"
+  de: "Stoppen"
+  verified_by_human: []
+running.stop_again:
+  context: iPhone running chats Live Activity label
+  en: "Tap again to stop"
+  de: "Zum Stoppen erneut tippen"
+  verified_by_human: []
+running.count:
+  context: iPhone running chats Live Activity label
+  en: "{count} running chats"
+  de: "{count} laufende Chats"
+  verified_by_human: []
+running.waiting_count:
+  context: iPhone running chats Live Activity label
+  en: "{count} waiting for you"
+  de: "{count} warten auf dich"
+  verified_by_human: []
+running.generic_chat:
+  context: iPhone running chats Live Activity label
+  en: "Chat {count}"
+  de: "Chat {count}"
+  verified_by_human: []
+running.thinking:
+  context: iPhone running chats Live Activity label
+  en: "Thinking"
+  de: "Denkt nach"
+  verified_by_human: []
+running.writing:
+  context: iPhone running chats Live Activity label
+  en: "Writing"
+  de: "Schreibt"
+  verified_by_human: []
+running.skill:
+  context: iPhone running chats Live Activity label
+  en: "Using an app skill"
+  de: "Verwendet eine App-Funktion"
+  verified_by_human: []
+running.skill_web_search:
+  context: iPhone running chats Live Activity label
+  en: "Searching the web"
+  de: "Sucht im Web"
+  verified_by_human: []
+running.skill_web_browse:
+  context: iPhone running chats Live Activity label
+  en: "Browsing the web"
+  de: "Durchsucht das Web"
+  verified_by_human: []
+running.skill_code:
+  context: iPhone running chats Live Activity label
+  en: "Running code"
+  de: "Führt Code aus"
+  verified_by_human: []
+running.skill_image:
+  context: iPhone running chats Live Activity label
+  en: "Creating an image"
+  de: "Erstellt ein Bild"
+  verified_by_human: []
+running.skill_research:
+  context: iPhone running chats Live Activity label
+  en: "Researching"
+  de: "Recherchiert"
+  verified_by_human: []
+running.waiting:
+  context: iPhone running chats Live Activity label
+  en: "Waiting for you"
+  de: "Wartet auf dich"
+  verified_by_human: []
+running.done:
+  context: iPhone running chats Live Activity label
+  en: "Chats finished"
+  de: "Chats abgeschlossen"
+  verified_by_human: []
+running.failed:
+  context: iPhone running chats Live Activity label
+  en: "A chat failed"
+  de: "Ein Chat ist fehlgeschlagen"
+  verified_by_human: []
+running.more:
+  context: iPhone running chats Live Activity label
+  en: "+{count} more"
+  de: "+{count} weitere"
+  verified_by_human: []
+running.alert_title:
+  context: iPhone running chats Live Activity label
+  en: "OpenMates"
+  de: "OpenMates"
+  verified_by_human: []
+running.alert_body:
+  context: iPhone running chats Live Activity label
+  en: "A chat is running"
+  de: "Ein Chat läuft"
+  verified_by_human: []

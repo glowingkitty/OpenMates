@@ -58,6 +58,7 @@ final class WebShellBridge: NSObject {
         case "hello":
             replyHandler(helloReply(), nil)
         case "ready":
+            ChatLiveActivityCoordinator.shared.pageReady()
             replyHandler(["elapsedMS": controller.pageDidBecomeReady()], nil)
         case "launchTimes":
             replyHandler(WebShellLaunchTimes.snapshot(), nil)
@@ -109,6 +110,28 @@ final class WebShellBridge: NSObject {
                 }
                 replyHandler(Self.reply(registration), nil)
             }
+        case "liveActivity.bind":
+            guard let deviceID = body["deviceID"] as? String,
+                  let accountID = body["accountID"] as? String,
+                  let capability = body["capability"] as? String else {
+                replyHandler(nil, "invalid-message")
+                return
+            }
+            do {
+                try ChatLiveActivityCoordinator.shared.bind(
+                    deviceID: deviceID, accountID: accountID, capability: capability)
+                replyHandler(["ok": true], nil)
+            } catch {
+                replyHandler(nil, "live-activity-registration")
+            }
+        case "liveActivity.clear":
+            Task { @MainActor in
+                await ChatLiveActivityCoordinator.shared.revoke()
+                replyHandler(["ok": true], nil)
+            }
+        case "liveActivity.chatStarted":
+            ChatLiveActivityCoordinator.shared.chatStarted()
+            replyHandler(["ok": true], nil)
         case "haptic":
             guard let name = body["cue"] as? String, let cue = NativeHaptics.webCue(named: name) else {
                 replyHandler(nil, "invalid-cue")
@@ -161,6 +184,10 @@ final class WebShellBridge: NSObject {
         ]
         if let token = registration.token { reply["token"] = token }
         if let key = registration.publicKey { reply["notification_public_key"] = key }
+        reply["live_activity_supported"] = true
+        if let token = ChatLiveActivityCoordinator.shared.pushToStartToken {
+            reply["live_activity_start_token"] = token
+        }
         return reply
     }
 }

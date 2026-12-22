@@ -3290,6 +3290,10 @@ async def _async_process_ai_skill_ask_task(
         logger.info("[Task ID: %s] [PRE_MAIN] stage=durable_claim elapsed_ms=%.1f",
                     task_id, (time.monotonic() - durable_claim_started) * 1000)
         turn_timeline.mark("worker_claimed")
+        if not request_data.user_task_id or user_task_claimed:
+            from backend.core.api.app.services.chat_live_activity import record_phase
+
+            await record_phase(cache_service_instance, request_data, task_id, "thinking", starts=True)
         if request_data.user_task_id and not user_task_claimed:
             return {
                 "status": "stale_user_task_dispatch_ignored",
@@ -5969,6 +5973,19 @@ async def _async_process_ai_skill_ask_task(
         await release_independent_reply(
             cache_service_instance, user_id=request_data.user_id, chat_id=request_data.chat_id, task_id=task_id,
         )
+    from backend.core.api.app.services.chat_live_activity import record_phase, terminal_phase
+    activity_metadata = main_processor_debug_metadata or {}
+    if activity_metadata.get("live_activity_continuing"):
+        activity_phase = "skill"
+    else:
+        activity_phase = "done" if task_was_revoked else terminal_phase(
+            aggregated_final_response,
+            "focus_mode_confirmation_required" if activity_metadata.get("live_activity_waiting_for_approval")
+            else activity_metadata.get("user_task_blocked_reason_code"),
+            failed=task_was_soft_limited or bool(activity_metadata.get("main_processing_failure_reason")),
+        )
+    await record_phase(cache_service_instance, request_data, task_id, activity_phase)
+
     return _retain_main_processing_failure_category({
         "task_id": task_id,
         "status": final_status_message,
@@ -5979,6 +5996,18 @@ async def _async_process_ai_skill_ask_task(
         "interrupted_by_revocation": task_was_revoked, # Return determined flag
         "_celery_task_state": "SUCCESS"
     }, main_processor_debug_metadata)
+
+
+async def _settle_interrupted_live_activity(request_data, task_id: str, phase: str) -> None:
+    from backend.core.api.app.services.chat_live_activity import eligible, record_phase
+
+    if not eligible(request_data):
+        return
+    cache = CacheService()
+    try:
+        await record_phase(cache, request_data, task_id, phase)
+    finally:
+        await cache.close()
 
 
 @celery_config.app.task(
@@ -6630,6 +6659,10 @@ def process_ai_skill_ask_task(
             })
         raise Ignore()
     finally:
+        if terminal_class.startswith("failed") or terminal_class in {"worker_interrupted", "revoked", "soft_limited"}:
+            loop.run_until_complete(_settle_interrupted_live_activity(
+                request_data, task_id, "done" if terminal_class == "revoked" else "failed",
+            ))
         if recovery_context_token is not None:
             active_recovery_output_context.reset(recovery_context_token)
         if legacy_context_token is not None:

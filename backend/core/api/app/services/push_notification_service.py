@@ -230,6 +230,25 @@ class PushNotificationService:
             and (os.getenv("APNS_PRIVATE_KEY") or (key_path and os.path.isfile(key_path)))
         )
 
+    @staticmethod
+    def apns_credentials() -> tuple[str, str, str] | None:
+        """Read the process APNs configuration shared by alerts and Live Activities."""
+        team_id = os.getenv("APNS_TEAM_ID")
+        key_id = os.getenv("APNS_KEY_ID")
+        private_key = os.getenv("APNS_PRIVATE_KEY")
+        private_key_path = os.getenv("APNS_PRIVATE_KEY_PATH")
+        if not private_key and private_key_path:
+            try:
+                with open(private_key_path, "r", encoding="utf-8") as key_file:
+                    private_key = key_file.read()
+            except OSError:
+                logger.error("[PushNotificationService] Could not read APNs key file")
+                return None
+        if not team_id or not key_id or not private_key:
+            logger.error("[PushNotificationService] APNs credentials are not configured")
+            return None
+        return team_id, key_id, private_key.replace("\\n", "\n")
+
     def send_push_notification(
         self,
         subscription_json: str,
@@ -467,8 +486,6 @@ class PushNotificationService:
                 on_apns_result("permanent_reject")
             return False
 
-        team_id = os.getenv("APNS_TEAM_ID")
-        key_id = os.getenv("APNS_KEY_ID")
         platform = str(subscription_info.get("platform") or "apns").strip().lower()
         try:
             bundle_id = apns_topic_for_platform(platform)
@@ -477,23 +494,12 @@ class PushNotificationService:
             if on_apns_result:
                 on_apns_result("permanent_reject")
             return False
-        private_key = os.getenv("APNS_PRIVATE_KEY")
-        private_key_path = os.getenv("APNS_PRIVATE_KEY_PATH")
-
-        if not private_key and private_key_path:
-            try:
-                with open(private_key_path, "r", encoding="utf-8") as key_file:
-                    private_key = key_file.read()
-            except OSError as exc:
-                logger.error(f"[PushNotificationService] Could not read APNs key file: {exc}")
-                return False
-
-        if not team_id or not key_id or not private_key:
-            logger.error("[PushNotificationService] APNs credentials are not configured")
+        credentials = self.apns_credentials()
+        if credentials is None:
             if on_apns_result:
                 on_apns_result("retryable_reject")
             return False
-        private_key = private_key.replace("\\n", "\n")
+        team_id, key_id, private_key = credentials
 
         use_sandbox = apns_uses_sandbox(subscription_info)
         host = "api.sandbox.push.apple.com" if use_sandbox else "api.push.apple.com"

@@ -2126,6 +2126,10 @@
 			return;
 		}
 		pendingDeepLinkLoginRequested = false;
+		if (hash === '#running-chats') {
+			revealRunningChats();
+			return;
+		}
 		// Logout and login UI transitions may have replaced the fragment.
 		// Restore the exact target before stale-navigation checks run.
 		if (parseDeepLink(hash)?.type === 'chat') {
@@ -2774,7 +2778,11 @@
 			const processInitialHash = async () => {
 				try {
 					if (originalWorkspaceHashRoute.workspace === 'chats') {
-						if (!hashToProcess.startsWith('#signup/')) await processDeepLink(hashToProcess, handlers);
+						if (hashToProcess === '#running-chats') {
+							await handlePendingDeepLink(new CustomEvent('processPendingDeepLink', { detail: { hash: hashToProcess } }));
+						} else if (!hashToProcess.startsWith('#signup/')) {
+							await processDeepLink(hashToProcess, handlers);
+						}
 					} else {
 						processWorkspaceSettingsPath(originalHash);
 					}
@@ -3997,6 +4005,15 @@
 	// frames on close/reopen; the list stays mounted while the closing animation
 	// plays so the sidebar never slides out empty, then it is unmounted.
 	let sidebarContentReady = $state(false);
+	let runningChatsRevealPending = false;
+	function revealRunningChats(): void {
+		panelState.openChats();
+		if (sidebarContentReady) {
+			window.dispatchEvent(new Event('openmates-reveal-running-chats'));
+		} else {
+			runningChatsRevealPending = true;
+		}
+	}
 	$effect(() => {
 		if (!$panelState.isActivityHistoryOpen) {
 			const unmountTimer = setTimeout(() => { sidebarContentReady = false; }, getSidebarAnimationMs() + 50);
@@ -4007,7 +4024,13 @@
 			secondFrame = requestAnimationFrame(() => {
 				sidebarContentReady = true;
 				// Focus the close button once the list is mounted (user-initiated opens only).
-				tick().then(() => focusSidebarAfterOpen(sidebarElement));
+				tick().then(() => {
+					if (runningChatsRevealPending) {
+						runningChatsRevealPending = false;
+						window.dispatchEvent(new Event('openmates-reveal-running-chats'));
+					}
+					focusSidebarAfterOpen(sidebarElement);
+				});
 			});
 		});
 		return () => { cancelAnimationFrame(firstFrame); cancelAnimationFrame(secondFrame); };

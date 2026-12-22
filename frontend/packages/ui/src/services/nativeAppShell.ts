@@ -38,6 +38,8 @@ declare global {
   interface Window {
     __openmatesNativeShell?: NativeShellMarker;
     __openmatesOpenNativeRoute?: (hash: string) => void;
+    __openmatesLiveActivityDetails?: (chatIDs: string[], accountID: string) => Promise<Record<string, Record<string, string>>>;
+    __openmatesLiveActivityRegistrationChanged?: () => void;
     webkit?: { messageHandlers?: Record<string, WebKitBridge | undefined> };
   }
 }
@@ -52,6 +54,8 @@ export interface NativePushRegistration {
   encryption_version: string;
   platform: string;
   notification_public_key?: string;
+  live_activity_supported?: boolean;
+  live_activity_start_token?: string;
 }
 
 const REGISTER_DEVICE_PATH = "/v1/notifications/register-device";
@@ -124,6 +128,7 @@ export async function nativePushRegistration(prompt: boolean): Promise<NativePus
  */
 export async function registerNativeShellPush(prompt: boolean): Promise<NativePushPermission> {
   const registration = await nativePushRegistration(prompt);
+  if (registration.live_activity_start_token) void bindLiveActivity(registration);
   if (registration.permission !== "granted" || !registration.token) {
     return registration.permission;
   }
@@ -153,6 +158,55 @@ export async function registerNativeShellPush(prompt: boolean): Promise<NativePu
   return "granted";
 }
 
+let liveActivityBinding: Promise<void> | null = null;
+
+async function bindLiveActivity(registration: NativePushRegistration): Promise<void> {
+  if (liveActivityBinding) return liveActivityBinding;
+  liveActivityBinding = (async () => {
+    const response = await fetch(getApiEndpoint("/v1/notifications/live-activity/register"), {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        deviceID: registration.device_id,
+        startToken: registration.live_activity_start_token,
+        environment: registration.environment,
+      }),
+    });
+    if (!response.ok) throw new Error("Live Activity registration rejected");
+    await call("liveActivity.bind", await response.json());
+  })().catch(() => {
+    // Completion notifications remain registered if ActivityKit is unavailable.
+    console.warn("[NativeAppShell] Live Activity registration unavailable");
+  }).finally(() => { liveActivityBinding = null; });
+  return liveActivityBinding;
+}
+
+async function liveActivityDetails(chatIDs: string[], accountID: string): Promise<Record<string, Record<string, string>>> {
+  const [{ get }, { authStore }, { userProfile }, { chatDB }, { chatMetadataCache }, { getWorkspaceCacheEpoch }] =
+    await Promise.all([
+      import("svelte/store"), import("../stores/authStore"), import("../stores/userProfile"),
+      import("./db"), import("./chatMetadataCache"), import("./workspaceCacheLifecycle"),
+    ]);
+  const epoch = getWorkspaceCacheEpoch();
+  const ownsScope = () => get(authStore).isAuthenticated && get(userProfile).user_id === accountID &&
+    getWorkspaceCacheEpoch() === epoch;
+  if (!ownsScope()) return {};
+  const rows = await Promise.all(chatIDs.slice(0, 3).map(async (id): Promise<readonly [string, Record<string, string>] | null> => {
+    const chat = await chatDB.getChat(id);
+    if (!ownsScope() || !chat || chat.parent_id || chat.is_hidden || chat.is_hidden_candidate || chat.is_incognito) return null;
+    const metadata = await chatMetadataCache.getDecryptedMetadata(chat);
+    if (!ownsScope()) return null;
+    if (!metadata?.title) return [id, {}] as const;
+    return [id, {
+      title: Array.from(metadata.title).slice(0, 80).join(""),
+      ...(metadata.category ? { category: metadata.category } : {}),
+      ...(metadata.icon ? { icon: metadata.icon } : {}),
+    }] as const;
+  }));
+  return ownsScope() ? Object.fromEntries(rows.filter((row) => row !== null)) : {};
+}
+
 /**
  * Removes this installation's push target before logout, while the session
  * cookie still exists, so a signed-out phone stops receiving this account's
@@ -161,6 +215,8 @@ export async function registerNativeShellPush(prompt: boolean): Promise<NativePu
 export async function unregisterNativeShellPush(): Promise<void> {
   if (!isNativeAppShell()) return;
   const registration = await nativePushRegistration(false);
+  if (liveActivityBinding) await liveActivityBinding;
+  if (registration.live_activity_supported) await call("liveActivity.clear").catch(() => undefined);
   if (!registration.token) return;
   const response = await fetch(getApiEndpoint(UNREGISTER_DEVICE_PATH), {
     method: "DELETE",
@@ -350,6 +406,17 @@ export function startNativeAppShell(): void {
   started = true;
   // Before "ready": the app routes pending taps through this as soon as it hears it.
   window.__openmatesOpenNativeRoute = openNativeRoute;
+  window.__openmatesLiveActivityDetails = liveActivityDetails;
+  void import("./chatSyncService").then(({ chatSyncService }) => {
+    chatSyncService.addEventListener("aiTaskInitiated", () => {
+      void call("liveActivity.chatStarted").catch(() => undefined);
+    });
+  });
+  window.__openmatesLiveActivityRegistrationChanged = () => {
+    void registerNativeShellPush(false).catch(() => {
+      console.warn("[NativeAppShell] Push registration refresh unavailable");
+    });
+  };
   call("ready").catch((error: unknown) => {
     console.warn("[NativeAppShell] ready signal failed:", error);
   });

@@ -1528,6 +1528,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         PushNotificationManager.shared.configureForLaunch()
+        ChatLiveActivityCoordinator.shared.launch()
         application.shortcutItems = AppQuickAction.shortcutItems
         WebShellLaunchTimes.mark(.launchFinished)
         // Web interface (TASK-6546): create the web view and request the start
@@ -1544,6 +1545,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
+        ChatLiveActivityCoordinator.shared.foreground()
         application.shortcutItems = AppQuickAction.shortcutItems
     }
 

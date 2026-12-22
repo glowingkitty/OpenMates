@@ -7157,6 +7157,8 @@ async def _consume_main_processing_stream(
     from backend.shared.python_utils.independent_chat_reply import is_independent_reply
 
     independent_reply = is_independent_reply(request_data)
+    from backend.core.api.app.services.chat_live_activity import record_phase, skill_label
+    live_activity_writing = False
     project_file_reference_output = False
 
     # Check for revocation before starting
@@ -7994,6 +7996,9 @@ async def _consume_main_processing_stream(
                 continue
 
             if isinstance(chunk, dict) and "__voice_skill_phase__" in chunk:
+                if chunk["__voice_skill_phase__"] == "started":
+                    live_activity_writing = False
+                    await record_phase(cache_service, request_data, task_id, "skill", skill=skill_label(chunk.get("skills")))
                 if work_cues:
                     work_cues.clear()
                 if speech_tracker is not None and request_data.voice_mode and not fast_voice_call:
@@ -8488,6 +8493,10 @@ async def _consume_main_processing_stream(
                             f"len={len(chunk)}, alpha_ratio={alpha_ratio:.3f})"
                         )
                         continue
+
+                if not live_activity_writing and chunk.strip():
+                    live_activity_writing = True
+                    await record_phase(cache_service, request_data, task_id, "writing")
 
                 # A turn that writes Project files as fences keeps its fence handling after a
                 # read: its fences naming Project paths are the edits (checked when committed).
@@ -12101,6 +12110,9 @@ async def _consume_main_processing_stream(
         debug_metadata["user_task_blocked_reason_code"] = "sub_chat_confirmation_required"
         return "", False, False, [], debug_metadata
 
+    if awaiting_sub_chats_completion or request_data.awaiting_async_skill_continuation:
+        debug_metadata["live_activity_continuing"] = True
+
     if awaiting_sub_chats_completion and not aggregated_response:
         aggregated_response = SUB_CHAT_PARENT_STATUS_MESSAGE
         final_response_chunks = [aggregated_response]
@@ -12171,6 +12183,7 @@ async def _consume_main_processing_stream(
                 )
 
         debug_metadata["awaiting_focus_mode_continuation"] = True
+        debug_metadata["live_activity_waiting_for_approval"] = True
         if realtime_speech_turn is not None:
             await realtime_speech_turn.cancel()
         return aggregated_response, False, False, [], debug_metadata

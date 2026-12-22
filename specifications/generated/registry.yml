@@ -552,7 +552,7 @@ specifications:
     version: 1
     status: draft
     path: features/apple-live-activities
-    fingerprint: d286f290e0c8089943a5ad7b87a64d88d64f265904148493d1838562f2935024
+    fingerprint: f31a02aee26e39760aaa6759fe80ddea3d4f8acb60aef2c02a04e6f2866638f6
     required_applies_to:
     - gui.apple
   feature.apple-local-model-lab:
@@ -7981,6 +7981,34 @@ assertions:
     specification_id: feature.apple-live-activities
     type: behavior
     fingerprint: ba0498bc671b699ea84c923e0bbdf77a7b475cd813a255bcf51246e9e2dfdbd2
+    required_applies_to:
+    - gui.apple
+  apple-live-activities.processing.combined:
+    specification: feature.apple-live-activities@1
+    specification_id: feature.apple-live-activities
+    type: behavior
+    fingerprint: c79cefbedde1f8c2c4a6928c49cabef3c991cd5a53ad5aac721c2d121bf276bd
+    required_applies_to:
+    - gui.apple
+  apple-live-activities.processing.push-privacy:
+    specification: feature.apple-live-activities@1
+    specification_id: feature.apple-live-activities
+    type: privacy
+    fingerprint: 43caae78f0cd3ed4051586c6e376cf05cb479318e0dac3540225780183c2b041
+    required_applies_to:
+    - gui.apple
+  apple-live-activities.processing.actions:
+    specification: feature.apple-live-activities@1
+    specification_id: feature.apple-live-activities
+    type: behavior
+    fingerprint: 2693da0103872a71c4d9c3c3dac1c85c2c902dd9343c459b02eb8209ffeb01f5
+    required_applies_to:
+    - gui.apple
+  apple-live-activities.processing.lifecycle:
+    specification: feature.apple-live-activities@1
+    specification_id: feature.apple-live-activities
+    type: behavior
+    fingerprint: 253a8630a20e50ac5dbf6fe1fff8095c66fca05e7804c5d384292519e7cf383c
     required_applies_to:
     - gui.apple
   apple-local-model-lab.optional-downloads:

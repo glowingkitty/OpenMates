@@ -7,6 +7,19 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4AC4788FAA5B7BBCEB48DA50 /* LucideIcons in Frameworks */ = {isa = PBXBuildFile; productRef = BA22ACE5846710AE7E80949C /* LucideIcons */; };
+		9360ECA97B2E7059B85E61AB /* Icon.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6F1CDCF7BD24C20B06BC7E3 /* Icon.swift */; };
+		99DFFD32EC9E3845FABE774C /* KeychainHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2010DA119E370FEB468BB19E /* KeychainHelper.swift */; };
+		28A3A0E92FD677DC919835C6 /* Icons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FCEE69EF4CB43B2D32AE2C25 /* Icons.xcassets */; };
+		85D041983CE383A8D9C9A066 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 81B160411CE8A274C0154F32 /* Localizable.xcstrings */; };
+		CA0DD46033BF207F23C6ACAE /* ChatLiveActivityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 086E6F9CF50634DE8D60B73E /* ChatLiveActivityUITests.swift */; };
+		CC3D36571B8EA486091E1284 /* ChatLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE46C8101C0DF6E25B62BFEA /* ChatLiveActivityWidget.swift */; };
+		5BB110FF665008B335B32333 /* DevChatLiveActivityFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD6AA549B9AD68457CB4928C /* DevChatLiveActivityFixture.swift */; };
+		D1C17A2F214C3264C562B165 /* ChatLiveActivityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15AB39FEAC2862C0A6089CC0 /* ChatLiveActivityCoordinator.swift */; };
+		5A7D234831E405D19CC27EB7 /* ChatLiveActivityPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B8B4D39DD265409426878C7 /* ChatLiveActivityPresentation.swift */; };
+		2DEA5A22091F720EF6E301A8 /* ChatLiveActivityPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B8B4D39DD265409426878C7 /* ChatLiveActivityPresentation.swift */; };
+		038781ADC0C5E0630C74A0F6 /* ChatLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99A2D61C88A587B6B5D1B93 /* ChatLiveActivityAttributes.swift */; };
+		704BD56E6EAB9FC4D4B4A61C /* ChatLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99A2D61C88A587B6B5D1B93 /* ChatLiveActivityAttributes.swift */; };
 		DCF2A4AC540D7971758FFD69 /* WebInterfaceShellUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A902DB3E97D4959BBFAEE565 /* WebInterfaceShellUITests.swift */; };
 		3F2E3ABF81D0307E596E137C /* WebInterfaceShellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F1B1F1BAA2B2F86561A3D6B /* WebInterfaceShellTests.swift */; };
 		07C0F0AA8BCD4BD09F51768A /* OnDeviceSpeechTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8824473F676EBD379B8DF4D0 /* OnDeviceSpeechTests.swift */; };
@@ -2222,6 +2235,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		81B160411CE8A274C0154F32 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "OpenMates/Resources/Localizable.xcstrings"; sourceTree = SOURCE_ROOT; };
+		086E6F9CF50634DE8D60B73E /* ChatLiveActivityUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OpenMatesUITests/ChatLiveActivityUITests.swift"; sourceTree = SOURCE_ROOT; };
+		CE46C8101C0DF6E25B62BFEA /* ChatLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OpenMatesWidget/ChatLiveActivityWidget.swift"; sourceTree = SOURCE_ROOT; };
+		FD6AA549B9AD68457CB4928C /* DevChatLiveActivityFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OpenMates/Sources/DevPreview/DevChatLiveActivityFixture.swift"; sourceTree = SOURCE_ROOT; };
+		15AB39FEAC2862C0A6089CC0 /* ChatLiveActivityCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OpenMates/Sources/Core/LiveActivities/ChatLiveActivityCoordinator.swift"; sourceTree = SOURCE_ROOT; };
+		6B8B4D39DD265409426878C7 /* ChatLiveActivityPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OpenMates/Sources/Core/LiveActivities/ChatLiveActivityPresentation.swift"; sourceTree = SOURCE_ROOT; };
+		D99A2D61C88A587B6B5D1B93 /* ChatLiveActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OpenMates/Sources/Core/LiveActivities/ChatLiveActivityAttributes.swift"; sourceTree = SOURCE_ROOT; };
 		A902DB3E97D4959BBFAEE565 /* WebInterfaceShellUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebInterfaceShellUITests.swift; sourceTree = "<group>"; };
 		5F1B1F1BAA2B2F86561A3D6B /* WebInterfaceShellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebInterfaceShellTests.swift; sourceTree = "<group>"; };
 		8824473F676EBD379B8DF4D0 /* OnDeviceSpeechTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceSpeechTests.swift; sourceTree = "<group>"; };
@@ -3415,6 +3435,14 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		A757CF295D6B9DB27BFD9554 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4AC4788FAA5B7BBCEB48DA50 /* LucideIcons in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		21EEC3C9434859ED1AB846B5 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -5544,6 +5572,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 			isa = PBXNativeTarget;
 			buildConfigurationList = 84418418BF17100A03F8026B /* Build configuration list for PBXNativeTarget "OpenMatesWidget" */;
 			buildPhases = (
+				A757CF295D6B9DB27BFD9554 /* Frameworks */,
 				2B3096BB66A628942202037F /* Sources */,
 				6291248597BC9C88F15903F0 /* Resources */,
 			);
@@ -5553,6 +5582,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 			);
 			name = OpenMatesWidget;
 			packageProductDependencies = (
+				BA22ACE5846710AE7E80949C /* LucideIcons */,
 			);
 			productName = OpenMatesWidget;
 			productReference = 30288A60654394643A370BFB /* OpenMatesWidget.appex */;
@@ -5941,6 +5971,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				28A3A0E92FD677DC919835C6 /* Icons.xcassets in Resources */,
 				B5F62EA3EEAA612588BFE1C2 /* Assets.xcassets in Resources */,
 				C16CA642EF4B6836E5D1A077 /* Localizable.xcstrings in Resources */,
 				AA3B5F51D641CAF6A5A11BEF /* i18n in Resources */,
@@ -5959,6 +5990,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				85D041983CE383A8D9C9A066 /* Localizable.xcstrings in Resources */,
 				675D2AFF2ACDE2A6542AB98E /* Assets.xcassets in Resources */,
 				07ABEFFB73121C2176EF9B11 /* BrandAssets.xcassets in Resources */,
 				7675A0D015804E636ECA75FD /* Fonts in Resources */,
@@ -6307,6 +6339,11 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9360ECA97B2E7059B85E61AB /* Icon.swift in Sources */,
+				99DFFD32EC9E3845FABE774C /* KeychainHelper.swift in Sources */,
+				CC3D36571B8EA486091E1284 /* ChatLiveActivityWidget.swift in Sources */,
+				5A7D234831E405D19CC27EB7 /* ChatLiveActivityPresentation.swift in Sources */,
+				038781ADC0C5E0630C74A0F6 /* ChatLiveActivityAttributes.swift in Sources */,
 				537AAB42B3AD0AABF65AA885 /* NativeVoiceCallLiveActivityWidget.swift in Sources */,
 				ED92272C09A2F1ACE954611C /* NativeVoiceCallActivityAttributes.swift in Sources */,
 				95977AAB78509FBAC175F5C5 /* ActiveChatsWidget.swift in Sources */,
@@ -7039,6 +7076,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CA0DD46033BF207F23C6ACAE /* ChatLiveActivityUITests.swift in Sources */,
 				222928078549E603AE95BB88 /* ActiveChatsWidgetUITests.swift in Sources */,
 				EDEE4CB1E2FBAF921517B620 /* AppSkillInputPreviewUITests.swift in Sources */,
 				10F2460FDBACEDBF1BF211C3 /* AppsWorkspaceParityUITests.swift in Sources */,
@@ -7295,6 +7333,10 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5BB110FF665008B335B32333 /* DevChatLiveActivityFixture.swift in Sources */,
+				D1C17A2F214C3264C562B165 /* ChatLiveActivityCoordinator.swift in Sources */,
+				2DEA5A22091F720EF6E301A8 /* ChatLiveActivityPresentation.swift in Sources */,
+				704BD56E6EAB9FC4D4B4A61C /* ChatLiveActivityAttributes.swift in Sources */,
 				F619DA6D3361327A34DDA63C /* NativeVoiceCallActivityAttributes.swift in Sources */,
 				3454D947838B0BD6F98FAF80 /* NativeVoiceCallLiveActivity.swift in Sources */,
 				BB7CA3BE1D65886D4C069DDC /* NativeVoiceCallScreenShareShared.swift in Sources */,
@@ -9413,6 +9455,11 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		BA22ACE5846710AE7E80949C /* LucideIcons */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 9F629A6D9D36C641EE6F558A /* XCRemoteSwiftPackageReference "lucide-icons-swift" */;
+			productName = LucideIcons;
+		};
 		0D7110E813D19160CAAB9438 /* ZIPFoundation */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = D8BEAD0407808ED6CCF61EBF /* XCRemoteSwiftPackageReference "ZIPFoundation" */;

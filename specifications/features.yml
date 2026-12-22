@@ -1525,7 +1525,7 @@ features:
   - id: apple-live-activities
     name: "Apple Live Activities and Active chats widgets"
     kind: apple
-    description: "Supported lock screens display background download progress and upcoming saved memories."
+    description: "Supported Apple surfaces show running parent chats, background downloads and upcoming saved memories."
     specifications: [feature.apple-live-activities]
     flags: ["platform:ios"]
     release: unreleased

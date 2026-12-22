@@ -19,11 +19,11 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | Surface | live | tested | partial | FAIL | not run | impl | wip | planned | ? | — |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Web | 4 | 0 | 22 | 54 | 19 | 18 | 0 | 0 | 0 | 19 |
-| Apple | 0 | 12 | 38 | 5 | 5 | 39 | 7 | 5 | 0 | 25 |
+| Apple | 0 | 11 | 39 | 5 | 5 | 39 | 7 | 5 | 0 | 25 |
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 2 |
 | CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 35 |
 | TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 52 |
-| REST API | 5 | 2 | 35 | 16 | 33 | 15 | 0 | 0 | 1 | 29 |
+| REST API | 5 | 2 | 35 | 16 | 34 | 15 | 0 | 0 | 1 | 28 |
 | npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 63 |
 | PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 64 |
 
@@ -198,7 +198,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | Feature | Web | Apple | Watch | CLI | TUI | REST API | npm SDK | PyPI SDK | Dev | Prod | Release |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | [Apple app web interface](#apple-web-interface) | not run 0/24 | not run 0/24 | — | — | — | not run 0/1 | — | — | off | off | unreleased |
-| [Apple Live Activities and Active chats widgets](#apple-live-activities) | — | tested 5/5 |  | — | — | — | — | — | off | off | unreleased |
+| [Apple Live Activities and Active chats widgets](#apple-live-activities) | — | partial 5/9 |  | — | — | not run 0/4 | — | — | off | off | unreleased |
 | [Apple offline workspaces](#apple-offline-workspaces) | — | partial 4/5 | tested 3/3 | — | — | not run 0/2 | — | — | off | off | unreleased |
 | [Apple optional local model laboratory](#apple-local-model-lab) | — | partial 7/8 | partial 3/4 | — | — | — | — | — | off | off | unreleased |
 | [Apple Push Notifications](#apple-notifications) | — | partial 7/8 | partial 3/4 | — | — | partial 3/8 | — | — | off | off | unreleased |
@@ -500,20 +500,21 @@ The iPhone app shows the selected production, development or self-hosted web app
 ### Apple Live Activities and Active chats widgets
 <a id="apple-live-activities"></a>
 
-Supported lock screens display background download progress and upcoming saved memories.
+Supported Apple surfaces show running parent chats, background downloads and upcoming saved memories.
 
-- Specifications: [feature.apple-live-activities](../../specifications/features/apple-live-activities/specification.yml) (draft) · 5 assertion(s)
+- Specifications: [feature.apple-live-activities](../../specifications/features/apple-live-activities/specification.yml) (draft) · 9 assertion(s)
 - Flags: `platform:ios` · dev off · prod off · release unreleased
+- Check intent: REST API: marked not_planned, but tests on rest_api exist
 
 <details><summary>Tests per surface</summary>
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
 | Web | — | — | — |
-| Apple | tested 5/5 | 5 pass · 0 fail · 0 not run · 0 no test | [ActiveChatsWidgetUITests.swift](../../apple/OpenMatesUITests/ActiveChatsWidgetUITests.swift)<br>[DevComponentPreviewUITests.swift](../../apple/OpenMatesUITests/DevComponentPreviewUITests.swift)<br>[LocalModelLabUITests.swift](../../apple/OpenMatesUITests/LocalModelLabUITests.swift)<br>[UpcomingMemoryLiveActivityUITests.swift](../../apple/OpenMatesUITests/UpcomingMemoryLiveActivityUITests.swift)<br>9 unit test file(s), e.g. [LiveActivityPolicyTests.swift](../../apple/OpenMatesTests/LiveActivityPolicyTests.swift), [ActiveChatsPolicyTests.swift](../../apple/OpenMatesTests/ActiveChatsPolicyTests.swift) |
+| Apple | partial 5/9 | 5 pass · 0 fail · 3 not run · 1 no test | [ActiveChatsWidgetUITests.swift](../../apple/OpenMatesUITests/ActiveChatsWidgetUITests.swift)<br>[ChatLiveActivityUITests.swift](../../apple/OpenMatesUITests/ChatLiveActivityUITests.swift)<br>[DevComponentPreviewUITests.swift](../../apple/OpenMatesUITests/DevComponentPreviewUITests.swift)<br>[LocalModelLabUITests.swift](../../apple/OpenMatesUITests/LocalModelLabUITests.swift)<br>[UpcomingMemoryLiveActivityUITests.swift](../../apple/OpenMatesUITests/UpcomingMemoryLiveActivityUITests.swift)<br>9 unit test file(s), e.g. [LiveActivityPolicyTests.swift](../../apple/OpenMatesTests/LiveActivityPolicyTests.swift), [ActiveChatsPolicyTests.swift](../../apple/OpenMatesTests/ActiveChatsPolicyTests.swift) |
 | CLI | — | — | — |
 | TUI | — | — | — |
-| REST API | — | — | — |
+| REST API | not run 0/4 | 0 pass · 0 fail · 4 not run · 0 no test | 1 unit test file(s), e.g. [test_chat_live_activity.py](../../backend/tests/test_chat_live_activity.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 

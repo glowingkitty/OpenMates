@@ -4,14 +4,14 @@ version: 1
 status: draft
 title: Apple Live Activities and Active chats widgets
 summary: Supported lock screens display background download progress and upcoming saved memories; Active chats widgets
-  show running chats with quick-open links.
+  show running chats with quick-open links. A single iPhone Live Activity lists current parent chats, including turns awaiting user input.
 scope:
   includes:
   - Native ActivityKit download progress, verified completion notifications and upcoming saved memory embeds.
   - Compact mirrored Live Activity presentation on supported paired Apple Watch Smart Stack systems.
   - Native iOS, iPadOS and macOS WidgetKit Active chats snapshots with quick-open and View all links.
+  - One running-chats Live Activity on iPhone, with status-only APNs start, update and end payloads.
   excludes:
-  - Live Activities for processing chats.
   - Guarantees of OS presentation or suspension-time local callbacks.
   - Private memory titles/details and macOS Live Activity UI.
 relationships:
@@ -69,6 +69,38 @@ assertions:
     remains OS-scheduled. Unknown background completion receipts do not fabricate a completed state.
   depends_on:
   - examples.widget
+- id: apple-live-activities.processing.combined
+  type: behavior
+  must: One enabled iPhone activity shows all currently eligible parent chats by count. The Lock Screen
+    shows up to three sidebar-style rows and overflow within 160 points; the expanded Island shows
+    up to two, and compact, minimal and Watch presentations show the count and waiting indicator.
+    A completed turn asking a question or offering a choice, or a turn needing approval, ranks before
+    other active work. A child chat never receives a row or contributes to the count.
+  depends_on: [examples.running_chats]
+- id: apple-live-activities.processing.push-privacy
+  type: privacy
+  must: ActivityKit pushes use per-installation APNs tokens. Their wire fields include only status,
+    timing, counts, a built-in skill label when applicable, and ActivityKit envelope fields. A remote
+    start uses generic rows. Only an authorized local device lookup may reveal chat titles and icons,
+    respecting title preferences and hidden chats. No message content, private title, category,
+    account or chat identifier, or credentials reach APNs in an ActivityKit payload. Expired and
+    revoked installation scopes cannot register update tokens or refresh private details.
+    iOS Live Activities authorization is independent from ordinary notification alerts.
+  depends_on: [examples.running_privacy]
+- id: apple-live-activities.processing.actions
+  type: behavior
+  must: The eye at the right opens the exact authorized chat when the phone can identify it;
+    overflow and unresolved rows open Running chats. A first Stop tap arms one exact run for four
+    seconds; a second authenticated tap in that window uses the normal owned-run stop policy.
+    A replaced or inaccessible run, an expired confirmation, or a lost device scope cannot stop work.
+  depends_on: [examples.running_actions]
+- id: apple-live-activities.processing.lifecycle
+  type: behavior
+  must: Coalesce routine updates, keep total and waiting counts truthful beyond three rows, and keep
+    the complete UTF-8 APNs payload under 4096 bytes. Ending the last run sends a terminal
+    state. An eligible activity is renewed before the eight-hour expiry while the original
+    elapsed time remains meaningful. iOS controls visible placement and may refuse a start.
+  depends_on: [examples.running_chats]
 applies_to:
   rest_api:
     required: false
@@ -96,6 +128,9 @@ examples:
   - memories
   - isolation
   - widget
+  - running_chats
+  - running_privacy
+  - running_actions
 approval_source:
   instruction: Direct user instruction in codex thread 01a0eeac-16cd-7ff1-941a-5d1fb4908fae on 2026-10-03. Implementation
     is explicitly authorized; no separate fingerprint approval is claimed. Watch small-family presentation is additionally authorized by the user in the current TASK-8137 Codex thread on 2026-10-06.

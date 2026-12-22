@@ -1525,6 +1525,11 @@ def send_task_validated(
 
 
 app.conf.beat_schedule = {
+    'chat-live-activity-updates': {
+        'task': 'app.tasks.push_notification_task.deliver_chat_live_activities',
+        'schedule': timedelta(seconds=12),
+        'options': {'queue': 'push', 'expires': 12},
+    },
     'safety-review-reminder-hourly': {
         'task': 'safety.remind_stale_reviews',
         'schedule': crontab(minute=20),
