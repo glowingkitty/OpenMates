@@ -1023,7 +1023,7 @@
     },
     "sub-chat-orchestration": {
       "list_settings": {},
-      "migration_through": "0069_sub_chat_orchestration_billing.sql",
+      "migration_through": "0087_reconcile_per_reservation.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -1473,7 +1473,8 @@
     "0080_chat_recovery_producers_authority.sql",
     "0081_chat_recovery_producers.sql",
     "0085_legacy_protocol_state_check.sql",
-    "0086_embed_epoch_check.sql"
+    "0086_embed_epoch_check.sql",
+    "0087_reconcile_per_reservation.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

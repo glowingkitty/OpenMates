@@ -61,8 +61,7 @@ RUST_ORCHESTRATION_OPERATIONS = frozenset({
     "reserve_team_credits",
     "record_billing_reservation_intent",
     "release_billing_reservation",
-    # reconcile_billing_reservations stays on Directus: the extension commits each
-    # candidate on its own, the Rust function still runs the whole batch in one transaction.
+    "reconcile_billing_reservations",
     "create_or_reuse_pending_settlement",
     "get_pending_settlement",
     "replay_pending_settlement",

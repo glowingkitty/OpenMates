@@ -51,6 +51,9 @@ pub(crate) const OPERATIONS: &[&str] = &[
     "commit_team_credit_add",
 ];
 
+/// Runs per reservation rather than as one `openmates_sco_*` call (see [`reconcile`]).
+const RECONCILE: &str = "reconcile_billing_reservations";
+
 type Error = (StatusCode, Json<Value>);
 
 fn error(status: StatusCode, code: &str) -> Error {
@@ -129,16 +132,58 @@ async fn execute(
         .acquire_bounded()
         .await
         .map_err(|_| unavailable())?;
-    // The name comes from the fixed allowlist above, never from the request.
-    let statement = format!("SELECT public.openmates_sco_{operation}($1::jsonb)");
-    let result = tokio::time::timeout(
-        REQUEST_TIMEOUT,
+    let result = tokio::time::timeout(REQUEST_TIMEOUT, async {
+        if operation == RECONCILE {
+            return reconcile(&workload.pool, data).await;
+        }
+        // The name comes from the fixed allowlist above, never from the request.
+        let statement = format!("SELECT public.openmates_sco_{operation}($1::jsonb)");
         sqlx::query_scalar::<_, Value>(&statement)
             .bind(data)
-            .fetch_one(&workload.pool),
-    )
+            .fetch_one(&workload.pool)
+            .await
+    })
     .await
     .map_err(|_| unavailable())?
     .map_err(transaction_error)?;
     Ok(Json(json!({ "data": result })))
+}
+
+/// `reconcile_billing_reservations` the way the extension runs it: read up to 50 due
+/// candidates, then settle or flag each one in its own transaction (each statement
+/// below autocommits), all at one request time. A personal candidate holds its
+/// owner's billing lock only for its own transaction, and a refused candidate leaves
+/// the ones before it committed; the rest of the batch waits for the next run.
+async fn reconcile(pool: &PgPool, data: Value) -> Result<Value, sqlx::Error> {
+    let at: String = sqlx::query_scalar("SELECT now()::text")
+        .fetch_one(pool)
+        .await?;
+    let candidates: Vec<String> = sqlx::query_scalar(
+        "SELECT public.openmates_sco_reconcile_candidates($1::jsonb, $2::timestamptz)::text[]",
+    )
+    .bind(data)
+    .bind(&at)
+    .fetch_one(pool)
+    .await?;
+    let (mut settled, mut reviews) = (0_u64, Vec::new());
+    for candidate in &candidates {
+        let outcome: Option<Value> = sqlx::query_scalar(
+            "SELECT public.openmates_sco_reconcile_reservation($1::uuid, $2::timestamptz)",
+        )
+        .bind(candidate)
+        .bind(&at)
+        .fetch_one(pool)
+        .await?;
+        match outcome.as_ref().and_then(|value| value["state"].as_str()) {
+            Some("settled") => settled += 1,
+            Some("review") => reviews.extend(outcome),
+            _ => {}
+        }
+    }
+    Ok(json!({
+        "examined": candidates.len(),
+        "settled": settled,
+        "review_requested": reviews.len(),
+        "reviews": reviews,
+    }))
 }

@@ -404,7 +404,7 @@ AREAS = {
         "directus": {"OPENMATES_PERSONAL_REFUND_BACKEND": "directus"},
     },
     "sub-chat-orchestration": {
-        "migration_through": "0069_sub_chat_orchestration_billing.sql",
+        "migration_through": "0087_reconcile_per_reservation.sql",
         "workloads": (
             Workload("openmates_sub_chat_orchestration", "om_data_sub_chat_orchestration",
                      "OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_DATABASE_URL",
