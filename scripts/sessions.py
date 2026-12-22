@@ -4803,8 +4803,30 @@ def _expiry_policy():
     return policy
 
 
+def _expiry_landed_integration_checkout(record: dict, data: dict) -> bool:
+    """True for an existing integration-* checkout whose patch is on its target branch."""
+    path = Path(str(record.get("path") or ""))
+    if not (_is_integration_worktree_path(path) and path.exists()):
+        return False
+    current = data.get("sessions", {}).get(str(record.get("session_id") or ""))
+    session = current if isinstance(current, dict) else (
+        record.get("session") if isinstance(record.get("session"), dict) else {}
+    )
+    target_ref = f"{_session_repo_remote(session)}/{_session_repo_branch(session)}"
+    try:
+        return _integration_checkout_landed(path, target_ref)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def _expiry_record_is_live(record: dict, data: dict, *, now_timestamp: float, idle_hours: int) -> bool:
     """Existing liveness protections plus recent activity in the owning chat."""
+    if _expiry_landed_integration_checkout(record, data):
+        # A leftover deploy checkout whose patch already landed holds nothing the
+        # owning chat still needs; only a process still using it (a running
+        # deploy) keeps it. Before, every landed checkout of an active chat
+        # stayed on disk (~0.5 GiB each, TASK-790).
+        return _expiry_worktree_has_runtime_references(Path(str(record.get("path") or "")))
     if _expiry_policy().usage_handover_pending(str(record.get("path") or "")):
         return True
     if _hard_expiry_record_is_live(record, data, now_timestamp=now_timestamp, idle_hours=idle_hours):

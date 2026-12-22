@@ -210,3 +210,25 @@ def test_run_survives_waiting_checkouts_as_paths(tmp_path, monkeypatch):
                         lambda root: {projects / "OpenMates" / "waiting"})
     report = hdp.run(apply=False, projects=projects, in_use=[], processes=[], free_bytes=10**12)
     assert report["apply"] is False
+
+
+def test_aged_state_folder_holding_a_never_touch_entry_stays_whole(tmp_path):
+    """An old scratch folder that contains a rollback copy is kept (TASK-790)."""
+    import json
+
+    projects, repo = make_repo(tmp_path)
+    scratch = tmp_path / "scratch"
+    keep = scratch / "one-prompt" / "previous-release-202612041356"
+    keep.mkdir(parents=True)
+    (keep / "app.bin").write_text("rollback")
+    gone = scratch / "old-proof"
+    gone.mkdir()
+    (gone / "frame.png").write_text("x")
+    for path in (keep / "app.bin", keep, scratch / "one-prompt", gone / "frame.png", gone):
+        os.utime(path, (OLD, OLD))
+    (repo / ".disk-policy.json").write_text(json.dumps({
+        "state_files": [{"glob": str(scratch / "*"), "max_age_days": 1}],
+        "never_touch": ["previous-release-*"]}))
+    run(projects, tmp_path, apply=True)
+    assert (keep / "app.bin").exists()
+    assert not gone.exists()
