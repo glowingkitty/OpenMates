@@ -30,7 +30,7 @@ intro_markdown:
   de: |
     Hallo,
 
-    hier ist Marco mit einem kurzen Update vor den Feiertagen: OpenMates gibt es jetzt als App für iPhone und iPad, es ist ein Jahr seit dem ZDF-Bericht, und wir würden dich gern auf dem Chaos Communication Congress treffen.
+    hier ist Marco mit einem kurzen Update vor den Feiertagen: OpenMates gibt es jetzt als App für iPhone und iPad, der ZDF-Bericht ist ein Jahr her, und wir würden dich gern auf dem Chaos Communication Congress treffen.
 sections:
   - id: apple_beta
     gradient: openmates
