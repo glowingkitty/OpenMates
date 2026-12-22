@@ -1008,6 +1008,19 @@ jobs:
           assert isinstance(pairs, int) and pairs > 0, f"hot-read comparison returned {pairs!r}"
           print(f"chat hot reads: {pairs} response pairs identical")
           PY
+      - name: Compare areas with the Rust parity tests
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        # Same toolchain image as the data layer build; tokens reach the container through
+        # an env file in the runner's temp folder, never on the command line.
+        run: |
+          env_file="$RUNNER_TEMP/rust-parity.env"
+          env | grep -E '^(OM_PARITY_|OPENMATES_DATA_URL=|OPENMATES_DATA_[A-Z_]+_TOKEN=|INTERNAL_API_SHARED_TOKEN=)' >"$env_file"
+          chmod 600 "$env_file"
+          docker run --rm --network host --env-file "$env_file" \
+            -v "$PWD/backend/core/data_layer:/data-layer:ro" -e CARGO_TARGET_DIR=/tmp/target -w /data-layer \
+            "$(sed -n 's/^FROM \([^ ]*\) AS build$/\1/p' backend/core/data_layer/Dockerfile)" \
+            cargo test --locked --test parity -- --include-ignored --test-threads=1
+          rm -f "$env_file"
       - name: Show gateway and Directus logs on failure
         if: failure()
         run: |
