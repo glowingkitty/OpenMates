@@ -18,6 +18,7 @@ from backend.core.api.app.tasks.assistant_speech_routing import SPEECH_SEGMENT_Q
 from backend.core.api.app.tasks import celery_pool_startup as _pool_startup
 
 from backend.core.api.app.utils.log_filters import SensitiveDataFilter
+from backend.core.api.app.utils.logging_handlers import attach_stdout_handler
 from pythonjsonlogger import jsonlogger  # Import the JSON formatter
 from backend.core.api.app.utils.config_manager import ConfigManager
 from backend.core.api.app.utils.request_context import set_request_id
@@ -320,9 +321,9 @@ def setup_celery_logging():
 
     for logger_name in loggers_to_configure:
         module_logger = logging.getLogger(logger_name)
-        # Ensure handler is attached
-        if handler not in module_logger.handlers: # Avoid adding multiple times
-            module_logger.addHandler(handler)
+        # Attach only where nothing writes to stdout yet: in the API process
+        # dictConfig already gave loggers like httpx a console handler.
+        attach_stdout_handler(module_logger, handler)
         # Ensure filter is attached
         if sensitive_filter not in module_logger.filters:
             module_logger.addFilter(sensitive_filter)
