@@ -1334,6 +1334,16 @@ def test_no_overflow_while_hosted_capacity_is_free(tmp_path, monkeypatch):
     assert all(not job.get("e2b_runner") for job in remote.sent)
 
 
+def test_e2b_first_uses_e2b_when_hosted_capacity_is_free(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENMATES_CI_PREFER_E2B", "1")
+    fake = FakeE2B()
+    queue = _overflow_queue(tmp_path, monkeypatch, fake, max_active=5)
+    remote = E2BRemote()
+    queue.tick(remote, 100)
+    assert len(remote.sent) == len(fake.started) == 2
+    assert all(job.get("e2b_runner") for job in remote.sent)
+
+
 # contract-test: tooling
 @pytest.mark.parametrize("fake", [FakeE2B(free=False), FakeE2B(accept=False)])
 def test_refused_e2b_leaves_job_queued_for_github(tmp_path, monkeypatch, fake):

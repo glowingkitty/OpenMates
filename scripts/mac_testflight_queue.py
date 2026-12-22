@@ -539,14 +539,21 @@ def enqueue_device(commit: str, chat: str, action: str, device: str, selector: s
     return entry
 
 
+def waiting_priority(entry: dict) -> int:
+    """Keep disk maintenance first, then external TestFlight before routine work."""
+    if entry["app"] == MAINTENANCE_APP:
+        return 0
+    return 1 if entry.get("external_capable") else 2
+
+
 def position(entries: list[dict], request_id: str) -> int:
-    live = [e for e in entries if e["status"] in ("running", "waiting")]
-    return next((i + 1 for i, e in enumerate(live) if e["id"] == request_id), 0)
+    running = [entry for entry in entries if entry["status"] == "running"]
+    waiting = sorted((entry for entry in entries if entry["status"] == "waiting"), key=waiting_priority)
+    return next((index + 1 for index, entry in enumerate(running + waiting) if entry["id"] == request_id), 0)
 
 
 def pick_next(notify: Notify = notify_chat) -> dict | None:
-    """Dedupe: of the waiting requests, the app of the oldest waiter builds its newest commit;
-    older requests of that app are superseded. Returns the entry marked running, else None."""
+    """Pick the oldest request in the highest priority and deduplicate matching uploads."""
     with _locked("queue.lock"):
         entries = _load()
         if any(e["status"] == "running" for e in entries):
@@ -554,8 +561,7 @@ def pick_next(notify: Notify = notify_chat) -> dict | None:
         waiting = [e for e in entries if e["status"] == "waiting"]
         if not waiting:
             return None
-        # Disk maintenance goes first: the builds waiting behind it need its space.
-        waiting.sort(key=lambda e: e["app"] != MAINTENANCE_APP)
+        waiting.sort(key=waiting_priority)
         oldest = waiting[0]
         app = oldest["app"]
         same = waiting[:1] if app in (PHYSICAL_APP, MAINTENANCE_APP) else [

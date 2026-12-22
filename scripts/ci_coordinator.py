@@ -655,7 +655,9 @@ class GitHub:
             },
         }
         connector = Path.home() / "projects/openmates-dev-mcp/apple_ci_queue.py"
-        if job["mode"] in APPLE_MODES and not job.get("e2b_runner") and connector.is_file():
+        if job["mode"] in APPLE_MODES:
+            if not connector.is_file() or job.get("e2b_runner"):
+                raise GitHubError("Apple CI requires the shared macOS queue", time.time() + POLL_SECONDS)
             result = subprocess.run(
                 [sys.executable, str(connector), "dispatch-exact", "openmates"],
                 input=json.dumps(payload), text=True, capture_output=True, timeout=180, check=False,
@@ -1462,8 +1464,8 @@ class Queue:
 
     def overflow_to_e2b(
         self, db, github, pending, now, owners, priority, last_owner
-    ) -> None:
-        """Start single-use E2B runners for jobs GitHub-hosted capacity left queued.
+    ) -> set[str]:
+        """Start single-use E2B runners and return the admitted jobs.
 
         Forced jobs (--runner e2b) always try E2B. Automatic overflow covers only
         component/pytest/e2e jobs (ci_e2b_runner.OVERFLOW_MODES) of non-daily owners
@@ -1496,13 +1498,14 @@ class Queue:
             )
         )
         if not candidates or not hasattr(github, "supports_runner_label"):
-            return
+            return set()
         if not github.supports_runner_label():
-            return
+            return set()
         e2b = e2b_module()
+        admitted = set()
         for job in candidates:
             if not e2b.available():
-                return
+                break
             registration = e2b.start(
                 github.repo,
                 job["token"],
@@ -1514,10 +1517,10 @@ class Queue:
                 source=str(job["source"]),
             )
             if registration is None:
-                return
+                break
             dispatch_job = {**job, "e2b_runner": json.dumps(registration)}
             db.execute(
-                "UPDATE jobs SET e2b_runner=?,state='dispatching',phase='E2B runner (GitHub overflow)',sent=?,updated=? WHERE id=?",
+                "UPDATE jobs SET e2b_runner=?,state='dispatching',phase='E2B runner',sent=?,updated=? WHERE id=?",
                 (dispatch_job["e2b_runner"], now, now, job["id"]),
             )
             db.commit()
@@ -1540,8 +1543,10 @@ class Queue:
                 (now, job["id"]),
             )
             db.commit()
+            admitted.add(job["id"])
             owners[job["owner"]] = owners.get(job["owner"], 0) + 1
             time.sleep(1)
+        return admitted
 
     def hold_for_shared_apple_build(self, db, github, job, now, seen) -> bool:
         """True while this queued Apple test job waits for its round's shared build products.
@@ -1825,9 +1830,13 @@ class Queue:
                     priority = self.metadata(db, "prerequisite_request", "")
                     last_owner = self.metadata(db, "last_admitted_owner", "")
                     forced = [job for job in pending if job.get("force_e2b")]
-                    if forced:
-                        self.overflow_to_e2b(db, github, forced, now, owners, priority, last_owner)
-                        pending = [job for job in pending if not job.get("force_e2b")]
+                    prefer_e2b = os.environ.get("OPENMATES_CI_PREFER_E2B") == "1" and not any(
+                        job["id"] == priority and job["mode"] in APPLE_MODES for job in pending
+                    )
+                    e2b_first = pending if prefer_e2b else forced
+                    if e2b_first:
+                        admitted = self.overflow_to_e2b(db, github, e2b_first, now, owners, priority, last_owner)
+                        pending = [job for job in pending if not job.get("force_e2b") and job["id"] not in admitted]
                     # The shared snapshot avoids polling once per caller.
                     # A failed or stale discovery never grants new slots.
                     snapshot = json.loads(self.metadata(db, "account_occupancy", "{}"))
@@ -1974,9 +1983,8 @@ class Queue:
                         self.set_meta(db, "last_admitted_owner", last_owner)
                         # Respect GitHub's guidance to space mutating requests.
                         time.sleep(1)
-                    self.overflow_to_e2b(
-                        db, github, pending, now, owners, priority, last_owner
-                    )
+                    if not prefer_e2b:
+                        self.overflow_to_e2b(db, github, pending, now, owners, priority, last_owner)
                     self.set_meta(db, "last_error", "")
                     self.set_meta(
                         db,

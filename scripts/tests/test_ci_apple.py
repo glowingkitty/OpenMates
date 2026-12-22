@@ -9,6 +9,31 @@ import pytest
 from scripts import ci_apple
 
 
+def test_apple_batch_selects_only_requested_tests_on_their_destination():
+    phone_ui = "OpenMatesUITests/LandingOnboardingParityUITests"
+    ipad_ui = next(iter(ci_apple.IPAD_UI_SPECS))
+    unit = "OpenMatesTests/WebInterfaceShellTests"
+    watch_ui = "OpenMatesWatchUITests/WatchNavigationUITests"
+    selectors = [phone_ui, ipad_ui, unit, watch_ui]
+    assert ci_apple.batch_device_specs(
+        {"name": "iphone", "ui": "OpenMatesUITests", "unit": "OpenMatesTests"}, selectors,
+    ) == [phone_ui, unit]
+    assert ci_apple.batch_device_specs(
+        {"name": "ipad", "ui": "OpenMatesUITests"}, selectors,
+    ) == [ipad_ui]
+    assert ci_apple.batch_device_specs(
+        {"name": "watch", "ui": "OpenMatesWatchUITests"}, selectors,
+    ) == [watch_ui]
+
+
+def test_apple_batch_rejects_unconfigured_destinations_and_private_evidence(tmp_path):
+    devices = [{"name": "iphone", "ui": "OpenMatesUITests"}]
+    with pytest.raises(ValueError, match="without a configured destination"):
+        ci_apple.run_batch(tmp_path, [], "apple-ui", devices, ["OpenMatesWatchUITests/WatchNavigationUITests"])
+    with pytest.raises(ValueError, match="requires an exact Apple CI job"):
+        ci_apple.run_batch(tmp_path, [], "apple-ui", devices, [ci_apple.LIVE_DEV_VOICE_SPEC])
+
+
 def test_apple_ui_admits_only_explicit_ui_test_selectors():
     specs = ["OpenMatesUITests/LandingOnboardingParityUITests", "OpenMatesUITests/A/testB"]
     assert ci_apple.validate_specs("apple-ui", specs) == specs

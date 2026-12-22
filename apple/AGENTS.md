@@ -270,10 +270,11 @@ several minutes longer.
 
 Request the latest main build and unit check via
 `python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request openmates`.
-Use `--lane build` for a compile check. The queue runs full UI tests together on
-iPhone, iPad and Watch simulators and hosted macOS when main advances. Use the
-registered waiter for the result. The separate `apple-core` CI lane checks the
-Rust client core and bindings.
+Use `--lane build` for a compile check. For a candidate, pass `--commit SHA` and
+one `--spec` per affected test. Add `--session ID` for a private CI-source
+candidate. The queue checks combined candidates every 20 minutes and runs the
+full UI suite nightly on hosted macOS. Use the registered waiter for the result.
+The exact `apple-core` CI lane checks the Rust client core and bindings.
 
 Use the build Mac for TestFlight or App Store releases and explicitly needed
 connected-device checks submitted through `scripts/mac_testflight_queue.py`.

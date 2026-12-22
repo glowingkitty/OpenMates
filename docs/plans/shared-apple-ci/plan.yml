@@ -11,7 +11,11 @@ scope:
   in:
     - Admit release and attached-device workloads through the Mac job gate.
     - Send Apple CI to the connector-managed account queue with per-project shares and borrowing.
-    - Batch requests on the newest main and verify one workflow per project before simulator cleanup.
+    - Reserve the next hosted Apple runner for the external TestFlight prerequisite.
+    - Combine pending candidates per project every 20 minutes and test the integration revision.
+    - Split failed batches and report attributable failures to the originating chat.
+    - Run full Apple UI suites nightly and Linux-capable suites in E2B.
+    - Measure macOS jobs started per hour and wait to runner assignment before and after the rollout.
   out:
     - Publication or visibility changes for private repositories.
     - Deleting simulator runtimes or devices before both workflows have passed.

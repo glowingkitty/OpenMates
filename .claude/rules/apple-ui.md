@@ -48,8 +48,9 @@ OpenMates is SwiftUI-first, not SwiftUI-only. Keep product UI composition and Sv
 
 The Xcode project is `apple/OpenMates.xcodeproj`. Submit simulator and macOS app
 checks through `python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request openmates`.
-The shared queue checks the newest main and wakes the requesting chat with the
-GitHub result. Queue releases and explicitly needed connected-device checks
+Use `--commit <sha>` for a published candidate and `--spec <selector>` for each
+affected test. Requests without a commit check the newest main. The queue wakes
+the requesting chat with the GitHub result. Queue releases and explicitly needed connected-device checks
 through `scripts/mac_testflight_queue.py`. Non-UI logic belongs in the Rust core
 (`.claude/rules/client-core.md`).
 

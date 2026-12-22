@@ -191,9 +191,19 @@ when a skill or this file points to it.
   throwaway database. A technical per-run cap may stay as a default safety limit;
   never ask Marco about E2B/CI usage, sandboxes or caps. If test-mode provider
   keys are missing, send only the `openmates server env set <NAME>` commands.
-- OpenMates verifies on isolated GitHub CI, with E2B runners when CI is full.
-  For physical-device checks or owner-approved dev exceptions see
+- OpenMates verifies on isolated CI. For physical-device checks or owner-approved dev exceptions see
   `.claude/rules/testing.md` and `scripts/dev_server_test_guard.py`.
+- Use E2B for Linux-capable builds, Rust, unit and browser tests. For isolated
+  CI modes that support it, submit with `--runner e2b`.
+- Apple checks (fast path): `python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py
+  request openmates --commit <sha> --lane <build|unit|ui> --spec <selector>`
+  (one `--spec` per affected test; add `--session <id>` for a `sessions.py
+  ci-source` candidate). Submit and keep working: every 20 minutes the queue
+  merges waiting candidates into one integration run of only the affected
+  tests, splits a failing batch to find the breaking candidate and wakes only
+  that chat; the full UI suite runs nightly. Use `ci_coordinator.py` only for
+  exact-source proof and release checks; never dispatch macOS jobs directly.
+  External TestFlight uploads go through the build Mac queue with `--external-capable`.
 - An isolated CI/E2B run that needs a provider (Anthropic, E2B, Jev/Typesafe,
   search, ...) gets the dev server's existing key as a CI secret
   (`scripts/ci_provider_secret.py sync`, never printed, logged or committed),
