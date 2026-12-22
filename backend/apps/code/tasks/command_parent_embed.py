@@ -10,6 +10,7 @@ ends. Spec: code-run.cloud.commands.
 """
 from __future__ import annotations
 
+import hashlib
 import time
 from typing import Any
 
@@ -93,12 +94,34 @@ async def _publish_parent(
         cache_service=cache_service, directus_service=directus_service, encryption_service=encryption_service,
     )
     now = int(time.time())
+    content_toon = toon_encode(content)
+    finished_cache_data, vault_key_id = None, None
+    if status in ("finished", "error"):
+        # The next turn rebuilds the model's history from the server's vault-encrypted
+        # embed cache; without this the model still reads the "processing" placeholder.
+        profile = await directus_service.get_user_fields_direct(str(user_id), ["vault_key_id"])
+        vault_key_id = (profile or {}).get("vault_key_id")
+        if not vault_key_id:
+            raise RuntimeError("Code Run card owner is missing a Vault key")
+        encrypted_content, _ = await encryption_service.encrypt_with_user_key(content_toon, str(vault_key_id))
+        finished_cache_data = {
+            "embed_id": str(parent_id), "type": "app_skill_use", "chat_id": str(chat_id),
+            "message_id": str(message_id),
+            "hashed_chat_id": hashlib.sha256(str(chat_id).encode()).hexdigest(),
+            "hashed_message_id": hashlib.sha256(str(message_id).encode()).hexdigest(),
+            "hashed_task_id": None, "status": status, "hashed_user_id": str(user_id_hash),
+            "is_private": False, "is_shared": False, "embed_ids": content["embed_ids"] or None,
+            "encrypted_content": encrypted_content, "text_length_chars": len(content_toon),
+            "created_at": now, "updated_at": now,
+        }
     await embed_service.send_embed_data_to_client(
-        embed_id=str(parent_id), embed_type="app_skill_use", content_toon=toon_encode(content),
+        embed_id=str(parent_id), embed_type="app_skill_use", content_toon=content_toon,
         chat_id=str(chat_id), message_id=str(message_id), user_id=str(user_id),
         user_id_hash=str(user_id_hash), status=status, encryption_mode="client",
         created_at=now, updated_at=now, embed_ids=content["embed_ids"],
         log_prefix="[CloudCommandParent]", check_cache_status=False,
+        finished_cache_data=finished_cache_data,
+        finished_cache_vault_key_id=str(vault_key_id) if vault_key_id else None,
     )
     return True
 

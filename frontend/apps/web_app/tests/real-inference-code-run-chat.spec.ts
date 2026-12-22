@@ -88,6 +88,8 @@ test('a code run and a follow-up run each finish their Run card and show the out
 
 		await sendMessage(page, 'Now run it again with the code runner for the numbers 1 to 1000 and tell me the output.', logStep, async () => undefined);
 		const second = await expectFinishedTurn(page, '500500');
+		// The model's history holds the closed first card: it must not take back 5050 as "still processing".
+		await expect(page.getByTestId('message-assistant').last()).not.toContainText(/still\s+["“]?processing/i);
 		await shot(page, info, '03-follow-up-run-card', second);
 		await shot(page, info, '04-follow-up-reply');
 	} finally {

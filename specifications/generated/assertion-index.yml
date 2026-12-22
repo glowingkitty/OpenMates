@@ -42252,32 +42252,32 @@ assertions:
       surface: rest_api
     - &id5286
       path: backend/tests/test_code_command_parent_embed.py
-      line: 60
+      line: 72
       name: test_finished_command_card_carries_command_folder_and_exit_code
       surface: rest_api
     - &id5287
       path: backend/tests/test_code_command_parent_embed.py
-      line: 68
+      line: 80
       name: test_finished_command_card_shows_duration_and_the_guarded_output_tail
       surface: rest_api
     - &id5288
       path: backend/tests/test_code_command_parent_embed.py
-      line: 80
+      line: 92
       name: test_run_end_finishes_the_parent_card_with_the_terminal_card_as_result
       surface: rest_api
     - &id5289
       path: backend/tests/test_code_command_parent_embed.py
-      line: 90
+      line: 108
       name: test_failed_run_sets_the_parent_card_to_error
       surface: rest_api
     - &id5290
       path: backend/tests/test_code_command_parent_embed.py
-      line: 100
+      line: 119
       name: test_run_without_a_placeholder_touches_no_card
       surface: rest_api
     - &id5291
       path: backend/tests/test_code_command_parent_embed.py
-      line: 108
+      line: 127
       name: test_running_card_shows_the_command_before_the_run_ends
       surface: rest_api
     - &id5292
@@ -44486,7 +44486,7 @@ assertions:
     current_direct_proof: false
   code-run.execution.stream-status-visible:
     specification: feature.app-skill.code-run@3
-    fingerprint: e8e9d0366ba180fcd8709c9ce5a6e395238f57ecd34dc4a49307e2cebd633c56
+    fingerprint: e9b32c0903df2541349664972b8927d77d9c9ae85429e08858fd8b148897ce50
     direct_tests:
     - &id5566
       path: backend/apps/ai/tests/test_code_run_skill_execution.py
