@@ -133,7 +133,7 @@ run_case() { # <label> <xctestrun>
     -resultBundlePath "$dir/result.xcresult" > "$dir/xcode.log" 2>&1
   local code=$?
   xcrun xcresulttool export attachments --path "$dir/result.xcresult" --output-path "$dir/attachments" > /dev/null 2>&1 || true
-  local line; line="$(grep -ho 'REAL_APP_START label=[^ ]* first_ms=[0-9]* second_ms=[0-9]*' "$dir/xcode.log" | tail -1)"
+  local line; line="$(grep -hoE 'REAL_APP_START label=[^ ]* first_ms=[0-9]* second_ms=[0-9]*( link_ms=[0-9]*)?' "$dir/xcode.log" | tail -1)"
   printf '%s exit=%s %s\n' "$label" "$code" "${line:-no-measurement}" >> "$OUT/rows.txt"
 }
 
@@ -150,18 +150,19 @@ cp "$OUT/server.log" "$OUT/server-copy.log" 2>/dev/null || true
 FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT_MS="$SECOND_LIMIT_MS" NEW_SHA="$NEW_SHA" PREV="$PREV" node -e '
   const fs=require("fs"); const out=process.argv[1];
   const rows=fs.readFileSync(out+"/rows.txt","utf8").trim().split("\n").map(l=>{
-    const m=l.match(/^(\S+) exit=(\d+).*?first_ms=(\d+) second_ms=(\d+)/); const label=l.split(" ")[0];
-    return m?{label,exit:+m[2],first_ms:+m[3],second_ms:+m[4]}:{label,exit:+(l.match(/exit=(\d+)/)||[0,1])[1],first_ms:null,second_ms:null};});
+    const m=l.match(/^(\S+) exit=(\d+).*?first_ms=(\d+) second_ms=(\d+)(?: link_ms=(\d+))?/); const label=l.split(" ")[0];
+    return m?{label,exit:+m[2],first_ms:+m[3],second_ms:+m[4],link_ms:m[5]?+m[5]:null}:{label,exit:+(l.match(/exit=(\d+)/)||[0,1])[1],first_ms:null,second_ms:null};});
   const F=+process.env.FIRST_LIMIT_MS, S=+process.env.SECOND_LIMIT_MS; const problems=[];
   for (const r of rows.filter(r=>r.label!=="before")) {
     if (r.exit!==0||r.first_ms===null) problems.push(r.label+": no usable start screen");
     else { if (r.first_ms>F) problems.push(r.label+": first start "+r.first_ms+" ms > "+F);
-           if (r.second_ms>S) problems.push(r.label+": second start "+r.second_ms+" ms > "+S); }
+           if (r.second_ms>S) problems.push(r.label+": second start "+r.second_ms+" ms > "+S);
+           if (r.link_ms===null||r.link_ms>F) problems.push(r.label+": chat link cold start "+(r.link_ms??"not shown")+" ms > "+F); }
   }
   const summary={status:problems.length?"failed":"passed",source:process.env.NEW_SHA,previous:process.env.PREV,
     limits_ms:{first:F,second:S},rows,problems,note:"Real Debug app in the iOS simulator on the GitHub macOS runner, signed out; icon tap to tappable composer."};
   fs.writeFileSync(out+"/summary.json",JSON.stringify(summary,null,2));
-  const md=["| case | first start | normal second start | result |","|---|---|---|---|",
-    ...rows.map(r=>`| ${r.label} | ${r.first_ms??"not usable"} ms | ${r.second_ms??"-"} ms | ${r.exit===0?"usable":"failed"} |`)];
+  const md=["| case | first start | normal second start | chat link cold start | result |","|---|---|---|---|---|",
+    ...rows.map(r=>`| ${r.label} | ${r.first_ms??"not usable"} ms | ${r.second_ms??"-"} ms | ${r.link_ms??"-"} ms | ${r.exit===0?"usable":"failed"} |`)];
   fs.writeFileSync(out+"/summary.md",md.join("\n")+"\n"); console.log(md.join("\n"));
   if (problems.length) { console.log(problems.join("\n")); process.exit(1); }' "$OUT"
