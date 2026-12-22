@@ -13,11 +13,11 @@ title:
   en: OpenMates on your iPhone and iPad
   de: OpenMates auf deinem iPhone und iPad
 subtitle:
-  en: Public beta, what's new, and see you at 40C3
-  de: Öffentliche Beta, Neuigkeiten und bis bald auf dem 40C3
+  en: Public beta, a year of changes, and see you at 40C3
+  de: Öffentliche Beta, ein Jahr Veränderungen und bis bald auf dem 40C3
 preheader:
-  en: Try the new app through TestFlight, see what got faster, and meet us in Hamburg on 29 December.
-  de: Probier die neue App über TestFlight aus, sieh dir an, was schneller wurde, und triff uns am 29. Dezember in Hamburg.
+  en: Try the new app through TestFlight, look back at a year of OpenMates, and meet us in Hamburg on 29 December.
+  de: Probier die neue App über TestFlight aus, blicke auf ein Jahr OpenMates zurück und triff uns am 29. Dezember in Hamburg.
 cta_url: https://testflight.apple.com/join/jbHpeV9F
 cta_text:
   en: Join the beta
@@ -26,11 +26,11 @@ intro_markdown:
   en: |
     Hi there,
 
-    Marco here, with a short update before the holidays: OpenMates now has an app for iPhone and iPad, it got faster, and we'd love to meet you at the Chaos Communication Congress.
+    Marco here, with a short update before the holidays: OpenMates now has an app for iPhone and iPad, it's been a year since the ZDF report, and we'd love to meet you at the Chaos Communication Congress.
   de: |
     Hallo,
 
-    hier ist Marco mit einem kurzen Update vor den Feiertagen: OpenMates gibt es jetzt als App für iPhone und iPad, es ist schneller geworden, und wir würden dich gern auf dem Chaos Communication Congress treffen.
+    hier ist Marco mit einem kurzen Update vor den Feiertagen: OpenMates gibt es jetzt als App für iPhone und iPad, es ist ein Jahr seit dem ZDF-Bericht, und wir würden dich gern auf dem Chaos Communication Congress treffen.
 sections:
   - id: apple_beta
     gradient: openmates
@@ -56,60 +56,68 @@ sections:
     note_markdown:
       en: It's a beta, so some things may still feel rough. You can send feedback right from TestFlight.
       de: Es ist eine Beta, manches kann sich noch unfertig anfühlen. Feedback kannst du direkt über TestFlight schicken.
-  - id: whats_new
-    gradient: ai
-    eyebrow:
-      en: What's new
-      de: Neuigkeiten
-    title:
-      en: Faster, clearer, more private
-      de: Schneller, klarer, privater
-    items:
-      - icon: "⚡"
-        gradient: code
-        title:
-          en: Chats open faster
-          de: Chats öffnen schneller
-        text_markdown:
-          en: Chats you opened before now show up almost instantly, and replies start sooner. In our test runs the first words arrived after about 2 to 3 seconds.
-          de: Chats, die du schon einmal geöffnet hast, erscheinen jetzt fast sofort, und Antworten beginnen früher. In unseren Testläufen kamen die ersten Wörter nach etwa 2 bis 3 Sekunden.
-      - icon: "🎙️"
-        gradient: audio
-        title:
-          en: Dictation on your phone
-          de: Diktieren auf dem Handy
-        text_markdown:
-          en: In the app, dictation can turn your speech into text right on your device. If that doesn't work, our server takes over.
-          de: In der App kann das Diktieren deine Sprache direkt auf dem Gerät in Text umwandeln. Klappt das nicht, übernimmt unser Server.
-      - icon: "🛡️"
-        gradient: secrets
-        title:
-          en: Clearer privacy protection
-          de: Klarerer Privatsphäre-Schutz
-        text_markdown:
-          en: Before you send a message, OpenMates points out personal details and suggests a replacement. You decide whether to keep or replace them, and there are fewer false alarms now.
-          de: Bevor du eine Nachricht sendest, weist OpenMates auf persönliche Daten hin und schlägt einen Ersatz vor. Du entscheidest, ob du sie behältst oder ersetzt, und es gibt jetzt weniger Fehlalarme.
-      - icon: "📅"
-        gradient: events
-        title:
-          en: The 40C3 schedule, in your chat
-          de: Der 40C3-Fahrplan im Chat
-        text_markdown:
-          en: Ask OpenMates what's on at the Congress. Event search now knows the full 40C3 schedule.
-          de: Frag OpenMates, was auf dem Congress los ist. Die Veranstaltungssuche kennt jetzt den ganzen 40C3-Fahrplan.
-  - id: zdf_anniversary
+  - id: year_of_changes
     gradient: news
     eyebrow:
       en: One year ago
       de: Vor einem Jahr
     title:
-      en: One year since the ZDF report
-      de: Ein Jahr nach dem ZDF-Bericht
+      en: A year of changes
+      de: Ein Jahr voller Veränderungen
     body_markdown:
       en: |
-        Almost exactly a year ago, at the 39C3, ZDFheute reported on OpenMates and on privacy-friendly alternatives to Big Tech AI. That report is how many of you found OpenMates, and what you reported and suggested since then shaped everything in this email. Thank you for coming along.
+        Almost exactly a year ago, ZDFheute reported from the 39C3 on OpenMates and on privacy-friendly alternatives to Big Tech AI. That report is how many of you found OpenMates, and your feedback since then shaped everything below. Thank you. What exists today that didn't a year ago:
       de: |
-        Fast genau vor einem Jahr hat ZDFheute auf dem 39C3 über OpenMates und über datenschutzfreundliche Alternativen zu KI von Big Tech berichtet. Dadurch haben viele von euch OpenMates gefunden, und was ihr seitdem gemeldet und vorgeschlagen habt, steckt in allem in dieser E-Mail. Danke, dass ihr dabei seid.
+        Fast genau vor einem Jahr hat ZDFheute vom 39C3 über OpenMates und über datenschutzfreundliche Alternativen zu KI von Big Tech berichtet. Dadurch haben viele von euch OpenMates gefunden, und euer Feedback seitdem steckt in allem unten. Danke. Das gibt es heute, was es vor einem Jahr noch nicht gab:
+    items:
+      - icon: "📁"
+        gradient: projects
+        title:
+          en: Projects
+          de: Projekte
+        text_markdown:
+          en: Keep chats, files and results for one goal together in one place.
+          de: Chats, Dateien und Ergebnisse für ein Ziel an einem Ort.
+      - icon: "💻"
+        gradient: code
+        title:
+          en: Much stronger coding help
+          de: Deutlich stärkere Hilfe beim Programmieren
+        text_markdown:
+          en: OpenMates now takes on bigger coding tasks and works through them step by step.
+          de: OpenMates übernimmt jetzt größere Programmieraufgaben und arbeitet sie Schritt für Schritt ab.
+      - icon: "⚙️"
+        gradient: workflows
+        title:
+          en: Automation workflows
+          de: Automatisierungs-Workflows
+        text_markdown:
+          en: Set up routines once and let them run on a schedule.
+          de: Richte Abläufe einmal ein und lass sie nach Zeitplan laufen.
+      - icon: "🎙️"
+        gradient: audio
+        title:
+          en: Voice and video calls
+          de: Sprach- und Videoanrufe
+        text_markdown:
+          en: Talk to your AI teammates instead of typing, and hear answers read aloud.
+          de: Sprich mit deinen KI-Teammates statt zu tippen und lass dir Antworten vorlesen.
+      - icon: "🧩"
+        gradient: ai
+        title:
+          en: Calendar, slides and mind maps
+          de: Kalender, Folien und Mindmaps
+        text_markdown:
+          en: Connect your calendar, build slide decks and sketch ideas as mind maps.
+          de: Verbinde deinen Kalender, erstelle Folien und halte Ideen als Mindmaps fest.
+      - icon: "⌨️"
+        gradient: code
+        title:
+          en: Command line and SDKs
+          de: Kommandozeile und SDKs
+        text_markdown:
+          en: Use OpenMates from your terminal or build on it in your own code.
+          de: Nutze OpenMates im Terminal oder baue in deinem eigenen Code darauf auf.
     cta_text:
       en: Read the ZDFheute report
       de: ZDFheute-Bericht lesen
