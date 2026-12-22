@@ -449,7 +449,7 @@
     },
     "chat-recovery-producers": {
       "list_settings": {},
-      "migration_through": "0081_chat_recovery_producers.sql",
+      "migration_through": "0085_legacy_protocol_state_check.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -1471,7 +1471,8 @@
     "0078_chat_recovery_jobs.sql",
     "0079_chat_recovery_control.sql",
     "0080_chat_recovery_producers_authority.sql",
-    "0081_chat_recovery_producers.sql"
+    "0081_chat_recovery_producers.sql",
+    "0085_legacy_protocol_state_check.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

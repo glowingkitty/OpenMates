@@ -612,7 +612,7 @@ AREAS = {
         "directus": {"OPENMATES_CHAT_METADATA_RECOVERY_BACKEND": "directus"},
     },
     "chat-recovery-producers": {
-        "migration_through": "0081_chat_recovery_producers.sql",
+        "migration_through": "0085_legacy_protocol_state_check.sql",
         "workloads": (
             Workload("openmates_chat_recovery_producers", "om_data_chat_recovery_producers",
                      "OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_DATABASE_URL",
