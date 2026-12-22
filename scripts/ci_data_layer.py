@@ -137,9 +137,16 @@ def apply_profile(profile: dict, plan: dict, source: str) -> list[str]:
         "mem_limit": 512 * 1024 * 1024,
         "depends_on": {"cms-database": {"condition": "service_healthy"}},
     }
+    # Rust session login and refresh: the API signs the Directus-compatible access
+    # token itself, with the CMS secret (on dev both read DIRECTUS_SECRET from .env).
+    secret = (services.get("cms", {}).get("environment") or {}).get("SECRET")
+    if not secret:
+        raise RuntimeError("The isolated CMS signing secret is missing; Rust sessions cannot sign tokens")
     for name in targets:
         service = services[name]
-        service["environment"] = {**service.get("environment", {}), **plan["api_env"]}
+        service["environment"] = {
+            **service.get("environment", {}), **plan["api_env"], "DIRECTUS_SECRET": secret,
+        }
         depends = deepcopy(service.get("depends_on", {}))
         depends[SERVICE] = {"condition": "service_started"}
         service["depends_on"] = depends

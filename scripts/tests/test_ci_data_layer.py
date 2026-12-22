@@ -16,6 +16,7 @@ from scripts import ci_data_layer, data_layer_dev
 def profile():
     api = {"image": ci_data_layer.API_IMAGE, "environment": {"DATABASE_ADMIN_EMAIL": "ci@example.org"}}
     return {"services": {"api": api, "core-worker": {"image": ci_data_layer.API_IMAGE},
+                         "cms": {"image": "cms", "environment": {"SECRET": "ci-signing-secret"}},
                          "cms-database": {"image": "postgres"}}}
 
 
@@ -138,3 +139,14 @@ def test_one_shot_setup_services_are_not_restarted():
     targets = ci_data_layer.apply_profile(p, ci_data_layer.build_plan(), "/src")
     assert sorted(targets) == ["api", "core-worker"]
     assert ci_data_layer.SERVICE not in p["services"]["vault-init"].get("depends_on", {})
+
+
+# contract-test: tooling
+def test_api_services_get_the_cms_signing_secret():
+    """Rust session login signs tokens in the API, so it needs the CMS secret."""
+    p = profile()
+    targets = ci_data_layer.apply_profile(p, ci_data_layer.build_plan(), "/src")
+    assert all(p["services"][n]["environment"]["DIRECTUS_SECRET"] == "ci-signing-secret" for n in targets)
+    del p["services"]["cms"]
+    with pytest.raises(RuntimeError):
+        ci_data_layer.apply_profile(p, ci_data_layer.build_plan(), "/src")
