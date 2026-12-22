@@ -282,6 +282,8 @@ class RealtimeSpeechTurn:
                 or self._queue.qsize() >= MAX_PENDING_SPANS):
             await self.cancel()
             raise RealtimeTurnUnavailable("Speech input bound exceeded")
+        if not self._seen:
+            turn_timeline.mark("voice_tts_first_enqueued")
         self._seen.add(identity)
         if register is None and segment.get("kind") == "voice_prose_clause":
             self._unregistered_clauses.add(identity)
@@ -358,7 +360,11 @@ class RealtimeSpeechTurn:
                 await asyncio.shield(self._prepare_task)
                 if not await asyncio.shield(registered):
                     raise RealtimeTurnUnavailable("Speech clause registration unavailable")
+            if index == 0:
+                turn_timeline.mark("voice_tts_first_registered")
             await self._ensure_recently_active()
+            if index == 0:
+                turn_timeline.mark("voice_tts_first_authority_checked")
             if index == 0 and self._live_admission is not None:
                 await self._await_first_release()
             elif index > 0:
