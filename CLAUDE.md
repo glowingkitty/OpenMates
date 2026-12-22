@@ -137,11 +137,15 @@ server from outside, use DNS subdomains + Caddy, and only after Marco approves.
   Marco remains, ask one question per message with `Recommendation:` (evidence-based,
   else the safest reversible default) and `Examples:`. Clear requests: just do it.
   Put a blocking question first in the reply, not at the end of a report.
-- Use the shared dev-host Discord push skill. Run `python3 ~/projects/OpenMates/scripts/agent_question.py
-  done --summary "..." --verification "..."` only after deployed proof and Task
-  completion with no waits left. Use `ask --question "..." --recommendation "..."`
-  when only Marco can unblock you, and `parked --summary "..." --why-notify "..."`
-  for a pause he needs to know about. Attach required proof with `--attach FILE`.
+- Messages to Marco are sent by the orchestration service; chats only report
+  (shared dev-host instructions, "Messages to Marco"). Run `python3
+  ~/projects/OpenMates/scripts/agent_question.py done --summary "..."
+  --verification "..."` only after deployed proof and Task completion with no
+  waits left, and `ask --question "..." --recommendation "..."` when only Marco
+  can unblock you. Attach required proof with `--attach FILE`. The gate
+  (`devhost notify`) formats, holds outside 11:00-20:00 Berlin time and refuses a
+  question without a recommendation; progress, deploy and parked notes are
+  recorded on the Task and not sent (`parked` still registers the pause).
 - Size the record to the risk: trivial → none; ordinary → inline goal + acceptance
   criteria; auth, encryption, billing, privacy, teams/sharing, permissions, sync,
   AI pipeline, provider integrations, migrations, new API routes, app skills,

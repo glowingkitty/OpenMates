@@ -419,6 +419,43 @@ def _queue_lock(root: Path, purpose: str):
     return lock.open("a")
 
 
+GATE_TIMEOUT_SECONDS = 90
+
+
+def _gate_run(*command: str, payload: dict | None = None) -> dict:
+    binary = os.environ.get("DEVHOST_BIN") or "/home/superdev/.local/bin/devhost"
+    done = subprocess.run([binary, "notify", *command], input=json.dumps(payload or {}), capture_output=True,
+                          text=True, timeout=GATE_TIMEOUT_SECONDS, check=False)
+    if done.returncode:
+        raise ValueError(f"exit {done.returncode}")
+    answer = json.loads(done.stdout)
+    if not isinstance(answer, dict):
+        raise ValueError("the answer is not an object")
+    return answer
+
+
+def _gate(payload: dict) -> dict:
+    """Ask the owner-message gate (devhost notify decide); fail open so a question never vanishes."""
+    try:
+        answer = _gate_run("decide", payload=payload)
+        if answer.get("action") not in {"send", "hold", "drop", "refuse"}:
+            raise ValueError("unknown action")
+        return answer
+    except (OSError, subprocess.TimeoutExpired, ValueError) as error:
+        print(f"agent_question: gate unavailable ({error}); sent in the old format", file=sys.stderr)
+        return {"action": "send", "message": ""}
+
+
+def _gate_open() -> float:
+    """0.0 when the gate is open or unavailable, else the epoch the owner window opens."""
+    try:
+        answer = _gate_run("open")
+        return 0.0 if answer.get("open", True) else float(answer.get("not_before") or 0.0)
+    except (OSError, subprocess.TimeoutExpired, ValueError, TypeError) as error:
+        print(f"agent_question: gate unavailable ({error}); sent in the old format", file=sys.stderr)
+        return 0.0
+
+
 def enqueue(root: Path, entry: dict) -> None:
     """Hold one push for `flush` (rate-limited or undelivered); it is sent at entry['due']."""
     with _queue_lock(root, "queue") as lock:
@@ -437,9 +474,13 @@ def flush(root: Path, now: float, post: Callable[..., dict | None] = discord_web
 
 def _flush(root, now, post, sleep, post_files) -> list[str]:
     entries, kept, sent = _queue_lines(root), [], []
+    closed_until = _gate_open()
     for entry in entries:
         if float(entry.get("due", 0)) > now:
             kept.append(entry)
+            continue
+        if closed_until > now:
+            kept.append({**entry, "due": closed_until})
             continue
         if entry.get("chat_id") == SCHEDULER_CHAT_ID and entry.get("kind") == "done":
             continue
@@ -472,7 +513,7 @@ def _flush(root, now, post, sleep, post_files) -> list[str]:
                 project, title = discord_chat.identity(entry["chat_id"], context.get("title", ""), root=root)
                 context = {**context, "project": project, "title": title}
             rendered = render_chat_push(entry["kind"], body, context)
-            message = rendered + message[len(first):]
+            message = (entry["gate_message"] if entry.get("gate_message") else rendered) + message[len(first):]
         except (QuestionError, IndexError) as error:
             print(f"agent_question: skipped an invalid or answered queued push: {error}", file=sys.stderr)
             marker = marker_path(root, entry["chat_id"])
@@ -658,10 +699,27 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
     queued_message = build_message(kind, title, body)
     paused = bool(getattr(args, "paused_until", None))
     rendered = render_chat_push(args.command, body, context)
-    message = rendered
-    if details := (getattr(args, "details", None) or "").strip():
+    details = (getattr(args, "details", None) or "").strip()
+    detail_text = "\n".join(scrub(line) for line in details.splitlines())[:DETAILS_MAX] if details else ""
+    decision = _gate({"kind": args.command, "project": context.get("project", ""), "title": context.get("title", ""),
+                      "text": scrub(text), "recommendation": scrub(recommendation), "context": detail_text,
+                      "chat": chat_id, "repo": str(root), "dry_run": bool(args.dry_run)})
+    action, gate_message = decision.get("action"), str(decision.get("message") or "")
+    if action == "refuse":
+        raise QuestionError(str(decision.get("reason") or "The owner-message gate refused this push."))
+    if action == "drop":
+        reason = str(decision.get("reason") or "The owner-message gate dropped this push.")
+        if kind == PARKED and not args.dry_run:
+            _write_marker(root, chat_id, args, text, kind, now)
+        print(f"agent_question: {reason}", file=sys.stderr)
+        return reason
+    if gate_message:
+        base = gate_message
+    else:
+        gate_message = ""
         # The lock screen shows the short line; the full question sits below it (owner, 29 Nov).
-        message += "\n" + "\n".join(scrub(line) for line in details.splitlines())[:DETAILS_MAX]
+        base = rendered + ("\n" + detail_text if detail_text else "")
+    message = base
     attach, links = getattr(args, "attach", None) or [], getattr(args, "link", None) or []
     no_proof = (getattr(args, "no_proof", None) or "").strip()
     reasons = [] if kind == PARKED else push_proof.proof_reasons(root, chat_id)
@@ -682,10 +740,19 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
     if not chat_id:
         raise QuestionError("CLAUDE_CODE_SESSION_ID is not set; cannot identify this chat")
     # Keep the original validated first line for queued entries across a rolling deploy.
-    held = dict(message=queued_message + message[len(rendered):],
+    held = dict(message=queued_message + message[len(base):], gate_message=gate_message,
                 context=context, paused=paused, chat_id=chat_id, kind=args.command, title=title, asks=text,
                 recommendation=recommendation, options=getattr(args, "option", None) or [], task=args.task or "",
                 links=links, queued_at=now, urgent=urgent, verification=verification, merged_revision=merged_revision)
+    if action == "hold":
+        due = float(decision.get("not_before") or now)
+        enqueue(root, {**held, "due": due, "attach": _durable(root, attach, chat_id, now)})
+        if kind != DONE:
+            _write_marker(root, chat_id, args, text, kind, now)
+        args.queued = True
+        print(f"agent_question: held until {time.strftime('%H:%M UTC', time.gmtime(due))} "
+              "(Marco gets messages between 11:00 and 20:00 Berlin time)", file=sys.stderr)
+        return message
     if not args.force and not urgent and recently_sent(root, chat_id, now, kind):
         # Never dropped (owner, 23 Nov): held until the 20 minutes are over, then flush sends it.
         last = json.loads(marker_path(root, chat_id).read_text(encoding="utf-8"))
@@ -784,6 +851,16 @@ def send_notice(root: Path, text: str, now: float, post: Callable[..., dict | No
     if body.startswith((DONE, ASK, PARKED)) or done_asks_user(body.splitlines()[0]):
         raise QuestionError("A notice informs only; send questions with ask and results with done.")
     message = f"{NOTICE} {body[:DETAILS_MAX]}\nNothing to do."
+    decision = _gate({"kind": "notice", "project": "", "title": "", "text": body[:DETAILS_MAX],
+                      "recommendation": "", "context": "", "chat": "", "repo": str(root), "dry_run": False})
+    if decision.get("action") == "refuse":
+        raise QuestionError(str(decision.get("reason") or "The owner-message gate refused this notice."))
+    if decision.get("action") == "drop":
+        print(f"agent_question: {decision.get('reason') or 'The owner-message gate dropped this notice.'}",
+              file=sys.stderr)
+        return message
+    if decision.get("message"):
+        message = str(decision["message"])
     deliver(webhook(root), message, post, sleep)
     record_push(root, message, now, source="agent_question_notice", kind="notice")
     return message

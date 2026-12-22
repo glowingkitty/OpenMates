@@ -24,6 +24,12 @@ def args(**overrides) -> argparse.Namespace:
     return argparse.Namespace(**values)
 
 
+@pytest.fixture(autouse=True)
+def _gate_off(monkeypatch):
+    monkeypatch.setattr(aq, "_gate", lambda payload: {"action": "send", "message": ""})
+    monkeypatch.setattr(aq, "_gate_open", lambda: 0.0)
+
+
 @pytest.fixture
 def root(tmp_path, monkeypatch):
     for key in aq.WEBHOOK_KEYS:
@@ -613,3 +619,59 @@ def test_a_question_for_marco_still_goes_out(root, monkeypatch):
 
 def test_without_the_connector_the_guard_lets_the_push_through(tmp_path):
     assert aq.push_decision_guard.coordinator_answer(tmp_path, "Kill the stuck runner?", "yes", "", "c", False) == ""
+
+
+def _gate_answer(monkeypatch, **answer):
+    seen = []
+    monkeypatch.setattr(aq, "_gate", lambda payload: seen.append(payload) or answer)
+    return seen
+
+
+def test_gate_refuse_raises_and_posts_nothing(root, monkeypatch):
+    monkeypatch.setenv("DISCORD_WEBHOOK_AGENT_QUESTIONS", "https://example.org/hook")
+    _gate_answer(monkeypatch, action="refuse", reason="not for the owner")
+    with pytest.raises(aq.QuestionError, match="not for the owner"):
+        aq.send(args(), root, "chat-1", 1.0, post=lambda **_: pytest.fail("posted"))
+    assert aq._queue_lines(root) == []
+
+
+def test_gate_drop_of_a_parked_push_writes_the_marker_only(root, monkeypatch):
+    monkeypatch.setenv("DISCORD_WEBHOOK_AGENT_QUESTIONS", "https://example.org/hook")
+    _gate_answer(monkeypatch, action="drop", reason="duplicate")
+    out = aq.send(done_args(command="parked", summary="Parked until the quota resets", why_notify="Marco waits",
+                            paused_until="2026-12-30", dry_run=False), root, "chat-1", 1.0,
+                  post=lambda **_: pytest.fail("posted"))
+    assert out == "duplicate" and aq.marker_path(root, "chat-1").exists()
+    assert aq._queue_lines(root) == [] and not (root / aq.PUSH_LOG).exists()
+
+
+def test_gate_send_uses_the_formatted_message_without_details(root, monkeypatch):
+    monkeypatch.setenv("DISCORD_WEBHOOK_AGENT_QUESTIONS", "https://example.org/hook")
+    seen = _gate_answer(monkeypatch, action="send", message="GATED TEXT")
+    posted = []
+    out = aq.send(args(details="Long context"), root, "chat-1", 1.0, post=lambda **kw: posted.append(kw) or {"id": "1"})
+    assert out == "GATED TEXT" and posted[0]["payload"]["content"] == "GATED TEXT"
+    assert seen[0]["kind"] == "ask" and seen[0]["context"] == "Long context" and not seen[0]["dry_run"]
+
+
+def test_gate_hold_enqueues_with_not_before_and_the_message(root, monkeypatch):
+    monkeypatch.setenv("DISCORD_WEBHOOK_AGENT_QUESTIONS", "https://example.org/hook")
+    _gate_answer(monkeypatch, action="hold", message="GATED TEXT", not_before=5000.0)
+    parsed = args()
+    out = aq.send(parsed, root, "chat-1", 1.0, post=lambda **_: pytest.fail("posted"))
+    (held,) = aq._queue_lines(root)
+    assert out == "GATED TEXT" and parsed.queued and held["due"] == 5000.0 and held["gate_message"] == "GATED TEXT"
+    assert aq.marker_path(root, "chat-1").exists()
+
+
+def test_flush_waits_while_the_gate_is_closed_then_sends_the_gate_message(root, monkeypatch):
+    monkeypatch.setenv("DISCORD_WEBHOOK_AGENT_QUESTIONS", "https://example.org/hook")
+    _gate_answer(monkeypatch, action="hold", message="GATED TEXT", not_before=5000.0)
+    aq.send(args(), root, "chat-1", 1.0, post=lambda **_: pytest.fail("posted"))
+    monkeypatch.setattr(aq, "_gate_open", lambda: 9000.0)
+    assert aq.flush(root, 6000.0, post=lambda **_: pytest.fail("gate closed")) == []
+    assert aq._queue_lines(root)[0]["due"] == 9000.0
+    monkeypatch.setattr(aq, "_gate_open", lambda: 0.0)
+    posted = []
+    aq.flush(root, 9001.0, post=lambda **kw: posted.append(kw) or {"id": "1"})
+    assert posted[0]["payload"]["content"] == "GATED TEXT" and aq._queue_lines(root) == []
