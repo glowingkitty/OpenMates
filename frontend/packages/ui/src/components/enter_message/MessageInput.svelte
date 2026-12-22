@@ -4948,6 +4948,10 @@
             // Check if we're trying to delete a JSON code block (website preview)
             handleJsonCodeBlockBackspace(event);
         } else if (event.key === 'Escape') {
+            // While the recording bar is open, Escape cancels the recording or its
+            // pending correction (RecordAudio's document listener), even with the
+            // dictated draft focused; blurring here would consume the key first.
+            if ($recordingState.showRecordAudioUI) return;
             if (showCamera) { event.preventDefault(); showCamera = false; }
             else if (showMaps) { event.preventDefault(); showMaps = false; }
             else if (showMenu) { event.preventDefault(); showMenu = false; isMenuInteraction = false; selectedNode = null; }
@@ -5742,6 +5746,7 @@
 
     function captureRecordingContext() {
         invalidateRecordingContext('new-recording');
+        cancelKeepsDraftOpenEditor = null;
         if (!editor || editor.isDestroyed) return;
         const activeEditor = editor;
         recordingHasLiveText = false;
@@ -5840,10 +5845,19 @@
             (targetEditor.isEmpty || context.live.hasText());
     }
 
+    // Set by a cancel that keeps the existing draft open; read by the close
+    // cleanups that follow so they do not dismiss (and park) the draft.
+    let cancelKeepsDraftOpenEditor: Editor | null = null;
+
     function handleRecordingCancelled() {
         const context = recordingContext;
+        let keepDraftOpen = false;
         if (context && isCurrentRecordingContext(context)) {
             context.live.discard();
+            // Cancelling a pending correction (after Finish) removes only the
+            // dictated words; the user's existing draft stays open for editing,
+            // as on a correction failure, instead of collapsing the composer.
+            keepDraftOpen = !!context.realtime && !context.sendRequested && !context.editor.isEmpty;
             invalidateRecordingContext('recording-cancelled');
             // Only text typed during the recording needs persisting; an unchanged
             // draft is already saved and must not be re-saved as a new draft.
@@ -5853,6 +5867,9 @@
         } else {
             invalidateRecordingContext('recording-cancelled');
         }
+        // RecordAudio follows 'cancel' with 'close'; both run the cleanup, and
+        // the second one no longer sees the (invalidated) context.
+        cancelKeepsDraftOpenEditor = keepDraftOpen && context ? context.editor : null;
         handleStopRecordingCleanup();
     }
 
@@ -7098,7 +7115,18 @@
         window.dispatchEvent(new Event('recordingShortcutFinished'));
         recordingLayoutPending = false;
         cleanupRecordingState();
-        if (!revealCorrectedDraft || !context?.editorReturned) {
+        const keptOpenEditor = cancelKeepsDraftOpenEditor;
+        if (keptOpenEditor && editor === keptOpenEditor && !keptOpenEditor.isDestroyed) {
+            isMessageFieldFocused = true;
+            isFocused = true;
+            void tick().then(() => {
+                if (cancelKeepsDraftOpenEditor === keptOpenEditor && editor === keptOpenEditor && !keptOpenEditor.isDestroyed) {
+                    keptOpenEditor.view.focus();
+                }
+                cancelKeepsDraftOpenEditor = null;
+            });
+        } else if (!revealCorrectedDraft || !context?.editorReturned) {
+            cancelKeepsDraftOpenEditor = null;
             isMessageFieldFocused = revealCorrectedDraft;
             isFocused = revealCorrectedDraft;
         }

@@ -990,7 +990,7 @@ specifications:
     version: 18
     status: approved
     path: features/message-input
-    fingerprint: 95b2ab5f0e335f14d94a85ef15a27538beccdb593d9136b33b51143ead4f8c45
+    fingerprint: 9d70423988515e1f8ab620f097fa06ab1f65b362b7f2c983211e9f313e9ec951
     required_applies_to:
     - gui.web
     - gui.apple
@@ -13339,7 +13339,7 @@ assertions:
     specification: feature.message-input@18
     specification_id: feature.message-input
     type: behavior
-    fingerprint: 0325cfcb6d81d9057cadc142308baded462b135d5d59c611ca34854e281d2653
+    fingerprint: 47fa4517b5334dcd3ad87c779e390d71b6d3b22295a74e998316599d9b45c7fb
     required_applies_to:
     - gui.web
     - gui.apple

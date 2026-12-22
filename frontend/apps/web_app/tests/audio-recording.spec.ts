@@ -20,6 +20,7 @@ import { test, expect } from './helpers/cookie-audit';
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { getE2EDebugUrl } = require('./signup-flow-helpers');
 const { loginToTestAccount, startNewChat } = require('./helpers/chat-test-helpers');
+import { installRealtimeTranscriptionMock } from './helpers/realtime-transcription-mock';
 
 // Configure the browser to use a fake audio device and grant mic permission
 test.use({
@@ -57,6 +58,10 @@ async function enableAudioDiagnosticMarker(page: any) {
 test.beforeEach(async ({ page }) => {
 	consoleLogs.length = 0;
 	audioDraftSnapshots.length = 0;
+
+	// The isolated stack has no speech-to-text provider; these tests cover the
+	// recording UI lifecycle. Tests with their own routeWebSocket override this.
+	await installRealtimeTranscriptionMock(page);
 
 	// Collect console logs for debugging on failure
 	page.on('console', (msg) => {
@@ -128,7 +133,7 @@ test.afterEach(async ({ page }, testInfo) => {
 			editorFocused: snapshot.editorFocused,
 			sendDisabled: snapshot.sendDisabled
 		})));
-		const lifecycleEvents = /draftEditorUIState signals new chat to select|Preserving live composer while activating persisted draft shell|Activated persisted draft-only chat|Generated new temporary chat ID|Set currentChatId in draft state to new temporary chat ID|Recording transcription failed|Recording finished|Component destroying/;
+		const lifecycleEvents = /draftEditorUIState signals new chat to select|Preserving live composer while activating persisted draft shell|Activated persisted draft-only chat|Generated new temporary chat ID|Set currentChatId in draft state to new temporary chat ID|Recording transcription failed|Recording finished|Component destroying|Resetting to new chat|Workspace reset focus.*/;
 		console.log('[DRAFT/RECORDING LIFECYCLE]');
 		consoleLogs.slice(-1000).forEach((log: string) => {
 			const event = log.match(lifecycleEvents)?.[0];
@@ -332,7 +337,10 @@ async function expectRecordingAudioContextsReleased(page: any) {
 		const state = (window as unknown as {
 			__waveformTestState: { contexts: Array<{ analyser: boolean; processor: boolean; closeCount: number }> };
 		}).__waveformTestState;
-		return state.contexts;
+		// Only recording contexts (with an analyser or a processor) are checked: the
+		// app-wide event-sound output (services/eventSounds.ts) opens its own
+		// AudioContext on the first key or pointer press and stays open by design.
+		return state.contexts.filter((context) => context.analyser || context.processor);
 	})).toEqual([
 		{ analyser: false, processor: true, closeCount: 1 },
 		{ analyser: true, processor: false, closeCount: 1 }
@@ -383,14 +391,14 @@ test('single tap on mic button starts recording without focusing the text editor
 
 	const overlay = page.getByTestId('record-overlay');
 	await expect(overlay).toBeVisible({ timeout: 5000 });
-	await expect(overlay.getByTestId('release-text')).toContainText('Recording');
 	await expect(overlay.getByTestId('record-cancel-button')).toBeVisible();
 	await expect(overlay.getByTestId('record-finish-button')).toBeVisible();
 
-	// Recording keeps the composer expanded, but the editable field must release
+	// Before the first words arrive the composer shows only the compact recording bar
+	// (the draft view opens with live text), and the editable field must release
 	// focus so touch devices do not open the software keyboard under the overlay.
 	const messageField = page.getByTestId('message-field');
-	await expect(messageField).not.toHaveClass(/compact/);
+	await expect(messageField).toHaveClass(/recording-active/);
 	await expect
 		.poll(() =>
 			page.getByTestId('message-editor').evaluate((element: HTMLElement) =>
@@ -422,14 +430,12 @@ test('keyboard recording shortcut shows Enter and Escape controls without insert
 	const embedCountBefore = await page.getByTestId('recording-preview').count();
 
 	await page.keyboard.press('Control+Shift+M');
-	await expect(messageField).toHaveClass(/focused/);
-	await expect(messageField).not.toHaveClass(/compact/);
+	await expect(messageField).toHaveClass(/recording-active/);
 
 	const overlay = page.getByTestId('record-overlay');
 	await expect(overlay).toBeVisible({ timeout: 5000 });
-	await expect(overlay.getByTestId('release-text')).toContainText('Recording');
-	await expect(overlay.getByTestId('record-shortcuts')).toContainText('Press Enter to finish');
-	await expect(overlay.getByTestId('record-shortcuts')).toContainText('Escape to cancel');
+	await expect(overlay.getByTestId('record-cancel-button')).toBeVisible();
+	await expect(overlay.getByTestId('record-finish-button')).toBeVisible();
 
 	await page.mouse.move(20, 20);
 	await page.waitForTimeout(500);
@@ -514,16 +520,9 @@ test('press and hold mic button shows recording overlay', async ({ page }) => {
 
 	// Verify overlay contains expected UI elements
 	// 1. "Release to finish" heading
-	const releaseText = overlay.getByTestId('release-text');
-	await expect(releaseText).toBeVisible();
-
-	// 2. Timer pill (showing 00:00 or 00:01)
-	const timerPill = overlay.getByTestId('timer-pill');
-	await expect(timerPill).toBeVisible();
-
-
-	// 3. Keyboard shortcut hint and explicit action buttons
-	await expect(overlay.getByTestId('record-shortcuts')).toContainText('Escape to cancel');
+	// The compact recording bar hides the heading, timer pill and shortcut hint
+	// until words arrive; it shows the waveform and explicit action buttons.
+	await expect(overlay.getByTestId('recording-waveform')).toBeVisible();
 	await expect(overlay.getByTestId('record-cancel-button')).toBeVisible();
 	await expect(overlay.getByTestId('record-finish-button')).toBeVisible();
 
@@ -549,14 +548,12 @@ test('active recording shows live rolling waveform and releases analyser resourc
 	const overlay = page.getByTestId('record-overlay');
 	await expect(overlay).toBeVisible({ timeout: 5000 });
 
-	const releaseText = overlay.getByTestId('release-text');
 	const waveform = overlay.getByTestId('recording-waveform');
-	const controls = overlay.getByTestId('record-controls');
 	await expect(waveform).toBeVisible();
 	await expect(waveform).toHaveAttribute('aria-hidden', 'true');
 	await expect
 		.poll(async () => (await overlay.boundingBox())?.height ?? 0)
-		.toBeGreaterThanOrEqual(220);
+		.toBeGreaterThanOrEqual(48);
 
 	const bars = waveform.getByTestId('recording-waveform-bar');
 	expect(await bars.count()).toBeGreaterThan(20);
@@ -591,21 +588,16 @@ test('active recording shows live rolling waveform and releases analyser resourc
 			elements.map((element) => Number.parseFloat(getComputedStyle(element).height))
 		))
 	);
-	expect(maximumBarHeight).toBeGreaterThanOrEqual(24);
+	// Speech peaks reach at least 37.5% of the waveform's height (24 of the former
+	// 64 px row); the compact recording bar's waveform is 20 px tall.
+	const waveformHeight = await page
+		.getByTestId('record-overlay')
+		.getByTestId('recording-waveform')
+		.evaluate((element: Element) => element.getBoundingClientRect().height);
+	expect(waveformHeight).toBeGreaterThan(0);
+	expect(maximumBarHeight).toBeGreaterThanOrEqual(waveformHeight * 0.375);
 
-	await expect
-		.poll(async () => {
-			const releaseBox = await releaseText.boundingBox();
-			const waveformBox = await waveform.boundingBox();
-			const controlsBox = await controls.boundingBox();
-			if (!releaseBox || !waveformBox || !controlsBox) return false;
-
-			return (
-				waveformBox.y >= releaseBox.y + releaseBox.height &&
-				waveformBox.y + waveformBox.height <= controlsBox.y
-			);
-		})
-		.toBe(true);
+	// The compact bar lays the waveform out beside the controls, not stacked under a heading.
 	await expectWaveformContained(overlay, waveform);
 
 	await page.setViewportSize({ width: 390, height: 844 });
@@ -947,7 +939,9 @@ test('pending correction keeps the overlay visible until corrected text is inser
 	await expect(overlay.getByTestId('record-cancel-button')).toBeVisible();
 	await expect(editor).toHaveText('Please review now');
 	await expect(editor.getByTestId('recording-transcript-processing')).toHaveText('review');
-	await expect(editor).not.toBeFocused();
+	// message-input.audio.editable-transcript: Finish returns keyboard editing to the
+	// dictated draft while correction continues.
+	await expect(editor).toBeFocused();
 	const sendButton = page.getByTestId('composer-send-button').last();
 	await expect.poll(async () => (await sendButton.count()) === 0 || await sendButton.isDisabled()).toBe(true);
 	const sentMessagesBefore = await page.getByTestId('message-user').count();
@@ -984,12 +978,15 @@ test('Escape cancels pending correction without changing the existing draft', as
 		});
 	});
 	await setupAndFocusMessageField(page);
+	await enableAudioDiagnosticMarker(page);
 	const editor = getEditableEditor(page);
 	await editor.fill('Keep this draft');
 	await dispatchHoldAndReleaseMicButton(page, await waitForMicButton(page), 2000, false, false);
 	await expect.poll(() => correctionPending).toBe(true);
 	await expect(page.getByTestId('recording-processing-text')).toBeVisible();
+	await snapshotAudioDraftState(page, 'before-escape-pending-correction');
 	await page.keyboard.press('Escape');
+	await snapshotAudioDraftState(page, 'after-escape-pending-correction');
 	await expect(page.getByTestId('record-overlay')).not.toBeVisible();
 	await expect(editor).toHaveText('Keep this draft');
 	await expect(page.getByTestId('recording-preview')).toHaveCount(0);

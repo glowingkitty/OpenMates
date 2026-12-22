@@ -67803,7 +67803,7 @@ assertions:
     direct_tests:
     - &id8384
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 665
+      line: 657
       name: Apple app dictation is transcribed on the device without a transcription
         socket or audio upload
       surface: gui.web
@@ -67866,7 +67866,7 @@ assertions:
       surface: gui.apple
     - &id8390
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 724
+      line: 716
       name: Apple app dictation continues on the server with the recorded audio when
         the device transcriber fails
       surface: gui.web
@@ -154449,55 +154449,55 @@ assertions:
       surface: gui.web
     - &id19544
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 375
+      line: 383
       name: single tap on mic button starts recording without focusing the text editor
       surface: gui.web
     - &id19545
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 414
+      line: 422
       name: keyboard recording shortcut shows Enter and Escape controls without inserting
         text
       surface: gui.web
     - &id19546
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 454
+      line: 460
       name: keyboard recording shortcut suppresses composer outline
       surface: gui.web
     - &id19547
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 502
+      line: 508
       name: press and hold mic button shows recording overlay
       surface: gui.web
     - &id19548
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 541
+      line: 540
       name: active recording shows live rolling waveform and releases analyser resources
       surface: gui.web
     - &id19549
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 774
+      line: 766
       name: long streamed recording preserves beginning middle and end in the editable
         draft
       surface: gui.web
     - &id19550
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 832
+      line: 824
       name: pending Mercury correction falls back to Gemini 3.8 Flash and inserts
         one editable result at the original caret
       surface: gui.web
     - &id19551
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 975
+      line: 969
       name: Escape cancels pending correction without changing the existing draft
       surface: gui.web
     - &id19552
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 999
+      line: 996
       name: correction failure closes processing and preserves the existing draft
       surface: gui.web
     - &id19553
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 1051
+      line: 1048
       name: press hold then escape cancels recording
       surface: gui.web
     - &id19554
@@ -157703,7 +157703,7 @@ assertions:
       surface: gui.web
     - &id19928
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 346
+      line: 354
       name: legacy manual dark mode preference remains active on app load
       surface: gui.web
     - &id19929
@@ -158225,55 +158225,55 @@ assertions:
       surface: gui.web
     - &id19968
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 362
+      line: 370
       name: guest microphone opens authentication before recording
       surface: gui.web
     - &id19969
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 624
+      line: 616
       name: Mercury corrected recording inserts editable text at the original caret
         without audio storage
       surface: gui.web
     - &id19970
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 774
+      line: 766
       name: long streamed recording preserves beginning middle and end in the editable
         draft
       surface: gui.web
     - &id19971
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 832
+      line: 824
       name: pending Mercury correction falls back to Gemini 3.8 Flash and inserts
         one editable result at the original caret
       surface: gui.web
     - &id19972
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 895
+      line: 887
       name: corrected transcript markup and newlines stay ordinary editable text
       surface: gui.web
     - &id19973
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 921
+      line: 913
       name: pending correction keeps the overlay visible until corrected text is inserted
       surface: gui.web
     - &id19974
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 975
+      line: 969
       name: Escape cancels pending correction without changing the existing draft
       surface: gui.web
     - &id19975
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 999
+      line: 996
       name: correction failure closes processing and preserves the existing draft
       surface: gui.web
     - &id19976
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 1024
+      line: 1021
       name: late correction cannot alter the next chat draft
       surface: gui.web
     - &id19977
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
-      line: 1051
+      line: 1048
       name: press hold then escape cancels recording
       surface: gui.web
     - &id19978
@@ -159071,7 +159071,7 @@ assertions:
     current_direct_proof: false
   message-input.audio.live-editor-transcript:
     specification: feature.message-input@18
-    fingerprint: 0325cfcb6d81d9057cadc142308baded462b135d5d59c611ca34854e281d2653
+    fingerprint: 47fa4517b5334dcd3ad87c779e390d71b6d3b22295a74e998316599d9b45c7fb
     direct_tests:
     - &id20057
       path: apple/OpenMatesUITests/MessageInputAudioRecordingUITests.swift
