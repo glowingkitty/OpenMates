@@ -279,7 +279,7 @@ specifications:
     version: 3
     status: approved
     path: features/app-skills/code-run
-    fingerprint: 1e4f646468656486fe4d585009244e322085e85ff65f1e7e5404b1609a63b66f
+    fingerprint: e2af7305b7b4da5e25111bf0998570f234c93450fbc81598025ab890a75503ad
     required_applies_to:
     - rest_api
     - cli
@@ -4956,7 +4956,7 @@ assertions:
     specification: feature.app-skill.code-run@3
     specification_id: feature.app-skill.code-run
     type: privacy
-    fingerprint: 0ebb8318689b8ab77209f88c225d0aa8ea99b12d23d56b8e372313bba95d9ee1
+    fingerprint: 2c80d48c8362330e7f1d5d58148f828f362f4646bd83e0f4bd667e8b91be0799
     required_applies_to:
     - rest_api
     - cli

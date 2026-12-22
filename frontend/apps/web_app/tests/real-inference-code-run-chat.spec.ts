@@ -35,12 +35,14 @@ async function shot(page: Page, info: TestInfo, name: string, target?: Locator):
 	await info.attach(name, { body: await (target ?? page).screenshot(), contentType: 'image/png' });
 }
 
-async function allowUploadIfAsked(page: Page): Promise<void> {
+async function allowUploadIfAsked(page: Page, output: string): Promise<void> {
 	// The code skill asks once per account before code goes to E2B; a retry reuses the account.
+	// The processing Run card shows before the question does, so only the question, its
+	// answer or a reply that already holds the output ends the wait.
 	const allow = page.getByTestId('e2b-consent-allow');
 	const answered = page.getByTestId('e2b-consent-answered');
-	const runCard = page.getByTestId('code-run-details');
-	await expect(allow.or(answered).or(runCard).first()).toBeVisible({ timeout: 90_000 });
+	const replied = page.getByTestId('message-assistant').filter({ hasText: output });
+	await expect(allow.or(answered).or(replied).first()).toBeVisible({ timeout: 90_000 });
 	if (await allow.isVisible()) await allow.click();
 }
 
@@ -80,18 +82,18 @@ test('a code run and a follow-up run each finish their Run card and show the out
 	await startNewChat(page, logStep, async () => undefined);
 	try {
 		await sendMessage(page, 'Use the code runner to run this Python code and tell me its output: print(sum(range(1, 101)))', logStep, async () => undefined);
-		await allowUploadIfAsked(page);
+		await allowUploadIfAsked(page, '5050');
 		const first = await expectFinishedTurn(page, '5050');
 		await expect(page.getByTestId('notification').filter({ hasText: 'Change saved offline' })).toHaveCount(0);
 		await shot(page, info, '01-first-run-card', first);
-		await shot(page, info, '02-first-run-reply');
+		await shot(page, info, '02-first-run-reply', page.getByTestId('message-assistant').last());
 
 		await sendMessage(page, 'Now run it again with the code runner for the numbers 1 to 1000 and tell me the output.', logStep, async () => undefined);
 		const second = await expectFinishedTurn(page, '500500');
 		// The model's history holds the closed first card: it must not take back 5050 as "still processing".
 		await expect(page.getByTestId('message-assistant').last()).not.toContainText(/still\s+["“]?processing/i);
 		await shot(page, info, '03-follow-up-run-card', second);
-		await shot(page, info, '04-follow-up-reply');
+		await shot(page, info, '04-follow-up-reply', page.getByTestId('message-assistant').last());
 	} finally {
 		await deleteActiveChat(page, logStep).catch(() => undefined);
 	}

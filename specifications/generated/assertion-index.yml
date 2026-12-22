@@ -42780,7 +42780,7 @@ assertions:
     current_direct_proof: false
   code-run.e2b.upload-consent:
     specification: feature.app-skill.code-run@3
-    fingerprint: 0ebb8318689b8ab77209f88c225d0aa8ea99b12d23d56b8e372313bba95d9ee1
+    fingerprint: 2c80d48c8362330e7f1d5d58148f828f362f4646bd83e0f4bd667e8b91be0799
     direct_tests:
     - &id5358
       path: backend/tests/test_e2b_upload_consent.py
@@ -42895,7 +42895,7 @@ assertions:
       surface: gui.web
     - &id5384
       path: frontend/apps/web_app/tests/real-inference-code-run-chat.spec.ts
-      line: 75
+      line: 77
       name: a code run and a follow-up run each finish their Run card and show the
         output
       surface: gui.web
@@ -44535,7 +44535,7 @@ assertions:
       surface: gui.web
     - &id5601
       path: frontend/apps/web_app/tests/real-inference-code-run-chat.spec.ts
-      line: 75
+      line: 77
       name: a code run and a follow-up run each finish their Run card and show the
         output
       surface: gui.web

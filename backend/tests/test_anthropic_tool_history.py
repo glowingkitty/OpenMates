@@ -188,3 +188,28 @@ def test_anthropic_tool_history_rejects_malformed_arguments_instead_of_rewriting
                 ],
             }
         ])
+
+
+def test_stored_chat_events_after_a_reply_go_as_a_user_turn_claude_accepts() -> None:
+    """A consent event saved after the reply cannot follow it as role system (Anthropic 400)."""
+    request = '{"type":"e2b_upload_consent_request","request_id":"req-1"}'
+    answer = '{"type":"e2b_upload_consent_response","request_id":"req-1","choice":"allow"}'
+    history = [
+        {"role": "system", "content": "Assistant instructions."},
+        {"role": "user", "content": "Run print(sum(range(1, 101)))."},
+        {"role": "assistant", "content": "The output is 5050."},
+        {"role": "system", "content": request},
+        {"role": "system", "content": answer},
+        {"role": "user", "content": "Now run it for 1 to 1000."},
+    ]
+    original = copy.deepcopy(history)
+    system, converted = _prepare_messages_for_anthropic(history)
+
+    assert history == original
+    assert system == "Assistant instructions."
+    assert [message["role"] for message in converted] == ["user", "assistant", "user", "system", "user"]
+    assert converted[2]["content"] == f"<system_event>\n{request}\n</system_event>"
+    # After that user turn a system row is valid and keeps its role and text.
+    # (The history cache marker may wrap that row's text in a block.)
+    kept = converted[3]["content"]
+    assert kept == answer or kept[0]["text"] == answer
