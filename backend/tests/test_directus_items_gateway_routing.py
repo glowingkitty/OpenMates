@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from backend.core.api.app.services.directus import items_gateway_routing
+from backend.core.api.app.services.directus import account_profile_routing, items_gateway_routing
 from backend.core.api.app.services.directus.api_methods import _make_api_request
 from backend.core.api.app.services.directus.user.device_management import add_user_device_hash
 from backend.core.api.app.services.directus.user.user_lookup import add_user_lookup_hash
@@ -409,3 +409,44 @@ async def test_gateway_write_error_is_not_retried_or_redirected_to_directus(monk
 
     assert seen == []
     assert len(gateway_requests) == 1
+
+
+_ACCOUNT = "123e4567-e89b-12d3-a456-426614174000"
+_ORIGIN = "http://cms:8055"
+
+
+@pytest.mark.parametrize(
+    "payload,expected",
+    [
+        ({"language": "de"}, "profile"),
+        ({"last_opened": "/chats/x"}, "settings"),
+        ({"language": "de", "storage_used_bytes": 1}, "settings"),
+        ({"push_notification_preferences": {}, "default_ai_model_simple": "m"}, "settings"),
+        ({"encrypted_tfa_secret": "x", "language": "de"}, "security"),
+        ({"encrypted_tfa_secret": "x", "last_opened": "/chats/x"}, None),
+        ({"last_opened": "/chats/x", "status": "active"}, None),
+        ({"last_opened": "/chats/x", "encrypted_credit_balance": "x"}, None),
+        ({"is_admin": True}, None),
+        ({}, None),
+    ],
+)
+def test_account_patch_routes_to_narrowest_writer(payload, expected):
+    clients = {name: object() for name in ("profile", "security", "settings")}
+    gateway = account_profile_routing.resolve(
+        clients["profile"], f"{_ORIGIN}/users/{_ACCOUNT}", _ORIGIN, payload,
+        security_client=clients["security"], settings_client=clients["settings"],
+    )
+    if expected is None:
+        assert gateway is None
+    else:
+        assert gateway is not None and gateway[0] is clients[expected]
+
+
+def test_settings_fields_stay_on_cms_without_settings_writer():
+    assert account_profile_routing.resolve(
+        object(), f"{_ORIGIN}/users/{_ACCOUNT}", _ORIGIN, {"last_opened": "/chats/x"},
+    ) is None
+    gateway = account_profile_routing.resolve(
+        object(), f"{_ORIGIN}/users/{_ACCOUNT}", _ORIGIN, {"last_opened": "/chats/x"}, settings_client=object(),
+    )
+    assert gateway is not None and gateway[1] == f"/internal/v1/account-settings/{_ACCOUNT}"

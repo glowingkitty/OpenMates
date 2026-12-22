@@ -127,7 +127,7 @@ WORKFLOW_WRITE_COLLECTIONS = (
 )
 AUDITED_WRITE_AREAS = frozenset({
     "writes", "workflow-writes", "server-admins", "email-feedback", "account-profile", "billing-items",
-    "server-admin-projection", "account-security-metadata",
+    "server-admin-projection", "account-security-metadata", "account-settings",
 })
 AUDIT_SETTING = "OPENMATES_DATA_WRITE_ACCOUNTABILITY"
 AREAS = {
@@ -423,6 +423,16 @@ AREAS = {
         "rust": {"OPENMATES_ACCOUNT_SECURITY_METADATA_BACKEND": "rust"},
         "directus": {"OPENMATES_ACCOUNT_SECURITY_METADATA_BACKEND": "directus"},
     },
+    "account-settings": {
+        "migration_through": "0065_account_settings.sql",
+        "workloads": (
+            Workload("openmates_account_settings", "om_data_account_settings",
+                     "OPENMATES_DATA_ACCOUNT_SETTINGS_DATABASE_URL",
+                     "OPENMATES_DATA_ACCOUNT_SETTINGS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_SETTINGS_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_SETTINGS_BACKEND": "directus"},
+    },
     "inference-dispatch-receipt": {
         "migration_through": "0043_inference_dispatch_receipt.sql",
         "workloads": (
@@ -517,6 +527,24 @@ AREAS = {
         "rust": {"OPENMATES_WORKFLOW_RUN_ADMISSION_BACKEND": "rust"},
         "directus": {"OPENMATES_WORKFLOW_RUN_ADMISSION_BACKEND": "directus"},
     },
+    "workflow-runtime": {
+        "migration_through": "0063_workflow_runtime_delivery.sql",
+        "workloads": (
+            Workload("openmates_workflow_runtime", "om_data_workflow_runtime",
+                     "OPENMATES_DATA_WORKFLOW_RUNTIME_DATABASE_URL", "OPENMATES_DATA_WORKFLOW_RUNTIME_TOKEN"),
+        ),
+        "rust": {"OPENMATES_WORKFLOW_RUNTIME_BACKEND": "rust"},
+        "directus": {"OPENMATES_WORKFLOW_RUNTIME_BACKEND": "directus"},
+    },
+    "workflow-authoring-write": {
+        "migration_through": "0064_workflow_authoring_commit.sql",
+        "workloads": (
+            Workload("openmates_workflow_authoring_write", "om_data_workflow_authoring_write",
+                     "OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_DATABASE_URL", "OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_WORKFLOW_AUTHORING_WRITE_BACKEND": "rust"},
+        "directus": {"OPENMATES_WORKFLOW_AUTHORING_WRITE_BACKEND": "directus"},
+    },
     "chat-queue-dispatch": {
         "migration_through": "0058_chat_queue_follower_proof_names.sql",
         "workloads": (
@@ -525,6 +553,24 @@ AREAS = {
         ),
         "rust": {"OPENMATES_CHAT_QUEUE_DISPATCH_BACKEND": "rust"},
         "directus": {"OPENMATES_CHAT_QUEUE_DISPATCH_BACKEND": "directus"},
+    },
+    "anonymous-usage": {
+        "migration_through": "0059_anonymous_usage.sql",
+        "workloads": (
+            Workload("openmates_anonymous_usage", "om_data_anonymous_usage",
+                     "OPENMATES_DATA_ANONYMOUS_USAGE_DATABASE_URL", "OPENMATES_DATA_ANONYMOUS_USAGE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ANONYMOUS_USAGE_BACKEND": "rust"},
+        "directus": {"OPENMATES_ANONYMOUS_USAGE_BACKEND": "directus"},
+    },
+    "chat-archive": {
+        "migration_through": "0062_chat_archive.sql",
+        "workloads": (
+            Workload("openmates_chat_archive", "om_data_chat_archive",
+                     "OPENMATES_DATA_CHAT_ARCHIVE_DATABASE_URL", "OPENMATES_DATA_CHAT_ARCHIVE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_ARCHIVE_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_ARCHIVE_BACKEND": "directus"},
     },
     "account-signup": {
         "migration_through": "0056_account_signup.sql",

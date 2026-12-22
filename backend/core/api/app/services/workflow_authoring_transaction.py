@@ -28,6 +28,14 @@ def _run_status_writer() -> httpx.Client | None:
     return create_sync_client("OPENMATES_WORKFLOW_RUN_STATUS_BACKEND", "OPENMATES_DATA_WORKFLOW_RUN_STATUS_TOKEN")
 
 
+_AUTHORING_WRITES = frozenset({"/legacy-head", "/expire-temporary", "/purge-chat-embed", "/prune-mutations"})
+
+
+@lru_cache(maxsize=1)
+def _authoring_writer() -> httpx.Client | None:
+    return create_sync_client("OPENMATES_WORKFLOW_AUTHORING_WRITE_BACKEND", "OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_TOKEN")
+
+
 def request_authoring(
     legacy: httpx.Client, origin: str, method: str, path: str, payload: dict[str, Any] | None,
 ) -> httpx.Response:
@@ -37,6 +45,10 @@ def request_authoring(
         return reader.request(method, f"/internal/v1/workflow-authoring{path}", headers=headers, json=payload, timeout=30.0)
     if method == "POST" and path == "/run-status" and (writer := _run_status_writer()) is not None:
         return writer.post("/internal/v1/workflow-run-status", headers=headers, json=payload, timeout=30.0)
+    if method == "POST" and path in _AUTHORING_WRITES and (writer := _authoring_writer()) is not None:
+        return writer.post(f"/internal/v1/workflow-authoring-write{path}", headers=headers, json=payload, timeout=30.0)
+    if method == "POST" and path == "/" and (writer := _authoring_writer()) is not None:
+        return writer.post("/internal/v1/workflow-authoring-write/commit", headers=headers, json=payload, timeout=30.0)
     token = os.getenv("INTERNAL_API_SHARED_TOKEN")
     if not token:
         raise RuntimeError("Workflow authoring transaction requires INTERNAL_API_SHARED_TOKEN")

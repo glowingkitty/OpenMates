@@ -13,7 +13,12 @@ import time
 import uuid
 from typing import Any
 
-from backend.core.api.app.services.workflow_delivery_history import WorkflowDeliveryHistory, hash_owner_id, keyed_fingerprint
+from backend.core.api.app.services.workflow_delivery_history import (
+    WorkflowDeliveryHistory,
+    _runtime_writer,
+    hash_owner_id,
+    keyed_fingerprint,
+)
 from backend.shared.python_utils.website_text import normalize_page_text, website_read_status, website_text_diff
 
 _REFERENCE = re.compile(r"(?:steps\.([\w-]+)\.|\$nodes\.([\w-]+)\.output\.)([\w.]+)")
@@ -123,6 +128,13 @@ class WorkflowWebsiteChanges:
         body = {"protocol_version": 1, "action": action, "workflow_id": self.workflow_id,
                 "hashed_user_id": hash_owner_id(self.user_id), "run_id": self.run_id,
                 "version_id": self.version_id, **data}
+        if hasattr(self.repository, "_request") and (writer := _runtime_writer()) is not None:
+            try:
+                response = writer.post("/internal/v1/workflow-runtime/website_changes", json=body)
+                response.raise_for_status()
+                return response.json()["data"]
+            except Exception as exc:
+                raise WebsiteChangesError("WORKFLOW_WEBSITE_STATE_UNAVAILABLE") from exc
         if hasattr(self.repository, "_request"):
             token = os.environ.get("INTERNAL_API_SHARED_TOKEN")
             if not token:

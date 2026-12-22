@@ -12,11 +12,13 @@ import json
 import os
 import time
 import uuid
+from functools import lru_cache
 from typing import Any
 from backend.shared.python_utils.storage_archive_rollout_config import (
     archive_feature_enabled, archive_advancement_allowed, archive_billing_hold_reason, trusted_isolated_storage_profile,
 )
 
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
 from backend.core.api.app.services.bounded_archive_io import (
     ArchiveIntegrityError, put_verified_bytes, read_verified_bytes,
 )
@@ -68,6 +70,12 @@ def position_filter(position: tuple[int, str], *, after: bool) -> dict[str, Any]
     ]}
 
 
+@lru_cache(maxsize=1)
+def _archive_writer() -> LoopBoundClient | None:
+    """Rust data layer client for the archive transactions, or None while they stay on Directus."""
+    return create_client("OPENMATES_CHAT_ARCHIVE_BACKEND", "OPENMATES_DATA_CHAT_ARCHIVE_TOKEN")
+
+
 class ChatMessageArchiveService:
     """Bounded copy/read API; caller supplies current authorized chat scope."""
 
@@ -79,6 +87,9 @@ class ChatMessageArchiveService:
         if operation in {"claim_segment", "prepare_page", "publish_page", "verify_segment",
                          "activate_segment", "prune_page", "finish_pruning"} and archive_billing_hold_reason():
             raise ArchiveIntegrityError("ARCHIVE_BILLING_DISABLED")
+        if (archive_writer := _archive_writer()) is not None:
+            response = await archive_writer.post(f"/internal/v1/chat-archive/{operation}", json=dict(data))
+            return self._transaction_payload(response)
         token = os.environ.get("INTERNAL_API_SHARED_TOKEN")
         if not token:
             raise RuntimeError("INTERNAL_API_SHARED_TOKEN_REQUIRED")
@@ -86,6 +97,11 @@ class ChatMessageArchiveService:
             "POST", f"{self.directus.base_url.rstrip('/')}/chat-archive-transaction",
             headers={"X-Internal-Service-Token": token}, json={"operation": operation, "data": data},
         )
+        return self._transaction_payload(response)
+
+    @staticmethod
+    def _transaction_payload(response: Any) -> dict[str, Any]:
+        """Same success and error contract for the Directus extension and the Rust data layer."""
         payload = response.json()
         if response.status_code != 200 or not isinstance(payload.get("data"), dict):
             code = (payload.get("error") or {}).get("code", "ARCHIVE_TRANSACTION_FAILED")

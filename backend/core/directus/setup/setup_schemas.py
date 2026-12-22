@@ -2130,6 +2130,9 @@ def verify_sub_chat_orchestration_endpoint():
 
 def verify_anonymous_usage_endpoint():
     """Require the atomic anonymous usage endpoint to pass its internal health check."""
+    if os.getenv('OPENMATES_ANONYMOUS_USAGE_BACKEND') == 'rust':
+        print('Skipping anonymous usage Directus endpoint probe: area anonymous-usage runs on the Rust data layer')
+        return
     if not INTERNAL_API_SHARED_TOKEN:
         raise RuntimeError('INTERNAL_API_SHARED_TOKEN is required for Directus setup')
     response = requests.post(

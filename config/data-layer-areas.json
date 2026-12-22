@@ -108,6 +108,27 @@
         }
       ]
     },
+    "account-settings": {
+      "list_settings": {},
+      "migration_through": "0065_account_settings.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_SETTINGS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_SETTINGS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_settings",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_SETTINGS_DATABASE_URL",
+          "login": "openmates_account_settings",
+          "token_env": "OPENMATES_DATA_ACCOUNT_SETTINGS_TOKEN"
+        }
+      ]
+    },
     "account-signup": {
       "list_settings": {},
       "migration_through": "0056_account_signup.sql",
@@ -126,6 +147,27 @@
           "database_url_env": "OPENMATES_DATA_ACCOUNT_SIGNUP_DATABASE_URL",
           "login": "openmates_account_signup",
           "token_env": "OPENMATES_DATA_ACCOUNT_SIGNUP_TOKEN"
+        }
+      ]
+    },
+    "anonymous-usage": {
+      "list_settings": {},
+      "migration_through": "0059_anonymous_usage.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ANONYMOUS_USAGE_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ANONYMOUS_USAGE_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_anonymous_usage",
+          "database_url_env": "OPENMATES_DATA_ANONYMOUS_USAGE_DATABASE_URL",
+          "login": "openmates_anonymous_usage",
+          "token_env": "OPENMATES_DATA_ANONYMOUS_USAGE_TOKEN"
         }
       ]
     },
@@ -228,6 +270,27 @@
           "database_url_env": "OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL",
           "login": "openmates_chat_sync_reader",
           "token_env": "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN"
+        }
+      ]
+    },
+    "chat-archive": {
+      "list_settings": {},
+      "migration_through": "0062_chat_archive.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_ARCHIVE_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_ARCHIVE_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_archive",
+          "database_url_env": "OPENMATES_DATA_CHAT_ARCHIVE_DATABASE_URL",
+          "login": "openmates_chat_archive",
+          "token_env": "OPENMATES_DATA_CHAT_ARCHIVE_TOKEN"
         }
       ]
     },
@@ -925,6 +988,27 @@
         }
       ]
     },
+    "workflow-authoring-write": {
+      "list_settings": {},
+      "migration_through": "0064_workflow_authoring_commit.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_WORKFLOW_AUTHORING_WRITE_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_WORKFLOW_AUTHORING_WRITE_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_workflow_authoring_write",
+          "database_url_env": "OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_DATABASE_URL",
+          "login": "openmates_workflow_authoring_write",
+          "token_env": "OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_TOKEN"
+        }
+      ]
+    },
     "workflow-run-admission": {
       "list_settings": {},
       "migration_through": "0054_workflow_run_admission.sql",
@@ -967,6 +1051,27 @@
           "database_url_env": "OPENMATES_DATA_WORKFLOW_RUN_STATUS_DATABASE_URL",
           "login": "openmates_workflow_run_status_writer",
           "token_env": "OPENMATES_DATA_WORKFLOW_RUN_STATUS_TOKEN"
+        }
+      ]
+    },
+    "workflow-runtime": {
+      "list_settings": {},
+      "migration_through": "0063_workflow_runtime_delivery.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_WORKFLOW_RUNTIME_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_WORKFLOW_RUNTIME_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_workflow_runtime",
+          "database_url_env": "OPENMATES_DATA_WORKFLOW_RUNTIME_DATABASE_URL",
+          "login": "openmates_workflow_runtime",
+          "token_env": "OPENMATES_DATA_WORKFLOW_RUNTIME_TOKEN"
         }
       ]
     },
@@ -1177,7 +1282,14 @@
     "0055_chat_queue_dispatch.sql",
     "0056_account_signup.sql",
     "0057_account_session_account_key.sql",
-    "0058_chat_queue_follower_proof_names.sql"
+    "0058_chat_queue_follower_proof_names.sql",
+    "0059_anonymous_usage.sql",
+    "0060_workflow_runtime.sql",
+    "0061_workflow_authoring_write.sql",
+    "0062_chat_archive.sql",
+    "0063_workflow_runtime_delivery.sql",
+    "0064_workflow_authoring_commit.sql",
+    "0065_account_settings.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {
