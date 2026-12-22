@@ -38,3 +38,14 @@ newest_chat:
     given: Taylor sends a message in a new "Packing for Lisbon" chat and later reopens the older "Weekend plans" chat.
     when: Taylor returns to the Chats start screen, reloads it, or opens it on another synced device.
     then: The Lisbon chat is the first, centred card, even if the older chat is active or has a reminder.
+
+app_beta_card:
+  - id: iphone-card-below-row
+    given: The Apple app beta launch switch is on and Mia opens the web app in Safari on her iPhone.
+    when: The start screen shows her recent chats.
+    then: Below the start row a card reads Get the app for your iPhone, iPad or Mac, Beta via TestFlight; tapping it opens TestFlight, and the message input stays visible.
+  - id: dismissed-card-stays-hidden
+    given: Mia dismissed the card.
+    when: She reloads the web app on the same iPhone a week later.
+    then: The card stays hidden.
+

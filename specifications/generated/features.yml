@@ -4761,7 +4761,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 4
+  assertions: 5
   surfaces:
     web:
       status: partial
@@ -4770,12 +4770,13 @@ features:
       assertions:
         passing: 1
         failing: 0
-        not_run: 4
+        not_run: 5
         missing: 0
-        counted: 5
+        counted: 6
       key_tests:
       - frontend/apps/web_app/tests/components/idle-decorative-motion.spec.ts
       e2e_tests:
+      - frontend/apps/web_app/tests/components/apple-app-beta.spec.ts
       - frontend/apps/web_app/tests/components/start-screen-row.spec.ts
       - frontend/apps/web_app/tests/recent-chats-creation-order.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-continue-carousel.spec.ts
@@ -4791,8 +4792,8 @@ features:
         passing: 2
         failing: 0
         not_run: 0
-        missing: 2
-        counted: 4
+        missing: 3
+        counted: 5
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/WelcomeContinueUITests.swift
@@ -6466,7 +6467,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 16
+  assertions: 17
   surfaces:
     web:
       status: failing
@@ -6475,9 +6476,9 @@ features:
       assertions:
         passing: 1
         failing: 14
-        not_run: 0
+        not_run: 1
         missing: 1
-        counted: 16
+        counted: 17
       failing_tests:
       - frontend/apps/web_app/tests/components/guest-welcome-preview.spec.ts › bare Chat welcome exposes guest greeting and
         metadata-ordered default examples
@@ -6538,6 +6539,7 @@ features:
         without app startup
       key_tests: []
       e2e_tests:
+      - frontend/apps/web_app/tests/components/apple-app-beta.spec.ts
       - frontend/apps/web_app/tests/components/guest-welcome-preview.spec.ts
       - frontend/apps/web_app/tests/components/landing-admitted-content.spec.ts
       - frontend/apps/web_app/tests/components/landing-authored-event-animation.spec.ts

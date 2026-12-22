@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "Periksa percakapan"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Dapatkan aplikasinya untuk iPhone, iPad, atau Mac Anda"
+      },
+      "hint": {
+        "text": "Beta melalui TestFlight"
+      },
+      "dismiss": {
+        "text": "Sembunyikan info aplikasi"
+      }
     }
   },
   "checks": {},

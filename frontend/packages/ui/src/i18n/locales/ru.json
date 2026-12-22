@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "Проверить чат"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Установите приложение для iPhone, iPad или Mac"
+      },
+      "hint": {
+        "text": "Бета через TestFlight"
+      },
+      "dismiss": {
+        "text": "Скрыть подсказку о приложении"
+      }
     }
   },
   "checks": {},

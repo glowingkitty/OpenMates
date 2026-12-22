@@ -13,6 +13,7 @@ scope:
     - Time-based eligibility and labels for saved-item and chat cards in the authenticated Continue carousel.
     - Interaction between a saved item's start time and reminders linked to that item.
     - Where an eligible saved item appears: the compact upcoming entry below the start row.
+    - The Apple app beta card below the start row on iPhone, iPad and Mac browsers.
   excludes:
     - Reminder delivery, notification timing, reminder configuration, and card visual styling.
     - Normal recent-chat and pinned-chat ordering outside the Continue carousel priority layer.
@@ -51,6 +52,10 @@ assertions:
     type: behavior
     must: A reminder linked directly to a chat may promote that chat when the reminder trigger is within 24 hours because the chat has no separate saved-item start time.
     depends_on: [models.TimelyContinueCandidate, examples.chat_reminder_window]
+  - id: continue-carousel.app-beta-card
+    type: behavior
+    must: Once the Apple app beta launch switch is on (or with ?apple_beta_preview=1), iPhone, iPad and Mac browsers outside the native app show one compact card below the start row ("Continue where you left off") reading Get the app for your iPhone, iPad or Mac with the hint Beta via TestFlight, in full without truncation. Activating it opens the public TestFlight link in a new tab; its dismiss button hides it and keeps it hidden on that device for 180 days. It is part of the welcome content and never replaces or hides the message input. Other devices and the native app never show it.
+    depends_on: [examples.app_beta_card]
 
 applies_to:
   rest_api:

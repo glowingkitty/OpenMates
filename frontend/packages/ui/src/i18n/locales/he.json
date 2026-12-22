@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "בדיקת הצ׳אט"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "השג את האפליקציה ל-iPhone, ל-iPad או ל-Mac"
+      },
+      "hint": {
+        "text": "גרסת בטא דרך TestFlight"
+      },
+      "dismiss": {
+        "text": "הסתר את הודעת האפליקציה"
+      }
     }
   },
   "checks": {},

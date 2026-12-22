@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "مراجعة المحادثة"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "احصل على التطبيق لجهاز iPhone أو iPad أو Mac"
+      },
+      "hint": {
+        "text": "نسخة تجريبية عبر TestFlight"
+      },
+      "dismiss": {
+        "text": "إخفاء تلميح التطبيق"
+      }
     }
   },
   "checks": {},

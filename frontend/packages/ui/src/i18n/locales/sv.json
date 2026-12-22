@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "Granska chatten"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Skaffa appen för din iPhone, iPad eller Mac"
+      },
+      "hint": {
+        "text": "Beta via TestFlight"
+      },
+      "dismiss": {
+        "text": "Dölj apptipset"
+      }
     }
   },
   "checks": {},

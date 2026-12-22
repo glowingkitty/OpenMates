@@ -5249,6 +5249,17 @@
       "review_chat": {
         "text": "Review chat"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Get the app for your iPhone, iPad or Mac"
+      },
+      "hint": {
+        "text": "Beta via TestFlight"
+      },
+      "dismiss": {
+        "text": "Hide app hint"
+      }
     }
   },
   "checks": {

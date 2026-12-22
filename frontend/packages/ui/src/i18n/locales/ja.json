@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "チャットを確認"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "iPhone、iPad、Mac 用のアプリを入手"
+      },
+      "hint": {
+        "text": "TestFlight でベータ版"
+      },
+      "dismiss": {
+        "text": "アプリの案内を非表示"
+      }
     }
   },
   "checks": {},

@@ -5190,6 +5190,17 @@
       "review_chat": {
         "text": "Chat prüfen"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Hol dir die App für dein iPhone, iPad oder deinen Mac"
+      },
+      "hint": {
+        "text": "Beta über TestFlight"
+      },
+      "dismiss": {
+        "text": "App-Hinweis ausblenden"
+      }
     }
   },
   "checks": {

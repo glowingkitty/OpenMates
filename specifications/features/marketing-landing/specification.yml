@@ -56,7 +56,7 @@ assertions:
     it, with the current language available to assistive technology and no visible language code. The GitHub icon
     remains visible and accessible on narrow phones as well as desktop. Explore Apps and Explore Workflows open
     their app workspaces in new tabs. Example links open real shared chats. Learn-more links lead to the website
-    blog index until dedicated posts exist. TestFlight testing links lead to the website newsletter section. Social
+    blog index until dedicated posts exist. TestFlight testing links lead to the website newsletter section until the Apple app beta is live (marketing-landing.apple-app-beta). Social
     footer links open the existing official destinations in new tabs. App and website origins are independently
     configurable and require HTTP(S); landing.dev.openmates.org targets app.dev.openmates.org by default. The
     website browser-tab title and social-preview titles use OpenMates — Your privacy first AI team mates.
@@ -235,6 +235,19 @@ assertions:
     emoji. Reduced motion shows final content immediately without playback or replay controls.
   depends_on:
   - examples.section_stories
+- id: marketing-landing.apple-app-beta
+  type: behavior
+  must: One launch switch (APPLE_APP_BETA_LIVE) controls the public Apple app beta, and until it is on the landing
+    page is unchanged. Once it is on, iPhone, iPad and Mac browsers outside the native app (an iPad is recognised by
+    a Mac platform with touch points; the native app's user agent carries OpenMatesApp/) show, from right to left,
+    GitHub, the language control, an orange Get the app pill linking to the public TestFlight link and a smaller
+    Open web app text link; every other device keeps the Open Web App pill. A Get the app section titled Get
+    OpenMates for iPhone, iPad and Mac, labelled beta, explains TestFlight in one line, lists three join steps,
+    links to TestFlight and says Android is coming next; it never says Mac coming soon and shows no App Store badge
+    or Apple logo. The devices section link and old testflight-signup links lead to it, and the newsletter form no
+    longer offers Apple app beta updates. ?apple_beta_preview=1 shows the launch state before the switch.
+  depends_on:
+  - examples.apple_app_beta
 applies_to:
   rest_api:
     required: false

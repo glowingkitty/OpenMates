@@ -243,3 +243,20 @@ section_stories:
   when: The actionable story presents and clicks an event preview.
   then: The landing animation uses the same top info-bar arrangement, app icon, title and detail proportions without
     importing app authentication or chat services.
+apple_app_beta:
+- id: iphone-gets-the-app
+  given: The launch switch is on and Mia opens the landing page in Safari on her iPhone.
+  when: Mia looks at the header, follows the devices link and scrolls to the newsletter.
+  then: The header shows Open web app and the orange Get the app pill leading to the public TestFlight link. The Get
+    OpenMates for iPhone, iPad and Mac section explains TestFlight, lists three steps and says Android is coming
+    next. The newsletter offers only OpenMates events and software updates.
+- id: switch-off-unchanged
+  given: The launch switch is still off while the Mac build waits for TestFlight.
+  when: Mia opens the landing page on her iPhone.
+  then: The header shows the Open Web App pill, there is no Get the app section and the newsletter still offers
+    Apple app beta updates.
+- id: windows-and-native-app
+  given: The launch switch is on.
+  when: Jon opens the landing page on Windows and Mia opens it inside the OpenMates iPhone app.
+  then: Both keep the Open Web App pill and see no Get the app button.
+

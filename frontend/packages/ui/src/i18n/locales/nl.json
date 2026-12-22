@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "Chat bekijken"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Download de app voor je iPhone, iPad of Mac"
+      },
+      "hint": {
+        "text": "Bèta via TestFlight"
+      },
+      "dismiss": {
+        "text": "App-tip verbergen"
+      }
     }
   },
   "checks": {},

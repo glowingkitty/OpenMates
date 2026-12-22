@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "Sprawdź czat"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Pobierz aplikację na iPhone’a, iPada lub Maca"
+      },
+      "hint": {
+        "text": "Beta przez TestFlight"
+      },
+      "dismiss": {
+        "text": "Ukryj wskazówkę o aplikacji"
+      }
     }
   },
   "checks": {},

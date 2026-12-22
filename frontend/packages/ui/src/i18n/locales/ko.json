@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "채팅 확인"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "iPhone, iPad 또는 Mac용 앱 받기"
+      },
+      "hint": {
+        "text": "TestFlight 베타"
+      },
+      "dismiss": {
+        "text": "앱 안내 숨기기"
+      }
     }
   },
   "checks": {},

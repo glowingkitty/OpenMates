@@ -199,6 +199,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     import { shouldShowPushBanner } from '../stores/pushNotificationStore'; // Import push notification store for banner visibility
     import StartScreenChatCard, { type StartScreenCardGestures } from './welcome/StartScreenChatCard.svelte';
     import StartScreenUpcomingEntry from './welcome/StartScreenUpcomingEntry.svelte';
+    import StartScreenAppCard from './welcome/StartScreenAppCard.svelte';
     import StartScreenRowActions, { type StartScreenRowAction } from './welcome/StartScreenRowActions.svelte';
     import StartScreenChatSuggestions from './welcome/StartScreenChatSuggestions.svelte';
     import { interleaveStartRow, leadWithNewestStartChat, newestStartChatFirst, selectChatRowInspirations, type StartRowEntry } from '../utils/startScreenRow';
@@ -14343,6 +14344,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                                     />
                                 </div>
                             {/if}
+                            <!-- Apple app beta card (TASK-8596): below the start row, iPhone/iPad/Mac browsers only. -->
+                            <StartScreenAppCard />
                             {/if}
                         </div>
 

@@ -38,6 +38,18 @@ copy:
     devicesBody: OpenMates is designed to look and work the same across your devices. This means you can access all your chats, app skills, workflows and more - on the platform of your choice. From the web app to the native apps for Mac, iPad, iPhone and Apple Watch (currently in beta via Apple TestFlight) - and even from your terminal and from inside your code. Native apps for Android devices & other platforms are planned.
     startWebApp: Start using the web app
     testflight: Sign up for testing the apps via Apple TestFlight
+    testflightLive: Get the iPhone, iPad and Mac app (beta)
+    getTheApp: Get the app
+    openWebAppLink: Open web app
+    appBetaBadge: Beta
+    appBetaTitle: Get OpenMates for iPhone, iPad and Mac
+    appBetaBody: The OpenMates app for iPhone, iPad and Mac is in public beta. You join it through TestFlight, Apple's free app for trying apps before they reach the App Store.
+    appBetaStep1: Open the link on your iPhone, iPad or Mac.
+    appBetaStep2: If asked, install TestFlight from the App Store.
+    appBetaStep3: Tap Accept, then Install.
+    appBetaCta: Join the beta on TestFlight
+    appBetaNote: Free. Beta versions can still have bugs; you can send feedback from the TestFlight app.
+    appBetaAndroid: Android is coming next.
     developers: Learn more about OpenMates for developers
     sourceTitle1: Open source &
     sourceTitle2: enshittification resilient
@@ -113,6 +125,18 @@ copy:
     devicesBody: OpenMates ist so gestaltet, dass es auf all deinen Geräten gleich aussieht und funktioniert. So kannst du auf der Plattform deiner Wahl auf all deine Chats, App-Funktionen, Workflows und mehr zugreifen. Von der Web-App über native Apps für Mac, iPad, iPhone und Apple Watch (derzeit als Beta über Apple TestFlight) bis hin zum Terminal und direkt aus deinem Code. Native Apps für Android-Geräte & weitere Plattformen sind geplant.
     startWebApp: Web-App starten
     testflight: Für App-Tests über Apple TestFlight anmelden
+    testflightLive: Die App für iPhone, iPad und Mac holen (Beta)
+    getTheApp: App holen
+    openWebAppLink: Web-App öffnen
+    appBetaBadge: Beta
+    appBetaTitle: OpenMates für iPhone, iPad und Mac
+    appBetaBody: Die OpenMates-App für iPhone, iPad und Mac ist in der öffentlichen Beta. Du nimmst über TestFlight teil, Apples kostenlose App zum Testen von Apps vor ihrem Start im App Store.
+    appBetaStep1: Öffne den Link auf deinem iPhone, iPad oder Mac.
+    appBetaStep2: Installiere TestFlight aus dem App Store, falls nötig.
+    appBetaStep3: Tippe auf Akzeptieren und dann auf Installieren.
+    appBetaCta: Bei TestFlight an der Beta teilnehmen
+    appBetaNote: Kostenlos. Beta-Versionen können noch Fehler haben; Feedback kannst du direkt in der TestFlight-App senden.
+    appBetaAndroid: Android folgt als Nächstes.
     developers: Mehr über OpenMates für Entwickler
     sourceTitle1: Open Source &
     sourceTitle2: beständig statt schlechter

@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "चैट की समीक्षा करें"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "अपने iPhone, iPad या Mac के लिए ऐप पाएँ"
+      },
+      "hint": {
+        "text": "TestFlight के ज़रिए बीटा"
+      },
+      "dismiss": {
+        "text": "ऐप संकेत छिपाएँ"
+      }
     }
   },
   "checks": {},

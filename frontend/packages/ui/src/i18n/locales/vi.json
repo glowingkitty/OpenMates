@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "Xem lại trò chuyện"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Tải ứng dụng cho iPhone, iPad hoặc Mac"
+      },
+      "hint": {
+        "text": "Bản beta qua TestFlight"
+      },
+      "dismiss": {
+        "text": "Ẩn gợi ý ứng dụng"
+      }
     }
   },
   "checks": {},

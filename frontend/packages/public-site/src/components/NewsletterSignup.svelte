@@ -1,7 +1,8 @@
 <!--
   Public newsletter form for the standalone OpenMates website.
   Three explicit choices travel with the pending confirmation token.
-  Apple beta updates begin unchecked and require a separate opt-in.
+  Apple beta updates begin unchecked and require a separate opt-in; the choice is
+  hidden once the public Apple app beta is live (TASK-8596), which has its own section.
   A submit acknowledgment does not claim that the address is subscribed.
   The API request omits credentials and preserves the backend rate limit.
 -->
@@ -9,7 +10,7 @@
   import { requestNewsletterSubscription, type NewsletterChoices, type NewsletterLanguage } from '../newsletterApi';
   import { newsletterText, type NewsletterKey } from '../data/newsletterLocale';
 
-  let { apiBaseUrl, websiteBaseUrl, language = 'en' }: { apiBaseUrl: string; websiteBaseUrl: string; language?: NewsletterLanguage } = $props();
+  let { apiBaseUrl, websiteBaseUrl, language = 'en', showAppleBeta = true }: { apiBaseUrl: string; websiteBaseUrl: string; language?: NewsletterLanguage; showAppleBeta?: boolean } = $props();
   let email = $state('');
   let categories = $state<NewsletterChoices>({
     openmates_events: true,
@@ -56,7 +57,9 @@
         <legend>{t('newsletter_public_choices')}</legend>
         <label><input type="checkbox" bind:checked={categories.openmates_events} /> {t('newsletter_public_events')}</label>
         <label><input type="checkbox" bind:checked={categories.software_updates} /> {t('newsletter_public_software')}</label>
-        <label><input type="checkbox" bind:checked={categories.apple_beta_updates} /> {t('newsletter_public_apple_beta')}</label>
+        {#if showAppleBeta}
+          <label><input type="checkbox" bind:checked={categories.apple_beta_updates} /> {t('newsletter_public_apple_beta')}</label>
+        {/if}
       </fieldset>
       <div class="email-row">
         <label for="newsletter-email">{t('newsletter_public_email')}</label>
@@ -81,7 +84,7 @@
   input[type='checkbox'] { width: 1.2rem; height: 1.2rem; accent-color: var(--color-button-primary); }
   .email-row > label { display: block; margin-bottom: var(--spacing-4); font-weight: 700; }
   .submit-row { display: flex; gap: var(--spacing-4); }
-  input[type='email'] { min-width: 0; flex: 1; padding: var(--spacing-6); border: 1px solid var(--color-grey-40); border-radius: var(--radius-4); font: inherit; }
+  input[type='email'] { box-sizing: border-box; max-width: 100%; min-width: 0; flex: 1; padding: var(--spacing-6); border: 1px solid var(--color-grey-40); border-radius: var(--radius-4); font: inherit; }
   button { padding: var(--spacing-6) var(--spacing-10); border: 0; border-radius: var(--radius-4); background: var(--color-button-primary); color: var(--color-font-button); font: inherit; font-weight: 700; cursor: pointer; }
   button:disabled { opacity: .6; cursor: wait; }
   input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--color-button-primary); outline-offset: 3px; }

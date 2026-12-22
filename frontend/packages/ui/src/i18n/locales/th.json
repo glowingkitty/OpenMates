@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "ตรวจสอบแชท"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "รับแอปสำหรับ iPhone, iPad หรือ Mac ของคุณ"
+      },
+      "hint": {
+        "text": "เบต้าผ่าน TestFlight"
+      },
+      "dismiss": {
+        "text": "ซ่อนคำแนะนำแอป"
+      }
     }
   },
   "checks": {},

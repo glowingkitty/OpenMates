@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "Sohbeti incele"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "iPhone, iPad veya Mac için uygulamayı edinin"
+      },
+      "hint": {
+        "text": "TestFlight ile beta"
+      },
+      "dismiss": {
+        "text": "Uygulama ipucunu gizle"
+      }
     }
   },
   "checks": {},

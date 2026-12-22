@@ -11,6 +11,7 @@
 <script lang="ts">
   import StartScreenChatCard from './StartScreenChatCard.svelte';
   import StartScreenUpcomingEntry from './StartScreenUpcomingEntry.svelte';
+  import StartScreenAppCard from './StartScreenAppCard.svelte';
   import StartScreenRowActions, { type StartScreenRowAction } from './StartScreenRowActions.svelte';
   import StartScreenChatSuggestions from './StartScreenChatSuggestions.svelte';
   import { onMount } from 'svelte';
@@ -153,6 +154,8 @@
       />
     </div>
   {/if}
+  <!-- Same place as in ActiveChat; shown only on iPhone/iPad/Mac with the beta live or ?apple_beta_preview=1. -->
+  <StartScreenAppCard />
   {#if activeCount > 0}
     <button type="button" class="harness-activate" data-testid="start-row-harness-activate" onclick={activateNext}>Make a chat active</button>
   {/if}

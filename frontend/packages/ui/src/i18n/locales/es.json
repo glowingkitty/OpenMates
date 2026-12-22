@@ -3974,6 +3974,17 @@
       "review_chat": {
         "text": "Revisar chat"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Consigue la app para tu iPhone, iPad o Mac"
+      },
+      "hint": {
+        "text": "Beta en TestFlight"
+      },
+      "dismiss": {
+        "text": "Ocultar aviso de la app"
+      }
     }
   },
   "checks": {},

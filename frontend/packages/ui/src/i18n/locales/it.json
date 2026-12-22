@@ -3974,6 +3974,17 @@
       "review_chat": {
         "text": "Controlla chat"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Scarica l’app per iPhone, iPad o Mac"
+      },
+      "hint": {
+        "text": "Beta tramite TestFlight"
+      },
+      "dismiss": {
+        "text": "Nascondi l’avviso dell’app"
+      }
     }
   },
   "checks": {},

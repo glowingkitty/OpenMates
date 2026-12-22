@@ -3947,6 +3947,17 @@
       "review_chat": {
         "text": "Zkontrolovat chat"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Získejte aplikaci pro iPhone, iPad nebo Mac"
+      },
+      "hint": {
+        "text": "Beta přes TestFlight"
+      },
+      "dismiss": {
+        "text": "Skrýt tip na aplikaci"
+      }
     }
   },
   "checks": {},

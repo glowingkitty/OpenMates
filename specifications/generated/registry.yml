@@ -810,7 +810,7 @@ specifications:
     version: 2
     status: draft
     path: features/continue-carousel
-    fingerprint: 4feef67eba512bbb847b69b2831d8c2eb08ba1ca7d505279258b9833652d4bf5
+    fingerprint: 7619ef84fd7b8128ff45a1453b7107d2b7c136328fb82a08e8bae02a89ad216c
     required_applies_to:
     - gui.web
     - gui.apple
@@ -976,7 +976,7 @@ specifications:
     version: 12
     status: draft
     path: features/marketing-landing
-    fingerprint: a2291519feaff311e1495bac59bb631cf050c45f7ec1f8ada819b7fcebecf246
+    fingerprint: 5190f18a91e2918c94e0a8ae3f0c82ae6bc8c41226bc53dd8a33cc4805676ad4
     required_applies_to:
     - gui.web
   feature.message-highlights:
@@ -11438,6 +11438,14 @@ assertions:
     required_applies_to:
     - gui.web
     - gui.apple
+  continue-carousel.app-beta-card:
+    specification: feature.continue-carousel@2
+    specification_id: feature.continue-carousel
+    type: behavior
+    fingerprint: f47d3eccf5aef4adb3164b1fa3c8e8e5f9e8f709edf4712a3cc5aeb616c07e3b
+    required_applies_to:
+    - gui.web
+    - gui.apple
   daily-inspiration.apple-startup-offline:
     specification: feature.daily-inspiration@3
     specification_id: feature.daily-inspiration
@@ -13050,7 +13058,7 @@ assertions:
     specification: feature.marketing-landing@12
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 00433194ed2029350c086a3a5a2011aaa2f7f66129f6f3856829507907ba79d8
+    fingerprint: be548ea85cd10397ae32c72c449720f77226d1e020585e9e466f50594b47e123
     required_applies_to:
     - gui.web
   marketing-landing.composer-focus:
@@ -13142,6 +13150,13 @@ assertions:
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: 29ad36b3a54dda5b8de018f1dd35dc42c49fd111dae4a32e90a61695cf8f35e0
+    required_applies_to:
+    - gui.web
+  marketing-landing.apple-app-beta:
+    specification: feature.marketing-landing@12
+    specification_id: feature.marketing-landing
+    type: behavior
+    fingerprint: 25220c09bf7f591516d86d4837053e08516d6b237f58a16305e1979b0c6ab4da
     required_applies_to:
     - gui.web
   message-highlights.selection-toolbar:
