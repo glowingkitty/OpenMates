@@ -46,7 +46,12 @@ const VOICE_PHASES = [
   'sign_in_started', 'signed_in', 'second_tab_open', 'capture_ready',
   'microphone_adapter_ready', 'chat_ready', 'model_saved', 'call_start_clicked',
   'privacy_prompt_seen', 'privacy_prompt_accepted', 'listening', 'mic_injection_started',
-  'mic_injection_complete', 'final_transcript_visible', 'reply_visible', 'reply_identity_verified',
+  'mic_injection_complete', 'final_transcript_visible',
+  // Diagnostic milestones: they name what the backend did after the transcript
+  // (no content), so a failed scoped run says where the turn stopped.
+  'model_first_token', 'model_error_reply', 'model_reply_final', 'first_speech_audio_frame',
+  'voice_call_error', 'voice_call_server_ended', 'reply_absent', 'reply_without_expected_text',
+  'reply_visible', 'reply_identity_verified',
   ...VOICE_PCM_PHASES,
   'pcm_verified', 'call_ended', 'typed_sent', 'typed_reply_visible',
   'encrypted_rows_verified', 'reloaded_chat_verified', 'timing_written', 'mux_started',
@@ -117,6 +122,29 @@ function exactVoiceProofRuntime() {
   // decision and synthesis providers. Successful reply playback therefore
   // also covers speech when the former speech classifier is unreachable.
   return { app: app.origin, api: api.origin, commit };
+}
+
+type VoicePhase = (typeof VOICE_PHASES)[number];
+
+/** Records, by name only, when the turn reached each backend milestone. */
+function observeVoiceDiagnostics(page: Page, phase: (name: VoicePhase) => void) {
+  page.on('websocket', socket => {
+    const voice = new URL(socket.url()).pathname.endsWith('/voice-call');
+    socket.on('framereceived', ({ payload }) => {
+      if (typeof payload !== 'string') return;
+      let event;
+      try { event = JSON.parse(payload); } catch { return; }
+      const type = event?.type;
+      if (type === 'assistant_speech_audio') phase('first_speech_audio_frame');
+      if (voice && type === 'error') phase('voice_call_error');
+      if (voice && type === 'ended') phase('voice_call_server_ended');
+      if (type !== 'ai_message_update' || !event.payload) return;
+      const { is_final_chunk: final, full_content_so_far: content } = event.payload;
+      if (content === 'chat.an_error_occured') phase('model_error_reply');
+      else if (typeof content === 'string' && content.trim()) phase('model_first_token');
+      if (final) phase('model_reply_final');
+    });
+  });
 }
 
 function probeSnapshot(page: Page) {
@@ -229,6 +257,7 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
     // context. Only the new tab is allowed to produce published proof.
     const page = await loginPage.context().newPage();
     phase('second_tab_open');
+    observeVoiceDiagnostics(page, phase);
     const primaryTiming = BENCHMARK ? observeTextStream(page) : undefined;
     const recording = await installProofAudio(page, testInfo.outputPath('voice-proof-local'));
     phase('capture_ready');
@@ -318,7 +347,13 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
       const reply = page.getByTestId('message-assistant').filter({ hasText: /Paris/i });
       await expect(heard).toHaveCount(1, { timeout: budget() });
       phase('final_transcript_visible');
-      await expect(reply).toHaveCount(1, { timeout: budget() });
+      try {
+        await expect(reply).toHaveCount(1, { timeout: budget() });
+      } catch (error) {
+        const answers = await page.getByTestId('message-assistant').count();
+        phase(answers ? 'reply_without_expected_text' : 'reply_absent');
+        throw error;
+      }
       phase('reply_visible');
       await expect(reply.getByTestId('generated-by')).toContainText(MODEL_NAME, { timeout: budget() });
       const voiceId = await heard.getAttribute('data-message-id');

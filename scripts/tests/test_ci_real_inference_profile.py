@@ -726,3 +726,17 @@ def test_failed_web_voice_keeps_only_the_bounded_progress_receipt(tmp_path, monk
     with pytest.raises(SystemExit, match="1"):
         ci.main()
     assert not output.exists()
+
+
+def test_scoped_web_voice_phases_match_the_spec():
+    """Every progress phase the voice spec can record passes the scoped receipt check."""
+    import re
+
+    tests = Path(__file__).resolve().parents[2] / "frontend/apps/web_app/tests"
+    spec = (tests / "real-inference-web-voice-processing.spec.ts").read_text()
+    helper = (tests / "helpers/real-voice-playback.ts").read_text()
+    spec_list = spec.split("const VOICE_PHASES = [", 1)[1].split("] as const", 1)[0]
+    pcm_list = helper.split("export const VOICE_PCM_PHASES = [", 1)[1].split("]", 1)[0]
+    names = set(re.findall(r"'([a-z_]+)'", spec_list + pcm_list))
+    assert {"final_transcript_visible", "model_first_token", "reply_absent"} <= names
+    assert names == set(ci.SCOPED_WEB_VOICE_PHASES)
