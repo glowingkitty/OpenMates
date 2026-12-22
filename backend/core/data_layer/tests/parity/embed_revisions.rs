@@ -47,7 +47,7 @@ async fn embed_revision_routes_refuse_like_the_extension() {
     same(&parity, "commit origin", "/", "commit", bad_origin, 400).await;
 
     let diagram = json!({
-        "operation_id": "parity-op-2", "embed_id": EMBED, "chat_id": "parity-missing-chat",
+        "operation_id": "parity-op-2", "embed_id": EMBED, "chat_id": "7a1c0000-0000-4000-8000-00000000dead",
         "expected_revision": 1, "expected_content_hash": "1".repeat(64), "actor_user_hash": ACTOR,
         "head": {"encrypted_content": "ciphertext", "content_hash": "2".repeat(64), "status": "finished", "updated_at": 1700000000},
         "history_rows": [

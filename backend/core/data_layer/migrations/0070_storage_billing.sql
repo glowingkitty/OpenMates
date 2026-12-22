@@ -401,7 +401,7 @@ BEGIN
      WHERE hashed_user_id = req.owner_hash AND state = 'unpaid';
     RETURN jsonb_build_object('due', true, 'episode_id', episode,
         'warning_stage', o.warning_count + 1, 'oldest_period_id', oldest.id,
-        'measured_bytes', oldest.measured_bytes, 'credits_due', oldest.credits_due,
+        'measured_bytes', oldest.measured_bytes::numeric, 'credits_due', oldest.credits_due,
         'outstanding_credits', total, 'first_warning_at', o.first_warning_at);
 END;
 $fn$;

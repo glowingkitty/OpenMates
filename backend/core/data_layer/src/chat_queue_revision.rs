@@ -244,11 +244,11 @@ pub(crate) fn router(pool: PgPool, token: Zeroizing<String>) -> Router {
     Router::new()
         .route(
             "/internal/v1/chat-queue-revision/revise_queued_message_ciphertext",
-            post(write).layer(DefaultBodyLimit::max(2 * MAX_CONTENT_BYTES + 4096)),
+            post(write_revision).layer(DefaultBodyLimit::max(2 * MAX_CONTENT_BYTES + 4096)),
         )
         .route(
             "/internal/v1/chat-queue-revision/{operation}",
-            post(write).layer(DefaultBodyLimit::max(2048)),
+            post(write_operation).layer(DefaultBodyLimit::max(2048)),
         )
         .with_state(Workload {
             pool,
@@ -257,9 +257,34 @@ pub(crate) fn router(pool: PgPool, token: Zeroizing<String>) -> Router {
         })
 }
 
-async fn write(
+/// The ciphertext route is a literal path (it needs its own body limit), so it has no
+/// `{operation}` segment to extract and names its operation here.
+async fn write_revision(
+    State(workload): State<Workload>,
+    headers: HeaderMap,
+    request: Result<Json<Value>, JsonRejection>,
+) -> Result<Json<Value>, Error> {
+    write(
+        workload,
+        "revise_queued_message_ciphertext".to_owned(),
+        headers,
+        request,
+    )
+    .await
+}
+
+async fn write_operation(
     State(workload): State<Workload>,
     Path(operation): Path<String>,
+    headers: HeaderMap,
+    request: Result<Json<Value>, JsonRejection>,
+) -> Result<Json<Value>, Error> {
+    write(workload, operation, headers, request).await
+}
+
+async fn write(
+    workload: Workload,
+    operation: String,
     headers: HeaderMap,
     request: Result<Json<Value>, JsonRejection>,
 ) -> Result<Json<Value>, Error> {

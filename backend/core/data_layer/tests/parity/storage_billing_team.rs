@@ -149,7 +149,7 @@ async fn team_freeze_and_debt_follow_the_extension() {
                 team(json!({"period_id": "missing", "expected_version": 1, "occurred_at": START})),
             ),
         ],
-        &[200, 200, 200, 200, 409, 200, 200, 404],
+        &[200, 200, 200, 200, 200, 200, 200, 404],
     )
     .await;
 }

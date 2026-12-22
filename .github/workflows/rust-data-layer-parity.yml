@@ -16,6 +16,7 @@ on:
       - "backend/core/data_layer/src/*.rs"
       - "backend/core/data_layer/src/bin/*.rs"
       - "backend/core/data_layer/src/items_gateway/**"
+      - "backend/core/data_layer/tests/**"
       - "backend/core/data_layer/tests/*.py"
       - "backend/core/directus/schemas/**"
       - "backend/core/directus/Dockerfile.setup.selfhost"
