@@ -811,6 +811,32 @@ def test_account_occupancy_counts_jobs_and_excludes_managed_runs():
     assert not any("runs/1/jobs" in endpoint for endpoint in calls)
 
 
+def test_account_occupancy_ignores_queued_macos_jobs_for_hosted_slots():
+    github = GitHub.__new__(GitHub)
+    github.repo = "owner/current"
+
+    def request(endpoint):
+        if endpoint == "users/owner":
+            return {"type": "User"}
+        if endpoint.startswith("user/repos?"):
+            return [{"full_name": "owner/current"}, {"full_name": "owner/other"}]
+        if "created=%3E%3D" in endpoint:
+            if endpoint.startswith("repos/owner/current/"):
+                return {"total_count": 0, "workflow_runs": []}
+            return {"total_count": 1, "workflow_runs": [{"id": 3, "status": "queued", "display_title": "apple"}]}
+        if endpoint == "repos/owner/other/actions/runs/3/jobs?per_page=100":
+            return {"total_count": 3, "jobs": [
+                {"status": "queued", "labels": ["macos-26"]},
+                {"status": "queued", "labels": ["macos-26"]},
+                {"status": "in_progress", "labels": ["macos-26"]},
+            ]}
+        raise AssertionError(endpoint)
+
+    github.request = request
+    # Waiting macOS jobs are bound by GitHub's macOS limit, not the hosted slots.
+    assert github.account_occupancy(set()) == {"hosted": 1, "selfhosted": 0, "macos": 3}
+
+
 def test_hosted_entitlement_requires_explicit_validated_upgrade(tmp_path, monkeypatch):
     import pytest
 
