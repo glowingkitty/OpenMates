@@ -33,6 +33,14 @@ _QUEUE_DISPATCH = frozenset({
     "mark_queued_message_pending", "mark_queued_message_paused", "mark_queued_message_started",
     "restore_queued_message_pending",
 })
+_QUEUE_REVISION = frozenset({
+    "revise_queued_message_ciphertext", "commit_queued_message_revision",
+    "abort_queued_message_revision", "pause_consumed_steers_for_task",
+})
+_METADATA_RECOVERY = frozenset({
+    "create_metadata_job", "list_metadata_jobs", "metadata_job_admitted",
+    "claim_metadata_job", "persist_metadata_job",
+})
 
 
 @lru_cache(maxsize=1)
@@ -48,6 +56,16 @@ def _queue_reader() -> LoopBoundClient | None:
 @lru_cache(maxsize=1)
 def _queue_dispatch_writer() -> LoopBoundClient | None:
     return create_client("OPENMATES_CHAT_QUEUE_DISPATCH_BACKEND", "OPENMATES_DATA_CHAT_QUEUE_DISPATCH_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _queue_revision_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_QUEUE_REVISION_BACKEND", "OPENMATES_DATA_CHAT_QUEUE_REVISION_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _metadata_recovery_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_METADATA_RECOVERY_BACKEND", "OPENMATES_DATA_CHAT_METADATA_RECOVERY_TOKEN")
 
 
 @lru_cache(maxsize=1)
@@ -515,6 +533,10 @@ class ChatRecoveryService:
             response = await queue_reader.post(f"/internal/v1/chat-queue-reads/{operation}", json=dict(data))
         elif operation in _QUEUE_DISPATCH and (queue_writer := _queue_dispatch_writer()) is not None:
             response = await queue_writer.post(f"/internal/v1/chat-queue-dispatch/{operation}", json=dict(data))
+        elif operation in _QUEUE_REVISION and (revision_writer := _queue_revision_writer()) is not None:
+            response = await revision_writer.post(f"/internal/v1/chat-queue-revision/{operation}", json=dict(data))
+        elif operation in _METADATA_RECOVERY and (metadata_writer := _metadata_recovery_writer()) is not None:
+            response = await metadata_writer.post(f"/internal/v1/chat-metadata-recovery/{operation}", json=dict(data))
         elif operation == "advance_user_message_version" and (version_writer := _message_version_writer()) is not None:
             response = await version_writer.post("/internal/v1/chat-message-version", json=dict(data))
         elif operation == "mark_outbox_dispatched" and (dispatch_writer := _inference_dispatch_writer()) is not None:

@@ -548,6 +548,7 @@ jobs:
       OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL: postgres://chat_sync_retention:local_fixture_sync_retention@127.0.0.1:5432/directus
       OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_DATABASE_URL: postgres://task_deletion:local_fixture_task_deletion@127.0.0.1:5432/directus
       OPENMATES_DATA_PERSONAL_REFUND_DATABASE_URL: postgres://personal_refund:local_fixture_refund@127.0.0.1:5432/directus
+      OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_DATABASE_URL: postgres://sub_chat_orchestration:local_fixture_sub_chat_orchestration@127.0.0.1:5432/directus
       OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL: postgres://account_refresh:local_fixture_account_refresh@127.0.0.1:5432/directus
       OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL: postgres://account_security:local_fixture_account_security@127.0.0.1:5432/directus
       OPENMATES_DATA_ACCOUNT_SETTINGS_DATABASE_URL: postgres://account_settings:local_fixture_account_settings@127.0.0.1:5432/directus
@@ -558,6 +559,7 @@ jobs:
       OPENMATES_DATA_SPECIFICATION_WRITE_DATABASE_URL: postgres://specification_writer:local_fixture_specification@127.0.0.1:5432/directus
       OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_DATABASE_URL: postgres://account_login:local_fixture_account_login@127.0.0.1:5432/directus
       OPENMATES_DATA_STORAGE_METERING_DATABASE_URL: postgres://storage_metering:local_fixture_storage_metering@127.0.0.1:5432/directus
+      OPENMATES_DATA_STORAGE_BILLING_DATABASE_URL: postgres://storage_billing:local_fixture_storage_billing@127.0.0.1:5432/directus
       OPENMATES_DATA_PERSONAL_CHARGE_WRITE_DATABASE_URL: postgres://personal_charge_writer:local_fixture_personal_charge_write@127.0.0.1:5432/directus
       OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_DATABASE_URL: postgres://outbox_release:local_fixture_outbox_release@127.0.0.1:5432/directus
       OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_DATABASE_URL: postgres://access_identity:local_fixture_access_identity@127.0.0.1:5432/directus
@@ -567,6 +569,9 @@ jobs:
       OPENMATES_DATA_WORKFLOW_RUNTIME_DATABASE_URL: postgres://workflow_runtime:local_fixture_workflow_runtime@127.0.0.1:5432/directus
       OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_DATABASE_URL: postgres://workflow_authoring_write:local_fixture_workflow_authoring_write@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_QUEUE_DISPATCH_DATABASE_URL: postgres://queue_dispatch:local_fixture_queue_dispatch@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_QUEUE_REVISION_DATABASE_URL: postgres://queue_revision:local_fixture_queue_revision@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_METADATA_RECOVERY_DATABASE_URL: postgres://metadata_recovery:local_fixture_metadata_recovery@127.0.0.1:5432/directus
+      OPENMATES_DATA_EMBED_VERSION_DATABASE_URL: postgres://embed_version:local_fixture_embed_version@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_ARCHIVE_DATABASE_URL: postgres://chat_archive:local_fixture_chat_archive@127.0.0.1:5432/directus
       OPENMATES_DATA_WRITE_ACCOUNTABILITY: required
       OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL: postgres://chat_window_reader:local_fixture_window_password@127.0.0.1:5432/directus
@@ -675,6 +680,8 @@ jobs:
           GRANT om_data_project_task_chat_deletion TO task_deletion;
           CREATE ROLE personal_refund LOGIN PASSWORD 'local_fixture_refund';
           GRANT om_data_personal_refund TO personal_refund;
+          CREATE ROLE sub_chat_orchestration LOGIN PASSWORD 'local_fixture_sub_chat_orchestration';
+          GRANT om_data_sub_chat_orchestration TO sub_chat_orchestration;
           CREATE ROLE account_refresh LOGIN PASSWORD 'local_fixture_account_refresh';
           GRANT om_data_account_session_refresh TO account_refresh;
           CREATE ROLE account_security LOGIN PASSWORD 'local_fixture_account_security';
@@ -695,6 +702,8 @@ jobs:
           GRANT om_data_account_session_login TO account_login;
           CREATE ROLE storage_metering LOGIN PASSWORD 'local_fixture_storage_metering';
           GRANT om_data_storage_metering TO storage_metering;
+          CREATE ROLE storage_billing LOGIN PASSWORD 'local_fixture_storage_billing';
+          GRANT om_data_storage_billing TO storage_billing;
           CREATE ROLE personal_charge_writer LOGIN PASSWORD 'local_fixture_personal_charge_write';
           GRANT om_data_personal_charge_write TO personal_charge_writer;
           CREATE ROLE outbox_release LOGIN PASSWORD 'local_fixture_outbox_release';
@@ -713,6 +722,12 @@ jobs:
           GRANT om_data_workflow_authoring_write TO workflow_authoring_write;
           CREATE ROLE queue_dispatch LOGIN PASSWORD 'local_fixture_queue_dispatch';
           GRANT om_data_chat_queue_dispatch TO queue_dispatch;
+          CREATE ROLE queue_revision LOGIN PASSWORD 'local_fixture_queue_revision';
+          GRANT om_data_chat_queue_revision TO queue_revision;
+          CREATE ROLE metadata_recovery LOGIN PASSWORD 'local_fixture_metadata_recovery';
+          GRANT om_data_chat_metadata_recovery TO metadata_recovery;
+          CREATE ROLE embed_version LOGIN PASSWORD 'local_fixture_embed_version';
+          GRANT om_data_embed_version TO embed_version;
           CREATE ROLE chat_archive LOGIN PASSWORD 'local_fixture_chat_archive';
           GRANT om_data_chat_archive TO chat_archive;
           INSERT INTO public.openmates_data_audit_identity (actor)
@@ -774,10 +789,10 @@ jobs:
           echo "::add-mask::$personal_charge_token"
           printf 'OPENMATES_DATA_PERSONAL_CHARGE_READ_TOKEN=%s\n' "$personal_charge_token" >>"$GITHUB_ENV"
           for workload in CHAT_QUEUE_READ CHAT_MESSAGE_VERSION SERVER_ADMIN_PROJECTION PROJECT_TASK_CHAT_DELETION \
-            PERSONAL_REFUND ACCOUNT_SESSION_REFRESH ACCOUNT_SECURITY_METADATA ACCOUNT_SETTINGS INFERENCE_DISPATCH_RECEIPT \
+            PERSONAL_REFUND SUB_CHAT_ORCHESTRATION ACCOUNT_SESSION_REFRESH ACCOUNT_SECURITY_METADATA ACCOUNT_SETTINGS INFERENCE_DISPATCH_RECEIPT \
                 PROVIDER_SPEND_READ PROVIDER_SPEND_WRITE PROJECT_TASK_SYNC_SNAPSHOT SPECIFICATION_WRITE \
-                ACCOUNT_SESSION_LOGIN STORAGE_METERING PERSONAL_CHARGE_WRITE \
-                INFERENCE_OUTBOX_RELEASE ACCOUNT_ACCESS_IDENTITY WORKFLOW_RUN_ADMISSION WORKFLOW_RUNTIME WORKFLOW_AUTHORING_WRITE CHAT_QUEUE_DISPATCH CHAT_ARCHIVE ACCOUNT_SIGNUP ANONYMOUS_USAGE; do
+                ACCOUNT_SESSION_LOGIN STORAGE_METERING STORAGE_BILLING PERSONAL_CHARGE_WRITE \
+                INFERENCE_OUTBOX_RELEASE ACCOUNT_ACCESS_IDENTITY WORKFLOW_RUN_ADMISSION WORKFLOW_RUNTIME WORKFLOW_AUTHORING_WRITE CHAT_QUEUE_DISPATCH CHAT_QUEUE_REVISION CHAT_METADATA_RECOVERY EMBED_VERSION CHAT_ARCHIVE ACCOUNT_SIGNUP ANONYMOUS_USAGE; do
             token_env="OPENMATES_DATA_${workload}_TOKEN"
             token_value="$(openssl rand -hex 32)"
             echo "::add-mask::$token_value"
@@ -810,6 +825,7 @@ jobs:
             -e OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL \
             -e OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_DATABASE_URL -e OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_TOKEN \
             -e OPENMATES_DATA_PERSONAL_REFUND_DATABASE_URL -e OPENMATES_DATA_PERSONAL_REFUND_TOKEN \
+            -e OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_DATABASE_URL -e OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_TOKEN \
             -e OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_TOKEN \
             -e OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_TOKEN \
             -e OPENMATES_DATA_ACCOUNT_SETTINGS_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SETTINGS_TOKEN \
@@ -820,6 +836,7 @@ jobs:
             -e OPENMATES_DATA_SPECIFICATION_WRITE_DATABASE_URL -e OPENMATES_DATA_SPECIFICATION_WRITE_TOKEN \
             -e OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_TOKEN \
             -e OPENMATES_DATA_STORAGE_METERING_DATABASE_URL -e OPENMATES_DATA_STORAGE_METERING_TOKEN \
+            -e OPENMATES_DATA_STORAGE_BILLING_DATABASE_URL -e OPENMATES_DATA_STORAGE_BILLING_TOKEN \
             -e OPENMATES_DATA_PERSONAL_CHARGE_WRITE_DATABASE_URL -e OPENMATES_DATA_PERSONAL_CHARGE_WRITE_TOKEN \
             -e OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_DATABASE_URL -e OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_TOKEN \
             -e OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_TOKEN \
@@ -829,6 +846,9 @@ jobs:
             -e OPENMATES_DATA_WORKFLOW_RUNTIME_DATABASE_URL -e OPENMATES_DATA_WORKFLOW_RUNTIME_TOKEN \
             -e OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_DATABASE_URL -e OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_TOKEN \
             -e OPENMATES_DATA_CHAT_QUEUE_DISPATCH_DATABASE_URL -e OPENMATES_DATA_CHAT_QUEUE_DISPATCH_TOKEN \
+            -e OPENMATES_DATA_CHAT_QUEUE_REVISION_DATABASE_URL -e OPENMATES_DATA_CHAT_QUEUE_REVISION_TOKEN \
+            -e OPENMATES_DATA_CHAT_METADATA_RECOVERY_DATABASE_URL -e OPENMATES_DATA_CHAT_METADATA_RECOVERY_TOKEN \
+            -e OPENMATES_DATA_EMBED_VERSION_DATABASE_URL -e OPENMATES_DATA_EMBED_VERSION_TOKEN \
             -e OPENMATES_DATA_CHAT_ARCHIVE_DATABASE_URL -e OPENMATES_DATA_CHAT_ARCHIVE_TOKEN \
             -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \
             -e OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL -e "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=$sync_token" \

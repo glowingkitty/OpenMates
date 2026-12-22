@@ -8,3 +8,8 @@
 mod support;
 
 mod chat_recovery_status;
+mod sub_chat_orchestration;
+mod chat_metadata_recovery;
+mod chat_queue_revision;
+mod embed_version;
+mod storage_billing;

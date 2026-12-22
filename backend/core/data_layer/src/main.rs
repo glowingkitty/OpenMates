@@ -16,7 +16,9 @@ mod chat_archive;
 mod chat_cleanup_gate;
 mod chat_message_window;
 mod chat_model_preferences;
+mod chat_metadata_recovery;
 mod chat_queue_dispatch;
+mod chat_queue_revision;
 mod chat_queue_reads;
 mod chat_recovery_status;
 mod chat_sync_changes;
@@ -24,6 +26,7 @@ mod chat_sync_feed;
 mod chat_sync_retention;
 mod email_feedback;
 mod embed_scoped_reads;
+mod embed_version;
 mod health_event_write;
 mod health_events;
 mod inference_dispatch_receipt;
@@ -54,7 +57,9 @@ mod reminder_system_write;
 mod reminders;
 mod server_admin_grants;
 mod session_revocation;
+mod sub_chat_orchestration;
 mod specification_writer;
+mod storage_billing;
 mod storage_metering;
 mod sync_commit_hints;
 mod upload_image_index;
@@ -462,6 +467,14 @@ async fn run() -> Result<(), StartupError> {
         let pool = postgres::connect_read_write_workload(&url, 4).await?;
         router = router.merge(personal_refund::router(pool, token));
     }
+    if let Some(url) = optional_secret("OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(sub_chat_orchestration::router(pool, token));
+    }
     if let Some(url) = optional_secret("OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL")? {
         let token = register_token(
             "OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_TOKEN",
@@ -550,6 +563,14 @@ async fn run() -> Result<(), StartupError> {
         let pool = postgres::connect_read_workload(&url, 4).await?;
         router = router.merge(storage_metering::router(pool, token));
     }
+    if let Some(url) = optional_secret("OPENMATES_DATA_STORAGE_BILLING_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_STORAGE_BILLING_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(storage_billing::router(pool, token));
+    }
     if let Some(url) = optional_secret("OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_DATABASE_URL")? {
         let token = register_token(
             "OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_TOKEN",
@@ -607,6 +628,27 @@ async fn run() -> Result<(), StartupError> {
         )?;
         let pool = postgres::connect_read_write_workload(&url, 4).await?;
         router = router.merge(chat_queue_dispatch::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_QUEUE_REVISION_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_CHAT_QUEUE_REVISION_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(chat_queue_revision::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_METADATA_RECOVERY_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_CHAT_METADATA_RECOVERY_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(chat_metadata_recovery::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_EMBED_VERSION_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_EMBED_VERSION_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(embed_version::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_ANONYMOUS_USAGE_DATABASE_URL")? {
         let token = register_token("OPENMATES_DATA_ANONYMOUS_USAGE_TOKEN", &mut workload_tokens)?;

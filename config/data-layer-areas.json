@@ -318,6 +318,27 @@
         }
       ]
     },
+    "chat-metadata-recovery": {
+      "list_settings": {},
+      "migration_through": "0073_chat_metadata_recovery.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_METADATA_RECOVERY_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_METADATA_RECOVERY_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_metadata_recovery",
+          "database_url_env": "OPENMATES_DATA_CHAT_METADATA_RECOVERY_DATABASE_URL",
+          "login": "openmates_chat_metadata_recovery",
+          "token_env": "OPENMATES_DATA_CHAT_METADATA_RECOVERY_TOKEN"
+        }
+      ]
+    },
     "chat-queue-dispatch": {
       "list_settings": {},
       "migration_through": "0058_chat_queue_follower_proof_names.sql",
@@ -360,6 +381,27 @@
           "database_url_env": "OPENMATES_DATA_CHAT_QUEUE_READ_DATABASE_URL",
           "login": "openmates_chat_queue_reader",
           "token_env": "OPENMATES_DATA_CHAT_QUEUE_READ_TOKEN"
+        }
+      ]
+    },
+    "chat-queue-revision": {
+      "list_settings": {},
+      "migration_through": "0072_chat_queue_revision.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_QUEUE_REVISION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_QUEUE_REVISION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_queue_revision",
+          "database_url_env": "OPENMATES_DATA_CHAT_QUEUE_REVISION_DATABASE_URL",
+          "login": "openmates_chat_queue_revision",
+          "token_env": "OPENMATES_DATA_CHAT_QUEUE_REVISION_TOKEN"
         }
       ]
     },
@@ -455,6 +497,27 @@
           "database_url_env": "OPENMATES_DATA_EMBED_SCOPED_READ_DATABASE_URL",
           "login": "openmates_embed_scoped_reader",
           "token_env": "OPENMATES_DATA_EMBED_SCOPED_READ_TOKEN"
+        }
+      ]
+    },
+    "embed-version": {
+      "list_settings": {},
+      "migration_through": "0066_team_key_lifecycle.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_EMBED_VERSION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_EMBED_VERSION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_embed_version",
+          "database_url_env": "OPENMATES_DATA_EMBED_VERSION_DATABASE_URL",
+          "login": "openmates_embed_version",
+          "token_env": "OPENMATES_DATA_EMBED_VERSION_TOKEN"
         }
       ]
     },
@@ -853,6 +916,27 @@
         }
       ]
     },
+    "storage-billing": {
+      "list_settings": {},
+      "migration_through": "0070_storage_billing.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_STORAGE_BILLING_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_STORAGE_BILLING_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_storage_billing",
+          "database_url_env": "OPENMATES_DATA_STORAGE_BILLING_DATABASE_URL",
+          "login": "openmates_storage_billing",
+          "token_env": "OPENMATES_DATA_STORAGE_BILLING_TOKEN"
+        }
+      ]
+    },
     "storage-metering": {
       "list_settings": {},
       "migration_through": "0049_storage_usage_metering.sql",
@@ -871,6 +955,27 @@
           "database_url_env": "OPENMATES_DATA_STORAGE_METERING_DATABASE_URL",
           "login": "openmates_storage_metering",
           "token_env": "OPENMATES_DATA_STORAGE_METERING_TOKEN"
+        }
+      ]
+    },
+    "sub-chat-orchestration": {
+      "list_settings": {},
+      "migration_through": "0069_sub_chat_orchestration_billing.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_SUB_CHAT_ORCHESTRATION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_SUB_CHAT_ORCHESTRATION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_sub_chat_orchestration",
+          "database_url_env": "OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_DATABASE_URL",
+          "login": "openmates_sub_chat_orchestration",
+          "token_env": "OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_TOKEN"
         }
       ]
     },
@@ -1289,7 +1394,13 @@
     "0062_chat_archive.sql",
     "0063_workflow_runtime_delivery.sql",
     "0064_workflow_authoring_commit.sql",
-    "0065_account_settings.sql"
+    "0065_account_settings.sql",
+    "0066_team_key_lifecycle.sql",
+    "0068_sub_chat_orchestration_roots.sql",
+    "0069_sub_chat_orchestration_billing.sql",
+    "0070_storage_billing.sql",
+    "0072_chat_queue_revision.sql",
+    "0073_chat_metadata_recovery.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

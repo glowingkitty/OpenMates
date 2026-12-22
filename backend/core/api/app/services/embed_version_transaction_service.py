@@ -7,9 +7,18 @@ import logging
 import os
 import re
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any, TypedDict
 
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
+
 logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def embed_version_rust_client() -> LoopBoundClient | None:
+    """Rust data-layer client for the ported embed-version operations, or None for the extension."""
+    return create_client("OPENMATES_EMBED_VERSION_BACKEND", "OPENMATES_DATA_EMBED_VERSION_TOKEN")
 
 HOSTED_PROJECT_EMBED_ID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"

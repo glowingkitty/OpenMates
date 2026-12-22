@@ -403,6 +403,16 @@ AREAS = {
         "rust": {"OPENMATES_PERSONAL_REFUND_BACKEND": "rust"},
         "directus": {"OPENMATES_PERSONAL_REFUND_BACKEND": "directus"},
     },
+    "sub-chat-orchestration": {
+        "migration_through": "0069_sub_chat_orchestration_billing.sql",
+        "workloads": (
+            Workload("openmates_sub_chat_orchestration", "om_data_sub_chat_orchestration",
+                     "OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_DATABASE_URL",
+                     "OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_SUB_CHAT_ORCHESTRATION_BACKEND": "rust"},
+        "directus": {"OPENMATES_SUB_CHAT_ORCHESTRATION_BACKEND": "directus"},
+    },
     "account-session-refresh": {
         "migration_through": "0057_account_session_account_key.sql",
         "workloads": (
@@ -491,6 +501,15 @@ AREAS = {
         "rust": {"OPENMATES_STORAGE_METERING_BACKEND": "rust"},
         "directus": {"OPENMATES_STORAGE_METERING_BACKEND": "directus"},
     },
+    "storage-billing": {
+        "migration_through": "0070_storage_billing.sql",
+        "workloads": (
+            Workload("openmates_storage_billing", "om_data_storage_billing",
+                     "OPENMATES_DATA_STORAGE_BILLING_DATABASE_URL", "OPENMATES_DATA_STORAGE_BILLING_TOKEN"),
+        ),
+        "rust": {"OPENMATES_STORAGE_BILLING_BACKEND": "rust"},
+        "directus": {"OPENMATES_STORAGE_BILLING_BACKEND": "directus"},
+    },
     "personal-charge-write": {
         "migration_through": "0050_personal_charge_writer.sql",
         "workloads": (
@@ -553,6 +572,34 @@ AREAS = {
         ),
         "rust": {"OPENMATES_CHAT_QUEUE_DISPATCH_BACKEND": "rust"},
         "directus": {"OPENMATES_CHAT_QUEUE_DISPATCH_BACKEND": "directus"},
+    },
+    "chat-queue-revision": {
+        "migration_through": "0072_chat_queue_revision.sql",
+        "workloads": (
+            Workload("openmates_chat_queue_revision", "om_data_chat_queue_revision",
+                     "OPENMATES_DATA_CHAT_QUEUE_REVISION_DATABASE_URL", "OPENMATES_DATA_CHAT_QUEUE_REVISION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_QUEUE_REVISION_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_QUEUE_REVISION_BACKEND": "directus"},
+    },
+    "chat-metadata-recovery": {
+        "migration_through": "0073_chat_metadata_recovery.sql",
+        "workloads": (
+            Workload("openmates_chat_metadata_recovery", "om_data_chat_metadata_recovery",
+                     "OPENMATES_DATA_CHAT_METADATA_RECOVERY_DATABASE_URL",
+                     "OPENMATES_DATA_CHAT_METADATA_RECOVERY_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_METADATA_RECOVERY_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_METADATA_RECOVERY_BACKEND": "directus"},
+    },
+    "embed-version": {
+        "migration_through": "0066_team_key_lifecycle.sql",
+        "workloads": (
+            Workload("openmates_embed_version", "om_data_embed_version",
+                     "OPENMATES_DATA_EMBED_VERSION_DATABASE_URL", "OPENMATES_DATA_EMBED_VERSION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_EMBED_VERSION_BACKEND": "rust"},
+        "directus": {"OPENMATES_EMBED_VERSION_BACKEND": "directus"},
     },
     "anonymous-usage": {
         "migration_through": "0059_anonymous_usage.sql",

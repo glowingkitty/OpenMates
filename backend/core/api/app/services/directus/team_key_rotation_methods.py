@@ -14,6 +14,7 @@ import os
 from typing import Any
 
 from backend.core.api.app.services import pq_envelope_service as pq
+from backend.core.api.app.services.embed_version_transaction_service import embed_version_rust_client
 from backend.core.api.app.services.directus.team_methods import (
     ACTIVE_STATUS,
     TeamMethods,
@@ -156,16 +157,16 @@ class TeamKeyRotationMethods:
         token = os.getenv("INTERNAL_API_SHARED_TOKEN")
         if not token:
             raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for Team key rotation")
-        response = await self.directus._make_api_request(
-            "POST",
-            f"{self.directus.base_url.rstrip('/')}/embed-version-transaction/team-key-rotation",
-            headers={"X-Internal-Service-Token": token},
-            json={
-                **upload,
-                "team_hash": hash_id(team_id),
-                "actor_user_hash": hash_id(actor_user_id),
-            },
-        )
+        payload = {**upload, "team_hash": hash_id(team_id), "actor_user_hash": hash_id(actor_user_id)}
+        if (rust := embed_version_rust_client()) is not None:
+            response = await rust.post("/internal/v1/embed-version/team-key-rotation", json=payload)
+        else:
+            response = await self.directus._make_api_request(
+                "POST",
+                f"{self.directus.base_url.rstrip('/')}/embed-version-transaction/team-key-rotation",
+                headers={"X-Internal-Service-Token": token},
+                json=payload,
+            )
         if response.status_code == 403:
             raise TeamPermissionError("Team permission denied")
         if response.status_code in {400, 409}:
