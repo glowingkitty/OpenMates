@@ -52,7 +52,7 @@ fn category(key: &str) -> &'static str {
     } else if key.starts_with("CELERY_")
         || key.ends_with("_CONCURRENCY")
         || key.ends_with("_MEMORY_LIMIT")
-        || matches!(key, "GIT_WORK_DIR" | "DOCKER_GID" | "TUNNEL_TRIGGER_SECRET")
+        || matches!(key, "GIT_WORK_DIR" | "DOCKER_GID")
     {
         "advanced"
     } else if key.starts_with("SECRET__GOOGLE__OAUTH_")

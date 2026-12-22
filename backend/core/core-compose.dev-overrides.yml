@@ -32,7 +32,6 @@ services:
       - ../../backend/config:/config
       - ../../.cursor:/app/.cursor
       - ../../test-results:/app/test-results
-      - /home/superdev/.local/bin/cloudflared:/usr/local/bin/cloudflared:ro
     image: null
     extra_hosts: null
   cms:

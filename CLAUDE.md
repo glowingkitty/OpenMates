@@ -6,6 +6,13 @@ This file is always loaded: keep it short. Domain rules in `.claude/rules/` load
 automatically when you read files matching their `paths:`; read one explicitly
 when a skill or this file points to it.
 
+## Hard rule: no tunnels, no unapproved external traffic (owner, 22 Dec)
+Never use Cloudflare (tunnels, Workers, DNS, CDN, `cloudflared`, `trycloudflare`) or
+any other tunnel/relay service (ngrok, localtunnel, etc.), and never send traffic to an
+external service, without Marco's explicit consent in his own words. To reach the dev
+server from outside, use DNS subdomains + Caddy, and only after Marco approves.
+`.claude/hooks/bash-guard.sh` and the host-level guard block such commands.
+
 ## Repository
 - Web: Svelte 5/TypeScript in `frontend/apps/web_app`, `frontend/packages/ui`.
 - Backend: Python/FastAPI in `backend/apps`, `backend/core`, `backend/shared`.

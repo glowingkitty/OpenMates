@@ -17,7 +17,6 @@ services:
       MONITORING_URL: http://openobserve:5080
       DRAGONFLY_PASSWORD: ${DRAGONFLY_PASSWORD}
       INTERNAL_API_SHARED_TOKEN: ${INTERNAL_API_SHARED_TOKEN}
-      TUNNEL_TRIGGER_SECRET: ${TUNNEL_TRIGGER_SECRET}
       SERVER_ENVIRONMENT: ${SERVER_ENVIRONMENT}
       CELERY_INTERACTIVE_SPEECH: ${CELERY_INTERACTIVE_SPEECH:-1}
       OPENMATES_CLOUD_OVERLAY_ENABLED: ${OPENMATES_CLOUD_OVERLAY_ENABLED:-false}
@@ -44,7 +43,6 @@ services:
       - ../../backend/config:/config
       - ../../.cursor:/app/.cursor
       - ../../test-results:/app/test-results
-      - /home/superdev/.local/bin/cloudflared:/usr/local/bin/cloudflared:ro
     networks:
       - openmates
     depends_on:
