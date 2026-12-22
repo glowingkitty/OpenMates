@@ -390,7 +390,7 @@ async fn seed_team(parity: &Parity) -> String {
              INSERT INTO team_memberships (id, hashed_team_id, hashed_user_id, status, role)
                VALUES (gen_random_uuid(), '{TEAM}', '{hash}', 'active', 'owner');
              INSERT INTO team_credit_accounts (id, hashed_team_id, encrypted_balance, balance_credits,
-                 version, updated_at) VALUES (gen_random_uuid(), '{TEAM}', 'x', 10, 1, 0);"
+                 version, updated_at) VALUES ('7a1c0000-0000-4000-8000-0000005b00ac', '{TEAM}', 'x', 10, 1, 0);"
         ))
         .await;
     hash

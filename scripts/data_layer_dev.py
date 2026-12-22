@@ -622,7 +622,7 @@ AREAS = {
         "directus": {"OPENMATES_CHAT_RECOVERY_PRODUCERS_BACKEND": "directus"},
     },
     "embed-version": {
-        "migration_through": "0067_embed_revisions.sql",
+        "migration_through": "0086_embed_epoch_check.sql",
         "workloads": (
             Workload("openmates_embed_version", "om_data_embed_version",
                      "OPENMATES_DATA_EMBED_VERSION_DATABASE_URL", "OPENMATES_DATA_EMBED_VERSION_TOKEN"),

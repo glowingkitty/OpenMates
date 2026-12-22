@@ -230,11 +230,12 @@ fn head_row(embed: &str, version: u32, snapshot: Option<&str>, patch: Option<&st
     )
 }
 
+/// The row id is derived from the embed id: replies echo it, so both runs must store the same one.
 fn embed_head(embed: &str, app: &str, skill: &str, version: u32, hash_value: &str) -> String {
     format!(
         "INSERT INTO embeds (id, embed_id, hashed_embed_id, hashed_chat_id, encrypted_type, status, hashed_user_id, app_id, skill_id,
                             is_private, is_shared, encrypted_content, version_number, encryption_mode, content_hash, created_at, updated_at)
-           VALUES (gen_random_uuid(), '{embed}', '{}', '{}', 'OMT.type', 'finished', '{ACTOR}', '{app}', '{skill}',
+           VALUES (md5('parity-embed:{embed}')::uuid, '{embed}', '{}', '{}', 'OMT.type', 'finished', '{ACTOR}', '{app}', '{skill}',
                    true, false, 'OMDC.head-before', {version}, 'client', '{hash_value}', 1700000000, 1700000000);",
         hash(embed),
         hash(CHAT)
