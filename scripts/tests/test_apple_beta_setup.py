@@ -130,3 +130,27 @@ def test_submission_links_only_the_event_group_and_does_not_duplicate_review(aut
     build["attributes"]["buildAudienceType"] = "INTERNAL_ONLY"
     with pytest.raises(RuntimeError, match="eligible"):
         beta.submit_build(store, build, detail, "event")
+
+
+def test_public_link_opens_only_the_event_group_at_apples_tester_maximum():
+    store = Store()
+    store.groups = [{"id": "internal", "attributes": {"name": beta.GROUP, "isInternalGroup": True}},
+                    {"id": "event", "attributes": {"name": beta.GROUP, "isInternalGroup": False, "publicLinkEnabled": False}}]
+    patched = []
+
+    def change(kind, attributes, *, resource_id=None, app_id=None):
+        assert kind == "betaGroups" and resource_id == "event"
+        patched.append(attributes)
+        store.groups[1]["attributes"].update(attributes, publicLink="https://testflight.apple.com/join/EXAMPLE1")
+
+    store.change = change
+    report = beta.prepare(store, "", {"publicLink": True})
+    assert patched == [{"publicLinkEnabled": True, "publicLinkLimitEnabled": True, "publicLinkLimit": 10000}]
+    assert report["public_link"] == [{"url": "https://testflight.apple.com/join/EXAMPLE1", "limit_enabled": True, "limit": 10000}]
+    beta.prepare(store, "", {"publicLink": True})
+    assert len(patched) == 1
+
+
+def test_public_link_requires_the_event_group():
+    with pytest.raises(RuntimeError):
+        beta.prepare(Store(), "", {"publicLink": True})

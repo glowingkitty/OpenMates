@@ -18,7 +18,9 @@ APPLE_API = "https://api.appstoreconnect.apple.com/v1/"
 INFO_FIELDS = ("description", "feedbackEmail", "marketingUrl", "privacyPolicyUrl")
 CONTACT_FIELDS = ("contactFirstName", "contactLastName", "contactEmail", "contactPhone")
 REVIEW_FIELDS = ("notes", "demoAccountName", "demoAccountPassword")
-OTHER_FIELDS = ("createGroup", "contactEmail", "whatsNew", "submitVersion")
+OTHER_FIELDS = ("createGroup", "publicLink", "contactEmail", "whatsNew", "submitVersion")
+# Apple's maximum number of external testers per app; the public link uses all of it (owner, 22 Dec).
+PUBLIC_LINK_LIMIT = 10000
 KEY_ID = re.compile(r"[a-zA-Z0-9-]{1,64}")
 
 
@@ -85,9 +87,9 @@ def validate(request):
     if not isinstance(fields, dict) or fields.keys() - set(INFO_FIELDS + REVIEW_FIELDS + OTHER_FIELDS):
         raise ValueError("Unexpected beta metadata field")
     for key, value in fields.items():
-        if key == "createGroup":
+        if key in ("createGroup", "publicLink"):
             if value is not True:
-                raise ValueError("External group creation requires true")
+                raise ValueError("External group creation and the public link require true")
         elif not isinstance(value, str) or not value.strip() or len(value) > 4000:
             raise ValueError("Invalid beta metadata field value")
     if ("demoAccountName" in fields) != ("demoAccountPassword" in fields):
@@ -193,6 +195,18 @@ def build_summary(api, app_id, number, locale, whats_new, submission=None):
     return {"number": number, "found": False}
 
 
+def enable_public_link(api, groups):
+    """Open the event group to anyone with the link, up to Apple's tester maximum."""
+    event_groups = [item for item in groups if item["attributes"]["isInternalGroup"] is False
+                    and item["attributes"]["name"] == GROUP]
+    if len(event_groups) != 1:
+        raise RuntimeError("The event group must exist exactly once before its public link is enabled")
+    attributes = event_groups[0]["attributes"]
+    wanted = {"publicLinkEnabled": True, "publicLinkLimitEnabled": True, "publicLinkLimit": PUBLIC_LINK_LIMIT}
+    if any(attributes.get(key) != value for key, value in wanted.items()):
+        api.change("betaGroups", wanted, resource_id=event_groups[0]["id"])
+
+
 def prepare(api, build, fields):
     [app] = api.list("apps", query={"filter[bundleId]": BUNDLE})
     app_id = app["id"]
@@ -226,6 +240,9 @@ def prepare(api, build, fields):
     ):
         api.change("betaGroups", {"name": GROUP, "isInternalGroup": False, "publicLinkEnabled": False}, app_id=app_id)
         groups = api.list(groups_path)
+    if fields.get("publicLink"):
+        enable_public_link(api, groups)
+        groups = api.list(groups_path)
 
     review_fields = CONTACT_FIELDS + REVIEW_FIELDS + ("demoAccountRequired",)
     report = {
@@ -238,6 +255,12 @@ def prepare(api, build, fields):
                              for item in localizations},
         "review_information": {key: bool(review["attributes"].get(key)) for key in review_fields},
     }
+    # The public TestFlight link is meant to be shared, so its URL may be reported.
+    report["public_link"] = [{"url": item["attributes"].get("publicLink"),
+                              "limit_enabled": item["attributes"].get("publicLinkLimitEnabled"),
+                              "limit": item["attributes"].get("publicLinkLimit")}
+                             for item in groups if item["attributes"]["isInternalGroup"] is False
+                             and item["attributes"]["name"] == GROUP and item["attributes"].get("publicLinkEnabled")]
     if review_patch and missing_contact:
         report["review_update_pending_contact"] = missing_contact
     try:

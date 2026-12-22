@@ -150190,7 +150190,7 @@ assertions:
       surface: gui.web
     - &id18893
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 587
+      line: 590
       name: responsive landing composition fits ${device} in English and German
       surface: gui.web
     - &id18894
@@ -150298,7 +150298,7 @@ assertions:
       surface: gui.web
     - &id18906
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 252
+      line: 255
       name: 320px reduced-motion landing offers language-only settings and all event/social
         links
       surface: gui.web
@@ -150375,13 +150375,13 @@ assertions:
       surface: gui.web
     - &id18920
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 252
+      line: 255
       name: 320px reduced-motion landing offers language-only settings and all event/social
         links
       surface: gui.web
     - &id18921
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 587
+      line: 590
       name: responsive landing composition fits ${device} in English and German
       surface: gui.web
     - &id18922
@@ -150741,11 +150741,11 @@ assertions:
     current_direct_proof: false
   marketing-landing.public-content:
     specification: feature.marketing-landing@12
-    fingerprint: 2d95fc03daf58020ce9644235b0fc9bfa0ad5b07dec5ff170318610970bc14be
+    fingerprint: 62de921c13aac9f9eadf3acf18afac1a17d8ef70da159c36ce6921a313343522
     direct_tests:
     - &id18959
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 252
+      line: 255
       name: 320px reduced-motion landing offers language-only settings and all event/social
         links
       surface: gui.web
@@ -150908,34 +150908,34 @@ assertions:
       surface: gui.web
     - &id18981
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 252
+      line: 255
       name: 320px reduced-motion landing offers language-only settings and all event/social
         links
       surface: gui.web
     - &id18982
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 347
+      line: 350
       name: landing swipe release carries momentum without pausing (${width}px)
       surface: gui.web
     - &id18983
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 411
+      line: 414
       name: landing app rail selects, pauses, resumes and accepts manual input
       surface: gui.web
     - &id18984
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 503
+      line: 506
       name: landing rail highlight crosses the speed-label center symmetrically at
         ${width}px
       surface: gui.web
     - &id18985
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 540
+      line: 543
       name: landing app rail crosses its automatic loop without a visible seam
       surface: gui.web
     - &id18986
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 587
+      line: 590
       name: responsive landing composition fits ${device} in English and German
       surface: gui.web
     - &id18987
@@ -151052,13 +151052,13 @@ assertions:
       surface: gui.web
     - &id18998
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 252
+      line: 255
       name: 320px reduced-motion landing offers language-only settings and all event/social
         links
       surface: gui.web
     - &id18999
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 587
+      line: 590
       name: responsive landing composition fits ${device} in English and German
       surface: gui.web
     - &id19000
@@ -151178,7 +151178,7 @@ assertions:
     current_direct_proof: false
   marketing-landing.honest-claims:
     specification: feature.marketing-landing@12
-    fingerprint: c8fca38c524e7c9886384173f04e648294559cd49ef96683d28fb064f2e84a89
+    fingerprint: 4be36662671c00cfdc1d111d3c4cb4a845da99f2b768bafda03e41e80b2fa06b
     direct_tests: []
     supporting_tests: []
     tests: []
@@ -151222,23 +151222,23 @@ assertions:
       surface: gui.web
     - &id19015
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 347
+      line: 350
       name: landing swipe release carries momentum without pausing (${width}px)
       surface: gui.web
     - &id19016
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 411
+      line: 414
       name: landing app rail selects, pauses, resumes and accepts manual input
       surface: gui.web
     - &id19017
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 503
+      line: 506
       name: landing rail highlight crosses the speed-label center symmetrically at
         ${width}px
       surface: gui.web
     - &id19018
       path: frontend/apps/web_app/tests/components/marketing-landing.spec.ts
-      line: 540
+      line: 543
       name: landing app rail crosses its automatic loop without a visible seam
       surface: gui.web
     - &id19019

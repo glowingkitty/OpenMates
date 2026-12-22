@@ -15,6 +15,8 @@ def main():
     parser.add_argument("--build", default="", help="Optional iPhone build number to inspect")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--apply", action="store_true", help="Read proposed beta metadata JSON from stdin and save it")
+    action.add_argument("--enable-public-link", action="store_true",
+                        help="Turn on the 40C3 group's public TestFlight link at Apple's tester maximum")
     action.add_argument("--submit-version", help="Submit the exact iPhone version and --build to 40C3 beta review")
     args = parser.parse_args()
     try:
@@ -28,6 +30,8 @@ def main():
             parser.error("Invalid beta metadata JSON")
         if args.submit_version:
             fields = {"submitVersion": args.submit_version}
+        elif args.enable_public_link:
+            fields = {"publicLink": True}
         elif isinstance(fields, dict) and "submitVersion" in fields:
             parser.error("Submission requires --submit-version and --build")
         local_config = apple_remote.load_local_config()

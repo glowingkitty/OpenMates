@@ -584,9 +584,10 @@
       <div id="testflight-signup" class="newsletter-reveal" data-testid="landing-newsletter-reveal" data-reveal><NewsletterSignup {apiBaseUrl} {websiteBaseUrl} language={chosenLanguage === 'de' ? 'de' : 'en'} /></div>
 
       <div class="publication-area">
+        <!-- Owner, 22 Dec: no upcoming events means no events row at all, not an empty-state line. -->
+        {#if events.length}
         <section class="publication-row" aria-labelledby="events-title" data-testid="landing-events" data-reveal>
           <div class="publication-intro"><h2 id="events-title">{copy.eventsTitle}</h2><p>{copy.eventsBody}</p></div>
-          {#if events.length}
             <div class="event-cards" data-testid="landing-event-cards">
               {#each events as item (item.id)}
                 <a class="publication-card" href={item.href} target="_blank" rel="noopener noreferrer" data-testid="landing-event-card">
@@ -595,8 +596,8 @@
                 </a>
               {/each}
             </div>
-          {:else}<p class="empty-publication">{copy.eventsEmpty}</p>{/if}
         </section>
+        {/if}
         <section class="publication-row" aria-labelledby="news-title" data-testid="landing-news" data-reveal>
           <div class="publication-intro"><h2 id="news-title">{copy.newsTitle}</h2><p>{copy.newsBody}</p><a class="text-link" href={siteUrl('/news')}>{copy.newsBrowse}</a></div>
           {#if news.length}<div class="publication-cards">{#each news.slice(0, 2) as item (item.id)}<a class="publication-card" href={item.href}>{#if item.image}<img src={proxyImage(item.image, 640)} alt="" loading="lazy" />{/if}<div class="card-copy">{#if item.label}<span class="card-label">{item.label}</span>{/if}<h3>{item.title}</h3>{#if item.description}<p>{item.description}</p>{/if}</div></a>{/each}</div>{:else}<a class="empty-publication" href={siteUrl('/news')}>{copy.newsEmpty} ↗</a>{/if}

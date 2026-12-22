@@ -124,9 +124,9 @@ public_content:
     reach the real app event detail while the SEO document remains readable to crawlers.
 - id: public-website-content-and-empty-events
   given: News releases and blog posts are published, and all events have finished.
-  when: Sam visits the website news, blog and privacy/terms pages and scrolls to events.
+  when: Sam visits the website news, blog and privacy/terms pages and scrolls past the newsletter.
   then: News and blog retain their published content, legal pages show the full readable documents without a chat
-    shell, and events show an honest empty state.
+    shell, and the events row is left out entirely, with no empty-state line.
 - id: honest-press-facing-claims
   given: The privacy, workflow and devices sections are shown in English and German.
   when: A journalist reads each section after its story completes.

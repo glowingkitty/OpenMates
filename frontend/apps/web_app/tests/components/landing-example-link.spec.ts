@@ -61,7 +61,8 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 1440, hei
         await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
       }
     }
-    for (const id of ['landing-newsletter-reveal', 'landing-events', 'landing-news', 'landing-blog']) {
+    await expect(page.getByTestId('landing-events')).toHaveCount(0);
+    for (const id of ['landing-newsletter-reveal', 'landing-news', 'landing-blog']) {
       const section = page.getByTestId(id);
       await section.scrollIntoViewIfNeeded();
       await expect(section).toHaveClass(/revealed/);

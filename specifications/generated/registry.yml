@@ -976,7 +976,7 @@ specifications:
     version: 12
     status: draft
     path: features/marketing-landing
-    fingerprint: a22110dc61eb151c3f14c9daee6d3131f8bc5f5ecc0f3fb48e0abc21dce32166
+    fingerprint: a2291519feaff311e1495bac59bb631cf050c45f7ec1f8ada819b7fcebecf246
     required_applies_to:
     - gui.web
   feature.message-highlights:
@@ -13054,7 +13054,7 @@ assertions:
     specification: feature.marketing-landing@12
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 2d95fc03daf58020ce9644235b0fc9bfa0ad5b07dec5ff170318610970bc14be
+    fingerprint: 62de921c13aac9f9eadf3acf18afac1a17d8ef70da159c36ce6921a313343522
     required_applies_to:
     - gui.web
   marketing-landing.hero-app-rail:
@@ -13082,7 +13082,7 @@ assertions:
     specification: feature.marketing-landing@12
     specification_id: feature.marketing-landing
     type: invariant
-    fingerprint: c8fca38c524e7c9886384173f04e648294559cd49ef96683d28fb064f2e84a89
+    fingerprint: 4be36662671c00cfdc1d111d3c4cb4a845da99f2b768bafda03e41e80b2fa06b
     required_applies_to:
     - gui.web
   marketing-landing.capability-rail-and-prompts:
