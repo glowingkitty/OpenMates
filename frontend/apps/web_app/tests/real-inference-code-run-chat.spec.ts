@@ -1,0 +1,98 @@
+// proof-video: not_required reason=visual_smoke_not_needed (the Playwright video and the named screenshots cover each state)
+/* eslint-disable @typescript-eslint/no-require-imports -- spec helpers are CommonJS, shared with other specs */
+export {};
+
+/**
+ * Real-inference Code Run in a chat (real_inference CI group: isolated stack, real
+ * model on the lane's Anthropic-first default, real E2B sandbox).
+ *
+ * TASK-4933: the chat's "Run" card stayed "Processing…" after the reply finished and
+ * the reply's quoted output showed as an empty "Code snippet" card. A first run and a
+ * follow-up run must each close their card with the exit code and the real output,
+ * and the reply must show that output.
+ *
+ * Specification: code-run.execution.stream-status-visible, code-run.e2b.upload-consent.
+ * Run: ci_coordinator.py submit --mode e2e --spec real-inference-code-run-chat.spec.ts
+ */
+
+import type { Locator, Page, TestInfo } from '@playwright/test';
+
+const { requireRealInference } = require('./helpers/real-inference-guard');
+const { useRealInferenceDefaultModel } = require('./helpers/real-inference-release');
+const { test, expect, attachConsoleListeners, attachNetworkListeners } = require('./console-monitor');
+const { configureCloudSignupUiForCi, createSignupLogger, getTestAccount } = require('./signup-flow-helpers');
+const { loginToTestAccount, waitForChatReady, startNewChat, sendMessage, deleteActiveChat } = require('./helpers/chat-test-helpers');
+const { skipWithoutCredentials } = require('./helpers/env-guard');
+
+requireRealInference('code run chat', process.env.PLAYWRIGHT_TEST_BASE_URL ?? 'http://localhost:5173');
+useRealInferenceDefaultModel(test);
+
+const { email, password, otpKey } = getTestAccount();
+const TURN_TIMEOUT = 180_000;
+
+async function shot(page: Page, info: TestInfo, name: string, target?: Locator): Promise<void> {
+	await info.attach(name, { body: await (target ?? page).screenshot(), contentType: 'image/png' });
+}
+
+async function allowUploadIfAsked(page: Page): Promise<void> {
+	// The code skill asks once per account before code goes to E2B; a retry reuses the account.
+	const allow = page.getByTestId('e2b-consent-allow');
+	const answered = page.getByTestId('e2b-consent-answered');
+	const runCard = page.getByTestId('code-run-details');
+	await expect(allow.or(answered).or(runCard).first()).toBeVisible({ timeout: 90_000 });
+	if (await allow.isVisible()) await allow.click();
+}
+
+async function expectFinishedRun(page: Page, index: number, output: string): Promise<Locator> {
+	const card = page.getByTestId('code-run-details').nth(index);
+	await expect(card).toHaveAttribute('data-run-status', 'finished', { timeout: TURN_TIMEOUT });
+	await expect(card.getByTestId('code-run-command')).toContainText('python');
+	await expect(card.getByTestId('code-run-result')).toContainText('exit 0');
+	await expect(card.getByTestId('code-run-output')).toContainText(output);
+	return card;
+}
+
+async function expectReplyShows(page: Page, output: string): Promise<void> {
+	const reply = page.getByTestId('message-assistant').last();
+	// The whole turn is over: no card of this chat is still processing.
+	await expect(page.locator('[data-testid="code-run-details"][data-run-status="processing"]')).toHaveCount(0, { timeout: TURN_TIMEOUT });
+	await expect(reply).toContainText(output, { timeout: TURN_TIMEOUT });
+	// A quoted output is never an empty code card.
+	for (const preview of await reply.getByTestId('embed-preview').all()) {
+		await expect(preview).not.toHaveText(/^\s*$/);
+	}
+}
+
+test.beforeEach(async ({ page }: { page: Page }, info: TestInfo) => {
+	skipWithoutCredentials(test, email, password, otpKey);
+	attachConsoleListeners(page, info);
+	attachNetworkListeners(page, info);
+	await configureCloudSignupUiForCi(page);
+});
+
+// contract-test: direct surface=gui.web assertions=code-run.execution.stream-status-visible,code-run.e2b.upload-consent
+test('a code run and a follow-up run each finish their Run card and show the output', async ({ page }: { page: Page }, info: TestInfo) => {
+	test.setTimeout(600_000);
+	const logStep = createSignupLogger('CODE_RUN_CHAT');
+	await loginToTestAccount(page, logStep, async () => undefined);
+	await waitForChatReady(page, logStep);
+	await startNewChat(page, logStep, async () => undefined);
+	try {
+		await sendMessage(page, 'Use the code runner to run this Python code and tell me its output: print(sum(range(1, 101)))', logStep, async () => undefined);
+		await allowUploadIfAsked(page);
+		const first = await expectFinishedRun(page, 0, '5050');
+		await expectReplyShows(page, '5050');
+		await expect(page.getByTestId('notification').filter({ hasText: 'Change saved offline' })).toHaveCount(0);
+		await shot(page, info, '01-first-run-card', first);
+		await shot(page, info, '02-first-run-reply');
+
+		await sendMessage(page, 'Now run it again with the code runner for the numbers 1 to 1000 and tell me the output.', logStep, async () => undefined);
+		const second = await expectFinishedRun(page, 1, '500500');
+		await expectReplyShows(page, '500500');
+		await expect(first).toHaveAttribute('data-run-status', 'finished');
+		await shot(page, info, '03-follow-up-run-card', second);
+		await shot(page, info, '04-follow-up-reply');
+	} finally {
+		await deleteActiveChat(page, logStep).catch(() => undefined);
+	}
+});

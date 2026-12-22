@@ -279,7 +279,7 @@ specifications:
     version: 3
     status: approved
     path: features/app-skills/code-run
-    fingerprint: 757044f7a62a4403cb979b756eb19a6978f038a25c7bdf268c807f2a8d9981b7
+    fingerprint: 2cce080670852e4c792c2f34114f44d0e253ecedff050aa3988f458220d30ad1
     required_applies_to:
     - rest_api
     - cli
@@ -5160,7 +5160,7 @@ assertions:
     specification: feature.app-skill.code-run@3
     specification_id: feature.app-skill.code-run
     type: behavior
-    fingerprint: 611bb91c0912888fa8dbedaa83860f193dd6e2fd744fa27918153c2473afd554
+    fingerprint: e8e9d0366ba180fcd8709c9ce5a6e395238f57ecd34dc4a49307e2cebd633c56
     required_applies_to:
     - rest_api
     - cli

@@ -26,7 +26,11 @@ from backend.shared.python_utils.metered_author_billing import code_execution_cr
 from backend.core.api.app.utils.secrets_manager import SecretsManager
 from backend.core.api.app.tasks.celery_config import app, get_worker_cache_service
 from backend.apps.code.run_cancellation import code_run_cancel_key
-from backend.apps.code.tasks.command_parent_embed import finalize_command_parent_embed, test_run_parent_payload
+from backend.apps.code.tasks.command_parent_embed import (
+    finalize_command_parent_embed,
+    inline_run_parent_payload,
+    test_run_parent_payload,
+)
 from backend.apps.code.tasks.test_result_embed import persist_test_result_embed, run_result_embed_id
 from backend.apps.code.tasks import cloud_command_execution as cloud_cmd
 from backend.apps.code.tasks.test_run_execution import execute_test_run, final_test_result
@@ -672,6 +676,14 @@ def _run_code_execution(execution_id: str, payload: dict[str, Any]) -> None:
                     test_parent, final_status, cache_service, guarded_output=completion.get("output")))
             except (RuntimeError, ValueError) as parent_exc:
                 logger.error("Test run card for %s not finalized: %s", execution_id, parent_exc, exc_info=True)
+        inline_parent = inline_run_parent_payload(payload)
+        if inline_parent:
+            # A plain run's "Run" card closes with the run and shows its output's last lines.
+            try:
+                run_async(finalize_command_parent_embed(
+                    inline_parent, final_status, cache_service, guarded_output=completion.get("output")))
+            except (RuntimeError, ValueError) as parent_exc:
+                logger.error("Run card for %s not finalized: %s", execution_id, parent_exc, exc_info=True)
         if payload.get("command_run"):
             completion = cloud_cmd.command_completion(completion, final_status, payload["command_run"])
             if payload.get("target_embed_id"):

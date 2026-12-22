@@ -3638,7 +3638,9 @@ export class GroupRenderer implements EmbedRenderer {
         if (item.contentRef?.startsWith("preview:")) {
           codeContent = item.code || "";
         } else {
-          codeContent = decodedContent?.code || "";
+          // A short fence the server left in the message text (stream: ref) has no
+          // stored embed; its own text is the content.
+          codeContent = decodedContent?.code || item.code || "";
         }
 
         if (codeContent) {
@@ -3913,8 +3915,9 @@ export class GroupRenderer implements EmbedRenderer {
         },
       );
     } else {
-      // Real embed - code comes from decodedContent (loaded from EmbedStore)
-      codeContent = decodedContent?.code || "";
+      // Real embed - code comes from decodedContent (loaded from EmbedStore). A short
+      // fence the server left in the message text (stream: ref) carries its own text.
+      codeContent = decodedContent?.code || item.code || "";
     }
 
     if (this.renderResultsViewCode(language, codeContent, target)) return;
@@ -4555,8 +4558,9 @@ export class GroupRenderer implements EmbedRenderer {
         "[GroupRenderer] Rendering preview code embed with inline code content",
       );
     } else {
-      // Real embed - code comes from decodedContent (loaded from EmbedStore)
-      codeContent = decodedContent?.code || "";
+      // Real embed - code comes from decodedContent (loaded from EmbedStore). A short
+      // fence the server left in the message text (stream: ref) carries its own text.
+      codeContent = decodedContent?.code || item.code || "";
     }
 
     if (this.renderResultsViewCode(language, codeContent, content)) return;

@@ -3460,7 +3460,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/sendersChatMessagesAIResponse.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersChatUpdates.test.ts
-      unit_test_files: 174
+      unit_test_files: 175
     apple:
       status: failing
       source: tests
@@ -12347,6 +12347,7 @@ features:
       - frontend/apps/web_app/tests/file-attachment-code-flow.spec.ts
       - frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
       - frontend/apps/web_app/tests/real-inference-agentic-coding-promo-web.spec.ts
+      - frontend/apps/web_app/tests/real-inference-code-run-chat.spec.ts
       - frontend/apps/web_app/tests/storage-recovery-canonical-receipts.spec.ts
       - frontend/apps/web_app/tests/storage-recovery-replay.spec.ts
       key_unit_tests:
@@ -12437,7 +12438,7 @@ features:
       - backend/tests/test_code_run_billing_attribution.py
       - backend/tests/test_e2b_code_runner.py
       - backend/tests/test_application_preview_config.py
-      unit_test_files: 37
+      unit_test_files: 38
     sdk_npm:
       status: not_run
       source: tests

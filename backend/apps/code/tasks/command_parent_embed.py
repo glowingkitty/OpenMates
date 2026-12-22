@@ -1,4 +1,7 @@
-"""Finalize the chat's parent app_skill_use card of a cloud terminal command.
+"""Finalize the chat's parent app_skill_use "Run" card of a code run.
+
+Cloud terminal commands, assistant test runs and plain assistant code runs all
+show this card; each one must be closed by the worker when its run ends.
 
 main_processor publishes the parent placeholder of an async skill as
 "processing" and expects the worker to close it. A cloud command's output lives
@@ -130,4 +133,29 @@ def test_run_parent_payload(payload: dict[str, Any]) -> dict[str, Any] | None:
         **payload, "target_embed_id": None,
         "command_run": {"argv": list(test_command["argv"]), "cwd": test_command.get("cwd") or ".",
                         "parent_embed_id": parent_id},
+    }
+
+
+_INLINE_RUNNERS: tuple[tuple[tuple[str, ...], str], ...] = (
+    ((".py",), "python"),
+    ((".js", ".mjs", ".cjs"), "node"),
+    ((".ts",), "tsx"),
+    ((".sh",), "bash"),
+)
+
+def inline_run_parent_payload(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """The payload that shows a plain assistant code run on its "Run" card; None without a card.
+
+    The card names the file it ran (``python main.py``) and points at the code
+    embed of that file; the run's guarded output goes on the card's result line.
+    """
+    parent_id = payload.get("parent_embed_id")
+    target_path = payload.get("target_path")
+    if not parent_id or payload.get("test_run") or payload.get("command_run") or not isinstance(target_path, str):
+        return None
+    runner = next((name for suffixes, name in _INLINE_RUNNERS if target_path.endswith(suffixes)), None)
+    argv = [runner, target_path] if runner else [target_path]
+    return {
+        **payload,
+        "command_run": {"argv": argv, "cwd": ".", "parent_embed_id": parent_id},
     }

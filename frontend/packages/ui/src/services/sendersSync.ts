@@ -365,7 +365,12 @@ export async function queueOfflineChangeImpl(
 	};
 	await chatDB.addOfflineChange(fullChange);
 	if (!isOfflineSyncWorkspaceCurrent(queueContext)) return;
-	notificationStore.info(`Change saved offline. Will sync when reconnected.`, 3000);
+	// A socket that reconnects while the device is online (the iPhone app
+	// returning to the foreground, a dropped receipt) replays the row within
+	// seconds; only a device that is really offline is told so.
+	if (typeof navigator !== "undefined" && navigator.onLine === false) {
+		notificationStore.info(`Change saved offline. Will sync when reconnected.`, 3000);
+	}
 }
 
 export async function sendOfflineChangesImpl(): Promise<void> {
