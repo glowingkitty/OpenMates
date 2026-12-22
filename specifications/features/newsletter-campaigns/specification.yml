@@ -14,6 +14,7 @@ scope:
     - Deterministic biweekly OpenMates events newsletters sourced from a versioned event registry.
     - Localized exported header and event-card images with accessible HTML event details.
     - Category-gated, resumable, recipient-idempotent delivery through the existing email provider.
+    - Selectable layouts (classic, gradient, mates) of the one newsletter template for issues written as sections, with design trials limited to admin previews and test sends.
   excludes:
     - Public or developer access to campaign administration and subscriber lists.
     - Automated event-image, social-image, social-post, or video-clip rendering and publishing.
@@ -76,6 +77,10 @@ assertions:
     type: behavior
     must: The events newsletter may use localized exported images for the red header and event cards, but every image has meaningful localized alt text and all event title, summary, date, time, timezone, location or online venue, and destination link remain available as real email HTML text; unresolved required assets block preview instead of silently degrading.
     depends_on: [models.EventNewsletterEntry.exported_assets, examples.accessible_layout]
+  - id: newsletter.campaign.design-previews
+    type: behavior
+    must: An issue written as sections renders in the classic, gradient or mates design through the same newsletter template, sender, unsubscribe headers and size budget; every design keeps all content and links as real HTML text, gives each image alt text and stays below the clipping budget, the gradient and mates designs stay readable in dark mode with solid-colour fallbacks for clients without gradients, and the plain-text part lists each link's URL after its text. A design or subject-prefix override is accepted only for dry runs, rendered previews and single test sends; a broadcast uses the design stored in the issue manifest and is refused before any subscriber access when an override is given.
+    depends_on: [models.NewsletterCampaign, examples.design_previews]
   - id: newsletter.campaign.eligible-idempotent-delivery
     type: privacy
     must: A campaign is delivered at most once per campaign and subscriber only to confirmed subscribers whose canonical campaign category is enabled; recipient identity remains encrypted or hashed at rest, ignored recipients are excluded, and a partial failure can resume without resending successful deliveries.
@@ -107,4 +112,4 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [event_selection, review_window, link_fallback, accessible_layout, delivery_safety]
+  required_groups: [event_selection, review_window, link_fallback, accessible_layout, delivery_safety, design_previews]

@@ -8093,7 +8093,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 5
+  assertions: 6
   surfaces:
     web:
       status: failing
@@ -8146,9 +8146,9 @@ features:
       assertions:
         passing: 2
         failing: 1
-        not_run: 1
+        not_run: 2
         missing: 0
-        counted: 4
+        counted: 5
       failing_tests:
       - backend/tests/test_newsletter_assets.py › test_preview_approval_is_exact_and_ci_capture_uses_no_live_transport
       - backend/tests/test_newsletter_assets.py › test_sender_stamps_trusted_preview_audience
@@ -8160,7 +8160,7 @@ features:
       - backend/tests/test_events_newsletter_render.py
       - backend/tests/test_newsletter_assets.py
       - backend/tests/test_html_processor.py
-      unit_test_files: 6
+      unit_test_files: 7
     tui:
       status: not_planned
       source: intent

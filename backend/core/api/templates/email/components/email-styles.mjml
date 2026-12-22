@@ -19,7 +19,7 @@
   }
 
   mark {
-      background-color: unset !important;
+      background-color: transparent !important;
       color: #4867CD !important;
   }
 

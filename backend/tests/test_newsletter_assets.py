@@ -132,7 +132,10 @@ async def test_explicit_test_to_rejects_unallowlisted_ordinary_mailbox_before_se
         raise AssertionError("Unapproved test delivery must stop before loading campaign/services")
 
     monkeypatch.setattr(send_newsletter, "load_broadcast_manifest", fail_manifest)
-    args = SimpleNamespace(events_preview=False, test_to="ordinary.person@gmail.com", dry_run=False, render_to=None)
+    args = SimpleNamespace(
+        events_preview=False, test_to="ordinary.person@gmail.com", dry_run=False, render_to=None,
+        design=None, subject_prefix=None, send=False,
+    )
     assert await send_newsletter.run(args) == 2
 
 

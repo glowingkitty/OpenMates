@@ -1,0 +1,146 @@
+slug: apple-beta-and-40c3
+kind: announcements
+category: updates_and_announcements
+demo_chat_category: news
+chat_id: null
+# Layout for the broadcast: classic, gradient or mates. Test sends can try the
+# others with send_newsletter.py --design. Set after the owner picks a design.
+design: classic
+subject:
+  en: OpenMates is now on iPhone and iPad, and we're at 40C3
+  de: OpenMates gibt es jetzt für iPhone und iPad, und wir sind auf dem 40C3
+title:
+  en: OpenMates on your iPhone and iPad
+  de: OpenMates auf deinem iPhone und iPad
+subtitle:
+  en: Public beta, what's new, and see you at 40C3
+  de: Öffentliche Beta, Neuigkeiten und bis bald auf dem 40C3
+preheader:
+  en: Try the new app through TestFlight, see what got faster, and meet us in Hamburg on 29 December.
+  de: Probier die neue App über TestFlight aus, sieh dir an, was schneller wurde, und triff uns am 29. Dezember in Hamburg.
+cta_url: https://testflight.apple.com/join/jbHpeV9F
+cta_text:
+  en: Join the beta
+  de: Bei der Beta mitmachen
+intro_markdown:
+  en: |
+    Hi there,
+
+    Marco here, with a short update before the holidays: OpenMates now has an app for iPhone and iPad, it got faster, and we'd love to meet you at the Chaos Communication Congress.
+  de: |
+    Hallo,
+
+    hier ist Marco mit einem kurzen Update vor den Feiertagen: OpenMates gibt es jetzt als App für iPhone und iPad, es ist schneller geworden, und wir würden dich gern auf dem Chaos Communication Congress treffen.
+sections:
+  - id: apple_beta
+    gradient: openmates
+    eyebrow:
+      en: New · Public beta
+      de: Neu · Öffentliche Beta
+    title:
+      en: The iPhone and iPad app is here
+      de: Die App für iPhone und iPad ist da
+    body_markdown:
+      en: |
+        The OpenMates app for iPhone and iPad is now open to everyone as a public beta. It has the same chats and settings you know from the web, plus a few things only an app can do: notifications that open the right chat, photos straight from the camera into your message, and dictation.
+
+        Open the link on your iPhone or iPad. If asked, install Apple's free TestFlight app first, then tap **Install** and sign in with your OpenMates account.
+      de: |
+        Die OpenMates App für iPhone und iPad ist jetzt für alle als öffentliche Beta verfügbar. Sie hat dieselben Chats und Einstellungen wie im Web, dazu ein paar Dinge, die nur eine App kann: Mitteilungen, die direkt den richtigen Chat öffnen, Fotos direkt aus der Kamera in deine Nachricht und Diktieren.
+
+        Öffne den Link auf deinem iPhone oder iPad. Installiere bei Bedarf zuerst Apples kostenlose TestFlight App, tippe dann auf **Installieren** und melde dich mit deinem OpenMates Konto an.
+    cta_text:
+      en: Join the beta
+      de: Bei der Beta mitmachen
+    cta_url: https://testflight.apple.com/join/jbHpeV9F
+    note_markdown:
+      en: It's a beta, so some things may still feel rough. You can send feedback right from TestFlight.
+      de: Es ist eine Beta, manches kann sich noch unfertig anfühlen. Feedback kannst du direkt über TestFlight schicken.
+  - id: whats_new
+    gradient: ai
+    eyebrow:
+      en: What's new
+      de: Neuigkeiten
+    title:
+      en: Faster, clearer, more private
+      de: Schneller, klarer, privater
+    items:
+      - icon: "⚡"
+        gradient: code
+        title:
+          en: Chats open faster
+          de: Chats öffnen schneller
+        text_markdown:
+          en: Chats you opened before now show up almost instantly, and replies start sooner. In our test runs the first words arrived after about 2 to 3 seconds.
+          de: Chats, die du schon einmal geöffnet hast, erscheinen jetzt fast sofort, und Antworten beginnen früher. In unseren Testläufen kamen die ersten Wörter nach etwa 2 bis 3 Sekunden.
+      - icon: "🎙️"
+        gradient: audio
+        title:
+          en: Dictation on your phone
+          de: Diktieren auf dem Handy
+        text_markdown:
+          en: In the app, dictation can turn your speech into text right on your device. If that doesn't work, our server takes over.
+          de: In der App kann das Diktieren deine Sprache direkt auf dem Gerät in Text umwandeln. Klappt das nicht, übernimmt unser Server.
+      - icon: "🛡️"
+        gradient: secrets
+        title:
+          en: Clearer privacy protection
+          de: Klarerer Privatsphäre-Schutz
+        text_markdown:
+          en: Before you send a message, OpenMates points out personal details and suggests a replacement. You decide whether to keep or replace them, and there are fewer false alarms now.
+          de: Bevor du eine Nachricht sendest, weist OpenMates auf persönliche Daten hin und schlägt einen Ersatz vor. Du entscheidest, ob du sie behältst oder ersetzt, und es gibt jetzt weniger Fehlalarme.
+      - icon: "📅"
+        gradient: events
+        title:
+          en: The 40C3 schedule, in your chat
+          de: Der 40C3-Fahrplan im Chat
+        text_markdown:
+          en: Ask OpenMates what's on at the Congress. Event search now knows the full 40C3 schedule.
+          de: Frag OpenMates, was auf dem Congress los ist. Die Veranstaltungssuche kennt jetzt den ganzen 40C3-Fahrplan.
+  - id: meetup_40c3
+    gradient: events
+    eyebrow:
+      en: Meet us
+      de: Triff uns
+    title:
+      en: Come to our meetup at 40C3
+      de: Komm zu unserem Meetup auf dem 40C3
+    body_markdown:
+      en: |
+        We'll be at the 40th Chaos Communication Congress in Hamburg (27 to 30 December). Come by to talk about privacy-first AI teammates for coding, work and learning, share ideas, or try the iPhone app together.
+      de: |
+        Wir sind auf dem 40. Chaos Communication Congress in Hamburg (27. bis 30. Dezember). Komm vorbei, um über KI-Teammates mit Privatsphäre an erster Stelle für Programmieren, Arbeit und Lernen zu sprechen, Ideen zu teilen oder die iPhone App gemeinsam auszuprobieren.
+    details:
+      - label:
+          en: When
+          de: Wann
+        value:
+          en: Tuesday, 29 December, 18:45 to 19:45
+          de: Dienstag, 29. Dezember, 18:45 bis 19:45 Uhr
+      - label:
+          en: Where
+          de: Wo
+        value:
+          en: xHain assembly, 40C3, Hamburg
+          de: xHain Assembly, 40C3, Hamburg
+    cta_text:
+      en: See the meetup on the 40C3 hub
+      de: Zum Meetup im 40C3-Hub
+    cta_url: https://events.ccc.de/congress/2026/hub/event/openmates-meetup-privacy-first-ai-teammates-for-co/
+    note_markdown:
+      en: Plans can change at the Congress, so check the hub page for the latest time and place.
+      de: Auf dem Congress kann sich etwas ändern, schau daher für Zeit und Ort auf die Hub-Seite.
+outro_markdown:
+  en: |
+    Thanks for being here, and happy holidays!
+
+    Marco
+  de: |
+    Danke, dass du dabei bist, und schöne Feiertage!
+
+    Marco
+# The body comes from the sections below (no demo-chat i18n body).
+body_i18n_key: null
+video: null
+hero_image: null
+sent_at: null

@@ -1008,7 +1008,7 @@ specifications:
     version: 1
     status: draft
     path: features/newsletter-campaigns
-    fingerprint: 977aa4d1add939071d453771033674a524138de937b04aba86e069f3ffcca480
+    fingerprint: 2cf546878764f3a5e9e25a84e497e5073e14e3b3bbc6abf2ad294c4d5224d182
     required_applies_to: []
   feature.notifications:
     version: 3
@@ -13441,6 +13441,12 @@ assertions:
     specification_id: feature.newsletter-campaigns
     type: behavior
     fingerprint: 5850be8b3cce8ca3f4e9f528dc018ca61183e6b0f1acb4f4306ab2fdd968626a
+    required_applies_to: []
+  newsletter.campaign.design-previews:
+    specification: feature.newsletter-campaigns@1
+    specification_id: feature.newsletter-campaigns
+    type: behavior
+    fingerprint: 69d8fc106ba06dd85c6426591f9f63a79f90591d944edc0d1e41b007d5f95544
     required_applies_to: []
   newsletter.campaign.eligible-idempotent-delivery:
     specification: feature.newsletter-campaigns@1

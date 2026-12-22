@@ -84,7 +84,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | &nbsp;&nbsp;↳ Layout and actions | **FAIL** 1/3 | **FAIL** 1/3 |  | ? | ? | ? | — | — | | | |
 | &nbsp;&nbsp;↳ Privacy protection highlights | **FAIL** 6/8 | partial 2/8 |  | not run 0/8 | ? | not run 0/1 | — | — | | | |
 | &nbsp;&nbsp;↳ Mentions | not run 0/2 | ? |  | not run 0/2 | ? | not run 0/2 | — | — | | | |
-| [Newsletter Campaign Automation](#newsletter-campaigns) | **FAIL** 0/2 | — |  | **FAIL** 2/4 | — | partial 2/4 | — | — | on (no flag) | on (no flag) | v0.19.0 |
+| [Newsletter Campaign Automation](#newsletter-campaigns) | **FAIL** 0/2 | — |  | **FAIL** 2/5 | — | partial 2/4 | — | — | on (no flag) | on (no flag) | v0.19.0 |
 | [Newsletter Subscription](#newsletter) | **FAIL** 2/6 | impl |  | impl | impl | not run 0/6 | — | — | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Notifications](#notifications) | **FAIL** 15/29 | partial 8/29 |  | not run 0/29 | impl | partial 5/29 | impl | impl | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [OpenMates Terminal UI](#terminal-ui) | — | — |  | **FAIL** 0/14 | **FAIL** 1/11 | — | — | — | on (no flag) | on (no flag) | untagged-main |
@@ -2198,7 +2198,7 @@ Stay informed with the latest news.
 
 Internal automation that drafts localised newsletter campaigns for review and sends each once.
 
-- Specifications: [feature.newsletter-campaigns](../../specifications/features/newsletter-campaigns/specification.yml) (draft) · 5 assertion(s)
+- Specifications: [feature.newsletter-campaigns](../../specifications/features/newsletter-campaigns/specification.yml) (draft) · 6 assertion(s)
 - Flags: none · dev on (no flag) · prod on (no flag) · release v0.19.0
 
 <details><summary>Tests per surface</summary>
@@ -2207,7 +2207,7 @@ Internal automation that drafts localised newsletter campaigns for review and se
 |---|---|---|---|
 | Web | **FAIL** 0/2 | 0 pass · 2 fail · 0 not run · 0 no test | [online-community-meetups.spec.ts](../../frontend/apps/web_app/tests/online-community-meetups.spec.ts)<br>[openmates-events.spec.ts](../../frontend/apps/web_app/tests/openmates-events.spec.ts)<br>1 unit test file(s), e.g. [test_openmates_events_web_generation.py](../../backend/tests/test_openmates_events_web_generation.py)<br>❌ [online-community-meetups.spec.ts › public event pages publish the October online community hour and omit the cancelled Gathering](../../frontend/apps/web_app/tests/online-community-meetups.spec.ts › public event pages publish the October online community hour and omit the cancelled Gathering)<br>❌ [online-community-meetups.spec.ts › sidebar lists only online events and opens the October community hour](../../frontend/apps/web_app/tests/online-community-meetups.spec.ts › sidebar lists only online events and opens the October community hour)<br>❌ [openmates-events.spec.ts › OpenMates event embed deep link renders details and registration CTA](../../frontend/apps/web_app/tests/openmates-events.spec.ts › OpenMates event embed deep link renders details and registration CTA)<br>❌ [openmates-events.spec.ts › human event SEO navigation forwards to the matching app event detail](../../frontend/apps/web_app/tests/openmates-events.spec.ts › human event SEO navigation forwards to the matching app event detail) |
 | Apple | — | — | — |
-| CLI | **FAIL** 2/4 | 2 pass · 1 fail · 1 not run · 0 no test | 6 unit test file(s), e.g. [test_events_newsletter_broadcast.py](../../backend/tests/test_events_newsletter_broadcast.py), [test_events_newsletter_generator.py](../../backend/tests/test_events_newsletter_generator.py)<br>❌ [test_newsletter_assets.py › test_preview_approval_is_exact_and_ci_capture_uses_no_live_transport](../../backend/tests/test_newsletter_assets.py › test_preview_approval_is_exact_and_ci_capture_uses_no_live_transport)<br>❌ [test_newsletter_assets.py › test_sender_stamps_trusted_preview_audience](../../backend/tests/test_newsletter_assets.py › test_sender_stamps_trusted_preview_audience) |
+| CLI | **FAIL** 2/5 | 2 pass · 1 fail · 2 not run · 0 no test | 7 unit test file(s), e.g. [test_events_newsletter_broadcast.py](../../backend/tests/test_events_newsletter_broadcast.py), [test_events_newsletter_generator.py](../../backend/tests/test_events_newsletter_generator.py)<br>❌ [test_newsletter_assets.py › test_preview_approval_is_exact_and_ci_capture_uses_no_live_transport](../../backend/tests/test_newsletter_assets.py › test_preview_approval_is_exact_and_ci_capture_uses_no_live_transport)<br>❌ [test_newsletter_assets.py › test_sender_stamps_trusted_preview_audience](../../backend/tests/test_newsletter_assets.py › test_sender_stamps_trusted_preview_audience) |
 | TUI | — | — | — |
 | REST API | partial 2/4 | 2 pass · 0 fail · 2 not run · 0 no test | 5 unit test file(s), e.g. [test_newsletter_campaign_send_args.py](../../backend/tests/test_newsletter_campaign_send_args.py), [test_probe_newsletter_delivery.py](../../backend/tests/test_probe_newsletter_delivery.py) |
 | npm SDK | — | — | — |

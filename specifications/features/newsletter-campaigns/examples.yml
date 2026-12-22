@@ -62,3 +62,21 @@ delivery_safety:
     given: {delivery_record_exists: true, campaign_status: failed}
     when: campaign_send_is_resumed
     expect: {email_resent_to_recorded_subscriber: false}
+
+design_previews:
+  - id: same-sections-three-designs
+    given: {issue: apple-beta-and-40c3, sections: [apple_beta, whats_new, meetup_40c3], designs: [classic, gradient, mates]}
+    when: each_design_is_rendered
+    expect: {template: newsletter, links_present: [testflight_join, 40c3_hub, newsletter_settings], every_image_has_alt: true, below_clipping_budget: true}
+  - id: test-send-with-draft-subject
+    given: {mode: test_to, recipient_on_live_test_allowlist: true, design: mates, subject_prefix: "[Draft C]"}
+    when: test_send_runs
+    expect: {emails_sent: 1, subject_starts_with: "[Draft C]", subscriber_list_read: false}
+  - id: broadcast-refuses-design-override
+    given: {mode: send, design_override: gradient}
+    when: broadcast_is_started
+    expect: {exit_code: 2, subscriber_list_read: false, emails_sent: 0}
+  - id: plain-text-keeps-link-urls
+    given: {link_text: "Join the beta", href: "https://testflight.apple.com/join/<code>"}
+    when: plain_text_part_is_built
+    expect: {plain_text_contains: "Join the beta (https://testflight.apple.com/join/<code>)"}
