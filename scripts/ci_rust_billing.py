@@ -139,3 +139,28 @@ def configure_rust_billing(services: dict, source: Path, database_password: str)
             **transaction_apps,
         )
         service.setdefault("depends_on", {})["data-layer"] = {"condition": "service_started"}
+
+
+def remove_rust_billing(services: dict) -> None:
+    """Undo configure_rust_billing so the full Rust data layer can provision from scratch.
+
+    Its migrations are not re-runnable, and the full switch (scripts/ci_data_layer.py)
+    covers these billing workloads too with its own logins and tokens.
+    """
+    services.pop("data-layer-setup", None)
+    services.pop("data-layer", None)
+    workloads = ["BILLING_ITEMS", "PERSONAL_CHARGE_READ", *(w for _m, w, _l in _TRANSACTION_WRITERS)]
+    keys = {"OPENMATES_DATA_URL", "OPENMATES_DATA_BILLING_ITEMS_WRITE_TOKEN"}
+    for workload in workloads:
+        keys.update({f"OPENMATES_{workload}_BACKEND", f"OPENMATES_DATA_{workload}_TOKEN"})
+    for service in services.values():
+        environment = service.get("environment")
+        if isinstance(environment, dict):
+            for key in keys:
+                environment.pop(key, None)
+        depends = service.get("depends_on")
+        if isinstance(depends, dict):
+            depends.pop("data-layer", None)
+            depends.pop("data-layer-setup", None)
+            if not depends:
+                service.pop("depends_on")

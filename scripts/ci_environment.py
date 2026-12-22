@@ -3285,9 +3285,18 @@ def run_action(action: str):
                 output.write(f"subject/{path.as_posix()}\n")
             output.write("OPENMATES_SCOPED_PROOF\n")
     elif action in {"seed", "start"} and os.environ.get("CI_PRIVATE_CLOUD") == "1":
-        if os.environ.get("CI_DATA_LAYER") == "rust":
-            raise RuntimeError("The Rust data layer option is not available with the private cloud profile")
         profile = json.loads(COMPOSE_PATH.read_text())
+        full_rust = action == "start" and os.environ.get("CI_DATA_LAYER") == "rust"
+        if full_rust:
+            # The prepared profile carries the billing-only Rust workloads; the full
+            # data layer replaces them after startup (enable_data_layer below).
+            if __package__:
+                from .ci_rust_billing import remove_rust_billing
+            else:
+                from ci_rust_billing import remove_rust_billing
+            remove_rust_billing(profile["services"])
+            COMPOSE_PATH.write_text(json.dumps(profile))
+            COMPOSE_PATH.chmod(0o600)
         if (
             profile["services"]["api"]["environment"].get("OPENMATES_CI_PRIVATE_CLOUD") != "1"
             or any(
@@ -3331,6 +3340,8 @@ def run_action(action: str):
             if "data-layer" in profile["services"]:
                 compose("build", "data-layer", timeout=600)
             start_with_evidence({name: {} for name in seeded["providers"]})
+            if full_rust:
+                enable_data_layer()
     elif action in {"seed", "start"}:
         scoped = scoped_codex_run()
         if action == "seed" and not scoped:
