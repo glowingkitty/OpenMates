@@ -68,7 +68,7 @@ const VOICE_PHASES = [
 // Measured input-to-output durations of the spoken turn, from the proof audio.
 const VOICE_MEASURES = ['last_voiced_to_cue_ms', 'last_voiced_to_answer_audio_ms'] as const;
 // Server stage marks the CI receipt admits (scripts/ci_environment.py keeps the same rule).
-const SERVER_PHASE = /^(voice_[a-z0-9_]{1,58}|model_request|model_first_output|model_complete|stream_first_chunk|stream_final_chunk|api_admitted|worker_claimed|preprocessing_start)$/;
+const SERVER_PHASE = /^((voice|api|worker|model|stream|warm|speculative)_[a-z0-9_]{1,52}|preprocessing_start|preprocess_prefetch_started)$/;
 
 function recordVoiceProgress(file: string) {
   const started = performance.now();

@@ -364,8 +364,8 @@ SCOPED_WEB_VOICE_PHASES = frozenset({
 # start (names by rule, the spec filters with the same pattern).
 SCOPED_WEB_VOICE_MEASURES = frozenset({"last_voiced_to_cue_ms", "last_voiced_to_answer_audio_ms"})
 SCOPED_WEB_VOICE_SERVER_PHASE = re.compile(
-    r"^(voice_[a-z0-9_]{1,58}|model_request|model_first_output|model_complete"
-    r"|stream_first_chunk|stream_final_chunk|api_admitted|worker_claimed|preprocessing_start)$"
+    r"^((voice|api|worker|model|stream|warm|speculative)_[a-z0-9_]{1,52}"
+    r"|preprocessing_start|preprocess_prefetch_started)$"
 )
 SCOPED_WEB_VOICE_MAX_SERVER_PHASES = 192
 SCOPED_PROOF_FILES = {

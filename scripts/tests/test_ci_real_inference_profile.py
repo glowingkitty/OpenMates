@@ -712,7 +712,7 @@ def test_failed_web_voice_keeps_only_the_bounded_progress_receipt(tmp_path, monk
         '{"schemaVersion":1,"phases":{"started":0},"measures":{"last_voiced_to_cue_ms":"synthetic-secret"}}',
         '{"schemaVersion":1,"phases":{"started":0},"measures":{}}',
         '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{"synthetic-secret":1}}',
-        '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{"api_key_synthetic_secret":1}}',
+        '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{"secret_synthetic_value":1}}',
         '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{"voice_stt_final_ready":180001}}',
         '{"schemaVersion":1,"phases":{"started":0},"serverPhases":"synthetic-secret"}',
         '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{'
