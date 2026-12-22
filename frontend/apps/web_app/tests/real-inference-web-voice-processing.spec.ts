@@ -63,6 +63,7 @@ const VOICE_PHASES = [
   'typed_reply_visible', 'encrypted_rows_http_error', 'encrypted_rows_row_count_mismatch',
   'encrypted_rows_identity_mismatch', 'encrypted_rows_not_encrypted', 'reloaded_chat_ready',
   'reloaded_identities_verified', 'reloaded_spoken_turn_verified',
+  'reloaded_voice_question_missing', 'reloaded_voice_question_duplicated', 'reloaded_voice_answer_missing', 'reloaded_voice_answer_duplicated', 'reloaded_typed_question_missing', 'reloaded_typed_question_duplicated', 'reloaded_typed_answer_missing', 'reloaded_typed_answer_duplicated',
   'encrypted_rows_verified', 'reloaded_chat_verified', 'timing_written', 'mux_started',
   'mux_finished', 'passed',
 ] as const;
@@ -486,7 +487,17 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
         await page.reload();
         await waitForChatReady(page);
         phase('reloaded_chat_ready');
-        for (const id of identities) await expect(page.locator('[data-message-id="' + id + '"]')).toHaveCount(1);
+        const turnNames = ['voice_question', 'voice_answer', 'typed_question', 'typed_answer'] as const;
+        for (const [index, id] of identities.entries()) {
+          const rendered = page.locator('[data-message-id="' + id + '"]');
+          try {
+            await expect(rendered).toHaveCount(1);
+          } catch (error) {
+            const state = (await rendered.count()) === 0 ? 'missing' : 'duplicated';
+            phase(`reloaded_${turnNames[index]}_${state}` as VoicePhase);
+            throw error;
+          }
+        }
         phase('reloaded_identities_verified');
         await expect(heard).toContainText(/capital of France/i);
         await expect(reply).toContainText(/Paris/i);

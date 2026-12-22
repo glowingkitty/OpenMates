@@ -358,6 +358,7 @@ SCOPED_WEB_VOICE_PHASES = frozenset({
     "typed_reply_visible", "encrypted_rows_http_error", "encrypted_rows_row_count_mismatch",
     "encrypted_rows_identity_mismatch", "encrypted_rows_not_encrypted", "reloaded_chat_ready",
     "reloaded_identities_verified", "reloaded_spoken_turn_verified",
+    "reloaded_voice_question_missing", "reloaded_voice_question_duplicated", "reloaded_voice_answer_missing", "reloaded_voice_answer_duplicated", "reloaded_typed_question_missing", "reloaded_typed_question_duplicated", "reloaded_typed_answer_missing", "reloaded_typed_answer_duplicated",
     "encrypted_rows_verified", "reloaded_chat_verified", "timing_written", "mux_started",
     "mux_finished", "passed",
 })
