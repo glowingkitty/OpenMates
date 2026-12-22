@@ -716,3 +716,18 @@ def test_a_disk_waiter_that_cannot_be_satisfied_triggers_a_cleanup_at_once(tmp_p
 def test_cleanup_target_keeps_room_for_two_concurrent_ci_sources():
     assert budget.CLEANUP_TARGET_FREE >= budget.MIN_FREE + 2 * budget.CI_SOURCE_PEAK
     assert budget.CI_SOURCE_PEAK >= int(12.1 * 1024**3)
+
+
+def test_the_service_imports_when_run_as_a_script():
+    """The unit runs scripts/disk_coordinator.py directly (fallback imports); 43dfd4e crash-looped it."""
+    import subprocess
+    import sys
+    from pathlib import Path as _Path
+    scripts_dir = _Path(disk.__file__).resolve().parent
+    result = subprocess.run(
+        [sys.executable, "-I", "-c",
+         f"import sys; sys.path.insert(0, {str(scripts_dir)!r}); import disk_coordinator as d; "
+         "d.PROACTIVE_EMERGENCY_GROWTH"],
+        capture_output=True, text=True, cwd=str(scripts_dir),
+    )
+    assert result.returncode == 0, result.stderr
