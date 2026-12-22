@@ -138,7 +138,7 @@ BEGIN
             PERFORM public.openmates_wfd_fail(400, 'invalid_request');
         END IF;
         IF NOT public.openmates_wfa_int(rec -> 'version') THEN PERFORM public.openmates_wfd_fail(400, 'invalid_request'); END IF;
-        IF (rec ->> 'version')::numeric <> CASE WHEN expected = 'null'::jsonb THEN 1 ELSE (expected #>> '{}')::numeric + 1 END THEN
+        IF ((rec ->> 'version')::numeric <> CASE WHEN expected = 'null'::jsonb THEN 1 ELSE (expected #>> '{}')::numeric + 1 END) THEN
             PERFORM public.openmates_wfd_fail(400, 'invalid_version');
         END IF;
         IF jsonb_typeof(rec -> 'versions') IS DISTINCT FROM 'array' OR jsonb_array_length(rec -> 'versions') NOT BETWEEN 1 AND 100

@@ -419,7 +419,7 @@ BEGIN
            OR EXISTS (SELECT 1 FROM jsonb_object_keys(d) AS k WHERE k <> ALL (ARRAY['delivery_id','hashed_user_id','workflow_id',
                 'run_id','node_id','chat_id','message_id','encrypted_payload','status','revision','claim_generation','claim_token_hash',
                 'claim_issued_at','claim_expires_at','claim_device_id','encrypted_chat_metadata','encrypted_message','client_persisted_at',
-                'acknowledged_at','cancelled_at','expired_at','created_at','expires_at'])
+                'acknowledged_at','cancelled_at','expired_at','created_at','expires_at']))
            OR d -> 'workflow_id' IS DISTINCT FROM body -> 'workflow_id'
            OR d ->> 'hashed_user_id' IS DISTINCT FROM delivery_owner
            OR d ->> 'run_id' IS DISTINCT FROM run_key THEN

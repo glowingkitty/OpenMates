@@ -120,8 +120,8 @@ BEGIN
         RAISE EXCEPTION 'head_content_conflict' USING ERRCODE = 'OM409';
     END IF;
     FOREACH field IN ARRAY content LOOP
-        IF CASE WHEN public.openmates_workflow_truthy(current_record -> field) THEN current_record -> field END
-           IS DISTINCT FROM CASE WHEN public.openmates_workflow_truthy(candidate -> field) THEN candidate -> field END THEN
+        IF (CASE WHEN public.openmates_workflow_truthy(current_record -> field) THEN current_record -> field END
+           IS DISTINCT FROM CASE WHEN public.openmates_workflow_truthy(candidate -> field) THEN candidate -> field END) THEN
             RAISE EXCEPTION 'head_content_conflict' USING ERRCODE = 'OM409';
         END IF;
     END LOOP;
