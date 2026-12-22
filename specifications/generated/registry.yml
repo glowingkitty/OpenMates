@@ -1274,7 +1274,7 @@ specifications:
     version: 6
     status: draft
     path: features/workspace-shell
-    fingerprint: 4eb26aee2a2e901cf93eb86f6fefc8c53f9077d3a6a122e3cc189d5958238b14
+    fingerprint: 6a928a1ed84dc7059c2f574a57cdaa664a4a646b2ae67f825c47b5df5b1991fe
     required_applies_to:
     - gui.web
   surface.cli:
@@ -18805,7 +18805,7 @@ assertions:
     specification: feature.workspace-shell@6
     specification_id: feature.workspace-shell
     type: behavior
-    fingerprint: fbe67b0cdc183a5daa8d1d9ed5ef7eb06e79be5d938383be6195f9a3792f50f4
+    fingerprint: f32a9d7d8c0b99465fcf948f466a007b2e99a5adbaf2e8600f89338aa6bcadcb
     required_applies_to:
     - gui.web
   workspace-shell.nav.compact-picker-appearance:

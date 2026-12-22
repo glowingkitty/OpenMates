@@ -100,31 +100,45 @@
   );
 
   // Measure the original layout so compact styling only applies when controls overlap.
+  /** Minimum space (px) between the centered switcher and its neighbours before the header goes compact. */
+  const GUEST_HEADER_MIN_GAP = 12;
+
   function fitGuestHeader(node: HTMLElement, state: { signedOut: boolean; statusVisible: boolean }) {
     let { signedOut, statusVisible } = state;
     const update = () => {
-      node.classList.remove("guest-crowded");
-      if (!signedOut) return;
+      if (!signedOut) {
+        node.classList.remove("guest-crowded");
+        return;
+      }
       if (statusVisible) {
         node.classList.add("guest-crowded");
         return;
       }
       const switcher = node.querySelector<HTMLElement>(".workspace-select-shell");
       const cta = node.querySelector<HTMLElement>(".login-signup-button");
-      // First-visit guests have the CTA collapsed under the intro banner; measure
-      // with its final width so the layout matches the returning-guest state.
+      // Measure the final, uncrowded layout: first-visit guests have the CTA collapsed
+      // under the intro banner, and the switcher animates its position, width and padding.
+      // Without this, a measurement taken mid-animation sees a narrower switcher, decides
+      // it fits, and leaves it covering Login once it grows (iPhone Safari, 390 pt).
       node.dataset.measuring = "true";
+      node.classList.remove("guest-crowded");
       const left = node.querySelector<HTMLElement>(".left-section");
       const right = node.querySelector<HTMLElement>(".right-section");
       try {
         if (!switcher?.offsetWidth || !cta?.offsetWidth || !left || !right) return;
         const switcherBox = switcher.getBoundingClientRect();
+        // Keep a visible gap: touching counts as crowded, and Safari's text metrics can
+        // make Login a few pixels wider than the measurement in other browsers.
         node.classList.toggle(
           "guest-crowded",
-          switcherBox.left < left.getBoundingClientRect().right ||
-          switcherBox.right > right.getBoundingClientRect().left,
+          switcherBox.left < left.getBoundingClientRect().right + GUEST_HEADER_MIN_GAP ||
+          switcherBox.right > right.getBoundingClientRect().left - GUEST_HEADER_MIN_GAP,
         );
       } finally {
+        // Apply the final layout while transitions are still off. Otherwise the browser
+        // animates from the measured (uncrowded) size, the switcher resizes, the observer
+        // measures again, and the header never settles.
+        void node.offsetWidth;
         delete node.dataset.measuring;
       }
     };
@@ -1308,6 +1322,11 @@
   nav:global([data-measuring="true"]) :global(.login-signup-button.cta-hidden) {
     max-width: none;
     padding-inline: var(--spacing-6);
+    transition: none;
+  }
+
+  nav:global([data-measuring="true"]) .workspace-select-shell,
+  nav:global([data-measuring="true"]) :global(.login-signup-button) {
     transition: none;
   }
 
