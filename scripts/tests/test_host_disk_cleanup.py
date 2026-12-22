@@ -2,6 +2,7 @@
 """Host scratch cleanup removes only stale, unused, user-owned entries."""
 
 import os
+import subprocess
 from pathlib import Path
 import time
 
@@ -267,3 +268,52 @@ def test_applied_pass_below_the_floor_exits_nonzero(tmp_path, monkeypatch):
                                                          "free_after": resource_budget.CLEANUP_TARGET_FREE})
     assert cleanup.main(["--apply", "--repository", str(Path(__file__).resolve().parents[2]),
                          "--tmp-root", str(tmp_path)]) == 0
+
+
+# contract-test: tooling
+def test_root_owned_leftovers_go_through_the_container_helper(tmp_path, monkeypatch):
+    """Chosen candidates under the recovery root that this user cannot remove are removed as root (TASK-790)."""
+    from scripts import host_disk_root_leftovers as leftovers
+
+    tmp, recovery = tmp_path / "tmp", tmp_path / "recovery"
+    tmp.mkdir()
+    stale = _make(recovery / "old-worktree", 30)
+    calls = []
+
+    def denied(_path):
+        raise PermissionError("root-owned child")
+
+    def fake_run(command, **_kwargs):
+        calls.append(command)
+        if command[:3] == ["docker", "image", "inspect"] or command[1:3] == ["image", "inspect"]:
+            return subprocess.CompletedProcess(command, 0, "sha256:x", "")
+        target = Path(command[command.index("-v") + 1].split(":")[0]) / command[-1].split("/target/")[1]
+        real_rmtree(target)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    real_rmtree = cleanup.shutil.rmtree
+    monkeypatch.setattr(cleanup.shutil, "rmtree", denied)
+    monkeypatch.setattr(leftovers.subprocess, "run", fake_run)
+    monkeypatch.setattr(leftovers.shutil, "which", lambda _name: "/usr/bin/docker")
+    report = cleanup.run(tmp, recovery, apply=True, in_use=[])
+    assert not stale.exists()
+    assert report["skipped"]["permission"] == 0
+    assert [entry["as"] for entry in report["deleted"]] == ["root"]
+    removal = calls[-1]
+    assert "--network" in removal and "none" in removal and f"{recovery}:/target" in removal
+
+
+# contract-test: tooling
+def test_root_helper_refuses_paths_outside_its_roots_or_through_symlinks(tmp_path):
+    from scripts import host_disk_root_leftovers as leftovers
+
+    root = tmp_path / "root"
+    (root / "inside").mkdir(parents=True)
+    (tmp_path / "elsewhere").mkdir()
+    (root / "link").symlink_to(tmp_path / "elsewhere")
+    assert leftovers.allowed(root / "inside", [root])
+    assert not leftovers.allowed(root, [root])
+    assert not leftovers.allowed(tmp_path / "elsewhere", [root])
+    assert not leftovers.allowed(root / "link", [root])
+    assert not leftovers.allowed(root / "inside" / ".." / ".." / "elsewhere", [root])
+    assert not leftovers.allowed(Path("relative/inside"), [root])

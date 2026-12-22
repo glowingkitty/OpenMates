@@ -287,7 +287,7 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
         uid: int | None = None, in_use: list[str] | None = None,
         repository: Path | None = None, cache_root: Path | None = None,
         cargo_paths: list[str] | None = None, budgets: bool = False,
-        free_bytes: int | None = None) -> dict:
+        free_bytes: int | None = None, dev_db: bool = False) -> dict:
     now = time.time() if now is None else now
     uid = os.getuid() if uid is None else uid
     in_use = _in_use_paths(uid) if in_use is None else in_use
@@ -304,6 +304,7 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
     work = [(p, c, cut, None) for p, c, cut in _candidates(tmp_root, recovery_root, now, uid)]
     if repository is not None:
         jobs = _translation_candidates(repository, now) + jobs
+    root_owned: list[tuple[Path, str, int]] = []
     for path, category, cutoff, owner in work + jobs:
         report["inspected"] += 1
         prefix = str(path)
@@ -326,15 +327,17 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
                 else:
                     path.unlink()
             except PermissionError:
-                # Root-owned leftovers (e.g. written by containers) cannot be removed
-                # by this user; retrying would never succeed, so do not fail the run.
-                report["skipped"]["permission"] += 1
+                # Root-owned leftovers written by containers: removed below through a
+                # throwaway container (scripts/host_disk_root_leftovers.py).
+                root_owned.append((path, category, size))
                 continue
             except OSError as error:
                 report["failures"].append({"path": prefix, "error": type(error).__name__})
                 continue
         report["deleted"].append({"path": prefix, "category": category, "bytes": size})
         report["reclaimed_bytes"] += size
+    if root_owned:
+        _remove_root_owned(report, root_owned, [r for r in (repository, recovery_root) if r is not None])
     if budgets and repository is not None:
         # Size budgets after the age rules: whatever is still over its cap goes, oldest first.
         import host_disk_budgets  # noqa: E402 - repo-local module; main() puts scripts/ on sys.path
@@ -347,6 +350,16 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
         # Sibling projects' worktrees (rebuildable dirs, idle checkouts, stray dev servers).
         report["projects"] = host_disk_projects.run(apply=apply, now=now, free_bytes=free_bytes)
         report["reclaimed_bytes"] += report["projects"]["reclaimed_bytes"]
+        if dev_db:
+            import host_disk_dev_db  # noqa: E402 - repo-local module, same path as above
+
+            # Old dev database history (rule dev-db-history; owner, 22 Dec 2026).
+            try:
+                report["dev_db"] = host_disk_dev_db.run(apply=apply)
+            except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                report["failures"].append({"path": "dev-db-history", "error": f"{type(error).__name__}: {error}"[:300]})
+            else:
+                report["reclaimed_bytes"] += report["dev_db"]["reclaimed_bytes"]
     if repository is not None:
         # The floor check (TASK-5181): a pass that leaves less than the 10 GiB floor
         # fails, so the coordinator records it, retries after its backoff and shows it.
@@ -363,6 +376,26 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
         report["floor_breached"] = free < resource_budget.MIN_FREE
         report["below_cleanup_target"] = free < resource_budget.CLEANUP_TARGET_FREE
     return report
+
+
+def _remove_root_owned(report: dict, found: list[tuple[Path, str, int]], roots: list[Path]) -> None:
+    """Chosen candidates this user could not remove: hand them to the root-owned leftover helper."""
+    try:
+        from scripts import host_disk_root_leftovers
+    except ModuleNotFoundError:
+        import host_disk_root_leftovers  # main() puts scripts/ on sys.path
+
+    result = host_disk_root_leftovers.remove([path for path, _, _ in found],
+                                             [Path(root) for root in roots], apply=True)
+    removed = set(result["removed"])
+    for path, category, size in found:
+        if str(path) in removed:
+            report["deleted"].append({"path": str(path), "category": category, "bytes": size, "as": "root"})
+            report["reclaimed_bytes"] += size
+        else:
+            report["skipped"]["permission"] += 1
+    report["root_leftovers"] = {"removed": len(removed), "refused": len(result["refused"]),
+                                "failed": result["failed"][:5], "image": result["image"]}
 
 
 def _coordinated(repository: Path) -> bool:
@@ -396,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.apply and not _coordinated(repository):
         return 0
     free_before = shutil.disk_usage(repository).free
-    report = run(args.tmp_root, recovery, apply=args.apply, repository=repository, budgets=True)
+    report = run(args.tmp_root, recovery, apply=args.apply, repository=repository, budgets=True, dev_db=True)
     # One line per run in logs/disk-policy/dev-host.jsonl: every path, its rule and why.
     disk_policy.record_run("dev-host", _POLICY, mode="apply" if args.apply else "dry-run",
                            reason=os.environ.get("OPENMATES_DISK_CLEANUP_REASON", "coordinator host cleanup"),

@@ -109,7 +109,11 @@ server from outside, use DNS subdomains + Caddy, and only after Marco approves.
    "go"/"continue" after Marco already said yes. If the process is another
    chat's active work, check that chat's state and agree with it instead.
    `agent_question.py ask` refuses such a push with the coordinator's answer.
-5. Disk cleanup is always automatic and never a question for Marco (owner, 5 Dec):
+5. Disk cleanup is always automatic and never a question for Marco (owner, 5 Dec;
+   22 Dec: test and rebuildable data, including old dev DB history, test proofs and
+   media, CI/E2B artifacts, caches, stale worktrees and rebuildable Docker images, goes
+   by policy rules and is never asked about; ask only about data that cannot be rebuilt:
+   real user data, production backups, secrets, unpushed work; disk stays below ~80%):
    one deterministic system with versioned policies (`config/disk-policy/`,
    `docs/architecture/infrastructure/disk-cleanup-policy.md`). Low on disk (dev or
    Mac): run `python3 scripts/disk_policy.py run --machine dev-host --apply` or

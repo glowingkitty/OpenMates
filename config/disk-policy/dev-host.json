@@ -1,8 +1,8 @@
 {
   "schema": "openmates.disk-policy/1",
-  "version": "2026-12-19.1",
+  "version": "2026-12-22.1",
   "machine": "dev-host",
-  "owner_decision": "Disk cleanup is automatic and never a question for Marco (owner, 5 Dec 2026, TASK-6543).",
+  "owner_decision": "Disk cleanup is automatic and never a question for Marco (owner, 5 Dec 2026, TASK-6543). Standing rule (owner, 22 Dec 2026, TASK-790): obvious test data and rebuildable data (old dev database history and snapshots, test proofs, screenshots and videos from tests, CI/E2B artifacts, build caches, stale worktrees, rebuildable Docker layers and images) is removed automatically by age and size rules and never asked about; only data that cannot be rebuilt (real user data, production backups, secrets, unpushed work) is a question for Marco. The disk stays below about 80% used.",
   "thresholds": {
     "minimum_free_gib": 10,
     "target_free_gib": 45,
@@ -94,6 +94,15 @@
     {"id": "openmates-agent-worktrees", "engine": "sessions_expiry", "category": "worktrees",
      "paths": ["~/projects/OpenMates/.openmates-agent-worktrees/*"], "max_age_hours": 24,
      "removal": "nightly expiry archives then removes worktrees of chats inactive 24 h (archives kept 7 days)",
-     "reason": "Owned by sessions.py; listed here so the whole host policy is in one place."}
+     "reason": "Owned by sessions.py; listed here so the whole host policy is in one place."},
+    {"id": "dev-db-history", "engine": "dev_db", "category": "dev_database",
+     "paths": ["dev CMS database (container cms-database, database directus), table directus_revisions only"],
+     "max_age_days": 7, "batch_rows": 20000, "vacuum_full_above_gb": 2,
+     "protect": ["every other table", "production databases and backups", "revisions of the last 7 days"],
+     "reason": "Item revision history of the dev database is test and sync history (22 Dec 2026: 14 GB, 3 million rows since April 2025). Batched deletes, then VACUUM; VACUUM FULL only while the table stays above 2 GB; above 200,000 old rows the recent rows are copied aside and the table rebuilt in one transaction (scripts/host_disk_dev_db.py)."},
+    {"id": "root-owned-leftovers", "engine": "root_container", "category": "permissions",
+     "paths": ["candidates already chosen by another rule, under the OpenMates checkout or the worktree recovery root"],
+     "protect": ["paths outside those roots", "symlinks", "anything no age or budget rule chose"],
+     "reason": "Containers write root-owned files into proof, test-result and recovery folders; the host user could not remove them and every run skipped the same candidates (22 Dec 2026: 95 permission skips per run, ~0 bytes freed). One throwaway container without network removes exactly those paths (scripts/host_disk_root_leftovers.py)."}
   ]
 }

@@ -4,6 +4,22 @@ Owner decision, 5 Dec 2026 (TASK-6543): disk space never blocks work, cleanup is
 automatic and deterministic, and it is never a question for Marco. Chats do not delete
 build data by hand: they call the one system below.
 
+## Standing owner rule (22 Dec 2026, TASK-790)
+
+Obvious test data and rebuildable data is removed automatically and deterministically by the
+disk guard, by age and size rules, and is never a question for Marco: old dev database history
+and snapshots, test proofs, screenshots and videos from tests, CI and E2B artifacts, build caches,
+stale worktrees, and Docker layers and images that can be rebuilt. Only data that cannot be
+rebuilt is a question for him: real user data, production backups, secrets, unpushed work. The
+dev host stays below about 80% used (the coordinator cleans harder from 75%). A cause no rule
+covers gets a new rule in `config/disk-policy/`. Nobody asks about it or deletes it by hand.
+
+- `dev-db-history` (`scripts/host_disk_dev_db.py`): dev CMS revisions older than 7 days, in
+  batches of 20,000 rows, then VACUUM, and VACUUM FULL while the table stays above 2 GB.
+- `root-owned-leftovers` (`scripts/host_disk_root_leftovers.py`): candidates another rule chose
+  but that hold root-owned files written by containers go through one throwaway container
+  (no network, only the parent folder bound, only under the checkout or the recovery root).
+
 ## The system
 
 | Piece | Where |
