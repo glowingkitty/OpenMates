@@ -112,8 +112,7 @@ def _outbox_release_writer() -> LoopBoundClient | None:
 _INFERENCE_LIFECYCLE = frozenset({
     "claim_inference", "pause_inference_for_skill", "resume_inference_for_skill",
     "mark_inference_failed",
-    # verify_committed_team_message stays on Directus until the Rust function refuses
-    # malformed legacy protocol state the way the extension's validateLegacyState does.
+    "verify_committed_team_message",
 })
 
 

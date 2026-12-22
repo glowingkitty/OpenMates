@@ -13,6 +13,7 @@ const OUTBOX: &str = "7a1d0000-0000-4000-8000-0000000000b1";
 const TURN: &str = "7a1d0000-0000-4000-8000-0000000000c1";
 const DELIVERY: &str = "7a1d0000-0000-4000-8000-0000000000d1";
 const TOKEN: &str = "OPENMATES_DATA_CHAT_INFERENCE_LIFECYCLE_TOKEN";
+const VERIFY: &str = "verify_committed_team_message";
 
 fn fixture(state: &str, outbox: &str, expires: &str) -> String {
     format!(
@@ -172,4 +173,66 @@ async fn claim_pause_resume_and_failure_match_the_extension() {
              DELETE FROM chat_turn_preflights WHERE id = '{PREFLIGHT}'; DELETE FROM chats WHERE id = '{CHAT}';"
         ))
         .await;
+}
+
+/// Sets the recovery protocol singleton; `lifecycle` is its raw `legacy_task_lifecycle` text.
+fn protocol_state(active: &str, in_flight: i32, lifecycle: &str) -> String {
+    format!(
+        "INSERT INTO chat_recovery_protocol_state (id, protocol_epoch, sends_paused, legacy_in_flight,
+             active_legacy_tasks, legacy_task_lifecycle)
+           VALUES ('chat-recovery', 0, false, {in_flight}, '{active}', '{lifecycle}')
+           ON CONFLICT (id) DO UPDATE SET protocol_epoch = 0, sends_paused = false,
+             legacy_in_flight = {in_flight}, active_legacy_tasks = '{active}',
+             legacy_task_lifecycle = '{lifecycle}';"
+    )
+}
+
+#[tokio::test]
+#[ignore = "needs the parity workflow's Directus, data layer and fixture database"]
+async fn verify_committed_team_message_matches_the_extension() {
+    let parity = Parity::connect().await;
+    let team = "4".repeat(64);
+    let data = |message: &str| {
+        json!({"preflight_id": PREFLIGHT, "hashed_user_id": OWNER, "hashed_team_id": team,
+               "chat_id": CHAT, "user_message_id": message, "encrypted_content_digest": "5".repeat(64)})
+    };
+    let base = fixture("RUNNING", "CLAIMED", "now() + interval '1 day'");
+    let healthy = protocol_state("[]", 0, "[]");
+    // The chat has no team, so a matching preflight stops at chat_not_found.
+    verify(
+        &parity,
+        &format!("{base} {healthy}"),
+        VERIFY,
+        data("rust-parity-lifecycle"),
+        404,
+    )
+    .await;
+    // No preflight carries this message id.
+    verify(
+        &parity,
+        &format!("{base} {healthy}"),
+        VERIFY,
+        data("rust-parity-other-message"),
+        404,
+    )
+    .await;
+    // Corrupt protocol state (a lifecycle record with an unknown field) refuses with the
+    // extension's cutover_state_corrupt (500) before any row is read.
+    let identity = "6".repeat(64);
+    let corrupt = protocol_state(
+        &format!("[\"{identity}\"]"),
+        1,
+        &format!(
+            "[{{\"task_identity\":\"{identity}\",\"state\":\"RUNNING\",\"expires_at\":\"2999-01-01T00:00:00.000Z\",\"unknown\":1}}]"
+        ),
+    );
+    verify(
+        &parity,
+        &format!("{base} {corrupt}"),
+        VERIFY,
+        data("rust-parity-lifecycle"),
+        500,
+    )
+    .await;
+    parity.exec(&healthy).await;
 }

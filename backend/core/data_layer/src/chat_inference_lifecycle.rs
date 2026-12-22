@@ -49,6 +49,8 @@ fn transaction_error(failure: sqlx::Error) -> Error {
         Some("OM400") => StatusCode::BAD_REQUEST,
         Some("OM404") => StatusCode::NOT_FOUND,
         Some("OM409") => StatusCode::CONFLICT,
+        // cutover_state_corrupt: the extension answers a malformed protocol singleton with 500.
+        Some("OM500") => StatusCode::INTERNAL_SERVER_ERROR,
         Some("OM503") => StatusCode::SERVICE_UNAVAILABLE,
         _ => return unavailable(),
     };
