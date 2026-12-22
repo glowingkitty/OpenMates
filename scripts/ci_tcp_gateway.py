@@ -148,8 +148,9 @@ class Forwarder(socketserver.BaseRequestHandler):
 
 
 
-CODEX_WEB_VOICE_HOSTS = CODEX_REAL_INFERENCE_HOSTS | {"api.mistral.ai", "api.elevenlabs.io",
-                                                  "tts.eu.assemblyai.com"}
+# The voice lane answers with the `simple` test-model tier on the Anthropic API.
+CODEX_WEB_VOICE_HOSTS = frozenset({"api.typesafe.ai", "api.anthropic.com", "api.mistral.ai",
+                                   "api.elevenlabs.io", "tts.eu.assemblyai.com"})
 
 
 class Gateway(socketserver.ThreadingTCPServer):

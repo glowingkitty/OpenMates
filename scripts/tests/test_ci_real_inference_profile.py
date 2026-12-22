@@ -346,7 +346,7 @@ def test_scoped_vault_stdin_seed_never_reaches_console_or_saved_artifacts(
         if "ps" in args:
             return SimpleNamespace(stdout=container, stderr=raw)
         assert args[3:7] == ["exec", "-i", container, "vault"]
-        if failed and "kv/data/providers/inception_labs" in args:
+        if failed and "kv/data/providers/typesafe" in args:
             raise subprocess.CalledProcessError(7, args, output=raw, stderr=raw)
         return SimpleNamespace(stdout=raw, stderr=raw)
     def inspect(args, **kwargs):

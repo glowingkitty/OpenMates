@@ -15,13 +15,16 @@ const {
 } = require('./helpers/chat-test-helpers');
 const { getTestAccount } = require('./signup-flow-helpers');
 const { requireRealInference } = require('./helpers/real-inference-guard');
+const { realInferenceModel } = require('./helpers/real-inference-model');
 const { createVideoProofRuntime, defineVideoProof } = require('./helpers/video-proof');
 
 const ROOT = path.resolve(__dirname, '../../../..');
 const FIXTURE_HASH = '450d3653febb63b6e3cc6516afc7d000eb631e1426dc3fd821c16265f25dbe90';
 const PROFILE = 'codex-real-web-voice';
-const MODEL_ID = 'inception/mercury-3';
-const MODEL_NAME = 'Mercury 3';
+// The `simple` test-model tier (backend/shared/testing/real_inference_models.json).
+const TEST_MODEL = realInferenceModel('simple');
+const MODEL_ID = TEST_MODEL.cliId;
+const MODEL_NAME = TEST_MODEL.displayName;
 const FOLLOW_UP = 'And Spain?';
 const PAID_CALL_LIMIT_MS = 45_000;
 const CASES = new Map([
@@ -90,7 +93,7 @@ const voiceProof = defineVideoProof({
     { id: 'saved-turns', text: 'Type a follow-up about Spain. Both turns reappear in the same chat after reload.', checkpoint: 'saved-turns', devices: ['web-laptop'] },
   ],
   assertions: [
-    { id: 'assistant-audio', checkpoint: 'audible-answer', visual: 'The spoken question and the Mercury 3 answer about Paris appear with audible speech.', devices: ['web-laptop'] },
+    { id: 'assistant-audio', checkpoint: 'audible-answer', visual: 'The spoken question and the model answer about Paris appear with audible speech.', devices: ['web-laptop'] },
     { id: 'same-chat', checkpoint: 'saved-turns', visual: 'The conversation shows the original France voice turn and the typed Spain follow-up after reload.', devices: ['web-laptop'] },
   ],
   tutorial: { readingWordsPerSecond: 2.5, minimumHoldMs: 1800, maximumHoldMs: 5000 },

@@ -367,7 +367,8 @@ SCOPED_PROOF_FILES = {
 }
 CODEX_WEB_VOICE_PROVIDERS = {
     "assemblyai": ("api_key", "OPENMATES_CODEX_WEB_VOICE_ASSEMBLYAI_API_KEY"),
-    "inception_labs": ("api_key", "OPENMATES_CODEX_WEB_VOICE_INCEPTION_LABS_API_KEY"),
+    # The `simple` test-model tier (Claude Haiku on the Anthropic API directly).
+    "anthropic": ("api_key", "OPENMATES_CODEX_WEB_VOICE_ANTHROPIC_API_KEY"),
     "typesafe": ("api_key", "OPENMATES_CODEX_WEB_VOICE_TYPESAFE_API_KEY"),
     "mistral_ai": ("api_key", "OPENMATES_CODEX_WEB_VOICE_MISTRAL_AI_API_KEY"),
     "elevenlabs": ("api_key", "OPENMATES_CODEX_WEB_VOICE_ELEVENLABS_API_KEY"),

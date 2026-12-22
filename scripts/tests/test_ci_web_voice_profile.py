@@ -43,7 +43,7 @@ def test_provider_credentials_need_all_four_separate_names_and_live_speech_worke
         name for service in services.values() for name in service.get("environment", {})
     )
     assert set(ci.CODEX_WEB_VOICE_PROVIDERS) == {
-        "assemblyai", "inception_labs", "typesafe", "mistral_ai", "elevenlabs",
+        "assemblyai", "anthropic", "typesafe", "mistral_ai", "elevenlabs",
     }
     assert not (LEGACY_KEYS | NARROW_KEYS) & set(vault)
     assert services["speech-worker"]["environment"]["CELERY_QUEUES"] == "app_music"
@@ -64,7 +64,7 @@ def test_provider_credentials_need_all_four_separate_names_and_live_speech_worke
 def test_web_voice_connect_is_closed_to_other_providers_and_redacts_all_values():
     env = {"OPENMATES_CI_REAL_INFERENCE_PROXY": "codex-web-voice"}
     assert gateway.provider_proxy_hosts(env) == {
-        "api.inceptionlabs.ai", "api.typesafe.ai", "api.mistral.ai", "api.elevenlabs.io", "tts.eu.assemblyai.com",
+        "api.anthropic.com", "api.typesafe.ai", "api.mistral.ai", "api.elevenlabs.io", "tts.eu.assemblyai.com",
     }
     assert gateway.provider_proxy_hosts({"OPENMATES_CI_REAL_INFERENCE_PROXY": "codex"}) == {
         "api.inceptionlabs.ai", "api.typesafe.ai",
@@ -74,7 +74,7 @@ def test_web_voice_connect_is_closed_to_other_providers_and_redacts_all_values()
     profile = ci.compose_profile("a" * 40, real_inference=True, codex_web_voice=True)
     synthetic = {name: "synthetic-secret-" + str(i) for i, name in enumerate(sorted(KEY_NAMES))}
     text = ci.redact_real_inference_logs(" ".join(synthetic.values()), profile, synthetic)
-    assert text == " ".join(["<REDACTED>"] * 4)
+    assert text == " ".join(["<REDACTED>"] * len(synthetic))
 
 
 def test_verified_workflow_pins_tooling_and_keeps_speech_secrets_in_one_step():
@@ -100,7 +100,7 @@ def test_web_voice_evidence_requires_the_workflow_sha_and_its_own_runtime():
         "frontend": {"source_commit": source}, "shared_dev_https": "rejected",
         "services": {"speech-worker": {"running": True}},
         "provider_egress": "real-inference-allowlist", "real_inference_profile": "codex-real-web-voice",
-        "real_inference_providers": ["assemblyai", "elevenlabs", "inception_labs", "mistral_ai", "typesafe"],
+        "real_inference_providers": ["anthropic", "assemblyai", "elevenlabs", "mistral_ai", "typesafe"],
     }
     assert ci_results.expected_job_harness_commit(job, workflow) == workflow
     assert ci_results.green_e2e_source_and_egress_verified(evidence, job, expected_harness_commit=workflow)
