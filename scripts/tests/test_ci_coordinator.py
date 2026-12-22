@@ -756,6 +756,29 @@ def test_owner_occupancy_deducts_external_hosted_jobs_and_selfhosted_is_separate
     assert len(remote.sent) == 10
 
 
+def _sent_with_occupancy(tmp_path, name, occupancy):
+    queue = Queue(tmp_path / f"{name}.db", max_active=12, max_selfhosted=1)
+    remote = Remote()
+    remote.account_occupancy = lambda tokens: dict(occupancy)
+    for n in range(14):
+        queue.enqueue(f"owner-{n}", "a" * 40, [f"{n}.spec.ts"])
+    queue.tick(remote, 100)
+    return len(remote.sent)
+
+
+def test_macos_jobs_waiting_in_githubs_queue_hold_no_linux_slot(tmp_path, monkeypatch):
+    """22 Dec: 39 queued macOS jobs in another owner repo held every Linux slot for 80 min.
+
+    GitHub runs at most max_macos (5) of them; the other 34 only wait and must not
+    count against hosted capacity. The 5 running ones still do.
+    """
+    monkeypatch.setattr("scripts.ci_coordinator.time.sleep", lambda _: None)
+    backlog = _sent_with_occupancy(tmp_path, "backlog", {"hosted": 3 + 39, "selfhosted": 0, "macos": 39})
+    running_only = _sent_with_occupancy(tmp_path, "running", {"hosted": 3 + 5, "selfhosted": 0, "macos": 5})
+    assert backlog > 0
+    assert backlog == running_only
+
+
 def test_account_scan_runs_only_when_new_admission_is_ready(tmp_path, monkeypatch):
     monkeypatch.setattr("scripts.ci_coordinator.time.sleep", lambda _: None)
     queue = Queue(tmp_path / "queue.db")

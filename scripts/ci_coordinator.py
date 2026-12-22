@@ -1884,7 +1884,14 @@ class Queue:
                     # With nothing ready to admit, only reconcile existing jobs.
                     # The next admission always refreshes absent/stale occupancy.
                     external = {kind: snapshot.get(kind, 0) for kind in local}
-                    macos += int(snapshot.get("macos", 0) or 0)
+                    external_macos = int(snapshot.get("macos", 0) or 0)
+                    # GitHub runs at most max_macos macOS jobs; the rest wait in
+                    # GitHub's queue and hold no Linux slot. Charging them to hosted
+                    # capacity starved every Linux job while a macOS backlog waited
+                    # (22 Dec: 39 queued macOS jobs held all Linux CI for 80 min).
+                    waiting_macos = min(external_macos, max(0, macos + external_macos - self.max_macos))
+                    external["hosted"] = max(0, external["hosted"] - waiting_macos)
+                    macos += external_macos
                     daily_hosted = sum(
                         reservations[job["id"]]
                         for job in active_jobs
