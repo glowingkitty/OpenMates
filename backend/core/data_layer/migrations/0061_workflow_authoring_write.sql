@@ -53,14 +53,14 @@ DECLARE
     delivery_owner text := regexp_replace(owner_hash, '^user_sha256:', '');
 BEGIN
     SELECT coalesce(array_agg(encrypted_ref), ARRAY[]::text[]) INTO refs FROM public.workflow_website_state
-    WHERE workflow_id = workflow_key AND hashed_user_id = owner_hash;
-    DELETE FROM public.workflow_website_state WHERE workflow_id = workflow_key AND hashed_user_id = owner_hash;
+    WHERE workflow_id::text = workflow_key AND hashed_user_id = owner_hash;
+    DELETE FROM public.workflow_website_state WHERE workflow_id::text = workflow_key AND hashed_user_id = owner_hash;
     IF cardinality(refs) > 0 THEN
         DELETE FROM public.workflow_encrypted_blobs WHERE hashed_user_id = owner_hash AND ref = ANY (refs);
     END IF;
     -- Workflow deletion fences all its still-undelivered messages, including retries.
     FOR delivery IN SELECT * FROM public.workflow_chat_deliveries
-        WHERE workflow_id = workflow_key AND hashed_user_id = delivery_owner LOOP
+        WHERE workflow_id::text = workflow_key AND hashed_user_id = delivery_owner LOOP
         IF coalesce(delivery.client_persisted_at, 0) = 0 AND delivery.status NOT IN ('acknowledged', 'cancelled', 'expired') THEN
             UPDATE public.workflow_chat_deliveries SET status = 'cancelled', encrypted_payload = '',
                 claim_generation = coalesce(delivery.claim_generation, 0) + 1, claim_token_hash = NULL,
@@ -205,14 +205,14 @@ BEGIN
                                  'encrypted_icon_ref', 'encrypted_graph_ref'] LOOP
         IF public.openmates_workflow_truthy(head_record -> field) THEN refs := refs || (head_record ->> field); END IF;
     END LOOP;
-    IF chat_owned AND nullif(head.encrypted_delivery_key_ref, '') IS NOT NULL THEN refs := refs || head.encrypted_delivery_key_ref; END IF;
+    IF chat_owned AND nullif(head.encrypted_delivery_key_ref, '') IS NOT NULL THEN refs := refs || head.encrypted_delivery_key_ref::text; END IF;
     IF jsonb_typeof(head_record -> 'versions') = 'array' THEN
         FOR version IN SELECT value FROM jsonb_array_elements(head_record -> 'versions') LOOP
             IF public.openmates_workflow_truthy(version -> 'encrypted_graph_ref') THEN refs := refs || (version ->> 'encrypted_graph_ref'); END IF;
         END LOOP;
     END IF;
     FOR trigger IN SELECT * FROM public.workflow_triggers WHERE workflow_id = workflow_key LOOP
-        refs := refs || ARRAY(SELECT ref FROM unnest(ARRAY[trigger.encrypted_schedule_config_ref,
+        refs := refs || ARRAY(SELECT ref::text FROM unnest(ARRAY[trigger.encrypted_schedule_config_ref,
             trigger.encrypted_event_predicate_ref, trigger.encrypted_webhook_config_ref,
             trigger.encrypted_required_start_input_schema_ref]) AS ref WHERE nullif(ref, '') IS NOT NULL);
     END LOOP;
@@ -220,13 +220,13 @@ BEGIN
         run_record := coalesce(public.openmates_workflow_json_text(run.record_json::jsonb), '{}'::jsonb);
         IF public.openmates_workflow_truthy(run_record -> 'encrypted_content_ref') THEN refs := refs || (run_record ->> 'encrypted_content_ref'); END IF;
         IF chat_owned THEN
-            refs := refs || ARRAY(SELECT ref FROM unnest(ARRAY[run.encrypted_input, run.encrypted_invocation_ref,
+            refs := refs || ARRAY(SELECT ref::text FROM unnest(ARRAY[run.encrypted_input, run.encrypted_invocation_ref,
                 run.encrypted_output_summary]) AS ref WHERE ref LIKE 'vault://workflows/%');
         END IF;
     END LOOP;
     FOR mutation IN SELECT * FROM public.workflow_input_mutations
         WHERE target_type = 'workflow' AND target_id = workflow_key AND hashed_user_id = owner_hash LOOP
-        refs := refs || ARRAY(SELECT ref FROM unnest(ARRAY[mutation.encrypted_before_ref, mutation.encrypted_after_ref]) AS ref
+        refs := refs || ARRAY(SELECT ref::text FROM unnest(ARRAY[mutation.encrypted_before_ref, mutation.encrypted_after_ref]) AS ref
                               WHERE nullif(ref, '') IS NOT NULL);
     END LOOP;
     FOR operation_key IN SELECT DISTINCT operation_id FROM public.workflow_input_mutations
@@ -246,8 +246,8 @@ BEGIN
     PERFORM public.openmates_workflow_clear_state(workflow_key, owner_hash);
     IF chat_owned THEN
         DELETE FROM public.workflow_chat_deliveries
-        WHERE workflow_id = workflow_key AND hashed_user_id = regexp_replace(owner_hash, '^user_sha256:', '');
-        DELETE FROM public.workflow_delivery_history WHERE workflow_id = workflow_key AND hashed_user_id = owner_hash;
+        WHERE workflow_id::text = workflow_key AND hashed_user_id = regexp_replace(owner_hash, '^user_sha256:', '');
+        DELETE FROM public.workflow_delivery_history WHERE workflow_id::text = workflow_key AND hashed_user_id = owner_hash;
     END IF;
     DELETE FROM public.workflow_runs WHERE workflow_id = workflow_key;
     DELETE FROM public.workflow_versions WHERE workflow_id = workflow_key;
@@ -286,7 +286,7 @@ BEGIN
         ORDER BY created_at ASC
     LOOP
         IF candidate.operation_id = ANY (seen) THEN CONTINUE; END IF;
-        seen := seen || candidate.operation_id;
+        seen := seen || candidate.operation_id::text;
         SELECT * INTO receipt FROM public.workflow_authoring_operations
         WHERE operation_id = candidate.operation_id AND hashed_user_id = candidate.hashed_user_id LIMIT 1 FOR UPDATE;
         PERFORM 1 FROM public.workflow_input_mutations

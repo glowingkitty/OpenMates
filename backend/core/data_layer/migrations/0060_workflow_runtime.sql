@@ -51,7 +51,7 @@ BEGIN
             WHERE workflow_id = trigger.workflow_id AND trigger_id = trigger.trigger_id
               AND status IN ('queued', 'running', 'waiting', 'cancellation_requested')
         ) THEN CONTINUE; END IF;
-        IF nullif(trigger.trigger_id, '') IS NOT NULL THEN ids := ids || trigger.trigger_id; END IF;
+        IF nullif(trigger.trigger_id, '') IS NOT NULL THEN ids := ids || trigger.trigger_id::text; END IF;
     END LOOP;
     RETURN jsonb_build_object('trigger_ids', to_jsonb(ids));
 END;
@@ -353,7 +353,7 @@ BEGIN
         persisted_ids := ARRAY[]::text[];
         FOR pending IN
             SELECT * FROM public.workflow_chat_deliveries
-            WHERE workflow_id = run.workflow_id AND run_id = run.run_id AND hashed_user_id = owner_scope
+            WHERE workflow_id::text = run.workflow_id AND run_id::text = run.run_id AND hashed_user_id = owner_scope
               AND status IN ('delivery_pending', 'claimed')
         LOOP
             IF coalesce(pending.client_persisted_at, 0) <> 0 THEN
@@ -366,7 +366,7 @@ BEGIN
             END IF;
         END LOOP;
         DELETE FROM public.workflow_delivery_history
-        WHERE workflow_id = run.workflow_id AND run_id = run.run_id AND hashed_user_id = run.hashed_user_id
+        WHERE workflow_id::text = run.workflow_id AND run_id::text = run.run_id AND hashed_user_id = run.hashed_user_id
           AND status = 'reserved' AND NOT (delivery_id::text = ANY (persisted_ids));
         finished := finished || run.run_id::text;
     END LOOP;
