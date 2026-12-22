@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# scripts/apple_real_app_start.sh
+#
+# The real-app start check (owner, 22 Dec 2026; required before every TestFlight
+# build): installs the REAL Debug app in the iOS simulator on the GitHub macOS
+# runner and measures, from the tap on its Home Screen icon to a usable start
+# screen (composer can be tapped, page not shifted):
+#   before   the previous build (REAL_START_PREV_COMMIT) with its own web app:
+#            fresh install, then a normal second start
+#   update   this build installed over the previous one, keeping its saved
+#            files (service worker cache, launch picture), with this web app
+#   fresh    this build on a clean install
+# each followed by a normal second start. The web app of each version is built
+# here and served on the runner under the app's own host name (/etc/hosts),
+# so no traffic reaches a real server; a signed-out start needs no backend.
+#
+# Runs in the subject checkout after scripts/ci_apple.py built the UI products
+# (isolated-tests.yml, apple job, when specs name WebShellRealStartUITests).
+# Writes test-results/apple-ui/real-start/{summary.json,summary.md,<label>/...}
+# and exits non-zero when a start is not usable or too slow.
+set -uo pipefail
+
+OUT="$PWD/test-results/apple-ui/real-start"
+PRODUCTS="$PWD/test-results/apple-ui/DerivedData/Build/Products"
+PREV="${REAL_START_PREV_COMMIT:?REAL_START_PREV_COMMIT names the previous build}"
+SIM_NAME="${REAL_START_SIMULATOR:-iPhone 17}"
+SERVER="$(cd "$(dirname "$0")" && pwd)/apple_real_app_start_server.mjs"
+HOSTS=(app.dev.openmates.org api.dev.openmates.org dev.openmates.org openmates.org app.openmates.org api.openmates.org)
+# Owner limits: a normal start about one second, the others not several seconds.
+SECOND_LIMIT_MS="${REAL_START_SECOND_LIMIT_MS:-1200}"
+FIRST_LIMIT_MS="${REAL_START_FIRST_LIMIT_MS:-3000}"
+mkdir -p "$OUT"
+log() { printf '[real-start] %s\n' "$*"; }
+die() { log "FAILED: $*"; printf '{"status":"error","error":"%s"}\n' "$*" > "$OUT/summary.json"; exit 1; }
+
+# --- 1. The two web apps -------------------------------------------------------
+build_web() { # <checkout> <commit> <dest>
+  local dir="$1" sha="$2" dest="$3"
+  log "web build for ${sha:0:10}"
+  (
+    cd "$dir" || exit 1
+    pnpm install --frozen-lockfile > "$OUT/web-install-${sha:0:10}.log" 2>&1 || exit 1
+    cp frontend/apps/web_app/svelte.config.docker.js frontend/apps/web_app/svelte.config.js
+    printf '\nconfig.kit.version = { ...config.kit.version, name: %s };\n' "'$sha'" >> frontend/apps/web_app/svelte.config.js
+    node frontend/apps/web_app/scripts/process-docs.js > /dev/null || exit 1
+    pnpm --filter @repo/ui build > "$OUT/web-ui-${sha:0:10}.log" 2>&1 || exit 1
+    OPENMATES_CI_PRECOMPRESS=0 pnpm --dir frontend/apps/web_app exec vite build > "$OUT/web-build-${sha:0:10}.log" 2>&1 || exit 1
+  ) || return 1
+  rm -rf "$dest" && cp -R "$dir/frontend/apps/web_app/build" "$dest"
+}
+
+NEW_SHA="$(git rev-parse HEAD)"
+PREV_DIR="$RUNNER_TEMP/real-start-prev"
+git fetch --quiet --depth=1 origin "$PREV" || die "fetch previous build $PREV"
+rm -rf "$PREV_DIR"
+git worktree add --force --detach "$PREV_DIR" FETCH_HEAD > /dev/null || die "checkout previous build"
+build_web "$PREV_DIR" "$PREV" "$RUNNER_TEMP/web-prev" || die "web build of the previous version"
+build_web "$PWD" "$NEW_SHA" "$RUNNER_TEMP/web-new" || die "web build of this version"
+
+# --- 2. The previous app -------------------------------------------------------
+log "app build for ${PREV:0:10}"
+(
+  cd "$PREV_DIR" || exit 1
+  (cd frontend/packages/ui && node scripts/build-tokens.js && node scripts/build-translations.js) > "$OUT/prev-prereq.log" 2>&1 || exit 1
+  python3 apple/WhistleBridge/prepare-build.py --fetch >> "$OUT/prev-prereq.log" 2>&1 || exit 1
+  CARGO_HOME="$OLDPWD/.tmp/apple-core-cargo" RUSTUP_HOME="$OLDPWD/.tmp/apple-core-rustup" \
+  OPENMATES_CORE_TARGET_DIR="$OLDPWD/target/apple-core/cargo" \
+  xcodebuild build -project apple/OpenMates.xcodeproj -scheme OpenMates_iOS \
+    -destination "platform=iOS Simulator,name=$SIM_NAME" \
+    -derivedDataPath "$RUNNER_TEMP/real-start-prev-dd" \
+    -clonedSourcePackagesDirPath "$OLDPWD/test-results/apple-ui/SourcePackages" \
+    -skipPackagePluginValidation -skipMacroValidation \
+    CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= ENABLE_USER_SCRIPT_SANDBOXING=NO EXCLUDED_ARCHS=x86_64 \
+    OPENMATES_CORE_TEST_SUPPORT=YES 'OTHER_SWIFT_FLAGS=$(inherited) -DOPENMATES_CORE_TEST_SUPPORT' \
+    > "$OUT/prev-app-build.log" 2>&1 || exit 1
+) || die "app build of the previous version (log: prev-app-build.log)"
+PREV_APP="$(find "$RUNNER_TEMP/real-start-prev-dd/Build/Products" -maxdepth 2 -name 'OpenMates.app' -path '*iphonesimulator*' | head -1)"
+test -d "$PREV_APP" || die "previous OpenMates.app not found"
+
+# --- 3. This build's test run file, and a copy aimed at the previous app ------
+XCTESTRUN="$(find "$PRODUCTS" -maxdepth 1 -name '*.xctestrun' ! -name 'OpenMates_recorded.xctestrun' | head -1)"
+test -f "$XCTESTRUN" || die "no built .xctestrun under $PRODUCTS"
+PREV_RUN="$PRODUCTS/OpenMates_real_start_prev.xctestrun"
+plutil -convert json -o - "$XCTESTRUN" | PREV_APP="$PREV_APP" node -e '
+  let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
+    const run = JSON.parse(s); let changed = 0;
+    const visit = t => { if (t && t.UITargetAppPath && /OpenMatesUITests/.test(t.BlueprintName || "")) { t.UITargetAppPath = process.env.PREV_APP; changed++; } };
+    for (const c of run.TestConfigurations || []) for (const t of c.TestTargets || []) visit(t);
+    if (!changed) { console.error("no UI test target in the .xctestrun"); process.exit(1); }
+    process.stdout.write(JSON.stringify(run));
+  });' > "$OUT/prev-run.json" || die "patch the .xctestrun for the previous app"
+plutil -convert xml1 -o "$PREV_RUN" "$OUT/prev-run.json" || die "write the previous-app .xctestrun"
+
+# --- 4. Local hosts, certificate and server ------------------------------------
+OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+CERTS="$RUNNER_TEMP/real-start-certs"; mkdir -p "$CERTS"
+san="$(printf 'DNS:%s,' "${HOSTS[@]}")"; san="${san%,}"
+"$OPENSSL" req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=OpenMates real-start CI root" \
+  -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign \
+  -keyout "$CERTS/ca.key" -out "$CERTS/ca.pem" 2>/dev/null || die "make the CI root certificate"
+"$OPENSSL" req -newkey rsa:2048 -nodes -subj "/CN=app.dev.openmates.org" \
+  -keyout "$CERTS/site.key" -out "$CERTS/site.csr" 2>/dev/null || die "make the site key"
+printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' "$san" > "$CERTS/site.ext"
+"$OPENSSL" x509 -req -in "$CERTS/site.csr" -CA "$CERTS/ca.pem" -CAkey "$CERTS/ca.key" -CAcreateserial \
+  -days 2 -extfile "$CERTS/site.ext" -out "$CERTS/site.pem" 2>/dev/null || die "sign the site certificate"
+for h in "${HOSTS[@]}"; do printf '127.0.0.1 %s\n::1 %s\n' "$h" "$h" | sudo tee -a /etc/hosts > /dev/null; done
+sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder 2>/dev/null || true
+
+SITE="$RUNNER_TEMP/real-start-site"
+ln -sfn "$RUNNER_TEMP/web-prev" "$SITE"
+sudo node "$SERVER" "$SITE" "$CERTS/site.pem" "$CERTS/site.key" 443 > "$OUT/server.log" 2>&1 &
+SERVER_PID=$!
+trap 'sudo kill "$SERVER_PID" 2>/dev/null' EXIT
+for _ in $(seq 1 50); do curl -s --cacert "$CERTS/ca.pem" -o /dev/null https://app.dev.openmates.org/ && break; sleep 0.2; done
+curl -sf --cacert "$CERTS/ca.pem" -o /dev/null https://app.dev.openmates.org/ || die "local web app server not reachable"
+
+# --- 5. Simulator --------------------------------------------------------------
+UDID="$(xcrun simctl list devices available -j | SIM="$SIM_NAME" node -e '
+  let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{ const all=Object.entries(JSON.parse(s).devices);
+  const d=all.filter(([k])=>k.includes("iOS")).flatMap(([,v])=>v).find(x=>x.name===process.env.SIM);
+  if(!d) process.exit(1); console.log(d.udid); });')" || die "no $SIM_NAME simulator"
+xcrun simctl boot "$UDID" 2>/dev/null; xcrun simctl bootstatus "$UDID" -b > /dev/null || die "simulator boot"
+xcrun simctl keychain "$UDID" add-root-cert "$CERTS/ca.pem" || die "trust the CI root in the simulator"
+BUNDLE=org.openmates.app
+
+run_case() { # <label> <xctestrun>
+  local label="$1" run="$2" dir="$OUT/$1"
+  mkdir -p "$dir"
+  log "case $label"
+  TEST_RUNNER_OPENMATES_REAL_START_LABEL="$label" xcodebuild test-without-building \
+    -xctestrun "$run" -destination "id=$UDID" \
+    -only-testing:OpenMatesUITests/WebShellRealStartUITests/testRealAppStartsUsableFromTheIcon \
+    -resultBundlePath "$dir/result.xcresult" > "$dir/xcode.log" 2>&1
+  local code=$?
+  xcrun xcresulttool export attachments --path "$dir/result.xcresult" --output-path "$dir/attachments" > /dev/null 2>&1 || true
+  local line; line="$(grep -ho 'REAL_APP_START label=[^ ]* first_ms=[0-9]* second_ms=[0-9]*' "$dir/xcode.log" | tail -1)"
+  printf '%s exit=%s %s\n' "$label" "$code" "${line:-no-measurement}" >> "$OUT/rows.txt"
+}
+
+: > "$OUT/rows.txt"
+xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null
+run_case before "$PREV_RUN"                 # previous app + previous web, fresh install, then second start
+ln -sfn "$RUNNER_TEMP/web-new" "$SITE"
+run_case update "$XCTESTRUN"                # this app over the previous one (saved files kept) + this web
+xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null
+run_case fresh "$XCTESTRUN"                 # this app on a clean install
+cp "$OUT/server.log" "$OUT/server-copy.log" 2>/dev/null || true
+
+# --- 6. Verdict ------------------------------------------------------------------
+FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT_MS="$SECOND_LIMIT_MS" NEW_SHA="$NEW_SHA" PREV="$PREV" node -e '
+  const fs=require("fs"); const out=process.argv[1];
+  const rows=fs.readFileSync(out+"/rows.txt","utf8").trim().split("\n").map(l=>{
+    const m=l.match(/^(\S+) exit=(\d+).*?first_ms=(\d+) second_ms=(\d+)/); const label=l.split(" ")[0];
+    return m?{label,exit:+m[2],first_ms:+m[3],second_ms:+m[4]}:{label,exit:+(l.match(/exit=(\d+)/)||[0,1])[1],first_ms:null,second_ms:null};});
+  const F=+process.env.FIRST_LIMIT_MS, S=+process.env.SECOND_LIMIT_MS; const problems=[];
+  for (const r of rows.filter(r=>r.label!=="before")) {
+    if (r.exit!==0||r.first_ms===null) problems.push(r.label+": no usable start screen");
+    else { if (r.first_ms>F) problems.push(r.label+": first start "+r.first_ms+" ms > "+F);
+           if (r.second_ms>S) problems.push(r.label+": second start "+r.second_ms+" ms > "+S); }
+  }
+  const summary={status:problems.length?"failed":"passed",source:process.env.NEW_SHA,previous:process.env.PREV,
+    limits_ms:{first:F,second:S},rows,problems,note:"Real Debug app in the iOS simulator on the GitHub macOS runner, signed out; icon tap to tappable composer."};
+  fs.writeFileSync(out+"/summary.json",JSON.stringify(summary,null,2));
+  const md=["| case | first start | normal second start | result |","|---|---|---|---|",
+    ...rows.map(r=>`| ${r.label} | ${r.first_ms??"not usable"} ms | ${r.second_ms??"-"} ms | ${r.exit===0?"usable":"failed"} |`)];
+  fs.writeFileSync(out+"/summary.md",md.join("\n")+"\n"); console.log(md.join("\n"));
+  if (problems.length) { console.log(problems.join("\n")); process.exit(1); }' "$OUT"
