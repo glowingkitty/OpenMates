@@ -66,15 +66,42 @@ fn integer(body: &Map<String, Value>, key: &str) -> Result<i32, Error> {
         .ok_or_else(|| invalid("invalid_request"))
 }
 
+/// Name of the sqlx failure kind, for logs that must never carry values.
+fn failure_kind(failure: &sqlx::Error) -> &'static str {
+    match failure {
+        sqlx::Error::Database(_) => "database",
+        sqlx::Error::Io(_) => "io",
+        sqlx::Error::Protocol(_) => "protocol",
+        sqlx::Error::RowNotFound => "row_not_found",
+        sqlx::Error::ColumnDecode { .. } => "column_decode",
+        sqlx::Error::Decode(_) => "decode",
+        sqlx::Error::Encode(_) => "encode",
+        sqlx::Error::PoolTimedOut => "pool_timed_out",
+        sqlx::Error::PoolClosed => "pool_closed",
+        _ => "other",
+    }
+}
+
 fn transaction_error(failure: sqlx::Error) -> Error {
     let Some(cause) = failure.as_database_error() else {
+        eprintln!(
+            "workflow authoring write failed: {}",
+            failure_kind(&failure)
+        );
         return unavailable();
     };
     let status = match cause.code().as_deref() {
         Some("OM400") => StatusCode::BAD_REQUEST,
         Some("OM404") => StatusCode::NOT_FOUND,
         Some("OM409") => StatusCode::CONFLICT,
-        _ => return unavailable(),
+        other => {
+            // SQLSTATE only: the message can quote row values.
+            eprintln!(
+                "workflow authoring write failed: sqlstate {}",
+                other.unwrap_or("none")
+            );
+            return unavailable();
+        }
     };
     let code = cause.message();
     if code.len() <= 64

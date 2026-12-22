@@ -108,7 +108,8 @@ def main() -> None:
                        "VALUES (%s, %s, %s, %s, %s, 'queued', 'manual', 1)", (uuid4(), run_id, workflow, str(uuid4()), owner))
             done = call('reconcile_stale_workflow_state', {'now': NOW, 'limit': 500, 'queued_timeout_seconds': 60,
                                                            'active_timeout_seconds': 60, 'wait_default_timeout_seconds': 60})
-            assert done.status_code == 200 and run_id in done.json()['data']['finished_run_ids']
+            assert done.status_code == 200 and run_id in done.json()['data']['finished_run_ids'], \
+                (call.__name__, done.status_code, done.text[:300])
             reasons.append(db.execute('SELECT status, error_summary, finished_at FROM workflow_runs WHERE run_id = %s', (run_id,)).fetchone())
         assert reasons[0] == reasons[1] == ('failed', 'Workflow execution did not start in time', NOW), reasons
         refusal('reconcile_stale_workflow_state', {'now': NOW, 'limit': 0, 'queued_timeout_seconds': 1,

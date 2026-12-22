@@ -97,17 +97,18 @@ BEGIN
             changes := jsonb_set(changes, ARRAY[json_field], (changes ->> json_field)::jsonb);
         END IF;
     END LOOP;
-    -- Directus records a number written to a bigint or text column (such as
-    -- storage_used_bytes) in its string form in the revision delta.
+    -- Directus records the request value in the revision delta. A number written
+    -- to a text column (storage_used_bytes) is stored as text, so the delta keeps
+    -- the number the caller sent instead of the stored text form.
     FOR json_field IN
         SELECT change.key FROM jsonb_each(changes) AS change
         JOIN information_schema.columns AS col
           ON col.table_schema = 'public' AND col.table_name = 'directus_users' AND col.column_name = change.key
         WHERE jsonb_typeof(change.value) = 'number'
-          AND col.data_type IN ('character varying', 'text', 'character', 'bigint')
+          AND col.data_type IN ('character varying', 'text', 'character')
           AND NOT delta_overrides ? change.key
     LOOP
-        delta_overrides := delta_overrides || jsonb_build_object(json_field, changes ->> json_field);
+        delta_overrides := delta_overrides || jsonb_build_object(json_field, changes -> json_field);
     END LOOP;
     EXECUTE format(
         'UPDATE public.directus_users AS account SET %s
