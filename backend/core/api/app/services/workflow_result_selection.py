@@ -157,7 +157,8 @@ async def prepare_ask_destinations(
     for send in send_nodes:
         delivery_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"openmates:workflow:{run_id}:{send.id}:delivery"))
         destination = keyed_fingerprint(
-            key, f"destination:v1:{send.id}:" + (f"chat:{send.config['chat_id']}" if send.config.get("chat_id") else "new-chat"),
+            key, f"destination:v1:{send.id}:" + (f"chat:{send.config['chat_id']}" if send.config.get("chat_id")
+                                                        else "workflow-chat" if send.config.get("chat_destination") == "workflow_chat" else "new-chat"),
         )
         candidates: list[dict[str, Any]] = []
         indexed: list[tuple[str, str, dict[str, Any], str]] = []

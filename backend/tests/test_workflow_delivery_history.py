@@ -327,3 +327,33 @@ async def test_optional_nullable_boolean_block_preserves_equality_check_behavior
         {"nodes": {"weather": {"output": {"rain_expected": flag, "summary": "Rain today"}}}},
     )
     assert ("Rain today" in preview["text"]) is expected
+
+
+@pytest.mark.asyncio
+# contract-test: supporting surface=rest_api assertions=workflows.message.standard
+async def test_workflow_chat_destination_reuses_one_chat_across_runs():
+    service, workflow, cipher, deliveries, adapter = setup()
+    shared = {"title": "Daily classes", "message": "Today:", "chat_destination": "workflow_chat"}
+    first = await adapter.send_chat_message(shared, context(service, workflow), "alice")
+    second = await adapter.send_chat_message(shared, context(service, workflow), "alice")
+    assert first["chat_id"] == second["chat_id"]
+    assert first["delivery_id"] != second["delivery_id"]
+    separate = await adapter.send_chat_message({"title": "Daily classes", "message": "Today:"}, context(service, workflow), "alice")
+    assert separate["chat_id"] != first["chat_id"]
+    from backend.core.api.app.services.workflow_models import workflow_chat_id
+    assert first["chat_id"] == workflow_chat_id(workflow.id, "send")
+
+
+# contract-test: supporting surface=rest_api assertions=workflows.message.standard
+def test_workflow_chat_destination_validation_rejects_conflicts():
+    from pydantic import ValidationError
+    service = workflow_service(repository=InMemoryWorkflowRepository())
+    def graph(config):
+        return {"nodes": [{"id": "start", "type": "manual_trigger", "config": {}},
+                          {"id": "send", "type": "send_chat_message", "config": config}],
+                "edges": [{"from": "start", "to": "send"}], "trigger_node_id": "start"}
+    service.create_workflow(user_id="alice", title="ok", graph=graph({"title": "T", "message": "m", "chat_destination": "workflow_chat"}))
+    for bad in ({"title": "T", "message": "m", "chat_destination": "other"},
+                {"title": "T", "message": "m", "chat_destination": "workflow_chat", "chat_id": "c1"}):
+        with pytest.raises(ValidationError):
+            service.create_workflow(user_id="alice", title="bad", graph=graph(bad))

@@ -353,14 +353,18 @@ class WorkflowActionAdapter:
                                        answer=answers.get(node_id), ask_node_id=ask_node_id)
         preview = await self.preview_message(config, context)
         delivery_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"openmates:workflow:{run_id}:{node_id}:delivery"))
-        chat_id = config.get("chat_id") or str(uuid.uuid5(uuid.NAMESPACE_URL, f"openmates:workflow:{run_id}:{node_id}:chat"))
+        from backend.core.api.app.services.workflow_models import uses_workflow_chat, workflow_chat_id
+        shared_chat = uses_workflow_chat(config)
+        # The workflow chat is keyed by the authored node, so loop iterations and runs share one chat.
+        chat_id = (config.get("chat_id") or (workflow_chat_id(workflow_id, graph_node_id) if shared_chat else None)
+                   or str(uuid.uuid5(uuid.NAMESPACE_URL, f"openmates:workflow:{run_id}:{node_id}:chat")))
         message_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"openmates:workflow:{run_id}:{node_id}:message"))
         expires_at = int(time.time()) + min(int(config.get("expires_in_seconds") or 7 * 86400), 7 * 86400)
         if self._workflow_service is None:
             raise WorkflowActionExecutionError("WORKFLOW_ACTION_DELIVERY_UNAVAILABLE", "Workflow result history is unavailable")
         history = WorkflowDeliveryHistory(self._workflow_service)
         key = await run_in_threadpool(history.key, workflow_id, user_id)
-        destination = keyed_fingerprint(key, f"destination:v1:{node_id}:" + (f"chat:{config['chat_id']}" if config.get("chat_id") else "new-chat"))
+        destination = keyed_fingerprint(key, f"destination:v1:{node_id}:" + (f"chat:{config['chat_id']}" if config.get("chat_id") else "workflow-chat" if shared_chat else "new-chat"))
         website_event = execution.get("website_active")
         if website_event and node_id not in website_event["targets"]:
             website_event = None

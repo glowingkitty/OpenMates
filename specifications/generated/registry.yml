@@ -1256,7 +1256,7 @@ specifications:
     version: 12
     status: draft
     path: features/workflows
-    fingerprint: 2754deaa5aa184c779579bedb7652605a4a46862b4902afb7081a74ae848fe1d
+    fingerprint: f5b08436c771036564f22944effebaf7d0c23ecde37ee23dfa37a99bea14f1a6
     required_applies_to:
     - rest_api
     - cli
@@ -18304,7 +18304,7 @@ assertions:
     specification: feature.workflows@12
     specification_id: feature.workflows
     type: behavior
-    fingerprint: 6c5be46d3318878624bd2ccfca7ff09c4d88067edbc9bd40dcd3510db0e1234b
+    fingerprint: b96709acd4e976b91f0502cefa7c2d04d100fcf9221f993a33b87905d81b3c7e
     required_applies_to:
     - rest_api
     - cli

@@ -222,6 +222,7 @@ class WorkflowCapabilityRegistry:
                 metadata,
             )
 
+        workflow = _installed_provider_workflow(skill, workflow)
         metadata["workflow"] = dict(workflow)
         metadata["workflow_source"] = "app.yml" if _value(skill, "workflow") is not None else "workflow_capabilities.yml"
         metadata["output_schema"] = workflow.get("output_schema")
@@ -246,6 +247,23 @@ class WorkflowCapabilityRegistry:
             title=capability_id,
             metadata=metadata,
         )
+
+
+def _installed_provider_workflow(skill: Any, workflow: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Enable a skill that ships without a built-in source once an installed provider backs it.
+
+    The public classification keeps such skills unavailable. The overlay of an installed
+    provider package (``delegated_class_path``) is the generic installed-provider contract:
+    the skill is then a deterministic, unattended read step with the declared output schema.
+    """
+    if (workflow.get("available") is not False
+            or workflow.get("unavailable_reason") != WORKFLOW_SKILL_NOT_REGISTERED
+            or not _value(skill, "delegated_class_path")
+            or not isinstance(workflow.get("output_schema"), Mapping)):
+        return workflow
+    return {**workflow, "available": True, "execution_mode": "sync", "effect": "read",
+            "unattended": True, "approval": "never", "binding_requirements": ["none"],
+            "test_allowed": False}
 
 
 def _workflow_metadata_reason(workflow: Mapping[str, Any], input_schema: Any) -> str | None:
