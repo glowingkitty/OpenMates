@@ -58,7 +58,9 @@ const VOICE_PHASES = [
   ...VOICE_PCM_PHASES,
   'pcm_verified', 'call_ended', 'typed_sent',
   'typed_model_first_token', 'typed_model_error_reply', 'typed_model_reply_final',
-  'typed_reply_absent', 'typed_reply_without_expected_text', 'typed_reply_visible',
+  'typed_reply_absent', 'typed_reply_without_expected_text', 'typed_reply_received',
+  'typed_user_message_verified', 'typed_model_name_verified', 'typed_same_chat_link_verified',
+  'typed_reply_visible',
   'encrypted_rows_verified', 'reloaded_chat_verified', 'timing_written', 'mux_started',
   'mux_finished', 'passed',
 ] as const;
@@ -454,9 +456,13 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
           phase(replies.length < 2 ? 'typed_reply_absent' : 'typed_reply_without_expected_text');
           throw error;
         });
+      phase('typed_reply_received');
       await expect(typed).toHaveCount(1);
+      phase('typed_user_message_verified');
       await expect(typedReply.getByTestId('generated-by')).toContainText(MODEL_NAME);
+      phase('typed_model_name_verified');
       expect(new URL(page.url()).hash).toContain('chat-id=' + chatId);
+      phase('typed_same_chat_link_verified');
       const typedId = await typed.getAttribute('data-message-id');
       const typedReplyId = await typedReply.getAttribute('data-message-id');
       if (!typedId || !typedReplyId) throw new Error('The typed follow-up did not establish canonical message identity');
