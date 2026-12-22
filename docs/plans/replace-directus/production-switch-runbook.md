@@ -53,11 +53,26 @@ run there for a day without errors. Switch them on production only after that:
 `account-security-metadata`, `inference-dispatch-receipt`,
 `project-task-sync-snapshot`, `project-task-chat-deletion`.
 
-Not proven, so they stay on Directus: account session refresh and login,
-Specification writes, provider spend (full-schema parity fixed on 21 Dec, still
-to be re-proven), storage metering, charge receipt reads, refunds, billing
-items, and the drafted writers (outbox release, access identity, run admission,
-queue dispatch, signup).
+Third wave: every one of these passed parity on 22 Dec (run on 95046f3, all
+34 area proofs green) and went on Rust on dev that day in two batches. Switch
+them on production after a day on dev without errors and a green isolated e2e
+run with `--data-layer rust`:
+- billing: `billing-items`, `personal-refund`, `personal-charge-read`,
+  `provider-spend`, `storage-metering`;
+- auth and remaining writes: `account-session-refresh` (dev since 22 Dec,
+  00:30 UTC), `account-session-login`, `account-access-identity`,
+  `specification-write`, `chat-queue-dispatch`, `inference-outbox-release`,
+  `workflow-run-admission`.
+
+On dev, several areas switch with one restart:
+`python3 scripts/data_layer_dev.py switch --area A --area B --to rust --session <id>`.
+Signup has no switch yet and stays on Directus.
+
+End-to-end proof, 22 Dec: isolated e2e with every area on Rust
+(`DATA-LAYER-RUST-ON areas=37`, harness ee6d09fc) passed signup with Stripe,
+buy credits, gift card redemption, backup-code login, recovery-key login and
+the real-model release chat. Rerun with
+`ci_coordinator.py submit --mode e2e --data-layer rust --spec <spec>`.
 
 ## Procedure on the production host
 
