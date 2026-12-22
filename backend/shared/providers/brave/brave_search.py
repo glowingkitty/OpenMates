@@ -22,7 +22,15 @@ import httpx
 from typing import Dict, Any, List, Optional, Sequence, Tuple
 
 from backend.core.api.app.utils.secrets_manager import SecretsManager
+from redis import exceptions as redis_exceptions
+
 from backend.shared.providers.brave.rate_limit import brave_rate_gate
+from backend.shared.providers.brave.usage import (
+    BraveDailyLimitReached,
+    ensure_daily_allowance,
+    is_production,
+    record_attempt,
+)
 from backend.shared.testing.caching_http_transport import create_http_client
 from backend.shared.testing.mock_context import get_mock_group, is_mock_active
 
@@ -155,6 +163,7 @@ async def _request_with_429_retry(
     query: str,
     search_type: str = "search",
     fallback_headers: Optional[Sequence[Tuple[str, Dict[str, str]]]] = None,
+    key_label: str = "primary",
 ) -> httpx.Response:
     """
     Make an HTTP GET request with automatic retry on 429 (Too Many Requests).
@@ -184,12 +193,19 @@ async def _request_with_429_retry(
     async with brave_rate_gate() as rate_gate:
         fallback_index = 0
         active_headers = headers
+        active_label = key_label
+        # Mocked runs are answered by the caching transport and never reach Brave.
+        count_usage = not is_mock_active()
 
         while True:
             switched_to_fallback = False
             for attempt in range(1, MAX_429_RETRIES + 1):
+                if count_usage:
+                    await _check_daily_allowance(rate_gate.client)
                 await rate_gate.wait(active_headers)
                 response = await client.get(url, params=params, headers=active_headers)
+                if count_usage:
+                    await _record_usage(rate_gate.client, active_label, response.status_code)
 
                 if response.status_code != 429:
                     # Not rate-limited — raise on other errors, or return success
@@ -204,6 +220,7 @@ async def _request_with_429_retry(
                 retries_exhausted = attempt >= MAX_429_RETRIES
                 if (quota_limited or retries_exhausted) and fallback_headers and fallback_index < len(fallback_headers):
                     fallback_label, active_headers = fallback_headers[fallback_index]
+                    active_label = fallback_label
                     fallback_index += 1
                     switched_to_fallback = True
                     if quota_limited:
@@ -251,6 +268,25 @@ async def _request_with_429_retry(
 
         # Unreachable — the loop either returns or raises on every path.
         raise RuntimeError("Rate limit retries exhausted")  # pragma: no cover
+
+
+async def _check_daily_allowance(cache_client: Any) -> None:
+    """Apply the non-production daily cap; a cache outage never blocks search."""
+    try:
+        await ensure_daily_allowance(cache_client)
+    except BraveDailyLimitReached:
+        logger.warning("Brave daily limit reached; search refused before sending")
+        raise
+    except (redis_exceptions.RedisError, OSError) as exc:
+        logger.warning("Brave daily usage check unavailable (%s); sending request", type(exc).__name__)
+
+
+async def _record_usage(cache_client: Any, key_label: str, status_code: int) -> None:
+    """Count one Brave attempt per environment; a cache outage is logged, not raised."""
+    try:
+        await record_attempt(cache_client, key_label, status_code)
+    except (redis_exceptions.RedisError, OSError) as exc:
+        logger.warning("Brave daily usage counter unavailable (%s)", type(exc).__name__)
 
 
 async def _get_brave_api_key(secrets_manager: SecretsManager) -> Optional[str]:
@@ -362,8 +398,10 @@ async def _get_brave_api_key_candidates(secrets_manager: SecretsManager) -> List
     """
     Return Brave API keys in preferred order: free/default first, paid fallback second.
 
-    Dev should normally consume the free key. If Brave reports the monthly quota
-    is exhausted, request code can retry with the paid/pro key candidates.
+    Only production may fall back to the paid/pro keys when Brave reports the
+    free key's monthly quota is exhausted. Every other environment (dev, CI,
+    E2B, self-host) uses its single default key and never loads a paid key,
+    even if one is configured, so test and agent traffic cannot spend it.
     """
     primary_specs = [
         ("vault:brave:free", BRAVE_SECRET_PATH, BRAVE_FREE_API_KEY_NAME),
@@ -399,6 +437,9 @@ async def _get_brave_api_key_candidates(secrets_manager: SecretsManager) -> List
             candidates.append((label, api_key))
             seen_keys.add(api_key)
             break
+
+    if not is_production():
+        paid_specs = []
 
     for spec in paid_specs:
         if len(spec) == 3:
@@ -572,7 +613,8 @@ async def search_web(
         async with create_http_client("brave", timeout=30.0) as client:
             response = await _request_with_429_retry(
                 client=client, url=url, params=params, headers=headers,
-                query=query, search_type="web", fallback_headers=fallback_headers
+                query=query, search_type="web", fallback_headers=fallback_headers,
+                key_label=active_key_label,
             )
             
             result_data = response.json()
@@ -764,7 +806,8 @@ async def search_videos(
         async with create_http_client("brave", timeout=30.0) as client:
             response = await _request_with_429_retry(
                 client=client, url=url, params=params, headers=headers,
-                query=query, search_type="video", fallback_headers=fallback_headers
+                query=query, search_type="video", fallback_headers=fallback_headers,
+                key_label=active_key_label,
             )
             
             result_data = response.json()
@@ -935,7 +978,8 @@ async def search_news(
         async with create_http_client("brave", timeout=30.0) as client:
             response = await _request_with_429_retry(
                 client=client, url=url, params=params, headers=headers,
-                query=query, search_type="news", fallback_headers=fallback_headers
+                query=query, search_type="news", fallback_headers=fallback_headers,
+                key_label=active_key_label,
             )
             
             result_data = response.json()
@@ -1105,7 +1149,8 @@ async def search_images(
         async with create_http_client("brave", timeout=30.0) as client:
             response = await _request_with_429_retry(
                 client=client, url=url, params=params, headers=headers,
-                query=query, search_type="images", fallback_headers=fallback_headers
+                query=query, search_type="images", fallback_headers=fallback_headers,
+                key_label=active_key_label,
             )
             result_data = response.json()
 

@@ -4891,7 +4891,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 18
+  assertions: 19
   surfaces:
     web:
       status: partial
@@ -4901,8 +4901,8 @@ features:
         passing: 9
         failing: 0
         not_run: 6
-        missing: 3
-        counted: 18
+        missing: 4
+        counted: 19
       key_tests: []
       evidence: Continue keeps the newest created chat first when older chats are opened or updated.
       e2e_tests:
@@ -4939,8 +4939,8 @@ features:
         passing: 9
         failing: 0
         not_run: 4
-        missing: 5
-        counted: 18
+        missing: 6
+        counted: 19
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/AppleParityScreensUITests.swift
@@ -4994,17 +4994,17 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 4
+        not_run: 5
         missing: 14
-        counted: 18
+        counted: 19
       key_tests: []
       evidence: The optional Rust curation writer atomically replaces a date and language set. Audit reads use stable batches,
         and removal requires a separate audit credential.
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_daily_inspiration_public_defaults.py
-      - backend/tests/test_daily_inspiration_content_policy.py
       - backend/tests/test_daily_inspiration_activity.py
+      - backend/tests/test_daily_inspiration_content_policy.py
       - backend/tests/test_daily_inspiration_config.py
       - backend/tests/test_daily_inspiration_decisions.py
       unit_test_files: 14
@@ -20221,7 +20221,7 @@ features:
     - app:web
     dev: enabled
     prod: enabled
-  assertions: 38
+  assertions: 39
   surfaces:
     web:
       status: failing
@@ -20231,8 +20231,8 @@ features:
         passing: 10
         failing: 3
         not_run: 8
-        missing: 19
-        counted: 40
+        missing: 20
+        counted: 41
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_baseline_searches_reach_provider_without_preprocessing_selection
       - frontend/apps/web_app/tests/embed-preview-backfill-replay.spec.ts › legacy web search preview backfill replays with
@@ -20274,8 +20274,8 @@ features:
         passing: 8
         failing: 0
         not_run: 0
-        missing: 7
-        counted: 15
+        missing: 8
+        counted: 16
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
@@ -20299,8 +20299,8 @@ features:
         passing: 3
         failing: 0
         not_run: 9
-        missing: 26
-        counted: 38
+        missing: 27
+        counted: 39
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/skill-web-search.spec.ts
@@ -20333,9 +20333,9 @@ features:
       assertions:
         passing: 29
         failing: 0
-        not_run: 6
+        not_run: 7
         missing: 3
-        counted: 38
+        counted: 39
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/web-browse-api.spec.ts
@@ -20355,8 +20355,8 @@ features:
         passing: 0
         failing: 0
         not_run: 11
-        missing: 27
-        counted: 38
+        missing: 28
+        counted: 39
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/web-read-public-page.spec.ts
@@ -20372,8 +20372,8 @@ features:
         passing: 0
         failing: 0
         not_run: 11
-        missing: 27
-        counted: 38
+        missing: 28
+        counted: 39
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/web-read-public-page.spec.ts

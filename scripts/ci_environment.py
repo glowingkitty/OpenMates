@@ -1602,6 +1602,9 @@ def compose_profile(
         "SERVER_ENVIRONMENT": "development",
         "OPENMATES_DEPLOYMENT_MODE": "self_host",
         "MOCK_EXTERNAL_APIS": "true",
+        # Hard per-run cap on real Brave answers (the stack's cache is per run);
+        # only real-inference lanes carry a Brave key, and never a paid one.
+        "BRAVE_DAILY_REQUEST_LIMIT": "40",
         "SIGNUP_TEST_EMAIL_DOMAINS": "example.com",
         "SELF_HOST_SIGNUP_MODE": "invite_only",
         "TRANSLATIONS_DIR": "/translations",

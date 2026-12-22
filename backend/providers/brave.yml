@@ -21,12 +21,12 @@ optional_keys:
   - env_key: "SECRET__BRAVE__PRO_API_KEY"
     vault_path: "kv/data/providers/brave"
     vault_key: "pro_api_key"
-    description: "Paid fallback Brave Search API key used after free/default quota exhaustion."
+    description: "Production-only paid fallback Brave Search API key used after free/default quota exhaustion. Ignored outside SERVER_ENVIRONMENT=production; never configure it on dev, CI or E2B."
     setup_url: "https://api-dashboard.search.brave.com/app/keys"
   - env_key: "SECRET__BRAVE__PAID_API_KEY"
     vault_path: "kv/data/providers/brave"
     vault_key: "paid_api_key"
-    description: "Alternate paid fallback Brave Search API key used after free/default quota exhaustion."
+    description: "Production-only alternate paid fallback Brave Search API key. Ignored outside SERVER_ENVIRONMENT=production; never configure it on dev, CI or E2B."
     setup_url: "https://api-dashboard.search.brave.com/app/keys"
 
 # API endpoint configuration
@@ -48,8 +48,12 @@ api_base_url: "https://api.search.brave.com/res/v1"
 # - X-RateLimit-Remaining: remaining requests for each window.
 # - X-RateLimit-Reset: seconds until each quota window resets.
 
-# Default plan is "free" on dev when using the default key, with optional paid
-# fallback keys used only after Brave reports monthly quota exhaustion.
+# Default plan is "free" on dev when using the default key. Only production
+# falls back to the paid keys after Brave reports monthly quota exhaustion;
+# every other environment ignores them. Daily usage is counted per environment
+# (backend/shared/providers/brave/usage.py): BRAVE_DAILY_REQUEST_LIMIT (default
+# 3000 production, 150 elsewhere) alerts at BRAVE_DAILY_ALERT_PERCENT (80) and at
+# the limit; outside production the limit is a hard cap.
 #
 # Environment Variables / Vault Keys:
 # - SECRET__BRAVE__API_KEY or kv/data/providers/brave:api_key:
@@ -58,8 +62,8 @@ api_base_url: "https://api.search.brave.com/res/v1"
 #   Explicit free Brave Search API key. Takes precedence over api_key.
 # - SECRET__BRAVE__PRO_API_KEY / SECRET__BRAVE__PAID_API_KEY or
 #   kv/data/providers/brave:pro_api_key / paid_api_key:
-#   Paid fallback Brave Search API key. Used only when the free/default key
-#   returns Brave's monthly QUOTA_LIMITED response.
+#   Production-only paid fallback Brave Search API key. Used only on production
+#   when the free/default key returns Brave's monthly QUOTA_LIMITED response.
 #   Get your API key from: https://api-dashboard.search.brave.com/app/keys
 # - BRAVE_SEARCH_PLAN: Local throttle preset. Prefer "search" for current paid
 #   Search-plan keys or "free_credits" for a key capped to the monthly free credit.
