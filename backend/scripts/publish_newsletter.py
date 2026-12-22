@@ -57,6 +57,7 @@ import yaml
 
 sys.path.insert(0, "/app/backend")
 
+from backend.shared.python_utils.repo_file_ownership import hand_back_on_exit  # noqa: E402 - imported after the sys.path setup above
 from backend.core.api.app.utils.log_filters import SensitiveDataFilter  # noqa: E402
 
 logging.basicConfig(
@@ -521,6 +522,9 @@ async def send_test_email(
 
 
 def main() -> int:
+    # Run as root in the api container, files written here would stay root-owned
+    # on the host checkout and block every dev deploy (see repo_file_ownership).
+    hand_back_on_exit([ISSUES_DIR, DATA_DIR, I18N_DIR, STORE_FILE])
     parser = argparse.ArgumentParser(description="Publish a newsletter issue into the OpenMates repo")
     parser.add_argument(
         "--issue-dir",

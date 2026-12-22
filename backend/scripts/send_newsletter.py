@@ -142,6 +142,7 @@ from backend.shared.python_utils.newsletter_designs import (  # noqa: E402
     manifest_design,
     sections_to_markdown,
 )
+from backend.shared.python_utils.repo_file_ownership import hand_back_on_exit  # noqa: E402 - imported after the sys.path setup above
 from backend.shared.python_utils.live_email_policy import require_live_email  # noqa: E402
 
 logging.basicConfig(
@@ -1479,6 +1480,9 @@ def programmatic_args(**overrides: Any) -> argparse.Namespace:
 
 def main() -> int:
     args = build_parser().parse_args()
+    # Run as root in the api container, files written here would stay root-owned
+    # on the host checkout and block every dev deploy (see repo_file_ownership).
+    hand_back_on_exit([ISSUES_DIR, I18N_DIR])
 
     # Back-compat placeholder for legacy --issue-dir callers.
     args.issue_dir = None
