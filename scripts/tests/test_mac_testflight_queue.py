@@ -24,6 +24,8 @@ REAL_BUILD_DATA_STATUS = q.build_data_status
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("MAC_TESTFLIGHT_QUEUE_DIR", str(tmp_path))
     monkeypatch.setattr(q, "register_waiter", lambda *a, **k: None)
+    # The real-app-start check of the orchestration service says yes unless a test says otherwise.
+    monkeypatch.setattr(q, "DEVHOST", "/bin/true")
     apps = tmp_path / "apps.json"
     apps.write_text('{"other-app": {"repo": "/srv/other", "release": "scripts/release.sh"}}')
     monkeypatch.setenv("MAC_TESTFLIGHT_APPS", str(apps))
@@ -566,3 +568,14 @@ def test_timer_status_check_uses_its_own_identity_without_a_chat(monkeypatch):
     assert REAL_BUILD_DATA_STATUS("UUID-X") == {"ssd_mounted": True}
     assert seen["env"]["CLAUDE_SESSION_ID"] == q.SSD_WATCH_IDENTITY
     assert seen["argv"][-3:] == ["build-data-status", "--volume-uuid", "UUID-X"]
+
+
+def test_no_testflight_build_without_the_real_app_start_on_that_commit(monkeypatch, tmp_path):
+    monkeypatch.setattr(q, "DEVHOST", "/bin/false")
+    with pytest.raises(q.QueueError, match="real app start"):
+        q.enqueue("openmates", "a" * 40, "dev", "c", NOTES)
+    assert q._load() == []
+    monkeypatch.setattr(q, "DEVHOST", str(tmp_path / "missing"))
+    with pytest.raises(q.QueueError, match="could not run"):
+        q.enqueue("openmates", "a" * 40, "dev", "c", NOTES)
+    assert q.enqueue("other-app", "a" * 40, "dev", "c")["status"] == "waiting"  # the rule is for the OpenMates app

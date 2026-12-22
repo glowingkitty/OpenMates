@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Morning briefing (10:30 Berlin) and weekday evening summary (19:30 Berlin) on Discord, one message per project.
+"""Morning briefing (10:30 Berlin) on Discord, one message per project.
 
-    python3 scripts/discord_digest.py morning|evening [--dry-run] [--force]
+    python3 scripts/discord_digest.py morning [--dry-run] [--force]
 
 * morning: the notifications quiet hours held back overnight (see discord_quiet.py), summarised per
   project with what needs Marco first. Held entries are marked briefed so each is told once.
-* evening: what each project did today, calm and encouraging; Monday to Friday only.
-Both skip projects without new entries, never run inside quiet hours (their own message would be
-held) and run once per day. Times and weekdays come from the connector's ``quiet_hours.py``.
+It skips projects without new entries, never runs inside quiet hours (its own message would be
+held) and runs once per day. Times come from the connector's ``quiet_hours.py``.
+The evening summary is no longer here: the orchestration service sends it (``devhost summary evening``),
+short and picture first, through the same gate as every other message to Marco.
 Summaries: Claude Sonnet, Gemini as fallback (discord_digest_ai.py); if both fail the project still
 gets a plain list of its notifications instead of nothing. Timers: docs/architecture/infrastructure/discord-quiet-hours.md
 """
@@ -17,7 +18,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 import time
 from datetime import datetime
@@ -32,11 +32,10 @@ import notification_log
 SOURCE = "discord_digest"
 STATE_NAME = "digest_state.json"
 HOST_PROJECT = "Dev server"
-TITLES = {"morning": "Morning briefing", "evening": "Evening summary"}
+TITLES = {"morning": "Morning briefing"}
 MAX_ENTRIES = 40
 ENTRY_CHARS = 600
 MESSAGE_CHARS = 1900
-DEVHOST = "/home/superdev/.local/bin/devhost"
 BRACKET = re.compile(r"^\[([^\]\n]{1,60})\] ")
 BOLD = re.compile(r"^[^\w*\[]{0,6}\*\*([^*\n]{1,60})\*\*")
 
@@ -50,9 +49,6 @@ SYSTEMS = {
     "morning": COMMON + " This is the morning briefing for one project. Start with 'Needs you:' and the "
     "questions, decisions or actions Marco has to take (say plainly what and why); if there are none write "
     "'Needs you: nothing.' Then 'Overnight:' with two to four bullets on what happened.",
-    "evening": COMMON + " This is the end-of-workday summary for one project, Monday to Friday. Tone: calm and "
-    "encouraging, a real end to the day, not a to-do pile. Say what was worked on today, what progress was "
-    "made and where things stand. Mention anything still waiting for Marco in at most one gentle closing line.",
 }
 
 
@@ -60,11 +56,6 @@ def project_of(entry: dict) -> str:
     text = entry.get("text", "").lstrip()
     match = BRACKET.match(text) or BOLD.match(text)
     return match.group(1).strip() if match else HOST_PROJECT
-
-
-def berlin_midnight(now: float) -> float:
-    local = datetime.fromtimestamp(now, discord_quiet.policy().BERLIN)
-    return local.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
 
 
 def load_state(store: Path) -> dict:
@@ -84,8 +75,8 @@ def save_state(store: Path, state: dict, now: float) -> None:
 
 
 def select(mode: str, now: float, state: dict, root: Path) -> dict[str, list[dict]]:
-    """New entries per project: unbriefed held ones (morning) or everything since Berlin midnight (evening)."""
-    since = berlin_midnight(now) if mode == "evening" else now - notification_log.RETENTION_SECONDS
+    """New entries per project: the held ones that were not briefed yet."""
+    since = now - notification_log.RETENTION_SECONDS
     groups: dict[str, list[dict]] = {}
     for entry in notification_log.entries(since=since, until=now, root=root):
         if entry.get("source") == SOURCE:
@@ -124,15 +115,6 @@ def build_message(mode: str, project: str, entries: list[dict], complete: Callab
     return message if len(message) <= MESSAGE_CHARS else message[:MESSAGE_CHARS - 1] + "…"
 
 
-def load_line() -> str:
-    """One line on the last 24 h of dev server load from the Rust ``devhost`` binary; "" if it is missing or fails."""
-    try:
-        done = subprocess.run([DEVHOST, "respond", "--summary"], capture_output=True, text=True, timeout=20, check=False)
-    except (OSError, subprocess.TimeoutExpired):
-        return ""
-    return done.stdout.strip().splitlines()[0][:300] if done.returncode == 0 and done.stdout.strip() else ""
-
-
 def run(mode: str, now: float | None = None, *, root: Path | None = None, store: Path | None = None,
         complete: Callable = discord_digest_ai.complete, post: Callable | None = None,
         webhook: Callable[[Path], str] | None = None, dry_run: bool = False, force: bool = False,
@@ -142,8 +124,6 @@ def run(mode: str, now: float | None = None, *, root: Path | None = None, store:
     quiet = discord_quiet.policy()
     if discord_quiet.is_quiet(now):
         return {"skipped": "quiet hours: this message would be held"}
-    if mode == "evening" and not quiet.evening_summary_day(now):
-        return {"skipped": "evening summary runs Monday to Friday only"}
     store = store or notification_log.store_dir()
     day = datetime.fromtimestamp(now, quiet.BERLIN).strftime("%Y-%m-%d")
     state = load_state(store)
@@ -152,10 +132,6 @@ def run(mode: str, now: float | None = None, *, root: Path | None = None, store:
     root = root or store
     groups = select(mode, now, state, root)
     messages = {project: build_message(mode, project, entries, complete, log) for project, entries in sorted(groups.items())}
-    if mode == "evening" and (line := load_line()) and groups:
-        host = messages.get(HOST_PROJECT, f"**{HOST_PROJECT}** · {TITLES[mode]}")
-        messages[HOST_PROJECT] = f"{host}\n{line}"
-        groups.setdefault(HOST_PROJECT, [])
     if dry_run:
         return {"dry_run": messages}
     if post is None:

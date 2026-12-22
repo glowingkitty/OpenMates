@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import io
+import json
 import os
 import re
 import shlex
@@ -57,6 +58,7 @@ MAX_UPLOAD_FILE_BYTES = 50 * 2**20
 BASE_CACHE = Path.home() / ".cache" / "openmates-e2b-run"
 BASE_CACHE_KEEP = 2  # newest archives kept per repository
 MAX_PULL_BYTES = 300 * 2**20
+RUNS_LOG = Path.home() / ".local/state/devhost/e2b-runs.jsonl"
 UNAVAILABLE = 75
 NESTED_ENV = "OPENMATES_E2B_RUN"
 SHELL_SYNTAX = re.compile(r"[|&;<>()$`*?\\[\]{}~\n]")
@@ -221,6 +223,21 @@ def pull_back(sbx, root: Path, remote_root: str) -> int:
     return count
 
 
+def record_run(root: Path, code: int) -> None:
+    """Note the finished run for the orchestration service, which reads it as test evidence of the chat.
+
+    Stopgap until the Rust replacement of this runner: one line per run, no command text.
+    """
+    chat = os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("CODEX_THREAD_ID") or ""
+    line = json.dumps({"at": int(time.time()), "chat": chat, "root": str(root), "exit": code})
+    try:
+        RUNS_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with RUNS_LOG.open("a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    except OSError as error:
+        say(f"run not recorded as test evidence: {error}")
+
+
 def run(root: Path, rel_cwd: Path, command: str, timeout: int, pull: bool) -> int:
     from e2b import CommandExitException, Sandbox, SandboxException, TimeoutException
 
@@ -285,6 +302,7 @@ def run(root: Path, rel_cwd: Path, command: str, timeout: int, pull: bool) -> in
                 if copied:
                     say(f"copied back {copied} created or changed files")
             say(f"exit {code} after {time.monotonic() - started:.0f}s")
+            record_run(root, code)
             return code
         except heavy_remote.RemoteUnavailable as error:
             say(f"E2B setup failed, nothing ran: {error}")

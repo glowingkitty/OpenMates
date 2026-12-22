@@ -118,8 +118,10 @@ def test_codex_routes_github_writes_through_the_shared_bash_hook(tmp_path, comma
     (tmp_path / ".claude").mkdir()
     settings = json.loads((REPO / ".claude/settings.json").read_text())
     bash_hooks = next(group for group in settings["hooks"]["PreToolUse"] if group.get("matcher") == "Bash")
-    hook = next(item for item in bash_hooks["hooks"] if ".claude/hooks/bash-guard.sh" in item["command"])
-    hook["command"] = f'"{REPO}/.claude/hooks/bash-guard.sh"'
+    assert any(item["command"].endswith("--group pre-bash") for item in bash_hooks["hooks"])
+    manifest = json.loads((REPO / ".claude/hooks/manifest.json").read_text())
+    assert any(item["run"] == ".claude/hooks/bash-guard.sh" for item in manifest["groups"]["pre-bash"])
+    bash_hooks["hooks"] = [{"type": "command", "command": f'"{REPO}/.claude/hooks/bash-guard.sh"'}]
     (tmp_path / ".claude/settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [bash_hooks]}}))
     payload = {"tool_name": "Bash", "cwd": str(tmp_path), "tool_input": {"command": command}}
     run = subprocess.run(

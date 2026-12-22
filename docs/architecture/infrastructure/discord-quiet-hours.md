@@ -14,13 +14,16 @@ with `MORNING_BRIEFING_AT`, `EVENING_SUMMARY_AT` and `EVENING_SUMMARY_WEEKDAYS`)
   marked HELD.
 - **Morning briefing (10:30, every day).** `scripts/discord_digest.py morning`: one message per project from
   the unbriefed held entries, what needs Marco first. Projects with nothing new get nothing.
-- **Evening summary (19:30, Monday to Friday).** `scripts/discord_digest.py evening`: one calm, encouraging
-  message per project with activity today.
+- **Evening summary (19:30, Monday to Friday).** Sent by the orchestration service
+  (`devhost summary evening --apply`), not by this script: a handful of plain lines (what was finished today,
+  what waits on Marco), one small graphic for the day (finished, still in progress, waiting on him) and up
+  to three proof pictures from the day's finished work. It passes the same gate and format rules as every
+  other message; details stay on the Tasks.
 - **Summaries.** One plain API call to Claude Sonnet (`claude-sonnet-5-5`, key from the dev Vault) and, if that
   fails for any reason, Gemini through AI Studio (`gemini-3-flash-preview`). If both fail the project gets a
   plain list instead of nothing. No Claude Code session is involved.
 - **Timers** (user units, `systemctl --user`): `openmates-discord-briefing.timer`
   (`*-*-* 10:30:00 Europe/Berlin`) and `openmates-discord-evening.timer`
-  (`Mon..Fri *-*-* 19:30:00 Europe/Berlin`). Both run the digest once a day; the digest itself refuses to run
-  inside quiet hours or on weekends (evening).
+  (`Mon..Fri *-*-* 19:30:00 Europe/Berlin`, runs `devhost summary evening --apply`). Each runs once a day; the
+  digest itself refuses to run inside quiet hours.
 - Tests: `scripts/tests/test_discord_quiet.py`.

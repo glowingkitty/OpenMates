@@ -51,13 +51,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/apple-no-delete-guard.sh",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh --group pre-all",
             "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/subagent-budget.sh",
-            "timeout": 5
           }
         ]
       },
@@ -91,12 +86,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/bash-guard.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/subagent-session-guard.sh",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh --group pre-bash",
             "timeout": 5
           }
         ]
@@ -106,72 +96,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/session-edit-gate.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/e2e-encryption-guard.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/pre-edit-guard.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/pii-logger-guard.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/css-selector-in-specs.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/svelte5-legacy-syntax.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/native-ios-control-guard.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/provider-registry-sync.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/analytics-sdk-forbidden.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/privacy-promise-guard.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/cookie-consent-gate.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/external-resources-guard.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/cli-credential-prompt-guard.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/donation-language-guard.sh",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh --group pre-edit",
             "timeout": 5
           }
         ]
@@ -181,7 +106,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/read-outline-guard.sh",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh --group pre-read",
             "timeout": 5
           }
         ]
@@ -193,7 +118,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/apple-no-delete-guard.sh",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh --group post-all",
             "timeout": 10
           }
         ]
@@ -203,34 +128,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/auto-track.sh",
-            "timeout": 5,
-            "async": true
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/auto-rebuild-translations.sh",
-            "timeout": 30,
-            "async": true
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/skill-embed-registry-guard.sh",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh .claude/hooks/specification-test-impact.sh",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh scripts/lint-design-tokens.sh",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh scripts/lint-swift-design-tokens.sh",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh --group post-edit",
             "timeout": 30
           }
         ]

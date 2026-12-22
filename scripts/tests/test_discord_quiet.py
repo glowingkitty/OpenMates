@@ -164,21 +164,6 @@ def test_briefing_never_runs_inside_quiet_hours():
     assert "quiet" in digest.run("morning", TUE_2100, complete=fake_complete)["skipped"]
 
 
-def test_evening_summary_runs_monday_to_friday_only():
-    notification_log.record("t", "[OpenMates] Fix — ✅ done", destination="discord", delivered=True, now=TUE_1930 - 3600)
-    notification_log.record("t", "[OpenMates] Fix — ✅ done", destination="discord", delivered=True, now=SAT_1930 - 3600)
-    assert list(run("evening", TUE_1930)["sent"]) == ["OpenMates"]
-    assert "Monday to Friday" in run("evening", SAT_1930)["skipped"]
-    assert "Monday to Friday" in run("evening", at("2026-12-27", "19:30"))["skipped"]
-
-
-def test_evening_summary_skips_projects_without_activity_and_runs_once_a_day():
-    assert run("evening", at("2026-12-21", "19:30"))["sent"] == {}  # Monday: nothing happened, no message
-    notification_log.record("t", "[Example Shop] a — ✅", destination="discord", delivered=True, now=TUE_1930 - 60)
-    assert list(run("evening", TUE_1930)["sent"]) == ["Example Shop"]
-    assert "already ran" in run("evening", TUE_1930)["skipped"]
-
-
 def test_failed_post_leaves_entries_for_the_next_run():
     hold_overnight()
     failed = digest.run("morning", WED_1030, complete=fake_complete, post=lambda **k: None, webhook=lambda r: URL)
@@ -232,13 +217,5 @@ def test_both_providers_failing_gives_a_plain_list_not_silence():
     assert "Automatic summary unavailable" in result["dry_run"]["OpenMates"]
 
 
-def test_evening_summary_adds_the_dev_server_load_line_when_available(monkeypatch):
-    notification_log.record("t", "[OpenMates] a — ✅", destination="discord", delivered=True, now=TUE_1930 - 60)
-    monkeypatch.setattr(digest, "load_line", lambda: "Dev server load (24 h): calm.")
-    sent = run("evening", TUE_1930)["sent"]
-    assert sorted(sent) == ["Dev server", "OpenMates"] and sent["Dev server"].endswith("Dev server load (24 h): calm.")
-
-
-def test_missing_devhost_binary_leaves_the_line_out(monkeypatch, tmp_path):
-    monkeypatch.setattr(digest, "DEVHOST", str(tmp_path / "missing"))
-    assert digest.load_line() == ""
+def test_evening_summary_left_this_script_for_the_orchestration_service():
+    assert sorted(digest.TITLES) == ["morning"]

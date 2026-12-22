@@ -67,6 +67,7 @@ def _deployed_scripts() -> Path:
 
 
 SCRIPTS = _deployed_scripts()
+DEVHOST = os.environ.get("DEVHOST_BINARY", "/home/superdev/.local/bin/devhost")
 WORKER_ENV = "MAC_TESTFLIGHT_QUEUE_WORKER"
 TEST_VERBS = {"test-ios", "test-macos", "test-watch", "verify-ios-startup", "verify-macos-startup",
               "verify-watch-startup", "simctl", "build-ios", "build-watch", "build-macos", "doctor"}
@@ -234,10 +235,27 @@ def register_waiter(chat: str, key: str, request_id: str, app: str, commit: str)
                        check=False, capture_output=True)
 
 
+def require_real_app_start(app: str, commit: str) -> None:
+    """Owner rule (22 Dec): no TestFlight build without the real app started in the simulator on that commit.
+
+    The orchestration service decides (``devhost done apple``); this queue only asks and refuses on its no.
+    """
+    if app != "openmates":
+        return
+    try:
+        answer = subprocess.run([DEVHOST, "done", "apple", "--commit", commit, "--for", "testflight",
+                                 "--repo", str(SCRIPTS.parent)], capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise QueueError(f"the real app start check could not run ({error}); nothing was queued") from error
+    if answer.returncode != 0:
+        raise QueueError((answer.stdout or answer.stderr).strip() or "the real app start check refused this commit")
+
+
 def enqueue(app: str, commit: str, branch: str, chat: str, whats_new: str = "",
             *, external_capable: bool = False) -> dict:
     if not re.fullmatch(r"[0-9a-fA-F]{7,40}", commit):
         raise QueueError("commit must be a hex sha")
+    require_real_app_start(app, commit)
     entry = {"id": uuid.uuid4().hex[:8], "app": app, "commit": commit, "branch": branch, "chat": chat,
              "status": "waiting", "enqueued_at": time.time(), "external_capable": external_capable}
     entry["key"] = f"mac-testflight-{entry['id']}"

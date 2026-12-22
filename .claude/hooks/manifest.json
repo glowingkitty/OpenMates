@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "about": "Hook groups for .claude/hooks/run.sh --group <name>. A script's \"when\" is a superset of its own early exits: when a condition is false the script would exit 0 without output, so the dispatcher does not start it. Keep it in step with the script; when unsure, leave \"when\" out. Details: docs/architecture/infrastructure/agent-hook-dispatcher.md",
+  "verify_percent": 10,
+  "groups": {
+    "pre-all": [
+      {
+        "id": "apple-no-delete-guard",
+        "run": ".claude/hooks/apple-no-delete-guard.sh",
+        "timeout": 10,
+        "when": {
+          "stop_row": "~/.local/state/openmates/apple-no-delete.sqlite3"
+        }
+      },
+      {
+        "id": "subagent-budget",
+        "run": ".claude/hooks/subagent-budget.sh",
+        "timeout": 5,
+        "when": {
+          "agent": true
+        }
+      }
+    ],
+    "pre-bash": [
+      {
+        "id": "bash-guard",
+        "run": ".claude/hooks/bash-guard.sh",
+        "timeout": 5
+      },
+      {
+        "id": "subagent-session-guard",
+        "run": ".claude/hooks/subagent-session-guard.sh",
+        "timeout": 5,
+        "when": {
+          "agent": true,
+          "command": "lane_start|sessions\\.py"
+        }
+      }
+    ],
+    "pre-edit": [
+      {
+        "id": "session-edit-gate",
+        "run": ".claude/hooks/session-edit-gate.sh",
+        "timeout": 5
+      },
+      {
+        "id": "e2e-encryption-guard",
+        "run": ".claude/hooks/e2e-encryption-guard.sh",
+        "timeout": 5,
+        "when": {
+          "content": "(?i)encry|e2ee"
+        }
+      },
+      {
+        "id": "pre-edit-guard",
+        "run": ".claude/hooks/pre-edit-guard.sh",
+        "timeout": 5
+      },
+      {
+        "id": "pii-logger-guard",
+        "run": ".claude/hooks/pii-logger-guard.sh",
+        "timeout": 5,
+        "when": {
+          "path": "\\.(py|ts|tsx|js|jsx|svelte)$",
+          "content": "print\\(|logger\\.|console\\."
+        }
+      },
+      {
+        "id": "css-selector-in-specs",
+        "run": ".claude/hooks/css-selector-in-specs.sh",
+        "timeout": 5,
+        "when": {
+          "path": "\\.(spec|test)\\.tsx?$",
+          "content": "locator\\("
+        }
+      },
+      {
+        "id": "svelte5-legacy-syntax",
+        "run": ".claude/hooks/svelte5-legacy-syntax.sh",
+        "timeout": 5,
+        "when": {
+          "path": "\\.svelte$",
+          "content": "\\$:|<slot|export\\s+let"
+        }
+      },
+      {
+        "id": "native-ios-control-guard",
+        "run": ".claude/hooks/native-ios-control-guard.sh",
+        "timeout": 5,
+        "when": {
+          "path": "/apple/OpenMates/Sources/.*\\.swift$"
+        }
+      },
+      {
+        "id": "provider-registry-sync",
+        "run": ".claude/hooks/provider-registry-sync.sh",
+        "timeout": 5,
+        "when": {
+          "path": "\\.py$|(^|/)package\\.json$|(^|/)pyproject\\.toml$|(^|/)requirements[^/]*\\.txt$"
+        }
+      },
+      {
+        "id": "analytics-sdk-forbidden",
+        "run": ".claude/hooks/analytics-sdk-forbidden.sh",
+        "timeout": 5,
+        "when": {
+          "path": "\\.(py|ts|tsx|js|jsx|svelte)|(^|/)package\\.json$|(^|/)pyproject\\.toml$|(^|/)requirements[^/]*\\.txt$",
+          "content": "(?i)posthog|mixpanel|amplitude|google-analytics|googletagmanager|gtag\\(|segment\\.com|@segment/|plausible|fathom|hotjar|fullstory|datadog|heap\\.io|heapanalytics"
+        }
+      },
+      {
+        "id": "privacy-promise-guard",
+        "run": ".claude/hooks/privacy-promise-guard.sh",
+        "timeout": 5,
+        "when": {
+          "listed_in": "shared/docs/privacy_promises.yml"
+        }
+      },
+      {
+        "id": "cookie-consent-gate",
+        "run": ".claude/hooks/cookie-consent-gate.sh",
+        "timeout": 5,
+        "when": {
+          "path": "\\.(py|ts|tsx|js|svelte)$",
+          "content": "(?i)set_cookie\\(|set-cookie|document\\.cookie|\\.cookies\\[|\\.cookies\\.set\\("
+        }
+      },
+      {
+        "id": "external-resources-guard",
+        "run": ".claude/hooks/external-resources-guard.sh",
+        "timeout": 5,
+        "when": {
+          "path": "/frontend/(packages/ui|apps/web_app)/src/",
+          "content": "(?i)https?://"
+        }
+      },
+      {
+        "id": "cli-credential-prompt-guard",
+        "run": ".claude/hooks/cli-credential-prompt-guard.sh",
+        "timeout": 5,
+        "when": {
+          "path": "/frontend/packages/openmates-cli/src/.*\\.ts$"
+        }
+      },
+      {
+        "id": "donation-language-guard",
+        "run": ".claude/hooks/donation-language-guard.sh",
+        "timeout": 5,
+        "when": {
+          "content": "(?i)donat"
+        }
+      }
+    ],
+    "pre-read": [
+      {
+        "id": "read-outline-guard",
+        "run": ".claude/hooks/read-outline-guard.sh",
+        "timeout": 5,
+        "when": {
+          "absent": [
+            "/tool_input/offset",
+            "/tool_input/limit"
+          ]
+        }
+      }
+    ],
+    "post-all": [
+      {
+        "id": "apple-no-delete-guard",
+        "run": ".claude/hooks/apple-no-delete-guard.sh",
+        "timeout": 10,
+        "when": {
+          "stop_row": "~/.local/state/openmates/apple-no-delete.sqlite3"
+        }
+      }
+    ],
+    "post-edit": [
+      {
+        "id": "auto-track",
+        "run": ".claude/hooks/auto-track.sh",
+        "timeout": 5,
+        "async": true
+      },
+      {
+        "id": "auto-rebuild-translations",
+        "run": ".claude/hooks/auto-rebuild-translations.sh",
+        "timeout": 30,
+        "async": true,
+        "when": {
+          "path": "/i18n/sources/.*\\.yml$"
+        }
+      },
+      {
+        "id": "skill-embed-registry-guard",
+        "run": ".claude/hooks/skill-embed-registry-guard.sh",
+        "timeout": 10,
+        "when": {
+          "path": "backend/apps/.*/app\\.yml$"
+        }
+      },
+      {
+        "id": "specification-test-impact",
+        "run": ".claude/hooks/specification-test-impact.sh",
+        "timeout": 10,
+        "when": {
+          "path": "specifications/|\\.(spec|test)\\.|_test\\.py$|Tests\\.swift$|test_[^/]*\\.py$"
+        }
+      },
+      {
+        "id": "lint-design-tokens",
+        "run": "scripts/lint-design-tokens.sh",
+        "timeout": 30,
+        "when": {
+          "path": "/frontend/(packages/ui|apps/web_app)/src/.*\\.(svelte|css)$"
+        }
+      },
+      {
+        "id": "lint-swift-design-tokens",
+        "run": "scripts/lint-swift-design-tokens.sh",
+        "timeout": 30,
+        "when": {
+          "path": "/apple/OpenMates/Sources/.*\\.swift$"
+        }
+      }
+    ]
+  }
+}
