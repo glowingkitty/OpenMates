@@ -63,7 +63,7 @@ export function enhanceDocumentWithEmbeds(
   );
 
   // Find and replace embed blocks with embed nodes
-  modifiedContent = modifiedContent.map((node) => {
+  function enhanceNode(node: TipTapNode): TipTapNode | null {
     // Handle code blocks that should be replaced with embed nodes
     // In write mode, replace codeBlocks with PREVIEW embed nodes for visual rendering
     // These preview embeds are temporary and don't create EmbedStore entries
@@ -230,11 +230,18 @@ export function enhanceDocumentWithEmbeds(
         content: newParagraphContent,
       };
     }
+    if (
+      node.content && (node.type === "orderedList" || node.type === "bulletList" ||
+        node.type === "listItem" || node.type === "blockquote" ||
+        node.type === "tableRow" || node.type === "tableCell" || node.type === "tableHeader")
+    ) {
+      const content = node.content.map(enhanceNode).filter(child => child !== null);
+      return { ...node, content };
+    }
     return node;
-  });
+  }
 
-  // Filter out null nodes (duplicate embed references that were marked for removal)
-  modifiedContent = modifiedContent.filter((node) => node !== null);
+  modifiedContent = modifiedContent.map(enhanceNode).filter(node => node !== null);
 
   // SECOND PASS: Clean up JSON embed references that appear as plain text in paragraphs.
   // This handles cases where markdown code fences weren't properly recognized (e.g., due to

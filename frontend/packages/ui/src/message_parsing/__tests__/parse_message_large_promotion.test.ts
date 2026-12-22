@@ -415,33 +415,35 @@ describe("parse_message assistant large promotion", () => {
     );
   });
 
-  // contract-test: supporting surface=gui.web assertions=chats.rendering.assistant-document-convergence
-
-  it("promotes a code embed inside numbered list context", () => {
+  // contract-test: supporting surface=gui.web assertions=chats.rendering.embed-prose-flow
+  it.each(["   ", ""])("keeps a code embed inside its numbered list item (body indent %j)", (indent) => {
+    const codeId = "d1acb994-29fd-48d8-9920-c6a8e990d6d3";
     const markdown = [
-      "3. **The AI Tool Definition (Claude):**",
-      "   Give Claude a tool called `query_app_logs`.",
+      "3. Read the script.",
+      "",
       "   ```json",
-      '{"type": "code", "embed_id": "d1acb994-29fd-48d8-9920-c6a8e990d6d3"}',
+      `${indent}{"type":"code","embed_id":"${codeId}"}`,
       "   ```",
+      "",
+      "   Try the example.",
+      "4. Share the result.",
     ].join("\n");
 
     const doc = parseAssistant(markdown);
-
-    function findLarge(nodes: any[]): any[] {
-      const out: any[] = [];
-      for (const node of nodes || []) {
-        if (node?.type === "embedPreviewLarge") out.push(node);
-        if (Array.isArray(node?.content)) out.push(...findLarge(node.content));
-      }
-      return out;
-    }
-
-    const largeNodes = findLarge(doc.content || []);
-    expect(largeNodes).toHaveLength(1);
-    expect(largeNodes[0].attrs.embedRef).toBe(
-      "d1acb994-29fd-48d8-9920-c6a8e990d6d3",
-    );
+    expect(doc.content).toMatchObject([{
+      type: "orderedList",
+      attrs: { start: 3 },
+      content: [
+        { type: "listItem", content: [
+          { type: "paragraph", content: [{ type: "text", text: "Read the script." }] },
+          { type: "embedPreviewLarge", attrs: { embedRef: codeId } },
+          { type: "paragraph", content: [{ type: "text", text: "Try the example." }] },
+        ] },
+        { type: "listItem", content: [
+          { type: "paragraph", content: [{ type: "text", text: "Share the result." }] },
+        ] },
+      ],
+    }]);
   });
 
   // contract-test: supporting surface=gui.web assertions=chats.rendering.inline-entity-interaction

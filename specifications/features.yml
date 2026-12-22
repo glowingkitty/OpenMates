@@ -271,7 +271,7 @@ features:
       - id: streaming-replies
         name: "Streaming replies"
         description: "Ordered progressive assistant streaming and final convergence"
-        assertions: ["chats.streaming.*", "chats.rendering.assistant-document-convergence"]
+        assertions: ["chats.streaming.*", "chats.rendering.assistant-document-convergence", "chats.rendering.embed-prose-flow"]
       - id: completion-recovery
         name: "Completion and recovery"
         description: "Lease-fenced completion, pending delivery, takeover"

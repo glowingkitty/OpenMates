@@ -330,6 +330,15 @@ assistant_rendering:
   given: Alice can already read a complete response paragraph.
   when: The stream ends temporarily inside an internal tool or embed marker.
   then: That partial protocol stays hidden and the complete paragraph remains visible.
+embed_prose_flow:
+- id: numbered-instructions-around-email
+  given: The first step in an assistant answer contains a reminder link, an email draft preview and a sentence asking the reader to review it.
+  when: The reader opens the answer on a phone or desktop.
+  then: Step 1 starts with the text and inline reminder link. The preview sits below them and above the review sentence, and step 2 follows with its own number.
+- id: email-before-numbered-list
+  given: An assistant answer shows an email draft preview followed by a numbered list of next steps.
+  when: The reader opens the answer and moves the pointer over the preview.
+  then: The preview keeps its space and both numbered steps remain readable below it.
 inline_entities:
 - id: embed-inline-link-opens-authored-target
   input:

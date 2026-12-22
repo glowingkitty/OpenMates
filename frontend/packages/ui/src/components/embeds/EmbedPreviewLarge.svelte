@@ -303,6 +303,21 @@
   let measureActiveSurface = $state<(() => void)>();
   $effect(() => { if (isVisible) measureActiveSurface?.(); });
 
+  // The card can tilt, scale on press, or render inside a transformed chat.
+  // Reserve space in layout pixels so a transient visual rectangle cannot
+  // shorten the shell and leave the card painted over the next paragraph.
+  function layoutOffset(element: HTMLElement) {
+    let left = element.offsetLeft;
+    let top = element.offsetTop;
+    let parent = element.offsetParent;
+    while (parent instanceof HTMLElement) {
+      left += parent.offsetLeft + parent.clientLeft;
+      top += parent.offsetTop + parent.clientTop;
+      parent = parent.offsetParent;
+    }
+    return { left, top };
+  }
+
   // Renderer-owned wrappers can include line boxes below the card. Observe the
   // rendered card itself rather than treating the whole shell as its surface.
   function trackNavigationSurface(stage: HTMLElement) {
@@ -320,10 +335,16 @@
       }
       if (!isVisible) return;
       if (!card) { cardBoundsStore.set(undefined); return; }
-      const origin = stage.getBoundingClientRect();
-      const bounds = card.getBoundingClientRect();
-      if (bounds.height > 0) cardBoundsStore.set({ left: bounds.left - origin.left, top: bounds.top - origin.top,
-        width: bounds.width, height: bounds.height });
+      if (card.offsetHeight > 0) {
+        const origin = layoutOffset(stage);
+        const offset = layoutOffset(card);
+        cardBoundsStore.set({
+          left: offset.left - origin.left,
+          top: offset.top - origin.top,
+          width: card.offsetWidth,
+          height: card.offsetHeight,
+        });
+      }
     };
     const resize = new ResizeObserver(measure);
     resize.observe(stage);
@@ -363,7 +384,7 @@
   let shellMinHeight = $derived(navigationBounds || rememberedHeight !== null ? 0 : isExpanded ? 365 : 215);
   $effect(() => {
     if (measuredSurfaceHeight !== undefined && containerWidth > 0) {
-      rememberLargePreviewHeight(heightKey, containerWidth, Math.round(measuredSurfaceHeight));
+      rememberLargePreviewHeight(heightKey, containerWidth, measuredSurfaceHeight);
     }
   });
 

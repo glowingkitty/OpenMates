@@ -394,6 +394,13 @@ assertions:
   - models.AssistantRenderDocument
   - models.ChatStreamDelivery
   - examples.assistant_rendering
+- id: chats.rendering.embed-prose-flow
+  type: behavior
+  must: In web messages, block embed previews reserve space in source order. Prose before and after each preview
+    remains readable in paragraphs and lists at phone and desktop widths. Ordered list markers retain their values,
+    nested previews stay inside their list item, and mentions and text links remain inline with surrounding words.
+  depends_on:
+  - examples.embed_prose_flow
 - id: chats.rendering.apple-shared-web-cards
   type: behavior
   must: The Apple app (iOS, iPadOS, macOS) draws the cards inside a message (code and diff cards, the Project

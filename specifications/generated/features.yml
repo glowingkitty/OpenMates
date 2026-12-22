@@ -3229,7 +3229,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 40
+  assertions: 41
   surfaces:
     web:
       status: failing
@@ -3238,9 +3238,9 @@ features:
       assertions:
         passing: 14
         failing: 15
-        not_run: 8
+        not_run: 9
         missing: 4
-        counted: 41
+        counted: 42
       failing_tests:
       - frontend/apps/web_app/tests/apple-chat-history-contracts.spec.ts › captures ${dimension.id} stable history manifest
       - frontend/apps/web_app/tests/apple-chat-ui-contracts.spec.ts › captures ${dimension.id} chat UI umbrella contract
@@ -3388,6 +3388,7 @@ features:
       - frontend/apps/web_app/tests/components/pdf-preview-fallback-icon.spec.ts
       - frontend/apps/web_app/tests/components/pdf-public-document.spec.ts
       - frontend/apps/web_app/tests/components/questionnaire-recipe-options.spec.ts
+      - frontend/apps/web_app/tests/components/read-only-message-embed-flow.spec.ts
       - frontend/apps/web_app/tests/components/read-only-message-parsed-doc.spec.ts
       - frontend/apps/web_app/tests/components/result-catalog-design.spec.ts
       - frontend/apps/web_app/tests/components/result-preview-standard.spec.ts
@@ -3415,6 +3416,7 @@ features:
       - frontend/apps/web_app/tests/embed-not-found-no-toast.spec.ts
       - frontend/apps/web_app/tests/embed-preview-backfill-replay.spec.ts
       - frontend/apps/web_app/tests/embeds-map-view-examples.spec.ts
+      - frontend/apps/web_app/tests/example-chat-embed-flow.spec.ts
       - frontend/apps/web_app/tests/example-chat-embed-uuid-isolation.spec.ts
       - frontend/apps/web_app/tests/follow-up-suggestions-flow.spec.ts
       - frontend/apps/web_app/tests/fork-conversation.spec.ts
@@ -3469,8 +3471,8 @@ features:
         passing: 14
         failing: 4
         not_run: 1
-        missing: 21
-        counted: 40
+        missing: 22
+        counted: 41
       failing_tests:
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testLegacyPreflightAcknowledgementPreservesSendWithoutRecoveryClaim
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testSavedChatCommitsTheExactPreflightInferencePayload
@@ -3564,8 +3566,8 @@ features:
         passing: 1
         failing: 5
         not_run: 10
-        missing: 24
-        counted: 40
+        missing: 25
+        counted: 41
       failing_tests:
       - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
         follow-up, show, restart, TUI and logout
@@ -3774,6 +3776,7 @@ features:
     description: Ordered progressive assistant streaming and final convergence
     assertion_ids:
     - chats.rendering.assistant-document-convergence
+    - chats.rendering.embed-prose-flow
     - chats.streaming.ordered-final
     - chats.streaming.progressive-presentation
     - chats.streaming.web-chunk-fade
@@ -3785,9 +3788,9 @@ features:
         assertions:
           passing: 1
           failing: 3
-          not_run: 0
+          not_run: 1
           missing: 0
-          counted: 4
+          counted: 5
         failing_tests:
         - frontend/apps/web_app/tests/components/chat-message-copy.spec.ts › assistant actions reveal gradient labels on hover
           and focus and copy the entire selected response
@@ -3811,8 +3814,8 @@ features:
           passing: 1
           failing: 2
           not_run: 0
-          missing: 1
-          counted: 4
+          missing: 2
+          counted: 5
         failing_tests:
         - apple/OpenMatesUITests/ChatHistoryFullParityUITests.swift › testStreamingThinkingAndComposerStopMatchWebContract
       watchos:
@@ -3833,8 +3836,8 @@ features:
           passing: 0
           failing: 1
           not_run: 2
-          missing: 1
-          counted: 4
+          missing: 2
+          counted: 5
         failing_tests:
         - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
           follow-up, show, restart, TUI and logout
@@ -8687,6 +8690,7 @@ features:
       - frontend/apps/web_app/tests/embeds-map-view-examples.spec.ts
       - frontend/apps/web_app/tests/embeds-map-view.spec.ts
       - frontend/apps/web_app/tests/example-chat-brand-naming.spec.ts
+      - frontend/apps/web_app/tests/example-chat-embed-flow.spec.ts
       - frontend/apps/web_app/tests/example-chat-embed-uuid-isolation.spec.ts
       - frontend/apps/web_app/tests/example-chat-hosting-domains.spec.ts
       - frontend/apps/web_app/tests/example-chat-ipad-multitab.spec.ts
