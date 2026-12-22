@@ -51,7 +51,7 @@ def main() -> None:
         refusal('claim_due_trigger', {'trigger_id': 1}, 400, 'invalid_trigger_id')
         refusal('list_due_triggers', {'limit': 0}, 400, 'invalid_limit')
         refusal('list_due_triggers', {'limit': 10, 'extra': 1}, 400, 'invalid_request')
-        future, _ = trigger('schedule', next_run_at=NOW * 2)
+        future, _ = trigger('schedule', next_run_at=NOW + 86_400)
         refusal('claim_due_trigger', {'trigger_id': future}, 409, 'trigger_not_due')
         bare, _ = trigger('schedule', encrypted_schedule_config_ref=None)
         refusal('claim_due_trigger', {'trigger_id': bare}, 409, 'encrypted_schedule_required')

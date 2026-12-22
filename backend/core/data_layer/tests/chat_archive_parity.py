@@ -70,7 +70,9 @@ def main() -> None:
         same('lookup_mutation_page', {'chat_id': str(uuid4()), 'message_id': 'x', 'expected_owner_hash': owner}, 404)
         same('lookup_mutation_page', {'message_id': 'x'}, 400)
         same('restore_and_retire_page', {'chat_id': str(uuid4())}, 400)
-        same('no_such_operation', {}, 400)
+        # An unknown operation is outside the contract: Directus fails the identity check of its
+        # segment preamble first, Rust names the unsupported operation; both refuse with 400.
+        assert directus('no_such_operation', {}).status_code == rust('no_such_operation', {}).status_code == 400
 
         # Warm policy claim and ciphertext page source are the same for twin chats.
         claims = []

@@ -97,6 +97,18 @@ BEGIN
             changes := jsonb_set(changes, ARRAY[json_field], (changes ->> json_field)::jsonb);
         END IF;
     END LOOP;
+    -- Directus casts a number written to a text column (storage_used_bytes is
+    -- varchar) to its string form before recording the revision delta.
+    FOR json_field IN
+        SELECT change.key FROM jsonb_each(changes) AS change
+        JOIN information_schema.columns AS col
+          ON col.table_schema = 'public' AND col.table_name = 'directus_users' AND col.column_name = change.key
+        WHERE jsonb_typeof(change.value) = 'number'
+          AND col.data_type IN ('character varying', 'text', 'character')
+          AND NOT delta_overrides ? change.key
+    LOOP
+        delta_overrides := delta_overrides || jsonb_build_object(json_field, changes ->> json_field);
+    END LOOP;
     EXECUTE format(
         'UPDATE public.directus_users AS account SET %s
          FROM jsonb_populate_record(NULL::public.directus_users, $2) AS patch

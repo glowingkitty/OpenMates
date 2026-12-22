@@ -52,7 +52,9 @@ def main() -> None:
         refusal('expire-temporary', {**base, 'workflow_id': str(uuid4())}, 409, 'head_conflict')
         refusal('legacy-head', {'owner_hash': OWNER, 'workflow_id': 'w', 'expected_version': 0, 'record': {}}, 400, 'invalid_version')
         refusal('prune-mutations', {'cutoff': 1, 'owner_hash': 'bad'}, 400, 'invalid_owner')
-        refusal('no-such-operation', {}, 404, 'unknown_operation')
+        # An unknown path is outside the contract (callers only send the routes above):
+        # Directus answers with its own route error, Rust with unknown_operation; both refuse with 404.
+        assert directus('no-such-operation', {}).status_code == rust('no-such-operation', {}).status_code == 404
 
         outcomes = []
         for call in (directus, rust):

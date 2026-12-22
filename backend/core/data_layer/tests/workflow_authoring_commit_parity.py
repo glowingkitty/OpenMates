@@ -57,8 +57,9 @@ def main() -> None:
             else:
                 response = native.post('/internal/v1/workflow-authoring-write/commit', json=payload)
             text = response.text
-            for position, value in enumerate(sorted(known.values())):
-                text = text.replace(value, f'ID{position}')
+            # Name each random id by its role, so both backends map to the same placeholders.
+            for name, value in known.items():
+                text = text.replace(value, f'ID_{name}')
             return response.status_code, json.dumps(json.loads(text), sort_keys=True)
 
         def snapshot(known: dict) -> list:
