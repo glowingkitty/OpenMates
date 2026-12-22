@@ -489,7 +489,7 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
         phase('reloaded_chat_ready');
         const turnNames = ['voice_question', 'voice_answer', 'typed_question', 'typed_answer'] as const;
         for (const [index, id] of identities.entries()) {
-          const rendered = page.locator('[data-message-id="' + id + '"]');
+          const rendered = page.locator('.message-wrapper[data-message-id="' + id + '"]');
           try {
             await expect(rendered).toHaveCount(1);
           } catch (error) {
@@ -503,7 +503,7 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
         await expect(reply).toContainText(/Paris/i);
         phase('reloaded_spoken_turn_verified');
         await expect(typed).toContainText(FOLLOW_UP);
-        await expect(page.locator('[data-message-id="' + typedReplyId + '"]')).toContainText(/Madrid/i);
+        await expect(page.locator('.message-wrapper[data-message-id="' + typedReplyId + '"]')).toContainText(/Madrid/i);
         phase('reloaded_chat_verified');
       });
       await timeline.checkpoint('saved-turns');
