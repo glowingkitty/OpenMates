@@ -730,6 +730,11 @@ def test_failed_web_voice_keeps_only_the_bounded_progress_receipt(tmp_path, monk
                      '"measures":{"last_voiced_to_answer_audio_ms":1800},'
                      '"serverPhases":{"voice_stt_final_ready":4100,"model_first_output":5200}}')
     assert ci.scoped_web_voice_progress_path(tmp_path, required=False) == phase.relative_to(tmp_path)
+    # A realistic turn has many server stages: far past the 2 KB phase-only bound.
+    many = ",".join(f'"voice_pipeline_stage_number_{index}_end":{4000 + index}' for index in range(150))
+    phase.write_text('{"schemaVersion":1,"phases":{"started":0},"serverPhases":{' + many + '}}')
+    assert len(phase.read_bytes()) > 4096
+    assert ci.scoped_web_voice_progress_path(tmp_path, required=False) == phase.relative_to(tmp_path)
     monkeypatch.setenv("CI_SCOPED_PROOF_PASSED", "1")
     with pytest.raises(SystemExit, match="1"):
         ci.main()

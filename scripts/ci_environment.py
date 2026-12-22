@@ -2836,7 +2836,7 @@ def inspect_speech_worker_queues(container: str) -> list[str]:
     return queues
 
 
-def _bounded_scoped_receipt(receipt: Path) -> dict:
+def _bounded_scoped_receipt(receipt: Path, max_bytes: int = 2048) -> dict:
     def unique_object(pairs):
         result = dict(pairs)
         if len(result) != len(pairs):
@@ -2844,8 +2844,8 @@ def _bounded_scoped_receipt(receipt: Path) -> dict:
         return result
 
     with receipt.open("rb") as handle:
-        content = handle.read(2049)
-    if len(content) > 2048:
+        content = handle.read(max_bytes + 1)
+    if len(content) > max_bytes:
         raise ValueError("Scoped receipt exceeds its size bound")
     values = json.loads(content, object_pairs_hook=unique_object)
     if not isinstance(values, dict):
@@ -2964,7 +2964,8 @@ def _scoped_phase_progress_path(
     _, receipt = _scoped_proof_file(cases, file_name, allow_missing=not required)
     if receipt is None:
         return None
-    values = _bounded_scoped_receipt(receipt)
+    # Server stage marks make the web voice receipt larger than a phase list.
+    values = _bounded_scoped_receipt(receipt, 12_288 if server_phase is not None else 2048)
     phases = values.get("phases")
     optional = {"measures"} if measures else set()
     if server_phase is not None:
