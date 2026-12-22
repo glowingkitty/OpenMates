@@ -77,8 +77,9 @@ def _storage_billing_backend() -> LoopBoundClient | None:
     return create_client("OPENMATES_STORAGE_BILLING_BACKEND", "OPENMATES_DATA_STORAGE_BILLING_TOKEN")
 
 
-# Personal storage billing operations the Rust data layer serves; team storage
-# ops, unit selection and expiry application stay on the Directus extension.
+# Storage billing operations the Rust data layer serves (personal and Team);
+# unit selection (freeze_*_storage_warning_units, list_storage_warning_units)
+# and expiry application (apply_*_storage_expiry) stay on the Directus extension.
 RUST_STORAGE_BILLING_OPERATIONS = frozenset({
     "freeze_storage_period",
     "list_storage_debt",
@@ -89,6 +90,17 @@ RUST_STORAGE_BILLING_OPERATIONS = frozenset({
     "inspect_storage_expiry",
     "close_storage_billing_for_deleted_account",
     "mark_storage_warning_manual_review",
+    "freeze_team_storage_period",
+    "list_team_storage_debt",
+    "commit_team_storage_charge",
+    "claim_team_storage_warning",
+    "list_team_storage_recipients",
+    "list_team_storage_warning_units",
+    "acknowledge_team_storage_warning",
+    "record_team_storage_delivery_receipt",
+    "mark_team_storage_warning_manual_review",
+    "set_team_storage_notice_hold",
+    "inspect_team_storage_expiry",
 })
 
 ORCHESTRATION_OPERATIONS = {

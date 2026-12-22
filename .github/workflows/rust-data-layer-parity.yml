@@ -570,7 +570,10 @@ jobs:
       OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_DATABASE_URL: postgres://workflow_authoring_write:local_fixture_workflow_authoring_write@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_QUEUE_DISPATCH_DATABASE_URL: postgres://queue_dispatch:local_fixture_queue_dispatch@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_QUEUE_REVISION_DATABASE_URL: postgres://queue_revision:local_fixture_queue_revision@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_RECOVERY_JOBS_DATABASE_URL: postgres://recovery_jobs:local_fixture_recovery_jobs@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_INFERENCE_LIFECYCLE_DATABASE_URL: postgres://inference_lifecycle:local_fixture_inference_lifecycle@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_METADATA_RECOVERY_DATABASE_URL: postgres://metadata_recovery:local_fixture_metadata_recovery@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_DATABASE_URL: postgres://recovery_producers:local_fixture_recovery_producers@127.0.0.1:5432/directus
       OPENMATES_DATA_EMBED_VERSION_DATABASE_URL: postgres://embed_version:local_fixture_embed_version@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_ARCHIVE_DATABASE_URL: postgres://chat_archive:local_fixture_chat_archive@127.0.0.1:5432/directus
       OPENMATES_DATA_WRITE_ACCOUNTABILITY: required
@@ -724,8 +727,14 @@ jobs:
           GRANT om_data_chat_queue_dispatch TO queue_dispatch;
           CREATE ROLE queue_revision LOGIN PASSWORD 'local_fixture_queue_revision';
           GRANT om_data_chat_queue_revision TO queue_revision;
+          CREATE ROLE recovery_jobs LOGIN PASSWORD 'local_fixture_recovery_jobs';
+          GRANT om_data_chat_recovery_jobs TO recovery_jobs;
+          CREATE ROLE inference_lifecycle LOGIN PASSWORD 'local_fixture_inference_lifecycle';
+          GRANT om_data_chat_inference_lifecycle TO inference_lifecycle;
           CREATE ROLE metadata_recovery LOGIN PASSWORD 'local_fixture_metadata_recovery';
           GRANT om_data_chat_metadata_recovery TO metadata_recovery;
+          CREATE ROLE recovery_producers LOGIN PASSWORD 'local_fixture_recovery_producers';
+          GRANT om_data_chat_recovery_producers TO recovery_producers;
           CREATE ROLE embed_version LOGIN PASSWORD 'local_fixture_embed_version';
           GRANT om_data_embed_version TO embed_version;
           CREATE ROLE chat_archive LOGIN PASSWORD 'local_fixture_chat_archive';
@@ -792,7 +801,7 @@ jobs:
             PERSONAL_REFUND SUB_CHAT_ORCHESTRATION ACCOUNT_SESSION_REFRESH ACCOUNT_SECURITY_METADATA ACCOUNT_SETTINGS INFERENCE_DISPATCH_RECEIPT \
                 PROVIDER_SPEND_READ PROVIDER_SPEND_WRITE PROJECT_TASK_SYNC_SNAPSHOT SPECIFICATION_WRITE \
                 ACCOUNT_SESSION_LOGIN STORAGE_METERING STORAGE_BILLING PERSONAL_CHARGE_WRITE \
-                INFERENCE_OUTBOX_RELEASE ACCOUNT_ACCESS_IDENTITY WORKFLOW_RUN_ADMISSION WORKFLOW_RUNTIME WORKFLOW_AUTHORING_WRITE CHAT_QUEUE_DISPATCH CHAT_QUEUE_REVISION CHAT_METADATA_RECOVERY EMBED_VERSION CHAT_ARCHIVE ACCOUNT_SIGNUP ANONYMOUS_USAGE; do
+                INFERENCE_OUTBOX_RELEASE ACCOUNT_ACCESS_IDENTITY WORKFLOW_RUN_ADMISSION WORKFLOW_RUNTIME WORKFLOW_AUTHORING_WRITE CHAT_QUEUE_DISPATCH CHAT_QUEUE_REVISION CHAT_RECOVERY_JOBS CHAT_INFERENCE_LIFECYCLE CHAT_METADATA_RECOVERY CHAT_RECOVERY_PRODUCERS EMBED_VERSION CHAT_ARCHIVE ACCOUNT_SIGNUP ANONYMOUS_USAGE; do
             token_env="OPENMATES_DATA_${workload}_TOKEN"
             token_value="$(openssl rand -hex 32)"
             echo "::add-mask::$token_value"
@@ -847,7 +856,8 @@ jobs:
             -e OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_DATABASE_URL -e OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_TOKEN \
             -e OPENMATES_DATA_CHAT_QUEUE_DISPATCH_DATABASE_URL -e OPENMATES_DATA_CHAT_QUEUE_DISPATCH_TOKEN \
             -e OPENMATES_DATA_CHAT_QUEUE_REVISION_DATABASE_URL -e OPENMATES_DATA_CHAT_QUEUE_REVISION_TOKEN \
-            -e OPENMATES_DATA_CHAT_METADATA_RECOVERY_DATABASE_URL -e OPENMATES_DATA_CHAT_METADATA_RECOVERY_TOKEN \
+            -e OPENMATES_DATA_CHAT_INFERENCE_LIFECYCLE_DATABASE_URL -e OPENMATES_DATA_CHAT_INFERENCE_LIFECYCLE_TOKEN \
+            -e OPENMATES_DATA_CHAT_RECOVERY_JOBS_DATABASE_URL -e OPENMATES_DATA_CHAT_RECOVERY_JOBS_TOKEN -e OPENMATES_DATA_CHAT_METADATA_RECOVERY_DATABASE_URL -e OPENMATES_DATA_CHAT_METADATA_RECOVERY_TOKEN -e OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_DATABASE_URL -e OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_TOKEN \
             -e OPENMATES_DATA_EMBED_VERSION_DATABASE_URL -e OPENMATES_DATA_EMBED_VERSION_TOKEN \
             -e OPENMATES_DATA_CHAT_ARCHIVE_DATABASE_URL -e OPENMATES_DATA_CHAT_ARCHIVE_TOKEN \
             -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \

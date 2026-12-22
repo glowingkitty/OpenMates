@@ -1,4 +1,4 @@
-//! Personal storage billing operations (freeze, debt, paid, warnings, receipts, close).
+//! Personal and Team storage billing operations (freeze, debt, charge, warnings, receipts, close).
 //!
 //! Port of the storage billing operations of the sub-chat orchestration Directus
 //! extension. All validation, locking and billing rules live in the SECURITY
@@ -60,6 +60,50 @@ const OPERATIONS: &[(&str, &str)] = &[
         "mark_storage_warning_manual_review",
         "SELECT public.openmates_mark_storage_warning_manual_review($1)",
     ),
+    (
+        "freeze_team_storage_period",
+        "SELECT public.openmates_freeze_team_storage_period($1)",
+    ),
+    (
+        "list_team_storage_debt",
+        "SELECT public.openmates_list_team_storage_debt($1)",
+    ),
+    (
+        "commit_team_storage_charge",
+        "SELECT public.openmates_commit_team_storage_charge($1)",
+    ),
+    (
+        "claim_team_storage_warning",
+        "SELECT public.openmates_claim_team_storage_warning($1)",
+    ),
+    (
+        "list_team_storage_recipients",
+        "SELECT public.openmates_list_team_storage_recipients($1)",
+    ),
+    (
+        "list_team_storage_warning_units",
+        "SELECT public.openmates_list_team_storage_warning_units($1)",
+    ),
+    (
+        "acknowledge_team_storage_warning",
+        "SELECT public.openmates_acknowledge_team_storage_warning($1)",
+    ),
+    (
+        "record_team_storage_delivery_receipt",
+        "SELECT public.openmates_record_team_storage_delivery_receipt($1)",
+    ),
+    (
+        "mark_team_storage_warning_manual_review",
+        "SELECT public.openmates_mark_team_storage_warning_manual_review($1)",
+    ),
+    (
+        "set_team_storage_notice_hold",
+        "SELECT public.openmates_set_team_storage_notice_hold($1)",
+    ),
+    (
+        "inspect_team_storage_expiry",
+        "SELECT public.openmates_inspect_team_storage_expiry($1)",
+    ),
 ];
 
 fn error(status: StatusCode, code: &str) -> Error {
@@ -78,6 +122,7 @@ fn transaction_error(failure: sqlx::Error) -> Error {
     let status = match cause.code().as_deref() {
         Some("OM400") => StatusCode::BAD_REQUEST,
         Some("OM403") => StatusCode::FORBIDDEN,
+        Some("OM402") => StatusCode::PAYMENT_REQUIRED,
         Some("OM404") => StatusCode::NOT_FOUND,
         Some("OM409") => StatusCode::CONFLICT,
         Some("OM426") => StatusCode::UPGRADE_REQUIRED,

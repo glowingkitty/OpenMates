@@ -17,6 +17,7 @@ hyper = { version = "1.13.0", default-features = false, features = ["client", "h
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["raw_value"] }
+sha2 = "0.10"
 sqlx = { version = "=0.8.6", default-features = false, features = ["derive", "json", "postgres", "runtime-tokio", "tls-rustls-ring-native-roots"] }
 subtle = { version = "2.6.1", default-features = false }
 thiserror = "2"

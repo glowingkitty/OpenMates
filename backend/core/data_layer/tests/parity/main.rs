@@ -7,9 +7,14 @@
 
 mod support;
 
+mod chat_inference_lifecycle;
 mod chat_recovery_status;
 mod sub_chat_orchestration;
 mod chat_metadata_recovery;
+mod chat_recovery_producers;
 mod chat_queue_revision;
+mod chat_recovery_jobs;
+mod embed_revisions;
 mod embed_version;
 mod storage_billing;
+mod storage_billing_team;

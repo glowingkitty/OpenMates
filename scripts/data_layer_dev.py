@@ -502,7 +502,7 @@ AREAS = {
         "directus": {"OPENMATES_STORAGE_METERING_BACKEND": "directus"},
     },
     "storage-billing": {
-        "migration_through": "0070_storage_billing.sql",
+        "migration_through": "0071_storage_billing_team.sql",
         "workloads": (
             Workload("openmates_storage_billing", "om_data_storage_billing",
                      "OPENMATES_DATA_STORAGE_BILLING_DATABASE_URL", "OPENMATES_DATA_STORAGE_BILLING_TOKEN"),
@@ -582,6 +582,25 @@ AREAS = {
         "rust": {"OPENMATES_CHAT_QUEUE_REVISION_BACKEND": "rust"},
         "directus": {"OPENMATES_CHAT_QUEUE_REVISION_BACKEND": "directus"},
     },
+    "chat-inference-lifecycle": {
+        "migration_through": "0077_verify_committed_team_message.sql",
+        "workloads": (
+            Workload("openmates_chat_inference_lifecycle", "om_data_chat_inference_lifecycle",
+                     "OPENMATES_DATA_CHAT_INFERENCE_LIFECYCLE_DATABASE_URL",
+                     "OPENMATES_DATA_CHAT_INFERENCE_LIFECYCLE_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_INFERENCE_LIFECYCLE_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_INFERENCE_LIFECYCLE_BACKEND": "directus"},
+    },
+    "chat-recovery-jobs": {
+        "migration_through": "0079_chat_recovery_control.sql",
+        "workloads": (
+            Workload("openmates_chat_recovery_jobs", "om_data_chat_recovery_jobs",
+                     "OPENMATES_DATA_CHAT_RECOVERY_JOBS_DATABASE_URL", "OPENMATES_DATA_CHAT_RECOVERY_JOBS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_RECOVERY_JOBS_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_RECOVERY_JOBS_BACKEND": "directus"},
+    },
     "chat-metadata-recovery": {
         "migration_through": "0073_chat_metadata_recovery.sql",
         "workloads": (
@@ -592,8 +611,18 @@ AREAS = {
         "rust": {"OPENMATES_CHAT_METADATA_RECOVERY_BACKEND": "rust"},
         "directus": {"OPENMATES_CHAT_METADATA_RECOVERY_BACKEND": "directus"},
     },
+    "chat-recovery-producers": {
+        "migration_through": "0081_chat_recovery_producers.sql",
+        "workloads": (
+            Workload("openmates_chat_recovery_producers", "om_data_chat_recovery_producers",
+                     "OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_DATABASE_URL",
+                     "OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_RECOVERY_PRODUCERS_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_RECOVERY_PRODUCERS_BACKEND": "directus"},
+    },
     "embed-version": {
-        "migration_through": "0066_team_key_lifecycle.sql",
+        "migration_through": "0067_embed_revisions.sql",
         "workloads": (
             Workload("openmates_embed_version", "om_data_embed_version",
                      "OPENMATES_DATA_EMBED_VERSION_DATABASE_URL", "OPENMATES_DATA_EMBED_VERSION_TOKEN"),

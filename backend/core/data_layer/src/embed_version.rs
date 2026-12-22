@@ -75,6 +75,7 @@ pub(crate) fn router(pool: PgPool, token: Zeroizing<String>) -> Router {
             "/internal/v1/embed-version/team-key-rotation",
             post(rotate_keys),
         )
+        .merge(crate::embed_version_revisions::routes())
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .with_state(Workload {
             pool,

@@ -37,6 +37,7 @@ from backend.core.api.app.utils.encryption import EncryptionService
 from backend.core.api.app.services.s3.service import S3UploadService
 from backend.core.api.app.services.s3.config import get_bucket_name
 from backend.core.api.app.services.directus.team_methods import TeamPermissionError
+from backend.core.api.app.services.embed_version_transaction_service import embed_version_rust_client
 from backend.core.api.app.services.direct_chat_access import is_direct_chat, require_direct_chat_access
 from backend.core.api.app.services.project_write_authorization_service import (
     ProjectWriteAuthorizationError,
@@ -1377,10 +1378,13 @@ async def publish_embed_version_snapshot(
         "operation_id": operation, "actor_user_hash": _hash_value(current_user.id),
         "project_id": project_id, "team_id": team_id,
     }
-    response = await directus_service._make_api_request(
-        "POST", f"{directus_service.base_url.rstrip('/')}/embed-version-transaction/snapshots",
-        headers={"X-Internal-Service-Token": token}, json=body,
-    )
+    if (rust := embed_version_rust_client()) is not None:
+        response = await rust.post("/internal/v1/embed-version/snapshots", json=body)
+    else:
+        response = await directus_service._make_api_request(
+            "POST", f"{directus_service.base_url.rstrip('/')}/embed-version-transaction/snapshots",
+            headers={"X-Internal-Service-Token": token}, json=body,
+        )
     result = response.json() if response.status_code == 200 else None
     if response.status_code != 200 or not isinstance(result, dict) or not isinstance(result.get("data"), dict):
         raise HTTPException(status_code=response.status_code if response.status_code < 500 else 503,
