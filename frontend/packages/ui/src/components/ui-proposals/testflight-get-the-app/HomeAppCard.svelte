@@ -11,7 +11,7 @@
 </script>
 
 <div class="home-app-card" data-testid="start-screen-app-card">
-  <StartScreenUpcomingEntry title="Get the app for iPhone & iPad" timeLabel="Beta via TestFlight" appId="ai" icon="smartphone" category={null} variant="pill" onActivate={onOpen} />
+  <StartScreenUpcomingEntry title="Get the app" timeLabel="iPhone & iPad · beta" appId="ai" icon="smartphone" category={null} variant="pill" onActivate={onOpen} />
   <button type="button" class="dismiss" aria-label="Dismiss" data-testid="start-screen-app-card-dismiss" onclick={onDismiss}><X size={16} color="currentColor" /></button>
 </div>
 

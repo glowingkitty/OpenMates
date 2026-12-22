@@ -10,8 +10,8 @@
   const site = 'https://landing.dev.openmates.org';
   const notice = {
     id: 'preview-testflight-notice', type: 'info' as const,
-    title: 'Try the OpenMates app for iPhone & iPad (beta)',
-    message: 'Free via TestFlight, Apple’s app for beta testing.',
+    title: 'iPhone & iPad app',
+    message: 'Try the OpenMates app for iPhone & iPad (beta). Free via TestFlight, Apple’s app for beta testing.',
     actionLabel: 'Get the app', onAction: () => {},
     secondaryActionLabel: 'Not now', onSecondaryAction: () => {},
     dismissible: true
@@ -42,6 +42,8 @@
   h3 { margin: var(--spacing-12) var(--spacing-8) 0; font-size: var(--font-size-small); color: var(--color-font-tertiary); text-transform: uppercase; letter-spacing: .04em; }
   .rules { margin: var(--spacing-8); padding: var(--spacing-6) var(--spacing-8); border-radius: var(--radius-4); background: var(--color-grey-blue); font-size: var(--font-size-small); line-height: 1.5; }
   .notice { position: relative; padding: var(--spacing-8); background: var(--color-grey-20); }
+  /* On a phone the real notice is 100vw - 40px wide; inside this padded board, match that by the board width. */
+  .notice :global(.notification) { max-width: 100%; }
   .home { background: var(--color-grey-20); }
   /* Sits where the card would go in ActiveChat: centred below the row, above the suggestions. */
   .card-row { display: flex; justify-content: center; padding: 0 var(--spacing-8) var(--spacing-12); }

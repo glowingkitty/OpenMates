@@ -38,6 +38,25 @@ for (const { width, theme } of [{ width: 439, theme: 'light' }, { width: 1024, t
 		}
 		// The unchanged header keeps its existing viewport-based phone rules, so only the new variant is measured here.
 		expect(await touch.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+		// The preview canvas clips anything below the first viewport, so grow the window to the whole board
+		// and require the lower parts (newsletter, notice, card) to be really on screen before capturing.
+		const boardHeight = await board.evaluate(element => Math.ceil(element.getBoundingClientRect().bottom + 64));
+		await page.setViewportSize({ width, height: boardHeight });
+		for (const id of ['landing-newsletter', 'start-screen-app-card']) {
+			await expect(page.getByTestId(id)).toBeInViewport();
+		}
+		// Lower parts must fit the board too: email field, the notice's close button and the card.
+		const fullBox = (await board.boundingBox())!;
+		for (const id of ['newsletter-email', 'notification-dismiss', 'notification-action', 'start-screen-app-card-dismiss']) {
+			const box = (await page.getByTestId(id).first().boundingBox())!;
+			expect(box.x + box.width, id).toBeLessThanOrEqual(fullBox.x + fullBox.width + 1);
+		}
+		// Nothing in the notice or the card is cut off with an ellipsis.
+		for (const id of ['notification', 'start-screen-app-card']) {
+			const clipped = await page.getByTestId(id).first().evaluate(root => [...root.querySelectorAll('*')].some(node => node.children.length === 0 && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).textOverflow === 'ellipsis'));
+			expect(clipped, id).toBe(false);
+		}
+		await expect(page.getByText('Try the OpenMates app for iPhone & iPad (beta)')).toBeInViewport();
 		await testInfo.attach(`testflight-proposal-${width}`, { body: await board.screenshot({ path: testInfo.outputPath(`testflight-proposal-${width}.png`) }), contentType: 'image/png' });
 	});
 }

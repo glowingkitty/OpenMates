@@ -81,7 +81,7 @@
   input[type='checkbox'] { width: 1.2rem; height: 1.2rem; accent-color: var(--color-button-primary); }
   .email-row > label { display: block; margin-bottom: var(--spacing-4); font-weight: 700; }
   .submit-row { display: flex; gap: var(--spacing-4); }
-  input[type='email'] { min-width: 0; flex: 1; padding: var(--spacing-6); border: 1px solid var(--color-grey-40); border-radius: var(--radius-4); font: inherit; }
+  input[type='email'] { box-sizing: border-box; max-width: 100%; min-width: 0; flex: 1; padding: var(--spacing-6); border: 1px solid var(--color-grey-40); border-radius: var(--radius-4); font: inherit; }
   button { padding: var(--spacing-6) var(--spacing-10); border: 0; border-radius: var(--radius-4); background: var(--color-button-primary); color: var(--color-font-button); font: inherit; font-weight: 700; cursor: pointer; }
   button:disabled { opacity: .6; cursor: wait; }
   input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--color-button-primary); outline-offset: 3px; }
