@@ -172,26 +172,17 @@ services:
   # host-only credentials file; without that file it starts with no workloads.
   # Python routes an area to it only when that area's switch is "rust".
   data-layer:
+    # The service itself (image, network, hardening) comes from
+    # docker-compose.yml, including its opt-in profile (dev names the service
+    # explicitly, as it does for the profiled workers); dev only builds it
+    # locally and reads the host env file. Repeating the hardening lists here
+    # would duplicate them in the merge and fail validation.
     build:
       context: ./data_layer
       dockerfile: Dockerfile
-    container_name: data-layer
-    restart: unless-stopped
     env_file:
       - path: ${OPENMATES_DATA_ENV_FILE:-/home/superdev/.config/openmates/data-layer.env}
         required: false
-    environment:
-      OPENMATES_DATA_BIND: 0.0.0.0:8073
-    depends_on:
-      cms-database:
-        condition: service_healthy
-    networks:
-      - openmates
-    read_only: true
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
 
   # Grafana removed — see docker-compose.yml for details.
   # grafana:

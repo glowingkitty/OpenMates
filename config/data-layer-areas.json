@@ -1,5 +1,26 @@
 {
   "areas": {
+    "account-access-identity": {
+      "list_settings": {},
+      "migration_through": "0053_account_access_identity.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_ACCESS_IDENTITY_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_ACCESS_IDENTITY_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_access_identity",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_DATABASE_URL",
+          "login": "openmates_account_access_identity",
+          "token_env": "OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_TOKEN"
+        }
+      ]
+    },
     "account-profile": {
       "list_settings": {},
       "migration_through": "0026_account_profile_writer.sql",
@@ -47,7 +68,7 @@
     },
     "account-session-login": {
       "list_settings": {},
-      "migration_through": "0048_account_session_login.sql",
+      "migration_through": "0057_account_session_account_key.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -68,7 +89,7 @@
     },
     "account-session-refresh": {
       "list_settings": {},
-      "migration_through": "0041_account_session_refresh.sql",
+      "migration_through": "0057_account_session_account_key.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -210,6 +231,27 @@
           "database_url_env": "OPENMATES_DATA_CHAT_MESSAGE_VERSION_DATABASE_URL",
           "login": "openmates_chat_message_version_writer",
           "token_env": "OPENMATES_DATA_CHAT_MESSAGE_VERSION_TOKEN"
+        }
+      ]
+    },
+    "chat-queue-dispatch": {
+      "list_settings": {},
+      "migration_through": "0058_chat_queue_follower_proof_names.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_QUEUE_DISPATCH_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_QUEUE_DISPATCH_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_queue_dispatch",
+          "database_url_env": "OPENMATES_DATA_CHAT_QUEUE_DISPATCH_DATABASE_URL",
+          "login": "openmates_chat_queue_dispatch",
+          "token_env": "OPENMATES_DATA_CHAT_QUEUE_DISPATCH_TOKEN"
         }
       ]
     },
@@ -423,6 +465,27 @@
           "database_url_env": "OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL",
           "login": "openmates_inference_dispatch_receipt",
           "token_env": "OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_TOKEN"
+        }
+      ]
+    },
+    "inference-outbox-release": {
+      "list_settings": {},
+      "migration_through": "0052_inference_outbox_release.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_INFERENCE_OUTBOX_RELEASE_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_INFERENCE_OUTBOX_RELEASE_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_inference_outbox_release",
+          "database_url_env": "OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_DATABASE_URL",
+          "login": "openmates_inference_outbox_release",
+          "token_env": "OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_TOKEN"
         }
       ]
     },
@@ -841,6 +904,27 @@
         }
       ]
     },
+    "workflow-run-admission": {
+      "list_settings": {},
+      "migration_through": "0054_workflow_run_admission.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_WORKFLOW_RUN_ADMISSION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_WORKFLOW_RUN_ADMISSION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_workflow_run_admission",
+          "database_url_env": "OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_DATABASE_URL",
+          "login": "openmates_workflow_run_admission",
+          "token_env": "OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_TOKEN"
+        }
+      ]
+    },
     "workflow-run-status": {
       "list_settings": {},
       "migration_through": "0031_workflow_run_status.sql",
@@ -1065,7 +1149,14 @@
     "0048_account_session_login.sql",
     "0049_storage_usage_metering.sql",
     "0050_personal_charge_writer.sql",
-    "0051_billing_account_key.sql"
+    "0051_billing_account_key.sql",
+    "0052_inference_outbox_release.sql",
+    "0053_account_access_identity.sql",
+    "0054_workflow_run_admission.sql",
+    "0055_chat_queue_dispatch.sql",
+    "0056_account_signup.sql",
+    "0057_account_session_account_key.sql",
+    "0058_chat_queue_follower_proof_names.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

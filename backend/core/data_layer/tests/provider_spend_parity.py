@@ -14,6 +14,25 @@ def utc(value: datetime) -> str:
     return value.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def describe_difference(old: dict, new: dict) -> str:
+    """Name differing rows and fields only (ids and field names, never values)."""
+    lines = []
+    for section in sorted(set(old) | set(new)):
+        old_rows = {row.get("id"): row for row in old.get(section, [])}
+        new_rows = {row.get("id"): row for row in new.get(section, [])}
+        lines.append(f"{section}: directus={len(old_rows)} rust={len(new_rows)} "
+                     f"only_directus={sorted(map(str, old_rows.keys() - new_rows.keys()))} "
+                     f"only_rust={sorted(map(str, new_rows.keys() - old_rows.keys()))}")
+        for row_id in sorted(old_rows.keys() & new_rows.keys(), key=str):
+            fields = sorted(name for name in old_rows[row_id].keys() | new_rows[row_id].keys()
+                            if old_rows[row_id].get(name) != new_rows[row_id].get(name))
+            if fields:
+                lines.append(f"  {section} {row_id}: differing fields {fields}")
+        if [row.get("id") for row in old.get(section, [])] != [row.get("id") for row in new.get(section, [])]:
+            lines.append(f"  {section}: row order differs")
+    return "\n".join(lines)
+
+
 def main() -> None:
     with (
         psycopg.connect(os.environ["OM_PARITY_DATABASE_URL"], autocommit=True) as db,
@@ -26,7 +45,9 @@ def main() -> None:
         prefix = "fixture_" + uuid4().hex
         pool, key = prefix + "_pool", prefix + "_key"
         alternate_pool, alternate_key = prefix + "_otherpool", prefix + "_otherkey"
-        now = datetime.now(timezone.utc)
+        # Whole seconds: sub-millisecond digits would depend on how each side
+        # rounds or truncates a Postgres microsecond timestamp.
+        now = datetime.now(timezone.utc).replace(microsecond=0)
         ends = utc(now + timedelta(days=4))
         deadline = utc(now + timedelta(minutes=5))
 
@@ -109,7 +130,7 @@ def main() -> None:
             (pool, alternate_pool),
         )
         old_list, new_list = check(directus("list")), check(native("list"))
-        assert old_list == new_list
+        assert old_list == new_list, describe_difference(old_list, new_list)
         projected = next(row for row in new_list["pools"] if row["id"] == pool)
         assert not projected["expired"] and projected["remaining_microusd"] == 1000
         assert projected["tracked_commitment_microusd"] == 0

@@ -518,7 +518,7 @@ AREAS = {
         "directus": {"OPENMATES_WORKFLOW_RUN_ADMISSION_BACKEND": "directus"},
     },
     "chat-queue-dispatch": {
-        "migration_through": "0055_chat_queue_dispatch.sql",
+        "migration_through": "0058_chat_queue_follower_proof_names.sql",
         "workloads": (
             Workload("openmates_chat_queue_dispatch", "om_data_chat_queue_dispatch",
                      "OPENMATES_DATA_CHAT_QUEUE_DISPATCH_DATABASE_URL", "OPENMATES_DATA_CHAT_QUEUE_DISPATCH_TOKEN"),
