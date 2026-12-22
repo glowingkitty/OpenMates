@@ -620,6 +620,7 @@ def test_worktree_expiry_runs_with_the_24_hour_inactivity_window(tmp_path, monke
 def test_below_the_cleanup_target_every_kind_runs_on_the_emergency_cadence(tmp_path, monkeypatch):
     """Cleanup acts long before the 10 GiB floor once free space drops under the target (TASK-5181)."""
     monkeypatch.setattr(budget, "CLEANUP_TARGET_FREE", 300)
+    monkeypatch.setattr(disk, "PROACTIVE_EMERGENCY_GROWTH", 50)
     c, root, now, usage = fixture(tmp_path, free=500, used=500, kinds=('host', 'docker'))
     calls = []
     def cleaner(repository, kind):
@@ -635,9 +636,34 @@ def test_below_the_cleanup_target_every_kind_runs_on_the_emergency_cadence(tmp_p
         now[0] += 1
         c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
         assert len(calls) == 4
+        usage[0] = Usage(1000, 600, 100)  # still filling: free space dropped since the last run
         now[0] += disk.PROACTIVE_EMERGENCY_INTERVAL
         c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
         assert len(calls) == 6
+
+
+def test_emergency_cleanup_backs_off_while_the_disk_is_not_filling(tmp_path, monkeypatch):
+    """Rescanning every 5 min frees nothing when space is steady; the pressure cadence applies."""
+    monkeypatch.setattr(budget, "CLEANUP_TARGET_FREE", 300)
+    monkeypatch.setattr(disk, "PROACTIVE_EMERGENCY_GROWTH", 50)
+    c, root, now, usage = fixture(tmp_path, free=200, used=800, kinds=('host',))
+    calls = []
+    def cleaner(repository, kind):
+        calls.append(kind)
+        return {'deleted': []}
+    with c.leadership():
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert len(calls) == 1  # entering emergency runs at once
+        now[0] += disk.PROACTIVE_EMERGENCY_INTERVAL
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert len(calls) == 1  # steady free space: no futile rescan
+        now[0] += disk.PROACTIVE_PRESSURE_INTERVAL
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert len(calls) == 2  # the pressure cadence still runs it
+        usage[0] = Usage(1000, 860, 140)
+        now[0] += disk.PROACTIVE_EMERGENCY_INTERVAL
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert len(calls) == 3  # filling again: back on the emergency cadence
 
 
 def test_a_full_disk_during_a_ledger_write_releases_the_reserve_and_queues_cleanup(tmp_path):

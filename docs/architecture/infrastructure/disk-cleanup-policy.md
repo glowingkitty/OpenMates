@@ -97,8 +97,9 @@ only that fixed helper, and everything else stays blocked as before.
 
 ## Triggers
 
-- Dev host: the coordinator schedule (hourly, every 30 min from 75% used, every few
-  minutes below the 45 GiB target), before every disk-reserving step (CI sources,
+- Dev host: the coordinator schedule (hourly, every 30 min from 75% used, every 5
+  minutes below the 45 GiB target while free space keeps dropping by 1 GiB between runs,
+  otherwise every 30 min, since a rescan of an unchanged disk frees nothing), before every disk-reserving step (CI sources,
   deploys, builds) through the coordinator ledger, and on demand.
 - Build Mac: every 4 h (systemd timer queues a maintenance in the shared Mac queue),
   before each release platform when less than 40 GiB is free, and after a build failed

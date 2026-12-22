@@ -45,6 +45,7 @@ try:
         PROACTIVE_PRESSURE_INTERVAL,
         PROACTIVE_PERCENT,
         PROACTIVE_EMERGENCY_INTERVAL,
+        PROACTIVE_EMERGENCY_GROWTH,
         STATE_RESERVE_BYTES,
         STATE_RESERVE_NAME,
         PARKED_READY_REASON,
@@ -395,15 +396,17 @@ class Coordinator(CoordinatorState):
             usage = self.usage(repository)
             percent = 100 * usage.used / usage.total if usage.total else 100
             emergency = usage.free < budget.CLEANUP_TARGET_FREE
-            interval = (PROACTIVE_EMERGENCY_INTERVAL if emergency
-                        else PROACTIVE_PRESSURE_INTERVAL if percent >= PROACTIVE_PERCENT
+            last_run, was_emergency, free_at_run = last.get(repository, (float("-inf"), False, None))
+            # The short emergency cadence only pays while the disk is still filling.
+            filling = free_at_run is None or usage.free <= free_at_run - PROACTIVE_EMERGENCY_GROWTH
+            interval = (PROACTIVE_EMERGENCY_INTERVAL if emergency and filling
+                        else PROACTIVE_PRESSURE_INTERVAL if emergency or percent >= PROACTIVE_PERCENT
                         else PROACTIVE_INTERVAL)
-            last_run, was_emergency = last.get(repository, (float("-inf"), False))
             if (emergency and not was_emergency) or now - last_run >= interval:
-                last_run = now
+                last_run, free_at_run = now, usage.free
                 # Reclaim host caches before the more expensive Git inventory.
                 jobs.extend((repository, kind) for kind in sorted(kinds, key=lambda kind: kind != "host"))
-            last[repository] = (last_run, emergency)
+            last[repository] = (last_run, emergency, free_at_run)
         return jobs
 
     def unsatisfied_waiters(self, repository):
