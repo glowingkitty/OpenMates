@@ -114,7 +114,17 @@ def build_plan(randomizer=secrets.token_hex) -> dict:
 def apply_profile(profile: dict, plan: dict, source: str) -> list[str]:
     """Add the data-layer service and the switches to the API-image services."""
     services = profile["services"]
-    targets = [name for name, svc in services.items() if svc.get("image") == API_IMAGE]
+    # One-shot setup steps (vault-init, cms-setup) share the API image; others wait
+    # for them to complete. They ran once already and fail when run again.
+    one_shot = {
+        dep
+        for svc in services.values()
+        for dep, cond in (svc.get("depends_on") or {}).items()
+        if isinstance(cond, dict) and cond.get("condition") == "service_completed_successfully"
+    }
+    targets = [
+        name for name, svc in services.items() if svc.get("image") == API_IMAGE and name not in one_shot
+    ]
     if "api" not in targets:
         raise RuntimeError("The isolated API service is missing; cannot route data access")
     services[SERVICE] = {

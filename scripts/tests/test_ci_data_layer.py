@@ -127,3 +127,14 @@ def test_rust_data_layer_rides_in_the_speedups_input_only_for_flagged_jobs():
     assert "data-layer-rust" in flagged["ci_speedups"].split(",")
     plain = ci_coordinator._speedups_input({"owner": "", "data_layer_rust": 0})
     assert "data-layer-rust" not in plain.get("ci_speedups", "").split(",")
+
+
+# contract-test: tooling
+def test_one_shot_setup_services_are_not_restarted():
+    """vault-init shares the API image but only runs once; restarting it fails the stack."""
+    p = profile()
+    p["services"]["vault-init"] = {"image": ci_data_layer.API_IMAGE}
+    p["services"]["api"]["depends_on"] = {"vault-init": {"condition": "service_completed_successfully"}}
+    targets = ci_data_layer.apply_profile(p, ci_data_layer.build_plan(), "/src")
+    assert sorted(targets) == ["api", "core-worker"]
+    assert ci_data_layer.SERVICE not in p["services"]["vault-init"].get("depends_on", {})
