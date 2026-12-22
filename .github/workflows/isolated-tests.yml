@@ -289,6 +289,9 @@ jobs:
         env:
           SCOPED_SUBJECT: ${{ inputs.source_commit }}
           SCOPED_APPROVED_SOURCES: ${{ vars.SCOPED_INFERENCE_REVIEWED_SOURCES }}
+          # Read-only token: GitHub's compare API checks that the source is
+          # already on dev (an ancestor of this dispatched dev commit).
+          SCOPED_ANCESTRY_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           /usr/bin/git --no-replace-objects cat-file blob "$GITHUB_SHA:scripts/ci_scoped_inference_guard.py" |
@@ -1018,6 +1021,7 @@ jobs:
         env:
           SCOPED_SUBJECT: ${{ inputs.source_commit }}
           SCOPED_APPROVED_SOURCES: ${{ vars.SCOPED_INFERENCE_REVIEWED_SOURCES }}
+          SCOPED_ANCESTRY_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           /usr/bin/git --no-replace-objects cat-file blob "$GITHUB_SHA:scripts/ci_scoped_inference_guard.py" |
