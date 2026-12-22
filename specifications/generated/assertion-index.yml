@@ -42895,7 +42895,7 @@ assertions:
       surface: gui.web
     - &id5384
       path: frontend/apps/web_app/tests/real-inference-code-run-chat.spec.ts
-      line: 74
+      line: 75
       name: a code run and a follow-up run each finish their Run card and show the
         output
       surface: gui.web
@@ -44535,7 +44535,7 @@ assertions:
       surface: gui.web
     - &id5601
       path: frontend/apps/web_app/tests/real-inference-code-run-chat.spec.ts
-      line: 74
+      line: 75
       name: a code run and a follow-up run each finish their Run card and show the
         output
       surface: gui.web

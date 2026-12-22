@@ -23,6 +23,7 @@ const { test, expect, attachConsoleListeners, attachNetworkListeners } = require
 const { configureCloudSignupUiForCi, createSignupLogger, getTestAccount } = require('./signup-flow-helpers');
 const { loginToTestAccount, waitForChatReady, startNewChat, sendMessage, deleteActiveChat } = require('./helpers/chat-test-helpers');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
+const { expandActivity } = require('./helpers/assistant-activity');
 
 requireRealInference('code run chat', process.env.PLAYWRIGHT_TEST_BASE_URL ?? 'http://localhost:5173');
 useRealInferenceDefaultModel(test);
@@ -43,24 +44,24 @@ async function allowUploadIfAsked(page: Page): Promise<void> {
 	if (await allow.isVisible()) await allow.click();
 }
 
-async function expectFinishedRun(page: Page, index: number, output: string): Promise<Locator> {
-	const card = page.getByTestId('code-run-details').nth(index);
-	await expect(card).toHaveAttribute('data-run-status', 'finished', { timeout: TURN_TIMEOUT });
+/** Wait for the newest reply to finish, open its activity row and check its Run card. */
+async function expectFinishedTurn(page: Page, output: string): Promise<Locator> {
+	const reply = page.getByTestId('message-assistant').last();
+	await expect(reply).toContainText(output, { timeout: TURN_TIMEOUT });
+	await expect(reply).toHaveAttribute('data-streaming', 'false', { timeout: TURN_TIMEOUT });
+	// A finished reply folds its Run card into the collapsed activity row.
+	await expandActivity(page);
+	const card = reply.getByTestId('code-run-details').last();
+	await expect(card).toHaveAttribute('data-run-status', 'finished', { timeout: 30_000 });
 	await expect(card.getByTestId('code-run-command')).toContainText('python');
 	await expect(card.getByTestId('code-run-result')).toContainText('exit 0');
 	await expect(card.getByTestId('code-run-output')).toContainText(output);
-	return card;
-}
-
-async function expectReplyShows(page: Page, output: string): Promise<void> {
-	const reply = page.getByTestId('message-assistant').last();
-	// The whole turn is over: no card of this chat is still processing.
-	await expect(page.locator('[data-testid="code-run-details"][data-run-status="processing"]')).toHaveCount(0, { timeout: TURN_TIMEOUT });
-	await expect(reply).toContainText(output, { timeout: TURN_TIMEOUT });
-	// A quoted output is never an empty code card.
+	// No Run card of this reply is left processing, and a quoted output is never an empty card.
+	await expect(reply.locator('[data-testid="code-run-details"][data-run-status="processing"]')).toHaveCount(0);
 	for (const preview of await reply.getByTestId('embed-preview').all()) {
 		await expect(preview).not.toHaveText(/^\s*$/);
 	}
+	return card;
 }
 
 test.beforeEach(async ({ page }: { page: Page }, info: TestInfo) => {
@@ -80,16 +81,13 @@ test('a code run and a follow-up run each finish their Run card and show the out
 	try {
 		await sendMessage(page, 'Use the code runner to run this Python code and tell me its output: print(sum(range(1, 101)))', logStep, async () => undefined);
 		await allowUploadIfAsked(page);
-		const first = await expectFinishedRun(page, 0, '5050');
-		await expectReplyShows(page, '5050');
+		const first = await expectFinishedTurn(page, '5050');
 		await expect(page.getByTestId('notification').filter({ hasText: 'Change saved offline' })).toHaveCount(0);
 		await shot(page, info, '01-first-run-card', first);
 		await shot(page, info, '02-first-run-reply');
 
 		await sendMessage(page, 'Now run it again with the code runner for the numbers 1 to 1000 and tell me the output.', logStep, async () => undefined);
-		const second = await expectFinishedRun(page, 1, '500500');
-		await expectReplyShows(page, '500500');
-		await expect(first).toHaveAttribute('data-run-status', 'finished');
+		const second = await expectFinishedTurn(page, '500500');
 		await shot(page, info, '03-follow-up-run-card', second);
 		await shot(page, info, '04-follow-up-reply');
 	} finally {
