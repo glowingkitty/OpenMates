@@ -105,6 +105,12 @@ COMPLETION_CHECK_DEADLINE_SECONDS = 0.6  # transport budget; the model call itse
 COMPLETION_RECHECK_MIN_BUDGET_SECONDS = 0.15
 # Wait for streamed trailing words after the local VAD has sent its quiet tail.
 LOCAL_ENDPOINT_TRANSCRIPT_GRACE_SECONDS = LOCAL_TRANSCRIPT_GRACE_SECONDS
+# Server end of turn, independent of client and provider endpointing: a turn
+# whose transcript gets no new words for this long while it has no endpoint is
+# endpointed here. The "done talking?" check still holds real thinking pauses.
+# Covers clients that never end their stream (no local speech model, a real
+# microphone that never goes digitally silent).
+TRANSCRIPT_STALL_ENDPOINT_SECONDS = 1.1
 MESSAGE_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 PROCESSING_ACK_FIELD = "voice_processing_ack_v3_at"
 PROCESSING_ACK_VERSION = 3
@@ -487,6 +493,11 @@ class _SpeechTurn:
     # A likely end was hinted to the browser, which may prepare the send for it.
     likely_end_sent: bool = False
     opening_mercury_deadline: float | None = None
+    # Monotonic time of the latest transcript words, for the stall endpoint.
+    last_text_at: float = 0.0
+    stall_endpointed: bool = False
+    # The user asked to hold: never endpointed by the stall timer.
+    held: bool = False
 
 
 async def _classify(text: str, assistant_text: str, websocket: WebSocket, language: str,
@@ -1084,6 +1095,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         # The user asked to hold: no automatic submission; the
                         # turn stays open until speech continues it.
                         turn.deadline = None
+                        turn.held = True
                     elif verdict == "incomplete":
                         turn.submit_on_silence = True
                         turn.deadline = now + STILL_THINKING_SILENCE_SECONDS
@@ -1526,6 +1538,9 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             and not current.text[-1].isspace() and not delta[0].isspace()) else ""
                         current.separate_next_delta = False
                         current.text = _bounded_transcript(current.text + separator + delta)
+                        current.last_text_at = time.monotonic()
+                        current.stall_endpointed = False
+                        current.held = False
                         language = event.get("language") if isinstance(event.get("language"), str) and len(event["language"]) <= 32 else language
                         if not current.clip_text:
                             current.clip_text = echo_reference()
@@ -1550,6 +1565,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         current.deadline = None
                         if current.text.endswith(previous):
                             current.text = _bounded_transcript(current.text[:-len(previous)] + revised)
+                            current.last_text_at = time.monotonic()
+                            current.stall_endpointed = False
                             await transcript(current, final=False)
                             await classify_latest(current)
                             turn_timeline.mark("voice_stt_revision", turn_id=current.message_id, user_id=user_id)
@@ -1561,6 +1578,11 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             turns.pop(current.message_id, None)
                             current = None
                 elif kind == "turn.end":
+                    if event.get("recovered") is True:
+                        # A failed transcription window was replaced in-call.
+                        logger.warning("Voice transcription window recovered call_id=%s", call_id)
+                        turn_timeline.mark("voice_stt_window_recovered", turn_id=current.message_id if current else None,
+                                           user_id=user_id)
                     if current is not None:
                         # Every word in this exact quiet capture window has arrived.
                         # Keep the semantic decision; only its trailing-word timer
@@ -1602,6 +1624,17 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     and current is not None and current.text.strip()):
                 local_endpoint_bytes = None
                 schedule_endpoint(current, now, local=True)
+                if fast_voice:
+                    await offer_likely_end(current)
+            if (current is not None and current.deadline is None and not current.submit_on_silence
+                    and not current.held and not current.stall_endpointed and current.last_text_at
+                    and now - current.last_text_at >= TRANSCRIPT_STALL_ENDPOINT_SECONDS
+                    and current.text.strip()):
+                current.stall_endpointed = True
+                # Count only: no transcript text is logged.
+                logger.info("Voice transcript stall endpoint call_id=%s message_id=%s", call_id, current.message_id)
+                turn_timeline.mark("voice_transcript_stall_endpoint", turn_id=current.message_id, user_id=user_id)
+                schedule_endpoint(current, now, local=False)
                 if fast_voice:
                     await offer_likely_end(current)
             await finish_ready_turns(now)

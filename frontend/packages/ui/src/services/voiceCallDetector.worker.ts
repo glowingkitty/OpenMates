@@ -69,7 +69,8 @@ async function process(message: DetectorMessage): Promise<void> {
     reset();
     return;
   }
-  if (message.epoch !== epoch || !message.samples || message.samples.length > 4096) {
+  if (message.epoch !== epoch) return; // queued before a resync; dropped
+  if (!message.samples || message.samples.length > 4096) {
     throw new Error('Invalid detector input');
   }
   // At most 511 previous samples plus one bounded capture chunk, never an utterance.
@@ -93,10 +94,13 @@ self.onmessage = ({ data }: MessageEvent<DetectorMessage>) => {
   chain = chain.then(() => process(data));
   void chain.catch(fail);
 };
-function fail(): void {
+function fail(error: unknown): void {
   if (failed) return;
   failed = true;
-  self.postMessage({ type: 'error' });
+  const reason = error instanceof Error
+    ? `${error.name}: ${error.message.replace(/\s+/g, ' ').slice(0, 140)}`
+    : typeof error;
+  self.postMessage({ type: 'error', reason });
   state.dispose();
   sampleRate.dispose();
   if (session) void session.release();

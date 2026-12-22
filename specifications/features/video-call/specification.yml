@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.video-call
-version: 31
+version: 32
 status: draft
 title: Chat-bound Voice And Video Calls
 summary: Voxtral transcription and AssemblyAI TTS-1 speech with ElevenLabs fallback connect authenticated web and supported Apple calls to the existing encrypted chat pre/main/post
@@ -18,7 +18,8 @@ scope:
     deterministic hangup.'
   - 'Phase 1: composer recording and independent message playback are unavailable while the call owns shared speech playback.'
   - Background-loaded web speech detection preserves immediate call startup and automatically suspends microphone uploads
-    after a short audio tail, with a conservative digital-silence fallback.
+    after a short audio tail, with an energy fallback (adaptive noise floor and a turn timeout) and a server-side
+    end of turn when the transcript stops growing.
   - Inline, scroll-fixed and detached-pill call controls follow the approved call-strip design, with real audio bars,
     an active-duration counter and encrypted call-start/end history events.
   - 'Phase 2: shared Jev-backed capability discovery, authorized app skill execution, submitted-file processing and normal
@@ -440,8 +441,12 @@ assertions:
     is ready and healthy, unmuted audio streams normally to the selected provider. Detection attaches to the existing
     capture without a second microphone permission request or a new paid call. Assets are served by OpenMates, loaded
     only when calling is used and reused from a versioned cache when available. Detector failure, stalling or overload
-    preserves buffered speech and passes audio with a signal. Only sustained digital silence pauses uploads in this
-    fallback. Detector work must not block the call
+    preserves buffered speech and passes audio with a signal. A short main-thread stall or result backlog resynchronizes
+    the detector instead of disabling it; a detector failure is logged with a reason code. In the fallback an adaptive
+    noise floor (about 0.8 s of audio near the room level after speech) ends the turn and pauses uploads, and a turn
+    that never quiets ends after about 30 s. Independently, the server ends a turn whose transcript gains no words for
+    about 1.1 s while it has no endpoint (the completion check still holds thinking pauses and requests to hold), so a
+    client that never ends its stream still gets a reply. Detector work must not block the call
     UI; stale initialization and callbacks cannot affect another call.
   depends_on:
   - examples.background_detection
@@ -485,7 +490,9 @@ assertions:
   type: invariant
   must: One admitted call retains its identity and active-duration counter until hangup or terminal connection failure.
     STT usage already accepted by the provider is settled idempotently, including disconnects; ordinary main-model and
-    TTS usage retain their existing independent settlement. Revoked or unpaid calls stop safely. Terminal failures visibly
+    TTS usage retain their existing independent settlement. A failed speech-to-text window (dropped or erroring provider
+    stream) is replaced within the call; the words already heard still end the turn and the next speech opens a fresh
+    window; only repeated failures (more than 3 within 60 seconds) end the call. Revoked or unpaid calls stop safely. Terminal failures visibly
     end the call, retain encrypted completed content and never silently start another paid call. Silence never warns or
     ends a connected call on web, including guest calls within their existing
     cap and allowance. Quiet listening and connection pings accrue zero transcription credits.

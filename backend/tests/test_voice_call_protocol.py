@@ -515,6 +515,38 @@ async def test_local_endpoint_admits_streamed_words_without_provider_final(runti
     assert [event["text"] for event in socket.finals()] == ["Book for two tomorrow.", "Thanks."]
 
 
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission,video-call.audio.automatic-idle
+async def test_server_ends_a_turn_whose_client_never_ends_its_stream(runtime, monkeypatch):
+    """A real microphone without a local speech model never sends audio_stream_end."""
+    assert route.TRANSCRIPT_STALL_ENDPOINT_SECONDS <= 1.2
+    monkeypatch.setattr(route, "TRANSCRIPT_STALL_ENDPOINT_SECONDS", 0.3)
+    socket, provider, _ = await runtime.start()
+    noise = {"type": "mic_audio", "data": base64.b64encode(bytes([3, 0]) * 1600).decode()}
+    socket.push(noise)
+    provider.push("turn.start")
+    provider.push("transcription.text.delta", text="What is the capital of France?")
+    await socket.event("transcript")
+
+    async def keep_streaming():
+        while True:
+            socket.push(noise)
+            await asyncio.sleep(0.05)
+
+    streaming = asyncio.create_task(keep_streaming())
+    try:
+        # No words while the room keeps streaming: still no endpoint before the stall.
+        with pytest.raises(TimeoutError):
+            await socket.until(lambda _: socket.finals(), timeout=0.15)
+        final = await socket.until(lambda _: socket.finals(), timeout=2)
+        assert [event["text"] for event in final] == ["What is the capital of France?"]
+        assert len(runtime.issued) == 1
+        # The stall endpoint fires once per text revision, never again on its own.
+        await asyncio.sleep(0.6)
+        assert len(socket.finals()) == 1
+    finally:
+        streaming.cancel()
+
+
 # contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
 @pytest.mark.parametrize("drain", ["current", "older", "unverified"])
 async def test_only_the_drained_verified_window_skips_trailing_text_grace(runtime, monkeypatch, drain):
@@ -1471,6 +1503,45 @@ async def test_consecutive_turns_deliver_every_word_while_a_charge_is_slow(runti
     socket.push({"type": "hangup"})
     await task
     assert len(set(charges)) == 1
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission,video-call.audio.automatic-idle,video-call.lifecycle.recovery-and-billing
+async def test_twenty_consecutive_turns_each_end_once_without_a_hang(runtime, monkeypatch):
+    """20 turns in one call, rotating every end-of-turn path: the provider's turn end,
+    the client's verified silence, the server's transcript-stall end and a replaced
+    transcription window. Each turn must produce exactly one final, promptly."""
+    monkeypatch.setattr(route, "TRANSCRIPT_STALL_ENDPOINT_SECONDS", 0.3)
+    socket, provider, task = await runtime.start()
+    audio = {"type": "mic_audio", "data": base64.b64encode(bytes([3, 0]) * 1600).decode()}
+    questions = [f"Question number {word} about the weather?" for word in (
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+        "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty")]
+    paths = ["provider", "client_silence", "stall", "recovered"]
+    for number, text in enumerate(questions, start=1):
+        path = paths[(number - 1) % len(paths)]
+        socket.push(audio)
+        provider.push("turn.start")
+        provider.push("transcription.text.delta", text=text)
+        await socket.until(lambda events, text=text: any(
+            event["type"] == "transcript" and event["text"] == text for event in events), timeout=2)
+        if path == "provider":
+            provider.push("turn.end")
+        elif path == "client_silence":
+            socket.push({"type": "audio_stream_end", "verified_silence": True})
+            provider.push("turn.end")
+        elif path == "recovered":
+            provider.push("turn.end", drained_input_frame=0, recovered=True)
+        # "stall": no end signal at all; the server ends the turn after the stall.
+        await socket.until(lambda _, number=number: len(socket.finals()) == number, timeout=3)
+        assert not task.done()
+    finals = socket.finals()
+    assert [event["text"] for event in finals] == questions
+    assert len({event["message_id"] for event in finals}) == 20
+    assert len(runtime.issued) == 20
+    await asyncio.sleep(0.6)
+    assert len(socket.finals()) == 20
+    socket.push({"type": "hangup"})
+    await asyncio.wait_for(task, 5)
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.usage.provider-metering,video-call.lifecycle.recovery-and-billing

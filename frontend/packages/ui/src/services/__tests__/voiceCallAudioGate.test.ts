@@ -216,31 +216,101 @@ describe('VoiceCallAudioGate', () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=video-call.audio.background-detection,video-call.audio.automatic-idle
-  it.each(['failed', 'stalled', 'overrun', 'invalid'] as const)('keeps %s detector fallback quiet and preserves buffered speech', async (failure) => {
+  it.each(['failed', 'hung', 'invalid'] as const)('keeps %s detector fallback quiet and preserves buffered speech', async (failure) => {
     const h = harness(); await h.ready();
     for (let i = 0; i < 20; i++) h.frame();
     const prior = h.audio.length;
     h.gate.push(pcm(321));
-    if (failure === 'failed') h.callbacks().onFailure();
-    if (failure === 'stalled') await vi.advanceTimersByTimeAsync(300);
-    if (failure === 'overrun') for (let i = 0; i < 8; i++) h.gate.push(pcm(322));
+    if (failure === 'failed') h.callbacks().onFailure('worker_reported(RangeError: Out of memory)');
+    if (failure === 'hung') await vi.advanceTimersByTimeAsync(3_100);
     if (failure === 'invalid') h.callbacks().onResult(NaN, 512);
     expect(h.states.at(-1)).toEqual({ inputIdle: false, userSpeaking: false });
     expect(h.detector.stop).toHaveBeenCalledOnce();
+    expect(String(vi.mocked(console.warn).mock.calls.at(-1)?.[0])).toMatch(/reason=\w+.*energy fallback/);
     expect(values(h.audio.slice(prior)).slice(0, 512)).toEqual(Array(512).fill(321));
     const current = h.audio.length;
     h.gate.push(pcm(999));
     expect(h.audio.slice(current)).toEqual([pcm(999)]);
-    for (let i = 0; i < 20; i++) h.gate.push(pcm(1));
+    for (let i = 0; i < 25; i++) h.gate.push(pcm(1));
     expect(h.states.at(-1)).toEqual({ inputIdle: true, userSpeaking: false });
     expect(h.events.slice(-2)).toEqual(['audio', 'end']);
     const quiet = h.audio.length;
     for (let i = 0; i < 100; i++) h.gate.push(pcm());
     expect(h.audio).toHaveLength(quiet);
-    h.gate.push(pcm(2));
-    expect(values(h.audio.slice(quiet))).toEqual([...Array(6400).fill(0), ...Array(512).fill(2)]);
-    expect(h.states.at(-1)).toEqual({ inputIdle: false, userSpeaking: false });
+    h.gate.push(pcm(3000));
+    expect(values(h.audio.slice(quiet))).toEqual([...Array(6400).fill(0), ...Array(512).fill(3000)]);
     expect(h.error).not.toHaveBeenCalled();
+    h.gate.stop();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=video-call.audio.background-detection,video-call.audio.automatic-idle
+  it('survives a main-thread stall: a result backlog resynchronizes instead of disabling detection', async () => {
+    const h = harness(); await h.ready();
+    // A 1.6 s burst of capture with no results (WKWebView busy at call start).
+    for (let i = 0; i < 50; i++) h.gate.push(pcm(5));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.detector.stop).not.toHaveBeenCalled();
+    expect(h.detector.reset).toHaveBeenCalled();
+    // A stale result of dropped audio is ignored, not a failure.
+    h.callbacks().onResult(0, 512);
+    // Detection resumes and still ends the turn on verified quiet.
+    h.frame(0.9, 7);
+    for (let i = 0; i < 20; i++) h.frame();
+    expect(h.events.at(-1)).toBe('end');
+    expect(h.detector.stop).not.toHaveBeenCalled();
+    expect(console.warn).not.toHaveBeenCalled();
+    h.gate.stop();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=video-call.audio.background-detection,video-call.audio.automatic-idle
+  it('ends a turn on a real noisy microphone without the speech model (no digital silence)', async () => {
+    const h = harness(); h.gate.start(); h.gate.setLive(true); await flush();
+    h.reject(); await flush();
+    const noise = (amplitude: number, samples = 683) => {
+      const bytes = new Uint8Array(samples * 2);
+      const view = new DataView(bytes.buffer);
+      let seed = amplitude;
+      for (let i = 0; i < samples; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        view.setInt16(i * 2, Math.round(((seed / 0x7fffffff) * 2 - 1) * amplitude), true);
+      }
+      return btoa(String.fromCharCode(...bytes));
+    };
+    const ends = () => h.events.filter((event) => event === 'end').length;
+    // Room tone around -38 dBFS is never zero: it is learned as the floor and
+    // closes the opening stream instead of being uploaded for the whole call.
+    for (let i = 0; i < 60; i++) h.gate.push(noise(700));
+    expect(ends()).toBe(1);
+    expect(h.states.at(-1)).toEqual({ inputIdle: true, userSpeaking: false });
+    const before = h.audio.length;
+    // One second of speech about 20 dB louder resumes the stream ...
+    for (let i = 0; i < 23; i++) h.gate.push(noise(7000));
+    expect(h.audio.length).toBeGreaterThan(before);
+    // Speech is announced as in the model path, so the call shows the user speaking.
+    expect(h.states.at(-1)).toEqual({ inputIdle: false, userSpeaking: true });
+    // ... and 0.8 s of the room again ends the turn, though the input never goes silent.
+    for (let i = 0; i < 18; i++) h.gate.push(noise(700));
+    expect(ends()).toBe(1);
+    h.gate.push(noise(700));
+    expect(ends()).toBe(2);
+    expect(h.states.at(-1)).toEqual({ inputIdle: true, userSpeaking: false });
+    // Room tone after the end is held back, not streamed.
+    const quiet = h.audio.length;
+    for (let i = 0; i < 30; i++) h.gate.push(noise(700));
+    expect(h.audio).toHaveLength(quiet);
+    // The next utterance resumes the stream.
+    h.gate.push(noise(7000));
+    expect(h.audio.length).toBeGreaterThan(quiet);
+    expect(h.states.at(-1)).toEqual({ inputIdle: false, userSpeaking: true });
+    h.gate.stop();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=video-call.audio.background-detection,video-call.audio.automatic-idle
+  it('ends an endless loud turn after the fallback timeout', async () => {
+    const h = harness(); h.gate.start(); h.gate.setLive(true); await flush();
+    h.reject(); await flush();
+    for (let i = 0; i < 470; i++) h.gate.push(pcm(i % 2 ? 6000 : -6000, 1024));
+    expect(h.events.filter((event) => event === 'end')).toHaveLength(1);
     h.gate.stop();
   });
 
