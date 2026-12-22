@@ -124,8 +124,8 @@ async fn freeze_debt_and_claim_follow_the_extension() {
         &parity,
         &[
             ("list_storage_debt", owner(json!({}))),
-            ("freeze_storage_period", freeze(2 * GIB, 6)),
-            ("freeze_storage_period", freeze(2 * GIB, 6)),
+            ("freeze_storage_period", freeze(2 * GIB, 3)),
+            ("freeze_storage_period", freeze(2 * GIB, 3)),
             ("list_storage_debt", owner(json!({}))),
             ("claim_storage_warning", claim.clone()),
             ("claim_storage_warning", claim),

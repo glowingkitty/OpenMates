@@ -71,6 +71,14 @@ fn stable(reply: &Reply) -> Reply {
         let rows: Vec<Value> = periods.as_array().into_iter().flatten().map(pick).collect();
         *periods = Value::Array(rows);
     }
+    // Named deviation: on the call that creates the owner row the extension omits
+    // `deadline_at` (an undefined JS field); later calls and Rust return null. No
+    // caller reads it, so a null deadline counts as absent here and nowhere else.
+    if let Some(data) = body.get_mut("data").and_then(Value::as_object_mut) {
+        if data.get("deadline_at") == Some(&Value::Null) {
+            data.remove("deadline_at");
+        }
+    }
     Reply {
         status: reply.status,
         body,

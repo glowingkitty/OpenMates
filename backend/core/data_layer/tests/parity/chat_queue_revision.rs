@@ -64,7 +64,7 @@ async fn state(parity: &Parity) -> Vec<Value> {
             "SELECT m.queue_revision, m.encrypted_content, m.queue_pending_revision, m.queue_pending_token,
                m.queue_last_committed_stage_token, m.queue_last_aborted_stage_token,
                m.queue_aborted_stage_tokens::jsonb AS aborted, m.queue_dispatch_status, c.messages_v
-             FROM messages m JOIN chats c ON c.id = m.chat_id::uuid WHERE c.id = '{CHAT}'"
+             FROM messages m JOIN chats c ON c.id::text = m.chat_id WHERE c.id = '{CHAT}'"
         ))
         .await
 }

@@ -11,7 +11,9 @@ const TOKEN: &str = "OPENMATES_DATA_EMBED_VERSION_TOKEN";
 const EMBED: &str = "parity-embed-revisions-missing";
 
 async fn same(parity: &Parity, name: &str, legacy: &str, rust: &str, body: Value, status: u16) {
-    let expected = parity.directus(legacy, &body).await;
+    let expected = parity
+        .directus(&format!("/embed-version-transaction{legacy}"), &body)
+        .await;
     let actual = parity
         .rust(&format!("/internal/v1/embed-version/{rust}"), TOKEN, &body)
         .await;

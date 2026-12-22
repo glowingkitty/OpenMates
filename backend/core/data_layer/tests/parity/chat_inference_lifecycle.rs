@@ -21,9 +21,10 @@ fn fixture(state: &str, outbox: &str, expires: &str) -> String {
          DELETE FROM chats WHERE id = '{CHAT}';
          INSERT INTO chats (id, hashed_user_id, messages_v) VALUES ('{CHAT}', '{OWNER}', 1);
          INSERT INTO chat_turn_preflights (id, chat_id, hashed_user_id, user_message_id, state, prepared_at,
-             inference_task_id, outbox_id, turn_id, expires_at)
+             inference_task_id, outbox_id, turn_id, expires_at, failure_category)
          VALUES ('{PREFLIGHT}', '{CHAT}', '{OWNER}', 'rust-parity-lifecycle', '{state}', now(),
-             '{TASK}', '{OUTBOX}', '{TURN}', {expires});
+             '{TASK}', '{OUTBOX}', '{TURN}', {expires},
+             CASE WHEN '{state}' = 'FAILED' THEN 'provider_error' END);
          INSERT INTO chat_inference_outbox (id, event_key, preflight_id, hashed_user_id, chat_id, turn_id,
              inference_task_id, billing_identity, state, attempts, created_at)
          VALUES ('{OUTBOX}', 'chat-turn:{TURN}', '{PREFLIGHT}', '{OWNER}', '{CHAT}', '{TURN}', '{TASK}',

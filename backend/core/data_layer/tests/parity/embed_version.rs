@@ -27,7 +27,7 @@ async fn reset(parity: &Parity, pending: bool) {
              INSERT INTO team_key_wrappers (id, hashed_team_id, hashed_user_id, team_key_epoch, encrypted_team_key, status, created_at) VALUES
                ('7a1c0000-0000-4000-8000-0000000e0021', '{TEAM}', '{MEMBER}', 1, 'OMTK1.old', 'active', 1);
              INSERT INTO project_key_wrappers (id, hashed_project_id, hashed_user_id, key_type, hashed_team_id, team_key_epoch, encrypted_project_key)
-               VALUES ('7a1c0000-0000-4000-8000-0000000e0031', '{PROJECT}', '{ADMIN}', 'team', '{TEAM}', 1, 'old-project-key');"
+               VALUES ('7a1c0000-0000-4000-8000-0000000e0031', '{PROJECT}', NULL, 'team', '{TEAM}', 1, 'old-project-key');"
         ))
         .await;
 }
@@ -65,7 +65,7 @@ async fn verify(
 async fn member_removal_matches_the_extension_including_refusals() {
     let parity = Parity::connect().await;
     let (legacy, rust) = (
-        "/team-member-removal",
+        "/embed-version-transaction/team-member-removal",
         "/internal/v1/embed-version/team-member-removal",
     );
     let removal = |actor: &str, target: &str| json!({"team_hash": TEAM, "actor_user_hash": actor, "target_user_hash": target, "removed_at": 1700000000});
@@ -130,7 +130,7 @@ async fn member_removal_matches_the_extension_including_refusals() {
 async fn key_rotation_matches_the_extension_including_refusals() {
     let parity = Parity::connect().await;
     let (legacy, rust) = (
-        "/team-key-rotation",
+        "/embed-version-transaction/team-key-rotation",
         "/internal/v1/embed-version/team-key-rotation",
     );
     let v2 = "OMTK2.AAAAAAAAAAAAAAAAAAAA";
