@@ -77,8 +77,16 @@ registerProcessor('openmates-voice-proof-meter', class extends AudioWorkletProce
 `;
 
 /** Both the microphone and playback use the same browser audio sample clock. */
-export async function installRealVoicePlayback(page: Page, utterance: Buffer, interruption?: Buffer): Promise<void> {
-  await page.addInitScript(({ encodedFixture, interruptionFixture, meterSource }) => {
+/**
+ * `roomNoise` keeps a steady low noise floor on the synthetic microphone before,
+ * during and after the utterance, as a real microphone has. The call's end of
+ * turn then cannot come from digital silence. Peaks stay below the proof
+ * meter's voice threshold, so the measured last voiced sample is unchanged.
+ */
+export async function installRealVoicePlayback(
+  page: Page, utterance: Buffer, interruption?: Buffer, options: { roomNoise?: boolean } = {},
+): Promise<void> {
+  await page.addInitScript(({ encodedFixture, interruptionFixture, meterSource, roomNoise }) => {
     const decode = (encoded: string) => Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
     const audio = new AudioContext();
     const silent = audio.createGain();
@@ -156,6 +164,21 @@ export async function installRealVoicePlayback(page: Page, utterance: Buffer, in
       await meterReady;
       await audio.resume();
       microphone = audio.createMediaStreamDestination();
+      if (roomNoise) {
+        // Deterministic white noise, peak 0.004 (about -53 dBFS RMS): a quiet room.
+        const noise = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+        const samples = noise.getChannelData(0);
+        let seed = 0x2f6b1d;
+        for (let i = 0; i < samples.length; i++) {
+          seed = (seed * 1_103_515_245 + 12_345) >>> 0;
+          samples[i] = ((seed / 0xffffffff) * 2 - 1) * 0.004;
+        }
+        const floor = audio.createBufferSource();
+        floor.buffer = noise;
+        floor.loop = true;
+        floor.connect(microphone);
+        floor.start();
+      }
       for (const track of microphone.stream.getAudioTracks()) attach(track, (samples) => {
         if (!played || interrupted) return;
         input = input ? { ...input, last: samples.last, samples: input.samples + samples.samples } : samples;
@@ -460,7 +483,8 @@ export async function installRealVoicePlayback(page: Page, utterance: Buffer, in
       },
     };
     Object.assign(window, { __omRealVoicePlayback: probe });
-  }, { encodedFixture: utterance.toString('base64'), interruptionFixture: interruption?.toString('base64'), meterSource: METER_SOURCE });
+  }, { encodedFixture: utterance.toString('base64'), interruptionFixture: interruption?.toString('base64'), meterSource: METER_SOURCE,
+    roomNoise: options.roomNoise === true });
 }
 
 /** Fixed receipt labels only. This diagnosis does not certify or alter playback proof. */

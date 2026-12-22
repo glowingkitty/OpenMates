@@ -49,7 +49,7 @@ const VOICE_PHASES = [
   'sign_in_started', 'signed_in', 'second_tab_open', 'capture_ready',
   'microphone_adapter_ready', 'chat_ready', 'model_saved', 'call_start_clicked',
   'privacy_prompt_seen', 'privacy_prompt_accepted', 'listening', 'mic_injection_started',
-  'mic_injection_complete', 'final_transcript_visible',
+  'mic_injection_complete', 'audio_stream_end_sent', 'final_transcript_visible',
   // Diagnostic milestones: they name what the backend did after the transcript
   // (no content), so a failed scoped run says where the turn stopped.
   'model_first_token', 'model_error_reply', 'model_reply_final', 'first_speech_audio_frame',
@@ -160,6 +160,9 @@ type VoicePhase = (typeof VOICE_PHASES)[number];
 function observeVoiceDiagnostics(page: Page, phase: (name: VoicePhase) => void, typedSent: () => boolean) {
   page.on('websocket', socket => {
     const voice = new URL(socket.url()).pathname.endsWith('/voice-call');
+    if (voice) socket.on('framesent', ({ payload }) => {
+      if (typeof payload === 'string' && payload.includes('"audio_stream_end"')) phase('audio_stream_end_sent');
+    });
     socket.on('framereceived', ({ payload }) => {
       if (typeof payload !== 'string') return;
       let event;
@@ -306,7 +309,9 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
     const timeline = createVideoProofRuntime(voiceProof, {
       device: 'web-laptop', attach: testInfo.attach.bind(testInfo),
     });
-    await installRealVoicePlayback(page, fixture);
+    // A real microphone never goes digitally silent: end of turn must come from
+    // speech detection against a noise floor, not from the digital-silence path.
+    await installRealVoicePlayback(page, fixture, undefined, { roomNoise: true });
     phase('microphone_adapter_ready');
     await page.goto(app + '/', { waitUntil: 'domcontentloaded' });
     await waitForChatReady(page);

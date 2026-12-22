@@ -345,7 +345,7 @@ SCOPED_WEB_VOICE_PHASES = frozenset({
     "sign_in_started", "signed_in", "second_tab_open", "capture_ready",
     "microphone_adapter_ready", "chat_ready", "model_saved", "call_start_clicked",
     "privacy_prompt_seen", "privacy_prompt_accepted", "listening", "mic_injection_started",
-    "mic_injection_complete", "final_transcript_visible",
+    "mic_injection_complete", "audio_stream_end_sent", "final_transcript_visible",
     "model_first_token", "model_error_reply", "model_reply_final", "first_speech_audio_frame",
     "voice_call_error", "voice_call_server_ended", "reply_absent", "reply_without_expected_text",
     "reply_visible", "reply_identity_verified",
