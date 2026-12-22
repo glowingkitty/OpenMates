@@ -2429,7 +2429,7 @@ def record_container_memory(path: Path) -> None:
     path.write_text(json.dumps({"services": services}, indent=2, sort_keys=True), encoding="utf-8")
 
 
-def compose(*args, capture=False, timeout=90):
+def compose(*args, capture=False, timeout=90, input_text=None):
     require_runner()
     scoped = scoped_codex_run()
     command = ["docker", "compose"]
@@ -2445,6 +2445,36 @@ def compose(*args, capture=False, timeout=90):
         text=True,
         capture_output=capture or scoped,
         timeout=timeout,
+        input=input_text,
+    )
+
+
+def data_layer_sql(sql: str, single_transaction: bool) -> str:
+    """Run SQL from stdin as the database owner of the isolated stack."""
+    flags = ["--single-transaction"] if single_transaction else []
+    return compose(
+        "exec", "-T", "cms-database", "psql", "-X", "-At", "-v", "ON_ERROR_STOP=1",
+        *flags, "-U", "openmates", "-d", "openmates", "-f", "-",
+        capture=True, timeout=300, input_text=sql,
+    ).stdout
+
+
+def load_data_layer_module():
+    try:
+        from scripts import ci_data_layer
+    except ModuleNotFoundError:
+        import ci_data_layer
+    return ci_data_layer
+
+
+def enable_data_layer() -> None:
+    """Opt-in: route the isolated backend's data access to the Rust data layer."""
+    ci_data_layer = load_data_layer_module()
+    ci_data_layer.enable(
+        json.loads(COMPOSE_PATH.read_text()), SOURCE,
+        compose=compose,
+        write_profile=lambda profile: (COMPOSE_PATH.write_text(json.dumps(profile)), COMPOSE_PATH.chmod(0o600)),
+        run_sql=data_layer_sql, environ=os.environ,
     )
 
 
@@ -3255,6 +3285,8 @@ def run_action(action: str):
                 output.write(f"subject/{path.as_posix()}\n")
             output.write("OPENMATES_SCOPED_PROOF\n")
     elif action in {"seed", "start"} and os.environ.get("CI_PRIVATE_CLOUD") == "1":
+        if os.environ.get("CI_DATA_LAYER") == "rust":
+            raise RuntimeError("The Rust data layer option is not available with the private cloud profile")
         profile = json.loads(COMPOSE_PATH.read_text())
         if (
             profile["services"]["api"]["environment"].get("OPENMATES_CI_PRIVATE_CLOUD") != "1"
@@ -3328,6 +3360,8 @@ def run_action(action: str):
         else:
             # Compose's wait limit may not bound one-shot dependency startup.
             start_with_evidence()
+        if action == "start" and os.environ.get("CI_DATA_LAYER") == "rust":
+            enable_data_layer()
     elif action == "verify":
         import socket
         import urllib.request
@@ -3370,6 +3404,9 @@ def run_action(action: str):
                 "Voice camera fixture requires independent AI and speech workers"
             )
         required = ["api", "core-worker", "cms", "cms-database", "cache", "vault"]
+        if os.environ.get("CI_DATA_LAYER") == "rust":
+            ci_data_layer = load_data_layer_module()
+            ci_data_layer.verify(compose)
         worker_benchmark = selected_worker_benchmark(os.environ)
         benchmark_workers = benchmark.layout(worker_benchmark) if worker_benchmark else {}
         if worker_benchmark:

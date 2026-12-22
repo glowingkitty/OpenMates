@@ -1,0 +1,107 @@
+# contract-test-file: tooling
+"""Tooling tests for the opt-in Rust data layer of the isolated CI stack.
+
+The default stack must stay untouched; the opt-in adds the data-layer service,
+routes every area and keeps credentials out of printed output.
+"""
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from scripts import ci_data_layer, data_layer_dev
+
+
+def profile():
+    api = {"image": ci_data_layer.API_IMAGE, "environment": {"DATABASE_ADMIN_EMAIL": "ci@example.org"}}
+    return {"services": {"api": api, "core-worker": {"image": ci_data_layer.API_IMAGE},
+                         "cms-database": {"image": "postgres"}}}
+
+
+def test_requested_only_when_selected():
+    assert not ci_data_layer.requested({})
+    assert not ci_data_layer.requested({"CI_DATA_LAYER": "directus"})
+    assert ci_data_layer.requested({"CI_DATA_LAYER": "rust"})
+
+
+def test_routing_covers_every_area_and_cumulative_writes():
+    env = ci_data_layer.routing_env()
+    assert env["OPENMATES_DATA_ITEMS_COLLECTIONS"] == "*"
+    for config in data_layer_dev.AREAS.values():
+        for key, value in config["rust"].items():
+            if key.endswith("_WRITE_COLLECTIONS"):
+                assert set(value.split(",")) <= set(env[key].split(","))
+            elif not key.endswith("_COLLECTIONS"):
+                assert env[key] == value
+
+
+def test_plan_has_random_logins_for_every_workload():
+    plan = ci_data_layer.build_plan()
+    other = ci_data_layer.build_plan()
+    assert len(plan["sql"]) == len(ci_data_layer.workloads())
+    assert plan["data_env"] != other["data_env"]
+    for workload in ci_data_layer.workloads():
+        assert workload.url_env in plan["data_env"]
+        if workload.token_env:
+            assert plan["api_env"][workload.token_env] == plan["data_env"][workload.token_env]
+
+
+def test_profile_gets_service_and_switches_only_on_api_image_services():
+    p = profile()
+    plan = ci_data_layer.build_plan()
+    targets = ci_data_layer.apply_profile(p, plan, "/src")
+    assert sorted(targets) == ["api", "core-worker"]
+    assert p["services"]["data-layer"]["build"]["context"] == "/src/backend/core/data_layer"
+    assert p["services"]["api"]["environment"]["OPENMATES_DATA_URL"] == ci_data_layer.DATA_URL
+    assert "OPENMATES_DATA_URL" not in p["services"]["cms-database"].get("environment", {})
+    with pytest.raises(RuntimeError):
+        ci_data_layer.apply_profile({"services": {}}, plan, "/src")
+
+
+def test_enable_orders_steps_and_prints_marker(tmp_path, capsys):
+    source = tmp_path
+    migrations = source / "backend/core/data_layer/migrations"
+    migrations.mkdir(parents=True)
+    (migrations / "0002_b.sql").write_text("SELECT 2;")
+    (migrations / "0001_a.sql").write_text("SELECT 1;")
+    sql, calls, written = [], [], []
+
+    def run_sql(text, single):
+        sql.append((text, single))
+        return "1" if "directus_users" in text else ""
+
+    areas = ci_data_layer.enable(
+        profile(), str(source),
+        compose=lambda *a, **k: calls.append(a), write_profile=written.append, run_sql=run_sql, environ={},
+    )
+    assert [text for text, single in sql[:2]] == ["SELECT 1;", "SELECT 2;"]
+    assert areas == len(data_layer_dev.AREAS) and written
+    assert calls[0][:2] == ("build", "data-layer") and "--force-recreate" in calls[-1]
+    out = capsys.readouterr().out
+    assert out.strip() == f"DATA-LAYER-RUST-ON areas={areas}"
+
+
+def test_enable_refuses_unresolved_service_actor(tmp_path):
+    (tmp_path / "backend/core/data_layer/migrations").mkdir(parents=True)
+    with pytest.raises(RuntimeError):
+        ci_data_layer.enable(profile(), str(tmp_path), compose=lambda *a, **k: None,
+                             write_profile=lambda p: None, run_sql=lambda t, s: "0", environ={})
+
+
+def test_verify_checks_environment():
+    env = "\n".join(f"{k}={v}" for k, v in ci_data_layer.routing_env().items())
+
+    def compose(*args, **kwargs):
+        return SimpleNamespace(stdout=env if args[-1] == "env" else "abc")
+
+    ci_data_layer.verify(compose)
+    with pytest.raises(RuntimeError):
+        ci_data_layer.verify(lambda *a, **k: SimpleNamespace(stdout="abc" if a[0] == "ps" else ""))
+
+
+def test_workflow_and_submit_flag_exist():
+    root = Path(__file__).resolve().parents[2]
+    workflow = (root / ".github/workflows/isolated-tests.yml").read_text()
+    assert "data_layer:" in workflow and "CI_DATA_LAYER" in workflow
+    assert "--data-layer" in (root / "scripts/ci_coordinator.py").read_text()

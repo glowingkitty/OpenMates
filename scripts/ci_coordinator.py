@@ -630,6 +630,11 @@ class GitHub:
                     else {}
                 ),
                 **(
+                    {"data_layer": "rust"}
+                    if job.get("data_layer_rust")
+                    else {}
+                ),
+                **(
                     {"capacity_configuration": job["capacity_configuration"]}
                     if job.get("capacity_configuration")
                     else {}
@@ -810,6 +815,7 @@ class Queue:
                 "web_rust_core": "INTEGER NOT NULL DEFAULT 0",
                 "e2b_runner": "TEXT NOT NULL DEFAULT ''",
                 "force_e2b": "INTEGER NOT NULL DEFAULT 0",
+                "data_layer_rust": "INTEGER NOT NULL DEFAULT 0",
                 # '' undecided, 'self' producer, 'solo' builds itself, else the producer's id.
                 "apple_producer": "TEXT NOT NULL DEFAULT ''",
             }
@@ -847,7 +853,10 @@ class Queue:
         runtime_seed_job: str = "",
         web_rust_core: bool = False,
         force_e2b: bool = False,
+        data_layer_rust: bool = False,
     ) -> dict:
+        if data_layer_rust and mode != "e2e":
+            raise ValueError("--data-layer rust requires --mode e2e")
         if web_rust_core and mode not in WEB_RUST_CORE_MODES + ("prepare",):
             raise ValueError("Web Rust core option requires --mode e2e or component")
         if force_e2b and (
@@ -1164,6 +1173,8 @@ class Queue:
             identity.append({"web_rust_core": True})
         if force_e2b:
             identity.append({"force_e2b": True})
+        if data_layer_rust:
+            identity.append({"data_layer": "rust"})
         key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
         now = time.time()
         with self.connect() as db:
@@ -1285,6 +1296,11 @@ class Queue:
             if force_e2b:
                 db.execute(
                     "UPDATE jobs SET force_e2b=1 WHERE id=? AND state='queued'",
+                    (key,),
+                )
+            if data_layer_rust:
+                db.execute(
+                    "UPDATE jobs SET data_layer_rust=1 WHERE id=? AND state='queued'",
                     (key,),
                 )
             if runtime_seed:
@@ -2060,6 +2076,7 @@ def enqueue_submission(
     runtime_seed_job: str = "",
     web_rust_core: bool = False,
     force_e2b: bool = False,
+    data_layer_rust: bool = False,
 ) -> list[dict]:
     """Split E2Es and optionally attach exact private shared preparation."""
     if case_title and (
@@ -2198,6 +2215,7 @@ def enqueue_submission(
             runtime_seed_job,
             web_rust_core,
             force_e2b,
+            data_layer_rust,
         )
         for batch in batches
     ]
@@ -2511,6 +2529,12 @@ def main():
         help="e2e or component only: build the web app with the Rust client core off (legacy configuration)",
     )
     submit.add_argument(
+        "--data-layer",
+        choices=["directus", "rust"],
+        default="directus",
+        help="e2e only: run the isolated backend on the private Rust data layer instead of Directus for data access",
+    )
+    submit.add_argument(
         "--runner",
         choices=["auto", "e2b"],
         default="auto",
@@ -2679,6 +2703,7 @@ def main():
             web_rust_core=args.mode in WEB_RUST_CORE_MODES
             and not args.no_web_rust_core,
             force_e2b=args.runner == "e2b",
+            data_layer_rust=args.data_layer == "rust",
         )
         print_receipt(
             receipts[0] if len(receipts) == 1 else receipts, as_json=args.json

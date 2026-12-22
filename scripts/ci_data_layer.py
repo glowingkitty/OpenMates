@@ -1,0 +1,182 @@
+"""Opt-in Rust data layer for the isolated CI stack.
+
+``ci_environment.py start`` calls ``enable`` when the job selected
+``CI_DATA_LAYER=rust`` (workflow input ``data_layer: rust``). After the normal
+stack is healthy it applies every data layer migration to the isolated Postgres,
+creates every area's workload logins with random per-run credentials, builds and
+starts the ``data-layer`` service from the subject source, routes every area in
+``data_layer_dev.AREAS`` to Rust and recreates the API-image services so they read
+the new switches. Nothing is printed except one marker line. Without the opt-in
+nothing in this module runs, so the default stack is unchanged.
+"""
+
+from __future__ import annotations
+
+import re
+import secrets
+import sys
+from copy import deepcopy
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_layer_dev  # noqa: E402 -- needs the script directory on sys.path first
+
+DB_HOST = "cms-database:5432"
+DB_NAME = "openmates"
+DATA_URL = "http://data-layer:8073/"
+IMAGE = "openmates-ci-data-layer:local"
+API_IMAGE = "openmates-ci-api:local"
+SERVICE = "data-layer"
+PORT = 8073
+RETENTION_AREA = "chat-sync-retention"
+
+
+def requested(environ) -> bool:
+    """True only when the job explicitly selected the Rust data layer."""
+    return environ.get("CI_DATA_LAYER", "") == "rust"
+
+
+def area_names() -> list[str]:
+    return sorted(data_layer_dev.AREAS)
+
+
+def routing_env() -> dict[str, str]:
+    """Every area's Rust switches; reads route all tables, writes the cumulative lists."""
+    merged: dict[str, str] = {}
+    for config in data_layer_dev.AREAS.values():
+        for key, value in config["rust"].items():
+            if key.endswith("_WRITE_COLLECTIONS"):
+                known = merged.get(key, "").split(",") if key in merged else []
+                merged[key] = ",".join(known + [item for item in value.split(",") if item not in known])
+            elif key.endswith("_COLLECTIONS"):
+                merged[key] = "*"
+            else:
+                merged[key] = value
+    return merged
+
+
+def workloads() -> list:
+    """Unique workloads across all areas, in table order."""
+    seen: dict[str, object] = {}
+    for config in data_layer_dev.AREAS.values():
+        for workload in config["workloads"]:
+            seen.setdefault(workload.login, workload)
+    return list(seen.values())
+
+
+def role_sql(workload, credential: str) -> str:
+    """Create or update one workload login and grant it its access group."""
+    if not data_layer_dev._LOGIN.match(workload.login) or not re.fullmatch(r"[a-z_]+", workload.group):
+        raise ValueError("Invalid workload login or group name")
+    return (
+        "DO $do$ BEGIN\n"
+        f"  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{workload.login}') THEN\n"
+        f"    CREATE ROLE {workload.login} LOGIN INHERIT;\n"
+        "  END IF;\n"
+        "END $do$;\n"
+        f"ALTER ROLE {workload.login} WITH LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+        f"NOREPLICATION NOBYPASSRLS PASSWORD '{credential}';\n"
+        f"GRANT {workload.group} TO {workload.login};\n"
+    )
+
+
+def audit_identity_sql(email: str) -> str:
+    """Bind accountable writes to the CMS service actor, as the dev tool does."""
+    email_hex = email.encode("utf-8").hex()
+    return (
+        "WITH candidates AS ("
+        " SELECT id FROM public.directus_users WHERE status = 'active'"
+        f" AND lower(email) = lower(convert_from(decode('{email_hex}', 'hex'), 'UTF8'))"
+        "), updated AS ("
+        " INSERT INTO public.openmates_data_audit_identity (singleton, actor)"
+        " SELECT true, id FROM candidates WHERE (SELECT count(*) FROM candidates) = 1"
+        " ON CONFLICT (singleton) DO UPDATE SET actor = excluded.actor RETURNING 1"
+        ") SELECT count(*) FROM updated;"
+    )
+
+
+def build_plan(randomizer=secrets.token_hex) -> dict:
+    """Fresh per-run credentials: role SQL, data layer env and API env."""
+    data_env = {data_layer_dev.AUDIT_SETTING: "required"}
+    api_env = {"OPENMATES_DATA_URL": DATA_URL, **routing_env()}
+    statements = []
+    for workload in workloads():
+        credential = randomizer(32)
+        statements.append(role_sql(workload, credential))
+        data_env[workload.url_env] = f"postgres://{workload.login}:{credential}@{DB_HOST}/{DB_NAME}"
+        if workload.token_env:
+            service_key = randomizer(32)
+            data_env[workload.token_env] = service_key
+            api_env[workload.token_env] = service_key
+    return {"sql": statements, "data_env": data_env, "api_env": api_env}
+
+
+def apply_profile(profile: dict, plan: dict, source: str) -> list[str]:
+    """Add the data-layer service and the switches to the API-image services."""
+    services = profile["services"]
+    targets = [name for name, svc in services.items() if svc.get("image") == API_IMAGE]
+    if "api" not in targets:
+        raise RuntimeError("The isolated API service is missing; cannot route data access")
+    services[SERVICE] = {
+        "build": {"context": f"{source}/backend/core/data_layer"},
+        "image": IMAGE,
+        "environment": {**plan["data_env"], "OPENMATES_DATA_BIND": f"0.0.0.0:{PORT}"},
+        "read_only": True,
+        "cap_drop": ["ALL"],
+        "security_opt": ["no-new-privileges:true"],
+        "mem_limit": 512 * 1024 * 1024,
+        "depends_on": {"cms-database": {"condition": "service_healthy"}},
+    }
+    for name in targets:
+        service = services[name]
+        service["environment"] = {**service.get("environment", {}), **plan["api_env"]}
+        depends = deepcopy(service.get("depends_on", {}))
+        depends[SERVICE] = {"condition": "service_started"}
+        service["depends_on"] = depends
+    return targets
+
+
+def enable(profile: dict, source: str, *, compose, write_profile, run_sql, environ) -> int:
+    """Provision, start and route; returns the number of areas on Rust."""
+    for migration in sorted(Path(source, "backend/core/data_layer/migrations").glob("*.sql")):
+        run_sql(migration.read_text(), True)
+    plan = build_plan()
+    for statement in plan["sql"]:
+        run_sql(statement, False)
+    email = profile["services"]["api"].get("environment", {}).get("DATABASE_ADMIN_EMAIL", "")
+    if not email:
+        raise RuntimeError("The CMS service actor is missing from the isolated API environment")
+    if run_sql(audit_identity_sql(email), False).strip() != "1":
+        raise RuntimeError("The CMS service actor did not resolve to one active account")
+    if RETENTION_AREA in data_layer_dev.AREAS:
+        run_sql(
+            "UPDATE public.openmates_chat_sync_retention SET use_rust = true WHERE singleton;", False
+        )
+    targets = apply_profile(profile, plan, source)
+    write_profile(profile)
+    compose("build", SERVICE, timeout=900)
+    compose("up", "-d", "--no-build", SERVICE, timeout=120)
+    compose("up", "-d", "--no-build", "--force-recreate", "--wait", "--wait-timeout", "300", *targets, timeout=420)
+    areas = len(data_layer_dev.AREAS)
+    print(f"DATA-LAYER-RUST-ON areas={areas}")
+    return areas
+
+
+PROBE = (
+    "import socket,sys;"
+    f"s=socket.create_connection(('{SERVICE}',{PORT}),timeout=5);s.close()"
+)
+
+
+def verify(compose) -> None:
+    """The data layer accepts connections and the API environment carries every switch."""
+    result = compose("ps", "-q", SERVICE, capture=True, timeout=20)
+    if not result.stdout.strip():
+        raise RuntimeError("The data layer container is not running")
+    compose("exec", "-T", "api", "python", "-c", PROBE, capture=True, timeout=30)
+    shown = compose("exec", "-T", "api", "env", capture=True, timeout=30).stdout
+    present = {line.partition("=")[0]: line.partition("=")[2] for line in shown.splitlines()}
+    missing = [key for key, value in routing_env().items() if present.get(key) != value]
+    if missing:
+        raise RuntimeError(f"The API environment lacks {len(missing)} data layer switches")
+    print(f"DATA-LAYER-RUST-VERIFIED switches={len(routing_env())}")
