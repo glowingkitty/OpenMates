@@ -12,6 +12,7 @@ TEMPLATES = Path("frontend/packages/openmates-cli/templates")
 FILES = {
     "assets/cli-command-catalog.json": "config/cli-command-catalog.json",
     "assets/example-chat-index.json": "config/cli-example-chat-index.json",
+    "assets/data-layer-areas.json": "config/data-layer-areas.json",
     "assets/selfhost/core/docker-compose.selfhost.yml": "backend/core/docker-compose.selfhost.yml",
     "assets/selfhost/core/docker-compose.no-webapp.yml": "backend/core/docker-compose.no-webapp.yml",
     "assets/licenses/legacy-cli-MIT.txt": "frontend/packages/openmates-cli/LICENSE",

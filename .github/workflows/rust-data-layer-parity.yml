@@ -11,7 +11,6 @@ on:
       - "backend/core/data_layer/Dockerfile"
       - "backend/core/data_layer/.dockerignore"
       - "backend/core/data_layer/catalog.sql"
-      - "backend/core/docker-compose.data-layer.yml"
       - "backend/core/docker-compose.selfhost.yml"
       - "backend/core/data_layer/migrations/**"
       - "backend/core/data_layer/src/*.rs"
@@ -119,9 +118,10 @@ jobs:
         run: |
           install -m 600 /dev/null .env
           install -m 600 /dev/null "$RUNNER_TEMP/rust-data.env"
+          # The release compose defines the service itself (no separate overlay).
           OPENMATES_DATA_ENV_FILE="$RUNNER_TEMP/rust-data.env" \
             docker compose --env-file .env --profile rust-data-layer \
-            -f backend/core/docker-compose.selfhost.yml -f backend/core/docker-compose.data-layer.yml \
+            -f backend/core/docker-compose.selfhost.yml \
             config --format json >"$RUNNER_TEMP/rust-data-compose.json"
           jq -e '.services["data-layer"] |
             .profiles == ["rust-data-layer"] and (.ports // [] | length == 0) and

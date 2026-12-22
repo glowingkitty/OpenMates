@@ -9,7 +9,12 @@
     {
       "path": "assets/cli-command-catalog.json",
       "source": "config/cli-command-catalog.json",
-      "sha256": "eb24cfefeb5efe592f4bfb6ed13b9026fcb4c31535b7785020426a7a1656bdfe"
+      "sha256": "4c37254ce0f206ba18aee05582e4ef74b19824bc6939e52486214e459cda0617"
+    },
+    {
+      "path": "assets/data-layer-areas.json",
+      "source": "config/data-layer-areas.json",
+      "sha256": "5d0b8770cba0d5f6b01bfa5115d231613ecfec00588d2806ef471205b2fbe13d"
     },
     {
       "path": "assets/example-chat-index.json",

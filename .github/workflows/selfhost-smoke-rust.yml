@@ -190,6 +190,7 @@ jobs:
           build_with_retry -t ghcr.io/glowingkitty/openmates-admin-sidecar:${IMAGE_TAG} "${image_labels[@]}" -f backend/admin_sidecar/Dockerfile .
           build_with_retry -t ghcr.io/glowingkitty/openmates-webapp:${IMAGE_TAG} "${image_labels[@]}" --build-arg VITE_API_URL=http://localhost:8000 --build-arg VITE_ENV=self_hosted --build-arg OPENMATES_CI_PRECOMPRESS="$OPENMATES_CI_PRECOMPRESS" -f frontend/apps/web_app/Dockerfile .
           build_with_retry -t "openmates-data-overlap:${IMAGE_TAG}" "${image_labels[@]}" backend/core/data_layer
+          docker tag "openmates-data-overlap:${IMAGE_TAG}" "ghcr.io/glowingkitty/openmates-data-layer:${IMAGE_TAG}"
 
           api_image="ghcr.io/glowingkitty/openmates-api:${IMAGE_TAG}"
           test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$api_image")" = "https://github.com/glowingkitty/OpenMates"
@@ -277,6 +278,32 @@ jobs:
           cat > "$GITHUB_WORKSPACE/test-results/selfhost-image-timing.json" <<JSON
           {"mode":"image","install_s":$((install_end-install_start)),"start_s":$((start_end-start_start)),"health_wait_s":$((health_end-health_start)),"update_s":$((update_end-update_start)),"total_s":$((end_all-start_all)),"image_tag":"${IMAGE_TAG}"}
           JSON
+
+      - name: Data layer via the CLI (provision, switch to Rust, roll back)
+        id: selfhost-data-layer-cli
+        # The same commands production uses, against the image-mode install.
+        env:
+          OPENMATES_SKIP_IMAGE_PULL: "1"
+        run: |
+          CLI="$NATIVE_CLI_PATH --state-dir $NATIVE_STATE_DIR"
+          $CLI server data-layer status --path "$IMAGE_INSTALL_PATH"
+          $CLI server data-layer provision --path "$IMAGE_INSTALL_PATH" --area reads --yes
+          $CLI server data-layer switch --path "$IMAGE_INSTALL_PATH" --area reads --to rust --yes
+          curl -fsS http://localhost:8000/health >/dev/null
+          (
+            cd "$IMAGE_INSTALL_PATH"
+            docker compose --env-file .env -f backend/core/docker-compose.selfhost.yml --profile "*" ps --status running --services | grep -Fx data-layer
+            docker compose --env-file .env -f backend/core/docker-compose.selfhost.yml exec -T api printenv OPENMATES_DATA_ITEMS_BACKEND | grep -Fx rust
+          )
+          $CLI server data-layer status --path "$IMAGE_INSTALL_PATH" | tee "$GITHUB_WORKSPACE/test-results/selfhost-data-layer-status.txt"
+          $CLI server data-layer switch --path "$IMAGE_INSTALL_PATH" --area reads --to directus --yes
+          curl -fsS http://localhost:8000/health >/dev/null
+          (
+            cd "$IMAGE_INSTALL_PATH"
+            test "$(docker compose --env-file .env -f backend/core/docker-compose.selfhost.yml exec -T api printenv OPENMATES_DATA_ITEMS_BACKEND || true)" != "rust"
+          )
+          # No secret reaches the log: the env file stays private to the installer user.
+          test "$(stat -c %a "$IMAGE_INSTALL_PATH/.data-layer.env")" = "600"
 
       - name: Summarize setup timing
         id: selfhost-timing

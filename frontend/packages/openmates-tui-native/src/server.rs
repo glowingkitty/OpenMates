@@ -13,6 +13,10 @@ mod cleanup;
 mod cloud_key;
 mod configuration;
 mod data;
+mod data_layer;
+mod data_layer_plan;
+#[cfg(test)]
+mod data_layer_tests;
 mod docker_preflight;
 #[cfg(test)]
 mod docker_preflight_tests;
@@ -1201,6 +1205,9 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
         ],
         "host-reporter uninstall" => &["yes"],
         "notifications test" => &["role", "channel", "event-kind", "compact"],
+        "data-layer status" => &["role"],
+        "data-layer provision" => &["role", "area", "yes"],
+        "data-layer switch" => &["role", "area", "to", "yes", "rollback-on-failure"],
         "env" | "env list" => &["role", "category"],
         "env get" => &["role"],
         "env set" => &["role", "value"],
@@ -1271,6 +1278,7 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
                 | "dry-run"
                 | "skip-backup"
                 | "yes"
+                | "rollback-on-failure"
                 | "delete-user-data-only"
                 | "keep-data"
                 | "continuous"
@@ -1486,6 +1494,9 @@ pub async fn execute_cancellable(
                 "notifications test" => notifications::test(&c, &flags),
                 "monitoring report-watchdog" => reports::watchdog(&c),
                 "monitoring digest" => reports::digest(&c, &flags),
+                "data-layer status" | "data-layer provision" | "data-layer switch" => {
+                    data_layer::execute(&action, &c, &flags)
+                }
                 "env" | "env list" | "env get" | "env set" | "env unset" | "env check"
                 | "env doctor" | "env edit" => {
                     configuration::environment(&action, &c, &_positionals, &flags)

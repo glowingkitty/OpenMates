@@ -956,6 +956,7 @@
       "accept-server-execution",
       "api-key",
       "api-url",
+      "area",
       "base-url",
       "caddy-config",
       "caddy-profile",
@@ -1010,6 +1011,7 @@
       "reset-cache",
       "reuse-completed-setup",
       "role",
+      "rollback-on-failure",
       "runtime",
       "server-profile",
       "services",
@@ -16869,6 +16871,19 @@
         },
         {
           "path": "frontend/packages/openmates-tui-native/src/server/apps.rs",
+          "line": 1,
+          "symbol": "execute"
+        }
+      ]
+    },
+    {
+      "long": "rollback-on-failure",
+      "arity": "switch",
+      "repeatable": false,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/server/data_layer.rs",
           "line": 1,
           "symbol": "execute"
         }
@@ -54241,6 +54256,138 @@
     {
       "path": [
         "server",
+        "data-layer",
+        "provision"
+      ],
+      "summary": "Apply data-layer migrations, create the area's logins and start the data layer",
+      "usages": [
+        "server data-layer provision --area <name> [--yes]"
+      ],
+      "positionals": [],
+      "flags": [
+        "api-key",
+        "api-url",
+        "area",
+        "help",
+        "json",
+        "profile",
+        "role",
+        "yes"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/server/data_layer.rs",
+          "line": 1,
+          "symbol": "execute"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "server::execute",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/server.rs",
+        "owner": "native_server_worker"
+      },
+      "gaps": [
+        "Native-only command (no npm CLI counterpart); core servers only, platform verification pending."
+      ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "server",
+        "data-layer",
+        "status"
+      ],
+      "summary": "Show which data-layer areas run on Rust, provisioning and migration state",
+      "usages": [
+        "server data-layer status"
+      ],
+      "positionals": [],
+      "flags": [
+        "api-key",
+        "api-url",
+        "help",
+        "json",
+        "profile",
+        "role"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/server/data_layer.rs",
+          "line": 1,
+          "symbol": "execute"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "server::execute",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/server.rs",
+        "owner": "native_server_worker"
+      },
+      "gaps": [
+        "Native-only command (no npm CLI counterpart); core servers only, platform verification pending."
+      ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "server",
+        "data-layer",
+        "switch"
+      ],
+      "summary": "Route a data-layer area to Rust or back to Directus with a live check",
+      "usages": [
+        "server data-layer switch --area <name> --to rust|directus [--yes] [--rollback-on-failure]"
+      ],
+      "positionals": [],
+      "flags": [
+        "api-key",
+        "api-url",
+        "area",
+        "help",
+        "json",
+        "profile",
+        "role",
+        "rollback-on-failure",
+        "to",
+        "yes"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/server/data_layer.rs",
+          "line": 1,
+          "symbol": "execute"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "server::execute",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/server.rs",
+        "owner": "native_server_worker"
+      },
+      "gaps": [
+        "Native-only command (no npm CLI counterpart); core servers only, platform verification pending."
+      ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "server",
         "env"
       ],
       "summary": "Safely list, set, unset, check, doctor, or edit the runtime .env",
@@ -68456,9 +68603,9 @@
     "Remote command protection is Linux-specific; unsupported hosts must fail closed."
   ],
   "coverage": {
-    "command_patterns": 791,
-    "flags": 705,
-    "native_handlers_partial": 786,
+    "command_patterns": 794,
+    "flags": 706,
+    "native_handlers_partial": 789,
     "unsupported": 5,
     "feature_complete": false
   },

@@ -465,6 +465,32 @@ openmates server caddy apply --role core --yes
 
 `preflight` reports selected services, backup plan, health checks, required environment keys, and Caddy drift plan. Caddy commands use packaged role templates and never print secret values. `apply` validates the template, backs up the current Caddyfile, writes the replacement, and reloads Caddy; run it with sufficient host privileges.
 
+## Rust Data Layer
+
+OpenMates is moving its data access from Directus to a Rust data service, one
+area at a time. Every area is off until you switch it on, and each one can be
+switched back with one command.
+
+```bash
+openmates server data-layer status
+openmates server data-layer provision --area reads --yes
+openmates server data-layer switch --area reads --to rust --yes
+# Roll back:
+openmates server data-layer switch --area reads --to directus --yes
+```
+
+- `provision` applies the area's database migrations from the data-layer
+  image, creates its own database login and token, writes them to
+  `.data-layer.env` (mode 0600, never printed) and starts the `data-layer`
+  service.
+- `switch` changes the area's routing settings, recreates the API and workers,
+  then checks the API health and the logs for one minute. If the check fails it
+  prints the rollback command; add `--rollback-on-failure` to roll back
+  automatically.
+- A switch is refused when the area is not provisioned, when an area it builds
+  on is not on Rust yet, or (when switching back) while other areas still
+  depend on it.
+
 ## Granting Admin Privileges
 
 ```
