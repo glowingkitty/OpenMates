@@ -448,7 +448,7 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
       typedFollowUpSent = true;
       await sendMessage(page, FOLLOW_UP);
       phase('typed_sent');
-      const typed = page.getByTestId('message-user').filter({ hasText: /^And Spain\?$/ });
+      const typed = page.getByTestId('message-user').filter({ hasText: FOLLOW_UP });
       const typedReply = await waitForAssistantMessage(page, { contains: /Madrid/i, timeout: 35_000 })
         .catch(async (error: Error) => {
           // The job log hides Playwright output: classify the miss as a phase.

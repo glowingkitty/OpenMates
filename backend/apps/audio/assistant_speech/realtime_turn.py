@@ -204,9 +204,12 @@ class RealtimeSpeechTurn:
             self._live_admission = asyncio.create_task(self._admit_live_playback())
 
         async def persist() -> int:
+            turn_timeline.mark("voice_tts_claim_start")
             if self._live_admission is not None:
                 await asyncio.shield(self._live_admission)
-            return await self._prepare()
+            version = await self._prepare()
+            turn_timeline.mark("voice_tts_claim_done")
+            return version
 
         self._prepare_task = asyncio.create_task(persist())
         self._prepare_task.add_done_callback(lambda task: task.cancelled() or task.exception())
@@ -301,10 +304,13 @@ class RealtimeSpeechTurn:
             self._task = asyncio.create_task(self._run())
         if register is not None and registered is not None:
             succeeded = False
+            first = len(self._seen) == 1
             try:
                 await register()
                 succeeded = True
             finally:
+                if first:
+                    turn_timeline.mark("voice_tts_first_registration_done")
                 registered.set_result(succeeded)
 
     def finish_input(self) -> None:
