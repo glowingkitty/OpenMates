@@ -61,9 +61,13 @@ def main() -> None:
         for call in (directus, rust):
             trigger_id, workflow = trigger('schedule')
             claimed = call('claim_due_trigger', {'trigger_id': trigger_id})
-            assert claimed.status_code == 200 and claimed.json()['data']['accepted'] is True
+            assert claimed.status_code == 200 and claimed.json()['data']['accepted'] is True, (call.__name__, claimed.text[:300])
             data = claimed.json()['data']
-            assert call('claim_due_trigger', {'trigger_id': trigger_id}).status_code == 409
+            # A repeat claim while the lease is live names the same queued run without a new token.
+            again = call('claim_due_trigger', {'trigger_id': trigger_id})
+            assert again.status_code == 200 and again.json()['data']['accepted'] is False \
+                and again.json()['data']['run_id'] == data['run_id'] and 'claim_token' not in again.json()['data'], \
+                (call.__name__, again.status_code, again.text[:300])
             bad = call('start_claimed_run', {'trigger_id': trigger_id, 'run_id': data['run_id'], 'claim_generation': data['claim_generation'], 'claim_token': 'x' * 8})
             assert bad.status_code == 409 and bad.json() == {'error': {'code': 'stale_claim'}}
             start_inputs = {'trigger_id': trigger_id, 'run_id': data['run_id'], 'claim_generation': data['claim_generation'], 'claim_token': data['claim_token']}

@@ -61,12 +61,12 @@ def main() -> None:
             ref = f'vault://workflows/title/{uuid4()}'
             workflow = head('temporary', 50, ref)
             peer = call('expire-temporary', {**base, 'owner_hash': PEER, 'workflow_id': workflow})
-            assert peer.status_code == 409 and peer.json() == {'error': {'code': 'head_conflict'}}
+            assert peer.status_code == 409 and peer.json() == {'error': {'code': 'head_conflict'}}, (call.__name__, peer.text[:300])
             late = head('temporary', 500, f'vault://workflows/title/{uuid4()}')
             blocked = call('expire-temporary', {**base, 'workflow_id': late})
-            assert blocked.status_code == 409 and blocked.json() == {'error': {'code': 'expiration_conflict'}}
+            assert blocked.status_code == 409 and blocked.json() == {'error': {'code': 'expiration_conflict'}}, (call.__name__, blocked.text[:300])
             done = call('expire-temporary', {**base, 'workflow_id': workflow})
-            assert done.status_code == 200 and done.json() == {'data': {'expired': True}}
+            assert done.status_code == 200 and done.json() == {'data': {'expired': True}}, (call.__name__, done.status_code, done.text[:300])
             gone = db.execute('SELECT (SELECT count(*) FROM workflows WHERE workflow_id = %s), '
                               '(SELECT count(*) FROM workflow_encrypted_blobs WHERE ref = %s)', (workflow, ref)).fetchone()
             outcomes.append(gone)
