@@ -161,7 +161,9 @@ test.describe('Usage Token Breakdown', () => {
 					typeof entry.input_tokens === 'number' && entry.input_tokens > 0
 				);
 			}, { chatId: createdChatId, apiOrigin: usageApiOrigin });
-		}, { timeout: usageEntriesTimeoutMs }).toBe(true);
+			// chat-entries allows 30 requests a minute; poll below that so a slow charge
+			// is not hidden behind 429 responses.
+		}, { timeout: usageEntriesTimeoutMs, intervals: [2500] }).toBe(true);
 
 		await settingsMenu.getByTestId('settings-tab-chats').click();
 		const refreshedOverviewResponsePromise = page.waitForResponse(

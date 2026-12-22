@@ -108,6 +108,18 @@ async def _handle_answer(
     await pending.delete_pending_context(cache_service=cache_service, chat_id=chat_id)
 
 
+# Admission fields stored with the paused turn (e2b_upload_consent_request.py).
+CONTINUATION_ADMISSION_FIELDS = (
+    "recovery_inference_task_id",
+    "recovery_preflight_id",
+    "root_legacy_cutover_task_id",
+    "root_user_message_id",
+    "recovery_turn_id",
+    "recovery_public_key",
+    "chat_key_version",
+)
+
+
 async def _trigger_continuation(
     *, cache_service: Any, directus_service: Any, encryption_service: Any, user_id: str, context: dict[str, Any]
 ) -> None:
@@ -136,6 +148,9 @@ async def _trigger_continuation(
         "is_connected_account_permission_continuation": True,
         # Keeps connected-account permission requests in the resumed turn asking instead of auto-denying.
         "is_e2b_upload_consent_continuation": True,
+        # Inherit the paused turn's admission; recovery_task_id stays unset so only
+        # the original task claims inference (same as the memory-permission path).
+        **{field: context.get(field) for field in CONTINUATION_ADMISSION_FIELDS},
     }
     task = process_ai_skill_ask_task.apply_async(
         kwargs={"request_data_dict": request_data_dict, "skill_config_dict": _load_ask_skill_config_from_app_yml()},

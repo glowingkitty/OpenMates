@@ -536,14 +536,23 @@ test('orphaned streaming messages remain pending for authoritative sync on recon
 	logCheckpoint('Injecting fake orphaned streaming message into IndexedDB...');
 	const injectedId = await page.evaluate(async (cId: string) => {
 		const DB_NAME = 'chats_db';
-		const MESSAGES_STORE = 'messages';
 		const fakeId = 'fake-orphan-' + Date.now();
 
 		return new Promise<string>((resolve, reject) => {
 			const request = indexedDB.open(DB_NAME);
 			request.onsuccess = () => {
 				const db = request.result;
-				const tx = db.transaction(MESSAGES_STORE, 'readwrite');
+				// chats_db v34 keeps messages in 'saved_messages_v34' (openedHistoryStorage.ts);
+				// older databases still use 'messages'.
+				const MESSAGES_STORE = db.objectStoreNames.contains('saved_messages_v34') ? 'saved_messages_v34' : 'messages';
+				let tx: IDBTransaction;
+				try {
+					tx = db.transaction(MESSAGES_STORE, 'readwrite');
+				} catch (error) {
+					db.close();
+					reject(error);
+					return;
+				}
 				const store = tx.objectStore(MESSAGES_STORE);
 				store.put({
 					message_id: fakeId,
@@ -582,12 +591,19 @@ test('orphaned streaming messages remain pending for authoritative sync on recon
 	// server response must arrive through pending delivery or phased sync instead.
 	const messageStatus = await page.evaluate(async (msgId: string) => {
 		const DB_NAME = 'chats_db';
-		const MESSAGES_STORE = 'messages';
-		return new Promise<string | null>((resolve) => {
+		return new Promise<string | null>((resolve, reject) => {
 			const request = indexedDB.open(DB_NAME);
 			request.onsuccess = () => {
 				const db = request.result;
-				const tx = db.transaction(MESSAGES_STORE, 'readonly');
+				const MESSAGES_STORE = db.objectStoreNames.contains('saved_messages_v34') ? 'saved_messages_v34' : 'messages';
+				let tx: IDBTransaction;
+				try {
+					tx = db.transaction(MESSAGES_STORE, 'readonly');
+				} catch (error) {
+					db.close();
+					reject(error);
+					return;
+				}
 				const store = tx.objectStore(MESSAGES_STORE);
 				const getReq = store.get(msgId);
 				getReq.onsuccess = () => {

@@ -65,3 +65,14 @@ the Apple CI jobs. Grouped by root cause, not by test.
 2. #3 production web search, #4 status page probes, #5 guest allowance.
 3. #10 voice web specs if still red on `dev`.
 4. Hand findings for #1, #2, #7 to #11 to the owning chats.
+
+## Fixed so far
+
+| Root cause | Fix | Proof |
+|---|---|---|
+| Status page "down": Hetzner and the OpenMates cloud server probed without a key | Reported as not configured (69d9d41) | pytest `test_health_status_alerts.py` green, isolated CI |
+| Rust crates CI red: stale CLI catalog snapshot | Catalog synced (2d1c905) | rust-check `openmates` green |
+| Release usage journey 20/20 red: after the user allows the E2B upload, the continuation turn had no durable admission and the AI worker refused it ("Saved AI task lacks durable admission authority"), so the code run never answered | The paused turn stores its admission fields; the continuation inherits them as its root admission (same as memory-permission continuations). The usage poll stays below the 30/min rate limit of `chat-entries` | `real-inference-release-usage-token-breakdown.spec.ts` and `test_e2b_upload_consent_assistant_flow.py` green, isolated CI |
+| `connection-resilience.spec.ts` orphan test hung: it wrote to the `messages` store that chats_db v34 renamed to `saved_messages_v34` | Spec resolves the physical store and fails fast on errors (test was wrong) | spec green, isolated CI |
+
+Follow-ups logged: connected-account permission continuations have the same admission gap (own Task); the Brave health check misses monthly quota exhaustion.
