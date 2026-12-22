@@ -193,7 +193,7 @@ async fn verify_committed_team_message_matches_the_extension() {
     let parity = Parity::connect().await;
     let team = "4".repeat(64);
     let data = |message: &str| {
-        json!({"preflight_id": PREFLIGHT, "hashed_user_id": OWNER, "hashed_team_id": team,
+        json!({"protocol_version": 1, "preflight_id": PREFLIGHT, "hashed_user_id": OWNER, "hashed_team_id": team,
                "chat_id": CHAT, "user_message_id": message, "encrypted_content_digest": "5".repeat(64)})
     };
     let base = fixture("RUNNING", "CLAIMED", "now() + interval '1 day'");
