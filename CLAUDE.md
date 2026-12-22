@@ -14,6 +14,7 @@ server from outside, use DNS subdomains + Caddy, and only after Marco approves.
 `.claude/hooks/bash-guard.sh` and the host-level guard block such commands.
 
 ## Repository
+- Backend language rule (owner, 22 Dec): new backend code, tooling and orchestration are Rust; the one full text is the "Backend language" section of the shared dev-host instructions (`~/projects/openmates-dev-mcp/shared-agent-instructions.md`), enforced by a commit check on new `.py` files.
 - Web: Svelte 5/TypeScript in `frontend/apps/web_app`, `frontend/packages/ui`.
 - Backend: Python/FastAPI in `backend/apps`, `backend/core`, `backend/shared`.
 - Apple: the web app in a native shell (web mode; provisional rules in `apple/CLAUDE.md`): UI changes go to the web app, native code only for push, extensions, Watch, Siri, widgets, Keychain/passkeys, offline storage and device bridges; never port Svelte UI to SwiftUI. Code in `apple/`. Request Apple app checks through `python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request openmates`. Submit TestFlight through `scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`. Client core, CLI/TUI and SDKs: shared Rust plus npm/Python SDKs.
