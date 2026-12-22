@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 
 import discord_chat
+import discord_quiet
 import notification_log
 
 
@@ -99,7 +100,8 @@ def post_attachment(
         attachment_id = str(attachments[0].get("id") or "")
     if not message_id or not attachment_id:
         return None
-    notification_log.record_post("", payload, [(filename, content)])
+    if not message_id.startswith(discord_quiet.HELD_PREFIX):
+        notification_log.record_post("", payload, [(filename, content)])
     return {"message_id": message_id, "attachment_id": attachment_id}
 
 
@@ -137,7 +139,8 @@ def post_files(
     ids = [str(a.get("id") or "") for a in attachments if isinstance(a, dict)] if isinstance(attachments, list) else []
     if not message_id or len(ids) != len(files) or not all(ids):
         return None
-    notification_log.record_post("", payload, files)
+    if not message_id.startswith(discord_quiet.HELD_PREFIX):
+        notification_log.record_post("", payload, files)
     return {"message_id": message_id, "attachment_ids": ids}
 
 
@@ -168,6 +171,7 @@ def post_message(
         return None
     message_id = str(message.get("id") or "")
     if message_id:
-        notification_log.record_post("", payload, chats=chats)
+        if not message_id.startswith(discord_quiet.HELD_PREFIX):
+            notification_log.record_post("", payload, chats=chats)
         return {"message_id": message_id}
     return None
