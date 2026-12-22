@@ -708,6 +708,15 @@ def test_failed_web_voice_keeps_only_the_bounded_progress_receipt(tmp_path, monk
         '{"schemaVersion":1,"phases":{"started":1}}',
         '{"schemaVersion":1,"phases":{"started":0,"started":0}}',
         '{"schemaVersion":1,"phases":{"started":0},"detail":"synthetic-secret"}',
+        '{"schemaVersion":1,"phases":{"started":0},"measures":{"synthetic_secret_ms":1}}',
+        '{"schemaVersion":1,"phases":{"started":0},"measures":{"last_voiced_to_cue_ms":"synthetic-secret"}}',
+        '{"schemaVersion":1,"phases":{"started":0},"measures":{}}',
+        '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{"synthetic-secret":1}}',
+        '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{"api_key_synthetic_secret":1}}',
+        '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{"voice_stt_final_ready":180001}}',
+        '{"schemaVersion":1,"phases":{"started":0},"serverPhases":"synthetic-secret"}',
+        '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{'
+        + ",".join(f'"voice_synthetic_{index}":1' for index in range(193)) + '}}',
     ]:
         phase.write_text(payload)
         with pytest.raises(SystemExit, match="1"):
@@ -716,6 +725,10 @@ def test_failed_web_voice_keeps_only_the_bounded_progress_receipt(tmp_path, monk
         assert not output.exists()
 
     phase.write_text('{"schemaVersion":1,"phases":{"started":0,"pcm_owned_prose_error":16}}')
+    assert ci.scoped_web_voice_progress_path(tmp_path, required=False) == phase.relative_to(tmp_path)
+    phase.write_text('{"schemaVersion":1,"phases":{"started":0,"typed_reply_absent":9},'
+                     '"measures":{"last_voiced_to_answer_audio_ms":1800},'
+                     '"serverPhases":{"voice_stt_final_ready":4100,"model_first_output":5200}}')
     assert ci.scoped_web_voice_progress_path(tmp_path, required=False) == phase.relative_to(tmp_path)
     monkeypatch.setenv("CI_SCOPED_PROOF_PASSED", "1")
     with pytest.raises(SystemExit, match="1"):

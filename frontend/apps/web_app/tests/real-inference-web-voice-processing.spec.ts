@@ -56,33 +56,57 @@ const VOICE_PHASES = [
   'voice_call_error', 'voice_call_server_ended', 'reply_absent', 'reply_without_expected_text',
   'reply_visible', 'reply_identity_verified',
   ...VOICE_PCM_PHASES,
-  'pcm_verified', 'call_ended', 'typed_sent', 'typed_reply_visible',
+  'pcm_verified', 'call_ended', 'typed_sent',
+  'typed_model_first_token', 'typed_model_error_reply', 'typed_model_reply_final',
+  'typed_reply_absent', 'typed_reply_without_expected_text', 'typed_reply_visible',
   'encrypted_rows_verified', 'reloaded_chat_verified', 'timing_written', 'mux_started',
   'mux_finished', 'passed',
 ] as const;
 
+// Measured input-to-output durations of the spoken turn, from the proof audio.
+const VOICE_MEASURES = ['last_voiced_to_cue_ms', 'last_voiced_to_answer_audio_ms'] as const;
+// Server stage marks the CI receipt admits (scripts/ci_environment.py keeps the same rule).
+const SERVER_PHASE = /^(voice_[a-z0-9_]{1,58}|model_request|model_first_output|model_complete|stream_first_chunk|stream_final_chunk|api_admitted|worker_claimed|preprocessing_start)$/;
+
 function recordVoiceProgress(file: string) {
   const started = performance.now();
-  // Wall-clock start, so these phases join the server's epoch-ms turn timeline
-  // (browser and backend share the runner clock).
+  // Wall-clock start, so the server's epoch-ms turn timeline joins these phases
+  // (browser and backend share the runner clock). Only offsets are written.
   const epochStartMs = Date.now();
   const phases: Partial<Record<(typeof VOICE_PHASES)[number], number>> = { started: 0 };
+  const serverPhases: Record<string, number> = {};
+  const measures: Partial<Record<(typeof VOICE_MEASURES)[number], number>> = {};
   const persist = () => {
     try {
       mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       const temporary = file + '.tmp';
-      writeFileSync(temporary, JSON.stringify({ schemaVersion: 1, epochStartMs, phases }) + '\n', { mode: 0o600 });
+      writeFileSync(temporary, JSON.stringify({ schemaVersion: 1, phases, ...(Object.keys(serverPhases).length ? { serverPhases } : {}), ...(Object.keys(measures).length ? { measures } : {}) }) + '\n', { mode: 0o600 });
       renameSync(temporary, file);
     } catch {
       // Keep the last complete receipt. Evidence never changes a proof assertion.
     }
   };
   persist();
-  return (phase: (typeof VOICE_PHASES)[number]) => {
-    if (!VOICE_PHASES.includes(phase) || Object.hasOwn(phases, phase)) return;
-    phases[phase] = Math.max(0, Math.min(180_000, Math.round(performance.now() - started)));
+  const phase = (name: (typeof VOICE_PHASES)[number]) => {
+    if (!VOICE_PHASES.includes(name) || Object.hasOwn(phases, name)) return;
+    phases[name] = Math.max(0, Math.min(180_000, Math.round(performance.now() - started)));
     persist();
   };
+  return Object.assign(phase, {
+    /** Server stage marks (epoch ms) of one turn, as offsets from the test start. */
+    server(marks: Record<string, unknown> | null) {
+      for (const [name, epoch] of Object.entries(marks ?? {})) {
+        const offset = typeof epoch === 'number' ? Math.round(epoch - epochStartMs) : -1;
+        if (SERVER_PHASE.test(name) && offset >= 0 && offset <= 180_000) serverPhases[name] = offset;
+      }
+      persist();
+    },
+    measure(name: (typeof VOICE_MEASURES)[number], ms: number | null) {
+      if (!VOICE_MEASURES.includes(name) || ms === null || !Number.isFinite(ms) || ms < 0 || ms > 180_000) return;
+      measures[name] = Math.round(ms);
+      persist();
+    },
+  });
 }
 
 const voiceProof = defineVideoProof({
@@ -133,7 +157,7 @@ function exactVoiceProofRuntime() {
 type VoicePhase = (typeof VOICE_PHASES)[number];
 
 /** Records, by name only, when the turn reached each backend milestone. */
-function observeVoiceDiagnostics(page: Page, phase: (name: VoicePhase) => void) {
+function observeVoiceDiagnostics(page: Page, phase: (name: VoicePhase) => void, typedSent: () => boolean) {
   page.on('websocket', socket => {
     const voice = new URL(socket.url()).pathname.endsWith('/voice-call');
     socket.on('framereceived', ({ payload }) => {
@@ -146,9 +170,11 @@ function observeVoiceDiagnostics(page: Page, phase: (name: VoicePhase) => void) 
       if (voice && type === 'ended') phase('voice_call_server_ended');
       if (type !== 'ai_message_update' || !event.payload) return;
       const { is_final_chunk: final, full_content_so_far: content } = event.payload;
-      if (content === 'chat.an_error_occured') phase('model_error_reply');
-      else if (typeof content === 'string' && content.trim()) phase('model_first_token');
-      if (final) phase('model_reply_final');
+      // After the typed follow-up is sent, the same signals belong to its reply.
+      const typed = typedSent();
+      if (content === 'chat.an_error_occured') phase(typed ? 'typed_model_error_reply' : 'model_error_reply');
+      else if (typeof content === 'string' && content.trim()) phase(typed ? 'typed_model_first_token' : 'model_first_token');
+      if (final) phase(typed ? 'typed_model_reply_final' : 'model_reply_final');
     });
   });
 }
@@ -212,7 +238,7 @@ async function readServerMarks(page: Page, api: string, id: string) {
     const response = await fetch(api + '/v1/debug/turn-timeline/' + encodeURIComponent(id), {
       credentials: 'include', cache: 'no-store',
     });
-    return response.ok ? (await response.json()).marks as Record<string, number> : { status: response.status };
+    return response.ok ? (await response.json()).marks as Record<string, number> : null;
   }, { api, id });
 }
 
@@ -272,7 +298,8 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
     // context. Only the new tab is allowed to produce published proof.
     const page = await loginPage.context().newPage();
     phase('second_tab_open');
-    observeVoiceDiagnostics(page, phase);
+    let typedFollowUpSent = false;
+    observeVoiceDiagnostics(page, phase, () => typedFollowUpSent);
     const primaryTiming = BENCHMARK ? observeTextStream(page) : undefined;
     const recording = await installProofAudio(page, testInfo.outputPath('voice-proof-local'));
     phase('capture_ready');
@@ -397,15 +424,12 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
       if (timing.cueMs !== null) expect(timing.cueMs).toBeLessThanOrEqual(timing.substantiveMs);
       expect(otherTabAudioFrames).toBe(0);
       phase('pcm_verified');
-      // Per-step latency of the spoken turn, written before the typed follow-up
-      // so a later failure still leaves it: browser playback timing plus the
-      // server's stage marks (names and epoch ms only, never content).
-      const voiceTurnTiming = testInfo.outputPath('real-web-voice-turn-timing.json');
-      writeFileSync(voiceTurnTiming, JSON.stringify({
-        sourceCommit: commit, lastVoicedToCueMs: timing.cueMs, lastVoicedToSubstantiveMs: timing.substantiveMs,
-        ...timing.milestones, serverMarks: await readServerMarks(page, api, voiceId),
-      }));
-      await testInfo.attach('real-web-voice-turn-timing', { path: voiceTurnTiming, contentType: 'application/json' });
+      // Per-step latency of the spoken turn, kept in the progress receipt (the
+      // only file this lane exports when a later step fails): measured audio
+      // durations plus the server's stage marks (names and times only).
+      phase.measure('last_voiced_to_cue_ms', timing.cueMs);
+      phase.measure('last_voiced_to_answer_audio_ms', timing.substantiveMs);
+      phase.server(await readServerMarks(page, api, voiceId));
       await timeline.checkpoint('audible-answer');
       budget();
       await hangup();
@@ -414,17 +438,15 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
       await expect(active).toHaveCount(0);
       phase('call_ended');
 
+      typedFollowUpSent = true;
       await sendMessage(page, FOLLOW_UP);
       phase('typed_sent');
       const typed = page.getByTestId('message-user').filter({ hasText: /^And Spain\?$/ });
       const typedReply = await waitForAssistantMessage(page, { contains: /Madrid/i, timeout: 35_000 })
         .catch(async (error: Error) => {
-          // The job log hides Playwright output: keep the reason and the visible
-          // assistant replies (synthetic test answers) beside the progress file.
-          const replies = await page.getByTestId('message-assistant').allInnerTexts().catch(() => []);
-          writeFileSync(testInfo.outputPath('real-web-voice-typed-failure.json'), JSON.stringify({
-            error: String(error.message).slice(0, 800), replies: replies.map(text => text.slice(0, 300)),
-          }));
+          // The job log hides Playwright output: classify the miss as a phase.
+          const replies = await page.getByTestId('message-assistant').allInnerTexts();
+          phase(replies.length < 2 ? 'typed_reply_absent' : 'typed_reply_without_expected_text');
           throw error;
         });
       await expect(typed).toHaveCount(1);

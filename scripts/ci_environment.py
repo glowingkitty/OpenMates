@@ -351,10 +351,21 @@ SCOPED_WEB_VOICE_PHASES = frozenset({
     "reply_visible", "reply_identity_verified",
     "pcm_input_measured", "pcm_owned_prose_start", "pcm_owned_prose_chunk",
     "pcm_owned_media_append", "pcm_owned_non_silent_playback", "pcm_observer_error", "pcm_owned_prose_error",
-    "pcm_verified", "call_ended", "typed_sent", "typed_reply_visible",
+    "pcm_verified", "call_ended", "typed_sent",
+    "typed_model_first_token", "typed_model_error_reply", "typed_model_reply_final",
+    "typed_reply_absent", "typed_reply_without_expected_text", "typed_reply_visible",
     "encrypted_rows_verified", "reloaded_chat_verified", "timing_written", "mux_started",
     "mux_finished", "passed",
 })
+# Optional per-step latency in the web voice receipt: measured audio durations
+# (fixed names) and server turn-timeline stage marks as offsets from the test
+# start (names by rule, the spec filters with the same pattern).
+SCOPED_WEB_VOICE_MEASURES = frozenset({"last_voiced_to_cue_ms", "last_voiced_to_answer_audio_ms"})
+SCOPED_WEB_VOICE_SERVER_PHASE = re.compile(
+    r"^(voice_[a-z0-9_]{1,58}|model_request|model_first_output|model_complete"
+    r"|stream_first_chunk|stream_final_chunk|api_admitted|worker_claimed|preprocessing_start)$"
+)
+SCOPED_WEB_VOICE_MAX_SERVER_PHASES = 192
 SCOPED_PROOF_FILES = {
     "real-inference-tui-chat-processing.spec.ts": (
         "rust-terminal-real-chat-processing/raw-terminal.mp4",
@@ -2946,6 +2957,7 @@ def scoped_proof_paths(source: Path, spec: str, source_commit: str) -> list[Path
 def _scoped_phase_progress_path(
     source: Path, file_name: str, allowed_phases: frozenset[str], error: str,
     *, required: bool, max_elapsed_ms: int = 3_600_000, require_zero_origin: bool = False,
+    measures: frozenset[str] = frozenset(), server_phase: re.Pattern[str] | None = None,
 ) -> Path | None:
     """Return only a closed phase receipt, including when its test failed."""
     cases = _scoped_playwright_cases(source, allow_missing=not required)
@@ -2954,8 +2966,22 @@ def _scoped_phase_progress_path(
         return None
     values = _bounded_scoped_receipt(receipt)
     phases = values.get("phases")
+    optional = {"measures"} if measures else set()
+    if server_phase is not None:
+        optional.add("serverPhases")
+
+    def bounded(values: object, names) -> bool:
+        return isinstance(values, dict) and bool(values) and all(
+            names(name) and type(ms) is int and 0 <= ms <= max_elapsed_ms for name, ms in values.items()
+        )
+
     if (
-        values.keys() != {"schemaVersion", "phases"}
+        not {"schemaVersion", "phases"} <= values.keys() <= {"schemaVersion", "phases", *optional}
+        or ("measures" in values and not bounded(values["measures"], measures.__contains__))
+        or ("serverPhases" in values and (
+            not bounded(values["serverPhases"], lambda name: bool(server_phase.fullmatch(name)))
+            or len(values["serverPhases"]) > SCOPED_WEB_VOICE_MAX_SERVER_PHASES
+        ))
         or type(values["schemaVersion"]) is not int or values["schemaVersion"] != 1
         or not isinstance(phases, dict) or "started" not in phases
         or (require_zero_origin and phases["started"] != 0)
@@ -2978,6 +3004,7 @@ def scoped_web_voice_progress_path(source: Path, *, required: bool) -> Path | No
         source, SCOPED_WEB_VOICE_PROGRESS, SCOPED_WEB_VOICE_PHASES,
         "Scoped web voice progress receipt has an invalid phase or timing",
         required=required, max_elapsed_ms=180_000, require_zero_origin=True,
+        measures=SCOPED_WEB_VOICE_MEASURES, server_phase=SCOPED_WEB_VOICE_SERVER_PHASE,
     )
 
 
