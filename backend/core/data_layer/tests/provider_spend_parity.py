@@ -122,11 +122,15 @@ def main() -> None:
         # The generic sweep seeder fills these text-stored amount columns with
         # placeholder words. Real pools are written only through the validated
         # writer; Rust refuses malformed amounts instead of projecting NaN.
+        # The seeder's null row also leaves required columns (amounts, expiry,
+        # renewal day) empty, which the writer never allows; NOT over a NULL
+        # comparison would keep it, so a missing value counts as malformed.
         db.execute(
-            "DELETE FROM provider_credit_pools WHERE id NOT IN (%s, %s) AND NOT ("
+            "DELETE FROM provider_credit_pools WHERE id NOT IN (%s, %s) AND NOT coalesce(("
             "grant_microusd ~ '^[0-9]+$' AND remaining_microusd ~ '^[0-9]+$' AND "
             "coalesce(tracked_commitment_microusd, '0') ~ '^[0-9]+$' AND "
-            "coalesce(monthly_grant_microusd, '0') ~ '^[0-9]+$')",
+            "coalesce(monthly_grant_microusd, '0') ~ '^[0-9]+$' AND "
+            "expires_at IS NOT NULL AND renewal_day IS NOT NULL AND allow_paid IS NOT NULL), false)",
             (pool, alternate_pool),
         )
         old_list, new_list = check(directus("list")), check(native("list"))

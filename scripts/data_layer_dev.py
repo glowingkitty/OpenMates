@@ -724,11 +724,44 @@ def clear_directus_cache() -> None:
     print("cleared the Directus item cache")
 
 
-def switch(area: str, target: str, session: str, dry_run: bool) -> None:
-    """Set the area's switches and recreate every Python service so all read the same values."""
-    if area == "chat-sync-retention":
+def switch(areas: str | list[str], target: str, session: str, dry_run: bool) -> None:
+    """Set the areas' switches and recreate every Python service once, so all read the same values.
+
+    Several areas share one restart (each restart rebuilds every Python service), and
+    every area is checked before any setting changes, so a refused area changes nothing.
+    """
+    areas = [areas] if isinstance(areas, str) else list(dict.fromkeys(areas))
+    if "chat-sync-retention" in areas:
+        if len(areas) > 1:
+            raise RuntimeError("Switch chat-sync-retention on its own: it is a database setting, not a restart")
         switch_chat_sync_retention(target, dry_run)
         return
+    changes: dict[str, str] = {}
+    for area in areas:
+        _check_switch(area, target, batch=areas)
+        for key, value in AREAS[area][target].items():
+            if key in changes and changes[key] != value:
+                raise RuntimeError(f"{area} sets {key} differently from an earlier area in this switch")
+            changes[key] = value
+    services = python_services()
+    for area in areas:
+        print(f"{area} -> {target}: " + ", ".join(f"{k}={v if 'COLLECTIONS' not in k else '<list>'}"
+                                                  for k, v in AREAS[area][target].items()))
+    print(f"recreating: {', '.join(services)}")
+    if dry_run:
+        return
+    update_env(ROOT_ENV, changes)
+    command = [sys.executable, str(REPO / "scripts" / "sessions.py"), "docker", "restart",
+               "--session", session, "--build"]
+    for service in services:
+        command += ["--service", service]
+    subprocess.run(command, check=True, cwd=REPO)
+    if target == "directus":
+        clear_directus_cache()
+
+
+def _check_switch(area: str, target: str, batch: list[str]) -> None:
+    """Refuse an area whose logins, migrations, prerequisites or grants are not ready."""
     if target == "rust":
         root_env = read_env(ROOT_ENV)
         missing = [w.token_env for w in AREAS[area]["workloads"] if w.token_env and not root_env.get(w.token_env)]
@@ -743,7 +776,8 @@ def switch(area: str, target: str, session: str, dry_run: bool) -> None:
             raise RuntimeError(f"Run provision --area {area} first (pending migrations: {', '.join(pending)})")
         if required := AREAS[area].get("requires"):
             base, base_target = required
-            if not _is_active(root_env, AREAS[base][base_target]):
+            if not (_is_active(root_env, AREAS[base][base_target])
+                    or (base in batch and base_target == target and batch.index(base) < batch.index(area))):
                 raise RuntimeError(f"Switch {base} to {base_target} before {area}")
         for key, writes in AREAS[area]["rust"].items():
             if key.endswith("_WRITE_COLLECTIONS") and writes:
@@ -758,21 +792,6 @@ def switch(area: str, target: str, session: str, dry_run: bool) -> None:
             ).stdout.strip()
             if active != "enabled":
                 raise RuntimeError("Provision and restart the data layer with write accountability before switching")
-    changes = AREAS[area][target]
-    services = python_services()
-    print(f"{area} -> {target}: " + ", ".join(f"{k}={v if 'COLLECTIONS' not in k else '<list>'}"
-                                              for k, v in changes.items()))
-    print(f"recreating: {', '.join(services)}")
-    if dry_run:
-        return
-    update_env(ROOT_ENV, dict(changes))
-    command = [sys.executable, str(REPO / "scripts" / "sessions.py"), "docker", "restart",
-               "--session", session, "--build"]
-    for service in services:
-        command += ["--service", service]
-    subprocess.run(command, check=True, cwd=REPO)
-    if target == "directus":
-        clear_directus_cache()
 
 
 def switch_chat_sync_retention(target: str, dry_run: bool) -> None:
@@ -880,7 +899,8 @@ def main() -> None:
     p_provision.add_argument("--area", choices=sorted(AREAS), required=True)
     p_provision.add_argument("--rotate", action="store_true", help="Replace existing passwords and tokens")
     p_switch = sub.add_parser("switch", help="Route an area to rust or back to directus")
-    p_switch.add_argument("--area", choices=sorted(AREAS), required=True)
+    p_switch.add_argument("--area", choices=sorted(AREAS), required=True, action="append",
+                          help="Repeat to switch several areas with one restart")
     p_switch.add_argument("--to", choices=("rust", "directus"), required=True)
     p_switch.add_argument("--session", required=True, help="sessions.py ID used for the coordinated restart")
     p_switch.add_argument("--dry-run", action="store_true")

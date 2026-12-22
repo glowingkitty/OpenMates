@@ -142,6 +142,40 @@ def test_switching_an_active_area_again_is_allowed(tmp_path, monkeypatch):
     helper.switch("voice", "rust", "s1", dry_run=True)
 
 
+def test_several_areas_share_one_restart_and_one_env_write(tmp_path, monkeypatch):
+    """Each restart rebuilds every Python service, so a batch restarts once."""
+    _root_env(tmp_path, monkeypatch, OPENMATES_ACCOUNT_SESSION_LOGIN_TOKEN="t",
+              OPENMATES_SPECIFICATION_WRITE_TOKEN="t")
+    monkeypatch.setattr(helper, "python_services", lambda: ["api", "task-scheduler"])
+    monkeypatch.setattr(helper, "AREAS", {
+        **helper.AREAS,
+        "first": {"workloads": [], "rust": {"OPENMATES_FIRST_BACKEND": "rust"}, "directus": {}},
+        "second": {"workloads": [], "rust": {"OPENMATES_SECOND_BACKEND": "rust"}, "directus": {},
+                   "requires": ("first", "rust")},
+    })
+    restarts = []
+    monkeypatch.setattr(helper.subprocess, "run", lambda command, **kw: restarts.append(command))
+    helper.switch(["first", "second"], "rust", "s1", dry_run=False)
+    assert len(restarts) == 1 and restarts[0].count("--service") == 2
+    env = helper.read_env(helper.ROOT_ENV)
+    assert env["OPENMATES_FIRST_BACKEND"] == env["OPENMATES_SECOND_BACKEND"] == "rust"
+
+
+def test_a_refused_area_in_a_batch_changes_nothing(tmp_path, monkeypatch):
+    _root_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(helper, "AREAS", {
+        **helper.AREAS,
+        "first": {"workloads": [], "rust": {"OPENMATES_FIRST_BACKEND": "rust"}, "directus": {}},
+        "second": {"workloads": [], "rust": {"OPENMATES_SECOND_BACKEND": "rust"}, "directus": {},
+                   "requires": ("first", "rust")},
+    })
+    monkeypatch.setattr(helper, "python_services", lambda: pytest.fail("must refuse before touching services"))
+    # The prerequisite must come first in the batch.
+    with pytest.raises(RuntimeError, match="Switch first to rust before second"):
+        helper.switch(["second", "first"], "rust", "s1", dry_run=False)
+    assert "OPENMATES_FIRST_BACKEND" not in helper.read_env(helper.ROOT_ENV)
+
+
 def test_all_reads_keep_write_lists_and_roll_back_to_files(tmp_path, monkeypatch):
     rust = helper.AREAS["reads"]["rust"]
     assert rust == {"OPENMATES_DATA_ITEMS_COLLECTIONS": "*"}
