@@ -526,6 +526,15 @@ AREAS = {
         "rust": {"OPENMATES_CHAT_QUEUE_DISPATCH_BACKEND": "rust"},
         "directus": {"OPENMATES_CHAT_QUEUE_DISPATCH_BACKEND": "directus"},
     },
+    "account-signup": {
+        "migration_through": "0056_account_signup.sql",
+        "workloads": (
+            Workload("openmates_account_signup", "om_data_account_signup",
+                     "OPENMATES_DATA_ACCOUNT_SIGNUP_DATABASE_URL", "OPENMATES_DATA_ACCOUNT_SIGNUP_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_SIGNUP_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_SIGNUP_BACKEND": "directus"},
+    },
 }
 
 

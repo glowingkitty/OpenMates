@@ -14,7 +14,7 @@
     {
       "path": "assets/data-layer-areas.json",
       "source": "config/data-layer-areas.json",
-      "sha256": "5d0b8770cba0d5f6b01bfa5115d231613ecfec00588d2806ef471205b2fbe13d"
+      "sha256": "ffd680a648843498b8300211b618100778077d59a31d55f9f56cc5b6c1334789"
     },
     {
       "path": "assets/example-chat-index.json",
@@ -79,7 +79,7 @@
     {
       "path": "assets/selfhost/core/docker-compose.selfhost.yml",
       "source": "backend/core/docker-compose.selfhost.yml",
-      "sha256": "813328200b31902c84a459d2cb4c73d2fec2ed07f3b9f7794392202e0cf43af0"
+      "sha256": "72a23cb69f7dc6b5d1902f06c6ee0cdb10966610e8457b43bf7b86af487d2fe5"
     },
     {
       "path": "assets/selfhost/core/monitoring/alertmanager/alertmanager.yml",

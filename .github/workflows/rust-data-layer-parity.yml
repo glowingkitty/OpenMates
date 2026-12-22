@@ -560,6 +560,7 @@ jobs:
       OPENMATES_DATA_PERSONAL_CHARGE_WRITE_DATABASE_URL: postgres://personal_charge_writer:local_fixture_personal_charge_write@127.0.0.1:5432/directus
       OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_DATABASE_URL: postgres://outbox_release:local_fixture_outbox_release@127.0.0.1:5432/directus
       OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_DATABASE_URL: postgres://access_identity:local_fixture_access_identity@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_SIGNUP_DATABASE_URL: postgres://account_signup:local_fixture_account_signup@127.0.0.1:5432/directus
       OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_DATABASE_URL: postgres://workflow_admission:local_fixture_workflow_admission@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_QUEUE_DISPATCH_DATABASE_URL: postgres://queue_dispatch:local_fixture_queue_dispatch@127.0.0.1:5432/directus
       OPENMATES_DATA_WRITE_ACCOUNTABILITY: required
@@ -693,6 +694,8 @@ jobs:
           GRANT om_data_inference_outbox_release TO outbox_release;
           CREATE ROLE access_identity LOGIN PASSWORD 'local_fixture_access_identity';
           GRANT om_data_account_access_identity TO access_identity;
+          CREATE ROLE account_signup LOGIN PASSWORD 'local_fixture_account_signup';
+          GRANT om_data_account_signup TO account_signup;
           CREATE ROLE workflow_admission LOGIN PASSWORD 'local_fixture_workflow_admission';
           GRANT om_data_workflow_run_admission TO workflow_admission;
           CREATE ROLE queue_dispatch LOGIN PASSWORD 'local_fixture_queue_dispatch';
@@ -759,7 +762,7 @@ jobs:
             PERSONAL_REFUND ACCOUNT_SESSION_REFRESH ACCOUNT_SECURITY_METADATA INFERENCE_DISPATCH_RECEIPT \
                 PROVIDER_SPEND_READ PROVIDER_SPEND_WRITE PROJECT_TASK_SYNC_SNAPSHOT SPECIFICATION_WRITE \
                 ACCOUNT_SESSION_LOGIN STORAGE_METERING PERSONAL_CHARGE_WRITE \
-                INFERENCE_OUTBOX_RELEASE ACCOUNT_ACCESS_IDENTITY WORKFLOW_RUN_ADMISSION CHAT_QUEUE_DISPATCH; do
+                INFERENCE_OUTBOX_RELEASE ACCOUNT_ACCESS_IDENTITY WORKFLOW_RUN_ADMISSION CHAT_QUEUE_DISPATCH ACCOUNT_SIGNUP; do
             token_env="OPENMATES_DATA_${workload}_TOKEN"
             token_value="$(openssl rand -hex 32)"
             echo "::add-mask::$token_value"
@@ -804,6 +807,7 @@ jobs:
             -e OPENMATES_DATA_PERSONAL_CHARGE_WRITE_DATABASE_URL -e OPENMATES_DATA_PERSONAL_CHARGE_WRITE_TOKEN \
             -e OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_DATABASE_URL -e OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_TOKEN \
             -e OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_TOKEN \
+            -e OPENMATES_DATA_ACCOUNT_SIGNUP_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SIGNUP_TOKEN \
             -e OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_DATABASE_URL -e OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_TOKEN \
             -e OPENMATES_DATA_CHAT_QUEUE_DISPATCH_DATABASE_URL -e OPENMATES_DATA_CHAT_QUEUE_DISPATCH_TOKEN \
             -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \
@@ -918,6 +922,11 @@ jobs:
         env:
           OPENMATES_ACCOUNT_ACCESS_IDENTITY_BACKEND: rust
         run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/account_access_identity_parity.py"
+      - name: Compare account signup rows, audit shape and refusals
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        env:
+          OPENMATES_ACCOUNT_SIGNUP_BACKEND: rust
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/account_signup_parity.py"
       - name: Compare Workflow run acceptance, recovery and cancellation
         if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
         run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/workflow_run_admission_parity.py"

@@ -3,6 +3,7 @@
 //! Python continues to own public routes, policy, caching and encryption.
 
 mod account_access_identity;
+mod account_signup;
 mod account_ip_policy;
 mod account_profile;
 mod account_session_login;
@@ -549,6 +550,11 @@ async fn run() -> Result<(), StartupError> {
         )?;
         let pool = postgres::connect_read_workload(&url, 4).await?;
         router = router.merge(account_access_identity::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ACCOUNT_SIGNUP_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_ACCOUNT_SIGNUP_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(account_signup::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_DATABASE_URL")? {
         let token = register_token(

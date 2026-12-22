@@ -108,6 +108,27 @@
         }
       ]
     },
+    "account-signup": {
+      "list_settings": {},
+      "migration_through": "0056_account_signup.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_SIGNUP_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_SIGNUP_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_signup",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_SIGNUP_DATABASE_URL",
+          "login": "openmates_account_signup",
+          "token_env": "OPENMATES_DATA_ACCOUNT_SIGNUP_TOKEN"
+        }
+      ]
+    },
     "billing-items": {
       "list_settings": {},
       "migration_through": "0029_billing_item_writer.sql",
