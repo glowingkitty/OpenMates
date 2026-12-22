@@ -33,6 +33,7 @@ Tests: scripts/tests/test_codex_chats.py
 from __future__ import annotations
 
 import argparse
+import copy
 import fcntl
 import json
 import os
@@ -41,6 +42,7 @@ import selectors
 import shlex
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -122,11 +124,44 @@ def save(record: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
+_RECORDS_LOCK = threading.Lock()
+_RECORDS_CACHE: dict[str, tuple[tuple[int, int, int], dict[str, Any]]] = {}
+
+
 def records() -> list[dict[str, Any]]:
+    """Every registry record, sorted by file name; callers get their own copies.
+
+    The broker's loops call this many times a minute (TASK-790: 55 reads of all ~430 files per
+    reminder round). A file is parsed again only when its inode, size or mtime changed.
+    """
+    root = state_dir()
     found = []
-    for path in sorted(state_dir().glob("*.json")) if state_dir().is_dir() else []:
-        if UUID_RE.match(path.stem) and (record := load(path.stem)):
-            found.append(record)
+    seen = set()
+    for path in sorted(root.glob("*.json")) if root.is_dir() else []:
+        if not UUID_RE.match(path.stem):
+            continue
+        key = str(path)
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        stamp = (stat.st_ino, stat.st_size, stat.st_mtime_ns)
+        with _RECORDS_LOCK:
+            cached = _RECORDS_CACHE.get(key)
+        # A file changed in the last two seconds is read again: timestamps are coarse and a quick
+        # second save can reuse the freed inode with the same size.
+        if cached is None or cached[0] != stamp or time.time_ns() - stat.st_mtime_ns < 2_000_000_000:
+            record = load(path.stem)
+            if not record:
+                continue
+            cached = (stamp, record)
+            with _RECORDS_LOCK:
+                _RECORDS_CACHE[key] = cached
+        seen.add(key)
+        found.append(copy.deepcopy(cached[1]))
+    with _RECORDS_LOCK:
+        for key in set(_RECORDS_CACHE) - seen:
+            del _RECORDS_CACHE[key]
     return found
 
 
