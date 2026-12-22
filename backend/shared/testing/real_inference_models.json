@@ -1,0 +1,5 @@
+{
+  "_doc": "The one test-model setting (owner, 21 Dec). Every real-inference test picks a tier: simple or complex. provider = backend/providers/<provider>.yml, host = the server id inside that model entry that tests must use (no other host, no fallback). Override for one run with OPENMATES_TEST_MODELS='{\"simple\": {...}}'. Docs: docs/architecture/real-inference-test-models.md",
+  "simple": {"provider": "anthropic", "model": "claude-haiku-5-5", "host": "anthropic"},
+  "complex": {"provider": "anthropic", "model": "claude-sonnet-5-6", "host": "anthropic"}
+}

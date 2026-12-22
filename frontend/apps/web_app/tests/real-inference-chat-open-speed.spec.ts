@@ -42,7 +42,7 @@ const { createWorkflowCliHome, removeWorkflowCliHome, loginWorkflowCliViaPair, r
 // Seed model: the lane's model (Claude Haiku 5.5, Anthropic direct) set as the account default
 // through the CLI, as real-inference-project-embed-follow-up does; prompts then go out from the
 // composer without an @mention.
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('simple');
 const ROW_SELECTOR = '[data-testid="activity-history-wrapper"] [data-testid="chat-item-wrapper"][data-chat-id]';
 const CACHED_TEXT_BUDGET_MS = Number(process.env.CHAT_OPEN_CACHED_BUDGET_MS || '200');
 const GATES = process.env.CHAT_OPEN_GATES !== '0';

@@ -31,7 +31,7 @@ const { createSignupLogger, createStepScreenshotter, getE2EDebugUrl, getTestAcco
 
 const { requireRealInference } = require('./helpers/real-inference-guard');
 const { realInferenceModel } = require('./helpers/real-inference-model');
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('simple');
 
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 const IMAGE_FIXTURE = path.join(__dirname, 'fixtures', 'golden_gate_bridge.jpg');

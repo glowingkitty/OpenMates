@@ -32,11 +32,14 @@ const {
 	focusMessageEditor
 } = require('./helpers/chat-test-helpers');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
+const { realInferenceModel } = require('./helpers/real-inference-model');
 
 const { email: TEST_EMAIL, password: TEST_PASSWORD, otpKey: TEST_OTP_KEY } = getTestAccount(1);
 
-const MODEL_QUERY = 'gemini-3.8-flash';
-const MODEL_NAME = /Gemini 3\.8 Flash/i;
+// Test model tier (owner, 21 Dec): backend/shared/testing/real_inference_models.json.
+const MODEL = realInferenceModel('simple');
+const MODEL_QUERY = MODEL.query;
+const MODEL_NAME = MODEL.generatedBy;
 const ANSWER_TIMEOUT = 300_000;
 const CASES: Array<{ name: string; app: string; prompt: string; expectEventTitle?: RegExp }> = [
 	{
@@ -64,8 +67,8 @@ const CASES: Array<{ name: string; app: string; prompt: string; expectEventTitle
 	}
 ];
 
-/** Insert the Gemini 3.8 Flash mention through the dropdown, then send the prompt after it. */
-async function sendWithGemini(page: any, prompt: string, log: any, screenshot: any, label: string) {
+/** Insert the test model mention through the dropdown, then send the prompt after it. */
+async function sendWithTestModel(page: any, prompt: string, log: any, screenshot: any, label: string) {
 	const editor = page.getByTestId('message-field').last().getByTestId('message-editor');
 	await expect(editor).toBeVisible();
 	await focusMessageEditor(editor);
@@ -92,7 +95,7 @@ for (const searchCase of CASES) {
 		await loginToTestAccount(page, log, screenshot);
 		await startNewChat(page, log);
 		try {
-			await sendWithGemini(page, searchCase.prompt, log, screenshot, searchCase.app);
+			await sendWithTestModel(page, searchCase.prompt, log, screenshot, searchCase.app);
 			const card = `[data-testid="embed-preview"][data-app-id="${searchCase.app}"]`;
 
 			const progress = page.locator(`${card} [data-testid="embed-progress"]`).first();

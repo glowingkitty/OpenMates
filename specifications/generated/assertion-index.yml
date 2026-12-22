@@ -7128,7 +7128,7 @@ assertions:
     direct_tests:
     - &id945
       path: frontend/apps/web_app/tests/skill-search-live-progress-chat.spec.ts
-      line: 84
+      line: 87
       name: ${searchCase.name} shows live source progress and then its results
       surface: gui.web
     supporting_tests:
@@ -32230,17 +32230,17 @@ assertions:
       surface: gui.apple
     - &id4074
       path: backend/tests/test_ai_ask_model_metadata.py
-      line: 46
+      line: 48
       name: test_every_ai_ask_model_has_explicit_capability_and_release_date
       surface: gui.web
     - &id4075
       path: backend/tests/test_ai_ask_model_metadata.py
-      line: 56
+      line: 58
       name: test_named_model_capabilities_match_the_approved_scale
       surface: gui.web
     - &id4076
       path: backend/tests/test_ai_ask_model_metadata.py
-      line: 73
+      line: 75
       name: test_gpt6_astra_uses_max_reasoning_on_openai
       surface: gui.web
     - &id4077
@@ -32465,7 +32465,7 @@ assertions:
       surface: gui.apple
     - &id4107
       path: backend/tests/test_ai_ask_model_metadata.py
-      line: 96
+      line: 98
       name: test_claude_and_openai_chat_catalogs_keep_current_and_recent_legacy_models
       surface: rest_api
     - &id4115
@@ -34896,7 +34896,7 @@ assertions:
       surface: cli
     - &id4418
       path: frontend/apps/web_app/tests/memory-reuse.spec.ts
-      line: 58
+      line: 61
       name: a saved Memory is requested in a new chat, approved in the dialog and
         used in the answer
       surface: gui.web
@@ -35295,7 +35295,7 @@ assertions:
       surface: rest_api
     - &id4457
       path: frontend/apps/web_app/tests/cli-native-press-release-project-memory-real.spec.ts
-      line: 68
+      line: 71
       name: native CLI saves a press style in Project Memories and a new chat reuses
         it
       surface: cli
@@ -35306,7 +35306,7 @@ assertions:
       surface: gui.web
     - &id4461
       path: frontend/apps/web_app/tests/memory-reuse.spec.ts
-      line: 165
+      line: 168
       name: uses a default Memory automatically, requests approval for Always ask,
         and requires a mention for the hidden mode
       surface: gui.web
@@ -37136,7 +37136,7 @@ assertions:
       surface: rest_api
     - &id4717
       path: frontend/apps/web_app/tests/memory-reuse.spec.ts
-      line: 165
+      line: 168
       name: uses a default Memory automatically, requests approval for Always ask,
         and requires a mention for the hidden mode
       surface: gui.web
@@ -38510,7 +38510,7 @@ assertions:
     direct_tests:
     - &id4867
       path: frontend/apps/web_app/tests/memory-reuse.spec.ts
-      line: 165
+      line: 168
       name: uses a default Memory automatically, requests approval for Always ask,
         and requires a mention for the hidden mode
       surface: gui.web
@@ -42112,7 +42112,7 @@ assertions:
       surface: gui.web
     - &id5276
       path: frontend/apps/web_app/tests/real-inference-agentic-coding-promo-web.spec.ts
-      line: 289
+      line: 285
       name: 'laptop 1080p: build, test, preview, commit and a follow-up change'
       surface: gui.web
     supporting_tests:
@@ -42189,9 +42189,9 @@ assertions:
       surface: rest_api
     - &id5311
       path: frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
-      line: 180
-      name: real Gemini turn builds a hosted recipe app into a new Project via the
-        native CLI
+      line: 184
+      name: real test-model turn builds a hosted recipe app into a new Project via
+        the native CLI
       surface: cli
     - &id5315
       path: frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
@@ -42201,7 +42201,7 @@ assertions:
       surface: gui.web
     - &id5316
       path: frontend/apps/web_app/tests/real-inference-agentic-coding-promo-web.spec.ts
-      line: 289
+      line: 285
       name: 'laptop 1080p: build, test, preview, commit and a follow-up change'
       surface: gui.web
     supporting_tests:
@@ -42518,9 +42518,9 @@ assertions:
       surface: rest_api
     - &id5327
       path: frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
-      line: 180
-      name: real Gemini turn builds a hosted recipe app into a new Project via the
-        native CLI
+      line: 184
+      name: real test-model turn builds a hosted recipe app into a new Project via
+        the native CLI
       surface: cli
     supporting_tests:
     - &id5323
@@ -46486,12 +46486,12 @@ assertions:
       surface: rest_api
     - &id5820
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 314
+      line: 317
       name: assistant turns a vector graphic into embroidery files that show and download
       surface: gui.web
     - &id5821
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 339
+      line: 342
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     supporting_tests:
@@ -46809,7 +46809,7 @@ assertions:
     direct_tests:
     - &id5863
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 339
+      line: 342
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     supporting_tests:
@@ -47350,7 +47350,7 @@ assertions:
       surface: rest_api
     - &id5922
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 314
+      line: 317
       name: assistant turns a vector graphic into embroidery files that show and download
       surface: gui.web
     supporting_tests:
@@ -47439,12 +47439,12 @@ assertions:
       surface: rest_api
     - &id5943
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 314
+      line: 317
       name: assistant turns a vector graphic into embroidery files that show and download
       surface: gui.web
     - &id5944
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 339
+      line: 342
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     supporting_tests:
@@ -47650,7 +47650,7 @@ assertions:
     direct_tests:
     - &id5951
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 339
+      line: 342
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     supporting_tests:
@@ -47691,7 +47691,7 @@ assertions:
       surface: gui.web
     - &id5957
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 339
+      line: 342
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     supporting_tests:
@@ -47754,7 +47754,7 @@ assertions:
       surface: rest_api
     - &id5961
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 339
+      line: 342
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     supporting_tests: []
@@ -54643,7 +54643,7 @@ assertions:
     direct_tests:
     - &id6737
       path: frontend/apps/web_app/tests/shopping-price-compare-real.spec.ts
-      line: 130
+      line: 133
       name: product questions with and without a photo find where to buy and the cheapest
         offer
       surface: gui.web
@@ -54686,7 +54686,7 @@ assertions:
     direct_tests:
     - &id6740
       path: frontend/apps/web_app/tests/shopping-price-compare-real.spec.ts
-      line: 130
+      line: 133
       name: product questions with and without a photo find where to buy and the cheapest
         offer
       surface: gui.web
@@ -54722,7 +54722,7 @@ assertions:
     direct_tests:
     - &id6744
       path: frontend/apps/web_app/tests/shopping-price-compare-real.spec.ts
-      line: 130
+      line: 133
       name: product questions with and without a photo find where to buy and the cheapest
         offer
       surface: gui.web
@@ -55333,7 +55333,7 @@ assertions:
     supporting_tests:
     - &id6806
       path: frontend/apps/web_app/tests/travel-mixed-routes-real.spec.ts
-      line: 90
+      line: 93
       name: ${trip.from} to ${trip.to} with a Deutschland-Ticket (${label})
       surface: gui.web
     tests:
@@ -55412,7 +55412,7 @@ assertions:
     supporting_tests:
     - &id6811
       path: frontend/apps/web_app/tests/travel-mixed-routes-real.spec.ts
-      line: 90
+      line: 93
       name: ${trip.from} to ${trip.to} with a Deutschland-Ticket (${label})
       surface: gui.web
     tests:
@@ -55451,7 +55451,7 @@ assertions:
       surface: gui.web
     - &id6815
       path: frontend/apps/web_app/tests/travel-mixed-routes-real.spec.ts
-      line: 90
+      line: 93
       name: ${trip.from} to ${trip.to} with a Deutschland-Ticket (${label})
       surface: gui.web
     tests:
@@ -55837,12 +55837,12 @@ assertions:
     direct_tests:
     - &id6879
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 230
+      line: 233
       name: composed video from web results, timeline, edit
       surface: gui.web
     - &id6880
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 409
+      line: 412
       name: composed video from pictures in the chat
       surface: gui.web
     supporting_tests:
@@ -55988,12 +55988,12 @@ assertions:
     direct_tests:
     - &id6919
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 230
+      line: 233
       name: composed video from web results, timeline, edit
       surface: gui.web
     - &id6920
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 409
+      line: 412
       name: composed video from pictures in the chat
       surface: gui.web
     supporting_tests:
@@ -56440,7 +56440,7 @@ assertions:
       surface: gui.web
     - &id6953
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 448
+      line: 451
       name: composed video with voice-over, sound effects and music
       surface: gui.web
     tests:
@@ -56647,7 +56647,7 @@ assertions:
     direct_tests:
     - &id6972
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 329
+      line: 332
       name: generative clip, extend at the end
       surface: gui.web
     supporting_tests:
@@ -56679,7 +56679,7 @@ assertions:
     direct_tests:
     - &id6983
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 230
+      line: 233
       name: composed video from web results, timeline, edit
       surface: gui.web
     supporting_tests:
@@ -56735,7 +56735,7 @@ assertions:
       surface: gui.web
     - &id6984
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 448
+      line: 451
       name: composed video with voice-over, sound effects and music
       surface: gui.web
     - &id6985
@@ -56848,17 +56848,17 @@ assertions:
       surface: gui.web
     - &id7004
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 230
+      line: 233
       name: composed video from web results, timeline, edit
       surface: gui.web
     - &id7005
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 329
+      line: 332
       name: generative clip, extend at the end
       surface: gui.web
     - &id7006
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 409
+      line: 412
       name: composed video from pictures in the chat
       surface: gui.web
     supporting_tests:
@@ -57006,12 +57006,12 @@ assertions:
       surface: gui.web
     - &id7018
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 230
+      line: 233
       name: composed video from web results, timeline, edit
       surface: gui.web
     - &id7019
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 329
+      line: 332
       name: generative clip, extend at the end
       surface: gui.web
     - &id7020
@@ -57104,7 +57104,7 @@ assertions:
       surface: gui.web
     - &id7032
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 329
+      line: 332
       name: generative clip, extend at the end
       surface: gui.web
     - &id7033
@@ -57201,7 +57201,7 @@ assertions:
       surface: gui.web
     - &id7044
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 230
+      line: 233
       name: composed video from web results, timeline, edit
       surface: gui.web
     - &id7045
@@ -57320,12 +57320,12 @@ assertions:
       surface: gui.web
     - &id7068
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 230
+      line: 233
       name: composed video from web results, timeline, edit
       surface: gui.web
     - &id7069
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 329
+      line: 332
       name: generative clip, extend at the end
       surface: gui.web
     supporting_tests:
@@ -57618,7 +57618,7 @@ assertions:
       surface: rest_api
     - &id7096
       path: frontend/apps/web_app/tests/videos-generate-chat.spec.ts
-      line: 383
+      line: 386
       name: the skill page in settings shows the full price
       surface: gui.web
     tests:
@@ -58451,7 +58451,7 @@ assertions:
       surface: rest_api
     - &id7192
       path: frontend/apps/web_app/tests/web-browse-form-real.spec.ts
-      line: 188
+      line: 191
       name: fills a JavaScript form one question per turn in one browser session and
         never submits
       surface: gui.web
@@ -58512,7 +58512,7 @@ assertions:
       surface: rest_api
     - &id7217
       path: frontend/apps/web_app/tests/web-browse-form-real.spec.ts
-      line: 188
+      line: 191
       name: fills a JavaScript form one question per turn in one browser session and
         never submits
       surface: gui.web
@@ -59694,7 +59694,7 @@ assertions:
     direct_tests:
     - &id7371
       path: frontend/apps/web_app/tests/web-browse-form-real.spec.ts
-      line: 188
+      line: 191
       name: fills a JavaScript form one question per turn in one browser session and
         never submits
       surface: gui.web
@@ -77425,7 +77425,7 @@ assertions:
       surface: sdks.pip
     - &id9582
       path: frontend/apps/web_app/tests/travel-results-real.spec.ts
-      line: 71
+      line: 74
       name: train picks open complete connection cards with readable times (${label})
       surface: gui.web
     supporting_tests:
@@ -79667,7 +79667,7 @@ assertions:
       surface: gui.web
     - &id9885
       path: frontend/apps/web_app/tests/travel-results-real.spec.ts
-      line: 71
+      line: 74
       name: train picks open complete connection cards with readable times (${label})
       surface: gui.web
     supporting_tests:
@@ -80021,7 +80021,7 @@ assertions:
       surface: gui.web
     - &id9908
       path: frontend/apps/web_app/tests/travel-results-real.spec.ts
-      line: 71
+      line: 74
       name: train picks open complete connection cards with readable times (${label})
       surface: gui.web
     supporting_tests:
@@ -82092,7 +82092,7 @@ assertions:
       surface: rest_api
     - &id10157
       path: frontend/apps/web_app/tests/real-inference-fast-voice-call.spec.ts
-      line: 145
+      line: 150
       name: "signed-in voice path \xB7 ${name}"
       surface: gui.web
     tests:
@@ -96072,37 +96072,37 @@ assertions:
       surface: rest_api
     - &id11979
       path: backend/tests/test_cache_pricing_activation.py
-      line: 56
+      line: 57
       name: test_only_verified_models_have_active_cache_tariffs
       surface: rest_api
     - &id11980
       path: backend/tests/test_cache_pricing_activation.py
-      line: 77
+      line: 78
       name: test_existing_sonnet_tariffs_keep_their_verified_hosts_and_rates
       surface: rest_api
     - &id11981
       path: backend/tests/test_cache_pricing_activation.py
-      line: 104
+      line: 105
       name: test_active_category_prices_cover_configured_supplier_costs
       surface: rest_api
     - &id11982
       path: backend/tests/test_cache_pricing_activation.py
-      line: 190
+      line: 201
       name: test_active_catalog_tariffs_settle_reported_cache_categories
       surface: rest_api
     - &id11983
       path: backend/tests/test_cache_pricing_activation.py
-      line: 213
+      line: 224
       name: test_opus_55_missing_retention_counter_uses_full_input_rate
       surface: rest_api
     - &id11984
       path: backend/tests/test_cache_pricing_activation.py
-      line: 231
+      line: 242
       name: test_mistral_large_4_missing_read_counter_uses_regular_full_input_rate
       surface: rest_api
     - &id11985
       path: backend/tests/test_cache_pricing_activation.py
-      line: 248
+      line: 259
       name: test_lapsed_cache_tariff_falls_back_to_ordinary_billing_and_fails_closed
       surface: rest_api
     - &id11986
@@ -99372,7 +99372,7 @@ assertions:
       surface: rest_api
     - &id12376
       path: frontend/apps/web_app/tests/real-inference-fast-voice-call.spec.ts
-      line: 145
+      line: 150
       name: "signed-in voice path \xB7 ${name}"
       surface: gui.web
     tests:
@@ -126467,7 +126467,7 @@ assertions:
       surface: gui.apple
     - &id15931
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 339
+      line: 342
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     - &id15932
@@ -140973,7 +140973,7 @@ assertions:
     direct_tests:
     - &id17782
       path: frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
-      line: 221
+      line: 224
       name: 'laptop: specification, checks, plan, code, tests, preview and commit
         on the machine'
       surface: gui.web
@@ -149896,9 +149896,9 @@ assertions:
     supporting_tests:
     - &id18858
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 196
-      name: times warm Haiku edits of an open Project file through the encrypted saved
-        revision
+      line: 198
+      name: times warm test-model edits of an open Project file through the encrypted
+        saved revision
       surface: gui.web
     tests:
     - *id18858
@@ -172395,7 +172395,7 @@ assertions:
       surface: gui.web
     - &id21747
       path: frontend/apps/web_app/tests/real-inference-agentic-coding-promo-web.spec.ts
-      line: 289
+      line: 285
       name: 'laptop 1080p: build, test, preview, commit and a follow-up change'
       surface: gui.web
     - &id21751
@@ -172638,9 +172638,9 @@ assertions:
       surface: gui.web
     - &id21748
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 196
-      name: times warm Haiku edits of an open Project file through the encrypted saved
-        revision
+      line: 198
+      name: times warm test-model edits of an open Project file through the encrypted
+        saved revision
       surface: gui.web
     - &id21749
       path: frontend/packages/openmates-cli/tests/projectFileExecutor.test.ts
@@ -174433,7 +174433,7 @@ assertions:
       surface: rest_api
     - &id21960
       path: frontend/apps/web_app/tests/cli-native-press-release-project-memory-real.spec.ts
-      line: 68
+      line: 71
       name: native CLI saves a press style in Project Memories and a new chat reuses
         it
       surface: cli
@@ -177314,9 +177314,9 @@ assertions:
       surface: gui.web
     - &id22327
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 196
-      name: times warm Haiku edits of an open Project file through the encrypted saved
-        revision
+      line: 198
+      name: times warm test-model edits of an open Project file through the encrypted
+        saved revision
       surface: gui.web
     tests:
     - *id22307
@@ -180135,7 +180135,7 @@ assertions:
     direct_tests:
     - &id22680
       path: frontend/apps/web_app/tests/cli-native-press-release-project-memory-real.spec.ts
-      line: 68
+      line: 71
       name: native CLI saves a press style in Project Memories and a new chat reuses
         it
       surface: cli
@@ -180574,13 +180574,13 @@ assertions:
     direct_tests:
     - &id22755
       path: frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
-      line: 221
+      line: 224
       name: 'laptop: specification, checks, plan, code, tests, preview and commit
         on the machine'
       surface: gui.web
     - &id22756
       path: frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
-      line: 334
+      line: 337
       name: 'phone: the same Project views and the chat'
       surface: gui.web
     supporting_tests:
@@ -180765,9 +180765,9 @@ assertions:
     direct_tests:
     - &id22766
       path: frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
-      line: 180
-      name: real Gemini turn builds a hosted recipe app into a new Project via the
-        native CLI
+      line: 184
+      name: real test-model turn builds a hosted recipe app into a new Project via
+        the native CLI
       surface: cli
     supporting_tests:
     - &id22758
@@ -180968,7 +180968,7 @@ assertions:
     direct_tests:
     - &id22819
       path: frontend/apps/web_app/tests/agentic-coding-look-web-real.spec.ts
-      line: 282
+      line: 284
       name: 'laptop 1080p: ${LOCATION} Project edited from a request that does not
         name it'
       surface: gui.web
@@ -181926,9 +181926,9 @@ assertions:
       surface: cli
     - &id22939
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 196
-      name: times warm Haiku edits of an open Project file through the encrypted saved
-        revision
+      line: 198
+      name: times warm test-model edits of an open Project file through the encrypted
+        saved revision
       surface: gui.web
     - &id22940
       path: frontend/packages/ui/src/services/projectInventoryPrewarm.test.ts
@@ -182232,9 +182232,9 @@ assertions:
       surface: rest_api
     - &id22956
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 196
-      name: times warm Haiku edits of an open Project file through the encrypted saved
-        revision
+      line: 198
+      name: times warm test-model edits of an open Project file through the encrypted
+        saved revision
       surface: gui.web
     tests:
     - *id22947
@@ -182276,7 +182276,7 @@ assertions:
       surface: gui.apple
     - &id22962
       path: frontend/apps/web_app/tests/agentic-coding-look-web-real.spec.ts
-      line: 282
+      line: 284
       name: 'laptop 1080p: ${LOCATION} Project edited from a request that does not
         name it'
       surface: gui.web
@@ -182402,7 +182402,7 @@ assertions:
       surface: gui.apple
     - &id22975
       path: frontend/apps/web_app/tests/agentic-coding-look-web-real.spec.ts
-      line: 282
+      line: 284
       name: 'laptop 1080p: ${LOCATION} Project edited from a request that does not
         name it'
       surface: gui.web
@@ -182484,7 +182484,7 @@ assertions:
     direct_tests:
     - &id22983
       path: frontend/apps/web_app/tests/agentic-coding-look-web-real.spec.ts
-      line: 282
+      line: 284
       name: 'laptop 1080p: ${LOCATION} Project edited from a request that does not
         name it'
       surface: gui.web
@@ -182605,9 +182605,9 @@ assertions:
       surface: rest_api
     - &id23003
       path: frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
-      line: 180
-      name: real Gemini turn builds a hosted recipe app into a new Project via the
-        native CLI
+      line: 184
+      name: real test-model turn builds a hosted recipe app into a new Project via
+        the native CLI
       surface: cli
     supporting_tests:
     - &id22996
@@ -183043,7 +183043,7 @@ assertions:
     direct_tests:
     - &id23054
       path: frontend/apps/web_app/tests/agentic-self-modify-web-real.spec.ts
-      line: 216
+      line: 213
       name: 'laptop: add the Settings test message, see it on dev, remove it again'
       surface: gui.web
     supporting_tests:
@@ -202463,12 +202463,12 @@ assertions:
       surface: gui.web
     - &id25470
       path: frontend/packages/openmates-cli/tests/mentions.test.ts
-      line: 372
+      line: 374
       name: preserves a configured canonical Mate mention without duplicating it
       surface: cli
     - &id25471
       path: frontend/packages/openmates-cli/tests/mentions.test.ts
-      line: 386
+      line: 388
       name: rejects an unknown canonical Mate instead of sending an invalid trigger
       surface: cli
     - &id25476
@@ -211808,7 +211808,7 @@ assertions:
       surface: gui.web
     - &id26698
       path: frontend/apps/web_app/tests/voice-call-real.spec.ts
-      line: 254
+      line: 257
       name: 'a spoken question in a new chat is transcribed, answered aloud${scenario.videos
         ? '
       surface: gui.web
@@ -213445,7 +213445,7 @@ assertions:
       surface: gui.web
     - &id26861
       path: frontend/apps/web_app/tests/real-inference-fast-voice-call.spec.ts
-      line: 145
+      line: 150
       name: "signed-in voice path \xB7 ${name}"
       surface: gui.web
     - &id26862
@@ -213638,7 +213638,7 @@ assertions:
       surface: gui.web
     - &id26894
       path: frontend/apps/web_app/tests/real-inference-fast-voice-call.spec.ts
-      line: 145
+      line: 150
       name: "signed-in voice path \xB7 ${name}"
       surface: gui.web
     - &id26895
@@ -217207,7 +217207,7 @@ assertions:
       surface: rest_api
     - &id27408
       path: frontend/apps/web_app/tests/voice-call-real.spec.ts
-      line: 254
+      line: 257
       name: 'a spoken question in a new chat is transcribed, answered aloud${scenario.videos
         ? '
       surface: gui.web
@@ -218149,7 +218149,7 @@ assertions:
       surface: gui.web
     - &id27487
       path: frontend/apps/web_app/tests/voice-call-real.spec.ts
-      line: 254
+      line: 257
       name: 'a spoken question in a new chat is transcribed, answered aloud${scenario.videos
         ? '
       surface: gui.web

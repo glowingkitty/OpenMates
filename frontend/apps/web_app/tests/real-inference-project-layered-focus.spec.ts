@@ -50,10 +50,10 @@ const API_BASE_URL = process.env.OPENMATES_E2E_API_URL || process.env.OPENMATES_
 const TURN_TIMEOUT = 420_000;
 const SPEC_FOCUS_ID = 'code-write_specification';
 const PROVIDER_FOCUS_NAME = 'Add a new provider';
-// Isolated CI has Anthropic direct credentials (Gemini on the fallback lane). Check the final reply's model
+// Isolated CI runs the simple test tier on the Anthropic API directly. Check the final reply's model
 // so the proof fails if the request fell back to another model.
 const { realInferenceModel } = require('./helpers/real-inference-model');
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('simple');
 const MODEL_QUERY = MODEL.query;
 const MODEL_NAME = MODEL.generatedBy;
 

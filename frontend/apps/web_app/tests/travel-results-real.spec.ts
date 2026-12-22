@@ -6,8 +6,8 @@
  * Runs without mocks against the deployed dev stack through
  * scripts/travel_results_web_real_test.py with the personal dev test account
  * (or a throwaway account when it is busy), on a phone and a laptop viewport:
- *   1. @Gemini-3.8-Flash searches train connections Munich -> Zurich and
- *      presents its picks; the persisted model must be Gemini 3.8 Flash.
+ *   1. the test model tier searches train connections Munich -> Zurich and
+ *      presents its picks; the persisted model must be the test model.
  *   2. Every connection card in the answer opens a fullscreen with a route map
  *      (a complete skill card, not a thin re-authored copy) and readable times,
  *      never a raw ISO timestamp.
@@ -18,6 +18,9 @@
 import type { Page } from '@playwright/test';
 
 const { expect, test } = require('./helpers/cookie-audit');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+// Test model tier (owner, 21 Dec): backend/shared/testing/real_inference_models.json.
+const MODEL = realInferenceModel('simple');
 const {
 	deleteActiveChat,
 	focusMessageEditor,
@@ -51,18 +54,18 @@ async function waitForIdle(page: Page): Promise<void> {
 }
 
 /** Select the model through the @mention dropdown, then type the question and send it. */
-async function askWithGemini(page: Page, log: any): Promise<void> {
+async function askWithTestModel(page: Page, log: any): Promise<void> {
 	const editor = page.getByTestId('message-editor');
 	await focusMessageEditor(editor);
-	await page.keyboard.insertText('@Gemini-3.8-Flash');
+	await page.keyboard.insertText(`@${MODEL.query}`);
 	const dropdown = page.getByTestId('mention-dropdown');
-	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: /Gemini 3\.8 Flash/i }).first()).toBeVisible({ timeout: 10_000 });
+	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL.generatedBy }).first()).toBeVisible({ timeout: 10_000 });
 	await page.keyboard.press('Tab');
 	await expect(dropdown).toBeHidden({ timeout: 5_000 });
 	await page.keyboard.type(QUESTION);
 	await page.locator('[data-action="send-message"]').click();
 	await expect(page).toHaveURL(/chat-id=[a-zA-Z0-9-]+/, { timeout: 20_000 });
-	log('Sent the Munich to Zurich train request with @Gemini-3.8-Flash.');
+	log(`Sent the Munich to Zurich train request with @${MODEL.query}.`);
 }
 
 for (const [label, viewport] of Object.entries(VIEWPORTS)) {
@@ -81,11 +84,11 @@ for (const [label, viewport] of Object.entries(VIEWPORTS)) {
 			await startNewChat(page, log);
 
 			try {
-				await askWithGemini(page, log);
+				await askWithTestModel(page, log);
 				const answer = page.getByTestId('message-assistant').last();
 				await expect(answer).toBeVisible({ timeout: ANSWER_TIMEOUT_MS });
 				await waitForIdle(page);
-				await expect(answer.getByTestId('generated-by')).toContainText(/Gemini 3\.8 Flash/i, { timeout: 60_000 });
+				await expect(answer.getByTestId('generated-by')).toContainText(MODEL.generatedBy, { timeout: 60_000 });
 				await testInfo.attach(`${label}-answer`, { body: await page.screenshot(), contentType: 'image/png' });
 
 				// Every connection card in the answer is a complete card: route map and readable times.

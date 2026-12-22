@@ -8,7 +8,7 @@ import {
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the shared helper is CommonJS, like the other specs
 const { realInferenceModel } = require('./helpers/real-inference-model');
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('simple');
 
 const base = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 const firstTitle = 'Open Studio Weekend';

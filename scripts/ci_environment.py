@@ -2162,6 +2162,9 @@ def compose_profile(
         for service in provider_services:
             service["environment"]["HTTPS_PROXY"] = "http://runner-gateway:3128"
             service["environment"]["OPENMATES_CI_REAL_INFERENCE"] = "1"
+            # Same test-model tiers as the specs (backend/shared/testing/real_inference_models.json):
+            # the backend pins them to their host; an empty override means the file.
+            service["environment"]["OPENMATES_TEST_MODELS"] = "${OPENMATES_TEST_MODELS:-}"
             if not (codex_real_inference or codex_web_voice):
                 # Resolved from the start step by name, like the provider keys.
                 service["environment"]["E2B_PROJECT_SANDBOX_TEMPLATE"] = (

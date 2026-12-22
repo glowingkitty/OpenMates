@@ -23,6 +23,7 @@ const {
 const { skipIfFeaturesDisabled } = require('./helpers/env-guard');
 const { getTestAccount } = require('./signup-flow-helpers');
 const { createVideoProofRuntime, defineVideoProof } = require('./helpers/video-proof');
+const { realInferenceModel } = require('./helpers/real-inference-model');
 
 const L = ['web-laptop'];
 const proofContract = defineVideoProof({
@@ -52,15 +53,11 @@ const PROJECT_NAME = process.env.OPENMATES_SELF_MODIFY_PROJECT_NAME || 'OpenMate
 const TURN_TIMEOUT = 1_200_000;
 // Vercel builds dev from GitHub after each push; a build takes several minutes.
 const DEPLOY_TIMEOUT = 1_800_000;
-// Model order (owner, 30 Nov): Gemini by default; Mercury 3 when Gemini is capped
-// (OPENMATES_PROOF_SELF_MODIFY_MODEL_QUERY=mercury-3 OPENMATES_PROOF_SELF_MODIFY_MODEL_NAME="Mercury 3");
-// then another cheap model. Never a Claude model for this proof.
-const MODEL_QUERY = process.env.OPENMATES_PROOF_SELF_MODIFY_MODEL_QUERY || 'gemini-3.8-flash';
-const MODEL_DISPLAY = process.env.OPENMATES_PROOF_SELF_MODIFY_MODEL_NAME || '';
-if (/claude/i.test(`${MODEL_QUERY} ${MODEL_DISPLAY}`)) throw new Error('Proofs never run on a Claude model (owner, 30 Nov)');
-const MODEL_NAME = MODEL_DISPLAY
-  ? new RegExp(MODEL_DISPLAY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
-  : /Gemini 3\.8 Flash/i;
+// Agentic proof: the complex test tier (Claude Sonnet 5.6 on the Anthropic API, owner 21 Dec),
+// from backend/shared/testing/real_inference_models.json via helpers/real-inference-model.ts.
+const MODEL = realInferenceModel('complex');
+const MODEL_QUERY = MODEL.query;
+const MODEL_NAME = MODEL.generatedBy;
 const ADD = 'Add a small test message at the bottom of the Settings menu.';
 const REMOVE = 'Remove that test message again.';
 // Commands the proof approves on the machine: checks, tests and read-only inspection. Anything

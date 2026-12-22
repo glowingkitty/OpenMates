@@ -31,7 +31,7 @@ const {
 const { closeFullscreen, openFullscreen } = require('./helpers/embed-test-helpers');
 const { requireRealInference } = require('./helpers/real-inference-guard');
 const { realInferenceModel } = require('./helpers/real-inference-model');
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('simple');
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 const { createSignupLogger, createStepScreenshotter, getE2EDebugUrl, getTestAccount } = require('./signup-flow-helpers');
 

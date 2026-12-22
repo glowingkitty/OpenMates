@@ -16,12 +16,15 @@
  *
  * The inclusion test saves a Memory with the default mode, changes it to Always ask,
  * and then checks hidden and explicitly mentioned turns. Replay probes the catalog
- * and mention envelope. The dev run pins Gemini 3.8 Flash and records reply timings.
+ * and mention envelope. The dev run pins the test model and records reply timings.
  */
 import { randomUUID } from 'node:crypto';
 import type { Page, TestInfo } from '@playwright/test';
 
 const { expect, test } = require('./helpers/cookie-audit');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+// Test model tier (owner, 21 Dec): backend/shared/testing/real_inference_models.json.
+const MODEL = realInferenceModel('simple');
 const { requireRealInference } = require('./helpers/real-inference-guard');
 const {
   focusMessageEditor, loginToTestAccount, sendMessage, setChatSidebarOpen, startNewChat, waitForAssistantMessage
@@ -135,8 +138,8 @@ async function sendInclusionPrompt(page: Page, message: string, fixture = 'memor
 	await focusMessageEditor(editor);
 	const dropdown = page.getByTestId('mention-dropdown');
 	if (!MOCKED) {
-		await page.keyboard.insertText('@Gemini-3.8-Flash');
-		await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: /Gemini 3\.8 Flash/i }).first()).toBeVisible({
+		await page.keyboard.insertText(`@${MODEL.query}`);
+		await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL.generatedBy }).first()).toBeVisible({
 			timeout: 10_000
 		});
 		await page.keyboard.press('Tab');
@@ -202,7 +205,7 @@ test('uses a default Memory automatically, requests approval for Always ask, and
 		const assistant = page.getByTestId('message-assistant').last();
 		await expect(assistant.getByTestId('mate-message-content')).toContainText(expected, { timeout: 180_000 });
 		const replyAt = performance.now();
-		if (!MOCKED) await expect(assistant.getByTestId('generated-by')).toContainText(/Gemini 3\.8 Flash/i, { timeout: 60_000 });
+		if (!MOCKED) await expect(assistant.getByTestId('generated-by')).toContainText(MODEL.generatedBy, { timeout: 60_000 });
 		await expect(assistant).toHaveAttribute('data-streaming', 'false', { timeout: 60_000 });
 		return replyAt;
 	}
@@ -217,7 +220,7 @@ test('uses a default Memory automatically, requests approval for Always ask, and
 	await startNewChat(page, log);
 	await sendInclusionPrompt(page, `Please save a personal Memory with the exact title "${title}" for my Lantern Workshop. The Lantern Workshop call sign is ${callSign}. Use this memory when I ask about the Lantern Workshop call sign.`, "memory_reuse_default");
 	await expect(notice.getByTestId('context-entry-event-label')).toContainText(title, { timeout: 180_000 });
-	if (!MOCKED) await expect(page.getByTestId('message-assistant').last().getByTestId('generated-by')).toContainText(/Gemini 3\.8 Flash/i, { timeout: 90_000 });
+	if (!MOCKED) await expect(page.getByTestId('message-assistant').last().getByTestId('generated-by')).toContainText(MODEL.generatedBy, { timeout: 90_000 });
 	await expect(page.getByTestId('stop-processing-button')).toBeHidden({ timeout: 90_000 });
 
 	await startNewChat(page, log);
@@ -245,7 +248,7 @@ test('uses a default Memory automatically, requests approval for Always ask, and
 	await expect(pill).toBeVisible({ timeout: 30_000 });
 
 	const timings = {
-		model: MOCKED ? 'Fixture replay' : 'Gemini 3.8 Flash',
+		model: MOCKED ? 'Fixture replay' : MODEL.displayName,
 		automaticSubmitToReplyMs: Math.round(autoReply - autoSent),
 		askSubmitToReplyMs: Math.round(askReply - askSent),
 		askSubmitToPromptMs: Math.round(askShown - askSent),

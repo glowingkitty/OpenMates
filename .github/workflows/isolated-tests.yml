@@ -165,9 +165,10 @@ jobs:
       VITE_ENV: self_hosted
       # Real-inference jobs replay nothing; the flag tells their specs they run in the keyed stack.
       OPENMATES_CI_REAL_INFERENCE: ${{ inputs.mode == 'e2e' && startsWith(inputs.specs_json, '["real-inference-') && '1' || '' }}
-      # Owner rule (5 Dec): real-inference CI is always on, Anthropic direct first. Set the
-      # repository variable to `gemini` to move every model-agnostic spec to Gemini 3.8 Flash.
-      OPENMATES_REAL_INFERENCE_MODEL: ${{ vars.OPENMATES_REAL_INFERENCE_MODEL || 'anthropic' }}
+      # Test models (owner, 21 Dec): backend/shared/testing/real_inference_models.json sets the
+      # simple (Haiku 5.5) and complex (Sonnet 5.6) tiers on the Anthropic API. The repository
+      # variable, a JSON object of tiers, overrides it for every job (empty: the file).
+      OPENMATES_TEST_MODELS: ${{ vars.OPENMATES_TEST_MODELS || '' }}
       E2E_USE_MOCKS: ${{ !(inputs.mode == 'e2e' && startsWith(inputs.specs_json, '["real-inference-')) && '1' || '' }}
       E2E_USE_LIVE_MOCKS: ${{ !(inputs.mode == 'e2e' && startsWith(inputs.specs_json, '["real-inference-')) && '1' || '' }}
       DOCKER_BUILD_RECORD_UPLOAD: 'false'

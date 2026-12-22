@@ -55,7 +55,7 @@ const MAX_TURNS = 8;
 const FOCUS_ID = 'life_coaching-life_compass';
 const MEMORY_TITLE = 'Life compass';
 const { realInferenceModel } = require('./helpers/real-inference-model');
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('simple');
 const MODEL_QUERY = MODEL.query;
 const MODEL_NAME = MODEL.generatedBy;
 const NOTICE = '[data-testid="context-entry-event"][data-kind="memory"][data-source="assistant"]';

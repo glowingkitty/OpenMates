@@ -48,7 +48,7 @@ test('capture real CLI content catalog examples for editorial review', async ({ 
 		await loginWorkflowCliViaPair(page, apiUrl, home, 'release-catalog-sources');
 		const identity = await run(['whoami', '--json']);
 		expect(identity.code, 'paired CLI session is readable').toBe(0);
-		const model = realInferenceModel();
+		const model = realInferenceModel('simple');
 		const settings = await page.request.post(`${apiUrl}/v1/settings/ai-model-defaults`, {
 			headers: { Origin: baseUrl },
 			data: {

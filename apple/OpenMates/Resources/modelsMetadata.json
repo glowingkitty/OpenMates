@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "sourceDigest": "0ef1ff558e319cab625192c415855dbe405804beee73a26a4357787accda63a4",
+  "sourceDigest": "a146ef63debacf506c999ff56510bbbc65c722d8d7875a71e52451462f6e9e19",
   "providers": [
     {
       "id": "openai",
@@ -790,11 +790,70 @@
         "requires_cache_retention_metric": true,
         "cache_write_1h_hosts": []
       },
+      "legacy_model": true,
       "reasoning": true,
       "search_aliases": [
         "opus 5.5",
         "claude 5.5 opus",
         "claude-opus-5-5"
+      ]
+    },
+    {
+      "id": "claude-opus-5-6",
+      "name": "Claude Opus 5.6",
+      "description": "Anthropic's high-capability model for long-running agentic coding and knowledge work.",
+      "provider_id": "anthropic",
+      "provider_name": "Anthropic",
+      "logo_svg": "icons/anthropic.svg",
+      "country_origin": "US",
+      "input_types": [
+        "text",
+        "image"
+      ],
+      "output_types": [
+        "text"
+      ],
+      "for_app_skill": "ai.ask",
+      "tier": "premium",
+      "capability_level": "high",
+      "release_date": "2026-12-21",
+      "servers": [
+        {
+          "id": "anthropic",
+          "name": "Anthropic API",
+          "region": "US",
+          "country": "US"
+        }
+      ],
+      "default_server": "anthropic",
+      "fastest_server": null,
+      "pricing": {
+        "input_tokens_per_credit": 170,
+        "output_tokens_per_credit": 35,
+        "cache_read_tokens_per_credit": 3335,
+        "cache_write_tokens_per_credit": 135,
+        "cache_write_1h_tokens_per_credit": 85
+      },
+      "temporary_prices": [],
+      "cache_pricing": {
+        "enabled": true,
+        "write_billing": "separate",
+        "eligible_hosts": [
+          "anthropic"
+        ],
+        "source_url": "https://platform.claude.com/docs/en/models/opus-5-6/overview",
+        "reviewed_on": "2026-12-21",
+        "status": "verified_for_activation",
+        "expires_on": "2027-01-21",
+        "requires_cache_write_metric": true,
+        "requires_cache_retention_metric": true,
+        "cache_write_1h_hosts": []
+      },
+      "reasoning": true,
+      "search_aliases": [
+        "opus 5.6",
+        "claude 5.6 opus",
+        "claude-opus-5-6"
       ]
     },
     {
@@ -974,11 +1033,70 @@
         "requires_cache_retention_metric": true,
         "cache_write_1h_hosts": []
       },
+      "legacy_model": true,
       "reasoning": true,
       "search_aliases": [
         "sonnet 5.5",
         "claude 5.5 sonnet",
         "claude-sonnet-5-5"
+      ]
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "name": "Claude Sonnet 5.6",
+      "description": "The best combination of speed and intelligence, with adaptive thinking and 1M-token context.",
+      "provider_id": "anthropic",
+      "provider_name": "Anthropic",
+      "logo_svg": "icons/anthropic.svg",
+      "country_origin": "US",
+      "input_types": [
+        "text",
+        "image"
+      ],
+      "output_types": [
+        "text"
+      ],
+      "for_app_skill": "ai.ask",
+      "tier": "premium",
+      "capability_level": "medium",
+      "release_date": "2026-12-21",
+      "servers": [
+        {
+          "id": "anthropic",
+          "name": "Anthropic API",
+          "region": "US",
+          "country": "US"
+        }
+      ],
+      "default_server": "anthropic",
+      "fastest_server": null,
+      "pricing": {
+        "input_tokens_per_credit": 335,
+        "output_tokens_per_credit": 70,
+        "cache_read_tokens_per_credit": 6670,
+        "cache_write_tokens_per_credit": 270,
+        "cache_write_1h_tokens_per_credit": 170
+      },
+      "temporary_prices": [],
+      "cache_pricing": {
+        "enabled": true,
+        "write_billing": "separate",
+        "eligible_hosts": [
+          "anthropic"
+        ],
+        "source_url": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview",
+        "reviewed_on": "2026-12-21",
+        "status": "verified_for_activation",
+        "expires_on": "2027-01-21",
+        "requires_cache_write_metric": true,
+        "requires_cache_retention_metric": true,
+        "cache_write_1h_hosts": []
+      },
+      "reasoning": true,
+      "search_aliases": [
+        "sonnet 5.6",
+        "claude 5.6 sonnet",
+        "claude-sonnet-5-6"
       ]
     },
     {
@@ -1101,7 +1219,7 @@
     {
       "id": "deepseek-v4-pro",
       "name": "DeepSeek V4 Pro",
-      "description": "DeepSeek V4 Pro is a large-scale Mixture-of-Experts model with 1.6T total parameters, 49B activated parameters, hybrid attention, and a 512K-token Together context window. Primary: Together AI direct API; Fallback: OpenRouter.",
+      "description": "DeepSeek V4 Pro is a large-scale Mixture-of-Experts model with 1.6T total parameters, 49B activated parameters, hybrid attention, and a 512K-token Together context window. Served through OpenRouter (the Together model is not serverless).",
       "provider_id": "deepseek",
       "provider_name": "DeepSeek",
       "logo_svg": "icons/deepseek.svg",
@@ -1118,19 +1236,13 @@
       "release_date": "2026-04-23",
       "servers": [
         {
-          "id": "together",
-          "name": "Together AI",
-          "region": "US",
-          "country": "US"
-        },
-        {
           "id": "openrouter",
           "name": "OpenRouter API",
           "region": "US",
           "country": "US"
         }
       ],
-      "default_server": "together",
+      "default_server": "openrouter",
       "fastest_server": null,
       "pricing": {
         "input_tokens_per_credit": 510,
@@ -4341,7 +4453,8 @@
         {
           "id": "hetzner",
           "name": "Hetzner (EU)",
-          "region": "EU"
+          "region": "EU",
+          "country": "DE"
         }
       ],
       "default_server": "hetzner",
@@ -4391,7 +4504,8 @@
         {
           "id": "hetzner",
           "name": "Hetzner (EU)",
-          "region": "EU"
+          "region": "EU",
+          "country": "DE"
         }
       ],
       "default_server": "hetzner",

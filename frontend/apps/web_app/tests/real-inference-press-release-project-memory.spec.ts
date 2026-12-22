@@ -24,9 +24,9 @@ const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openma
 const API_BASE_URL = process.env.OPENMATES_E2E_API_URL || process.env.OPENMATES_API_URL || process.env.PLAYWRIGHT_TEST_API_URL
   || BASE_URL.replace('://app.dev.', '://api.dev.').replace('://app.', '://api.');
 const TURN_TIMEOUT = 420_000;
-// Real-inference proofs pin the real-inference model (Claude Haiku 5.5, or Gemini 3.8 Flash on the fallback lane) and fail when another model answered.
+// Real-inference proofs pin the simple test tier (backend/shared/testing/real_inference_models.json) and fail when another model answered.
 const { realInferenceModel } = require('./helpers/real-inference-model');
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('simple');
 const MODEL_QUERY = MODEL.query;
 const MODEL_NAME = MODEL.generatedBy;
 

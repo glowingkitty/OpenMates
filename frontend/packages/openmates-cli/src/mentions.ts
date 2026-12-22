@@ -166,9 +166,11 @@ export const MODEL_ALIASES: Record<string, string> = {
  */
 export const CHAT_MODELS: ModelInfo[] = [
   { id: "claude-fable-5-2", name: "Claude Fable 5.2" },
-  { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
-  { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+  { id: "claude-opus-5-6", name: "Claude Opus 5.6" },
+  { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" },
   { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
+  { id: "claude-opus-5-5", name: "Claude Opus 5.5", legacyModel: true, releaseDate: "2026-09-22" },
+  { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", legacyModel: true, releaseDate: "2026-09-28" },
   { id: "claude-fable-5-1", name: "Claude Fable 5.1", legacyModel: true, releaseDate: "2026-09-01" },
   { id: "claude-fable-5", name: "Claude Fable 5", legacyModel: true, releaseDate: "2026-06-09" },
   { id: "claude-opus-5", name: "Claude Opus 5", legacyModel: true, releaseDate: "2026-07-24" },

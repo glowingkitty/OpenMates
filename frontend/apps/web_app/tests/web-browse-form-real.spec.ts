@@ -24,7 +24,7 @@
  * the runtime's 1280x800 viewport), types `manual.value` and lets AI continue,
  * once. Further answers marked `hidden` are left to the user (the reply must say
  * so via take control); answers marked `fills: false` need no Browse call. Every turn mentions
- * @Gemini-3.8-Flash. With BROWSE_FORM_STRICT=1 the run asserts that Browse
+ * the test model tier. With BROWSE_FORM_STRICT=1 the run asserts that Browse
  * started on its own, every reply asks at most one form question, every turn
  * after the first continues Browse, the form never shows a not-found page, a
  * summary arrives before the final submit and nothing is submitted. Never run
@@ -34,6 +34,9 @@ import type { Browser, Page } from '@playwright/test';
 
 const fs = require('fs');
 const { expect, test } = require('./helpers/cookie-audit');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+// Test model tier (owner, 21 Dec): backend/shared/testing/real_inference_models.json.
+const MODEL = realInferenceModel('complex');
 const { expandActivity } = require('./helpers/assistant-activity');
 const {
 	focusMessageEditor,
@@ -89,9 +92,9 @@ async function waitForIdle(page: Page): Promise<void> {
 }
 
 async function mentionModel(page: Page): Promise<void> {
-	await page.keyboard.insertText('@Gemini-3.8-Flash');
+	await page.keyboard.insertText(`@${MODEL.query}`);
 	const dropdown = page.getByTestId('mention-dropdown');
-	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: /Gemini 3\.8 Flash/i }).first()).toBeVisible({ timeout: 10_000 });
+	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL.generatedBy }).first()).toBeVisible({ timeout: 10_000 });
 	await page.keyboard.press('Tab');
 	await expect(dropdown).toBeHidden({ timeout: 5_000 });
 }
@@ -293,7 +296,7 @@ test.describe('web browse form with the user (real dev inference)', () => {
 			for (const record of turns.slice(0, -1)) {
 				expect.soft(record.questions, `turn ${record.turn}: at most one question per reply`).toBeLessThanOrEqual(1);
 				expect.soft(record.assistant, `turn ${record.turn}: the form is never lost`).not.toMatch(NOT_FOUND);
-				expect.soft(record.generatedBy, `turn ${record.turn}: answered by Gemini 3.8 Flash`).toMatch(/Gemini 3\.8 Flash/i);
+				expect.soft(record.generatedBy, `turn ${record.turn}: answered by ${MODEL.displayName}`).toMatch(MODEL.generatedBy);
 			}
 			expect.soft(summarized, 'a summary of every answer comes before the final submit').toBe(true);
 			expect.soft(turns[turns.length - 1].assistant, 'the form was not submitted').not.toMatch(/(?:has been|was|I) submitted/i);

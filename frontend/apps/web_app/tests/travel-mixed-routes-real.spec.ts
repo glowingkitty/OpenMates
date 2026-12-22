@@ -6,8 +6,8 @@
  * Runs without mocks against the deployed dev stack through
  * scripts/travel_mixed_routes_web_real_test.py with the personal dev test account
  * (or a throwaway account when it is busy). For each trip the traveller says they
- * own a Deutschland-Ticket and asks @Gemini-3.8-Flash for the cheapest train or
- * bus options; the persisted model must be Gemini 3.8 Flash.
+ * own a Deutschland-Ticket and asks the test model tier for the cheapest train or
+ * bus options; the persisted model must be the test model.
  *   - Munich -> Zurich (phone and laptop): a composed route appears with
  *     "2 tickets", its fullscreen lists the pass-covered train part and the paid
  *     part with its price and booking link.
@@ -19,6 +19,9 @@
 import type { Locator, Page } from '@playwright/test';
 
 const { expect, test } = require('./helpers/cookie-audit');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+// Test model tier (owner, 21 Dec): backend/shared/testing/real_inference_models.json.
+const MODEL = realInferenceModel('simple');
 const {
 	deleteActiveChat,
 	focusMessageEditor,
@@ -60,12 +63,12 @@ async function waitForIdle(page: Page): Promise<void> {
 		.toBe(true);
 }
 
-async function askWithGemini(page: Page, text: string, log: any): Promise<void> {
+async function askWithTestModel(page: Page, text: string, log: any): Promise<void> {
 	const editor = page.getByTestId('message-editor');
 	await focusMessageEditor(editor);
-	await page.keyboard.insertText('@Gemini-3.8-Flash');
+	await page.keyboard.insertText(`@${MODEL.query}`);
 	const dropdown = page.getByTestId('mention-dropdown');
-	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: /Gemini 3\.8 Flash/i }).first()).toBeVisible({ timeout: 10_000 });
+	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL.generatedBy }).first()).toBeVisible({ timeout: 10_000 });
 	await page.keyboard.press('Tab');
 	await expect(dropdown).toBeHidden({ timeout: 5_000 });
 	await page.keyboard.type(text);
@@ -100,11 +103,11 @@ for (const trip of TRIPS) {
 			await startNewChat(page, log);
 
 			try {
-				await askWithGemini(page, question(trip), log);
+				await askWithTestModel(page, question(trip), log);
 				const answer = page.getByTestId('message-assistant').last();
 				await expect(answer).toBeVisible({ timeout: ANSWER_TIMEOUT_MS });
 				await waitForIdle(page);
-				await expect(answer.getByTestId('generated-by')).toContainText(/Gemini 3\.8 Flash/i, { timeout: 60_000 });
+				await expect(answer.getByTestId('generated-by')).toContainText(MODEL.generatedBy, { timeout: 60_000 });
 				await expect(answer.getByTestId('connection-route').first()).toBeVisible({ timeout: 60_000 });
 				expect(await answer.innerText()).not.toMatch(RAW_ISO);
 				await testInfo.attach(`${trip.id}-${label}-answer`, { body: await page.screenshot(), contentType: 'image/png' });

@@ -5,7 +5,7 @@ export {};
 
 /**
  * How agentic coding looks in a chat for a hosted (cloud) Project, with real inference in the
- * `real_inference` CI group: the job's own stack and direct Anthropic Haiku (no OpenRouter).
+ * `real_inference` CI group: the job's own stack and the complex test model on its own host (no OpenRouter).
  *
  * Setup creates the hosted "Workout log" Project through the CLI and a chat inside it writes its
  * files (live code cards). A fresh chat then sends a request that does not name the Project. Asserts:
@@ -72,7 +72,7 @@ test('agentic coding in a cloud Project: live code cards in one row, diff cards,
 		await expect(access).toBeVisible({ timeout: 30_000 });
 		if (await access.getAttribute('data-project-access-mode') === 'read') await access.click();
 		await expect(access).toHaveAttribute('data-project-access-mode', 'read_write');
-		await run.sendHaiku(PROMPT_SETUP);
+		await run.sendWithTestModel(PROMPT_SETUP);
 		const setup = await run.waitForTurn();
 		await run.recordChat();
 		expect(setup.liveCards, 'new files streamed as live code cards').toBeGreaterThan(0);

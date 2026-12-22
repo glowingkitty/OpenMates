@@ -141,8 +141,8 @@ async def invoke_direct_api(
         native_events = None
         if native_cache_context is not None:
             baseline, native_events, _active_names = validate_native_cache_context(native_cache_context, messages)
-            if not model_id.startswith(("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5")):
-                raise ValueError("Anthropic inline tools require a direct Claude 5.5 model")
+            if not model_id.startswith(("claude-sonnet-5-6", "claude-opus-5-6", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5")):
+                raise ValueError("Anthropic inline tools require a direct Claude 5.5 or 5.6 model")
         system_prompt, anthropic_messages = _prepare_messages_for_anthropic(
             messages,
             None if native_cache_context is not None else cacheable_system_prefix,
@@ -197,9 +197,9 @@ async def invoke_direct_api(
         if anthropic_tools:
             if tool_choice and tool_choice != "auto":
                 if tool_choice == "required":
-                    # Sonnet 5.5 rejects forced tool choice. Enforce the
+                    # Sonnet 5.5 rejects forced tool choice (5.6 handled the same). Enforce the
                     # caller's required-tool contract on the response below.
-                    choice = "auto" if adaptive_reasoning or bare_model.startswith("claude-sonnet-5-5") else "any"
+                    choice = "auto" if adaptive_reasoning or bare_model.startswith(("claude-sonnet-5-5", "claude-sonnet-5-6")) else "any"
                     request_kwargs["tool_choice"] = {"type": choice}
                 elif tool_choice == "none":
                     request_kwargs["tool_choice"] = {"type": "auto"}
@@ -213,7 +213,7 @@ async def invoke_direct_api(
 
         logger.info("%s cache_layout %s", log_prefix, _cache_layout(request_kwargs, native_cache_context is not None))
 
-        require_tool = bool(anthropic_tools and tool_choice == "required" and (adaptive_reasoning or bare_model.startswith("claude-sonnet-5-5")))
+        require_tool = bool(anthropic_tools and tool_choice == "required" and (adaptive_reasoning or bare_model.startswith(("claude-sonnet-5-5", "claude-sonnet-5-6"))))
         if stream:
             response_stream = _iterate_direct_api_stream(task_id, model_id, request_kwargs, anthropic_client, messages, log_prefix, tools=tools, native_cache_context=native_cache_context)
             return _require_tool_call_stream(response_stream) if require_tool else response_stream

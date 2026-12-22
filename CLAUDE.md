@@ -181,10 +181,14 @@ when a skill or this file points to it.
 - Small test costs (a few dollars at most), including live model calls and
   protected real-inference CI, are pre-approved (owner, 3 Dec). Choose the
   safest in-scope option, run it without asking and report the choice and result.
-  For test inference, use Anthropic direct (Sonnet or Haiku) first while the
-  org has monthly credits, with OpenRouter fallback disabled. Log the actual
-  provider per call. Treat any Anthropic fallback or billing error as no
-  available credits. Use Gemini 3.8 Flash next, then Mercury 3.
+- Test models (owner, 21 Dec): every real-model test picks a tier from the one
+  setting `backend/shared/testing/real_inference_models.json`: `simple` (Claude
+  Haiku 5.5) or `complex` (Claude Sonnet 5.6, for agentic and multi-step
+  proofs), both on the Anthropic API directly. Specs use
+  `realInferenceModel('simple'|'complex')`, never a model string. Never Gemini,
+  Mercury or another model unless the test is about that provider. CI pins the
+  tiers to the Anthropic host (no OpenRouter, Bedrock, Vertex, no fallback) and
+  fails if it is missing. Details: `docs/architecture/real-inference-test-models.md`.
 - Every behavior fix/feature updates relevant E2E coverage; never weaken tests.
 - E2B and GitHub CI test runs never need owner approval (owner, 19 Dec): plenty of
   E2B credits, including private sandboxes with payment test-mode providers and a
@@ -209,11 +213,9 @@ when a skill or this file points to it.
   (`scripts/ci_provider_secret.py sync`, never printed, logged or committed),
   then the provider is wired into the isolated stack (owner, 5 Dec). Never fall
   back to the dev server and never ask Marco for it.
-- Real-inference CI is always on (owner, 5 Dec; the 3 Dec pause is lifted):
-  Anthropic direct (dev key, Haiku/Sonnet) first, Gemini as fallback; a
-  fallback or billing error counts as no credits and moves on to the next
-  provider. Small test costs are pre-approved. Never ask Marco about enabling
-  it, its cost, or running on dev instead.
+- Real-inference CI is always on (owner, 5 Dec; the 3 Dec pause is lifted) and
+  runs the test-model tiers above. Small test costs are pre-approved. Never ask
+  Marco about enabling it, its cost, or running on dev instead.
 - Testing Projects: use clear natural-language Project names ("Kitchen
   renovation"), never timestamps or numbers (`naturalProjectName()` helper).
 - Use `python3 scripts/heavy_slot.py run -- <cmd>` for builds and bounded checks.

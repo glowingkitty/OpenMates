@@ -15,6 +15,9 @@ import { spawn, spawnSync } from 'node:child_process';
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
 const { generateTotp, getTestAccount } = require('./signup-flow-helpers');
 const { createRustHome, runRust, rustEnv } = require('./helpers/rust-cli-terminal');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+// Test model tier (owner, 21 Dec): backend/shared/testing/real_inference_models.json.
+const MODEL = realInferenceModel('simple');
 const { parseJson, pickString } = require('./helpers/cli-native-fixtures');
 const { naturalProjectName } = require('./helpers/project-names');
 
@@ -22,9 +25,9 @@ const APP = 'https://app.dev.openmates.org';
 const API = 'https://api.dev.openmates.org';
 const STYLE = "Our press style: always write 'Example Solar' (never 'ExampleSolar'), product name 'SunShare' in camel case, plain and friendly tone, no superlatives, English with AP style, end with ###. About paragraph: Example Solar GmbH, based in Leipzig, makes plug-in balcony solar kits for renters. Founded in 2021, the company has equipped more than 3,000 apartments in Germany.";
 const NEWS = "All synthetic test data. Company: Example Solar GmbH, Leipzig, founded 2021, 24 employees, makes balcony solar kits for renters. News: on 18 November 2026 we launch SunShare, an app that lets neighbours in one building pool their balcony solar power. Pilot: 120 households in Leipzig saved on average 11 percent on electricity over six months (our own pilot data, May to October 2026). Available from 18 November in Germany, free for Example Solar customers, 2 EUR a month otherwise, at example.org/sunshare. Quote from Mara Example, CEO: she wants renters to share energy like they share a stairwell. Media contact: Jonas Example, press officer, press@example.org, +49 341 0000000. Release for immediate publication.";
-const SAVE_PROMPT = `@Gemini-3.8-Flash Set up our press style for press releases and save it to this project's Memories so that you ask me before using it (load mode ask first). ${STYLE} Media contact: Jonas Example, press officer, press@example.org. Mara Example, CEO, is usually quoted.`;
-const CONFIRM_PROMPT = "@Gemini-3.8-Flash Thanks. If you already saved the press style to this project's Memories in this chat, just confirm and do not save it again; only if it is not saved yet, save it now.";
-const REUSE_PROMPT = `@Gemini-3.8-Flash Write a press release as a Word document about our app launch. ${NEWS} Skip all questions and the fact check, use your recommended headline and write it now. In your chat reply, also quote the release's About paragraph word for word.`;
+const SAVE_PROMPT = `${MODEL.mention} Set up our press style for press releases and save it to this project's Memories so that you ask me before using it (load mode ask first). ${STYLE} Media contact: Jonas Example, press officer, press@example.org. Mara Example, CEO, is usually quoted.`;
+const CONFIRM_PROMPT = MODEL.mention + " Thanks. If you already saved the press style to this project's Memories in this chat, just confirm and do not save it again; only if it is not saved yet, save it now.";
+const REUSE_PROMPT = `${MODEL.mention} Write a press release as a Word document about our app launch. ${NEWS} Skip all questions and the fact check, use your recommended headline and write it now. In your chat reply, also quote the release's About paragraph word for word.`;
 
 /** Real terminal recording (zutty + Xvfb) of one native CLI command; the recorder accepts only the openmates binary. */
 async function recordTerminal(info: TestInfo, binary: string, env: Record<string, string | undefined>, label: string, args: string[]): Promise<void> {
@@ -210,7 +213,7 @@ test('native CLI saves a press style in Project Memories and a new chat reuses i
       documentEmbeds: embedTexts.length, embedReads, cliHas3000: /3,000/.test(combined) });
     expect.soft(showRun.code, 'native chats show of the reuse chat').toBe(0);
     expect(models.length, 'persisted assistant model of the reuse turn').toBeGreaterThan(0);
-    for (const model of models) expect(String(model)).toMatch(/gemini.*3\.?8.*flash/i);
+    for (const model of models) expect(String(model)).toMatch(MODEL.idOrName);
     expect(turn2.status, 'reuse turn status').toBe('completed');
     // "3,000" exists only in the saved Project Memory, so the reply proves the Memory reached this turn.
     const replyHas3000 = /3,000/.test(JSON.stringify(turn2));

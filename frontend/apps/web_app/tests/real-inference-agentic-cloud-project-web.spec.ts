@@ -66,7 +66,7 @@ const { baseUrl: BASE_URL, apiUrl: API_BASE_URL } = resolveProofTarget();
 const TURN_TIMEOUT = 840_000;
 // Anthropic Haiku direct first, Gemini as lane-wide fallback (owner, 5 Dec): one helper decides.
 const { realInferenceModel } = require('./helpers/real-inference-model');
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('complex');
 const MODEL_QUERY = MODEL.query;
 const MODEL_NAME = MODEL.generatedBy;
 

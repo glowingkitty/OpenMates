@@ -53,7 +53,7 @@ const TURN_TIMEOUT = 420_000;
 const STAGE_TIMEOUT = 600_000;
 const MAX_TURNS = 10;
 const { realInferenceModel } = require('./helpers/real-inference-model');
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('simple');
 const MODEL_QUERY = MODEL.query;
 const MODEL_NAME = MODEL.generatedBy;
 
