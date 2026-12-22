@@ -103,5 +103,25 @@ def test_verify_checks_environment():
 def test_workflow_and_submit_flag_exist():
     root = Path(__file__).resolve().parents[2]
     workflow = (root / ".github/workflows/isolated-tests.yml").read_text()
-    assert "data_layer:" in workflow and "CI_DATA_LAYER" in workflow
+    assert "',data-layer-rust,'" in workflow and "CI_DATA_LAYER" in workflow
     assert "--data-layer" in (root / "scripts/ci_coordinator.py").read_text()
+
+
+def test_isolated_workflow_stays_within_githubs_dispatch_input_limit():
+    """GitHub rejects every dispatch of a workflow with more than 25 inputs."""
+    import yaml
+
+    workflow = yaml.safe_load(
+        (Path(__file__).resolve().parents[2] / ".github/workflows/isolated-tests.yml").read_text()
+    )
+    triggers = workflow.get("on") or workflow[True]
+    assert len(triggers["workflow_dispatch"]["inputs"]) <= 25
+
+
+def test_rust_data_layer_rides_in_the_speedups_input_only_for_flagged_jobs():
+    from scripts import ci_coordinator
+
+    flagged = ci_coordinator._speedups_input({"owner": "", "data_layer_rust": 1})
+    assert "data-layer-rust" in flagged["ci_speedups"].split(",")
+    plain = ci_coordinator._speedups_input({"owner": "", "data_layer_rust": 0})
+    assert "data-layer-rust" not in plain.get("ci_speedups", "").split(",")

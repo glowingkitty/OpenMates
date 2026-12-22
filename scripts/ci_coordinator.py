@@ -287,6 +287,7 @@ def partition_source_specs(specs: list[str], source: str, source_root: Path):
     return partition(specs, manifest=source_coverage_manifest(source, source_root))
 
 
+DATA_LAYER_RUST = "data-layer-rust"  # e2e stack option carried in the ci_speedups input
 PREPARED_RUST_CORE = "prepared-rust-core"
 
 
@@ -342,6 +343,11 @@ def _speedups_input(job: dict) -> dict:
     names.discard(APPLE_SHARED_BUILD)
     if job.get("apple_producer") == "self":
         names.add(APPLE_PRODUCTS)
+    # Not a speedup: the e2e stack option rides in this input because GitHub caps
+    # workflow_dispatch at 25 inputs. It comes only from the stored job.
+    names.discard(DATA_LAYER_RUST)
+    if job.get("data_layer_rust"):
+        names.add(DATA_LAYER_RUST)
     value = ",".join(sorted(names))
     return {"ci_speedups": value} if value else {}
 
@@ -630,11 +636,6 @@ class GitHub:
                 **(
                     {"web_rust_core": "true"}
                     if job.get("web_rust_core")
-                    else {}
-                ),
-                **(
-                    {"data_layer": "rust"}
-                    if job.get("data_layer_rust")
                     else {}
                 ),
                 **(

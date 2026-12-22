@@ -84,12 +84,10 @@ on:
         description: Run the web app with the Rust client core on for any e2e or component spec ('true' or 'false')
         type: string
         default: 'false'
-      data_layer:
-        description: Data access backend of the isolated stack for e2e ('rust' routes every area to the private Rust data layer; empty or 'directus' keeps Directus)
-        type: string
-        default: ''
       ci_speedups:
-        description: Comma list of enabled CI speedups (scripts/ci_speedups.py); they change preparation, never what is tested
+        # GitHub allows at most 25 workflow_dispatch inputs; this one also carries the
+        # e2e stack option data-layer-rust instead of a separate input.
+        description: Comma list of enabled CI speedups (scripts/ci_speedups.py; change preparation only) plus data-layer-rust (e2e on the Rust data layer)
         type: string
         default: ''
       runner_label:
@@ -998,7 +996,7 @@ jobs:
           OPENMATES_REAL_ANTHROPIC_API_KEY: ${{ secrets.OPENMATES_REAL_ANTHROPIC_API_KEY }}
           OPENMATES_REAL_E2B_API_KEY: ${{ secrets.OPENMATES_REAL_E2B_API_KEY }}
           OPENMATES_REAL_E2B_PROJECT_SANDBOX_TEMPLATE: ${{ secrets.OPENMATES_REAL_E2B_PROJECT_SANDBOX_TEMPLATE }}
-          CI_DATA_LAYER: ${{ inputs.mode == 'e2e' && inputs.data_layer == 'rust' && 'rust' || '' }}
+          CI_DATA_LAYER: ${{ inputs.mode == 'e2e' && contains(format(',{0},', inputs.ci_speedups), ',data-layer-rust,') && 'rust' || '' }}
           CI_PRIVATE_CLOUD: ${{ inputs.mode == 'e2e' && (contains(inputs.specs_json, '"buy-credits-flow.spec.ts"') || contains(inputs.specs_json, '"referral-signup-purchase.spec.ts"') || contains(inputs.specs_json, '"saved-payment-invoice-flow.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"settings-buy-credits-stripe-managed.spec.ts"') || contains(inputs.specs_json, '"settings-gift-card-redemption.spec.ts"') || contains(inputs.specs_json, '"settings-support-stripe.spec.ts"') || contains(inputs.specs_json, '"real-inference-release-usage-token-breakdown.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-eu.spec.ts"') || contains(inputs.specs_json, '"signup-flow-stripe-managed.spec.ts"')) && '1' || '' }}
         run: |
           python3 ../tooling/scripts/ci_environment.py start
