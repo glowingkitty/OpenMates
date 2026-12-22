@@ -97,6 +97,23 @@ sections:
         text_markdown:
           en: Ask OpenMates what's on at the Congress. Event search now knows the full 40C3 schedule.
           de: Frag OpenMates, was auf dem Congress los ist. Die Veranstaltungssuche kennt jetzt den ganzen 40C3-Fahrplan.
+  - id: zdf_anniversary
+    gradient: news
+    eyebrow:
+      en: One year ago
+      de: Vor einem Jahr
+    title:
+      en: One year since the ZDF report
+      de: Ein Jahr nach dem ZDF-Bericht
+    body_markdown:
+      en: |
+        Almost exactly a year ago, at the 39C3, ZDFheute reported on OpenMates and on privacy-friendly alternatives to Big Tech AI. That report is how many of you found OpenMates, and what you reported and suggested since then shaped everything in this email. Thank you for coming along.
+      de: |
+        Fast genau vor einem Jahr hat ZDFheute auf dem 39C3 über OpenMates und über datenschutzfreundliche Alternativen zu KI von Big Tech berichtet. Dadurch haben viele von euch OpenMates gefunden, und was ihr seitdem gemeldet und vorgeschlagen habt, steckt in allem in dieser E-Mail. Danke, dass ihr dabei seid.
+    cta_text:
+      en: Read the ZDFheute report
+      de: ZDFheute-Bericht lesen
+    cta_url: https://www.zdfheute.de/wirtschaft/39c3-hamburg-ki-alternativen-chatgpt-100.html
   - id: meetup_40c3
     gradient: events
     eyebrow:
