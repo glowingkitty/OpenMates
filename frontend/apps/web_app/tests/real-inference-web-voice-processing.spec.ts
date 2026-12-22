@@ -63,12 +63,15 @@ const VOICE_PHASES = [
 
 function recordVoiceProgress(file: string) {
   const started = performance.now();
+  // Wall-clock start, so these phases join the server's epoch-ms turn timeline
+  // (browser and backend share the runner clock).
+  const epochStartMs = Date.now();
   const phases: Partial<Record<(typeof VOICE_PHASES)[number], number>> = { started: 0 };
   const persist = () => {
     try {
       mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       const temporary = file + '.tmp';
-      writeFileSync(temporary, JSON.stringify({ schemaVersion: 1, phases }) + '\n', { mode: 0o600 });
+      writeFileSync(temporary, JSON.stringify({ schemaVersion: 1, epochStartMs, phases }) + '\n', { mode: 0o600 });
       renameSync(temporary, file);
     } catch {
       // Keep the last complete receipt. Evidence never changes a proof assertion.
@@ -202,6 +205,15 @@ async function saveModel(page: Page, api: string) {
     return response.ok;
   }, { api, model: MODEL_ID });
   expect(saved).toBe(true);
+}
+
+async function readServerMarks(page: Page, api: string, id: string) {
+  return page.evaluate(async ({ api, id }) => {
+    const response = await fetch(api + '/v1/debug/turn-timeline/' + encodeURIComponent(id), {
+      credentials: 'include', cache: 'no-store',
+    });
+    return response.ok ? (await response.json()).marks as Record<string, number> : { status: response.status };
+  }, { api, id });
 }
 
 async function verifyEncryptedRows(page: Page, api: string, chatId: string, turns: string[]) {
@@ -385,6 +397,15 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
       if (timing.cueMs !== null) expect(timing.cueMs).toBeLessThanOrEqual(timing.substantiveMs);
       expect(otherTabAudioFrames).toBe(0);
       phase('pcm_verified');
+      // Per-step latency of the spoken turn, written before the typed follow-up
+      // so a later failure still leaves it: browser playback timing plus the
+      // server's stage marks (names and epoch ms only, never content).
+      const voiceTurnTiming = testInfo.outputPath('real-web-voice-turn-timing.json');
+      writeFileSync(voiceTurnTiming, JSON.stringify({
+        sourceCommit: commit, lastVoicedToCueMs: timing.cueMs, lastVoicedToSubstantiveMs: timing.substantiveMs,
+        ...timing.milestones, serverMarks: await readServerMarks(page, api, voiceId),
+      }));
+      await testInfo.attach('real-web-voice-turn-timing', { path: voiceTurnTiming, contentType: 'application/json' });
       await timeline.checkpoint('audible-answer');
       budget();
       await hangup();
@@ -396,7 +417,16 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
       await sendMessage(page, FOLLOW_UP);
       phase('typed_sent');
       const typed = page.getByTestId('message-user').filter({ hasText: /^And Spain\?$/ });
-      const typedReply = await waitForAssistantMessage(page, { contains: /Madrid/i, timeout: 35_000 });
+      const typedReply = await waitForAssistantMessage(page, { contains: /Madrid/i, timeout: 35_000 })
+        .catch(async (error: Error) => {
+          // The job log hides Playwright output: keep the reason and the visible
+          // assistant replies (synthetic test answers) beside the progress file.
+          const replies = await page.getByTestId('message-assistant').allInnerTexts().catch(() => []);
+          writeFileSync(testInfo.outputPath('real-web-voice-typed-failure.json'), JSON.stringify({
+            error: String(error.message).slice(0, 800), replies: replies.map(text => text.slice(0, 300)),
+          }));
+          throw error;
+        });
       await expect(typed).toHaveCount(1);
       await expect(typedReply.getByTestId('generated-by')).toContainText(MODEL_NAME);
       expect(new URL(page.url()).hash).toContain('chat-id=' + chatId);
