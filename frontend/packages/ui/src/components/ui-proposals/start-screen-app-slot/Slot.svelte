@@ -76,7 +76,8 @@
 {/if}
 
 <style>
-  .start-slot-row { display: flex; justify-content: center; width: 100%; padding: 0 var(--spacing-8); box-sizing: border-box; pointer-events: auto; }
+  /* Narrow side padding: at 320px the pill plus the X need the width to keep both lines whole. */
+  .start-slot-row { display: flex; justify-content: center; width: 100%; padding: 0 var(--spacing-2); box-sizing: border-box; pointer-events: auto; }
   .start-app-card { display: inline-flex; align-items: center; gap: var(--spacing-1); max-width: 100%; min-width: 0; }
   /* The X sits beside the pill: 32px circle, 44px tap area, no extra row height. */
   .dismiss { position: relative; display: inline-grid; place-items: center; flex: 0 0 32px; width: 32px; min-width: 32px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--color-font-tertiary); cursor: pointer; filter: none; scale: 1; }
