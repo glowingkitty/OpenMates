@@ -495,15 +495,12 @@ class GitHub:
                     if "openmates-capacity" in labels:
                         occupancy["selfhosted"] += 1
                     elif "self-hosted" not in labels:
-                        macos = any(str(label).startswith("macos") for label in labels)
-                        if macos:
+                        # Every macOS job is counted here; admission subtracts the
+                        # ones beyond GitHub's macOS limit, which wait and hold no
+                        # Linux slot (waiting_macos in tick).
+                        occupancy["hosted"] += 1
+                        if any(str(label).startswith("macos") for label in labels):
                             occupancy["macos"] = occupancy.get("macos", 0) + 1
-                        # A macOS job that is still queued waits for GitHub's own
-                        # macOS limit and holds no hosted slot; counting it let a
-                        # long macOS queue of another repo stop every Linux job
-                        # here (22 Dec: 40 queued macOS jobs, nothing running).
-                        if not macos or job["status"] == "in_progress":
-                            occupancy["hosted"] += 1
         return occupancy
 
     def has_artifact(self, run_id: int, name: str) -> bool:
