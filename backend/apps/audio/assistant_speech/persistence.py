@@ -108,7 +108,11 @@ async def create_manifest_and_segments(
             if not current_rows:
                 raise RuntimeError("Unable to persist assistant speech manifest")
 
+    # Segments this call added to the manifest have no row yet: rows are only
+    # created after their membership lands, so their existence read is skipped.
+    newly_added: set[str] = set()
     for _attempt in range(MANIFEST_UPDATE_RETRIES):
+        newly_added = set()
         if not use_voice_primary_key or _attempt:
             current_rows = await _items(directus, MANIFEST_COLLECTION, manifest_query)
         if not current_rows:
@@ -128,6 +132,7 @@ async def create_manifest_and_segments(
                 merged_ids.append(segment_id)
         if merged_ids == current_ids:
             break
+        newly_added = set(merged_ids) - set(current_ids)
         row_id = current.get("id") or current.get("manifest_id")
         if current.get("execution_version") is None or current.get("sealed") is None:
             return {**current, "dispatch_segment_ids": []}
@@ -152,7 +157,7 @@ async def create_manifest_and_segments(
     dispatch_segment_ids: list[str] = []
     for segment in segments:
         segment_id = str(segment["segment_id"])
-        existing = await _items(
+        existing = [] if segment_id in newly_added else await _items(
             directus,
             SEGMENT_COLLECTION,
             {"filter[segment_id][_eq]": segment_id, "limit": 1},
@@ -196,6 +201,10 @@ async def create_manifest_and_segments(
             )
             if not concurrent:
                 raise RuntimeError("Unable to persist assistant speech segment")
+            if (segment_id in newly_added and not live_track_lease_id
+                    and str(concurrent[0].get("status") or "") in {"error", "cancelled"}):
+                # Same retry rule as a row found by the existence read.
+                dispatch_segment_ids.append(segment_id)
             continue
         dispatch_segment_ids.append(segment_id)
     return {**manifest, "dispatch_segment_ids": dispatch_segment_ids}

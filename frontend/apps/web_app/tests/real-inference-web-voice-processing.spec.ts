@@ -61,7 +61,8 @@ const VOICE_PHASES = [
   'typed_reply_absent', 'typed_reply_without_expected_text', 'typed_reply_received',
   'typed_user_message_verified', 'typed_model_name_verified', 'typed_same_chat_link_verified',
   'typed_reply_visible', 'encrypted_rows_http_error', 'encrypted_rows_row_count_mismatch',
-  'encrypted_rows_identity_mismatch', 'encrypted_rows_not_encrypted',
+  'encrypted_rows_identity_mismatch', 'encrypted_rows_not_encrypted', 'reloaded_chat_ready',
+  'reloaded_identities_verified', 'reloaded_spoken_turn_verified',
   'encrypted_rows_verified', 'reloaded_chat_verified', 'timing_written', 'mux_started',
   'mux_finished', 'passed',
 ] as const;
@@ -484,9 +485,12 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
         phase('encrypted_rows_verified');
         await page.reload();
         await waitForChatReady(page);
+        phase('reloaded_chat_ready');
         for (const id of identities) await expect(page.locator('[data-message-id="' + id + '"]')).toHaveCount(1);
+        phase('reloaded_identities_verified');
         await expect(heard).toContainText(/capital of France/i);
         await expect(reply).toContainText(/Paris/i);
+        phase('reloaded_spoken_turn_verified');
         await expect(typed).toContainText(FOLLOW_UP);
         await expect(page.locator('[data-message-id="' + typedReplyId + '"]')).toContainText(/Madrid/i);
         phase('reloaded_chat_verified');
