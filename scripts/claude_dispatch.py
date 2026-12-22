@@ -179,7 +179,7 @@ def _chat_command(*claude_args: str, usage_chat_id: str = "") -> list[str]:
         if why := claude_wait_reason(usage_chat_id=cid):
             raise DispatchError(why)
     home = Path.home()
-    user_bins = [str(home / ".npm-global/bin"), str(home / ".local/bin")]
+    user_bins = [*codex_chats.chat_path_prefix(), str(home / ".npm-global/bin"), str(home / ".local/bin")]
     inherited = [part for part in os.environ.get("PATH", os.defpath).split(os.pathsep)
                  if part and part not in user_bins]
     path = os.pathsep.join([*user_bins, *inherited])

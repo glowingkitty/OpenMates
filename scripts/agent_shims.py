@@ -49,6 +49,7 @@ TOOLS = ("cargo", "rustc", "wasm-pack", "npm", "npx", "pnpm", "yarn", "bun", "de
 # core at the lowest CPU and IO priority, so a burst of them in many chats cannot overload it
 # (owner, 22 Dec 2026, TASK-790).
 LIGHT_CPU_QUOTA = "100%"
+LOCAL_SLOT_ENV = "OPENMATES_HEAVY_SLOT_LOCAL"  # heavy_slot.LOCAL_SLOT_ENV
 APPLE_TOOLS = {"swift", "swiftc", "xcodebuild"}
 BLOCK_START = "# >>> openmates agent shims >>>"
 BLOCK_END = "# <<< openmates agent shims <<<"
@@ -102,6 +103,10 @@ def decide(name: str, args: list[str], cwd: Path) -> tuple[str, list[str] | str]
     """("exec", argv) to run, or ("refuse", message)."""
     import heavy_local_guard
 
+    if os.environ.get(LOCAL_SLOT_ENV):
+        # Inside a heavy_slot local run: already admitted, capped and in its own scope.
+        real = real_tool(name)
+        return ("exec", [real, *args]) if real else ("refuse", f"{name}: command not found")
     reason = heavy_local_guard.heavy_reason(name, args, cwd) if heavy_local_guard.restricted_dev_host() else ""
     if not reason:
         real = real_tool(name)

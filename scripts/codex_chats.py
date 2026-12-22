@@ -350,10 +350,23 @@ def codex_args(record: dict[str, Any], prompt: str = "", resume_thread: str = ""
     return args
 
 
+AGENT_SHIM_DIR = Path.home() / ".local" / "share" / "openmates" / "agent-shims"  # agent_shims.SHIM_DIR
+
+
+def chat_path_prefix() -> list[str]:
+    """PATH entries every launched chat gets first: the agent PATH shims (scripts/agent_shims.py).
+
+    The Bash tool of Claude Code and Codex runs a non-interactive shell that never reads
+    ~/.bashrc, so the rc block alone left every launched chat without the shims (TASK-790).
+    """
+    return [str(AGENT_SHIM_DIR)] if AGENT_SHIM_DIR.is_dir() else []
+
+
 def tab_command(record: dict[str, Any], prompt: str = "", resume_thread: str = "",
                 images: tuple[str, ...] = ()) -> list[str]:
     """Command for the chat's zellij tab: user bins first on PATH plus the chat identity."""
-    user_bins = [str(Path.home() / ".npm-global/bin"), str(Path.home() / ".local/bin")]
+    user_bins = [*chat_path_prefix(), str(Path.home() / ".npm-global/bin"),
+                 str(Path.home() / ".local/bin")]
     inherited = [p for p in os.environ.get("PATH", os.defpath).split(os.pathsep) if p and p not in user_bins]
     env = [f"{k}={v}" for k, v in sorted(chat_env(record).items())]
     return ["/usr/bin/env", f"PATH={os.pathsep.join([*user_bins, *inherited])}", *env,

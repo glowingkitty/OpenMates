@@ -308,6 +308,26 @@ def test_launched_chat_gets_user_bin_folders_first_on_path(tmp_path, monkeypatch
     assert chat[3] == "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1" and chat[4] == dispatch.CLAUDE_BIN
 
 
+# contract-test: tooling
+def test_launched_chat_gets_the_agent_shims_first_on_path(tmp_path, monkeypatch):
+    """Chat shells never read ~/.bashrc, so the launcher itself puts the shims first (TASK-790)."""
+    shims = tmp_path / "shims"
+    shims.mkdir()
+    monkeypatch.setattr(dispatch.codex_chats, "AGENT_SHIM_DIR", shims)
+    monkeypatch.setattr(dispatch.Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    calls = _fake_zellij(monkeypatch, "claude [Created 1h ago] \n")
+    dispatch.launch_claude_chat("title", "prompt")
+    chat = calls[-1][calls[-1].index("--") + 1:]
+    assert chat[1] == f"PATH={shims}:{tmp_path}/.npm-global/bin:{tmp_path}/.local/bin:/usr/bin:/bin"
+    record = {"chat_id": "c", "cwd": str(tmp_path), "model": "m", "effort": "medium", "title": "t"}
+    monkeypatch.setattr(dispatch.codex_chats, "chat_env", lambda _record: {})
+    monkeypatch.setattr(dispatch.codex_chats, "codex_args", lambda *_a: ["codex"])
+    assert dispatch.codex_chats.tab_command(record)[1].startswith(f"PATH={shims}:")
+    monkeypatch.setattr(dispatch.codex_chats, "AGENT_SHIM_DIR", tmp_path / "missing")
+    assert dispatch.codex_chats.chat_path_prefix() == []
+
+
 # contract-test: supporting surface=gui.web assertions=issue-reporting.automation.admin-dev-claude-chat
 def test_launch_recreates_missing_or_exited_session_with_bridge(monkeypatch):
     for listing, expect_delete in [("other [Created 1h ago]\n", False),

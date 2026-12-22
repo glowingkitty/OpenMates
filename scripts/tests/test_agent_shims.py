@@ -28,6 +28,7 @@ def checkout(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENMATES_E2B_RUN", raising=False)
     monkeypatch.setattr(heavy_local_guard, "restricted_dev_host", lambda: True)
     monkeypatch.delenv("OPENMATES_LIGHT_CAPPED", raising=False)
+    monkeypatch.delenv("OPENMATES_HEAVY_SLOT_LOCAL", raising=False)
     return tmp_path
 
 
@@ -103,3 +104,11 @@ def test_rc_block_is_added_once_and_replaced_in_place(tmp_path):
     assert text.startswith("export A=1\n")
     assert 'OPENMATES_CHAT_ID:-}${CLAUDECODE:-}' in text
     assert text.rstrip().endswith(agent_shims.BLOCK_END)
+
+
+# contract-test: tooling
+def test_tools_of_an_admitted_heavy_slot_run_as_they_are(checkout, monkeypatch):
+    """heavy_slot's own local runs are capped already; the shim neither reroutes nor wraps them."""
+    monkeypatch.setenv(agent_shims.LOCAL_SLOT_ENV, "1")
+    assert agent_shims.decide("cargo", ["test", "-p", "x"], checkout) == (
+        "exec", [str(checkout / "bin" / "cargo"), "test", "-p", "x"])
