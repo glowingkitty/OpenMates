@@ -454,7 +454,7 @@ _ISOLATED_REPLAY_GROUPS = frozenset({
 
 
 def _allow_isolated_capacity_internal(raw_url: Any, method: Any = None) -> bool:
-    """Permit exact internal CMS/Vault and billing transport in isolated replay."""
+    """Permit exact internal CMS, data layer, Vault and billing transport in isolated replay."""
     receipt = live_mock_receipt_var.get()
     if (mock_mode_var.get() != "mock" or receipt is None or not receipt.task_id
             or os.getenv("OPENMATES_CI_ISOLATED") != "1"
@@ -486,6 +486,12 @@ def _allow_isolated_capacity_internal(raw_url: Any, method: Any = None) -> bool:
     if url.scheme != "http" or url.username or url.password or url.fragment:
         return False
     if url.netloc == "cms:8055":
+        return True
+    # The Rust data layer takes over Directus reads and writes area by area, both
+    # its /internal/v1 operations and the Directus-shaped /items and /users reads of
+    # the items gateway; like cms:8055 it is allowed only at its exact internal origin.
+    if (url.netloc == "data-layer:8073"
+            and os.getenv("OPENMATES_DATA_URL") == "http://data-layer:8073/"):
         return True
     if url.netloc == "vault:8200" and url.path.startswith("/v1/"):
         return True

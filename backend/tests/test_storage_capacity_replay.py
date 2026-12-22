@@ -529,3 +529,38 @@ async def test_capacity_billing_transport_keeps_receipt_origin_and_redirect_fenc
             )
     finally:
         deactivate_mock_mode()
+
+
+# contract-test: direct surface=rest_api assertions=storage.validation.synthetic-capacity
+def test_signed_isolated_capacity_allows_the_data_layer_only_at_its_exact_internal_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for key, value in {
+        "OPENMATES_CI_ISOLATED": "1",
+        "OPENMATES_STORAGE_CAPACITY_FIXTURES": "true",
+        "MOCK_EXTERNAL_APIS": "true",
+        "S3_ENDPOINT_URL": "http://storage.ci.test:9000",
+        "CMS_URL": "http://cms:8055",
+        "VAULT_URL": "http://vault:8200",
+        "OPENMATES_DATA_URL": "http://data-layer:8073/",
+        "SERVER_ENVIRONMENT": "development",
+    }.items():
+        monkeypatch.setenv(key, value)
+    url = "http://data-layer:8073/internal/v1/chat-metadata/read"
+
+    activate_mock_mode("mock", "storage_capacity_v1")
+    try:
+        assert not mock_context._allow_isolated_capacity_internal(url, "POST")
+    finally:
+        deactivate_mock_mode()
+
+    activate_mock_mode("mock", "storage_capacity_v1", task_id="synthetic-capacity-task")
+    try:
+        assert mock_context._allow_isolated_capacity_internal(url, "POST")
+        assert mock_context._allow_isolated_capacity_internal("http://data-layer:8073/items/chats", "GET")
+        assert not mock_context._allow_isolated_capacity_internal("https://data-layer:8073/items/chats", "GET")
+        assert not mock_context._allow_isolated_capacity_internal("http://data-layer.evil:8073/internal/v1/x", "POST")
+        monkeypatch.setenv("OPENMATES_DATA_URL", "http://data-layer.evil:8073/")
+        assert not mock_context._allow_isolated_capacity_internal(url, "POST")
+    finally:
+        deactivate_mock_mode()

@@ -1859,8 +1859,13 @@ def prepare_storage_billing_fixture(
             stderr[-4096:],
         )
         code = codes[-1] if codes else "probe_failed"
+        origins = re.findall(
+            r"(?m)^storage_billing_fixture_origin:([a-z0-9_]{1,60}:[a-z0-9_]{1,80}:[0-9]{1,6})$",
+            stderr[-4096:],
+        )
+        origin = " origin=" + origins[-1] if origins else ""
         raise RuntimeError(
-            "Isolated storage billing fixture preparation failed:" + code
+            "Isolated storage billing fixture preparation failed:" + code + origin
         ) from None
     try:
         summary = json.loads(completed.stdout.splitlines()[-1])
