@@ -21,6 +21,7 @@ REVIEW_FIELDS = ("notes", "demoAccountName", "demoAccountPassword")
 OTHER_FIELDS = ("createGroup", "publicLink", "contactEmail", "whatsNew", "submitVersion")
 # Apple's maximum number of external testers per app; the public link uses all of it (owner, 22 Dec).
 PUBLIC_LINK_LIMIT = 10000
+PLATFORMS = ("IOS", "MAC_OS")
 KEY_ID = re.compile(r"[a-zA-Z0-9-]{1,64}")
 
 
@@ -78,8 +79,10 @@ class Api:
 
 
 def validate(request):
-    if not isinstance(request, dict) or set(request) != {"build", "fields", "signing"}:
+    if not isinstance(request, dict) or not {"build", "fields", "signing"} <= set(request) <= {"build", "fields", "signing", "platform"}:
         raise ValueError("Invalid beta metadata request")
+    if request.get("platform", "IOS") not in PLATFORMS:
+        raise ValueError("Unknown TestFlight platform")
     build = request["build"]
     fields = request["fields"]
     if not isinstance(build, str) or (build and not re.fullmatch(r"[0-9]{1,12}", build)):
@@ -109,7 +112,7 @@ def validate(request):
         raise ValueError("App Store Connect key is outside the Mac signing key directories")
     if not all(KEY_ID.fullmatch(signing[key]) for key in keys[1:]):
         raise ValueError("Invalid App Store Connect signing identifiers")
-    return build, fields, (str(path), signing["api_key_id"], signing["api_issuer_id"])
+    return build, fields, (str(path), signing["api_key_id"], signing["api_issuer_id"]), request.get("platform", "IOS")
 
 
 def submission_status(api, build_id):
@@ -156,11 +159,11 @@ def submit_build(api, build, detail, group_id):
     return status
 
 
-def build_summary(api, app_id, number, locale, whats_new, submission=None):
+def build_summary(api, app_id, number, locale, whats_new, submission=None, platform="IOS"):
     query = {"filter[app]": app_id, "filter[version]": number, "include": "preReleaseVersion"}
     builds = api.request("builds", query=query)
     ios_versions = {item["id"]: item["attributes"]["version"] for item in builds.get("included", [])
-                    if item["type"] == "preReleaseVersions" and item["attributes"]["platform"] == "IOS"}
+                    if item["type"] == "preReleaseVersions" and item["attributes"]["platform"] == platform}
     for build in builds["data"]:
         release = build["relationships"]["preReleaseVersion"]["data"]["id"]
         if release not in ios_versions:
@@ -207,7 +210,7 @@ def enable_public_link(api, groups):
         api.change("betaGroups", wanted, resource_id=event_groups[0]["id"])
 
 
-def prepare(api, build, fields):
+def prepare(api, build, fields, platform="IOS"):
     [app] = api.list("apps", query={"filter[bundleId]": BUNDLE})
     app_id = app["id"]
     locale = app["attributes"]["primaryLocale"]
@@ -288,7 +291,7 @@ def prepare(api, build, fields):
             if not all(report["test_information"].get(locale, {}).get(key) for key in INFO_FIELDS):
                 raise RuntimeError("The required Test Information is incomplete")
             submission = (fields["submitVersion"], event_groups[0])
-        report["build"] = build_summary(api, app_id, build, locale, fields.get("whatsNew"), submission)
+        report["build"] = build_summary(api, app_id, build, locale, fields.get("whatsNew"), submission, platform)
     return report
 
 
@@ -297,12 +300,12 @@ def main():
         raw = sys.stdin.buffer.read(20001)
         if len(raw) > 20000:
             raise ValueError("Beta metadata request exceeds limit")
-        build, fields, signing = validate(json.loads(raw))
+        build, fields, signing, platform = validate(json.loads(raw))
         os.environ["PATH"] = "/usr/bin:/bin"
         for key, value in zip(("KEY_PATH", "KEY_ID", "ISSUER_ID"), signing):
             os.environ["APP_STORE_CONNECT_API_" + key] = value
         # Report contains presence flags and Apple status values. No review fields or signing data.
-        report = prepare(Api(app_store_connect_jwt()), build, fields)
+        report = prepare(Api(app_store_connect_jwt()), build, fields, platform)
         print(json.dumps(report))
     except RuntimeError as error:
         print(json.dumps({"error": str(error)}))

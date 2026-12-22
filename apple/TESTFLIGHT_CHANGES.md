@@ -14,3 +14,4 @@ One line per change: `- DATE | new|fixed | sentence`. Plain words, no commit has
 - 2026-12-21 | fixed | Taking a photo no longer leaves a dark screen: the app reloads at the open chat and keeps the photo and draft.
 - 2026-12-21 | new | A cold start shows your last start screen right away while the app loads.
 - 2026-12-21 | new | Start-up timing is measured on your phone (opt-in) so slow steps can be found.
+- 2026-12-22 | fixed | On the Mac, clicking and scrolling work again, including sideways scrolling of the recent chats with the trackpad or mouse wheel.
