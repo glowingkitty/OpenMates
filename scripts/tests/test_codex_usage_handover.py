@@ -198,3 +198,19 @@ def test_managed_session_checkpoints_and_binds_the_same_worktree(monkeypatch, tm
         ("bind", "1234", entry["successor"], {"expected_worktree": str(worktree), "previous_owner_stopped": True}),
     ]
     assert operations[3][operations[3].index("--cwd") + 1] == str(worktree)
+
+
+# contract-test: tooling
+def test_task_claim_refused_for_host_leaves_it_to_the_successor(monkeypatch):
+    task = {"status": "open", "primary_chat_id": "", "external_chat": None}
+    monkeypatch.setattr(handover.handoff, "task_cli", lambda *a, **k: SimpleNamespace(returncode=1, stdout="", stderr=""))
+    monkeypatch.setattr(handover.handoff, "_reply", lambda _: {"task": task})
+    monkeypatch.setattr(handover.handoff, "_external_link", lambda _: "")
+    refused = SimpleNamespace(returncode=1, stdout='{"error":{"message":"Only the owning Claude Code session can claim a Task."}}', stderr="")
+    calls = iter([SimpleNamespace(returncode=0, stdout="{}", stderr=""), refused])
+    monkeypatch.setattr(handover.handoff, "task_cli", lambda *a, **k: next(calls))
+    assert handover.prepare_task(SOURCE, {"task": "t", "successor": SUCCESSOR}) == "claim"
+    other = SimpleNamespace(returncode=1, stdout="boom", stderr="")
+    monkeypatch.setattr(handover.handoff, "task_cli", lambda *a, **k: other)
+    with pytest.raises(ValueError):
+        handover.prepare_task(SOURCE, {"task": "t", "successor": SUCCESSOR})

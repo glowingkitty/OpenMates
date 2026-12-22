@@ -184,6 +184,10 @@ def prepare_task(chat_id: str, entry: dict) -> str:
         raise ValueError("The original Task owner could not be released.")
     result = handoff.task_cli("edit", task_id, "--external-chat", successor)
     if result.returncode:
+        # The Task service lets only the owning Claude Code session claim a Task. The successor does it as its
+        # first step (the handover prompt says so); the Task stays unlinked, not dropped, until then.
+        if "owning Claude Code session" in (result.stdout or "") + (result.stderr or ""):
+            return "claim"
         raise ValueError("The Task could not be linked to the successor.")
     return ""
 
