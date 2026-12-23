@@ -14,6 +14,7 @@ from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
 from backend.apps.audio.pricing import ASSISTANT_RESPONSE_SPEECH_MODEL
+from backend.shared.python_utils import turn_timeline
 from backend.shared.python_utils.fast_voice_settings import fast_voice_model
 
 MANIFEST_COLLECTION = "assistant_speech_manifests"
@@ -118,12 +119,29 @@ async def create_manifest_and_segments(
     # Only a versioned update may start from a remembered row.
     versioned = callable(getattr(directus, "update_item_if_version", None))
     written = _WRITTEN_VOICE_MANIFESTS.get(manifest_id) if use_voice_primary_key and versioned else None
-    current_rows = [dict(written)] if written is not None else await _items(directus, MANIFEST_COLLECTION, manifest_query)
+    # Dev/CI turn timeline: which store calls a call's claim and first clause made.
+    step = "voice_claim" if live_track_lease_id else "voice_clause"
+
+    def mark(event: str) -> None:
+        if voice_call_id:
+            turn_timeline.mark(f"{step}_{event}")
+
+    if not use_voice_primary_key:
+        mark("manifest_unkeyed")
+    if written is not None:
+        mark("manifest_copy")
+        current_rows = [dict(written)]
+    else:
+        current_rows = await _items(directus, MANIFEST_COLLECTION, manifest_query)
+        mark("manifest_read")
+        if use_voice_primary_key and versioned and current_rows:
+            _remember_voice_manifest(manifest_id, current_rows[0])
     if not current_rows:
         created, stored = await directus.create_item(MANIFEST_COLLECTION, manifest)
         if created and use_voice_primary_key:
             current_rows = [stored or manifest]
             _remember_voice_manifest(manifest_id, current_rows[0])
+            mark("manifest_created")
         elif not created:
             current_rows = await _items(directus, MANIFEST_COLLECTION, manifest_query)
             if not current_rows:
@@ -138,6 +156,7 @@ async def create_manifest_and_segments(
             current_rows = await _items(directus, MANIFEST_COLLECTION, manifest_query)
             if use_voice_primary_key and versioned and current_rows:
                 _remember_voice_manifest(manifest_id, current_rows[0])
+            mark("manifest_reread")
         if not current_rows:
             raise RuntimeError("Assistant speech manifest disappeared during update")
         current = current_rows[0]
@@ -176,6 +195,7 @@ async def create_manifest_and_segments(
             extra_filters={"sealed": False},
         )
         if updated:
+            mark("manifest_updated")
             if use_voice_primary_key:
                 _remember_voice_manifest(manifest_id, {
                     **current, "ordered_segment_ids": merged_ids, "execution_version": expected_version + 1,
@@ -225,6 +245,7 @@ async def create_manifest_and_segments(
                 lease_expires_at=(datetime.now(timezone.utc) + timedelta(seconds=LEASE_TTL_SECONDS)).isoformat(),
             )
         created, _ = await directus.create_item(SEGMENT_COLLECTION, record)
+        mark("segment_created")
         if not created:
             concurrent = await _items(
                 directus, SEGMENT_COLLECTION, {"filter[segment_id][_eq]": segment_id, "limit": 1},
