@@ -5,7 +5,7 @@ demo_chat_category: news
 chat_id: null
 # Layout for the broadcast: classic, gradient or mates. Test sends can try the
 # others with send_newsletter.py --design. Set after the owner picks a design.
-design: classic
+design: mates
 subject:
   en: OpenMates for iPhone and iPad (early beta), a year since ZDF, and 40C3
   de: OpenMates für iPhone und iPad (frühe Beta), ein Jahr nach dem ZDF und 40C3
@@ -68,7 +68,7 @@ sections:
       en: |
         Almost exactly a year ago, ZDFheute reported from the 39C3 on OpenMates and on privacy-friendly alternatives to Big Tech AI. That report is how many of you found OpenMates, and your feedback since then shaped everything below. Thank you. What exists today that didn't a year ago:
       de: |
-        Fast genau vor einem Jahr hat ZDFheute vom 39C3 über OpenMates und über datenschutzfreundliche Alternativen zu KI von Big Tech berichtet. Dadurch haben viele von euch OpenMates gefunden, und euer Feedback seitdem steckt in allem unten. Danke. Das gibt es heute, was es vor einem Jahr noch nicht gab:
+        Fast genau vor einem Jahr hat ZDFheute vom 39C3 über OpenMates und über datenschutzfreundliche Alternativen zu KI von Big Tech berichtet. Dadurch haben viele Menschen OpenMates gefunden, und das Feedback seitdem steckt in allem unten. Danke. Das gibt es heute, was es vor einem Jahr noch nicht gab:
     items:
       - icon: "📁"
         gradient: projects

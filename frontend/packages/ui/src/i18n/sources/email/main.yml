@@ -9392,7 +9392,7 @@ newsletter.title:
 newsletter.default_content:
   context: Default newsletter content when no custom content is provided
   en: Thank you for subscribing to our newsletter!
-  de: Vielen Dank, dass Sie unseren Newsletter abonniert haben!
+  de: Vielen Dank, dass du unseren Newsletter abonniert hast!
   zh: 感谢您订阅我们的新闻通讯！
   es: ¡Gracias por suscribirte a nuestro boletín!
   fr: Merci de vous être abonné à notre newsletter !
@@ -9416,7 +9416,7 @@ newsletter.default_content:
 newsletter.social_media_text:
   context: Text above social media buttons in newsletter
   en: "Follow us on social media:"
-  de: "Folgen Sie uns in den sozialen Medien:"
+  de: "Folge uns in den sozialen Medien:"
   zh: "在社交媒体上关注我们："
   es: "Síguenos en las redes sociales:"
   fr: "Suivez-nous sur les réseaux sociaux :"
@@ -9440,7 +9440,7 @@ newsletter.social_media_text:
 newsletter.unsubscribe_text:
   context: Text before unsubscribe link in newsletter
   en: Don't want to receive these emails?
-  de: Möchten Sie diese E-Mails nicht mehr erhalten?
+  de: Möchtest du diese E-Mails nicht mehr erhalten?
   zh: 不想再收到这些邮件？
   es: ¿No quieres recibir estos correos?
   fr: Vous ne souhaitez plus recevoir ces e-mails ?
@@ -9488,7 +9488,7 @@ newsletter.unsubscribe_link:
 newsletter.manage_settings_text:
   context: Text before manage settings link in newsletter for registered users
   en: Want to customize which newsletters you receive?
-  de: Möchten Sie anpassen, welche Newsletter Sie erhalten?
+  de: Möchtest du anpassen, welche Newsletter du erhältst?
   zh: 想要自定义接收哪些通讯？
   es: ¿Quieres personalizar qué boletines recibes?
   fr: Vous souhaitez personnaliser les newsletters que vous recevez ?

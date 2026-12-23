@@ -79,7 +79,7 @@ def test_gradient_designs_keep_brand_readable_and_offer_dark_mode() -> None:
 def test_plain_text_part_lists_link_urls_and_rows() -> None:
     plain = html_to_plain_text(_render("gradient"))
 
-    assert "Join the beta (https://testflight.apple.com/join/" in plain
+    assert "Try the early beta (https://testflight.apple.com/join/" in plain
     assert f"See the meetup on the 40C3 hub ({HUB_URL})" in plain
     assert "When Tuesday, 29 December, 18:45 to 19:45" in plain
     # The brand name is a link on every mention; its URL is not repeated.
