@@ -137,9 +137,14 @@ PREV_RUN="$PRODUCTS/OpenMates_real_start_prev.xctestrun"
 plutil -convert json -o - "$XCTESTRUN" | PREV_APP="$PREV_APP" node -e '
   let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
     const run = JSON.parse(s); let changed = 0;
-    const visit = t => { if (t && t.UITargetAppPath && /OpenMatesUITests/.test(t.BlueprintName || "")) { t.UITargetAppPath = process.env.PREV_APP; changed++; } };
-    for (const c of run.TestConfigurations || []) for (const t of c.TestTargets || []) visit(t);
-    if (!changed) { console.error("no UI test target in the .xctestrun"); process.exit(1); }
+    // Same target test as scripts/ci_apple.py keep_recordings: IsUITestBundle, in
+    // format 2 (TestConfigurations) or format 1 (one top-level entry per target).
+    const visit = t => { if (t && t.IsUITestBundle) { t.UITargetAppPath = process.env.PREV_APP; changed++; } };
+    const targets = run.TestConfigurations
+      ? run.TestConfigurations.flatMap(c => c.TestTargets || [])
+      : Object.values(run).filter(v => v && typeof v === "object" && "TestBundlePath" in v);
+    targets.forEach(visit);
+    if (!changed) { console.error("no UI test target in the .xctestrun; targets: " + targets.map(t => (t.BlueprintName || "?") + " keys=" + Object.keys(t).sort().join(",")).join(" | ")); process.exit(1); }
     process.stdout.write(JSON.stringify(run));
   });' > "$OUT/prev-run.json" || die "patch the .xctestrun for the previous app"
 plutil -convert xml1 -o "$PREV_RUN" "$OUT/prev-run.json" || die "write the previous-app .xctestrun"
