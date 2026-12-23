@@ -343,6 +343,19 @@ def _no_kept_project_source_rows():
     project_source_rows_memo.clear()
 
 
+@pytest.fixture(autouse=True)
+def _no_remembered_voice_manifests():
+    """Each test starts without voice-call manifest rows kept by an earlier test."""
+    try:
+        from backend.apps.audio.assistant_speech.persistence import forget_written_voice_manifests
+    except ImportError:
+        yield
+        return
+    forget_written_voice_manifests()
+    yield
+    forget_written_voice_manifests()
+
+
 _CI_STORE_AND_MAIL_ENV = (
     "CI",
     "CI_MAIL_CAPTURE",
