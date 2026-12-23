@@ -40,7 +40,9 @@ mod chat_turn_admission_jobs;
 mod email_feedback;
 mod embed_revision_request;
 mod embed_scoped_reads;
+mod embed_archive;
 mod embed_version;
+mod health;
 mod embed_version_revisions;
 mod health_event_write;
 mod health_events;
@@ -225,9 +227,11 @@ async fn run() -> Result<(), StartupError> {
     };
     let mut router = Router::new();
     let mut workload_tokens = Vec::new();
+    let mut health_pool: Option<sqlx::PgPool> = None;
     if let Some(url) = optional_secret("OPENMATES_DATA_DATABASE_URL")? {
         let token = register_token("OPENMATES_DATA_INSPIRATIONS_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(public_inspirations(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_WRITER_DATABASE_URL")? {
@@ -236,6 +240,7 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let writer_pool = postgres::connect_writer(&url).await?;
+        health_pool.get_or_insert_with(|| writer_pool.clone());
         router = router.merge(inspiration_write::router(writer_pool, write_token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_AUDIT_DATABASE_URL")? {
@@ -244,6 +249,7 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let audit_pool = postgres::connect_auditor(&url).await?;
+        health_pool.get_or_insert_with(|| audit_pool.clone());
         router = router.merge(inspiration_audit::router(audit_pool, audit_token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_COUNTER_DATABASE_URL")? {
@@ -252,6 +258,7 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let counter_pool = postgres::connect_counter(&url).await?;
+        health_pool.get_or_insert_with(|| counter_pool.clone());
         router = router.merge(inspiration_interactions::router(
             counter_pool,
             counter_token,
@@ -263,6 +270,7 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool_writer = postgres::connect_pool_writer(&url).await?;
+        health_pool.get_or_insert_with(|| pool_writer.clone());
         router = router.merge(inspiration_pool_write::router(pool_writer, pool_token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_USER_INSPIRATIONS_DATABASE_URL")? {
@@ -284,6 +292,7 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(user_inspiration_opened::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_USER_INSPIRATIONS_WRITE_DATABASE_URL")? {
@@ -292,6 +301,7 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(user_inspiration_write::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_HEALTH_DATABASE_URL")? {
@@ -307,6 +317,7 @@ async fn run() -> Result<(), StartupError> {
     if let Some(url) = optional_secret("OPENMATES_DATA_HEALTH_WRITE_DATABASE_URL")? {
         let token = register_token("OPENMATES_DATA_HEALTH_WRITE_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(health_event_write::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_ONBOARDING_DATABASE_URL")? {
@@ -315,6 +326,7 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(onboarding_usecases::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_ANALYTICS_READ_DATABASE_URL")? {
@@ -330,6 +342,7 @@ async fn run() -> Result<(), StartupError> {
     if let Some(url) = optional_secret("OPENMATES_DATA_ANALYTICS_WRITE_DATABASE_URL")? {
         let token = register_token("OPENMATES_DATA_ANALYTICS_WRITE_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(app_analytics::writer(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_ANALYTICS_ROLLUP_DATABASE_URL")? {
@@ -338,6 +351,7 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(app_analytics_rollup::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_REMINDERS_READ_DATABASE_URL")? {
@@ -369,6 +383,7 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(reminder_create::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_REMINDERS_OWNER_WRITE_DATABASE_URL")? {
@@ -377,6 +392,7 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(reminder_owner_write::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_DATABASE_URL")? {
@@ -385,6 +401,7 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(reminder_system_write::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL")? {
@@ -400,6 +417,7 @@ async fn run() -> Result<(), StartupError> {
     if let Some(url) = optional_secret("OPENMATES_DATA_SERVER_ADMIN_DATABASE_URL")? {
         let token = register_token("OPENMATES_DATA_SERVER_ADMIN_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(server_admin_grants::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_SERVER_ADMIN_PROJECTION_DATABASE_URL")? {
@@ -798,11 +816,13 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(chat_model_preferences::writer(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_CLEANUP_DATABASE_URL")? {
         let token = register_token("OPENMATES_DATA_CHAT_CLEANUP_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(chat_cleanup_gate::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_PERSONAL_CHAT_DRAFT_DATABASE_URL")? {
@@ -811,6 +831,7 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
+        health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(personal_chat_draft::router(pool, token));
     }
     let items_url = optional_secret("OPENMATES_DATA_ITEMS_DATABASE_URL")?;
@@ -882,6 +903,7 @@ async fn run() -> Result<(), StartupError> {
             SYNC_FEED_CONNECTIONS as usize,
         ));
     }
+    router = router.merge(health::router(health_pool));
     sync_commit_hints::configure(&mut workload_tokens).await?;
     chat_sync_retention::configure().await?;
     if workload_tokens.is_empty() {

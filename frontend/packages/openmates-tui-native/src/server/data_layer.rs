@@ -14,12 +14,12 @@ const DB_HOST: &str = "cms-database:5432";
 const ENV_FILE_KEY: &str = "OPENMATES_DATA_ENV_FILE";
 const WINDOW_SECONDS: u64 = 60;
 /// Succeeds when the data layer answers HTTP at all (any status), from inside the api container.
-const REACH_SCRIPT: &str = "import urllib.request as u, urllib.error as e\ntry:\n    u.urlopen('http://data-layer:8073/', timeout=5)\nexcept e.HTTPError:\n    pass\n";
-const HEALTH_SCRIPT: &str = "import urllib.request as u\nu.urlopen('http://127.0.0.1:8000/v1/health', timeout=5)\n";
+pub(super) const REACH_SCRIPT: &str = "import urllib.request as u, urllib.error as e\ntry:\n    u.urlopen('http://data-layer:8073/', timeout=5)\nexcept e.HTTPError:\n    pass\n";
+pub(super) const HEALTH_SCRIPT: &str = "import urllib.request as u\nu.urlopen('http://127.0.0.1:8000/v1/health', timeout=5)\n";
 /// Directus caches GETs; writes through Rust do not purge it, so a rollback must start empty.
-const CLEAR_CACHE_SCRIPT: &str = "import asyncio, httpx\nfrom backend.core.api.app.services.directus.directus import DirectusService\nasync def main():\n    s = DirectusService()\n    t = await s.ensure_auth_token(admin_required=True)\n    async with httpx.AsyncClient(trust_env=False) as c:\n        r = await c.post(f\"{s.base_url}/utils/cache/clear\", headers={\"Authorization\": f\"Bearer {t}\"})\n    r.raise_for_status()\nasyncio.run(main())\n";
+pub(super) const CLEAR_CACHE_SCRIPT: &str = "import asyncio, httpx\nfrom backend.core.api.app.services.directus.directus import DirectusService\nasync def main():\n    s = DirectusService()\n    t = await s.ensure_auth_token(admin_required=True)\n    async with httpx.AsyncClient(trust_env=False) as c:\n        r = await c.post(f\"{s.base_url}/utils/cache/clear\", headers={\"Authorization\": f\"Bearer {t}\"})\n    r.raise_for_status()\nasyncio.run(main())\n";
 
-fn parse_env(content: &str) -> BTreeMap<String, String> {
+pub(super) fn parse_env(content: &str) -> BTreeMap<String, String> {
     content
         .lines()
         .filter_map(|l| l.split_once('='))
@@ -40,12 +40,12 @@ fn compose_dl(c: &Configuration) -> Vec<String> {
     args.extend(["--profile".into(), PROFILE.into()]);
     args
 }
-fn dl(c: &Configuration, suffix: &[&str]) -> Result<Zeroizing<Vec<u8>>> {
+pub(super) fn dl(c: &Configuration, suffix: &[&str]) -> Result<Zeroizing<Vec<u8>>> {
     let mut args = compose_dl(c);
     args.extend(suffix.iter().map(|s| (*s).to_owned()));
     run("docker", &args, &c.install_path, None)
 }
-fn data_env_path(c: &Configuration, root: &BTreeMap<String, String>) -> PathBuf {
+pub(super) fn data_env_path(c: &Configuration, root: &BTreeMap<String, String>) -> PathBuf {
     root.get(ENV_FILE_KEY)
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
@@ -60,10 +60,10 @@ fn read_private(path: &Path) -> Result<Zeroizing<String>> {
         String::from_utf8(bytes.to_vec()).map_err(|_| Error::Invalid("Env files must be UTF-8."))?,
     ))
 }
-fn ledger_path(data_env: &Path) -> PathBuf {
+pub(super) fn ledger_path(data_env: &Path) -> PathBuf {
     data_env.with_file_name("data-layer-migrations.json")
 }
-fn read_ledger(path: &Path) -> Result<BTreeMap<String, String>> {
+pub(super) fn read_ledger(path: &Path) -> Result<BTreeMap<String, String>> {
     if !path.try_exists()? {
         return Ok(BTreeMap::new());
     }
@@ -147,7 +147,7 @@ fn status(c: &Configuration, catalog: &Catalog) -> Result<Value> {
         "areas": areas,
     }))
 }
-fn configured_keys(data_env: &Path) -> Result<BTreeSet<String>> {
+pub(super) fn configured_keys(data_env: &Path) -> Result<BTreeSet<String>> {
     Ok(parse_env(&read_private(data_env)?)
         .into_iter()
         .filter(|(_, v)| !v.is_empty())
@@ -166,7 +166,7 @@ fn ident(value: &str) -> Result<&str> {
         Err(Error::Invalid("Invalid database role name in the catalog."))
     }
 }
-fn psql(c: &Configuration, root: &BTreeMap<String, String>, sql: &str, single: bool) -> Result<String> {
+pub(super) fn psql(c: &Configuration, root: &BTreeMap<String, String>, sql: &str, single: bool) -> Result<String> {
     let user = root.get("DATABASE_USERNAME").map_or("directus", String::as_str);
     let db = root.get("DATABASE_NAME").map_or("directus", String::as_str);
     let mut args = compose_dl(c);
@@ -272,6 +272,13 @@ fn existing_password(url: &str, login: &str, db: &str) -> Option<String> {
 }
 
 fn provision(c: &Configuration, catalog: &Catalog, name: &str) -> Result<Value> {
+    provision_with(c, catalog, name, true, true)
+}
+
+/// Provision one area. `migrate` applies the image's numbered SQL migrations
+/// (the Directus cutover leaves that to `openmates-schema migrate`); `start`
+/// recreates the data-layer container (the cutover starts it once, last).
+fn provision_with(c: &Configuration, catalog: &Catalog, name: &str, migrate: bool, start: bool) -> Result<Value> {
     let area = catalog.area(name).map_err(|e| refuse(e, "Unknown data-layer area."))?;
     let _critical = operation::critical()?;
     let mut root_text = env(&c.install_path)?;
@@ -295,7 +302,7 @@ fn provision(c: &Configuration, catalog: &Catalog, name: &str) -> Result<Value> 
     }
     env_set(&mut root_text, "COMPOSE_PROFILES", &profiles.join(","));
     fs::write(&c.install_path.join(".env"), root_text.as_bytes(), 0o600)?;
-    let applied = apply_migrations(c, catalog, &root, &ledger_file)?;
+    let applied = if migrate { apply_migrations(c, catalog, &root, &ledger_file)? } else { Vec::new() };
     let mut data_text = read_private(&data_path)?;
     let data = parse_env(&data_text);
     for w in &area.workloads {
@@ -329,11 +336,8 @@ fn provision(c: &Configuration, catalog: &Catalog, name: &str) -> Result<Value> 
     let mut root_now = env(&c.install_path)?;
     env_set(&mut root_now, "OPENMATES_DATA_URL", SERVICE_URL);
     fs::write(&c.install_path.join(".env"), root_now.as_bytes(), 0o600)?;
-    dl(c, &["up", "-d", "--force-recreate", "data-layer"])?;
-    let reachable = wait_for(c, REACH_SCRIPT, 120)?;
-    if !reachable {
-        eprintln!("The data layer did not become reachable within 120 s. Check: openmates server logs --services data-layer");
-        return Err(Error::Invalid("The data layer did not start."));
+    if start {
+        start_data_layer(c)?;
     }
     Ok(json!({
         "command": "data-layer provision", "status": "success", "area": area.name,
@@ -341,11 +345,20 @@ fn provision(c: &Configuration, catalog: &Catalog, name: &str) -> Result<Value> 
         "credentialsFile": data_path, "next": plan::switch_command(&area.name, "rust"),
     }))
 }
+/// Recreate the data-layer container and wait until it answers.
+pub(super) fn start_data_layer(c: &Configuration) -> Result<()> {
+    dl(c, &["up", "-d", "--force-recreate", "data-layer"])?;
+    if !wait_for(c, REACH_SCRIPT, 120)? {
+        eprintln!("The data layer did not become reachable within 120 s. Check: openmates server logs --services data-layer");
+        return Err(Error::Invalid("The data layer did not start."));
+    }
+    Ok(())
+}
 fn random_hex_token() -> String {
     random_hex(32)
 }
 
-fn api_exec(c: &Configuration, script: &str) -> Result<()> {
+pub(super) fn api_exec(c: &Configuration, script: &str) -> Result<()> {
     run(
         "docker",
         &[compose(c), vec!["exec".into(), "-T".into(), "api".into(), "python3".into(), "-c".into(), script.into()]].concat(),
@@ -354,7 +367,7 @@ fn api_exec(c: &Configuration, script: &str) -> Result<()> {
     )
     .map(|_| ())
 }
-fn wait_for(c: &Configuration, script: &str, seconds: u64) -> Result<bool> {
+pub(super) fn wait_for(c: &Configuration, script: &str, seconds: u64) -> Result<bool> {
     let end = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
     loop {
         operation::check()?;
@@ -534,3 +547,48 @@ pub fn human(action: &str, value: &Value) -> Option<String> {
         _ => None,
     }
 }
+
+/// Directus cutover: logins and tokens for every area, without migrations and
+/// without starting the container (the cutover applies migrations through
+/// `openmates-schema migrate` and starts the data layer afterwards).
+pub(super) fn cutover_provision_all(c: &Configuration) -> Result<()> {
+    let catalog = plan::catalog()?;
+    for area in &catalog.areas {
+        provision_with(c, &catalog, &area.name, false, false)?;
+    }
+    Ok(())
+}
+
+/// Directus cutover: route every area to Rust. The release has no switches,
+/// so settings that still exist in the env are forced to the Rust values; the
+/// database-flag areas are flipped in SQL. Services are recreated by the caller.
+pub(super) fn cutover_route_all_rust(c: &Configuration) -> Result<()> {
+    let catalog = plan::catalog()?;
+    let _critical = operation::critical()?;
+    let root_text = env(&c.install_path)?;
+    let root = parse_env(&root_text);
+    let configured = configured_keys(&data_env_path(c, &root))?;
+    // The cutover applied the whole schema, so every catalog migration counts as applied.
+    let applied: BTreeSet<String> = catalog.migrations.iter().cloned().collect();
+    let changes = plan::plan_all_rust(&catalog, &root, &configured, &applied)
+        .map_err(|e| refuse(e, "A data-layer area could not be routed to Rust."))?;
+    let mut content = root_text;
+    for (key, value) in &changes {
+        env_set(&mut content, key, value);
+    }
+    fs::write(&c.install_path.join(".env"), content.as_bytes(), 0o600)?;
+    for area in catalog.areas.iter().filter(|a| a.is_database_flag()) {
+        let done = psql(
+            c,
+            &root,
+            "WITH switched AS (UPDATE public.openmates_chat_sync_retention SET use_rust = true WHERE singleton RETURNING 1) SELECT count(*) FROM switched;",
+            false,
+        )?;
+        if done.trim() != "1" {
+            eprintln!("Area '{}' has no database flag row.", area.name);
+            return Err(Error::Invalid("The chat sync retention setting is unavailable."));
+        }
+    }
+    Ok(())
+}
+

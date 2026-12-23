@@ -1,8 +1,20 @@
 name: Rust data layer schema baseline
 
 on:
+  workflow_dispatch:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - ".github/workflows/rust-data-layer-schema.yml"
+      - "backend/core/data_layer/catalog.sql"
+      - "backend/core/data_layer/capture_schema.py"
+      - "backend/core/data_layer/migrations/**"
+      - "backend/core/data_layer/tests/schema_preservation.sql"
+      - "backend/core/data_layer/src/bin/openmates-schema.rs"
+      - "backend/core/data_layer/src/bin/versions/**"
+      - "backend/core/directus/**"
   push:
-    branches: [feat/rust-data-layer]
+    branches: [dev]
     paths:
       - ".github/workflows/rust-data-layer-schema.yml"
       - "backend/core/data_layer/catalog.sql"
@@ -41,5 +53,7 @@ jobs:
         if: always()
         with:
           name: isolated-postgres-schema-baseline
+          # catalog.json and postgres-schema.sql are the files committed under
+          # backend/core/data_layer/schema/ after a reviewed capture.
           path: ${{ runner.temp }}/openmates-baseline
-          retention-days: 7
+          retention-days: 30

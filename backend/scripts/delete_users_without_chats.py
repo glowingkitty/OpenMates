@@ -46,7 +46,8 @@ async def get_all_users(directus_service: DirectusService) -> List[Dict[str, Any
     logger.info("Fetching all users from Directus...")
     
     # Ensure we have admin token for accessing users
-    await directus_service.ensure_auth_token(admin_required=True)
+    from backend.core.api.app.services.directus import items_gateway_routing
+    await items_gateway_routing.prefetch_legacy_credentials(directus_service)
     if not directus_service.admin_token:
         logger.error("Failed to get admin token for fetching users")
         return []

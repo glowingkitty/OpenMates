@@ -27,7 +27,6 @@ from contextlib import asynccontextmanager  # noqa: E402
 from slowapi.errors import RateLimitExceeded  # noqa: E402
 from prometheus_client import make_asgi_app  # noqa: E402
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware  # noqa: E402
-import httpx  # noqa: E402 # Used for CMS readiness check during lifespan startup
 from typing import Dict, Optional  # noqa: E402 # For type hinting
 from importlib import import_module  # noqa: E402
 
@@ -177,10 +176,6 @@ from backend.core.api.app.routes.websockets import (  # noqa: E402
 # load_dotenv() # Moved to the top before logging setup
 
 # Check crucial environment variables
-DIRECTUS_TOKEN = os.getenv("DIRECTUS_TOKEN")
-if not DIRECTUS_TOKEN:
-    logger.warning("DIRECTUS_TOKEN environment variable is not set. Authentication with Directus will fail.")
-
 # Services will be initialized within the lifespan context manager
 # and stored in app.state
 
@@ -482,25 +477,6 @@ async def lifespan(app: FastAPI):
         cache_service=app.state.cache_service,
         encryption_service=app.state.encryption_service
     )
-
-    # Verify CMS is reachable before making any data calls.
-    # The startup script (wait-for-vault.sh) already polls CMS, but this is
-    # a belt-and-suspenders check in case CMS went down between script exit
-    # and lifespan init. Prevents caching empty results for up to CACHE_TTL.
-    cms_url = os.environ.get("CMS_URL", "http://cms:8055")
-    for _cms_attempt in range(10):
-        try:
-            async with httpx.AsyncClient() as _cms_client:
-                _cms_resp = await _cms_client.get(f"{cms_url}/server/ping", timeout=3.0)
-                if _cms_resp.status_code == 200:
-                    logger.info("CMS ping check passed — Directus is reachable.")
-                    break
-                logger.warning(f"CMS ping check returned {_cms_resp.status_code}, retrying...")
-        except Exception as _cms_err:
-            logger.warning(f"CMS not reachable ({type(_cms_err).__name__}), retrying in {min(2 ** (_cms_attempt + 1), 16)}s...")
-        await asyncio.sleep(min(2 ** (_cms_attempt + 1), 16))
-    else:
-        logger.error("CMS did not become reachable after 10 attempts. Startup data may be incomplete.")
 
     from backend.core.api.app.services.app_memory_removal import (
         purge_removed_app_memory_rows,

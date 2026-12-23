@@ -597,3 +597,28 @@ async def test_delete_user_uses_rust_writer_only_when_enabled(monkeypatch):
     assert await module.delete_user(service, "u2")
     assert directus_seen == ["http://cms/users/u2"]
     assert seen == [("DELETE", "/internal/v1/account-deletion/u1")]
+
+
+@pytest.mark.asyncio
+async def test_rust_mode_skips_cms_credentials_for_prefetch_and_gateway_reads(monkeypatch):
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_COLLECTIONS", "*")
+    service = _service()
+    await items_gateway_routing.prefetch_legacy_credentials(service)
+    headers = await items_gateway_routing.legacy_read_headers(
+        service, f"{service.base_url}/users", admin_required=True,
+    )
+    assert headers == {}
+    service.ensure_auth_token.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_directus_mode_still_prefetches_and_attaches_the_cms_credential(monkeypatch):
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "directus")
+    service = _service()
+    await items_gateway_routing.prefetch_legacy_credentials(service)
+    headers = await items_gateway_routing.legacy_read_headers(
+        service, f"{service.base_url}/users", admin_required=True,
+    )
+    assert headers == {"Authorization": "Bearer directus-token"}
+    assert service.ensure_auth_token.await_count == 2

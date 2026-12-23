@@ -4,7 +4,7 @@
 
 mod versions;
 
-use std::{env, fs::File, io::Read, path::PathBuf, str::FromStr};
+use std::{env, ffi::OsString, fs::File, io::Read, path::PathBuf, str::FromStr};
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -36,7 +36,7 @@ struct Reference {
 #[derive(Error, Debug)]
 enum Error {
     #[error(
-        "usage: openmates-schema verify|stamp <catalog.json>, init-empty <catalog.json> <schema.sql>, apply <catalog.json> <0001_name.sql>, or apply-all <catalog.json> <migration-directory>"
+        "usage: openmates-schema verify|stamp <catalog.json>, init-empty <catalog.json> <schema.sql>, apply <catalog.json> <0001_name.sql>, apply-all <catalog.json> <migration-directory>, or migrate [<catalog.json> <schema.sql> <migration-directory>]"
     )]
     Usage,
     #[error("the expected catalog is invalid or too large")]
@@ -69,6 +69,17 @@ enum Error {
     MigrationDrift,
     #[error("migration SQL failed and was rolled back")]
     MigrationSql,
+    #[error("the existing database lacks baseline tables: {0}")]
+    MissingBaseline(String),
+    #[error("the first signup invite could not be stored or its setting is invalid")]
+    Invite,
+}
+
+/// Paths of one `migrate` run; the defaults are the ones the data-layer image ships.
+struct MigrateJob {
+    catalog: OsString,
+    schema: OsString,
+    directory: PathBuf,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -81,20 +92,37 @@ async fn main() {
 
 async fn run() -> Result<(), Error> {
     let args: Vec<_> = env::args_os().skip(1).collect();
-    let (path, stamp, schema, migrations) = match args.as_slice() {
-        [mode, path] if mode == "verify" => (path, false, None, None),
-        [mode, path] if mode == "stamp" => (path, true, None, None),
-        [mode, path, schema] if mode == "init-empty" => (path, true, Some(schema), None),
-        [mode, path, migration] if mode == "apply" => {
-            (path, false, None, Some(vec![PathBuf::from(migration)]))
+    let migrate_job = match args.as_slice() {
+        [mode] if mode == "migrate" => Some(MigrateJob {
+            catalog: "/schema/catalog.json".into(),
+            schema: "/schema/postgres-schema.sql".into(),
+            directory: PathBuf::from("/migrations"),
+        }),
+        [mode, catalog, schema, directory] if mode == "migrate" => Some(MigrateJob {
+            catalog: catalog.clone(),
+            schema: schema.clone(),
+            directory: PathBuf::from(directory),
+        }),
+        _ => None,
+    };
+    let (path, stamp, schema, migrations) = if let Some(job) = &migrate_job {
+        (&job.catalog, false, None, None)
+    } else {
+        match args.as_slice() {
+            [mode, path] if mode == "verify" => (path, false, None, None),
+            [mode, path] if mode == "stamp" => (path, true, None, None),
+            [mode, path, schema] if mode == "init-empty" => (path, true, Some(schema), None),
+            [mode, path, migration] if mode == "apply" => {
+                (path, false, None, Some((vec![PathBuf::from(migration)], true)))
+            }
+            [mode, path, directory] if mode == "apply-all" => (
+                path,
+                false,
+                None,
+                Some((versions::directory_sparse(&PathBuf::from(directory))?, false)),
+            ),
+            _ => return Err(Error::Usage),
         }
-        [mode, path, directory] if mode == "apply-all" => (
-            path,
-            false,
-            None,
-            Some(versions::directory(&PathBuf::from(directory))?),
-        ),
-        _ => return Err(Error::Usage),
     };
     let bytes = read_bounded(PathBuf::from(path))?;
     let reference: Reference = serde_json::from_slice(&bytes).map_err(|_| Error::Reference)?;
@@ -138,7 +166,7 @@ async fn run() -> Result<(), Error> {
         return Err(Error::Locked);
     }
 
-    let isolation = if stamp || migrations.is_some() {
+    let isolation = if stamp || migrations.is_some() || migrate_job.is_some() {
         "BEGIN ISOLATION LEVEL REPEATABLE READ"
     } else {
         "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
@@ -147,10 +175,18 @@ async fn run() -> Result<(), Error> {
         .begin_with(isolation)
         .await
         .map_err(|_| Error::Database)?;
-    if let Some(paths) = migrations {
+    if let Some(job) = &migrate_job {
+        let schema_bytes = read_bounded(PathBuf::from(&job.schema))?;
+        let files = versions::directory_sparse(&job.directory)?;
+        let outcome = versions::migrate(&mut tx, &reference, &schema_bytes, &files).await?;
+        tx.commit().await.map_err(|_| Error::Database)?;
+        outcome.report();
+        return Ok(());
+    }
+    if let Some((paths, strict)) = migrations {
         let mut version = 0;
         for path in paths {
-            version = versions::apply(&mut tx, &reference, &path).await?;
+            version = versions::apply(&mut tx, &reference, &path, strict).await?;
         }
         tx.commit().await.map_err(|_| Error::Database)?;
         println!("Postgres schema verified at migration {version}");
@@ -244,9 +280,9 @@ async fn digest(connection: &mut PgConnection, bytes: &[u8]) -> Result<String, E
         .map_err(|_| Error::Database)
 }
 
-async fn apply_empty_schema(connection: &mut PgConnection, bytes: &[u8]) -> Result<(), Error> {
-    // An interrupted install or an unfamiliar schema must be reconciled in place.
-    let empty: bool = sqlx::query_scalar(
+/// True when the database holds no application objects, so the baseline may be loaded.
+async fn database_is_empty(connection: &mut PgConnection) -> Result<bool, Error> {
+    sqlx::query_scalar(
         "SELECT NOT EXISTS (
              SELECT 1 FROM pg_namespace
               WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'public')
@@ -265,10 +301,14 @@ async fn apply_empty_schema(connection: &mut PgConnection, bytes: &[u8]) -> Resu
              SELECT 1 FROM pg_extension WHERE extname <> 'plpgsql'
          )",
     )
-    .fetch_one(&mut *connection)
+    .fetch_one(connection)
     .await
-    .map_err(|_| Error::Database)?;
-    if !empty {
+    .map_err(|_| Error::Database)
+}
+
+async fn apply_empty_schema(connection: &mut PgConnection, bytes: &[u8]) -> Result<(), Error> {
+    // An interrupted install or an unfamiliar schema must be reconciled in place.
+    if !database_is_empty(&mut *connection).await? {
         return Err(Error::ExistingSchema);
     }
     let dump = std::str::from_utf8(bytes).map_err(|_| Error::SchemaSql)?;

@@ -143,7 +143,8 @@ async def _async_focus_mode_auto_confirm(
     # for persistence. The server cannot encrypt with the chat key.
     encryption_service = EncryptionService()
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    from backend.core.api.app.services.directus import items_gateway_routing
+    await items_gateway_routing.prefetch_legacy_credentials(directus_service)
 
     # Private specialist acceptance revalidates current Project authority and the
     # saved item revision. The pending client snapshot is transient; no private

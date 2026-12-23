@@ -44,7 +44,8 @@ async def get_user_count(directus_service: DirectusService) -> int:
 async def get_admin_count(directus_service: DirectusService) -> int:
     """Get count of admin users."""
     try:
-        await directus_service.ensure_auth_token(admin_required=True)
+        from backend.core.api.app.services.directus import items_gateway_routing
+        await items_gateway_routing.prefetch_legacy_credentials(directus_service)
         if not directus_service.admin_token:
             return 0
         
@@ -69,7 +70,8 @@ async def get_admin_count(directus_service: DirectusService) -> int:
 async def get_recent_signups(directus_service: DirectusService, days: int) -> int:
     """Get count of users created in the last N days."""
     try:
-        await directus_service.ensure_auth_token(admin_required=True)
+        from backend.core.api.app.services.directus import items_gateway_routing
+        await items_gateway_routing.prefetch_legacy_credentials(directus_service)
         if not directus_service.admin_token:
             return 0
         
@@ -106,27 +108,27 @@ def format_stats_display(stats: dict) -> str:
     """Format statistics for display."""
     lines = []
     lines.append(f"\n{'='*80}")
-    lines.append(f"USER STATISTICS")
+    lines.append("USER STATISTICS")
     lines.append(f"{'='*80}")
-    lines.append(f"")
+    lines.append("")
     lines.append(f"Total Users:           {stats['total_users']:,}")
     lines.append(f"Admin Users:           {stats['admin_count']:,}")
     lines.append(f"Regular Users:         {stats['total_users'] - stats['admin_count']:,}")
-    lines.append(f"")
+    lines.append("")
     lines.append(f"{'='*80}")
-    lines.append(f"RECENT SIGNUPS")
+    lines.append("RECENT SIGNUPS")
     lines.append(f"{'='*80}")
     lines.append(f"Last 24 hours:         {stats['signups_24h']:,}")
     lines.append(f"Last 7 days:           {stats['signups_7d']:,}")
     lines.append(f"Last 30 days:          {stats['signups_30d']:,}")
-    lines.append(f"")
+    lines.append("")
     lines.append(f"{'='*80}")
-    lines.append(f"ACTIVE USERS")
+    lines.append("ACTIVE USERS")
     lines.append(f"{'='*80}")
     lines.append(f"Last 24 hours:         {stats['active_24h']:,}")
     lines.append(f"Last 7 days:           {stats['active_7d']:,}")
     lines.append(f"Last 30 days:          {stats['active_30d']:,}")
-    lines.append(f"")
+    lines.append("")
     lines.append(f"{'='*80}")
     lines.append(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S UTC')}")
     lines.append(f"{'='*80}")

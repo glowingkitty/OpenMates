@@ -21,9 +21,9 @@ use crate::{
 };
 
 type Error = (StatusCode, Json<Value>);
-type Query<'q> = sqlx::query::QueryScalar<'q, sqlx::Postgres, Value, sqlx::postgres::PgArguments>;
+pub(crate) type Query<'q> = sqlx::query::QueryScalar<'q, sqlx::Postgres, Value, sqlx::postgres::PgArguments>;
 
-fn error(status: StatusCode, code: &str) -> Error {
+pub(crate) fn error(status: StatusCode, code: &str) -> Error {
     (status, Json(json!({"error": {"code": code}})))
 }
 
@@ -31,7 +31,7 @@ fn refused(failure: Fail) -> Error {
     error(failure.0, failure.1)
 }
 
-fn sha_hex(value: &str) -> String {
+pub(crate) fn sha_hex(value: &str) -> String {
     Sha256::digest(value.as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -62,7 +62,7 @@ fn transaction_error(failure: sqlx::Error, fallback: &str) -> Error {
     }
 }
 
-async fn run(workload: &Workload, query: Query<'_>, fallback: &str) -> Result<Json<Value>, Error> {
+pub(crate) async fn run(workload: &Workload, query: Query<'_>, fallback: &str) -> Result<Json<Value>, Error> {
     let _permit = workload
         .permits
         .acquire_bounded()
@@ -76,7 +76,7 @@ async fn run(workload: &Workload, query: Query<'_>, fallback: &str) -> Result<Js
 }
 
 /// Authenticate and take the JSON body; an unreadable body is `invalid_request`.
-fn accept(
+pub(crate) fn accept(
     workload: &Workload,
     headers: &HeaderMap,
     body: Result<Json<Value>, JsonRejection>,
@@ -105,6 +105,7 @@ pub(crate) fn routes() -> Router<Workload> {
             "/internal/v1/embed-version/legacy-embed-diff-write",
             post(diff_write),
         )
+        .merge(crate::embed_archive::routes())
 }
 
 async fn commit(

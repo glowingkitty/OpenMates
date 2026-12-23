@@ -1542,7 +1542,11 @@
           "embed_diffs",
           "live_item_snapshots",
           "team_data_exports",
-          "user_task_archives"
+          "user_task_archives",
+          "invite_codes",
+          "newsletter_subscribers",
+          "newsletter_deliveries",
+          "safety_audit_log"
         ]
       },
       "migration_through": "0097_items_gateway_remaining_writer.sql",
@@ -1555,7 +1559,7 @@
           "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments,upload_files,image_enhance_jobs"
         },
         "rust": {
-          "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments,upload_files,image_enhance_jobs,projects,project_commits,project_folders,project_items,project_settings,project_sources,chat_message_archive_rollout,storage_region_health,browser_sessions,storage_deletion_tombstones,daily_inspiration_pool,user_chat_preferences,user_tasks,web_analytics_daily,session_security_states,connected_accounts,workspace_change_sets,workspace_change_entries,user_task_activity,server_stats_global_monthly,server_stats_global_daily,account_contact_emails,storage_replication_jobs,email_deliveries,browser_pool,browser_pool_claims,account_chat_keys,api_key_devices,api_keys,connected_account_operation_journal,encryption_keys,health_events,ignored_emails,issues,live_item_updates,onboarding_usecases,pair_session_deadlines,project_key_wrappers,reminders,team_access_requests,team_invites,team_key_wrappers,team_memberships,teams,team_usage_events,usage_period_rollups,user_app_settings_and_memories,user_passkeys,user_plan_acceptance_criteria,user_plan_assumptions,user_plan_check_links,user_plan_execution_contexts,user_plan_key_wrappers,user_plan_learnings,user_plan_reference_patterns,user_plan_revisions,user_plans,user_plan_verification_runs,user_plan_verifications,user_task_execution_contexts,user_task_key_wrappers,user_work_dependencies,webhooks,workspace_change_archives,signup_funnel_daily,workflow_chat_deliveries,daily_inspiration_defaults,account_imports,browser_runs,cold_archive_manifests,cold_archive_parts,embed_diffs,live_item_snapshots,team_data_exports,user_task_archives"
+          "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments,upload_files,image_enhance_jobs,projects,project_commits,project_folders,project_items,project_settings,project_sources,chat_message_archive_rollout,storage_region_health,browser_sessions,storage_deletion_tombstones,daily_inspiration_pool,user_chat_preferences,user_tasks,web_analytics_daily,session_security_states,connected_accounts,workspace_change_sets,workspace_change_entries,user_task_activity,server_stats_global_monthly,server_stats_global_daily,account_contact_emails,storage_replication_jobs,email_deliveries,browser_pool,browser_pool_claims,account_chat_keys,api_key_devices,api_keys,connected_account_operation_journal,encryption_keys,health_events,ignored_emails,issues,live_item_updates,onboarding_usecases,pair_session_deadlines,project_key_wrappers,reminders,team_access_requests,team_invites,team_key_wrappers,team_memberships,teams,team_usage_events,usage_period_rollups,user_app_settings_and_memories,user_passkeys,user_plan_acceptance_criteria,user_plan_assumptions,user_plan_check_links,user_plan_execution_contexts,user_plan_key_wrappers,user_plan_learnings,user_plan_reference_patterns,user_plan_revisions,user_plans,user_plan_verification_runs,user_plan_verifications,user_task_execution_contexts,user_task_key_wrappers,user_work_dependencies,webhooks,workspace_change_archives,signup_funnel_daily,workflow_chat_deliveries,daily_inspiration_defaults,account_imports,browser_runs,cold_archive_manifests,cold_archive_parts,embed_diffs,live_item_snapshots,team_data_exports,user_task_archives,invite_codes,newsletter_subscribers,newsletter_deliveries,safety_audit_log"
         }
       },
       "workloads": [
@@ -1667,7 +1671,10 @@
     "0101_account_credentials.sql",
     "0102_billing_invoice_versions.sql",
     "0103_account_deletion.sql",
-    "0104_workflow_variable_shadowing.sql"
+    "0104_workflow_variable_shadowing.sql",
+    "0105_account_remaining_fields.sql",
+    "0106_embed_version_archive.sql",
+    "0107_items_gateway_directus_removal_writer.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

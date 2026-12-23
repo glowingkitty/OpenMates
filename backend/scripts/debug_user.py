@@ -105,8 +105,8 @@ async def get_user_data(directus_service: DirectusService, email: str) -> Option
     try:
         # Directus system users are accessed via /users endpoint, not /items/directus_users
         url = f"{directus_service.base_url}/users"
-        admin_token = await directus_service.ensure_auth_token(admin_required=True)
-        headers = {"Authorization": f"Bearer {admin_token}"}
+        from backend.core.api.app.services.directus import items_gateway_routing
+        headers = await items_gateway_routing.legacy_read_headers(directus_service, url, admin_required=True)
         
         response = await directus_service._make_api_request("GET", url, params=params, headers=headers)
         if response.status_code == 200:
@@ -155,8 +155,8 @@ async def get_related_counts(directus_service: DirectusService, user_id: str) ->
         try:
             # Need to use _make_api_request directly to get meta
             url = f"{directus_service.base_url}/items/{coll}"
-            admin_token = await directus_service.ensure_auth_token(admin_required=True)
-            headers = {"Authorization": f"Bearer {admin_token}"}
+            from backend.core.api.app.services.directus import items_gateway_routing
+            headers = await items_gateway_routing.legacy_read_headers(directus_service, url, admin_required=True)
             resp = await directus_service._make_api_request("GET", url, params=params, headers=headers)
             if resp.status_code == 200:
                 return resp.json().get('meta', {}).get('filter_count', 0)

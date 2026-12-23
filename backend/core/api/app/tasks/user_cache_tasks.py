@@ -990,7 +990,8 @@ async def _async_warm_user_cache(user_id: str, last_opened_path_from_user_model:
         return
     
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    from backend.core.api.app.services.directus import items_gateway_routing
+    await items_gateway_routing.prefetch_legacy_credentials(directus_service)
     encryption_service = EncryptionService()
 
     # Ensure the user profile in Redis cache has the latest last_opened value.
@@ -1140,6 +1141,17 @@ def delete_user_account_task(
         if loop:
             loop.close()
         logger.info(f"[TASK] delete_user_account completed for user {user_id}, task_id={task_id}")
+
+
+async def _unshare_chats(directus_service: DirectusService, chat_ids: list) -> None:
+    """Clear the share flag on each chat; a failure on one chat does not stop the others."""
+    for chat_id in chat_ids:
+        try:
+            await directus_service.update_item(
+                "chats", chat_id, {"is_shared": False}
+            )
+        except Exception as e:
+            logger.error(f"[DELETE_ACCOUNT] Error unsharing chat {chat_id}: {e}")
 
 
 async def _async_delete_user_account(
@@ -1329,13 +1341,7 @@ async def _async_delete_user_account(
             )
             if shared_chats:
                 shared_chat_ids = [c.get("id") for c in shared_chats if c.get("id")]
-                for chat_id in shared_chat_ids:
-                    try:
-                        await directus_service.update_item(
-                            "chats", chat_id, {"is_shared": False}
-                        )
-                    except Exception as e:
-                        logger.error(f"[DELETE_ACCOUNT] Error unsharing chat {chat_id}: {e}")
+                await _unshare_chats(directus_service, shared_chat_ids)
                 logger.info(f"[DELETE_ACCOUNT] Unshared {len(shared_chat_ids)} chat(s) for user {user_id}")
             else:
                 logger.info(f"[DELETE_ACCOUNT] No shared chats found for user {user_id}")

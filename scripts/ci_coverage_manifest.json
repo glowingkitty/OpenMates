@@ -830,6 +830,7 @@
         "web-rust-core-embeds.spec.ts",
         "web-rust-core-search.spec.ts",
         "web-rust-core-send-bench.spec.ts",
+        "data-layer-e2e-timing.spec.ts",
         "web-rust-core-send-prep.spec.ts",
         "web-rust-core-bench.spec.ts",
         "web-rust-core-profile.spec.ts",

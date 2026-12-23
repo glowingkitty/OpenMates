@@ -23,6 +23,7 @@ def embed_version_rust_client() -> LoopBoundClient | None:
 # Operations already served by the Rust data layer (legacy-embed-write is still the extension).
 RUST_OPERATIONS = frozenset({
     "commit", "chat-diagram-revision", "legacy-embed-key-write", "legacy-embed-diff-write",
+    "archive-prepare", "archive-retire", "archive-copy", "archive-activate", "archive-prune",
 })
 HOSTED_PROJECT_EMBED_ID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"

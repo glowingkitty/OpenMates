@@ -43,7 +43,9 @@ fn plan(c: &Configuration, flags: &Flags) -> Result<Plan> {
             ));
         }
     }
+    // A release without `cms-setup` (Directus removed) has no setup gate to run.
     let setup = c.server_role == "core"
+        && target_runs_cms_setup(c)?
         && (reuse
             || !filtered
             || selected.iter().any(|s| {
@@ -84,6 +86,16 @@ fn plan(c: &Configuration, flags: &Flags) -> Result<Plan> {
         reuse,
         consumers,
     })
+}
+/// False when the release being installed no longer ships the `cms-setup` job.
+fn target_runs_cms_setup(c: &Configuration) -> Result<bool> {
+    if c.server_role != "core" || c.install_mode != "image" {
+        return Ok(true);
+    }
+    Ok(directus_cutover::compose_has_service(
+        &image_compose("core")?,
+        "cms-setup",
+    ))
 }
 fn status_path(c: &Configuration) -> PathBuf {
     c.install_path
@@ -709,6 +721,9 @@ pub(super) fn execute(
     if c.server_role != "preview" && !boolean(flags, "skip-backup") {
         backup::create(c, &Flags::new())?;
     }
+    // Detected and snapshotted before the release files replace the compose file.
+    let cutover = directus_cutover_host::prepare(c, flags)?;
+    let mut cutover_receipt = Value::Null;
     let result = (|| {
         if c.install_mode == "image" {
             image_files(&c.install_path, &c.server_role)?;
@@ -746,6 +761,28 @@ pub(super) fn execute(
                 c,
                 std::iter::once("build".into()).chain(update_plan.prepared.clone()),
             )?;
+        }
+        if let Some(cutover) = &cutover {
+            step(c, &target, "directus-cutover")?;
+            let report = cutover.run(c);
+            cutover_receipt = report.to_json();
+            if report.outcome != directus_cutover::Outcome::Complete {
+                eprintln!(
+                    "Directus cutover FAILED at step {} ({}); rollback: {}; backup: {}",
+                    cutover_receipt["failedStep"].as_str().unwrap_or("unknown"),
+                    cutover_receipt["failureCode"].as_str().unwrap_or("unknown"),
+                    cutover_receipt["status"].as_str().unwrap_or("unknown"),
+                    cutover.backup_path().unwrap_or_else(|| "none".into()),
+                );
+                // Failure code only; no error text enters the receipt.
+                status(
+                    c,
+                    &json!({"status":"failed","step":"directus-cutover","updateMode":c.install_mode,"targetImageTag":target,"failureCode":cutover_receipt["failureCode"],"directusCutover":cutover_receipt}),
+                )?;
+                return Err(Error::Invalid(
+                    "The Directus cutover failed. The previous version was restored; see the update status for the failure code.",
+                ));
+            }
         }
         {
             let _critical = operation::critical()?;
@@ -788,7 +825,7 @@ pub(super) fn execute(
         let accepted = delivery["status"] == "accepted";
         status(
             c,
-            &json!({"status":if accepted{"success"}else{"degraded"},"step":if accepted{"complete"}else{"completion-email"},"updateMode":c.install_mode,"targetImageTag":target,"installedVersion":installed,"runtimeCompletedAt":now(),"runtimeVerification":runtime,"completionEmailDelivery":delivery}),
+            &json!({"status":if accepted{"success"}else{"degraded"},"step":if accepted{"complete"}else{"completion-email"},"updateMode":c.install_mode,"targetImageTag":target,"installedVersion":installed,"runtimeCompletedAt":now(),"runtimeVerification":runtime,"completionEmailDelivery":delivery,"directusCutover":cutover_receipt}),
         )?;
         if !accepted {
             return Err(Error::Invalid(

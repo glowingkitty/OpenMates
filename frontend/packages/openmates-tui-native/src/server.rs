@@ -14,6 +14,10 @@ mod cloud_key;
 mod configuration;
 mod data;
 mod data_layer;
+mod directus_cutover;
+#[cfg(test)]
+mod directus_cutover_tests;
+mod directus_cutover_host;
 mod data_layer_plan;
 #[cfg(test)]
 mod data_layer_tests;
@@ -1169,6 +1173,7 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
             "window",
             "continuous-update",
             "reuse-completed-setup",
+            "rehearsal",
         ],
         "update status" => &["role"],
         "update install-service" => &[
@@ -1284,6 +1289,7 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
                 | "continuous"
                 | "continuous-update"
                 | "reuse-completed-setup"
+                | "rehearsal"
                 | "watchdog"
                 | "compact"
                 | "images"

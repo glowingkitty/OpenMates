@@ -235,7 +235,7 @@ async def _check_required_services(role: str) -> None:
     if role == "core":
         await asyncio.gather(
             _http_get("http://localhost:8000/v1/health", attempts=BASELINE_HTTP_PROBE_ATTEMPTS),
-            _http_get("http://cms:8055/server/ping", attempts=BASELINE_HTTP_PROBE_ATTEMPTS),
+            _http_get("http://data-layer:8073/health", attempts=BASELINE_HTTP_PROBE_ATTEMPTS),
             _check_cache(),
             _check_vault(),
         )
@@ -408,7 +408,7 @@ def _runtime_runners(role: str) -> dict[str, CheckRunner]:
     return {
         "compose.required_services": lambda: _check_required_services(role),
         "http.role_health": lambda: _http_get(health_url, attempts=BASELINE_HTTP_PROBE_ATTEMPTS),
-        "core.database": lambda: _http_get("http://cms:8055/server/health"),
+        "core.database": lambda: _http_get("http://data-layer:8073/health"),
         "core.cache": _check_cache,
         "core.vault": _check_vault,
         "core.worker_queue": _check_worker_queue,

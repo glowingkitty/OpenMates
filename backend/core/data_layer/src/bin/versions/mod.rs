@@ -9,7 +9,11 @@ use std::{
 use serde_json::Value;
 use sqlx::PgConnection;
 
+mod migrate;
+
 use super::{CATALOG_SQL, Error, Reference, digest, read_bounded};
+
+pub(super) use migrate::migrate;
 
 const CREATE_VERSIONS: &str = "
     CREATE TABLE IF NOT EXISTS openmates_schema.migrations (
@@ -105,20 +109,15 @@ fn migration_version(path: &Path) -> Result<i64, Error> {
         .ok_or(Error::MigrationOrder)
 }
 
-/// Read a complete numbered migration set before connecting to the database.
-pub(super) fn directory(path: &Path) -> Result<Vec<PathBuf>, Error> {
+/// Read a numbered migration set that may skip retired numbers; versions stay unique and ascending.
+pub(super) fn directory_sparse(path: &Path) -> Result<Vec<PathBuf>, Error> {
     let mut files = Vec::new();
     for entry in fs::read_dir(path).map_err(|_| Error::MigrationDirectory)? {
-        let entry = entry.map_err(|_| Error::MigrationDirectory)?;
-        let path = entry.path();
+        let path = entry.map_err(|_| Error::MigrationDirectory)?.path();
         if path.extension().is_none_or(|extension| extension != "sql") {
             continue;
         }
-        if !entry
-            .file_type()
-            .map_err(|_| Error::MigrationDirectory)?
-            .is_file()
-        {
+        if !path.is_file() {
             return Err(Error::MigrationDirectory);
         }
         files.push((migration_version(&path)?, path));
@@ -127,21 +126,21 @@ pub(super) fn directory(path: &Path) -> Result<Vec<PathBuf>, Error> {
         return Err(Error::MigrationDirectory);
     }
     files.sort_unstable_by_key(|(version, _)| *version);
-    if files
-        .iter()
-        .zip(1..)
-        .any(|((version, _), expected)| *version != expected)
-    {
+    if files.windows(2).any(|pair| pair[0].0 == pair[1].0) {
         return Err(Error::MigrationOrder);
     }
     Ok(files.into_iter().map(|(_, path)| path).collect())
 }
 
 /// Apply one ordered SQL file, or confirm that an exact retry is already recorded.
+///
+/// `strict` demands the next number; a whole-directory run only demands ascending versions
+/// because retired numbers leave gaps.
 pub(super) async fn apply(
     connection: &mut PgConnection,
     reference: &Reference,
     path: &Path,
+    strict: bool,
 ) -> Result<i64, Error> {
     let version = migration_version(path)?;
     let bytes = read_bounded(path.to_path_buf())?;
@@ -174,7 +173,7 @@ pub(super) async fn apply(
             Err(Error::MigrationChecksum)
         };
     }
-    if current_version.checked_add(1) != Some(version) {
+    if strict && current_version.checked_add(1) != Some(version) {
         return Err(Error::MigrationOrder);
     }
 

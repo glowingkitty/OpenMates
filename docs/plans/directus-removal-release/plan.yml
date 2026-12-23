@@ -1,0 +1,64 @@
+schema_version: 2
+profile: concise
+id: directus-removal-release
+title: One release that removes Directus and moves production to the Rust data layer by itself
+status: approved
+goal: >-
+  "Ensure that the migration is completed, nothing of Directus remains, no user data are lost,
+  and that with the next pull request we have an automatic switch to the new Rust implementation,
+  without risking any data loss." (owner, 23 Dec). Production moves over on the normal server
+  update, with no area-by-area switching by hand. Merging to main and the production update need
+  the owner's explicit yes.
+scope:
+  - >-
+    Measure first, before Directus leaves dev: Directus against the Rust data layer on the same E2B
+    machine, same seeded data, same requests (the items-gateway parity cases flagged hot plus the main
+    writes), repeated runs. Report p50/p95/p99 per request, throughput at 1/8/32 workers, container
+    start time, memory idle and under load, CPU, and end-to-end login, open chat and send message.
+    Report anything that got slower.
+  - >-
+    Schema without Directus: the versioned owner `openmates-schema` (data-layer image) replaces the
+    `cms-setup` job. A committed baseline (catalog plus schema dump captured from the current
+    cms-setup output, including the directus_* tables the app still uses: directus_users is the users
+    table) initialises an empty database; existing databases are stamped once; the numbered
+    migrations run with `apply-all` (one transaction, advisory lock). The first-invite seeding moves
+    into it. A CI check refuses schema YAML or setup SQL changes and fails if `cms`/Directus returns.
+  - >-
+    Port what still binds to Directus: the unconditional admin-token callers, `/users` writes outside
+    the account writers (device management, user lookup), the embed-version archive transaction,
+    the startup pings (wait-for-vault.sh, main.py), the runtime health verifier, deploy/backup
+    tooling (sessions.py backup, admin sidecar update extras), dev and test scripts that log in as
+    the Directus admin, and the items-gateway catalog reads of directus_fields/directus_collections
+    (served from the committed catalog so new tables need no Directus metadata).
+  - >-
+    Remove Directus from the release: the `cms` and `cms-setup` services in every compose file (dev,
+    production, self-hosting templates in the CLI and TUI), the Directus image builds and publishing,
+    the extensions, setup scripts and YAML, the Python rollback branches and per-area switches
+    (Rust becomes the only path), CMS env vars and secrets, dependencies, tests and docs.
+    Directus's own tables stay untouched in this release so the previous version can still start;
+    dropping them is a later step with the owner's yes. Back up before removing any dev database
+    content; delete no user or production data.
+  - >-
+    Automatic switch on the server update, in fixed order: preflight (Postgres reachable, schema as
+    expected, enough disk, a recent restorable backup), a short write pause with drained queues,
+    row counts and checksums per table (encrypted fields byte for byte), add-only migrations, start
+    the Rust layer, live read and write checks per area, re-check counts and checksums, then stop
+    Directus. Any failure restores the previous version by itself and reports.
+  - >-
+    Rehearse on E2B with a production-like copy of synthetic data: update, a failure in the middle,
+    automatic rollback, update again; plus a self-hosted install from the current release updated to
+    this one.
+  - >-
+    Production backups: a read-only check of which database backups exist, the newest age and the
+    last tested restore, reported to the owner. A recent restorable backup is a preflight condition.
+decisions:
+  - Migrations in this release only add; they never drop, rename or rewrite user data.
+  - Same Postgres, same tables; the cms-database service (Postgres) stays and only its name may change later.
+  - The six older E2E failures that also fail on Directus stay tracked in their own Tasks and do not block this.
+  - Another project has CI priority until 40C3; this work keeps its CI use small.
+verification:
+  - Measurement report with conditions committed under docs/plans/directus-removal-release/.
+  - Dev cold start with no Directus container and no cms-setup; core E2E flows on the isolated stack without Directus.
+  - Data-layer parity and schema CI green; repository search and CI rule show no Directus runtime dependency.
+  - E2B rehearsal logs for update, mid-failure rollback, re-update and self-host upgrade, with row-count and checksum equality.
+  - Read-only production backup report.

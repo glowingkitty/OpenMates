@@ -51,7 +51,8 @@ async def get_recent_users(directus_service: DirectusService, count: int = 1) ->
     logger.info(f"Fetching {count} most recent users from Directus...")
     
     # Ensure we have admin token for accessing users
-    await directus_service.ensure_auth_token(admin_required=True)
+    from backend.core.api.app.services.directus import items_gateway_routing
+    await items_gateway_routing.prefetch_legacy_credentials(directus_service)
     if not directus_service.admin_token:
         logger.error("Failed to get admin token for fetching users")
         return []
@@ -164,7 +165,7 @@ def format_user_display(user_data: Dict[str, Any], index: int = 0) -> str:
         try:
             dt = datetime.fromisoformat(date_created.replace('Z', '+00:00'))
             date_created_str = dt.strftime("%Y-%m-%d %H:%M:%S UTC")
-        except:
+        except (ValueError, AttributeError):
             date_created_str = str(date_created)
     
     last_access_str = "Never"
@@ -172,7 +173,7 @@ def format_user_display(user_data: Dict[str, Any], index: int = 0) -> str:
         try:
             dt = datetime.fromisoformat(last_access.replace('Z', '+00:00'))
             last_access_str = dt.strftime("%Y-%m-%d %H:%M:%S UTC")
-        except:
+        except (ValueError, AttributeError):
             last_access_str = str(last_access)
     
     # Build display string
@@ -183,7 +184,7 @@ def format_user_display(user_data: Dict[str, Any], index: int = 0) -> str:
         lines.append(f"{'='*80}")
     else:
         lines.append(f"\n{'='*80}")
-        lines.append(f"MOST RECENT USER")
+        lines.append("MOST RECENT USER")
         lines.append(f"{'='*80}")
     
     lines.append(f"User ID:        {user_id}")
@@ -191,55 +192,55 @@ def format_user_display(user_data: Dict[str, Any], index: int = 0) -> str:
     lines.append(f"Admin:          {is_admin}")
     lines.append(f"Status:         {user_data.get('status', 'N/A')}")
     lines.append(f"Role:           {user_data.get('role', 'N/A')}")
-    lines.append(f"")
+    lines.append("")
     lines.append(f"Created:        {date_created_str}")
     lines.append(f"Last Access:    {last_access_str}")
     lines.append(f"Last Online:    {user_data.get('last_online_timestamp', 'N/A')}")
-    lines.append(f"")
+    lines.append("")
     lines.append(f"Credits:        {user_data.get('credits', 0)}")
     lines.append(f"Gifted Credits: {user_data.get('gifted_credits_for_signup', 0)}")
     lines.append(f"Invoice Counter: {user_data.get('invoice_counter', 0)}")
-    lines.append(f"")
+    lines.append("")
     lines.append(f"Language:       {user_data.get('language', 'en')}")
     lines.append(f"Dark Mode:      {user_data.get('darkmode', False)}")
     lines.append(f"2FA Enabled:    {bool(user_data.get('encrypted_tfa_secret'))}")
     if user_data.get('tfa_app_name'):
         lines.append(f"2FA App:        {user_data.get('tfa_app_name')}")
-    lines.append(f"")
+    lines.append("")
     lines.append(f"Account ID:     {user_data.get('account_id', 'N/A')}")
     lines.append(f"Vault Key ID:   {user_data.get('vault_key_id', 'N/A')}")
     lines.append(f"Vault Key Ver:  {user_data.get('vault_key_version', 'N/A')}")
-    lines.append(f"")
+    lines.append("")
     
     # Subscription info
     if user_data.get('stripe_customer_id') or user_data.get('stripe_subscription_id'):
-        lines.append(f"Subscription:")
+        lines.append("Subscription:")
         lines.append(f"  Customer ID:  {user_data.get('stripe_customer_id', 'N/A')}")
         lines.append(f"  Subscription: {user_data.get('stripe_subscription_id', 'N/A')}")
         lines.append(f"  Status:       {user_data.get('subscription_status', 'N/A')}")
         lines.append(f"  Credits:      {user_data.get('subscription_credits', 'N/A')}")
         lines.append(f"  Currency:     {user_data.get('subscription_currency', 'N/A')}")
         lines.append(f"  Next Billing: {user_data.get('next_billing_date', 'N/A')}")
-        lines.append(f"")
+        lines.append("")
     
     # Auto top-up info
     if user_data.get('auto_topup_low_balance_enabled'):
-        lines.append(f"Auto Top-up:")
+        lines.append("Auto Top-up:")
         lines.append(f"  Enabled:      {user_data.get('auto_topup_low_balance_enabled', False)}")
         lines.append(f"  Threshold:    {user_data.get('auto_topup_low_balance_threshold', 'N/A')}")
         lines.append(f"  Amount:       {user_data.get('auto_topup_low_balance_amount', 'N/A')}")
         lines.append(f"  Currency:     {user_data.get('auto_topup_low_balance_currency', 'N/A')}")
-        lines.append(f"")
+        lines.append("")
     
     # Profile image
     if user_data.get('profile_image_url'):
         lines.append(f"Profile Image:  {user_data.get('profile_image_url')}")
-        lines.append(f"")
+        lines.append("")
     
     # Last opened
     if user_data.get('last_opened'):
         lines.append(f"Last Opened:    {user_data.get('last_opened')}")
-        lines.append(f"")
+        lines.append("")
     
     # Lookup hashes count
     lookup_hashes = user_data.get('lookup_hashes', [])

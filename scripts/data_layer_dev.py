@@ -121,6 +121,7 @@ EVERYDAY_WRITE_COLLECTIONS = FILES_COLLECTIONS + "," + ",".join("""
     workspace_change_archives signup_funnel_daily workflow_chat_deliveries daily_inspiration_defaults
     account_imports browser_runs cold_archive_manifests cold_archive_parts embed_diffs
     live_item_snapshots team_data_exports user_task_archives
+    invite_codes newsletter_subscribers newsletter_deliveries safety_audit_log
 """.split())
 WORKFLOW_WRITE_COLLECTIONS = (
     "workflow_assistant_proposals,workflow_chat_notifications,workflow_encrypted_blobs,workflow_input_events,"

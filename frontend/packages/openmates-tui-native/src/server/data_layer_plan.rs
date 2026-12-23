@@ -342,3 +342,51 @@ fn active_dependents(catalog: &Catalog, area: &Area, env: &BTreeMap<String, Stri
     found.sort();
     found
 }
+
+/// Routing settings that put every routed area on the Rust data layer.
+///
+/// Used by the Directus cutover, where the release has no switches left and
+/// every area must end on rust. Areas that switch through a database flag are
+/// skipped (the caller flips them in SQL). Areas that already match are left
+/// alone; base areas are applied before the areas that require them.
+///
+/// # Errors
+/// Returns the first `PlanError` that remains after every area got a turn,
+/// for example an area that is not provisioned.
+pub(super) fn plan_all_rust(
+    catalog: &Catalog,
+    env: &BTreeMap<String, String>,
+    configured: &BTreeSet<String>,
+    applied: &BTreeSet<String>,
+) -> Result<BTreeMap<String, String>, PlanError> {
+    let mut working = env.clone();
+    let mut all = BTreeMap::new();
+    let mut pending: Vec<&Area> = catalog
+        .areas
+        .iter()
+        .filter(|a| !a.is_database_flag() && !is_active(a, env))
+        .collect();
+    // Each pass resolves at least the areas whose base is done; a pass with no
+    // progress means a real refusal, reported from the first stuck area.
+    while !pending.is_empty() {
+        let mut stuck = Vec::new();
+        let mut first_error = None;
+        for area in &pending {
+            match plan_switch(catalog, &area.name, "rust", &working, configured, applied) {
+                Ok(planned) => {
+                    working.extend(planned.changes.clone());
+                    all.extend(planned.changes);
+                }
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                    stuck.push(*area);
+                }
+            }
+        }
+        if stuck.len() == pending.len() {
+            return Err(first_error.unwrap_or_else(|| PlanError::UnknownArea(String::new())));
+        }
+        pending = stuck;
+    }
+    Ok(all)
+}

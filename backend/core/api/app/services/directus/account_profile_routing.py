@@ -30,6 +30,11 @@ _SETTINGS_FIELDS = frozenset({
     "default_ai_model_complex", "default_ai_model_most_demanding",
     "consent_withdrawal_waiver_timestamp", "consent_mates_default_settings",
     "consent_privacy_and_apps_default_settings", "default_app_skill_models", "ui_font",
+    "backup_reminder_dismissed_at", "learning_mode_activated_at", "learning_mode_age_group",
+    "learning_mode_collaborative_build", "learning_mode_passcode_hash",
+    "learning_mode_deactivation_blocked_until", "storage_last_billed_at", "storage_billing_failures",
+    "voice_processing_ack_v2_at", "voice_google_processing_ack_v1_at", "debug_logging_opted_in",
+    "console_log_forwarding_opted_out",
 })
 _BILLING_FIELDS = frozenset({
     "encrypted_credit_balance", "encrypted_gifted_credits_for_signup", "gifted_credits_for_signup",

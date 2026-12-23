@@ -279,7 +279,8 @@ async def handle_focus_mode_rejected(
                 cache_service = CacheService()
             if not directus_service:
                 directus_service = DirectusService()
-                await directus_service.ensure_auth_token()
+                from backend.core.api.app.services.directus import items_gateway_routing
+                await items_gateway_routing.prefetch_legacy_credentials(directus_service)
             if not encryption_service:
                 encryption_service = EncryptionService()
 

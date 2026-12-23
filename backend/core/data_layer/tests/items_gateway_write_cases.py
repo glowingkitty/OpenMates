@@ -54,6 +54,8 @@ WRITE_COLLECTIONS = (
     # Migration 0097: the last everyday tables written through Directus REST.
     "account_imports", "browser_runs", "cold_archive_manifests", "cold_archive_parts", "embed_diffs",
     "live_item_snapshots", "team_data_exports", "user_task_archives",
+    # Migration 0107: invite codes, newsletters, safety audit log, server admins.
+    "invite_codes", "newsletter_subscribers", "newsletter_deliveries", "safety_audit_log",
     # Workflow repository and notification outbox item mutations.
     "workflow_assistant_proposals", "workflow_chat_notifications", "workflow_encrypted_blobs", "workflow_input_events",
     "workflow_input_mutations", "workflow_input_sessions", "workflow_runs",
