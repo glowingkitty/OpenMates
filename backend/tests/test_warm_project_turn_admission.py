@@ -27,7 +27,6 @@ from backend.core.api.app.services.project_warm_worker import WarmProjectSession
     {"client_context_pending": False},
     {"team_id": str(uuid4())},
     {"is_incognito": True},
-    {"voice_mode": True},
     {"is_focus_mode_continuation": True},
     {"is_async_skill_continuation": True},
     {"admission_context": {"context_revision": "server-admission-v1", "active_project_id": str(uuid4())}},

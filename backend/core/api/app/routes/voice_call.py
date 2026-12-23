@@ -392,6 +392,9 @@ def _first_party_voice_request(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Origin not allowed")
 
 
+_warm_lease_tasks: set[asyncio.Task[bool]] = set()
+
+
 @router.get("/settings/voice-processing-ack", include_in_schema=False)
 @limiter.limit("30/minute")
 async def get_processing_ack(
@@ -1209,6 +1212,12 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         )
         cleanup_tracking_started = True
         cleanup_eligible = cleanup_state.get("eligible") is True
+        # Lease a warm reply worker for this chat so the call's turns skip cold start (background, optional).
+        from backend.core.api.app.services.project_warm_activation import request_warm_chat_session
+        lease_task = asyncio.create_task(request_warm_chat_session(
+            websocket.app.state.cache_service, user_id=user_id, chat_id=chat_id))
+        _warm_lease_tasks.add(lease_task)
+        lease_task.add_done_callback(_warm_lease_tasks.discard)
         stage = "session"
         logger.info("Voice call start stage=%s call_id=%s elapsed_ms=%d", stage, call_id,
                     (time.monotonic() - accepted_at) * 1000)

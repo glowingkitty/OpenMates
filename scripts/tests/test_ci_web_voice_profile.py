@@ -112,3 +112,18 @@ def test_web_voice_evidence_requires_the_workflow_sha_and_its_own_runtime():
     assert ci_results.green_e2e_source_and_egress_verified(evidence, job, expected_harness_commit=workflow)
     evidence["real_inference_profile"] = "codex-real-inference"
     assert not ci_results.green_e2e_source_and_egress_verified(evidence, job, expected_harness_commit=workflow)
+
+
+# contract-test: tooling
+def test_production_path_case_turns_the_dev_warm_chat_transport_off(monkeypatch):
+    from scripts.ci_worker_benchmark import BENCHMARK_CASES, PRODUCTION_PATH_CASE, VOICE_SPEC
+
+    assert (VOICE_SPEC, PRODUCTION_PATH_CASE) in BENCHMARK_CASES
+    default = ci.compose_profile("a" * 40, real_inference=True, codex_web_voice=True)["services"]
+    monkeypatch.setenv("CI_CASE_TITLE", PRODUCTION_PATH_CASE)
+    services = ci.compose_profile("a" * 40, real_inference=True, codex_web_voice=True)["services"]
+    for name in ("api", "ai-worker", "speech-worker"):
+        assert "OPENMATES_DEV_WARM_PROJECT_TRANSPORT" not in default[name]["environment"]
+        assert services[name]["environment"]["OPENMATES_DEV_WARM_PROJECT_TRANSPORT"] == "false"
+        assert services[name]["environment"]["OPENMATES_FAST_VOICE_ENABLED"] == "1"
+    assert ci.verify_web_voice_services(services)

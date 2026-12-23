@@ -790,7 +790,7 @@ specifications:
     version: 7
     status: approved
     path: features/chats
-    fingerprint: 1f9e17197357a19b0d6ca063f5bf1346b90318993b646c1708a605ec0d336334
+    fingerprint: 378b5955112522decdd7b3d806d398b6c92afa9adc28c203e6a5a30d656c5d1b
     required_applies_to:
     - cli
     - gui.web
@@ -1209,7 +1209,7 @@ specifications:
     version: 32
     status: draft
     path: features/video-call
-    fingerprint: 2091b3deafb3faec89ab8ed2e602abd6aaeaefda37ca085b8bbaad7fb187c2ca
+    fingerprint: bd529f1ad0f7bbb71b75e6f21fa8aff6ecbf080df7cbffb5815c9636427df163
     required_applies_to:
     - gui.web
     - gui.apple
@@ -10934,7 +10934,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: behavior
-    fingerprint: 9cde2ce71a94363f133f8f1d6b48d5bb1973e94297970dcdd2c710d5b76d344b
+    fingerprint: 188bf92e7db76317e34893fdd7535cafc75e864c4b146dfffce7b561c06cd70b
     required_applies_to:
     - cli
     - gui.web
@@ -17421,7 +17421,7 @@ assertions:
     specification: feature.video-call@32
     specification_id: feature.video-call
     type: behavior
-    fingerprint: bfab4693363731c9e185c5d7eaf373b5fc7e0db81dcf31c1415f70aa0fafd1bd
+    fingerprint: 342e646f6b5f383b3227dc450d9c5b6325af73e1d87ed478b6e9bdf0558fac8d
     required_applies_to:
     - gui.web
     - gui.apple

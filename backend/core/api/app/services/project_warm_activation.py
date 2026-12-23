@@ -20,6 +20,7 @@ from uuid import UUID
 from redis.exceptions import RedisError
 
 from backend.core.api.app.services.project_warm_session_directory import (
+    WarmChatScope,
     WarmProjectScope,
     WarmProjectSessionDirectory,
 )
@@ -78,4 +79,33 @@ async def request_warm_project_session(cache: Any, *, user_id: str, chat_id: str
         str(scope.owner_id), str(scope.chat_id), str(scope.project_id), str(scope.activation_id), keep,
     ], queue="app_ai")
     logger.info("[project_edit] stage=warm_up_requested keep=%s", keep)
+    return True
+
+
+async def request_warm_chat_session(cache: Any, *, user_id: str, chat_id: str) -> bool:
+    """Ask a worker to lease this saved chat when a voice call starts; idempotent and non-blocking."""
+    from backend.apps.ai.tasks.warm_project_turn import warm_chat_transport_enabled
+
+    if not warm_chat_transport_enabled():
+        return False
+    try:
+        scope = WarmChatScope(UUID(user_id), UUID(chat_id))
+    except ValueError:
+        return False
+    if not (scope.owner_id.int and scope.chat_id.int):
+        return False
+    try:
+        redis = await cache.client
+        if redis is None or await WarmProjectSessionDirectory(redis).locate(scope) is not None:
+            return False
+        marker = _DEBOUNCE_PREFIX + "chat:" + scope.key.rsplit(":", 1)[-1]
+        if not await redis.set(marker, "1", nx=True, ex=WARM_UP_DEBOUNCE_SECONDS):
+            return False
+    except RedisError as error:
+        logger.info("[warm_chat_session] lease request unavailable cause=%s", type(error).__name__)
+        return False
+    from backend.apps.ai.tasks.warm_project_session_task import WARM_CHAT_SESSION_TASK
+    from backend.core.api.app.tasks.celery_config import app as celery_app
+
+    celery_app.send_task(WARM_CHAT_SESSION_TASK, args=[user_id, chat_id], queue="app_ai")
     return True

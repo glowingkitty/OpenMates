@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 
 _EXCLUDED = (
-    "team_id", "team_id_hash", "is_external", "is_anonymous", "is_incognito", "voice_mode",
+    "team_id", "team_id_hash", "is_external", "is_anonymous", "is_incognito",
     "is_sub_chat", "is_sub_chat_continuation", "is_async_skill_continuation", "is_focus_mode_continuation",
     "is_app_settings_memories_continuation", "is_connected_account_permission_continuation",
     "is_e2b_upload_consent_continuation", "active_project_focus", "active_input_parallel_source",

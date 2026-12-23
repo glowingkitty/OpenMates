@@ -33,6 +33,7 @@ const CASES = new Map([
   ['worker benchmark standard', 'standard'],
 ]);
 const CASE_TITLE = process.env.CI_CASE_TITLE ?? '';
+const PRODUCTION_PATH_CASE = 'voice turn on the production path without the warm chat transport';
 const TEXT_ONLY = CASE_TITLE.startsWith('worker benchmark text ');
 const BENCHMARK = CASES.get(CASE_TITLE.replace('worker benchmark text ', 'worker benchmark '));
 const concurrentAccountState = declareTestState({
@@ -621,6 +622,10 @@ if (TEXT_ONLY && BENCHMARK === 'baseline') {
 } else if (BENCHMARK === 'standard') {
   // contract-test: tooling
   test('worker benchmark standard', exerciseVoice);
+} else if (CASE_TITLE === PRODUCTION_PATH_CASE) {
+  // The same turn with the dev-only warm chat transport off, as production runs it.
+  // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,video-call.audio.complete-turn-admission,video-call.audio.authenticated-playback-socket,assistant-speech.safety.provider-after-approval
+  test(PRODUCTION_PATH_CASE, exerciseVoice);
 } else {
   // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,video-call.audio.complete-turn-admission,video-call.audio.authenticated-playback-socket,assistant-speech.safety.provider-after-approval
   test('a real signed-in web voice turn plays audible speech and keeps its encrypted chat for the typed follow-up', exerciseVoice);

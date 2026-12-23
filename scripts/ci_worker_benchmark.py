@@ -5,7 +5,11 @@ from copy import deepcopy
 VOICE_SPEC = "real-inference-web-voice-processing.spec.ts"
 CASES = {f"worker benchmark {name}": name for name in ("baseline", "lite", "standard")}
 TEXT_CASES = {f"worker benchmark text {mode}": mode for mode in CASES.values()}
-BENCHMARK_CASES = frozenset((VOICE_SPEC, title) for title in CASES.keys() | TEXT_CASES.keys())
+# The voice turn as production runs it: the dev-only warm chat transport off.
+PRODUCTION_PATH_CASE = "voice turn on the production path without the warm chat transport"
+BENCHMARK_CASES = frozenset(
+    (VOICE_SPEC, title) for title in CASES.keys() | TEXT_CASES.keys() | {PRODUCTION_PATH_CASE}
+)
 
 CORE = "persistence,health_check,server_stats,demo,e2e_tests,push,leaderboard"
 GENERAL = ("email", "user_init", "reminder", "app_social_media")

@@ -2169,6 +2169,8 @@ def compose_profile(
                     CI="true", OPENMATES_CI_ISOLATED="1", OPENMATES_CI_REAL_WEB_VOICE="1",
                     **REAL_WEB_VOICE_FAST_PATH,
                 )
+                if os.environ.get("CI_CASE_TITLE") == benchmark.PRODUCTION_PATH_CASE:
+                    service["environment"]["OPENMATES_DEV_WARM_PROJECT_TRANSPORT"] = "false"
         elif not codex_real_inference:
             # Image skills and Code Run jobs (a Project turn's test run) run on
             # a separate worker so the AI worker can wait for their same-turn

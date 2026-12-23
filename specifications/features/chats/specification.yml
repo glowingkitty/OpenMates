@@ -244,7 +244,7 @@ assertions:
   depends_on: [examples.immediate_admission]
 - id: chats.send.warm-personal-worker
   type: behavior
-  must: In development, an eligible saved Personal chat can reuse the same worker for its next turn within three idle minutes, subject to a hard server limit. The worker claims the exact durable turn again, validates current scope and credit, and completes preprocessing before requesting the main reply. The warm lease retains no prior message or authorization data. A missing, expired or unavailable lease leaves the ordinary delivery path available.
+  must: In development, an eligible saved Personal chat can reuse the same worker for its next turn within three idle minutes, subject to a hard server limit. The worker claims the exact durable turn again, validates current scope and credit, and completes preprocessing before requesting the main reply. The warm lease retains no prior message or authorization data. Voice-call turns of a saved Personal chat may use the same worker, and a call start asks a worker to lease the chat in the background so the first turn benefits too, only where this transport is enabled. A missing, expired or unavailable lease leaves the ordinary delivery path available.
   depends_on: [examples.immediate_admission]
 - id: chats.titles.first-message-fallback
   type: behavior
