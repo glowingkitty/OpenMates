@@ -10,6 +10,9 @@ REH_OLD_ROOT="${REHEARSAL_OLD_ROOT:-/tmp/openmates-rehearsal-old}"
 REH_OLD_CLI="$REH_OLD_ROOT/target/release/openmates"
 REH_STATUS="$REH_INSTALL/.openmates/core-update-status.json"
 mkdir -p "$REH_RESULTS"
+# Step output stays in the private installer log; the failing line goes to the results.
+set -E
+trap 'printf "%s:%s: %s\n" "$(basename "$0")" "$LINENO" "$BASH_COMMAND" >> "$REH_RESULTS/rehearsal-errors.txt"' ERR
 
 old_cli() { "$REH_OLD_CLI" --state-dir "$NATIVE_STATE_DIR" "$@"; }
 new_cli() { "$NATIVE_CLI_PATH" --state-dir "$NATIVE_STATE_DIR" "$@"; }
@@ -17,6 +20,13 @@ new_cli() { "$NATIVE_CLI_PATH" --state-dir "$NATIVE_STATE_DIR" "$@"; }
 # psql inside the cms-database container; flags and SQL come from arguments or stdin.
 rh_psql() {
   docker exec -i cms-database sh -c 'exec psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh "$@"
+}
+
+# Applied versioned migrations; 0 before the first one. Two queries: Postgres resolves
+# table names when it parses a statement, so a guarded subquery on a missing table fails.
+rh_migration_rows() {
+  if [ -z "$(rh_psql -At -c "SELECT to_regclass('openmates_schema.migrations')")" ]; then echo 0; return; fi
+  rh_psql -At -c "SELECT count(*) FROM openmates_schema.migrations"
 }
 
 rh_health() { curl -fsS --max-time 5 http://localhost:8000/v1/health > /dev/null; }

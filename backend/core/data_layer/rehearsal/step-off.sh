@@ -6,14 +6,14 @@ export OPENMATES_SKIP_IMAGE_PULL=1 OPENMATES_SKIP_RUNTIME_MONITORING=1
 unset OPENMATES_CUTOVER_FAIL_AT
 rh_env_is OPENMATES_DATA_BACKEND rust && exit 1
 
-migrations_before="$(rh_psql -At -c "SELECT CASE WHEN to_regclass('openmates_schema.migrations') IS NULL THEN 0 ELSE (SELECT count(*) FROM openmates_schema.migrations) END")"
+migrations_before="$(rh_migration_rows)"
 rh_update off
 rh_update_completed || { echo "switch-off update failed rc=$RH_RC"; exit 1; }
 rh_wait_health 300
 rh_container_running cms
 rh_not_running data-layer
 test ! -e "$REH_INSTALL/.openmates/data-backend-rust.json"
-migrations_after="$(rh_psql -At -c "SELECT CASE WHEN to_regclass('openmates_schema.migrations') IS NULL THEN 0 ELSE (SELECT count(*) FROM openmates_schema.migrations) END")"
+migrations_after="$(rh_migration_rows)"
 test "$migrations_before" = "$migrations_after"
 profiles_now="$(grep "^COMPOSE_PROFILES=" "$REH_INSTALL/.env" | cut -d= -f2-)"
 test "$profiles_now" = "$(cat "$REH_RESULTS/rehearsal-compose-profiles.txt")"
