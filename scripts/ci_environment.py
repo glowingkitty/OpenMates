@@ -437,7 +437,10 @@ PRIVATE_CLOUD_OVERLAY_ENV = {
 # Dev and production (official cloud) run signed-in calls on the fast voice
 # path; the self-hosted CI stack would otherwise time the legacy path. The
 # opening route uses the simple test-model tier, never another provider.
-REAL_WEB_VOICE_FAST_PATH = {"OPENMATES_FAST_VOICE_ENABLED": "1", "OPENMATES_FAST_VOICE_MODEL": "haiku"}
+REAL_WEB_VOICE_FAST_PATH = {
+    "OPENMATES_FAST_VOICE_ENABLED": "1", "OPENMATES_FAST_VOICE_MODEL": "haiku",
+    "OPENMATES_FAST_VOICE_EARLY_OPENING": "1",
+}
 PRIVATE_CLOUD_FRONTEND_URLS = "http://localhost:5173,https://app.dev.openmates.org"
 PROVIDER_KEY_ALIASES = frozenset(
     {

@@ -24,6 +24,8 @@ from backend.apps.audio.assistant_speech.realtime_turn import (
 )
 from backend.apps.audio.assistant_speech.voice_profiles import resolve_assistant_voice_profile
 from backend.core.api.app.services.sub_chat_orchestration_service import SubChatOrchestrationProtocolError
+from backend.shared.python_utils.chat_orchestration_spawns import OrchestrationError
+from backend.shared.python_utils.fast_voice_settings import early_call_opening_enabled
 from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
 from backend.core.api.app.utils.server_mode import is_payment_enabled
 from backend.shared.providers.elevenlabs.call_realtime import ElevenLabsCallSocket
@@ -37,8 +39,18 @@ _ASSISTANT_ID = re.compile(r"[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f
 _LANGUAGE = re.compile(r"[a-z]{2}")
 _WARM_PROVIDER_MAX_AGE = 45
 _MAX_PREPARED_PROVIDERS = 3
+_EARLY_OPENING_RECEIPT_WAIT = 10.0
+_PREFIX_RECORD_ATTEMPTS = 3
+_PREFIX_RECORD_BACKOFF = 0.1
 active_warm_speech: dict[str, WarmCallSpeech] = {}
 logger = logging.getLogger(__name__)
+
+
+async def _marked(awaitable: Awaitable[Any], mark: str) -> Any:
+    """Await one parallel opening gate and mark when it resolved (dev/CI turn timeline)."""
+    result = await awaitable
+    turn_timeline.mark(mark)
+    return result
 
 
 @dataclass(frozen=True)
@@ -221,30 +233,39 @@ class WarmCallSpeech:
             turn_timeline.mark("voice_call_scope_history_requires_preprocessing")
             return
         turn_timeline.mark("voice_call_scope_admitted")
+        early = early_call_opening_enabled()
+        receipt = self._admission_receipt(turn_id)
         try:
             turn_timeline.mark("voice_call_opening_jev_start")
             async with asyncio.timeout(1):
                 # Lifecycle notices and earlier replies can advance the chat
                 # after call startup. Accept only this turn's encrypted
                 # preflight receipt, independently of the catalog/cache.
-                decision, opening, committed_version = await asyncio.gather(
-                    decide_call_opening(
+                gates = [
+                    _marked(decide_call_opening(
                         history=history, previous_category=fields.get("mate_category"), mates_by_category=self._mates,
                         language=self._language, wellbeing_scores=fields.get("wellbeing_scores"),
                         secrets=self._secrets, telemetry_id=turn_id,
-                    ),
-                    asyncio.shield(final[1]),
-                    self._admission_receipt(turn_id),
-                )
+                    ), "voice_call_opening_decided"),
+                    _marked(asyncio.shield(final[1]), "voice_call_opening_drafted"),
+                ]
+                if early:
+                    decision, opening = await asyncio.gather(*gates)
+                    committed_version = None
+                else:
+                    decision, opening, committed_version = await asyncio.gather(
+                        *gates, _marked(receipt, "voice_call_opening_receipt"),
+                    )
         except (DecisionProviderError, TimeoutError, ValueError, RuntimeError, OSError):
             turn_timeline.mark("voice_call_opening_jev_unavailable")
             return
         finally:
             turn_timeline.mark("voice_call_opening_jev_end")
-        if committed_version != expected_version + 1:
+        if not early and committed_version != expected_version + 1:
             turn_timeline.mark("voice_call_scope_version_unavailable")
             return
-        turn_timeline.mark("voice_call_encrypted_admission_verified")
+        if not early:
+            turn_timeline.mark("voice_call_encrypted_admission_verified")
         if decision is None:
             turn_timeline.mark("voice_call_opening_jev_withheld")
             return
@@ -273,11 +294,56 @@ class WarmCallSpeech:
         await tracker.enqueue_call_opening(f"{opening.text}\n\n")
         if track.has_queued_speech():
             turn_timeline.mark("voice_call_opening_enqueued")
-            await record_call_prefix(
-                cache=self._cache, encryption=self._encryption, user_id=self.identity.user_id,
-                chat_id=self.identity.chat_id, message_id=turn_id, task_id=assistant_id,
-                utterance=final[0], opening=opening,
-            )
+            # Record the heard sentence at once: the worker of this turn then
+            # keeps it as the start of its one message and never drafts or
+            # speaks a second opening. A turn whose save never lands has no
+            # worker, so the sentence is heard but absent from the chat.
+            await self._record_prefix(turn_id, assistant_id, final[0], opening)
+            if early:
+                watch = asyncio.create_task(self._watch_early_receipt(receipt, expected_version))
+                watch.add_done_callback(lambda done: done.cancelled() or done.exception())
+
+    @staticmethod
+    async def _watch_early_receipt(receipt: asyncio.Future[int | None], expected_version: int) -> bool:
+        """Observe the turn save after an early opening; never delays the call or its answer."""
+        if await WarmCallSpeech._early_receipt_matches(receipt, expected_version):
+            return True
+        turn_timeline.mark("voice_call_opening_unsaved")
+        logger.warning("Early call opening spoken but its turn save was not confirmed")
+        return False
+
+    @staticmethod
+    async def _early_receipt_matches(receipt: asyncio.Future[int | None], expected_version: int) -> bool:
+        """Wait a bounded time for the turn save and require the next chat version."""
+        try:
+            async with asyncio.timeout(_EARLY_OPENING_RECEIPT_WAIT):
+                committed = await asyncio.shield(receipt)
+        except TimeoutError:
+            return False
+        except asyncio.CancelledError:
+            if receipt.cancelled():
+                return False
+            raise
+        if committed != expected_version + 1:
+            return False
+        turn_timeline.mark("voice_call_encrypted_admission_verified")
+        return True
+
+    async def _record_prefix(self, turn_id: str, assistant_id: str, utterance: str, opening: VoiceOpening) -> None:
+        """Save the spoken opening for the worker, retrying transient store errors."""
+        for attempt in range(1, _PREFIX_RECORD_ATTEMPTS + 1):
+            try:
+                await record_call_prefix(
+                    cache=self._cache, encryption=self._encryption, user_id=self.identity.user_id,
+                    chat_id=self.identity.chat_id, message_id=turn_id, task_id=assistant_id,
+                    utterance=utterance, opening=opening,
+                )
+                return
+            except (RedisError, OrchestrationError, OSError, RuntimeError, ValueError, TypeError) as error:
+                logger.warning("Call prefix save failed attempt=%d category=%s", attempt, type(error).__name__)
+                if attempt < _PREFIX_RECORD_ATTEMPTS:
+                    await asyncio.sleep(_PREFIX_RECORD_BACKOFF * attempt)
+        turn_timeline.mark("voice_call_opening_prefix_unsaved")
 
     async def start_turn(
         self, turn_id: str, *, assistant_id: str, mate_id: str, language: str, source_version: int,

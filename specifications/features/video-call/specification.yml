@@ -386,7 +386,12 @@ assertions:
     the whole turn, including provider fallback. The general chat socket cannot relay negotiated PCM.
     The encrypted turn's admission and the opening's Jev checks run concurrently. The call starts its
     ordered speech track only when Jev passes and the same turn's encrypted admission receipt confirms
-    its committed version. For an eligible first-party Personal voice turn, the live call receives that
+    its committed version. With OPENMATES_FAST_VOICE_EARLY_OPENING set to 1, only the short opening may
+    play before that receipt. Jev on its exact text, the live call's permission and the funded credit check
+    still pass first. The heard sentence is recorded for the turn at once, so the turn's worker keeps it as
+    the start of its one message and never drafts or speaks a second opening; a failed record is retried.
+    If the turn's save never confirms, the sentence was heard but is absent from the chat, and no broken or
+    duplicated message results. The main answer keeps its normal admission and saving. For an eligible first-party Personal voice turn, the live call receives that
     durable receipt while the ordinary path binds its context and sends the client acknowledgement.
     The ordinary worker retains its authorization and encryption checks. One internal durable transaction
     verifies the current recovery protocol, admission pause, account and chat fences, existing wrapped key,

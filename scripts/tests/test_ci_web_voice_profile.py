@@ -53,6 +53,7 @@ def test_provider_credentials_need_all_four_separate_names_and_live_speech_worke
     for name in ("api", "ai-worker", "speech-worker"):
         environment = services[name]["environment"]
         assert environment["OPENMATES_FAST_VOICE_ENABLED"] == "1"
+        assert environment["OPENMATES_FAST_VOICE_EARLY_OPENING"] == "1"
         assert environment["OPENMATES_FAST_VOICE_MODEL"] == "haiku"
     assert "images-worker" not in services
     assert profile["networks"]["default"]["internal"] is True

@@ -1147,7 +1147,7 @@ Voice and video calls with the assistant, bound to an encrypted chat.
 | Watch | tested 8/8 | 8 pass · 0 fail · 0 not run · 0 no test | [WatchVoiceCallConsentUITests.swift](../../apple/OpenMatesWatchUITests/WatchVoiceCallConsentUITests.swift)<br>[WatchVoiceEvaluationUITests.swift](../../apple/OpenMatesWatchUITests/WatchVoiceEvaluationUITests.swift)<br>5 unit test file(s), e.g. [WatchVoiceCallToolCoordinatorTests.swift](../../apple/OpenMatesTests/WatchVoiceCallToolCoordinatorTests.swift), [WatchChatRuntimeTests.swift](../../apple/OpenMatesTests/WatchChatRuntimeTests.swift) |
 | CLI | — | — | — |
 | TUI | — | — | — |
-| REST API | partial 17/27 | 17 pass · 0 fail · 10 not run · 0 no test | [test_voice_call_protocol.py](../../backend/tests/test_voice_call_protocol.py)<br>[test_voice_call_admission.py](../../backend/tests/test_voice_call_admission.py)<br>[test_assistant_speech_audio_routing.py](../../backend/tests/test_assistant_speech_audio_routing.py)<br>36 unit test file(s), e.g. [test_voice_realtime_turn.py](../../backend/tests/test_voice_realtime_turn.py), [test_voice_status.py](../../backend/tests/test_voice_status.py) |
+| REST API | partial 17/27 | 17 pass · 0 fail · 10 not run · 0 no test | [test_voice_call_protocol.py](../../backend/tests/test_voice_call_protocol.py)<br>[test_voice_call_admission.py](../../backend/tests/test_voice_call_admission.py)<br>[test_assistant_speech_audio_routing.py](../../backend/tests/test_assistant_speech_audio_routing.py)<br>37 unit test file(s), e.g. [test_voice_realtime_turn.py](../../backend/tests/test_voice_realtime_turn.py), [test_voice_status.py](../../backend/tests/test_voice_status.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 

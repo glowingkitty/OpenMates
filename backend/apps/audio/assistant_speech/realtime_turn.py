@@ -402,6 +402,9 @@ class RealtimeSpeechTurn:
                 await self._credit_checks[index]
             if index == 0:
                 turn_timeline.mark("voice_tts_first_text")
+            elif index == 1:
+                # After a call opening, the second clause is the main answer's first.
+                turn_timeline.mark("voice_tts_second_text")
             index += 1
             await self._provider.append_text(text)
             offset = len(self._spoken_source)
