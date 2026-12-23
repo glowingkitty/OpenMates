@@ -67,6 +67,14 @@ jobs:
         # digest. Pull from Docker Hub to avoid ECR's anonymous data limit on
         # fresh GitHub runners while keeping the installed Compose image exact.
         run: |
+          if [[ "${RUNNER_NAME:-}" == openmates-e2b-* ]]; then
+            # Single-use E2B sandboxes start from the CI product-stack template,
+            # whose preloaded images this job never uses; without freeing them the
+            # self-host image builds run out of disk.
+            df -h /
+            docker system prune -af --volumes
+            df -h /
+          fi
           docker pull docker.io/openobserve/openobserve@sha256:67602a1801b0623cb41b2038374d2c93f843f667f126b94d1000aab6d0c7440f
           docker tag docker.io/openobserve/openobserve@sha256:67602a1801b0623cb41b2038374d2c93f843f667f126b94d1000aab6d0c7440f public.ecr.aws/zinclabs/openobserve:v0.70.0-rc3
 
