@@ -116,6 +116,9 @@ def e2b_registration(job: dict) -> dict | None:
     return json.loads(raw) if raw else None
 
 
+# Named exception to the E2B-only rule: prepare produces the sanitized schema bundle, which
+# ci_schema_bundle.require_runner() allows only on GitHub-hosted runners (a deliberate trust check).
+GITHUB_HOSTED_MODES = frozenset({"prepare"})
 E2B_WAIT_PHASE = "waiting for an E2B runner (GitHub-hosted Linux is off: owner rule, 23 Dec 2026)"
 
 
@@ -1534,7 +1537,7 @@ class Queue:
             for job in pending
             if runner_class(job) == "hosted"
             and (
-                (every_mode and job["mode"] not in APPLE_MODES)
+                (every_mode and job["mode"] not in APPLE_MODES | GITHUB_HOSTED_MODES)
                 or job.get("force_e2b")
                 or (
                     automatic
@@ -1901,7 +1904,8 @@ class Queue:
                         job["id"] == priority and job["mode"] in APPLE_MODES for job in pending
                     )
                     e2b_only = not hosted_linux_allowed()
-                    linux = [job for job in pending if job["mode"] not in APPLE_MODES and runner_class(job) == "hosted"]
+                    linux = [job for job in pending if job["mode"] not in APPLE_MODES | GITHUB_HOSTED_MODES
+                             and runner_class(job) == "hosted"]
                     e2b_first = linux if e2b_only else (pending if prefer_e2b else forced)
                     if e2b_first:
                         admitted = self.overflow_to_e2b(db, github, e2b_first, now, owners, priority, last_owner,
@@ -1911,12 +1915,12 @@ class Queue:
                         # Owner rule, 23 Dec 2026: GitHub runs only Apple jobs. A Linux job without an E2B
                         # runner waits and says so; it never falls back to a GitHub-hosted Linux runner.
                         for job in pending:
-                            if (job["mode"] not in APPLE_MODES and runner_class(job) == "hosted"
+                            if (job["mode"] not in APPLE_MODES | GITHUB_HOSTED_MODES and runner_class(job) == "hosted"
                                     and job.get("phase") != E2B_WAIT_PHASE):
                                 db.execute("UPDATE jobs SET phase=?,phase_updated=? WHERE id=?",
                                            (E2B_WAIT_PHASE, now, job["id"]))
                         pending = [job for job in pending
-                                   if job["mode"] in APPLE_MODES or runner_class(job) != "hosted"]
+                                   if job["mode"] in APPLE_MODES | GITHUB_HOSTED_MODES or runner_class(job) != "hosted"]
                     # The shared snapshot avoids polling once per caller.
                     # A failed or stale discovery never grants new slots.
                     snapshot = json.loads(self.metadata(db, "account_occupancy", "{}"))

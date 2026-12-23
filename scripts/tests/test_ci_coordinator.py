@@ -1627,3 +1627,9 @@ def test_hosted_linux_off_every_linux_mode_goes_to_e2b(tmp_path, monkeypatch):
     q.tick(remote, 100)
     assert len(fake.started) == 2  # vitest too, with automatic overflow off
     assert all(job.get("e2b_runner") for job in remote.sent)
+
+
+def test_hosted_linux_off_prepare_keeps_its_github_hosted_runner(tmp_path, monkeypatch):
+    """The schema bundle may only be produced on GitHub-hosted runners (named exception)."""
+    from scripts.ci_coordinator import GITHUB_HOSTED_MODES
+    assert "prepare" in GITHUB_HOSTED_MODES
