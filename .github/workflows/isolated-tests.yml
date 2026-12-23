@@ -2002,6 +2002,9 @@ jobs:
             subject/test-results/apple-ui/real-start/*/xcode.log
             subject/test-results/apple-ui/real-start/*/app.log
             subject/test-results/apple-ui/real-start/*/errors.txt
+            subject/test-results/apple-ui/real-start/*/load.log
+            subject/test-results/apple-ui/real-start/*/webkit-net.log
+            subject/test-results/apple-ui/real-start/*.png
           if-no-files-found: warn
       - name: Run private Apple startup benchmark
         if: startsWith(inputs.proof_video_profile, 'apple-startup:')

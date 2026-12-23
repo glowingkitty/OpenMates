@@ -20,7 +20,11 @@ final class WebShellRealStartUITests: XCTestCase {
     /// Composer accessible names: the start screen's "ask anything" placeholder button.
     private static let composer = NSPredicate(format:
         "label CONTAINS[c] 'ask anything' OR label CONTAINS[c] 'start a new chat' OR placeholderValue CONTAINS[c] 'ask anything'")
-    private static let usableWithin: TimeInterval = 30
+    /// How long a start may take before it counts as blank or stuck. Speed is judged
+    /// separately against the script's limits (about 1 s for a normal start). On the
+    /// GitHub simulator even Safari needs over 30 s to load the same site cold (run
+    /// 51438736536), so 30 s could not tell a stuck start from a slow runner.
+    private static let usableWithin: TimeInterval = 120
 
     // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.never-blank-start
     func testRealAppStartsUsableFromTheIcon() throws {
@@ -83,7 +87,11 @@ final class WebShellRealStartUITests: XCTestCase {
         while Date().timeIntervalSince(tapped) < Self.usableWithin {
             if composer.exists {
                 if seenMS == nil { seenMS = Int(Date().timeIntervalSince(tapped) * 1000) }
-                if composer.isHittable {
+                // While the page lays out, the element can exist without a usable frame and
+                // isHittable then fails the test (run 51438736536): only ask on screen.
+                let frame = composer.frame
+                let window = app.windows.firstMatch.frame
+                if !frame.isEmpty, window.intersects(frame), composer.isHittable {
                     usable = true
                     break
                 }

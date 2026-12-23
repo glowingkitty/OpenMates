@@ -160,7 +160,7 @@ run_case() { # <label> <xctestrun> <OpenMates.app>
     printf '%s exit=1 why=web interface could not be selected (interface.log)\n' "$label" >> "$OUT/rows.txt"; return
   fi
   local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
-  printf '=== case %s from %s\n' "$label" "$since" >> "$OUT/server.log"
+  printf 'case %s from %s\n' "$label" "$since" >> "$OUT/marks.txt"
   # The app's info lines (page ready, start guard) are kept only in memory unless
   # persisted: run 51429913393 lost them for every start but the last.
   xcrun simctl spawn "$UDID" log config --subsystem org.openmates.app --mode "level:info,persist:info" > /dev/null 2>&1 || true
@@ -293,12 +293,12 @@ verdict_now() { verdict "$1" > "$OUT/verdict.log" 2>&1; local c=$?; cat "$OUT/ve
 # slow as the app, the runner is; if Safari is fast, the app is.
 safari_baseline() {
   local since; since="$(date '+%H:%M:%S')"
-  printf '=== safari baseline from %s\n' "$since" >> "$OUT/server.log"
+  printf 'safari baseline from %s\n' "$since" >> "$OUT/marks.txt"
   xcrun simctl openurl "$UDID" "https://app.dev.openmates.org/" > "$OUT/safari.log" 2>&1 || true
   sleep 30
   xcrun simctl io "$UDID" screenshot "$OUT/safari-30s.png" >> "$OUT/safari.log" 2>&1 || true
   xcrun simctl terminate "$UDID" com.apple.mobilesafari >> "$OUT/safari.log" 2>&1 || true
-  printf 'safari opened at %s; requests and times are in server.log after the baseline marker\n' "$since" >> "$OUT/safari.log"
+  printf 'safari opened at %s; requests and times are in server.log from that time on\n' "$since" >> "$OUT/safari.log"
 }
 safari_baseline
 # New app only: clean install, normal second start, chat link. Reported at once.
