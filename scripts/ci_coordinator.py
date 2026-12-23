@@ -116,6 +116,15 @@ def e2b_registration(job: dict) -> dict | None:
     return json.loads(raw) if raw else None
 
 
+E2B_WAIT_PHASE = "waiting for an E2B runner (GitHub-hosted Linux is off: owner rule, 23 Dec 2026)"
+
+
+def hosted_linux_allowed() -> bool:
+    """GitHub-hosted Linux runners are off (owner, 23 Dec 2026: everything that needs no Mac runs on
+    E2B). Only the coordinator's own legacy tests switch them back on."""
+    return os.environ.get("OPENMATES_CI_ALLOW_HOSTED_LINUX") == "1"
+
+
 def runner_class(job: dict) -> str:
     # This must match isolated-tests.yml's runs-on expression.
     if job.get("e2b_runner"):
@@ -359,6 +368,31 @@ def _apple_shared_build_enabled(owner: str) -> bool:
     except ModuleNotFoundError:
         import ci_speedups
     return APPLE_SHARED_BUILD in ci_speedups.enabled(str(owner or ""))
+
+
+MAX_MAC_DROPS = 6
+
+
+def dropped_before_start(github, job, run) -> bool:
+    """True when GitHub cancelled every macOS job of a finished Apple run before any step ran.
+
+    Stopgap in the existing Python coordinator until its Rust replacement (owner, 23 Dec 2026:
+    dropped Mac jobs are resubmitted automatically, priority kept).
+    """
+    if (job["mode"] not in APPLE_MODES or run.get("status") != "completed"
+            or run.get("conclusion") == "success" or (job.get("mac_drops") or 0) >= MAX_MAC_DROPS
+            or not hasattr(github, "request")):
+        return False
+    try:
+        jobs = github.request(f"repos/{github.repo}/actions/runs/{run['id']}/jobs?per_page=100").get("jobs", [])
+    except Exception:  # noqa: BLE001 - unknown: let the normal result stand
+        return False
+    mac = [j for j in jobs if any(str(label).startswith("macos") for label in j.get("labels", []))
+           and j.get("conclusion") != "skipped"]
+    return bool(mac) and all(
+        j.get("conclusion") == "cancelled" and not j.get("runner_name")
+        and not any(step.get("conclusion") not in (None, "skipped") for step in j.get("steps", []))
+        for j in mac)
 
 
 class GitHubError(RuntimeError):
@@ -822,6 +856,7 @@ class Queue:
                 "data_layer_rust": "INTEGER NOT NULL DEFAULT 0",
                 # '' undecided, 'self' producer, 'solo' builds itself, else the producer's id.
                 "apple_producer": "TEXT NOT NULL DEFAULT ''",
+                "mac_drops": "INTEGER NOT NULL DEFAULT 0",
             }
             for name, definition in candidate_columns.items():
                 if name not in columns:
@@ -1483,7 +1518,7 @@ class Queue:
         return self.daily_max_active
 
     def overflow_to_e2b(
-        self, db, github, pending, now, owners, priority, last_owner
+        self, db, github, pending, now, owners, priority, last_owner, every_mode=False
     ) -> set[str]:
         """Start single-use E2B runners and return the admitted jobs.
 
@@ -1499,7 +1534,8 @@ class Queue:
             for job in pending
             if runner_class(job) == "hosted"
             and (
-                job.get("force_e2b")
+                (every_mode and job["mode"] not in APPLE_MODES)
+                or job.get("force_e2b")
                 or (
                     automatic
                     and job["mode"] in e2b_module().OVERFLOW_MODES
@@ -1697,6 +1733,17 @@ class Queue:
                                 ),
                             )
                             continue
+                        if matches and dropped_before_start(github, job, matches[0]):
+                            # GitHub cancelled every macOS job before a runner took it: no test
+                            # ran, so queue it again with a fresh token and its original place
+                            # (created time and any prerequisite priority are kept).
+                            db.execute(
+                                "UPDATE jobs SET state='queued',token=?,run_id=NULL,url=NULL,sent=NULL,"
+                                "mac_drops=mac_drops+1,phase='GitHub dropped the Mac job before it started; queued again',"
+                                "updated=?,error=NULL WHERE id=?",
+                                ("ci-" + uuid.uuid4().hex, now, job["id"]),
+                            )
+                            continue
                         if matches:
                             run = matches[0]
                             state = (
@@ -1853,10 +1900,23 @@ class Queue:
                     prefer_e2b = os.environ.get("OPENMATES_CI_PREFER_E2B") == "1" and not any(
                         job["id"] == priority and job["mode"] in APPLE_MODES for job in pending
                     )
-                    e2b_first = pending if prefer_e2b else forced
+                    e2b_only = not hosted_linux_allowed()
+                    linux = [job for job in pending if job["mode"] not in APPLE_MODES and runner_class(job) == "hosted"]
+                    e2b_first = linux if e2b_only else (pending if prefer_e2b else forced)
                     if e2b_first:
-                        admitted = self.overflow_to_e2b(db, github, e2b_first, now, owners, priority, last_owner)
+                        admitted = self.overflow_to_e2b(db, github, e2b_first, now, owners, priority, last_owner,
+                                                        every_mode=e2b_only)
                         pending = [job for job in pending if not job.get("force_e2b") and job["id"] not in admitted]
+                    if e2b_only:
+                        # Owner rule, 23 Dec 2026: GitHub runs only Apple jobs. A Linux job without an E2B
+                        # runner waits and says so; it never falls back to a GitHub-hosted Linux runner.
+                        for job in pending:
+                            if (job["mode"] not in APPLE_MODES and runner_class(job) == "hosted"
+                                    and job.get("phase") != E2B_WAIT_PHASE):
+                                db.execute("UPDATE jobs SET phase=?,phase_updated=? WHERE id=?",
+                                           (E2B_WAIT_PHASE, now, job["id"]))
+                        pending = [job for job in pending
+                                   if job["mode"] in APPLE_MODES or runner_class(job) != "hosted"]
                     # The shared snapshot avoids polling once per caller.
                     # A failed or stale discovery never grants new slots.
                     snapshot = json.loads(self.metadata(db, "account_occupancy", "{}"))

@@ -14,6 +14,13 @@ import pytest
 from scripts.ci_coordinator import Queue, GitHub, GitHubError, e2b_timeout_minutes, enqueue_submission
 
 
+@pytest.fixture(autouse=True)
+def _legacy_hosted_linux(monkeypatch, request):
+    """These tests predate the E2B-only rule and model GitHub-hosted Linux dispatch."""
+    if "hosted_linux_off" not in request.node.name:
+        monkeypatch.setenv("OPENMATES_CI_ALLOW_HOSTED_LINUX", "1")
+
+
 class Remote:
     def __init__(self):
         self.sent = []
@@ -1568,3 +1575,55 @@ def test_prepared_rust_core_never_shares_preparation_with_off_key(tmp_path, monk
     )
     assert again[0]["preparation_id"] != producer["id"]
     assert again[0]["preparation_key"] != producer["preparation_key"]
+
+
+def test_apple_run_github_dropped_before_start_is_queued_again(tmp_path, monkeypatch):
+    """Owner, 23 Dec 2026: a Mac job GitHub cancels before a runner takes it is resubmitted."""
+    monkeypatch.setattr("scripts.ci_coordinator.time.sleep", lambda _: None)
+    q = Queue(tmp_path / "queue.db", max_active=4, lightweight_reserve=0)
+    remote = Remote()
+    remote.repo = "example/repo"
+    dropped = {"jobs": [{"labels": ["macos-26"], "conclusion": "cancelled", "runner_name": None, "steps": []}]}
+    ran = {"jobs": [{"labels": ["macos-26"], "conclusion": "failure", "runner_name": "GitHub Actions 7",
+                     "steps": [{"conclusion": "failure"}]}]}
+    answers = [dropped, ran]
+    remote.request = lambda endpoint: answers.pop(0)
+    remote.dispatch = lambda job: remote.sent.append(job) or True
+    job = q.enqueue("owner", "a" * 40, ["OpenMatesTests"], mode="apple-unit")
+    q.tick(remote, 100)
+    first = dict(remote.sent[-1])
+    remote.visible = [dict(display_title=first["token"], status="completed", conclusion="cancelled", id=7,
+                           html_url="https://example.test/7")]
+    q.tick(remote, 140)
+    row = next(r for r in q.status() if r["id"] == job["id"])
+    assert row["mac_drops"] == 1 and row["token"] != first["token"] and row["state"] in ("queued", "submitted")
+    q.tick(remote, 200)
+    second = remote.sent[-1]
+    assert second["token"] != first["token"]
+    remote.visible = [dict(display_title=second["token"], status="completed", conclusion="failure", id=8,
+                           html_url="https://example.test/8")]
+    q.tick(remote, 260)
+    row = next(r for r in q.status() if r["id"] == job["id"])
+    assert row["state"] == "failure"  # a real failure with a runner is reported, not retried
+
+
+def test_hosted_linux_off_a_linux_job_never_falls_back_to_github_hosted(tmp_path, monkeypatch):
+    """Owner, 23 Dec 2026: without an E2B runner a Linux job waits and says so."""
+    monkeypatch.setattr("scripts.ci_coordinator.time.sleep", lambda _: None)
+    q = Queue(tmp_path / "queue.db", max_active=4, lightweight_reserve=0)
+    remote = Remote()
+    job = q.enqueue("owner", "a" * 40, ["x.spec.ts"])
+    q.tick(remote, 100)
+    assert remote.sent == []
+    row = next(r for r in q.status() if r["id"] == job["id"])
+    assert row["state"] == "queued" and "E2B runner" in row["phase"]
+
+
+def test_hosted_linux_off_every_linux_mode_goes_to_e2b(tmp_path, monkeypatch):
+    fake = FakeE2B(enabled=False)
+    q = _overflow_queue(tmp_path, monkeypatch, fake, mode="vitest", max_active=5,
+                         spec="frontend/packages/ui/src/a.test.ts")
+    remote = E2BRemote()
+    q.tick(remote, 100)
+    assert len(fake.started) == 2  # vitest too, with automatic overflow off
+    assert all(job.get("e2b_runner") for job in remote.sent)

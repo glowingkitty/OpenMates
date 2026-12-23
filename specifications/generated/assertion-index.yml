@@ -30421,7 +30421,7 @@ assertions:
     supporting_tests:
     - &id3856
       path: scripts/tests/test_ci_coordinator.py
-      line: 1258
+      line: 1265
       name: test_new_benchmark_generation_preserves_its_baseline
       surface: cli
     tests:
