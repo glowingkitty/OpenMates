@@ -16,28 +16,27 @@ mod chat_archive;
 mod chat_cleanup_gate;
 mod chat_inference_lifecycle;
 mod chat_message_window;
-mod chat_model_preferences;
 mod chat_metadata_recovery;
+mod chat_model_preferences;
 mod chat_queue_dispatch;
-mod chat_recovery_producers;
-mod chat_recovery_output_reads;
-mod chat_queue_revision;
 mod chat_queue_reads;
+mod chat_queue_revision;
 mod chat_recovery_jobs;
-mod chat_recovery_outputs;
 mod chat_recovery_legacy;
-mod chat_turn_admission;
-mod chat_turn_admission_admit;
-mod chat_turn_admission_jobs;
+mod chat_recovery_output_reads;
+mod chat_recovery_outputs;
+mod chat_recovery_producers;
 mod chat_recovery_status;
 mod chat_sync_changes;
 mod chat_sync_feed;
 mod chat_sync_retention;
+mod chat_turn_admission;
+mod chat_turn_admission_admit;
+mod chat_turn_admission_jobs;
 mod email_feedback;
+mod embed_revision_request;
 mod embed_scoped_reads;
 mod embed_version;
-mod embed_revision_request;
-mod js_number;
 mod embed_version_revisions;
 mod health_event_write;
 mod health_events;
@@ -50,7 +49,10 @@ mod inspiration_pool;
 mod inspiration_pool_write;
 mod inspiration_write;
 mod items_gateway;
+mod js_number;
 mod onboarding_usecases;
+#[cfg(test)]
+mod operation_route_tests;
 mod permits;
 mod personal_charge_receipt;
 mod personal_charge_writer;
@@ -69,10 +71,10 @@ mod reminder_system_write;
 mod reminders;
 mod server_admin_grants;
 mod session_revocation;
-mod sub_chat_orchestration;
 mod specification_writer;
 mod storage_billing;
 mod storage_metering;
+mod sub_chat_orchestration;
 mod sync_commit_hints;
 mod upload_image_index;
 mod user_existence;
@@ -140,6 +142,15 @@ fn authorize(headers: &HeaderMap, token: &str) -> Result<(), StatusCode> {
         return Err(StatusCode::UNAUTHORIZED);
     }
     Ok(())
+}
+
+/// The operation of an `/internal/v1/<area>/<operation>` request: its last path segment.
+///
+/// Areas give large-body operations their own literal route (each with its own body limit)
+/// next to the `{operation}` route, so handlers read the operation from the path itself;
+/// a `Path` extractor fails with 500 on the literal routes.
+pub(crate) fn operation_from_path(path: &str) -> String {
+    path.rsplit('/').next().unwrap_or_default().to_owned()
 }
 
 fn valid_language(language: &str) -> bool {
@@ -584,10 +595,7 @@ async fn run() -> Result<(), StartupError> {
         router = router.merge(storage_metering::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_STORAGE_BILLING_DATABASE_URL")? {
-        let token = register_token(
-            "OPENMATES_DATA_STORAGE_BILLING_TOKEN",
-            &mut workload_tokens,
-        )?;
+        let token = register_token("OPENMATES_DATA_STORAGE_BILLING_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_read_write_workload(&url, 4).await?;
         router = router.merge(storage_billing::router(pool, token));
     }

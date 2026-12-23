@@ -175,7 +175,8 @@ async fn window(
     let Json(selection) = body.map_err(|rejection| rejection.status())?;
     let permit = state
         .permits
-        .acquire_owned_bounded().await
+        .acquire_owned_bounded()
+        .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let (sender, receiver) = mpsc::channel(16);
     tokio::spawn(async move {
@@ -203,7 +204,8 @@ async fn pending_count(
     state.authorize(&headers)?;
     let _permit = state
         .permits
-        .acquire_bounded().await
+        .acquire_bounded()
+        .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let pending = tokio::time::timeout(
         REQUEST_TIMEOUT,
@@ -270,7 +272,8 @@ async fn fetch(
 ) -> Result<Json<Vec<Reminder>>, StatusCode> {
     let _permit = state
         .permits
-        .acquire_bounded().await
+        .acquire_bounded()
+        .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let rows = tokio::time::timeout(
         REQUEST_TIMEOUT,

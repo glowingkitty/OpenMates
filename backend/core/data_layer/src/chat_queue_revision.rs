@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, Path, State, rejection::JsonRejection},
+    extract::{DefaultBodyLimit, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
     routing::post,
 };
@@ -275,10 +275,13 @@ async fn write_revision(
 
 async fn write_operation(
     State(workload): State<Workload>,
-    Path(operation): Path<String>,
+    // Routes with their own body limit are literal paths without an `{operation}` segment,
+    // so the operation is the last path segment rather than a `Path` parameter.
+    uri: axum::http::Uri,
     headers: HeaderMap,
     request: Result<Json<Value>, JsonRejection>,
 ) -> Result<Json<Value>, Error> {
+    let operation = crate::operation_from_path(uri.path());
     write(workload, operation, headers, request).await
 }
 

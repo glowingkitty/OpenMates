@@ -99,7 +99,7 @@ DECLARE
     name text;
 BEGIN
     IF jsonb_typeof(raw) IS DISTINCT FROM 'object'
-       OR EXISTS (SELECT 1 FROM jsonb_object_keys(raw) AS keys(name) WHERE name <> ALL (allowed)) THEN
+       OR EXISTS (SELECT 1 FROM jsonb_object_keys(raw) AS keys(key_name) WHERE key_name <> ALL (allowed)) THEN
         PERFORM public.openmates_turn_fail(400, 'invalid_encrypted_message');
     END IF;
     FOREACH name IN ARRAY required LOOP
@@ -138,7 +138,7 @@ DECLARE
     name text;
 BEGIN
     IF jsonb_typeof(raw) IS DISTINCT FROM 'object'
-       OR EXISTS (SELECT 1 FROM jsonb_object_keys(raw) AS keys(name) WHERE name <> ALL (allowed)) THEN
+       OR EXISTS (SELECT 1 FROM jsonb_object_keys(raw) AS keys(key_name) WHERE key_name <> ALL (allowed)) THEN
         PERFORM public.openmates_turn_fail(400, 'invalid_encrypted_chat_metadata');
     END IF;
     FOREACH name IN ARRAY required LOOP

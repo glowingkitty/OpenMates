@@ -31,6 +31,22 @@ const TEAM: &str = "5c3e0000000000000000000000000000000000000000000000000000000b
 const TEAM_USER: &str = "7a1c0000-0000-4000-8000-0000005b0102";
 const TEAM_PERIOD: &str = "team-storage-period-expiry-one";
 
+/// Row counts (no contents) per condition that makes the global storage reference inventory
+/// ambiguous; printed when a call answers `storage_reference_inventory_incomplete`.
+const AMBIGUITY_COUNTS: &str = "SELECT
+ (SELECT count(*) FROM embeds WHERE s3_file_keys IS NOT NULL AND jsonb_typeof(s3_file_keys::jsonb)<>'array') AS embeds_non_array_keys,
+ (SELECT count(*) FROM upload_files WHERE files_metadata IS NULL OR jsonb_typeof(files_metadata::jsonb)<>'object') AS upload_files_bad_metadata,
+ (SELECT count(*) FROM cold_archive_manifests WHERE file_references IS NULL OR jsonb_typeof(file_references::jsonb)<>'array') AS manifests_bad_references,
+ (SELECT count(*) FROM chat_message_archive_pages WHERE large_objects IS NULL OR jsonb_typeof(large_objects::jsonb)<>'array') AS pages_bad_large_objects,
+ (SELECT count(*) FROM embed_diffs WHERE
+   (archive_state IS NOT NULL AND archive_state NOT IN ('hot','preparing','stale','copied','ready','reader_active','pruned'))
+   OR (archive_state IN ('copied','ready','reader_active','pruned') AND coalesce(btrim(archive_object_key),'')='')
+   OR (archive_state='preparing' AND coalesce(btrim(archive_pending_object_key),'')='')) AS embed_diffs_bad_archive_state,
+ (SELECT count(*) FROM chat_recovery_outputs WHERE
+   (payload_storage IS NOT NULL AND payload_storage NOT IN ('inline','s3'))
+   OR (payload_storage='s3' AND coalesce(btrim(payload_s3_key),'')='')) AS recovery_outputs_bad_payload_storage,
+ (SELECT count(*) FROM chat_recovery_outputs WHERE payload_storage IS NULL) AS recovery_outputs_null_storage";
+
 /// One recorded call: label, expected HTTP status and the reply.
 struct Call {
     label: String,
@@ -85,6 +101,18 @@ impl<'a> Runner<'a> {
         } else {
             self.parity.directus(EXTENSION, &request).await
         };
+        if reply.status == 409
+            && reply
+                .body
+                .to_string()
+                .contains("storage_reference_inventory_incomplete")
+        {
+            let counts = self.parity.rows(AMBIGUITY_COUNTS).await;
+            eprintln!(
+                "storage reference inventory ambiguous at {operation}/{label} (rust={}): row counts per condition {counts:?}",
+                self.rust
+            );
+        }
         let mut body = reply.body.clone();
         tombstone_ids_by_count(&mut body);
         self.calls.push(Call {

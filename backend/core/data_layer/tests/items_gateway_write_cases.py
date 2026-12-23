@@ -103,7 +103,10 @@ def normalise(text: str, tag: str) -> str:
 def scenarios(collection: str, fields: dict[str, dict], tag: str) -> list[tuple[str, list[tuple[str, str, dict]]]]:
     """Named request sequences ``(method, path, kwargs)``; ``{id}`` is filled from the first created row."""
     base = f"/items/{collection}"
-    row = lambda i=0, **o: minimal_row(fields, tag, i, **o)  # noqa: E731
+    # Rows these scenarios leave behind stay valid for the global storage reference
+    # inventory: an upload record without an object-shaped files_metadata makes it ambiguous.
+    valid_defaults = {"files_metadata": {}} if collection == "upload_files" else {}
+    row = lambda i=0, **o: minimal_row(fields, tag, i, **{**valid_defaults, **o})  # noqa: E731
     text_field = next((n for n, f in fields.items() if f["type"] == "string" and not (f.get("schema") or {}).get("is_nullable", True)
                        and not (f.get("schema") or {}).get("is_primary_key")), None)
     update = {text_field: f"changed-{tag}"} if text_field else {}

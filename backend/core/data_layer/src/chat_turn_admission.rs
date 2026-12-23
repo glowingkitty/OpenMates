@@ -96,7 +96,10 @@ fn transaction_error(failure: sqlx::Error) -> Error {
         Some("OM503") => StatusCode::SERVICE_UNAVAILABLE,
         _ => return unavailable(),
     };
-    let known = SQL_CODES.iter().chain(admit::SQL_CODES).chain(jobs::SQL_CODES);
+    let known = SQL_CODES
+        .iter()
+        .chain(admit::SQL_CODES)
+        .chain(jobs::SQL_CODES);
     match known.into_iter().find(|code| **code == cause.message()) {
         Some(code) => error(status, code),
         None => unavailable(),

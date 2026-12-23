@@ -439,7 +439,8 @@ async fn dispatch(
     let owner = validate_scopes(input)?;
     let _permit = state
         .permits
-        .acquire_bounded().await
+        .acquire_bounded()
+        .await
         .map_err(|_| Failure::Unavailable)?;
     let data = tokio::time::timeout(REQUEST_TIMEOUT, async {
         // READ COMMITTED like the extension: every read is bounded by the clock values read first.

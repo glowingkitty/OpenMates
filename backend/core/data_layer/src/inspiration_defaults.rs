@@ -128,7 +128,8 @@ pub(crate) async fn health(
     }
     let _permit = state
         .permits
-        .acquire_bounded().await
+        .acquire_bounded()
+        .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let counts = tokio::time::timeout(
         REQUEST_TIMEOUT,
@@ -156,7 +157,8 @@ async fn fetch_defaults(
 ) -> Result<Json<Vec<InspirationDefault>>, StatusCode> {
     let _permit = state
         .permits
-        .acquire_bounded().await
+        .acquire_bounded()
+        .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let rows = tokio::time::timeout(
         REQUEST_TIMEOUT,

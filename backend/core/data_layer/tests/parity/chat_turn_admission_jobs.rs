@@ -250,7 +250,12 @@ async fn sealed_job_creation_matches_the_extension() {
         let again = send(&parity, "create_sealed_job", &job_body(), directus).await;
         assert_eq!(first, again, "replay answers the stored job");
         let mut changed = job_body();
-        changed["sealed_payload"] = json!(payload().replace(&"A".repeat(43), &"B".repeat(43)));
+        changed["sealed_payload"] = json!(format!(
+            r#"{{"v":1,"epk":"{}","nonce":"{}","ciphertext":"{}Q"}}"#,
+            "A".repeat(43),
+            "A".repeat(16),
+            "A".repeat(42)
+        ));
         let refused = send(&parity, "create_sealed_job", &changed, directus).await;
         assert_eq!(refused["status"], json!(409), "changed payload is refused");
     }

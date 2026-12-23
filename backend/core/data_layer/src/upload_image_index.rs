@@ -56,7 +56,8 @@ async fn classify(
 
     let _permit = state
         .permits
-        .acquire_bounded().await
+        .acquire_bounded()
+        .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let is_image = tokio::time::timeout(
         REQUEST_TIMEOUT,

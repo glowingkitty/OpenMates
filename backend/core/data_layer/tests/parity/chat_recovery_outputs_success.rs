@@ -32,7 +32,7 @@ fn record(n: u32) -> String {
 /// A syntactically valid sealed envelope (zero bytes of the required lengths).
 fn payload() -> String {
     format!(
-        r#"{{"v":1,"epk":"{}","nonce":"{}","ciphertext":"{}"}}"#,
+        r#"{{"v":2,"epk":"{}","nonce":"{}","ciphertext":"{}"}}"#,
         "A".repeat(43),
         "A".repeat(16),
         "A".repeat(43)
