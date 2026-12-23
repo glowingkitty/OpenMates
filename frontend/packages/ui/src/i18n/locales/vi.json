@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "Tải ứng dụng cho iPhone, iPad hoặc Mac"
+        "text": "Tải app"
       },
       "hint": {
-        "text": "Bản beta qua TestFlight"
+        "text": "Beta cho thiết bị Apple"
       },
       "dismiss": {
         "text": "Ẩn gợi ý ứng dụng"

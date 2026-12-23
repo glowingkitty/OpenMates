@@ -20,7 +20,9 @@ const NATIVE_SHELL = `${IPHONE} OpenMatesApp/0.37.0 (124)`;
 
 const landing = (width: number, live: boolean) =>
   `/dev/preview/landing/LandingPage?${new URLSearchParams({ theme: 'light', background: '#dbeafe', width: String(width), chrome: '0', ...(live ? { apple_beta_preview: '1' } : {}) })}`;
-const startRow = (live: boolean) => `/dev/preview/welcome/StartScreenRowPreviewHarness?chrome=0&theme=light${live ? '&apple_beta_preview=1' : ''}`;
+// Default fixture: the appointment is due today; `appointmentLater` puts it three days ahead.
+const startRow = (live: boolean, { theme = 'light', variant = '' }: { theme?: 'light' | 'dark'; variant?: string } = {}) =>
+  `/dev/preview/welcome/StartScreenRowPreviewHarness?chrome=0&theme=${theme}${variant ? `&variant=${variant}` : ''}${live ? '&apple_beta_preview=1' : ''}`;
 
 async function openLanding(page: Page, width: number, live: boolean): Promise<void> {
   await page.route('**/v1/settings/server-status', route => route.fulfill({ json: { anonymous_free_usage: { active: true, can_send_text: true } } }));
@@ -28,6 +30,21 @@ async function openLanding(page: Page, width: number, live: boolean): Promise<vo
   await page.goto(landing(width, live), { waitUntil: 'domcontentloaded' });
   await waitForComponentPreview(page, 30_000);
   await expect(page.getByTestId('landing-page')).toBeVisible();
+}
+
+/** The visible slot pill shows exactly one title line and one subtitle line, nothing cut off. */
+async function expectSingleLinePill(page: Page, label: string): Promise<void> {
+  const pill = page.getByTestId('start-screen-upcoming-entry');
+  for (const part of ['start-screen-upcoming-title', 'start-screen-upcoming-time']) {
+    const node = pill.getByTestId(part);
+    const [lineHeight, height, overflow] = await node.evaluate(el => [parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.3, el.getBoundingClientRect().height, el.scrollWidth - el.clientWidth]);
+    expect(height, `${label} ${part} is one line`).toBeLessThan(lineHeight * 1.6);
+    expect(overflow, `${label} ${part} is not cut off`).toBeLessThanOrEqual(1);
+    // ...and stays inside the pill (a no-shrink subtitle can spill out, e.g. toward the X in RTL).
+    const [box, pillBox] = [(await node.boundingBox())!, (await pill.boundingBox())!];
+    expect(box.x, `${label} ${part} inside the pill`).toBeGreaterThanOrEqual(pillBox.x - 1);
+    expect(box.x + box.width, `${label} ${part} inside the pill`).toBeLessThanOrEqual(pillBox.x + pillBox.width + 1);
+  }
 }
 
 async function expectInsideViewport(page: Page, testId: string): Promise<void> {
@@ -86,49 +103,74 @@ test.describe('iPhone browser', () => {
   });
 
   // contract-test: direct surface=gui.web assertions=continue-carousel.app-beta-card
-  test('start screen card sits below the start row, opens TestFlight and stays dismissed', async ({ page }, testInfo) => {
+  test('app card takes the appointment slot in one row and opens TestFlight', async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
     await page.addInitScript(() => {
       (window as unknown as { openedUrls: string[] }).openedUrls = [];
       window.open = ((url?: string | URL) => { (window as unknown as { openedUrls: string[] }).openedUrls.push(String(url)); return null; }) as typeof window.open;
     });
-    await page.setViewportSize({ width: 375, height: 844 });
-    await page.goto(startRow(true), { waitUntil: 'domcontentloaded' });
-    await waitForComponentPreview(page);
-    const card = page.getByTestId('start-screen-app-card');
-    await expect(card).toBeVisible();
-    await expect(card).toContainText('Get the app for your iPhone, iPad or Mac');
-    await expect(card).toContainText('Beta via TestFlight');
-    const rowBottom = await page.getByTestId('recent-chats-scroll-container').evaluate(node => node.getBoundingClientRect().bottom);
-    expect((await card.boundingBox())!.y).toBeGreaterThanOrEqual(rowBottom);
-    await expectInsideViewport(page, 'start-screen-app-card');
-    const clipped = await card.evaluate(root => [...root.querySelectorAll('*')].some(node => node.children.length === 0 && node.scrollWidth > node.clientWidth + 1));
-    expect(clipped).toBe(false);
-    // The pill holds its whole text and does not overlap the upcoming entry above it.
-    const pill = (await card.getByTestId('start-screen-upcoming-entry').boundingBox())!;
-    for (const part of ['start-screen-upcoming-title', 'start-screen-upcoming-time']) {
-      const box = (await card.getByTestId(part).boundingBox())!;
-      expect(box.y, part).toBeGreaterThanOrEqual(pill.y - 1);
-      expect(box.y + box.height, part).toBeLessThanOrEqual(pill.y + pill.height + 1);
+    for (const theme of ['light', 'dark'] as const) {
+      for (const width of [320, 375, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto(startRow(true, { theme, variant: 'appointmentLater' }), { waitUntil: 'domcontentloaded' });
+        await waitForComponentPreview(page);
+        await page.evaluate(() => localStorage.removeItem('openmates.startAppCard.dismissedAt'));
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await waitForComponentPreview(page);
+        const card = page.getByTestId('start-screen-app-card');
+        await expect(card).toBeVisible();
+        // One slot: the appointment three days ahead waits behind the app card.
+        await expect(page.getByTestId('start-screen-upcoming-slot')).toHaveCount(1);
+        await expect(page.getByTestId('start-screen-upcoming-entry')).toHaveCount(1);
+        await expect(card.getByTestId('start-screen-upcoming-title')).toHaveText('Get the app');
+        await expect(card.getByTestId('start-screen-upcoming-time')).toHaveText('Beta for Apple devices');
+        await expectSingleLinePill(page, 'app card');
+        const appHeight = (await card.getByTestId('start-screen-upcoming-entry').boundingBox())!.height;
+        const rowBottom = await page.getByTestId('recent-chats-scroll-container').evaluate(node => node.getBoundingClientRect().bottom);
+        expect((await card.boundingBox())!.y).toBeGreaterThanOrEqual(rowBottom);
+        await expectInsideViewport(page, 'start-screen-app-card');
+        // The X sits beside the pill, keeps a 44px tap area and adds no height.
+        const dismiss = card.getByTestId('start-screen-app-card-dismiss');
+        const [pillBox, dismissBox] = [(await card.getByTestId('start-screen-upcoming-entry').boundingBox())!, (await dismiss.boundingBox())!];
+        expect(dismissBox.height).toBeLessThanOrEqual(pillBox.height);
+        expect(dismissBox.x).toBeGreaterThanOrEqual(pillBox.x + pillBox.width - 1);
+        expect(await dismiss.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          const hit = document.elementFromPoint(rect.left - 5, rect.top + rect.height / 2);
+          return hit === node;
+        })).toBe(true);
+        expect((await card.boundingBox())!.height).toBeLessThanOrEqual(pillBox.height + 1);
+        await testInfo.attach(`slot-app-card-${theme}-${width}`, { body: await page.getByTestId('start-row-harness').screenshot(), contentType: 'image/png' });
+
+        if (width === 375 && theme === 'light') {
+          await card.getByTestId('start-screen-upcoming-entry').click();
+          expect(await page.evaluate(() => (window as unknown as { openedUrls: string[] }).openedUrls)).toEqual([TESTFLIGHT]);
+        }
+
+        // Closing the card frees the slot for the appointment, at the same height.
+        await dismiss.click();
+        await expect(card).toHaveCount(0);
+        const entry = page.getByTestId('start-screen-upcoming-entry');
+        await expect(entry.getByTestId('start-screen-upcoming-title')).toHaveText('Dentist appointment');
+        await expect(entry.getByTestId('start-screen-upcoming-time')).toHaveText('Friday, 15:30');
+        expect(Math.abs((await entry.boundingBox())!.height - appHeight)).toBeLessThanOrEqual(1);
+        await testInfo.attach(`slot-after-close-${theme}-${width}`, { body: await page.getByTestId('start-row-harness').screenshot(), contentType: 'image/png' });
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await waitForComponentPreview(page);
+        await expect(page.getByTestId('start-row-harness')).toBeVisible();
+        await expect(page.getByTestId('start-screen-app-card')).toHaveCount(0);
+        await expect(page.getByTestId('start-screen-upcoming-title')).toHaveText('Dentist appointment');
+
+        // An appointment due within 24 hours takes the slot even while the card is not closed.
+        await page.evaluate(() => localStorage.removeItem('openmates.startAppCard.dismissedAt'));
+        await page.goto(startRow(true, { theme }), { waitUntil: 'domcontentloaded' });
+        await waitForComponentPreview(page);
+        await expect(page.getByTestId('start-screen-upcoming-time')).toHaveText('Today, 15:30');
+        await expect(page.getByTestId('start-screen-app-card')).toHaveCount(0);
+        await expect(page.getByTestId('start-screen-upcoming-entry')).toHaveCount(1);
+        await testInfo.attach(`slot-due-today-${theme}-${width}`, { body: await page.getByTestId('start-row-harness').screenshot(), contentType: 'image/png' });
+      }
     }
-    const upcoming = (await page.getByTestId('start-screen-upcoming-entry').first().boundingBox())!;
-    expect(pill.y).toBeGreaterThanOrEqual(upcoming.y + upcoming.height - 1);
-    // The pill fills the card instead of shrinking to a narrow bubble.
-    const cardBox = (await card.boundingBox())!;
-    expect(pill.width).toBeGreaterThan(cardBox.width - 60);
-    expect(pill.height).toBeLessThanOrEqual(100); // three wrapped lines plus the hint; the narrow bubble was over 150
-    const dismissBox = (await card.getByTestId('start-screen-app-card-dismiss').boundingBox())!;
-    expect(dismissBox.x - (pill.x + pill.width)).toBeLessThan(24);
-    await testInfo.attach('apple-beta-card-375', { body: await page.getByTestId('start-row-harness').screenshot(), contentType: 'image/png' });
-
-    await card.getByTestId('start-screen-upcoming-entry').click();
-    expect(await page.evaluate(() => (window as unknown as { openedUrls: string[] }).openedUrls)).toEqual([TESTFLIGHT]);
-
-    await card.getByTestId('start-screen-app-card-dismiss').click();
-    await expect(card).toHaveCount(0);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await waitForComponentPreview(page);
-    await expect(page.getByTestId('start-row-harness')).toBeVisible();
-    await expect(page.getByTestId('start-screen-app-card')).toHaveCount(0);
   });
 
   // contract-test: direct surface=gui.web assertions=continue-carousel.app-beta-card
@@ -139,6 +181,27 @@ test.describe('iPhone browser', () => {
     await expect(page.getByTestId('start-screen-app-card')).toHaveCount(0);
   });
 });
+
+// Longer translations stay on one title line and one subtitle line on the narrowest phone.
+// Every shipped language except English (covered above).
+for (const locale of ['de-DE', 'zh-CN', 'es-ES', 'fr-FR', 'pt-BR', 'ru-RU', 'ja-JP', 'ko-KR', 'it-IT', 'tr-TR', 'vi-VN', 'id-ID', 'pl-PL', 'nl-NL', 'ar-SA', 'hi-IN', 'th-TH', 'cs-CZ', 'sv-SE', 'he-IL']) {
+  test.describe(`iPhone browser in ${locale}`, () => {
+    test.use({ userAgent: IPHONE, hasTouch: true, isMobile: true, locale });
+
+    // contract-test: direct surface=gui.web assertions=continue-carousel.app-beta-card
+    test(`app card keeps one line each at 320px (${locale})`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.goto(startRow(true, { variant: 'appointmentLater' }), { waitUntil: 'domcontentloaded' });
+      await waitForComponentPreview(page);
+      const card = page.getByTestId('start-screen-app-card');
+      await expect(card).toBeVisible();
+      await expect(card.getByTestId('start-screen-upcoming-title')).not.toHaveText('Get the app');
+      await expectSingleLinePill(page, locale);
+      await expectInsideViewport(page, 'start-screen-app-card');
+      await testInfo.attach(`slot-app-card-${locale}-320`, { body: await card.screenshot(), contentType: 'image/png' });
+    });
+  });
+}
 
 test.describe('Mac browser', () => {
   test.use({ userAgent: MAC });
@@ -153,7 +216,7 @@ test.describe('Mac browser', () => {
     const section = page.getByTestId('landing-get-the-app-section');
     await section.scrollIntoViewIfNeeded();
     await testInfo.attach('apple-beta-section-1440', { body: await section.screenshot(), contentType: 'image/png' });
-    await page.goto(startRow(true), { waitUntil: 'domcontentloaded' });
+    await page.goto(startRow(true, { variant: 'appointmentLater' }), { waitUntil: 'domcontentloaded' });
     await waitForComponentPreview(page);
     await expect(page.getByTestId('start-screen-app-card')).toBeVisible();
     await testInfo.attach('apple-beta-card-1440', { body: await page.getByTestId('start-row-harness').screenshot(), contentType: 'image/png' });
@@ -168,7 +231,7 @@ test.describe('Windows browser', () => {
     await openLanding(page, 1440, true);
     await expect(page.getByTestId('landing-get-the-app')).toHaveCount(0);
     await expect(page.getByTestId('landing-open-web-app')).toHaveText('Open Web App');
-    await page.goto(startRow(true), { waitUntil: 'domcontentloaded' });
+    await page.goto(startRow(true, { variant: 'appointmentLater' }), { waitUntil: 'domcontentloaded' });
     await waitForComponentPreview(page);
     await expect(page.getByTestId('start-row-harness')).toBeVisible();
     await expect(page.getByTestId('start-screen-app-card')).toHaveCount(0);
@@ -182,7 +245,7 @@ test.describe('native app shell', () => {
   test('the native app never shows the offer', async ({ page }) => {
     await openLanding(page, 375, true);
     await expect(page.getByTestId('landing-get-the-app')).toHaveCount(0);
-    await page.goto(startRow(true), { waitUntil: 'domcontentloaded' });
+    await page.goto(startRow(true, { variant: 'appointmentLater' }), { waitUntil: 'domcontentloaded' });
     await waitForComponentPreview(page);
     await expect(page.getByTestId('start-row-harness')).toBeVisible();
     await expect(page.getByTestId('start-screen-app-card')).toHaveCount(0);

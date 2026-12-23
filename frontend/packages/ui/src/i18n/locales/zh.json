@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "获取适用于 iPhone、iPad 或 Mac 的应用"
+        "text": "获取应用"
       },
       "hint": {
-        "text": "通过 TestFlight 参与测试版"
+        "text": "Apple 设备测试版"
       },
       "dismiss": {
         "text": "隐藏应用提示"

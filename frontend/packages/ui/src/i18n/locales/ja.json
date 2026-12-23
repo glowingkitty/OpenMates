@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "iPhone、iPad、Mac 用のアプリを入手"
+        "text": "アプリを入手"
       },
       "hint": {
-        "text": "TestFlight でベータ版"
+        "text": "Apple 端末向けベータ"
       },
       "dismiss": {
         "text": "アプリの案内を非表示"

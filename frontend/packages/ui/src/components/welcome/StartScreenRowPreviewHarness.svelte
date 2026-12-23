@@ -2,7 +2,8 @@
   StartScreenRowPreviewHarness.svelte — /dev/preview harness for the start-screen
   row (TASK-1321) with synthetic chats and inspirations. It uses the production
   rhythm (interleaveStartRow, at most 10 cards), StartScreenChatCard, the row-end
-  StartScreenRowActions, StartScreenUpcomingEntry and the suggestions below, so
+  StartScreenRowActions, the upcoming slot (StartScreenUpcomingSlot: app beta card or
+  appointment) and the suggestions below, so
   the focused component spec judges the real cards without a signed-in account.
   The route-level E2E covers the wiring inside ActiveChat. Running chats come first with
   the "Active" label; the "make active" control lets the spec record a chat becoming
@@ -10,8 +11,7 @@
 -->
 <script lang="ts">
   import StartScreenChatCard from './StartScreenChatCard.svelte';
-  import StartScreenUpcomingEntry from './StartScreenUpcomingEntry.svelte';
-  import StartScreenAppCard from './StartScreenAppCard.svelte';
+  import StartScreenUpcomingSlot from './StartScreenUpcomingSlot.svelte';
   import StartScreenRowActions, { type StartScreenRowAction } from './StartScreenRowActions.svelte';
   import StartScreenChatSuggestions from './StartScreenChatSuggestions.svelte';
   import { onMount } from 'svelte';
@@ -31,9 +31,17 @@
     activeCount?: number;
     /** Puts a draft-only chat (label plus draft text) first in the row. */
     draft?: boolean;
+    /** When the appointment starts: 'today' (within 24 hours, takes the slot) or 'later' (in three days). */
+    upcomingDue?: 'today' | 'later';
   };
 
-  let { ownCount, inspirationCount, showUpcoming, guest, activeCount = 0, draft = false }: Props = $props();
+  let { ownCount, inspirationCount, showUpcoming, guest, activeCount = 0, draft = false, upcomingDue = 'today' }: Props = $props();
+  const HOUR = 60 * 60 * 1000;
+  let upcoming = $derived(showUpcoming
+    ? upcomingDue === 'today'
+      ? { title: 'Dentist appointment', timeLabel: 'Today, 15:30', startsAt: Date.now() + 3 * HOUR }
+      : { title: 'Dentist appointment', timeLabel: 'Friday, 15:30', startsAt: Date.now() + 72 * HOUR }
+    : null);
   // Same 120-character cut as ActiveChat; long enough to need the third line.
   const DRAFT_TEXT = 'Can you help me plan a surprise birthday dinner for eight people next Saturday, with a vegetarian menu and a small budget?'.slice(0, 120);
 
@@ -141,21 +149,10 @@
     {/each}
     <StartScreenRowActions testId="start-row-actions" {actions} />
   </div>
-  {#if showUpcoming}
-    <div class="harness-upcoming">
-      <StartScreenUpcomingEntry
-        title="Dentist appointment"
-        timeLabel="Today, 15:30"
-        appId="calendar"
-        icon="calendar"
-        category={null}
-        variant="pill"
-        onActivate={() => (lastActivated = 'upcoming')}
-      />
-    </div>
-  {/if}
-  <!-- Same place as in ActiveChat; shown only on iPhone/iPad/Mac with the beta live or ?apple_beta_preview=1. -->
-  <StartScreenAppCard />
+  <!-- Same slot as in ActiveChat: the app card shows only on iPhone/iPad/Mac with the beta live or ?apple_beta_preview=1. -->
+  <StartScreenUpcomingSlot
+    upcoming={upcoming && { ...upcoming, appId: 'calendar', icon: 'calendar', category: null, onActivate: () => (lastActivated = 'upcoming') }}
+  />
   {#if activeCount > 0}
     <button type="button" class="harness-activate" data-testid="start-row-harness-activate" onclick={activateNext}>Make a chat active</button>
   {/if}
@@ -204,13 +201,5 @@
 
   .harness-activate {
     font-size: var(--font-size-xxs);
-  }
-
-  .harness-upcoming {
-    display: flex;
-    justify-content: center;
-    width: 100%;
-    padding: 0 var(--spacing-8);
-    box-sizing: border-box;
   }
 </style>

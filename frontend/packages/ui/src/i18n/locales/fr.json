@@ -3977,10 +3977,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "Obtenez l’app pour votre iPhone, iPad ou Mac"
+        "text": "Obtenir l’app"
       },
       "hint": {
-        "text": "Bêta via TestFlight"
+        "text": "Bêta pour Apple"
       },
       "dismiss": {
         "text": "Masquer l’annonce de l’app"

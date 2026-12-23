@@ -810,7 +810,7 @@ specifications:
     version: 2
     status: draft
     path: features/continue-carousel
-    fingerprint: 7619ef84fd7b8128ff45a1453b7107d2b7c136328fb82a08e8bae02a89ad216c
+    fingerprint: e2d1bf195c4cc9a15be70fb604252a7cd06a39f2bb8784e842cff4b3da0db555
     required_applies_to:
     - gui.web
     - gui.apple
@@ -11470,7 +11470,7 @@ assertions:
     specification: feature.continue-carousel@2
     specification_id: feature.continue-carousel
     type: behavior
-    fingerprint: f47d3eccf5aef4adb3164b1fa3c8e8e5f9e8f709edf4712a3cc5aeb616c07e3b
+    fingerprint: 0895f803f979489942db1d261e82589641e8f29d34b6c7ed23a2afa1da21b60c
     required_applies_to:
     - gui.web
     - gui.apple

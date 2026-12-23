@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "iPhone, iPad veya Mac için uygulamayı edinin"
+        "text": "Uygulama"
       },
       "hint": {
-        "text": "TestFlight ile beta"
+        "text": "Apple için beta"
       },
       "dismiss": {
         "text": "Uygulama ipucunu gizle"

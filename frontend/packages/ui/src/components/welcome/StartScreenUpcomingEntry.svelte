@@ -19,12 +19,10 @@
     icon?: string | null;
     category?: string | null;
     variant?: 'text' | 'pill';
-    /** Fill the parent's width and wrap a long title, with the time below (the app beta card). */
-    fill?: boolean;
     onActivate: () => void;
   };
 
-  let { title, timeLabel, appId, icon = null, category = null, variant = 'text', fill = false, onActivate }: Props = $props();
+  let { title, timeLabel, appId, icon = null, category = null, variant = 'text', onActivate }: Props = $props();
 
   let IconComponent = $derived(getLucideIcon(getValidIconName(icon || 'calendar', category || 'general_knowledge')));
   const ChevronRight = getLucideIcon('chevron-right');
@@ -34,7 +32,6 @@
   type="button"
   class="start-upcoming-entry"
   class:pill={variant === 'pill'}
-  class:fill
   data-testid="start-screen-upcoming-entry"
   data-app-id={appId}
   onclick={onActivate}
@@ -137,32 +134,6 @@
     flex-shrink: 0;
     white-space: nowrap;
     color: var(--color-font-tertiary);
-  }
-
-  /* The global button style fixes the height at 41px; a wrapped title needs to grow. */
-  .start-upcoming-entry.fill {
-    flex: 1 1 0;
-    width: 100%;
-    height: auto;
-    min-height: 44px;
-    max-width: none;
-    text-align: start;
-  }
-
-  .fill .start-upcoming-text {
-    flex: 1 1 auto;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
-  }
-
-  .fill .start-upcoming-title {
-    white-space: normal;
-    overflow: visible;
-  }
-
-  .fill .start-upcoming-time {
-    font-size: var(--font-size-small);
   }
 
   .start-upcoming-chevron {

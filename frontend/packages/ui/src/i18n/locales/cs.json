@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "Získejte aplikaci pro iPhone, iPad nebo Mac"
+        "text": "Aplikace"
       },
       "hint": {
-        "text": "Beta přes TestFlight"
+        "text": "Beta pro Apple"
       },
       "dismiss": {
         "text": "Skrýt tip na aplikaci"

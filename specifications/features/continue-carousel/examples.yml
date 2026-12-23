@@ -41,11 +41,15 @@ newest_chat:
 
 app_beta_card:
   - id: iphone-card-below-row
-    given: The Apple app beta launch switch is on and Mia opens the web app in Safari on her iPhone.
+    given: The Apple app beta launch switch is on, Mia opens the web app in Safari on her iPhone, and her dentist appointment is on Friday.
     when: The start screen shows her recent chats.
-    then: Below the start row a card reads Get the app for your iPhone, iPad or Mac, Beta via TestFlight; tapping it opens TestFlight, and the message input stays visible.
-  - id: dismissed-card-stays-hidden
-    given: Mia dismissed the card.
-    when: She reloads the web app on the same iPhone a week later.
-    then: The card stays hidden.
+    then: Below the start row one pill reads Get the app, Beta for Apple devices, as tall as an appointment pill; tapping it opens TestFlight, and the message input stays visible.
+  - id: closed-card-frees-the-row
+    given: Mia sees the app card and has a dentist appointment on Friday.
+    when: She closes the card with the X and later reloads the web app on the same iPhone.
+    then: The row shows Dentist appointment, Friday, 15:30 at the same height, and the card stays hidden.
+  - id: due-today-takes-the-row
+    given: The app card is not closed and Mia's dentist appointment is today at 15:30.
+    when: The start screen loads.
+    then: The row shows the appointment instead of the card; the card comes back after the appointment unless she closed it.
 

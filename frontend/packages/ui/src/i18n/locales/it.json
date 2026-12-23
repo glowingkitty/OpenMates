@@ -3977,10 +3977,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "Scarica l’app per iPhone, iPad o Mac"
+        "text": "Scarica l’app"
       },
       "hint": {
-        "text": "Beta tramite TestFlight"
+        "text": "Beta per Apple"
       },
       "dismiss": {
         "text": "Nascondi l’avviso dell’app"

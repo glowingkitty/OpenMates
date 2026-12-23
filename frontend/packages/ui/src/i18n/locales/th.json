@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "รับแอปสำหรับ iPhone, iPad หรือ Mac ของคุณ"
+        "text": "รับแอป"
       },
       "hint": {
-        "text": "เบต้าผ่าน TestFlight"
+        "text": "เบต้าสำหรับ Apple"
       },
       "dismiss": {
         "text": "ซ่อนคำแนะนำแอป"

@@ -198,8 +198,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     import PushNotificationBanner from './PushNotificationBanner.svelte'; // Import push notification banner component
     import { shouldShowPushBanner } from '../stores/pushNotificationStore'; // Import push notification store for banner visibility
     import StartScreenChatCard, { type StartScreenCardGestures } from './welcome/StartScreenChatCard.svelte';
-    import StartScreenUpcomingEntry from './welcome/StartScreenUpcomingEntry.svelte';
-    import StartScreenAppCard from './welcome/StartScreenAppCard.svelte';
+    import StartScreenUpcomingSlot from './welcome/StartScreenUpcomingSlot.svelte';
+    import type { StartSlotUpcoming } from '../utils/startScreenSlot';
     import StartScreenRowActions, { type StartScreenRowAction } from './welcome/StartScreenRowActions.svelte';
     import StartScreenChatSuggestions from './welcome/StartScreenChatSuggestions.svelte';
     import { interleaveStartRow, leadWithNewestStartChat, newestStartChatFirst, selectChatRowInspirations, type StartRowEntry } from '../utils/startScreenRow';
@@ -3517,9 +3517,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     );
 
     // One compact upcoming entry below the row: a saved event/appointment for signed-in users,
-    // the next OpenMates event for guests.
-    type StartUpcomingEntry = { title: string; timeLabel: string; appId: string; icon: string | null; category: string | null; onActivate: () => void };
-    let startUpcomingEntry = $derived.by((): StartUpcomingEntry | null => {
+    // the next OpenMates event for guests. It shares one slot with the app beta card.
+    let startUpcomingEntry = $derived.by((): StartSlotUpcoming | null => {
         if ($authStore.isAuthenticated) {
             const item = upcomingEmbedItem;
             if (!item) return null;
@@ -3529,6 +3528,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                 appId: item.appId,
                 icon: item.icon,
                 category: item.category,
+                // An ongoing item is due now; its priority timestamp is its end.
+                startsAt: item.priority.reason === 'ongoing_saved_item' ? Date.now() : item.priority.timestamp,
                 onActivate: () => void handleOpenPriorityEmbed(item),
             };
         }
@@ -3541,6 +3542,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             appId: 'events',
             icon: 'calendar',
             category: null,
+            startsAt: Number.isNaN(new Date(event.date_start).getTime()) ? null : new Date(event.date_start).getTime(),
             onActivate: () => openOpenMatesEventEmbed(event),
         };
     });
@@ -14330,22 +14332,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                                     <StartScreenRowActions testId="start-row-actions" actions={startRowActions} />
                                 </div>
                             {/if}
-                            {#if startUpcomingEntry}
-                                {@const upcoming = startUpcomingEntry}
-                                <div class="start-upcoming-row">
-                                    <StartScreenUpcomingEntry
-                                        title={upcoming.title}
-                                        timeLabel={upcoming.timeLabel}
-                                        appId={upcoming.appId}
-                                        icon={upcoming.icon}
-                                        category={upcoming.category}
-                                        variant="pill"
-                                        onActivate={upcoming.onActivate}
-                                    />
-                                </div>
-                            {/if}
-                            <!-- Apple app beta card (TASK-8596): below the start row, iPhone/iPad/Mac browsers only. -->
-                            <StartScreenAppCard />
+                            <!-- One slot: the Apple app beta card or the next event/appointment (TASK-8596). -->
+                            <StartScreenUpcomingSlot upcoming={startUpcomingEntry} />
                             {/if}
                         </div>
 
@@ -15844,14 +15832,6 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         flex-shrink: 0;
     }
 
-    .start-upcoming-row {
-        display: flex;
-        justify-content: center;
-        width: 100%;
-        padding: 0 var(--spacing-8);
-        box-sizing: border-box;
-        pointer-events: auto;
-    }
 
     /* Read-only indicator for shared chats */
     .read-only-indicator {

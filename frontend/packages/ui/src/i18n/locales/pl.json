@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "Pobierz aplikację na iPhone’a, iPada lub Maca"
+        "text": "Pobierz apkę"
       },
       "hint": {
-        "text": "Beta przez TestFlight"
+        "text": "Beta dla Apple"
       },
       "dismiss": {
         "text": "Ukryj wskazówkę o aplikacji"

@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "अपने iPhone, iPad या Mac के लिए ऐप पाएँ"
+        "text": "ऐप पाएँ"
       },
       "hint": {
-        "text": "TestFlight के ज़रिए बीटा"
+        "text": "Apple डिवाइस के लिए बीटा"
       },
       "dismiss": {
         "text": "ऐप संकेत छिपाएँ"

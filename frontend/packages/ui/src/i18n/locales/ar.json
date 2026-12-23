@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "احصل على التطبيق لجهاز iPhone أو iPad أو Mac"
+        "text": "حمّل التطبيق"
       },
       "hint": {
-        "text": "نسخة تجريبية عبر TestFlight"
+        "text": "تجريبي لـ Apple"
       },
       "dismiss": {
         "text": "إخفاء تلميح التطبيق"

@@ -4783,7 +4783,8 @@ features:
       key_unit_tests:
       - frontend/packages/ui/src/services/__tests__/continueCarouselService.test.ts
       - frontend/packages/ui/src/services/rustCore/__tests__/continueCarouselVectors.test.ts
-      unit_test_files: 2
+      - frontend/packages/ui/src/utils/__tests__/startScreenSlot.test.ts
+      unit_test_files: 3
     apple:
       status: partial
       source: tests

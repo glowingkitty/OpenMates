@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "Skaffa appen för din iPhone, iPad eller Mac"
+        "text": "Få appen"
       },
       "hint": {
-        "text": "Beta via TestFlight"
+        "text": "Beta för Apple"
       },
       "dismiss": {
         "text": "Dölj apptipset"

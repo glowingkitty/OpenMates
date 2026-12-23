@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "Установите приложение для iPhone, iPad или Mac"
+        "text": "Скачать"
       },
       "hint": {
-        "text": "Бета через TestFlight"
+        "text": "Бета для Apple"
       },
       "dismiss": {
         "text": "Скрыть подсказку о приложении"

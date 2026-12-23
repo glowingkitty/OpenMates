@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "Download de app voor je iPhone, iPad of Mac"
+        "text": "Haal de app"
       },
       "hint": {
-        "text": "Bèta via TestFlight"
+        "text": "Bèta voor Apple"
       },
       "dismiss": {
         "text": "App-tip verbergen"

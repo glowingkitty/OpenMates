@@ -5252,10 +5252,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "Get the app for your iPhone, iPad or Mac"
+        "text": "Get the app"
       },
       "hint": {
-        "text": "Beta via TestFlight"
+        "text": "Beta for Apple devices"
       },
       "dismiss": {
         "text": "Hide app hint"

@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "השג את האפליקציה ל-iPhone, ל-iPad או ל-Mac"
+        "text": "האפליקציה"
       },
       "hint": {
-        "text": "גרסת בטא דרך TestFlight"
+        "text": "בטא ל-Apple"
       },
       "dismiss": {
         "text": "הסתר את הודעת האפליקציה"

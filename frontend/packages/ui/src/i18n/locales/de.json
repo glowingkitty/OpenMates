@@ -5193,10 +5193,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "Hol dir die App für dein iPhone, iPad oder deinen Mac"
+        "text": "App holen"
       },
       "hint": {
-        "text": "Beta über TestFlight"
+        "text": "Beta für Apple-Geräte"
       },
       "dismiss": {
         "text": "App-Hinweis ausblenden"

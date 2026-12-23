@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "Dapatkan aplikasinya untuk iPhone, iPad, atau Mac Anda"
+        "text": "Unduh app"
       },
       "hint": {
-        "text": "Beta melalui TestFlight"
+        "text": "Beta untuk Apple"
       },
       "dismiss": {
         "text": "Sembunyikan info aplikasi"

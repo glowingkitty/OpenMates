@@ -3950,10 +3950,10 @@
     },
     "start_app_card": {
       "title": {
-        "text": "iPhone, iPad 또는 Mac용 앱 받기"
+        "text": "앱 받기"
       },
       "hint": {
-        "text": "TestFlight 베타"
+        "text": "Apple 기기용 베타"
       },
       "dismiss": {
         "text": "앱 안내 숨기기"
