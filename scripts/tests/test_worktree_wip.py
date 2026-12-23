@@ -258,3 +258,21 @@ def test_readiness_blocks_only_on_unfinished_unparked_work(repo):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q", *os.environ.get("PYTEST_ARGS", "").split()]))
+
+
+def test_chats_paused_by_the_priority_switch_are_held_and_keep_their_worktrees(tmp_path, monkeypatch):
+    """Only the service stops and reopens them; lifecycle, recovery and the nightly expiry leave them alone."""
+    import worktree_expiry_policy
+
+    monkeypatch.setenv("DEVHOST_STATE", str(tmp_path))
+    monkeypatch.setattr(wip, "_owner_parked_chats", lambda: {"parked"})
+    paused = [{"chat": "a", "stage": "asked"}, {"chat": "b", "stage": "paused"}, {"chat": "c", "stage": "resuming"}]
+    state = tmp_path / "switch.json"
+    assert wip.owner_paused_chats() == {"parked"}  # no switch state at all
+    state.write_text(json.dumps({"mode": "shadow", "paused": paused}))
+    assert wip.switch_paused_chats() == set()  # shadow mode only records what it would do
+    state.write_text(json.dumps({"mode": "live", "paused": paused}))
+    assert wip.owner_paused_chats() == {"parked", "a", "b"}  # a chat being reopened is no longer held
+    assert {"a", "b"} <= worktree_expiry_policy.waiting_chat_ids(tmp_path)
+    state.write_text("not json")
+    assert wip.switch_paused_chats() == set()

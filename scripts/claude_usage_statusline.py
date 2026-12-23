@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 NAME = "statusline-usage.json"  # claude_usage_guard.STATUSLINE_NAME
+SEEN_NAME = "statusline-seen.json"  # per chat: the model work it had done at its last statusline call
+SEEN_DAYS = 8
 REWRITE_SECONDS = 60  # an unchanged reading is rewritten at most once a minute
 
 
@@ -35,6 +37,44 @@ def weekly(status: object) -> tuple[float, float] | None:
     if not isinstance(used, (int, float)) or not isinstance(resets, (int, float)):
         return None
     return float(used), float(resets)
+
+
+def answered(status: object, now: float, path: Path) -> bool:
+    """True when this chat got a model answer since its last statusline call.
+
+    ``rate_limits`` is what the chat's LAST answer carried, however long ago. A chat idle since
+    before a used reset kept redrawing its statusline and re-recorded the old value as if it
+    were new (23 Dec 2026: host_status alternated between "97% left" and "10% left"). So a
+    reading is recorded only when the chat's API time or cost moved since its last call; a
+    chat seen for the first time only remembers where it stands. Without those fields the
+    reading is recorded as before.
+    """
+    cost = status.get("cost") if isinstance(status, dict) else None
+    session = status.get("session_id") if isinstance(status, dict) else None
+    if not isinstance(cost, dict) or not isinstance(session, str) or not session:
+        return True
+    mark = [cost.get("total_api_duration_ms"), cost.get("total_cost_usd")]
+    if mark == [None, None]:
+        return True
+    seen_path = path.with_name(SEEN_NAME)
+    try:
+        seen = json.loads(seen_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        seen = {}
+    if not isinstance(seen, dict):
+        seen = {}
+    previous = seen.get(session)
+    if isinstance(previous, list) and previous[:1] == [mark]:
+        return False
+    seen = {key: row for key, row in seen.items()
+            if isinstance(row, list) and len(row) == 2 and isinstance(row[1], (int, float))
+            and now - row[1] < SEEN_DAYS * 86400}
+    seen[session] = [mark, now]
+    seen_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = seen_path.with_name(f"{seen_path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(seen), encoding="utf-8")
+    temporary.replace(seen_path)
+    return isinstance(previous, list)
 
 
 def record(used: float, resets: float, now: float, path: Path) -> bool:
@@ -71,7 +111,9 @@ def main() -> int:
     reading = weekly(status)
     if reading is not None:
         try:
-            record(*reading, time.time(), state_path())
+            now, path = time.time(), state_path()
+            if answered(status, now, path):
+                record(*reading, now, path)
         except OSError:  # a full or read-only disk must not break the statusline; the guard then reports blind
             sys.stderr.write("weekly usage reading not saved\n")
     print(line(status, reading))

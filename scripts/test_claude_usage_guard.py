@@ -366,6 +366,28 @@ def test_statusline_records_the_weekly_reading(tmp_path) -> None:
     assert statusline.weekly({"model": {}}) is None and statusline.line({"model": {}}, None) == ""
 
 
+def test_statusline_of_an_idle_chat_never_repeats_an_old_reading(tmp_path) -> None:
+    """A chat idle since before a used reset redraws its statusline with the value of its last answer."""
+    import claude_usage_statusline as statusline
+
+    path = guard.state_dir() / guard.STATUSLINE_NAME
+    now = NOW.timestamp()
+
+    def status(chat: str, api_ms: int) -> dict:
+        return {"session_id": chat, "cost": {"total_api_duration_ms": api_ms, "total_cost_usd": api_ms / 1000}}
+
+    assert not statusline.answered(status("idle", 500), now, path)  # first sight: only remembered
+    assert not statusline.answered(status("idle", 500), now + 60, path)  # redrawn, no new answer
+    assert not statusline.answered(status("busy", 100), now, path)
+    assert statusline.answered(status("busy", 180), now + 30, path)  # a new answer carries a new reading
+    assert not statusline.answered(status("idle", 500), now + 3600, path)
+    assert statusline.answered({"model": {}}, now, path)  # no session or cost fields: recorded as before
+    seen = json.loads(path.with_name(statusline.SEEN_NAME).read_text(encoding="utf-8"))
+    assert set(seen) == {"idle", "busy"}
+    assert statusline.answered(status("busy", 260), now + 9 * 86400, path)
+    assert set(json.loads(path.with_name(statusline.SEEN_NAME).read_text(encoding="utf-8"))) == {"busy"}
+
+
 def _relay_stream(to: str, message: str, error: bool = False) -> str:
     use = {"type": "assistant", "message": {"content": [
         {"type": "tool_use", "name": "SendMessage", "input": {"to": to, "message": message}}]}}

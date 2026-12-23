@@ -419,8 +419,35 @@ OWNER_HOLD = re.compile(
 )
 
 
+def switch_state_file() -> Path:
+    """State of the orchestration service's priority switch (``devhost chats switch``)."""
+    return Path(os.environ.get("DEVHOST_STATE") or Path.home() / ".local/state/devhost") / "switch.json"
+
+
+def switch_paused_chats() -> set[str]:
+    """Chats the priority switch paused for another chat (owner, 23 Dec).
+
+    The service alone stops and reopens them, exactly once, when a place of their project is
+    free. Lifecycle, watchdog and recovery therefore leave them alone like an owner hold, and
+    their worktrees are kept. A chat being reopened is no longer held. Stopgap reader of the
+    service's state until the lifecycle itself is part of the Rust service.
+    """
+    try:
+        state = json.loads(switch_state_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # no switch state, or it is being replaced: nobody is paused by it
+        return set()
+    if not isinstance(state, dict) or state.get("mode") not in ("test", "live"):
+        return set()
+    return {row["chat"] for row in state.get("paused") or []
+            if isinstance(row, dict) and row.get("chat") and row.get("stage") in ("asking", "asked", "ready", "paused")}
+
+
 def owner_paused_chats() -> set[str]:
     """Read operator holds without walking or hashing worktrees on each lifecycle pass."""
+    return _owner_parked_chats() | switch_paused_chats()
+
+
+def _owner_parked_chats() -> set[str]:
     status = _read_json(state_dir() / "status.json", {})
     held = {row["chat_id"] for row in status.get("unfinished", [])
             if row.get("chat_id") and OWNER_HOLD.search((row.get("parked") or {}).get("reason", ""))}

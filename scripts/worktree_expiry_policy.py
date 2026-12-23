@@ -39,6 +39,9 @@ def waiting_chat_ids(root: Path) -> set[str]:
     registered = _lifecycle_file(directory, "registered.json")
     now = time.time()
     ids = {row["session_id"] for row in status.get("waiting") or [] if row.get("session_id")}
+    import worktree_wip  # a chat paused by the priority switch is reopened later: its worktree stays
+
+    ids |= worktree_wip.switch_paused_chats()
     return ids | {row["chat_id"] for row in registered.values() if row.get("chat_id") and not row.get("start")
                   and (row.get("fired_at") or not row.get("timeout_at") or float(row["timeout_at"]) > now)}
 
