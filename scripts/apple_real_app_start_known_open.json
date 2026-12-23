@@ -20,6 +20,16 @@
       "owner_receipt": "e9f15a45e4276a9e",
       "granted": "2026-12-23",
       "reason": "Same build as 945f478 (identical app and web code; only the start check's UI test changed): ship the start fix now with a usable, unshifted start screen for fresh install, update over 128 and second start; start speed and the cold-start chat link are fixed in the next build."
+    },
+    {
+      "source": "279da182334d05297b5858809988ebf8a7800dbf",
+      "checks": [
+        "start_speed",
+        "chat_link"
+      ],
+      "owner_receipt": "e9f15a45e4276a9e",
+      "granted": "2026-12-23",
+      "reason": "The same TestFlight candidate as dd3cc72 plus the fix that removes the start failure screen when the page draws late (found by the gate): ship with a usable, unshifted start screen for fresh install, update over 128 and second start; start speed and the cold-start chat link are fixed in the next build."
     }
   ]
 }
