@@ -5903,14 +5903,22 @@ async def _async_process_ai_skill_ask_task(
             msg.content for msg in reversed(request_data.message_history or [])
             if msg.role == "user" and msg.sender_name != "async_tool_result"
         ), "")
-        safety_withdrawal, safety_extra_calls = await answer_safety.decide_finished_answer(
-            postprocessing_scores=postprocessing_result.answer_safety_scores if postprocessing_result else None,
-            decision_model_id=getattr(skill_config.default_llms, "decision_model", None),
-            user_message=safety_user_message,
-            assistant_response=aggregated_final_response,
-            secrets_manager=secrets_manager,
-            task_id=task_id,
-        )
+        safety_scores = postprocessing_result.answer_safety_scores if postprocessing_result else None
+        if _test_marker and _test_marker[0] == "mock" and safety_scores is None:
+            # A dev-only replay answers with committed fixture text, and fixture
+            # checks must not call a provider. A fixture that tests withdrawal
+            # brings its own scores and still takes the branch below. Markers are
+            # never honored in production (mock_replay.detect_marker).
+            safety_withdrawal, safety_extra_calls = None, 0
+        else:
+            safety_withdrawal, safety_extra_calls = await answer_safety.decide_finished_answer(
+                postprocessing_scores=safety_scores,
+                decision_model_id=getattr(skill_config.default_llms, "decision_model", None),
+                user_message=safety_user_message,
+                assistant_response=aggregated_final_response,
+                secrets_manager=secrets_manager,
+                task_id=task_id,
+            )
         if safety_withdrawal and cache_service_instance:
             aggregated_final_response = await answer_safety.withdraw_answer(
                 withdrawal=safety_withdrawal,

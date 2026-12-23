@@ -130555,7 +130555,7 @@ assertions:
       surface: gui.web
     - &id17067
       path: frontend/apps/web_app/tests/real-inference-sub-chats.spec.ts
-      line: 33
+      line: 39
       name: real LLM sub-chat pipeline supports sending inside a synced sub-chat
       surface: gui.web
     - &id17068

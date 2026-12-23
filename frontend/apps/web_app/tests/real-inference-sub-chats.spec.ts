@@ -3,7 +3,10 @@
  * Real sub-chat inference regression test.
  *
  * Runs in the `real_inference` CI group (isolated per-run stack, fresh CI account) and
- * still manually against dev. Model: auto selection (not asserted).
+ * still manually against dev. Model: the account defaults are set to the simple test
+ * tier (backend/shared/testing/real_inference_models.json) before the run, so the
+ * parent and the spawned sub-chats answer from it; auto routing would pick a model
+ * the isolated stack has no key for.
  *
  * Exercises the live LLM + tool pipeline without route mocks or IndexedDB
  * injection: parent chat spawn, server-created sub-chat sync, sub-chat send,
@@ -26,8 +29,11 @@ const {
 	waitForAssistantMessage
 } = require('./helpers/chat-test-helpers');
 const { requireRealInference } = require('./helpers/real-inference-guard');
+const { useRealInferenceDefaultModel } = require('./helpers/real-inference-release');
 
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
+
+useRealInferenceDefaultModel(test);
 
 // contract-test: direct surface=gui.web assertions=chats.surface.semantic-parity
 test('real LLM sub-chat pipeline supports sending inside a synced sub-chat', async ({ page }: { page: any }) => {
@@ -72,7 +78,7 @@ test('real LLM sub-chat pipeline supports sending inside a synced sub-chat', asy
 	await expect(page.getByTestId('chat-close-button')).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByTestId('sub-chat-broadcast-toggle')).toBeVisible({ timeout: 30_000 });
 	// Generated child metadata must survive hydration independently from the
-	// detailed report used by parent synthesis. No model/provider override.
+	// detailed report used by parent synthesis. No per-message model override.
 	const childId = new URL(page.url()).hash.match(/chat-id=([^&]+)/)?.[1];
 	expect(childId).toBeTruthy();
 	await expect.poll(async () => page.evaluate(async (id: string) => {
