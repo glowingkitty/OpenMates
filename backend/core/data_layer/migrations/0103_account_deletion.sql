@@ -34,11 +34,12 @@ DECLARE
     account_role uuid;
     configured_mode text;
     actor_id uuid;
-    found boolean;
 BEGIN
-    SELECT account.role, true INTO account_role, found
+    -- FOUND is PL/pgSQL's own flag; a local variable of that name would hide it and
+    -- break the accountability lookup below.
+    SELECT account.role INTO account_role
     FROM public.directus_users AS account WHERE account.id = target FOR UPDATE;
-    IF NOT COALESCE(found, false) THEN RETURN false; END IF;
+    IF NOT FOUND THEN RETURN false; END IF;
     IF account_role IS NOT NULL THEN
         RAISE EXCEPTION 'This workload cannot delete accounts with a role' USING ERRCODE = '42501';
     END IF;
