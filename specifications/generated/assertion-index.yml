@@ -239327,7 +239327,7 @@ assertions:
     current_direct_proof: false
   sdk.migration.ordered-client-rollout:
     specification: surface.sdk@1
-    fingerprint: 19d8732003a76ee18ec51079b36b5fd77c661e3ff96d74506361ea088989332b
+    fingerprint: 1972c150179a6bec78d27f7c395f9fa5a1b0effa9603479094c0eeaa6cc05701
     direct_tests: []
     supporting_tests: []
     tests: []

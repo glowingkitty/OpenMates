@@ -36,7 +36,7 @@ client_retirement:
   - id: accepted-clients-before-backend
     given: Every web and Apple capability is rust-only under the client-core done definition and the npm CLI fallback set is empty.
     when: All clients receive explicit agent and user retirement acceptance.
-    then: The remaining superseded client code is removed; only after every client and its cleanup is complete may a separately scoped backend Rust migration begin.
+    then: The remaining superseded client code is removed; the separately scoped backend Rust migration proceeds independently of it.
 
 web_migration_performance:
   - id: compare-complete-cold-load

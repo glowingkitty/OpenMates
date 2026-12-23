@@ -1293,7 +1293,7 @@ specifications:
     version: 1
     status: draft
     path: surfaces/sdk
-    fingerprint: d54bfaa887513a6240d858a481a5b1a551606cf8c28eb73540078b0feef5ed5d
+    fingerprint: 653d641e025b9bef1e6a31b1f29dc523cdb5821d75a10cfcae7ae51c0b6b7bdd
     required_applies_to:
     - rest_api
     - cli
@@ -19229,7 +19229,7 @@ assertions:
     specification: surface.sdk@1
     specification_id: surface.sdk
     type: invariant
-    fingerprint: 19d8732003a76ee18ec51079b36b5fd77c661e3ff96d74506361ea088989332b
+    fingerprint: 1972c150179a6bec78d27f7c395f9fa5a1b0effa9603479094c0eeaa6cc05701
     required_applies_to:
     - rest_api
     - cli
