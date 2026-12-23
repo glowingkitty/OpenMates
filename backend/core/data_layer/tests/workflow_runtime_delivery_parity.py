@@ -4,9 +4,10 @@ Each case runs against two identical synthetic fixtures (one per backend). Respo
 compared after replacing the per-fixture identifiers, and so are the surviving history rows.
 """
 
+import hashlib
 import json
 import os
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import httpx
 import psycopg
@@ -25,30 +26,30 @@ def main() -> None:
     ):
         db.execute("SET session_replication_role = 'replica'")
 
-        def fixture() -> dict:
+        def fixture(owner: str = OWNER) -> dict:
             workflow, version = str(uuid4()), str(uuid4())
             record = {'id': workflow, 'owner_hash': OWNER, 'version': 1, 'updated_at': 5}
             db.execute('INSERT INTO workflows (id, workflow_id, hashed_user_id, status, version, updated_at, current_version_id, record_json) '
-                       "VALUES (%s, %s, %s, 'active', 1, 5, %s, %s)", (uuid4(), workflow, OWNER, version, json.dumps(record)))
+                       "VALUES (%s, %s, %s, 'active', 1, 5, %s, %s)", (uuid4(), workflow, owner, version, json.dumps(record)))
             runs = {}
             for name, status in (('run', 'running'), ('done', 'completed'), ('stopped', 'cancelled')):
                 run = str(uuid4())
                 db.execute('INSERT INTO workflow_runs (id, run_id, workflow_id, version_id, hashed_user_id, status, trigger_type, '
                            "accepted_at, content_retention_mode, content_available) VALUES (%s, %s, %s, %s, %s, %s, 'manual', 1, 'last_5', false)",
-                           (uuid4(), run, workflow, version, OWNER, status))
+                           (uuid4(), run, workflow, version, owner, status))
                 runs[name] = run
-            return {'workflow': workflow, 'version': version, **runs, 'delivery': str(uuid4())}
+            return {'workflow': workflow, 'version': version, **runs, 'delivery': str(uuid4()), 'owner': owner}
 
         def call(backend: str, ids: dict, inputs: dict) -> tuple[int, str]:
             fields = dict(inputs)
             operation = fields.pop('operation')
-            body = {'protocol_version': 1, 'workflow_id': ids['workflow'], 'hashed_user_id': OWNER, **fields}
+            body = {'protocol_version': 1, 'workflow_id': ids['workflow'], 'hashed_user_id': ids.get('owner', OWNER), **fields}
             if backend == 'directus':
                 response = legacy.post('/workflow-runtime-transaction', json={'operation': operation, 'data': body})
             else:
                 response = native.post(f'/internal/v1/workflow-runtime/{operation}', json=body)
             text = response.text
-            for position, (_, value) in enumerate(sorted(ids.items())):
+            for position, (_, value) in enumerate(sorted((k, v) for k, v in ids.items() if k != 'owner')):
                 text = text.replace(value, f'ID{position}')
             return response.status_code, json.dumps(json.loads(text), sort_keys=True)
 
@@ -110,6 +111,31 @@ def main() -> None:
             'event_id': str(uuid4())})
         compare('website unsupported action', lambda ids: {
             'operation': 'website_changes', 'action': 'explode', 'run_id': ids['stopped'], 'version_id': ids['version']})
+
+        # A chat notification admitted twice: the second call finds the stored notification row.
+        notify_owner = str(uuid4())
+        notify_hash = hashlib.sha256(notify_owner.encode()).hexdigest()
+        notify = {backend: fixture('user_sha256:' + notify_hash) for backend in ('directus', 'rust')}
+
+        def notified_delivery(ids: dict) -> dict:
+            run, node = ids['run'], 'send'
+            ids['notify_delivery'] = str(uuid5(NAMESPACE_URL, f'openmates:workflow:{run}:{node}:delivery'))
+            ids['notify_message'] = str(uuid5(NAMESPACE_URL, f'openmates:workflow:{run}:{node}:message'))
+            ids.setdefault('notify_chat', str(uuid4()))
+            return {'operation': 'delivery_history', 'action': 'save_delivery', 'run_id': run, 'notification_owner_user_id': notify_owner,
+                    'delivery': {'delivery_id': ids['notify_delivery'], 'hashed_user_id': notify_hash, 'workflow_id': ids['workflow'],
+                                 'run_id': run, 'node_id': node, 'chat_id': ids['notify_chat'], 'message_id': ids['notify_message'],
+                                 'encrypted_payload': 'x', 'status': 'delivery_pending', 'revision': 0, 'expires_at': NOW}}
+
+        for name in ('notification admission', 'notification admission replay finds the stored notification'):
+            outcomes = []
+            for backend in ('directus', 'rust'):
+                ids = notify[backend]
+                outcomes.append((call(backend, ids, notified_delivery(ids)),
+                                 db.execute('SELECT count(*) FROM workflow_chat_notifications WHERE workflow_id = %s', (ids['workflow'],)).fetchall()))
+            assert outcomes[0] == outcomes[1], (name, outcomes)
+            # Both sides refusing alike would hide the lookup this case exists for.
+            assert outcomes[1][0][0] == 200 and outcomes[1][1] == [(1,)], (name, outcomes)
 
     print('Workflow delivery history and website change parity passed (keys, reservations, refusals and run deletion)')
 

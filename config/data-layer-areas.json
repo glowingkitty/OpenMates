@@ -1392,7 +1392,7 @@
     },
     "workflow-runtime": {
       "list_settings": {},
-      "migration_through": "0063_workflow_runtime_delivery.sql",
+      "migration_through": "0104_workflow_variable_shadowing.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -1666,7 +1666,8 @@
     "0100_account_safety.sql",
     "0101_account_credentials.sql",
     "0102_billing_invoice_versions.sql",
-    "0103_account_deletion.sql"
+    "0103_account_deletion.sql",
+    "0104_workflow_variable_shadowing.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

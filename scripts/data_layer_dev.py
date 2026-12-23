@@ -590,7 +590,7 @@ AREAS = {
         "directus": {"OPENMATES_WORKFLOW_RUN_ADMISSION_BACKEND": "directus"},
     },
     "workflow-runtime": {
-        "migration_through": "0063_workflow_runtime_delivery.sql",
+        "migration_through": "0104_workflow_variable_shadowing.sql",
         "workloads": (
             Workload("openmates_workflow_runtime", "om_data_workflow_runtime",
                      "OPENMATES_DATA_WORKFLOW_RUNTIME_DATABASE_URL", "OPENMATES_DATA_WORKFLOW_RUNTIME_TOKEN"),
