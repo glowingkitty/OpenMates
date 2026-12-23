@@ -15,6 +15,11 @@ from scripts import prod_email_health, prod_smoke_cron, prod_tls_health, run_tes
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.fixture(autouse=True)
+def _no_prod_log_queries(monkeypatch):
+    monkeypatch.setattr(prod_smoke_cron, "count_visitor_refusals", lambda minutes=65: 0)
+
+
 @pytest.mark.parametrize(
     ("suite", "flag"),
     [("free-hourly", "--prod-free-hourly"), ("paid-chat", "--prod-paid-chat"), ("app-skill", "--prod-app-skill")],
@@ -79,3 +84,30 @@ def test_run_tests_cli_still_forwards_prod_flags_to_a_dispatcher_without_them():
 def test_unknown_suite_is_rejected():
     with pytest.raises(SystemExit):
         prod_smoke_cron.main(["everything"])
+
+
+def test_visitor_refusals_alert_once_per_three_hours(monkeypatch, tmp_path):
+    """TASK-2070: real signed-out visitors refused for the free allowance raise one alert, then stay quiet."""
+    posts = []
+    monkeypatch.setattr(prod_smoke_cron, "count_visitor_refusals", lambda minutes=65: 3)
+    monkeypatch.setenv("DISCORD_WEBHOOK_PROD_SMOKE", "https://discord.example.org/webhook")
+    monkeypatch.setattr(prod_email_health, "post_discord", lambda url, message: posts.append(message) or True)
+    monkeypatch.setitem(sys.modules, "prod_email_health", prod_email_health)
+    assert prod_smoke_cron.run_visitor_refusal_watch(tmp_path, dry_run=False) == 1
+    assert prod_smoke_cron.run_visitor_refusal_watch(tmp_path, dry_run=False) == 1
+    assert len(posts) == 1
+    assert "3 signed-out chat turn(s)" in posts[0]
+
+
+def test_no_visitor_refusals_and_unavailable_logs_do_not_alert(monkeypatch, tmp_path):
+    posts = []
+    monkeypatch.setattr(prod_email_health, "post_discord", lambda url, message: posts.append(message) or True)
+    monkeypatch.setitem(sys.modules, "prod_email_health", prod_email_health)
+    assert prod_smoke_cron.run_visitor_refusal_watch(tmp_path, dry_run=False) == 0
+
+    def unavailable(minutes=65):
+        raise RuntimeError("prod log query failed (exit 1)")
+
+    monkeypatch.setattr(prod_smoke_cron, "count_visitor_refusals", unavailable)
+    assert prod_smoke_cron.run_visitor_refusal_watch(tmp_path, dry_run=False) == 0
+    assert posts == []

@@ -914,3 +914,39 @@ async def test_headerless_zero_identity_cap_denies_without_percentage() -> None:
     assert status["can_send_text"] is False
     assert status["reason"] == "per_identity_exhausted"
     assert status["daily_remaining_percent"] is None
+
+
+@pytest.mark.asyncio
+# contract-test: direct surface=rest_api assertions=billing.anonymous.status-covers-a-turn
+async def test_public_status_hides_send_when_shared_allowance_cannot_fund_a_turn() -> None:
+    """TASK-2070: 30 weekly credits left passed the old 10-credit check, but a turn needs ~34+."""
+    service, directus = make_service()
+    await service.save_budget(
+        enabled=True,
+        monthly_budget_credits=40_000,
+        daily_hard_cap_percent=5,
+        weekly_cap_percent=25,
+        per_identity_daily_cap_credits=400,
+        admin_user_id="admin-1",
+    )
+    assert directus.budget is not None
+    directus.budget["weekly_used_credits"] = 10_000 - 30
+
+    public = await service.get_public_status(anonymous_id="anon-turn", ip_address="203.0.113.21")
+
+    assert public["active"] is False
+    assert public["can_send_text"] is False
+    assert public["reason"] == "budget_exhausted"
+
+
+@pytest.mark.asyncio
+# contract-test: direct surface=rest_api assertions=billing.anonymous.status-covers-a-turn
+async def test_public_status_estimate_never_exceeds_the_per_identity_cap() -> None:
+    service, _directus = make_service()
+    await service.save_budget(enabled=True, monthly_budget_credits=1000, daily_hard_cap_percent=100,
+                              weekly_cap_percent=100, per_identity_daily_cap_credits=20, admin_user_id="admin")
+
+    public = await service.get_public_status(anonymous_id="anon-small-cap", ip_address="203.0.113.22")
+
+    assert public["active"] is True
+    assert public["can_send_text"] is True

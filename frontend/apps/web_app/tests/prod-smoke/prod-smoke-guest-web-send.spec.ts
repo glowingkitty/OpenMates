@@ -33,6 +33,15 @@ test('prod signed-out web send: active Send sends and gets a reply', async ({ pa
 		};
 		new MutationObserver(check).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] });
 	});
+	// Status-monitor probe token: production never charges a guest turn that
+	// carries it against the free allowance, so this hourly check cannot use up
+	// what visitors need (TASK-2070). Added only to the guest chat endpoint.
+	const monitorToken = (process.env.OPENMATES_MONITOR_PROBE_TOKEN || '').trim();
+	if (monitorToken) {
+		await page.route('**/v1/anonymous/chat/stream', async (route: any) => {
+			await route.continue({ headers: { ...route.request().headers(), 'x-openmates-monitor-token': monitorToken } });
+		});
+	}
 	const streamRequests: string[] = [];
 	page.on('request', (request: any) => {
 		if (request.url().includes('/v1/anonymous/chat/stream')) streamRequests.push(request.url());
@@ -70,6 +79,13 @@ test('prod signed-out web send: active Send sends and gets a reply', async ({ pa
 	await expect.poll(() => streamRequests.length, { message: 'Send must reach the guest chat endpoint', timeout: 30_000 }).toBeGreaterThan(0);
 	const reply = page.getByTestId('message-assistant').last();
 	await expect(reply).toBeVisible({ timeout: 90_000 });
-	await expect(reply).toContainText(/paris/i, { timeout: 90_000 });
+	await expect
+		.poll(async () => ((await reply.textContent()) || '').trim(), { timeout: 90_000 })
+		.toMatch(/paris|used up for now|free allowance/i);
+	const replyText = (await reply.textContent()) || '';
+	expect(
+		/paris/i.test(replyText),
+		'Free allowance used up: signed-out visitors get the sign-up message instead of an answer',
+	).toBe(true);
 	await testInfo.attach('guest-reply', { body: await page.screenshot(), contentType: 'image/png' });
 });

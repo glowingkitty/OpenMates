@@ -75,6 +75,12 @@ class AnonymousBudgetStatus:
     updated_at: Optional[str]
 
 MONITOR_REQUEST_BUDGET_CREDITS = 1000
+# Credits one ordinary signed-out text turn needs before dispatch. The public
+# status uses it so the composer shows the sign-up hint instead of Send once the
+# shared allowance can no longer fund a real turn. 10 was below the cost of a
+# single turn (a short guest chat quotes 34-47 credits on the fallback model in
+# Dec 2026), so visitors could type, send and only then be refused (TASK-2070).
+ANONYMOUS_PUBLIC_STATUS_ESTIMATE_CREDITS = 50
 
 
 @dataclass(frozen=True)
@@ -149,7 +155,7 @@ class AnonymousFreeUsageService:
         *,
         anonymous_id: str | None = None,
         ip_address: str | None = None,
-        estimated_credits: int = 10,
+        estimated_credits: int = ANONYMOUS_PUBLIC_STATUS_ESTIMATE_CREDITS,
     ) -> dict[str, Any]:
         if self.require_distributed_lock:
             status = self._status_from_row(await self._execute_transaction("get_status", {}))
@@ -180,6 +186,10 @@ class AnonymousFreeUsageService:
     ) -> dict[str, Any]:
         active = status.active
         reason = status.reason
+        if status.per_identity_daily_cap_credits > 0:
+            # A configured per-visitor cap below the typical turn cost must not
+            # hide Send for everyone; the admission path still decides per turn.
+            estimated_credits = min(estimated_credits, status.per_identity_daily_cap_credits)
         daily_remaining_percent: int | None = None
         identity_remaining: int | None = None
         if ip_address:

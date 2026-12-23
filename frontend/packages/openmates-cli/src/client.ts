@@ -12655,7 +12655,7 @@ export class OpenMatesClient {
             : undefined;
       const err = new Error(
         signupRequired
-          ? detailRecord?.message ? String(detailRecord.message) : "The free allowance is unavailable or cannot cover this request. Create an account to keep using OpenMates."
+          ? detailRecord?.message ? String(detailRecord.message) : "Free messages without an account are used up for now. Create a free account to keep chatting."
           : detail
           ? `Skill execution failed: ${detail}`
           : `Skill execution failed with HTTP ${response.status}`,

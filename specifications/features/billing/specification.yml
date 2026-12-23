@@ -191,6 +191,10 @@ assertions:
     type: behavior
     must: The public anonymous free-usage status for an identified guest reports a whole-number daily_remaining_percent from 0 to 100, calculated from the smaller of that guest's remaining local-identity allowance, IP-identity allowance, and the server's remaining shared daily allowance, divided by the configured per-identity daily cap and rounded down. An absent guest identity yields no per-user percentage. The response exposes no credit counts, identity hashes, or other guests' usage.
     depends_on: [models.AnonymousDailyAllowanceStatus, examples.anonymous_remaining_percentage]
+  - id: billing.anonymous.status-covers-a-turn
+    type: behavior
+    must: The public anonymous free-usage status reports can_send_text false with reason budget_exhausted when the shared daily, weekly or monthly remaining allowance cannot fund one ordinary signed-out text turn (50 credits, or the configured per-identity daily cap when that is smaller), so the composer shows the sign-up hint instead of a Send that is then refused. A refused turn returns the plain message "Free messages without an account are used up for now. Create a free account to keep chatting." with signup_required true.
+    depends_on: [models.AnonymousDailyAllowanceStatus, examples.anonymous_remaining_percentage]
   - id: billing.anonymous.local-only-content
     type: privacy
     must: Before signup, anonymous chat and eligible app-skill content and result embeds remain transient on the server and may be stored only in the client's anonymous scope. File-generating skills require authentication. Directus receives no permanent chat, message, embed, or upload-file records for anonymous requests. Anonymous budget counters and operation reservations may be stored without content.

@@ -687,7 +687,7 @@ specifications:
     version: 11
     status: approved
     path: features/billing
-    fingerprint: 0ba78b9d2d4292ec40cfe3ab16b9b08ae790bae6e005d108722776c3b8bc3948
+    fingerprint: 672235ce678fdb3143daf390d4f4b5c4956e231ca2a1bd40b2f1535b31f878e6
     required_applies_to:
     - rest_api
     - cli
@@ -9744,6 +9744,18 @@ assertions:
     specification_id: feature.billing
     type: behavior
     fingerprint: 0da1220e00e8a5915692c3b700796db15ccb8ed17c0b438709211d0373f3fb56
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  billing.anonymous.status-covers-a-turn:
+    specification: feature.billing@11
+    specification_id: feature.billing
+    type: behavior
+    fingerprint: f7d8ce8f0bd674f00f8cd5105fe32539edbd8cd417cd37548908910e4bc925c7
     required_applies_to:
     - rest_api
     - cli
