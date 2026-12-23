@@ -275,7 +275,7 @@
     },
     "chat-archive": {
       "list_settings": {},
-      "migration_through": "0062_chat_archive.sql",
+      "migration_through": "0089_archive_insert_column_defaults.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -1475,7 +1475,8 @@
     "0085_legacy_protocol_state_check.sql",
     "0086_embed_epoch_check.sql",
     "0087_reconcile_per_reservation.sql",
-    "0088_storage_warning_units_expiry.sql"
+    "0088_storage_warning_units_expiry.sql",
+    "0089_archive_insert_column_defaults.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

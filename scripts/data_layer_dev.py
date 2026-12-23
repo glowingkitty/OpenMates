@@ -640,7 +640,7 @@ AREAS = {
         "directus": {"OPENMATES_ANONYMOUS_USAGE_BACKEND": "directus"},
     },
     "chat-archive": {
-        "migration_through": "0062_chat_archive.sql",
+        "migration_through": "0089_archive_insert_column_defaults.sql",
         "workloads": (
             Workload("openmates_chat_archive", "om_data_chat_archive",
                      "OPENMATES_DATA_CHAT_ARCHIVE_DATABASE_URL", "OPENMATES_DATA_CHAT_ARCHIVE_TOKEN"),

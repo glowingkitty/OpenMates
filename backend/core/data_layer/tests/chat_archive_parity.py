@@ -1,5 +1,7 @@
 """Compare chat archive transactions between the Directus extension and the Rust data layer."""
 
+import hashlib
+import json
 import os
 from secrets import token_hex
 from uuid import uuid4
@@ -93,6 +95,38 @@ def main() -> None:
             stale = call('source_page', {'segment_id': segment['id'], 'expected_version': 2, 'now': NOW})
             assert stale.status_code == 409 and stale.json() == {'error': {'code': 'archive_generation_changed'}}
         assert pages[0] == pages[1] == [f'archive-fixture-{index}' for index in range(3)]
+
+        # A prepared page keeps the column defaults (published, reader_verified, ... = false): the
+        # archive lifecycle lists unverified pages with reader_verified _neq true, which skips NULL.
+        flags = ('published', 'reader_verified', 'read_enabled', 'pruned')
+        prepared = []
+        for chat, call, segment in ((legacy_chat, directus, claims[0]), (native_chat, rust, claims[1])):
+            rows = db.execute('SELECT id::text, client_message_id, created_at, encrypted_content FROM messages '
+                              'WHERE chat_id = %s ORDER BY created_at, client_message_id COLLATE "C"',
+                              (str(chat),)).fetchall()
+            source = [{'id': r[0], 'client_message_id': r[1], 'created_at': r[2], 'encrypted_content': r[3]}
+                      for r in rows]
+            page_id = str(uuid4())
+            page = {
+                'id': page_id, 'page_number': 1, 'message_count': len(rows),
+                'message_ids': [r[1] for r in rows], 'message_positions': [[r[2], r[1]] for r in rows],
+                'first_timestamp': rows[0][2], 'first_message_id': rows[0][1],
+                'last_timestamp': rows[-1][2], 'last_message_id': rows[-1][1],
+                'size_bytes': 100, 'raw_size_bytes': 100, 'checksum': 'a' * 64,
+                'source_checksum': hashlib.sha256(json.dumps(
+                    source, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
+                'source_fields': ['id', 'client_message_id', 'created_at', 'encrypted_content'],
+                'object_key': f"message-pages/{segment['chat_hash']}/{segment['id']}/{page_id}/page",
+                'verified_regions': [], 'large_objects': [],
+            }
+            response = call('prepare_page', {'segment_id': segment['id'], 'expected_version': 1,
+                                             'now': NOW, 'page': page})
+            assert response.status_code == 200, response.text
+            saved = response.json()['data']['page']
+            stored = db.execute('SELECT published, reader_verified, read_enabled, pruned '
+                                'FROM chat_message_archive_pages WHERE id = %s', (page_id,)).fetchone()
+            prepared.append(({key: saved[key] for key in flags}, stored))
+        assert prepared[0] == prepared[1] == (dict.fromkeys(flags, False), (False, False, False, False))
 
         # Team transfer: refusals match; success leaves the same ownership and archive version.
         transfer = {'expected_hashed_user_id': owner, 'hashed_team_id': team, 'updated_at': NOW, 'now': NOW}
