@@ -16,7 +16,40 @@ everything. Billing and credits need extra care: the release chat (session
 those journeys prove the billing switch. `retired-directus-code.md` must be
 complete at the end, ready for deletion after the release.
 
-## State on dev (20 Dec)
+## State on dev (23 Dec, Claude chat, session `aca4`)
+
+- Every area in `config/data-layer-areas.json` (55 switches) runs on Rust on dev.
+  Migrations up to 0104 are applied. The newest areas are `account-credentials`
+  (email change and vault-key clear, 0101), `account-deletion` (0103), invoice
+  copies in `billing-items` (0102), and `ui_font` and the billing-day preference
+  stored by the account writers (0099). Parity is green: 69 Rust cases, 1781
+  gateway cases and every per-area script.
+- Directus traffic: in the six hours before the trial, the cms log shows only
+  its own container health check (every 10 s), plus one admin login and one
+  `user_task_archives` write at 04:00, before that area was switched.
+- Trial with Directus stopped (23 Dec 09:44-10:15 UTC, `cms` container stopped,
+  real dev traffic): about 7,200 data-layer requests, none reached Directus.
+  It found one real Rust bug: the workflow delivery history function read a
+  column instead of its own variable (`use_column` shadowing), fixed in 0104.
+  It also found one caller issue that Directus has too: a chats lookup with
+  an `openai-...` creator id fails on the uuid column.
+- PL/pgSQL trap found twice today: never name a local variable like a column
+  under `#variable_conflict use_column`, and never declare a variable `found`,
+  because it hides PL/pgSQL's FOUND flag.
+
+What still ties dev to Directus:
+1. Startup: `wait-for-vault.sh` and `main.py` ping `cms` (they warn and go on),
+   and 20 services have `depends_on: cms: service_healthy` in the compose
+   file, so any restart brings Directus back.
+2. Schema setup: `cms-setup` (`setup_schemas.py`) creates collections through
+   the Directus API from 175 YAML files. Schema files change rarely (6 commits
+   in 30 days). The versioned SQL owner `openmates-schema` already passed CI
+   (verify, stamp, init with Directus stopped) but is not wired in.
+3. Production runs Directus until Marco approves the release. Code deletion
+   follows `retired-directus-code.md`: only after an area has shipped in a
+   release and stayed stable, so each area keeps its one-setting rollback.
+
+## State on dev (20 Dec, history)
 
 | Area | On Rust since (UTC) | Rollback |
 |---|---|---|

@@ -2368,7 +2368,7 @@ Discover what OpenMates can do for you.
 | Apple | — | — | — |
 | CLI | impl | 0 pass · 0 fail · 0 not run · 21 no test | — |
 | TUI | impl | — | — |
-| REST API | partial 19/21 | 19 pass · 0 fail · 0 not run · 2 no test | 8 unit test file(s), e.g. [test_chat_orchestration_skills.py](../../backend/tests/test_chat_orchestration_skills.py), [test_chat_orchestration_main_chats_jobs.py](../../backend/tests/test_chat_orchestration_main_chats_jobs.py) |
+| REST API | partial 19/21 | 19 pass · 0 fail · 0 not run · 2 no test | 9 unit test file(s), e.g. [test_chat_orchestration_skills.py](../../backend/tests/test_chat_orchestration_skills.py), [test_chat_orchestration_main_chats_jobs.py](../../backend/tests/test_chat_orchestration_main_chats_jobs.py) |
 | npm SDK | impl | — | — |
 | PyPI SDK | impl | — | — |
 

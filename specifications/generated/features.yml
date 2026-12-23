@@ -16234,9 +16234,9 @@ features:
       - backend/tests/test_chat_orchestration_skills.py
       - backend/tests/test_chat_orchestration_main_chats_jobs.py
       - backend/tests/test_chat_orchestration_interpretation.py
+      - backend/tests/test_chat_orchestration_spawn_lookup.py
       - backend/tests/test_focus_continuation_history.py
-      - backend/tests/test_focus_mode_routing.py
-      unit_test_files: 8
+      unit_test_files: 9
     sdk_npm:
       status: implemented
       source: intent

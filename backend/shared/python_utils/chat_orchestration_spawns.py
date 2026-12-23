@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import time
+import uuid
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -198,6 +199,15 @@ async def is_user_active(*, cache_service: Any, spawned_chat_id: str) -> bool:
     return await cache_service.get(key("active", spawned_chat_id)) is not None
 
 
+def _is_uuid(value: str) -> bool:
+    """True when ``value`` parses as a UUID, the type of ``chats.creator_chat_id``."""
+    try:
+        uuid.UUID(str(value))
+    except ValueError:
+        return False
+    return True
+
+
 async def list_spawned(*, cache_service: Any, encryption_service: Any, user_id: str,
                        creator_chat_id: str, directus_service: Any = None) -> list[dict[str, Any]]:
     """Chats spawned by a creator: Redis state, durable ``creator_chat_id`` rows as fallback."""
@@ -208,7 +218,10 @@ async def list_spawned(*, cache_service: Any, encryption_service: Any, user_id: 
         chat_id: {"chat_id": chat_id, "title": s["title"], "state": s["state"],
                   "started_at": s["started_at"], "updated_at": s["updated_at"]}
         for chat_id, s in states.items() if s}
-    if len(items) < len(members) or not members:
+    if (len(items) < len(members) or not members) and _is_uuid(creator_chat_id):
+        # chats.creator_chat_id is a uuid column: a creator id such as an
+        # OpenAI-compatible "openai-..." chat id can never match a row, and the
+        # database refuses the comparison instead of returning no rows.
         if directus_service is None:
             from backend.core.api.app.services.directus import DirectusService
             directus_service = DirectusService()

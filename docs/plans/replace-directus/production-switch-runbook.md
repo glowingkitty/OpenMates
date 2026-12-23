@@ -64,9 +64,23 @@ run with `--data-layer rust`:
   `specification-write`, `chat-queue-dispatch`, `inference-outbox-release`,
   `workflow-run-admission`.
 
+Fourth wave: these went on Rust on dev on 22 and 23 Dec, after full-schema
+parity passed. Every area in the catalog runs on Rust on dev since the morning
+of 23 Dec, and a 30-minute trial (09:44-10:15 UTC) with Directus stopped served real dev traffic without one
+Directus call. Switch them on production after a day on dev without errors,
+in this order:
+- chat hot path: `chat-turn-admission`, `chat-queue-revision`,
+  `chat-inference-lifecycle`, `sub-chat-orchestration`, `anonymous-usage`,
+  `embed-version`, `chat-archive`, `chat-metadata-recovery`;
+- recovery: `chat-recovery-jobs`, `chat-recovery-producers`,
+  `chat-recovery-outputs`, `chat-recovery-output-reads`, `chat-recovery-legacy`;
+- workflows: `workflow-runtime` (needs migration 0104), `workflow-authoring-write`;
+- account and billing, last: `account-settings`, `account-safety`,
+  `account-signup`, `account-billing`, `storage-billing`,
+  `account-credentials`, `account-deletion`.
+
 On dev, several areas switch with one restart:
 `python3 scripts/data_layer_dev.py switch --area A --area B --to rust --session <id>`.
-Signup has no switch yet and stays on Directus.
 
 End-to-end proof, 22 Dec: isolated e2e with every area on Rust
 (`DATA-LAYER-RUST-ON areas=37`, harness ee6d09fc) passed signup with Stripe,

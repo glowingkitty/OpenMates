@@ -44,6 +44,13 @@ itself) can move module by module.
 | chat sync log retention (migration 0038) | 21 Dec | no | `switch --area chat-sync-retention --to directus` |
 | Personal charge commit (migrations 0050 and 0051) | 21 Dec 12:18 on API, later on workers | no | `switch --area personal-charge-write --to directus` |
 | authoritative Personal Memory snapshots (migration 0023) | 20 Dec | no | `switch --area privacy-snapshot --to directus` |
+| account email change and vault-key clear (migration 0101) | 23 Dec | no | `switch --area account-credentials --to directus` |
+| account deletion (migration 0103) | 23 Dec | no | `switch --area account-deletion --to directus` |
+| invoice ciphertext versions in the billing writer (migration 0102) | 23 Dec | no | `switch --area billing-items --to directus` |
+
+The table lists the areas switched by name in this file. The full list of the 55
+switches, with their migrations, is `config/data-layer-areas.json`. Every one of
+them runs on Rust on dev since 23 Dec.
 
 None is deletable yet: no area has shipped in a release.
 
@@ -196,40 +203,25 @@ None is deletable yet: no area has shipped in a release.
 
 ## Still on Directus (not retired)
 
-- The audit-policy check found activity and revision history for the trial
-  workflow collections, administrator grants and daily inspiration defaults.
-  The workflow and daily inspiration trials were rolled back on 20 Dec and
-  the Directus item cache was cleared. The separately tested Rust atomic
-  revision guard remains live.
+State on 23 Dec. Every data path listed above, plus the transaction extensions,
+`/users` writes, auth and the billing writers, runs on Rust on dev. Only the
+following still needs the `cms` container on dev:
 
-- Transaction extensions, all fast (p95 under 60 ms):
-  `workflow-runtime-transaction`, `chat-recovery-transaction`,
-  `anonymous-usage-transaction`, `sub-chat-orchestration-transaction`,
-  `workflow-authoring-transaction`, `embed-version-transaction`, and the
-  remaining `chat-archive-transaction` operations. No traffic in the
-  observation window, still called by Python: `project-task-sync`,
-  `provider-spend-transaction`, `specification-transaction`,
-  `storage-usage-metering`.
-- Project Task snapshots and external-chat deletion reconciliation still use
-  their Directus extension.
-- `/users` creation, deletion and patches that include auth, permissions,
-  account lifecycle, credit, generation or other fields outside the ordinary
-  profile allowlist.
-- Auth login for end users and internal callers, access-token validation and
-  profile lookup through `/users/me`, and token refresh.
-- `/items` writes for ordinary billing records, credits and settlement.
-  Ordinary billing records have a separately permissioned writer in test.
-  Signup and payment journeys use the release chat's isolated test-mode suite.
-- Chat admission, send-queue mutations, credit reservation, other charge commits,
-  recovery mutations, and embed version writes still use Directus extensions. Chat archive
-  retention, workflow runtime and authoring transitions, and storage and
-  provider metering also retain their legacy transaction paths.
-- Dev CMS access logs between 19 Dec 21:32 and 20 Dec 12:33 UTC also show
-  writes to `workflow_chat_notifications`, `workflow_encrypted_blobs`,
-  `daily_inspiration_defaults`, `creator_income`, and `user_task_archives`.
-  The logs show deletes against `browser_pool_claims`, `browser_pool`, and
-  `messages` despite those tables being on the Python router's write list.
-  The CMS logs alone do not identify the callers.
+- Schema setup: `cms-setup` (`backend/core/directus/setup/setup_schemas.py`)
+  creates and alters collections through the Directus API from the YAML files in
+  `backend/core/directus/schemas`. The replacement is the versioned SQL owner
+  `openmates-schema` (`backend/core/data_layer/src/bin/openmates-schema.rs`).
+- Startup checks: `wait-for-vault.sh` (`wait_for_cms`) and the CMS ping in
+  `backend/core/api/main.py`. Both warn and continue when `cms` is missing.
+  Twenty services also have `depends_on: cms: service_healthy` in
+  `backend/core/docker-compose.yml`.
+- Rollback: each area's Directus branch (extension operation, `/items` or
+  `/users` call) stays in place until that area has shipped in a release.
+- Production runs Directus for everything until the release that brings the
+  data layer, then area by area (`production-switch-runbook.md`).
+
+The trial with Directus stopped on 23 Dec (09:44-10:15 UTC) served real dev
+traffic, about 7,200 data-layer requests, without one call to Directus.
 
 ## Migration 0019 verification
 
@@ -257,3 +249,4 @@ memory does not shrink per area. The per-area effect shows as Directus request
 time instead: after the last area switch, Directus spends about 4 s per
 12 minutes in total, mostly the extensions. The memory saving is measured once,
 when Directus is removed. Earlier per-area memory readings were not taken.
+| 23 Dec 10:20, all 55 switches on Rust | 328 MiB | 18 MiB | `cms` only serves its own health check |
