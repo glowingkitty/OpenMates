@@ -108,6 +108,8 @@ USAGE_RESET_MARGIN_SECONDS = 300.0
 CI_WAITING_STATES = ("queued", "dispatching", "submitted", "running", "attention")
 CI_FINAL_STATES = ("success", "failure", "cancelled")
 WAKE_PREFIX = "[chat lifecycle] "
+# How long a finished wait keeps its chat process running so the wake can be typed in.
+READY_HOLD_SECONDS = 30 * 60
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -133,8 +135,15 @@ class Waiter:
         return self.stalled(now) and self.kind != "handoff"
 
     def blocks_stop(self, now: float) -> bool:
-        """Keeps the chat running: not timed out, or over and about to be woken (a timer only when due)."""
-        return self.ready or (self.kind != "timer" and not self.stalled(now))
+        """Keeps the chat running: not timed out, or over and about to be woken (a timer only when due).
+
+        A finished wait holds the process only for READY_HOLD_SECONDS: a wake the policy holds back
+        (wait ended long after the chat went quiet, or the chat asks the owner) is never delivered on
+        its own. On 2026-12-23, 13 chats (2.8 GB) waited on results ready since 18-21 Dec and kept the
+        chat slice at its 12 GiB memory limit. The waiter stays; its wake reopens the stopped chat."""
+        if self.ready:
+            return now - (self.ready_at or self.since) < READY_HOLD_SECONDS
+        return self.kind != "timer" and not self.stalled(now)
 
     def label(self, now: float) -> str:
         state = ("ready" if self.ready else f"timed out {_clock(self.timeout_at)} UTC, nobody fired it"

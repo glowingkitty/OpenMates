@@ -1176,3 +1176,17 @@ def test_active_slot_policy_stops_only_quiet_chats_and_never_uses_cap_victims():
     assert not lc.decide(busy, NOW, config, "other").close
     assert not lc.decide(waiting, NOW, config, "other").close
     assert lc.cap_victims([idle, busy, waiting] * 10, NOW, config, "other", room=1) == []
+
+
+def test_every_registered_project_session_is_managed(tmp_path, monkeypatch):
+    """Owner, 23 Dec: chats of all projects close when idle, not only those of listed sessions."""
+    registry = tmp_path / "projects.d"
+    registry.mkdir()
+    (registry / "onesie-patterns.json").write_text("{}")
+    monkeypatch.setattr(lc, "PROJECT_REGISTRY", registry)
+    config = tmp_path / "config.json"
+    config.write_text('{"zellij_sessions": ["claude"]}')
+    sessions = lc.load_config(config)["zellij_sessions"]
+    assert sessions == ["claude", "onesie-patterns"]
+    env = {"ZELLIJ_PANE_ID": "3", "ZELLIJ_SESSION_NAME": "onesie-patterns"}
+    assert lc.classify(["claude", "--session-id", "x"], env, sessions) == "pane"

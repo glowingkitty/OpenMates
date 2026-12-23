@@ -107,6 +107,21 @@ WORKTREE_EXPIRY_HOURS = 24
 # with ~80 worktrees, so every pass was recorded as an error.
 REPORT_LIMIT_BYTES = 32 * 1024 * 1024
 SERVICE_UNIT = "openmates-disk-coordinator.service"
+# Proactive (unrequested) cleanup runs in these Berlin hours; by day only below DAY_CLEANUP_FREE.
+# 23 Dec 16:30-16:50 UTC a daytime host cleanup (`git log -p --binary`, 2-3 GB) ran during an overload
+# because 31 GB free counted as "emergency" against the 45 GB cleanup target.
+MAINTENANCE_HOURS_BERLIN = range(0, 7)
+DAY_CLEANUP_FREE = budget.MIN_FREE + budget.CI_SOURCE_PEAK
+
+
+def maintenance_hours(now: float) -> bool:
+    """Whether `now` lies in the nightly maintenance window (Europe/Berlin)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime.fromtimestamp(now, ZoneInfo("Europe/Berlin")).hour in MAINTENANCE_HOURS_BERLIN
+
+
 FOREGROUND_ENV = "OPENMATES_DISK_COORDINATOR_FOREGROUND"
 LEADER_WAIT_LOG_SECONDS = 600
 
@@ -403,6 +418,11 @@ class Coordinator(CoordinatorState):
             interval = (PROACTIVE_EMERGENCY_INTERVAL if emergency and filling
                         else PROACTIVE_PRESSURE_INTERVAL if emergency or percent >= PROACTIVE_PERCENT
                         else PROACTIVE_INTERVAL)
+            # Owner, 23 Dec: heavy cleanup runs at night. By day only a real shortage (below the
+            # floor plus one CI source) starts it; waiting disk requests still trigger it at once.
+            if not maintenance_hours(now) and usage.free >= DAY_CLEANUP_FREE:
+                last[repository] = (last_run, emergency, free_at_run)
+                continue
             if (emergency and not was_emergency) or now - last_run >= interval:
                 last_run, free_at_run = now, usage.free
                 # Reclaim host caches before the more expensive Git inventory.

@@ -731,3 +731,21 @@ def test_the_service_imports_when_run_as_a_script():
         capture_output=True, text=True, cwd=str(scripts_dir),
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_proactive_cleanup_waits_for_the_night_unless_space_is_really_short(tmp_path, monkeypatch):
+    """Owner, 23 Dec: heavy cleanup only at night; by day only below the floor plus one CI source."""
+    monkeypatch.setattr(budget, "CLEANUP_TARGET_FREE", 10**12)  # every fixture disk counts as "emergency"
+    c, root, now, usage = fixture(tmp_path, free=500, used=500, kinds=('managed', 'host'))
+    now[0] = 1_798_045_200.0  # 23 Dec 2026 18:40 Berlin
+    assert not disk.maintenance_hours(now[0])
+    calls = []
+    cleaner = lambda repository, kind: calls.append(kind) or {'deleted': []}  # noqa: E731
+    monkeypatch.setattr(disk, "DAY_CLEANUP_FREE", 100)
+    with c.leadership():
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert calls == [], "31 GB free by day is no reason for a full cleanup"
+        usage[0] = Usage(1000, 950, 50)
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert sorted(calls) == ['host', 'managed'], "a real shortage still cleans by day"
+    assert disk.maintenance_hours(1_798_074_000.0)  # 24 Dec 02:40 Berlin

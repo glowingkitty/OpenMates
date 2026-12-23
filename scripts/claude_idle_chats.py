@@ -206,7 +206,23 @@ def load_config(path: Path | None = None) -> dict:
         if unknown:
             raise SystemExit(f"claude_idle_chats: unknown settings in {path}: {sorted(unknown)}")
         config.update(data)
+    # Owner, 23 Dec: every registered project's zellij session is managed. Sessions missing from
+    # config.json (onesies-by-glowingkitty, onesie-patterns, OpenDates) kept chats idle for up to
+    # 21 days as "started by hand in a terminal", 2.6 GB on 2026-12-23.
+    config["zellij_sessions"] = list(dict.fromkeys([*config["zellij_sessions"], *registered_project_sessions()]))
     return config
+
+
+PROJECT_REGISTRY = Path(os.environ.get("DEVMCP_PROJECT_CONFIG_DIR", "/var/lib/devmcp-broker/projects.d"))
+
+
+def registered_project_sessions(directory: Path | None = None) -> list[str]:
+    """The zellij session of each project registered with the dev connector (its file name)."""
+    directory = PROJECT_REGISTRY if directory is None else directory
+    try:
+        return sorted(path.stem for path in directory.glob("*.json"))
+    except OSError:
+        return []
 
 
 def admission_limit(config: dict, *, production: bool = False) -> int:

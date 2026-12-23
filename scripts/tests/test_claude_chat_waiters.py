@@ -83,10 +83,14 @@ def test_a_waiter_past_its_timeout_is_stalled_and_no_longer_blocks_idle_stop(tmp
     assert entry["session_id"] == CHAT and entry["reason"].startswith("waiter timed out: disk:")
 
 
-def test_a_ready_waiter_keeps_the_chat_even_after_its_timeout(tmp_path):
-    found = cw.collect(sources(tmp_path, [disk_wait(ready=True, created=NOW - 7 * HOUR)]), NOW)
+def test_a_ready_waiter_keeps_the_chat_only_for_the_ready_hold(tmp_path):
+    """Owner, 23 Dec: a chat that only waits keeps no process; a fresh result is typed in, an old one
+    reopens the stopped chat instead (the waiter stays)."""
+    found = cw.collect(sources(tmp_path, [disk_wait(ready=True, created=NOW - 7 * HOUR)]), NOW - 7 * HOUR + 60)
     assert found[CHAT][0].ready and not found[CHAT][0].stalled(NOW)
-    assert lc.decide(chat(waiters=found[CHAT]), NOW, CONFIG, "other").action == "keep"
+    assert lc.decide(chat(waiters=found[CHAT]), NOW - 7 * HOUR + 60, CONFIG, "other").action == "keep"
+    decision = lc.decide(chat(waiters=found[CHAT]), NOW, CONFIG, "other")
+    assert decision.action == "stop" and "waiter reopens it" in decision.reason
 
 
 def test_disk_waits_superseded_by_a_later_granted_request_or_older_than_a_day_do_not_count(tmp_path):
@@ -588,3 +592,16 @@ def test_a_registered_disk_wait_fires_only_when_enough_space_is_free(tmp_path):
     assert "disk space is fixed, continue where you stopped and check your state first" in waiter.ready_text
     assert "30 GiB free" in waiter.ready_text
     assert cw.settle_disk(folder, NOW + 120, lambda: 30 * 1024 ** 3) == []  # fires once
+
+
+def test_a_finished_wait_holds_the_chat_process_only_for_half_an_hour():
+    """2026-12-23: results ready since 18-21 Dec, whose wake the policy held back, kept 13 idle chats
+    (2.8 GB) running and the chat slice at its memory limit. The waiter stays to reopen the chat."""
+    ready = cw.Waiter(CHAT, "background", "reg:a", "release guidance", NOW - 3 * HOUR, NOW + HOUR,
+                      ready=True, ready_at=NOW - 10 * 60)
+    assert ready.blocks_stop(NOW), "a fresh result is about to be typed in"
+    assert not ready.blocks_stop(NOW + cw.READY_HOLD_SECONDS), "an old held result no longer pins the process"
+    unknown = cw.Waiter(CHAT, "handoff", "reg:b", "batch", NOW - 2 * HOUR, NOW + HOUR, ready=True)
+    assert not unknown.blocks_stop(NOW), "without an end time the wait's start counts"
+    waiting = cw.Waiter(CHAT, "ci", "ci:1", "CI job", NOW - HOUR, NOW + HOUR)
+    assert waiting.blocks_stop(NOW), "a running wait still keeps the chat"
