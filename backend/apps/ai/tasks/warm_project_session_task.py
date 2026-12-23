@@ -27,20 +27,3 @@ def warm_project_session(user_id: str, chat_id: str, project_id: str, activation
     except ValueError:
         return
     warm_project_scope(scope, keep=keep)
-
-
-WARM_CHAT_SESSION_TASK = "apps.ai.tasks.warm_chat_session"
-
-
-@app.task(name=WARM_CHAT_SESSION_TASK, max_retries=0, ignore_result=True)
-def warm_chat_session(user_id: str, chat_id: str) -> None:
-    """Lease this worker for one saved Personal chat (a voice call just started); no message data."""
-    from backend.apps.ai.tasks.warm_project_runtime import retain_chat_scope
-    from backend.core.api.app.services.project_warm_session_directory import WarmChatScope
-
-    try:
-        scope = WarmChatScope(UUID(user_id), UUID(chat_id))
-    except ValueError:
-        return
-    if scope.owner_id.int and scope.chat_id.int:
-        retain_chat_scope(scope)

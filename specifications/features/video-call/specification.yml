@@ -367,8 +367,6 @@ assertions:
     When the final transcript differs from the provisional one only in casing, spacing or punctuation, the call
     keeps the early draft text but runs the opening's Jev check again on the exact final text before it can be used.
     Any changed word discards the draft.
-    Where the warm Personal worker transport is enabled (chats.send.warm-personal-worker), a call start leases
-    that worker for the chat in the background and the call's turns may run on it; Project calls do not.
     A complete, valid opening sentence can enter Jev before the provider's terminal event. For an opening that
     ends with a period, the model's explicit end marker distinguishes sentence completion from a streamed
     filename or other identifier containing a dot.
