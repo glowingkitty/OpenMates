@@ -29,6 +29,7 @@ HOSTS=(app.dev.openmates.org api.dev.openmates.org dev.openmates.org openmates.o
 # Owner limits: a normal start about one second, the others not several seconds.
 SECOND_LIMIT_MS="${REAL_START_SECOND_LIMIT_MS:-1200}"
 FIRST_LIMIT_MS="${REAL_START_FIRST_LIMIT_MS:-3000}"
+[ "${1:-}" = web ] && OUT="$RUNNER_TEMP/real-start-web-logs"
 mkdir -p "$OUT"
 log() { printf '[real-start] %s\n' "$*"; }
 die() { log "FAILED: $*"; printf '{"status":"error","error":"%s"}\n' "$*" > "$OUT/summary.json"; exit 1; }
@@ -49,32 +50,81 @@ build_web() { # <checkout> <commit> <dest>
   rm -rf "$dest" && cp -R "$dir/frontend/apps/web_app/build" "$dest"
 }
 
+checkout() { # <commit> <dir>: a clean copy, so earlier lane steps (linked helper packages) never leak in
+  rm -rf "$2"; git worktree prune
+  git cat-file -e "$1^{commit}" 2>/dev/null || git fetch --quiet --depth=1 origin "$1" || return 1
+  git worktree add --force --detach "$2" "$1" > /dev/null
+}
+
 NEW_SHA="$(git rev-parse HEAD)"
 PREV_DIR="$RUNNER_TEMP/real-start-prev"
-git fetch --quiet --depth=1 origin "$PREV" || die "fetch previous build $PREV"
-rm -rf "$PREV_DIR"
-git worktree add --force --detach "$PREV_DIR" FETCH_HEAD > /dev/null || die "checkout previous build"
-build_web "$PREV_DIR" "$PREV" "$RUNNER_TEMP/web-prev" || die "web build of the previous version"
-build_web "$PWD" "$NEW_SHA" "$RUNNER_TEMP/web-new" || die "web build of this version"
+WEB_STATUS="$RUNNER_TEMP/real-start-web.status"
 
-# --- 2. The previous app -------------------------------------------------------
-log "app build for ${PREV:0:10}"
-(
-  cd "$PREV_DIR" || exit 1
-  (cd frontend/packages/ui && node scripts/build-tokens.js && node scripts/build-translations.js) > "$OUT/prev-prereq.log" 2>&1 || exit 1
-  python3 apple/WhistleBridge/prepare-build.py --fetch >> "$OUT/prev-prereq.log" 2>&1 || exit 1
-  CARGO_HOME="$OLDPWD/.tmp/apple-core-cargo" RUSTUP_HOME="$OLDPWD/.tmp/apple-core-rustup" \
-  OPENMATES_CORE_TARGET_DIR="$OLDPWD/target/apple-core/cargo" \
-  xcodebuild build -project apple/OpenMates.xcodeproj -scheme OpenMates_iOS \
-    -destination "platform=iOS Simulator,name=$SIM_NAME" \
-    -derivedDataPath "$RUNNER_TEMP/real-start-prev-dd" \
-    -clonedSourcePackagesDirPath "$OLDPWD/test-results/apple-ui/SourcePackages" \
-    -skipPackagePluginValidation -skipMacroValidation \
-    CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= ENABLE_USER_SCRIPT_SANDBOXING=NO EXCLUDED_ARCHS=x86_64 \
-    OPENMATES_CORE_TEST_SUPPORT=YES 'OTHER_SWIFT_FLAGS=$(inherited) -DOPENMATES_CORE_TEST_SUPPORT' \
-    > "$OUT/prev-app-build.log" 2>&1 || exit 1
-) || die "app build of the previous version (log: prev-app-build.log)"
-PREV_APP="$(find "$RUNNER_TEMP/real-start-prev-dd/Build/Products" -maxdepth 2 -name 'OpenMates.app' -path '*iphonesimulator*' | head -1)"
+# Web phase (`... web`): runs in the Linux job apple-real-start-web while the Mac
+# compiles, and uploads both builds. The Mac run downloads them (REAL_START_WEB_ARTIFACT)
+# or, without that job, builds them itself. A cached previous web build is reused.
+web_phase() {
+  rm -f "$WEB_STATUS"
+  if [ -f "$RUNNER_TEMP/web-prev/index.html" ]; then log "web build for ${PREV:0:10} restored from cache"
+  else
+    checkout "$PREV" "$PREV_DIR" || { echo "checkout previous build $PREV" > "$WEB_STATUS"; return 1; }
+    build_web "$PREV_DIR" "$PREV" "$RUNNER_TEMP/web-prev" || { echo "web build of the previous version" > "$WEB_STATUS"; return 1; }
+  fi
+  checkout "$NEW_SHA" "$RUNNER_TEMP/real-start-head" || { echo "checkout this version" > "$WEB_STATUS"; return 1; }
+  build_web "$RUNNER_TEMP/real-start-head" "$NEW_SHA" "$RUNNER_TEMP/web-new" || { echo "web build of this version" > "$WEB_STATUS"; return 1; }
+  echo ok > "$WEB_STATUS"
+}
+if [ "${1:-}" = web ]; then web_phase; code=$?; cat "$WEB_STATUS"; exit $code; fi
+
+fetch_web() { # wait for the Linux job's artifact, at most 30 min
+  local name="$REAL_START_WEB_ARTIFACT" run="$GITHUB_RUN_ID" job state
+  log "waiting for the web builds from the Linux job"
+  for _ in $(seq 1 180); do
+    if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=$name" --jq '.total_count' 2>/dev/null | grep -qx '[1-9][0-9]*'; then
+      gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$name" -D "$RUNNER_TEMP/real-start-web-in" > /dev/null || return 1
+      rm -rf "$RUNNER_TEMP/web-prev" "$RUNNER_TEMP/web-new"
+      mv "$RUNNER_TEMP/real-start-web-in/web-prev" "$RUNNER_TEMP/web-prev" && mv "$RUNNER_TEMP/real-start-web-in/web-new" "$RUNNER_TEMP/web-new" || return 1
+      cp "$RUNNER_TEMP/real-start-web-in/real-start-web-logs/"*.log "$OUT/" 2>/dev/null || true
+      echo ok > "$WEB_STATUS"; return 0
+    fi
+    state="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '.jobs[]|select(.name=="apple-real-start-web")|.conclusion // ""' 2>/dev/null)"
+    case "$state" in failure|cancelled|timed_out) echo "web builds failed in the Linux job apple-real-start-web" > "$WEB_STATUS"; return 1;; esac
+    sleep 10
+  done
+  echo "web builds from the Linux job did not arrive within 30 min" > "$WEB_STATUS"; return 1
+}
+
+if [ -n "${REAL_START_WEB_ARTIFACT:-}" ]; then fetch_web; else web_phase; fi
+[ "$(cat "$WEB_STATUS" 2>/dev/null)" = ok ] || die "$(cat "$WEB_STATUS" 2>/dev/null || echo 'web builds did not report')"
+# The previous app build needs the previous source with its packages.
+if [ ! -d "$RUNNER_TEMP/real-start-prev-app/OpenMates.app" ]; then
+  checkout "$PREV" "$PREV_DIR" || die "checkout previous build $PREV"
+  (cd "$PREV_DIR" && pnpm install --frozen-lockfile > "$OUT/prev-install.log" 2>&1) || die "install of the previous version (log: prev-install.log)"
+fi
+
+PREV_APP_CACHE="$RUNNER_TEMP/real-start-prev-app/OpenMates.app"
+if [ -d "$PREV_APP_CACHE" ]; then
+  log "app build for ${PREV:0:10} restored from cache"; PREV_APP="$PREV_APP_CACHE"
+else
+  log "app build for ${PREV:0:10}"
+  (
+    cd "$PREV_DIR" || exit 1
+    (cd frontend/packages/ui && node scripts/build-tokens.js && node scripts/build-translations.js) > "$OUT/prev-prereq.log" 2>&1 || exit 1
+    python3 apple/WhistleBridge/prepare-build.py --fetch >> "$OUT/prev-prereq.log" 2>&1 || exit 1
+    CARGO_HOME="$OLDPWD/.tmp/apple-core-cargo" RUSTUP_HOME="$OLDPWD/.tmp/apple-core-rustup" \
+    OPENMATES_CORE_TARGET_DIR="$OLDPWD/target/apple-core/cargo" \
+    xcodebuild build -project apple/OpenMates.xcodeproj -scheme OpenMates_iOS \
+      -destination "platform=iOS Simulator,name=$SIM_NAME" \
+      -derivedDataPath "$RUNNER_TEMP/real-start-prev-dd" \
+      -clonedSourcePackagesDirPath "$OLDPWD/test-results/apple-ui/SourcePackages" \
+      -skipPackagePluginValidation -skipMacroValidation \
+      CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= ENABLE_USER_SCRIPT_SANDBOXING=NO EXCLUDED_ARCHS=x86_64 \
+      OPENMATES_CORE_TEST_SUPPORT=YES 'OTHER_SWIFT_FLAGS=$(inherited) -DOPENMATES_CORE_TEST_SUPPORT' \
+      > "$OUT/prev-app-build.log" 2>&1 || exit 1
+  ) || die "app build of the previous version (log: prev-app-build.log)"
+  PREV_APP="$(find "$RUNNER_TEMP/real-start-prev-dd/Build/Products" -maxdepth 2 -name 'OpenMates.app' -path '*iphonesimulator*' | head -1)"
+  if [ -d "$PREV_APP" ]; then mkdir -p "$(dirname "$PREV_APP_CACHE")"; cp -R "$PREV_APP" "$PREV_APP_CACHE"; fi
+fi
 test -d "$PREV_APP" || die "previous OpenMates.app not found"
 
 # --- 3. This build's test run file, and a copy aimed at the previous app ------
