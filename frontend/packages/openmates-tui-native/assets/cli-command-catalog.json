@@ -9,7 +9,7 @@
     },
     {
       "path": "frontend/packages/openmates-cli/src/server.ts",
-      "sha256": "f16ca53d567506db66ff6918d90eeebbaca03077a4e499a411a74b700141f4df"
+      "sha256": "3c3722d0428e37430c0811097fd910ac145d3db9055e86682902a0f959bf2a13"
     },
     {
       "path": "frontend/packages/openmates-cli/src/benchmark.ts",
@@ -1812,11 +1812,11 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4193
+          "line": 4192
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4194
+          "line": 4193
         }
       ]
     },
@@ -1840,7 +1840,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 1317
+          "line": 1316
         },
         {
           "path": "frontend/packages/openmates-cli/src/cli.ts",
@@ -2351,11 +2351,11 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4190
+          "line": 4189
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4191
+          "line": 4190
         }
       ]
     },
@@ -2580,27 +2580,27 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
+          "line": 2995
+        },
+        {
+          "path": "frontend/packages/openmates-cli/src/server.ts",
           "line": 2996
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2997
+          "line": 3089
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3090
+          "line": 3116
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3117
+          "line": 4569
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4570
-        },
-        {
-          "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4895,
+          "line": 4894,
           "symbol": "printServerHelp"
         }
       ]
@@ -2613,15 +2613,15 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3003
+          "line": 3002
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3094
+          "line": 3093
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3121
+          "line": 3120
         }
       ]
     },
@@ -2687,7 +2687,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4673
+          "line": 4672
         },
         {
           "path": "frontend/packages/openmates-cli/src/cli.ts",
@@ -2745,27 +2745,27 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 834
+          "line": 833
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2647
+          "line": 2646
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3231
+          "line": 3230
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3803
+          "line": 3802
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3944
+          "line": 3943
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4875,
+          "line": 4874,
           "symbol": "printServerHelp"
         }
       ]
@@ -3307,7 +3307,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3980
+          "line": 3979
         }
       ]
     },
@@ -3436,11 +3436,11 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4598
+          "line": 4597
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4894,
+          "line": 4893,
           "symbol": "printServerHelp"
         }
       ]
@@ -3568,7 +3568,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 1359
+          "line": 1358
         },
         {
           "path": "frontend/packages/openmates-cli/src/benchmark.ts",
@@ -3580,7 +3580,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4862,
+          "line": 4861,
           "symbol": "printServerHelp"
         },
         {
@@ -3645,7 +3645,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2370
+          "line": 2369
         }
       ]
     },
@@ -3699,11 +3699,11 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4234
+          "line": 4233
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4235
+          "line": 4234
         }
       ]
     },
@@ -3715,11 +3715,11 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3156
+          "line": 3155
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3161
+          "line": 3160
         }
       ],
       "arity_overrides": {
@@ -3734,15 +3734,15 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 1356
+          "line": 1355
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3477
+          "line": 3476
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3702
+          "line": 3701
         }
       ]
     },
@@ -3975,11 +3975,11 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4219
+          "line": 4218
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4220
+          "line": 4219
         }
       ]
     },
@@ -4321,7 +4321,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3996
+          "line": 3995
         }
       ],
       "arity_overrides": {
@@ -4439,15 +4439,15 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
+          "line": 468
+        },
+        {
+          "path": "frontend/packages/openmates-cli/src/server.ts",
           "line": 469
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 470
-        },
-        {
-          "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2410
+          "line": 2409
         }
       ]
     },
@@ -5114,7 +5114,11 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2653
+          "line": 2652
+        },
+        {
+          "path": "frontend/packages/openmates-cli/src/server.ts",
+          "line": 3123
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
@@ -5122,19 +5126,15 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3125
+          "line": 3175
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3176
+          "line": 3787
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3788
-        },
-        {
-          "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4577
+          "line": 4576
         },
         {
           "path": "frontend/packages/openmates-cli/src/benchmark.ts",
@@ -5166,12 +5166,12 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4869,
+          "line": 4868,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4895,
+          "line": 4894,
           "symbol": "printServerHelp"
         },
         {
@@ -5635,19 +5635,19 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
+          "line": 2491
+        },
+        {
+          "path": "frontend/packages/openmates-cli/src/server.ts",
           "line": 2492
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2493
+          "line": 2577
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
           "line": 2578
-        },
-        {
-          "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2579
         }
       ]
     },
@@ -5663,7 +5663,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4954
+          "line": 4953
         },
         {
           "path": "frontend/packages/openmates-cli/src/cli.ts",
@@ -5708,7 +5708,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3946
+          "line": 3945
         }
       ]
     },
@@ -5779,23 +5779,23 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 489
+          "line": 488
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 495
+          "line": 494
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3194
+          "line": 3193
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3202
+          "line": 3201
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3361
+          "line": 3360
         },
         {
           "path": "frontend/packages/openmates-cli/src/cli.ts",
@@ -6071,7 +6071,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2364
+          "line": 2363
         }
       ]
     },
@@ -6136,7 +6136,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4413
+          "line": 4412
         },
         {
           "path": "frontend/packages/openmates-cli/src/cli.ts",
@@ -6190,7 +6190,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4891,
+          "line": 4890,
           "symbol": "printServerHelp"
         }
       ]
@@ -6429,7 +6429,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2364
+          "line": 2363
         }
       ],
       "arity_overrides": {
@@ -6481,11 +6481,11 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3557
+          "line": 3556
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3563
+          "line": 3562
         }
       ]
     },
@@ -6587,7 +6587,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2464
+          "line": 2463
         }
       ],
       "arity_overrides": {
@@ -6906,7 +6906,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4949
+          "line": 4948
         },
         {
           "path": "frontend/packages/openmates-cli/src/benchmark.ts",
@@ -7161,7 +7161,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4230
+          "line": 4229
         },
         {
           "path": "frontend/packages/openmates-cli/src/cli.ts",
@@ -7289,7 +7289,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4232
+          "line": 4231
         },
         {
           "path": "frontend/packages/openmates-cli/src/benchmark.ts",
@@ -7318,15 +7318,15 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 833
+          "line": 832
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2501
+          "line": 2500
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3231
+          "line": 3230
         }
       ]
     },
@@ -7338,7 +7338,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4232
+          "line": 4231
         },
         {
           "path": "frontend/packages/openmates-cli/src/generated/appSkills.ts",
@@ -7500,11 +7500,11 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4398
+          "line": 4397
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4887,
+          "line": 4886,
           "symbol": "printServerHelp"
         }
       ]
@@ -8095,7 +8095,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3162
+          "line": 3161
         },
         {
           "path": "frontend/packages/openmates-cli/src/cli.ts",
@@ -9275,127 +9275,131 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 1355
+          "line": 1354
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 1391
+          "line": 1390
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 1739
+          "line": 1738
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2156
+          "line": 2155
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2161
+          "line": 2160
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2243
+          "line": 2242
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2277
+          "line": 2276
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2347
+          "line": 2346
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2451
+          "line": 2450
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2534
+          "line": 2533
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2630
+          "line": 2629
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2653
+          "line": 2652
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3143
+          "line": 3142
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3282
+          "line": 3281
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3444
+          "line": 3443
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3465
+          "line": 3464
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3498
+          "line": 3497
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3516
+          "line": 3515
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3523
+          "line": 3522
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3670
+          "line": 3669
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3690
+          "line": 3689
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3721
+          "line": 3720
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3740
+          "line": 3739
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3759
+          "line": 3758
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3771
+          "line": 3770
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3788
+          "line": 3787
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3856
+          "line": 3855
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3875
+          "line": 3874
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3884
+          "line": 3883
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3896
+          "line": 3895
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3935
+          "line": 3934
+        },
+        {
+          "path": "frontend/packages/openmates-cli/src/server.ts",
+          "line": 3979
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
@@ -9403,83 +9407,79 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3981
+          "line": 4050
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4051
+          "line": 4089
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4090
+          "line": 4283
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4284
+          "line": 4303
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4304
+          "line": 4332
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4333
+          "line": 4346
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4347
+          "line": 4380
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4381
+          "line": 4400
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4401
+          "line": 4439
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4440
+          "line": 4503
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4504
+          "line": 4550
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4551
+          "line": 4577
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4578
+          "line": 4582
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4583
+          "line": 4609
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4610
+          "line": 4674
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4675
+          "line": 4693
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4694
+          "line": 4705
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4706
+          "line": 4723
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4724
-        },
-        {
-          "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4738
+          "line": 4737
         },
         {
           "path": "frontend/packages/openmates-cli/src/benchmark.ts",
@@ -10669,22 +10669,22 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4862,
+          "line": 4861,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4866,
+          "line": 4865,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4871,
+          "line": 4870,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4875,
+          "line": 4874,
           "symbol": "printServerHelp"
         },
         {
@@ -10875,7 +10875,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4454
+          "line": 4453
         }
       ],
       "arity_overrides": {
@@ -12271,11 +12271,11 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4206
+          "line": 4205
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4207
+          "line": 4206
         },
         {
           "path": "frontend/packages/openmates-cli/src/benchmark.ts",
@@ -12416,7 +12416,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4231
+          "line": 4230
         },
         {
           "path": "frontend/packages/openmates-cli/src/cli.ts",
@@ -12660,7 +12660,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2878
+          "line": 2877
         }
       ],
       "arity_overrides": {
@@ -12714,7 +12714,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2947
+          "line": 2946
         }
       ]
     },
@@ -12810,11 +12810,11 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 468
+          "line": 467
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2410
+          "line": 2409
         }
       ]
     },
@@ -12894,7 +12894,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 482
+          "line": 481
         }
       ]
     },
@@ -12928,7 +12928,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 482
+          "line": 481
         }
       ]
     },
@@ -13113,7 +13113,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4395
+          "line": 4394
         },
         {
           "path": "frontend/packages/openmates-cli/src/benchmark.ts",
@@ -13184,7 +13184,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4887,
+          "line": 4886,
           "symbol": "printServerHelp"
         },
         {
@@ -14504,23 +14504,23 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 1756
+          "line": 1755
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2385
+          "line": 2384
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2462
+          "line": 2461
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3111
+          "line": 3110
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3124
+          "line": 3123
         },
         {
           "path": "frontend/packages/openmates-cli/src/cli.ts",
@@ -14554,7 +14554,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4895,
+          "line": 4894,
           "symbol": "printServerHelp"
         }
       ]
@@ -15052,7 +15052,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 455
+          "line": 454
         }
       ]
     },
@@ -15764,11 +15764,11 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3752
+          "line": 3751
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4862,
+          "line": 4861,
           "symbol": "printServerHelp"
         }
       ]
@@ -15781,11 +15781,11 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 1358
+          "line": 1357
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3752
+          "line": 3751
         }
       ]
     },
@@ -15991,15 +15991,15 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2297
+          "line": 2296
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2300
+          "line": 2299
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2348
+          "line": 2347
         }
       ],
       "arity_overrides": {
@@ -16647,7 +16647,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2313
+          "line": 2312
         }
       ]
     },
@@ -16753,11 +16753,11 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3181
+          "line": 3180
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3182
+          "line": 3181
         }
       ],
       "arity_overrides": {
@@ -16808,11 +16808,11 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 451
+          "line": 450
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 1757
+          "line": 1756
         },
         {
           "path": "frontend/packages/openmates-cli/src/cli.ts",
@@ -16826,7 +16826,12 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4866,
+          "line": 4865,
+          "symbol": "printServerHelp"
+        },
+        {
+          "path": "frontend/packages/openmates-cli/src/server.ts",
+          "line": 4868,
           "symbol": "printServerHelp"
         },
         {
@@ -16841,7 +16846,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4871,
+          "line": 4886,
           "symbol": "printServerHelp"
         },
         {
@@ -16851,22 +16856,17 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4888,
+          "line": 4890,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4891,
+          "line": 4893,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
           "line": 4894,
-          "symbol": "printServerHelp"
-        },
-        {
-          "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4895,
           "symbol": "printServerHelp"
         },
         {
@@ -17027,11 +17027,11 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4177
+          "line": 4176
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4178
+          "line": 4177
         }
       ]
     },
@@ -17326,23 +17326,23 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 489
+          "line": 488
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 494
+          "line": 493
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3193
+          "line": 3192
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3202
+          "line": 3201
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3361
+          "line": 3360
         }
       ]
     },
@@ -17456,7 +17456,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3247
+          "line": 3246
         }
       ],
       "arity_overrides": {
@@ -17471,7 +17471,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 1357
+          "line": 1356
         }
       ]
     },
@@ -17495,7 +17495,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4239
+          "line": 4238
         }
       ]
     },
@@ -17875,7 +17875,7 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2463
+          "line": 2462
         }
       ]
     },
@@ -18909,7 +18909,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3810
+          "line": 3809
         }
       ]
     },
@@ -19411,7 +19411,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4233
+          "line": 4232
         }
       ]
     },
@@ -19423,7 +19423,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4233
+          "line": 4232
         }
       ]
     },
@@ -19802,11 +19802,11 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4704
+          "line": 4703
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4880,
+          "line": 4879,
           "symbol": "printServerHelp"
         }
       ]
@@ -20018,7 +20018,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4232
+          "line": 4231
         }
       ]
     },
@@ -20117,11 +20117,11 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3890
+          "line": 3889
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4870,
+          "line": 4869,
           "symbol": "printServerHelp"
         }
       ],
@@ -20186,7 +20186,7 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2648
+          "line": 2647
         }
       ]
     },
@@ -20198,15 +20198,15 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2428
+          "line": 2427
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2475
+          "line": 2474
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4530
+          "line": 4529
         }
       ]
     },
@@ -20218,19 +20218,19 @@
       "sources": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2202
+          "line": 2201
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2209
+          "line": 2208
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2438
+          "line": 2437
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3102
+          "line": 3101
         }
       ],
       "arity_overrides": {
@@ -20486,35 +20486,35 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 1360
+          "line": 1359
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2401
+          "line": 2400
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3308
+          "line": 3307
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4008
+          "line": 4007
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4415
+          "line": 4414
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4468
+          "line": 4467
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4634
+          "line": 4633
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4716
+          "line": 4715
         },
         {
           "path": "frontend/packages/openmates-cli/src/cli.ts",
@@ -20563,12 +20563,12 @@
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4881,
+          "line": 4880,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4891,
+          "line": 4890,
           "symbol": "printServerHelp"
         },
         {
@@ -53263,12 +53263,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -53310,7 +53310,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4917,
+          "line": 4916,
           "symbol": "printServerHelp"
         },
         {
@@ -53357,7 +53357,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4918,
+          "line": 4917,
           "symbol": "printServerHelp"
         },
         {
@@ -53413,7 +53413,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4920,
+          "line": 4919,
           "symbol": "printServerHelp"
         },
         {
@@ -53469,7 +53469,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4919,
+          "line": 4918,
           "symbol": "printServerHelp"
         },
         {
@@ -53520,7 +53520,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2911,
+          "line": 2910,
           "symbol": "serverAiKeyOpenMates"
         }
       ],
@@ -53563,7 +53563,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 2962,
+          "line": 2961,
           "symbol": "serverAiStatus"
         }
       ],
@@ -53896,17 +53896,17 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4887,
+          "line": 4886,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -53947,7 +53947,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4888,
+          "line": 4887,
           "symbol": "printServerHelp"
         }
       ],
@@ -53986,12 +53986,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -54035,7 +54035,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4894,
+          "line": 4893,
           "symbol": "printServerHelp"
         },
         {
@@ -54084,7 +54084,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4894,
+          "line": 4893,
           "symbol": "printServerHelp"
         },
         {
@@ -54133,7 +54133,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4894,
+          "line": 4893,
           "symbol": "printServerHelp"
         },
         {
@@ -54183,7 +54183,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4894,
+          "line": 4893,
           "symbol": "printServerHelp"
         },
         {
@@ -54233,7 +54233,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4895,
+          "line": 4894,
           "symbol": "printServerHelp"
         }
       ],
@@ -54405,12 +54405,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -54450,7 +54450,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4882,
+          "line": 4881,
           "symbol": "printServerHelp"
         }
       ],
@@ -54490,7 +54490,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4883,
+          "line": 4882,
           "symbol": "printServerHelp"
         }
       ],
@@ -54538,7 +54538,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4884,
+          "line": 4883,
           "symbol": "printServerHelp"
         }
       ],
@@ -54586,7 +54586,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4879,
+          "line": 4878,
           "symbol": "printServerHelp"
         }
       ],
@@ -54634,7 +54634,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4878,
+          "line": 4877,
           "symbol": "printServerHelp"
         }
       ],
@@ -54683,7 +54683,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4880,
+          "line": 4879,
           "symbol": "printServerHelp"
         }
       ],
@@ -54732,7 +54732,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4881,
+          "line": 4880,
           "symbol": "printServerHelp"
         }
       ],
@@ -54771,7 +54771,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -54820,7 +54820,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4912,
+          "line": 4911,
           "symbol": "printServerHelp"
         },
         {
@@ -54874,7 +54874,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4911,
+          "line": 4910,
           "symbol": "printServerHelp"
         },
         {
@@ -54928,7 +54928,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4914,
+          "line": 4913,
           "symbol": "printServerHelp"
         },
         {
@@ -54973,7 +54973,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4910,
+          "line": 4909,
           "symbol": "printServerHelp"
         },
         {
@@ -55027,7 +55027,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4913,
+          "line": 4912,
           "symbol": "printServerHelp"
         },
         {
@@ -55071,12 +55071,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -55124,12 +55124,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -55178,17 +55178,17 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4907,
+          "line": 4906,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -55227,12 +55227,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -55273,7 +55273,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3776,
+          "line": 3775,
           "symbol": "serverMonitoring"
         }
       ],
@@ -55315,7 +55315,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4869,
+          "line": 4868,
           "symbol": "printServerHelp"
         }
       ],
@@ -55356,7 +55356,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3776,
+          "line": 3775,
           "symbol": "serverMonitoring"
         }
       ],
@@ -55398,7 +55398,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4870,
+          "line": 4869,
           "symbol": "printServerHelp"
         }
       ],
@@ -55440,7 +55440,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4871,
+          "line": 4870,
           "symbol": "printServerHelp"
         }
       ],
@@ -55650,12 +55650,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -55697,7 +55697,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4875,
+          "line": 4874,
           "symbol": "printServerHelp"
         }
       ],
@@ -55737,12 +55737,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -55781,12 +55781,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -55825,12 +55825,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -55869,12 +55869,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -55917,17 +55917,17 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4891,
+          "line": 4890,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -55967,12 +55967,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -56011,12 +56011,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -56056,12 +56056,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -56103,17 +56103,17 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4862,
+          "line": 4861,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -56153,12 +56153,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -56197,12 +56197,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -56244,7 +56244,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3156,
+          "line": 3155,
           "symbol": "serverUpdate"
         }
       ],
@@ -56301,7 +56301,7 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 3137,
+          "line": 3136,
           "symbol": "native_inventory_router_audit"
         }
       ],
@@ -56342,17 +56342,17 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4866,
+          "line": 4865,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4771,
+          "line": 4770,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 4943,
+          "line": 4942,
           "symbol": "handleServer"
         }
       ],
@@ -68381,12 +68381,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 5304,
+          "line": 5303,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 5380,
+          "line": 5379,
           "symbol": "handleServer"
         }
       ],
@@ -68426,12 +68426,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 5304,
+          "line": 5303,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 5380,
+          "line": 5379,
           "symbol": "handleServer"
         }
       ],
@@ -68472,12 +68472,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 5304,
+          "line": 5303,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 5380,
+          "line": 5379,
           "symbol": "handleServer"
         }
       ],
@@ -68518,12 +68518,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 5304,
+          "line": 5303,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 5380,
+          "line": 5379,
           "symbol": "handleServer"
         }
       ],
@@ -68572,12 +68572,12 @@
       "source_locations": [
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 5304,
+          "line": 5303,
           "symbol": "printServerHelp"
         },
         {
           "path": "frontend/packages/openmates-cli/src/server.ts",
-          "line": 5380,
+          "line": 5379,
           "symbol": "handleServer"
         }
       ],
