@@ -2,6 +2,8 @@
 //! columns, so the Python callers that still send them can be judged. It asserts nothing
 //! about the outcome and never fails on it.
 
+use std::io::Write as _;
+
 use hyper::Method;
 use serde_json::{Value, json};
 
@@ -38,10 +40,13 @@ async fn probe_directus_unknown_user_fields() {
                 "SELECT last_opened FROM directus_users WHERE id = '{account}'"
             ))
             .await;
-        println!(
+        // libtest captures print! output of passing tests; a direct stderr write reaches the CI log.
+        writeln!(
+            std::io::stderr(),
             "PROBE {case}: status={} error_code={code} message={message} last_opened_row={stored:?}",
             reply.status
-        );
+        )
+        .expect("stderr is writable in the parity container");
     }
     cleanup(&parity, PREFIX).await;
 }

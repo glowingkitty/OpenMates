@@ -89,7 +89,9 @@ pub(crate) async fn update(
         REQUEST_TIMEOUT,
         sqlx::query_scalar::<_, bool>(statement)
             .bind(id)
-            .bind(changes.get())
+            // Directus parses the body with JSON.parse, so nested 3.0 arrives as 3; store
+            // and audit the same values by printing every number as JavaScript would.
+            .bind(crate::js_number::js_normalize_number_tokens(changes.get()).as_ref())
             .fetch_one(&workload.pool),
     )
     .await

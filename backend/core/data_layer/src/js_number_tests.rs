@@ -41,3 +41,18 @@ fn prints_numbers_like_json_stringify() {
         assert_eq!(text(value.clone()), expected, "for {value}");
     }
 }
+
+#[test]
+fn normalizes_nested_number_tokens_like_json_parse_and_stringify() {
+    let text = r#"{"b": 1.0, "a": {"n": [2.50, -0.0, 1e2, 7]}, "s": "1.0 \" 3.0"}"#;
+    assert_eq!(
+        js_normalize_number_tokens(text),
+        r#"{"b": 1, "a": {"n": [2.5, 0, 100, 7]}, "s": "1.0 \" 3.0"}"#
+    );
+}
+
+#[test]
+fn leaves_documents_without_changed_numbers_borrowed() {
+    let text = r#"{"count": 3, "label": "4.0"}"#;
+    assert!(matches!(js_normalize_number_tokens(text), Cow::Borrowed(_)));
+}
