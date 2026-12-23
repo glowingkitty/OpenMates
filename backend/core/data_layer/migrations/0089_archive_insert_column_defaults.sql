@@ -18,6 +18,15 @@ DECLARE
     cols text;
     inserted integer;
 BEGIN
+    -- JSON carries no integer type: the extension's JavaScript reads 3.0 as 3, so an integral
+    -- number is stored as an integer there. Normalise the same way, or an integer column
+    -- refuses the text "3.0" that jsonb_populate_record hands it.
+    row_json := coalesce((SELECT jsonb_object_agg(e.field_name,
+            CASE WHEN jsonb_typeof(e.field_value) = 'number'
+                      AND (e.field_value #>> '{}')::numeric = trunc((e.field_value #>> '{}')::numeric)
+                 THEN to_jsonb(trunc((e.field_value #>> '{}')::numeric))
+                 ELSE e.field_value END)
+        FROM jsonb_each(row_json) AS e(field_name, field_value)), '{}'::jsonb);
     SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) INTO cols
     FROM pg_catalog.pg_attribute a
     WHERE a.attrelid = target AND a.attnum > 0 AND NOT a.attisdropped AND row_json ? a.attname::text;

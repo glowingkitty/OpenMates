@@ -151,12 +151,13 @@ async fn send(parity: &Parity, operation: &str, data: &Value, directus: bool) ->
 }
 
 /// Stored state after a flow: outputs (with digests), messages, chats, preflights, jobs.
+/// Preflight times the fixture sets with now() differ per backend run, so they are left out.
 async fn stored(parity: &Parity) -> Value {
     json!({
         "outputs": parity.rows(&format!("SELECT to_jsonb(o) - ARRAY['created_at','acknowledged_at','writer_lease_until','updated_at'] AS o, o.acknowledged_at IS NOT NULL AS acknowledged FROM chat_recovery_outputs o WHERE o.hashed_user_id = '{OWNER}' ORDER BY o.id")).await,
         "messages": parity.rows(&format!("SELECT to_jsonb(m) - ARRAY['id','date_created','date_updated'] AS m FROM messages m WHERE m.chat_id = '{CHAT}' ORDER BY m.client_message_id")).await,
         "chats": parity.rows(&format!("SELECT to_jsonb(c) - ARRAY['updated_at','last_edited_overall_timestamp'] AS c FROM chats c WHERE c.id = '{CHAT}'")).await,
-        "preflights": parity.rows(&format!("SELECT to_jsonb(p) - ARRAY['terminal_at','updated_at'] AS p FROM chat_turn_preflights p WHERE p.hashed_user_id = '{OWNER}'")).await,
+        "preflights": parity.rows(&format!("SELECT to_jsonb(p) - ARRAY['terminal_at','updated_at','prepared_at','running_at','expires_at'] AS p FROM chat_turn_preflights p WHERE p.hashed_user_id = '{OWNER}'")).await,
         "jobs": parity.rows(&format!("SELECT to_jsonb(j) - ARRAY['created_at','expires_at','completed_at','tombstone_expires_at','updated_at'] AS j FROM chat_completion_recovery_jobs j WHERE j.hashed_user_id = '{OWNER}'")).await,
     })
 }

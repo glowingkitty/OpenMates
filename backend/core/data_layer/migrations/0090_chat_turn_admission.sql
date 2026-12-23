@@ -546,7 +546,9 @@ BEGIN
         (data ->> 'commitment_version')::integer, v_expected, v_expected + 1, 'PREPARED', v_now,
         v_now + interval '24 hours', public.openmates_routing_message_digest(v_stored))
     RETURNING * INTO v_prepared;
-    RETURN public.openmates_turn_preflight_reply(v_prepared);
+    -- The extension answers a new preflight from the values it inserted, which carry no
+    -- task, billing or outbox id, so JSON leaves those keys out; a replay reads them as null.
+    RETURN public.openmates_turn_preflight_reply(v_prepared) - 'inference_task_id' - 'billing_identity' - 'outbox_id';
 END;
 $f$;
 
