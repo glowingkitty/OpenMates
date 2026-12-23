@@ -168,15 +168,21 @@ async fn send(
         .await
         .expect("HTTP handshake");
     tokio::spawn(connection);
-    let request = Request::builder()
+    // A JSON null body means "no body": Directus rejects a literal `null` payload, and
+    // DELETE requests carry none.
+    let mut builder = Request::builder()
         .method(method)
         .uri(path)
         .header(header::HOST, &authority)
-        .header(header::CONTENT_TYPE, "application/json")
         .header(header::CONNECTION, "close")
-        .header(auth_header, auth_value)
-        .body(Body::from(body.to_string()))
-        .expect("request");
+        .header(auth_header, auth_value);
+    let payload = if body.is_null() {
+        Body::empty()
+    } else {
+        builder = builder.header(header::CONTENT_TYPE, "application/json");
+        Body::from(body.to_string())
+    };
+    let request = builder.body(payload).expect("request");
     let response = client.send_request(request).await.expect("response");
     let status = response.status().as_u16();
     let bytes = to_bytes(Body::new(response.into_body()), MAX_BODY)
