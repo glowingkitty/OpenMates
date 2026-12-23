@@ -131,11 +131,19 @@ UDID="$(xcrun simctl list devices available -j | SIM="$SIM_NAME" node -e '
 xcrun simctl boot "$UDID" 2>/dev/null; xcrun simctl bootstatus "$UDID" -b > /dev/null || die "simulator boot"
 xcrun simctl keychain "$UDID" add-root-cert "$CERTS/ca.pem" || die "trust the CI root in the simulator"
 BUNDLE=org.openmates.app
+NEW_APP="$(find "$PRODUCTS" -maxdepth 2 -name 'OpenMates.app' -path '*iphonesimulator*' | head -1)"
+test -d "$NEW_APP" || die "built OpenMates.app not found under $PRODUCTS"
 
-run_case() { # <label> <xctestrun>
-  local label="$1" run="$2" dir="$OUT/$1"
+run_case() { # <label> <xctestrun> <OpenMates.app>
+  local label="$1" run="$2" app="$3" dir="$OUT/$1"
   mkdir -p "$dir"
   log "case $label"
+  # test-without-building does not install the target app before a test that only taps
+  # its icon (run 51360275337: no OpenMates icon on the Home Screen), so the check
+  # installs it like the App Store or TestFlight does: over an existing copy, data kept.
+  if ! xcrun simctl install "$UDID" "$app" > "$dir/install.log" 2>&1; then
+    printf '%s exit=1 install-failed\n' "$label" >> "$OUT/rows.txt"; return
+  fi
   TEST_RUNNER_OPENMATES_REAL_START_LABEL="$label" xcodebuild test-without-building \
     -xctestrun "$run" -destination "id=$UDID" \
     -only-testing:OpenMatesUITests/WebShellRealStartUITests/testRealAppStartsUsableFromTheIcon \
@@ -143,7 +151,9 @@ run_case() { # <label> <xctestrun>
   local code=$?
   xcrun xcresulttool export attachments --path "$dir/result.xcresult" --output-path "$dir/attachments" > /dev/null 2>&1 || true
   local line; line="$(grep -hoE 'REAL_APP_START label=[^ ]* first_ms=[0-9]* second_ms=[0-9]*( link_ms=[0-9]*)?' "$dir/xcode.log" | tail -1)"
-  printf '%s exit=%s %s\n' "$label" "$code" "${line:-no-measurement}" >> "$OUT/rows.txt"
+  # Without a measurement, the test's first failure says what was on the screen.
+  local why; why="$(grep -hoE 'error: .*' "$dir/xcode.log" | head -1 | sed -E 's/^error: -\[[^]]*\] : //' | tr -d '\r' | cut -c1-200)"
+  printf '%s exit=%s %s\n' "$label" "$code" "${line:-no-measurement why=${why:-unknown}}" >> "$OUT/rows.txt"
 }
 
 
@@ -211,12 +221,13 @@ FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT_MS="$SECOND_LIMIT_MS" NEW_SHA="$NE
   const fs=require("fs"); const out=process.argv[1];
   const rows=fs.readFileSync(out+"/rows.txt","utf8").trim().split("\n").map(l=>{
     const m=l.match(/^(\S+) exit=(\d+).*?first_ms=(\d+) second_ms=(\d+)(?: link_ms=(\d+))?/); const label=l.split(" ")[0];
-    return m?{label,exit:+m[2],first_ms:+m[3],second_ms:+m[4],link_ms:m[5]?+m[5]:null}:{label,exit:+(l.match(/exit=(\d+)/)||[0,1])[1],first_ms:null,second_ms:null};});
+    const why=(l.match(/why=(.*)$/)||[])[1]||(l.includes("install-failed")?"app install failed":null);
+    return m?{label,exit:+m[2],first_ms:+m[3],second_ms:+m[4],link_ms:m[5]?+m[5]:null}:{label,exit:+(l.match(/exit=(\d+)/)||[0,1])[1],first_ms:null,second_ms:null,why};});
   const F=+process.env.FIRST_LIMIT_MS, S=+process.env.SECOND_LIMIT_MS; const problems=[];
   if (process.env.PREP_ERR) problems.push("update: previous build not prepared: "+process.env.PREP_ERR);
   for (const want of process.env.EXPECT.split(",")) if (!rows.some(r=>r.label===want)) problems.push(want+": not run yet");
   for (const r of rows.filter(r=>r.label!=="before")) {
-    if (r.exit!==0||r.first_ms===null) problems.push(r.label+": no usable start screen");
+    if (r.exit!==0||r.first_ms===null) problems.push(r.label+": not measured: "+(r.why||"no usable start screen"));
     else { if (r.first_ms>F) problems.push(r.label+": first start "+r.first_ms+" ms > "+F);
            if (r.second_ms>S) problems.push(r.label+": second start "+r.second_ms+" ms > "+S);
            if (r.link_ms===null||r.link_ms>F) problems.push(r.label+": chat link cold start "+(r.link_ms??"not shown")+" ms > "+F); }
@@ -225,7 +236,7 @@ FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT_MS="$SECOND_LIMIT_MS" NEW_SHA="$NE
     limits_ms:{first:F,second:S},rows,problems,note:"Real Debug app in the iOS simulator on the GitHub macOS runner, signed out; icon tap to tappable composer."};
   fs.writeFileSync(out+"/summary.json",JSON.stringify(summary,null,2));
   const md=["| case | first start | normal second start | chat link cold start | result |","|---|---|---|---|---|",
-    ...rows.map(r=>`| ${r.label} | ${r.first_ms??"not usable"} ms | ${r.second_ms??"-"} ms | ${r.link_ms??"-"} ms | ${r.exit===0?"usable":"failed"} |`)];
+    ...rows.map(r=>`| ${r.label} | ${r.first_ms??"not usable"} ms | ${r.second_ms??"-"} ms | ${r.link_ms??"-"} ms | ${r.exit===0?"usable":"failed"+(r.why?": "+r.why:"")} |`)];
   fs.writeFileSync(out+"/summary.md",md.join("\n")+"\n"); console.log(md.join("\n"));
   if (problems.length) { console.log(problems.join("\n")); process.exit(1); }' "$OUT"
 }
@@ -234,7 +245,7 @@ verdict_now() { verdict "$1" > "$OUT/verdict.log" 2>&1; local c=$?; cat "$OUT/ve
 : > "$OUT/rows.txt"
 # New app only: clean install, normal second start, chat link. Reported at once.
 xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null
-run_case fresh "$XCTESTRUN"
+run_case fresh "$XCTESTRUN" "$NEW_APP"
 verdict_now fresh; FRESH_CODE=$?
 log "fresh-install case reported (exit $FRESH_CODE); preparing the previous build for the update case"
 cp "$OUT/server.log" "$OUT/server-fresh.log" 2>/dev/null || true
@@ -242,9 +253,9 @@ cp "$OUT/server.log" "$OUT/server-fresh.log" 2>/dev/null || true
 if prepare_previous; then
   ln -sfn "$RUNNER_TEMP/web-prev" "$SITE"
   xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null
-  run_case before "$PREV_RUN"
+  run_case before "$PREV_RUN" "$PREV_APP"
   ln -sfn "$RUNNER_TEMP/web-new" "$SITE"
-  run_case update "$XCTESTRUN"
+  run_case update "$XCTESTRUN" "$NEW_APP"
 fi
 cp "$OUT/server.log" "$OUT/server-copy.log" 2>/dev/null || true
 verdict_now fresh,update
