@@ -110,6 +110,9 @@ else
   (
     cd "$PREV_DIR" || exit 1
     (cd frontend/packages/ui && node scripts/build-tokens.js && node scripts/build-translations.js) > "$OUT/prev-prereq.log" 2>&1 || exit 1
+    # The job restored the pinned Whistle assets into its own checkout; the clean copy
+    # gets a real copy (prepare-build.py refuses symlinks), --fetch fills any pin that differs.
+    mkdir -p .runtime && { [ -d "$OLDPWD/.runtime/whistle-assets" ] && cp -R "$OLDPWD/.runtime/whistle-assets" .runtime/ || true; }
     python3 apple/WhistleBridge/prepare-build.py --fetch >> "$OUT/prev-prereq.log" 2>&1 || exit 1
     CARGO_HOME="$OLDPWD/.tmp/apple-core-cargo" RUSTUP_HOME="$OLDPWD/.tmp/apple-core-rustup" \
     OPENMATES_CORE_TARGET_DIR="$OLDPWD/target/apple-core/cargo" \
