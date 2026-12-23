@@ -96,61 +96,12 @@ fetch_web() { # wait for the Linux job's artifact, at most 30 min
 
 if [ -n "${REAL_START_WEB_ARTIFACT:-}" ]; then fetch_web; else web_phase; fi
 [ "$(cat "$WEB_STATUS" 2>/dev/null)" = ok ] || die "$(cat "$WEB_STATUS" 2>/dev/null || echo 'web builds did not report')"
-# The previous app build needs the previous source with its packages.
-if [ ! -d "$RUNNER_TEMP/real-start-prev-app/OpenMates.app" ]; then
-  checkout "$PREV" "$PREV_DIR" || die "checkout previous build $PREV"
-  (cd "$PREV_DIR" && pnpm install --frozen-lockfile > "$OUT/prev-install.log" 2>&1) || die "install of the previous version (log: prev-install.log)"
-fi
-
-PREV_APP_CACHE="$RUNNER_TEMP/real-start-prev-app/OpenMates.app"
-if [ -d "$PREV_APP_CACHE" ]; then
-  log "app build for ${PREV:0:10} restored from cache"; PREV_APP="$PREV_APP_CACHE"
-else
-  log "app build for ${PREV:0:10}"
-  (
-    cd "$PREV_DIR" || exit 1
-    (cd frontend/packages/ui && node scripts/build-tokens.js && node scripts/build-translations.js) > "$OUT/prev-prereq.log" 2>&1 || exit 1
-    # The job restored the pinned Whistle assets into its own checkout; the clean copy
-    # gets a real copy (prepare-build.py refuses symlinks), --fetch fills any pin that differs.
-    mkdir -p .runtime && { [ -d "$OLDPWD/.runtime/whistle-assets" ] && cp -R "$OLDPWD/.runtime/whistle-assets" .runtime/ || true; }
-    python3 apple/WhistleBridge/prepare-build.py --fetch >> "$OUT/prev-prereq.log" 2>&1 || exit 1
-    CARGO_HOME="$OLDPWD/.tmp/apple-core-cargo" RUSTUP_HOME="$OLDPWD/.tmp/apple-core-rustup" \
-    OPENMATES_CORE_TARGET_DIR="$OLDPWD/target/apple-core/cargo" \
-    xcodebuild build -project apple/OpenMates.xcodeproj -scheme OpenMates_iOS \
-      -destination "platform=iOS Simulator,name=$SIM_NAME" \
-      -derivedDataPath "$RUNNER_TEMP/real-start-prev-dd" \
-      -clonedSourcePackagesDirPath "$OLDPWD/test-results/apple-ui/SourcePackages" \
-      -skipPackagePluginValidation -skipMacroValidation \
-      CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= ENABLE_USER_SCRIPT_SANDBOXING=NO EXCLUDED_ARCHS=x86_64 \
-      OPENMATES_CORE_TEST_SUPPORT=YES 'OTHER_SWIFT_FLAGS=$(inherited) -DOPENMATES_CORE_TEST_SUPPORT' \
-      > "$OUT/prev-app-build.log" 2>&1 || exit 1
-  ) || die "app build of the previous version (log: prev-app-build.log)"
-  PREV_APP="$(find "$RUNNER_TEMP/real-start-prev-dd/Build/Products" -maxdepth 2 -name 'OpenMates.app' -path '*iphonesimulator*' | head -1)"
-  if [ -d "$PREV_APP" ]; then mkdir -p "$(dirname "$PREV_APP_CACHE")"; cp -R "$PREV_APP" "$PREV_APP_CACHE"; fi
-fi
-test -d "$PREV_APP" || die "previous OpenMates.app not found"
-
-# --- 3. This build's test run file, and a copy aimed at the previous app ------
-XCTESTRUN="$(find "$PRODUCTS" -maxdepth 1 -name '*.xctestrun' ! -name 'OpenMates_recorded.xctestrun' | head -1)"
+# --- 3. This build's test run file ------------------------------------------
+XCTESTRUN="$(find "$PRODUCTS" -maxdepth 1 -name '*.xctestrun' ! -name 'OpenMates_recorded.xctestrun' ! -name 'OpenMates_real_start_prev.xctestrun' | head -1)"
 test -f "$XCTESTRUN" || die "no built .xctestrun under $PRODUCTS"
-PREV_RUN="$PRODUCTS/OpenMates_real_start_prev.xctestrun"
-plutil -convert json -o - "$XCTESTRUN" | PREV_APP="$PREV_APP" node -e '
-  let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
-    const run = JSON.parse(s); let changed = 0;
-    // Same target test as scripts/ci_apple.py keep_recordings: IsUITestBundle, in
-    // format 2 (TestConfigurations) or format 1 (one top-level entry per target).
-    const visit = t => { if (t && t.IsUITestBundle) { t.UITargetAppPath = process.env.PREV_APP; changed++; } };
-    const targets = run.TestConfigurations
-      ? run.TestConfigurations.flatMap(c => c.TestTargets || [])
-      : Object.values(run).filter(v => v && typeof v === "object" && "TestBundlePath" in v);
-    targets.forEach(visit);
-    if (!changed) { console.error("no UI test target in the .xctestrun; targets: " + targets.map(t => (t.BlueprintName || "?") + " keys=" + Object.keys(t).sort().join(",")).join(" | ")); process.exit(1); }
-    process.stdout.write(JSON.stringify(run));
-  });' > "$OUT/prev-run.json" || die "patch the .xctestrun for the previous app"
-plutil -convert xml1 -o "$PREV_RUN" "$OUT/prev-run.json" || die "write the previous-app .xctestrun"
 
 # --- 4. Local hosts, certificate and server ------------------------------------
-OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+OPENSSL="$(brew --prefix openssl@3 2>/dev/null)/bin/openssl"; [ -x "$OPENSSL" ] || OPENSSL="$(command -v openssl)"
 CERTS="$RUNNER_TEMP/real-start-certs"; mkdir -p "$CERTS"
 san="$(printf 'DNS:%s,' "${HOSTS[@]}")"; san="${san%,}"
 "$OPENSSL" req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=OpenMates real-start CI root" \
@@ -165,8 +116,8 @@ for h in "${HOSTS[@]}"; do printf '127.0.0.1 %s\n::1 %s\n' "$h" "$h" | sudo tee 
 sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder 2>/dev/null || true
 
 SITE="$RUNNER_TEMP/real-start-site"
-ln -sfn "$RUNNER_TEMP/web-prev" "$SITE"
-sudo node "$SERVER" "$SITE" "$CERTS/site.pem" "$CERTS/site.key" 443 > "$OUT/server.log" 2>&1 &
+ln -sfn "$RUNNER_TEMP/web-new" "$SITE"
+sudo "$(command -v node)" "$SERVER" "$SITE" "$CERTS/site.pem" "$CERTS/site.key" 443 > "$OUT/server.log" 2>&1 &
 SERVER_PID=$!
 trap 'sudo kill "$SERVER_PID" 2>/dev/null' EXIT
 for _ in $(seq 1 50); do curl -s --cacert "$CERTS/ca.pem" -o /dev/null https://app.dev.openmates.org/ && break; sleep 0.2; done
@@ -195,22 +146,75 @@ run_case() { # <label> <xctestrun>
   printf '%s exit=%s %s\n' "$label" "$code" "${line:-no-measurement}" >> "$OUT/rows.txt"
 }
 
-: > "$OUT/rows.txt"
-xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null
-run_case before "$PREV_RUN"                 # previous app + previous web, fresh install, then second start
-ln -sfn "$RUNNER_TEMP/web-new" "$SITE"
-run_case update "$XCTESTRUN"                # this app over the previous one (saved files kept) + this web
-xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null
-run_case fresh "$XCTESTRUN"                 # this app on a clean install
-cp "$OUT/server.log" "$OUT/server-copy.log" 2>/dev/null || true
 
-# --- 6. Verdict ------------------------------------------------------------------
-FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT_MS="$SECOND_LIMIT_MS" NEW_SHA="$NEW_SHA" PREV="$PREV" node -e '
+# --- 6. The previous build (only the update case needs it) -------------------
+# Its preparation runs after the new-app case has reported, and a failure here is
+# recorded as the update case's problem instead of erasing the new-app results.
+prep_fail() { log "FAILED (previous build): $*"; PREP_ERR="$*"; return 1; }
+prepare_previous() {
+  # The previous app build needs the previous source with its packages.
+  if [ ! -d "$RUNNER_TEMP/real-start-prev-app/OpenMates.app" ]; then
+    checkout "$PREV" "$PREV_DIR" || { prep_fail "checkout previous build $PREV"; return 1; }
+    (cd "$PREV_DIR" && pnpm install --frozen-lockfile > "$OUT/prev-install.log" 2>&1) || { prep_fail "install of the previous version (log: prev-install.log)"; return 1; }
+  fi
+
+  PREV_APP_CACHE="$RUNNER_TEMP/real-start-prev-app/OpenMates.app"
+  if [ -d "$PREV_APP_CACHE" ]; then
+    log "app build for ${PREV:0:10} restored from cache"; PREV_APP="$PREV_APP_CACHE"
+  else
+    log "app build for ${PREV:0:10}"
+    (
+      cd "$PREV_DIR" || exit 1
+      (cd frontend/packages/ui && node scripts/build-tokens.js && node scripts/build-translations.js) > "$OUT/prev-prereq.log" 2>&1 || exit 1
+      # The job restored the pinned Whistle assets into its own checkout; the clean copy
+      # gets a real copy (prepare-build.py refuses symlinks), --fetch fills any pin that differs.
+      mkdir -p .runtime && { [ -d "$OLDPWD/.runtime/whistle-assets" ] && cp -R "$OLDPWD/.runtime/whistle-assets" .runtime/ || true; }
+      python3 apple/WhistleBridge/prepare-build.py --fetch >> "$OUT/prev-prereq.log" 2>&1 || exit 1
+      CARGO_HOME="$OLDPWD/.tmp/apple-core-cargo" RUSTUP_HOME="$OLDPWD/.tmp/apple-core-rustup" \
+      OPENMATES_CORE_TARGET_DIR="$OLDPWD/target/apple-core/cargo" \
+      xcodebuild build -project apple/OpenMates.xcodeproj -scheme OpenMates_iOS \
+        -destination "platform=iOS Simulator,name=$SIM_NAME" \
+        -derivedDataPath "$RUNNER_TEMP/real-start-prev-dd" \
+        -clonedSourcePackagesDirPath "$OLDPWD/test-results/apple-ui/SourcePackages" \
+        -skipPackagePluginValidation -skipMacroValidation \
+        CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= ENABLE_USER_SCRIPT_SANDBOXING=NO EXCLUDED_ARCHS=x86_64 \
+        OPENMATES_CORE_TEST_SUPPORT=YES 'OTHER_SWIFT_FLAGS=$(inherited) -DOPENMATES_CORE_TEST_SUPPORT' \
+        > "$OUT/prev-app-build.log" 2>&1 || exit 1
+    ) || { prep_fail "app build of the previous version (log: prev-app-build.log)"; return 1; }
+    PREV_APP="$(find "$RUNNER_TEMP/real-start-prev-dd/Build/Products" -maxdepth 2 -name 'OpenMates.app' -path '*iphonesimulator*' | head -1)"
+    if [ -d "$PREV_APP" ]; then mkdir -p "$(dirname "$PREV_APP_CACHE")"; cp -R "$PREV_APP" "$PREV_APP_CACHE"; fi
+  fi
+  test -d "$PREV_APP" || { prep_fail "previous OpenMates.app not found"; return 1; }
+
+  # --- 3. This build's test run file, and a copy aimed at the previous app ------
+  PREV_RUN="$PRODUCTS/OpenMates_real_start_prev.xctestrun"
+  plutil -convert json -o - "$XCTESTRUN" | PREV_APP="$PREV_APP" node -e '
+    let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
+      const run = JSON.parse(s); let changed = 0;
+      // Same target test as scripts/ci_apple.py keep_recordings: IsUITestBundle, in
+      // format 2 (TestConfigurations) or format 1 (one top-level entry per target).
+      const visit = t => { if (t && t.IsUITestBundle) { t.UITargetAppPath = process.env.PREV_APP; changed++; } };
+      const targets = run.TestConfigurations
+        ? run.TestConfigurations.flatMap(c => c.TestTargets || [])
+        : Object.values(run).filter(v => v && typeof v === "object" && "TestBundlePath" in v);
+      targets.forEach(visit);
+      if (!changed) { console.error("no UI test target in the .xctestrun; targets: " + targets.map(t => (t.BlueprintName || "?") + " keys=" + Object.keys(t).sort().join(",")).join(" | ")); process.exit(1); }
+      process.stdout.write(JSON.stringify(run));
+    });' > "$OUT/prev-run.json" || { prep_fail "patch the .xctestrun for the previous app"; return 1; }
+  plutil -convert xml1 -o "$PREV_RUN" "$OUT/prev-run.json" || { prep_fail "write the previous-app .xctestrun"; return 1; }
+
+}
+
+# --- Verdict (written after every case) ------------------------------------------------------------------
+verdict() { # writes summary.json/.md from rows.txt; exit code 1 when a case fails
+FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT_MS="$SECOND_LIMIT_MS" NEW_SHA="$NEW_SHA" PREV="$PREV" PREP_ERR="${PREP_ERR:-}" EXPECT="$1" node -e '
   const fs=require("fs"); const out=process.argv[1];
   const rows=fs.readFileSync(out+"/rows.txt","utf8").trim().split("\n").map(l=>{
     const m=l.match(/^(\S+) exit=(\d+).*?first_ms=(\d+) second_ms=(\d+)(?: link_ms=(\d+))?/); const label=l.split(" ")[0];
     return m?{label,exit:+m[2],first_ms:+m[3],second_ms:+m[4],link_ms:m[5]?+m[5]:null}:{label,exit:+(l.match(/exit=(\d+)/)||[0,1])[1],first_ms:null,second_ms:null};});
   const F=+process.env.FIRST_LIMIT_MS, S=+process.env.SECOND_LIMIT_MS; const problems=[];
+  if (process.env.PREP_ERR) problems.push("update: previous build not prepared: "+process.env.PREP_ERR);
+  for (const want of process.env.EXPECT.split(",")) if (!rows.some(r=>r.label===want)) problems.push(want+": not run yet");
   for (const r of rows.filter(r=>r.label!=="before")) {
     if (r.exit!==0||r.first_ms===null) problems.push(r.label+": no usable start screen");
     else { if (r.first_ms>F) problems.push(r.label+": first start "+r.first_ms+" ms > "+F);
@@ -224,3 +228,23 @@ FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT_MS="$SECOND_LIMIT_MS" NEW_SHA="$NE
     ...rows.map(r=>`| ${r.label} | ${r.first_ms??"not usable"} ms | ${r.second_ms??"-"} ms | ${r.link_ms??"-"} ms | ${r.exit===0?"usable":"failed"} |`)];
   fs.writeFileSync(out+"/summary.md",md.join("\n")+"\n"); console.log(md.join("\n"));
   if (problems.length) { console.log(problems.join("\n")); process.exit(1); }' "$OUT"
+}
+
+verdict_now() { verdict "$1" > "$OUT/verdict.log" 2>&1; local c=$?; cat "$OUT/verdict.log"; return $c; }
+: > "$OUT/rows.txt"
+# New app only: clean install, normal second start, chat link. Reported at once.
+xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null
+run_case fresh "$XCTESTRUN"
+verdict_now fresh; FRESH_CODE=$?
+log "fresh-install case reported (exit $FRESH_CODE); preparing the previous build for the update case"
+cp "$OUT/server.log" "$OUT/server-fresh.log" 2>/dev/null || true
+# Update: previous app + previous web on a clean install, then this app over it.
+if prepare_previous; then
+  ln -sfn "$RUNNER_TEMP/web-prev" "$SITE"
+  xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null
+  run_case before "$PREV_RUN"
+  ln -sfn "$RUNNER_TEMP/web-new" "$SITE"
+  run_case update "$XCTESTRUN"
+fi
+cp "$OUT/server.log" "$OUT/server-copy.log" 2>/dev/null || true
+verdict_now fresh,update

@@ -1916,6 +1916,17 @@ jobs:
           compression-level: 1
           path: ${{ runner.temp }}/apple-products-out/
           if-no-files-found: ignore
+      # Real-app start check retries on the same source reuse its built app: the lane
+      # verifies source and build identity (ci_apple.py restore_shared_products) and
+      # builds itself on any difference, so a retry starts at the app launch.
+      - name: New app from cache
+        id: real_start_new_app
+        if: "inputs.mode == 'apple-ui' && contains(inputs.specs_json, 'WebShellRealStartUITests') && inputs.prepared_run_id == ''"
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/real-start-new-app
+          key: real-start-new-app-${{ inputs.source_commit }}-v1
       - name: Run Apple lane
         if: env.CI_APPLE_PUBLIC_EVIDENCE == 'true'
         timeout-minutes: ${{ inputs.mode != 'apple-core' && 110 || 90 }}
@@ -1925,7 +1936,9 @@ jobs:
           CI_APPLE_PHASE: >-
             ${{ contains(inputs.ci_speedups, 'apple-products') && inputs.prepared_run_id == '' &&
             inputs.mode != 'apple-core' && 'test' || '' }}
-          CI_APPLE_PRODUCTS_IN: ${{ steps.shared_products.outcome == 'success' && format('{0}/apple-products-in', runner.temp) || '' }}
+          CI_APPLE_PRODUCTS_IN: >-
+            ${{ steps.shared_products.outcome == 'success' && format('{0}/apple-products-in', runner.temp) ||
+            (steps.real_start_new_app.outputs.cache-hit == 'true' && format('{0}/real-start-new-app', runner.temp) || '') }}
       # Real-app start check (owner, 22 Dec 2026): no TestFlight build without it. The
       # real Debug app starts from its icon in the simulator: previous build, this build
       # installed over it with its saved files, and a clean install, each with a second
@@ -1949,6 +1962,24 @@ jobs:
         run: |
           export REAL_START_PREV_COMMIT="$(tr -d '[:space:]' < apple/REAL_START_PREVIOUS_BUILD)"
           ../tooling/scripts/apple_real_app_start.sh
+      - name: Keep the new app for a retry
+        id: real_start_keep_app
+        if: "!cancelled() && inputs.mode == 'apple-ui' && contains(inputs.specs_json, 'WebShellRealStartUITests') && inputs.prepared_run_id == '' && steps.real_start_new_app.outputs.cache-hit != 'true'"
+        continue-on-error: true
+        env:
+          PYTHONPATH: ${{ github.workspace }}/tooling/scripts
+        run: >-
+          test -d test-results/apple-ui/DerivedData/Build/Products &&
+          rm -f test-results/apple-ui/DerivedData/Build/Products/OpenMates_real_start_prev.xctestrun &&
+          python3 -c 'import json, os; from pathlib import Path; import ci_apple;
+          root = Path.cwd(); ci_apple.pack_shared_products(root, root / "test-results" / "apple-ui", "apple-ui",
+          json.loads(os.environ["CI_SPECS_JSON"]), Path(os.environ["RUNNER_TEMP"]) / "real-start-new-app")'
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: "!cancelled() && steps.real_start_keep_app.outcome == 'success'"
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/real-start-new-app
+          key: real-start-new-app-${{ inputs.source_commit }}-v1
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         # Missing when the previous app did not build; nothing to keep then.
         if: "always() && inputs.mode == 'apple-ui' && contains(inputs.specs_json, 'WebShellRealStartUITests')"
