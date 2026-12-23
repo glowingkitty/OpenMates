@@ -8,16 +8,20 @@
 mod support;
 
 mod account_billing;
+mod account_fixture;
+mod account_mixed_writes;
+mod account_safety;
+mod account_unknown_fields;
 mod billing_reconcile;
 mod chat_inference_lifecycle;
 mod chat_metadata_recovery;
 mod chat_queue_revision;
 mod chat_recovery_jobs;
+mod chat_recovery_legacy;
+mod chat_recovery_output_embed_ack;
+mod chat_recovery_output_reads;
 mod chat_recovery_outputs;
 mod chat_recovery_outputs_success;
-mod chat_recovery_output_embed_ack;
-mod chat_recovery_legacy;
-mod chat_recovery_output_reads;
 mod chat_recovery_producers;
 mod chat_recovery_status;
 mod chat_turn_admission;

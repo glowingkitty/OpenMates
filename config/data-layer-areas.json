@@ -23,7 +23,7 @@
     },
     "account-billing": {
       "list_settings": {},
-      "migration_through": "0098_account_billing_fields.sql",
+      "migration_through": "0099_account_settings_fields_in_security.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -66,9 +66,30 @@
         }
       ]
     },
+    "account-safety": {
+      "list_settings": {},
+      "migration_through": "0100_account_safety.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_SAFETY_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_SAFETY_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_safety",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_SAFETY_DATABASE_URL",
+          "login": "openmates_account_safety",
+          "token_env": "OPENMATES_DATA_ACCOUNT_SAFETY_TOKEN"
+        }
+      ]
+    },
     "account-security-metadata": {
       "list_settings": {},
-      "migration_through": "0042_account_security_metadata.sql",
+      "migration_through": "0099_account_settings_fields_in_security.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -131,7 +152,7 @@
     },
     "account-settings": {
       "list_settings": {},
-      "migration_through": "0065_account_settings.sql",
+      "migration_through": "0099_account_settings_fields_in_security.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -1598,7 +1619,9 @@
     "0095_chat_turn_jobs.sql",
     "0096_chat_recovery_output_embed_ack.sql",
     "0097_items_gateway_remaining_writer.sql",
-    "0098_account_billing_fields.sql"
+    "0098_account_billing_fields.sql",
+    "0099_account_settings_fields_in_security.sql",
+    "0100_account_safety.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

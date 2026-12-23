@@ -130,6 +130,7 @@ WORKFLOW_WRITE_COLLECTIONS = (
 AUDITED_WRITE_AREAS = frozenset({
     "writes", "workflow-writes", "server-admins", "email-feedback", "account-profile", "billing-items",
     "server-admin-projection", "account-security-metadata", "account-settings", "account-billing",
+    "account-safety",
 })
 AUDIT_SETTING = "OPENMATES_DATA_WRITE_ACCOUNTABILITY"
 AREAS = {
@@ -426,7 +427,7 @@ AREAS = {
         "directus": {"OPENMATES_ACCOUNT_SESSION_REFRESH_BACKEND": "directus"},
     },
     "account-security-metadata": {
-        "migration_through": "0042_account_security_metadata.sql",
+        "migration_through": "0099_account_settings_fields_in_security.sql",
         "workloads": (
             Workload("openmates_account_security_metadata", "om_data_account_security_metadata",
                      "OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL",
@@ -436,7 +437,7 @@ AREAS = {
         "directus": {"OPENMATES_ACCOUNT_SECURITY_METADATA_BACKEND": "directus"},
     },
     "account-settings": {
-        "migration_through": "0065_account_settings.sql",
+        "migration_through": "0099_account_settings_fields_in_security.sql",
         "workloads": (
             Workload("openmates_account_settings", "om_data_account_settings",
                      "OPENMATES_DATA_ACCOUNT_SETTINGS_DATABASE_URL",
@@ -446,7 +447,7 @@ AREAS = {
         "directus": {"OPENMATES_ACCOUNT_SETTINGS_BACKEND": "directus"},
     },
     "account-billing": {
-        "migration_through": "0098_account_billing_fields.sql",
+        "migration_through": "0099_account_settings_fields_in_security.sql",
         "workloads": (
             Workload("openmates_account_billing", "om_data_account_billing",
                      "OPENMATES_DATA_ACCOUNT_BILLING_DATABASE_URL",
@@ -454,6 +455,16 @@ AREAS = {
         ),
         "rust": {"OPENMATES_ACCOUNT_BILLING_BACKEND": "rust"},
         "directus": {"OPENMATES_ACCOUNT_BILLING_BACKEND": "directus"},
+    },
+    "account-safety": {
+        "migration_through": "0100_account_safety.sql",
+        "workloads": (
+            Workload("openmates_account_safety", "om_data_account_safety",
+                     "OPENMATES_DATA_ACCOUNT_SAFETY_DATABASE_URL",
+                     "OPENMATES_DATA_ACCOUNT_SAFETY_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_SAFETY_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_SAFETY_BACKEND": "directus"},
     },
     "inference-dispatch-receipt": {
         "migration_through": "0043_inference_dispatch_receipt.sql",

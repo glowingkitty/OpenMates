@@ -65,6 +65,7 @@ from backend.core.api.app.services.directus.account_profile_routing import (
     create_account_security_client,
     create_account_settings_client,
     create_account_billing_client,
+    create_account_safety_client,
 )
 from backend.core.api.app.services.directus.user.session_revocation import create_session_revocation_client
 
@@ -266,6 +267,7 @@ class DirectusService:
         self._account_security_client = create_account_security_client()
         self._account_settings_client = create_account_settings_client()
         self._account_billing_client = create_account_billing_client()
+        self._account_safety_client = create_account_safety_client()
         self._session_revocation_client = create_session_revocation_client()
         self._health_event_reader = create_health_event_reader()
         self._health_event_writer = create_health_event_writer()
@@ -374,6 +376,8 @@ class DirectusService:
             await self._account_settings_client.aclose()
         if self._account_billing_client is not None:
             await self._account_billing_client.aclose()
+        if self._account_safety_client is not None:
+            await self._account_safety_client.aclose()
         if self._session_revocation_client is not None:
             await self._session_revocation_client.aclose()
         if self._upload_image_index_reader is not None:

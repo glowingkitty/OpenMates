@@ -28,7 +28,8 @@ _SETTINGS_FIELDS = frozenset({
     "push_notification_enabled", "push_notification_subscription", "push_notification_preferences",
     "push_notification_banner_shown", "storage_used_bytes", "default_ai_model_simple",
     "default_ai_model_complex", "default_ai_model_most_demanding",
-    "consent_withdrawal_waiver_timestamp",
+    "consent_withdrawal_waiver_timestamp", "consent_mates_default_settings",
+    "consent_privacy_and_apps_default_settings", "default_app_skill_models",
 })
 _BILLING_FIELDS = frozenset({
     "encrypted_credit_balance", "encrypted_gifted_credits_for_signup", "gifted_credits_for_signup",
@@ -40,6 +41,11 @@ _BILLING_FIELDS = frozenset({
     "current_month_start_timestamp", "chargeback_count", "last_chargeback_date",
     "consecutive_months_without_chargeback", "last_successful_payment_date",
     "encrypted_invoice_counter", "is_test_account",
+})
+_SAFETY_FIELDS = frozenset({
+    "safety_suspension_state", "safety_suspended_until", "safety_suspension_category",
+    "safety_suspension_started_at", "safety_flagged_message_ids", "safety_decision",
+    "safety_review_reminded_at", "safety_suspension_closed_at", "status", "last_opened",
 })
 _ACCOUNT_PATH = re.compile(
     r"/users/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
@@ -66,11 +72,16 @@ def create_account_billing_client() -> LoopBoundClient | None:
     """Keep the billing writer credential apart from profile, settings and credential workloads."""
     return create_client("OPENMATES_ACCOUNT_BILLING_BACKEND", "OPENMATES_DATA_ACCOUNT_BILLING_TOKEN")
 
+def create_account_safety_client() -> LoopBoundClient | None:
+    """Keep the safety and suspension writer credential apart from every other account workload."""
+    return create_client("OPENMATES_ACCOUNT_SAFETY_BACKEND", "OPENMATES_DATA_ACCOUNT_SAFETY_TOKEN")
+
 def resolve(
     client: LoopBoundClient | None, url: str, origin: str | None, payload: Any, *,
     security_client: LoopBoundClient | None = None,
     settings_client: LoopBoundClient | None = None,
     billing_client: LoopBoundClient | None = None,
+    safety_client: LoopBoundClient | None = None,
 ) -> tuple[LoopBoundClient, str] | None:
     """Keep mixed updates together until every field in the request can move."""
     if not origin or not url.startswith(origin):
@@ -82,13 +93,15 @@ def resolve(
         return None
     if payload.keys() <= _PROFILE_FIELDS:
         return (client, f"/internal/v1/account-profiles/{account.group(1)}") if client is not None else None
-    if security_client is not None and payload.keys() <= (_PROFILE_FIELDS | _SECURITY_FIELDS):
-        return security_client, f"/internal/v1/account-security-metadata/{account.group(1)}"
-    # The settings writer accepts profile fields too, so a mixed request stays one
-    # atomic write. Credential metadata combined with settings stays on the CMS.
     if settings_client is not None and payload.keys() <= (_PROFILE_FIELDS | _SETTINGS_FIELDS):
         return settings_client, f"/internal/v1/account-settings/{account.group(1)}"
-    # The billing writer also accepts profile and settings fields, so a mixed request stays atomic.
+    if security_client is not None and payload.keys() <= (_PROFILE_FIELDS | _SECURITY_FIELDS | _SETTINGS_FIELDS):
+        return security_client, f"/internal/v1/account-security-metadata/{account.group(1)}"
     if billing_client is not None and payload.keys() <= (_PROFILE_FIELDS | _SETTINGS_FIELDS | _BILLING_FIELDS):
         return billing_client, f"/internal/v1/account-billing/{account.group(1)}"
+    if (
+        safety_client is not None and payload.keys() <= _SAFETY_FIELDS
+        and ("status" not in payload or payload["status"] == "suspended")
+    ):
+        return safety_client, f"/internal/v1/account-safety/{account.group(1)}"
     return None

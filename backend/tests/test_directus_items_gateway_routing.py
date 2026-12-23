@@ -423,7 +423,21 @@ _ORIGIN = "http://cms:8055"
         ({"language": "de", "storage_used_bytes": 1}, "settings"),
         ({"push_notification_preferences": {}, "default_ai_model_simple": "m"}, "settings"),
         ({"encrypted_tfa_secret": "x", "language": "de"}, "security"),
-        ({"encrypted_tfa_secret": "x", "last_opened": "/chats/x"}, None),
+        ({"encrypted_tfa_secret": "x", "last_opened": "/chats/x"}, "security"),
+        ({"encrypted_tfa_secret": "x", "last_opened": "/chats/x", "tfa_last_used": 1}, "security"),
+        ({"backup_reminder_interval_days": 7, "encrypted_notification_email": "x"}, "security"),
+        ({"consent_recovery_key_stored_timestamp": "t", "credential_lookup_hashes": [], "last_opened": "x",
+          "lookup_hashes": []}, "security"),
+        ({"consent_mates_default_settings": "t", "default_app_skill_models": {}}, "settings"),
+        ({"encrypted_tfa_secret": "x", "tfa_enabled": False, "last_opened": "x"}, None),
+        ({"status": "suspended"}, "safety"),
+        ({"status": "suspended", "safety_decision": {"stage": "s"}, "last_opened": "x"}, "safety"),
+        ({"safety_suspension_state": "none", "safety_suspended_until": None}, "safety"),
+        ({"status": "active"}, None),
+        ({"status": ["suspended"]}, None),
+        ({"status": "suspended", "password": "x"}, None),
+        ({"status": "suspended", "encrypted_credit_balance": "x"}, None),
+        ({"safety_decision": None, "vault_key_id": "x"}, None),
         ({"last_opened": "/chats/x", "status": "active"}, None),
         ({"last_opened": "/chats/x", "encrypted_credit_balance": "x"}, "billing"),
         ({"encrypted_credit_balance": "x", "language": "de"}, "billing"),
@@ -434,11 +448,11 @@ _ORIGIN = "http://cms:8055"
     ],
 )
 def test_account_patch_routes_to_narrowest_writer(payload, expected):
-    clients = {name: object() for name in ("profile", "security", "settings", "billing")}
+    clients = {name: object() for name in ("profile", "security", "settings", "billing", "safety")}
     gateway = account_profile_routing.resolve(
         clients["profile"], f"{_ORIGIN}/users/{_ACCOUNT}", _ORIGIN, payload,
         security_client=clients["security"], settings_client=clients["settings"],
-        billing_client=clients["billing"],
+        billing_client=clients["billing"], safety_client=clients["safety"],
     )
     if expected is None:
         assert gateway is None
