@@ -71,6 +71,15 @@ def _admin() -> "httpx.Client | _GatewayStore":
     return client
 
 
+async def _patch_user(admin: "httpx.Client | _GatewayStore", user_id: str, fields: dict) -> None:
+    """Update account fields as the API does: the Rust items gateway serves /users read-only."""
+    if isinstance(admin, _GatewayStore):
+        directus = DirectusService(cache_service=CacheService(), encryption_service=EncryptionService())
+        assert await directus.update_user(user_id, fields), "Account update through the data layer failed"
+        return
+    _data(admin.patch(f"/users/{user_id}", json=fields))
+
+
 def _data(response: httpx.Response) -> dict | list:
     response.raise_for_status()
     return response.json()["data"]
@@ -101,7 +110,7 @@ def _verified_contact(admin: httpx.Client, user: dict) -> None:
     assert contact.get("verified_at") and contact.get("purpose") == "account_lifecycle"
 
 
-def _prepare(admin: httpx.Client, email: str) -> None:
+async def _prepare(admin: httpx.Client, email: str) -> None:
     user = _user(admin, email)
     _verified_contact(admin, user)
     prefs = _json(user.get("email_notification_preferences"))
@@ -110,11 +119,11 @@ def _prepare(admin: httpx.Client, email: str) -> None:
     choices["aiResponses"] = {"source": "user", "value": True}
     choices["workflowRuns"] = {"source": "user", "value": True}
     choices["includeContent"] = {"source": "user", "value": False}
-    _data(admin.patch(f"/users/{user['id']}", json={
+    await _patch_user(admin, user["id"], {
         "email_notifications_enabled": True,
         "email_notification_preferences": prefs,
         "email_notification_preference_choices": choices,
-    }))
+    })
     print("WORKFLOW_COMPLETION_NOTIFICATION_PROBE_PREPARED")
 
 
@@ -264,9 +273,9 @@ async def _inspect(admin: httpx.Client, email: str) -> None:
             captured.append(kwargs)
             return True
         try:
-            _data(admin.patch(f"/users/{user['id']}", json={"push_notification_enabled": True,
+            await _patch_user(admin, user["id"], {"push_notification_enabled": True,
                 "push_notification_preferences": {"aiResponses": True, "workflowRuns": False},
-                "push_notification_subscription": json.dumps({"type": "apns", "platform": "ios", "token": "isolated-probe-token"})}))
+                "push_notification_subscription": json.dumps({"type": "apns", "platform": "ios", "token": "isolated-probe-token"})})
             push_notification_service.initialize = initialized
             push_notification_service.is_apns_ready = lambda: True
             push_notification_service.send_push_notification = capture
@@ -282,7 +291,7 @@ async def _inspect(admin: httpx.Client, email: str) -> None:
                 assert "workflow-completion" not in envelope["url"]
         finally:
             push_notification_service.initialize, push_notification_service.is_apns_ready, push_notification_service.send_push_notification = original
-            _data(admin.patch(f"/users/{user['id']}", json=original_user))
+            await _patch_user(admin, user["id"], original_user)
         if os.getenv("PRUNE_RUN_CONTENT") == "1":
             before = service.get_run(workflow_id, run_id, user["id"])
             ref = before.encrypted_content_ref
@@ -305,7 +314,7 @@ async def main() -> None:
     admin = _admin()
     try:
         if os.getenv("PROBE_MODE") == "prepare":
-            _prepare(admin, email)
+            await _prepare(admin, email)
         elif os.getenv("PROBE_MODE", "inspect") == "inspect":
             await _inspect(admin, email)
         else:
