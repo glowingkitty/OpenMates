@@ -80,7 +80,7 @@ INSERT INTO seeded SELECT 'directus_users', pg_temp.seed('directus_users', pg_te
   'storage_used_bytes', '(g * 1024)::text',
   'signup_completed', 'g % 13 <> 0'));
 
--- Chats, including old, soft-deleted (cold) and unicode-titled ones.
+-- Chats, including old and unicode-titled ones; some go cold further down.
 INSERT INTO seeded SELECT 'chats', pg_temp.seed('chats', pg_temp.n(2500), jsonb_build_object(
   'id', 'md5(''chat'' || g::text)::uuid',
   'hashed_user_id', 'md5(''user'' || (1 + g % (pg_temp.n(700)))::text)',
@@ -97,7 +97,7 @@ INSERT INTO seeded SELECT 'chats', pg_temp.seed('chats', pg_temp.n(2500), jsonb_
   'last_message_timestamp', 'pg_temp.ts(g) + 1800',
   'pinned', 'g % 29 = 0',
   'is_shared', 'g % 31 = 0',
-  'storage_state', 'CASE WHEN g % 23 = 0 THEN ''cold'' ELSE ''hot'' END',
+  'storage_state', '''hot''',
   'encrypted_slug', 'CASE WHEN g % 7 = 0 THEN ''chät-日本語-'' || g END'));
 
 -- Messages with large encrypted-looking blobs (about 10 KB each, as production's).
@@ -156,6 +156,11 @@ INSERT INTO seeded SELECT 'chat_sync_changes', pg_temp.seed('chat_sync_changes',
   'hashed_chat_id', 'md5(''hchat'' || (1 + g % (pg_temp.n(2500)))::text)',
   'kinds', '(1 + g % 7)::smallint',
   'created_at', '''2025-06-20''::timestamptz + (g % 550) * interval ''1 day'' + (g % 86400) * interval ''1 second'''));
+
+-- Every 23rd chat goes cold only now, after its content exists: as in production,
+-- the storage guard triggers refuse new messages, embeds and keys in a cold chat.
+UPDATE chats SET storage_state = 'cold'
+WHERE id IN (SELECT md5('chat' || g::text)::uuid FROM generate_series(23, pg_temp.n(2500), 23) g);
 
 -- Directus history. Ids start at 1e9 so later rows from the running CMS never collide.
 INSERT INTO seeded SELECT 'directus_activity', pg_temp.seed('directus_activity', pg_temp.n(1580000), jsonb_build_object(
