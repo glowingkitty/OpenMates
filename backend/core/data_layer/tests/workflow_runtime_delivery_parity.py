@@ -131,7 +131,12 @@ def main() -> None:
             outcomes = []
             for backend in ('directus', 'rust'):
                 ids = notify[backend]
-                outcomes.append((call(backend, ids, notified_delivery(ids)),
+                status, text = call(backend, ids, notified_delivery(ids))
+                reply = json.loads(text)
+                # The stored delivery row's own id is generated per backend.
+                if isinstance(reply.get('data', {}).get('delivery'), dict):
+                    reply['data']['delivery']['id'] = '<row id>'
+                outcomes.append(((status, json.dumps(reply, sort_keys=True)),
                                  db.execute('SELECT count(*) FROM workflow_chat_notifications WHERE workflow_id = %s', (ids['workflow'],)).fetchall()))
             assert outcomes[0] == outcomes[1], (name, outcomes)
             # Both sides refusing alike would hide the lookup this case exists for.
