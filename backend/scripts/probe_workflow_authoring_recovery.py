@@ -35,6 +35,8 @@ from backend.core.api.app.services.workflow_mercury_authoring import WorkflowMer
 from backend.core.api.app.services.workflow_registry_planner import (
     PARTIAL_FAILURE, PARTIAL_STOPPED, WorkflowRegistryPlanner,
 )
+from backend.core.api.app.services.data_layer_client import create_sync_client
+from backend.core.api.app.services.directus import items_gateway_routing
 from backend.core.api.app.services.workflow_service import DirectusWorkflowRepository, WorkflowService, _hash_owner_id
 from backend.scripts.probe_workflow_authoring_transaction import _rows
 from backend.shared.providers.inception import InceptionClient
@@ -240,20 +242,28 @@ def main() -> None:
         repositories.append(repository)
         return WorkflowService(repository=repository, payload_cipher=cipher)
 
-    admin = httpx.Client(base_url="http://cms:8055", timeout=30)
+    # Rows are read through the Rust items gateway when it serves this stack (Directus
+    # stopped), else as the CMS admin. Stopgap until this probe moves to Rust.
+    admin = create_sync_client(items_gateway_routing.BACKEND_SWITCH, items_gateway_routing.TOKEN_ENV)
+    cleanup = admin is None
+    if admin is None:
+        admin = httpx.Client(base_url="http://cms:8055", timeout=30)
     try:
-        login = admin.post("/auth/login", json={"email": os.environ["DATABASE_ADMIN_EMAIL"],
-                          "password": os.environ["DATABASE_ADMIN_PASSWORD"], "mode": "json"})
-        login.raise_for_status()
-        admin.headers["Authorization"] = "Bearer " + login.json()["data"]["access_token"]
+        if cleanup:
+            login = admin.post("/auth/login", json={"email": os.environ["DATABASE_ADMIN_EMAIL"],
+                              "password": os.environ["DATABASE_ADMIN_PASSWORD"], "mode": "json"})
+            login.raise_for_status()
+            admin.headers["Authorization"] = "Bearer " + login.json()["data"]["access_token"]
         exercise_recovery(make_service, owner)
         for table in ("workflows", "workflow_versions", "workflow_input_mutations", "workflow_authoring_operations"):
             assert len(_rows(admin, table, owner_hash)) == len(SCENARIOS), table
         print("real-db workflow authoring recovery passed")
     finally:
         try:
+            # The Rust run's database is discarded with its stack, and the owner is
+            # random; its read-only gateway token cannot delete these rows.
             for table in ("workflow_triggers", "workflow_input_mutations", "workflow_authoring_operations",
-                          "workflow_versions", "workflow_encrypted_blobs", "workflows"):
+                          "workflow_versions", "workflow_encrypted_blobs", "workflows") if cleanup else ():
                 for row in _rows(admin, table, owner_hash):
                     admin.delete(f"/items/{table}/{row['id']}").raise_for_status()
         finally:

@@ -1,4 +1,4 @@
-"""Disposable CI probe for the real Directus workflow authoring transaction.
+"""Disposable CI probe for the real workflow authoring transaction (Directus or Rust data layer).
 
 Run only inside the isolated API container. It uses synthetic owner hashes,
 workflow ids, and ciphertext markers; no account or Vault key is involved.
@@ -14,6 +14,10 @@ from copy import deepcopy
 from typing import Any
 
 import httpx
+
+from backend.core.api.app.services.data_layer_client import create_sync_client
+from backend.core.api.app.services.directus import items_gateway_routing
+from backend.core.api.app.services.workflow_authoring_transaction import request_authoring
 
 
 def _digest(value: str) -> str:
@@ -97,21 +101,29 @@ def main() -> None:
     owner = "user_sha256:" + hashlib.sha256(uuid.uuid4().bytes).hexdigest()
     now = int(time.time())
     original, records = _fixture(owner, now)
-    private = httpx.Client(base_url=cms_url, headers={
-        "X-Internal-Service-Token": os.environ["INTERNAL_API_SHARED_TOKEN"],
-    }, timeout=30)
-    admin = httpx.Client(base_url=cms_url, timeout=30)
-    login = admin.post("/auth/login", json={
-        "email": os.environ["DATABASE_ADMIN_EMAIL"],
-        "password": os.environ["DATABASE_ADMIN_PASSWORD"],
-        "mode": "json",
-    })
-    login.raise_for_status()
-    admin.headers["Authorization"] = f"Bearer {login.json()['data']['access_token']}"
+    legacy = httpx.Client(timeout=30)
+
+    def authoring(path: str, payload: dict[str, Any]) -> httpx.Response:
+        # The product's own route: the Rust data layer when switched on, else the CMS extension.
+        return request_authoring(legacy, cms_url, "POST", path, payload)
+
+    # Rows are read through the Rust items gateway when it serves this stack (Directus
+    # stopped), else as the CMS admin. Stopgap until this probe moves to Rust.
+    admin = create_sync_client(items_gateway_routing.BACKEND_SWITCH, items_gateway_routing.TOKEN_ENV)
+    cleanup = admin is None
+    if admin is None:
+        admin = httpx.Client(base_url=cms_url, timeout=30)
+        login = admin.post("/auth/login", json={
+            "email": os.environ["DATABASE_ADMIN_EMAIL"],
+            "password": os.environ["DATABASE_ADMIN_PASSWORD"],
+            "mode": "json",
+        })
+        login.raise_for_status()
+        admin.headers["Authorization"] = f"Bearer {login.json()['data']['access_token']}"
     tables = ("workflow_input_mutations", "workflow_authoring_operations", "workflow_versions",
               "workflow_encrypted_blobs", "workflows")
     try:
-        created = _check(private.post("/workflow-authoring-transaction/", json=original), 200)
+        created = _check(authoring("/", original), 200)
         assert len(created["outcomes"]) == 2
         assert len(_rows(admin, "workflows", owner)) == 2
         assert len(_rows(admin, "workflow_versions", owner)) == 2
@@ -135,12 +147,12 @@ def main() -> None:
         stale = {"owner_hash": owner, "operation_id": stale_id, "request_hash": _digest(stale_id),
                  "session_id": None, "writes": stale_writes, "blobs": [],
                  "mutations": stale_mutations, "outcomes": stale_outcomes}
-        _check(private.post("/workflow-authoring-transaction/", json=stale), 409)
+        _check(authoring("/", stale), 409)
         assert sorted(int(row["version"]) for row in _rows(admin, "workflows", owner)) == [1, 1]
         assert len(_rows(admin, "workflow_input_mutations", owner)) == 2
         assert len(_rows(admin, "workflow_authoring_operations", owner)) == 1
 
-        replay = _check(private.post("/workflow-authoring-transaction/", json=original), 200)
+        replay = _check(authoring("/", original), 200)
         assert replay["outcomes"] == created["outcomes"]
         assert len(_rows(admin, "workflow_versions", owner)) == 2
         assert len(_rows(admin, "workflow_authoring_operations", owner)) == 1
@@ -150,7 +162,7 @@ def main() -> None:
         changed["updated_at"] = now + 2
         metadata = {"owner_hash": owner, "workflow_id": changed["id"],
                     "expected_version": 1, "record": changed}
-        _check(private.post("/workflow-authoring-transaction/legacy-head", json=metadata), 200)
+        _check(authoring("/legacy-head", metadata), 200)
         undo_id = f"ci-authoring-undo:{uuid.uuid4()}"
         inverse = []
         for record in records:
@@ -163,19 +175,21 @@ def main() -> None:
                 "writes": inverse, "blobs": [],
                 "mutations": [_mutation(owner, undo_id, item["id"], "delete_workflow", now) for item in records],
                 "outcomes": [{"workflow_id": item["id"], "version": 2, "after_ref": None} for item in records]}
-        _check(private.post("/workflow-authoring-transaction/", json=undo), 409)
+        _check(authoring("/", undo), 409)
         assert sorted(int(row["version"]) for row in _rows(admin, "workflows", owner)) == [1, 2]
         assert all(row["undone_at"] is None for row in _rows(admin, "workflow_input_mutations", owner))
         assert len(_rows(admin, "workflow_authoring_operations", owner)) == 1
         print("real-db workflow authoring transaction passed")
     finally:
         try:
-            for table in tables:
+            # The Rust run's database is discarded with its stack, and the owner is
+            # random; its read-only gateway token cannot delete these rows.
+            for table in tables if cleanup else ():
                 for row in _rows(admin, table, owner):
                     response = admin.delete(f"/items/{table}/{row['id']}")
                     response.raise_for_status()
         finally:
-            private.close()
+            legacy.close()
             admin.close()
 
 

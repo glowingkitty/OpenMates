@@ -12,6 +12,8 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.directus import DirectusService
+from backend.core.api.app.services.data_layer_client import create_sync_client
+from backend.core.api.app.services.directus import items_gateway_routing
 from backend.core.api.app.services.email_template import EmailTemplateService
 from backend.core.api.app.services.notification_event_service import NotificationEventService
 from backend.core.api.app.services.push_notification_service import push_notification_service
@@ -35,7 +37,30 @@ def _require_isolation() -> str:
     return email
 
 
-def _admin() -> httpx.Client:
+class _GatewayStore:
+    """Reads with the items read token, writes with the write token, as the API does."""
+
+    def __init__(self, reader: httpx.Client, writer: httpx.Client) -> None:
+        self.reader, self.writer = reader, writer
+
+    def get(self, path: str, **kwargs) -> httpx.Response:
+        return self.reader.get(path, **kwargs)
+
+    def patch(self, path: str, **kwargs) -> httpx.Response:
+        return self.writer.patch(path, **kwargs)
+
+    def close(self) -> None:
+        self.reader.close()
+        self.writer.close()
+
+
+def _admin() -> "httpx.Client | _GatewayStore":
+    # Directus is stopped when the Rust items gateway serves this stack: fixture rows go
+    # through the gateway's own service tokens. Stopgap until this probe moves to Rust.
+    reader = create_sync_client(items_gateway_routing.BACKEND_SWITCH, items_gateway_routing.TOKEN_ENV)
+    writer = create_sync_client(items_gateway_routing.BACKEND_SWITCH, items_gateway_routing.WRITE_TOKEN_ENV)
+    if reader is not None and writer is not None:
+        return _GatewayStore(reader, writer)
     client = httpx.Client(base_url="http://cms:8055", timeout=20)
     response = client.post("/auth/login", json={
         "email": os.environ["DATABASE_ADMIN_EMAIL"],
