@@ -475,6 +475,9 @@ def run_check(dry_run: bool, threshold: float, min_hours: float, active_minutes:
     directory = directory or state_dir()
     now = now or datetime.now(timezone.utc)
     used, resets = fetch_weekly_usage()
+    if owner_usage.reset_unrestricted("claude"):
+        log(f"[{tier}] weekly usage {used:.1f}%: a weekly reset is still available, nothing restricted")
+        return Decision("reset_available", used, (resets - now).total_seconds() / 3600, window_key(resets))
     record = load_record(directory, tier)
     pace = tier == PACE_TIER
     if pace:
@@ -560,7 +563,7 @@ def run_codex_check(dry_run: bool, threshold: float, min_hours: float, directory
 
     handover.drain(reading, now, directory, dry_run)
     weekly = codex_weekly(reading)
-    if weekly and weekly[0] >= handover.TRIGGER_USED and weekly[1] > now:
+    if weekly and weekly[0] >= handover.TRIGGER_USED and weekly[1] > now and not owner_usage.reset_unrestricted("codex"):
         handover.offer(codex, weekly[1], directory, dry_run)
         _codex_hard_stop(codex, reading, directory, dry_run)
         return "handover"

@@ -23,6 +23,7 @@ CODEX_FLOOR = 1.0
 RESERVE_EXEMPT_ENV = "OPENMATES_CLAUDE_RESERVE_EXEMPT"
 SAME_WINDOW_SECONDS = 12 * 3600  # reset times of one weekly window wobble by about a minute
 SONNET_MODEL = "claude-sonnet-5-5"
+OPUS_MODEL = "claude-opus-5-5"
 CODEX_MODEL = "gpt-6.2-sol"
 STATE_NAME = "weekly-model.json"
 PUSH_CHAT_ID = "claude-weekly-model"
@@ -94,8 +95,12 @@ def reserve_used(record: dict, now: datetime | None = None) -> float:
 
 def reserve_active(now: datetime | None = None, record: dict | None = None) -> bool:
     """True while Claude is within its weekly voice reserve."""
+    import owner_usage
+
     record = current() if record is None else record
     reset = _resets(record)
+    if owner_usage.reset_unrestricted("claude"):
+        return False
     return bool(reset and (now or datetime.now(timezone.utc)) < reset
                 and float(record.get("used") or 0) >= reserve_used(record, now))
 
@@ -141,7 +146,8 @@ def route(default: str, explicit_model: bool = False, text: str = "", now: datet
         return ("codex" if codex_default else "claude"), default
     codex = _codex_usage() if codex_reading is None else codex_reading
     if codex.get("known") and owner_usage.hard_reason("codex", CODEX_FLOOR, codex):
-        return "claude", SONNET_MODEL if codex_default else default
+        cheaper = OPUS_MODEL if owner_usage.reset_unrestricted("claude") else SONNET_MODEL
+        return "claude", cheaper if codex_default else default
     return "codex", default if codex_default else CODEX_MODEL
 
 
