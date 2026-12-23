@@ -334,10 +334,13 @@ def undelivered_item() -> dict:
     return pending.notifications(NOTIFICATION)[0]
 
 
-def test_chat_with_running_ci_job_is_kept_until_the_waiter_times_out():
+def test_chat_with_running_ci_job_is_kept_only_during_the_grace_time():
+    """Owner, 23 Dec: a chat that only waits keeps no process; the waiter reopens it when the job ends."""
     job = waiters.Waiter("chat-a", "ci", "ci:abcd1234", "CI e2e job abcd1234 (running)", NOW - HOUR, NOW + HOUR)
-    decision = lc.decide(chat(last_activity=NOW - 72 * HOUR, waiters=[job]), NOW, CONFIG, "other")
+    decision = lc.decide(chat(last_activity=NOW - 10 * 60, waiters=[job]), NOW, CONFIG, "other")
     assert decision.action == "keep" and decision.hard and "waits on ci: CI e2e job abcd1234" in decision.reason
+    decision = lc.decide(chat(last_activity=NOW - 72 * HOUR, waiters=[job]), NOW, CONFIG, "other")
+    assert decision.action == "stop" and not decision.hard
 
 
 def test_chat_with_undelivered_notification_is_kept_even_after_days():
@@ -1170,7 +1173,7 @@ def test_active_slot_policy_stops_only_quiet_chats_and_never_uses_cap_victims():
     busy = chat(session_id="chat-b", status="busy")
     pending = lc.claude_chat_waiters.Waiter("chat-c", "background", "build", "external build",
                                          NOW - 60, NOW + 7200)
-    waiting = chat(session_id="chat-c", waiters=[pending])
+    waiting = chat(session_id="chat-c", waiters=[pending], last_activity=NOW - 60)
     assert lc.admission_limit(config) == 20
     assert lc.decide(idle, NOW, config, "other").action == "stop"
     assert not lc.decide(busy, NOW, config, "other").close

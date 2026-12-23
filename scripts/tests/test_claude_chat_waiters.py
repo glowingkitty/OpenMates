@@ -66,7 +66,7 @@ def sources(tmp_path: Path, rows=(), sessions=None) -> cw.Sources:
 
 def test_the_d2a774d9_case_a_parked_disk_wait_keeps_the_idle_chat_running(tmp_path):
     found = cw.collect(sources(tmp_path, [disk_wait()]), NOW)
-    target = chat(waiters=found[CHAT])
+    target = chat(waiters=found[CHAT], last_activity=NOW - 5 * 60)  # an open wait holds only a recently active chat
     assert lc.decide(chat(), NOW, CONFIG, "other").action == "continue"  # stopped on 2026-11-15; woken since TASK-7707
     decision = lc.decide(target, NOW, CONFIG, "other")
     assert decision.action == "keep" and decision.hard
@@ -237,7 +237,7 @@ def test_a_registered_handoff_keeps_the_chat_and_firing_it_wakes_the_chat_once(t
     src = sources(tmp_path)
     key = cw.add(src.state, CHAT, "handoff", "the web Rust chat 547d hands over the drafts core", now=NOW)
     found = cw.collect(src, NOW + 60)
-    assert lc.decide(chat(waiters=found[CHAT]), NOW + 60, CONFIG, "other").action == "keep"
+    assert lc.decide(chat(waiters=found[CHAT], last_activity=NOW), NOW + 60, CONFIG, "other").action == "keep"
     cw.fire(src.state, CHAT, key, "drafts core landed in 1a2b3c4", now=NOW + 120)
     found = cw.collect(src, NOW + 180)
     rec = Recorder()
@@ -279,7 +279,7 @@ def test_run_cycle_keeps_the_waiting_chat_and_reopens_it_after_it_was_closed(tmp
     rows = [disk_wait()]
     monkeypatch.setattr(lc, "gather_waiters", lambda now: cw.collect(sources(tmp_path, rows), now))
     monkeypatch.setattr(lc.codex_chats, "live", lambda: {})
-    live = [chat(last_activity=lc.time.time() - 64 * 60)]
+    live = [chat(last_activity=lc.time.time() - 10 * 60)]
     monkeypatch.setattr(lc, "live_chats", lambda home, config, found=None: [
         lc.Chat(**{**c.__dict__, "waiters": (found or {}).get(c.session_id, [])}) for c in live])
     stopped, resumed = [], []
@@ -605,3 +605,12 @@ def test_a_finished_wait_holds_the_chat_process_only_for_half_an_hour():
     assert not unknown.blocks_stop(NOW), "without an end time the wait's start counts"
     waiting = cw.Waiter(CHAT, "ci", "ci:1", "CI job", NOW - HOUR, NOW + HOUR)
     assert waiting.blocks_stop(NOW), "a running wait still keeps the chat"
+
+
+def test_an_open_wait_keeps_the_process_only_while_the_chat_was_recently_active(tmp_path):
+    """Owner, 23 Dec: a chat that only waits on another chat or a release run keeps no process; its
+    waiter reopens it when the wait ends."""
+    found = cw.collect(sources(tmp_path, [disk_wait(created=NOW - 10 * 60)]), NOW)
+    assert lc.decide(chat(waiters=found[CHAT], last_activity=NOW - 5 * 60), NOW, CONFIG, "other").hard
+    decision = lc.decide(chat(waiters=found[CHAT], last_activity=NOW - 2 * HOUR), NOW, CONFIG, "other")
+    assert decision.action == "stop" and "waiter reopens it" in decision.reason

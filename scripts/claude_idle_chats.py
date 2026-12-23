@@ -323,7 +323,10 @@ def hard_blocker(chat: Chat, own_session_id: str, now: float | None = None) -> s
     if chat.agents:  # they run inside the chat's process: stopping it kills them (TASK-7707)
         return f"background sub-agent running: {chat.agents[0][:60]}"
     now = time.time() if now is None else now
-    if waiting := [waiter for waiter in chat.waiters if waiter.blocks_stop(now)]:
+    # Owner, 23 Dec: a chat that only waits (on a job, another chat or the owner) keeps no process
+    # beyond the grace time; its waiter reopens it with its history when the wait ends.
+    waiting = [waiter for waiter in chat.waiters if waiter.blocks_stop(now)]
+    if waiting and now - chat.last_activity < claude_chat_waiters.READY_HOLD_SECONDS:
         return "waits on " + "; ".join(waiter.label(now) for waiter in waiting[:3])
     if chat.undelivered and not waiting_on_billing(chat):
         return f"background job finished but its result never reached the chat ({chat.undelivered[0]['task_id']})"
