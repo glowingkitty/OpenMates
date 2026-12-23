@@ -41,7 +41,7 @@ enum Error {
     Usage,
     #[error("the expected catalog is invalid or too large")]
     Reference,
-    #[error("OPENMATES_SCHEMA_DATABASE_URL is missing or invalid")]
+    #[error("OPENMATES_SCHEMA_DATABASE_URL (or the OPENMATES_SCHEMA_DATABASE_HOST/USER/PASSWORD/NAME parts) is missing or invalid")]
     DatabaseUrl,
     #[error("could not connect to the migration database")]
     Connect,
@@ -142,10 +142,7 @@ async fn run() -> Result<(), Error> {
         return Err(Error::Reference);
     }
 
-    let url =
-        Zeroizing::new(env::var("OPENMATES_SCHEMA_DATABASE_URL").map_err(|_| Error::DatabaseUrl)?);
-    let options = PgConnectOptions::from_str(&url)
-        .map_err(|_| Error::DatabaseUrl)?
+    let options = connect_options()?
         .application_name("openmates-schema")
         .options([
             ("search_path", "pg_catalog"),
@@ -333,4 +330,27 @@ async fn apply_empty_schema(connection: &mut PgConnection, bytes: &[u8]) -> Resu
         .await
         .map_err(|_| Error::Database)?;
     Ok(())
+}
+
+/// Connection options from `OPENMATES_SCHEMA_DATABASE_URL`, or else from the
+/// separate HOST/USER/PASSWORD/NAME variables. Compose cannot percent-encode a
+/// password into a URL, so the self-host `schema` service passes the parts.
+fn connect_options() -> Result<PgConnectOptions, Error> {
+    if let Ok(url) = env::var("OPENMATES_SCHEMA_DATABASE_URL").map(Zeroizing::new) {
+        return PgConnectOptions::from_str(&url).map_err(|_| Error::DatabaseUrl);
+    }
+    let part = |name: &str| {
+        env::var(format!("OPENMATES_SCHEMA_DATABASE_{name}"))
+            .ok()
+            .filter(|v| !v.is_empty())
+            .map(Zeroizing::new)
+            .ok_or(Error::DatabaseUrl)
+    };
+    let password = part("PASSWORD")?;
+    Ok(PgConnectOptions::new()
+        .host(&part("HOST")?)
+        .port(5432)
+        .username(&part("USER")?)
+        .password(&password)
+        .database(&part("NAME")?))
 }

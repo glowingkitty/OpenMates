@@ -106,9 +106,40 @@ verify_vault_token() {
 }
 
 # ---------------------------------------------------------------------------
+# wait_for_cms — poll CMS (Directus) ping endpoint until it responds 200.
+# Prevents the API from starting before CMS is ready, which would cause
+# DNS resolution failures and empty cache entries during container restarts.
+# Skipped once the server runs the Rust data layer (OPENMATES_DATA_ITEMS_BACKEND=rust).
+# ---------------------------------------------------------------------------
+wait_for_cms() {
+    if [ "${OPENMATES_DATA_ITEMS_BACKEND:-directus}" = "rust" ]; then
+        return 0
+    fi
+    CMS_URL="${CMS_URL:-http://cms:8055}"
+    CMS_MAX_ATTEMPTS=30  # 60 seconds (2s each)
+    CMS_ATTEMPT=0
+
+    echo "Waiting for CMS to be ready at ${CMS_URL}..."
+    while [ $CMS_ATTEMPT -lt $CMS_MAX_ATTEMPTS ]; do
+        CMS_ATTEMPT=$((CMS_ATTEMPT+1))
+        CMS_CODE=$(curl -sf -o /dev/null -w "%{http_code}" "${CMS_URL}/server/ping" 2>/dev/null)
+        if [ "$CMS_CODE" = "200" ]; then
+            echo "CMS is accepting HTTP (HTTP 200)."
+            return 0
+        fi
+        echo "CMS not ready (HTTP $CMS_CODE, attempt $CMS_ATTEMPT/$CMS_MAX_ATTEMPTS)..."
+        sleep 2
+    done
+
+    echo "WARNING: CMS not reachable after ${CMS_MAX_ATTEMPTS} attempts. Starting API anyway — requests will retry at runtime."
+    return 0
+}
+
+# ---------------------------------------------------------------------------
 # start_api — common function to start the uvicorn API server.
 # ---------------------------------------------------------------------------
 start_api() {
+    wait_for_cms
     echo "Starting API server..."
     # SECURITY: Only trust X-Forwarded-For from Docker bridge network (172.16.0.0/12).
     # Never use '*' — any client could spoof their IP and bypass rate limits.

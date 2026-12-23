@@ -20,6 +20,7 @@ jobs:
       SOURCE_INSTALL_PATH: /tmp/openmates-selfhost-source
       NATIVE_SOURCE_INSTALL_PATH: /tmp/openmates-native-selfhost-source
       IMAGE_INSTALL_PATH: /tmp/openmates-selfhost-image
+      REHEARSAL_INSTALL_PATH: /tmp/openmates-selfhost-rehearsal
       PLAYWRIGHT_TEST_BASE_URL: http://localhost:5173
       SELFHOST_API_URL: http://localhost:8000
       COMPOSE_PARALLEL_LIMIT: 2
@@ -305,6 +306,34 @@ jobs:
           # No secret reaches the log: the env file stays private to the installer user.
           test "$(stat -c %a "$IMAGE_INSTALL_PATH/.data-layer.env")" = "600"
 
+      - name: "Rehearsal: install the previous release (v0.36.0)"
+        id: selfhost-rehearsal-old-release
+        run: bash "$GITHUB_WORKSPACE/backend/core/data_layer/rehearsal/step-old-release.sh"
+
+      - name: "Rehearsal: seed synthetic data and snapshot checksums"
+        id: selfhost-rehearsal-seed
+        run: bash "$GITHUB_WORKSPACE/backend/core/data_layer/rehearsal/step-seed.sh"
+
+      - name: "Rehearsal: update with the switch off"
+        id: selfhost-rehearsal-off
+        run: bash "$GITHUB_WORKSPACE/backend/core/data_layer/rehearsal/step-off.sh"
+
+      - name: "Rehearsal: forced cutover failure rolls back"
+        id: selfhost-rehearsal-rollback
+        run: bash "$GITHUB_WORKSPACE/backend/core/data_layer/rehearsal/step-rollback.sh"
+
+      - name: "Rehearsal: update with the switch on"
+        id: selfhost-rehearsal-on
+        run: bash "$GITHUB_WORKSPACE/backend/core/data_layer/rehearsal/step-on.sh"
+
+      - name: "Rehearsal: write after the switch and go back"
+        id: selfhost-rehearsal-way-back
+        run: bash "$GITHUB_WORKSPACE/backend/core/data_layer/rehearsal/step-way-back.sh"
+
+      - name: "Rehearsal: switch to Rust again"
+        id: selfhost-rehearsal-again
+        run: bash "$GITHUB_WORKSPACE/backend/core/data_layer/rehearsal/step-again.sh"
+
       - name: Summarize setup timing
         id: selfhost-timing
         run: |
@@ -368,3 +397,4 @@ jobs:
           node "$GITHUB_WORKSPACE/frontend/packages/openmates-cli/dist/cli.js" server uninstall --path "$SOURCE_INSTALL_PATH" --yes || true
           "$NATIVE_CLI_PATH" --state-dir "$NATIVE_STATE_DIR" server uninstall --path "$NATIVE_SOURCE_INSTALL_PATH" --yes || true
           "$NATIVE_CLI_PATH" --state-dir "$NATIVE_STATE_DIR" server uninstall --path "$IMAGE_INSTALL_PATH" --yes || true
+          "$NATIVE_CLI_PATH" --state-dir "$NATIVE_STATE_DIR" server uninstall --path "$REHEARSAL_INSTALL_PATH" --yes || true

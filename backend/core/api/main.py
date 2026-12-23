@@ -478,6 +478,28 @@ async def lifespan(app: FastAPI):
         encryption_service=app.state.encryption_service
     )
 
+    # Directus mode: verify CMS is reachable before making any data calls.
+    # wait-for-vault.sh already polls CMS; this belt-and-suspenders check covers
+    # CMS going down between script exit and lifespan init, which would cache
+    # empty results for up to CACHE_TTL. Skipped on the Rust data layer.
+    if os.getenv("OPENMATES_DATA_ITEMS_BACKEND", "directus") != "rust":
+        import httpx
+
+        cms_url = os.environ.get("CMS_URL", "http://cms:8055")
+        for _cms_attempt in range(10):
+            try:
+                async with httpx.AsyncClient() as _cms_client:
+                    _cms_resp = await _cms_client.get(f"{cms_url}/server/ping", timeout=3.0)
+                    if _cms_resp.status_code == 200:
+                        logger.info("CMS ping check passed — Directus is reachable.")
+                        break
+                    logger.warning(f"CMS ping check returned {_cms_resp.status_code}, retrying...")
+            except httpx.HTTPError as _cms_err:
+                logger.warning(f"CMS not reachable ({type(_cms_err).__name__}), retrying in {min(2 ** (_cms_attempt + 1), 16)}s...")
+            await asyncio.sleep(min(2 ** (_cms_attempt + 1), 16))
+        else:
+            logger.error("CMS did not become reachable after 10 attempts. Startup data may be incomplete.")
+
     from backend.core.api.app.services.app_memory_removal import (
         purge_removed_app_memory_rows,
     )

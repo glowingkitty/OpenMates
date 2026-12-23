@@ -4,7 +4,7 @@
 //! Plan: docs/plans/directus-removal-release/plan.yml.
 use super::directus_cutover::{
     self as cut, Digests, Facts, Host, LIST_TABLES_SQL, Report, Step, compose_has_service, digest_sql, schema_run_args, workload_probe_sql,
-    needs_cutover, parse_digests, required_free_bytes, writer_services,
+    Decision, decide, parse_digests, required_free_bytes, writer_services,
 };
 use super::*;
 use std::collections::BTreeSet;
@@ -33,6 +33,11 @@ pub(super) struct Cutover {
     fail_at: Option<Step>,
 }
 
+/// Written once a cutover completed; later updates then skip the cutover.
+pub(super) fn marker_path(c: &Configuration) -> PathBuf {
+    c.install_path.join(".openmates/data-backend-rust.json")
+}
+
 fn compose_path(c: &Configuration) -> PathBuf {
     c.install_path.join(marker(&c.server_role, &c.install_mode))
 }
@@ -58,13 +63,21 @@ pub(super) fn prepare(c: &Configuration, flags: &Flags) -> Result<Option<Cutover
     let previous = compose_path(c);
     let previous_text = if previous.try_exists()? { Some(String::from_utf8_lossy(&fs::read(&previous, 8 * 1024 * 1024)?).into_owned()) } else { None };
     let facts = Facts {
-        target_has_cms: compose_has_service(&image_compose("core")?, CMS),
+        rust_selected: data_backend::rust_mode(c)?,
+        cutover_done: marker_path(c).try_exists()?,
         previous_compose_has_cms: previous_text.as_deref().is_some_and(|t| compose_has_service(t, CMS)),
         cms_running: previous_text.is_some() && running_services(c)?.iter().any(|s| s == CMS),
     };
-    let Some(previous_text) = previous_text.filter(|_| needs_cutover(&facts)) else {
-        return Ok(None);
-    };
+    match decide(&facts) {
+        Decision::Skip => return Ok(None),
+        Decision::RefuseStopped => {
+            return Err(Error::Invalid(
+                "OPENMATES_DATA_BACKEND=rust is set but Directus is not running: start the server first so the cutover can check the data. Nothing was changed.",
+            ));
+        }
+        Decision::Cutover => {}
+    }
+    let Some(previous_text) = previous_text else { return Ok(None) };
     let dir = c.install_path.join(".openmates/cutover").join(now().to_string());
     std::fs::create_dir_all(&dir)?;
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
@@ -95,7 +108,7 @@ impl Cutover {
     /// new images pulled. Never returns an error for a failed step: the
     /// `Report` says what happened and whether the previous version runs again.
     pub(super) fn run(&self, c: &Configuration) -> Report {
-        let mut host = DockerHost { c, dir: self.dir.clone(), probes: BTreeSet::new(), failed_area: None };
+        let mut host = DockerHost { c, dir: self.dir.clone(), probes: BTreeSet::new(), failed_area: None, columns: None };
         cut::run(&mut host, self.fail_at)
     }
 }
@@ -105,6 +118,8 @@ struct DockerHost<'a> {
     dir: PathBuf,
     probes: BTreeSet<String>,
     failed_area: Option<String>,
+    /// Columns per table at `integrity-before`; later digests hash only these.
+    columns: Option<BTreeMap<String, Vec<String>>>,
 }
 
 impl DockerHost<'_> {
@@ -234,12 +249,16 @@ impl Host for DockerHost<'_> {
     fn digests(&mut self, only: Option<&[String]>) -> Result<Digests> {
         let names = match only {
             Some(names) => names.to_vec(),
-            None => lines_of(self.psql(LIST_TABLES_SQL)?.as_bytes()),
+            None => {
+                // The first, full snapshot fixes the column set for the later ones.
+                self.columns = Some(cut::parse_columns(&self.psql(cut::LIST_COLUMNS_SQL)?)?);
+                lines_of(self.psql(LIST_TABLES_SQL)?.as_bytes())
+            }
         };
         if names.is_empty() {
             return Ok(Digests::new());
         }
-        parse_digests(&self.psql(&digest_sql(&names)?)?)
+        parse_digests(&self.psql(&digest_sql(&names, self.columns.as_ref())?)?)
     }
     fn store_digests(&mut self, label: &str, digests: &Digests) -> Result<()> {
         fs::write(&self.dir.join(format!("digests-{label}.json")), &serde_json::to_vec_pretty(digests)?, 0o600)
@@ -304,7 +323,13 @@ impl Host for DockerHost<'_> {
     }
     fn restore_inputs(&mut self) -> Result<()> {
         fs::write(&compose_path(self.c), &fs::read(&self.dir.join(SNAPSHOT_FILES[0]), 8 * 1024 * 1024)?, 0o600)?;
-        fs::write(&self.c.install_path.join(".env"), &fs::private_read(&self.dir.join(SNAPSHOT_FILES[1]), 4 * 1024 * 1024)?, 0o600)?;
+        // The previous version runs Directus again: the switch goes back to
+        // `directus` so restarts keep it; a retry needs the operator to set `rust` again.
+        let saved = fs::private_read(&self.dir.join(SNAPSHOT_FILES[1]), 4 * 1024 * 1024)?;
+        let mut text = String::from_utf8(saved).map_err(|_| Error::Invalid("Saved environment is not UTF-8."))?;
+        data_backend::set(&mut text, data_backend::DIRECTUS);
+        fs::write(&self.c.install_path.join(".env"), text.as_bytes(), 0o600)?;
+        zeroize::Zeroize::zeroize(&mut text);
         for rel in RELEASE_FILES {
             let saved = self.dir.join("files").join(rel);
             if saved.try_exists()? {

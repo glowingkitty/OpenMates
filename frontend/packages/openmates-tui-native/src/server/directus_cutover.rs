@@ -87,22 +87,44 @@ impl Step {
     }
 }
 
-/// Facts that decide whether the installed server still runs Directus.
+/// Facts that decide whether this update must move the server from Directus
+/// to the Rust data layer.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Facts {
-    /// The release being installed defines a `cms` service.
-    pub target_has_cms: bool,
+    /// The operator set `OPENMATES_DATA_BACKEND=rust` in the install `.env`.
+    pub rust_selected: bool,
+    /// A completed cutover left its marker (`.openmates/data-backend-rust.json`).
+    pub cutover_done: bool,
     /// The installed (previous) compose file defines a `cms` service.
     pub previous_compose_has_cms: bool,
     /// A `cms` container is running now.
     pub cms_running: bool,
 }
 
-/// True when the update must run the cutover: the target release has no
-/// Directus and the installed server still has or runs it. A retry after a
-/// rolled-back attempt still qualifies, so the schema baseline is not a gate.
-pub(super) fn needs_cutover(f: &Facts) -> bool {
-    !f.target_has_cms && (f.previous_compose_has_cms || f.cms_running)
+/// What `prepare` must do for these facts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Decision {
+    /// Plain update: Directus mode (the default), a fresh Rust install, or a
+    /// server already moved to Rust.
+    Skip,
+    /// Run the cutover after the release files are in place.
+    Cutover,
+    /// Directus data exists but Directus is not running, so the integrity
+    /// snapshots and live checks cannot run: refuse before changing anything.
+    RefuseStopped,
+}
+
+/// Decide the cutover. It runs only when the operator asked for Rust (off by
+/// default), it has not completed before, and this server has Directus. A
+/// retry after a rolled-back attempt qualifies again once the switch is set.
+pub(super) fn decide(f: &Facts) -> Decision {
+    if !f.rust_selected || f.cutover_done || !(f.previous_compose_has_cms || f.cms_running) {
+        Decision::Skip
+    } else if f.cms_running {
+        Decision::Cutover
+    } else {
+        Decision::RefuseStopped
+    }
 }
 
 /// True when the compose text defines `name` under its top-level `services:`.
@@ -400,19 +422,58 @@ pub(super) fn required_free_bytes(database_bytes: u64) -> u64 {
 /// SQL listing the public user tables (views, partitions and `openmates_schema.*` excluded).
 pub(super) const LIST_TABLES_SQL: &str = "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1;";
 
-/// One query printing `name|rows|checksum` per table. Names are validated
-/// because they are spliced into SQL.
+/// SQL printing `table|col1,col2,...` (live columns in attnum order) per public
+/// table. The cutover records it at `integrity-before` and digests only those
+/// columns afterwards: migrations only add, and a new column would otherwise
+/// change every row's text although no stored value changed.
+pub(super) const LIST_COLUMNS_SQL: &str = "SELECT c.relname || '|' || string_agg(a.attname, ',' ORDER BY a.attnum) \
+FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace \
+WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped GROUP BY c.relname ORDER BY 1;";
+
+/// Parse `LIST_COLUMNS_SQL` output into table → columns.
 ///
 /// # Errors
-/// Refuses table names outside `[A-Za-z0-9_]`.
-pub(super) fn digest_sql(tables: &[String]) -> Result<String> {
+/// `Error::Protocol` when a line is malformed.
+pub(super) fn parse_columns(output: &str) -> Result<BTreeMap<String, Vec<String>>> {
+    let mut map = BTreeMap::new();
+    for line in output.lines().filter(|l| !l.trim().is_empty()) {
+        let (table, cols) = line.trim().split_once('|').ok_or(crate::error::Error::Protocol)?;
+        map.insert(table.to_owned(), cols.split(',').map(str::to_owned).collect());
+    }
+    Ok(map)
+}
+
+fn safe_ident(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// One query printing `name|rows|checksum` per table. With `columns`, a table's
+/// rows are hashed over exactly those columns (the set recorded before the
+/// migration, in the same order), so the checksum equals the whole-row one
+/// before the migration and still compares every stored byte afterwards.
+/// Names are validated because they are spliced into SQL.
+///
+/// # Errors
+/// Refuses table or column names outside `[A-Za-z0-9_]`.
+pub(super) fn digest_sql(tables: &[String], columns: Option<&BTreeMap<String, Vec<String>>>) -> Result<String> {
     let mut parts = Vec::new();
     for name in tables {
-        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        if !safe_ident(name) {
             return Err(crate::error::Error::Invalid("A table name has unsupported characters."));
         }
+        let row = match columns.and_then(|map| map.get(name)) {
+            Some(cols) => {
+                if !cols.iter().all(|c| safe_ident(c)) {
+                    return Err(crate::error::Error::Invalid("A column name has unsupported characters."));
+                }
+                let list: Vec<String> = cols.iter().map(|c| format!("t.\"{c}\"")).collect();
+                // ROW(a) of one column prints "(a)" like t::text does for a one-column table.
+                format!("ROW({})::text", list.join(", "))
+            }
+            None => "t::text".to_owned(),
+        };
         parts.push(format!(
-            "SELECT '{name}', count(*), coalesce(sum(('x' || substr(md5(t::text), 1, 16))::bit(64)::bigint::numeric), 0)::text FROM public.\"{name}\" t"
+            "SELECT '{name}', count(*), coalesce(sum(('x' || substr(md5({row}), 1, 16))::bit(64)::bigint::numeric), 0)::text FROM public.\"{name}\" t"
         ));
     }
     Ok(format!("{};", parts.join(" UNION ALL ")))

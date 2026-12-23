@@ -622,3 +622,17 @@ async def test_directus_mode_still_prefetches_and_attaches_the_cms_credential(mo
     )
     assert headers == {"Authorization": "Bearer directus-token"}
     assert service.ensure_auth_token.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_directus_mode_keeps_legacy_credentials_and_bearer_reads(monkeypatch):
+    """Switch unset (a release that stays on Directus): startup prefetch and reads behave as before."""
+    monkeypatch.delenv("OPENMATES_DATA_ITEMS_BACKEND", raising=False)
+    monkeypatch.delenv("OPENMATES_DATA_ITEMS_COLLECTIONS", raising=False)
+    service = _service()
+    await items_gateway_routing.prefetch_legacy_credentials(service)
+    service.ensure_auth_token.assert_awaited_once_with()
+    headers = await items_gateway_routing.legacy_read_headers(
+        service, "http://cms:8055/items/chats", admin_required=False
+    )
+    assert headers == {"Authorization": "Bearer directus-token"}

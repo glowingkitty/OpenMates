@@ -21,6 +21,69 @@
         }
       ]
     },
+    "account-billing": {
+      "list_settings": {},
+      "migration_through": "0099_account_settings_fields_in_security.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_BILLING_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_BILLING_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_billing",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_BILLING_DATABASE_URL",
+          "login": "openmates_account_billing",
+          "token_env": "OPENMATES_DATA_ACCOUNT_BILLING_TOKEN"
+        }
+      ]
+    },
+    "account-credentials": {
+      "list_settings": {},
+      "migration_through": "0101_account_credentials.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_CREDENTIALS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_CREDENTIALS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_credentials",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_CREDENTIALS_DATABASE_URL",
+          "login": "openmates_account_credentials",
+          "token_env": "OPENMATES_DATA_ACCOUNT_CREDENTIALS_TOKEN"
+        }
+      ]
+    },
+    "account-deletion": {
+      "list_settings": {},
+      "migration_through": "0103_account_deletion.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_DELETION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_DELETION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_deletion",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_DELETION_DATABASE_URL",
+          "login": "openmates_account_deletion",
+          "token_env": "OPENMATES_DATA_ACCOUNT_DELETION_TOKEN"
+        }
+      ]
+    },
     "account-profile": {
       "list_settings": {},
       "migration_through": "0026_account_profile_writer.sql",
@@ -45,9 +108,30 @@
         }
       ]
     },
+    "account-safety": {
+      "list_settings": {},
+      "migration_through": "0100_account_safety.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_SAFETY_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_SAFETY_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_safety",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_SAFETY_DATABASE_URL",
+          "login": "openmates_account_safety",
+          "token_env": "OPENMATES_DATA_ACCOUNT_SAFETY_TOKEN"
+        }
+      ]
+    },
     "account-security-metadata": {
       "list_settings": {},
-      "migration_through": "0042_account_security_metadata.sql",
+      "migration_through": "0099_account_settings_fields_in_security.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -110,7 +194,7 @@
     },
     "account-settings": {
       "list_settings": {},
-      "migration_through": "0065_account_settings.sql",
+      "migration_through": "0099_account_settings_fields_in_security.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -173,7 +257,7 @@
     },
     "billing-items": {
       "list_settings": {},
-      "migration_through": "0029_billing_item_writer.sql",
+      "migration_through": "0102_billing_invoice_versions.sql",
       "requires": {
         "area": "reads",
         "target": "rust"
@@ -275,7 +359,7 @@
     },
     "chat-archive": {
       "list_settings": {},
-      "migration_through": "0062_chat_archive.sql",
+      "migration_through": "0089_archive_insert_column_defaults.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -291,6 +375,27 @@
           "database_url_env": "OPENMATES_DATA_CHAT_ARCHIVE_DATABASE_URL",
           "login": "openmates_chat_archive",
           "token_env": "OPENMATES_DATA_CHAT_ARCHIVE_TOKEN"
+        }
+      ]
+    },
+    "chat-inference-lifecycle": {
+      "list_settings": {},
+      "migration_through": "0077_verify_committed_team_message.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_INFERENCE_LIFECYCLE_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_INFERENCE_LIFECYCLE_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_inference_lifecycle",
+          "database_url_env": "OPENMATES_DATA_CHAT_INFERENCE_LIFECYCLE_DATABASE_URL",
+          "login": "openmates_chat_inference_lifecycle",
+          "token_env": "OPENMATES_DATA_CHAT_INFERENCE_LIFECYCLE_TOKEN"
         }
       ]
     },
@@ -315,6 +420,27 @@
           "database_url_env": "OPENMATES_DATA_CHAT_MESSAGE_VERSION_DATABASE_URL",
           "login": "openmates_chat_message_version_writer",
           "token_env": "OPENMATES_DATA_CHAT_MESSAGE_VERSION_TOKEN"
+        }
+      ]
+    },
+    "chat-metadata-recovery": {
+      "list_settings": {},
+      "migration_through": "0073_chat_metadata_recovery.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_METADATA_RECOVERY_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_METADATA_RECOVERY_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_metadata_recovery",
+          "database_url_env": "OPENMATES_DATA_CHAT_METADATA_RECOVERY_DATABASE_URL",
+          "login": "openmates_chat_metadata_recovery",
+          "token_env": "OPENMATES_DATA_CHAT_METADATA_RECOVERY_TOKEN"
         }
       ]
     },
@@ -363,6 +489,132 @@
         }
       ]
     },
+    "chat-queue-revision": {
+      "list_settings": {},
+      "migration_through": "0072_chat_queue_revision.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_QUEUE_REVISION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_QUEUE_REVISION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_queue_revision",
+          "database_url_env": "OPENMATES_DATA_CHAT_QUEUE_REVISION_DATABASE_URL",
+          "login": "openmates_chat_queue_revision",
+          "token_env": "OPENMATES_DATA_CHAT_QUEUE_REVISION_TOKEN"
+        }
+      ]
+    },
+    "chat-recovery-jobs": {
+      "list_settings": {},
+      "migration_through": "0079_chat_recovery_control.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_RECOVERY_JOBS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_RECOVERY_JOBS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_recovery_jobs",
+          "database_url_env": "OPENMATES_DATA_CHAT_RECOVERY_JOBS_DATABASE_URL",
+          "login": "openmates_chat_recovery_jobs",
+          "token_env": "OPENMATES_DATA_CHAT_RECOVERY_JOBS_TOKEN"
+        }
+      ]
+    },
+    "chat-recovery-legacy": {
+      "list_settings": {},
+      "migration_through": "0093_chat_recovery_legacy.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_RECOVERY_LEGACY_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_RECOVERY_LEGACY_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_recovery_legacy",
+          "database_url_env": "OPENMATES_DATA_CHAT_RECOVERY_LEGACY_DATABASE_URL",
+          "login": "openmates_chat_recovery_legacy",
+          "token_env": "OPENMATES_DATA_CHAT_RECOVERY_LEGACY_TOKEN"
+        }
+      ]
+    },
+    "chat-recovery-output-reads": {
+      "list_settings": {},
+      "migration_through": "0092_chat_recovery_output_reads.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_RECOVERY_OUTPUT_READS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_RECOVERY_OUTPUT_READS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_recovery_output_reads",
+          "database_url_env": "OPENMATES_DATA_CHAT_RECOVERY_OUTPUT_READS_DATABASE_URL",
+          "login": "openmates_chat_recovery_output_reads",
+          "token_env": "OPENMATES_DATA_CHAT_RECOVERY_OUTPUT_READS_TOKEN"
+        }
+      ]
+    },
+    "chat-recovery-outputs": {
+      "list_settings": {},
+      "migration_through": "0096_chat_recovery_output_embed_ack.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_RECOVERY_OUTPUTS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_RECOVERY_OUTPUTS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_recovery_outputs",
+          "database_url_env": "OPENMATES_DATA_CHAT_RECOVERY_OUTPUTS_DATABASE_URL",
+          "login": "openmates_chat_recovery_outputs",
+          "token_env": "OPENMATES_DATA_CHAT_RECOVERY_OUTPUTS_TOKEN"
+        }
+      ]
+    },
+    "chat-recovery-producers": {
+      "list_settings": {},
+      "migration_through": "0085_legacy_protocol_state_check.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_RECOVERY_PRODUCERS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_RECOVERY_PRODUCERS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_recovery_producers",
+          "database_url_env": "OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_DATABASE_URL",
+          "login": "openmates_chat_recovery_producers",
+          "token_env": "OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_TOKEN"
+        }
+      ]
+    },
     "chat-recovery-status": {
       "list_settings": {},
       "migration_through": "0033_chat_recovery_status_reader.sql",
@@ -401,6 +653,27 @@
           "database_url_env": "OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL",
           "login": "openmates_chat_sync_retention",
           "token_env": null
+        }
+      ]
+    },
+    "chat-turn-admission": {
+      "list_settings": {},
+      "migration_through": "0095_chat_turn_jobs.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_TURN_ADMISSION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_TURN_ADMISSION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_turn_admission",
+          "database_url_env": "OPENMATES_DATA_CHAT_TURN_ADMISSION_DATABASE_URL",
+          "login": "openmates_chat_turn_admission",
+          "token_env": "OPENMATES_DATA_CHAT_TURN_ADMISSION_TOKEN"
         }
       ]
     },
@@ -455,6 +728,27 @@
           "database_url_env": "OPENMATES_DATA_EMBED_SCOPED_READ_DATABASE_URL",
           "login": "openmates_embed_scoped_reader",
           "token_env": "OPENMATES_DATA_EMBED_SCOPED_READ_TOKEN"
+        }
+      ]
+    },
+    "embed-version": {
+      "list_settings": {},
+      "migration_through": "0086_embed_epoch_check.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_EMBED_VERSION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_EMBED_VERSION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_embed_version",
+          "database_url_env": "OPENMATES_DATA_EMBED_VERSION_DATABASE_URL",
+          "login": "openmates_embed_version",
+          "token_env": "OPENMATES_DATA_EMBED_VERSION_TOKEN"
         }
       ]
     },
@@ -853,6 +1147,27 @@
         }
       ]
     },
+    "storage-billing": {
+      "list_settings": {},
+      "migration_through": "0088_storage_warning_units_expiry.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_STORAGE_BILLING_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_STORAGE_BILLING_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_storage_billing",
+          "database_url_env": "OPENMATES_DATA_STORAGE_BILLING_DATABASE_URL",
+          "login": "openmates_storage_billing",
+          "token_env": "OPENMATES_DATA_STORAGE_BILLING_TOKEN"
+        }
+      ]
+    },
     "storage-metering": {
       "list_settings": {},
       "migration_through": "0049_storage_usage_metering.sql",
@@ -871,6 +1186,27 @@
           "database_url_env": "OPENMATES_DATA_STORAGE_METERING_DATABASE_URL",
           "login": "openmates_storage_metering",
           "token_env": "OPENMATES_DATA_STORAGE_METERING_TOKEN"
+        }
+      ]
+    },
+    "sub-chat-orchestration": {
+      "list_settings": {},
+      "migration_through": "0087_reconcile_per_reservation.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_SUB_CHAT_ORCHESTRATION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_SUB_CHAT_ORCHESTRATION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_sub_chat_orchestration",
+          "database_url_env": "OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_DATABASE_URL",
+          "login": "openmates_sub_chat_orchestration",
+          "token_env": "OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_TOKEN"
         }
       ]
     },
@@ -1056,7 +1392,7 @@
     },
     "workflow-runtime": {
       "list_settings": {},
-      "migration_through": "0063_workflow_runtime_delivery.sql",
+      "migration_through": "0104_workflow_variable_shadowing.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -1198,10 +1534,22 @@
           "workspace_change_archives",
           "signup_funnel_daily",
           "workflow_chat_deliveries",
-          "daily_inspiration_defaults"
+          "daily_inspiration_defaults",
+          "account_imports",
+          "browser_runs",
+          "cold_archive_manifests",
+          "cold_archive_parts",
+          "embed_diffs",
+          "live_item_snapshots",
+          "team_data_exports",
+          "user_task_archives",
+          "invite_codes",
+          "newsletter_subscribers",
+          "newsletter_deliveries",
+          "safety_audit_log"
         ]
       },
-      "migration_through": "0024_items_write_accountability.sql",
+      "migration_through": "0097_items_gateway_remaining_writer.sql",
       "requires": {
         "area": "reads",
         "target": "rust"
@@ -1211,7 +1559,7 @@
           "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments,upload_files,image_enhance_jobs"
         },
         "rust": {
-          "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments,upload_files,image_enhance_jobs,projects,project_commits,project_folders,project_items,project_settings,project_sources,chat_message_archive_rollout,storage_region_health,browser_sessions,storage_deletion_tombstones,daily_inspiration_pool,user_chat_preferences,user_tasks,web_analytics_daily,session_security_states,connected_accounts,workspace_change_sets,workspace_change_entries,user_task_activity,server_stats_global_monthly,server_stats_global_daily,account_contact_emails,storage_replication_jobs,email_deliveries,browser_pool,browser_pool_claims,account_chat_keys,api_key_devices,api_keys,connected_account_operation_journal,encryption_keys,health_events,ignored_emails,issues,live_item_updates,onboarding_usecases,pair_session_deadlines,project_key_wrappers,reminders,team_access_requests,team_invites,team_key_wrappers,team_memberships,teams,team_usage_events,usage_period_rollups,user_app_settings_and_memories,user_passkeys,user_plan_acceptance_criteria,user_plan_assumptions,user_plan_check_links,user_plan_execution_contexts,user_plan_key_wrappers,user_plan_learnings,user_plan_reference_patterns,user_plan_revisions,user_plans,user_plan_verification_runs,user_plan_verifications,user_task_execution_contexts,user_task_key_wrappers,user_work_dependencies,webhooks,workspace_change_archives,signup_funnel_daily,workflow_chat_deliveries,daily_inspiration_defaults"
+          "OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS": "chats,messages,drafts,embeds,embed_keys,chat_key_wrappers,new_chat_suggestions,usage,usage_monthly_api_key_summaries,usage_monthly_app_summaries,usage_monthly_chat_summaries,usage_daily_api_key_summaries,usage_daily_app_summaries,usage_daily_chat_summaries,assistant_speech_manifests,assistant_speech_segments,upload_files,image_enhance_jobs,projects,project_commits,project_folders,project_items,project_settings,project_sources,chat_message_archive_rollout,storage_region_health,browser_sessions,storage_deletion_tombstones,daily_inspiration_pool,user_chat_preferences,user_tasks,web_analytics_daily,session_security_states,connected_accounts,workspace_change_sets,workspace_change_entries,user_task_activity,server_stats_global_monthly,server_stats_global_daily,account_contact_emails,storage_replication_jobs,email_deliveries,browser_pool,browser_pool_claims,account_chat_keys,api_key_devices,api_keys,connected_account_operation_journal,encryption_keys,health_events,ignored_emails,issues,live_item_updates,onboarding_usecases,pair_session_deadlines,project_key_wrappers,reminders,team_access_requests,team_invites,team_key_wrappers,team_memberships,teams,team_usage_events,usage_period_rollups,user_app_settings_and_memories,user_passkeys,user_plan_acceptance_criteria,user_plan_assumptions,user_plan_check_links,user_plan_execution_contexts,user_plan_key_wrappers,user_plan_learnings,user_plan_reference_patterns,user_plan_revisions,user_plans,user_plan_verification_runs,user_plan_verifications,user_task_execution_contexts,user_task_key_wrappers,user_work_dependencies,webhooks,workspace_change_archives,signup_funnel_daily,workflow_chat_deliveries,daily_inspiration_defaults,account_imports,browser_runs,cold_archive_manifests,cold_archive_parts,embed_diffs,live_item_snapshots,team_data_exports,user_task_archives,invite_codes,newsletter_subscribers,newsletter_deliveries,safety_audit_log"
         }
       },
       "workloads": [
@@ -1289,7 +1637,44 @@
     "0062_chat_archive.sql",
     "0063_workflow_runtime_delivery.sql",
     "0064_workflow_authoring_commit.sql",
-    "0065_account_settings.sql"
+    "0065_account_settings.sql",
+    "0066_team_key_lifecycle.sql",
+    "0067_embed_revisions.sql",
+    "0068_sub_chat_orchestration_roots.sql",
+    "0069_sub_chat_orchestration_billing.sql",
+    "0070_storage_billing.sql",
+    "0071_storage_billing_team.sql",
+    "0072_chat_queue_revision.sql",
+    "0073_chat_metadata_recovery.sql",
+    "0076_chat_inference_lifecycle.sql",
+    "0077_verify_committed_team_message.sql",
+    "0078_chat_recovery_jobs.sql",
+    "0079_chat_recovery_control.sql",
+    "0080_chat_recovery_producers_authority.sql",
+    "0081_chat_recovery_producers.sql",
+    "0085_legacy_protocol_state_check.sql",
+    "0086_embed_epoch_check.sql",
+    "0087_reconcile_per_reservation.sql",
+    "0088_storage_warning_units_expiry.sql",
+    "0089_archive_insert_column_defaults.sql",
+    "0090_chat_turn_admission.sql",
+    "0091_chat_recovery_outputs.sql",
+    "0092_chat_recovery_output_reads.sql",
+    "0093_chat_recovery_legacy.sql",
+    "0094_chat_turn_admit.sql",
+    "0095_chat_turn_jobs.sql",
+    "0096_chat_recovery_output_embed_ack.sql",
+    "0097_items_gateway_remaining_writer.sql",
+    "0098_account_billing_fields.sql",
+    "0099_account_settings_fields_in_security.sql",
+    "0100_account_safety.sql",
+    "0101_account_credentials.sql",
+    "0102_billing_invoice_versions.sql",
+    "0103_account_deletion.sql",
+    "0104_workflow_variable_shadowing.sql",
+    "0105_account_remaining_fields.sql",
+    "0106_embed_version_archive.sql",
+    "0107_items_gateway_directus_removal_writer.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

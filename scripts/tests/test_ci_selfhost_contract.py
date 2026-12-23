@@ -42,6 +42,15 @@ class SelfhostContractTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 contract.validate_targets(selection)
 
+    def test_rehearsal_is_opt_in_and_closed(self):
+        self.assertEqual(contract.validate_targets(["selfhost-rehearsal"]), "selfhost-rehearsal")
+        self.assertNotIn("selfhost-rehearsal", contract.TARGETS)
+        ids = [row["id"] for row in contract.recipe_steps(self.steps(), "selfhost-rehearsal")]
+        self.assertIn("selfhost-rehearsal-on", ids)
+        self.assertIn("selfhost-images", ids)
+        self.assertNotIn("selfhost-browser", ids)
+        self.assertNotIn("selfhost-rehearsal-on", [row["id"] for row in contract.recipe_steps(self.steps(), "selfhost-image")])
+
     def test_aggregate_requires_all_three_identical_scopes(self):
         receipts = [self.receipt(target) for target in contract.TARGETS]
         self.assertTrue(contract.aggregate_acceptance(receipts))

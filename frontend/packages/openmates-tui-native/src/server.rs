@@ -13,6 +13,9 @@ mod cleanup;
 mod cloud_key;
 mod configuration;
 mod data;
+mod data_backend;
+#[cfg(test)]
+mod data_backend_tests;
 mod data_layer;
 mod directus_cutover;
 #[cfg(test)]
@@ -348,6 +351,8 @@ fn services_with_workers(
                 "cadvisor",
                 "node-exporter",
                 "alertmanager",
+                "data-layer",
+                "schema",
             ])
             .collect(),
         "upload" => vec![
@@ -442,7 +447,11 @@ fn services_with_workers(
     if defaults.is_empty() {
         return Err(Error::Invalid("No services selected."));
     }
-    Ok(defaults.into_iter().map(str::to_owned).collect())
+    // OPENMATES_DATA_BACKEND=rust runs data-layer and the schema one-shot in place of cms/cms-setup.
+    Ok(data_backend::map_services(
+        data_backend::rust_mode(c)?,
+        defaults.into_iter().map(str::to_owned).collect(),
+    ))
 }
 fn compose(c: &Configuration) -> Vec<String> {
     let mut args = vec![

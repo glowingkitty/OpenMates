@@ -10,31 +10,43 @@ import json
 import re
 
 TARGETS = ("selfhost-source", "selfhost-image", "selfhost-legacy")
+# Opt-in targets run only when named; they are not part of the three-scope acceptance.
+OPT_IN_TARGETS = ("selfhost-rehearsal",)
+ALL_TARGETS = TARGETS + OPT_IN_TARGETS
+REH = ("selfhost-rehearsal",)
 RECIPE = ".github/workflows/selfhost-smoke-rust.yml"
 # Every command step is classified, including diagnostics and teardown.
 STEPS = {
-    "dependencies": ("Install workspace dependencies", TARGETS),
+    "dependencies": ("Install workspace dependencies", ALL_TARGETS),
     "typescript-cli": ("Build current branch CLI", ("selfhost-image", "selfhost-legacy")),
-    "rust-cli": ("Build exact-source Rust self-host CLI", ("selfhost-source", "selfhost-image")),
+    "rust-cli": ("Build exact-source Rust self-host CLI", ("selfhost-source", "selfhost-image") + REH),
     "published-cli": ("Install published CLI from npm", ("selfhost-legacy",)),
-    "openobserve": ("Stage OpenObserve image for self-hosted install", TARGETS),
+    "openobserve": ("Stage OpenObserve image for self-hosted install", ALL_TARGETS),
     "legacy-source": ("Source-mode timing baseline", ("selfhost-legacy",)),
     "native-source": ("Native source-mode install lifecycle", ("selfhost-source",)),
-    "images": ("Build local image-mode images", ("selfhost-image",)),
+    "images": ("Build local image-mode images", ("selfhost-image",) + REH),
     "native-image": ("Image-mode self-hosted install and timing", ("selfhost-image",)),
-    "timing": ("Summarize setup timing", TARGETS),
+    "data-layer-cli": ("Data layer via the CLI (provision, switch to Rust, roll back)", ("selfhost-image",)),
+    "rehearsal-old-release": ("Rehearsal: install the previous release (v0.36.0)", REH),
+    "rehearsal-seed": ("Rehearsal: seed synthetic data and snapshot checksums", REH),
+    "rehearsal-off": ("Rehearsal: update with the switch off", REH),
+    "rehearsal-rollback": ("Rehearsal: forced cutover failure rolls back", REH),
+    "rehearsal-on": ("Rehearsal: update with the switch on", REH),
+    "rehearsal-way-back": ("Rehearsal: write after the switch and go back", REH),
+    "rehearsal-again": ("Rehearsal: switch to Rust again", REH),
+    "timing": ("Summarize setup timing", ALL_TARGETS),
     "server-status": ("Check server status JSON", ("selfhost-image",)),
     "containers": ("Check backend and web Docker containers", ("selfhost-image",)),
     "chrome": ("Verify Chrome browser", ("selfhost-image",)),
     "browser": ("Run self-hosted smoke spec", ("selfhost-image",)),
-    "diagnostics": ("Show self-hosted status and logs", TARGETS),
-    "uninstall": ("Uninstall self-hosted edition", TARGETS),
+    "diagnostics": ("Show self-hosted status and logs", ALL_TARGETS),
+    "uninstall": ("Uninstall self-hosted edition", ALL_TARGETS),
 }
 STEPS = {"selfhost-" + key: value for key, value in STEPS.items()}
 
 
 def validate_targets(targets):
-    if not isinstance(targets, list) or len(targets) != 1 or targets[0] not in TARGETS:
+    if not isinstance(targets, list) or len(targets) != 1 or targets[0] not in ALL_TARGETS:
         raise ValueError("Self-host requires exactly one closed recipe target")
     return targets[0]
 
@@ -154,7 +166,7 @@ def source_activation(read_file):
                 "targets": ["selfhost-smoke.spec.ts"]}
     import yaml
     recipe = yaml.safe_load(contents[RECIPE])["jobs"]["install-smoke"]
-    for target in TARGETS:
+    for target in ALL_TARGETS:
         recipe_steps(recipe["steps"], target)
     return {"status": "rust-scopes-required", "missing_inputs": [], "targets": list(TARGETS)}
 

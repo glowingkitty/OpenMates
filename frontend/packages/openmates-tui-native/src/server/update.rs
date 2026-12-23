@@ -43,14 +43,18 @@ fn plan(c: &Configuration, flags: &Flags) -> Result<Plan> {
             ));
         }
     }
-    // A release without `cms-setup` (Directus removed) has no setup gate to run.
+    // Directus mode gates consumers on cms-setup, Rust mode on the schema
+    // one-shot; a release without that service has no setup gate to run.
+    let rust = data_backend::rust_mode(c)?;
     let setup = c.server_role == "core"
-        && target_runs_cms_setup(c)?
+        && target_runs_setup(c, rust)?
         && (reuse
             || !filtered
             || selected.iter().any(|s| {
-                matches!(s.as_str(), "cms" | "cms-setup" | "api" | "task-scheduler")
-                    || s.ends_with("-worker")
+                matches!(
+                    s.as_str(),
+                    "cms" | "cms-setup" | "data-layer" | "schema" | "api" | "task-scheduler"
+                ) || s.ends_with("-worker")
             }));
     let mut started = selected.clone();
     let mut prepared = selected;
@@ -67,16 +71,17 @@ fn plan(c: &Configuration, flags: &Flags) -> Result<Plan> {
                 prepared.push((*service).into());
             }
         }
-        for service in if reuse {
-            &[][..]
-        } else {
-            &["cms", "cms-setup"][..]
-        } {
+        let setup_services: &[&str] = match (reuse, rust) {
+            (true, _) => &[],
+            (false, false) => &["cms", "cms-setup"],
+            (false, true) => &["data-layer", "schema"],
+        };
+        for service in setup_services {
             if !prepared.iter().any(|s| s == service) {
                 prepared.push((*service).into());
             }
         }
-        started.retain(|s| s != "cms-setup");
+        started.retain(|s| s != data_backend::setup_service(rust));
     }
     Ok(Plan {
         prepared,
@@ -87,14 +92,15 @@ fn plan(c: &Configuration, flags: &Flags) -> Result<Plan> {
         consumers,
     })
 }
-/// False when the release being installed no longer ships the `cms-setup` job.
-fn target_runs_cms_setup(c: &Configuration) -> Result<bool> {
+/// False when the release being installed does not ship the setup job of the
+/// selected data backend (`cms-setup` for Directus, `schema` for Rust).
+fn target_runs_setup(c: &Configuration, rust: bool) -> Result<bool> {
     if c.server_role != "core" || c.install_mode != "image" {
         return Ok(true);
     }
     Ok(directus_cutover::compose_has_service(
         &image_compose("core")?,
-        "cms-setup",
+        data_backend::setup_service(rust),
     ))
 }
 fn status_path(c: &Configuration) -> PathBuf {
@@ -200,6 +206,7 @@ fn inspect_container(c: &Configuration, service: &str, stopped: bool) -> Result<
     Ok(serde_json::from_slice(&result)?)
 }
 fn setup_valid(c: &Configuration, target: &str, info: &Value) -> Result<()> {
+    let image = data_backend::setup_image(data_backend::rust_mode(c)?);
     if info["status"] != "exited" || info["exitCode"] != 0 {
         return Err(Error::Invalid(
             "Target setup did not exit successfully; email consumers remain stopped.",
@@ -207,9 +214,7 @@ fn setup_valid(c: &Configuration, target: &str, info: &Value) -> Result<()> {
     }
     if c.install_mode == "image"
         && info["image"].as_str()
-            != Some(&format!(
-                "ghcr.io/glowingkitty/openmates-cms-setup:{target}"
-            ))
+            != Some(&format!("ghcr.io/glowingkitty/{image}:{target}"))
     {
         return Err(Error::Invalid(
             "Target setup image did not match; email consumers remain stopped.",
@@ -218,11 +223,13 @@ fn setup_valid(c: &Configuration, target: &str, info: &Value) -> Result<()> {
     Ok(())
 }
 fn verify_setup(c: &Configuration, target: &str) -> Result<()> {
-    setup_valid(c, target, &inspect_container(c, "cms-setup", true)?)
+    let service = data_backend::setup_service(data_backend::rust_mode(c)?);
+    setup_valid(c, target, &inspect_container(c, service, true)?)
 }
 fn verify_reuse(c: &Configuration, target: &str) -> Result<()> {
     verify_setup(c, target)?;
-    for service in ["cms", "cms-database", "cache", "vault"] {
+    let store = if data_backend::rust_mode(c)? { "data-layer" } else { "cms" };
+    for service in [store, "cms-database", "cache", "vault"] {
         let state = inspect_container(c, service, false)?;
         if state["status"] != "running"
             || (!state["health"].is_null() && state["health"] != "healthy")
@@ -246,12 +253,17 @@ fn stage_setup(c: &Configuration, target: &str, plan: &Plan) -> Result<()> {
     if plan.reuse {
         return verify_reuse(c, target);
     }
-    step(c, target, "stage-cms")?;
-    docker(
-        c,
-        ["up".into(), "-d".into(), "--no-deps".into(), "cms".into()],
-    )?;
-    step(c, target, "cms-setup")?;
+    let rust = data_backend::rust_mode(c)?;
+    if !rust {
+        // cms-setup talks to a running Directus; the schema one-shot needs only Postgres.
+        step(c, target, "stage-cms")?;
+        docker(
+            c,
+            ["up".into(), "-d".into(), "--no-deps".into(), "cms".into()],
+        )?;
+    }
+    let setup = data_backend::setup_service(rust);
+    step(c, target, setup)?;
     docker(
         c,
         [
@@ -259,8 +271,8 @@ fn stage_setup(c: &Configuration, target: &str, plan: &Plan) -> Result<()> {
             "--no-deps".into(),
             "--force-recreate".into(),
             "--exit-code-from".into(),
-            "cms-setup".into(),
-            "cms-setup".into(),
+            setup.into(),
+            setup.into(),
         ],
     )?;
     verify_setup(c, target)
@@ -783,6 +795,12 @@ pub(super) fn execute(
                     "The Directus cutover failed. The previous version was restored; see the update status for the failure code.",
                 ));
             }
+            // Later updates see the marker and run as plain Rust-mode updates.
+            fs::write(
+                &directus_cutover_host::marker_path(c),
+                &serde_json::to_vec_pretty(&json!({"completedAt": now(), "targetImageTag": target, "backup": cutover.backup_path()}))?,
+                0o600,
+            )?;
         }
         {
             let _critical = operation::critical()?;

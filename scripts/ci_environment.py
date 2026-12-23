@@ -2260,7 +2260,10 @@ def compose_profile(
         ]
         scheduler = deepcopy(worker)
         scheduler["command"] = ["python", "-c", WORKFLOW_SCHEDULER]
-        scheduler["mem_limit"] = 128 * MIB
+        # Celery beat imports celery_config and the task modules (the worker needs
+        # ~360 MiB); 128 MiB was OOM-killed seconds after a restart with the Rust
+        # data layer environment, which surfaced as "private service is missing".
+        scheduler["mem_limit"] = 384 * MIB
         services["workflow-scheduler"] = scheduler
     services["fixture-init"] = {
         "image": "openmates-ci-api:local",

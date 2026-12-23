@@ -1442,6 +1442,7 @@ jobs:
             subject/test-results/selfhost-chat-readiness-preserve-1-restart.json
             subject/test-results/selfhost-chat-readiness-preserve-1-update.json
             subject/test-results/selfhost-chat-readiness-restored-ready.json
+            subject/test-results/rehearsal-*
             subject/test-results/ci-sdk-conformance.json
             subject/test-results/ci-sdk-lockfiles.json
             subject/test-results/ci-rust-wasm.json

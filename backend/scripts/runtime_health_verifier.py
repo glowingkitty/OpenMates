@@ -231,11 +231,22 @@ async def _check_tcp(host: str, port: int) -> None:
     await writer.wait_closed()
 
 
+def _store_urls() -> tuple[str, str]:
+    """(baseline, database) health URLs of the active data backend.
+
+    Directus stays the default; the Rust data layer is probed only once the
+    server switched (`OPENMATES_DATA_ITEMS_BACKEND=rust`). Stopgap until the Rust replacement.
+    """
+    if os.getenv("OPENMATES_DATA_ITEMS_BACKEND", "directus") == "rust":
+        return "http://data-layer:8073/health", "http://data-layer:8073/health"
+    return "http://cms:8055/server/ping", "http://cms:8055/server/health"
+
+
 async def _check_required_services(role: str) -> None:
     if role == "core":
         await asyncio.gather(
             _http_get("http://localhost:8000/v1/health", attempts=BASELINE_HTTP_PROBE_ATTEMPTS),
-            _http_get("http://data-layer:8073/health", attempts=BASELINE_HTTP_PROBE_ATTEMPTS),
+            _http_get(_store_urls()[0], attempts=BASELINE_HTTP_PROBE_ATTEMPTS),
             _check_cache(),
             _check_vault(),
         )
@@ -408,7 +419,7 @@ def _runtime_runners(role: str) -> dict[str, CheckRunner]:
     return {
         "compose.required_services": lambda: _check_required_services(role),
         "http.role_health": lambda: _http_get(health_url, attempts=BASELINE_HTTP_PROBE_ATTEMPTS),
-        "core.database": lambda: _http_get("http://data-layer:8073/health"),
+        "core.database": lambda: _http_get(_store_urls()[1]),
         "core.cache": _check_cache,
         "core.vault": _check_vault,
         "core.worker_queue": _check_worker_queue,

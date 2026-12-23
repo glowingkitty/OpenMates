@@ -70,6 +70,11 @@ STEP_NAMES = frozenset({
     "Summarize setup timing", "Check server status JSON", "Check backend and web Docker containers",
     "Verify Chrome browser", "Run self-hosted smoke spec", "Show self-hosted status and logs",
     "Uninstall self-hosted edition",
+    "Data layer via the CLI (provision, switch to Rust, roll back)",
+    "Rehearsal: install the previous release (v0.36.0)", "Rehearsal: seed synthetic data and snapshot checksums",
+    "Rehearsal: update with the switch off", "Rehearsal: forced cutover failure rolls back",
+    "Rehearsal: update with the switch on", "Rehearsal: write after the switch and go back",
+    "Rehearsal: switch to Rust again",
 })
 
 

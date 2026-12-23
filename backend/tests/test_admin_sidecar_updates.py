@@ -200,5 +200,6 @@ def test_core_compose_requires_successful_setup_before_email_cohort(compose_file
     compose = yaml.safe_load((ROOT / compose_file).read_text(encoding="utf-8"))
     for service in ("api", "task-worker", "task-scheduler"):
         assert compose["services"][service]["depends_on"]["cms-setup"] == {
-            "condition": "service_completed_successfully"
+            "condition": "service_completed_successfully",
+            "required": False,
         }

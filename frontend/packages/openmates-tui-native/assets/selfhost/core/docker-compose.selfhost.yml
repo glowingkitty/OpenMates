@@ -40,10 +40,15 @@ x-openmates-worker-base: &openmates-worker-base
       condition: service_healthy
     cms:
       condition: service_healthy
+      required: false
     vault-setup:
       condition: service_completed_successfully
     cms-setup:
       condition: service_completed_successfully
+      required: false
+    schema:
+      condition: service_completed_successfully
+      required: false
 
 x-openmates-group-command: &openmates-group-command
   - sh
@@ -110,10 +115,15 @@ services:
         condition: service_healthy
       cms:
         condition: service_healthy
+        required: false
       vault-setup:
         condition: service_completed_successfully
       cms-setup:
         condition: service_completed_successfully
+        required: false
+      schema:
+        condition: service_completed_successfully
+        required: false
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
@@ -127,6 +137,7 @@ services:
 
   cms:
     container_name: cms
+    profiles: [directus]
     image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-directus:${OPENMATES_IMAGE_TAG:-v0.37.0}
     restart: unless-stopped
     env_file: ../../.env
@@ -201,6 +212,7 @@ services:
 
   cms-setup:
     container_name: cms-setup
+    profiles: [directus]
     image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-cms-setup:${OPENMATES_IMAGE_TAG:-v0.37.0}
     env_file: ../../.env
     environment:
@@ -770,6 +782,28 @@ services:
       retries: 3
       start_period: 10s
 
+  # One-shot schema apply for installs without Directus (rust-data-layer profile).
+  schema:
+    container_name: schema
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-data-layer:${OPENMATES_IMAGE_TAG:-v0.37.0}
+    profiles:
+      - rust-data-layer
+    entrypoint: ["/usr/local/bin/openmates-schema"]
+    command: ["migrate"]
+    environment:
+      OPENMATES_SCHEMA_DATABASE_HOST: cms-database
+      OPENMATES_SCHEMA_DATABASE_USER: ${DATABASE_USERNAME}
+      OPENMATES_SCHEMA_DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+      OPENMATES_SCHEMA_DATABASE_NAME: ${DATABASE_NAME}
+      SELF_HOST_SIGNUP_MODE: ${SELF_HOST_SIGNUP_MODE:-invite_only}
+      SELF_HOST_FIRST_INVITE_CODE: ${SELF_HOST_FIRST_INVITE_CODE:-}
+    depends_on:
+      cms-database:
+        condition: service_healthy
+    networks:
+      - openmates
+    restart: "no"
+
   # Optional private Rust data layer; off unless the rust-data-layer profile is selected.
   data-layer:
     container_name: data-layer
@@ -783,9 +817,18 @@ services:
         required: false
     environment:
       OPENMATES_DATA_BIND: 0.0.0.0:8073
+      # Non-secret runtime settings the ported extensions read (team billing readiness and
+      # deployment mode); the same values the CMS gets, never the whole .env file.
+      OPENMATES_DEPLOYMENT_MODE: ${OPENMATES_DEPLOYMENT_MODE:-self_host}
+      OPENMATES_CLOUD_OVERLAY_ENABLED: ${OPENMATES_CLOUD_OVERLAY_ENABLED:-false}
+      OPENMATES_CLOUD_OVERLAY_PACKAGE: ${OPENMATES_CLOUD_OVERLAY_PACKAGE:-}
+      TEAM_STORAGE_BILLING_ENABLED: ${TEAM_STORAGE_BILLING_ENABLED:-}
     depends_on:
       cms-database:
         condition: service_healthy
+      schema:
+        condition: service_completed_successfully
+        required: false
     networks:
       - openmates
     read_only: true

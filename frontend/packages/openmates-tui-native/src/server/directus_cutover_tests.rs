@@ -148,12 +148,19 @@ fn no_loss_comparison_allows_growth_but_not_fewer_rows() {
 }
 
 #[test]
-fn detection_requires_a_target_without_cms_and_an_installed_directus() {
-    let facts = |t, p, r| Facts { target_has_cms: t, previous_compose_has_cms: p, cms_running: r };
-    assert!(needs_cutover(&facts(false, true, false)));
-    assert!(needs_cutover(&facts(false, false, true)));
-    assert!(!needs_cutover(&facts(true, true, true)));
-    assert!(!needs_cutover(&facts(false, false, false)));
+fn cutover_is_off_by_default_and_runs_only_on_a_running_directus() {
+    let facts = |rust, done, p, r| Facts { rust_selected: rust, cutover_done: done, previous_compose_has_cms: p, cms_running: r };
+    // Off by default: without the switch nothing moves, whatever runs.
+    assert_eq!(decide(&facts(false, false, true, true)), Decision::Skip);
+    assert_eq!(decide(&facts(false, false, true, false)), Decision::Skip);
+    // Switch set on a running Directus server: cutover.
+    assert_eq!(decide(&facts(true, false, true, true)), Decision::Cutover);
+    assert_eq!(decide(&facts(true, false, false, true)), Decision::Cutover);
+    // Switch set but Directus stopped: refuse, nothing changed.
+    assert_eq!(decide(&facts(true, false, true, false)), Decision::RefuseStopped);
+    // Already moved, or a fresh Rust install: plain update.
+    assert_eq!(decide(&facts(true, true, true, true)), Decision::Skip);
+    assert_eq!(decide(&facts(true, false, false, false)), Decision::Skip);
 }
 
 #[test]
@@ -189,9 +196,9 @@ fn disk_requirement_is_ten_gb_or_twice_the_database() {
 
 #[test]
 fn digest_sql_and_parser_round_trip_and_reject_unsafe_names() {
-    let sql = digest_sql(&["directus_users".into(), "chats".into()]).unwrap();
+    let sql = digest_sql(&["directus_users".into(), "chats".into()], None).unwrap();
     assert!(sql.contains("UNION ALL") && sql.contains("md5(t::text)") && sql.ends_with(';'));
-    assert!(digest_sql(&["a\"; DROP TABLE x; --".into()]).is_err());
+    assert!(digest_sql(&["a\"; DROP TABLE x; --".into()], None).is_err());
     let parsed = parse_digests("chats|5|200\ndirectus_users|3|100\n").unwrap();
     assert_eq!(parsed, users());
     assert!(parse_digests("chats|x|1").is_err());
@@ -242,4 +249,17 @@ fn live_check_failure_carries_the_area_name_and_code() {
     let json = report.to_json();
     assert_eq!(json["failureCode"], "cutover_live_checks_failed");
     assert_eq!(json["failedArea"], "chat-sync");
+}
+
+#[test]
+fn digests_after_migration_hash_only_the_columns_recorded_before() {
+    let columns = parse_columns("chats|id,title\ndirectus_users|id\n").unwrap();
+    let sql = digest_sql(&["chats".into(), "directus_users".into(), "embeds".into()], Some(&columns)).unwrap();
+    assert!(sql.contains(r#"md5(ROW(t."id", t."title")::text)"#));
+    assert!(sql.contains(r#"md5(ROW(t."id")::text)"#));
+    // A table that did not exist before keeps the whole-row formula.
+    assert!(sql.contains(r#"md5(t::text), 1, 16))::bit(64)::bigint::numeric), 0)::text FROM public."embeds""#));
+    let bad = parse_columns("chats|id,x\"y\n").unwrap();
+    assert!(digest_sql(&["chats".into()], Some(&bad)).is_err());
+    assert!(parse_columns("no-separator").is_err());
 }

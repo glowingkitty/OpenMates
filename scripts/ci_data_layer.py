@@ -200,14 +200,18 @@ def enable(profile: dict, source: str, *, compose, write_profile, run_sql, envir
             "UPDATE public.openmates_chat_sync_retention SET use_rust = true WHERE singleton;", False
         )
     compose("up", "-d", "--no-build", "--no-deps", SERVICE, timeout=120)
+    # Directus really gone: stop it before the API and workers start again, so
+    # the run proves a cold start and every flow without it (release gate).
+    compose("stop", "cms", timeout=120)
     # --no-deps: the stack is already up; without it compose also recreates the
-    # one-shot setup containers (cms-setup, vault-init), which fail on a rerun.
+    # one-shot setup containers (cms-setup, vault-init), which fail on a rerun,
+    # and would start Directus again for the api's cms dependency.
     compose(
         "up", "-d", "--no-build", "--no-deps", "--force-recreate", "--wait", "--wait-timeout", "300",
         *targets, timeout=420,
     )
     areas = len(data_layer_dev.AREAS)
-    print(f"DATA-LAYER-RUST-ON areas={areas}")
+    print(f"DATA-LAYER-RUST-ON areas={areas} directus=stopped")
     return areas
 
 
@@ -228,4 +232,6 @@ def verify(compose) -> None:
     missing = [key for key, value in routing_env().items() if present.get(key) != value]
     if missing:
         raise RuntimeError(f"The API environment lacks {len(missing)} data layer switches")
-    print(f"DATA-LAYER-RUST-VERIFIED switches={len(routing_env())}")
+    if compose("ps", "-q", "--status", "running", "cms", capture=True, timeout=20).stdout.strip():
+        raise RuntimeError("Directus is still running in the Rust data layer run")
+    print(f"DATA-LAYER-RUST-VERIFIED switches={len(routing_env())} directus=stopped")

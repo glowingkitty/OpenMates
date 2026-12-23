@@ -92,8 +92,11 @@ def test_enable_orders_steps_and_prints_marker(tmp_path, capsys):
     assert calls[0][:2] == ("build", "data-layer") and "--force-recreate" in calls[-1]
     # The one-shot setup containers must not be recreated with the services.
     assert all("--no-deps" in call for call in calls if call[0] == "up")
+    # Directus stops before the api and workers are recreated without it.
+    stop = calls.index(("stop", "cms"))
+    assert stop < len(calls) - 1 and calls[-1][0] == "up"
     out = capsys.readouterr().out
-    assert out.strip() == f"DATA-LAYER-RUST-ON areas={areas}"
+    assert out.strip() == f"DATA-LAYER-RUST-ON areas={areas} directus=stopped"
 
 
 def test_enable_refuses_unresolved_service_actor(tmp_path):
@@ -107,11 +110,16 @@ def test_verify_checks_environment():
     env = "\n".join(f"{k}={v}" for k, v in ci_data_layer.routing_env().items())
 
     def compose(*args, **kwargs):
+        if args[-1] == "cms":
+            return SimpleNamespace(stdout="")
         return SimpleNamespace(stdout=env if args[-1] == "env" else "abc")
 
     ci_data_layer.verify(compose)
     with pytest.raises(RuntimeError):
         ci_data_layer.verify(lambda *a, **k: SimpleNamespace(stdout="abc" if a[0] == "ps" else ""))
+    # A still-running Directus fails the Rust run.
+    with pytest.raises(RuntimeError, match="Directus is still running"):
+        ci_data_layer.verify(lambda *a, **k: SimpleNamespace(stdout=env if a[-1] == "env" else "abc"))
 
 
 def test_workflow_and_submit_flag_exist():

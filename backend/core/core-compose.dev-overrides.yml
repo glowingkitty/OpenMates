@@ -35,6 +35,8 @@ services:
     image: null
     extra_hosts: null
   cms:
+    # Dev always runs Directus until its removal; the self-host `directus` profile does not apply here.
+    profiles: null
     build:
       context: ./directus
       dockerfile: Dockerfile
@@ -48,7 +50,11 @@ services:
       PM2_INSTANCES: ${DIRECTUS_PROCESSES:-2}
     volumes:
       - ./directus/uploads:/directus/uploads
+  schema:
+    # Dev applies the schema with scripts/data_layer_dev.py; this self-host one-shot never starts here.
+    profiles: [selfhost-schema]
   cms-setup:
+    profiles: null
     build:
       context: ./directus/setup
       dockerfile: Dockerfile

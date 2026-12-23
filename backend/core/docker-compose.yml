@@ -50,10 +50,15 @@ services:
         condition: service_healthy
       cms:
         condition: service_healthy
+        required: false
       vault-setup:
         condition: service_completed_successfully
       cms-setup:
         condition: service_completed_successfully
+        required: false
+      schema:
+        condition: service_completed_successfully
+        required: false
     healthcheck:
       test:
         - CMD
@@ -252,10 +257,15 @@ services:
         condition: service_healthy
       cms:
         condition: service_healthy
+        required: false
       vault-setup:
         condition: service_completed_successfully
       cms-setup:
         condition: service_completed_successfully
+        required: false
+      schema:
+        condition: service_completed_successfully
+        required: false
     container_name: task-worker
     command:
       - sh
@@ -1436,6 +1446,28 @@ services:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
         VITE_ENV: ${VITE_ENV:-self_hosted}
         VITE_UPLOAD_URL: ${VITE_UPLOAD_URL:-}
+  schema:
+    container_name: schema
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-data-layer:${OPENMATES_IMAGE_TAG:-v0.37.0}
+    profiles:
+      - selfhost-schema
+    entrypoint:
+      - /usr/local/bin/openmates-schema
+    command:
+      - migrate
+    environment:
+      OPENMATES_SCHEMA_DATABASE_HOST: cms-database
+      OPENMATES_SCHEMA_DATABASE_USER: ${DATABASE_USERNAME}
+      OPENMATES_SCHEMA_DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+      OPENMATES_SCHEMA_DATABASE_NAME: ${DATABASE_NAME}
+      SELF_HOST_SIGNUP_MODE: ${SELF_HOST_SIGNUP_MODE:-invite_only}
+      SELF_HOST_FIRST_INVITE_CODE: ${SELF_HOST_FIRST_INVITE_CODE:-}
+    depends_on:
+      cms-database:
+        condition: service_healthy
+    networks:
+      - openmates
+    restart: 'no'
   data-layer:
     container_name: data-layer
     image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-data-layer:${OPENMATES_IMAGE_TAG:-v0.37.0}
@@ -1446,8 +1478,6 @@ services:
         required: false
     environment:
       OPENMATES_DATA_BIND: 0.0.0.0:8073
-      # Non-secret runtime settings the ported extensions read (team billing readiness and
-      # deployment mode); the same values the CMS gets, never the whole .env file.
       OPENMATES_DEPLOYMENT_MODE: ${OPENMATES_DEPLOYMENT_MODE:-self_host}
       OPENMATES_CLOUD_OVERLAY_ENABLED: ${OPENMATES_CLOUD_OVERLAY_ENABLED:-false}
       OPENMATES_CLOUD_OVERLAY_PACKAGE: ${OPENMATES_CLOUD_OVERLAY_PACKAGE:-}
@@ -1455,6 +1485,9 @@ services:
     depends_on:
       cms-database:
         condition: service_healthy
+      schema:
+        condition: service_completed_successfully
+        required: false
     networks:
       - openmates
     read_only: true
