@@ -655,6 +655,7 @@
         "components/embed-loading-placeholder.spec.ts",
         "components/embed-loading-placeholder-proposal.spec.ts",
         "components/on-device-speech-settings-proposal.spec.ts",
+        "components/apple-app-no-purchases-proposal.spec.ts",
         "components/voice-call-live-activity-proposal.spec.ts",
         "components/apple-offline-transcription-model-preview.spec.ts",
         "components/settings-speech-to-text.spec.ts",

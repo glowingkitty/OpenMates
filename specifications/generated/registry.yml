@@ -687,7 +687,7 @@ specifications:
     version: 11
     status: approved
     path: features/billing
-    fingerprint: 115b25500353b1f8ffb196faee02bf639aabc1ff7f95a3f055759f6df1999a2c
+    fingerprint: 0ba78b9d2d4292ec40cfe3ab16b9b08ae790bae6e005d108722776c3b8bc3948
     required_applies_to:
     - rest_api
     - cli
@@ -9767,6 +9767,18 @@ assertions:
     - sdks.pip
     - gui.web
     - gui.apple
+  billing.purchase.apple-in-app-gate:
+    specification: feature.billing@11
+    specification_id: feature.billing
+    type: invariant
+    fingerprint: 1e4841a2ed68d2940f35561f012ecbb1986006fa3ba7b0a915c4ca2ddcb531a1
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
   billing.documents.visible-downloadable:
     specification: feature.billing@11
     specification_id: feature.billing
@@ -9915,7 +9927,7 @@ assertions:
     specification: feature.billing@11
     specification_id: feature.billing
     type: parity
-    fingerprint: 6cd8ee2e0f540a33c10292dc28ef70d4306a6003af2c9408aec78307a8fa668e
+    fingerprint: 479773e54a369aeedbe48c2cea5c1196dc323a6f6fa94a4a87807a14427dc8f1
     required_applies_to:
     - rest_api
     - cli

@@ -768,10 +768,17 @@ async def verify_apple_transaction(
     """
     user_id = current_user.id
 
+    from backend.core.api.app.services.payment.apple_iap_service import (
+        AppleIAPService,
+        apple_iap_refusal,
+    )
+
+    refusal = apple_iap_refusal(user_id, tx_data.environment)
+    if refusal:
+        logger.warning(f"Apple IAP refused before verification: {refusal}")
+        raise HTTPException(status_code=403, detail="In-app purchases are not available.")
+
     try:
-        from backend.core.api.app.services.payment.apple_iap_service import (
-            AppleIAPService,
-        )
 
         # Load Apple API credentials from Vault
         apple_secrets_path = "kv/data/providers/apple_iap"

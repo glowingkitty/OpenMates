@@ -187,6 +187,28 @@ credit_purchases:
     status: completed
     expect: {budget_decremented: true, not_counted_as_sold_credits: true}
 
+apple_in_app_gate:
+  - id: apple-switch-off
+    server: production
+    apple_iap_enabled: false
+    environment: Production
+    expect: {credited: false, refusal: disabled}
+  - id: apple-sandbox-on-production
+    server: production
+    apple_iap_enabled: true
+    environment: Sandbox
+    expect: {credited: false, refusal: sandbox_on_production}
+  - id: apple-production-on-production
+    server: production
+    apple_iap_enabled: true
+    environment: Production
+    expect: {verified_with_apple: true}
+  - id: apple-production-on-test-server
+    server: development
+    apple_iap_enabled: true
+    environment: Production
+    expect: {credited: false, refusal: production_on_test_server}
+
 billing_documents:
   - id: invoice-ready
     document_type: invoice

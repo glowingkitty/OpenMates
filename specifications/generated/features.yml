@@ -1593,7 +1593,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 34
+  assertions: 35
   surfaces:
     web:
       status: failing
@@ -1603,8 +1603,8 @@ features:
         passing: 14
         failing: 3
         not_run: 3
-        missing: 14
-        counted: 34
+        missing: 15
+        counted: 35
       failing_tests:
       - frontend/apps/web_app/tests/components/anonymous-usage-limit.spec.ts › guest limit replaces Send with Sign up and
         a notification at ${width}px
@@ -1673,8 +1673,8 @@ features:
         passing: 6
         failing: 0
         not_run: 1
-        missing: 27
-        counted: 34
+        missing: 28
+        counted: 35
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ChatSettingsParityUITests.swift
@@ -1699,8 +1699,8 @@ features:
         passing: 0
         failing: 0
         not_run: 5
-        missing: 29
-        counted: 34
+        missing: 30
+        counted: 35
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/skill-weather-forecast.spec.ts
@@ -1733,9 +1733,9 @@ features:
       assertions:
         passing: 7
         failing: 7
-        not_run: 19
+        not_run: 20
         missing: 1
-        counted: 34
+        counted: 35
       failing_tests:
       - backend/tests/test_anonymous_skill_access.py › test_anonymous_direct_skill_uses_shared_cap_without_content_rows
       - backend/tests/test_anonymous_skill_access.py › test_every_app_skill_has_reviewed_anonymous_classification
@@ -1770,8 +1770,8 @@ features:
         passing: 0
         failing: 0
         not_run: 4
-        missing: 30
-        counted: 34
+        missing: 31
+        counted: 35
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -1786,8 +1786,8 @@ features:
         passing: 0
         failing: 0
         not_run: 3
-        missing: 31
-        counted: 34
+        missing: 32
+        counted: 35
       key_tests: []
       e2e_tests: []
       key_unit_tests:

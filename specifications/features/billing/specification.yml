@@ -199,6 +199,10 @@ assertions:
     type: behavior
     must: Credit purchases route to the configured Stripe card, Stripe managed payment, bank transfer, gift-card, or free-testing-credit path and only completed payment evidence grants credits.
     depends_on: [models.CreditPurchase, examples.credit_purchases]
+  - id: billing.purchase.apple-in-app-gate
+    type: invariant
+    must: Apple in-app credit purchases are credited only while the server switch APPLE_IAP_ENABLED is on (off by default; owner decision 23 Dec 2026, credits are sold only on the web until the app is in the App Store). A production server never credits an Apple sandbox transaction (TestFlight or Xcode) except for accounts in APPLE_IAP_SANDBOX_ALLOWED_USER_IDS, which stays empty unless the owner explicitly approves an entry; any other server credits only sandbox transactions. A transaction is never retried against the other Apple environment, and Apple's signed record must name the same environment.
+    depends_on: [examples.apple_in_app_gate]
   - id: billing.documents.visible-downloadable
     type: behavior
     must: Completed purchases and supported refunds create visible billing history rows, and generated PDF documents become downloadable only after encrypted document storage is ready.
@@ -325,4 +329,4 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [credit_charges, settlement_concurrency, settlement_recovery, credit_purchases, billing_documents, storage_failures, bank_transfers, usage_receipts, usage_landing, self_host_guards, storage_usage, storage_weekly, storage_settlement, storage_warning, storage_disclosures, storage_team, storage_cutover, storage_expiry_selection, storage_expiry_closure, scheduled_model_prices, undated_model_prices, frozen_model_prices, current_model_prices, verified_model_prices]
+  required_groups: [credit_charges, settlement_concurrency, settlement_recovery, credit_purchases, apple_in_app_gate, billing_documents, storage_failures, bank_transfers, usage_receipts, usage_landing, self_host_guards, storage_usage, storage_weekly, storage_settlement, storage_warning, storage_disclosures, storage_team, storage_cutover, storage_expiry_selection, storage_expiry_closure, scheduled_model_prices, undated_model_prices, frozen_model_prices, current_model_prices, verified_model_prices]
