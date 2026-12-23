@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Steps 2 and 3: seed synthetic data, then checksum snapshot A.
 source "$(dirname "$0")/lib.sh"
-SCALE="${REHEARSAL_SCALE:-100}"
+# Production size plus 10% headroom (see seed_synthetic.sql).
+SCALE="${REHEARSAL_SCALE:-110}"
 start=$SECONDS
 rh_psql -At -v "scale=$SCALE" -f - < "$REH_DIR/seed_synthetic.sql" > "$REH_RESULTS/rehearsal-seed.raw"
 jq -e . "$REH_RESULTS/rehearsal-seed.raw" > /dev/null
