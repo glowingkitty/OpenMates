@@ -447,6 +447,69 @@
         }
       ]
     },
+    "chat-recovery-legacy": {
+      "list_settings": {},
+      "migration_through": "0093_chat_recovery_legacy.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_RECOVERY_LEGACY_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_RECOVERY_LEGACY_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_recovery_legacy",
+          "database_url_env": "OPENMATES_DATA_CHAT_RECOVERY_LEGACY_DATABASE_URL",
+          "login": "openmates_chat_recovery_legacy",
+          "token_env": "OPENMATES_DATA_CHAT_RECOVERY_LEGACY_TOKEN"
+        }
+      ]
+    },
+    "chat-recovery-output-reads": {
+      "list_settings": {},
+      "migration_through": "0092_chat_recovery_output_reads.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_RECOVERY_OUTPUT_READS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_RECOVERY_OUTPUT_READS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_recovery_output_reads",
+          "database_url_env": "OPENMATES_DATA_CHAT_RECOVERY_OUTPUT_READS_DATABASE_URL",
+          "login": "openmates_chat_recovery_output_reads",
+          "token_env": "OPENMATES_DATA_CHAT_RECOVERY_OUTPUT_READS_TOKEN"
+        }
+      ]
+    },
+    "chat-recovery-outputs": {
+      "list_settings": {},
+      "migration_through": "0096_chat_recovery_output_embed_ack.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_RECOVERY_OUTPUTS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_RECOVERY_OUTPUTS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_recovery_outputs",
+          "database_url_env": "OPENMATES_DATA_CHAT_RECOVERY_OUTPUTS_DATABASE_URL",
+          "login": "openmates_chat_recovery_outputs",
+          "token_env": "OPENMATES_DATA_CHAT_RECOVERY_OUTPUTS_TOKEN"
+        }
+      ]
+    },
     "chat-recovery-producers": {
       "list_settings": {},
       "migration_through": "0085_legacy_protocol_state_check.sql",
@@ -506,6 +569,27 @@
           "database_url_env": "OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL",
           "login": "openmates_chat_sync_retention",
           "token_env": null
+        }
+      ]
+    },
+    "chat-turn-admission": {
+      "list_settings": {},
+      "migration_through": "0095_chat_turn_jobs.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_CHAT_TURN_ADMISSION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_CHAT_TURN_ADMISSION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_chat_turn_admission",
+          "database_url_env": "OPENMATES_DATA_CHAT_TURN_ADMISSION_DATABASE_URL",
+          "login": "openmates_chat_turn_admission",
+          "token_env": "OPENMATES_DATA_CHAT_TURN_ADMISSION_TOKEN"
         }
       ]
     },
@@ -1476,7 +1560,14 @@
     "0086_embed_epoch_check.sql",
     "0087_reconcile_per_reservation.sql",
     "0088_storage_warning_units_expiry.sql",
-    "0089_archive_insert_column_defaults.sql"
+    "0089_archive_insert_column_defaults.sql",
+    "0090_chat_turn_admission.sql",
+    "0091_chat_recovery_outputs.sql",
+    "0092_chat_recovery_output_reads.sql",
+    "0093_chat_recovery_legacy.sql",
+    "0094_chat_turn_admit.sql",
+    "0095_chat_turn_jobs.sql",
+    "0096_chat_recovery_output_embed_ack.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

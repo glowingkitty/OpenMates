@@ -27,6 +27,11 @@ DATA_URL = "http://data-layer:8073/"
 IMAGE = "openmates-ci-data-layer:local"
 API_IMAGE = "openmates-ci-api:local"
 SERVICE = "data-layer"
+RUNTIME_SETTINGS = frozenset({
+    "TEAM_STORAGE_BILLING_ENABLED", "OPENMATES_DEPLOYMENT_MODE", "OPENMATES_CLOUD_OVERLAY_ENABLED",
+    "OPENMATES_CLOUD_OVERLAY_PACKAGE", "CHAT_WARM_RECENT_MAIN_COUNT", "CHAT_WARM_MESSAGES_PER_CHAT",
+    "CHAT_WARM_ENCRYPTED_BYTES_PER_CHAT", "CHAT_WARM_INACTIVE_DAYS",
+})
 PORT = 8073
 RETENTION_AREA = "chat-sync-retention"
 
@@ -127,10 +132,18 @@ def apply_profile(profile: dict, plan: dict, source: str) -> list[str]:
     ]
     if "api" not in targets:
         raise RuntimeError("The isolated API service is missing; cannot route data access")
+    # The Rust ports of CMS extensions read the same non-secret runtime settings the CMS
+    # reads (team billing readiness, deployment mode, warm limits), so copy them by name.
+    cms_environment = services.get("cms", {}).get("environment") or {}
+    runtime_settings = {
+        name: value for name, value in cms_environment.items() if name in RUNTIME_SETTINGS
+    }
     services[SERVICE] = {
         "build": {"context": f"{source}/backend/core/data_layer"},
         "image": IMAGE,
-        "environment": {**plan["data_env"], "OPENMATES_DATA_BIND": f"0.0.0.0:{PORT}"},
+        "environment": {
+            **plan["data_env"], **runtime_settings, "OPENMATES_DATA_BIND": f"0.0.0.0:{PORT}",
+        },
         "read_only": True,
         "cap_drop": ["ALL"],
         "security_opt": ["no-new-privileges:true"],

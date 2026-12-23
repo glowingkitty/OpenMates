@@ -783,6 +783,12 @@ services:
         required: false
     environment:
       OPENMATES_DATA_BIND: 0.0.0.0:8073
+      # Non-secret runtime settings the ported extensions read (team billing readiness and
+      # deployment mode); the same values the CMS gets, never the whole .env file.
+      OPENMATES_DEPLOYMENT_MODE: ${OPENMATES_DEPLOYMENT_MODE:-self_host}
+      OPENMATES_CLOUD_OVERLAY_ENABLED: ${OPENMATES_CLOUD_OVERLAY_ENABLED:-false}
+      OPENMATES_CLOUD_OVERLAY_PACKAGE: ${OPENMATES_CLOUD_OVERLAY_PACKAGE:-}
+      TEAM_STORAGE_BILLING_ENABLED: ${TEAM_STORAGE_BILLING_ENABLED:-}
     depends_on:
       cms-database:
         condition: service_healthy

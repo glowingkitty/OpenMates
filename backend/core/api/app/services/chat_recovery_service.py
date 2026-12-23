@@ -51,6 +51,30 @@ _RECOVERY_PRODUCERS = frozenset({
     "register_output_producer_child", "close_output_producer",
     "classify_untagged_output_producer", "get_producer_output",
 })
+# Stopgap until the Rust replacement: these sets route ported transaction operations to the
+# Rust data layer when their area switch is on; every other operation stays on Directus.
+_RECOVERY_LEGACY = frozenset({
+    "cleanup_expired", "acknowledge_failure_alert", "admit_legacy_inference",
+    "bind_ordinary_legacy_dispatch", "claim_legacy_inference_start", "prepare_legacy_batch",
+    "claim_legacy_batch", "mark_legacy_inference_completed", "acknowledge_legacy_persistence",
+    "authorize_legacy_completion", "release_legacy_inference", "activate_protocol_epoch",
+})
+_OUTPUT_READS = frozenset({
+    "list_pending_outputs", "get_pending_output", "get_output_status", "get_replay_output",
+    "get_replay_outputs", "register_legacy_output_asset_references", "get_legacy_output_asset_binding",
+    "inspect_output_asset_references", "release_output_asset_references",
+})
+_TURN_ADMISSION = frozenset({
+    "prepare_preflight", "prepare_personal_voice_preflight", "admit_first_personal",
+    "admit_saved_personal", "enqueue_inference", "verify_routing_admission",
+    "create_sealed_job", "invalidate_deletion", "invalidate_rewind",
+})
+_OUTPUT_WRITES = frozenset({
+    "create_sealed_output", "prepare_sealed_output", "create_sealed_outputs", "persist_output_message",
+    "persist_output_summary", "persist_terminal", "acknowledge_output_checkpoint",
+    "mark_child_result_delivered", "mark_child_parent_consumed", "mark_child_canonical_acknowledged",
+    "acknowledge_output_embed",
+})
 _METADATA_RECOVERY = frozenset({
     "create_metadata_job", "list_metadata_jobs", "metadata_job_admitted",
     "claim_metadata_job", "persist_metadata_job",
@@ -90,6 +114,26 @@ def _metadata_recovery_writer() -> LoopBoundClient | None:
 @lru_cache(maxsize=1)
 def _recovery_producers_writer() -> LoopBoundClient | None:
     return create_client("OPENMATES_CHAT_RECOVERY_PRODUCERS_BACKEND", "OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _recovery_legacy_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_RECOVERY_LEGACY_BACKEND", "OPENMATES_DATA_CHAT_RECOVERY_LEGACY_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _output_reads_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_RECOVERY_OUTPUT_READS_BACKEND", "OPENMATES_DATA_CHAT_RECOVERY_OUTPUT_READS_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _output_writes_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_RECOVERY_OUTPUTS_BACKEND", "OPENMATES_DATA_CHAT_RECOVERY_OUTPUTS_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _turn_admission_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_TURN_ADMISSION_BACKEND", "OPENMATES_DATA_CHAT_TURN_ADMISSION_TOKEN")
 
 
 @lru_cache(maxsize=1)
@@ -581,6 +625,14 @@ class ChatRecoveryService:
             response = await producers_writer.post(
                 f"/internal/v1/chat-recovery-producers/{operation}", json=dict(data),
             )
+        elif operation in _RECOVERY_LEGACY and (legacy_writer := _recovery_legacy_writer()) is not None:
+            response = await legacy_writer.post(f"/internal/v1/chat-recovery-legacy/{operation}", json=dict(data))
+        elif operation in _OUTPUT_READS and (reads_writer := _output_reads_writer()) is not None:
+            response = await reads_writer.post(f"/internal/v1/chat-recovery-output-reads/{operation}", json=dict(data))
+        elif operation in _OUTPUT_WRITES and (outputs_writer := _output_writes_writer()) is not None:
+            response = await outputs_writer.post(f"/internal/v1/chat-recovery-outputs/{operation}", json=dict(data))
+        elif operation in _TURN_ADMISSION and (admission_writer := _turn_admission_writer()) is not None:
+            response = await admission_writer.post(f"/internal/v1/chat-turn-admission/{operation}", json=dict(data))
         elif operation == "advance_user_message_version" and (version_writer := _message_version_writer()) is not None:
             response = await version_writer.post("/internal/v1/chat-message-version", json=dict(data))
         elif operation == "mark_outbox_dispatched" and (dispatch_writer := _inference_dispatch_writer()) is not None:

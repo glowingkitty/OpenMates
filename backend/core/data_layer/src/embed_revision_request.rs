@@ -707,6 +707,8 @@ pub(crate) fn stable_json(value: &Value) -> String {
                 .collect();
             format!("{{{}}}", parts.join(","))
         }
+        // JSON.stringify prints numbers with JavaScript's Number::toString, not serde's form.
+        Value::Number(number) => crate::js_number::js_number_text(number),
         other => serde_json::to_string(other).unwrap_or_default(),
     }
 }

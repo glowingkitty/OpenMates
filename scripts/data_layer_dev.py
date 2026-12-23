@@ -621,6 +621,46 @@ AREAS = {
         "rust": {"OPENMATES_CHAT_RECOVERY_PRODUCERS_BACKEND": "rust"},
         "directus": {"OPENMATES_CHAT_RECOVERY_PRODUCERS_BACKEND": "directus"},
     },
+    "chat-recovery-legacy": {
+        "migration_through": "0093_chat_recovery_legacy.sql",
+        "workloads": (
+            Workload("openmates_chat_recovery_legacy", "om_data_chat_recovery_legacy",
+                     "OPENMATES_DATA_CHAT_RECOVERY_LEGACY_DATABASE_URL",
+                     "OPENMATES_DATA_CHAT_RECOVERY_LEGACY_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_RECOVERY_LEGACY_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_RECOVERY_LEGACY_BACKEND": "directus"},
+    },
+    "chat-recovery-output-reads": {
+        "migration_through": "0092_chat_recovery_output_reads.sql",
+        "workloads": (
+            Workload("openmates_chat_recovery_output_reads", "om_data_chat_recovery_output_reads",
+                     "OPENMATES_DATA_CHAT_RECOVERY_OUTPUT_READS_DATABASE_URL",
+                     "OPENMATES_DATA_CHAT_RECOVERY_OUTPUT_READS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_RECOVERY_OUTPUT_READS_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_RECOVERY_OUTPUT_READS_BACKEND": "directus"},
+    },
+    "chat-recovery-outputs": {
+        "migration_through": "0096_chat_recovery_output_embed_ack.sql",
+        "workloads": (
+            Workload("openmates_chat_recovery_outputs", "om_data_chat_recovery_outputs",
+                     "OPENMATES_DATA_CHAT_RECOVERY_OUTPUTS_DATABASE_URL",
+                     "OPENMATES_DATA_CHAT_RECOVERY_OUTPUTS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_RECOVERY_OUTPUTS_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_RECOVERY_OUTPUTS_BACKEND": "directus"},
+    },
+    "chat-turn-admission": {
+        "migration_through": "0095_chat_turn_jobs.sql",
+        "workloads": (
+            Workload("openmates_chat_turn_admission", "om_data_chat_turn_admission",
+                     "OPENMATES_DATA_CHAT_TURN_ADMISSION_DATABASE_URL",
+                     "OPENMATES_DATA_CHAT_TURN_ADMISSION_TOKEN"),
+        ),
+        "rust": {"OPENMATES_CHAT_TURN_ADMISSION_BACKEND": "rust"},
+        "directus": {"OPENMATES_CHAT_TURN_ADMISSION_BACKEND": "directus"},
+    },
     "embed-version": {
         "migration_through": "0086_embed_epoch_check.sql",
         "workloads": (

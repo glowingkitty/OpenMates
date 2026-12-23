@@ -60,6 +60,18 @@ def test_profile_gets_service_and_switches_only_on_api_image_services():
         ci_data_layer.apply_profile({"services": {}}, plan, "/src")
 
 
+
+def test_data_layer_sees_the_cms_runtime_settings_but_not_its_secrets():
+    p = profile()
+    cms_environment = p["services"]["cms"]["environment"]
+    cms_environment.update(TEAM_STORAGE_BILLING_ENABLED="1", OPENMATES_DEPLOYMENT_MODE="official_cloud")
+    cms_environment["DB_" + "PASSWORD"] = "cms-only-value"
+    ci_data_layer.apply_profile(p, ci_data_layer.build_plan(), "/src")
+    environment = p["services"]["data-layer"]["environment"]
+    assert environment["TEAM_STORAGE_BILLING_ENABLED"] == "1"
+    assert environment["OPENMATES_DEPLOYMENT_MODE"] == "official_cloud"
+    assert "DB_PASSWORD" not in environment and "SECRET" not in environment
+
 def test_enable_orders_steps_and_prints_marker(tmp_path, capsys):
     source = tmp_path
     migrations = source / "backend/core/data_layer/migrations"
