@@ -116,7 +116,8 @@ INSERT INTO seeded SELECT 'messages', pg_temp.seed('messages', pg_temp.n(3000), 
 INSERT INTO seeded SELECT 'embeds', pg_temp.seed('embeds', pg_temp.n(11000), jsonb_build_object(
   'id', 'md5(''embed'' || g::text)::uuid',
   'embed_id', 'md5(''embedid'' || g::text)',
-  'hashed_embed_id', 'md5(''hembed'' || g::text)',
+  -- As in production: the sha256 hex of embed_id, which the key parent guard matches.
+  'hashed_embed_id', 'encode(digest(md5(''embedid'' || g::text), ''sha256''), ''hex'')',
   'hashed_chat_id', 'md5(''hchat'' || (1 + g % (pg_temp.n(2500)))::text)',
   'hashed_user_id', 'md5(''user'' || (1 + g % (pg_temp.n(700)))::text)',
   'encrypted_type', 'pg_temp.blob(g, 2)',
@@ -129,11 +130,13 @@ INSERT INTO seeded SELECT 'embeds', pg_temp.seed('embeds', pg_temp.n(11000), jso
 
 INSERT INTO seeded SELECT 'embed_keys', pg_temp.seed('embed_keys', pg_temp.n(19500), jsonb_build_object(
   'id', 'md5(''embedkey'' || g::text)::uuid',
-  'hashed_embed_id', 'md5(''hembed'' || g::text)',
+  -- Each key wraps a seeded embed (the parent guard refuses orphans); several
+  -- keys share one embed, with that embed's chat and owner.
+  'hashed_embed_id', 'encode(digest(md5(''embedid'' || (1 + (g - 1) % pg_temp.n(11000))::text), ''sha256''), ''hex'')',
   'key_type', 'CASE WHEN g % 3 = 0 THEN ''master'' ELSE ''chat'' END',
-  'hashed_chat_id', 'md5(''hchat'' || (1 + g % (pg_temp.n(2500)))::text)',
+  'hashed_chat_id', 'CASE WHEN g % 3 = 0 THEN NULL ELSE md5(''hchat'' || (1 + (1 + (g - 1) % pg_temp.n(11000)) % (pg_temp.n(2500)))::text) END',
   'encrypted_embed_key', 'md5(''ek'' || g::text)',
-  'hashed_user_id', 'md5(''user'' || (1 + g % (pg_temp.n(700)))::text)',
+  'hashed_user_id', 'md5(''user'' || (1 + (1 + (g - 1) % pg_temp.n(11000)) % (pg_temp.n(700)))::text)',
   'created_at', 'pg_temp.ts(g)'));
 
 INSERT INTO seeded SELECT 'usage', pg_temp.seed('usage', pg_temp.n(18000), jsonb_build_object(

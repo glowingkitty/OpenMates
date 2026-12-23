@@ -158,12 +158,14 @@ def test_chat_record_cleanup_occurs_after_confirmed_fence(monkeypatch) -> None:
 def test_async_cleanup_aborts_before_workflows_archive_or_content(monkeypatch) -> None:
     failure = ChatRecoveryProtocolError(503, "fence_unavailable")
     execute = _install_recovery(monkeypatch, error=failure)
+    from backend.core.api.app.services.directus import items_gateway_routing
+    monkeypatch.setenv(items_gateway_routing.BACKEND_SWITCH, "directus")
     directus = SimpleNamespace(ensure_auth_token=AsyncMock(return_value=True))
     cleanup = _actual_function(
         "backend/core/api/app/tasks/persistence_tasks.py", "_async_persist_delete_chat",
         {"logger": logging.getLogger(__name__), "DirectusService": lambda: directus,
-         # Credential prefetch for the Rust items gateway runs before the fence.
-         "prefetch_legacy_credentials": AsyncMock()},
+         # The real startup authentication (Directus mode) runs before the fence.
+         "prefetch_legacy_credentials": items_gateway_routing.prefetch_legacy_credentials},
     )
     with pytest.raises(ChatRecoveryProtocolError) as rejected:
         asyncio.run(cleanup(USER_ID, CHAT_ID))

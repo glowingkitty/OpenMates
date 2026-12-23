@@ -38,3 +38,23 @@ fn chats_go_cold_after_all_guarded_content() {
         );
     }
 }
+
+/// Text of the seed insert into `table`.
+fn insert_text(table: &str) -> &'static str {
+    let start = insert_of(table);
+    let end = start + SEED[start..].find("));").expect("insert ends");
+    &SEED[start..end]
+}
+
+#[test]
+fn embed_keys_reference_seeded_embeds_by_the_hash_the_guard_matches() {
+    // The parent guard matches encode(digest(embed_id, 'sha256'), 'hex').
+    let parent_hash = "encode(digest(md5(''embedid'' || ";
+    assert!(insert_text("embeds").contains("'embed_id', 'md5(''embedid'' || g::text)'"));
+    assert!(insert_text("embeds").contains(parent_hash));
+    let keys = insert_text("embed_keys");
+    assert!(
+        keys.contains(&format!("'hashed_embed_id', '{parent_hash}(1 + (g - 1) % pg_temp.n(11000))")),
+        "every key must point at one of the seeded embeds"
+    );
+}
