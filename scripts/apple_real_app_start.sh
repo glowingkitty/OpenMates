@@ -147,6 +147,18 @@ run_case() { # <label> <xctestrun> <OpenMates.app>
   if ! xcrun simctl install "$UDID" "$app" > "$dir/install.log" 2>&1; then
     printf '%s exit=1 install-failed\n' "$label" >> "$OUT/rows.txt"; return
   fi
+  # This Debug build starts the native interface unless told otherwise; release builds
+  # (TestFlight, App Store) start the web interface. Store the release default in the
+  # app's own preferences so every case measures what people run (runs up to 51415797283
+  # measured the native interface by mistake). Read back, never assumed.
+  local data_dir prefs
+  data_dir="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data 2>/dev/null)"
+  prefs="$data_dir/Library/Preferences/$BUNDLE"
+  if [ -z "$data_dir" ] \
+    || ! xcrun simctl spawn "$UDID" defaults write "$prefs" openmates.appInterface.mode.v1 -string web > "$dir/interface.log" 2>&1 \
+    || [ "$(xcrun simctl spawn "$UDID" defaults read "$prefs" openmates.appInterface.mode.v1 2>>"$dir/interface.log")" != "web" ]; then
+    printf '%s exit=1 why=web interface could not be selected (interface.log)\n' "$label" >> "$OUT/rows.txt"; return
+  fi
   local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
   printf '=== case %s from %s\n' "$label" "$since" >> "$OUT/server.log"
   TEST_RUNNER_OPENMATES_REAL_START_LABEL="$label" xcodebuild test-without-building \
@@ -245,6 +257,9 @@ KNOWN_OPEN_FILE="$KNOWN_OPEN_FILE" FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT
     const errs=fs.existsSync(out+"/"+r.label+"/errors.txt")?fs.readFileSync(out+"/"+r.label+"/errors.txt","utf8").split("\n").filter(Boolean):[];
     // Only failed chat-link assertions may be a known open point; any other failed assertion fails the case.
     const otherErrs=errs.filter(e=>!e.includes(" chat link: "));
+    // The measured start must be the web interface: the shell logs its page-ready time.
+    const appLog=fs.existsSync(out+"/"+r.label+"/app.log")?fs.readFileSync(out+"/"+r.label+"/app.log","utf8"):"";
+    if (r.first_ms!==null&&!appLog.includes("Web shell page ready")) problems.push(r.label+": the web interface did not start (no page-ready line in app.log); this run measured something else");
     if (r.first_ms===null) problems.push(r.label+": not measured: "+(r.why||"no usable start screen"));
     else if (r.exit!==0&&(otherErrs.length||!errs.length)) problems.push(r.label+": "+(otherErrs[0]||r.why||"test failed (exit "+r.exit+")"));
     else { if (r.first_ms>F) flag("start_speed",r.label+": first start "+r.first_ms+" ms > "+F);
@@ -252,7 +267,7 @@ KNOWN_OPEN_FILE="$KNOWN_OPEN_FILE" FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT
            if (r.exit!==0||r.link_ms===null||r.link_ms>F) flag("chat_link",r.label+": chat link cold start "+(r.exit!==0?"chat not shown":(r.link_ms??"not shown")+" ms > "+F)); }
   }
   const summary={status:problems.length?"failed":"passed",source:process.env.NEW_SHA,previous:process.env.PREV,
-    limits_ms:{first:F,second:S},rows,problems,known_open:knownOpen,known_open_grant:grant,note:"Real Debug app in the iOS simulator on the GitHub macOS runner, signed out; icon tap to tappable composer."};
+    limits_ms:{first:F,second:S},rows,problems,known_open:knownOpen,known_open_grant:grant,note:"Real Debug app in the web interface (the release default) in the iOS simulator on the GitHub macOS runner, signed out; icon tap to tappable composer."};
   fs.writeFileSync(out+"/summary.json",JSON.stringify(summary,null,2));
   const md=["| case | first start | normal second start | chat link cold start | result |","|---|---|---|---|---|",
     ...rows.map(r=>`| ${r.label} | ${r.first_ms??"not usable"} ms | ${r.second_ms??"-"} ms | ${r.link_ms??"-"} ms | ${r.exit===0?"usable":"failed"+(r.why?": "+r.why:"")} |`)];
