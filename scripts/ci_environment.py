@@ -434,6 +434,10 @@ PRIVATE_CLOUD_OVERLAY_ENV = {
     "OPENMATES_CLOUD_OVERLAY_ENABLED": "true",
     "OPENMATES_DEPLOYMENT_MODE": "official_cloud",
 }
+# Dev and production (official cloud) run signed-in calls on the fast voice
+# path; the self-hosted CI stack would otherwise time the legacy path. The
+# opening route uses the simple test-model tier, never another provider.
+REAL_WEB_VOICE_FAST_PATH = {"OPENMATES_FAST_VOICE_ENABLED": "1", "OPENMATES_FAST_VOICE_MODEL": "haiku"}
 PRIVATE_CLOUD_FRONTEND_URLS = "http://localhost:5173,https://app.dev.openmates.org"
 PROVIDER_KEY_ALIASES = frozenset(
     {
@@ -2145,6 +2149,7 @@ def compose_profile(
             for service in (api, services["ai-worker"], speech):
                 service["environment"].update(
                     CI="true", OPENMATES_CI_ISOLATED="1", OPENMATES_CI_REAL_WEB_VOICE="1",
+                    **REAL_WEB_VOICE_FAST_PATH,
                 )
         elif codex_web_voice:
             speech_worker = deepcopy(ai_worker)
@@ -2159,6 +2164,7 @@ def compose_profile(
             for service in (api, speech_worker, services["ai-worker"]):
                 service["environment"].update(
                     CI="true", OPENMATES_CI_ISOLATED="1", OPENMATES_CI_REAL_WEB_VOICE="1",
+                    **REAL_WEB_VOICE_FAST_PATH,
                 )
         elif not codex_real_inference:
             # Image skills and Code Run jobs (a Project turn's test run) run on

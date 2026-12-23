@@ -49,6 +49,11 @@ def test_provider_credentials_need_all_four_separate_names_and_live_speech_worke
     assert services["speech-worker"]["environment"]["CELERY_QUEUES"] == "app_music"
     assert ci.verify_web_voice_services(services)
     assert services["ai-worker"]["environment"]["OPENMATES_CI_REAL_WEB_VOICE"] == "1"
+    # Calls are timed on the fast voice path dev and production run, with the test model.
+    for name in ("api", "ai-worker", "speech-worker"):
+        environment = services[name]["environment"]
+        assert environment["OPENMATES_FAST_VOICE_ENABLED"] == "1"
+        assert environment["OPENMATES_FAST_VOICE_MODEL"] == "haiku"
     assert "images-worker" not in services
     assert profile["networks"]["default"]["internal"] is True
     supplied = {**SELECTED, **dict.fromkeys(KEY_NAMES, "synthetic-protected-credential")}
