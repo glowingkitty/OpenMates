@@ -14169,7 +14169,7 @@ assertions:
       surface: cli
     - &id1791
       path: backend/tests/test_operational_monitoring_tasks.py
-      line: 94
+      line: 98
       name: test_self_host_does_not_fall_back_to_dev_or_prod_destinations
       surface: cli
     - &id1792
@@ -14252,7 +14252,7 @@ assertions:
       surface: cli
     - &id1804
       path: backend/tests/test_degraded_services_discord_report.py
-      line: 195
+      line: 197
       name: test_report_prioritizes_errors_without_suppressing_security_or_warning_evidence
       surface: cli
     - &id1809
@@ -14295,22 +14295,22 @@ assertions:
       surface: cli
     - &id1803
       path: backend/tests/test_degraded_services_discord_report.py
-      line: 172
+      line: 174
       name: test_collect_degraded_rows_rejects_inconsistent_pages
       surface: cli
     - &id1805
       path: backend/tests/test_degraded_services_discord_report.py
-      line: 213
+      line: 215
       name: test_report_search_cache_control_and_partial_results
       surface: cli
     - &id1806
       path: backend/tests/test_degraded_services_discord_report.py
-      line: 262
+      line: 264
       name: test_collect_degraded_rows_keeps_distinct_ingestion_events_with_identical_messages
       surface: cli
     - &id1807
       path: backend/tests/test_degraded_services_discord_report.py
-      line: 278
+      line: 280
       name: test_collect_degraded_rows_uses_timestamp_cursor_for_next_page
       surface: cli
     - &id1808
@@ -14435,7 +14435,7 @@ assertions:
       surface: cli
     - &id1822
       path: backend/tests/test_operational_monitoring_tasks.py
-      line: 101
+      line: 105
       name: test_test_discord_summary_starts_with_unique_report_context
       surface: cli
     - &id1823
@@ -14668,17 +14668,17 @@ assertions:
       surface: cli
     - &id1853
       path: backend/tests/test_operational_monitoring_tasks.py
-      line: 78
+      line: 82
       name: test_production_operations_destination_prefers_canonical_and_reports_fallback
       surface: cli
     - &id1854
       path: backend/tests/test_operational_monitoring_tasks.py
-      line: 94
+      line: 98
       name: test_self_host_does_not_fall_back_to_dev_or_prod_destinations
       surface: cli
     - &id1855
       path: backend/tests/test_operational_monitoring_tasks.py
-      line: 101
+      line: 105
       name: test_test_discord_summary_starts_with_unique_report_context
       surface: cli
     - &id1856
@@ -14949,7 +14949,7 @@ assertions:
     current_direct_proof: false
   operational-monitoring.notifications.canonical-operations-channel:
     specification: architecture.operational-monitoring@3
-    fingerprint: e2a962383ea321b9394c87c6b2365835bce5e49949c3143fa0da6f5d4942e6cf
+    fingerprint: 1dbc0a77cc65a4d084ca4ad3725972afcb46ff84366535758990acccdf0f9064
     direct_tests:
     - &id1886
       path: backend/tests/test_degraded_services_discord_report.py
@@ -14968,7 +14968,7 @@ assertions:
       surface: cli
     - &id1889
       path: backend/tests/test_operational_monitoring_tasks.py
-      line: 78
+      line: 82
       name: test_production_operations_destination_prefers_canonical_and_reports_fallback
       surface: cli
     supporting_tests: []

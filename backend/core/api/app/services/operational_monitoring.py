@@ -93,8 +93,10 @@ def resolve_operations_discord_destination(environment: str, environ: Mapping[st
             environ.get("OPENMATES_RUNTIME_HEALTH_DISCORD_WEBHOOK_URL_DEVELOPMENT")
             or environ.get("DISCORD_WEBHOOK_OPERATIONAL_MONITORING_DEVELOPMENT")
         )
-        fallback = environ.get("DISCORD_WEBHOOK_DEV_NIGHTLY") or environ.get("DISCORD_WEBHOOK_DEV_SMOKE")
-        fallback_source = "dev_fallback"
+        # Development never borrows another channel: without its own destination it sends
+        # nothing, so test-server reports and blips do not reach the owner (owner, 23 Dec).
+        fallback = None
+        fallback_source = "missing"
     else:
         canonical = (
             environ.get("DISCORD_WEBHOOK_OPERATIONAL_MONITORING_SELF_HOST")

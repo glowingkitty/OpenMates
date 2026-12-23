@@ -19,7 +19,7 @@ scope:
     - Exact rolling-24-hour official-cloud credit purchase and credits-sold totals, usage charging outcomes, and current open purchase issues.
     - Fresh configured-provider availability grouped as healthy, unavailable, or skipped.
     - Non-mutating official-cloud Stripe readiness for EU card and Managed Payments paths, including account access, expected active prices, webhook destination status, and required event subscriptions.
-    - One canonical environment-specific operations destination shared by daily status, urgent transitions, payment readiness, and degraded-service reports, with an explicit legacy fallback.
+    - One canonical environment-specific operations destination shared by daily status, urgent transitions, payment readiness, and degraded-service reports, with an explicit legacy fallback on production only; development sends only to its own configured destination and otherwise sends nothing.
     - Immediate deduplicated Discord and email alerts for urgent incidents, plus recovery notifications.
     - Real-data dev delivery tests for email and Discord before production rollout.
     - Delivery receipts and stale-report detection for the monitoring system itself.
@@ -174,7 +174,7 @@ assertions:
     depends_on: [models.OperationalSnapshot.billing, examples.provider_and_billing_readiness]
   - id: operational-monitoring.notifications.canonical-operations-channel
     type: behavior
-    must: Daily status, urgent transitions, payment-readiness incidents, degraded-service reports, and recovery notices resolve one canonical environment-specific operations destination first and use the legacy smoke destination only as an explicit fallback; production sends a daily all-clear even when no issue is active, and missing destination configuration is itself visible.
+    must: Daily status, urgent transitions, payment-readiness incidents, degraded-service reports, and recovery notices resolve one canonical environment-specific operations destination first and production uses the legacy smoke destination only as an explicit fallback; development and self-hosted servers never borrow another destination and send nothing without their own; production sends a daily all-clear even when no issue is active, and missing destination configuration is itself visible.
     depends_on: [models.OperatorNotificationConfig, models.AlertEvent, examples.canonical_operations_channel]
 
   - id: operational-monitoring.public-status.existing-response

@@ -87,7 +87,7 @@ specifications:
     version: 3
     status: draft
     path: architecture/operational-monitoring
-    fingerprint: d59b73808ae60ea69876ba60df74d877bc41ba4db4315817afc15572c12bc12c
+    fingerprint: 35f8695240c9d77eeb14b4b3cc236c4d5c7064cd01a5bc3737f087a62e5136d5
     required_applies_to:
     - rest_api
     - cli
@@ -2376,7 +2376,7 @@ assertions:
     specification: architecture.operational-monitoring@3
     specification_id: architecture.operational-monitoring
     type: behavior
-    fingerprint: e2a962383ea321b9394c87c6b2365835bce5e49949c3143fa0da6f5d4942e6cf
+    fingerprint: 1dbc0a77cc65a4d084ca4ad3725972afcb46ff84366535758990acccdf0f9064
     required_applies_to:
     - rest_api
     - cli
