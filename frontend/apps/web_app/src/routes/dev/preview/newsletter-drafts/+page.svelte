@@ -100,6 +100,7 @@
 
 	.controls {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 8px;
 		margin-bottom: 24px;
 	}
@@ -109,6 +110,7 @@
 		border-radius: var(--radius-full);
 		border: 1px solid var(--color-grey-30);
 		background: var(--color-grey-10);
+		color: var(--color-font-primary);
 		cursor: pointer;
 	}
 
@@ -137,22 +139,38 @@
 		color: var(--color-font-secondary);
 	}
 
+	.draft {
+		min-width: 0;
+		max-width: 100%;
+	}
+
 	iframe {
+		max-width: 100%;
 		height: 2600px;
 		border: 1px solid var(--color-grey-30);
 		border-radius: var(--radius-5);
 		background: var(--color-grey-0);
-		max-width: 90vw;
 	}
 
 	.plain {
 		width: 480px;
-		max-width: 90vw;
+		max-width: 100%;
+		box-sizing: border-box;
 		white-space: pre-wrap;
 		font-size: var(--font-size-xs);
 		line-height: 1.5;
 		padding: 16px;
 		border-radius: var(--radius-5);
 		background: var(--color-grey-10);
+	}
+
+	@media (max-width: 760px) {
+		.drafts {
+			padding: 16px;
+		}
+
+		.columns {
+			flex-direction: column;
+		}
 	}
 </style>
