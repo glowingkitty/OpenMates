@@ -981,7 +981,7 @@
     },
     "storage-billing": {
       "list_settings": {},
-      "migration_through": "0071_storage_billing_team.sql",
+      "migration_through": "0088_storage_warning_units_expiry.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -1474,7 +1474,8 @@
     "0081_chat_recovery_producers.sql",
     "0085_legacy_protocol_state_check.sql",
     "0086_embed_epoch_check.sql",
-    "0087_reconcile_per_reservation.sql"
+    "0087_reconcile_per_reservation.sql",
+    "0088_storage_warning_units_expiry.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

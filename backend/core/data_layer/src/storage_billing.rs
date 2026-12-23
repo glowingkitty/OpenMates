@@ -1,8 +1,9 @@
-//! Personal and Team storage billing operations (freeze, debt, charge, warnings, receipts, close).
+//! Personal and Team storage billing operations (freeze, debt, charge, warnings, receipts, unit selection, expiry, close).
 //!
 //! Port of the storage billing operations of the sub-chat orchestration Directus
 //! extension. All validation, locking and billing rules live in the SECURITY
-//! DEFINER SQL functions of migration 0070; this module only authenticates the
+//! DEFINER SQL functions of migrations 0070 (personal), 0071 (Team) and 0088 (warning
+//! unit selection and storage expiry, both owner kinds); this module only authenticates the
 //! caller, picks the function from a fixed allowlist and maps `OMxxx` errors.
 
 use std::sync::Arc;
@@ -103,6 +104,26 @@ const OPERATIONS: &[(&str, &str)] = &[
     (
         "inspect_team_storage_expiry",
         "SELECT public.openmates_inspect_team_storage_expiry($1)",
+    ),
+    (
+        "freeze_storage_warning_units",
+        "SELECT public.openmates_freeze_storage_warning_units($1)",
+    ),
+    (
+        "list_storage_warning_units",
+        "SELECT public.openmates_list_storage_warning_units($1)",
+    ),
+    (
+        "apply_storage_expiry",
+        "SELECT public.openmates_apply_storage_expiry($1)",
+    ),
+    (
+        "freeze_team_storage_warning_units",
+        "SELECT public.openmates_freeze_team_storage_warning_units($1)",
+    ),
+    (
+        "apply_team_storage_expiry",
+        "SELECT public.openmates_apply_team_storage_expiry($1)",
     ),
 ];
 

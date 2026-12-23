@@ -502,7 +502,7 @@ AREAS = {
         "directus": {"OPENMATES_STORAGE_METERING_BACKEND": "directus"},
     },
     "storage-billing": {
-        "migration_through": "0071_storage_billing_team.sql",
+        "migration_through": "0088_storage_warning_units_expiry.sql",
         "workloads": (
             Workload("openmates_storage_billing", "om_data_storage_billing",
                      "OPENMATES_DATA_STORAGE_BILLING_DATABASE_URL", "OPENMATES_DATA_STORAGE_BILLING_TOKEN"),
