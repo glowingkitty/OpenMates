@@ -3472,6 +3472,9 @@ def run_action(action: str):
         if os.environ.get("CI_DATA_LAYER") == "rust":
             ci_data_layer = load_data_layer_module()
             ci_data_layer.verify(compose)
+            # Directus is stopped on purpose in this run (verify refuses it
+            # running); the Rust data layer is the required store instead.
+            required = [name for name in required if name != "cms"] + [ci_data_layer.SERVICE]
         worker_benchmark = selected_worker_benchmark(os.environ)
         benchmark_workers = benchmark.layout(worker_benchmark) if worker_benchmark else {}
         if worker_benchmark:
