@@ -74,10 +74,6 @@ def test_data_layer_sees_the_cms_runtime_settings_but_not_its_secrets():
 
 def test_enable_orders_steps_and_prints_marker(tmp_path, capsys):
     source = tmp_path
-    migrations = source / "backend/core/data_layer/migrations"
-    migrations.mkdir(parents=True)
-    (migrations / "0002_b.sql").write_text("SELECT 2;")
-    (migrations / "0001_a.sql").write_text("SELECT 1;")
     sql, calls, written = [], [], []
 
     def run_sql(text, single):
@@ -88,7 +84,10 @@ def test_enable_orders_steps_and_prints_marker(tmp_path, capsys):
         profile(), str(source),
         compose=lambda *a, **k: calls.append(a), write_profile=written.append, run_sql=run_sql, environ={},
     )
-    assert [text for text, single in sql[:2]] == ["SELECT 1;", "SELECT 2;"]
+    migrate = [call for call in calls if call[0] == "run"]
+    assert len(migrate) == 1 and migrate[0][-2:] == ("data-layer", "migrate")
+    assert "/usr/local/bin/openmates-schema" in migrate[0]
+    assert not any(text.startswith("SELECT") and single for text, single in sql)
     assert areas == len(data_layer_dev.AREAS) and written
     assert calls[0][:2] == ("build", "data-layer") and "--force-recreate" in calls[-1]
     # The one-shot setup containers must not be recreated with the services.

@@ -166,25 +166,39 @@ def apply_profile(profile: dict, plan: dict, source: str) -> list[str]:
     return targets
 
 
+def owner_url(profile: dict) -> str:
+    """Owner connection of the throwaway isolated database, for the schema job only."""
+    env = profile["services"].get("cms-database", {}).get("environment") or {}
+    user, password, name = (env.get(key, "openmates") for key in ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"))
+    return f"postgres://{user}:{password}@{DB_HOST}/{name}"
+
+
 def enable(profile: dict, source: str, *, compose, write_profile, run_sql, environ) -> int:
-    """Provision, start and route; returns the number of areas on Rust."""
-    for migration in sorted(Path(source, "backend/core/data_layer/migrations").glob("*.sql")):
-        run_sql(migration.read_text(), True)
+    """Provision, start and route; returns the number of areas on Rust.
+
+    The schema comes from ``openmates-schema migrate`` in the freshly built data-layer image
+    (committed baseline, ``/migrations``, receipts in ``openmates_schema``), not from psql.
+    """
     plan = build_plan()
-    for statement in plan["sql"]:
-        run_sql(statement, False)
     email = profile["services"]["api"].get("environment", {}).get("DATABASE_ADMIN_EMAIL", "")
     if not email:
         raise RuntimeError("The CMS service actor is missing from the isolated API environment")
+    targets = apply_profile(profile, plan, source)
+    write_profile(profile)
+    compose("build", SERVICE, timeout=900)
+    compose(
+        "run", "--rm", "--no-deps", "-T", "--entrypoint", "/usr/local/bin/openmates-schema",
+        "-e", f"OPENMATES_SCHEMA_DATABASE_URL={owner_url(profile)}", SERVICE, "migrate",
+        timeout=900,
+    )
+    for statement in plan["sql"]:
+        run_sql(statement, False)
     if run_sql(audit_identity_sql(email), False).strip() != "1":
         raise RuntimeError("The CMS service actor did not resolve to one active account")
     if RETENTION_AREA in data_layer_dev.AREAS:
         run_sql(
             "UPDATE public.openmates_chat_sync_retention SET use_rust = true WHERE singleton;", False
         )
-    targets = apply_profile(profile, plan, source)
-    write_profile(profile)
-    compose("build", SERVICE, timeout=900)
     compose("up", "-d", "--no-build", "--no-deps", SERVICE, timeout=120)
     # --no-deps: the stack is already up; without it compose also recreates the
     # one-shot setup containers (cms-setup, vault-init), which fail on a rerun.

@@ -94,22 +94,21 @@ def test_voice_switch_is_refused_while_chat_is_on_directus(tmp_path, monkeypatch
         helper.switch("voice", "rust", "s1", dry_run=True)
 
 
-def test_migration_ledger_refuses_a_changed_applied_file(tmp_path, monkeypatch):
-    migrations = tmp_path / "migrations"
-    migrations.mkdir()
-    (migrations / "0001_a.sql").write_text("SELECT 1;")
-    ledger = tmp_path / "ledger.json"
+def test_apply_migrations_runs_the_schema_tool_and_reports_applied_files(monkeypatch):
     calls = []
-    monkeypatch.setattr(helper, "MIGRATIONS", migrations)
-    monkeypatch.setattr(helper, "LEDGER", ledger)
-    monkeypatch.setattr(helper, "psql", lambda sql, single_transaction=False: calls.append(sql) or "")
-    assert helper.apply_migrations() == ["0001_a.sql"]
-    assert helper.apply_migrations() == []
-    assert calls == ["SELECT 1;"]
-    (migrations / "0001_a.sql").write_text("SELECT 2;")
-    with pytest.raises(RuntimeError, match="changed after it was applied"):
-        helper.apply_migrations()
 
+    def fake(args, **kwargs):
+        calls.append((args, kwargs.get("env")))
+        if args[1] == "exec":
+            return "owner\nsecret\nopenmates"
+        return "adopted an existing database\napplied 0105_x.sql\nschema is current: 1 applied, 0 recorded\n"
+
+    monkeypatch.setattr(helper, "_docker_output", fake)
+    monkeypatch.setenv("OPENMATES_DATA_LAYER_IMAGE", "data-layer:test")
+    assert helper.apply_migrations() == ["0105_x.sql"]
+    args, env = calls[-1]
+    assert args[-2:] == ["data-layer:test", "migrate"] or args[-3:] == ["data-layer:test", "migrate"][-3:]
+    assert "secret" not in " ".join(args) and "secret" in env["OPENMATES_SCHEMA_DATABASE_URL"]
 
 def _root_env(tmp_path, monkeypatch, **switches):
     """Root env with chat fully on Rust, overridden by ``switches``."""
@@ -258,17 +257,14 @@ def test_switch_to_rust_is_refused_while_a_migration_is_not_applied(tmp_path, mo
         helper.switch("writes", "rust", "s1", dry_run=True)
 
 
-def test_pending_migrations_lists_files_missing_from_the_ledger(tmp_path, monkeypatch):
+def test_pending_migrations_lists_files_missing_from_the_database_ledger(tmp_path, monkeypatch):
     migrations = tmp_path / "migrations"
     migrations.mkdir()
     for name in ("0001_a.sql", "0002_b.sql"):
         (migrations / name).write_text("SELECT 1;")
-    ledger = tmp_path / "ledger.json"
-    ledger.write_text('{"0001_a.sql": "x"}')
     monkeypatch.setattr(helper, "MIGRATIONS", migrations)
-    monkeypatch.setattr(helper, "LEDGER", ledger)
+    monkeypatch.setattr(helper, "psql", lambda sql, **k: "1")
     assert helper.pending_migrations() == ["0002_b.sql"]
-
 
 def test_area_catalog_is_current_and_lists_every_migration():
     assert helper.catalog(write=False), "run: python3 scripts/data_layer_dev.py catalog --write"

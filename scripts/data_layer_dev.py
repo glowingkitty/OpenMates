@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Provision the private Rust data service on the dev host and switch areas to it.
 
-``provision --area chat`` applies ``backend/core/data_layer/migrations/*.sql``
-that were not applied yet to the dev database as its owner (one transaction
-per file, recorded with its SHA-256 in a host-only ledger; a changed applied
-file is refused). It then creates one login per workload of the area, grants
+``provision --area chat`` runs ``openmates-schema migrate`` from the data-layer
+image against the dev database as its owner: it adopts a database that predates
+the tool and applies ``backend/core/data_layer/migrations/*.sql`` not yet recorded
+in ``openmates_schema.migrations`` (one transaction, SHA-256 receipts; a changed
+applied file is refused). It then creates one login per workload of the area, grants
 the login its access group and writes the host-only credentials: database URLs
 to the data-layer env file (mode 600, read only by the ``data-layer`` container)
 and service tokens plus ``OPENMATES_DATA_URL`` to the root ``.env``, which the
@@ -49,7 +50,6 @@ Dev host only: production and self-host keep their own deployment paths.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -67,7 +67,6 @@ REPO = Path(__file__).resolve().parents[1]
 MIGRATIONS = REPO / "backend" / "core" / "data_layer" / "migrations"
 ROOT_ENV = Path(os.environ.get("OPENMATES_ROOT_ENV", "/home/superdev/projects/OpenMates/.env"))
 DATA_ENV = Path(os.environ.get("OPENMATES_DATA_ENV_FILE", "/home/superdev/.config/openmates/data-layer.env"))
-LEDGER = DATA_ENV.with_name("data-layer-migrations.json")
 DB_CONTAINER = "cms-database"
 DB_HOST = "cms-database:5432"
 SERVICE_URL = "http://data-layer:8073/"
@@ -798,28 +797,59 @@ def psql(sql: str, *, single_transaction: bool = False) -> str:
     return result.stdout
 
 
+def _docker_output(args: list[str], **kwargs) -> str:
+    result = subprocess.run(args, text=True, capture_output=True, timeout=kwargs.pop("timeout", 60), check=False, **kwargs)
+    if result.returncode:
+        stderr = re.sub(r"postgres://[^\s@]*@", "postgres://<redacted>@", result.stderr.strip())
+        raise RuntimeError(f"{args[1]} failed: {stderr[-600:]}")
+    return result.stdout
+
+
+def schema_image() -> str:
+    """Image that ships `openmates-schema`, its baseline and migrations (the data-layer image)."""
+    if configured := os.environ.get("OPENMATES_DATA_LAYER_IMAGE"):
+        return configured
+    names = _docker_output(["docker", "ps", "--filter", f"label=com.docker.compose.project={CORE_PROJECT}",
+                            "--filter", "label=com.docker.compose.service=data-layer", "--format", "{{.Image}}"])
+    image = names.split()[0] if names.split() else ""
+    if not image:
+        raise RuntimeError("The data-layer image is unknown; set OPENMATES_DATA_LAYER_IMAGE")
+    return image
+
+
 def apply_migrations() -> list[str]:
-    """Apply new migration files in name order and record their hashes."""
-    ledger = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {}
-    applied = []
-    for migration in sorted(MIGRATIONS.glob("*.sql")):
-        digest = hashlib.sha256(migration.read_bytes()).hexdigest()
-        if migration.name in ledger:
-            if ledger[migration.name] != digest:
-                raise RuntimeError(f"{migration.name} changed after it was applied; add a new migration instead")
-            continue
-        psql(migration.read_text(), single_transaction=True)
-        ledger[migration.name] = digest
-        LEDGER.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        LEDGER.write_text(json.dumps(ledger, indent=1, sort_keys=True) + "\n")
-        applied.append(migration.name)
-    return applied
+    """Run `openmates-schema migrate` from the data-layer image; returns the files it applied."""
+    credentials = _docker_output(
+        ["docker", "exec", DB_CONTAINER, "sh", "-c",
+         'printf "%s\\n%s\\n%s" "$POSTGRES_USER" "$POSTGRES_PASSWORD" "$POSTGRES_DB"'],
+    ).split("\n")
+    if len(credentials) != 3 or not all(credentials):
+        raise RuntimeError("The database owner settings are missing")
+    user, password, name = credentials
+    # The URL travels in the environment only; the container shares the database network namespace.
+    env = {**os.environ, "OPENMATES_SCHEMA_DATABASE_URL": f"postgres://{user}:{password}@127.0.0.1:5432/{name}"}
+    output = _docker_output(
+        ["docker", "run", "--rm", "--network", f"container:{DB_CONTAINER}", "-e", "OPENMATES_SCHEMA_DATABASE_URL",
+         "-e", "SELF_HOST_SIGNUP_MODE", "--entrypoint", "/usr/local/bin/openmates-schema", schema_image(), "migrate"],
+        env=env, timeout=900,
+    )
+    print(output.strip())
+    return [line.split(" ", 1)[1] for line in output.splitlines() if line.startswith("applied ")]
+
+
+def recorded_versions() -> set[int]:
+    """Migration numbers the database ledger (`openmates_schema.migrations`) holds."""
+    rows = psql(
+        "SELECT CASE WHEN to_regclass('openmates_schema.migrations') IS NULL THEN '' "
+        "ELSE (SELECT coalesce(string_agg(version::text, ','), '') FROM openmates_schema.migrations) END;"
+    ).strip()
+    return {int(item) for item in rows.split(",") if item}
 
 
 def pending_migrations() -> list[str]:
-    """Migration files the host ledger has not recorded as applied yet."""
-    ledger = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {}
-    return [m.name for m in sorted(MIGRATIONS.glob("*.sql")) if m.name not in ledger]
+    """Migration files the database ledger has not recorded as applied yet."""
+    known = recorded_versions()
+    return [m.name for m in sorted(MIGRATIONS.glob("*.sql")) if int(m.name.split("_", 1)[0]) not in known]
 
 
 def provision_audit_identity(root_env: dict[str, str]) -> None:
@@ -1044,10 +1074,10 @@ def status() -> None:
     """Show switches and configured workloads without any secret value."""
     root_env = read_env(ROOT_ENV)
     data_env = read_env(DATA_ENV)
-    ledger = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {}
+    known = recorded_versions()
     for area, config in AREAS.items():
         switches = {k: root_env.get(k, "(unset: directus)") for k in config["directus"]}
-        if area == "chat-sync-retention" and config["migration_through"] in ledger:
+        if area == "chat-sync-retention" and int(config["migration_through"].split("_", 1)[0]) in known:
             switches["backend"] = psql(
                 "SELECT CASE WHEN use_rust THEN 'rust' ELSE 'directus' END "
                 "FROM public.openmates_chat_sync_retention WHERE singleton;"
@@ -1058,7 +1088,7 @@ def status() -> None:
                 not workload.token_env or bool(root_env.get(workload.token_env))
             )
             print(f"  {workload.login}: {'configured' if configured else 'not configured'}")
-    print(f"migrations recorded: {len(ledger)} of {len(list(MIGRATIONS.glob('*.sql')))}")
+    print(f"migrations recorded: {len(known)} of {len(list(MIGRATIONS.glob('*.sql')))}")
 
 
 CATALOG = REPO / "config" / "data-layer-areas.json"
