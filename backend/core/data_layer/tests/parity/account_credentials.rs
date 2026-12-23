@@ -55,19 +55,27 @@ async fn columns(parity: &Parity, account: &str) -> Vec<serde_json::Value> {
 async fn email_change_matches_directus_and_password_verifies() {
     let parity = Parity::connect().await;
     cleanup(&parity, PREFIX).await;
-    let hashed = "ab".repeat(32);
     let password = runtime_password("new");
-    let patch = json!({
-        "email": format!("{}@example.com", &hashed[..64]),
-        "password": password,
-        "hashed_email": hashed,
-        "encrypted_email_address": "fixture:opaque-address",
-        "encrypted_email_with_master_key": "fixture:opaque-master",
-    });
+    // Email is unique per account, so each fixture account moves to its own hashed email
+    // and the rows are compared with those two derived columns checked separately.
+    let patch_for = |hashed: &str| {
+        json!({
+            "email": format!("{}@example.com", &hashed[..64]),
+            "password": password,
+            "hashed_email": hashed,
+            "encrypted_email_address": "fixture:opaque-address",
+            "encrypted_email_with_master_key": "fixture:opaque-master",
+        })
+    };
+    let (legacy_hash, rust_hash) = ("ab".repeat(32), "cd".repeat(32));
     let legacy = new_account(&parity, PREFIX, "email-directus").await;
     let rust = new_account(&parity, PREFIX, "email-rust").await;
     let sent = parity
-        .directus_admin(Method::PATCH, &format!("/users/{legacy}"), &patch)
+        .directus_admin(
+            Method::PATCH,
+            &format!("/users/{legacy}"),
+            &patch_for(&legacy_hash),
+        )
         .await;
     assert_eq!(sent.status, 200, "Directus {}", sent.body);
     let reply = parity
@@ -75,13 +83,22 @@ async fn email_change_matches_directus_and_password_verifies() {
             Method::PATCH,
             &format!("/internal/v1/{ROUTE}/{rust}"),
             TOKEN,
-            &patch,
+            &patch_for(&rust_hash),
         )
         .await;
     assert_eq!(reply.status, 204, "Rust {}", reply.body);
+    let without_identity = |mut rows: Vec<serde_json::Value>, hashed: &str| {
+        let row = rows[0].as_object_mut().expect("account row");
+        assert_eq!(row.remove("hashed_email"), Some(json!(hashed)));
+        assert_eq!(
+            row.remove("email"),
+            Some(json!(format!("{}@example.com", &hashed[..64])))
+        );
+        rows
+    };
     assert_eq!(
-        columns(&parity, &legacy).await,
-        columns(&parity, &rust).await
+        without_identity(columns(&parity, &legacy).await, &legacy_hash),
+        without_identity(columns(&parity, &rust).await, &rust_hash)
     );
     // Salts differ, so both verifiers are checked against the password, not compared.
     assert!(verifies(&verifier(&parity, &legacy).await, &password));
@@ -93,7 +110,8 @@ async fn email_change_matches_directus_and_password_verifies() {
         revisions(&parity, &rust).await
     );
     // The changed email no longer matches the cleanup prefix, so remove by the new address.
-    cleanup_changed_email(&parity, &hashed).await;
+    cleanup_changed_email(&parity, &legacy_hash).await;
+    cleanup_changed_email(&parity, &rust_hash).await;
     cleanup(&parity, PREFIX).await;
 }
 

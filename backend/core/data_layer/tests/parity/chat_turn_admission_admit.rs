@@ -121,7 +121,17 @@ fn structural(mut reply: Value) -> Value {
 
 async fn rows(parity: &Parity) -> Value {
     json!({
-        "chats": parity.rows(&format!("SELECT * FROM chats WHERE id = '{CHAT}'")).await,
+        // Both runs stamp updated_at and last_edited_overall_timestamp with the current
+        // second and can straddle one, so fresh stamps compare as "now".
+        "chats": parity.rows(&format!(
+            "SELECT to_jsonb(c) || (SELECT coalesce(jsonb_object_agg(k, CASE
+                     WHEN jsonb_typeof(to_jsonb(c) -> k) = 'number'
+                      AND abs(extract(epoch FROM now()) - (to_jsonb(c) ->> k)::numeric) < 120
+                     THEN '\"now\"'::jsonb ELSE to_jsonb(c) -> k END), '{{}}'::jsonb)
+                   FROM unnest(ARRAY['updated_at', 'last_edited_overall_timestamp']) AS k
+                   WHERE to_jsonb(c) ? k) AS c
+             FROM chats c WHERE id = '{CHAT}'"
+        )).await,
         "messages": parity.rows(&format!("SELECT to_jsonb(m) - 'id' AS m FROM messages m WHERE chat_id = '{CHAT}'")).await,
         "preflights": parity.rows(&format!("SELECT to_jsonb(p) - ARRAY['id','prepared_at','expires_at','enqueued_at','inference_task_id','billing_identity','outbox_id'] AS p FROM chat_turn_preflights p WHERE chat_id = '{CHAT}'")).await,
         "outbox": parity.rows(&format!("SELECT to_jsonb(o) - ARRAY['id','preflight_id','created_at','inference_task_id','billing_identity'] AS o FROM chat_inference_outbox o WHERE chat_id = '{CHAT}'")).await,
