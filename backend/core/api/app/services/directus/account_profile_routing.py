@@ -29,7 +29,7 @@ _SETTINGS_FIELDS = frozenset({
     "push_notification_banner_shown", "storage_used_bytes", "default_ai_model_simple",
     "default_ai_model_complex", "default_ai_model_most_demanding",
     "consent_withdrawal_waiver_timestamp", "consent_mates_default_settings",
-    "consent_privacy_and_apps_default_settings", "default_app_skill_models",
+    "consent_privacy_and_apps_default_settings", "default_app_skill_models", "ui_font",
 })
 _BILLING_FIELDS = frozenset({
     "encrypted_credit_balance", "encrypted_gifted_credits_for_signup", "gifted_credits_for_signup",
@@ -40,7 +40,7 @@ _BILLING_FIELDS = frozenset({
     "encrypted_auto_topup_last_triggered", "payment_tier", "encrypted_current_month_spending_eur",
     "current_month_start_timestamp", "chargeback_count", "last_chargeback_date",
     "consecutive_months_without_chargeback", "last_successful_payment_date",
-    "encrypted_invoice_counter", "is_test_account",
+    "encrypted_invoice_counter", "is_test_account", "subscription_billing_day_preference",
 })
 _SAFETY_FIELDS = frozenset({
     "safety_suspension_state", "safety_suspended_until", "safety_suspension_category",

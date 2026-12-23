@@ -92,7 +92,17 @@ fn structural(mut reply: Value) -> Value {
 
 async fn rows(parity: &Parity) -> Value {
     json!({
-        "chats": parity.rows(&format!("SELECT * FROM chats WHERE id = '{CHAT}'")).await,
+        // Both stacks stamp these two columns with the current second, and the two runs can
+        // straddle a second boundary; a fresh stamp compares as "now", a fixture value exactly.
+        "chats": parity.rows(&format!(
+            "SELECT to_jsonb(c) || (SELECT coalesce(jsonb_object_agg(k, CASE
+                     WHEN jsonb_typeof(to_jsonb(c) -> k) = 'number'
+                      AND abs(extract(epoch FROM now()) - (to_jsonb(c) ->> k)::numeric) < 120
+                     THEN '\"now\"'::jsonb ELSE to_jsonb(c) -> k END), '{{}}'::jsonb)
+                   FROM unnest(ARRAY['updated_at', 'last_edited_overall_timestamp']) AS k
+                   WHERE to_jsonb(c) ? k) AS c
+             FROM chats c WHERE id = '{CHAT}'"
+        )).await,
         "messages": parity.rows(&format!("SELECT to_jsonb(m) - 'id' AS m FROM messages m WHERE chat_id = '{CHAT}'")).await,
         "preflights": parity.rows(&format!("SELECT to_jsonb(p) - ARRAY['id','prepared_at','expires_at'] AS p FROM chat_turn_preflights p WHERE chat_id = '{CHAT}'")).await,
     })

@@ -3884,8 +3884,10 @@ async def payment_webhook(
                                         encrypted_restored, _ = await encryption_service.encrypt_with_user_key(
                                             str(restored_credits), refund_fail_vault_key_id
                                         )
+                                        # The balance column is encrypted_credit_balance; the old key had no
+                                        # column, so the restore lived only in the cache until it expired.
                                         await directus_service.update_user(refund_fail_user_id, {
-                                            "encrypted_credits": encrypted_restored
+                                            "encrypted_credit_balance": encrypted_restored
                                         })
 
                                         # Update in cache

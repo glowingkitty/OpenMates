@@ -2,6 +2,11 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# Derived flags callers put in the cached account that have no account column. The CMS
+# dropped them silently on write; the Rust account writers refuse unknown fields, so they
+# stay cache-only here (2FA is enabled when encrypted_tfa_secret is set).
+_CACHE_ONLY_FIELDS = frozenset({"tfa_enabled"})
+
 async def update_user(self, user_id: str, update_data: dict) -> bool:
     """
     Update a user's data in Directus using the centralized _make_api_request method.
@@ -50,10 +55,13 @@ async def update_user(self, user_id: str, update_data: dict) -> bool:
     routing = {"account_profile_write": True} if has_account_writer else {}
     
     # _make_api_request returns the response object on success, or None on failure.
+    stored_fields = {key: value for key, value in update_data.items() if key not in _CACHE_ONLY_FIELDS}
+    if not stored_fields:
+        return True
     response_obj = await self._make_api_request(
         "PATCH",
         url,
-        json=update_data,
+        json=stored_fields,
         **routing,
     )
 

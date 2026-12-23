@@ -1,5 +1,13 @@
 SET LOCAL search_path TO pg_catalog;
 
+-- Two account settings the backend has always written had no column, so Directus dropped
+-- them silently and they lived only in the cache: the UI font and the subscription billing
+-- day preference (the payment provider's billing anchor already follows it). Both become
+-- real nullable text columns; an account without a value reads the same default as before.
+ALTER TABLE public.directus_users ADD COLUMN IF NOT EXISTS ui_font character varying(64);
+ALTER TABLE public.directus_users
+    ADD COLUMN IF NOT EXISTS subscription_billing_day_preference character varying(32);
+
 -- Settings fields join the security-metadata allow-list so one request that mixes
 -- 2FA, recovery-key or notification-email fields with last_opened or settings stays
 -- one atomic write. The three consent and default-model columns written by the
@@ -40,6 +48,7 @@ BEGIN
         'default_ai_model_simple', 'default_ai_model_complex', 'default_ai_model_most_demanding',
         'consent_withdrawal_waiver_timestamp',
         'consent_mates_default_settings', 'consent_privacy_and_apps_default_settings', 'default_app_skill_models',
+        'ui_font',
         'language', 'darkmode', 'timezone', 'last_online_timestamp', 'encrypted_username', 'hashed_username',
         'encrypted_profileimage_url', 'profile_image_s3_key', 'encrypted_profile_image_aes_key',
         'profile_image_aes_nonce', 'recommendations_enabled', 'follow_up_suggestions_enabled',
@@ -139,6 +148,7 @@ BEGIN
         'default_ai_model_simple', 'default_ai_model_complex', 'default_ai_model_most_demanding',
         'consent_withdrawal_waiver_timestamp',
         'consent_mates_default_settings', 'consent_privacy_and_apps_default_settings', 'default_app_skill_models',
+        'ui_font',
         'language', 'darkmode', 'timezone', 'last_online_timestamp', 'encrypted_username', 'hashed_username',
         'encrypted_profileimage_url', 'profile_image_s3_key', 'encrypted_profile_image_aes_key',
         'profile_image_aes_nonce', 'recommendations_enabled', 'follow_up_suggestions_enabled',
@@ -238,6 +248,7 @@ BEGIN
         'current_month_start_timestamp', 'chargeback_count', 'last_chargeback_date',
         'consecutive_months_without_chargeback', 'last_successful_payment_date',
         'encrypted_invoice_counter', 'is_test_account',
+        'subscription_billing_day_preference',
         'last_opened', 'signup_completed', 'learning_mode_enabled', 'learning_mode_failed_attempts',
         'email_notifications_enabled', 'email_notification_preferences',
         'email_notification_preference_choices', 'backup_reminder_interval_days',
@@ -248,6 +259,7 @@ BEGIN
         'default_ai_model_simple', 'default_ai_model_complex', 'default_ai_model_most_demanding',
         'consent_withdrawal_waiver_timestamp',
         'consent_mates_default_settings', 'consent_privacy_and_apps_default_settings', 'default_app_skill_models',
+        'ui_font',
         'language', 'darkmode', 'timezone', 'last_online_timestamp', 'encrypted_username', 'hashed_username',
         'encrypted_profileimage_url', 'profile_image_s3_key', 'encrypted_profile_image_aes_key',
         'profile_image_aes_nonce', 'recommendations_enabled', 'follow_up_suggestions_enabled',

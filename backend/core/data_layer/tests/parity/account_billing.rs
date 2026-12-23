@@ -123,6 +123,7 @@ async fn billing_writes_match_directus() {
             "subscription_status": "active",
             "subscription_credits": 1000,
             "payment_tier": 2,
+            "subscription_billing_day_preference": "first_of_month",
             "auto_topup_low_balance_enabled": true,
         }),
     )

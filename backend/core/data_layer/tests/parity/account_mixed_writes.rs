@@ -75,6 +75,7 @@ async fn settings_route_takes_consent_and_default_models() {
             "consent_mates_default_settings": "2026-01-01T00:00:00Z",
             "consent_privacy_and_apps_default_settings": "2026-01-02T00:00:00Z",
             "default_app_skill_models": {"web.search": "provider/model-a", "images.generate": "provider/model-b"},
+            "ui_font": "fixture-font",
         }),
     )
     .await;

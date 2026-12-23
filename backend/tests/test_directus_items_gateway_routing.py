@@ -468,3 +468,47 @@ def test_settings_fields_stay_on_cms_without_settings_writer():
         object(), f"{_ORIGIN}/users/{_ACCOUNT}", _ORIGIN, {"last_opened": "/chats/x"}, settings_client=object(),
     )
     assert gateway is not None and gateway[1] == f"/internal/v1/account-settings/{_ACCOUNT}"
+
+
+class _CacheStub:
+    USER_KEY_PREFIX = "user:"
+    USER_TTL = 60
+
+    def __init__(self):
+        self.values = {}
+
+    async def get(self, key):
+        return self.values.get(key)
+
+    async def set(self, key, value, ttl=None):
+        self.values[key] = value
+
+    async def delete(self, key):
+        self.values.pop(key, None)
+
+
+class _AccountWriterStub:
+    base_url = "http://cms"
+    _account_profile_client = object()
+
+    def __init__(self):
+        self.cache = _CacheStub()
+        self.sent = []
+
+    async def _make_api_request(self, method, url, json=None, **_routing):
+        self.sent.append(json)
+        return httpx.Response(204)
+
+
+@pytest.mark.asyncio
+async def test_update_user_keeps_cache_only_flags_out_of_the_account_write():
+    from backend.core.api.app.services.directus.user.update_user import update_user
+
+    service = _AccountWriterStub()
+    assert await update_user(service, "u1", {"encrypted_tfa_secret": "OMI.x", "tfa_enabled": True})
+    assert service.sent == [{"encrypted_tfa_secret": "OMI.x"}]
+    assert service.cache.values["user:u1"]["tfa_enabled"] is True
+
+    assert await update_user(service, "u1", {"tfa_enabled": False})
+    assert service.sent == [{"encrypted_tfa_secret": "OMI.x"}]
+    assert service.cache.values["user:u1"]["tfa_enabled"] is False
