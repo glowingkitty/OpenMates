@@ -119,6 +119,8 @@ EVERYDAY_WRITE_COLLECTIONS = FILES_COLLECTIONS + "," + ",".join("""
     user_plan_revisions user_plans user_plan_verification_runs user_plan_verifications
     user_task_execution_contexts user_task_key_wrappers user_work_dependencies webhooks
     workspace_change_archives signup_funnel_daily workflow_chat_deliveries daily_inspiration_defaults
+    account_imports browser_runs cold_archive_manifests cold_archive_parts embed_diffs
+    live_item_snapshots team_data_exports user_task_archives
 """.split())
 WORKFLOW_WRITE_COLLECTIONS = (
     "workflow_assistant_proposals,workflow_chat_notifications,workflow_encrypted_blobs,workflow_input_events,"
@@ -201,11 +203,11 @@ AREAS = {
         "directus": {"OPENMATES_DATA_ITEMS_COLLECTIONS": FILES_COLLECTIONS},
     },
     "writes": {
-        # Writes of the remaining everyday tables (migrations 0016-0018, Projects and
-        # archive rollout markers included); billing records, server admins and
-        # /users stay Directus writes.
+        # Writes of the remaining everyday tables (migrations 0016-0018 and 0097,
+        # Projects and archive rollout markers included); billing records, server
+        # admins and /users stay with their own workloads.
         "requires": ("reads", "rust"),
-        "migration_through": "0024_items_write_accountability.sql",
+        "migration_through": "0097_items_gateway_remaining_writer.sql",
         "workloads": (
             Workload("openmates_items_writer", "om_data_items_write",
                      "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),

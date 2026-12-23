@@ -51,6 +51,9 @@ WRITE_COLLECTIONS = (
     "workspace_change_archives",
     # Daily signup funnel counters and workflow chat deliveries.
     "signup_funnel_daily", "workflow_chat_deliveries", "daily_inspiration_defaults",
+    # Migration 0097: the last everyday tables written through Directus REST.
+    "account_imports", "browser_runs", "cold_archive_manifests", "cold_archive_parts", "embed_diffs",
+    "live_item_snapshots", "team_data_exports", "user_task_archives",
     # Workflow repository and notification outbox item mutations.
     "workflow_assistant_proposals", "workflow_chat_notifications", "workflow_encrypted_blobs", "workflow_input_events",
     "workflow_input_mutations", "workflow_input_sessions", "workflow_runs",
