@@ -161,7 +161,9 @@ def test_async_cleanup_aborts_before_workflows_archive_or_content(monkeypatch) -
     directus = SimpleNamespace(ensure_auth_token=AsyncMock(return_value=True))
     cleanup = _actual_function(
         "backend/core/api/app/tasks/persistence_tasks.py", "_async_persist_delete_chat",
-        {"logger": logging.getLogger(__name__), "DirectusService": lambda: directus},
+        {"logger": logging.getLogger(__name__), "DirectusService": lambda: directus,
+         # Credential prefetch for the Rust items gateway runs before the fence.
+         "prefetch_legacy_credentials": AsyncMock()},
     )
     with pytest.raises(ChatRecoveryProtocolError) as rejected:
         asyncio.run(cleanup(USER_ID, CHAT_ID))

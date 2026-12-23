@@ -466,6 +466,15 @@ def request(url, data=None, token=None):
 CMS_FIXTURE_BASE = "http://localhost:8055"
 
 
+def rust_data_layer(profile: dict) -> bool:
+    """Whether this stack runs on the Rust data layer with Directus stopped.
+
+    Read from the stack profile, not the step environment: the workflow sets
+    CI_DATA_LAYER only for the step that starts the backend.
+    """
+    return load_data_layer_module().SERVICE in profile["services"]
+
+
 class FixtureStore:
     """Harness fixture reads and writes against the store this run uses.
 
@@ -476,7 +485,7 @@ class FixtureStore:
 
     def __init__(self, profile: dict):
         self.profile = profile
-        self.rust = os.environ.get("CI_DATA_LAYER") == "rust"
+        self.rust = rust_data_layer(profile)
         self.cms_token = None if self.rust else cms_admin_token(profile)
 
     def request(self, path: str, data=None):
@@ -492,7 +501,7 @@ class FixtureStore:
 
 def cms_admin_token(profile: dict) -> str:
     """Authenticate fixture writes using this runner's generated CMS identity."""
-    if os.environ.get("CI_DATA_LAYER") == "rust":
+    if rust_data_layer(profile):
         raise RuntimeError(
             "This fixture still writes through Directus, which the Rust data layer run "
             "stopped; route it through FixtureStore"
