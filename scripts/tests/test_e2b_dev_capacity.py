@@ -23,6 +23,8 @@ def state(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(cap.host_load_guard, "state_dir", lambda: tmp_path)
     for name, _ in cap.ENV_OVERRIDES.values():
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("OPENMATES_CHAT_ID", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     return tmp_path
 
 
@@ -63,3 +65,32 @@ def test_daily_budget_stops_new_runs(monkeypatch) -> None:
     assert cost == pytest.approx(240 * (8 * 0.000014 + 8 * 0.0000045))
     assert cap.spent_today()["runs"] == 1
     assert cap.budget_exhausted() is not None
+
+
+def test_one_project_holds_at_most_half_of_the_dev_slots(state: Path, monkeypatch) -> None:
+    monkeypatch.setenv("OPENMATES_E2B_TEAM_LIMIT", "10")  # 7 dev slots, 3 per project
+    monkeypatch.setattr(cap, "caller_project", lambda cwd=None: "alpha")
+    held = [cap.try_acquire(f"a{n}") for n in range(4)]
+    assert [slot is not None for slot in held] == [True, True, True, False]
+    monkeypatch.setattr(cap, "caller_project", lambda cwd=None: "beta")
+    assert cap.try_acquire("b0") is not None
+
+
+def test_priority_chats_get_reserved_slots_and_no_project_cap(state: Path, monkeypatch) -> None:
+    monkeypatch.setenv("OPENMATES_E2B_TEAM_LIMIT", "10")
+    monkeypatch.setattr(cap, "caller_project", lambda cwd=None: "alpha")
+    others = [cap.try_acquire(f"a{n}") for n in range(3)]
+    monkeypatch.setattr(cap, "caller_project", lambda cwd=None: "beta")
+    others += [cap.try_acquire(f"b{n}") for n in range(3)]
+    monkeypatch.setattr(cap, "caller_project", lambda cwd=None: "gamma")
+    others += [cap.try_acquire("c0")]
+    assert all(others) and cap.try_acquire("c1") is None  # the dev share is full
+    (state / "e2b-priority.json").write_text(json.dumps({"chats": ["79d51c2f"]}))
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "79d51c2f-aaaa")
+    slot = cap.try_acquire("payments")
+    assert slot is not None and slot.index >= 7
+
+
+def test_project_comes_from_the_working_directory() -> None:
+    assert cap.caller_project("/home/superdev/projects/alpha-feature-worktree/x") == "alpha"
+    assert cap.caller_project("/home/superdev/projects/OpenMates/.openmates-agent-worktrees/a") == "openmates"

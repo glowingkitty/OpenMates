@@ -178,10 +178,51 @@ class Slot:
         self.release()
 
 
+PRIORITY_SLOTS = 10  # above the dev share, only for the owner's priority chats
+PROJECT_SHARE = 0.5  # one project holds at most half of the dev slots while others wait
+
+
+def priority_file() -> Path:
+    """`{"chats": ["79d51c2f", ...]}`: the owner's priority chats (23 Dec 2026: live payments first)."""
+    return host_load_guard.state_dir() / "e2b-priority.json"
+
+
+def caller_chat() -> str:
+    return os.environ.get("OPENMATES_CHAT_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
+
+
+def is_priority(chat: str | None = None) -> bool:
+    chat = caller_chat() if chat is None else chat
+    try:
+        chats = json.loads(priority_file().read_text()).get("chats") or []
+    except (OSError, ValueError, AttributeError):
+        return False
+    return bool(chat) and any(chat.startswith(prefix) for prefix in chats if prefix)
+
+
+def caller_project(cwd: str | None = None) -> str:
+    """The project a run belongs to, from its working directory (projects/<name>[-worktree])."""
+    path = Path(cwd or os.getcwd()).resolve()
+    parts = path.parts
+    if "projects" in parts and parts.index("projects") + 1 < len(parts):
+        return parts[parts.index("projects") + 1].split("-")[0].lower()
+    return "other"
+
+
 def try_acquire(label: str, config: Settings | None = None) -> Slot | None:
     config = config or settings()
     directory = capacity_dir()
-    for index in range(config.dev_slots):
+    project, priority = caller_project(), is_priority()
+    if not priority:
+        # Fair share (owner, 23 Dec 2026): one project cannot hold every dev slot.
+        mine = sum(1 for held in held_slots() if held.get("project") == project)
+        share = math.floor(config.dev_slots * PROJECT_SHARE) if config.dev_slots >= 4 else config.dev_slots
+        if mine >= share:
+            return None
+    indices = range(config.dev_slots + (PRIORITY_SLOTS if priority else 0))
+    if priority:
+        indices = [*range(config.dev_slots, config.dev_slots + PRIORITY_SLOTS), *range(config.dev_slots)]
+    for index in indices:
         fd = os.open(directory / f"slot-{index}.lock", os.O_RDWR | os.O_CREAT, 0o644)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -189,7 +230,8 @@ def try_acquire(label: str, config: Settings | None = None) -> Slot | None:
             os.close(fd)
             continue
         os.ftruncate(fd, 0)
-        os.write(fd, json.dumps({"label": label[:300], "pid": os.getpid(), "started": time.time()}).encode())
+        os.write(fd, json.dumps({"label": label[:300], "pid": os.getpid(), "started": time.time(),
+                                 "project": project, "priority": priority}).encode())
         return Slot(fd, index)
     return None
 
