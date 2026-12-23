@@ -526,6 +526,16 @@ final class WebInterfaceShellTests: XCTestCase {
         guardian.pageRendered()
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertEqual(failures.count, 1, "A start that drew in time never fails.")
+
+        var drawn = false
+        guardian.begin(timeout: .milliseconds(50), lateCheck: .milliseconds(50),
+                       probe: { drawn }, onFailure: { failures.append($0) })
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(guardian.state, .failed)
+        drawn = true
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(guardian.state, .rendered,
+                       "A page that draws after the failure screen appeared removes it without reporting.")
     }
 
     // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.never-blank-start

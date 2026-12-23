@@ -72345,7 +72345,7 @@ assertions:
     direct_tests:
     - &id8938
       path: apple/OpenMatesTests/WebInterfaceShellTests.swift
-      line: 556
+      line: 566
       name: testWebViewEndsAtADockedKeyboardOnly
       surface: gui.apple
     - &id8940
@@ -72357,7 +72357,7 @@ assertions:
     supporting_tests:
     - &id8939
       path: apple/OpenMatesTests/WebInterfaceShellTests.swift
-      line: 578
+      line: 588
       name: testRootPageCannotBeMoved
       surface: gui.apple
     tests:
@@ -72416,7 +72416,7 @@ assertions:
     supporting_tests:
     - &id8943
       path: apple/OpenMatesTests/WebInterfaceShellTests.swift
-      line: 546
+      line: 556
       name: testLaunchCoverIsOnlyUsedFreshAndAtTheSameScreenSize
       surface: gui.apple
     - &id8944
@@ -72445,7 +72445,7 @@ assertions:
     current_direct_proof: false
   apple-web-interface.shell.never-blank-start:
     specification: feature.apple-web-interface@1
-    fingerprint: f2dfaf284cecea58ed6c6fc5d288f310630ab4e23c44cc1762042c0175b64f4d
+    fingerprint: 37cc6092c7347f1cd3095b11577d25d27e7c529207cdbeb7da892b27900f2e54
     direct_tests:
     - &id8947
       path: apple/OpenMatesTests/WebInterfaceShellTests.swift
@@ -72459,7 +72459,7 @@ assertions:
       surface: gui.apple
     - &id8949
       path: apple/OpenMatesTests/WebInterfaceShellTests.swift
-      line: 532
+      line: 542
       name: testResetCachedAppFilesKeepsLoginKeysAndUnsentMessages
       surface: gui.apple
     - &id8950

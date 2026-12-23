@@ -84,14 +84,16 @@ final class WebShellRealStartUITests: XCTestCase {
         var usable = false
         var prompts = 0
         var seenMS: Int?
+        let failureScreen = app.staticTexts["OpenMates didn't start"]
         while Date().timeIntervalSince(tapped) < Self.usableWithin {
             if composer.exists {
                 if seenMS == nil { seenMS = Int(Date().timeIntervalSince(tapped) * 1000) }
-                // While the page lays out, the element can exist without a usable frame and
-                // isHittable then fails the test (run 51438736536): only ask on screen.
+                // Usable: on screen and not covered by the failure screen. isHittable is not
+                // asked: during layout it fails the whole test instead of answering
+                // (runs 51438736536 and 51451845435).
                 let frame = composer.frame
                 let window = app.windows.firstMatch.frame
-                if !frame.isEmpty, window.intersects(frame), composer.isHittable {
+                if !frame.isEmpty, window.contains(CGPoint(x: frame.midX, y: frame.midY)), !failureScreen.exists {
                     usable = true
                     break
                 }
@@ -103,6 +105,11 @@ final class WebShellRealStartUITests: XCTestCase {
                 prompts += 1
                 button.tap()
             }
+            // Each query snapshots the whole page's accessibility tree in the app. Asking
+            // without a pause starved the app on the CI simulator (run 51451845435: about
+            // 770,000 query log lines and a load average up to 739), so the start being
+            // measured was slowed by the measuring. A quarter second is fine enough.
+            Thread.sleep(forTimeInterval: 0.25)
         }
         if prompts > 0 { print("REAL_APP_START_PROMPTS name=\(name.replacingOccurrences(of: " ", with: "_")) count=\(prompts)") }
         let elapsed = Int(Date().timeIntervalSince(tapped) * 1000)

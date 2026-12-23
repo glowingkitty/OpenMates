@@ -8,7 +8,9 @@
 // - No report within `renderTimeout`: a small script checks whether the page
 //   shows real content. If it does, the start counts as drawn. If not, the app
 //   shows its native start failure screen (Reload, Reset cached app files,
-//   Report issue) and sends one diagnostic report automatically.
+//   Report issue) and sends one diagnostic report automatically. It keeps
+//   checking every `lateDrawCheck`; when the page draws late the failure
+//   screen goes by itself.
 // - "Reset cached app files" deletes only the web app's kept program files
 //   (service worker, its caches, the HTTP cache) plus the app's own kept start
 //   document and picture. Website storage (IndexedDB, local storage, cookies)
@@ -29,6 +31,8 @@ import WebKit
 final class WebShellStartGuard: ObservableObject {
     /// How long a start may take before the page must show something.
     nonisolated static let renderTimeout: Duration = .seconds(8)
+    /// After a failed start, how often the page is checked again for a late draw.
+    nonisolated static let lateDrawCheck: Duration = .seconds(2)
     /// At most one automatic report in this time, however often the start fails.
     nonisolated static let reportInterval: TimeInterval = 6 * 3600
     /// The page counts as drawn when it shows at least this much text, or a large picture.
@@ -69,6 +73,7 @@ final class WebShellStartGuard: ObservableObject {
     /// A new start of the page: watch it until it draws. `probe` answers whether
     /// the page shows content; `onFailure` runs once when it does not.
     func begin(timeout: Duration = renderTimeout,
+               lateCheck: Duration = lateDrawCheck,
                probe: @escaping @MainActor () async -> Bool,
                onFailure: @escaping @MainActor (_ elapsedMS: Int) -> Void) {
         watch?.cancel()
@@ -86,6 +91,18 @@ final class WebShellStartGuard: ObservableObject {
             guard !Task.isCancelled, self.state == .starting else { return }
             self.state = .failed
             onFailure(self.elapsedMS)
+            // A slow start can still draw after the failure screen appeared without the
+            // page reporting it (CI run 51451845435: ready after 84 s, screen stayed on
+            // top). Keep checking, so the failure screen never covers a working page.
+            while !Task.isCancelled, self.state == .failed {
+                try? await Task.sleep(for: lateCheck)
+                guard !Task.isCancelled, self.state == .failed else { return }
+                if await probe(), self.state == .failed {
+                    NativeDiagnostics.event("web_shell_start_drawn_late", category: "app_interface", flags: [:])
+                    self.pageRendered()
+                    return
+                }
+            }
         }
     }
 
