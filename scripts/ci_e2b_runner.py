@@ -232,7 +232,13 @@ OOM_PROBE = "sudo -n dmesg 2>/dev/null | grep -ciE 'out of memory|oom-kill' || t
 # the runner's exit code, the end of its own log (job start/finish lines, no step
 # output) and the free disk. GitHub keeps no log when the runner dies mid-step.
 EXIT_PROBE = ("echo exit=$(cat /home/user/runner.exit 2>/dev/null || echo none); "
-              "df -h / /var/lib/docker 2>/dev/null; tail -n 40 /home/user/runner.log 2>/dev/null || true")
+              "df -h / /var/lib/docker 2>/dev/null; tail -n 40 /home/user/runner.log 2>/dev/null; "
+              # Where the disk went, and the last step output GitHub may never
+              # have received (a full disk also stops the runner's log upload).
+              "timeout 10 docker system df 2>/dev/null; "
+              "timeout 12 du -xhd2 /home/user /tmp 2>/dev/null | sort -h | tail -n 12; "
+              "tail -n 60 \"$(ls -t /home/user/actions-runner/_diag/pages/*.log 2>/dev/null | head -1)\" "
+              "2>/dev/null || true")
 
 
 PROBE = ("if [ -f /home/user/runner.exit ]; then echo exit; else echo run; fi; "

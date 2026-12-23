@@ -6,6 +6,11 @@ OLD_TAG=v0.36.0
 
 # Free runner disk: the cutover needs max(10 GB, 2x database) free.
 sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost 2> /dev/null || true
+# The E2B sandbox has a 30 GB disk: the release images are built by now, so
+# their build cache and the current CLI's compile intermediates (the binary
+# stays) make room for the v0.36 images and the old CLI build.
+docker builder prune -af > /dev/null
+rm -rf frontend/packages/openmates-tui-native/target/release/{deps,build,incremental,.fingerprint}
 df -h / | tail -1
 
 rm -rf "$REH_OLD_ROOT"
@@ -24,6 +29,8 @@ mkdir -p "$REH_OLD_ROOT/src"
 cargo +1.98.1 build --release --locked -p openmates --bin openmates --target-dir "$REH_OLD_ROOT/target" \
   --manifest-path "$REH_OLD_ROOT/src/Cargo.toml"
 "$REH_OLD_CLI" --version
+rm -rf "$REH_OLD_ROOT/target/release/"{deps,build,incremental,.fingerprint}
+df -h / | tail -1
 
 TEMPLATES="$REH_OLD_ROOT/src/frontend/packages/openmates-cli/templates"
 if [ -d "$TEMPLATES" ]; then export OPENMATES_SELFHOST_TEMPLATE_DIR="$TEMPLATES"; else unset OPENMATES_SELFHOST_TEMPLATE_DIR; fi
