@@ -147,6 +147,8 @@ def check_runway() -> None:
 
 def budget_exhausted(config: Settings | None = None) -> str | None:
     config = config or settings()
+    if is_priority():
+        return None  # the owner's priority chats are never stopped by the daily budget (23 Dec 2026)
     spent = spent_today()["usd"]
     if spent >= config.daily_budget_usd:
         return (f"today's dev E2B spend ${spent:.2f} reached the daily budget "

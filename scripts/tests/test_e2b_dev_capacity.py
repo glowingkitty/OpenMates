@@ -94,3 +94,11 @@ def test_priority_chats_get_reserved_slots_and_no_project_cap(state: Path, monke
 def test_project_comes_from_the_working_directory() -> None:
     assert cap.caller_project("/home/superdev/projects/alpha-feature-worktree/x") == "alpha"
     assert cap.caller_project("/home/superdev/projects/OpenMates/.openmates-agent-worktrees/a") == "openmates"
+
+
+def test_priority_chats_are_not_stopped_by_the_daily_budget(state: Path, monkeypatch) -> None:
+    monkeypatch.setenv("OPENMATES_E2B_DAILY_BUDGET_USD", "0")
+    assert cap.budget_exhausted()
+    (state / "e2b-priority.json").write_text(json.dumps({"chats": ["79d51c2f"]}))
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "79d51c2f-aaaa")
+    assert cap.budget_exhausted() is None
