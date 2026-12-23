@@ -1354,3 +1354,22 @@ def test_dry_run_reports_same_ios_first_stage_order(tmp_path: Path, monkeypatch,
     stages = [line.split(" command=", 1)[0] for line in lines if line.startswith("dry_run_stage=")]
     assert stages[-4:] == ["dry_run_stage=archive-ios", "dry_run_stage=upload-ios",
                           "dry_run_stage=archive-macos", "dry_run_stage=upload-macos"]
+
+
+QUEUE_WORKER_ENV = "MAC_TESTFLIGHT_QUEUE_WORKER"
+
+
+@pytest.fixture(autouse=True)
+def as_queue_worker(monkeypatch):
+    """Real builds run only from the build queue; these tests act as its worker unless they say otherwise."""
+    monkeypatch.setenv(QUEUE_WORKER_ENV, "1")
+
+
+def test_a_build_started_by_hand_is_refused_and_sent_to_the_queue(monkeypatch, capsys) -> None:
+    release = load_module()
+    assert release.QUEUE_WORKER_ENV == QUEUE_WORKER_ENV
+    monkeypatch.delenv(QUEUE_WORKER_ENV)
+
+    assert release.main(["--build-number", "99"]) == 1
+    said = capsys.readouterr()
+    assert "only through the build queue" in said.err + said.out

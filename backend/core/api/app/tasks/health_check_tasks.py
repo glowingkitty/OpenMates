@@ -213,7 +213,12 @@ def _get_health_alert_email_recipient() -> Optional[str]:
 
 
 def _get_health_alert_discord_webhook(environment: str) -> Optional[str]:
-    """Return the Discord webhook for health transition alerts, if configured."""
+    """Return the Discord webhook for health transition alerts, if configured.
+
+    A provider blip on a development server is visible on its status page and is
+    not a message to the owner; production and self-hosted servers keep the alert."""
+    if environment.lower() in ("development", "dev"):
+        return None
     return select_degraded_report_webhook_url(environment)
 
 

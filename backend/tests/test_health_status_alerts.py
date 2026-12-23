@@ -111,7 +111,7 @@ async def test_dispatch_health_status_alerts_sends_discord_without_email_by_defa
         calls.append({"discord": content, "webhook_url": webhook_url})
 
     monkeypatch.setenv("SERVER_OWNER_EMAIL", "owner@example.org")
-    monkeypatch.setenv("SERVER_ENVIRONMENT", "development")
+    monkeypatch.setenv("SERVER_ENVIRONMENT", "production")
     monkeypatch.setattr(hct, "app", FakeCeleryApp())
     monkeypatch.setattr(hct, "select_degraded_report_webhook_url", lambda _environment: "https://example.test/discord")
     monkeypatch.setattr(hct, "send_discord_degraded_report", fake_discord)
@@ -240,6 +240,7 @@ async def test_record_health_event_queues_alert_after_persisted_transition(monke
     cache_module = types.ModuleType("backend.core.api.app.services.cache")
     cache_module.CacheService = FakeCacheService
 
+    monkeypatch.setenv("SERVER_ENVIRONMENT", "production")
     monkeypatch.setenv("SERVER_OWNER_EMAIL", "owner@example.org")
     monkeypatch.setitem(sys.modules, "backend.core.api.app.services.directus", directus_module)
     monkeypatch.setitem(sys.modules, "backend.core.api.app.services.cache", cache_module)
@@ -379,6 +380,7 @@ async def test_dispatch_health_status_alerts_respects_delegation_flag(
     async def fake_discord(content: str, webhook_url: str) -> None:
         calls.append("discord")
 
+    monkeypatch.setenv("SERVER_ENVIRONMENT", "production")
     monkeypatch.setenv("OPENMATES_HEALTH_ALERTS_DELEGATED", delegated)
     monkeypatch.setenv("OPENMATES_HEALTH_ALERT_EMAIL_ENABLED", "true")
     monkeypatch.setenv("SERVER_OWNER_EMAIL", "owner@example.org")
@@ -398,3 +400,11 @@ async def test_dispatch_health_status_alerts_respects_delegation_flag(
     )
 
     assert len(calls) == expected_calls
+
+
+def test_development_health_transitions_do_not_reach_the_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(hct, "select_degraded_report_webhook_url", lambda _environment: "https://example.test/discord")
+
+    assert hct._get_health_alert_discord_webhook("development") is None
+    assert hct._get_health_alert_discord_webhook("production") == "https://example.test/discord"
+    assert hct._get_health_alert_discord_webhook("self_host") == "https://example.test/discord"

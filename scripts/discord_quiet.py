@@ -3,8 +3,8 @@
 
 Between the connector's quiet-hours start and end (``quiet_hours.py`` in the dev connector checkout,
 Berlin time; the one place the hours are set) every Discord webhook post from a host script is
-stored in the private notification log with ``held=True`` and *not* sent. The 10:30 briefing
-(``discord_digest.py``) later turns the held entries into one message per project. There is no override.
+stored in the private notification log with ``held=True`` and *not* sent. The one morning message of the
+owner-message service (``devhost summary morning``) tells what matters of them. There is no override.
 
 Senders need no change: ``install()`` wraps ``urllib.request.urlopen`` (called when
 ``notification_log`` is imported) so a Discord webhook request inside quiet hours is stored and answered
@@ -19,6 +19,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import sys
 import urllib.request
 from pathlib import Path
@@ -107,15 +108,48 @@ def hold_request(request: urllib.request.Request, source: str = "", *, now: floa
     return HeldResponse(json.dumps(body).encode())
 
 
+DEVHOST = Path(os.environ.get("DEVHOST_BIN", "/home/superdev/.local/bin/devhost"))
+SERVICE_SECONDS = 15
+
+
+def kept_back(request: urllib.request.Request, source: str = "") -> HeldResponse | None:
+    """A confirmation if the owner-message service keeps this notice back, else None.
+
+    Every host script that posts to the owner's channel passes ``devhost notify outgoing``: no notice
+    about a finished Task or a chat that is gone, and the same notice at most once in 6 hours.
+    Production alarms and the helpers the service already decided for always pass. Without the
+    service the notice is sent (never lost).
+    """
+    import notification_log
+
+    parsed = notification_log.parse_request(request)
+    if parsed is None or os.environ.get("DEVHOST_NOTIFY_SERVICE") == "1" or not DEVHOST.is_file():
+        return None
+    payload = json.dumps({"source": source or notification_log._source_from_argv(), "text": parsed[0]})
+    try:
+        answer = subprocess.run([str(DEVHOST), "notify", "outgoing"], input=payload, capture_output=True,
+                                text=True, timeout=SERVICE_SECONDS, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"[discord_quiet] service unavailable ({error}); sending", file=sys.stderr)
+        return None
+    if answer.returncode != 1:
+        return None
+    request._quiet_held = True  # not delivered: the senders must not log it as sent
+    return HeldResponse(json.dumps({"id": HELD_PREFIX + "kept-back", "held": True, "attachments": []}).encode())
+
+
 def install() -> None:
-    """Wrap ``urllib.request.urlopen`` once so Discord webhook posts obey quiet hours."""
+    """Wrap ``urllib.request.urlopen`` once so Discord webhook posts obey the service and quiet hours."""
     original = urllib.request.urlopen
     if getattr(original, "_quiet_gate", False):
         return
 
     def gated(url, *args, **kwargs):
-        if isinstance(url, urllib.request.Request) and (held := hold_request(url)) is not None:
-            return held
+        if isinstance(url, urllib.request.Request):
+            if (kept := kept_back(url)) is not None:
+                return kept
+            if (held := hold_request(url)) is not None:
+                return held
         return original(url, *args, **kwargs)
 
     gated._quiet_gate = True

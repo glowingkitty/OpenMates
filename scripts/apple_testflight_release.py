@@ -88,6 +88,8 @@ VALID_PROCESSING_STATE = "VALID"
 FAILED_PROCESSING_STATES = {"FAILED", "INVALID"}
 
 
+QUEUE_WORKER_ENV = "MAC_TESTFLIGHT_QUEUE_WORKER"  # set by scripts/mac_testflight_queue.py for its own steps
+
 class ReleaseError(RuntimeError):
     """An expected, actionable release failure."""
 
@@ -1097,6 +1099,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if not (args.dry_run or args.verify_only) and os.environ.get(QUEUE_WORKER_ENV) != "1":
+            # A build by hand would skip the queue's checks (one build at a time, real app start on the commit).
+            raise ReleaseError("TestFlight builds run only through the build queue: "
+                               "python3 scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>")
         settings = read_project_settings()
         version = args.version or settings.version
         credentials = credentials_from_options(args, required=args.verify_only)

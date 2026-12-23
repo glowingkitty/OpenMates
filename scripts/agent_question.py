@@ -57,6 +57,7 @@ import json
 import os
 import re
 import sys
+import shutil
 import subprocess
 import tempfile
 import time
@@ -446,6 +447,28 @@ def _gate(payload: dict) -> dict:
         return {"action": "send", "message": ""}
 
 
+def _hand_over(entry: dict, message: str, files: list[tuple[str, bytes]], root: Path, now: float) -> bool:
+    """Give a queued question or result to the service's queue, so one round goes out as one message.
+
+    Returns False when the service is unavailable; the caller then sends it itself (never lost).
+    """
+    folder = root / "logs" / "agent-questions" / "handed-over" / f"{int(now)}-{entry['chat_id'][:8]}"
+    paths = []
+    try:
+        for name, data in files:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / Path(name).name).write_bytes(data)
+            paths.append(str(folder / Path(name).name))
+        _gate_run("keep", payload={"kind": entry["kind"], "message": message, "attachments": paths,
+                                   "chat": entry["chat_id"], "sender": "agent_question"})
+    except (OSError, subprocess.TimeoutExpired, ValueError) as error:
+        print(f"agent_question: the service did not take the question ({error}); sent directly", file=sys.stderr)
+        return False
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)  # the service keeps its own copy
+    return True
+
+
 def _gate_open() -> float:
     """0.0 when the gate is open or unavailable, else the epoch the owner window opens."""
     try:
@@ -536,8 +559,11 @@ def _flush(root, now, post, sleep, post_files) -> list[str]:
                         print(f"agent_question: skipped queued completion with missing proof: {error}", file=sys.stderr)
                         continue
                     message += f"\n⚠️ Proof could not be attached when the queued push went out: {error}"[:300]
-                with notification_log.sending_chat(entry["chat_id"], context["title"], context["project"]):
-                    deliver(webhook(root), message, post, sleep, files=files, post_files=post_files)
+                if entry["kind"] in ("ask", "done") and not entry.get("urgent") and _hand_over(entry, message, files, root, now):
+                    pass
+                else:
+                    with notification_log.sending_chat(entry["chat_id"], context["title"], context["project"]):
+                        deliver(webhook(root), message, post, sleep, files=files, post_files=post_files)
         except QuestionError as error:
             kept.append({**entry, "due": now + QUEUE_RETRY_SECONDS, "attempts": int(entry.get("attempts", 0)) + 1,
                          "last_error": str(error)[:200]})

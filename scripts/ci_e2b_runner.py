@@ -120,16 +120,32 @@ def available() -> bool:
 # GitHub runner registration.
 # --------------------------------------------------------------------------
 
-def register_runner(repo: str, label: str) -> tuple[int, str, str]:
+def register_runner(repo: str, label: str, *, _retry: bool = True) -> tuple[int, str, str]:
     """Create a JIT runner; returns (runner id, runner name, encoded jit config)."""
     body = {"name": label, "runner_group_id": 1, "labels": [RUNNER_LABEL, label], "work_folder": "_work"}
     result = subprocess.run(
         ["gh", "api", "--method", "POST", f"repos/{repo}/actions/runners/generate-jitconfig", "--input", "-"],
         input=json.dumps(body), capture_output=True, text=True, timeout=60)
+    if result.returncode != 0 and _retry and "already exists" in result.stderr.lower():
+        # A start that died after registering leaves the name taken; every later try then fails and
+        # holds back the jobs behind it. The label belongs to this one job, so the leftover goes.
+        if (stale := runner_id_by_name(repo, label)) is not None:
+            delete_runner(repo, stale)
+            return register_runner(repo, label, _retry=False)
     if result.returncode != 0:
         raise RuntimeError(f"generate-jitconfig failed: {result.stderr.strip()[:300]}")
     data = json.loads(result.stdout)
     return int(data["runner"]["id"]), data["runner"]["name"], data["encoded_jit_config"]
+
+
+def runner_id_by_name(repo: str, name: str) -> int | None:
+    """The id of the registered runner with exactly this name, if any."""
+    result = subprocess.run(
+        ["gh", "api", "--paginate", f"repos/{repo}/actions/runners?per_page=100", "-q",
+         ".runners[] | select(.name == $ENV.RUNNER_NAME) | .id"],
+        capture_output=True, text=True, timeout=60, env={**os.environ, "RUNNER_NAME": name})
+    first = result.stdout.strip().splitlines()[:1]
+    return int(first[0]) if result.returncode == 0 and first and first[0].isdigit() else None
 
 
 def delete_runner(repo: str, runner_id: int) -> None:

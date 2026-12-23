@@ -579,3 +579,17 @@ def test_no_testflight_build_without_the_real_app_start_on_that_commit(monkeypat
     with pytest.raises(q.QueueError, match="could not run"):
         q.enqueue("openmates", "a" * 40, "dev", "c", NOTES)
     assert q.enqueue("other-app", "a" * 40, "dev", "c")["status"] == "waiting"  # the rule is for the OpenMates app
+
+
+def test_the_worker_asks_again_and_builds_nothing_when_the_app_start_check_refuses(monkeypatch):
+    """An entry queued before the rule, or written into the queue file, must not build either."""
+    steps = []
+
+    def refuse(app, commit):
+        raise q.QueueError("the real app was never started on this commit")
+
+    monkeypatch.setattr(q, "require_real_app_start", refuse)
+    entry = {"id": "ab12cd34", "app": "openmates", "commit": "a" * 40, "chat": "chat", "branch": "dev"}
+    code = q.run_entry(entry, runner=lambda *args, **kwargs: steps.append(args) or 0)
+    assert code == q.REFUSED_BY_APP_START and steps == []
+    assert "not built" in (q.state_dir() / "ab12cd34.log").read_text()

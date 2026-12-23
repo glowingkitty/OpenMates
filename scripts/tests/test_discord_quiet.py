@@ -2,10 +2,8 @@
 # contract-test-file: tooling
 """Quiet hours hold Discord pushes; the 10:30 briefing and weekday 19:30 summary send one message per project."""
 
-import io
 import json
 import sys
-import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -16,8 +14,6 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-import discord_digest as digest  # noqa: E402
-import discord_digest_ai as ai  # noqa: E402
 import discord_quiet  # noqa: E402
 import notification_log  # noqa: E402
 
@@ -31,7 +27,6 @@ def at(day: str, hhmm: str) -> float:
 
 
 TUE_2100, TUE_1100, TUE_1930 = at("2026-12-22", "21:00"), at("2026-12-22", "11:00"), at("2026-12-22", "19:30")
-WED_1030 = at("2026-12-23", "10:30")
 SAT_1930 = at("2026-12-26", "19:30")
 
 
@@ -78,9 +73,6 @@ def test_real_connector_policy_agrees_with_the_copy_used_here(monkeypatch):
 def held_entries():
     return [e for e in notification_log.entries() if e.get("held")]
 
-
-def ok_post(**kwargs):
-    return {"message_id": "1"}
 
 
 def test_notification_at_21_is_queued_not_sent():
@@ -129,93 +121,49 @@ def test_policy_unavailable_sends_instead_of_losing(monkeypatch, tmp_path):
     assert discord_quiet.hold_message("x", None, "t", now=TUE_2100) == ""
 
 
-def hold_overnight():
-    for text in ("[OpenMates] Fix — ❓ Which plan?", "[OpenMates] Fix — ✅ done", "[Example Shop] App — ✅ built",
-                 "✅ **OpenDates** · site live", "disk alert, no project"):
-        discord_quiet.hold_message(text, None, "t", now=at("2026-12-22", "22:00"))
+def service(tmp_path, monkeypatch, code: int):
+    """A stand-in for the owner-message service that answers with `code` and records what it was asked."""
+    asked = tmp_path / "asked.json"
+    binary = tmp_path / "devhost"
+    binary.write_text(f"#!/bin/sh\ncat > {asked}\nexit {code}\n")
+    binary.chmod(0o755)
+    monkeypatch.setattr(discord_quiet, "DEVHOST", binary)
+    monkeypatch.delenv("DEVHOST_NOTIFY_SERVICE", raising=False)
+    return asked
 
 
-def fake_complete(system, prompt, log=print):
-    return "summary of " + prompt.splitlines()[0], "claude"
+def test_a_notice_the_service_keeps_back_is_not_sent(tmp_path, monkeypatch):
+    asked = service(tmp_path, monkeypatch, 1)
+    calls = []
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: calls.append(a))
+    discord_quiet.install()
+    monkeypatch.setattr(discord_quiet, "is_quiet", lambda now=None: False)
+    request = discord_request("[OpenMates] chat (b4b9829b) is waiting at a dialog")
+    with urllib.request.urlopen(request, timeout=5) as kept:
+        assert json.loads(kept.read())["held"]
+    assert calls == []
+    assert json.loads(asked.read_text())["text"].startswith("[OpenMates] chat")
+    assert notification_log.record_request(request, "test") == ""
 
 
-def run(mode, now, **kwargs):
-    return digest.run(mode, now, complete=fake_complete, post=ok_post, webhook=lambda root: URL, **kwargs)
+def test_a_notice_the_service_lets_pass_is_sent(tmp_path, monkeypatch):
+    service(tmp_path, monkeypatch, 0)
+    assert discord_quiet.kept_back(discord_request("Production email is failing"), "prod_email_health") is None
 
 
-def test_morning_briefing_groups_one_message_per_project():
-    hold_overnight()
-    sent = []
-    result = digest.run("morning", WED_1030, complete=fake_complete, webhook=lambda root: URL,
-                        post=lambda **k: sent.append(k["payload"]["content"]) or {"message_id": "1"})
-    assert sorted(result["sent"]) == ["Dev server", "Example Shop", "OpenDates", "OpenMates"]
-    assert len(sent) == 4 and sum("**OpenMates**" in m for m in sent) == 1
-    assert all("Morning briefing" in m for m in sent)
+def test_without_the_service_the_notice_is_sent(tmp_path, monkeypatch):
+    monkeypatch.setattr(discord_quiet, "DEVHOST", tmp_path / "missing")
+    assert discord_quiet.kept_back(discord_request("hello"), "test") is None
 
 
-def test_morning_briefing_tells_each_entry_once():
-    hold_overnight()
-    assert len(run("morning", WED_1030)["sent"]) == 4
-    assert run("morning", WED_1030 + 60, force=True)["sent"] == {}
+def test_the_service_own_sending_is_not_asked_again(tmp_path, monkeypatch):
+    asked = service(tmp_path, monkeypatch, 1)
+    monkeypatch.setenv("DEVHOST_NOTIFY_SERVICE", "1")
+    assert discord_quiet.kept_back(discord_request("✅ done"), "notify-marco") is None
+    assert not asked.exists()
 
 
-def test_briefing_never_runs_inside_quiet_hours():
-    hold_overnight()
-    assert "quiet" in digest.run("morning", TUE_2100, complete=fake_complete)["skipped"]
-
-
-def test_failed_post_leaves_entries_for_the_next_run():
-    hold_overnight()
-    failed = digest.run("morning", WED_1030, complete=fake_complete, post=lambda **k: None, webhook=lambda r: URL)
-    assert len(failed["failed"]) == 4
-    assert len(run("morning", WED_1030 + 60)["sent"]) == 4
-
-
-class Reply(io.BytesIO):
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        return False
-
-
-def test_claude_failure_falls_back_to_gemini(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "a" * 20)
-    monkeypatch.setenv("GEMINI_API_KEY", "g" * 20)
-    seen = []
-
-    def opener(request, timeout=0):
-        seen.append(request.full_url)
-        if "anthropic" in request.full_url:
-            raise urllib.error.HTTPError(request.full_url, 400, "credit balance too low", {}, None)
-        return Reply(json.dumps({"candidates": [{"content": {"parts": [{"text": "from gemini"}]}}]}).encode())
-
-    text, provider = ai.complete("s", "p", claude=lambda s, p: ai.ask_claude(s, p, opener=opener),
-                                 gemini=lambda s, p: ai.ask_gemini(s, p, opener=opener), log=lambda m: None)
-    assert (text, provider) == ("from gemini", "gemini")
-    assert "anthropic" in seen[0] and "generativelanguage" in seen[1]
-
-
-def test_claude_answer_is_used_when_it_works(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "a" * 20)
-
-    def opener(request, timeout=0):
-        return Reply(json.dumps({"content": [{"type": "text", "text": "from claude"}]}).encode())
-
-    text, provider = ai.complete("s", "p", claude=lambda s, p: ai.ask_claude(s, p, opener=opener),
-                                 gemini=lambda s, p: pytest.fail("no fallback expected"))
-    assert (text, provider) == ("from claude", "claude")
-
-
-def test_both_providers_failing_gives_a_plain_list_not_silence():
-    hold_overnight()
-
-    def broken(system, prompt, log=print):
-        raise ai.SummaryUnavailable("both failed")
-
-    result = digest.run("morning", WED_1030, complete=broken, dry_run=True)
-    assert "Automatic summary unavailable" in result["dry_run"]["OpenMates"]
-
-
-def test_evening_summary_left_this_script_for_the_orchestration_service():
-    assert sorted(digest.TITLES) == ["morning"]
+def test_other_requests_never_reach_the_service(tmp_path, monkeypatch):
+    asked = service(tmp_path, monkeypatch, 1)
+    assert discord_quiet.kept_back(urllib.request.Request("https://example.org/"), "test") is None
+    assert not asked.exists()

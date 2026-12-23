@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 from contextlib import nullcontext
+import json
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -320,3 +322,24 @@ def test_prune_keeps_newest_three_and_only_deps_templates():
     gone = []
     removed = tpl.prune(rows, 3, gone.append)
     assert gone == ["t2", "t1"] and len(removed) == 2
+
+
+def test_a_leftover_registration_of_the_same_job_is_replaced(monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        if "generate-jitconfig" in argv[4]:
+            taken = sum("generate-jitconfig" in c[4] for c in calls) == 1
+            if taken:
+                return subprocess.CompletedProcess(argv, 1, "", "gh: Already exists - A runner with the name x already exists. (HTTP 409)")
+            return subprocess.CompletedProcess(argv, 0, json.dumps(
+                {"runner": {"id": 7, "name": "openmates-e2b-ci-a"}, "encoded_jit_config": "cfg"}), "")
+        if argv[2] == "--paginate":
+            return subprocess.CompletedProcess(argv, 0, "1576\n", "")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    assert runner.register_runner("o/r", "openmates-e2b-ci-a") == (7, "openmates-e2b-ci-a", "cfg")
+    assert ["gh", "api", "--method", "DELETE", "repos/o/r/actions/runners/1576"] in calls
+

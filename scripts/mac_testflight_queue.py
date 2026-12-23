@@ -235,6 +235,9 @@ def register_waiter(chat: str, key: str, request_id: str, app: str, commit: str)
                        check=False, capture_output=True)
 
 
+REFUSED_BY_APP_START = 78  # run_entry: the real app start check refused the commit; nothing was built
+
+
 def require_real_app_start(app: str, commit: str) -> None:
     """Owner rule (22 Dec): no TestFlight build without the real app started in the simulator on that commit.
 
@@ -643,6 +646,14 @@ def run_entry(entry: dict, runner: Callable[..., int] | None = None) -> int:
     identity = entry["chat"] or (MAINTENANCE_IDENTITY if entry["app"] == MAINTENANCE_APP else "")
     env.update({WORKER_ENV: "1", "CLAUDE_SESSION_ID": identity, "CLAUDE_CODE_SESSION_ID": identity})
     log = state_dir() / f"{entry['id']}.log"
+    if entry["app"] == "openmates":
+        # Asked again here: an entry queued before the rule, or written into the queue file, builds nothing either.
+        try:
+            require_real_app_start(entry["app"], entry["commit"])
+        except QueueError as refusal:
+            with os.fdopen(os.open(log, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600), "a", encoding="utf-8") as out:
+                out.write(f"not built: {refusal}\n")
+            return REFUSED_BY_APP_START
     operation = {
         "openmates": "release", PHYSICAL_APP: "device", MAINTENANCE_APP: "maintenance",
     }.get(entry["app"])
