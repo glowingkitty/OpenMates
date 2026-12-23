@@ -119,7 +119,8 @@ BEGIN
                  WHERE item.key LIKE 'encrypted\_%' AND jsonb_typeof(item.value) <> 'null' LOOP
         PERFORM public.openmates_rj_text(jsonb_build_object('v', field.value), 'v', 'invalid_encrypted_message', 16 * 1024 * 1024);
     END LOOP;
-    RETURN raw;
+    -- Integral numbers (1700000000.0) are integers to the extension's JavaScript.
+    RETURN public.openmates_json_integral_numbers(raw);
 END;
 $f$;
 
@@ -155,7 +156,8 @@ BEGIN
        OR (raw ->> 'created_at')::numeric < 0 OR (raw ->> 'updated_at')::numeric < 0 THEN
         PERFORM public.openmates_turn_fail(400, 'invalid_chat_timestamp');
     END IF;
-    RETURN raw;
+    -- Integral numbers (1700000000.0) are integers to the extension's JavaScript.
+    RETURN public.openmates_json_integral_numbers(raw);
 END;
 $f$;
 

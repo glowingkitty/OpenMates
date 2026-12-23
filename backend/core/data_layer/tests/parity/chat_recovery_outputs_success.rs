@@ -71,6 +71,9 @@ fn persist(n: u32, expected: u32, key: &str, message: Value) -> Value {
         "record_id": record(n), "expected_messages_v": expected, key: message})
 }
 
+/// One chat and its running preflight. Preflight times are millisecond precision, as both
+/// backends write them: the extension reads them back as JavaScript Dates (milliseconds), so a
+/// microsecond time would make the preflight look newer than itself and supersede its output.
 fn base_setup() -> String {
     format!(
         "INSERT INTO chats (id, hashed_user_id, encrypted_chat_key, messages_v, title_v, metadata_v, created_at, updated_at)
@@ -81,7 +84,8 @@ fn base_setup() -> String {
              prepared_at, running_at, expires_at)
            VALUES ('{PREFLIGHT}', '{OWNER}', '{CHAT}', '{TURN}', 'parity-output-user', 'd', 1, 'wrapped',
              'recovery-public-key', 'digest', 'commitment', 1, 0, 0, 'RUNNING', '{TASK}',
-             now(), now(), now() + interval '1 day');"
+             date_trunc('milliseconds', now()), date_trunc('milliseconds', now()),
+             date_trunc('milliseconds', now()) + interval '1 day');"
     )
 }
 

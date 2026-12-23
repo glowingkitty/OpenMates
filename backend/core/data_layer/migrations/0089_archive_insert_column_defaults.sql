@@ -11,6 +11,21 @@
 -- knex). The two functions below are 0062's text with only those inserts
 -- changed; no check, lock or ordering differs.
 
+-- JSON carries no integer type: the extension's JavaScript reads 3.0 as 3, so an integral number
+-- reaches an integer column as an integer there. This normalises an object's top-level numbers
+-- the same way; otherwise an integer column refuses the text "3.0" that jsonb hands it.
+CREATE FUNCTION public.openmates_json_integral_numbers(fields jsonb)
+RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp
+AS $f$
+    SELECT coalesce((SELECT jsonb_object_agg(e.field_name,
+            CASE WHEN jsonb_typeof(e.field_value) = 'number'
+                      AND (e.field_value #>> '{}')::numeric = trunc((e.field_value #>> '{}')::numeric)
+                 THEN to_jsonb(trunc((e.field_value #>> '{}')::numeric))
+                 ELSE e.field_value END)
+        FROM jsonb_each(fields) AS e(field_name, field_value)), '{}'::jsonb)
+$f$;
+REVOKE ALL ON FUNCTION public.openmates_json_integral_numbers(jsonb) FROM PUBLIC;
+
 CREATE FUNCTION public.openmates_archive_insert_present(target regclass, row_json jsonb, skip_conflicts boolean)
 RETURNS integer LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
 AS $f$
@@ -18,15 +33,7 @@ DECLARE
     cols text;
     inserted integer;
 BEGIN
-    -- JSON carries no integer type: the extension's JavaScript reads 3.0 as 3, so an integral
-    -- number is stored as an integer there. Normalise the same way, or an integer column
-    -- refuses the text "3.0" that jsonb_populate_record hands it.
-    row_json := coalesce((SELECT jsonb_object_agg(e.field_name,
-            CASE WHEN jsonb_typeof(e.field_value) = 'number'
-                      AND (e.field_value #>> '{}')::numeric = trunc((e.field_value #>> '{}')::numeric)
-                 THEN to_jsonb(trunc((e.field_value #>> '{}')::numeric))
-                 ELSE e.field_value END)
-        FROM jsonb_each(row_json) AS e(field_name, field_value)), '{}'::jsonb);
+    row_json := public.openmates_json_integral_numbers(row_json);
     SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) INTO cols
     FROM pg_catalog.pg_attribute a
     WHERE a.attrelid = target AND a.attnum > 0 AND NOT a.attisdropped AND row_json ? a.attname::text;

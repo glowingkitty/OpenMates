@@ -563,7 +563,8 @@ BEGIN
             PERFORM public.openmates_rj_text(raw, entry.key, 'invalid_encrypted_message', max_bytes);
         END IF;
     END LOOP;
-    RETURN raw;
+    -- Timestamps such as 1700000000.0 are integers to the extension (JavaScript numbers).
+    RETURN public.openmates_json_integral_numbers(raw);
 END;
 $f$;
 

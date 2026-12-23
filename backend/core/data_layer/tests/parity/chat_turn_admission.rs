@@ -229,16 +229,27 @@ async fn preflight_success_and_replay_match_the_extension() {
     )
     .await;
     // Replay: the same turn twice answers the stored preflight; a changed commitment is refused.
+    // The extension answers a new preflight from the inserted values (no task, billing or outbox
+    // id keys) and a replay from the stored row (those keys as null), so the first answer is
+    // compared without null fields; the replays of both backends must match exactly.
+    let mut replays = Vec::new();
     for directus in [true, false] {
         clear(&parity).await;
         let first = send(&parity, "prepare_preflight", &body(0, true), directus).await;
-        let again = send(&parity, "prepare_preflight", &body(0, true), directus).await;
-        assert_eq!(first, again, "replay answers the stored preflight");
+        let mut again = send(&parity, "prepare_preflight", &body(0, true), directus).await;
+        assert_eq!(
+            without_nulls(&first),
+            without_nulls(&again),
+            "replay answers the stored preflight"
+        );
         let mut changed = body(0, true);
         changed["inference_commitment"] = json!(OWNER);
         let refused = send(&parity, "prepare_preflight", &changed, directus).await;
         assert_eq!(refused["status"], json!(409));
+        again["body"]["data"]["preflight_id"] = json!("<id>");
+        replays.push(again);
     }
+    assert_eq!(replays[0], replays[1], "replays match the extension");
     // Voice: protocol epoch 0 falls back without writes; epoch 1 admits an existing chat.
     clear(&parity).await;
     parity.exec(&shell).await;
@@ -283,4 +294,18 @@ async fn preflight_success_and_replay_match_the_extension() {
     assert_eq!(legacy["status"], json!(200));
     clear(&parity).await;
     let _ = assert_same;
+}
+
+/// A reply with every null field removed, for comparing an answer built from inserted values
+/// with one read back from the stored row.
+fn without_nulls(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .filter(|(_, field)| !field.is_null())
+                .map(|(key, field)| (key.clone(), without_nulls(field)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
 }
