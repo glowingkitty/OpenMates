@@ -1335,7 +1335,7 @@ features:
       - backend/tests/test_assistant_speech_streaming.py
       - backend/tests/test_assistant_speech_asset_publication.py
       - backend/tests/test_assistant_speech_live_worker.py
-      unit_test_files: 22
+      unit_test_files: 23
     sdk_npm:
       status: not_planned
       source: intent
@@ -10672,7 +10672,7 @@ features:
       - backend/tests/test_call_message_completed_handler.py
       - backend/tests/test_voice_call_device_transcription.py
       - backend/tests/test_guest_voice_call.py
-      unit_test_files: 37
+      unit_test_files: 38
     sdk_npm:
       status: not_planned
       source: intent

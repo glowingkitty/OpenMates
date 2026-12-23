@@ -364,6 +364,9 @@ assertions:
     before the speech transcript is final. Mercury 3 goes first and Haiku 5.5 can take over when no Mercury token
     arrives within about 500 ms, subject to the caller's provider restrictions. A provisional draft is discarded
     unless its input matches both the final transcript and the canonically admitted message exactly.
+    When the final transcript differs from the provisional one only in casing, spacing or punctuation, the call
+    keeps the early draft text but runs the opening's Jev check again on the exact final text before it can be used.
+    Any changed word discards the draft.
     A complete, valid opening sentence can enter Jev before the provider's terminal event. For an opening that
     ends with a period, the model's explicit end marker distinguishes sentence completion from a streamed
     filename or other identifier containing a dot.

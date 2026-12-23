@@ -30,7 +30,9 @@ from backend.apps.audio.pricing import (
 from backend.apps.ai.processing.fast_voice_opening import (
     MERCURY_OPENING_FIRST_TOKEN_SECONDS, VoiceOpening, VoiceOpeningConnections,
 )
-from backend.apps.ai.processing.voice_opening_handoff import prepare_call_opening, transfer_call_opening
+from backend.apps.ai.processing.voice_opening_handoff import (
+    prepare_call_opening, reapprove_call_opening, same_spoken_words, transfer_call_opening,
+)
 from backend.apps.ai.assistant_speech.warm_call import CallSpeechIdentity, WarmCallSpeech
 from backend.core.api.app.schemas.ai_skill_schemas import ModelRoutingRestrictions
 from backend.core.api.app.routes.audio_realtime import _browser_request_is_allowed
@@ -814,6 +816,23 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     def transfer_opening(turn: _SpeechTurn) -> None:
         previous = opening_drafts.get(turn.message_id)
         if previous is not None and previous[0] != turn.text:
+            if warm_speech is not None and same_spoken_words(previous[0], turn.text):
+                # Formatting-only change: keep the draft, re-run Jev on the exact final text.
+                turn_timeline.mark("voice_provisional_reused_normalized", turn_id=turn.message_id, user_id=user_id)
+                early = opening_drafts.pop(turn.message_id)
+                approval = asyncio.create_task(reapprove_call_opening(
+                    early[1], turn.text.strip(), websocket.app.state.secrets_manager, turn.message_id,
+                ))
+                track_opening(approval)
+                warm_speech.final_transcript(turn.message_id, turn.text, approval)
+                # Hand the worker this same opening, approved on the exact final
+                # text, so it waits for it and never drafts a second opening.
+                track_opening(asyncio.create_task(transfer_call_opening(
+                    task=approval, provisional=turn.text, final=turn.text, owner=user_id,
+                    call_id=call_id, chat_id=chat_id, message_id=turn.message_id,
+                    cache=websocket.app.state.cache_service, encryption=websocket.app.state.encryption_service,
+                )))
+                return
             turn_timeline.mark("voice_provisional_replaced_at_final", turn_id=turn.message_id, user_id=user_id)
             discard_opening(turn)
         start_opening(turn, exact_final=True)

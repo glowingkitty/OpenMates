@@ -142,6 +142,30 @@ async def prepare_call_opening(
     return None
 
 
+def same_spoken_words(provisional: str, final: str) -> bool:
+    """True when the two transcripts differ only in casing, spacing or punctuation."""
+    words = re.compile(r"\w+")
+    first = words.findall(provisional.casefold())
+    return bool(first) and first == words.findall(final.casefold())
+
+
+async def reapprove_call_opening(
+    task: asyncio.Task[VoiceOpening | None], final: str, secrets: Any, message_id: str,
+) -> VoiceOpening | None:
+    """Keep an early draft for a formatting-only final, but run Jev on the exact final text."""
+    draft = await task
+    if draft is None:
+        return None
+    turn_timeline.mark("voice_provisional_jev_request")
+    try:
+        if await _opening_safety(draft, final, secrets, message_id, reuse_call_transport=True):
+            turn_timeline.mark("voice_provisional_jev_approved")
+            return draft
+    except (TimeoutError, RuntimeError, ValueError, OSError, RedisError, HTTPException) as error:
+        logger.info("Final voice opening check unavailable category=%s", type(error).__name__)
+    return None
+
+
 async def transfer_call_opening(
     *, task: asyncio.Task[VoiceOpening | None], provisional: str, final: str,
     owner: str, call_id: str, chat_id: str, message_id: str, cache: Any, encryption: Any,
