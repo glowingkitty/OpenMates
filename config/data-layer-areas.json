@@ -63,6 +63,27 @@
         }
       ]
     },
+    "account-deletion": {
+      "list_settings": {},
+      "migration_through": "0103_account_deletion.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_DELETION_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_DELETION_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_deletion",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_DELETION_DATABASE_URL",
+          "login": "openmates_account_deletion",
+          "token_env": "OPENMATES_DATA_ACCOUNT_DELETION_TOKEN"
+        }
+      ]
+    },
     "account-profile": {
       "list_settings": {},
       "migration_through": "0026_account_profile_writer.sql",
@@ -1644,7 +1665,8 @@
     "0099_account_settings_fields_in_security.sql",
     "0100_account_safety.sql",
     "0101_account_credentials.sql",
-    "0102_billing_invoice_versions.sql"
+    "0102_billing_invoice_versions.sql",
+    "0103_account_deletion.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

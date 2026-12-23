@@ -105,9 +105,18 @@ async fn email_change_matches_directus_and_password_verifies() {
     let stored = verifier(&parity, &rust).await;
     assert!(stored.starts_with("$argon2id$"));
     assert!(verifies(&stored, &password));
+    // Each account has its own email identity; everything else in the revision,
+    // including the masked password, must match.
+    let anonymized = |rows: Vec<serde_json::Value>, hashed: &str| {
+        let email = format!("{}@example.com", &hashed[..64]);
+        serde_json::Value::Array(rows)
+            .to_string()
+            .replace(&email, "<email>")
+            .replace(hashed, "<hashed>")
+    };
     assert_eq!(
-        revisions(&parity, &legacy).await,
-        revisions(&parity, &rust).await
+        anonymized(revisions(&parity, &legacy).await, &legacy_hash),
+        anonymized(revisions(&parity, &rust).await, &rust_hash)
     );
     // The changed email no longer matches the cleanup prefix, so remove by the new address.
     cleanup_changed_email(&parity, &legacy_hash).await;

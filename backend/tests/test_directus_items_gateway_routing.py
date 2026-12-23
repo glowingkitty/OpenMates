@@ -532,3 +532,68 @@ def test_invoice_ciphertext_versions_use_the_billing_writer(monkeypatch):
     )
     monkeypatch.setenv("OPENMATES_BILLING_ITEMS_BACKEND", "directus")
     assert not billing_gateway_routing.selects("invoice_ciphertext_versions")
+
+
+class _DeleteWriterStub:
+    base_url = "http://cms"
+    admin_token = "admin"
+    cache = None
+
+    def __init__(self, writer):
+        self._account_deletion_client = writer
+        self.ensure_auth_token = AsyncMock(return_value="admin")
+
+
+@pytest.mark.asyncio
+async def test_delete_user_uses_rust_writer_only_when_enabled(monkeypatch):
+    import importlib
+
+    # The user package re-exports the delete_user function under the module's name.
+    module = importlib.import_module("backend.core.api.app.services.directus.user.delete_user")
+
+    monkeypatch.setattr("backend.core.api.app.services.compliance.ComplianceService.log_account_deletion",
+                        lambda *_a, **_k: None)
+    monkeypatch.setattr("backend.core.api.app.services.project_warm_rights_epoch.bump_user_rights",
+                        AsyncMock())
+    seen = []
+
+    def handle(request):
+        seen.append((request.method, request.url.path))
+        return httpx.Response(204)
+
+    writer = httpx.AsyncClient(base_url="http://data:8073", transport=httpx.MockTransport(handle))
+    service = _DeleteWriterStub(writer)
+    assert await module.delete_user(service, "u1")
+    assert seen == [("DELETE", "/internal/v1/account-deletion/u1")]
+    service.ensure_auth_token.assert_not_awaited()
+
+    directus_seen = []
+
+    class _Session:
+        def __init__(self, *_a, **_k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_exc):
+            return False
+
+        def delete(self, url, headers=None):
+            directus_seen.append(url)
+            return _Response()
+
+    class _Response:
+        status = 204
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_exc):
+            return False
+
+    monkeypatch.setattr(module.aiohttp, "ClientSession", _Session)
+    service = _DeleteWriterStub(None)
+    assert await module.delete_user(service, "u2")
+    assert directus_seen == ["http://cms/users/u2"]
+    assert seen == [("DELETE", "/internal/v1/account-deletion/u1")]

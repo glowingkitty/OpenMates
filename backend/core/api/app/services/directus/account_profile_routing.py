@@ -84,6 +84,10 @@ def create_account_credentials_client() -> LoopBoundClient | None:
     """Keep the email and password credential writer apart from every other account workload."""
     return create_client("OPENMATES_ACCOUNT_CREDENTIALS_BACKEND", "OPENMATES_DATA_ACCOUNT_CREDENTIALS_TOKEN")
 
+def create_account_deletion_client() -> LoopBoundClient | None:
+    """Keep the account deletion writer apart from every other account workload."""
+    return create_client("OPENMATES_ACCOUNT_DELETION_BACKEND", "OPENMATES_DATA_ACCOUNT_DELETION_TOKEN")
+
 def resolve(
     client: LoopBoundClient | None, url: str, origin: str | None, payload: Any, *,
     security_client: LoopBoundClient | None = None,

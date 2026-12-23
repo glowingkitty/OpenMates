@@ -5,6 +5,7 @@
 mod account_access_identity;
 mod account_billing;
 mod account_credentials;
+mod account_deletion;
 mod account_ip_policy;
 mod account_profile;
 mod account_safety;
@@ -550,6 +551,11 @@ async fn run() -> Result<(), StartupError> {
         )?;
         let pool = postgres::connect_read_write_workload(&url, 2).await?;
         router = router.merge(account_credentials::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ACCOUNT_DELETION_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_ACCOUNT_DELETION_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_write_workload(&url, 2).await?;
+        router = router.merge(account_deletion::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL")? {
         let token = register_token(
