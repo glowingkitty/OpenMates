@@ -98,11 +98,11 @@ struct ServerProfile: Equatable, Codable, Sendable {
 
     private init(domain: String, id: String) {
         let normalized = ServerEndpointConfiguration.normalizedDomain(domain)
-        let webBaseURL = ServerEndpointConfiguration.httpsURL(for: normalized)
+        let webBaseURL = ServerEndpointConfiguration.webAppURL(forDomain: normalized)
         let apiBaseURL = ServerEndpointConfiguration.apiURL(forWebDomain: normalized)
         self.init(
             id: id,
-            displayDomain: webBaseURL.host() ?? normalized,
+            displayDomain: normalized,
             webBaseURL: webBaseURL,
             apiBaseURL: apiBaseURL,
             webSocketBaseURL: Self.webSocketURL(for: apiBaseURL),
@@ -184,15 +184,27 @@ struct ServerEndpointConfiguration: Equatable {
     }
 
     var webAppURL: URL {
-        Self.httpsURL(for: selectedDomain)
+        Self.webAppURL(forDomain: selectedDomain)
     }
+
+    /// Where the web app itself is served. Production's own domain serves the
+    /// public website; the web app is at app.openmates.org (22 Dec: release
+    /// builds opened the website inside the app).
+    static func webAppURL(forDomain domain: String) -> URL {
+        let normalized = normalizedDomain(domain)
+        if normalized == productionDomain { return URL(string: "https://\(productionWebAppHost)")! }
+        return httpsURL(for: normalized)
+    }
+
+    static let productionWebAppHost = "app.openmates.org"
+
 
     var uploadBaseURL: URL {
         Self.uploadBaseURL
     }
 
     var displayDomain: String {
-        webAppURL.host() ?? webAppURL.absoluteString
+        Self.normalizedDomain(selectedDomain)
     }
 
     var selectableDomains: [String] {

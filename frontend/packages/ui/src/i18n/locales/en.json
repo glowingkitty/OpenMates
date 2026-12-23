@@ -2279,6 +2279,23 @@
           "text": "Meet the people building OpenMates."
         }
       }
+    },
+    "web_start_failed": {
+      "title": {
+        "text": "OpenMates didn't start"
+      },
+      "body": {
+        "text": "The app could not show its start screen. A diagnostic report was sent automatically."
+      },
+      "reload": {
+        "text": "Reload"
+      },
+      "reset": {
+        "text": "Reset cached app files"
+      },
+      "reset_note": {
+        "text": "Your login, keys and unsent messages stay on this device."
+      }
     }
   },
   "apps": {

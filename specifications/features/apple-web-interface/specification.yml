@@ -113,9 +113,10 @@ assertions:
     must: >
       Inside the Apple app on an app-bound host (Info.plist WKAppBoundDomains),
       the web app registers its service worker, which keeps the version's start
-      document and, while the version installs, every file of the version (the
-      start files must succeed; same origin, GET, scripts, styles, fonts,
-      images; never API calls, auth requests or user data), serves the start
+      document and the files it loads while the version installs (they must
+      succeed; the install stays this small so a new version can take over
+      quickly), keeps other app files on first use (same origin, GET, scripts,
+      styles, fonts, images; never API calls, auth requests or user data), serves the start
       document from the device at once (online, offline or with the server
       failing), keeps hashed files cache-first, keeps the previous version's
       files, and lets a new version take over only at the next launch or a
@@ -211,12 +212,30 @@ assertions:
     must: >
       A cold start shows the last signed-in start screen with its chats in the
       first frame, as a picture, while the web view starts behind it. The
+      picture fills the laid-out app viewport from its first visible frame and
+      goes when the viewport changes to another size. The
       app captures the start screen after its own chat cards appear, including
-      when the sidebar is closed. The picture goes once the live page draws, and
-      after 4 s at the latest. Touches never reach the page behind the picture.
+      when the sidebar is closed. The picture goes only once the live page has
+      really drawn (its start screen, a chat, or visible content), never on a
+      timer. Touches never reach the page behind the picture.
       The picture is kept only in the app's caches with complete file
-      protection, only for the same screen size and at most 7 days, is never
-      uploaded or logged, and is deleted when the account signs out.
+      protection, only for the same screen size, the same app build and at most
+      7 days, only of a page at its place (not moved sideways or zoomed), is
+      never uploaded or logged, and is deleted when the account signs out.
+    depends_on: [examples.shell]
+  - id: apple-web-interface.shell.never-blank-start
+    type: behavior
+    must: >
+      A start of the web interface never ends on a blank screen. When the page
+      has not drawn its start screen, a chat or other visible content within
+      8 seconds, the app shows a native screen with Reload, Reset cached app
+      files and Report issue, and sends one diagnostic report automatically
+      (at most one every 6 hours; flags, counts and the server host only).
+      Reset cached app files deletes only the web app's kept program files
+      (service worker, its caches, the HTTP cache, the kept start document and
+      picture); the login, keys and unsent messages in website storage stay.
+      A notification tap that arrived during the failed start opens its chat
+      after Reload.
     depends_on: [examples.shell]
   - id: apple-web-interface.bridge.native-media-grant
     type: security

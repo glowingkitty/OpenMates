@@ -2244,6 +2244,23 @@
           "text": "Lerne die Menschen hinter OpenMates kennen."
         }
       }
+    },
+    "web_start_failed": {
+      "title": {
+        "text": "OpenMates ist nicht gestartet"
+      },
+      "body": {
+        "text": "Die App konnte ihren Startbildschirm nicht anzeigen. Ein Diagnosebericht wurde automatisch gesendet."
+      },
+      "reload": {
+        "text": "Neu laden"
+      },
+      "reset": {
+        "text": "Gespeicherte App-Dateien zurücksetzen"
+      },
+      "reset_note": {
+        "text": "Deine Anmeldung, Schlüssel und noch nicht gesendeten Nachrichten bleiben auf diesem Gerät."
+      }
     }
   },
   "apps": {

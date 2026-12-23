@@ -300,8 +300,13 @@ final class WebInterfaceShellTests: XCTestCase {
     // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.device-app-shell
     func testServiceWorkerHostsAreTheAppBoundDomainsOnly() {
         let bound = WebShellRoutes.bundleAppBoundDomains
-        XCTAssertEqual(Set(bound), ["openmates.org", "app.dev.openmates.org"])
+        XCTAssertEqual(Set(bound), ["openmates.org", "app.openmates.org", "app.dev.openmates.org"])
         XCTAssertTrue(WebShellRoutes.isAppBoundHost("openmates.org", boundDomains: bound))
+        XCTAssertTrue(WebShellRoutes.isAppBoundHost("app.openmates.org", boundDomains: bound),
+                      "Release builds open the production web app here (openmates.org is the website).")
+        XCTAssertEqual(ServerEndpointConfiguration.webAppURL(forDomain: "openmates.org").host(), "app.openmates.org",
+                       "The app never loads the public website as its interface.")
+        XCTAssertEqual(ServerProfile.production.displayDomain, "openmates.org", "The saved choice stays production.")
         XCTAssertTrue(WebShellRoutes.isAppBoundHost("App.Dev.OpenMates.org", boundDomains: bound))
         XCTAssertFalse(WebShellRoutes.isAppBoundHost("openmates.example.org", boundDomains: bound))
         XCTAssertFalse(WebShellRoutes.isAppBoundHost("", boundDomains: bound))
@@ -421,7 +426,9 @@ final class WebInterfaceShellTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let cover = WebShellLaunchCover(folder: folder)
         let screen = UIScreen.main
-        let container = UIView(frame: screen.bounds)
+        let (window, container) = Self.containerInWindow(screen.bounds)
+        defer { window.isHidden = true }
+        XCTAssertFalse(cover.show(over: UIView(frame: screen.bounds)), "Not laid out in a window yet: no cover.")
         XCTAssertFalse(cover.show(over: container), "No kept picture, no cover.")
 
         let format = UIGraphicsImageRendererFormat.default()
@@ -432,18 +439,107 @@ final class WebInterfaceShellTests: XCTestCase {
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try XCTUnwrap(picture.jpegData(compressionQuality: 0.8))
-            .write(to: folder.appendingPathComponent("start-screen.jpg"))
+            .write(to: folder.appendingPathComponent(WebShellLaunchCover.fileName))
 
         XCTAssertTrue(cover.show(over: container), "The kept start screen is on screen at once.")
         XCTAssertTrue(cover.isShown)
         let shown = try XCTUnwrap(container.subviews.last)
         XCTAssertEqual(shown.accessibilityIdentifier, "web-interface-launch-cover")
         XCTAssertTrue(shown.isUserInteractionEnabled, "Taps never reach the page behind a picture.")
+        XCTAssertEqual(shown.frame, container.bounds, "The picture fills the laid-out view, never shifted.")
+        container.frame = CGRect(x: 0, y: 0, width: screen.bounds.width / 2, height: screen.bounds.height)
+        cover.layout(in: container)
+        XCTAssertFalse(cover.isShown, "A picture of another size goes instead of showing shifted or squeezed.")
         cover.hide()
         XCTAssertFalse(cover.isShown)
 
+        container.frame = screen.bounds
         cover.forget()
-        XCTAssertFalse(cover.show(over: UIView(frame: screen.bounds)), "Signed out: the picture is gone.")
+        XCTAssertFalse(cover.show(over: container), "Signed out: the picture is gone.")
+    }
+
+    /// A view laid out in a window, as the web shell's container is at launch.
+    private static func containerInWindow(_ frame: CGRect) -> (UIWindow, UIView) {
+        let window = UIWindow(frame: frame)
+        let container = UIView(frame: frame)
+        window.addSubview(container)
+        window.isHidden = false
+        return (window, container)
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.never-blank-start
+    func testLaunchCoverStaysUntilThePageReallyDrawsAndIsNeverKeptMoved() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cover-stays-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let screen = UIScreen.main
+        let picture = UIGraphicsImageRenderer(size: screen.bounds.size).image { context in
+            UIColor.gray.setFill()
+            context.fill(CGRect(origin: .zero, size: screen.bounds.size))
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try XCTUnwrap(picture.jpegData(compressionQuality: 0.8))
+            .write(to: folder.appendingPathComponent(WebShellLaunchCover.fileName))
+        let cover = WebShellLaunchCover(folder: folder)
+        let (window, container) = Self.containerInWindow(screen.bounds)
+        defer { window.isHidden = true }
+        XCTAssertTrue(cover.show(over: container))
+        try await Task.sleep(for: .seconds(5))
+        XCTAssertTrue(cover.isShown, "No timer uncovers a page that has not drawn (builds 126, 127: blank grey).")
+        cover.hide()
+
+        XCTAssertTrue(WebShellLaunchCover.isKeepable(contentOffset: .zero, zoomScale: 1, minimumZoomScale: 1))
+        XCTAssertFalse(WebShellLaunchCover.isKeepable(contentOffset: CGPoint(x: 195, y: 0), zoomScale: 1, minimumZoomScale: 1),
+                       "A page moved sideways is never kept as the next launch's picture.")
+        XCTAssertFalse(WebShellLaunchCover.isKeepable(contentOffset: .zero, zoomScale: 1.5, minimumZoomScale: 1))
+        XCTAssertTrue(WebShellLaunchCover.fileName.hasPrefix("start-screen-"),
+                      "Each build keeps its own picture; an older build's picture is never shown.")
+
+        try XCTUnwrap(picture.jpegData(compressionQuality: 0.8))
+            .write(to: folder.appendingPathComponent("start-screen.jpg"))
+        cover.forget()
+        let left = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertEqual(left, [], "Sign-out deletes the pictures of every build.")
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.never-blank-start
+    func testStartThatNeverDrawsShowsTheFailureScreenOnce() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "start-guard-\(UUID().uuidString)"))
+        let guardian = WebShellStartGuard(defaults: defaults)
+        var failures: [Int] = []
+        guardian.begin(timeout: .milliseconds(50), probe: { false }, onFailure: { failures.append($0) })
+        XCTAssertEqual(guardian.state, .starting)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(guardian.state, .failed, "Nothing drawn: the native failure screen, never a blank screen.")
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertTrue(guardian.shouldSendAutomaticReport(), "The first failure sends a diagnostic report.")
+        XCTAssertFalse(guardian.shouldSendAutomaticReport(), "Repeated failures do not flood reports.")
+
+        XCTAssertTrue(guardian.pageRendered(), "A late draw ends the failure screen.")
+        XCTAssertEqual(guardian.state, .rendered)
+
+        guardian.begin(timeout: .milliseconds(50), probe: { true }, onFailure: { failures.append($0) })
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(guardian.state, .rendered, "A page that shows content without reporting counts as drawn.")
+
+        guardian.begin(timeout: .milliseconds(200), probe: { false }, onFailure: { failures.append($0) })
+        guardian.pageRendered()
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(failures.count, 1, "A start that drew in time never fails.")
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.never-blank-start
+    func testResetCachedAppFilesKeepsLoginKeysAndUnsentMessages() {
+        let types = WebShellStartGuard.cachedAppFileTypes
+        XCTAssertTrue(types.contains(WKWebsiteDataTypeServiceWorkerRegistrations))
+        XCTAssertTrue(types.contains(WKWebsiteDataTypeFetchCache), "The service worker's kept files go.")
+        for kept in [WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeCookies,
+                     WKWebsiteDataTypeSessionStorage, WKWebsiteDataTypeWebSQLDatabases, WKWebsiteDataTypeFileSystem] {
+            XCTAssertFalse(types.contains(kept), "\(kept) holds the login, keys or unsent messages and stays.")
+        }
+        let payload = WebShellStartGuard.reportPayload(state: ["server_host": "app.example.org", "elapsed_ms": 8000])
+        XCTAssertEqual(payload["issue_type"] as? String, "bug_report")
+        XCTAssertEqual(payload["send_email_notification"] as? Bool, false)
     }
 
     // contract-test: supporting surface=gui.apple assertions=apple-web-interface.shell.launch-cover

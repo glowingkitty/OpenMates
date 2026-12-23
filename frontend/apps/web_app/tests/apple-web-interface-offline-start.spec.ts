@@ -84,6 +84,19 @@ test('web interface starts from the app files kept on the device', async ({
 	expect(kept.controlled, 'the start runs under the app shell worker').toBe(true);
 	expect(kept.files, 'the start loaded app files').toBeGreaterThan(0);
 	expect(kept.missing, 'app files of this start that are not kept on the device').toEqual([]);
+
+	// A new version must be able to take over quickly: its install keeps only the start
+	// files. An install that kept the whole build (about 2,000 files) took minutes on a
+	// phone, never finished, and left the older version serving pages whose lazy files
+	// were gone: a blank iPhone app (owner, 22 Dec, builds 126 and 127).
+	const versionCache = await page.evaluate(async () => {
+		const names = (await caches.keys()).filter((name) => name.startsWith('om-app-shell-'));
+		const sizes = await Promise.all(names.map(async (name) => (await (await caches.open(name)).keys()).length));
+		return { names: names.length, largest: Math.max(0, ...sizes) };
+	});
+	expect(versionCache.names, 'one app shell cache for this version').toBeGreaterThan(0);
+	// A signed-in start uses about 630 files; the whole build is about 2,000.
+	expect(versionCache.largest, 'files a version keeps (start files plus those used)').toBeLessThan(1200);
 	await expect(page.getByText('Internal Error')).toHaveCount(0);
 	testInfo.attach('device-start', {
 		body: await page.screenshot({ fullPage: false }),

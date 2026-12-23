@@ -16,6 +16,7 @@
  * dimmed chat behind the settings panel at every width.
  */
 import type { Page, TestInfo } from '@playwright/test';
+import { expectIconsAndFontsLoaded } from './helpers/screen-ready';
 
 const { expect, test } = require('./helpers/cookie-audit');
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
@@ -50,6 +51,7 @@ const IPAD_SIZES = [
 const LANDSCAPE_KEYBOARD = 398;
 
 async function attachScreen(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	await expectIconsAndFontsLoaded(page);
 	await testInfo.attach(name, { body: await page.screenshot(), contentType: 'image/png' });
 }
 

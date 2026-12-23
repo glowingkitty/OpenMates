@@ -25,10 +25,9 @@ struct WebShellHostView: UIViewRepresentable {
         container.addSubview(controller.webView)
         container.webView = controller.webView
         if WebShellController.isTouchDevice { container.followKeyboard() }
-        // Cold start: the last start screen is on screen at once, until the page draws its own.
-        if !controller.isPageReady, WebShellController.isTouchDevice {
-            controller.launchCover.show(over: container)
-        }
+        // The cold-start cover goes on at the container's first real layout
+        // (layoutSubviews), never at the screen size before it: placed early it
+        // showed shifted sideways (owner, iPhone, 22 Dec; first found in session 42a5).
         controller.startIfNeeded()
         controller.consumeExternalURL()
         return container
@@ -45,15 +44,29 @@ final class WebShellContainerView: UIView {
     private(set) var keyboardOverlap: CGFloat = 0
     /// The container lives as long as the app; the observers hold it weakly.
     private var keyboardObservers: [NSObjectProtocol] = []
+    private var didLayoutFirstFrame = false
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil { WebShellController.shared.applyPageTheme() }
+        if window != nil {
+            setNeedsLayout()
+            WebShellController.shared.applyPageTheme()
+        }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         webView?.frame = WebShellKeyboardFrame.webViewFrame(in: bounds, keyboardOverlap: keyboardOverlap)
+        guard !bounds.isEmpty, window != nil else { return }
+        let controller = WebShellController.shared
+        controller.launchCover.layout(in: self)
+        if !didLayoutFirstFrame {
+            didLayoutFirstFrame = true
+            // Cold start: the last start screen is on screen at once, until the page draws its own.
+            if !controller.isPageReady, WebShellController.isTouchDevice {
+                controller.launchCover.show(over: self)
+            }
+        }
     }
 
     func followKeyboard() {

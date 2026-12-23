@@ -76,12 +76,14 @@ that window.
   service worker (`static/sw.js` stays the unregister-only worker of the 27 May
   decision, which removed the PWA after stale cached code damaged encryption
   metadata). It keeps the start document `/` and the files it loads (these must
-  succeed), then every other file of the version (`build` from
-  `$service-worker`, best effort; a file that fails is kept on first use), plus
-  `static/` files on first use: same origin, GET, no query. Keeping the whole
-  version matters because a deploy removes the old version's lazy files from the
-  server: a page of that version opening such a screen later failed to load it
-  and reloaded itself (iPad build 124, seen as "keeps crashing"). It never touches API calls, auth requests or user data; chats stay
+  succeed), plus SvelteKit `/_app/` files and `static/` files on first use:
+  same origin, GET, no query. The install stays this small on purpose: it is
+  what lets a new version take over. Keeping every file of the build (about
+  2,000) made the install take minutes on a phone; the update never finished,
+  the older version kept serving pages whose lazy files the server no longer
+  had, and the iPhone app stayed blank (owner, 22 Dec, builds 126 and 127). A
+  page whose lazy file is gone reloads into the new version instead
+  (`lib/appShellCache.ts`). It never touches API calls, auth requests or user data; chats stay
   in the web app's client-side encrypted IndexedDB.
 - **Versions.** One cache per app version. The start document always comes from
   the active version's cache, so a page and its files always match. Hashed files
@@ -309,3 +311,35 @@ Tests: `WebInterfaceShellTests.testKilledWebContentProcessReloadsTheAppAtTheOpen
 kills the real content process through WebKit's test hook and checks the reload
 targets the open chat. `apple-web-interface-camera.spec.ts` proves the camera
 button and the kept photo in the web app.
+
+## Never a blank start: the start guard (owner, 22 Dec, iPhone builds 126 and 127)
+
+On Marco's iPhone the app showed the start screen picture shifted sideways,
+then, after 4 seconds, only the dark background. The picture had been taken on
+an earlier build whose page could be moved sideways, and it went on a timer
+whether or not the page had drawn; behind it the page never drew. The page's
+own files came from the app's kept older version, whose lazy files were gone
+from the server, while the new version's install took too long to take over
+(see "App shell on the device").
+
+What the app does now (`WebShellStartGuard.swift`, `WebShellStartFailedView.swift`):
+
+- **Cover**: the start screen picture goes only once the page really drew
+  (`startScreenShown` or `chatVisible` from the page, or visible content found
+  by a probe script). Each app build keeps its own picture, and a page moved
+  sideways or zoomed is never kept.
+- **Guard**: every start is watched. Nothing drawn after 8 seconds and no
+  visible content: a native screen with Reload, Reset cached app files and
+  Report issue replaces the blank page, and one report goes to
+  `/v1/settings/issues` automatically (at most one every 6 hours; flags,
+  counts and the server host only).
+- **Reset cached app files** removes the service worker, its caches and the
+  HTTP cache (`WKWebsiteDataStore` types), the kept start document and the
+  app-shell flag, then starts again from the network. IndexedDB, local storage
+  and cookies stay: they hold the login, the keys and unsent messages.
+
+Tests: `WebInterfaceShellTests.testStartThatNeverDrawsShowsTheFailureScreenOnce`,
+`testResetCachedAppFilesKeepsLoginKeysAndUnsentMessages` and
+`testLaunchCoverStaysUntilThePageReallyDrawsAndIsNeverKeptMoved`;
+`apple-web-interface-offline-start.spec.ts` checks that a version keeps only
+its start files at install, so a new version takes over quickly.

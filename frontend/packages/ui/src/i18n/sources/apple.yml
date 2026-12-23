@@ -414,3 +414,28 @@ demo.who_develops.description:
   en: Meet the people building OpenMates.
   de: Lerne die Menschen hinter OpenMates kennen.
   verified_by_human: []
+web_start_failed.title:
+  context: Native screen in the iPhone/iPad app when the web interface did not draw its start screen in time
+  en: OpenMates didn't start
+  de: OpenMates ist nicht gestartet
+  verified_by_human: []
+web_start_failed.body:
+  context: Explanation on the native start failure screen; a diagnostic report was sent automatically
+  en: The app could not show its start screen. A diagnostic report was sent automatically.
+  de: Die App konnte ihren Startbildschirm nicht anzeigen. Ein Diagnosebericht wurde automatisch gesendet.
+  verified_by_human: []
+web_start_failed.reload:
+  context: Button on the native start failure screen that loads the web interface again
+  en: Reload
+  de: Neu laden
+  verified_by_human: []
+web_start_failed.reset:
+  context: Button on the native start failure screen that deletes only the app's cached web files and loads them again
+  en: Reset cached app files
+  de: Gespeicherte App-Dateien zurücksetzen
+  verified_by_human: []
+web_start_failed.reset_note:
+  context: Note under the reset button on the native start failure screen
+  en: Your login, keys and unsent messages stay on this device.
+  de: Deine Anmeldung, Schlüssel und noch nicht gesendeten Nachrichten bleiben auf diesem Gerät.
+  verified_by_human: []

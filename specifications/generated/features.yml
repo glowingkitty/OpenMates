@@ -21227,7 +21227,7 @@ features:
     - platform:ios
     dev: disabled
     prod: disabled
-  assertions: 24
+  assertions: 25
   surfaces:
     web:
       status: not_run
@@ -21236,9 +21236,9 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 15
+        not_run: 16
         missing: 9
-        counted: 24
+        counted: 25
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/apple-web-interface-camera.spec.ts
@@ -21257,12 +21257,13 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 18
+        not_run: 19
         missing: 6
-        counted: 24
+        counted: 25
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/WebInterfaceShellUITests.swift
+      - apple/OpenMatesUITests/WebShellRealStartUITests.swift
       key_unit_tests:
       - apple/OpenMatesTests/WebInterfaceShellTests.swift
       unit_test_files: 1

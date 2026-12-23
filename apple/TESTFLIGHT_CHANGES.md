@@ -19,3 +19,4 @@ One line per change: `- DATE | new|fixed | sentence`. Plain words, no commit has
 - 2026-12-22 | fixed | iPad: the start screen fills the whole screen with the message field visible, in every orientation and window size.
 - 2026-12-22 | fixed | Report Issue and the other settings panels dim the chat behind them on iPad too.
 - 2026-12-22 | fixed | The app no longer reloads itself after an update when you open a screen for the first time.
+- 2026-12-22 | fixed | The app no longer opens to a shifted start screen and then a blank grey page; if a start ever fails, it shows Reload, Reset cached app files and Report issue.

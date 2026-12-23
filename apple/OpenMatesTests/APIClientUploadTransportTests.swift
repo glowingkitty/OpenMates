@@ -75,7 +75,7 @@ final class APIClientUploadTransportTests: XCTestCase {
     func testHostedDevelopmentUploadsUseSharedSatelliteWithDevelopmentOrigin() throws {
         XCTAssertEqual(ServerProfile.development.webBaseURL.absoluteString, "https://app.dev.openmates.org")
         XCTAssertEqual(ServerProfile.development.apiBaseURL.absoluteString, "https://api.dev.openmates.org")
-        XCTAssertEqual(ServerProfile.production.webBaseURL.absoluteString, "https://openmates.org")
+        XCTAssertEqual(ServerProfile.production.webBaseURL.absoluteString, "https://app.openmates.org")
         for profile in [ServerProfile.development, .production] {
             XCTAssertEqual(profile.uploadBaseURL, URL(string: "https://upload.openmates.org"))
             let request = APIClient.makeUploadRequest(

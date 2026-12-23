@@ -26,6 +26,7 @@ const RECOVERY_KEY = 'om-code-recovery-at';
 const RECOVERY_SETTLE_MS = 800;
 const RECOVERY_SPACING_MS = 30_000;
 const ACTIVATION_WAIT_MS = 3_000;
+const INSTALL_WAIT_MS = 8_000;
 
 /** Registers the app shell worker in the Apple app's web interface; no-op elsewhere. */
 export function startAppShellCache(): void {
@@ -53,7 +54,12 @@ export function startAppShellCache(): void {
 export async function activateNewAppShellVersion(): Promise<boolean> {
 	if (!('serviceWorker' in navigator)) return false;
 	const registration = await navigator.serviceWorker.getRegistration();
-	const waiting = registration?.waiting;
+	if (!registration) return false;
+	// No new version waiting yet: ask for it now and give its (small) install a
+	// moment, so the reload never lands on the same outdated version again
+	// (owner, 22 Dec: the iPhone app stayed blank on an outdated version).
+	if (!registration.waiting) await installNewVersion(registration);
+	const waiting = registration.waiting;
 	if (!waiting) return false;
 	const tookOver = new Promise<boolean>((resolve) => {
 		navigator.serviceWorker.addEventListener('controllerchange', () => resolve(true), { once: true });
@@ -61,6 +67,22 @@ export async function activateNewAppShellVersion(): Promise<boolean> {
 	});
 	waiting.postMessage({ type: 'activate-new-version' });
 	return tookOver;
+}
+
+async function installNewVersion(registration: ServiceWorkerRegistration): Promise<void> {
+	try {
+		await registration.update();
+	} catch (error) {
+		console.warn('[AppShellCache] update check failed:', error);
+		return;
+	}
+	const installing = registration.installing;
+	if (!installing) return;
+	await new Promise<void>((resolve) => {
+		const done = () => installing.state !== 'installing' && resolve();
+		installing.addEventListener('statechange', done);
+		setTimeout(resolve, INSTALL_WAIT_MS);
+	});
 }
 
 /**

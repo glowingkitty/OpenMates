@@ -39,7 +39,8 @@
 //   apple-web-interface.shell.offline-cached-start, apple-web-interface.bridge.app-origin-only,
 //   apple-web-interface.shell.instant-start, apple-web-interface.bridge.native-media-grant,
 //   apple-web-interface.shell.device-app-shell, apple-web-interface.shell.never-raw-server-error,
-//   apple-web-interface.shell.cold-start-timeline, apple-web-interface.shell.content-process-recovery
+//   apple-web-interface.shell.cold-start-timeline, apple-web-interface.shell.content-process-recovery,
+//   apple-web-interface.shell.never-blank-start
 
 #if os(iOS)
 import Combine
@@ -85,6 +86,8 @@ final class WebShellController: NSObject, ObservableObject {
     private var rootOffsetObservation: NSKeyValueObservation?
     /// The picture of the last start screen shown while the page boots.
     private(set) var launchCover: WebShellLaunchCover
+    /// Watches every start until the page draws; never a blank screen (WebShellStartGuard.swift).
+    let startGuard = WebShellStartGuard()
     var isPageReady: Bool { pageReady }
     private var coverKeptThisLaunch = false
     /// How often the page was restored this launch, and the last start URL requested (tests).
@@ -196,6 +199,7 @@ final class WebShellController: NSObject, ObservableObject {
         serverRetryAttempt = 0
         launchCover.hide()
         launchCover.forget()
+        startGuard.pageRendered()
         coverKeptThisLaunch = false
         pendingFragment = nil
         startURLFragment = nil
@@ -249,6 +253,7 @@ final class WebShellController: NSObject, ObservableObject {
 
     /// The start page from the device first: app shell, then the kept document, then the network.
     private func loadStartPage() {
+        watchStart()
         if appShellKept {
             // The service worker answers from the device; no network wait.
             startSource = "device_app_shell"
@@ -583,13 +588,93 @@ final class WebShellController: NSObject, ObservableObject {
         }
     }
 
+    // MARK: Start guard (never a blank start)
+
+    private func watchStart() {
+        startGuard.begin(probe: { [weak self] in await self?.pageShowsContent() ?? false },
+                         onFailure: { [weak self] elapsed in self?.startDidFail(elapsedMS: elapsed) })
+    }
+
+    /// The page drew its start screen or a chat: only now does the start screen picture go.
+    private func startDidDraw() {
+        if startGuard.isFailed {
+            NativeDiagnostics.event("web_shell_start_drawn_late", category: "app_interface", flags: [:])
+        }
+        startGuard.pageRendered()
+        launchCover.hide()
+    }
+
+    private func pageShowsContent() async -> Bool {
+        let probe = WebShellLivenessProbe()
+        let answer: Bool? = await withCheckedContinuation { continuation in
+            probe.continuation = continuation
+            webView.callAsyncJavaScript(WebShellStartGuard.contentProbeScript, arguments: [:], in: nil, in: .page) { result in
+                if case .success(let value) = result { probe.finish((value as? Bool) ?? false) } else { probe.finish(nil) }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: WebShellRecovery.probeTimeout)
+                probe.finish(nil)
+            }
+        }
+        if answer == true { launchCover.hide() }
+        return answer == true
+    }
+
+    /// What the start did, for the automatic report: flags, counts and the server host only.
+    func startFailureState(elapsedMS: Int) -> [String: Any] {
+        [
+            "web_shell_start_failed": true,
+            "elapsed_ms": elapsedMS,
+            "start_source": startSource,
+            "server_host": appOrigin.host() ?? "",
+            "app_shell_kept": appShellKept,
+            "loaded_from_kept_document": loadedFromSnapshot,
+            "retried_from_network": retriedFromCache,
+            "page_ready": pageReady,
+            "recoveries": recovery.recoveries,
+            "web_view_loading": webView.isLoading,
+            "web_view_progress": Int(webView.estimatedProgress * 100),
+            "web_view_on_app_host": webView.url.map { isAppHost($0) } ?? false,
+            "launch_cover_shown": launchCover.isShown,
+            "opening_notification": pendingFragment != nil || startURLFragment != nil,
+        ]
+    }
+
+    private func startDidFail(elapsedMS: Int) {
+        let state = startFailureState(elapsedMS: elapsedMS)
+        NativeDiagnostics.event("web_shell_start_failed", category: "app_interface", level: .error,
+                                flags: ["app_shell_kept": appShellKept, "page_ready": pageReady,
+                                        "kept_start_page": loadedFromSnapshot],
+                                counts: ["elapsed_ms": elapsedMS])
+        if startGuard.shouldSendAutomaticReport() { WebShellStartGuard.sendReport(state: state) }
+    }
+
+    /// "Reload" on the start failure screen: the same start again, from the network.
+    func reloadAfterFailedStart() {
+        NativeDiagnostics.event("web_shell_start_failed_reload", category: "app_interface", flags: [:])
+        pageReady = false
+        chatVisible = false
+        watchStart()
+        load(cachePolicy: .reloadIgnoringLocalCacheData)
+    }
+
+    /// "Reset cached app files": the web app's program files go, its storage
+    /// (login, keys, unsent messages) stays; then a fresh start from the network.
+    func resetCachedAppFilesAfterFailedStart() async {
+        NativeDiagnostics.event("web_shell_start_failed_reset", category: "app_interface", flags: [:])
+        UserDefaults.standard.removeObject(forKey: appShellKeptKey)
+        snapshot.remove(for: appOrigin)
+        await WebShellStartGuard.resetCachedAppFiles(in: webView.configuration.websiteDataStore)
+        reloadAfterFailedStart()
+    }
+
     // MARK: Bridge callbacks
 
     /// The page drew its start screen: the launch cover goes, and a signed-in
     /// start screen with chats is kept as the next launch's cover.
     func startScreenDidShow(signedIn: Bool, hasChats: Bool) {
         signedInOnPage = signedIn
-        launchCover.hide()
+        startDidDraw()
         guard signedIn, hasChats, !coverKeptThisLaunch else { return }
         coverKeptThisLaunch = true
         launchCover.keep(from: webView)
@@ -604,6 +689,7 @@ final class WebShellController: NSObject, ObservableObject {
     /// The first chat's messages are on screen: the launch time Marco judges.
     func chatDidBecomeVisible() -> Int {
         let elapsed = Int((ProcessInfo.processInfo.systemUptime - launchUptime) * 1000)
+        startDidDraw()
         if !chatVisible {
             chatVisible = true
             NativeDiagnostics.event("web_shell_chat_visible", category: "app_interface",
