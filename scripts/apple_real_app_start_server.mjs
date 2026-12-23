@@ -61,6 +61,12 @@ createServer({ cert: readFileSync(cert), key: readFileSync(key) }, (req, res) =>
 	requests += 1;
 	const host = (req.headers.host ?? '').split(':')[0].toLowerCase();
 	const path = decodeURIComponent(new URL(req.url ?? '/', 'https://x').pathname);
+	// One line per request (time, status, duration, host, path; no query or headers):
+	// shows what a start waited for and whether the service worker answered instead.
+	const began = Date.now();
+	res.on('finish', () => {
+		console.log(`${new Date(began).toISOString()} ${res.statusCode} ${Date.now() - began}ms ${host} ${path}`);
+	});
 	if (host !== WEB_HOST || path.startsWith('/v1/')) {
 		res.writeHead(503, { 'Content-Type': 'text/plain' });
 		res.end('runner-local start check: no backend');

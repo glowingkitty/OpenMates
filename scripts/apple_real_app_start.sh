@@ -144,12 +144,17 @@ run_case() { # <label> <xctestrun> <OpenMates.app>
   if ! xcrun simctl install "$UDID" "$app" > "$dir/install.log" 2>&1; then
     printf '%s exit=1 install-failed\n' "$label" >> "$OUT/rows.txt"; return
   fi
+  local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
+  printf '=== case %s from %s\n' "$label" "$since" >> "$OUT/server.log"
   TEST_RUNNER_OPENMATES_REAL_START_LABEL="$label" xcodebuild test-without-building \
     -xctestrun "$run" -destination "id=$UDID" \
     -only-testing:OpenMatesUITests/WebShellRealStartUITests/testRealAppStartsUsableFromTheIcon \
     -resultBundlePath "$dir/result.xcresult" > "$dir/xcode.log" 2>&1
   local code=$?
   xcrun xcresulttool export attachments --path "$dir/result.xcresult" --output-path "$dir/attachments" > /dev/null 2>&1 || true
+  # The app's own log (page ready time, start guard, routing) for this case.
+  xcrun simctl spawn "$UDID" log show --info --debug --style compact --start "$since" \
+    --predicate 'subsystem == "org.openmates.app" OR process == "OpenMates"' > "$dir/app.log" 2>&1 || true
   local line; line="$(grep -hoE 'REAL_APP_START label=[^ ]* first_ms=[0-9]* second_ms=[0-9]*( link_ms=[0-9]*)?' "$dir/xcode.log" | tail -1)"
   # Without a measurement, the test's first failure says what was on the screen.
   local why; why="$(grep -hoE 'error: .*' "$dir/xcode.log" | head -1 | sed -E 's/^error: -\[[^]]*\] : //' | tr -d '\r' | cut -c1-200)"
