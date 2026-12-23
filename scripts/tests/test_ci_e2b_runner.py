@@ -359,3 +359,12 @@ def test_launch_keeps_the_runner_exit_record(tmp_path, monkeypatch, env):
     runner.run_launch(launch_args(tmp_path), create_sandbox=lambda *_a: sandbox, now=clock.now, sleep=clock.sleep)
     record = runner.state_path("openmates-e2b-t").with_suffix(".exit.txt").read_text()
     assert "exit=1" in record and "100%" in record
+
+
+def test_launchers_get_their_own_systemd_scope():
+    argv = ["python3", "ci_e2b_runner.py", "launch"]
+    scoped = runner.launcher_argv(argv, "openmates-e2b-ci-x", which=lambda name: "/usr/bin/" + name,
+                                  environ={"XDG_RUNTIME_DIR": "/run/user/1001"})
+    assert scoped[:4] == ["systemd-run", "--user", "--scope", "--quiet"]
+    assert "--unit=openmates-e2b-ci-x-launcher" in scoped and scoped[-3:] == argv
+    assert runner.launcher_argv(argv, "x", which=lambda name: None, environ={}) == argv

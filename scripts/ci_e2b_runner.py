@@ -28,6 +28,7 @@ import os
 import re
 import shlex
 import signal
+import shutil
 import subprocess
 import sys
 import time
@@ -161,9 +162,27 @@ def delete_runner(repo: str, runner_id: int) -> None:
 # Coordinator side.
 # --------------------------------------------------------------------------
 
+def launcher_argv(argv: list[str], label: str, *, which=shutil.which, environ=os.environ) -> list[str]:
+    """Run each launcher in its own systemd user scope when the user manager is reachable.
+
+    On 23 Dec 2026 sixteen launchers (about 58 MB each) inside the coordinator service's
+    256 MB cgroup got the service OOM-killed every one to two minutes, and its
+    KillMode=control-group took every launcher with it, so the dev host closed their
+    sandboxes mid-job. In their own scope launchers neither count against the service's
+    limit nor die when it restarts.
+    """
+    if not which("systemd-run") or not environ.get("XDG_RUNTIME_DIR"):
+        print("ci_e2b_runner: no systemd user manager; the launcher shares its parent's cgroup",
+              file=sys.stderr, flush=True)
+        return argv
+    return ["systemd-run", "--user", "--scope", "--quiet", "--collect",
+            f"--unit={label}-launcher", "-p", "MemoryMax=512M", *argv]
+
+
 def spawn_launcher(argv: list[str], log: Path) -> subprocess.Popen:
     with log.open("ab") as out:
-        return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+        return subprocess.Popen(launcher_argv(argv, log.stem), stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=out, start_new_session=True)
 
 
 def start(repo: str, token: str, timeout_minutes: int, root: Path, *, no_job_seconds: int = NO_JOB_SECONDS,
