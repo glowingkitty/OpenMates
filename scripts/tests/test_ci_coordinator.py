@@ -1633,3 +1633,20 @@ def test_hosted_linux_off_prepare_keeps_its_github_hosted_runner(tmp_path, monke
     """The schema bundle may only be produced on GitHub-hosted runners (named exception)."""
     from scripts.ci_coordinator import GITHUB_HOSTED_MODES
     assert "prepare" in GITHUB_HOSTED_MODES
+
+
+def test_reap_orphans_kills_only_runner_sandboxes_of_finished_jobs():
+    from scripts import ci_e2b_runner
+    calls = []
+    sandboxes = [
+        {"sandboxID": "a", "metadata": {"purpose": "ci-runner", "label": "done-1"}},
+        {"sandboxID": "b", "metadata": {"purpose": "ci-runner", "label": "running-1"}},
+        {"sandboxID": "c", "metadata": {"purpose": "repo-tests"}},
+    ]
+
+    def request(method, path):
+        calls.append((method, path))
+        return sandboxes if method == "GET" else None
+
+    assert ci_e2b_runner.reap_orphans({"done-1"}, request=request) == 1
+    assert ("DELETE", "/sandboxes/a") in calls and len([c for c in calls if c[0] == "DELETE"]) == 1

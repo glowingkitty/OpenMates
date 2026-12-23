@@ -408,6 +408,39 @@ def report_memory(label: str, state: dict, *, post=None) -> bool:
     return True
 
 
+def reap_orphans(finished_labels: set[str], *, api_key=None, request=None) -> int:
+    """Kill CI runner sandboxes whose job already finished.
+
+    A launcher that dies with its caller's process group leaves its sandbox running until the
+    deadline (23 Dec 2026: 76 such sandboxes held E2B at its 100-sandbox limit). Returns the count.
+    """
+    import urllib.request
+
+    def call(method: str, path: str):
+        req = urllib.request.Request(f"https://api.e2b.app{path}", method=method,
+                                     headers={"X-API-Key": api_key or _key()})
+        with urllib.request.urlopen(req, timeout=30) as response:
+            body = response.read()
+        return json.loads(body) if body else None
+
+    def _key():
+        import heavy_remote
+        return heavy_remote.e2b_api_key()
+
+    call = request or call
+    killed = 0
+    for sandbox in call("GET", "/sandboxes") or []:
+        metadata = sandbox.get("metadata") or {}
+        if metadata.get("purpose") == "ci-runner" and metadata.get("label") in finished_labels:
+            try:
+                call("DELETE", f"/sandboxes/{sandbox['sandboxID']}")
+                killed += 1
+            except Exception as exc:  # noqa: BLE001 - one failed kill must not stop the others
+                print(f"ci_e2b_runner: could not kill orphan {sandbox.get('sandboxID')}: {type(exc).__name__}",
+                      file=sys.stderr)
+    return killed
+
+
 def create_e2b_sandbox(timeout_minutes: int, label: str, template: str = TEMPLATE_ALIAS):
     from e2b import Sandbox
 

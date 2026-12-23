@@ -1911,6 +1911,21 @@ class Queue:
                         admitted = self.overflow_to_e2b(db, github, e2b_first, now, owners, priority, last_owner,
                                                         every_mode=e2b_only)
                         pending = [job for job in pending if not job.get("force_e2b") and job["id"] not in admitted]
+                    if (e2b_only and hasattr(e2b_module(), "reap_orphans")
+                            and now - float(self.metadata(db, "e2b_reaped_at", "0") or 0) >= 300):
+                        self.set_meta(db, "e2b_reaped_at", str(now))
+                        finished = {
+                            e2b_module().job_label(row["token"])
+                            for row in db.execute(
+                                "SELECT token FROM jobs WHERE e2b_runner<>'' AND state IN ('success','failure','cancelled') AND updated>?",
+                                (now - 86400,),
+                            )
+                        }
+                        if finished:
+                            try:
+                                e2b_module().reap_orphans(finished)
+                            except Exception:  # noqa: BLE001 - housekeeping never blocks admission
+                                pass
                     if e2b_only:
                         # Owner rule, 23 Dec 2026: GitHub runs only Apple jobs. A Linux job without an E2B
                         # runner waits and says so; it never falls back to a GitHub-hosted Linux runner.
