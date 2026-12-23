@@ -203,3 +203,10 @@ def test_fixture_requests_use_the_api_tokens_and_billing_route():
     assert token == env["OPENMATES_DATA_BILLING_ITEMS_WRITE_TOKEN"]
     with pytest.raises(RuntimeError, match="lacks"):
         ci_data_layer.fixture_route({"services": {}}, "/items/invite_codes", True)
+
+
+def test_without_gateway_the_data_layer_listens_on_runner_loopback_only():
+    p = profile()
+    targets = ci_data_layer.apply_profile(p, ci_data_layer.build_plan(), "/src")
+    assert p["services"]["data-layer"]["ports"] == ["127.0.0.1:8073:8073"]
+    assert "runner-gateway" not in targets

@@ -164,6 +164,10 @@ def apply_profile(profile: dict, plan: dict, source: str) -> list[str]:
             **(gateway.get("environment") or {}), "OPENMATES_CI_DATA_LAYER_GATEWAY": "1",
         }
         gateway["ports"] = [*gateway.get("ports", []), f"127.0.0.1:{PORT}:{PORT}"]
+    else:
+        # Without a gateway (plain e2e) the runner reached Directus on its published
+        # port; the data layer takes that place, bound to the runner's loopback only.
+        services[SERVICE]["ports"] = [f"127.0.0.1:{PORT}:{PORT}"]
     # Rust session login and refresh: the API signs the Directus-compatible access
     # token itself, with the CMS secret (on dev both read DIRECTUS_SECRET from .env).
     secret = (services.get("cms", {}).get("environment") or {}).get("SECRET")
