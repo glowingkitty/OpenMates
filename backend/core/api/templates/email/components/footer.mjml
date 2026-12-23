@@ -10,7 +10,7 @@
   <mj-column>
     <!-- This email was sent by - centered and white -->
     <mj-text align="center" color="#ffffff" font-size="14px">
-      {{ t.email.this_email_was_sent_by.text }}
+      <span class="footer-brand-line">{{ t.email.this_email_was_sent_by.text }}</span>
     </mj-text>
   </mj-column>
 </mj-section>

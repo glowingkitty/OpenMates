@@ -8165,8 +8165,8 @@ features:
       - backend/tests/test_events_newsletter_generator.py
       - backend/tests/test_events_newsletter_render.py
       - backend/tests/test_newsletter_assets.py
-      - backend/tests/test_html_processor.py
-      unit_test_files: 7
+      - backend/tests/test_email_footer_brand.py
+      unit_test_files: 8
     tui:
       status: not_planned
       source: intent

@@ -26,6 +26,15 @@ def process_brand_name(content: str, dark_mode: bool = False) -> str:
         after_head = content[head_match.end(1):]
         return before_head + mj_head + process_brand_name(after_head, dark_mode=dark_mode)
 
+    # The footer sits on the blue brand surface, where the regular blue "Open"
+    # and black "Mates" are unreadable. The footer sentence is marked in
+    # footer.mjml; its brand name stays white. (The older mj-section pattern
+    # below never matches final HTML, where sections are already tables.)
+    footer_line = re.compile(r'(<span class="footer-brand-line">)(.*?)(</span>)', flags=re.DOTALL)
+    footer_brand = ('<a href="https://openmates.org" target="_blank" style="color: #FFFFFF; text-decoration: none;">'
+                    '<span style="color: #FFFFFF;">Open</span><span style="color: #FFFFFF;">Mates</span></a>')
+    content = footer_line.sub(lambda m: m.group(1) + m.group(2).replace("OpenMates", footer_brand) + m.group(3), content)
+
     # Determine the color for "Mates" based on dark mode for regular occurrences
     mates_color = "#e6e6e6" if dark_mode else "#000000"
     
