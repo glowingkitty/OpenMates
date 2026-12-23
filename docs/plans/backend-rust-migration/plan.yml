@@ -217,12 +217,15 @@ first_wave:
   note: Started 23 Dec as separate Opus chats, each with its own worktree, Task and owned files. Before the release is merged they prepare and test in E2B only.
   chats:
     - part: baseline
+      task: TASK-8076
       owns: [backend/rust/ (workspace, shared crate, baseline tool), a ci_coordinator mode for backend/rust]
     - part: jobs-scheduler
+      task: TASK-5274
       owns: [backend/rust/jobs/, the task-scheduler entries of backend/core/docker-compose.selfhost.yml (additive, after the release)]
       starts_after: The baseline chat has landed the empty workspace, or it creates backend/rust/jobs as a stand-alone crate and joins the workspace on landing.
     - part: preview-service
-      owns: [backend/preview_rust/]
+      task: TASK-5953
+      owns: [backend/rust/preview/]
   queued: [jobs-background (reminder queue first), small-services sidecar]
 
 checks:
