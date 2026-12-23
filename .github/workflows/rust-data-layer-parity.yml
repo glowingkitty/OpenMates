@@ -553,6 +553,7 @@ jobs:
       OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL: postgres://account_refresh:local_fixture_account_refresh@127.0.0.1:5432/directus
       OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL: postgres://account_security:local_fixture_account_security@127.0.0.1:5432/directus
       OPENMATES_DATA_ACCOUNT_SETTINGS_DATABASE_URL: postgres://account_settings:local_fixture_account_settings@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_BILLING_DATABASE_URL: postgres://account_billing:local_fixture_account_billing@127.0.0.1:5432/directus
       OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL: postgres://inference_dispatch:local_fixture_inference_dispatch@127.0.0.1:5432/directus
       OPENMATES_DATA_PROVIDER_SPEND_READ_DATABASE_URL: postgres://provider_spend_reader:local_fixture_provider_spend_read@127.0.0.1:5432/directus
       OPENMATES_DATA_PROVIDER_SPEND_WRITE_DATABASE_URL: postgres://provider_spend_writer:local_fixture_provider_spend_write@127.0.0.1:5432/directus
@@ -696,6 +697,8 @@ jobs:
           GRANT om_data_account_security_metadata TO account_security;
           CREATE ROLE account_settings LOGIN PASSWORD 'local_fixture_account_settings';
           GRANT om_data_account_settings TO account_settings;
+          CREATE ROLE account_billing LOGIN PASSWORD 'local_fixture_account_billing';
+          GRANT om_data_account_billing TO account_billing;
           CREATE ROLE inference_dispatch LOGIN PASSWORD 'local_fixture_inference_dispatch';
           GRANT om_data_inference_dispatch_receipt TO inference_dispatch;
           CREATE ROLE provider_spend_reader LOGIN PASSWORD 'local_fixture_provider_spend_read';
@@ -811,7 +814,7 @@ jobs:
           echo "::add-mask::$personal_charge_token"
           printf 'OPENMATES_DATA_PERSONAL_CHARGE_READ_TOKEN=%s\n' "$personal_charge_token" >>"$GITHUB_ENV"
           for workload in CHAT_QUEUE_READ CHAT_MESSAGE_VERSION SERVER_ADMIN_PROJECTION PROJECT_TASK_CHAT_DELETION \
-            PERSONAL_REFUND SUB_CHAT_ORCHESTRATION ACCOUNT_SESSION_REFRESH ACCOUNT_SECURITY_METADATA ACCOUNT_SETTINGS INFERENCE_DISPATCH_RECEIPT \
+            PERSONAL_REFUND SUB_CHAT_ORCHESTRATION ACCOUNT_SESSION_REFRESH ACCOUNT_SECURITY_METADATA ACCOUNT_SETTINGS ACCOUNT_BILLING INFERENCE_DISPATCH_RECEIPT \
                 PROVIDER_SPEND_READ PROVIDER_SPEND_WRITE PROJECT_TASK_SYNC_SNAPSHOT SPECIFICATION_WRITE \
                 ACCOUNT_SESSION_LOGIN STORAGE_METERING STORAGE_BILLING PERSONAL_CHARGE_WRITE \
                 INFERENCE_OUTBOX_RELEASE ACCOUNT_ACCESS_IDENTITY WORKFLOW_RUN_ADMISSION WORKFLOW_RUNTIME WORKFLOW_AUTHORING_WRITE CHAT_QUEUE_DISPATCH CHAT_QUEUE_REVISION CHAT_RECOVERY_JOBS CHAT_INFERENCE_LIFECYCLE CHAT_METADATA_RECOVERY CHAT_RECOVERY_PRODUCERS CHAT_RECOVERY_OUTPUTS CHAT_RECOVERY_LEGACY CHAT_RECOVERY_OUTPUT_READS CHAT_TURN_ADMISSION EMBED_VERSION CHAT_ARCHIVE ACCOUNT_SIGNUP ANONYMOUS_USAGE; do
@@ -851,6 +854,7 @@ jobs:
             -e OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_TOKEN \
             -e OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_TOKEN \
             -e OPENMATES_DATA_ACCOUNT_SETTINGS_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SETTINGS_TOKEN \
+            -e OPENMATES_DATA_ACCOUNT_BILLING_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_BILLING_TOKEN \
             -e OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL -e OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_TOKEN \
             -e OPENMATES_DATA_PROVIDER_SPEND_READ_DATABASE_URL -e OPENMATES_DATA_PROVIDER_SPEND_READ_TOKEN \
             -e OPENMATES_DATA_PROVIDER_SPEND_WRITE_DATABASE_URL -e OPENMATES_DATA_PROVIDER_SPEND_WRITE_TOKEN \
@@ -892,7 +896,7 @@ jobs:
         # fresh schema. The build folder is shared with the full Rust step to compile only once.
         run: |
           env_file="$RUNNER_TEMP/rust-parity.env"
-          env | grep -E '^(OM_PARITY_|OPENMATES_DATA_URL=|OPENMATES_DATA_[A-Z_]+_TOKEN=|INTERNAL_API_SHARED_TOKEN=)' >"$env_file"
+          env | grep -E '^(OM_PARITY_|DATABASE_ADMIN_EMAIL=|DATABASE_ADMIN_PASSWORD=|OPENMATES_DATA_URL=|OPENMATES_DATA_[A-Z_]+_TOKEN=|INTERNAL_API_SHARED_TOKEN=)' >"$env_file"
           chmod 600 "$env_file"
           mkdir -p "$RUNNER_TEMP/parity-target"
           docker run --rm --network host --env-file "$env_file" \
@@ -1077,7 +1081,7 @@ jobs:
         # an env file in the runner's temp folder, never on the command line.
         run: |
           env_file="$RUNNER_TEMP/rust-parity.env"
-          env | grep -E '^(OM_PARITY_|OPENMATES_DATA_URL=|OPENMATES_DATA_[A-Z_]+_TOKEN=|INTERNAL_API_SHARED_TOKEN=)' >"$env_file"
+          env | grep -E '^(OM_PARITY_|DATABASE_ADMIN_EMAIL=|DATABASE_ADMIN_PASSWORD=|OPENMATES_DATA_URL=|OPENMATES_DATA_[A-Z_]+_TOKEN=|INTERNAL_API_SHARED_TOKEN=)' >"$env_file"
           chmod 600 "$env_file"
           docker run --rm --network host --env-file "$env_file" \
             -v "$PWD/backend/core/data_layer:/data-layer:ro" -v "$RUNNER_TEMP/parity-target:/tmp/target" \

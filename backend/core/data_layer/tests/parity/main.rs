@@ -7,6 +7,7 @@
 
 mod support;
 
+mod account_billing;
 mod billing_reconcile;
 mod chat_inference_lifecycle;
 mod chat_metadata_recovery;

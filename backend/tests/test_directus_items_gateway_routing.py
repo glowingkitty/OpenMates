@@ -425,16 +425,20 @@ _ORIGIN = "http://cms:8055"
         ({"encrypted_tfa_secret": "x", "language": "de"}, "security"),
         ({"encrypted_tfa_secret": "x", "last_opened": "/chats/x"}, None),
         ({"last_opened": "/chats/x", "status": "active"}, None),
-        ({"last_opened": "/chats/x", "encrypted_credit_balance": "x"}, None),
+        ({"last_opened": "/chats/x", "encrypted_credit_balance": "x"}, "billing"),
+        ({"encrypted_credit_balance": "x", "language": "de"}, "billing"),
+        ({"encrypted_credit_balance": "x", "password": "x"}, None),
+        ({"encrypted_credit_balance": "x", "encrypted_tfa_secret": "x"}, None),
         ({"is_admin": True}, None),
         ({}, None),
     ],
 )
 def test_account_patch_routes_to_narrowest_writer(payload, expected):
-    clients = {name: object() for name in ("profile", "security", "settings")}
+    clients = {name: object() for name in ("profile", "security", "settings", "billing")}
     gateway = account_profile_routing.resolve(
         clients["profile"], f"{_ORIGIN}/users/{_ACCOUNT}", _ORIGIN, payload,
         security_client=clients["security"], settings_client=clients["settings"],
+        billing_client=clients["billing"],
     )
     if expected is None:
         assert gateway is None

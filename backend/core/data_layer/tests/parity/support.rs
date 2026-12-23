@@ -82,6 +82,46 @@ impl Parity {
         post(&self.rust, path, "authorization", &bearer, body).await
     }
 
+    /// Sends `method` to a Directus REST path (such as `PATCH /users/<id>`) as the fixture
+    /// administrator, who logs in with the workflow's `DATABASE_ADMIN_*` credentials.
+    pub async fn directus_admin(&self, method: Method, path: &str, body: &Value) -> Reply {
+        let login = post(
+            &self.directus,
+            "/auth/login",
+            "x-parity",
+            "login",
+            &serde_json::json!({
+                "email": env("DATABASE_ADMIN_EMAIL"),
+                "password": env("DATABASE_ADMIN_PASSWORD"),
+            }),
+        )
+        .await;
+        let token = login.body["data"]["access_token"]
+            .as_str()
+            .unwrap_or_else(|| panic!("Directus admin login failed: {}", login.body));
+        send(
+            method,
+            &self.directus,
+            path,
+            "authorization",
+            &format!("Bearer {token}"),
+            body,
+        )
+        .await
+    }
+
+    /// Sends `method` to a Rust route, authenticated with the token in `token_env`.
+    pub async fn rust_method(
+        &self,
+        method: Method,
+        path: &str,
+        token_env: &str,
+        body: &Value,
+    ) -> Reply {
+        let bearer = format!("Bearer {}", env(token_env));
+        send(method, &self.rust, path, "authorization", &bearer, body).await
+    }
+
     /// Runs fixture SQL (several statements allowed, no parameters: synthetic values only).
     pub async fn exec(&self, sql: &str) {
         sqlx::raw_sql(sql)
@@ -106,6 +146,17 @@ impl Parity {
 }
 
 async fn post(base: &str, path: &str, auth_header: &str, auth_value: &str, body: &Value) -> Reply {
+    send(Method::POST, base, path, auth_header, auth_value, body).await
+}
+
+async fn send(
+    method: Method,
+    base: &str,
+    path: &str,
+    auth_header: &str,
+    auth_value: &str,
+    body: &Value,
+) -> Reply {
     let authority = base
         .trim_start_matches("http://")
         .trim_end_matches('/')
@@ -118,7 +169,7 @@ async fn post(base: &str, path: &str, auth_header: &str, auth_value: &str, body:
         .expect("HTTP handshake");
     tokio::spawn(connection);
     let request = Request::builder()
-        .method(Method::POST)
+        .method(method)
         .uri(path)
         .header(header::HOST, &authority)
         .header(header::CONTENT_TYPE, "application/json")

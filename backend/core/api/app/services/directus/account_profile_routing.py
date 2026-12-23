@@ -30,6 +30,17 @@ _SETTINGS_FIELDS = frozenset({
     "default_ai_model_complex", "default_ai_model_most_demanding",
     "consent_withdrawal_waiver_timestamp",
 })
+_BILLING_FIELDS = frozenset({
+    "encrypted_credit_balance", "encrypted_gifted_credits_for_signup", "gifted_credits_for_signup",
+    "stripe_customer_id", "stripe_subscription_id", "subscription_status", "subscription_credits",
+    "subscription_currency", "next_billing_date", "encrypted_payment_method_id",
+    "auto_topup_low_balance_enabled", "auto_topup_low_balance_threshold",
+    "auto_topup_low_balance_amount", "auto_topup_low_balance_currency", "encrypted_email_auto_topup",
+    "encrypted_auto_topup_last_triggered", "payment_tier", "encrypted_current_month_spending_eur",
+    "current_month_start_timestamp", "chargeback_count", "last_chargeback_date",
+    "consecutive_months_without_chargeback", "last_successful_payment_date",
+    "encrypted_invoice_counter", "is_test_account",
+})
 _ACCOUNT_PATH = re.compile(
     r"/users/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
     re.IGNORECASE,
@@ -51,10 +62,15 @@ def create_account_settings_client() -> LoopBoundClient | None:
     return create_client("OPENMATES_ACCOUNT_SETTINGS_BACKEND", "OPENMATES_DATA_ACCOUNT_SETTINGS_TOKEN")
 
 
+def create_account_billing_client() -> LoopBoundClient | None:
+    """Keep the billing writer credential apart from profile, settings and credential workloads."""
+    return create_client("OPENMATES_ACCOUNT_BILLING_BACKEND", "OPENMATES_DATA_ACCOUNT_BILLING_TOKEN")
+
 def resolve(
     client: LoopBoundClient | None, url: str, origin: str | None, payload: Any, *,
     security_client: LoopBoundClient | None = None,
     settings_client: LoopBoundClient | None = None,
+    billing_client: LoopBoundClient | None = None,
 ) -> tuple[LoopBoundClient, str] | None:
     """Keep mixed updates together until every field in the request can move."""
     if not origin or not url.startswith(origin):
@@ -72,4 +88,7 @@ def resolve(
     # atomic write. Credential metadata combined with settings stays on the CMS.
     if settings_client is not None and payload.keys() <= (_PROFILE_FIELDS | _SETTINGS_FIELDS):
         return settings_client, f"/internal/v1/account-settings/{account.group(1)}"
+    # The billing writer also accepts profile and settings fields, so a mixed request stays atomic.
+    if billing_client is not None and payload.keys() <= (_PROFILE_FIELDS | _SETTINGS_FIELDS | _BILLING_FIELDS):
+        return billing_client, f"/internal/v1/account-billing/{account.group(1)}"
     return None

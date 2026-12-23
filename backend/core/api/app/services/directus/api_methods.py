@@ -93,6 +93,7 @@ async def _make_api_request(self, method, url, headers=None, *, account_profile_
             getattr(self, "_account_profile_client", None), url, origin, kwargs.get("json"),
             security_client=getattr(self, "_account_security_client", None),
             settings_client=getattr(self, "_account_settings_client", None),
+            billing_client=getattr(self, "_account_billing_client", None),
         )
         if gateway is None and isinstance(kwargs.get("json"), dict):
             # Field names only (never values): inventory of account writes still on the CMS.

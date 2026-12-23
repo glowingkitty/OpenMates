@@ -129,7 +129,7 @@ WORKFLOW_WRITE_COLLECTIONS = (
 )
 AUDITED_WRITE_AREAS = frozenset({
     "writes", "workflow-writes", "server-admins", "email-feedback", "account-profile", "billing-items",
-    "server-admin-projection", "account-security-metadata", "account-settings",
+    "server-admin-projection", "account-security-metadata", "account-settings", "account-billing",
 })
 AUDIT_SETTING = "OPENMATES_DATA_WRITE_ACCOUNTABILITY"
 AREAS = {
@@ -444,6 +444,16 @@ AREAS = {
         ),
         "rust": {"OPENMATES_ACCOUNT_SETTINGS_BACKEND": "rust"},
         "directus": {"OPENMATES_ACCOUNT_SETTINGS_BACKEND": "directus"},
+    },
+    "account-billing": {
+        "migration_through": "0098_account_billing_fields.sql",
+        "workloads": (
+            Workload("openmates_account_billing", "om_data_account_billing",
+                     "OPENMATES_DATA_ACCOUNT_BILLING_DATABASE_URL",
+                     "OPENMATES_DATA_ACCOUNT_BILLING_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_BILLING_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_BILLING_BACKEND": "directus"},
     },
     "inference-dispatch-receipt": {
         "migration_through": "0043_inference_dispatch_receipt.sql",
