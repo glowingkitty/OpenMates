@@ -150,6 +150,11 @@ def apply_profile(profile: dict, plan: dict, source: str) -> list[str]:
         "mem_limit": 512 * 1024 * 1024,
         "depends_on": {"cms-database": {"condition": "service_healthy"}},
     }
+    # The runtime identity gate checks every required service, the data layer
+    # included, against the verified candidate source the API carries.
+    source_label = (services["api"].get("labels") or {}).get("org.openmates.source")
+    if source_label:
+        services[SERVICE]["labels"] = {"org.openmates.source": source_label}
     # Rust session login and refresh: the API signs the Directus-compatible access
     # token itself, with the CMS secret (on dev both read DIRECTUS_SECRET from .env).
     secret = (services.get("cms", {}).get("environment") or {}).get("SECRET")

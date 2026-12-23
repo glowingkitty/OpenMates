@@ -72,6 +72,13 @@ def test_data_layer_sees_the_cms_runtime_settings_but_not_its_secrets():
     assert environment["OPENMATES_DEPLOYMENT_MODE"] == "official_cloud"
     assert "DB_PASSWORD" not in environment and "SECRET" not in environment
 
+def test_data_layer_carries_the_api_source_identity():
+    p = profile()
+    p["services"]["api"]["labels"] = {"org.openmates.source": "verified-source"}
+    ci_data_layer.apply_profile(p, ci_data_layer.build_plan(), "/src")
+    assert p["services"]["data-layer"]["labels"] == {"org.openmates.source": "verified-source"}
+
+
 def test_enable_orders_steps_and_prints_marker(tmp_path, capsys):
     source = tmp_path
     sql, calls, written = [], [], []
