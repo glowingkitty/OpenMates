@@ -70,7 +70,9 @@ async fn stored(parity: &Parity, account: &str, patch: &Value) -> Vec<Value> {
 async fn revisions(parity: &Parity, account: &str) -> Vec<Value> {
     parity
         .rows(&format!(
-            "SELECT a.\"user\", r.data::jsonb AS data, r.delta::jsonb AS delta
+            // Both sides patch their own fixture account, so the snapshot's id and
+            // email differ by construction; every other column must match.
+            "SELECT a.\"user\", r.data::jsonb - 'id' - 'email' AS data, r.delta::jsonb AS delta
              FROM directus_activity AS a JOIN directus_revisions AS r ON r.activity = a.id
              WHERE a.collection = 'directus_users' AND a.item = '{account}' AND a.action = 'update'
              ORDER BY a.id"
