@@ -4,6 +4,7 @@
 
 mod account_access_identity;
 mod account_billing;
+mod account_credentials;
 mod account_ip_policy;
 mod account_profile;
 mod account_safety;
@@ -541,6 +542,14 @@ async fn run() -> Result<(), StartupError> {
         let token = register_token("OPENMATES_DATA_ACCOUNT_SAFETY_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_read_write_workload(&url, 2).await?;
         router = router.merge(account_safety::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ACCOUNT_CREDENTIALS_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_ACCOUNT_CREDENTIALS_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 2).await?;
+        router = router.merge(account_credentials::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL")? {
         let token = register_token(

@@ -44,8 +44,8 @@ pub(crate) fn security_metadata_router(pool: PgPool, token: Zeroizing<String>) -
 
 #[derive(Clone)]
 pub(crate) struct AccountWriter {
-    workload: Workload,
-    statement: &'static str,
+    pub(crate) workload: Workload,
+    pub(crate) statement: &'static str,
 }
 
 pub(crate) fn workload(

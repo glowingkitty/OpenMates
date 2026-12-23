@@ -130,7 +130,7 @@ WORKFLOW_WRITE_COLLECTIONS = (
 AUDITED_WRITE_AREAS = frozenset({
     "writes", "workflow-writes", "server-admins", "email-feedback", "account-profile", "billing-items",
     "server-admin-projection", "account-security-metadata", "account-settings", "account-billing",
-    "account-safety",
+    "account-safety", "account-credentials",
 })
 AUDIT_SETTING = "OPENMATES_DATA_WRITE_ACCOUNTABILITY"
 AREAS = {
@@ -290,7 +290,7 @@ AREAS = {
     },
     "billing-items": {
         "requires": ("reads", "rust"),
-        "migration_through": "0029_billing_item_writer.sql",
+        "migration_through": "0102_billing_invoice_versions.sql",
         "workloads": (
             Workload("openmates_billing_item_writer", "om_data_billing_items_write",
                      "OPENMATES_DATA_BILLING_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_BILLING_ITEMS_WRITE_TOKEN"),
@@ -465,6 +465,16 @@ AREAS = {
         ),
         "rust": {"OPENMATES_ACCOUNT_SAFETY_BACKEND": "rust"},
         "directus": {"OPENMATES_ACCOUNT_SAFETY_BACKEND": "directus"},
+    },
+    "account-credentials": {
+        "migration_through": "0101_account_credentials.sql",
+        "workloads": (
+            Workload("openmates_account_credentials", "om_data_account_credentials",
+                     "OPENMATES_DATA_ACCOUNT_CREDENTIALS_DATABASE_URL",
+                     "OPENMATES_DATA_ACCOUNT_CREDENTIALS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_ACCOUNT_CREDENTIALS_BACKEND": "rust"},
+        "directus": {"OPENMATES_ACCOUNT_CREDENTIALS_BACKEND": "directus"},
     },
     "inference-dispatch-receipt": {
         "migration_through": "0043_inference_dispatch_receipt.sql",

@@ -47,6 +47,7 @@ const BILLING_COLLECTIONS: &[&str] = &[
     "creator_income",
     "credit_notes",
     "gift_cards",
+    "invoice_ciphertext_versions",
     "invoices",
     "pending_bank_transfers",
     "redeemed_gift_cards",

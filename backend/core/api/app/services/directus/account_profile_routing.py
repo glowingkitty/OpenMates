@@ -47,6 +47,10 @@ _SAFETY_FIELDS = frozenset({
     "safety_suspension_started_at", "safety_flagged_message_ids", "safety_decision",
     "safety_review_reminded_at", "safety_suspension_closed_at", "status", "last_opened",
 })
+_CREDENTIAL_FIELDS = frozenset({
+    "email", "password", "hashed_email", "encrypted_email_address",
+    "encrypted_email_with_master_key", "vault_key_id",
+})
 _ACCOUNT_PATH = re.compile(
     r"/users/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
     re.IGNORECASE,
@@ -76,12 +80,17 @@ def create_account_safety_client() -> LoopBoundClient | None:
     """Keep the safety and suspension writer credential apart from every other account workload."""
     return create_client("OPENMATES_ACCOUNT_SAFETY_BACKEND", "OPENMATES_DATA_ACCOUNT_SAFETY_TOKEN")
 
+def create_account_credentials_client() -> LoopBoundClient | None:
+    """Keep the email and password credential writer apart from every other account workload."""
+    return create_client("OPENMATES_ACCOUNT_CREDENTIALS_BACKEND", "OPENMATES_DATA_ACCOUNT_CREDENTIALS_TOKEN")
+
 def resolve(
     client: LoopBoundClient | None, url: str, origin: str | None, payload: Any, *,
     security_client: LoopBoundClient | None = None,
     settings_client: LoopBoundClient | None = None,
     billing_client: LoopBoundClient | None = None,
     safety_client: LoopBoundClient | None = None,
+    credentials_client: LoopBoundClient | None = None,
 ) -> tuple[LoopBoundClient, str] | None:
     """Keep mixed updates together until every field in the request can move."""
     if not origin or not url.startswith(origin):
@@ -104,4 +113,9 @@ def resolve(
         and ("status" not in payload or payload["status"] == "suspended")
     ):
         return safety_client, f"/internal/v1/account-safety/{account.group(1)}"
+    if (
+        credentials_client is not None and payload.keys() <= _CREDENTIAL_FIELDS
+        and ("vault_key_id" not in payload or payload["vault_key_id"] is None)
+    ):
+        return credentials_client, f"/internal/v1/account-credentials/{account.group(1)}"
     return None

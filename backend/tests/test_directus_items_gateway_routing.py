@@ -445,14 +445,21 @@ _ORIGIN = "http://cms:8055"
         ({"encrypted_credit_balance": "x", "encrypted_tfa_secret": "x"}, None),
         ({"is_admin": True}, None),
         ({}, None),
+        ({"email": "e", "password": "p", "hashed_email": "h", "encrypted_email_address": "x",
+          "encrypted_email_with_master_key": "y"}, "credentials"),
+        ({"vault_key_id": None}, "credentials"),
+        ({"vault_key_id": "key"}, None),
+        ({"email": "e", "language": "de"}, None),
+        ({"password": "p", "is_admin": True}, None),
     ],
 )
 def test_account_patch_routes_to_narrowest_writer(payload, expected):
-    clients = {name: object() for name in ("profile", "security", "settings", "billing", "safety")}
+    clients = {name: object() for name in ("profile", "security", "settings", "billing", "safety", "credentials")}
     gateway = account_profile_routing.resolve(
         clients["profile"], f"{_ORIGIN}/users/{_ACCOUNT}", _ORIGIN, payload,
         security_client=clients["security"], settings_client=clients["settings"],
         billing_client=clients["billing"], safety_client=clients["safety"],
+        credentials_client=clients["credentials"],
     )
     if expected is None:
         assert gateway is None
@@ -512,3 +519,16 @@ async def test_update_user_keeps_cache_only_flags_out_of_the_account_write():
     assert await update_user(service, "u1", {"tfa_enabled": False})
     assert service.sent == [{"encrypted_tfa_secret": "OMI.x"}]
     assert service.cache.values["user:u1"]["tfa_enabled"] is False
+
+
+def test_invoice_ciphertext_versions_use_the_billing_writer(monkeypatch):
+    from backend.core.api.app.services.directus import billing_gateway_routing
+
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    monkeypatch.setenv("OPENMATES_BILLING_ITEMS_BACKEND", "rust")
+    assert billing_gateway_routing.selects("invoice_ciphertext_versions")
+    assert billing_gateway_routing.relative_path("/items/invoice_ciphertext_versions") == (
+        "/internal/v1/billing-items/invoice_ciphertext_versions"
+    )
+    monkeypatch.setenv("OPENMATES_BILLING_ITEMS_BACKEND", "directus")
+    assert not billing_gateway_routing.selects("invoice_ciphertext_versions")

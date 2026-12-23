@@ -8,6 +8,7 @@
 mod support;
 
 mod account_billing;
+mod account_credentials;
 mod account_fixture;
 mod account_mixed_writes;
 mod account_safety;

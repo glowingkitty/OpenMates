@@ -42,6 +42,27 @@
         }
       ]
     },
+    "account-credentials": {
+      "list_settings": {},
+      "migration_through": "0101_account_credentials.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_ACCOUNT_CREDENTIALS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_ACCOUNT_CREDENTIALS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_account_credentials",
+          "database_url_env": "OPENMATES_DATA_ACCOUNT_CREDENTIALS_DATABASE_URL",
+          "login": "openmates_account_credentials",
+          "token_env": "OPENMATES_DATA_ACCOUNT_CREDENTIALS_TOKEN"
+        }
+      ]
+    },
     "account-profile": {
       "list_settings": {},
       "migration_through": "0026_account_profile_writer.sql",
@@ -215,7 +236,7 @@
     },
     "billing-items": {
       "list_settings": {},
-      "migration_through": "0029_billing_item_writer.sql",
+      "migration_through": "0102_billing_invoice_versions.sql",
       "requires": {
         "area": "reads",
         "target": "rust"
@@ -1621,7 +1642,9 @@
     "0097_items_gateway_remaining_writer.sql",
     "0098_account_billing_fields.sql",
     "0099_account_settings_fields_in_security.sql",
-    "0100_account_safety.sql"
+    "0100_account_safety.sql",
+    "0101_account_credentials.sql",
+    "0102_billing_invoice_versions.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {
