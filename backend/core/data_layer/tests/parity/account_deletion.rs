@@ -1,6 +1,8 @@
 //! Account deletion parity: the Rust writer leaves the same rows behind as Directus
 //! `DELETE /users/{id}` and refuses what Directus would still own.
 
+use std::io::Write as _;
+
 use hyper::Method;
 use serde_json::{Value, json};
 
@@ -82,6 +84,18 @@ async fn deletion_matches_directus() {
 
     let expected = leftovers(&parity, &by_directus, "directus").await;
     let actual = leftovers(&parity, &by_rust, "rust").await;
+    if expected != actual {
+        // Diagnostics for the audit path: libtest captures println!, so write to stderr.
+        let probe = parity
+            .rows(&format!(
+                "SELECT (SELECT to_jsonb(c) - 'item_duplication_fields' FROM directus_collections c
+                         WHERE collection = 'directus_users') AS users_collection,
+                        (SELECT jsonb_agg(jsonb_build_object('action', action, 'item', item, 'agent', user_agent))
+                         FROM directus_activity WHERE item IN ('{by_directus}', '{by_rust}')) AS activity"
+            ))
+            .await;
+        let _ = writeln!(std::io::stderr(), "PROBE deletion audit: {probe:?}");
+    }
     assert_eq!(expected, actual);
     assert_eq!(actual["account"][0]["n"], json!(0));
     assert_eq!(actual["senders"][0]["sender_cleared"], json!(true));
