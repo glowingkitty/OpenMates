@@ -25,7 +25,40 @@ def state(tmp_path: Path, monkeypatch) -> Path:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("OPENMATES_CHAT_ID", raising=False)
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    monkeypatch.setattr(cap, "admission", lambda label: False)  # the local rule, unless a test sets one
     return tmp_path
+
+
+def test_the_coordinators_pools_are_taken_in_order(monkeypatch) -> None:
+    monkeypatch.setattr(cap, "admission", lambda label: [("openmates", 2), ("other", 1)])
+    taken = [cap.try_acquire(f"j{n}") for n in range(4)]
+    assert [slot is not None for slot in taken] == [True, True, True, False]
+    assert [json.loads(p.read_text())["pool"] for p in sorted(cap.capacity_dir().glob("slot-*.lock"))] == [
+        "openmates", "openmates", "other"]
+    for slot in taken[:3]:
+        slot.release()
+
+
+def test_the_coordinator_says_wait(monkeypatch) -> None:
+    monkeypatch.setattr(cap, "admission", lambda label: None)
+    monkeypatch.setattr(cap, "POLL_SECONDS", 0.01)
+    assert cap.try_acquire("x") is None
+    assert cap.acquire("x", timeout=0.03) is None
+
+
+def test_admission_reads_the_rust_answer(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.undo()
+    fake = tmp_path / "devhost"
+    fake.write_text("#!/bin/sh\necho '{\"pools\": [{\"pool\": \"other\", \"places\": 20}]}'\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(cap, "DEVHOST", fake)
+    assert cap.admission("t") == [("other", 20)]
+    fake.write_text("#!/bin/sh\necho '{\"wait\": \"full\"}'; exit 75\n")
+    assert cap.admission("t") is None
+    fake.write_text("#!/bin/sh\nexit 2\n")
+    assert cap.admission("t") is False
+    monkeypatch.setattr(cap, "DEVHOST", tmp_path / "missing")
+    assert cap.admission("t") is False
 
 
 def test_dev_share_is_seventy_percent_of_the_pro_limit() -> None:

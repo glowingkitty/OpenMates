@@ -10,6 +10,7 @@ Run: python3 -m pytest scripts/tests/test_e2b_repo_run.py
 from __future__ import annotations
 
 import subprocess
+import os
 import sys
 import types
 from pathlib import Path
@@ -130,7 +131,12 @@ def test_clean_run_uploads_commit_and_returns_zero(repo: Path, fake_e2b: dict) -
     assert runner.main(["--repo", str(repo), "--sandbox-root", "/home/user/repo", "--", "bash", "-c", "make test"]) == 0
     sandbox = FakeSandbox.created[0]
     assert fake_e2b["labels"] == ["repo-tests: " + commit[:12]]
-    assert sandbox.kwargs["metadata"] == {"purpose": "repo-tests"}
+    labels = sandbox.kwargs["metadata"]
+    # No label, no start: the coordinator closes the sandbox once this launcher has ended.
+    assert labels["purpose"] == "repo-tests" and labels["job"] == "repo-tests " + commit[:12]
+    assert labels["owner_pid"] == str(os.getpid()) and labels["owner_host"] and labels["owner_start"]
+    assert labels["project"].startswith(str(repo)[:60]) and int(labels["expected"]) > 0
+    assert all(isinstance(value, str) for value in labels.values())
     assert list(sandbox.writes) == [runner.ARCHIVE_PATH]
     assert fake_e2b["checked"] == [f"mkdir -p /home/user/repo && tar -xzf {runner.ARCHIVE_PATH} -C /home/user/repo"]
     command, kwargs = sandbox.runs[0]

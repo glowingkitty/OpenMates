@@ -453,7 +453,8 @@ def create_e2b_sandbox(timeout_minutes: int, label: str, template: str = TEMPLAT
     import heavy_remote
 
     return Sandbox.create(template=template, timeout=timeout_minutes * 60, api_key=heavy_remote.e2b_api_key(),
-                          metadata={"purpose": "ci-runner", "label": label})
+                          metadata={**heavy_remote.owner_labels("ci-runner", "OpenMates", label, timeout_minutes * 60),
+                                    "label": label})
 
 
 # --------------------------------------------------------------------------

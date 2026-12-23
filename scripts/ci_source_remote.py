@@ -22,7 +22,7 @@ def generate(root: Path, destination: Path, *, specifications: bool) -> None:
             raise heavy_remote.RemoteUnavailable(exhausted)
         start = time.monotonic()
         sandbox = Sandbox.create(template=heavy_remote.TEMPLATE_ALIAS, timeout=1000,
-                                 api_key=heavy_remote.e2b_api_key(), metadata={"purpose": "ci-source"})
+                                 api_key=heavy_remote.e2b_api_key(), metadata=heavy_remote.owner_labels("ci-source", str(root), "CI source generation", 900))
         try:
             heavy_remote.prepare(sandbox, root, "pytest", ())
             remote = heavy_remote.plan.REMOTE_ROOT

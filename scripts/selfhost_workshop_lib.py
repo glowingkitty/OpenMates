@@ -136,7 +136,8 @@ class Box:
                 raise RuntimeError(refused)
             self.sbx = Sandbox.create(
                 template=heavy_remote.TEMPLATE_ALIAS, timeout=4 * 3600, api_key=self.key,
-                metadata={"purpose": "selfhost-workshop-test"})
+                metadata=heavy_remote.owner_labels("selfhost-workshop-test", str(Path.cwd()),
+                                                   "self-host workshop test", 4 * 3600, launcher=False))
             self._remember(self.sbx.sandbox_id)
         else:
             self.sbx = Sandbox.connect(sandbox_id, api_key=self.key)

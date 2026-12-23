@@ -258,7 +258,8 @@ def run(root: Path, rel_cwd: Path, command: str, timeout: int, pull: bool) -> in
             return UNAVAILABLE
         started = time.monotonic()
         sbx = Sandbox.create(template=heavy_remote.TEMPLATE_ALIAS, timeout=timeout + 900,
-                             api_key=heavy_remote.e2b_api_key(), metadata={"purpose": "e2b-run", "repo": root.name})
+                             api_key=heavy_remote.e2b_api_key(), metadata={**heavy_remote.owner_labels("e2b-run", str(root), command[:100], timeout),
+                                                                      "repo": root.name})
         try:
             quoted = shlex.quote(remote_root)
             unpack = f"mkdir -p {quoted}"

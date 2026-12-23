@@ -211,9 +211,66 @@ def caller_project(cwd: str | None = None) -> str:
     return "other"
 
 
+DEVHOST = Path.home() / ".local/bin/devhost"
+ADMIT_WAIT = 75  # `devhost e2b admit`: the job waits
+
+
+def admission(label: str) -> list[tuple[str, int]] | None | bool:
+    """The places the Rust coordinator gives this job (owner, 23 Dec 2026: of E2B's 100,
+    20 stay for OpenMates users and 80 are development's, shared by project pools that
+    borrow from each other while free; urgent jobs first; numbers in openmates-dev-mcp/e2b.json).
+
+    [(pool, places), ...] to try in order, None to wait, False when devhost cannot answer
+    (then the local rule below applies and says so). Stopgap shell: the rule is in Rust.
+    """
+    if not DEVHOST.exists():
+        return False
+    import subprocess
+    try:
+        result = subprocess.run([str(DEVHOST), "e2b", "admit", "--project", os.getcwd(), "--pid", str(os.getpid()),
+                                 "--chat", caller_chat(), "--label", label[:200]],
+                                capture_output=True, text=True, timeout=20, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if result.returncode == ADMIT_WAIT:
+        return None
+    try:
+        rows = json.loads(result.stdout).get("pools") if result.returncode == 0 else None
+    except ValueError:
+        rows = None
+    if not isinstance(rows, list):
+        return False
+    return [(str(row["pool"]), int(row["places"])) for row in rows if row.get("places")]
+
+
+def _take(path: Path, label: str, project: str, extra: dict) -> int | None:
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    os.ftruncate(fd, 0)
+    os.write(fd, json.dumps({"label": label[:300], "pid": os.getpid(), "started": time.time(),
+                             "project": project, **extra}).encode())
+    return fd
+
+
 def try_acquire(label: str, config: Settings | None = None) -> Slot | None:
     config = config or settings()
     directory = capacity_dir()
+    pools = admission(label)
+    if pools is None:
+        return None
+    if pools is not False:
+        for pool, places in pools:
+            for index in range(places):
+                fd = _take(directory / f"slot-{pool}-{index}.lock", label, caller_project(), {"pool": pool})
+                if fd is not None:
+                    return Slot(fd, index)
+        return None
+    print("e2b_dev_capacity: the coordinator's admission is unavailable; the local share rule applies",
+          file=sys.stderr)
     project, priority = caller_project(), is_priority()
     if not priority:
         # Fair share (owner, 23 Dec 2026): one project cannot hold every dev slot.

@@ -92,6 +92,28 @@ def say(message: str) -> None:
     print(f"heavy_slot[e2b]: {message}", file=sys.stderr, flush=True)
 
 
+def owner_labels(purpose: str, project: str, job: str, expected_seconds: float, *,
+                 launcher: bool = True) -> dict[str, str]:
+    """Labels every sandbox of our tooling carries (owner, 23 Dec 2026: no label, no start).
+
+    The Rust coordinator (`devhost e2b tick`, every minute) closes the sandbox as soon as
+    the launcher named here (host, pid, process start) has ended: done, failed, cancelled,
+    crashed or its chat closed. A run that reconnects from later steps passes
+    launcher=False: its sandbox then ends only at its hard maximum. E2B metadata values are strings.
+    """
+    import socket
+    try:
+        stat = Path(f"/proc/{os.getpid()}/stat").read_text()
+        start = stat[stat.rindex(")") + 2:].split()[19]
+    except (OSError, ValueError, IndexError):
+        start = ""
+    return {"purpose": purpose, "project": project[:60], "job": job[:100],
+            "chat": (os.environ.get("OPENMATES_CHAT_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID") or "")[:60],
+            "owner_host": socket.gethostname(), "owner_pid": str(os.getpid()) if launcher else "",
+            "owner_start": start if launcher else "",
+            "started": str(int(time.time())), "expected": str(int(expected_seconds))}
+
+
 def e2b_api_key() -> str:
     """Fetch the E2B key from Vault via the api container (never printed)."""
     if os.environ.get("E2B_API_KEY"):
@@ -264,7 +286,7 @@ def run_remote(root: Path, kind: str, cwd: str, shell: str, timeout: float,
     key = e2b_api_key()
     try:
         sbx = Sandbox.create(template=TEMPLATE_ALIAS, timeout=int(timeout) + 600, api_key=key,
-                             metadata={"purpose": "heavy-slot", "session": os.environ.get("CLAUDE_CODE_SESSION_ID", "")[:60]})
+                             metadata=owner_labels("heavy-slot", str(root), f"heavy {kind}: {shell[:80]}", timeout))
     except SandboxException as exc:
         raise RemoteUnavailable(f"sandbox creation failed: {exc}") from exc
     command_started = False
