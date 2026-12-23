@@ -1,0 +1,12 @@
+{
+  "about": "Owner-granted known open points of the real-app start check (scripts/apple_real_app_start.sh). Each entry applies to exactly one source commit; every other commit gets the full check. A usable, unshifted start screen is never waivable.",
+  "entries": [
+    {
+      "source": "945f478e023efe5c7cbb03520dffea1d64c589f9",
+      "checks": ["start_speed", "chat_link"],
+      "owner_receipt": "e9f15a45e4276a9e",
+      "granted": "2026-12-23",
+      "reason": "Ship the start fix now: the start screen must be usable and unshifted for fresh install, update over 128 and second start; the slow start (5.5 s normal) and the empty cold-start chat link are fixed in the next build."
+    }
+  ]
+}

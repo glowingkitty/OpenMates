@@ -25,6 +25,9 @@ PRODUCTS="$PWD/test-results/apple-ui/DerivedData/Build/Products"
 PREV="${REAL_START_PREV_COMMIT:?REAL_START_PREV_COMMIT names the previous build}"
 SIM_NAME="${REAL_START_SIMULATOR:-iPhone 17}"
 SERVER="$(cd "$(dirname "$0")" && pwd)/apple_real_app_start_server.mjs"
+# Owner-granted known open points for ONE exact source commit (never a general
+# waiver): config/apple-real-start-known-open.json in this tooling checkout.
+KNOWN_OPEN_FILE="$(cd "$(dirname "$0")/.." && pwd)/config/apple-real-start-known-open.json"
 HOSTS=(app.dev.openmates.org api.dev.openmates.org dev.openmates.org openmates.org app.openmates.org api.openmates.org)
 # Owner limits: a normal start about one second, the others not several seconds.
 SECOND_LIMIT_MS="${REAL_START_SECOND_LIMIT_MS:-1200}"
@@ -158,6 +161,8 @@ run_case() { # <label> <xctestrun> <OpenMates.app>
   local line; line="$(grep -hoE 'REAL_APP_START label=[^ ]* first_ms=[0-9]* second_ms=[0-9]*( link_ms=[0-9]*)?' "$dir/xcode.log" | tail -1)"
   # Without a measurement, the test's first failure says what was on the screen.
   local why; why="$(grep -hoE 'error: .*' "$dir/xcode.log" | head -1 | sed -E 's/^error: -\[[^]]*\] : //' | tr -d '\r' | cut -c1-200)"
+  # Every failed assertion of this case, so the verdict can tell which check failed.
+  grep -hoE 'error: .*' "$dir/xcode.log" | sed -E 's/^error: -\[[^]]*\] : //' | tr -d '\r' | cut -c1-300 > "$dir/errors.txt" || true
   printf '%s exit=%s %s\n' "$label" "$code" "${line:-no-measurement why=${why:-unknown}}" >> "$OUT/rows.txt"
 }
 
@@ -222,7 +227,7 @@ prepare_previous() {
 
 # --- Verdict (written after every case) ------------------------------------------------------------------
 verdict() { # writes summary.json/.md from rows.txt; exit code 1 when a case fails
-FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT_MS="$SECOND_LIMIT_MS" NEW_SHA="$NEW_SHA" PREV="$PREV" PREP_ERR="${PREP_ERR:-}" EXPECT="$1" node -e '
+KNOWN_OPEN_FILE="$KNOWN_OPEN_FILE" FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT_MS="$SECOND_LIMIT_MS" NEW_SHA="$NEW_SHA" PREV="$PREV" PREP_ERR="${PREP_ERR:-}" EXPECT="$1" node -e '
   const fs=require("fs"); const out=process.argv[1];
   const rows=fs.readFileSync(out+"/rows.txt","utf8").trim().split("\n").map(l=>{
     const m=l.match(/^(\S+) exit=(\d+).*?first_ms=(\d+) second_ms=(\d+)(?: link_ms=(\d+))?/); const label=l.split(" ")[0];
@@ -231,18 +236,28 @@ FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT_MS="$SECOND_LIMIT_MS" NEW_SHA="$NE
   const F=+process.env.FIRST_LIMIT_MS, S=+process.env.SECOND_LIMIT_MS; const problems=[];
   if (process.env.PREP_ERR) problems.push("update: previous build not prepared: "+process.env.PREP_ERR);
   for (const want of process.env.EXPECT.split(",")) if (!rows.some(r=>r.label===want)) problems.push(want+": not run yet");
+  // Known open points apply only to the exact source commit the owner named.
+  let grant=null; if (fs.existsSync(process.env.KNOWN_OPEN_FILE)) {
+    grant=(JSON.parse(fs.readFileSync(process.env.KNOWN_OPEN_FILE,"utf8")).entries||[]).find(e=>e.source===process.env.NEW_SHA)||null; }
+  const known=new Set(grant?grant.checks:[]); const knownOpen=[];
+  const flag=(check,text)=>{ if (known.has(check)) knownOpen.push(text); else problems.push(text); };
   for (const r of rows.filter(r=>r.label!=="before")) {
-    if (r.exit!==0||r.first_ms===null) problems.push(r.label+": not measured: "+(r.why||"no usable start screen"));
-    else { if (r.first_ms>F) problems.push(r.label+": first start "+r.first_ms+" ms > "+F);
-           if (r.second_ms>S) problems.push(r.label+": second start "+r.second_ms+" ms > "+S);
-           if (r.link_ms===null||r.link_ms>F) problems.push(r.label+": chat link cold start "+(r.link_ms??"not shown")+" ms > "+F); }
+    const errs=fs.existsSync(out+"/"+r.label+"/errors.txt")?fs.readFileSync(out+"/"+r.label+"/errors.txt","utf8").split("\n").filter(Boolean):[];
+    // Only failed chat-link assertions may be a known open point; any other failed assertion fails the case.
+    const otherErrs=errs.filter(e=>!e.includes(" chat link: "));
+    if (r.first_ms===null) problems.push(r.label+": not measured: "+(r.why||"no usable start screen"));
+    else if (r.exit!==0&&(otherErrs.length||!errs.length)) problems.push(r.label+": "+(otherErrs[0]||r.why||"test failed (exit "+r.exit+")"));
+    else { if (r.first_ms>F) flag("start_speed",r.label+": first start "+r.first_ms+" ms > "+F);
+           if (r.second_ms>S) flag("start_speed",r.label+": second start "+r.second_ms+" ms > "+S);
+           if (r.exit!==0||r.link_ms===null||r.link_ms>F) flag("chat_link",r.label+": chat link cold start "+(r.exit!==0?"chat not shown":(r.link_ms??"not shown")+" ms > "+F)); }
   }
   const summary={status:problems.length?"failed":"passed",source:process.env.NEW_SHA,previous:process.env.PREV,
-    limits_ms:{first:F,second:S},rows,problems,note:"Real Debug app in the iOS simulator on the GitHub macOS runner, signed out; icon tap to tappable composer."};
+    limits_ms:{first:F,second:S},rows,problems,known_open:knownOpen,known_open_grant:grant,note:"Real Debug app in the iOS simulator on the GitHub macOS runner, signed out; icon tap to tappable composer."};
   fs.writeFileSync(out+"/summary.json",JSON.stringify(summary,null,2));
   const md=["| case | first start | normal second start | chat link cold start | result |","|---|---|---|---|---|",
     ...rows.map(r=>`| ${r.label} | ${r.first_ms??"not usable"} ms | ${r.second_ms??"-"} ms | ${r.link_ms??"-"} ms | ${r.exit===0?"usable":"failed"+(r.why?": "+r.why:"")} |`)];
   fs.writeFileSync(out+"/summary.md",md.join("\n")+"\n"); console.log(md.join("\n"));
+  if (knownOpen.length) console.log("Known open for this build only ("+grant.owner_receipt+"):\n"+knownOpen.join("\n"));
   if (problems.length) { console.log(problems.join("\n")); process.exit(1); }' "$OUT"
 }
 
