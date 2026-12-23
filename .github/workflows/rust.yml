@@ -12,20 +12,7 @@
 # session-bindings examples are conformance runners that no longer compile.
 name: Rust crates
 on:
-  push:
-    branches: [dev]
-    paths:
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'packages/openmates-rust/**'
-      - 'packages/openmates-session-bindings/**'
-      - 'packages/openmates-browser-bindings/**'
-      - 'packages/third_party/**'
-      - 'frontend/packages/openmates-tui-native/**'
-      - 'tests/sdk-conformance/**'
-      - 'frontend/packages/ui/src/services/encryption/MetadataEncryptor.ts'
-      - '.github/workflows/rust.yml'
-      - 'scripts/ci_rust_checks.py'
+  # Owner rule, 23 Dec 2026: Linux tests run on E2B (ci_coordinator / ci_dispatch --daily); no push or PR runs here.
   workflow_dispatch:
     inputs:
       runner:

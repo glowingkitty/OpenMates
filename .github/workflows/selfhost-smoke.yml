@@ -3,58 +3,8 @@
 name: "Self-Hosted: Install Smoke"
 
 on:
+  # Owner rule, 23 Dec 2026: Linux tests run on E2B (ci_coordinator / ci_dispatch --daily); no push or PR runs here.
   workflow_dispatch: {}
-  schedule:
-    # Daily at 04:37 UTC. Runs the dedicated self-host stack smoke separately
-    # from normal Playwright because this spec provisions Docker Compose locally.
-    - cron: "37 4 * * *"
-  pull_request:
-    branches: [dev]
-    paths:
-      - '.github/workflows/selfhost-smoke.yml'
-      - 'setup.sh'
-      - '.env.example'
-      - 'backend/core/docker-compose*.yml'
-      - 'backend/core/api/main.py'
-      - 'backend/core/api/wait-for-vault.sh'
-      - 'backend/core/api/app/routes/admin.py'
-      - 'backend/core/api/app/routes/auth_routes/**'
-      - 'backend/core/api/app/routes/payments.py'
-      - 'backend/core/api/app/routes/settings.py'
-      - 'backend/core/api/app/utils/invite_code.py'
-      - 'backend/core/directus/**'
-      - 'backend/core/vault/setup/**'
-      - 'backend/tests/test_self_host_signup_requirements.py'
-      - 'frontend/apps/web_app/Dockerfile'
-      - 'frontend/apps/web_app/tests/selfhost-smoke.spec.ts'
-      - 'frontend/packages/openmates-cli/**'
-      - 'frontend/packages/ui/src/stores/serverStatusStore.ts'
-      - 'frontend/packages/ui/src/stores/appSkillsStore.ts'
-      - 'frontend/packages/ui/src/services/sendersChatMessages.ts'
-  push:
-    branches: [dev]
-    paths:
-      - '.github/workflows/selfhost-smoke.yml'
-      - 'setup.sh'
-      - '.env.example'
-      - 'backend/core/docker-compose*.yml'
-      - 'backend/core/api/main.py'
-      - 'backend/core/api/wait-for-vault.sh'
-      - 'backend/core/api/app/routes/admin.py'
-      - 'backend/core/api/app/routes/auth_routes/**'
-      - 'backend/core/api/app/routes/payments.py'
-      - 'backend/core/api/app/routes/settings.py'
-      - 'backend/core/api/app/utils/invite_code.py'
-      - 'backend/core/directus/**'
-      - 'backend/core/vault/setup/**'
-      - 'backend/tests/test_self_host_signup_requirements.py'
-      - 'frontend/apps/web_app/Dockerfile'
-      - 'frontend/apps/web_app/tests/selfhost-smoke.spec.ts'
-      - 'frontend/packages/openmates-cli/**'
-      - 'frontend/packages/ui/src/stores/serverStatusStore.ts'
-      - 'frontend/packages/ui/src/stores/appSkillsStore.ts'
-      - 'frontend/packages/ui/src/services/sendersChatMessages.ts'
-
 concurrency:
   group: selfhost-smoke-${{ github.ref }}
   cancel-in-progress: true
