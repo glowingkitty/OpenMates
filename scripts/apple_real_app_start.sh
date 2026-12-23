@@ -26,8 +26,8 @@ PREV="${REAL_START_PREV_COMMIT:?REAL_START_PREV_COMMIT names the previous build}
 SIM_NAME="${REAL_START_SIMULATOR:-iPhone 17}"
 SERVER="$(cd "$(dirname "$0")" && pwd)/apple_real_app_start_server.mjs"
 # Owner-granted known open points for ONE exact source commit (never a general
-# waiver): config/apple-real-start-known-open.json in this tooling checkout.
-KNOWN_OPEN_FILE="$(cd "$(dirname "$0")/.." && pwd)/config/apple-real-start-known-open.json"
+# waiver), next to this script: CI's tooling checkout holds only scripts/.
+KNOWN_OPEN_FILE="$(cd "$(dirname "$0")" && pwd)/apple_real_app_start_known_open.json"
 HOSTS=(app.dev.openmates.org api.dev.openmates.org dev.openmates.org openmates.org app.openmates.org api.openmates.org)
 # Owner limits: a normal start about one second, the others not several seconds.
 SECOND_LIMIT_MS="${REAL_START_SECOND_LIMIT_MS:-1200}"

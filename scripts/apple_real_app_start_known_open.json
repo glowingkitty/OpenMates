@@ -1,5 +1,5 @@
 {
-  "about": "Owner-granted known open points of the real-app start check (scripts/apple_real_app_start.sh). Each entry applies to exactly one source commit; every other commit gets the full check. A usable, unshifted start screen is never waivable.",
+  "about": "Owner-granted known open points of the real-app start check (scripts/apple_real_app_start.sh, file kept next to it). Each entry applies to exactly one source commit; every other commit gets the full check. A usable, unshifted start screen is never waivable.",
   "entries": [
     {
       "source": "945f478e023efe5c7cbb03520dffea1d64c589f9",

@@ -2000,6 +2000,8 @@ jobs:
             subject/test-results/apple-ui/real-start/*.log
             subject/test-results/apple-ui/real-start/*/attachments/
             subject/test-results/apple-ui/real-start/*/xcode.log
+            subject/test-results/apple-ui/real-start/*/app.log
+            subject/test-results/apple-ui/real-start/*/errors.txt
           if-no-files-found: warn
       - name: Run private Apple startup benchmark
         if: startsWith(inputs.proof_video_profile, 'apple-startup:')
