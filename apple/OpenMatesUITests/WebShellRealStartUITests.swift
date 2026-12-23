@@ -79,10 +79,14 @@ final class WebShellRealStartUITests: XCTestCase {
         icon.tap()
         var usable = false
         var prompts = 0
+        var seenMS: Int?
         while Date().timeIntervalSince(tapped) < Self.usableWithin {
-            if composer.exists, composer.isHittable {
-                usable = true
-                break
+            if composer.exists {
+                if seenMS == nil { seenMS = Int(Date().timeIntervalSince(tapped) * 1000) }
+                if composer.isHittable {
+                    usable = true
+                    break
+                }
             }
             // A system permission prompt is part of a real first start: it is answered
             // like a person would and the time keeps running.
@@ -94,6 +98,8 @@ final class WebShellRealStartUITests: XCTestCase {
         }
         if prompts > 0 { print("REAL_APP_START_PROMPTS name=\(name.replacingOccurrences(of: " ", with: "_")) count=\(prompts)") }
         let elapsed = Int(Date().timeIntervalSince(tapped) * 1000)
+        // Composer present but not tappable (covered) reads differently from never drawn.
+        print("REAL_APP_START_COMPOSER name=\(name.replacingOccurrences(of: " ", with: "_")) seen_ms=\(seenMS.map(String.init) ?? "never") usable=\(usable)")
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "\(name): \(usable ? "\(elapsed) ms" : "not usable after \(Int(Self.usableWithin)) s")"
         shot.lifetime = .keepAlways

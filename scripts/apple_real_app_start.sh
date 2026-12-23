@@ -161,15 +161,26 @@ run_case() { # <label> <xctestrun> <OpenMates.app>
   fi
   local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
   printf '=== case %s from %s\n' "$label" "$since" >> "$OUT/server.log"
+  # The app's info lines (page ready, start guard) are kept only in memory unless
+  # persisted: run 51429913393 lost them for every start but the last.
+  xcrun simctl spawn "$UDID" log config --subsystem org.openmates.app --mode "level:info,persist:info" > /dev/null 2>&1 || true
+  # Runner load next to the start times: is the Mac or the app slow?
+  ( while :; do printf '%s %s\n' "$(date '+%H:%M:%S')" "$(uptime | sed 's/.*load averages*: //')"; sleep 5; done ) > "$dir/load.log" 2>&1 &
+  local load_pid=$!
   TEST_RUNNER_OPENMATES_REAL_START_LABEL="$label" xcodebuild test-without-building \
     -xctestrun "$run" -destination "id=$UDID" \
     -only-testing:OpenMatesUITests/WebShellRealStartUITests/testRealAppStartsUsableFromTheIcon \
     -resultBundlePath "$dir/result.xcresult" > "$dir/xcode.log" 2>&1
   local code=$?
+  kill "$load_pid" 2>/dev/null
   xcrun xcresulttool export attachments --path "$dir/result.xcresult" --output-path "$dir/attachments" > /dev/null 2>&1 || true
   # The app's own log (page ready time, start guard, routing) for this case.
   xcrun simctl spawn "$UDID" log show --info --debug --style compact --start "$since" \
     --predicate 'subsystem == "org.openmates.app" OR process == "OpenMates"' > "$dir/app.log" 2>&1 || true
+  # The page's own requests run in WebKit's network process, not in the app.
+  xcrun simctl spawn "$UDID" log show --info --style compact --start "$since" \
+    --predicate 'process == "com.apple.WebKit.Networking" AND (category == "Network" OR category == "Loading" OR category == "ResourceLoading" OR category == "connection")' \
+    > "$dir/webkit-net.log" 2>&1 || true
   local line; line="$(grep -hoE 'REAL_APP_START label=[^ ]* first_ms=[0-9]* second_ms=[0-9]*( link_ms=[0-9]*)?' "$dir/xcode.log" | tail -1)"
   # Without a measurement, the test's first failure says what was on the screen.
   local why; why="$(grep -hoE 'error: .*' "$dir/xcode.log" | head -1 | sed -E 's/^error: -\[[^]]*\] : //' | tr -d '\r' | cut -c1-200)"
@@ -278,6 +289,18 @@ KNOWN_OPEN_FILE="$KNOWN_OPEN_FILE" FIRST_LIMIT_MS="$FIRST_LIMIT_MS" SECOND_LIMIT
 
 verdict_now() { verdict "$1" > "$OUT/verdict.log" 2>&1; local c=$?; cat "$OUT/verdict.log"; return $c; }
 : > "$OUT/rows.txt"
+# Baseline: Safari on the same simulator opens the same site cold. If Safari is as
+# slow as the app, the runner is; if Safari is fast, the app is.
+safari_baseline() {
+  local since; since="$(date '+%H:%M:%S')"
+  printf '=== safari baseline from %s\n' "$since" >> "$OUT/server.log"
+  xcrun simctl openurl "$UDID" "https://app.dev.openmates.org/" > "$OUT/safari.log" 2>&1 || true
+  sleep 30
+  xcrun simctl io "$UDID" screenshot "$OUT/safari-30s.png" >> "$OUT/safari.log" 2>&1 || true
+  xcrun simctl terminate "$UDID" com.apple.mobilesafari >> "$OUT/safari.log" 2>&1 || true
+  printf 'safari opened at %s; requests and times are in server.log after the baseline marker\n' "$since" >> "$OUT/safari.log"
+}
+safari_baseline
 # New app only: clean install, normal second start, chat link. Reported at once.
 xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null
 run_case fresh "$XCTESTRUN" "$NEW_APP"
