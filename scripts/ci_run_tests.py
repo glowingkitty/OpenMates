@@ -58,6 +58,7 @@ from ci_environment import (
     compose,
     require_runner,
     has_team_storage_billing_schema,
+    load_data_layer_module,
     scoped_codex_run,
 )
 
@@ -462,8 +463,40 @@ def request(url, data=None, token=None):
         return json.load(response)
 
 
+CMS_FIXTURE_BASE = "http://localhost:8055"
+
+
+class FixtureStore:
+    """Harness fixture reads and writes against the store this run uses.
+
+    Directus runs use the generated CMS admin identity. Rust data layer runs stop
+    Directus, so fixtures go through the data layer with its service tokens (stopgap
+    until the Rust replacement of this harness).
+    """
+
+    def __init__(self, profile: dict):
+        self.profile = profile
+        self.rust = os.environ.get("CI_DATA_LAYER") == "rust"
+        self.cms_token = None if self.rust else cms_admin_token(profile)
+
+    def request(self, path: str, data=None):
+        route = (
+            load_data_layer_module().fixture_route(self.profile, path, data is not None)
+            if self.rust
+            else (CMS_FIXTURE_BASE + path, self.cms_token)
+        )
+        if data is None:
+            return request(route[0], token=route[1])
+        return request(route[0], data, route[1])
+
+
 def cms_admin_token(profile: dict) -> str:
     """Authenticate fixture writes using this runner's generated CMS identity."""
+    if os.environ.get("CI_DATA_LAYER") == "rust":
+        raise RuntimeError(
+            "This fixture still writes through Directus, which the Rust data layer run "
+            "stopped; route it through FixtureStore"
+        )
     environment = profile["services"]["api"]["environment"]
     response = request(
         "http://localhost:8055/auth/login",
@@ -1382,7 +1415,7 @@ def promote_telemetry_admin_fixture(profile: dict, email: str) -> None:
         raise RuntimeError(
             "Telemetry admin promotion requires its isolated disposable fixture"
         )
-    token = cms_admin_token(profile)
+    store = FixtureStore(profile)
     hashed_email = base64.b64encode(
         hashlib.sha256(email.strip().lower().encode()).digest()
     ).decode()
@@ -1393,8 +1426,8 @@ def promote_telemetry_admin_fixture(profile: dict, email: str) -> None:
             "limit": "2",
         }
     )
-    users_url = "http://localhost:8055/users?" + query
-    users = request(users_url, token=token).get("data", [])
+    users_path = "/users?" + query
+    users = store.request(users_path).get("data", [])
     if (
         len(users) != 1
         or users[0].get("hashed_email") != hashed_email
@@ -1419,7 +1452,7 @@ def promote_telemetry_admin_fixture(profile: dict, email: str) -> None:
         raise RuntimeError(
             "Disposable telemetry admin promotion command failed"
         ) from None
-    users = request(users_url, token=token).get("data", [])
+    users = store.request(users_path).get("data", [])
     hashed_user_id = hashlib.sha256(user_id.encode()).hexdigest()
     admin_query = urllib.parse.urlencode(
         {
@@ -1429,9 +1462,7 @@ def promote_telemetry_admin_fixture(profile: dict, email: str) -> None:
             "limit": "2",
         }
     )
-    admins = request(
-        "http://localhost:8055/items/server_admins?" + admin_query, token=token
-    ).get("data", [])
+    admins = store.request("/items/server_admins?" + admin_query).get("data", [])
     if (
         len(users) != 1
         or users[0].get("id") != user_id
@@ -1452,17 +1483,16 @@ def provision_account(
         raise RuntimeError("CLI provisioning requires a reserved auth-account slot")
     pace_signup()
     profile = json.loads(COMPOSE_PATH.read_text())
-    token = cms_admin_token(profile)
+    store = FixtureStore(profile)
     invite = secrets.token_hex(9)
-    request(
-        "http://localhost:8055/items/invite_codes",
+    store.request(
+        "/items/invite_codes",
         {
             "code": invite,
             "remaining_uses": 1,
             "is_admin": False,
             "gifted_credits": FIXTURE_CREDITS,
         },
-        token,
     )
     private = COMPOSE_PATH.parent
     artifact = private / f"account-{slot}-{secrets.token_hex(4)}.env"
@@ -1553,10 +1583,9 @@ def provision_account(
     # sends them to the API in XXXX-XXXX-XXXX form.
     invite_chars = secrets.token_hex(6).upper()
     fixture_invite = f"{invite_chars[:4]}-{invite_chars[4:8]}-{invite_chars[8:]}"
-    request(
-        "http://localhost:8055/items/invite_codes",
+    store.request(
+        "/items/invite_codes",
         {"code": fixture_invite, "remaining_uses": 20, "is_admin": False},
-        token,
     )
     mapped["E2E_SIGNUP_INVITE_CODE"] = fixture_invite
     # One invite with gifted credits per provisioned set (two uses: the signup
@@ -1567,24 +1596,22 @@ def provision_account(
     # balances. Only the disposable database holds it.
     gifted_chars = secrets.token_hex(6).upper()
     gifted_invite = f"{gifted_chars[:4]}-{gifted_chars[4:8]}-{gifted_chars[8:]}"
-    request(
-        "http://localhost:8055/items/invite_codes",
+    store.request(
+        "/items/invite_codes",
         {"code": gifted_invite, "remaining_uses": 2, "is_admin": False, "gifted_credits": FIXTURE_CREDITS},
-        token,
     )
     mapped["E2E_SIGNUP_GIFTED_INVITE_CODE"] = gifted_invite
     # One disposable gift card for the seeded gift-card redemption journey; it only
     # exists in this throwaway database and is redeemed through the real payment API.
     card_chars = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(12))
     gift_card_code = "-".join(card_chars[i : i + 4] for i in range(0, 12, 4))
-    request(
-        "http://localhost:8055/items/gift_cards",
+    store.request(
+        "/items/gift_cards",
         {
             "code": gift_card_code,
             "credits_value": 321,
             "notes": "Disposable gift-card fixture for the isolated redemption journey.",
         },
-        token,
     )
     mapped["OPENMATES_E2E_GIFT_CARD_CODE"] = gift_card_code
     mapped["OPENMATES_CLI_SIGNUP_INVITE_CODE"] = fixture_invite
@@ -1594,18 +1621,17 @@ def provision_account(
         # Open cloud signup ignores invites, so fund this account with its own card.
         card_chars = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(12))
         fixture_gift_card = "-".join(card_chars[i : i + 4] for i in range(0, 12, 4))
-        request(
-            "http://localhost:8055/items/gift_cards",
+        store.request(
+            "/items/gift_cards",
             {
                 "code": fixture_gift_card,
                 "credits_value": FIXTURE_CREDITS,
                 "notes": "Disposable account-funding fixture for the isolated private-cloud run.",
             },
-            token,
         )
         # Referral rewards need an active campaign with a promotional budget.
-        request(
-            "http://localhost:8055/items/referral_campaigns",
+        store.request(
+            "/items/referral_campaigns",
             {
                 "name": "Isolated private-cloud referral fixture",
                 "is_active": True,
@@ -1615,7 +1641,6 @@ def provision_account(
                 "min_purchase_amount_cents": 1000,
                 "created_at": datetime.now(timezone.utc).isoformat(),
             },
-            token,
         )
     accept_fixture_credits(mapped, fixture_gift_card)
     if admin:
@@ -1783,7 +1808,7 @@ def prepare_storage_billing_fixture(
     source = api_env.get("BUILD_COMMIT_SHA", "")
     if not re.fullmatch(r"[0-9a-f]{40}", source):
         raise RuntimeError("Storage billing fixture lacks an exact source commit")
-    token = cms_admin_token(profile)
+    store = FixtureStore(profile)
     hashed_email = base64.b64encode(
         hashlib.sha256(email.strip().lower().encode()).digest()
     ).decode()
@@ -1794,7 +1819,7 @@ def prepare_storage_billing_fixture(
             "limit": "2",
         }
     )
-    users = request("http://localhost:8055/users?" + query, token=token).get("data", [])
+    users = store.request("/users?" + query).get("data", [])
     if (
         len(users) != 1
         or users[0].get("hashed_email") != hashed_email

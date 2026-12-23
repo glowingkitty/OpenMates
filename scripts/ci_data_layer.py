@@ -155,6 +155,15 @@ def apply_profile(profile: dict, plan: dict, source: str) -> list[str]:
     source_label = (services["api"].get("labels") or {}).get("org.openmates.source")
     if source_label:
         services[SERVICE]["labels"] = {"org.openmates.source": source_label}
+    # Directus is stopped in this run, so the harness writes its fixtures (invite
+    # codes, gift cards, admin checks) through the data layer: the runner gateway
+    # exposes it on the runner host like the API.
+    gateway = services.get("runner-gateway")
+    if gateway is not None:
+        gateway["environment"] = {
+            **(gateway.get("environment") or {}), "OPENMATES_CI_DATA_LAYER_GATEWAY": "1",
+        }
+        gateway["ports"] = [*gateway.get("ports", []), f"127.0.0.1:{PORT}:{PORT}"]
     # Rust session login and refresh: the API signs the Directus-compatible access
     # token itself, with the CMS secret (on dev both read DIRECTUS_SECRET from .env).
     secret = (services.get("cms", {}).get("environment") or {}).get("SECRET")
@@ -168,7 +177,8 @@ def apply_profile(profile: dict, plan: dict, source: str) -> list[str]:
         depends = deepcopy(service.get("depends_on", {}))
         depends[SERVICE] = {"condition": "service_started"}
         service["depends_on"] = depends
-    return targets
+    # Recreated with the API so its new port exists; it carries no data layer token.
+    return [*targets, "runner-gateway"] if gateway is not None else targets
 
 
 def owner_url(profile: dict) -> str:
@@ -218,6 +228,32 @@ def enable(profile: dict, source: str, *, compose, write_profile, run_sql, envir
     areas = len(data_layer_dev.AREAS)
     print(f"DATA-LAYER-RUST-ON areas={areas} directus=stopped")
     return areas
+
+
+# Fixture collections the data layer writes only through its billing workload.
+BILLING_FIXTURES = frozenset({"gift_cards", "referral_campaigns"})
+
+
+def fixture_route(profile: dict, path: str, mutating: bool) -> tuple[str, str]:
+    """URL and service token for one harness fixture request while Directus is stopped.
+
+    `path` is the Directus-style path the harness used (`/items/<collection>`,
+    `/users?...`). Reads use the items read token, writes the items write token and
+    billing tables the billing writer's route and token, exactly as the API does.
+    No admin identity exists without Directus, so nothing logs in.
+    """
+    env = (profile["services"].get(SERVICE) or {}).get("environment") or {}
+    collection = path.split("?", 1)[0].removeprefix("/items/")
+    if mutating and collection in BILLING_FIXTURES:
+        path, token_env = path.replace("/items/", "/internal/v1/billing-items/", 1), "OPENMATES_DATA_BILLING_ITEMS_WRITE_TOKEN"
+    elif mutating:
+        token_env = "OPENMATES_DATA_ITEMS_WRITE_TOKEN"
+    else:
+        token_env = "OPENMATES_DATA_ITEMS_TOKEN"
+    token = env.get(token_env)
+    if not token:
+        raise RuntimeError(f"The isolated data layer lacks {token_env} for harness fixtures")
+    return f"http://localhost:{PORT}{path}", token
 
 
 PROBE = (

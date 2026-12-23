@@ -176,3 +176,30 @@ def test_api_services_get_the_cms_signing_secret():
     del p["services"]["cms"]
     with pytest.raises(RuntimeError):
         ci_data_layer.apply_profile(p, ci_data_layer.build_plan(), "/src")
+
+
+def test_gateway_exposes_the_data_layer_without_any_token():
+    p = profile()
+    p["services"]["runner-gateway"] = {"image": "gateway", "environment": {}, "ports": ["127.0.0.1:8000:8000"]}
+    plan = ci_data_layer.build_plan()
+    targets = ci_data_layer.apply_profile(p, plan, "/src")
+    gateway = p["services"]["runner-gateway"]
+    assert targets[-1] == "runner-gateway"
+    assert "127.0.0.1:8073:8073" in gateway["ports"]
+    assert gateway["environment"] == {"OPENMATES_CI_DATA_LAYER_GATEWAY": "1"}
+    assert "data-layer" not in gateway.get("depends_on", {})
+
+
+def test_fixture_requests_use_the_api_tokens_and_billing_route():
+    p = profile()
+    ci_data_layer.apply_profile(p, ci_data_layer.build_plan(), "/src")
+    env = p["services"]["data-layer"]["environment"]
+    url, token = ci_data_layer.fixture_route(p, "/users?limit=2", False)
+    assert (url, token) == ("http://localhost:8073/users?limit=2", env["OPENMATES_DATA_ITEMS_TOKEN"])
+    url, token = ci_data_layer.fixture_route(p, "/items/invite_codes", True)
+    assert (url, token) == ("http://localhost:8073/items/invite_codes", env["OPENMATES_DATA_ITEMS_WRITE_TOKEN"])
+    url, token = ci_data_layer.fixture_route(p, "/items/gift_cards", True)
+    assert url == "http://localhost:8073/internal/v1/billing-items/gift_cards"
+    assert token == env["OPENMATES_DATA_BILLING_ITEMS_WRITE_TOKEN"]
+    with pytest.raises(RuntimeError, match="lacks"):
+        ci_data_layer.fixture_route({"services": {}}, "/items/invite_codes", True)

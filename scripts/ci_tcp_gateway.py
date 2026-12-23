@@ -190,6 +190,9 @@ if __name__ == "__main__":
         raise RuntimeError("Gateway is only supported inside the isolated CI profile")
     if os.environ.get("OPENMATES_CI_MAIL_CAPTURE") == "1":
         TARGETS[8025] = ("mailpit", 8025)
+    if os.environ.get("OPENMATES_CI_DATA_LAYER_GATEWAY") == "1":
+        # Rust data layer runs stop Directus; harness fixtures use the data layer.
+        TARGETS[8073] = ("data-layer", 8073)
     servers = [Gateway(("0.0.0.0", port), Forwarder) for port in TARGETS]
     allowed_hosts = provider_proxy_hosts(os.environ)
     if allowed_hosts is not None:
