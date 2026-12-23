@@ -67,7 +67,7 @@ const coldSendContract = {
 // contract-test: direct surface=cli assertions=chats.streaming.progressive-presentation,ai-model-routing.chat-selection.encrypted-user-chat-scope
 test('cold Auto Enter sends in the real terminal before catalog readiness', async ({page}: {page: any}, testInfo: any) => {
   test.setTimeout(180_000);
-  test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack');
+  test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1' || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack');
   skipWithoutCredentials(test, email, password, otpKey);
   const cli = requireIsolatedCliBuild(); installRecorderDeps();
   const apiUrl = workflowApiUrl(), home = createWorkflowCliHome('tui-cold-auto');
@@ -216,7 +216,7 @@ async function captureWebReference(page: any, testInfo: any): Promise<void> {
 test('records provider-first model choice, Auto, details, resize and encrypted per-chat restore in a real terminal',
 	async ({page}: {page: any}, testInfo: any) => {
 		test.setTimeout(360_000);
-		test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack and real graphical terminal');
+		test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1' || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack and real graphical terminal');
 		skipWithoutCredentials(test, email, password, otpKey);
 		const cli = requireIsolatedCliBuild(); installRecorderDeps();
 		const apiUrl = workflowApiUrl(), home = createWorkflowCliHome('tui-composer-model');

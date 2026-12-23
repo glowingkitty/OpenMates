@@ -75,7 +75,7 @@ test('billing reservation totals require a session and contain no private hold i
 test('summary intent survives real personal reserve, replay, denial and settlement',
   async ({ page, playwright }: { page: any; playwright: any }) => {
     test.setTimeout(240_000);
-    test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+    test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
       || process.env.CI_TEST_MODE !== 'e2e', 'Requires the disposable isolated product stack');
     if (!API_URL) throw new Error('Isolated PLAYWRIGHT_TEST_API_URL is required.');
     expect(existsSync(COMPOSE)).toBe(true);

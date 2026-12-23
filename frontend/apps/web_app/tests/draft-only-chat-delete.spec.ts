@@ -113,7 +113,7 @@ function draftShellDeletionLogCount(): number {
 // contract-test: supporting surface=cli assertions=chats.persistence.client-encrypted
 test('deleting a draft-only chat removes its persisted encrypted draft', async ({ page }: { page: any }) => {
 	test.setTimeout(180_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e', 'Requires the isolated GitHub product stack');
 	skipWithoutCredentials(test, email, password, otpKey);
 	const apiUrl = workflowApiUrl();

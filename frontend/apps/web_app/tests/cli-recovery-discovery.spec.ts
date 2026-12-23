@@ -254,7 +254,7 @@ function persistCanonicalHistoryFixture(fixture: CanonicalHistoryFixture,
 // contract-test: direct surface=cli assertions=chats.sync.key-gated-recovery,chats.completion.recovery-takeover
 test('noninteractive cold chats list completes recovery discovery', async ({ page }: { page: any }, testInfo: any) => {
 	test.setTimeout(300_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e',
 		'Requires the isolated GitHub product stack');
 	skipWithoutCredentials(test, email, password, otpKey);
@@ -299,7 +299,7 @@ test('noninteractive cold chats list completes recovery discovery', async ({ pag
 // contract-test: direct surface=cli assertions=chats.sync.key-gated-recovery,chats.completion.recovery-takeover,chats.persistence.client-encrypted
 test('stale CLI embed discovery reconciles only a verified canonical ACK', async ({ page }: { page: any }, testInfo: any) => {
 	test.setTimeout(300_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e', 'Requires the isolated GitHub product stack');
 	skipWithoutCredentials(test, email, password, otpKey);
 	const apiUrl = workflowApiUrl();
@@ -566,7 +566,7 @@ test('stale CLI embed discovery reconciles only a verified canonical ACK', async
 // contract-test: direct surface=cli assertions=chats.sync.key-gated-recovery
 test('saved Personal follow-up sends canonical client message IDs in inference history', async ({ page }: { page: any }) => {
 	test.setTimeout(300_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e', 'Requires the isolated GitHub product stack');
 	skipWithoutCredentials(test, email, password, otpKey);
 	const apiUrl = workflowApiUrl();
@@ -632,7 +632,7 @@ test('saved Personal follow-up sends canonical client message IDs in inference h
 // contract-test: supporting surface=rest_api assertions=chats.direction.context-assessment,plans.active-context.vault-boundary,chats.send.immediate-admission,app-memories.surface.semantic-parity
 test('SDK-minted first Personal chat admits after fresh Memory privacy and before Project resolution', async ({ page }: { page: any }) => {
 	test.setTimeout(300_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e', 'Requires the isolated GitHub product stack');
 	skipWithoutCredentials(test, email, password, otpKey);
 	const apiUrl = workflowApiUrl();
@@ -895,7 +895,7 @@ test('SDK-minted first Personal chat admits after fresh Memory privacy and befor
 // synthesized; no inference frame is dispatched to the isolated API.
 test('SDK answers selected Project catalog and consent-decision protocols on its live Personal turn', async ({ page }: { page: any }) => {
 	test.setTimeout(300_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e', 'Requires the isolated GitHub product stack');
 	skipWithoutCredentials(test, email, password, otpKey);
 	const apiUrl = workflowApiUrl();
@@ -994,7 +994,7 @@ test('SDK answers selected Project catalog and consent-decision protocols on its
 // contract-test: supporting surface=rest_api assertions=auth.session.lifecycle,auth.session.isolation,chats.completion.lease-fenced
 test('Personal SDK send reuses only its fresh validated session receipt before preflight', async ({ page }: { page: any }) => {
 	test.setTimeout(300_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e', 'Requires the isolated GitHub product stack');
 	skipWithoutCredentials(test, email, password, otpKey);
 	const apiUrl = workflowApiUrl();
@@ -1063,7 +1063,7 @@ test('Personal SDK send reuses only its fresh validated session receipt before p
 // contract-test: direct surface=cli assertions=chats.send.immediate-admission,chats.persistence.client-encrypted,chats.message.identity-idempotent
 test('warmed interactive TUI send borrows its authenticated socket for one encrypted admission', async ({ page }: { page: any }) => {
 	test.setTimeout(300_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e', 'Requires the isolated GitHub product stack');
 	skipWithoutCredentials(test, email, password, otpKey);
 	const apiUrl = workflowApiUrl();
@@ -1204,7 +1204,7 @@ asyncio.run(main())
 // contract-test: direct surface=cli assertions=chats.send.immediate-admission,chats.persistence.client-encrypted,chats.message.identity-idempotent,ai-model-routing.preprocessing.early-resolution,chat-processing-feedback.turn-lifecycle
 test('SDK reports a Project directory failure after durable epoch-one first Personal admission', async ({ page }: { page: any }, testInfo: any) => {
 	test.setTimeout(300_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e', 'Requires the isolated GitHub product stack');
 	skipWithoutCredentials(test, email, password, otpKey);
 	const apiUrl = workflowApiUrl();
@@ -1631,7 +1631,7 @@ test('SDK reports a Project directory failure after durable epoch-one first Pers
 // Real isolated Postgres proof: no outbox is published to inference; the fixture marks only the active receipt DISPATCHED.
 test('durable routing proof authorizes the exact active Personal turn across concurrent follower admission', async ({ page }: { page: any }, testInfo: any) => {
 	test.setTimeout(300_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e', 'Requires the isolated GitHub product stack');
 	skipWithoutCredentials(test, email, password, otpKey);
 	expect(fs.existsSync(isolatedCompose), 'Requires the disposable isolated CI compose').toBe(true);

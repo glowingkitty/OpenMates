@@ -199,7 +199,7 @@ const offlineContract = {
 // contract-test: direct surface=cli assertions=chats.rendering.inline-entity-interaction,cli.output.actionable-readable,cli.surface.semantic-parity
 test('records saved Markdown, linked Fitness views, wiki navigation, and offline replay in a real terminal', async ({page}: {page: any}, testInfo: any) => {
 	test.setTimeout(360_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack');
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1' || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack');
 	skipWithoutCredentials(test, email, password, otpKey);
 	const cli = requireIsolatedCliBuild();
 	installRecorderDeps();

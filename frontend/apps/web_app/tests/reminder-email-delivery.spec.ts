@@ -26,7 +26,7 @@ test.describe('Reminder emails delivered on the isolated Mailpit stack', () => {
 
   // contract-test: supporting surface=gui.web assertions=notifications.reminder-email.identifiable-default,notifications.reminder-email.durable-limited-context,notifications.reminder-email.readable-without-images,notifications.reminder-email.exact-web-target,notifications.delivery.idempotent
   test('delivers chat and event reminders with durable private cards, descriptions and exact targets', async ({ page }, testInfo) => {
-    test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+    test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
       || process.env.CI_TEST_MODE !== 'e2e' || process.env.OPENMATES_CI_MAILPIT_URL !== 'http://127.0.0.1:8025',
     'Requires the runner-local isolated product and Mailpit stack');
     const email = process.env.OPENMATES_TEST_ACCOUNT_EMAIL;

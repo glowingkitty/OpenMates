@@ -66,7 +66,7 @@ test.describe('Workflow actual-message notifications on the isolated stack', () 
   // contract-test: supporting surface=rest_api assertions=notifications.workflow-run.completed-delivery,notifications.workflow-run.chat-target,notifications.delivery.idempotent,notifications.content.privacy-boundary,workflows.execution.lifecycle-visible
   test('notifies each actual chat output and keeps status-only completion silent', async ({ page }: { page: Page }, testInfo: TestInfo) => {
     test.skip(process.env.GITHUB_ACTIONS !== 'true'
-      || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+      || process.env.OPENMATES_CI_ISOLATED !== '1'
       || process.env.CI_TEST_MODE !== 'e2e'
       || process.env.OPENMATES_CI_MAILPIT_URL !== 'http://127.0.0.1:8025',
     'Requires the runner-private product stack and Mailpit');

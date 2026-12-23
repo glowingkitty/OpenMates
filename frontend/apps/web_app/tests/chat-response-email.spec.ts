@@ -12,7 +12,7 @@ test.describe('Chat response email on the disposable isolated stack', () => {
 
   // contract-test: supporting surface=rest_api assertions=notifications.delivery.email-enabled,notifications.delivery.idempotent,notifications.delivery.foreground-chat-suppression
   test('suppresses foreground web and TUI chat notifications and sends eligible private mail', () => {
-    test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+    test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
       || process.env.CI_TEST_MODE !== 'e2e' || process.env.OPENMATES_CI_MAILPIT_URL !== 'http://127.0.0.1:8025',
       'Requires the runner-local isolated product and Mailpit stack');
     const email = process.env.OPENMATES_TEST_ACCOUNT_EMAIL;

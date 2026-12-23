@@ -17,7 +17,7 @@ const root = path.resolve(__dirname, '../../../../..');
 // so this regression always exercises recovery, even before registration lands.
 export function ensureIsolatedRecoveryEpoch(specName: string): void {
   expect(process.env.GITHUB_ACTIONS).toBe('true');
-  expect(process.env.RUNNER_ENVIRONMENT).toBe('github-hosted');
+  expect(process.env.OPENMATES_CI_ISOLATED).toBe('1');
   const compose = path.join(root, 'test-results/ci-private/compose.json');
   const profile = JSON.parse(fs.readFileSync(compose, 'utf8'));
   expect(profile.networks.default.internal).toBe(true);

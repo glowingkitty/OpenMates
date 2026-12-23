@@ -71,7 +71,7 @@ asyncio.run(main())
 // contract-test: supporting surface=gui.web assertions=chat-navigation.draft-only.addressable,chats.persistence.client-encrypted
 test('CLI and fresh web sync discover persisted draft-only chats after cache eviction', async ({ page }: { page: any }) => {
 	test.setTimeout(240_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e', 'Requires the isolated GitHub product stack');
 	skipWithoutCredentials(test, email, password, otpKey);
 	const apiUrl = workflowApiUrl();

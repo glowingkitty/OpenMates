@@ -3,7 +3,7 @@ import path from 'node:path';
 
 /** Seed a historical link only on a newly created task in disposable CI storage. */
 export function seedLegacyTaskLink(taskId: string): void {
-	if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	if (process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e') {
 		throw new Error('Legacy task fixtures require the isolated GitHub E2E stack');
 	}

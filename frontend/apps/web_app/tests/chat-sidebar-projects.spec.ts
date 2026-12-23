@@ -20,7 +20,7 @@ const { email, password, otpKey } = getTestAccount();
 // contract-test: direct surface=gui.web assertions=chat-navigation.projects.organize,chat-navigation.projects.nested-readable,chat-navigation.activity.global-running,projects.lifecycle.encrypted-crud,projects.files.write-policy-setup,projects.links.openmates-only-encrypted,projects.surface.semantic-parity
 test('groups saved chats, navigates deep folders and reveals running descendants globally', async ({ page }: { page: any }, testInfo: any) => {
   test.setTimeout(420_000);
-  test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack');
+  test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1' || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack');
   skipWithoutCredentials(test, email, password, otpKey);
   const apiUrl = workflowApiUrl(), home = createWorkflowCliHome('sidebar-projects');
   const projects: string[] = [];
@@ -289,7 +289,7 @@ test('groups saved chats, navigates deep folders and reveals running descendants
 // contract-test: direct surface=gui.web assertions=daily-inspiration.start-row-active-first,chat-navigation.activity.global-running
 test('start row: a running parent is marked Active and the newest chat stays first', async ({ page }: { page: any }, testInfo: any) => {
   test.setTimeout(240_000);
-  test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack');
+  test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1' || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack');
   skipWithoutCredentials(test, email, password, otpKey);
   const apiUrl = workflowApiUrl(), home = createWorkflowCliHome('start-row-active');
   let data: any;

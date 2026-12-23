@@ -120,7 +120,7 @@ test.describe('Team billing address boundary', () => {
 		test.setTimeout(300000);
 		test.skip(
 			process.env.GITHUB_ACTIONS !== 'true' ||
-				process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+				process.env.OPENMATES_CI_ISOLATED !== '1' ||
 				process.env.CI_TEST_MODE !== 'e2e',
 			'Requires the disposable isolated GitHub E2E stack'
 		);

@@ -186,7 +186,7 @@ function installSendCapture(home:string,cli:string,chatId:string):{captureFile:s
 // contract-test: direct surface=cli assertions=cli.surface.semantic-parity,cli.output.actionable-readable,chats.rendering.inline-entity-interaction
 test('records encrypted choice, input, slider, rating, and swipe answers in the real terminal',async({page}:{page:any},testInfo:any)=>{
 	test.setTimeout(360_000);
-	test.skip(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted'||process.env.CI_TEST_MODE!=='e2e','Requires isolated GitHub product stack');
+	test.skip(process.env.GITHUB_ACTIONS!=='true'||process.env.OPENMATES_CI_ISOLATED !== '1'||process.env.CI_TEST_MODE!=='e2e','Requires isolated GitHub product stack');
 	skipWithoutCredentials(test,email,password,otpKey);
 	const cli=requireIsolatedCliBuild();installRecorderDeps();
 	const apiUrl=workflowApiUrl(),home=createWorkflowCliHome('tui-interactive-questions');

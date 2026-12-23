@@ -105,12 +105,16 @@ WHERE email = 'runtime@example.com';
 
 
 def require_runner() -> None:
-    if (
-        os.environ.get("GITHUB_ACTIONS") != "true"
-        or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
+    # Linux CI runs only on single-use E2B runners (scripts/ci_e2b_runner.py);
+    # admit them exactly as ci_environment.require_runner does.
+    e2b_runner = os.environ.get("RUNNER_ENVIRONMENT") == "self-hosted" and os.environ.get(
+        "RUNNER_NAME", ""
+    ).startswith("openmates-e2b-")
+    if os.environ.get("GITHUB_ACTIONS") != "true" or (
+        os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted" and not e2b_runner
     ):
         raise RuntimeError(
-            "Schema bundles may only be produced on GitHub-hosted Actions runners"
+            "Schema bundles may only be produced on GitHub-hosted or single-use E2B Actions runners"
         )
 
 
