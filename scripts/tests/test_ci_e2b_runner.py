@@ -343,3 +343,19 @@ def test_a_leftover_registration_of_the_same_job_is_replaced(monkeypatch):
     assert runner.register_runner("o/r", "openmates-e2b-ci-a") == (7, "openmates-e2b-ci-a", "cfg")
     assert ["gh", "api", "--method", "DELETE", "repos/o/r/actions/runners/1576"] in calls
 
+
+
+# contract-test: tooling
+def test_launch_keeps_the_runner_exit_record(tmp_path, monkeypatch, env):
+    class ExitSandbox(FakeSandbox):
+        def _run(self, cmd, **kw):
+            if cmd == runner.EXIT_PROBE:
+                return SimpleNamespace(stdout="exit=1\n/dev/root 20G 20G 0 100% /\n")
+            return super()._run(cmd, **kw)
+
+    runner.write_state("openmates-e2b-t", mode="selfhost", specs=["selfhost-rehearsal"])
+    sandbox = ExitSandbox(["run worker 4000", "exit noworker 3000"])
+    clock = Clock()
+    runner.run_launch(launch_args(tmp_path), create_sandbox=lambda *_a: sandbox, now=clock.now, sleep=clock.sleep)
+    record = runner.state_path("openmates-e2b-t").with_suffix(".exit.txt").read_text()
+    assert "exit=1" in record and "100%" in record

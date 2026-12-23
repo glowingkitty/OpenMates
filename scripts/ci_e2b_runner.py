@@ -228,6 +228,12 @@ def runner_script() -> str:
 
 OOM_PROBE = "sudo -n dmesg 2>/dev/null | grep -ciE 'out of memory|oom-kill' || true"
 
+# Why a runner ended, kept beside the state file before the sandbox is destroyed:
+# the runner's exit code, the end of its own log (job start/finish lines, no step
+# output) and the free disk. GitHub keeps no log when the runner dies mid-step.
+EXIT_PROBE = ("echo exit=$(cat /home/user/runner.exit 2>/dev/null || echo none); "
+              "df -h / /var/lib/docker 2>/dev/null; tail -n 40 /home/user/runner.log 2>/dev/null || true")
+
 
 PROBE = ("if [ -f /home/user/runner.exit ]; then echo exit; else echo run; fi; "
          "if pgrep -f '[R]unner.Worker' >/dev/null; then echo worker; else echo noworker; fi; "
@@ -357,6 +363,11 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
                 oom_kills = int(out) if out.isdigit() else 0
             except sandbox_errors() as exc:
                 print(f"ci_e2b_runner: OOM probe failed for {label}: {exc}", file=sys.stderr)
+            try:
+                exit_text = sandbox.commands.run(EXIT_PROBE, timeout=30).stdout
+                state_path(label).with_suffix(".exit.txt").write_text(exit_text[-8000:])
+            except sandbox_errors() as exc:
+                print(f"ci_e2b_runner: exit probe failed for {label}: {exc}", file=sys.stderr)
             try:
                 sandbox.kill()
             except sandbox_errors() as exc:
