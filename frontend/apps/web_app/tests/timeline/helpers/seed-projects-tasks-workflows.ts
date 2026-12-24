@@ -121,8 +121,12 @@ async function withCli<T>(page: Page, label: string, work: (cli: Cli, apiUrl: st
 	}
 }
 
-/** Two Projects, one with files, a folder and a chat, and a task in every column. */
-export async function seedProjectsAndTasks(page: Page): Promise<ProjectSeed> {
+/** Two Projects, one with files, a folder and a chat, and a task in every column. `also` creates more
+ * with the same CLI sign-in: the account cannot be signed in again on a page that already is. */
+export async function seedProjectsAndTasks(
+	page: Page,
+	also?: (cli: Cli, apiUrl: string, home: string, chatId: string) => Promise<void>
+): Promise<ProjectSeed> {
 	const seed = await withCli(page, 'timeline-projects-tasks', async (cli, apiUrl, home) => {
 		const create = (name: string) => cli(['projects', 'create', name, '--write-policy', 'always_ask', '--personal'], name);
 		const projectId = idOf(await create(PROJECT_NAME), 'project');
@@ -143,6 +147,7 @@ export async function seedProjectsAndTasks(page: Page): Promise<ProjectSeed> {
 		// Not `tasks start`: that would start the AI on it.
 		const doingTaskId = await task('Measure the kitchen walls', '--chat', chatId, '--status', 'in_progress');
 		await cli(['tasks', 'done', await task('Collect photos of the old kitchen')], 'finish task');
+		await also?.(cli, apiUrl, home, chatId);
 		return { projectId, chatId, doingTaskId };
 	});
 	await openFiles(page, seed.projectId);
@@ -157,6 +162,28 @@ export async function seedProjectsAndTasks(page: Page): Promise<ProjectSeed> {
 	return seed;
 }
 
+const MORE_PROJECTS = [
+	'Balcony plants', 'Bike repair', 'Birthday dinner', 'Book club', 'Choir concert', 'Family photos', 'Flat hunting', 'French lessons',
+	'Hallway shelves', 'Hiking in autumn', 'Holiday in Denmark', 'Home insurance', 'Job applications', 'Language exchange', 'Moving house',
+	'Music lessons', 'Neighbourhood party', 'Old laptop', 'Recipes to try', 'Running plan', 'School project', 'Tax return', 'Weekend market',
+	'Winter clothes'
+];
+
+/** Two dozen more Projects that each hold the chat, as an account has after a while. Returns how many. */
+export async function createMoreProjects(cli: Cli, apiUrl: string, home: string, chatId: string): Promise<number> {
+	for (const name of MORE_PROJECTS) {
+		const project = idOf(await cli(['projects', 'create', name, '--write-policy', 'always_ask', '--personal'], name), 'project');
+		addChatToProject(apiUrl, home, project, chatId);
+	}
+	return MORE_PROJECTS.length;
+}
+
+/** The daily workflow, still switched off. Returns its id. */
+export async function createWorkflow(cli: Cli, home: string): Promise<string> {
+	const file = writeWorkflowYaml(home, 'rain.yml', WEEKDAY_FLOW);
+	return idOf(await cli(['workflows', 'create', '--file', file], 'workflow'), 'workflow');
+}
+
 /** One switched-on daily workflow; with `run` also one finished real run. Returns its id.
  * `whileOpen` may show the workflow on `page` and move its daily time from the CLI meanwhile. */
 export async function seedWorkflow(
@@ -164,8 +191,7 @@ export async function seedWorkflow(
 	options: { run: boolean; whileOpen?: (workflowId: string, setTime: (time: string) => Promise<void>) => Promise<void> }
 ): Promise<string> {
 	return withCli(page, 'timeline-workflow', async (cli, apiUrl, home) => {
-		const file = writeWorkflowYaml(home, 'rain.yml', WEEKDAY_FLOW);
-		const workflowId = idOf(await cli(['workflows', 'create', '--file', file], 'workflow'), 'workflow');
+		const workflowId = await createWorkflow(cli, home);
 		if (options.run) {
 			const run = await cli(['workflows', 'run', workflowId, '--idempotency-key', `${workflowId}-seed`], 'run');
 			await waitForWorkflowRunStatus(apiUrl, home, workflowId, run.id, ['completed'], 'seed run');

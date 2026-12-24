@@ -3,14 +3,14 @@
  * (area E: ProjectsView, ProjectView, FolderView).
  *
  * Real data only, through the existing Projects services: the project list and key come from
- * `listProjects`, contents (folders, embeds, uploads, chats) from `getProjectContents`, which
- * decrypts on this device. "Good to know" lists the titles of the project's stored memory and
+ * `listProjects`, contents (folders, embeds, uploads, chats) from projectReads.ts, decrypted on
+ * this device. "Good to know" lists the titles of the project's stored memory and
  * rule documents (`.openmates/memories|rules/*.md`, read with `readEncryptedProjectFile` and the
  * existing `parseRuleDocument`); without such documents the block is left out. Nothing is
  * invented: a project without visual results shows its icon, an empty folder says so.
  */
+import { untrack } from 'svelte';
 import {
-	getProjectContents,
 	listProjects,
 	readEncryptedProjectFile,
 	subscribeProjects,
@@ -25,6 +25,8 @@ import {
 import { parseRuleDocument } from '@openmates/ui/src/utils/ruleDocuments';
 import { projectReadmeText } from '@openmates/ui/src/services/projectReadme';
 import { computeSHA256 } from '@openmates/ui/src/message_parsing/utils';
+import { calmly } from '../projects/calmReads';
+import { contentsOfProject } from './projectReads';
 
 export interface ProjectContents {
 	folders: ProjectFolderViewModel[];
@@ -76,6 +78,8 @@ async function refreshProjects(): Promise<void> {
 			(a, b) => (b.encrypted.updated_at ?? 0) - (a.encrypted.updated_at ?? 0)
 		);
 		projectsData.error = null;
+		// Contents already on screen follow; only projects that changed are read again.
+		for (const project of list) if (projectsData.contents[project.project_id]) void loadContents(project);
 	} catch (error) {
 		console.error('[timeline/projects] Project list failed:', error);
 		projectsData.error = `Projects could not be loaded: ${message(error)}`;
@@ -89,17 +93,32 @@ export function projectById(id: string | null): ProjectViewModel | undefined {
 }
 
 const inFlight = new Map<string, Promise<void>>();
+/** After a failure the server gets this long before the same project is asked for again. */
+const PAUSE_MS = 30_000;
+const failedAt = new Map<string, number>();
+/** What stands in `projectsData.contents` now, to leave it alone while nothing changed. */
+const shown = new Map<string, object>();
 
-/** Loads (or refreshes) the decrypted contents of one project into `projectsData.contents`. */
-export function loadContents(project: ProjectViewModel, force = false): Promise<void> {
+/**
+ * Loads (or refreshes) the decrypted contents of one project into `projectsData.contents`.
+ * Untracked: it is called from effects, and an effect that followed the state written here would
+ * ask the server again after every failure, without end.
+ */
+export function loadContents(project: ProjectViewModel): Promise<void> {
+	return untrack(() => startLoading(project));
+}
+
+function startLoading(project: ProjectViewModel): Promise<void> {
 	const id = project.project_id;
-	if (!force && projectsData.contents[id]?.status === 'ready') return Promise.resolve();
 	const running = inFlight.get(id);
 	if (running) return running;
+	if (Date.now() - (failedAt.get(id) ?? -Infinity) < PAUSE_MS) return Promise.resolve();
 	if (!projectsData.contents[id]) projectsData.contents[id] = { status: 'loading' };
 	const job = (async () => {
 		try {
-			const { folders, items } = await getProjectContents(project);
+			const contents = await contentsOfProject(project);
+			if (shown.get(id) === contents) return;
+			const { folders, items } = contents;
 			const pairs = await Promise.all(
 				folders.map(async (f) => [f.folder_id, await computeSHA256(f.folder_id)] as const)
 			);
@@ -107,24 +126,19 @@ export function loadContents(project: ProjectViewModel, force = false): Promise<
 				status: 'ready',
 				value: { folders, items, folderHashes: new Map(pairs) }
 			};
+			shown.set(id, contents);
+			failedAt.delete(id);
 		} catch (error) {
 			console.error('[timeline/projects] Contents failed for a project:', error);
 			projectsData.contents[id] = { status: 'error', message: `Files could not be loaded: ${message(error)}` };
+			shown.delete(id);
+			failedAt.set(id, Date.now());
 		} finally {
 			inFlight.delete(id);
 		}
 	})();
 	inFlight.set(id, job);
 	return job;
-}
-
-/** Loads contents for many projects, four at a time (projects overview mosaics). */
-export async function loadAllContents(projects: ProjectViewModel[]): Promise<void> {
-	const queue = [...projects];
-	const worker = async () => {
-		for (let p = queue.shift(); p; p = queue.shift()) await loadContents(p);
-	};
-	await Promise.all([worker(), worker(), worker(), worker()]);
 }
 
 export function contentsOf(id: string | null): ProjectContents | undefined {
@@ -230,7 +244,7 @@ export async function loadGoodToKnow(project: ProjectViewModel, contents: Projec
 	try {
 		const titles = await Promise.all(
 			docs.slice(0, 12).map(async (doc) => {
-				const head = await readEncryptedProjectFile(project, doc.target_id, { teamId: project.teamId });
+				const head = await calmly(() => readEncryptedProjectFile(project, doc.target_id, { teamId: project.teamId }));
 				const text = projectReadmeText(head.content);
 				return text === null ? null : parseRuleDocument(text).title;
 			})

@@ -10,20 +10,17 @@
 	import {
 		contentsOf,
 		latestFiles,
-		loadAllContents,
+		loadContents,
 		projectsData,
 		startProjects
 	} from '../data/projectContents.svelte';
 	import EmbedLeaf from './EmbedLeaf.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import { chatPictures, projectStatus } from './projectStatus';
+	import { near } from './calmReads';
 	import { S } from './strings';
 
 	onMount(startProjects);
-
-	$effect(() => {
-		if (projectsData.items.length) void loadAllContents(projectsData.items);
-	});
 </script>
 
 <div class="sc" data-testid="tl-projects">
@@ -40,6 +37,7 @@
 				{@const status = projectStatus(contents)}
 				<button
 					class="o"
+					use:near={() => void loadContents(project)}
 					onclick={() => go({ view: 'project', projectId: project.project_id, folderId: null })}
 					data-testid="tl-project-tile"
 					data-project-id={project.project_id}

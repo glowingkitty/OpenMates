@@ -1,12 +1,12 @@
 /**
  * Projects of the signed-in account for the timeline interface (top strip, project filter,
  * project of each card). Real data only: names, icons and categories come decrypted from the
- * existing projects service; which chat belongs to which project comes from the existing
- * chat-to-project index (`loadChatProjectIndex`). Nothing here talks to the server directly.
+ * existing projects service; which chat belongs to which project comes from the contents of the
+ * projects (projectReads.ts: one calm queue, unchanged projects are not read again).
  */
 import { listProjects, type ProjectViewModel } from '@openmates/ui/src/services/projectService';
-import { loadChatProjectIndex, invalidateChatProjectIndex } from '@openmates/ui/src/services/chatProjectService';
 import type { ProjectRef } from '../core/types';
+import { chatIdsOfProject } from './projectReads';
 
 export const projectList = $state<{ ready: boolean; items: ProjectRef[]; error: string | null }>({
 	ready: false,
@@ -30,29 +30,28 @@ function toRef(p: ProjectViewModel): ProjectRef {
 let loading: Promise<void> | null = null;
 
 /**
- * Loads projects, then the chat-to-project index. The names show as soon as they are there: the
- * index asks for the contents of every project, which takes longer and can fail on its own.
- * Failures are shown (projectList.error).
+ * Loads projects, then which chat belongs to which project. The names show as soon as they are
+ * there: the second part asks for every project, a few each second, and can fail on its own. A
+ * project that fails keeps what was known about it. Failures are shown (projectList.error).
  */
 export function loadProjects(force = false): Promise<void> {
 	if (loading && !force) return loading;
-	if (force) invalidateChatProjectIndex();
 	loading = (async () => {
 		try {
-			// Started together; settled first, so a failure while the names load is not left unhandled.
-			const indexed = Promise.allSettled([loadChatProjectIndex(force)]);
-			const refs = (await listProjects({ force })).map(toRef);
+			const projects = await listProjects({ force });
+			const refs = projects.map(toRef);
 			projectList.items = [...refs].sort((a, b) => a.name.localeCompare(b.name));
 			projectList.ready = true;
-			const [index] = await indexed;
-			if (index.status === 'rejected') throw index.reason;
-			const byId = new Map(refs.map((r) => [r.id, r]));
+			const chats = await Promise.allSettled(projects.map(chatIdsOfProject));
 			const map = new Map<string, ProjectRef>();
-			for (const sp of index.value) {
-				const ref = byId.get(sp.id) ?? { id: sp.id, name: sp.name };
-				for (const c of sp.chats) map.set(c.chatId, ref);
-			}
+			refs.forEach((ref, i) => {
+				const read = chats[i];
+				const ids = read.status === 'fulfilled' ? read.value : [...chatProject].filter(([, p]) => p.id === ref.id).map(([id]) => id);
+				ids.forEach((chatId) => map.set(chatId, ref));
+			});
 			chatProject = map;
+			const failed = chats.find((read) => read.status === 'rejected');
+			if (failed) throw failed.reason;
 			projectList.error = null;
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);

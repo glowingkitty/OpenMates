@@ -750,6 +750,7 @@
       "specs": [
         "timeline/timeline-card-tools.spec.ts",
         "apple-web-interface-iphone.spec.ts",
+        "timeline/timeline-projects-calm.spec.ts",
         "apple-web-interface-privacy.spec.ts",
         "draft-embed-preview.spec.ts",
         "calendar-event-embed.spec.ts",
