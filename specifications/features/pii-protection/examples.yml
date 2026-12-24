@@ -85,6 +85,23 @@ city_names:
     when: A user types "Same question. Your take?" after a model mention chip and sends it.
     then: The word "Same" is not highlighted and the message is sent unchanged. Next to a surname ("Same Smith") the name stays protected.
 
+known_people:
+  - id: question-about-a-well-known-person
+    assertion_ids: [pii.composer.known-people-not-private]
+    given: Privacy protection is on in the timeline and the on-device model recognizes "Albert" and "Einstein" as a name.
+    when: A user sends "When was Albert Einstein born?" or "Wann wurde Albert Einstein geboren?".
+    then: Nothing is highlighted and the message is sent unchanged. In every other composer the name is highlighted and replaced as before.
+  - id: private-person-with-a-well-known-name
+    assertion_ids: [pii.composer.known-people-not-private]
+    given: Privacy protection is on in the timeline.
+    when: A user types "Call my doctor Albert Einstein tomorrow" or "Albert Einstein, 0151 23456789".
+    then: The name is highlighted and replaced; in the second message the phone number is too.
+  - id: private-names-stay-protected
+    assertion_ids: [pii.composer.known-people-not-private]
+    given: Privacy protection is on in the timeline.
+    when: A user types "Sabine Koch, 0151 23456789" or "Müller hat angerufen".
+    then: Sabine Koch and the phone number are highlighted and replaced, and so is the surname Müller on its own.
+
 mention_labels:
   - id: project-name-with-number
     assertion_ids: [pii.composer.mention-labels-not-scanned]
@@ -229,3 +246,8 @@ timeline_quiet_marks:
     given: The name Jana Wolff is marked in the timeline's text field.
     when: The person taps it, chooses Share this time and sends.
     then: The message contains Jana Wolff unchanged and hides everything else that was found; the next message marks the name again.
+  - id: timeline-famous-name-not-marked
+    assertion_ids: [pii.composer.timeline-quiet-marks, pii.composer.known-people-not-private]
+    given: The person types "Jana Wolff asks about Albert Einstein" into the text field of the timeline.
+    when: The check has finished.
+    then: Only Jana Wolff is marked and the line says "1 private detail hidden from the AI"; "When was Albert Einstein born?" gets no mark and no line. During a live call famous names are marked and hidden like every other name.

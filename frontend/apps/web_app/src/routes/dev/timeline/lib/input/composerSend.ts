@@ -241,7 +241,7 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 					() => false,
 					undefined,
 					undefined,
-					{ preserveDraft: true }
+					{ preserveDraft: true, knownPeopleStayVisible: true }
 				)) === true;
 			const whole = async (): Promise<boolean> => {
 				shared = await sharedIds(editor, parts.filter((part) => typeof part === 'string'));

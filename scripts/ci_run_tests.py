@@ -185,6 +185,7 @@ MARKER_CHAT_EPOCH_SPECS = frozenset(
         "skill-web-search.spec.ts",
         "native-cache-selected-tools.spec.ts",
         "timeline/timeline-next.spec.ts",
+        "timeline/timeline-known-people.spec.ts",
         "timeline/timeline-settings.spec.ts",
         "timeline/timeline-projects-calm.spec.ts",
         "timeline/timeline-send-visits-chromium.spec.ts",

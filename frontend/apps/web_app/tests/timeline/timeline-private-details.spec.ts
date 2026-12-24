@@ -134,6 +134,26 @@ test('timeline: private details are marked while typing, and one tap sends witho
 		await pictures(page, testInfo, 'marks', () => expect(line(page)).toBeVisible());
 	});
 
+	await test.step('a famous name is not marked, a private one is', async () => {
+		const both = `${NAME} asks about Albert Einstein`;
+		await page.keyboard.press('ControlOrMeta+a');
+		await page.keyboard.insertText(both);
+		await expect(field(page)).toHaveText(both);
+		// The one mark shows that the check has finished with these very words.
+		await expect(line(page)).toHaveText('1 private detail hidden from the AI', { timeout: CHECKED_MS });
+		await expect(mark(page, 'name')).toHaveCount(1);
+		const [marked, words] = [await mark(page, 'name').boundingBox(), await field(page).boundingBox()];
+		expect(marked && words && marked.x - words.x, 'the mark is on the private name, the first in the field').toBeLessThan(40);
+		await picture(page, testInfo, 'famous-and-private-name');
+		await page.keyboard.press('ControlOrMeta+a');
+		await page.keyboard.insertText('When was Albert Einstein born?');
+		await expect(field(page)).toHaveText('When was Albert Einstein born?');
+		await expect(line(page)).toHaveCount(0);
+		await picture(page, testInfo, 'famous-name');
+		await write(page, WORDS);
+		await expect(line(page)).toHaveText('3 private details hidden from the AI', { timeout: CHECKED_MS });
+	});
+
 	await test.step('the menu stands above the word and shares it this time', async () => {
 		await tap(page, 'name');
 		await expect(menu(page).getByRole('menuitem')).toHaveText(['Share this time', 'Never hide this name']);

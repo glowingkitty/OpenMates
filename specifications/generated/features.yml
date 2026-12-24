@@ -7780,6 +7780,7 @@ features:
     - pii.composer.detect-redact-exclude
     - pii.composer.embed-references-not-scanned
     - pii.composer.highlight-choices
+    - pii.composer.known-people-not-private
     - pii.composer.mention-labels-not-scanned
     - pii.composer.nothing-replaced-unseen
     - pii.composer.timeline-quiet-marks
@@ -7789,11 +7790,11 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 6
+          passing: 7
           failing: 1
           not_run: 2
           missing: 0
-          counted: 9
+          counted: 10
         failing_tests:
         - frontend/apps/web_app/tests/components/anonymous-usage-limit.spec.ts › guest limit replaces Send with Sign up and
           a notification at ${width}px
@@ -7805,8 +7806,8 @@ features:
           passing: 2
           failing: 0
           not_run: 4
-          missing: 3
-          counted: 9
+          missing: 4
+          counted: 10
       cli:
         status: not_run
         source: tests
@@ -7815,8 +7816,8 @@ features:
           passing: 0
           failing: 0
           not_run: 1
-          missing: 8
-          counted: 9
+          missing: 9
+          counted: 10
       tui:
         status: unverified
         source: intent
@@ -8424,18 +8425,18 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 17
+  assertions: 18
   surfaces:
     web:
       status: failing
       source: tests
       intent: implemented
       assertions:
-        passing: 12
+        passing: 13
         failing: 2
         not_run: 2
         missing: 1
-        counted: 17
+        counted: 18
       failing_tests:
       - frontend/apps/web_app/tests/plumber-privacy-example.spec.ts › ${profile.device} protects approved fictional plumber
         contacts
@@ -8456,6 +8457,7 @@ features:
       - frontend/apps/web_app/tests/plumber-privacy-example.spec.ts
       - frontend/apps/web_app/tests/projects-flow.spec.ts
       - frontend/apps/web_app/tests/settings-privacy-pii-deep-link.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-known-people.spec.ts
       - frontend/apps/web_app/tests/timeline/timeline-private-details.spec.ts
       - frontend/apps/web_app/tests/upload-metadata-privacy.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-composer.spec.ts
@@ -8465,7 +8467,7 @@ features:
       - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.lifecycle.test.ts
       - frontend/packages/ui/src/stores/__tests__/personalDataStore.test.ts
       - frontend/packages/ui/src/components/enter_message/services/__tests__/embedContentRedaction.test.ts
-      unit_test_files: 26
+      unit_test_files: 27
     apple:
       status: partial
       source: tests
@@ -8474,8 +8476,8 @@ features:
         passing: 4
         failing: 0
         not_run: 4
-        missing: 9
-        counted: 17
+        missing: 10
+        counted: 18
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ChatOpeningScalabilityUITests.swift
@@ -8501,8 +8503,8 @@ features:
         passing: 2
         failing: 0
         not_run: 0
-        missing: 15
-        counted: 17
+        missing: 16
+        counted: 18
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-privacy.spec.ts

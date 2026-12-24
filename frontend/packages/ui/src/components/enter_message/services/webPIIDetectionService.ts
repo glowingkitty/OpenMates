@@ -336,6 +336,7 @@ export async function detectPIIForWeb(text: string, options: PIIDetectionOptions
     disabledCategories: options.disabledCategories ? new Set(options.disabledCategories) : undefined,
     personalDataEntries: options.personalDataEntries?.map(entry => ({ ...entry, additionalTexts: entry.additionalTexts ? [...entry.additionalTexts] : undefined })),
     neverFlag: options.neverFlag ? [...options.neverFlag] : undefined,
+    knownPeopleStayVisible: options.knownPeopleStayVisible,
   };
   // Capture the complete existing detector result with the same options before
   // asynchronous model work. If basic detection itself fails, propagate it.

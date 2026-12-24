@@ -1104,6 +1104,34 @@ describe('on-device send privacy preparation', () => {
     expect(mocks.scanGate).toHaveBeenCalledTimes(1);
   });
 
+  // contract-test: supporting surface=gui.web assertions=pii.composer.known-people-not-private
+  it.each([
+    ['the current app, which does not ask, still replaces a well-known name', {}, false],
+    ['the caller that asks sends a well-known name as typed', { knownPeopleStayVisible: true }, true],
+  ])('%s', async (_name, options, readable) => {
+    const original = 'When was Albert Einstein born?';
+    const facade = await import('../services/webPIIDetectionService');
+    const pii = await import('../services/piiDetectionService');
+    const basic = await vi.importActual<typeof import('../services/piiDetectionService')>('../services/piiDetectionService');
+    const { mergeWebPIIMatches } = await import('../services/webPIIMatches');
+    vi.mocked(facade.detectPIIForWeb).mockImplementationOnce(async (value, scanOptions) => mergeWebPIIMatches(
+      value,
+      [['GIVEN_NAME', 'Albert'], ['SURNAME', 'Einstein']].map(([label, found]) => ({
+        label, original: found, start: value.indexOf(found), end: value.indexOf(found) + found.length, confidence: 0.99,
+      })),
+      scanOptions,
+      new Set(['albert einstein', 'einstein']),
+    ));
+    vi.mocked(pii.replacePIIWithPlaceholders).mockImplementation(basic.replacePIIWithPlaceholders);
+    vi.mocked(pii.createPIIMappingsForStorage).mockImplementation(basic.createPIIMappingsForStorage);
+    mocks.tipTapToCanonicalMarkdown.mockReturnValue(original);
+    const { editor } = makeEditor(false);
+    expect(await handleSend(editor, vi.fn(), vi.fn(), 'chat-auth', undefined, undefined, undefined, undefined, undefined, options)).toBe(true);
+    const sent = mocks.chatSyncService.sendNewMessage.mock.calls[0][0] as { content: string };
+    if (readable) expect(sent.content).toBe(original);
+    else expect(sent.content).not.toMatch(/Albert|Einstein/);
+  });
+
   // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,message-input.send.ownership
   it('sends a regex-protected payload when the model is unavailable and the facade returns its baseline', async () => {
     const facade = await import('../services/webPIIDetectionService');

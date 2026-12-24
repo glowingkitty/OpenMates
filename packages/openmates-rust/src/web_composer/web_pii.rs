@@ -395,6 +395,7 @@ pub fn merge_matches_json(input: &str) -> Result<String, String> {
     let mut order: Vec<usize> = (0..entities.len()).collect();
     order.sort_by_key(|&i| (entities[i].start, std::cmp::Reverse(entities[i].end)));
     let never_flagged_names = never_flagged_name_groups(&entities, &order, &options);
+    let public_names = readable_names(text, &entities, &options);
     for &i in &order {
         let entity = &entities[i];
         let kind = match entity.label.as_str() {
@@ -415,7 +416,9 @@ pub fn merge_matches_json(input: &str) -> Result<String, String> {
         }
         let (s, e) = (entity.start as usize, entity.end as usize);
         let original = String::from_utf16(&entity.original).map_err(protocol)?;
-        if is_standalone_non_name(&entities, i) {
+        if is_standalone_non_name(&entities, i)
+            || is_name(entity) && public_names.iter().any(|&(from, to)| s >= from && e <= to)
+        {
             continue;
         }
         // Street addresses need a street AND a building number; unit, postal code,
@@ -495,6 +498,44 @@ pub fn merge_matches_json(input: &str) -> Result<String, String> {
 
 fn near(a: &Entity, b: &Entity, gap: i64) -> bool {
     a.start - b.end <= gap && b.start - a.end <= gap
+}
+
+fn is_name(entity: &Entity) -> bool {
+    matches!(entity.label.as_str(), "GIVEN_NAME" | "SURNAME")
+}
+
+/// Labels that say nothing about one private person; any other finding beside a well-known name
+/// (phone, email, street with number, ID, account, ...) keeps every name in the message marked.
+const NOT_A_PRIVATE_DETAIL: &[&str] = &[
+    "GIVEN_NAME",
+    "SURNAME",
+    "CITY",
+    "STATE",
+    "ORG",
+    "STREET_NAME",
+    "BUILDING_NUMBER",
+    "SECONDARY_ADDRESS",
+    "ZIP_CODE",
+];
+
+/// Ranges of well-known people's names that stay readable: none unless the caller asked for it,
+/// and none when the message carries a private detail, also one the user keeps or never flags.
+fn readable_names(text: &str, entities: &[Entity], options: &Options) -> Vec<(usize, usize)> {
+    let private_detail = |i: usize| {
+        !NOT_A_PRIVATE_DETAIL.contains(&entities[i].label.as_str()) || is_address_core(entities, i)
+    };
+    if !options.known_people_stay_visible
+        || (0..entities.len()).any(private_detail)
+        || !detect(text, &options.strictest()).is_empty()
+    {
+        return Vec::new();
+    }
+    let names: Vec<(usize, usize)> = entities
+        .iter()
+        .filter(|e| is_name(e))
+        .filter_map(|e| Some((e.start.try_into().ok()?, e.end.try_into().ok()?)))
+        .collect();
+    super::known_people::readable_ranges(text, &names)
 }
 
 fn is_standalone_non_name(entities: &[Entity], i: usize) -> bool {

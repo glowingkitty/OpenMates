@@ -102,6 +102,7 @@ Owning contract: [`specifications/features/pii-protection/specification.yml`](..
   - a lone city, state or landmark becomes kind `CITY` and follows the City names category (off by default);
   - `ORG` becomes `ORGANISATION` and follows Companies and organisations (off by default);
   - words on the active never-flag list are dropped, except mandatory secrets (API keys, private keys, JWTs, generic secrets).
+  - only when the caller sets `knownPeopleStayVisible` (the timeline interface): names of well-known people stay readable (`known_people.rs`, twin `knownPeople.ts`). The list `known_people.txt` is compiled into the core (origin, licence and selection: `known_people.md`), so nothing leaves the device. Any pointer to a private person in the message keeps every name marked, and so does any doubt. The TypeScript twin has no list at run time and then marks every name.
 
 ### What counts as personal
 

@@ -461,7 +461,7 @@ class PrivacySendContextChangedError extends Error {
 }
 
 /** Capture settings and authority before an asynchronous scan can yield. */
-function captureSendPrivacy(exclusions: ReadonlySet<string>, mappings = getActivePIIMappingsForRewrite()) {
+function captureSendPrivacy(exclusions: ReadonlySet<string>, mappings = getActivePIIMappingsForRewrite(), knownPeopleStayVisible = false) {
   const settings: PIIDetectionSettings = structuredClone(get(personalDataStore.settings));
   const entries = structuredClone(get(personalDataStore.enabledEntries));
   const settingsFingerprint = JSON.stringify([settings, entries]);
@@ -481,6 +481,7 @@ function captureSendPrivacy(exclusions: ReadonlySet<string>, mappings = getActiv
     excludedIds: new Set(exclusions),
     disabledCategories: disabledPIICategories(settings.categories),
     neverFlag: activeNeverFlagWords(settings.neverFlag),
+    ...(knownPeopleStayVisible ? { knownPeopleStayVisible } : {}),
     personalDataEntries: entries.map((entry: PersonalDataEntry): PersonalDataForDetection => ({
       id: entry.id, textToHide: entry.textToHide, replaceWith: entry.replaceWith,
       type: entry.type === "address" ? "ADDRESS" : undefined,
@@ -506,7 +507,7 @@ function captureSendPrivacy(exclusions: ReadonlySet<string>, mappings = getActiv
     failureNotificationId: undefined as string | undefined,
     /** Everything the scan result depends on besides the text (compared by Rust). */
     policy: JSON.stringify([settingsFingerprint, [...options.excludedIds ?? []].sort(), mappingSnapshot,
-      enhanced, supported, enhancementReady, team.teamId, team.epoch, userId]),
+      enhanced, supported, enhancementReady, team.teamId, team.epoch, userId, ...(knownPeopleStayVisible ? ["known-people"] : [])]),
     uniqueMatches(matches: PIIMatch[]): PIIMatch[] {
       return matches.map((match) => {
         let placeholder = match.placeholder;
@@ -551,12 +552,12 @@ function failEnhancedPrivacyScan(privacy: SendPrivacySnapshot): never {
 }
 
 /** Scan the composer text while the user types, under the policy a click would capture. */
-export function prewarmEnhancedPrivacyScan(editorJson: Parameters<typeof tipTapToCanonicalMarkdown>[0], exclusions: ReadonlySet<string>, modelSelection = "auto"): void {
+export function prewarmEnhancedPrivacyScan(editorJson: Parameters<typeof tipTapToCanonicalMarkdown>[0], exclusions: ReadonlySet<string>, modelSelection = "auto", knownPeopleStayVisible = false): void {
   if (!get(personalDataStore.enhancementReady) || !get(authStore).isAuthenticated) return;
   // Scan the text a click would scan: the same model routing is applied at Send.
   const markdown = applyChatModelSendRouting(tipTapToCanonicalMarkdown(editorJson).replace(/^\n+/, ""), modelSelection);
   if (!markdown || markdown.length > WEB_PII_MAX_ENHANCED_CHARS) return;
-  const snapshot = captureSendPrivacy(exclusions);
+  const snapshot = captureSendPrivacy(exclusions, undefined, knownPeopleStayVisible);
   snapshot.scanContext.supersedable = true;
   if (!snapshot.supported || !snapshot.enhanced || !snapshot.enabled) return;
   const result = redactTextForSend(markdown, snapshot, false)
@@ -575,11 +576,12 @@ export async function scanComposerTextForSend(
   editorJson: Parameters<typeof tipTapToCanonicalMarkdown>[0],
   exclusions: ReadonlySet<string>,
   modelSelection = "auto",
+  knownPeopleStayVisible = false,
 ): Promise<{ type: PIIMatch["type"]; original: string; id: string }[] | null> {
   if (!get(personalDataStore.enhancementReady) || !get(authStore).isAuthenticated) return null;
   const markdown = applyChatModelSendRouting(tipTapToCanonicalMarkdown(editorJson).replace(/^\n+/, ""), modelSelection);
   if (!markdown || markdown.length > WEB_PII_MAX_ENHANCED_CHARS) return null;
-  const snapshot = captureSendPrivacy(exclusions);
+  const snapshot = captureSendPrivacy(exclusions, undefined, knownPeopleStayVisible);
   if (!snapshot.supported || !snapshot.enhanced || !snapshot.enabled) return null;
   type Scan = { result: Awaited<ReturnType<typeof redactTextForSend>> } | { error: unknown };
   const fresh = (): Promise<Scan> => {
@@ -870,7 +872,7 @@ export async function handleSend(
   isSendCancelled: (chatId: string) => boolean = () => false,
   e2eServerContentOverride?: E2ESendServerContentOverride,
   projectFocusDocumentAtSendRequest?: unknown,
-  options: { preserveDraft?: boolean; resolveModelSelection?: () => Promise<string>; firstTurnContextAtClick?: boolean; focusedProjectChatAtClick?: string | null; ignoredEmbedUrls?: ReadonlySet<string> } = {},
+  options: { preserveDraft?: boolean; knownPeopleStayVisible?: boolean; resolveModelSelection?: () => Promise<string>; firstTurnContextAtClick?: boolean; focusedProjectChatAtClick?: string | null; ignoredEmbedUrls?: ReadonlySet<string> } = {},
 ) {
   const ignoredEmbedUrlsAtClick = new Set(options.ignoredEmbedUrls);
   // Direct callers must not start a second text inference for the chat owned by
@@ -1003,7 +1005,7 @@ export async function handleSend(
     return false;
   }
   if (!get(personalDataStore.enhancementReady)) await guestDeadline.bound(personalDataStore.waitForEnhancementReady(), "privacy_ready");
-  const privacyAtClick = captureSendPrivacy(activePIIExclusions);
+  const privacyAtClick = captureSendPrivacy(activePIIExclusions, undefined, options.knownPeopleStayVisible);
   const submittedEmbeds = submittedEmbedNodes(submittedEditorContent);
   for (const node of submittedEmbeds) {
     const attrs = node.attrs;
@@ -1144,7 +1146,7 @@ export async function handleSend(
     // Use a separate scan budget and placeholder allocator. Only reuse the
     // result if the actual serialized/routed text is byte-for-byte identical.
     privacyAtClick.assertCurrent();
-    const snapshot = captureSendPrivacy(privacyAtClick.options.excludedIds ?? new Set(), privacyAtClick.mappings);
+    const snapshot = captureSendPrivacy(privacyAtClick.options.excludedIds ?? new Set(), privacyAtClick.mappings, options.knownPeopleStayVisible);
     recordSendPreparationPhase('message_privacy_early_begin');
     const fresh = () => redactTextForSend(earlyScanInput, snapshot, false)
       .then(result => ({ result }), error => ({ error }));
@@ -1830,7 +1832,7 @@ export async function handleSend(
   recordSendDebugStep("pii_detection_started", { currentChatId });
   try {
     // Supported web hosts retain one immutable policy through the send.
-    const scanPrivacy = privacyAtClick.supported ? privacyAtClick : captureSendPrivacy(privacyAtClick.options.excludedIds ?? new Set());
+    const scanPrivacy = privacyAtClick.supported ? privacyAtClick : captureSendPrivacy(privacyAtClick.options.excludedIds ?? new Set(), undefined, options.knownPeopleStayVisible);
     const prepared = earlyScan && markdown === earlyScanInput
       ? await guestDeadline.bound(earlyScan, "privacy_scan") : undefined;
     scanPrivacy.assertCurrent();
@@ -3061,7 +3063,7 @@ export async function executeDeferredSend(
   if (readyCtx.privacyScanState === "failed" && !options.retryPrivacy) throw new PrivacySendContextChangedError();
   // Only a fresh user action may adopt changed settings, retaining click authority.
   const privacy = options.retryPrivacy
-    ? captureSendPrivacy(originalPrivacy.options.excludedIds ?? new Set(), originalPrivacy.mappings)
+    ? captureSendPrivacy(originalPrivacy.options.excludedIds ?? new Set(), originalPrivacy.mappings, originalPrivacy.options.knownPeopleStayVisible)
     : originalPrivacy;
   privacy.failureNotificationId = pendingPrivacyNotificationIds.get(readyCtx);
   privacy.assertCurrent();
@@ -3192,7 +3194,7 @@ export async function executeDeferredSend(
   let piiMappingsForStorage: PIIMapping[] = recordingPIIMappings;
   try {
     privacy.assertCurrent();
-    const scanPrivacy = privacy.supported ? privacy : captureSendPrivacy(privacy.options.excludedIds ?? new Set(), privacy.mappings);
+    const scanPrivacy = privacy.supported ? privacy : captureSendPrivacy(privacy.options.excludedIds ?? new Set(), privacy.mappings, privacy.options.knownPeopleStayVisible);
     const redacted = await redactTextForSend(markdown, scanPrivacy);
     markdown = redacted.markdown;
     piiMappingsForStorage = mergePIIMappingsForStorage(recordingPIIMappings, redacted.mappings);

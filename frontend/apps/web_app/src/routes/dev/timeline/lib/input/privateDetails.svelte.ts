@@ -54,6 +54,8 @@ function options(): PIIDetectionOptions {
 	return {
 		disabledCategories: disabledPIICategories(settings.categories),
 		neverFlag: activeNeverFlagWords(settings.neverFlag),
+		// As in `sendParts`, so that the marks and what is sent agree. A call hides every name.
+		knownPeopleStayVisible: !nav.inCall,
 		personalDataEntries: get(personalDataStore.enabledEntries).map((entry) => ({
 			id: entry.id,
 			textToHide: entry.textToHide,
@@ -290,7 +292,7 @@ export async function sharedIds(editor: EditorType, texts: string[]): Promise<Se
 			return matches.map(({ id, match }) => ({ id, original: match }));
 		};
 		const { ids } = await withoutShared(
-			async (known) => (await scanComposerTextForSend(editor.getJSON(), known)) ?? (await byPattern(known)),
+			async (known) => (await scanComposerTextForSend(editor.getJSON(), known, 'auto', true)) ?? (await byPattern(known)),
 			(find) => find.original,
 			words,
 			idsBefore('', {}, words)

@@ -740,6 +740,8 @@ export interface PIIDetectionOptions {
   personalDataEntries?: PersonalDataForDetection[];
   /** Texts that are never flagged (trimmed, case-insensitive); mandatory secret categories are exempt */
   neverFlag?: string[];
+  /** Names of well-known people may stay readable (spec pii.composer.known-people-not-private); off unless set. */
+  knownPeopleStayVisible?: boolean;
 }
 
 const MANDATORY_NEVER_FLAG_CATEGORIES = new Set(["api_keys", "generic_secrets", "private_keys", "jwt_tokens"]);

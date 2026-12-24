@@ -16,6 +16,8 @@ export interface ComposerPersonalEntry {
 }
 export interface ComposerDetectOptions {
 	excludedIds?: string[]; disabledCategories?: string[]; neverFlag?: string[]; personalDataEntries?: ComposerPersonalEntry[];
+	/** Names of well-known people may stay readable (known_people.rs); absent means off. */
+	knownPeopleStayVisible?: boolean;
 }
 /** A detected span without its text; `text.substring(startIndex, endIndex)` is the match. */
 export interface ComposerMatch { type: string; startIndex: number; endIndex: number; placeholder: string; id: string }

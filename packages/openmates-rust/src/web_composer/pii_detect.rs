@@ -53,6 +53,8 @@ pub(crate) struct Options {
     /// Texts (trimmed, lowercased) the user never wants flagged (`neverFlag`).
     never_flag: Vec<String>,
     entries: Vec<PersonalEntry>,
+    /// Names of well-known people may stay readable (`known_people.rs`); off unless asked for.
+    pub known_people_stay_visible: bool,
 }
 
 impl Options {
@@ -70,6 +72,14 @@ impl Options {
             excluded_ids: HashSet::new(),
             never_flag: Vec::new(),
             ..self.clone()
+        }
+    }
+
+    /// The strictest check of the same text: every category on, nothing excluded or never flagged.
+    pub(crate) fn strictest(&self) -> Self {
+        Self {
+            disabled_categories: HashSet::new(),
+            ..self.without_exclusions()
         }
     }
 
@@ -142,7 +152,13 @@ impl Options {
                 .collect::<Result<Vec<_>, _>>()?,
             Some(_) => return Err(protocol(())),
         };
+        let known_people_stay_visible = match value.get("knownPeopleStayVisible") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(on)) => *on,
+            Some(_) => return Err(protocol(())),
+        };
         Ok(Self {
+            known_people_stay_visible,
             excluded_ids: strings("excludedIds")?,
             disabled_categories: strings("disabledCategories")?,
             never_flag,
