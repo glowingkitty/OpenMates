@@ -38,7 +38,7 @@
 		data-time={c.time}
 		style:view-transition-name={vt(c)}
 	>
-		<CardPic card={c} withTitle={false} />
+		<CardPic card={c} />
 		<span class="t">
 			{#if c.project}<ProjectIcon icon={c.project.icon} category={c.project.category} />{/if}
 			<div><h3>{c.title}</h3></div>
@@ -104,8 +104,8 @@
 				data-hero="true"
 				style:view-transition-name={vt(c)}
 			>
-				<button class="rg" data-testid={current ? 'tl-hero-open' : undefined} onclick={() => openCard(c.id)}>
-					<CardPic card={c} withTitle={!c.picture?.url} />
+				<button class="rg" aria-label={c.title} data-testid={current ? 'tl-hero-open' : undefined} onclick={() => openCard(c.id)}>
+					<CardPic card={c} />
 				</button>
 				<div class="t">
 					{#if c.project}<ProjectIcon icon={c.project.icon} category={c.project.category} />{/if}

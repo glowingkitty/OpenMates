@@ -39,7 +39,10 @@
 	const overrides: Overrides = readUrl();
 
 	/** The handle belongs to the conversation area; until that part is here the shell shows its own. */
-	const handles = import.meta.glob<{ default: Component }>('../conversation/Handle.svelte', { eager: true });
+	const handles: Partial<Record<string, { default: Component }>> = import.meta.glob<{ default: Component }>(
+		'../conversation/Handle.svelte',
+		{ eager: true }
+	);
 	const Handle = handles['../conversation/Handle.svelte']?.default;
 
 	let width = $state(typeof window === 'undefined' ? 1280 : window.innerWidth);
@@ -72,7 +75,7 @@
 			pending.menu = false;
 			menuOpen = true;
 		}
-		if (pending.firstProject && projectList.ready) {
+		if (pending.firstProject && projectList.ready && !projectList.error) {
 			pending.firstProject = false;
 			const first = projectList.items[0]?.id ?? null;
 			if (nav.view === 'timeline') nav.project = first;
@@ -208,7 +211,8 @@
 			{/if}
 			{#if nav.inCall}<CallBar />{:else}<InputBar />{/if}
 		</div>
-		<ConversationDrawer />
+		<!-- Until the conversation is built, its note only shows after a tap on the handle. -->
+		{#if Handle || nav.drawer}<ConversationDrawer />{/if}
 	{/if}
 </div>
 

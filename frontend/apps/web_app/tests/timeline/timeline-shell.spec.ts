@@ -88,6 +88,25 @@ test('timeline shell: one header, notices below it, dark look', async (
 		await expect(page.locator('[data-testid="tl-card"][data-state="done"]').first()).toBeAttached({ timeout: 90_000 });
 	});
 
+	await test.step('the unbuilt conversation only shows its note after a tap on the handle', async () => {
+		const note = page.getByTestId('tl-not-built');
+		await expect(note).toHaveCount(0);
+		await page.getByTestId('tl-handle').click();
+		await expect(note).toHaveAttribute('data-what', 'Conversation');
+		await page.getByTestId('tl-handle').click();
+		await expect(note).toHaveCount(0);
+	});
+
+	await test.step('the line on the left has one strong tick per heading', async () => {
+		const headings = await page.getByTestId('tl-scroll').evaluate((el: Element) => el.querySelectorAll('[data-label]').length);
+		const ticks = await page.getByTestId('tl-rail').evaluate((el: Element) => ({
+			strong: el.querySelectorAll('i.d').length,
+			current: el.querySelectorAll('i.on1').length
+		}));
+		expect(ticks.strong).toBe(headings);
+		expect(ticks.current).toBeLessThanOrEqual(1);
+	});
+
 	for (const [device, size] of [
 		['phone', PHONE],
 		['laptop', LAPTOP]

@@ -9,12 +9,13 @@
 	import { onMount, tick } from 'svelte';
 	import { nav } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
-	import { timeline, sectionsOf, loadOlder } from '../data/cards.svelte';
+	import { timeline, sectionsOf, loadOlder, reloadProjects } from '../data/cards.svelte';
 	import { pages, pageIndex, slideTo, swipe, type Page } from '../shell/pages.svelte';
 	import TimelineList from './TimelineList.svelte';
 	import Rail from './Rail.svelte';
 	import { nowOffset, scrollToEl, topIn } from './jump';
 	import { pending } from '../shell/urlState';
+	import { projectList } from '../data/projectList.svelte';
 	import type { TimelineSections } from '../core/types';
 	import './timeline.css';
 
@@ -235,6 +236,12 @@
 				>
 					<div class="in">
 						{#if timeline.error}<p class="status" role="alert" data-testid="tl-error">{timeline.error}</p>{/if}
+						{#if projectList.error}
+							<p class="status" role="alert" data-testid="tl-projects-error">
+								{projectList.error}
+								<button data-testid="tl-projects-retry" onclick={() => void reloadProjects()}>Try again</button>
+							</p>
+						{/if}
 						{#if !timeline.ready}
 							<p class="empty" data-testid="tl-loading">Loading your chats…</p>
 						{:else}

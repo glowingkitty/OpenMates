@@ -147,7 +147,7 @@
 >
 	{#each ticks as e (e.kind + e.key)}
 		{#each perEntry as n (n)}
-			<i class={e.kind} class:on1={e.kind === 'd' && e.key === currentKey}></i>
+			<i class={n === 0 ? e.kind : ''} class:on1={n === 0 && e.kind === 'd' && e.key === currentKey}></i>
 		{/each}
 	{/each}
 </div>

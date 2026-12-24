@@ -254,7 +254,6 @@
 .tl-root .bottom {
 	flex: none;
 	position: relative;
-	z-index: 4;
 	padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -266,6 +265,13 @@
 	color: var(--askt);
 	font-size: 14px;
 	font-weight: 500;
+}
+.tl-root .status button {
+	min-height: 44px;
+	padding: 0 12px;
+	color: inherit;
+	font-weight: 700;
+	text-decoration: underline;
 }
 
 /* checking the login */

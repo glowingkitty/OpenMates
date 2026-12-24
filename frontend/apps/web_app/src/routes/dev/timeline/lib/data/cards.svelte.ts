@@ -325,6 +325,12 @@ function soon(): void {
 	}, 120);
 }
 
+/** Loads the projects again and puts every card back into its project. */
+export async function reloadProjects(): Promise<void> {
+	await loadProjects(true);
+	rebuild();
+}
+
 /** Starts reading after sign-in; returns a stop function. Safe to call once per mount. */
 export function startTimeline(): () => void {
 	if (started) return () => {};
@@ -359,7 +365,7 @@ export function startTimeline(): () => void {
 		keyTries = 0;
 		soon();
 	};
-	const onProjects = () => void loadProjects(true).then(rebuild);
+	const onProjects = () => void reloadProjects();
 	const onDeleted = (event: Event) => {
 		const id = (event as CustomEvent<{ chat_id?: string }>).detail?.chat_id;
 		if (!id) return;

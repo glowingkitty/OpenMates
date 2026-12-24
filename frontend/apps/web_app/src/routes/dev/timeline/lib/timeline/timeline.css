@@ -44,6 +44,11 @@
 .tl-root .tlv .empty {
 	color: var(--mut);
 }
+/* below the soft edge of the scroll area */
+.tl-root .in > .empty {
+	padding-top: 24px;
+	color: var(--mut);
+}
 
 /* day groups are skipped by layout and paint while off screen (200+ chats stay smooth) */
 .tl-root .tlv .dg {
@@ -102,17 +107,6 @@
 }
 .tl-root .pic.none .gl {
 	opacity: 0.7;
-}
-.tl-root .pic.none b {
-	font-weight: 600;
-	font-size: 15px;
-	line-height: 1.25;
-	color: var(--ink);
-	display: -webkit-box;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
-	-webkit-box-orient: vertical;
-	overflow: hidden;
 }
 
 /* card text row; a card's size is its own and never the app's button style */
@@ -261,6 +255,8 @@
 	display: flex;
 	align-items: center;
 	gap: 7px;
+	/* the dots keep their own line, also without a status text */
+	min-height: 22px;
 }
 .tl-root .hero .ni {
 	display: flex;
@@ -556,16 +552,15 @@
 .tl-root .rp .pic.none {
 	padding: 0;
 }
-.tl-root .rp .pic.none b {
-	display: none;
-}
 .tl-root .rp .pic.none .ic {
 	width: 22px;
 	height: 22px;
 	border-radius: 7px;
 }
 .tl-root .rp em {
+	flex: none;
 	margin-left: auto;
+	white-space: nowrap;
 	font-style: normal;
 	color: var(--mut);
 	font-size: 13px;
