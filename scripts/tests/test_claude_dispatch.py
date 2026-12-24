@@ -155,7 +155,7 @@ def _fake_zellij(monkeypatch, listing: str) -> list[list[str]]:
 
 
 # contract-test: supporting surface=gui.web assertions=issue-reporting.automation.admin-dev-claude-chat
-def test_launch_opens_persistent_remote_control_tab_with_opus_5_5_medium(monkeypatch):
+def test_launch_opens_persistent_remote_control_tab_with_current_opus_medium(monkeypatch):
     calls = _fake_zellij(monkeypatch, "claude [Created 1h ago] \n")
     assert dispatch.launch_claude_chat("title", "prompt") == "claude/title"
     command = calls[-1]
@@ -171,7 +171,7 @@ def test_launch_opens_persistent_remote_control_tab_with_opus_5_5_medium(monkeyp
 
 
 # contract-test: supporting surface=tooling assertions=issue-reporting.automation.admin-dev-claude-chat
-def test_issue_chat_runs_on_opus_5_5_at_medium_effort(isolated_state, monkeypatch):
+def test_issue_chat_runs_on_current_opus_at_medium_effort(isolated_state, monkeypatch):
     calls = _fake_zellij(monkeypatch, "claude [Created 1h ago] \n")
     _queue(isolated_state, "issue-ABCDE.json",
            {"kind": "issue", "issue_id": ISSUE_ID, "short_issue_id": "ABCDE"})

@@ -147044,12 +147044,12 @@ assertions:
     - &id18518
       path: scripts/tests/test_claude_dispatch.py
       line: 158
-      name: test_launch_opens_persistent_remote_control_tab_with_opus_5_5_medium
+      name: test_launch_opens_persistent_remote_control_tab_with_current_opus_medium
       surface: gui.web
     - &id18519
       path: scripts/tests/test_claude_dispatch.py
       line: 174
-      name: test_issue_chat_runs_on_opus_5_5_at_medium_effort
+      name: test_issue_chat_runs_on_current_opus_at_medium_effort
       surface: tooling
     - &id18520
       path: scripts/tests/test_claude_dispatch.py
