@@ -1,0 +1,47 @@
+schema_version: 1
+specification: feature.timeline-card-details@1
+storage:
+- id: stored-like-summary
+  assertion_ids:
+  - timeline-card-details.storage.client-encrypted
+  given: Alice's chat "Bakery logo" finished a turn with three logo variants.
+  when: Her laptop stores the card details.
+  then: The chat row holds only ciphertext in encrypted_card_meta, made with the chat key like the summary; the
+    database and logs contain no line, question or embed id in readable form.
+- id: old-chat-without-details
+  assertion_ids:
+  - timeline-card-details.storage.additive
+  given: Alice's chat "Tax return 2025" is from before the timeline existed.
+  when: The timeline shows it.
+  then: It shows its newest result or the project icon and title, with no line and no question; nothing is made up.
+generation:
+- id: question-reaches-device
+  assertion_ids:
+  - timeline-card-details.generation.important-steps
+  given: Alice's chat "Kitchen quotes" needs a photo of the wall before it can continue, and her phone is online.
+  when: The turn ends with that question.
+  then: Her phone receives card_meta with the question and the choices "Take photo" (camera) and "Choose file"
+    (file), encrypts it with the chat key and stores it; her laptop receives the ciphertext and shows "needs you".
+recovery:
+- id: night-finish
+  assertion_ids:
+  - timeline-card-details.recovery.sealed-job
+  given: All of Alice's devices are off while "Bakery logo" finishes at night.
+  when: Her phone connects in the morning.
+  then: The phone opens the sealed metadata job, encrypts the card details with the chat key and stores them; the
+    server never held them readable after the turn.
+state:
+- id: running-then-done
+  assertion_ids:
+  - timeline-card-details.state.plaintext-enum
+  given: Alice starts a turn in "Bakery logo".
+  when: The turn runs and then ends.
+  then: Her devices receive chat_work_state running and then done, with no content.
+switch:
+- id: other-accounts-unchanged
+  assertion_ids:
+  - timeline-card-details.switch.off-by-default
+  given: The flag is on and only the test account is on the allowlist.
+  when: Bob, who is not on the allowlist, finishes a turn.
+  then: Bob's sync and event payloads have exactly the keys they had before; there is no card_meta, no
+    encrypted_card_meta key (not even null) and no chat_work_state event.

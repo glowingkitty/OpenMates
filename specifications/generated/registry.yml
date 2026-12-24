@@ -711,7 +711,7 @@ specifications:
     version: 1
     status: draft
     path: features/chat-awareness
-    fingerprint: cd7d2afb228f60905c5757dab6e998870ed9c15c8df7e788e4a2dfb2dcb49df3
+    fingerprint: ec48efd44e0f63046c62634b8f2f083fcca50b3a7d814d56bb6936644dc5950f
     required_applies_to:
     - rest_api
     - gui.web
@@ -735,7 +735,7 @@ specifications:
     version: 2
     status: draft
     path: features/chat-orchestration
-    fingerprint: d7b4c5d0467a61a1cf3b973c86d9a8c115173d87bda1c4e84e18bf9eab5503d6
+    fingerprint: 5f886a04a44bf972ec6ba15b15dc5c578c23d5d78957f53d9e1c3e05f5a0d8e7
     required_applies_to:
     - rest_api
     - cli
@@ -1193,6 +1193,14 @@ specifications:
     fingerprint: c3501a1dc8a2465d7a270236acfd377a003a35f152e3390d78a70cb3855904fd
     required_applies_to:
     - cli
+  feature.timeline-card-details:
+    version: 1
+    status: draft
+    path: features/timeline-card-details
+    fingerprint: 32e0041dd21c6b93f748a9326f08aebb0a1e08d0441d0d33f43bf072d8993bd8
+    required_applies_to:
+    - rest_api
+    - gui.web
   feature.tv-title-embeds:
     version: 1
     status: draft
@@ -10187,7 +10195,7 @@ assertions:
     specification: feature.chat-awareness@1
     specification_id: feature.chat-awareness
     type: privacy
-    fingerprint: 95df6d6650f397806eca59d24a74df8568a8a31325cc9bac84b31e9a5e08a174
+    fingerprint: f58487d016919da37acc5772658fdaa6949d2533aa546fcae949dcdc643cd0d4
     required_applies_to:
     - rest_api
     - gui.web
@@ -10227,7 +10235,7 @@ assertions:
     specification: feature.chat-awareness@1
     specification_id: feature.chat-awareness
     type: security
-    fingerprint: 0f4b0211d4ce1d28e3c0d5611c4ddde574f54997c1865354f117024fcc04a621
+    fingerprint: 7ccacdb04eabb7256ea39f654c6f6dd5db33cea17280cb861fa03714b6ea656f
     required_applies_to:
     - rest_api
     - gui.web
@@ -10235,7 +10243,7 @@ assertions:
     specification: feature.chat-awareness@1
     specification_id: feature.chat-awareness
     type: security
-    fingerprint: de386586c6bb306909e6573b4b81a1e2d4dac0465120c21ad74ce95b2bb40ffe
+    fingerprint: c4a0dbfc16b4e47a99ac7289acd32e1e72dea0bb27068ad647b53b168bced0f3
     required_applies_to:
     - rest_api
     - gui.web
@@ -10259,7 +10267,7 @@ assertions:
     specification: feature.chat-awareness@1
     specification_id: feature.chat-awareness
     type: behavior
-    fingerprint: ac081b60b9de83a833839ed991d5be452d5be56820097a5d77ce3e30dbad21a5
+    fingerprint: 09b51d801978da8ba751dbe1a861f57c55a42786d9d2d582097cff85f05d0e45
     required_applies_to:
     - rest_api
     - gui.web
@@ -10624,7 +10632,7 @@ assertions:
     specification: feature.chat-orchestration@2
     specification_id: feature.chat-orchestration
     type: security
-    fingerprint: 3867c2d00b796781855cbb4b041376b5c950a910d88853cfc44686a63cddb008
+    fingerprint: f5e3f261c233cc9de66d1097addbb8891caadb0bb6b98ce801b5cebf76701d0e
     required_applies_to:
     - rest_api
     - cli
@@ -17197,6 +17205,54 @@ assertions:
     fingerprint: 0d645c3cb8a58415510113da57dad9847f99dfb08df3dd814ba57fae82ccda39
     required_applies_to:
     - cli
+  timeline-card-details.storage.client-encrypted:
+    specification: feature.timeline-card-details@1
+    specification_id: feature.timeline-card-details
+    type: privacy
+    fingerprint: d253d732a9f8f60b24e58d872c4d1cdd49b47316b54dca7599f23ebc74e95faa
+    required_applies_to:
+    - rest_api
+    - gui.web
+  timeline-card-details.storage.additive:
+    specification: feature.timeline-card-details@1
+    specification_id: feature.timeline-card-details
+    type: invariant
+    fingerprint: 4eb1826541fc92e0481931ec6376ba419c803beadefa4e09976ea5230421c4ee
+    required_applies_to:
+    - rest_api
+    - gui.web
+  timeline-card-details.generation.important-steps:
+    specification: feature.timeline-card-details@1
+    specification_id: feature.timeline-card-details
+    type: behavior
+    fingerprint: 5a91865f73cf563f275e5a4741ac9599a27fd44fa66c330f96c6f4eaab4a0265
+    required_applies_to:
+    - rest_api
+    - gui.web
+  timeline-card-details.recovery.sealed-job:
+    specification: feature.timeline-card-details@1
+    specification_id: feature.timeline-card-details
+    type: behavior
+    fingerprint: 818a7dd3bdafc117beeff59cace04139e6d941c5a08f447fa269d2c4730f1399
+    required_applies_to:
+    - rest_api
+    - gui.web
+  timeline-card-details.state.plaintext-enum:
+    specification: feature.timeline-card-details@1
+    specification_id: feature.timeline-card-details
+    type: behavior
+    fingerprint: 965acf0daf9765ffcbe904f182fcfc25be0dd49d8c9f0d9e47fc8161bd37db67
+    required_applies_to:
+    - rest_api
+    - gui.web
+  timeline-card-details.switch.off-by-default:
+    specification: feature.timeline-card-details@1
+    specification_id: feature.timeline-card-details
+    type: invariant
+    fingerprint: a99a9d16e2c4d0a44f41ebc22560a5f29fc5abdce7dfcad3b6c680a05b6306f6
+    required_applies_to:
+    - rest_api
+    - gui.web
   tv-titles.authoring.relevant-and-flexible:
     specification: feature.tv-title-embeds@1
     specification_id: feature.tv-title-embeds

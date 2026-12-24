@@ -1189,6 +1189,14 @@ features:
       tui: "generic app skill via /apps, /app-run, /app-skill (ui/apps.rs) and generic embed rendering (ui/embeds.rs)"
       sdk_npm: "generated apps.openmates skills (generic skill call)"
       sdk_pypi: "generated apps.openmates skills (generic skill call)"
+  - id: timeline-card-details
+    name: "Timeline Card Details per Chat"
+    kind: core
+    description: "Each chat can carry client-encrypted card details for the timeline interface (newest visual result, line, done means, open question) and a plaintext work state."
+    specifications: [feature.timeline-card-details]
+    apps: []
+    release: unverified
+    surfaces: {web: unverified, apple: not_planned, cli: not_planned, tui: not_planned, rest_api: unverified, sdk_npm: not_planned, sdk_pypi: not_planned}
   - id: pdf
     name: "PDF"
     kind: app

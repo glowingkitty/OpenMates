@@ -14,18 +14,18 @@ Flags: dev/prod enablement from committed config (`backend_config.dev.yml` / `ba
 Apple covers the shared iOS, iPadOS and macOS app (TestFlight); Watch is shown where relevant.
 Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface apple`.
 
-**136 features** · enabled on prod: 120 · enabled on dev: 123
+**137 features** · enabled on prod: 121 · enabled on dev: 124
 
 | Surface | live | tested | partial | FAIL | not run | impl | wip | planned | ? | — |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Web | 4 | 0 | 22 | 54 | 19 | 18 | 0 | 0 | 0 | 19 |
-| Apple | 0 | 11 | 39 | 5 | 5 | 39 | 7 | 5 | 0 | 25 |
+| Web | 4 | 0 | 22 | 54 | 19 | 18 | 0 | 0 | 1 | 19 |
+| Apple | 0 | 11 | 39 | 5 | 5 | 39 | 7 | 5 | 0 | 26 |
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 2 |
-| CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 35 |
-| TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 52 |
-| REST API | 5 | 2 | 35 | 16 | 34 | 15 | 0 | 0 | 1 | 28 |
-| npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 63 |
-| PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 64 |
+| CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 36 |
+| TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 53 |
+| REST API | 5 | 2 | 35 | 16 | 34 | 15 | 0 | 0 | 2 | 28 |
+| npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 64 |
+| PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 65 |
 
 ## Core product
 
@@ -106,6 +106,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Shared content embed fullscreen](#shared-embed-fullscreen) | not run 0/5 | not run 0/5 |  | — | — | — | — | — | on (no flag) | on (no flag) | unreleased |
 | [Signed-out Web Welcome](#landing-onboarding) | **FAIL** 2/12 | partial 3/12 |  | — | — | not run 0/1 | — | — | on (no flag) | on (no flag) | v0.7.0-alpha |
 | [Teams](#teams) | **FAIL** 12/22 | tested 4/4 |  | **FAIL** 1/22 | **FAIL** 0/8 | partial 9/22 | not run 0/22 | not run 0/22 | on | off | unreleased |
+| [Timeline Card Details per Chat](#timeline-card-details) | ? | — |  | — | — | ? | — | — | on (no flag) | on (no flag) | unverified |
 | [Webhooks](#webhooks) | impl | impl |  | impl | impl | impl | — | — | on (no flag) | on (no flag) | unverified |
 | [Website and Web App Language Preferences](#language-preferences) | **FAIL** 2/5 | impl |  | impl | impl | partial 1/5 | — | — | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Wellbeing Support In Chats](#wellbeing-support) | not run 0/9 | planned |  | planned | — | not run 0/9 | — | — | on (no flag) | on (no flag) | unverified |
@@ -3075,6 +3076,28 @@ Teams: shared contexts with members and roles, team credits, connected accounts 
 | REST API | partial 9/22 | 9 pass · 0 fail · 10 not run · 3 no test | [storage-team-portability.spec.ts](../../frontend/apps/web_app/tests/storage-team-portability.spec.ts)<br>59 unit test file(s), e.g. [test_teams_routes.py](../../backend/tests/test_teams_routes.py), [test_teams_chat_ai.py](../../backend/tests/test_teams_chat_ai.py) |
 | npm SDK | not run 0/22 | 0 pass · 0 fail · 9 not run · 13 no test | 6 unit test file(s), e.g. [sdk-teams.test.ts](../../frontend/packages/openmates-cli/tests/sdk-teams.test.ts), [directChatsSdk.test.ts](../../frontend/packages/openmates-cli/tests/directChatsSdk.test.ts) |
 | PyPI SDK | not run 0/22 | 0 pass · 0 fail · 8 not run · 14 no test | 4 unit test file(s), e.g. [test_teams.py](../../packages/openmates-python/tests/test_teams.py), [test_sdk_team_direct_chats.py](../../packages/openmates-python/tests/test_sdk_team_direct_chats.py) |
+
+</details>
+
+### Timeline Card Details per Chat
+<a id="timeline-card-details"></a>
+
+Each chat can carry client-encrypted card details for the timeline interface (newest visual result, line, done means, open question) and a plaintext work state.
+
+- Specifications: [feature.timeline-card-details](../../specifications/features/timeline-card-details/specification.yml) (draft) · 6 assertion(s)
+- Flags: none · dev on (no flag) · prod on (no flag) · release unverified
+
+<details><summary>Tests per surface</summary>
+
+| Surface | Status | Assertions | Proof |
+|---|---|---|---|
+| Web | ? | 0 pass · 0 fail · 0 not run · 6 no test | — |
+| Apple | — | — | — |
+| CLI | — | — | — |
+| TUI | — | — | — |
+| REST API | ? | 0 pass · 0 fail · 0 not run · 6 no test | — |
+| npm SDK | — | — | — |
+| PyPI SDK | — | — | — |
 
 </details>
 

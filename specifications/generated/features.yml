@@ -4,9 +4,9 @@ schema_version: 2
 source: specifications/features.yml
 results_as_of: '2026-11-16'
 summary:
-  features: 136
-  enabled_on_prod: 120
-  enabled_on_dev: 123
+  features: 137
+  enabled_on_prod: 121
+  enabled_on_dev: 124
   status_by_surface:
     web:
       live: 4
@@ -14,6 +14,7 @@ summary:
       failing: 54
       not_run: 19
       implemented: 18
+      unverified: 1
       not_planned: 19
     apple:
       tested: 11
@@ -23,7 +24,7 @@ summary:
       implemented: 39
       in_progress: 7
       planned: 5
-      not_planned: 25
+      not_planned: 26
     watchos:
       tested: 7
       partial: 3
@@ -38,14 +39,14 @@ summary:
       in_progress: 3
       planned: 2
       unverified: 1
-      not_planned: 35
+      not_planned: 36
     tui:
       live: 2
       failing: 13
       not_run: 3
       implemented: 57
       in_progress: 9
-      not_planned: 52
+      not_planned: 53
     rest_api:
       live: 5
       tested: 2
@@ -53,19 +54,19 @@ summary:
       failing: 16
       not_run: 34
       implemented: 15
-      unverified: 1
+      unverified: 2
       not_planned: 28
     sdk_npm:
       partial: 3
       not_run: 20
       implemented: 50
-      not_planned: 63
+      not_planned: 64
     sdk_pypi:
       partial: 3
       not_run: 18
       implemented: 42
       in_progress: 9
-      not_planned: 64
+      not_planned: 65
 unmapped:
   specifications: []
   apps: []
@@ -16348,6 +16349,126 @@ features:
           not_run: 0
           missing: 0
           counted: 0
+- id: timeline-card-details
+  name: Timeline Card Details per Chat
+  kind: core
+  description: Each chat can carry client-encrypted card details for the timeline interface (newest visual result, line, done
+    means, open question) and a plaintext work state.
+  specifications:
+  - id: feature.timeline-card-details
+    status: draft
+    path: specifications/features/timeline-card-details
+  apps: []
+  product_features: []
+  release: unverified
+  flags:
+    ids: []
+    dev: no_flag
+    prod: no_flag
+  assertions: 6
+  surfaces:
+    web:
+      status: unverified
+      source: intent
+      intent: unverified
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 6
+        counted: 6
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    apple:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+      platforms:
+      - ios
+      - ipados
+      - macos
+    cli:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    tui:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    rest_api:
+      status: unverified
+      source: intent
+      intent: unverified
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 6
+        counted: 6
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_npm:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_pypi:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
 - id: pdf
   name: PDF
   kind: app

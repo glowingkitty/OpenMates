@@ -288,10 +288,16 @@ assertions:
 - id: chat-orchestration.safety.linked-chats-only
   type: security
   must: A chat can only write to chats it is linked to - chats it spawned (start, send) and its own creator (report).
-    No skill writes to an unlinked chat, and every call with another chat id is refused.
+    No skill writes to an unlinked chat, and every call with another chat id is refused. One exception (approved by
+    the owner on 24 Dec 2026) applies to the user's one orchestrator conversation of the timeline interface, while the user's
+    orchestrator consent (feature.chat-awareness OrchestratorConsent) is granted; it may also send into any chat whose
+    record the user's device attached to the current turn (at most eight). The exception is valid only in that
+    conversation and ends at once when the consent is revoked; user-requested-writes-only, loop-limits and
+    visible-both-sides apply to it unchanged, and every other chat keeps the linked-chats rule.
   depends_on:
   - models.ChatCreatorLink
   - examples.cross_chat_safety
+  - examples.orchestrator_conversation
 - id: chat-orchestration.safety.loop-limits
   type: security
   must: Loops between chats are stopped by structural limits, not a low credit cap. A write from chat A to chat B is
@@ -384,6 +390,7 @@ examples:
   - sub_chat_delegation
   - sub_chat_focus
   - sub_chat_links
+  - orchestrator_conversation
 notes:
   design_authorization: >-
     Product decisions (one spawn mechanism with a kind, system events instead of the carousel, report-to-creator plus

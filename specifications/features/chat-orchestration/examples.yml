@@ -254,3 +254,30 @@ sub_chat_links:
   given: The Plan's Task "Add a per-bed watering interval" is next.
   when: The assistant starts a sub-chat to implement it.
   then: The Task in the Plan card and the chat's active Plan shows that sub-chat and opens it.
+orchestrator_conversation:
+- id: conversation-writes-into-record-chat
+  assertion_ids:
+  - chat-orchestration.safety.linked-chats-only
+  given: Alice granted the orchestrator consent; her device attached the record of "Bakery logo" to the turn.
+  when: She tells the conversation "Tell the bakery chat to use variant B".
+  then: The conversation sends the message into "Bakery logo", which shows it as coming from the conversation, and the
+    conversation shows "Sent to Bakery logo" with the text and names the chat under "In this answer".
+- id: conversation-cannot-write-unlisted
+  assertion_ids:
+  - chat-orchestration.safety.linked-chats-only
+  given: Alice granted the orchestrator consent; "Tax return 2025" is not among the turn's records.
+  when: The assistant tries to send into "Tax return 2025".
+  then: The call is refused like any unlinked write.
+- id: conversation-no-write-without-request
+  assertion_ids:
+  - chat-orchestration.safety.linked-chats-only
+  - chat-orchestration.safety.user-requested-writes-only
+  given: Alice granted the orchestrator consent and a spawned chat reports back to the conversation.
+  when: The automatic interpreting turn runs.
+  then: It does not write into any chat; only a turn that traces back to Alice's own words may.
+- id: other-chats-keep-the-rule
+  assertion_ids:
+  - chat-orchestration.safety.linked-chats-only
+  given: Alice granted the orchestrator consent.
+  when: Her ordinary chat "Kitchen quotes" tries to send into "Bakery logo", which it did not spawn.
+  then: The call is refused; the consent applies only to the orchestrator conversation.

@@ -1,0 +1,194 @@
+schema_version: 1
+id: feature.timeline-card-details
+version: 1
+status: draft
+title: Timeline Card Details per Chat
+summary: 'Each chat can carry card details for the timeline interface: a pointer to its newest visual result, a
+  state (running, needs you, done), one line on what is happening, what "done" means, and an open question with its
+  choices. Picture pointer, line, "done means" and question are client-encrypted with the chat key in one additive
+  field next to the title and summary; the state is a plaintext enum the server already knows. The current app
+  ignores all of it, and it is off unless the account is on the timeline allowlist.
+
+  '
+scope:
+  includes:
+  - One additive nullable chat field encrypted_card_meta holding a versioned JSON blob encrypted with the chat key.
+  - Server generation of the plaintext card details at important steps, handed to an online device for encryption
+    through the existing post-processing metadata path.
+  - Delivery through the existing sealed generated-metadata recovery job when no device is online.
+  - Sync of the field to all of the owner's devices like the chat summary.
+  - A plaintext work state per chat (running, needs_you, done) pushed to the owner's devices.
+  - A feature flag that is off by default plus an account allowlist.
+  excludes:
+  - Any new cryptography, server-held chat keys or server-readable card content at rest.
+  - Changes to the current app's screens or behaviour.
+  - Generated fallback pictures (a later slice).
+  - Team, shared, incognito, anonymous and external chats.
+relationships:
+  related_specifications:
+  - feature.chats
+  - feature.chat-orchestration
+  - feature.chat-awareness
+actors:
+- id: chat_owner
+  role: Authenticated user whose devices encrypt, store and show the card details.
+- id: server
+  role: Generates plaintext card details for the live turn and relays them once; never stores them readable.
+- id: owning_device
+  role: Encrypts the card details with the chat key, stores them and decrypts them for the timeline.
+models:
+  CardMeta:
+    v:
+      type: literal
+      required: true
+      constraints:
+        value: 1
+        unknown_versions: ignored, never guessed
+    line:
+      type: decrypted_text
+      required: false
+      constraints:
+        max_chars: 140
+    done_means:
+      type: list
+      required: false
+      constraints:
+        maximum_points: 5
+        point: text plus checked flag, ticked only after it was really checked
+    question:
+      type: object
+      required: false
+      constraints:
+        fields: heading, text, choices (id, label, optional action camera|file|answer), multiple
+        maximum_choices: 6
+    picture:
+      type: object
+      required: false
+      constraints:
+        fields: kind, embed_id
+        points_to: newest visual embed of the chat, never a copy of it
+    progress:
+      type: object
+      required: false
+      constraints:
+        fields: done, total
+    updated_at:
+      type: timestamp
+      required: true
+      constraints:
+        merge: newer wins
+    storage:
+      type: literal
+      constraints:
+        value: chats.encrypted_card_meta, encrypted with the chat key exactly like encrypted_chat_summary
+  ChatWorkState:
+    value:
+      type: enum
+      values:
+      - running
+      - needs_you
+      - done
+      required: true
+    plaintext:
+      type: literal
+      constraints:
+        value: true
+        content: none, only the enum and a timestamp
+  TimelineSwitch:
+    flag:
+      type: literal
+      constraints:
+        value: backend_config feature_flags.timeline_card_details, default off
+    allowlist:
+      type: literal
+      constraints:
+        value: feature_flags.timeline_card_details_allowlist of hashed user ids
+assertions:
+- id: timeline-card-details.storage.client-encrypted
+  type: privacy
+  must: Picture pointer, line, "done means", question and progress are stored only in chats.encrypted_card_meta,
+    encrypted on the owner's device with the chat key by the same function that encrypts the chat summary. The server
+    handles their plaintext only for the live turn that generated them, relays it once to the owner's online devices
+    or seals it into the generated-metadata recovery job, and never stores it readable. No new key or cipher exists.
+  depends_on:
+  - models.CardMeta
+  - examples.storage
+- id: timeline-card-details.storage.additive
+  type: invariant
+  must: The field is additive and nullable. Chats without it behave exactly as before, unknown CardMeta versions are
+    ignored, and a missing or undecryptable blob leaves the card part out instead of inventing it.
+  depends_on:
+  - models.CardMeta.v
+  - examples.storage
+- id: timeline-card-details.generation.important-steps
+  type: behavior
+  must: When a turn of a private chat finishes, asks the user something, or creates a visual result, the server builds
+    the card details from that turn (line, "done means", the open question with its choices, the newest visual embed)
+    and sends them as card_meta with post_processing_completed, or card_meta_ready inside a running turn. An online
+    device encrypts and stores them through update_post_processing_metadata, and the other devices receive the
+    ciphertext through the encrypted_chat_metadata broadcast and sync.
+  depends_on:
+  - models.CardMeta
+  - examples.generation
+- id: timeline-card-details.recovery.sealed-job
+  type: behavior
+  must: When no device of the owner is online, the card details travel in the existing sealed generated-metadata job
+    (field card_meta, the per-chat X25519 recovery key, seven days) instead of a second path. The next connecting
+    device opens the job, encrypts with the chat key and stores the field.
+  depends_on:
+  - models.CardMeta
+  - examples.recovery
+- id: timeline-card-details.state.plaintext-enum
+  type: behavior
+  must: The owner's devices receive each chat's work state (running while its AI task runs, needs_you while it waits
+    for the user, done otherwise) as a plaintext enum with a timestamp and no content, pushed on change and as a
+    snapshot on request.
+  depends_on:
+  - models.ChatWorkState
+  - examples.state
+- id: timeline-card-details.switch.off-by-default
+  type: invariant
+  must: Generation, storage, sync of encrypted_card_meta and the work-state events happen only when the flag is on
+    and the account is on the allowlist. For every other account all payloads stay exactly as before; the new keys are
+    left out, never sent as null, a write of the field is ignored, and the current app's screens never read it.
+  depends_on:
+  - models.TimelineSwitch
+  - examples.switch
+applies_to:
+  rest_api:
+    required: true
+    role: First-party WebSocket events and sync payloads only; no public or developer API exposes the field.
+  cli:
+    required: false
+    parity: semantic
+    role: Later parity through the Rust client core.
+  sdks:
+    required: false
+    parity: semantic
+    implementations:
+      npm:
+        required: false
+      pip:
+        required: false
+  gui:
+    required: true
+    parity: semantic
+    implementations:
+      web:
+        required: true
+        role: The timeline interface under /dev/timeline reads and writes the field; the current app ignores it.
+      apple:
+        required: false
+        role: Runs the web timeline in the web shell.
+examples:
+  file: examples.yml
+  required_groups:
+  - storage
+  - generation
+  - recovery
+  - state
+  - switch
+notes:
+  design_authorization: >-
+    The timeline design and its card details were approved by the owner on 24 Dec 2026 ("UI is ready from my side",
+    docs/design-concepts/timeline-2026-12/README.md, sections "Where the data comes from" and "Encryption").

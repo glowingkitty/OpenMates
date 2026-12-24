@@ -100,6 +100,7 @@ models:
       values:
       - explicit_mention
       - project_focus
+      - orchestrator_consent
       required: true
     scope:
       type: enum
@@ -121,6 +122,36 @@ models:
       - requires_confirmation
       - forbidden
       required: true
+  OrchestratorConsent:
+    user_id:
+      type: user_id
+      required: true
+    orchestrator_chat_id:
+      type: chat_id
+      required: true
+      constraints:
+        only_conversation_it_applies_to: true
+    decision:
+      type: enum
+      values:
+      - granted
+      - declined
+      required: true
+    decided_at:
+      type: timestamp
+      required: true
+    revocable:
+      type: literal
+      constraints:
+        value: true
+        effect: immediate, from the next turn
+    records_per_turn:
+      type: integer
+      constraints:
+        maximum: 8
+        fields: chat_id, title, line, state, project_id
+        ranked_on_owning_device: true
+        messages_included: false
   ChatAwarenessSearchResult:
     chat_id:
       type: chat_id
@@ -151,10 +182,17 @@ assertions:
   must: Without a chat mention in the current user-authored turn (or, once delivered, a live authoritative Project
     focus), no other chat's metadata, summary, transcript, ranking result or search result is loaded, selected,
     searched or placed in model context. The existing automatic recent-work/related-chat context obeys this rule;
-    anonymous, incognito and external requests never receive cross-chat awareness.
+    anonymous, incognito and external requests never receive cross-chat awareness. One exception (approved by the
+    owner on 24 Dec 2026) applies in the user's one orchestrator conversation of the timeline interface, after the user granted
+    the one-time orchestrator consent ("May I know which chats you have, and write in them when you ask me to?"),
+    each turn may carry at most eight chat records (id, title, line, state, Project id) that the user's device ranked
+    locally over decrypted titles and summaries; never messages. The consent is per user, revocable at any time with
+    immediate effect, and valid only for turns in that one conversation; every other chat keeps this rule unchanged.
   depends_on:
   - models.ChatAwarenessGrant
+  - models.OrchestratorConsent
   - examples.implicit_discovery
+  - examples.orchestrator_consent
 - id: chat-awareness.mention.specific-chat
   type: behavior
   must: The web @ menu lists the user's chats by locally decrypted title; choosing one inserts a chat chip. On send,
@@ -283,3 +321,4 @@ examples:
   - ranking_model
   - project_focus
   - voice_consent
+  - orchestrator_consent

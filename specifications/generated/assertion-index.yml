@@ -99596,7 +99596,7 @@ assertions:
     current_direct_proof: false
   chat-awareness.consent.no-implicit-discovery:
     specification: feature.chat-awareness@1
-    fingerprint: 95df6d6650f397806eca59d24a74df8568a8a31325cc9bac84b31e9a5e08a174
+    fingerprint: f58487d016919da37acc5772658fdaa6949d2533aa546fcae949dcdc643cd0d4
     direct_tests: []
     supporting_tests:
     - &id12404
@@ -99646,7 +99646,7 @@ assertions:
     current_direct_proof: false
   chat-awareness.grant.binding:
     specification: feature.chat-awareness@1
-    fingerprint: 0f4b0211d4ce1d28e3c0d5611c4ddde574f54997c1865354f117024fcc04a621
+    fingerprint: 7ccacdb04eabb7256ea39f654c6f6dd5db33cea17280cb861fa03714b6ea656f
     direct_tests: []
     supporting_tests: []
     tests: []
@@ -99654,7 +99654,7 @@ assertions:
     current_direct_proof: false
   chat-awareness.grant.fail-closed:
     specification: feature.chat-awareness@1
-    fingerprint: de386586c6bb306909e6573b4b81a1e2d4dac0465120c21ad74ce95b2bb40ffe
+    fingerprint: c4a0dbfc16b4e47a99ac7289acd32e1e72dea0bb27068ad647b53b168bced0f3
     direct_tests: []
     supporting_tests: []
     tests: []
@@ -99678,7 +99678,7 @@ assertions:
     current_direct_proof: false
   chat-awareness.project-focus.metadata-awareness:
     specification: feature.chat-awareness@1
-    fingerprint: ac081b60b9de83a833839ed991d5be452d5be56820097a5d77ce3e30dbad21a5
+    fingerprint: 09b51d801978da8ba751dbe1a861f57c55a42786d9d2d582097cff85f05d0e45
     direct_tests: []
     supporting_tests:
     - &id12405
@@ -103569,7 +103569,7 @@ assertions:
     current_direct_proof: false
   chat-orchestration.safety.linked-chats-only:
     specification: feature.chat-orchestration@2
-    fingerprint: 3867c2d00b796781855cbb4b041376b5c950a910d88853cfc44686a63cddb008
+    fingerprint: f5e3f261c233cc9de66d1097addbb8891caadb0bb6b98ce801b5cebf76701d0e
     direct_tests: []
     supporting_tests: []
     tests: []
@@ -207574,6 +207574,54 @@ assertions:
         - *id26092
         - *id26093
         - *id26094
+    current_direct_proof: false
+  timeline-card-details.storage.client-encrypted:
+    specification: feature.timeline-card-details@1
+    fingerprint: d253d732a9f8f60b24e58d872c4d1cdd49b47316b54dca7599f23ebc74e95faa
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-card-details.storage.additive:
+    specification: feature.timeline-card-details@1
+    fingerprint: 4eb1826541fc92e0481931ec6376ba419c803beadefa4e09976ea5230421c4ee
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-card-details.generation.important-steps:
+    specification: feature.timeline-card-details@1
+    fingerprint: 5a91865f73cf563f275e5a4741ac9599a27fd44fa66c330f96c6f4eaab4a0265
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-card-details.recovery.sealed-job:
+    specification: feature.timeline-card-details@1
+    fingerprint: 818a7dd3bdafc117beeff59cace04139e6d941c5a08f447fa269d2c4730f1399
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-card-details.state.plaintext-enum:
+    specification: feature.timeline-card-details@1
+    fingerprint: 965acf0daf9765ffcbe904f182fcfc25be0dd49d8c9f0d9e47fc8161bd37db67
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-card-details.switch.off-by-default:
+    specification: feature.timeline-card-details@1
+    fingerprint: a99a9d16e2c4d0a44f41ebc22560a5f29fc5abdce7dfcad3b6c680a05b6306f6
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
     current_direct_proof: false
   tv-titles.authoring.relevant-and-flexible:
     specification: feature.tv-title-embeds@1
