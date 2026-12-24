@@ -705,7 +705,7 @@ AREAS = {
         "directus": {"OPENMATES_CHAT_TURN_ADMISSION_BACKEND": "directus"},
     },
     "embed-version": {
-        "migration_through": "0086_embed_epoch_check.sql",
+        "migration_through": "0109_legacy_embed_write.sql",
         "workloads": (
             Workload("openmates_embed_version", "om_data_embed_version",
                      "OPENMATES_DATA_EMBED_VERSION_DATABASE_URL", "OPENMATES_DATA_EMBED_VERSION_TOKEN"),

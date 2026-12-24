@@ -12,13 +12,13 @@ use serde_json::{Map, Value, json};
 
 /// A refusal: HTTP status plus the extension's stable error code.
 pub(crate) type Fail = (StatusCode, &'static str);
-type Check<T> = Result<T, Fail>;
+pub(crate) type Check<T> = Result<T, Fail>;
 
 const MAX_CIPHERTEXT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_SAFE: i64 = 2_147_483_646;
 const SANDBOX_ORIGIN: &str = "project_sandbox";
 
-fn bad(code: &'static str) -> Fail {
+pub(crate) fn bad(code: &'static str) -> Fail {
     (StatusCode::BAD_REQUEST, code)
 }
 
@@ -30,7 +30,7 @@ fn object(value: &Value) -> Check<&Map<String, Value>> {
     value.as_object().ok_or_else(|| bad("invalid_request"))
 }
 
-fn exact<'a>(
+pub(crate) fn exact<'a>(
     value: &'a Value,
     allowed: &[&str],
     required: &[&str],
@@ -44,21 +44,21 @@ fn exact<'a>(
     Ok(map)
 }
 
-fn text<'a>(value: Option<&'a Value>, code: &'static str, max: usize) -> Check<&'a str> {
+pub(crate) fn text<'a>(value: Option<&'a Value>, code: &'static str, max: usize) -> Check<&'a str> {
     match value.and_then(Value::as_str) {
         Some(text) if !text.is_empty() && text.len() <= max => Ok(text),
         _ => Err(bad(code)),
     }
 }
 
-fn is_hex64(value: &str) -> bool {
+pub(crate) fn is_hex64(value: &str) -> bool {
     value.len() == 64
         && value
             .bytes()
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-fn hex<'a>(value: Option<&'a Value>, code: &'static str) -> Check<&'a str> {
+pub(crate) fn hex<'a>(value: Option<&'a Value>, code: &'static str) -> Check<&'a str> {
     let text = text(value, code, 64)?;
     if is_hex64(text) {
         Ok(text)
@@ -68,7 +68,7 @@ fn hex<'a>(value: Option<&'a Value>, code: &'static str) -> Check<&'a str> {
 }
 
 /// `Number.isSafeInteger` within `0..=2147483646` (JSON `3.0` counts as 3).
-fn safe_int(value: Option<&Value>, code: &'static str) -> Check<i64> {
+pub(crate) fn safe_int(value: Option<&Value>, code: &'static str) -> Check<i64> {
     let number = value.and_then(Value::as_f64).ok_or_else(|| bad(code))?;
     if number.fract() == 0.0 && (0.0..=MAX_SAFE as f64).contains(&number) {
         Ok(number as i64)

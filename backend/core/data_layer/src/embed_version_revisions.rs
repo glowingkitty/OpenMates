@@ -15,13 +15,14 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    REQUEST_TIMEOUT, State as Workload,
+    REQUEST_TIMEOUT, State as Workload, embed_legacy_write_request as legacy,
     embed_revision_request::{self as request, Fail},
     permits::BoundedAcquire,
 };
 
 type Error = (StatusCode, Json<Value>);
-pub(crate) type Query<'q> = sqlx::query::QueryScalar<'q, sqlx::Postgres, Value, sqlx::postgres::PgArguments>;
+pub(crate) type Query<'q> =
+    sqlx::query::QueryScalar<'q, sqlx::Postgres, Value, sqlx::postgres::PgArguments>;
 
 pub(crate) fn error(status: StatusCode, code: &str) -> Error {
     (status, Json(json!({"error": {"code": code}})))
@@ -62,7 +63,11 @@ fn transaction_error(failure: sqlx::Error, fallback: &str) -> Error {
     }
 }
 
-pub(crate) async fn run(workload: &Workload, query: Query<'_>, fallback: &str) -> Result<Json<Value>, Error> {
+pub(crate) async fn run(
+    workload: &Workload,
+    query: Query<'_>,
+    fallback: &str,
+) -> Result<Json<Value>, Error> {
     let _permit = workload
         .permits
         .acquire_bounded()
@@ -104,6 +109,10 @@ pub(crate) fn routes() -> Router<Workload> {
         .route(
             "/internal/v1/embed-version/legacy-embed-diff-write",
             post(diff_write),
+        )
+        .route(
+            "/internal/v1/embed-version/legacy-embed-write",
+            post(legacy_write),
         )
         .merge(crate::embed_archive::routes())
 }
@@ -178,6 +187,27 @@ async fn key_write(
     .bind(input.key)
     .bind(input.created as i32);
     run(&workload, query, "key_transaction_failed").await
+}
+
+async fn legacy_write(
+    State(workload): State<Workload>,
+    headers: HeaderMap,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Result<Json<Value>, Error> {
+    let raw = accept(&workload, &headers, body)?;
+    let input = legacy::legacy_write_request(&raw, &sha_hex).map_err(refused)?;
+    let query = sqlx::query_scalar::<_, Value>(
+        "SELECT public.openmates_write_legacy_embed($1,$2,$3,$4,$5,$6,$7,$8)",
+    )
+    .bind(input.embed)
+    .bind(input.actor)
+    .bind(input.payload)
+    .bind(input.bundle)
+    .bind(input.enrichment)
+    .bind(input.precondition)
+    .bind(input.binding)
+    .bind(input.refresh);
+    run(&workload, query, "transaction_failed").await
 }
 
 async fn diff_write(

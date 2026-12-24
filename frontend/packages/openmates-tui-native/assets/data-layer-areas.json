@@ -820,7 +820,7 @@
     },
     "embed-version": {
       "list_settings": {},
-      "migration_through": "0086_embed_epoch_check.sql",
+      "migration_through": "0109_legacy_embed_write.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -2018,7 +2018,8 @@
     "0105_account_remaining_fields.sql",
     "0106_embed_version_archive.sql",
     "0107_items_gateway_directus_removal_writer.sql",
-    "0108_billing_purchase_settlement_writer.sql"
+    "0108_billing_purchase_settlement_writer.sql",
+    "0109_legacy_embed_write.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

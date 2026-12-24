@@ -38,12 +38,13 @@ mod chat_turn_admission;
 mod chat_turn_admission_admit;
 mod chat_turn_admission_jobs;
 mod email_feedback;
+mod embed_archive;
+mod embed_legacy_write_request;
 mod embed_revision_request;
 mod embed_scoped_reads;
-mod embed_archive;
 mod embed_version;
-mod health;
 mod embed_version_revisions;
+mod health;
 mod health_event_write;
 mod health_events;
 mod inference_dispatch_receipt;
@@ -571,7 +572,10 @@ async fn run() -> Result<(), StartupError> {
         router = router.merge(account_credentials::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_ACCOUNT_DELETION_DATABASE_URL")? {
-        let token = register_token("OPENMATES_DATA_ACCOUNT_DELETION_TOKEN", &mut workload_tokens)?;
+        let token = register_token(
+            "OPENMATES_DATA_ACCOUNT_DELETION_TOKEN",
+            &mut workload_tokens,
+        )?;
         let pool = postgres::connect_read_write_workload(&url, 2).await?;
         router = router.merge(account_deletion::router(pool, token));
     }

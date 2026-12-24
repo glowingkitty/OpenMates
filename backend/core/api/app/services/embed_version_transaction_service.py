@@ -20,9 +20,10 @@ def embed_version_rust_client() -> LoopBoundClient | None:
     """Rust data-layer client for the ported embed-version operations, or None for the extension."""
     return create_client("OPENMATES_EMBED_VERSION_BACKEND", "OPENMATES_DATA_EMBED_VERSION_TOKEN")
 
-# Operations already served by the Rust data layer (legacy-embed-write is still the extension).
+# Operations served by the Rust data layer (every embed-version operation; stopgap edit until the
+# Python service itself is replaced).
 RUST_OPERATIONS = frozenset({
-    "commit", "chat-diagram-revision", "legacy-embed-key-write", "legacy-embed-diff-write",
+    "commit", "chat-diagram-revision", "legacy-embed-key-write", "legacy-embed-diff-write", "legacy-embed-write",
     "archive-prepare", "archive-retire", "archive-copy", "archive-activate", "archive-prune",
 })
 HOSTED_PROJECT_EMBED_ID_RE = re.compile(
