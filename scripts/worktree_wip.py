@@ -419,6 +419,28 @@ OWNER_HOLD = re.compile(
 )
 
 
+# A chat whose work another chat continues says so when it parks its worktree ("superseded:
+# continued from agent-0e0c", "handed over to the successor chat"). Its files stay in the
+# snapshot; waking it again and again only costs usage.
+REPLACED = re.compile(r"\bsuperseded\b|\b(?:handed|taken) over\b|\breplaced by\b|\bsuccessor chat\b", re.I)
+# The reminder is the least urgent use of Claude: from this used share of the week on it waits
+# for the reset. Snapshots go on, and the dispatcher's own reserve rule is unchanged.
+REMINDER_USAGE_STOP = 90.0
+
+
+def reminder_usage_wait(now: float) -> str:
+    """Why reminders to Claude chats wait for the weekly reset, or "" when they may go out."""
+    import claude_usage_guard  # sibling script, imported only when a wake is due
+
+    try:
+        used, resets = claude_usage_guard.fetch_weekly_usage(now)
+    except claude_usage_guard.UsageUnavailable:
+        return ""  # no reading: the dispatcher decides at the wake itself
+    if used < REMINDER_USAGE_STOP:
+        return ""
+    return f"Claude's week is {used:.0f}% used; the reminder waits for the reset at {resets:%d %b %H:%M} UTC"
+
+
 def switch_state_file() -> Path:
     """State of the orchestration service's priority switch (``devhost chats switch``)."""
     return Path(os.environ.get("DEVHOST_STATE") or Path.home() / ".local/state/devhost") / "switch.json"
@@ -461,7 +483,7 @@ def _owner_parked_chats() -> set[str]:
 
 
 def periodic_owners(status: dict, running: set[str], protected: set[str], held: set[str],
-                    now: float, marks: dict, launch, transcript_exists) -> list[dict]:
+                    now: float, marks: dict, launch, transcript_exists, usage_wait=lambda _cid: "") -> list[dict]:
     """Retry each eligible owner on the half-hour, including after a successful wake."""
     by_chat: dict[str, list[dict]] = {}
     results = []
@@ -482,8 +504,12 @@ def periodic_owners(status: dict, running: set[str], protected: set[str], held: 
             state, note = "held", "waiting for Marco"
         elif cid in held or OWNER_HOLD.search(parked):
             state, note = "held", "parked or withdrawn by Marco"
+        elif all(REPLACED.search((entry.get("parked") or {}).get("reason", "")) for entry in entries):
+            state, note = "held", "parked as continued by another chat"
         elif not transcript_exists(cid):
             state, note = "held", "the chat history is unavailable"
+        elif why := usage_wait(cid):
+            state, note = "retry due", why
         elif cid in marks and now - float(marks[cid]) < 1800:
             state, note = "retry due", "the last wake attempt was less than 30 minutes ago"
         else:
@@ -543,9 +569,11 @@ def recover_owners(status: dict) -> list[dict]:
                 _write_json(marks_file, marks)
                 return _resume_chat(cid, prompt)
 
+            claude_waits = reminder_usage_wait(now)
             report = periodic_owners(status, _running_chat_ids() | set(codex_chats.live()), protected, held,
                                      now, marks, launch,
-                                     lambda cid: (_chat_transcript(cid) or codex_chats.rollout_path(codex.get(cid, ""))))
+                                     lambda cid: (_chat_transcript(cid) or codex_chats.rollout_path(codex.get(cid, ""))),
+                                     lambda cid: "" if cid in codex else claude_waits)
             _write_json(marks_file, {cid: stamp for cid, stamp in marks.items() if now - stamp < 7 * 86400})
         _write_json(directory / "owner-recovery.json", {"at": _utc(), "wakes": report})
         return report

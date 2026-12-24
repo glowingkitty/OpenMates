@@ -154,6 +154,52 @@ def test_recovery_leaves_protected_and_running_owners_alone(running, protected, 
     assert outcome[0]["note"] == reason
 
 
+@pytest.mark.parametrize("reason", [
+    "superseded: area C continued and deployed from agent-0e0c, nothing to land from here",
+    "handed over to the successor chat (TASK-1122)",
+    "taken over by the new build chat",
+])
+def test_recovery_leaves_a_chat_alone_whose_work_another_chat_continues(reason):
+    outcome = wip.periodic_owners(status_with({"parked": {"reason": reason}}), set(), set(), set(), 1000, {},
+                                 lambda *_: pytest.fail("unexpected wake"), lambda _: True)
+    assert outcome[0] == {"chat_id": "c1", "state": "held", "note": "parked as continued by another chat"}
+
+
+def test_a_replaced_worktree_does_not_silence_the_chats_other_unfinished_work():
+    calls = []
+    status = status_with({"parked": {"reason": "superseded: continued elsewhere"}},
+                         {"session_id": "s2", "worktree": "agent-s2"})
+    outcome = wip.periodic_owners(status, set(), set(), set(), 1000, {},
+                                 lambda cid, prompt: calls.append(cid) or "ok", lambda _: True)
+    assert outcome[0]["state"] == "resumed" and calls == ["c1"]
+
+
+def test_the_reminder_waits_while_claude_usage_is_nearly_used_up():
+    marks = {}
+    outcome = wip.periodic_owners(status_with({}), set(), set(), set(), 1000, marks,
+                                 lambda *_: pytest.fail("unexpected wake"), lambda _: True,
+                                 lambda _cid: "Claude's week is 95% used")
+    assert outcome[0]["state"] == "retry due" and "95% used" in outcome[0]["note"]
+    assert marks == {}
+
+
+def test_the_usage_wait_starts_at_ninety_percent(monkeypatch):
+    import claude_usage_guard
+    from datetime import datetime, timezone
+
+    resets = datetime(2026, 12, 25, 10, tzinfo=timezone.utc)
+    monkeypatch.setattr(claude_usage_guard, "fetch_weekly_usage", lambda now: (95.0, resets))
+    assert "95% used" in wip.reminder_usage_wait(0) and "25 Dec 10:00" in wip.reminder_usage_wait(0)
+    monkeypatch.setattr(claude_usage_guard, "fetch_weekly_usage", lambda now: (89.0, resets))
+    assert wip.reminder_usage_wait(0) == ""
+
+    def unavailable(now):
+        raise claude_usage_guard.UsageUnavailable("no reading")
+
+    monkeypatch.setattr(claude_usage_guard, "fetch_weekly_usage", unavailable)
+    assert wip.reminder_usage_wait(0) == ""
+
+
 def test_briefing_lists_unfinished_and_parked_work(tmp_path):
     report = tmp_path / "readiness.json"
     report.write_text(json.dumps({"at": "2026-11-15T02:30:00Z", "readiness": {"ready": False, "blocking": ["s1"]},
