@@ -16208,6 +16208,9 @@
             "text": "Default prompt and processing times for IdeaBucket buckets."
           }
         }
+      },
+      "nothing_remembered_yet": {
+        "text": "Rien de mémorisé pour l’instant"
       }
     },
     "app_store": {

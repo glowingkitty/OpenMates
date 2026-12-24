@@ -422,3 +422,27 @@ ideabucket.processing_settings.description:
   sv: Default prompt and processing times for IdeaBucket buckets.
   he: Default prompt and processing times for IdeaBucket buckets.
   verified_by_human: [en, de]
+nothing_remembered_yet:
+  context: Line under the title "Memories" on a settings card when the person has no saved memories
+  en: Nothing remembered yet
+  de: Noch nichts gemerkt
+  zh: 还没有记住任何内容
+  es: Aún no hay nada recordado
+  fr: Rien de mémorisé pour l’instant
+  pt: Ainda nada memorizado
+  ru: Пока ничего не запомнено
+  ja: まだ何も覚えていません
+  ko: 아직 기억한 내용이 없습니다
+  it: Ancora niente di memorizzato
+  tr: Henüz hiçbir şey hatırlanmadı
+  vi: Chưa ghi nhớ điều gì
+  id: Belum ada yang diingat
+  pl: Nic jeszcze nie zapamiętano
+  nl: Nog niets onthouden
+  ar: لم يتم تذكر أي شيء بعد
+  hi: अभी तक कुछ याद नहीं रखा गया
+  th: ยังไม่มีสิ่งที่จดจำไว้
+  cs: Zatím nic zapamatovaného
+  sv: Inget ihågkommet än
+  he: עדיין לא נזכר דבר
+  verified_by_human: []

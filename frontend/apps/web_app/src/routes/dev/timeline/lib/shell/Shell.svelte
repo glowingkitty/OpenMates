@@ -29,7 +29,6 @@
 	import TaskView from '../tasks/TaskView.svelte';
 	import WorkflowsView from '../workflows/WorkflowsView.svelte';
 	import WorkflowView from '../workflows/WorkflowView.svelte';
-	import OwnView from '../own/OwnView.svelte';
 	import SettingsView from '../settings/SettingsView.svelte';
 	import CardScreen from '../card/CardScreen.svelte';
 	import SummaryScreen from '../summary/SummaryScreen.svelte';
@@ -209,8 +208,6 @@
 				<WorkflowsView />
 			{:else if nav.view === 'workflow'}
 				<WorkflowView />
-			{:else if nav.view === 'own'}
-				<OwnView />
 			{:else if nav.view === 'settings'}
 				<SettingsView />
 			{/if}

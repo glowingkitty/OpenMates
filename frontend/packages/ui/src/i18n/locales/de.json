@@ -20267,6 +20267,9 @@
             "text": "Standardprompt und Verarbeitungszeiten für IdeaBucket-Buckets."
           }
         }
+      },
+      "nothing_remembered_yet": {
+        "text": "Noch nichts gemerkt"
       }
     },
     "app_store": {

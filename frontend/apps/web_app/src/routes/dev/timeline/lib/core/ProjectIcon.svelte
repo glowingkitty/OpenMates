@@ -2,6 +2,9 @@
   ProjectIcon: the rounded project icon of the timeline interface (prototype `ic(p)`, class `.ic`).
   Real data only: the project's own icon name and category, drawn with the existing category
   gradient and Lucide icon helpers of the current app (same look source as the Projects page).
+  As there, "folder" is only the stored default: a project with a category and no icon of its own
+  shows the icon of the category, and one that has neither shows the layers, the sign for projects
+  everywhere here (design version 13, rule A1); a folder only ever stands for a folder of files.
   Size comes from the parent through `--pi-size` / `--pi-radius` (default 24 px, radius 7 px).
 -->
 <script lang="ts">
@@ -16,7 +19,7 @@
 	const cat = $derived(category || 'productivity');
 	const colors = $derived(getCategoryGradientColors(cat));
 	const Icon = $derived(
-		getLucideIcon(getValidIconName(icon && icon !== 'folder' ? icon : 'folder', cat))
+		getLucideIcon(getValidIconName(icon && icon !== 'folder' ? icon : category ? '' : 'layers', cat))
 	);
 	const bg = $derived(
 		colors

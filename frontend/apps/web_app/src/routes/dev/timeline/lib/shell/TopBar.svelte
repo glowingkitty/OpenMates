@@ -15,7 +15,7 @@
 	import { VIEW_ITEMS } from './views';
 	import { pathTo } from '../settings/pageList';
 	import { PAGES } from '../settings/pages/list';
-	import { closePage, openTitle, pageToClose, settingsPlace } from '../settings/place.svelte';
+	import { closePage, openPage, openTitle, pageToClose, settingsPlace } from '../settings/place.svelte';
 	import { S } from '../settings/strings';
 
 	const T = S.topBar;
@@ -28,7 +28,7 @@
 	const item = $derived(VIEW_ITEMS.find((v) => v.view === nav.view) ?? VIEW_ITEMS[0]);
 	const title = $derived(titleOf(nav));
 	/** Icon of a title that is not a project's own; the pages of the view menu keep the menu's. */
-	const TITLE_GLYPHS: Partial<Record<View, string>> = { months: 'dt', task: 'ta', workflow: 'wf', own: 'sh2', project: 'fo', folder: 'fo' };
+	const TITLE_GLYPHS: Partial<Record<View, string>> = { months: 'dt', task: 'ta', workflow: 'wf', project: 'al', folder: 'fo' };
 	/** Where the back button really goes: the last place, or the timeline when there is none. */
 	const backLabel = $derived.by(() => {
 		if (nav.view === 'settings' && pageToClose(PAGES)) {
@@ -54,8 +54,6 @@
 				return T.task;
 			case 'workflow':
 				return T.workflow;
-			case 'own':
-				return T.own;
 			case 'settings':
 				return openTitle(PAGES) ?? T.settings;
 			default:
@@ -64,7 +62,7 @@
 	}
 
 	function openSettings(): void {
-		if (nav.view === 'settings') return;
+		if (nav.view === 'settings') return settingsPlace.page ? openPage('') : undefined;
 		settingsPlace.page = '';
 		go({ view: 'settings', open: null });
 	}

@@ -7,7 +7,6 @@ export const S = {
 	pageFailed: (reason: string) => `This page could not be opened: ${reason}`,
 	silent: 'Silent',
 	openMates: 'OpenMates',
-	own: 'What I may do on my own',
 	others: 'All other settings',
 	cards: {
 		ai: { title: 'AI', auto: 'Models are chosen for you', own: 'You chose the models' },
@@ -49,7 +48,6 @@ export const S = {
 		task: 'Task',
 		workflow: 'Workflow',
 		own: 'On its own',
-		openOwn: 'What it may do on its own',
 		settings: 'Settings'
 	}
 } as const;

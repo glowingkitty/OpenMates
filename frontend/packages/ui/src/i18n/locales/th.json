@@ -16181,6 +16181,9 @@
             "text": "Default prompt and processing times for IdeaBucket buckets."
           }
         }
+      },
+      "nothing_remembered_yet": {
+        "text": "ยังไม่มีสิ่งที่จดจำไว้"
       }
     },
     "app_store": {

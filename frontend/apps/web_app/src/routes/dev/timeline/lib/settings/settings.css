@@ -166,7 +166,7 @@
 	white-space: nowrap;
 }
 .tl-set .pill3.m {
-	background: linear-gradient(135deg, #4867cd, #5f82e4);
+	background: var(--act, #d2490c);
 	color: white;
 }
 .tl-set .del {

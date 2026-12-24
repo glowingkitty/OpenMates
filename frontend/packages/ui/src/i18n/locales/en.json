@@ -21205,6 +21205,9 @@
             "text": "Default prompt and processing times for IdeaBucket buckets."
           }
         }
+      },
+      "nothing_remembered_yet": {
+        "text": "Nothing remembered yet"
       }
     },
     "app_store": {

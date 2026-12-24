@@ -18,10 +18,9 @@ export function pageToClose(pages: readonly SettingsPage[]): SettingsPage | unde
 	return settingsPlace.beside && !page?.parent ? undefined : page;
 }
 
-/** Title for the top bar of a page below another page; the others stand under "Settings". */
+/** Title for the top bar: the open page's own, and "Settings" while the start page is on screen. */
 export function openTitle(pages: readonly SettingsPage[]): string | undefined {
-	const page = findPage(pages, settingsPlace.page);
-	return page?.parent ? page.title : undefined;
+	return pageToClose(pages)?.title;
 }
 
 export function openPage(id: string): void {

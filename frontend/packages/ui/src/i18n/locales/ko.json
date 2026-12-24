@@ -16181,6 +16181,9 @@
             "text": "Default prompt and processing times for IdeaBucket buckets."
           }
         }
+      },
+      "nothing_remembered_yet": {
+        "text": "아직 기억한 내용이 없습니다"
       }
     },
     "app_store": {

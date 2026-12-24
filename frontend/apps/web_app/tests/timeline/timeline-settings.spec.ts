@@ -6,7 +6,7 @@
  * Then its screens in Safari's engine at iPhone, iPad and laptop size, light and dark.
  */
 export {};
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, ConsoleMessage, Page } from '@playwright/test';
 import type { EverydayChat } from './helpers/everyday-chats';
 
 const { randomUUID } = require('node:crypto');
@@ -26,6 +26,13 @@ const { attachShot, openTimeline } = require('./helpers/shoot-state');
 const { email, password, otpKey } = getTestAccount();
 const SAVE = '**/v1/settings/ai-model-defaults';
 
+/** Failures the pages report themselves, with their reason, into the log of the run. */
+function logFailures(page: Page, device: string): void {
+	page.on('console', (message: ConsoleMessage) => {
+		if (message.type() === 'error' && message.text().includes('[timeline')) console.log(`[page error] ${device}: ${message.text().slice(0, 400)}`);
+	});
+}
+
 async function expectNoSideScroll(page: Page): Promise<void> {
 	const wide = await page.evaluate(() => {
 		const inside = [...document.querySelectorAll('.tl-set')].map((el) => el.scrollWidth - el.clientWidth);
@@ -42,6 +49,7 @@ test('timeline: Settings opens from the picture, saves for real and says when it
 	test.setTimeout(19 * 60_000);
 	skipWithoutCredentials(test, email, password, otpKey);
 	await loginToTestAccount(page);
+	logFailures(page, 'chromium');
 
 	await test.step('the picture top right opens Settings, a card opens its page, back goes up', async () => {
 		await page.setViewportSize({ width: 390, height: 844 });
@@ -50,6 +58,7 @@ test('timeline: Settings opens from the picture, saves for real and says when it
 		await expect(page.getByTestId('tl-settings')).toBeVisible();
 		await page.locator('[data-testid="tl-set-card"][data-card="interface"]').click();
 		await expect(page.getByTestId('tl-settings-page')).toHaveAttribute('data-page', 'interface');
+		await expect(page.getByTestId('tl-title')).toHaveText('Look');
 		await page.getByTestId('tl-set-language').click();
 		await expect(page.getByTestId('tl-settings-page')).toHaveAttribute('data-page', 'interface/language');
 		await page.getByTestId('tl-back').click();
@@ -78,7 +87,74 @@ test('timeline: Settings opens from the picture, saves for real and says when it
 		await expect(page.getByTestId('tl-settings-page')).toHaveAttribute('data-page', 'interface');
 	});
 
+	await test.step('the start page shows every part that works, in the order of the drawing', async () => {
+		await openTimeline(page, 'view=settings', 'tl-settings');
+		const cards = page.getByTestId('tl-set-card');
+		await expect.poll(() => cards.evaluateAll((all) => all.map((card) => card.getAttribute('data-card')))).toEqual(
+			['ai', 'interface', 'privacy']
+		);
+		// The row carries the name of the page it opens.
+		await expect(page.getByTestId('tl-set-own')).toHaveText('On its own');
+	});
+
+	await test.step('the former address of "On its own" opens its page in Settings', async () => {
+		await openTimeline(page, 'view=own', 'tl-settings');
+		await expect(page.getByTestId('tl-settings-page')).toHaveAttribute('data-page', 'own');
+		await expect(page.getByTestId('tl-title')).toHaveText('On its own');
+		await expect(page.getByTestId('tl-own-loading')).toHaveCount(0, { timeout: 60_000 });
+		await expect(page.getByTestId('tl-own-error')).toHaveCount(0);
+		// Whether code may run in the cloud cannot be read here, so nothing about it is claimed.
+		await expect(page.getByTestId('tl-own-code')).toHaveCount(0);
+	});
+
+	await test.step('hiding personal data is really switched off, the example shows it, and it stays', async () => {
+		await openTimeline(page, 'view=settings&set=privacy', 'tl-settings');
+		const hide = page.getByTestId('tl-set-hide-switch');
+		await expect(hide).toBeChecked({ timeout: 60_000 });
+		await expect(page.getByTestId('tl-set-ai-reads')).toContainText('NAME');
+		// The app's own style for `mark` made these words see-through.
+		const seeThrough = await page.getByTestId('tl-settings-page').locator('mark').evaluateAll((marks: Element[]) => marks.filter((m) => /, 0\)$|transparent/.test(getComputedStyle(m).webkitTextFillColor)).length);
+		expect(seeThrough, 'words of the example that cannot be read').toBe(0);
+		await hide.click();
+		await expect(hide).not.toBeChecked();
+		await expect(page.getByTestId('tl-set-ai-reads')).not.toContainText('NAME');
+		await expect(hide).toBeEnabled();
+		await openTimeline(page, 'view=settings&set=privacy', 'tl-settings');
+		await expect(hide).not.toBeChecked({ timeout: 60_000 });
+		await hide.click();
+		await expect(hide).toBeChecked();
+		await expect(hide).toBeEnabled();
+	});
+
+	await test.step('the location choice is really kept', async () => {
+		const rough = page.getByTestId('tl-set-rough-switch');
+		await expect(rough).toBeChecked();
+		await rough.click();
+		await expect(rough).toBeEnabled();
+		await expect(page.getByTestId('tl-set-rough').getByRole('alert')).toHaveCount(0);
+		await openTimeline(page, 'view=settings&set=privacy', 'tl-settings');
+		await expect(rough).not.toBeChecked({ timeout: 60_000 });
+		await rough.click();
+		await expect(rough).toBeChecked();
+		await expect(rough).toBeEnabled();
+	});
+
+	await test.step('only "All other settings" leads into the current app', async () => {
+		const away = /^tl-set-(hide-(name|address|birthday|custom)|delete-chats|logs|policy|teams|mates|shared|projects)$/;
+		await expect(page.getByTestId(away)).toHaveCount(0);
+		// A page that is not whole here yet has no address, no card and no hit: the start page stands there.
+		for (const hidden of ['account', 'settings_memories', 'apps']) {
+			await openTimeline(page, `view=settings&set=${hidden}`, 'tl-settings');
+			await expect(page.getByTestId('tl-set-search')).toBeVisible();
+			await expect(page.getByTestId('tl-settings-page')).toHaveCount(0);
+			await expect(page.getByTestId(away)).toHaveCount(0);
+		}
+		await page.getByTestId('tl-set-search').fill('passkey');
+		await expect(page.getByTestId('tl-set-search-none')).toBeVisible();
+	});
+
 	await test.step('dark mode applies at once and stays', async () => {
+		await openTimeline(page, 'view=settings&set=interface', 'tl-settings');
 		await page.getByTestId('tl-set-theme-dark').click();
 		await expect(page.getByTestId('tl-ready')).toHaveAttribute('data-theme', 'dark');
 		await openTimeline(page, 'view=settings&set=interface', 'tl-settings');
@@ -150,7 +226,8 @@ test('timeline: Settings opens from the picture, saves for real and says when it
 		};
 		for (const [device, width, height, touch] of [['iphone', 390, 844, true], ['ipad', 820, 1045, true], ['laptop', 1280, 800, false]] as const) {
 			const { context, on } = await signedIn(width, height, touch);
-			for (const [name, set] of [['home', ''], ['look', 'interface'], ['language', 'interface/language'], ['ai', 'ai']] as const) {
+			logFailures(on, device);
+			for (const [name, set] of [['home', ''], ['look', 'interface'], ['language', 'interface/language'], ['ai', 'ai'], ['privacy', 'privacy'], ['own', 'own']] as const) {
 				for (const theme of ['light', 'dark']) {
 					await openTimeline(on, `view=settings${set ? `&set=${set}` : ''}&theme=${theme}`, 'tl-settings');
 					if (set) await expect(on.getByTestId('tl-settings-page')).toHaveAttribute('data-page', set);

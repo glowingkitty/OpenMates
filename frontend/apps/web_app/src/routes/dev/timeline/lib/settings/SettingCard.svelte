@@ -50,6 +50,7 @@
 	}
 	.t {
 		display: flex;
+		align-self: stretch;
 		align-items: flex-start;
 		gap: 9px;
 		margin-top: 9px;

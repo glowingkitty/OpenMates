@@ -6,18 +6,23 @@
 	import { silentMode, setSilentMode } from '@openmates/ui/src/services/eventSounds';
 	import { getSettingsSearchCatalog } from '@openmates/ui/src/services/searchSettingsCatalog';
 	import { userProfile } from '@openmates/ui/src/stores/userProfile';
-	import { go } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
+	import OwnRow from '../own/OwnRow.svelte';
 	import ProfilePicture from './ProfilePicture.svelte';
 	import SettingGroup from './SettingGroup.svelte';
 	import SettingRow from './SettingRow.svelte';
+	import TogetherGroup from './TogetherGroup.svelte';
 	import { openAppPage } from './appPage';
 	import { CARDS } from './cards/list';
+	import { findPage } from './pageList';
 	import { PAGES } from './pages/list';
 	import { openPage } from './place.svelte';
 	import { searchPages } from './searchPages';
+	import { SHOWN } from './shownAreas';
 	import { S } from './strings';
 
+	/** A card without its page is not even started: it would read data that nobody sees. */
+	const cards = CARDS.filter(({ id }) => findPage(PAGES, id));
 	let query = $state('');
 	const hits = $derived(searchPages(PAGES, query, getSettingsSearchCatalog()));
 	const username = $derived(($userProfile.username ?? '').trim());
@@ -51,10 +56,11 @@
 		</button>
 	</div>
 	<div class="sg">
-		{#each CARDS as { id, card: Card } (id)}<Card />{/each}
+		{#each cards as { id, card: Card } (id)}<Card />{/each}
 	</div>
+	<OwnRow />
+	{#if SHOWN.together}<TogetherGroup />{/if}
 	<SettingGroup heading={S.openMates} glyph="sp">
-		<SettingRow glyph="sh2" title={S.own} testId="tl-set-own" onOpen={() => go({ view: 'own', open: null })} />
 		<!-- Goes with the last page that is still missing here. The address there names
 		     this page, so the browser's back returns to it. -->
 		<SettingRow glyph="gr4" title={S.others} testId="tl-set-others" onOpen={() => openAppPage()} />
@@ -116,6 +122,7 @@
 		gap: 13px;
 	}
 	.me3 b {
+		flex: 1;
 		min-width: 0;
 		font-size: 19px;
 		overflow-wrap: anywhere;
@@ -148,6 +155,7 @@
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 20px 14px;
+		margin-bottom: 22px;
 	}
 	/* An upright iPad has one column with three cards in a row. */
 	@media (min-width: 700px) and (max-width: 999px) {

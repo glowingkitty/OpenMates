@@ -24,7 +24,6 @@ const VIEWS: readonly View[] = [
 	'task',
 	'workflows',
 	'workflow',
-	'own',
 	'settings'
 ];
 const DAYS: readonly DayPart[] = ['day', 'morning', 'evening', 'night', 'awake'];
@@ -56,6 +55,11 @@ export function readUrl(): Overrides {
 	loadQuery = q;
 	const view = q.get('view');
 	if (view && (VIEWS as readonly string[]).includes(view)) nav.view = view as View;
+	// "On its own" used to be a view; its old address opens the page in Settings.
+	else if (view === 'own') {
+		nav.view = 'settings';
+		q.set('set', 'own');
+	}
 	const mode = q.get('mode') === 'chat' ? 'chat' : 'result';
 	const project = q.get('project');
 	if (project === 'first') pending.firstProject = true;
