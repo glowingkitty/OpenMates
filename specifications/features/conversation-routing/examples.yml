@@ -54,6 +54,12 @@ privacy:
   given: Alice's privacy settings replace names.
   when: She types "Write to Ann Lee about the cake".
   then: The question holds a placeholder instead of the name and no chat id. The new card has her own words.
+- id: no-consent-no-question
+  assertion_ids:
+  - conversation-routing.privacy.question
+  given: Alice has not agreed, or took her consent back a moment ago.
+  when: She types "Back to Einstein, when was he born?" with no card open.
+  then: No question leaves her device. The sentence arrives in the conversation, and no card changes.
 switch:
 - id: server-without-this-part
   assertion_ids:

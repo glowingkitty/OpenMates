@@ -1,11 +1,12 @@
 //! The questions the small decision model gets about one sentence of the orchestrator
 //! conversation: which card, which project, a correction, two requests at once.
 //!
-//! A pure function behind the sub-chat orchestration credential: it reads no database and
-//! calls nobody. The AI worker passes the answer on to the decision call it already has, and
+//! Behind the sub-chat orchestration credential. Nothing is written for an account that is
+//! switched off or whose stored consent is missing, withdrawn or unreadable; the consent is read
+//! for every sentence. The API passes the result on to the decision call it already has, and
 //! the device's Rust core (`client/orchestrator_route.rs`) reads the raw answers and owns every
 //! rule. Card texts are untrusted: they are cut, quoted and never form an option key.
-//! Specification: `feature.chat-orchestration`.
+//! Specification: `feature.conversation-routing`.
 
 use std::sync::Arc;
 
@@ -17,6 +18,8 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
 use zeroize::Zeroizing;
 
 const MAX_CARDS: usize = 8;
@@ -71,10 +74,28 @@ struct Request {
     projects: Vec<String>,
     #[serde(default)]
     splits: Vec<Split>,
-    /// The stored one-time consent, added by the server and never taken from the device.
-    #[serde(default)]
-    consent: bool,
 }
+
+/// What the API hands over: who asks, in which conversation, and the device's question unread.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Asked {
+    /// The account's switch as the server configuration has it.
+    enabled: bool,
+    user_id: String,
+    chat_id: String,
+    route: Request,
+}
+
+/// The token of the workload and the pool that may read the stored consent.
+struct Workload {
+    token: Zeroizing<String>,
+    consents: Option<PgPool>,
+}
+
+// The consent holds only in the conversation it was given in (wire contract, section 3).
+const CONSENT: &str = "SELECT EXISTS (SELECT 1 FROM public.orchestrator_consents \
+     WHERE hashed_user_id = $1 AND orchestrator_chat_id::text = $2 AND state = 'granted')";
 
 fn error(status: StatusCode, code: &'static str) -> Error {
     (status, Json(json!({ "error": { "code": code } })))
@@ -152,18 +173,12 @@ fn build(request: &Request) -> Option<Value> {
         return None;
     }
     let halves = halves(sentence, &request.splits)?;
-    // Without the consent the model learns of no card but the one in front of the person.
-    let cards = if request.consent {
-        request.cards.as_slice()
-    } else {
-        &[]
-    };
     let project = |card: &Card| {
         card.project
             .as_deref()
             .map_or_else(|| "none".to_owned(), |name| quoted(name, MAX_TITLE_CHARS))
     };
-    let named = numbered("card", cards, |card| {
+    let named = numbered("card", &request.cards, |card| {
         format!(
             "Names or clearly means this earlier card: {}. {}. Project: {}.",
             quoted(&card.title, MAX_TITLE_CHARS),
@@ -257,22 +272,49 @@ fn build(request: &Request) -> Option<Value> {
 }
 
 /// Register the question writer behind an existing workload token.
-pub(crate) fn router(token: Zeroizing<String>) -> Router {
+pub(crate) fn router(token: Zeroizing<String>, consents: Option<PgPool>) -> Router {
     Router::new()
         .route("/internal/v1/orchestrator-questions", post(write))
         .layer(DefaultBodyLimit::max(64 * 1024))
-        .with_state(Arc::new(token))
+        .with_state(Arc::new(Workload { token, consents }))
 }
 
 async fn write(
-    State(token): State<Arc<Zeroizing<String>>>,
+    State(workload): State<Arc<Workload>>,
     headers: HeaderMap,
-    body: Result<Json<Request>, JsonRejection>,
+    body: Result<Json<Asked>, JsonRejection>,
 ) -> Result<Json<Value>, Error> {
-    crate::authorize(&headers, &token).map_err(|status| error(status, "internal_auth_failed"))?;
+    crate::authorize(&headers, &workload.token)
+        .map_err(|status| error(status, "internal_auth_failed"))?;
     let invalid = || error(StatusCode::BAD_REQUEST, "invalid_request");
-    let Json(request) = body.map_err(|_| invalid())?;
-    build(&request).map(Json).ok_or_else(invalid)
+    let Json(asked) = body.map_err(|_| invalid())?;
+    if !asked.enabled {
+        return Err(error(StatusCode::FORBIDDEN, "switched_off"));
+    }
+    allowed(has_consent(&workload, &asked).await)?;
+    build(&asked.route).map(Json).ok_or_else(invalid)
+}
+
+/// Only a clear stored yes lets a question be written.
+fn allowed(consent: Option<bool>) -> Result<(), Error> {
+    match consent {
+        Some(true) => Ok(()),
+        Some(false) => Err(error(StatusCode::FORBIDDEN, "no_consent")),
+        None => Err(error(StatusCode::SERVICE_UNAVAILABLE, "consent_unreadable")),
+    }
+}
+
+/// The stored consent as it is now, or `None` when it cannot be read.
+async fn has_consent(workload: &Workload, asked: &Asked) -> Option<bool> {
+    let owner = format!("{:x}", Sha256::digest(asked.user_id.as_bytes()));
+    let read = sqlx::query_scalar::<_, bool>(CONSENT)
+        .bind(owner)
+        .bind(&asked.chat_id)
+        .fetch_one(workload.consents.as_ref()?);
+    tokio::time::timeout(crate::REQUEST_TIMEOUT, read)
+        .await
+        .ok()?
+        .ok()
 }
 
 #[cfg(test)]

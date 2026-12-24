@@ -3,8 +3,8 @@
  * (packages/openmates-rust/src/client/orchestrator_moment.rs, orchestrator_route.rs); this file
  * collects what the device knows, asks once, and carries the route out.
  *
- * Only the device that sends does this. While the back end part is off for the account
- * (`routing.consent` is null) nothing here asks or changes anything.
+ * Only the device that sends does this, and only with the person's clear yes. Without it no
+ * sentence, card or project name leaves the device for a decision, and nothing here changes anything.
  */
 import { listProjects } from '@openmates/ui/src/services/projectService';
 import { redactTextForRouting } from '@openmates/ui/src/components/enter_message/handlers/sendHandlers';
@@ -23,6 +23,7 @@ import { go, nav } from '../core/nav.svelte';
 import type { TimelineCard } from '../core/types';
 import { sendParts, type Part } from '../input/composerSend';
 import { cardById, timeline } from './cards.svelte';
+import { readConsent } from './consent.svelte';
 import { askWhere } from './routeQuestion';
 
 /** Where one request of a sentence went. */
@@ -44,7 +45,7 @@ export interface Routed {
 }
 
 export const routing = $state<{
-	/** May other cards be named? Null while the back end part is off for this account. */
+	/** The stored answer to the consent question. Null while the back end part is off for this account. */
 	consent: boolean | null;
 	last: Routed | null;
 }>({ consent: null, last: null });
@@ -98,9 +99,8 @@ function cardInNow(now: NowModule | null): MomentCard | null {
 	return card ? momentCard(card) : null;
 }
 
-/** At most eight cards that fit the words, chosen on this device; none without the consent. */
+/** At most eight cards that fit the words, chosen on this device. */
 async function otherCards(conversationId: string, safeWords: string): Promise<MomentCard[]> {
-	if (!routing.consent) return [];
 	const records = await first(recordModules);
 	const found = await records?.orchestratorRoutingContext(conversationId, safeWords);
 	return (found?.orchestrator_chat_records ?? []).map((record) => ({
@@ -147,11 +147,17 @@ async function askForRoute(words: string, conversationId: string): Promise<Orche
 	const safeWords = words ? await redactTextForRouting(words) : '';
 	// The privacy settings are not loaded yet, so the words may not be sent for a decision.
 	if (safeWords === null) return null;
-	const moment = await momentOf(words, safeWords, conversationId);
+	// Read again for every sentence: a consent withdrawn on another device while this one was
+	// offline has not been reported here.
+	const [stored, moment] = await Promise.all([readConsent(), momentOf(words, safeWords, conversationId)]);
+	if (stored?.state !== 'granted' || stored.orchestratorChatId !== conversationId) return null;
 	const question = await orchestratorRouteQuestion(moment);
 	if (!question) return orchestratorRoute(moment, null);
+	// It may be withdrawn at any moment: checked last before anything leaves the device, and again
+	// before the answer is used.
+	if (!routing.consent) return null;
 	const answer = await askWhere(conversationId, question);
-	if (answer.state === 'unavailable') return null;
+	if (answer.state === 'unavailable' || !routing.consent) return null;
 	return orchestratorRoute(moment, answer.state === 'answered' ? answer.answers : null);
 }
 
@@ -210,10 +216,15 @@ function show(parts: RoutedPart[]): void {
 
 /**
  * Sends a sentence to the card it belongs to. False means that the caller keeps it: the
- * conversation answers itself, has to ask which card is meant, or routing is off.
+ * conversation answers itself, has to ask which card is meant, or there is no consent.
  */
 export async function routeSaid(text: string, files: File[], conversationId: string): Promise<boolean> {
-	if (routing.consent === null) return false;
+	if (!routing.consent) {
+		unplaced = null;
+		previous = [];
+		unfinished = null;
+		return false;
+	}
 	const openId = nav.open?.kind === 'card' ? nav.open.id : null;
 	// The same words again after a failure: only what did not go out yet, without a new decision.
 	if (unfinished?.text === text) return sendAll(text, unfinished.left, unfinished.done, unfinished.messageId);
@@ -262,7 +273,7 @@ async function sendAll(text: string, all: Outgoing[], before: RoutedPart[], firs
 
 /**
  * True when words said in an open card may be meant for another one. Compares titles on this
- * device only; false whenever other cards may not be named.
+ * device only; false without the consent.
  */
 export async function namesAnotherCard(text: string, openId: string): Promise<boolean> {
 	if (!routing.consent || !text) return false;

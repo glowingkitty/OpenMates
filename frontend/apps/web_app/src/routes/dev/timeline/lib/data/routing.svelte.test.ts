@@ -1,5 +1,5 @@
 /**
- * Carrying a route out: nothing happens while the back end part is off or silent, a sentence is
+ * Carrying a route out: nothing happens without the consent or an answer, a sentence is
  * never sent twice, and a card only comes to Now when the sentence really went there. The rules
  * that choose the card are tested in the Rust core (orchestrator_moment_tests.rs).
  */
@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
 	ask: vi.fn(),
 	sendParts: vi.fn(),
 	sendPartsToCard: vi.fn(),
+	consent: vi.fn(),
 	safe: vi.fn(async (words: string): Promise<string | null> => words),
 	question: vi.fn(async (moment: { safe_message: string }) => ({ sentence: moment.safe_message }))
 }));
@@ -35,6 +36,8 @@ vi.mock('./cards.svelte', () => ({
 	timeline: { all: [] },
 	cardById: (id: string) => ({ id, title: id, source: 'chat', state: 'done', time: 0 })
 }));
+vi.mock('./consent.svelte', () => ({ readConsent: h.consent }));
+vi.mock('./nowCard.svelte.ts', () => ({ nowCard: () => null, pickedProject: () => null }));
 vi.mock('./routeQuestion', () => ({ askWhere: h.ask }));
 
 import { nav } from '../core/nav.svelte';
@@ -49,18 +52,52 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	h.sendParts.mockReset();
 	h.ask.mockResolvedValue(answered);
+	h.consent.mockResolvedValue({ state: 'granted', orchestratorChatId: 'talk', decidedAt: 1 });
 	Object.assign(nav, { open: null, freshCardId: null, inCall: false });
 	Object.assign(routing, { consent: true, last: null });
 });
 
 describe('routeSaid', () => {
-	// contract-test: supporting surface=gui.web assertions=conversation-routing.switch.calm
-	it('does nothing while the back end part is off', async () => {
-		routing.consent = null;
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.switch.calm,conversation-routing.privacy.question
+	it.each([null, false])('asks and moves nothing without a clear yes (%s)', async (consent) => {
+		routing.consent = consent;
 		expect(await routeSaid('When was he born?', [], 'talk')).toBe(false);
 		expect(await namesAnotherCard('Back to Einstein', 'moon')).toBe(false);
 		expect(h.safe).not.toHaveBeenCalled();
+		expect(h.question).not.toHaveBeenCalled();
 		expect(h.ask).not.toHaveBeenCalled();
+		expect(h.sendParts).not.toHaveBeenCalled();
+	});
+
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.privacy.question
+	it.each([
+		null,
+		{ state: 'declined', orchestratorChatId: 'talk', decidedAt: 2 },
+		{ state: 'granted', orchestratorChatId: 'another talk', decidedAt: 2 }
+	])('asks nothing when the server no longer has a yes for this conversation (%o)', async (stored) => {
+		h.consent.mockResolvedValue(stored);
+		expect(await routeSaid('Back to Einstein', [], 'talk')).toBe(false);
+		expect(h.question).not.toHaveBeenCalled();
+		expect(h.ask).not.toHaveBeenCalled();
+	});
+
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.privacy.question
+	it('a withdrawn consent counts at once, also for a sentence on its way', async () => {
+		h.safe.mockImplementationOnce(async (words) => {
+			routing.consent = false;
+			return words;
+		});
+		expect(await routeSaid('Back to Einstein', [], 'talk')).toBe(false);
+		expect(h.ask).not.toHaveBeenCalled();
+
+		routing.consent = true;
+		h.ask.mockImplementationOnce(async () => {
+			routing.consent = false;
+			return answered;
+		});
+		expect(await routeSaid('Back to Einstein', [], 'talk')).toBe(false);
+		expect(h.route).not.toHaveBeenCalled();
+		expect(h.sendParts).not.toHaveBeenCalled();
 	});
 
 	// contract-test: supporting surface=gui.web assertions=conversation-routing.switch.calm,conversation-routing.target.open-card

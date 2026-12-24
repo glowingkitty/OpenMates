@@ -14,7 +14,7 @@ scope:
   - Everything typed while no card is open, and typed words in an open card that name another card.
   - One question per sentence to the decision model, with the card in Now, at most eight cards and project names.
   - Splitting one sentence into at most two requests, and corrections of the sentence before.
-  - Doing nothing at all while the server part is switched off or does not answer.
+  - Doing nothing at all without the user's consent, or while the server part is switched off or does not answer.
   excludes:
   - Choosing the up to eight cards; feature.chat-awareness owns them and the consent for them.
   - Any choice, label or picker for the user.
@@ -31,7 +31,7 @@ actors:
 - id: sending_device
   role: The device the sentence was typed on. It alone asks, decides and sends.
 - id: server
-  role: Writes the questions, adds the stored consent, asks the decision model and returns its raw answers.
+  role: Reads the stored consent, writes the questions, asks the decision model and returns its raw answers.
 models:
   RouteQuestion:
     sentence:
@@ -51,7 +51,6 @@ models:
       constraints:
         maximum: 8
         fields: title, line, project name
-        without_consent: empty
     projects:
       type: list
       required: true
@@ -119,8 +118,10 @@ assertions:
 - id: conversation-routing.privacy.question
   type: privacy
   must: The question holds only the sentence with personal data replaced, title, line and project name of the card in
-    Now and of at most eight cards, and project names. It holds no ids and no message of any chat. Without the stored
-    consent the server drops every card but the one in Now, whatever the device sent. Nothing of it is stored or logged.
+    Now and of at most eight cards, and project names. It holds no ids and no message of any chat. Without the user's
+    clear stored consent for this conversation no question leaves the device, and the words go into the conversation as
+    without this feature. The server reads the stored consent for every question and refuses it when the consent is
+    missing, withdrawn or cannot be read. A withdrawn consent counts at once. Nothing of it is stored or logged.
   depends_on:
   - models.RouteQuestion
   - examples.privacy

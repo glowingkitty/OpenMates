@@ -102,7 +102,7 @@ pub struct RouteContext {
     /// The card shown in Now.
     #[serde(default)]
     pub open_card: Option<RouteCard>,
-    /// The other cards, in the order the questions named them. Empty without the consent.
+    /// The other cards, in the order the questions named them.
     #[serde(default)]
     pub cards: Vec<RouteCard>,
     /// Project ids, in the order the questions named them.

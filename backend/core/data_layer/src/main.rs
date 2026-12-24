@@ -231,6 +231,7 @@ async fn run() -> Result<(), StartupError> {
     let mut router = Router::new();
     let mut workload_tokens = Vec::new();
     let mut health_pool: Option<sqlx::PgPool> = None;
+    let mut questions_token = None;
     if let Some(url) = optional_secret("OPENMATES_DATA_DATABASE_URL")? {
         let token = register_token("OPENMATES_DATA_INSPIRATIONS_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect(&url).await?;
@@ -521,9 +522,8 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool = postgres::connect_read_write_workload(&url, 4).await?;
-        router = router
-            .merge(orchestrator_questions::router(token.clone()))
-            .merge(sub_chat_orchestration::router(pool, token));
+        questions_token = Some(token.clone());
+        router = router.merge(sub_chat_orchestration::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL")? {
         let token = register_token(
@@ -850,6 +850,7 @@ async fn run() -> Result<(), StartupError> {
         health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(personal_chat_draft::router(pool, token));
     }
+    let mut consents = None;
     let items_url = optional_secret("OPENMATES_DATA_ITEMS_DATABASE_URL")?;
     let billing_url = optional_secret("OPENMATES_DATA_BILLING_ITEMS_WRITE_DATABASE_URL")?;
     if billing_url.is_some() && items_url.is_none() {
@@ -867,6 +868,7 @@ async fn run() -> Result<(), StartupError> {
             None => 100,
         };
         let pool = postgres::connect_read_workload(&url, items_gateway::CONNECTIONS).await?;
+        consents = Some(pool.clone());
         // Mutations are a separate workload: own login, pool and token.
         let writer = match optional_secret("OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL")? {
             Some(write_url) => {
@@ -918,6 +920,9 @@ async fn run() -> Result<(), StartupError> {
             token,
             SYNC_FEED_CONNECTIONS as usize,
         ));
+    }
+    if let Some(token) = questions_token {
+        router = router.merge(orchestrator_questions::router(token, consents));
     }
     router = router.merge(health::router(health_pool));
     sync_commit_hints::configure(&mut workload_tokens).await?;

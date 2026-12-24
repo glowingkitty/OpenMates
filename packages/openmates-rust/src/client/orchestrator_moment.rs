@@ -55,7 +55,7 @@ pub struct Moment {
     /// True while the chat of `open_card` is open on the whole screen.
     #[serde(default)]
     pub chat_open: bool,
-    /// Other cards, best match first. Empty without the consent.
+    /// Other cards, best match first.
     #[serde(default)]
     pub cards: Vec<MomentCard>,
     /// Projects of the person.

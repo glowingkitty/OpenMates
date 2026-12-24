@@ -219,9 +219,12 @@ Specification: `feature.conversation-routing`. The device asks before it sends; 
 ```
 
 - Built and read only by the Rust client core (`client/orchestrator_moment.rs`, `client/orchestrator_route.rs`).
-- The server adds the stored consent (section 3); without it `cards` is dropped. `POST /internal/v1/orchestrator-questions`
-  of the data layer writes the questions, the decision model answers them, and the server passes the answers on unread.
-- `answers: null`: switched off, no answer in time, or an error. The server gives up after 2 seconds, the device after 2.5.
-- The device only asks while the consent calls say that the switch is on for the account. A server that never answers is
+- The API hands `{enabled, user_id, chat_id, route}` to `POST /internal/v1/orchestrator-questions` of the data layer.
+  That address alone decides: it refuses while `enabled` is false, reads the stored consent (section 3) for exactly this
+  `chat_id`, and writes the questions only for a clear stored yes. No consent, a withdrawn one or one that cannot be read
+  is refused, and a `route` that carries a consent is refused too. The decision model answers, and the API passes the answers on unread.
+- `answers: null`: switched off, no consent, no answer in time, or an error. The server gives up after 2 seconds, the device after 2.5.
+- Without the consent the device sends no `orchestrator_route_get` at all: no sentence, no card, no project name. The words
+  go into the conversation as before. A withdrawn consent counts at once, also for a sentence on its way. A server that never answers is
   asked once per connection.
 - Nothing of the question or the answers is stored or logged.
