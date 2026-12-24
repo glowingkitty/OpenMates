@@ -97,7 +97,7 @@
 		{#if mode === 'chat'}
 			<button role="menuitem" data-testid="tl-menu-rename" onclick={startRename}><Glyph name="sk" size={22} />{S.rename}</button>
 			{#if mayMove(chat)}
-				<button role="menuitem" data-testid="tl-menu-move" onclick={() => show('move')}><Glyph name="fo" size={22} />{S.move}</button>
+				<button role="menuitem" data-testid="tl-menu-move" onclick={() => show('move')}><Glyph name="al" size={22} />{S.move}</button>
 			{/if}
 		{/if}
 		<button role="menuitem" data-testid="tl-menu-download" onclick={download}><Glyph name="dn" size={22} />{S.download}</button>

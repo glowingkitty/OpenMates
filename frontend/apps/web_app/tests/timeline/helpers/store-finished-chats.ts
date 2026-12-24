@@ -40,6 +40,8 @@ export interface FinishedChat {
 	answer: string;
 	/** Messages between the question and the answer, oldest first, for a chat longer than one page. */
 	between?: { role: 'user' | 'assistant'; content: string }[];
+	/** This many messages share each second (default 1), so that a page can end between equal times. */
+	perSecond?: number;
 	/** The chat's stored summary, as the app writes it after an answer. */
 	summary?: string;
 	/** Unix seconds of the answer. */
@@ -93,7 +95,7 @@ const { readFileSync } = require('node:fs');
 			versions: { messages_v: 1 + history.length + events.length, title_v: 1, metadata_v: 1, last_edited_overall_timestamp: chat.at },
 			...(history.length ? { message_history: [...await Promise.all(history.map(async (m, i) => ({
 				message_id: i === history.length - 1 ? assistantId : randomUUID(), role: m.role,
-				created_at: chat.at - (history.length - 1 - i),
+				created_at: chat.at - Math.floor((history.length - 1 - i) / (chat.perSecond || 1)),
 				encrypted_content: await encrypt(m.content, chatKey),
 				encrypted_sender_name: await encrypt(m.role === 'user' ? 'You' : 'Assistant', chatKey),
 				encrypted_category: await encrypt(chat.category, chatKey)

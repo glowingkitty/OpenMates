@@ -201,17 +201,27 @@
 		});
 	});
 
-	// A chat shorter than the screen cannot be scrolled, so its earlier messages come by themselves.
+	// A chat shorter than the screen cannot be scrolled, and at the very top there is no further
+	// scrolling: earlier messages then come by themselves.
 	$effect(() => {
 		void thread.messages.length;
-		void fillScreen();
+		void thread.hasOlder;
+		void shown;
+		void readOn();
 	});
 
-	/** Goes on until the chat can be scrolled; a page that arrives cannot ask for the next one itself. */
-	async function fillScreen(): Promise<void> {
-		while (el && thread.hasOlder && el.scrollHeight <= el.clientHeight) {
-			if (!(await loadOlder())) return;
-			await tick();
+	let reading = false;
+	/** Reads earlier messages until the chat can be scrolled and the reader is no longer near its top. */
+	async function readOn(): Promise<void> {
+		if (reading) return;
+		reading = true;
+		try {
+			while (el && thread.hasOlder && (el.scrollHeight <= el.clientHeight || (shown && !holds() && !stuckToEnd && el.scrollTop < 200))) {
+				if (!(await loadOlder())) return;
+				await tick();
+			}
+		} finally {
+			reading = false;
 		}
 	}
 
@@ -240,7 +250,9 @@
 			stuckToEnd = false;
 			opening = false;
 		}
-		if (top < lastTop && top < 200 && !reflowed) void loadOlder();
+		// It looks for itself whether the reader is near the top. The way there may have been noted
+		// already by `settle`, because messages grow while they come into view.
+		void readOn();
 		remember(top);
 	}
 

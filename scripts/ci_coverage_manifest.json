@@ -694,6 +694,7 @@
       "execution": "e2e",
       "enabling_work": "Use real runner-local upload service, ClamAV, S3, Vault and fresh authenticated users. AI detection/transcription/provider assertions remain separately gated; no scan or upload mocks.",
       "specs": [
+        "timeline/timeline-open-old-chat.spec.ts",
         "timeline/timeline-full-views.spec.ts",
         "timeline/timeline-chat-steady.spec.ts",
         "timeline/timeline-chat-look.spec.ts",
@@ -754,6 +755,7 @@
       "execution": "e2e",
       "enabling_work": "Original committed TEST_MOCK fixtures on genuine runner API/AI worker; internal Docker network rejects provider egress. No live inference coverage claimed. Voice-call fixtures activate canonical recovery epoch 1 only in the exact isolated full-storage voice profile before browser execution.",
       "specs": [
+        "timeline/timeline-open-old-chat.spec.ts",
         "timeline/timeline-full-views.spec.ts",
         "timeline/timeline-chat-steady.spec.ts",
         "timeline/timeline-chat-look.spec.ts",
