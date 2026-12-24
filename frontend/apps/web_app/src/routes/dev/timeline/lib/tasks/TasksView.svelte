@@ -11,7 +11,8 @@
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import { tasksData, startTasks, columnOf, projectOf, taskPicture, titleOf, workflowOf, updatedOf, type TaskColumn } from '../data/tasks.svelte';
 	import { loadAll, wf } from '../data/workflows.svelte';
-	import { S, dueWords, isToday } from './strings';
+	import { doneColumn, hasNoTasks } from './board';
+	import { S, dueWords } from './strings';
 
 	let showAll = $state(false);
 
@@ -25,12 +26,12 @@
 	const todo = $derived(tasksData.items.filter((t) => columnOf(t) === 'todo'));
 	const doing = $derived(tasksData.items.filter((t) => columnOf(t) === 'doing'));
 	const doneAll = $derived(tasksData.items.filter((t) => columnOf(t) === 'done'));
-	const doneShown = $derived(showAll ? doneAll : doneAll.filter((t) => isToday(updatedOf(t))));
+	const done = $derived(doneColumn(doneAll, showAll, updatedOf));
 
 	const columns = $derived([
 		{ key: 'todo' as TaskColumn, title: S.todo, list: todo },
 		{ key: 'doing' as TaskColumn, title: S.doing, list: doing },
-		{ key: 'done' as TaskColumn, title: showAll ? S.done : S.doneToday, list: doneShown }
+		{ key: 'done' as TaskColumn, title: done.showsAll ? S.done : S.doneToday, list: done.list }
 	]);
 </script>
 
@@ -38,7 +39,7 @@
 	{#if tasksData.error}
 		<p class="err" role="alert" data-testid="tl-tasks-error">{tasksData.error}</p>
 	{/if}
-	{#if tasksData.ready && !tasksData.error && todo.length + doing.length + doneAll.length === 0}
+	{#if tasksData.ready && !tasksData.error && hasNoTasks(todo, doing, doneAll)}
 		<p class="none" data-testid="tl-tasks-none">{S.noTasks}</p>
 	{/if}
 	<div class="kb">
@@ -84,9 +85,9 @@
 							</span>
 						</button>
 					{/each}
-					{#if col.key === 'done'}
-						<button class="more1" data-testid="tl-tasks-show-earlier" onclick={() => (showAll = !showAll)}>
-							{showAll ? S.onlyToday : S.showEarlier}
+					{#if col.key === 'done' && done.hasEarlier}
+						<button class="more1" data-testid="tl-tasks-show-earlier" onclick={() => (showAll = !done.showsAll)}>
+							{done.showsAll ? S.onlyToday : S.showEarlier}
 						</button>
 					{/if}
 				</div>
@@ -139,6 +140,9 @@
 	.dots i:nth-child(3) { animation-delay: 0.36s; }
 	@keyframes b { 0%, 60%, 100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-4px); opacity: 1; } }
 	.more1 { height: 46px; border-radius: 23px; background: var(--btn); color: var(--bi); font-weight: 600; font-size: 15px; text-align: center; justify-content: center; }
-	:global(.tl-root.lap) .kb { width: 1080px; margin: 0 auto; overflow: hidden; }
-	:global(.tl-root.lap) section { flex: 1; }
+	/* Narrower than the board (upright iPad): the three columns share the width, none is cut off. */
+	:global(.tl-root.lap) .kb { width: min(1080px, 100%); margin: 0 auto; overflow: hidden; }
+	:global(.tl-root.lap) section { flex: 1; min-width: 0; }
+	/* Starts where the first column's title starts. */
+	:global(.tl-root.lap) .none { width: min(1080px, 100%); margin: 0 auto; padding: 8px 22px; }
 </style>

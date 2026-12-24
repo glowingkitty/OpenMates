@@ -18,7 +18,7 @@
 	import { sendToCard } from './api';
 	import { S } from './strings';
 
-	let { cardId, hasChat }: { cardId: string; hasChat: boolean } = $props();
+	let { cardId, hasChat, onReport }: { cardId: string; hasChat: boolean; onReport?: () => void } = $props();
 
 	interface Article {
 		wikiTitle: string;
@@ -72,7 +72,7 @@
 
 {#if shown}
 	{@const a = shown}
-	<FullFrame bind:this={frame} title={a.displayText} testId="tl-article" onClose={done}>
+	<FullFrame bind:this={frame} title={a.displayText} {onReport} testId="tl-article" onClose={done}>
 		{#await import('@openmates/ui/src/components/embeds/wiki/WikipediaFullscreen.svelte') then { default: Full }}
 			<Full
 				wikiTitle={a.wikiTitle}

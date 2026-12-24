@@ -11,6 +11,8 @@ export const S = {
 	files: (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`,
 	emptyFolder: 'This folder is empty',
 	noProjects: 'No projects yet',
+	loading: 'Loading your projects…',
+	untitledChat: 'Untitled chat',
 	noFiles: 'No files yet',
 	noChats: 'No chats yet',
 	unknownProject: 'This project is not available on this device'

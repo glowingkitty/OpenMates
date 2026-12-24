@@ -10,6 +10,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { embedStore } from '@repo/ui';
+	import { SEND_CHAT_MESSAGE_EVENT } from '@openmates/ui/src/components/embeds/slides/slidesTemplateUse';
 	import Glyph from '../core/Glyph.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import { back, backPlace, go, nav } from '../core/nav.svelte';
@@ -363,6 +364,17 @@
 		});
 	}
 
+	/** "Use this design" of slides sends its words as the current app does: like a suggestion. */
+	onMount(() => {
+		const onSend = (e: Event): void => {
+			const { message } = (e as CustomEvent<{ message?: string }>).detail;
+			if (message) followUp(message);
+		};
+		window.addEventListener(SEND_CHAT_MESSAGE_EVENT, onSend);
+		return () => window.removeEventListener(SEND_CHAT_MESSAGE_EVENT, onSend);
+	});
+
+	const onReport = $derived(thread.chat ? () => thread.chat && openReport(thread.chat) : undefined);
 	let overlay = $state<EmbedOverlay>();
 	let article = $state<ArticleOverlay>();
 	function onKey(e: KeyboardEvent): void {
@@ -509,13 +521,13 @@
 			bind:this={overlay}
 			title={card.title}
 			{icon}
-			onReport={thread.chat ? () => thread.chat && openReport(thread.chat) : undefined}
+			{onReport}
 		/>
+		<ArticleOverlay bind:this={article} cardId={card.id} hasChat={!!thread.chat} {onReport} />
 		{#if sheet.open?.kind === 'share'}<ShareSheet chat={sheet.open.chat} title={card.title} />
 		{:else if sheet.open?.kind === 'move'}<MoveSheet chat={sheet.open.chat} />
 		{:else if sheet.open?.kind === 'report'}<ReportSheet />{/if}
 	</section>
-	<ArticleOverlay bind:this={article} cardId={card.id} hasChat={!!thread.chat} />
 {/if}
 
 {#if held}

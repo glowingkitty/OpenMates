@@ -30,6 +30,15 @@
 			<p class="none">{S.noProjects}</p>
 		{/if}
 		<div class="g pg">
+			{#if !projectsData.ready && !projectsData.error}
+				<!-- Empty tiles of the final size, so nothing moves when the projects are there. -->
+				{#each [0, 1, 2, 3] as n (n)}
+					<div class="o ghost" role={n ? undefined : 'status'} aria-label={n ? undefined : S.loading} aria-hidden={n ? 'true' : undefined} data-testid={n ? undefined : 'tl-projects-loading'}>
+						<span class="mos blank"></span>
+						<span class="t"><b></b><div><div class="nm">&nbsp;</div><p>&nbsp;</p></div></span>
+					</div>
+				{/each}
+			{/if}
 			{#each projectsData.items as project (project.project_id)}
 				{@const contents = contentsOf(project.project_id)}
 				{@const files = contents ? latestFiles(contents, 3) : []}
@@ -168,6 +177,34 @@
 	p.ask {
 		color: var(--askt);
 		font-weight: 600;
+	}
+	.ghost {
+		animation: wait 1.6s ease-in-out infinite;
+	}
+	.ghost .mos {
+		background: var(--btn);
+	}
+	.ghost b {
+		width: 34px;
+		height: 34px;
+		border-radius: 10px;
+		background: var(--btn);
+	}
+	.ghost .nm {
+		font-size: 16px;
+		line-height: 1.2;
+		border-radius: 8px;
+		background: var(--btn);
+	}
+	@keyframes wait {
+		50% {
+			opacity: 0.55;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ghost {
+			animation: none;
+		}
 	}
 	.err {
 		color: var(--askt);

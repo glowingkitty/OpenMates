@@ -248,6 +248,8 @@
 		flex: 1;
 		min-height: 0;
 		position: relative;
+		/* The existing views bring high layers of their own; they stay below the menu and the arrows. */
+		isolation: isolate;
 	}
 	.chv {
 		position: absolute;

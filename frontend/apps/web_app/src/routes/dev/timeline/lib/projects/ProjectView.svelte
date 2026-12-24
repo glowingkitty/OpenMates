@@ -51,10 +51,10 @@
 			if (timelineCard(id) || titles[id] !== undefined) continue;
 			titles[id] = '';
 			loadProjectChatPresentation(id).then(
-				(p) => (titles[id] = p?.title ?? chat.displayName ?? ''),
+				(p) => (titles[id] = p?.title || chat.displayName || S.untitledChat),
 				(error: unknown) => {
 					console.error('[timeline/project] Chat title failed:', error);
-					titles[id] = chat.displayName ?? '';
+					titles[id] = chat.displayName || S.untitledChat;
 				}
 			);
 		}

@@ -31,7 +31,7 @@ cookies and passkeys are unchanged; the `/dev` layout refuses production hosts).
 | B Back end | `backend/**`, `packages/openmates-rust/**`, `specifications/**`, `data/cardMeta*`, `data/consent*` | none |
 | C Card, chat, input | `card/`, `chat/`, `input/`, `draw/` | `card/CardScreen.svelte`, `input/InputBar.svelte`, `draw/DrawTools.svelte` |
 | D Call and conversation | `call/`, `conversation/` | `call/CallBar.svelte`, `conversation/ConversationDrawer.svelte` |
-| E Projects, tasks, workflows | `projects/`, `tasks/`, `workflows/`, `own/`, `data/projectContents*`, `data/tasks*`, `data/workflows*` | `projects/{ProjectsView,ProjectView,FolderView}.svelte`, `tasks/{TasksView,TaskView}.svelte`, `workflows/{WorkflowsView,WorkflowView}.svelte`, `own/OwnView.svelte` |
+| E Projects, tasks, workflows | `projects/`, `tasks/`, `workflows/`, `own/`, `data/projectContents*`, `data/tasks*`, `data/workflows*` | `projects/{ProjectsView,ProjectView,FolderView}.svelte`, `tasks/{TasksView,TaskView}.svelte`, `workflows/{WorkflowsView,WorkflowView}.svelte`, `own/{OwnPage,OwnRow}.svelte` |
 | F Testing | `frontend/apps/web_app/tests/timeline/**`, `scripts/timeline_*` | none |
 
 ### Second round (owner, 24 Dec morning): the parts nobody owned
