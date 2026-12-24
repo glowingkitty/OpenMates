@@ -81,8 +81,13 @@ function keep(chat: Chat): boolean {
 	);
 }
 
+/**
+ * The first read of a chat opens its key, and a key that has just opened retires the reads in
+ * progress (`retryAfterKeyReady`), so that read answers null. The second one has the key.
+ */
 async function rowOf(chat: Chat): Promise<Row> {
-	const meta = await chatMetadataCache.getDecryptedMetadata(chat);
+	const meta =
+		(await chatMetadataCache.getDecryptedMetadata(chat)) ?? (await chatMetadataCache.getDecryptedMetadata(chat));
 	return {
 		chat,
 		title: chat.title?.trim() || meta?.title?.trim() || null,
@@ -167,6 +172,13 @@ async function openLocked(): Promise<void> {
 	}
 }
 
+/** Asks again for the name of paged-in chats that have one but could not show it yet (late key). */
+async function nameLate(): Promise<void> {
+	for (const [id, row] of fromServer) {
+		if (!row.title && row.chat.encrypted_title) fromServer.set(id, await rowOf(row.chat));
+	}
+}
+
 /** Same rule as the chat list: a chat whose key does not open with the normal key is not shown. */
 async function opens(chat: Chat): Promise<boolean> {
 	if (chat.team_id || !chat.encrypted_chat_key) return true;
@@ -207,6 +219,7 @@ function readDb(): Promise<void> {
 				fromDb.clear();
 				for (const row of rows) fromDb.set(row.chat.chat_id, row);
 				await openLocked();
+				await nameLate();
 				rebuild();
 				retryLocked(lockedFromServer.size > 0 || chats.some((c) => c.is_hidden_candidate));
 			} while (readAgain);
