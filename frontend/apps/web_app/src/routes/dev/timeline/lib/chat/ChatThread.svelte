@@ -22,6 +22,7 @@
 	import { activityLine, appName, helperChats, tellsSteps, type HelperChat } from './activity';
 	import { loadOlder, retryThread, thread, type ThreadMessage } from './thread.svelte';
 	import MessageActions from './MessageActions.svelte';
+	import { openResultMenu } from './resultMenu.svelte';
 	import { S } from './strings';
 	import StepList from './StepList.svelte';
 	import { hasSteps, stepsOf, type StepRow } from './stepRows';
@@ -483,7 +484,7 @@
 			{@const said = withoutPictures(m.content)}
 			<div class="me" class:shows={pictures[m.id]?.length > 0} data-testid="tl-msg-user">
 				{@render messagePictures(m)}
-				{#if said}<ReadOnlyMessage content={said} role="user" chatId={thread.chatId ?? ''} selectable />{/if}
+				{#if said}<ReadOnlyMessage content={said} role="user" chatId={thread.chatId ?? ''} selectable on:message-embed-click={(e) => openResultMenu(e.detail, m.id)} />{/if}
 			</div>
 		{:else if m.role === 'assistant'}
 			<div class="said">
@@ -497,6 +498,7 @@
 							isStreaming={m.streaming}
 							_embedUpdateTimestamp={thread.embedTick}
 							selectable
+							on:message-embed-click={(e) => openResultMenu(e.detail, m.id)}
 						/>
 					</div>
 				{/if}

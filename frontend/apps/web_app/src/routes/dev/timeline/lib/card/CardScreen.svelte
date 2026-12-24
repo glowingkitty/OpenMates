@@ -356,12 +356,22 @@
 		}
 	}
 
+	/** The last suggestion that was pressed: under way until it is through, and never sent twice for one answer. */
+	let followed: { card: string; text: string; after: string | undefined; underWay: boolean } | null = null;
 	function followUp(text: string): void {
 		if (!openId) return;
-		sendToCard(openId, text).catch((error: unknown) => {
-			console.error('[timeline/card] sending the follow-up failed', error);
-			showToast(S.answerFailed, true);
-		});
+		const after = newestAnswer()?.id;
+		if (followed?.card === openId && (followed.underWay || (followed.text === text && followed.after === after))) return;
+		const press = { card: openId, text, after, underWay: true };
+		followed = press;
+		sendToCard(openId, text).then(
+			() => (press.underWay = false),
+			(error: unknown) => {
+				if (followed === press) followed = null;
+				console.error('[timeline/card] sending the follow-up failed', error);
+				showToast(S.answerFailed, true);
+			}
+		);
 	}
 
 	/** "Use this design" of slides sends its words as the current app does: like a suggestion. */

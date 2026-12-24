@@ -18,6 +18,7 @@
 	import { startTimeline } from '../data/source';
 	import { VIEW_ITEMS } from './views';
 	import TopBar from './TopBar.svelte';
+	import AppEvents from './AppEvents.svelte';
 	import Notices from './Notices.svelte';
 	import TimelineView from '../timeline/TimelineView.svelte';
 	import { QuietSection, SummaryCard, dayPartOf, startParts } from '../timeline/parts';
@@ -230,6 +231,8 @@
 		<Login on:loginSuccess={(e: CustomEvent) => void loginSucceeded(e.detail)} />
 	</div>
 {/if}
+
+{#if session.phase === 'signedIn'}<AppEvents />{/if}
 
 <!-- Outside the root: its own overlay styles, as on the main page, but below the header. -->
 <Notices />

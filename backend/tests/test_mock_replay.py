@@ -8,6 +8,8 @@
 # fixtures do not race ahead of the browser's active-chat subscription setup.
 
 import asyncio
+import json
+import time
 
 import pytest
 
@@ -15,6 +17,7 @@ try:
     from backend.apps.ai.testing.mock_replay import (
         DEFAULT_INITIAL_CHUNK_DELAY_MS,
         _build_mock_pending_focus_activation_context,
+        _publish_mock_focus_pending,
         get_fixture_initial_delay_seconds,
         replay_fixture,
     )
@@ -121,6 +124,45 @@ def test_mock_focus_activation_context_uses_deferred_production_contract() -> No
     # continuation inherits the root admission, or the worker refuses it.
     assert context["legacy_cutover_task_id"] == "legacy-root-identity"
     assert context["focus_authority_task_id"] == "66666666-6666-4666-8666-666666666666"
+
+
+def test_mock_focus_activation_announces_the_countdown_like_production() -> None:
+    published: list[tuple[str, dict]] = []
+
+    class _Redis:
+        async def publish(self, channel: str, message: str) -> None:
+            published.append((channel, json.loads(message)))
+
+    class _Cache:
+        @property
+        async def client(self) -> _Redis:
+            return _Redis()
+
+    request_data = AskSkillRequest(
+        chat_id="22222222-2222-4222-8222-222222222222",
+        message_id="55555555-5555-4555-8555-555555555555",
+        user_id="11111111-1111-4111-8111-111111111111",
+        user_id_hash="owner-hash",
+        message_history=[AIHistoryMessage(role="user", content="career help", created_at=1)],
+    )
+    before = time.time()
+    asyncio.run(
+        _publish_mock_focus_pending(
+            _Cache(), request_data, focus_id="jobs-career_insights", embed_id="embed-1", countdown=5
+        )
+    )
+
+    [(channel, event)] = published
+    assert channel == f"user_cache_events:{request_data.user_id}"
+    assert event["event_type"] == "focus_mode_pending"
+    expires_at = event["payload"].pop("expires_at")
+    # One second before the server's own start, so a last-moment rejection still counts.
+    assert before + 4 <= expires_at <= time.time() + 4
+    assert event["payload"] == {
+        "chat_id": request_data.chat_id,
+        "focus_id": "jobs-career_insights",
+        "embed_id": "embed-1",
+    }
 
 
 def test_mock_focus_activation_parent_defers_recovery_seal(monkeypatch) -> None:

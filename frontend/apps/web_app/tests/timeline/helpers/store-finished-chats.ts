@@ -44,6 +44,8 @@ export interface FinishedChat {
 	perSecond?: number;
 	/** The chat's stored summary, as the app writes it after an answer. */
 	summary?: string;
+	/** Suggested next questions, stored as a client stores them after an answer. */
+	followUps?: string[];
 	/** Unix seconds of the answer. */
 	at: number;
 	embeds: StoredEmbed[];
@@ -146,6 +148,13 @@ const { readFileSync } = require('node:fs');
 		for (const embed of chat.embeds.filter((e) => !e.parentId)) {
 			const saved = await client.getEmbed(embed.id, { chatId: chat.id });
 			if (saved.type !== embed.type) throw Error(chat.title + ': stored as ' + saved.type + ' instead of ' + embed.type);
+		}
+		if (chat.followUps) {
+			const kept = ws.waitForMessage('post_processing_metadata_stored', (p) => p.chat_id === chat.id, 30000);
+			await ws.sendAsync('update_post_processing_metadata', {
+				chat_id: chat.id, encrypted_follow_up_suggestions: await encrypt(JSON.stringify(chat.followUps), chatKey)
+			});
+			await kept;
 		}
 	};
 	try {

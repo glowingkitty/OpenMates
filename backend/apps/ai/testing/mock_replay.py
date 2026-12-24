@@ -848,6 +848,32 @@ _EMBED_REF_PATTERN = re.compile(
 )
 
 
+async def _publish_mock_focus_pending(
+    cache_service: CacheService,
+    request_data: AskSkillRequest,
+    *,
+    focus_id: str,
+    embed_id: str,
+    countdown: int,
+) -> None:
+    """Tell the client that the focus is about to start, as main_processor does.
+
+    Without this event the card shows no countdown, so nobody could reject it.
+    """
+    redis_client = await cache_service.client
+    if not redis_client:
+        return
+    await redis_client.publish(
+        f"user_cache_events:{request_data.user_id}",
+        json.dumps({"event_type": "focus_mode_pending", "payload": {
+            "chat_id": request_data.chat_id,
+            "focus_id": focus_id,
+            "embed_id": embed_id,
+            "expires_at": time.time() + countdown - 1,
+        }}),
+    )
+
+
 def _build_mock_pending_focus_activation_context(
     request_data: "AskSkillRequest",
     *,
@@ -1098,6 +1124,13 @@ async def _recreate_fixture_embeds(
                         "apps.ai.tasks.focus_mode_auto_confirm",
                         kwargs={"chat_id": request_data.chat_id},
                         queue="app_ai_routing",  # focus timers use the short stage-one lane
+                        countdown=FOCUS_MODE_AUTO_CONFIRM_COUNTDOWN,
+                    )
+                    await _publish_mock_focus_pending(
+                        cache_service,
+                        request_data,
+                        focus_id=focus_id,
+                        embed_id=fm_embed_data["embed_id"],
                         countdown=FOCUS_MODE_AUTO_CONFIRM_COUNTDOWN,
                     )
                     logger.info(

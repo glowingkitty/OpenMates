@@ -37235,27 +37235,27 @@ assertions:
       surface: rest_api
     - &id4695
       path: backend/tests/test_mock_replay.py
-      line: 526
+      line: 568
       name: test_memory_reuse_fixtures_follow_the_browser_spec_contract
       surface: rest_api
     - &id4696
       path: backend/tests/test_mock_replay.py
-      line: 540
+      line: 582
       name: test_memory_request_fixture_resolves_personal_row_key_and_fails_on_missing_title
       surface: rest_api
     - &id4697
       path: backend/tests/test_mock_replay.py
-      line: 551
+      line: 593
       name: test_memory_request_fixture_replays_reply_in_the_continuation_turn
       surface: rest_api
     - &id4698
       path: backend/tests/test_mock_replay.py
-      line: 558
+      line: 600
       name: test_visibility_probe_only_replies_with_hidden_memory_content_when_the_client_mentions_it
       surface: rest_api
     - &id4699
       path: backend/tests/test_mock_replay.py
-      line: 571
+      line: 613
       name: test_memory_request_fixture_issues_request_and_ends_turn_without_reply
       surface: rest_api
     - &id4700
