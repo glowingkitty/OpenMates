@@ -189,6 +189,7 @@ MARKER_CHAT_EPOCH_SPECS = frozenset(
         "timeline/timeline-projects-calm.spec.ts",
         "timeline/timeline-send-visits-chromium.spec.ts",
         "timeline/timeline-send-visits-webkit.spec.ts",
+        "timeline/timeline-send-wide.spec.ts",
     }
 )
 BILLING_STORAGE_PROFILES = {
