@@ -162,6 +162,8 @@ test('every answer keeps its own picture, whatever is asked later', async ({ pag
 	});
 
 	await test.step('a second question with a photo changes nothing above the first answer', async () => {
+		// The card may have been opened while its question was still leaving: the field closes all the same.
+		await expect(page.getByTestId('tl-type'), 'the empty field does not stay open over the chat').toBeVisible({ timeout: 30_000 });
 		await startWatching(page);
 		await page.getByTestId('tl-type').click();
 		await page.getByTestId('tl-field-plus').click();

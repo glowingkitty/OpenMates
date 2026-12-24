@@ -31,6 +31,8 @@
 
 	let ed: HTMLDivElement;
 	let empty = $state(true);
+	/** False once this field has been closed; a field opened later is another one. */
+	let here = true;
 
 	/** The message of this place is on its way; its words stay here until it has left. */
 	const busy = $derived(input.onTheWay.includes(draftPlace()));
@@ -185,6 +187,7 @@
 			}
 		});
 		return () => {
+			here = false;
 			closed();
 			keepWords(place, ed.innerHTML);
 		};
@@ -260,7 +263,10 @@
 		// The field may be closed, opened again or show another card by the time the message has left.
 		const from = place;
 		const taken = { html: ed.innerHTML, files: input.attachments.map((a) => a.id) };
-		if ((await submit(parts, taken)) && inField(from)) nav.typing = false;
+		if (!(await submit(parts, taken))) return;
+		// Opening the card of the new question on the way leaves this same field there, with nothing in it.
+		const leftOver = here && empty && !dictation.active;
+		if (inField(from) || leftOver) nav.typing = false;
 	}
 
 	function toggleDictation(): void {
