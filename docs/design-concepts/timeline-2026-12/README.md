@@ -77,3 +77,20 @@ Own address on the development server so it opens on real devices. The dev API a
 - Real test account with at least 200 chats; opening and scrolling measured in the browser and in the real iPhone app in the simulator.
 - The current app is unchanged: its tests pass, no shared component altered without need.
 - Marco sees previews of each step before anything goes further. Nothing on production without his OK. The iPhone fix and the 24 Dec release always come first.
+
+## Settings (owner approved 24 Dec 2026)
+- `source/settings.css` and `source/settings.js` are the owner-approved Settings drawing (version 2), saved verbatim; do not edit them.
+- `settings.css` is inserted just before the closing `</style>` of `source/src.html`; `settings.js` just before `let P=null,ht,sup=0`. The profile button top right opens it through `sett()`.
+- Names and numbers in the drawing (Sam, 2,480 and so on) are examples and are never shipped.
+- The fonts Figtree and Atkinson are not embedded in the prototype; they fall back to the embedded Lexend.
+- Icons: every card title, list row, section heading and main button has its icon, in the whole new interface
+- Quiet hours (owner, 24 Dec 2026) live at the top of the Settings page "Notifications": From and Until, the switch, the days, what may still reach you, then the two summaries, then the notification switches. His patch is applied to `settings.css`, `settings.js` and `src.html`. The times are stored with the user's other settings, valid on all devices, in the user's time zone, also across midnight; they drive the evening view, the quiet hours part of the timeline and the night screen.
+
+## Notifications (owner approved 24 Dec 2026, version 6)
+- `source/notifications.css` and `source/notifications.js`, saved as sent and inserted after the Settings source; `${S.nt?notif():""}` starts `dv.innerHTML`. In the prototype: open Settings and wait three seconds.
+- Same `notificationStore` as the current app (grouping, sounds, timers and security behaviour stay; the current app's own components are not changed). Only look and motion are new.
+- Three forms: chat (hero picture, project icon and title, one line, round reply button; orange edge and the question when an answer is needed), one action (icon tile, title, one line, one button), small line (pill with icon and a few words).
+- A deck, never a list: the newest in front and the only one that can be used, at most two edges looking out above it (10 px, 5.5 % smaller each), the number of all waiting ones top left from two on, a round X top right (28 px, touch 44 px) unless the store says it cannot be dismissed.
+- Motion: slides in from above the top edge with a fade in .5 s, out upwards in .35 s; the front card follows finger or mouse, leaves beyond 46 px or a fast flick, else springs back; a drag is never a tap.
+- Always centred at the top, at most 460 px, never over the call bar or bottom buttons. None for an open chat or a card visible on the timeline. In quiet hours only what the user allows. Texts only from data decrypted on the device. All texts in the drawing are examples.
+- The permission banner for push, the input preview and the timeline's own toasts get the same style.
