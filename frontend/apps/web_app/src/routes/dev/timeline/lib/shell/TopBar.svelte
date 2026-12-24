@@ -1,10 +1,11 @@
 <!--
   TopBar: view menu top left (with its label on a laptop), the projects strip in the centre on
-  the timeline (a sub-view shows a back button and its title instead), and the profile top
+  the timeline (a sub-view shows its title and a back button instead,
+  which on a laptop names where it returns to), and the profile top
   right, which opens the "what it may do on its own" page as in the prototype.
 -->
 <script lang="ts">
-	import { nav, back, go } from '../core/nav.svelte';
+	import { nav, back, backPlace, go, type Place } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import ProjectStrip from './ProjectStrip.svelte';
@@ -15,15 +16,27 @@
 
 	const lap = $derived(nav.device === 'laptop');
 	const top = $derived(['timeline', 'months', 'projects', 'tasks', 'workflows'].includes(nav.view));
-	const project = $derived(projectList.items.find((p) => p.id === nav.projectId));
+	const project = $derived(projectOf(nav));
 	const item = $derived(VIEW_ITEMS.find((v) => v.view === nav.view) ?? VIEW_ITEMS[0]);
-	const title = $derived.by(() => {
-		switch (nav.view) {
+	const title = $derived(titleOf(nav));
+	/** Where the back button really goes: the last place, or the timeline when there is none. */
+	const backLabel = $derived.by(() => {
+		const to = backPlace();
+		if (!to) return 'Timeline';
+		return to.open ? 'Back' : titleOf(to);
+	});
+
+	function projectOf(place: Readonly<Place>) {
+		return projectList.items.find((p) => p.id === place.projectId);
+	}
+
+	function titleOf(place: Readonly<Place>): string {
+		switch (place.view) {
 			case 'months':
 				return 'Your months';
 			case 'project':
 			case 'folder':
-				return project?.name ?? 'Project';
+				return projectOf(place)?.name ?? 'Project';
 			case 'task':
 				return 'Task';
 			case 'workflow':
@@ -31,9 +44,9 @@
 			case 'own':
 				return 'On its own';
 			default:
-				return VIEW_ITEMS.find((v) => v.view === nav.view)?.label ?? '';
+				return VIEW_ITEMS.find((v) => v.view === place.view)?.label ?? '';
 		}
-	});
+	}
 
 	function openOwn(): void {
 		if (nav.view !== 'own') go({ view: 'own', open: null });
@@ -47,8 +60,9 @@
 			{#if lap}<span>{item.label}</span>{/if}
 		</button>
 	{:else}
-		<button class="rb" data-testid="tl-back" aria-label="Back" onclick={back}>
+		<button class="rb" class:l={lap} data-testid="tl-back" aria-label={lap && backLabel !== 'Back' ? `Back to ${backLabel}` : 'Back'} onclick={back}>
 			<Glyph name="ba" size={22} />
+			{#if lap}<span data-testid="tl-back-label">{backLabel}</span>{/if}
 		</button>
 	{/if}
 

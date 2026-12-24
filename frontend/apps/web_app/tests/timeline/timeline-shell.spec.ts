@@ -128,6 +128,28 @@ test('timeline shell: one header, notices below it, dark look', async (
 		});
 	}
 
+	await test.step('on a laptop the back button names where it returns to', async () => {
+		const label = page.getByTestId('tl-back-label');
+		await page.setViewportSize(LAPTOP);
+		await page.getByTestId('tl-profile').click();
+		await expect(label).toHaveText('Timeline');
+		await page.getByTestId('tl-back').click();
+		await expect(page.getByTestId('tl-ready')).toHaveAttribute('data-view', 'timeline');
+
+		await page.getByTestId('tl-menu').click();
+		await page.getByTestId('tl-view-workflows').click();
+		await expect(page.getByTestId('tl-ready')).toHaveAttribute('data-view', 'workflows');
+		await page.getByTestId('tl-profile').click();
+		await expect(label).toHaveText('Workflows');
+		await shoot(page, testInfo, 'back-label-laptop');
+		await page.setViewportSize(PHONE);
+		await expect(page.getByTestId('tl-back')).toBeVisible();
+		await expect(label).toHaveCount(0);
+		await page.setViewportSize(LAPTOP);
+		await page.getByTestId('tl-back').click();
+		await expect(page.getByTestId('tl-ready')).toHaveAttribute('data-view', 'workflows');
+	});
+
 	await test.step('the dark look reaches reused parts of the app', async () => {
 		const fontColour = (): Promise<string> =>
 			page

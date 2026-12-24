@@ -68,6 +68,13 @@
 .tl-root.lap .rb.l {
 	padding: 0 18px 0 14px;
 }
+/* A long project name on the back button is cut, never pushes the title away. */
+.tl-root .top .rb.l span {
+	max-width: 220px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 .tl-root.lap .top .rb.pr {
 	margin-left: 86px;
 }
@@ -239,6 +246,10 @@
 	position: relative;
 	z-index: 5;
 	touch-action: none;
+}
+/* The three buttons' area (layer 22) reaches under the handle and would take its taps. */
+.tl-root .bottom:has(.bar) > .grab {
+	z-index: 23;
 }
 .tl-root .bottom > .grab i {
 	width: 40px;
