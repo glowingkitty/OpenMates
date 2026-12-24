@@ -36,7 +36,10 @@ export interface FinishedChat {
 	icon: string;
 	category: string;
 	question: string;
+	/** Empty: the question is still without an answer (such a chat cannot have results). */
 	answer: string;
+	/** Messages between the question and the answer, oldest first, for a chat longer than one page. */
+	between?: { role: 'user' | 'assistant'; content: string }[];
 	/** The chat's stored summary, as the app writes it after an answer. */
 	summary?: string;
 	/** Unix seconds of the answer. */
@@ -74,9 +77,11 @@ const { readFileSync } = require('node:fs');
 	const store = async (chat) => {
 		const chatKey = randomBytes(32), userId = randomUUID(), assistantId = randomUUID();
 		const events = (chat.events || []).map((event) => JSON.stringify(event).replaceAll('$answer', assistantId));
+		const between = chat.between || [];
+		const history = [...between, ...(chat.answer ? [{ role: 'assistant', content: chat.answer }] : [])];
 		const receipt = ws.waitForMessage('encrypted_metadata_stored', (p) => p.chat_id === chat.id, 30000);
 		await ws.sendAsync('encrypted_chat_metadata', {
-			chat_id: chat.id, message_id: userId, team_id: null, created_at: chat.at - 1,
+			chat_id: chat.id, message_id: userId, team_id: null, created_at: chat.at - history.length,
 			encrypted_content: await encrypt(chat.question, chatKey),
 			encrypted_sender_name: await encrypt('You', chatKey),
 			encrypted_category: await encrypt(chat.category, chatKey),
@@ -85,20 +90,23 @@ const { readFileSync } = require('node:fs');
 			encrypted_chat_category: await encrypt(chat.category, chatKey),
 			encrypted_chat_key: await encrypt(chatKey, master),
 			...(chat.summary ? { encrypted_chat_summary: await encrypt(chat.summary, chatKey) } : {}),
-			versions: { messages_v: 2 + events.length, title_v: 1, metadata_v: 1, last_edited_overall_timestamp: chat.at },
-			message_history: [{
-				message_id: assistantId, role: 'assistant', created_at: chat.at,
-				encrypted_content: await encrypt(chat.answer, chatKey),
-				encrypted_sender_name: await encrypt('Assistant', chatKey),
+			versions: { messages_v: 1 + history.length + events.length, title_v: 1, metadata_v: 1, last_edited_overall_timestamp: chat.at },
+			...(history.length ? { message_history: [...await Promise.all(history.map(async (m, i) => ({
+				message_id: i === history.length - 1 ? assistantId : randomUUID(), role: m.role,
+				created_at: chat.at - (history.length - 1 - i),
+				encrypted_content: await encrypt(m.content, chatKey),
+				encrypted_sender_name: await encrypt(m.role === 'user' ? 'You' : 'Assistant', chatKey),
 				encrypted_category: await encrypt(chat.category, chatKey)
-			}, ...await Promise.all(events.map(async (event, i) => ({
+			}))), ...await Promise.all(events.map(async (event, i) => ({
 				message_id: randomUUID(), role: 'system', created_at: chat.at + 1 + i,
 				encrypted_content: await encrypt(event, chatKey)
-			})))]
+			})))] } : {})
 		});
 		await receipt;
+		if (!chat.answer && (chat.embeds.length || events.length)) throw Error(chat.title + ': results or events without an answer');
+		const complete = (found) => found.includes('user') && (!chat.answer || found.includes('assistant'));
 		let roles = '';
-		for (let attempt = 0; attempt < 30 && !(roles.includes('user') && roles.includes('assistant')); attempt++) {
+		for (let attempt = 0; attempt < 30 && !complete(roles); attempt++) {
 			if (attempt) await new Promise((resolve) => setTimeout(resolve, 1000));
 			await client.ensureSynced(true, [chat.id], { personal: true });
 			const window = await client.getChatMessagesWindow(chat.id, {
@@ -106,7 +114,7 @@ const { readFileSync } = require('node:fs');
 			});
 			roles = window.messages.map((m) => m.role).join();
 		}
-		if (!(roles.includes('user') && roles.includes('assistant'))) throw Error(chat.title + ': stored roles are only ' + roles);
+		if (!complete(roles)) throw Error(chat.title + ': stored roles are only ' + roles);
 		const keys = new Map(chat.embeds.filter((e) => !e.parentId).map((e) => [e.id, randomBytes(32)]));
 		for (const embed of chat.embeds) {
 			const key = keys.get(embed.parentId || embed.id);
@@ -147,8 +155,15 @@ const { readFileSync } = require('node:fs');
 })().catch((error) => { console.error('Finished chats:', error.message); process.exit(1); });
 `;
 
-/** Stores `chats` on the account signed in on `page`, in the given order. Throws unless all are stored. */
-export async function storeFinishedChats(page: Page, chats: FinishedChat[]): Promise<void> {
+/**
+ * Stores `chats` on the account signed in on `page`, in the given order. Throws unless all are stored.
+ * `afterwards` may use the same signed-in CLI home, e.g. to file the chats into projects.
+ */
+export async function storeFinishedChats(
+	page: Page,
+	chats: FinishedChat[],
+	afterwards?: (apiUrl: string, home: string) => Promise<void>
+): Promise<void> {
 	const apiUrl = process.env.PLAYWRIGHT_TEST_API_URL || deriveApiUrl(process.env.PLAYWRIGHT_TEST_BASE_URL || '');
 	const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-finished-'));
 	try {
@@ -162,6 +177,7 @@ export async function storeFinishedChats(page: Page, chats: FinishedChat[]): Pro
 		});
 		const { stored } = JSON.parse(out.trim());
 		if (stored !== chats.length) throw new Error(`Stored ${stored} of ${chats.length} chats.`);
+		await afterwards?.(apiUrl, home);
 	} finally {
 		fs.rmSync(home, { recursive: true, force: true });
 	}
