@@ -1,0 +1,137 @@
+/**
+ * The picture above one answer, made from that answer alone: its real visual, else an image its
+ * result brings along, else that result drawn, else its words drawn. The same steps in the same
+ * order as for the card on the timeline (data/cardPictures.svelte.ts), with the same loaders; the
+ * card looks at the whole chat, this never at a question or another message.
+ */
+import { createImageUrlOwner } from '@openmates/ui/src/components/embeds/images/imageEmbedCrypto';
+import { resolveEmbed, resolveEmbedForOpen } from '@openmates/ui/src/services/embedResolver';
+import { MAX_WIDTH_PREVIEW_THUMBNAIL, proxyImage } from '@openmates/ui/src/utils/imageProxy';
+import { embedsNewestFirst, isVisual, openEmbed, wordsOf, type EmbedReader, type OpenedEmbed } from '../card/result';
+import type { CardPicture, DrawnPicture } from '../core/types';
+import { queued } from '../data/chatContent';
+import { answerPicture } from '../pictures/answer/answerPicture';
+import { imageAddress, imageSource } from '../pictures/foundImage';
+import { loadPicture } from '../pictures/real/realPicture';
+import { childIds } from '../pictures/results/fields';
+import { resultPicture } from '../pictures/results/resultPicture';
+import type { ThreadMessage } from './thread.svelte';
+import { writtenEmbeds } from './words';
+
+/** Entries of a result that are searched for an image, as for the card. */
+const FOUND = 6;
+
+export interface MadePicture {
+	picture: CardPicture & { source?: string };
+	/** The embed it was made from; undefined for the answer's words. */
+	from?: string;
+	/** The page, map or chart of the answer that a tap opens; the picture may still be drawn. */
+	opens?: string;
+	/** Something could not be read yet; another look may find a better one. */
+	missing: boolean;
+	release: () => void;
+}
+
+const says = (p: DrawnPicture | undefined): p is DrawnPicture => !!p && !!(p.heading || p.rows?.length || p.figure || p.code);
+
+/** Two pictures look the same, so one does not have to be put over the other. */
+export function sameLook(a: CardPicture | undefined, b: CardPicture | undefined): boolean {
+	if (!a || !b) return false;
+	if (a.url || b.url) return !!a.embedId && a.embedId === b.embedId && !!a.url === !!b.url;
+	const look = (p: CardPicture): string =>
+		JSON.stringify([p.drawn?.layout, p.drawn?.heading, p.drawn?.figure, p.drawn?.code, p.drawn?.rows]);
+	return look(a) === look(b);
+}
+
+async function drawable(url: string): Promise<boolean> {
+	const image = new Image();
+	image.src = url;
+	try {
+		await image.decode();
+		return true;
+	} catch {
+		// The browser does not tell the reason; the caller goes on with the next kind of picture.
+		return false;
+	}
+}
+
+/**
+ * `pictured`: a page, map or chart of this answer that is left out of its words. Any other one
+ * that stands in the words already is not shown a second time above them.
+ */
+export async function pictureOfAnswer(
+	message: ThreadMessage,
+	from: { chatId: string; tint: string; title: string; pictured: string | undefined },
+	signal: AbortSignal
+): Promise<MadePicture | undefined> {
+	const { chatId, tint, title, pictured } = from;
+	let missing = false;
+	const read: EmbedReader = async (id) => {
+		const embed =
+			(await resolveEmbed(id, { chatId, localOnly: true })) ??
+			(await queued(() => resolveEmbedForOpen(id, { chatId }), signal)) ??
+			null;
+		missing ||= !embed || embed.status === 'processing';
+		return embed;
+	};
+
+	const inWords = writtenEmbeds(message.content).filter((id) => id !== pictured);
+	const load = async (embed: OpenedEmbed, source: string): Promise<MadePicture | undefined> => {
+		const owner = createImageUrlOwner();
+		const address = imageAddress(embed.content);
+		try {
+			const loaded = await queued(async () => {
+				const real = await loadPicture(embed, owner);
+				if (real) return real;
+				const url = address && proxyImage(address, MAX_WIDTH_PREVIEW_THUMBNAIL);
+				return url ? { url, own: false } : undefined;
+			}, signal);
+			const release = (): void => {
+				if (loaded?.own) URL.revokeObjectURL(loaded.url);
+				owner.destroy();
+			};
+			if (loaded && !signal.aborted && (await drawable(loaded.url))) {
+				const name = imageSource(embed.content);
+				const picture = { kind: embed.kind, embedId: embed.embedId, url: loaded.url, ...(name ? { source: name } : {}) };
+				return { picture, from: source, missing: false, release };
+			}
+			release();
+		} catch (error) {
+			owner.destroy();
+			missing = true;
+			console.warn(`[timeline/chat] the picture of an answer did not load (${embed.kind})`, error);
+		}
+		return undefined;
+	};
+
+	let result: OpenedEmbed | undefined;
+	for await (const { embed } of embedsNewestFirst([message], read)) {
+		if (signal.aborted) return undefined;
+		if (!isVisual(embed)) {
+			result ??= embed;
+			continue;
+		}
+		if (inWords.includes(embed.embedId)) continue;
+		const real = await load(embed, embed.embedId);
+		if (real) return embed.kind === 'image' ? real : { ...real, opens: embed.embedId };
+	}
+	if (result) {
+		const entries = [result];
+		for (const id of childIds(result.content).slice(0, FOUND)) {
+			const child = await openEmbed(id, read);
+			if (child) entries.push(child);
+		}
+		for (const embed of entries) {
+			const found = !signal.aborted && imageAddress(embed.content) ? await load(embed, result.embedId) : undefined;
+			if (found) return found;
+		}
+	}
+	if (signal.aborted) return undefined;
+	const release = (): void => {};
+	const made = result && (await resultPicture(result, tint, read));
+	if (says(made)) return { picture: { kind: 'text', drawn: made }, from: result?.embedId, opens: pictured, missing, release };
+	const words = answerPicture(wordsOf(message.content), tint);
+	// An answer of nothing but a file has no words; its place then has the name of the chat.
+	const drawn: DrawnPicture = says(words) ? words : { layout: 'text', heading: title, tint };
+	return { picture: { kind: 'text', drawn }, from: pictured, opens: pictured, missing, release };
+}

@@ -14,8 +14,9 @@
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import { back, backPlace, go, nav } from '../core/nav.svelte';
 	import { screenOf } from '../core/screenOf';
-	import { VISUAL_KINDS, type QuestionChoice, type TimelineCard } from '../core/types';
+	import { VISUAL_KINDS, type CardPicture, type QuestionChoice, type TimelineCard } from '../core/types';
 	import ChatThread from '../chat/ChatThread.svelte';
+	import type { MadePicture } from '../chat/answerPicture';
 	import { keepAnswers } from '../chat/keepAnswers';
 	import { picturesOf } from '../chat/words';
 	import { closeThread, newestAnswer, openThread, retryThread, thread } from '../chat/thread.svelte';
@@ -196,8 +197,8 @@
 		};
 	});
 
-	/** A picture of a message, opened large instead of the card's result. It stays in the chat below. */
-	let own = $state.raw<{ picture: CardResult; url: string } | null>(null);
+	/** A picture of the chat, opened large instead of the card's result. It stays in the chat below. */
+	let own = $state.raw<{ key: string; result: CardResult | null; shown: CardPicture } | null>(null);
 	const ownOpen = $derived(open?.mode === 'result' ? own : null);
 	$effect(() => {
 		if (!own || open?.mode === 'result') return;
@@ -206,13 +207,15 @@
 		return () => clearTimeout(timer);
 	});
 
+	/** A new chat gets its name while the first answer is written; until then it has none, and that is not "untitled". */
+	const hasAnswer = $derived(thread.messages.some((m) => m.role === 'assistant' && !m.streaming));
 	const card = $derived.by((): TimelineCard | null => {
 		if (!openId) return null;
 		const base: TimelineCard = known ?? {
 			id: openId,
 			source: 'chat',
 			state: 'done',
-			title: thread.title ?? (thread.loaded ? S.untitled : ''),
+			title: thread.title ?? (thread.loaded && hasAnswer ? S.untitled : ''),
 			chatId: openId,
 			time: 0
 		};
@@ -220,7 +223,7 @@
 	});
 	/** The card with the picture that stands large now. */
 	const shownCard = $derived<TimelineCard | null>(
-		card && ownOpen ? { ...card, picture: { kind: 'image', embedId: ownOpen.picture.embedId, url: ownOpen.url } } : card
+		card && ownOpen ? { ...card, picture: ownOpen.shown } : card
 	);
 	const pictureUrl = $derived(card?.picture?.url);
 	/** The list knows it at the tap; waiting for the chat would push the title aside later. */
@@ -244,6 +247,8 @@
 	});
 	/** What a skill found is no screen of its own, unless the card says that it is the answer. */
 	const large = $derived(!!result && (result.kind !== 'list' || screenOf(known) === 'result'));
+	/** A picture, a video or a small app is there itself; of anything else the large view has only the preview. */
+	const showsItself = $derived(!!result && (result.kind === 'image' || result.kind === 'video' || !!result.html));
 	/** An address can ask for the result of a chat that has only words; that is its chat. */
 	const onlyWords = $derived(!looking && !large && !resultError && !thread.error && !!chatId && !chatBelow);
 	const mode = $derived(open?.mode === 'chat' ? 'chat' : ownOpen ? 'result' : question ? 'question' : onlyWords ? 'chat' : 'result');
@@ -253,18 +258,25 @@
 	});
 	/** Only next to a result that is itself an embed; a question with its answer is one normal chat. */
 	const split = $derived(mode === 'chat' && nav.device === 'laptop' && !!result && screenOf(known) === 'result');
-	/** The picture of the answer in the chat. Never while the first answer is still being worked on. */
-	const chatPicture = $derived.by(() => {
-		if (split || !card || (thread.loaded && found !== undefined && !shownAnswer)) return false;
-		// Its place is there while the picture itself is still being loaded.
-		if (main?.kind === 'image') return true;
-		if (!shownAnswer && known?.state !== 'done') return false;
-		return !!(pictureUrl ?? pictures?.pictureOf(card));
-	});
+	/** The answer whose result stands next to the chat. */
+	const beside = $derived(split ? shownAnswer?.id : undefined);
+	/** There is a finished answer; before the chat is read, the card says so. */
+	const chatPicture = $derived(
+		!split &&
+			!!card &&
+			(hasAnswer || (!thread.loaded && (main?.kind === 'image' || known?.state === 'done')))
+	);
+	const timelinePicture = $derived(card ? (card.picture?.url ? card.picture : pictures?.pictureOf(card)) : undefined);
+	/** The colour the card has in the timeline; without a drawn picture there, the same order of project, category and chat. */
+	const tint = $derived(
+		card
+			? (pictures?.pictureOf(card)?.drawn?.tint ?? card.project?.id ?? cards?.chatLook(card.id)?.category ?? card.chatId ?? card.id)
+			: ''
+	);
 	/** An embed that stands in the picture is not shown a second time in the words. */
-	const picturedEmbed = $derived(chatPicture && main && VISUAL_KINDS.includes(main.kind) ? main.embedId : undefined);
+	const picturedEmbed = $derived(main && VISUAL_KINDS.includes(main.kind) ? main.embedId : undefined);
 	/** Only a picture can be handed over with the strokes on it, so only then there are pens. */
-	const drawable = $derived((!!imageUrl || !!ownOpen) && mode === 'result');
+	const drawable = $derived((ownOpen ? !!ownOpen.result : !!imageUrl) && mode === 'result');
 
 	// `all` is newest first; the next card is the later one, as on the timeline.
 	const at = $derived(cards && openId ? cards.timeline.all.findIndex((c) => c.id === openId) : -1);
@@ -300,12 +312,27 @@
 		showMode('result');
 	}
 
-	function openPicture(picture: CardResult, url: string): void {
-		drawOn(picture.embedId);
+	function openOwn(next: NonNullable<typeof own>): void {
+		drawOn(next.key);
 		// Before the picture is set, which would itself end the chat that such an address shows.
 		nameChat();
-		own = { picture, url };
+		own = next;
 		showMode('result');
+	}
+
+	const openPicture = (picture: CardResult, url: string): void =>
+		openOwn({ key: picture.embedId, result: picture, shown: { kind: 'image', embedId: picture.embedId, url } });
+
+	/** The picture above an answer: the card's result itself, or what was made of that answer. */
+	function openAnswerPicture(id: string | undefined, made: MadePicture | undefined): void {
+		const from = made?.opens ?? made?.from;
+		if (!id || !made || (large && from && from === main?.embedId && (showsItself || !made.opens))) return openResult();
+		// A page, map or chart opens itself with one press, not only its picture (EmbedOverlay).
+		if (made.opens) return void document.dispatchEvent(new CustomEvent('embedfullscreen', { detail: { embedId: made.opens, embedType: '' } }));
+		const { kind, embedId, url } = made.picture;
+		// Only a picture of the chat itself can be drawn on, not one from a page on the web.
+		const result = kind === 'image' && embedId && url && made.from === embedId ? { kind, embedId, title: '' } : null;
+		openOwn({ key: id, result, shown: made.picture });
 	}
 
 	async function answer(picked: QuestionChoice[]): Promise<void> {
@@ -392,7 +419,7 @@
 {#snippet resultView(large: TimelineCard)}
 	<ResultView
 		card={large}
-		result={ownOpen?.picture ?? result}
+		result={ownOpen ? ownOpen.result : result}
 		loading={!ownOpen && (looking || thread.fetching) && !!chatId}
 		error={ownOpen ? null : (resultError ?? (thread.error ? S.loadFailed : null))}
 		onRetry={thread.error ? retryThread : undefined}
@@ -440,12 +467,15 @@
 							glides={mode === 'chat' && !split}
 							ready={chatReady}
 							picture={chatPicture}
+							cardPicture={timelinePicture}
+							{tint}
+							{beside}
 							answerId={shownAnswer?.id}
 							{picturedEmbed}
 							{source}
 							doneMeans={known?.doneMeans}
-							openedPicture={own?.picture.embedId}
-							onPicture={openResult}
+							openedPicture={own?.key}
+							onAnswerPicture={openAnswerPicture}
 							onMessagePicture={openPicture}
 							onFollowUp={followUp}
 						/>{/key}

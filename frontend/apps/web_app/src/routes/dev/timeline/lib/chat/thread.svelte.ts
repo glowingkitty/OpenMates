@@ -17,6 +17,7 @@ import { decryptArrayWithChatKey } from '@openmates/ui/src/services/cryptoServic
 import { fetchAuthenticatedChatMessageWindow } from '@openmates/ui/src/services/authenticatedChatMessageWindow';
 import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
 import { isBeingCreated, newestMessages } from '../data/chatContent';
+import { isReadable } from './readable';
 
 export interface ThreadMessage {
 	id: string;
@@ -95,7 +96,7 @@ let unlisten: (() => void) | null = null;
 let activeBefore: string | null = null;
 
 function toThread(m: Message): ThreadMessage | null {
-	if (typeof m.content !== 'string' || m.content.trim() === '') return null;
+	if (!isReadable(m.content)) return null;
 	const role = m.role === 'user' || m.role === 'assistant' ? m.role : 'system';
 	return {
 		id: m.message_id,
@@ -327,6 +328,9 @@ function listen(chatId: string, gen: number): () => void {
 		if (mine(detailOf(e))) void reload(chatId, gen);
 	};
 	window.addEventListener('chatUpdated', local);
+	const offKey = chatKeyManager.onKeyReady((ready) => {
+		if (ready === chatId) void reload(chatId, gen);
+	});
 	// An answer that began before the card was opened sends no start event, so the
 	// app's own list of running chats says it. Only a change counts: other chats
 	// starting or ending must not bring the line back after the last words arrived.
@@ -339,6 +343,7 @@ function listen(chatId: string, gen: number): () => void {
 	});
 	return () => {
 		offRunning();
+		offKey();
 		window.removeEventListener('chatUpdated', local);
 		for (const [name, fn] of handlers) chatSyncService.removeEventListener(name, fn);
 		for (const name of SYNC_EVENTS) chatSyncService.removeEventListener(name, onSync);

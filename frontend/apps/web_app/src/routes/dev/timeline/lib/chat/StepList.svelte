@@ -108,7 +108,7 @@
 										<div class="bx" data-testid="tl-step-found">{@render one(row, thing)}</div>
 									{/if}
 								{:else}
-									{#each found.shown as thing, n (thing.embedId ?? n)}
+									{#each found.shown as thing, n (n)}
 										<button
 											class="bpc"
 											class:wide={thing.look === 'video'}

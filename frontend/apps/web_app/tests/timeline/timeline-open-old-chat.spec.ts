@@ -59,6 +59,8 @@ test('timeline: which messages of an old chat are missing after scrolling up', a
 	const younger: FinishedChat[] = Array.from({ length: 6 }, (_, i) => numbered(`Short ${i + 1}`, 2, now - 8000 + i * 30));
 	await storeFinishedChats(first, [...chats, ...younger]);
 
+	// Both engines at once can fill the test machine's memory, and the run is lost without a result.
+	await first.goto('about:blank');
 	const browser: Browser = await launchWebkit();
 	const missing: Record<string, number[]> = {};
 	/** Chats that needed a second scroll: a reader would have met a gap. */

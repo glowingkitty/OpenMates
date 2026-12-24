@@ -13,10 +13,13 @@ const LARGE_PREVIEW = /\[!\]\(embed:[^)\n]*(?:\)|$)/g;
 const WORD_LINK = /\[([^\]\n]*)\]\(embed:([^)\s]+)\)/g;
 const LEFT_OVER = '\u0000';
 const PICTURE = 'image';
+const SKILL = /^app[-_]skill[-_]use$/;
 
 interface Shown {
 	/** The embed whose picture already stands above the words. */
 	pictured?: string;
+	/** An embed that may still become that picture; its place in the words stays closed until that is known. */
+	waits?: (embedId: string) => boolean;
 	/** Whether the result behind a link is on this device. */
 	isHere: (ref: string) => boolean;
 }
@@ -40,6 +43,18 @@ export function picturesOf(markdown: string): string[] {
 	return [...new Set(ids.map((e) => e?.id ?? ''))];
 }
 
+/** What stands in the words of an answer as a preview of its own: a page, code, a document. */
+export function writtenEmbeds(markdown: string): string[] {
+	const embeds = [...markdown.matchAll(JSON_BLOCK)].map((m) => embedOf(m[1]));
+	return [...new Set(embeds.flatMap((e) => (e && !SKILL.test(e.type) && e.type !== PICTURE ? [e.id] : [])))];
+}
+
+/** Before the picture above an answer is made: its last image or its page, map or chart, the later one, as it is then chosen. */
+export function expectedAbove(markdown: string, page: string | undefined): string | undefined {
+	const image = picturesOf(markdown).at(-1);
+	return image && page && markdown.lastIndexOf(page) > markdown.lastIndexOf(image) ? page : (image ?? page);
+}
+
 /** What the person wrote, without the pictures sent with it. */
 export const withoutPictures = (markdown: string): string =>
 	markdown
@@ -47,12 +62,13 @@ export const withoutPictures = (markdown: string): string =>
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
 
-export function shownWords(markdown: string, { pictured, isHere }: Shown): string {
+export function shownWords(markdown: string, { pictured, waits, isHere }: Shown): string {
 	return markdown
 		.replace(JSON_BLOCK, (block, json: string) => {
 			const embed = embedOf(json);
 			if (!embed) return block;
-			return /^app[-_]skill[-_]use$/.test(embed.type) || embed.type === PICTURE || embed.id === pictured ? LEFT_OVER : block;
+			const left = SKILL.test(embed.type) || embed.type === PICTURE || embed.id === pictured || waits?.(embed.id);
+			return left ? LEFT_OVER : block;
 		})
 		.replace(OPEN_SKILL_BLOCK, LEFT_OVER)
 		.replace(LARGE_PREVIEW, LEFT_OVER)

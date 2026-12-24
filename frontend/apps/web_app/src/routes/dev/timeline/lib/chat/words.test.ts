@@ -1,6 +1,6 @@
 // contract-test-file: tooling
 import { describe, expect, it } from 'vitest';
-import { picturesOf, shownWords, withoutPictures } from './words';
+import { expectedAbove, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
 
 const block = (type: string, id: string): string => '```json\n' + JSON.stringify({ type, embed_id: id }) + '\n```';
 const here = { isHere: () => true };
@@ -15,6 +15,27 @@ describe('pictures of a message', () => {
 		expect(picturesOf('Hello')).toEqual([]);
 		expect(withoutPictures('Hello')).toBe('Hello');
 	});
+});
+
+describe('what stands above an answer', () => {
+	const image = block('image', 'i');
+	const page = block('code', 'p');
+	it('is the one written later of its image and its page', () => {
+		expect(expectedAbove(`${image}\n\n${page}`, 'p')).toBe('p');
+		expect(expectedAbove(`${page}\n\n${image}`, 'p')).toBe('i');
+	});
+	it('is the last image, or the page, when there is only one kind', () => {
+		expect(expectedAbove(`${block('image', 'h')}\n\n${image}`, undefined)).toBe('i');
+		expect(expectedAbove(page, 'p')).toBe('p');
+		expect(expectedAbove('Hello', undefined)).toBeUndefined();
+	});
+});
+
+describe('previews the assistant wrote', () => {
+	const words = `${block('app_skill_use', 'a')}\n\n${block('image', 'i')}\n\nHere.\n\n${block('code', 'c')}\n\n${block('code', 'c')}`;
+	it('are found once, without results of skills and pictures', () => expect(writtenEmbeds(words)).toEqual(['c']));
+	it('stay out of the words until it is known what they are', () =>
+		expect(shownWords(words, { ...here, waits: (id) => id === 'c' })).toBe('Here.'));
 });
 
 describe('shownWords', () => {

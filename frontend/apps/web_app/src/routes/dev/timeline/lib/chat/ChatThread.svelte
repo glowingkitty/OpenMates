@@ -4,20 +4,20 @@
   "done means" points (ticked only when really checked), and under the newest answer the
   message actions and the existing follow-up suggestions. Message content is drawn by the
   existing content leaf ReadOnlyMessage, so embeds, questions and markdown look as the user
-  knows them. The picture of the newest answer stands between the question and the answer; it is
-  there from the first moment, keeps its place on the screen while the messages load, and opens
-  large when tapped. Until the question, the answer and its source have their final places only
-  that picture is seen; then they appear together and nothing moves any more. The page an answer names stands below its words. Results of app skills are
-  left out of the words.
+  knows them. Every answer has its own picture above its words, made from that answer alone; its
+  place is there from the first word on. The newest one is there from the first moment, keeps its
+  place on the screen while the messages load, and opens large when tapped. Until the question, the
+  answer and its source have their final places only that picture is seen; then they appear together
+  and nothing moves any more. The page an answer names stands below its words. Results of app skills
+  are left out of the words, and so is a page, map or chart that is the picture above them.
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { embedStore, ReadOnlyMessage, text } from '@repo/ui';
 	import Glyph from '../core/Glyph.svelte';
-	import type { DonePoint, TimelineCard } from '../core/types';
+	import type { CardPicture, DonePoint, TimelineCard } from '../core/types';
 	import { cardName, landed, openChatOf } from '../core/nav.svelte';
 	import type { AnswerSource } from '../card/answered';
-	import CardPic from '../timeline/CardPic.svelte';
 	import { setBarSmall } from '../input/inputState.svelte';
 	import { activityLine, appName, helperChats, tellsSteps, type HelperChat } from './activity';
 	import { loadOlder, retryThread, thread, type ThreadMessage } from './thread.svelte';
@@ -25,21 +25,27 @@
 	import { S } from './strings';
 	import StepList from './StepList.svelte';
 	import { hasSteps, stepsOf, type StepRow } from './stepRows';
+	import AnswerPlace from './AnswerPlace.svelte';
+	import type { MadePicture } from './answerPicture';
 	import ChatPicture from './ChatPicture.svelte';
 	import type { CardResult } from '../card/result';
-	import { picturesOf, shownWords, withoutPictures } from './words';
+	import { lookOf, type EmbedLook } from './embedLook';
+	import { expectedAbove, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
 
 	let {
 		card,
 		glides,
 		ready,
 		picture,
+		cardPicture,
+		tint,
+		beside,
 		answerId,
 		picturedEmbed,
 		source,
 		doneMeans,
 		openedPicture,
-		onPicture,
+		onAnswerPicture,
 		onMessagePicture,
 		onFollowUp
 	}: {
@@ -48,17 +54,22 @@
 		glides: boolean;
 		/** The picture, its answer and the source are known. */
 		ready: boolean;
-		/** The card has a picture for its answer. */
+		/** The chat has a finished answer, so the place of its picture is there before the messages are. */
 		picture: boolean;
-		/** The answer the picture and the source belong to; undefined until it is known. */
+		/** What the card shows on the timeline now, and the seed of its colour. */
+		cardPicture: CardPicture | undefined;
+		tint: string;
+		/** The answer whose result stands next to the chat; it has no picture here. */
+		beside: string | undefined;
+		/** The answer the result and the source belong to; undefined until it is known. */
 		answerId: string | undefined;
-		/** The embed shown as that picture; it is left out of the words. */
+		/** The embed shown as the picture of that answer; it is left out of the words. */
 		picturedEmbed: string | undefined;
 		source: AnswerSource | undefined;
 		doneMeans: DonePoint[] | undefined;
-		/** The picture of a message that is open or just closes; it glides instead of the answer's picture. */
+		/** The picture (a sent one by its embed, one of an answer by its message) that is open or just closes. */
 		openedPicture: string | undefined;
-		onPicture: () => void;
+		onAnswerPicture: (answerId: string | undefined, made: MadePicture | undefined) => void;
 		onMessagePicture: (picture: CardResult, url: string) => void;
 		onFollowUp: (text: string) => void;
 	} = $props();
@@ -69,6 +80,10 @@
 	let lastBox = { width: 0, height: 0, content: 0 };
 	let stuckToEnd = true;
 	const holds = (): boolean => opening && !!box;
+	/** This close to its end, the chat counts as read to the end. */
+	const END = 80;
+	/** Never away from its end, wherever it is scrolled to: it needs earlier messages without being asked. */
+	const tooShort = (list: HTMLElement): boolean => list.scrollHeight - list.clientHeight < END;
 
 	/** The messages are seen. */
 	let shown = $state(false);
@@ -79,27 +94,52 @@
 	/** This is created at the tap, so waiting for the picture to land adds nothing to the limit. */
 	const tapped = performance.now();
 	let latest = 0;
-	/** What stood there when the messages appeared. It keeps its place until there is a newer answer. */
-	let spot = $state.raw<{ newest: string | undefined; before: string | undefined; picture: boolean } | null>(null);
+	/** The answer whose picture was there first, once the messages have appeared. */
+	let spot = $state.raw<{ before: string | undefined } | null>(null);
 	const newestDone = $derived(thread.messages.findLast((m) => m.role === 'assistant' && !m.streaming)?.id);
-	const kept = $derived(spot && spot.newest === newestDone ? spot : null);
-	const hasPicture = $derived(kept ? kept.picture && picture : picture);
-	const pictured = $derived(hasPicture ? picturedEmbed : undefined);
+	const anchor = $derived(spot ? spot.before : newestDone);
 
 	/** The picture has landed. Building the messages takes long enough to stop it on its way. */
 	let arrived = $state(false);
 	void landed().then(() => (arrived = true));
 
-	type Item = { id: string; message?: ThreadMessage };
-	/** One list, so that the picture stays the same element while messages arrive around it. */
+	/** What the previews in the words are, by embed. */
+	let looks = $state.raw<Record<string, EmbedLook>>({});
+	/** What is left out of the words because it stands above them; it stays so when a newer result comes. */
+	let pictured = $state.raw<Record<string, string>>({});
+	$effect.pre(() => {
+		const next: Record<string, string> = {};
+		for (const m of thread.messages) {
+			if (m.role !== 'assistant' || m.streaming) continue;
+			const embed = writtenEmbeds(m.content).findLast((id) => looks[id]?.look === 'visual');
+			if (embed) next[m.id] = embed;
+		}
+		const main = answerId && picturedEmbed ? { [answerId]: picturedEmbed } : {};
+		untrack(() => {
+			const all = { ...next, ...pictured, ...main };
+			if (Object.keys(all).some((id) => all[id] !== pictured[id])) pictured = all;
+		});
+	});
+
+	type Item = { id: string; message?: ThreadMessage; place?: 'first' | 'more' };
+	/** One list, so that the first picture stays the same element while messages arrive around it. */
 	const items = $derived.by((): Item[] => {
-		const all: Item[] = (arrived ? thread.messages : []).map((m) => ({ id: m.id, message: m }));
-		if (!hasPicture) return all;
-		const before = kept ? kept.before : (answerId ?? newestDone);
-		const at = all.findIndex((i) => i.id === before);
-		all.splice(at < 0 ? all.length : at, 0, { id: 'picture' });
+		const all: Item[] = [];
+		let first = false;
+		for (const m of arrived ? thread.messages : []) {
+			if (m.role === 'assistant' && m.id !== beside) {
+				const isFirst = m.id === anchor;
+				first ||= isFirst;
+				all.push(isFirst ? { id: 'picture', message: m, place: 'first' } : { id: `p:${m.id}`, message: m, place: 'more' });
+			}
+			all.push({ id: m.id, message: m });
+		}
+		if (picture && !first && !spot) all.push({ id: 'picture', place: 'first' });
 		return all;
 	});
+	const unknownIn = (m: ThreadMessage): boolean => writtenEmbeds(m.content).some((id) => !looks[id]);
+	const unread = $derived(thread.messages.some((m) => m.role === 'assistant' && unknownIn(m)));
+	const newestPlace = $derived(items.findLast((i) => i.place)?.id);
 
 	/** The answers' words by message id; read again when an embed of this chat arrives. */
 	const answers = $derived.by(() => {
@@ -107,20 +147,29 @@
 		const isHere = (ref: string): boolean => !!embedStore.resolveByRef(decodeURIComponent(ref));
 		const shown: Record<string, string> = {};
 		for (const m of thread.messages) {
-			if (m.role === 'assistant') shown[m.id] = shownWords(m.content, { pictured: m.id === answerId ? pictured : undefined, isHere });
+			if (m.role !== 'assistant') continue;
+			const waits = (id: string): boolean => !looks[id] || (m.streaming && looks[id].look === 'visual');
+			shown[m.id] = shownWords(m.content, { pictured: pictured[m.id], waits, isHere });
 		}
 		return shown;
 	});
 
-	/** Pictures by message id: those a person sent, and those of an answer besides its main one. */
+	/** What really stands above an answer, once its picture is made; empty for its words. */
+	let above = $state.raw<Record<string, string>>({});
+	/** Pictures by message id: those a person sent, and those of an answer besides the one above it. */
 	const pictures = $derived.by(() => {
 		const found: Record<string, string[]> = {};
 		for (const m of thread.messages) {
 			const ids = picturesOf(m.content);
-			found[m.id] = m.role === 'assistant' && m.id === answerId ? ids.filter((id) => id !== pictured) : ids;
+			const taken = m.role === 'assistant' && m.id !== beside ? (above[m.id] ?? expectedAbove(m.content, pictured[m.id])) : undefined;
+			found[m.id] = ids.filter((id) => id !== taken);
 		}
 		return found;
 	});
+
+	function onMade(answer: string, from: string | undefined): void {
+		if (above[answer] !== (from ?? '')) above = { ...above, [answer]: from ?? '' };
+	}
 
 	/** Room above the picture for a question of two lines. */
 	const ABOVE = 92;
@@ -185,6 +234,33 @@
 		return () => (current = false);
 	});
 
+	$effect(() => {
+		void stepsKey;
+		void thread.embedTick;
+		const chatId = thread.chatId;
+		if (!chatId) return;
+		const reading = new AbortController();
+		const open = untrack(() =>
+			thread.messages
+				.filter((m) => m.role === 'assistant')
+				.flatMap((m) => writtenEmbeds(m.content).map((id) => ({ id, finished: !m.streaming })))
+				.filter(({ id }) => !looks[id]?.final)
+				.reverse()
+		);
+		for (const { id, finished } of open) {
+			lookOf(id, chatId, finished, reading.signal).then(
+				(look) => {
+					if (look && !reading.signal.aborted) looks = { ...looks, [id]: look };
+				},
+				(error: unknown) => {
+					console.error('[timeline/chat] reading what an answer contains failed', error);
+					if (!reading.signal.aborted) looks = { ...looks, [id]: { look: 'plain', final: false } };
+				}
+			);
+		}
+		return () => reading.abort();
+	});
+
 	let helpers = $state<HelperChat[]>([]);
 	let showHelpers = $state(false);
 	$effect(() => {
@@ -245,7 +321,7 @@
 		if (reading || !arrived) return;
 		reading = true;
 		try {
-			while (el && thread.hasOlder && (el.scrollHeight <= el.clientHeight || (shown && !holds() && !stuckToEnd && el.scrollTop < 200))) {
+			while (el && thread.hasOlder && (tooShort(el) || (shown && !holds() && !stuckToEnd && el.scrollTop < 200))) {
 				if (!(await loadOlder())) return;
 				await tick();
 			}
@@ -261,7 +337,7 @@
 		if (!shown) return remember(top);
 		// Only the user scrolling up lets go of the end. Words or pictures growing below do not,
 		// and neither does a new window size, where the browser itself moves the position up.
-		const atEnd = el.scrollHeight - top - el.clientHeight < 80;
+		const atEnd = el.scrollHeight - top - el.clientHeight < END;
 		const reflowed =
 			el.clientWidth !== lastBox.width ||
 			el.clientHeight !== lastBox.height ||
@@ -303,7 +379,7 @@
 	// Shows the messages once they are all there and their size has come to rest.
 	$effect(() => {
 		if (shown || !thread.loaded || !arrived) return;
-		const known = ready;
+		const known = ready && !unread;
 		latest ||= Math.max(tapped + SHOW_AT_LATEST_MS, performance.now() + REST_AT_LATEST_MS);
 		const moving = busy;
 		let size = -1;
@@ -313,7 +389,7 @@
 			rests = el.scrollHeight === size ? rests + 1 : 0;
 			size = el.scrollHeight;
 			// Earlier messages of a chat shorter than the screen come above the shown ones.
-			const filled = !!box || !thread.hasOlder || size > el.clientHeight;
+			const filled = !!box || !thread.hasOlder || !tooShort(el);
 			if ((known && filled && (moving || rests >= 2)) || performance.now() >= latest) show();
 			else frame = requestAnimationFrame(look);
 		};
@@ -322,9 +398,9 @@
 	});
 
 	function show(): void {
-		spot = { newest: newestDone, before: answerId ?? newestDone, picture };
+		spot = { before: newestDone };
 		// Without a picture there is nothing to hold in place.
-		if (!picture) opening = false;
+		if (!box) opening = false;
 		shown = true;
 	}
 
@@ -365,7 +441,7 @@
 			<span>{S.loadFailed}</span>
 			<button onclick={retryThread} data-testid="tl-chat-retry">{S.retry}</button>
 		</div>
-	{:else if thread.fetching && !hasPicture}
+	{:else if thread.fetching && !newestPlace}
 		<p class="sk ld" role="status" data-testid="tl-chat-loading">{S.loading}</p>
 	{:else if thread.loaded && thread.messages.length === 0}
 		<p class="sk" data-testid="tl-chat-empty">{S.empty}</p>
@@ -393,18 +469,16 @@
 		{/if}
 	{/snippet}
 
-	{#each items as { id, message: m } (id)}
-		{#if !m}
-			<button
-				class="pic tl-glide"
-				bind:this={box}
-				style:view-transition-name={glides && !openedPicture ? cardName(card.id, 'open') : undefined}
-				aria-label={S.showResult}
-				onclick={onPicture}
-				data-testid="tl-chat-picture"
-			>
-				<CardPic {card} />
-			</button>
+	{#snippet answerPlace(id: string, m: ThreadMessage | undefined, first: boolean)}
+		{@const key = m?.id ?? newestDone}
+		{@const glide = glides && (openedPicture ? openedPicture === key : id === newestPlace) ? cardName(card.id, 'open') : undefined}
+		{@const shared = { card, message: m, newest: id === newestPlace, cardPicture, tint, pictured: m && pictured[m.id], waiting: !!m && unknownIn(m), tick: thread.embedTick, glideName: glide, onOpen: (made: MadePicture | undefined) => onAnswerPicture(m?.id, made), onMade }}
+		{#if first}<AnswerPlace {...shared} base bind:el={box} />{:else}<AnswerPlace {...shared} base={false} />{/if}
+	{/snippet}
+
+	{#each items as { id, message: m, place: isPlace } (id)}
+		{#if isPlace || !m}
+			{@render answerPlace(id, m, isPlace === 'first')}
 		{:else if m.role === 'user'}
 			{@const said = withoutPictures(m.content)}
 			<div class="me" class:shows={pictures[m.id]?.length > 0} data-testid="tl-msg-user">
@@ -426,7 +500,7 @@
 						/>
 					</div>
 				{/if}
-				{#if answerId && !m.streaming && pictures[m.id]?.length > 0}<div class="more">{@render messagePictures(m)}</div>{/if}
+				{#if !m.streaming && pictures[m.id]?.length > 0}<div class="more">{@render messagePictures(m)}</div>{/if}
 				{#if source && m.id === answerId}
 					<a class="src" href={source.url} target="_blank" rel="noopener noreferrer" data-testid="tl-source">
 						<Glyph name="gl" size={16} width={2} />{source.name}
@@ -501,28 +575,8 @@
 		overflow-anchor: none;
 		position: relative;
 	}
-	.pic {
-		display: block;
-		width: 100%;
-		max-width: 520px;
-		aspect-ratio: 1.6;
-		position: relative;
-		overflow: hidden;
-		padding: 0;
-		border-radius: 16px;
-		box-shadow: inset 0 0 0 1px var(--line);
-		flex: none;
-	}
-	.pic > :global(.pic) {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		aspect-ratio: auto;
-		border-radius: inherit;
-	}
 	/* Laid out already, so that their places are final when they are seen. */
-	.waits > :global(:not(.pic, .gap, .err, .ld)) {
+	.waits > :global(:not(.anchor, .gap, .err, .ld)) {
 		visibility: hidden;
 		opacity: 0;
 	}
