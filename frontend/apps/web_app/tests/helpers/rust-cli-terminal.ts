@@ -48,10 +48,15 @@ function buildRustCli(testInfo?: TestInfo): string {
 	}
 	const targetDir = path.join(ROOT, 'target');
 	const started = Date.now();
+	// The release build runs beside the whole backend stack. On the 8 GB E2B
+	// runner one rustc per CPU took the sandbox to 7.7 GB and it stopped
+	// answering, so size the compiler jobs by free memory (about 1.5 GB each).
+	const jobs = process.env.CARGO_BUILD_JOBS
+		?? String(Math.max(1, Math.min(os.cpus().length, Math.floor(os.freemem() / (1.5 * 1024 ** 3)))));
 	const run = (command: string, args: string[], timeout: number) => {
 		const result = spawnSync(command, args, {
 			cwd: ROOT,
-			env: { ...process.env, CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: 'never' },
+			env: { ...process.env, CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: 'never', CARGO_BUILD_JOBS: jobs },
 			encoding: 'utf8',
 			timeout,
 			maxBuffer: 64 * 1024 * 1024
@@ -66,7 +71,7 @@ function buildRustCli(testInfo?: TestInfo): string {
 	run('rustup', ['toolchain', 'install', TOOLCHAIN, '--profile', 'minimal'], 300_000);
 	run('cargo', [`+${TOOLCHAIN}`, 'build', '--release', '--locked', '-p', 'openmates', '--bin', 'openmates', '--target-dir', targetDir], 2_400_000);
 	const binary = path.join(targetDir, 'release', 'openmates');
-	testInfo?.annotations.push({ type: 'rust-cli-build', description: `cargo release build ${Math.round((Date.now() - started) / 1000)}s` });
+	testInfo?.annotations.push({ type: 'rust-cli-build', description: `cargo release build ${Math.round((Date.now() - started) / 1000)}s, ${jobs} jobs` });
 	return binary;
 }
 
