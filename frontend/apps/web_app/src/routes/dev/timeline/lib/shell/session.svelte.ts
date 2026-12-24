@@ -1,0 +1,92 @@
+/**
+ * Sign-in and start of /dev/timeline, self-contained (the main page `routes/+page.svelte` is
+ * not mounted here). Mirrors its boot order without changing it:
+ *   local master key + profile -> optimistic auth, then the server check (`checkAuth`);
+ *   otherwise `initialize()`; IndexedDB + chat keys (`cryptoReady`) in parallel.
+ * The WebSocket connects by itself once `authStore.isAuthenticated` is true, and
+ * `chatSyncService` starts the phased sync when it connects, so nothing here re-implements
+ * transport or sync. Signed out: the existing login (`Login`) is shown unchanged.
+ */
+import { get } from 'svelte/store';
+import {
+	authStore,
+	checkAuth,
+	initialize,
+	cryptoReady,
+	getKeyFromStorage,
+	userProfile,
+	setAuthenticatedState,
+	forcedLogoutInProgress,
+	resetForcedLogoutInProgress,
+	chatSyncService
+} from '@repo/ui';
+
+export type Phase = 'checking' | 'signedOut' | 'signedIn';
+
+export const session = $state<{ phase: Phase; error: string | null }>({ phase: 'checking', error: null });
+
+// Referenced so the sync service is created before the socket opens (it listens for "open").
+void chatSyncService;
+
+async function hasLocalAuth(): Promise<boolean> {
+	const key = await getKeyFromStorage();
+	const profile = get(userProfile);
+	return Boolean(key && profile?.username);
+}
+
+let unsubscribe: (() => void) | null = null;
+
+function watchAuth(): void {
+	unsubscribe?.();
+	unsubscribe = authStore.subscribe((auth) => {
+		if (!auth.isInitialized) return;
+		if (!auth.isAuthenticated && session.phase === 'signedIn') session.phase = 'signedOut';
+	});
+}
+
+export async function boot(): Promise<void> {
+	session.phase = 'checking';
+	session.error = null;
+	try {
+		const local = await hasLocalAuth();
+		if (local) {
+			if (get(forcedLogoutInProgress)) resetForcedLogoutInProgress();
+			authStore.update((s) => ({ ...s, isAuthenticated: true, isInitialized: true }));
+		}
+		const auth = local ? checkAuth(undefined, true, true) : initialize();
+		const [ok] = await Promise.all([auth, local ? cryptoReady : Promise.resolve()]);
+		// A session without the master key on this device cannot decrypt anything: sign in again.
+		const signedIn = ok && (await hasLocalAuth());
+		if (signedIn) await cryptoReady;
+		session.phase = signedIn ? 'signedIn' : 'signedOut';
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error('[timeline] sign-in check failed:', error);
+		session.error = `Sign-in could not be checked: ${message}`;
+		session.phase = 'signedOut';
+	}
+	watchAuth();
+}
+
+interface LoginSuccessDetail {
+	user?: { id?: string; last_opened?: string };
+	inSignupFlow?: boolean;
+}
+
+/**
+ * Called by the existing login on success; same steps as ActiveChat's handler. A signup that
+ * is not finished continues in the app itself, so it opens there.
+ */
+export async function loginSucceeded(detail: LoginSuccessDetail): Promise<void> {
+	if (detail.inSignupFlow) {
+		window.location.href = '/';
+		return;
+	}
+	const { isInSignupProcess } = await import('@openmates/ui/src/stores/signupState');
+	if (get(isInSignupProcess)) isInSignupProcess.set(false);
+	const id = detail.user?.id;
+	if (id) userProfile.update((p) => ({ ...p, user_id: id }));
+	setAuthenticatedState();
+	await cryptoReady;
+	session.phase = 'signedIn';
+}

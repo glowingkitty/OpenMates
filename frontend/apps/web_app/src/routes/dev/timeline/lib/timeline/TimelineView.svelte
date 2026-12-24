@@ -1,9 +1,260 @@
 <!--
-  Placeholder entry of the timeline interface. The owning area replaces this file
-  (see ../../CONTRACT.md); the path and the props stay as the contract says.
+  TimelineView (entry, no props): the timeline of the current project filter with real chats.
+  Pages for All projects and every project side by side; a horizontal swipe slides the next
+  project in (neighbours are only rendered during the swipe). Scrolling fades the past, shows
+  the "Done earlier" / "Now" jump buttons and the date pill, lights the rail, and pages in older
+  chats near the top while keeping the view still.
 -->
 <script lang="ts">
-	import NotBuilt from '../core/NotBuilt.svelte';
+	import { onMount, tick } from 'svelte';
+	import { nav } from '../core/nav.svelte';
+	import Glyph from '../core/Glyph.svelte';
+	import { timeline, sectionsOf, loadOlder } from '../data/cards.svelte';
+	import { pages, pageIndex, slideTo, swipe, type Page } from '../shell/pages.svelte';
+	import TimelineList from './TimelineList.svelte';
+	import Rail from './Rail.svelte';
+	import { nowOffset, scrollToEl, topIn } from './jump';
+	import { pending } from '../shell/urlState';
+	import type { TimelineSections } from '../core/types';
+	import './timeline.css';
+
+	const lap = $derived(nav.device === 'laptop');
+	const list = $derived(pages());
+	const n = $derived(pageIndex(list));
+
+	function sectionsFor(p: Page): TimelineSections {
+		if (p.id === null) return timeline.sections;
+		return sectionsOf(timeline.all.filter((c) => c.project?.id === p.id));
+	}
+	const current = $derived(sectionsFor(list[n]));
+	const showNeighbours = $derived(swipe.dragging || swipe.animating);
+	const visible = $derived(
+		list
+			.map((p, i) => ({ p, i }))
+			.filter(({ i }) => i === n || (showNeighbours && Math.abs(i - n) === 1))
+	);
+
+	let sc: HTMLDivElement | undefined = $state();
+	let pagesEl: HTMLDivElement | undefined = $state();
+
+	// --- scroll effects (prototype `fxs`) ---
+	let toPast = $state(false);
+	let toNow = $state(false);
+	let nowAbove = $state(false);
+	let currentKey = $state<string | null>(null);
+	let dateLabel = $state('');
+	let dateOn = $state(false);
+	let atTop = $state(false);
+	let frame = 0;
+	let dateTimer: ReturnType<typeof setTimeout> | null = null;
+
+	const clamp = (v: number): number => Math.max(0, Math.min(1, v));
+
+	function fx(): void {
+		frame = 0;
+		if (!sc) return;
+		const y = sc.scrollTop;
+		const H = sc.clientHeight;
+		const lastDay = sc.querySelector('.dg:last-of-type');
+		const pb = lastDay ? topIn(sc, lastDay) + lastDay.getBoundingClientRect().height : 0;
+		const nowH = sc.querySelector('h2.nowh');
+		const nt = nowH ? topIn(sc, nowH) : 0;
+		const hero = sc.querySelector('.nowx');
+		const hb = hero ? topIn(sc, hero) + hero.getBoundingClientRect().height : nt + 60;
+		sc.style.setProperty('--past', String(0.42 + 0.58 * clamp((pb - y - 60) / 260)));
+		toPast = pb > 0 && nt - y > 250 && pb - y < 60;
+		nowAbove = y > hb - 90;
+		toNow = y + H < nt + 110 || nowAbove;
+		atTop = y < 8;
+		let key: string | null = null;
+		let label = '';
+		for (const h of sc.querySelectorAll<HTMLElement>('[data-day]')) {
+			if (topIn(sc, h) < y + 190) {
+				key = h.dataset.day ?? null;
+				label = h.dataset.label ?? '';
+			} else break;
+		}
+		currentKey = key;
+		if (key && key !== 'now' && key !== 'running' && y + H < nt + 110) {
+			dateLabel = label;
+			dateOn = true;
+			if (dateTimer) clearTimeout(dateTimer);
+			dateTimer = setTimeout(() => (dateOn = false), 900);
+		}
+		if (placed && y < 1200 && timeline.ready) void loadOlder({ auto: true });
+	}
+	function onScroll(): void {
+		if (!frame) frame = requestAnimationFrame(fx);
+	}
+
+	// --- keep the view still when older chats are added above ---
+	let anchor: { id: string; top: number } | null = null;
+	$effect.pre(() => {
+		void current;
+		if (!sc || !placed) return;
+		const y = sc.scrollTop;
+		const first = [...sc.querySelectorAll<HTMLElement>('[data-card-id]')].find(
+			(el) => topIn(sc as HTMLElement, el) >= y
+		);
+		anchor = first?.dataset.cardId ? { id: first.dataset.cardId, top: topIn(sc, first) - y } : null;
+	});
+	$effect(() => {
+		void current;
+		if (sc && placed && !moved) {
+			void placeAtNow();
+			return;
+		}
+		if (!sc || !anchor) return;
+		const a = anchor;
+		anchor = null;
+		const el = sc.querySelector(`[data-card-id="${CSS.escape(a.id)}"]`);
+		if (el) sc.scrollTop = topIn(sc, el) - a.top;
+		onScroll();
+	});
+
+	// --- first placement: Now at the top of the view (prototype `toDay`: 20 px) ---
+	let placed = $state(false);
+	/** Until the user moves, Now stays in place while sync adds chats above it. */
+	let moved = false;
+	const userMoves = (): void => {
+		moved = true;
+		pending.at = null;
+	};
+	async function placeAtNow(): Promise<void> {
+		await tick();
+		if (!sc) return;
+		const at = pending.at?.toLowerCase();
+		const asked = at
+			? [...sc.querySelectorAll<HTMLElement>('[data-label]')].find((h) =>
+					(h.dataset.label ?? '').toLowerCase().startsWith(at)
+				)
+			: undefined;
+		const target = asked ?? sc.querySelector('h2.nowh');
+		if (target) sc.scrollTop = Math.max(0, topIn(sc, target) - (asked ? 10 : nowOffset(lap)));
+		placed = true;
+		fx();
+	}
+	$effect(() => {
+		if (timeline.ready && !placed) void placeAtNow();
+	});
+	let lastProject: string | null | undefined;
+	$effect(() => {
+		const p = nav.project;
+		if (lastProject !== undefined && p !== lastProject) {
+			moved = false;
+			void placeAtNow();
+		}
+		lastProject = p;
+	});
+
+	function jumpNow(): void {
+		const nowH = sc?.querySelector('h2.nowh');
+		if (sc && nowH) scrollToEl(sc, nowH, nowOffset(lap));
+	}
+	function jumpPast(): void {
+		const last = sc?.querySelector('.dg:last-of-type');
+		if (!sc || !last) return;
+		const bottom = topIn(sc, last) + last.getBoundingClientRect().height;
+		const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		sc.scrollTo({ top: Math.max(0, bottom - sc.clientHeight + 130), behavior: reduce ? 'auto' : 'smooth' });
+	}
+
+	// --- horizontal swipe between projects ---
+	let start: { x: number; y: number; id: number } | null = null;
+	function down(e: PointerEvent): void {
+		if (swipe.animating || e.pointerType === 'mouse' || list.length < 2) return;
+		start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+	}
+	function move(e: PointerEvent): void {
+		if (!start || e.pointerId !== start.id || !pagesEl) return;
+		const dx = e.clientX - start.x;
+		const dy = e.clientY - start.y;
+		if (!swipe.dragging) {
+			if (Math.abs(dx) > 12 && Math.abs(dx) > 1.4 * Math.abs(dy)) {
+				swipe.dragging = true;
+				pagesEl.setPointerCapture(e.pointerId);
+			} else if (Math.abs(dy) > 12) {
+				start = null;
+				return;
+			} else return;
+		}
+		let k = -dx / pagesEl.clientWidth;
+		if ((n === 0 && k < 0) || (n === list.length - 1 && k > 0)) k *= 0.2;
+		swipe.k = k;
+	}
+	function up(): void {
+		if (!start) return;
+		start = null;
+		if (!swipe.dragging) return;
+		swipe.dragging = false;
+		const k = swipe.k;
+		slideTo(Math.abs(k) > 0.22 ? n + Math.sign(k) : n);
+	}
+
+	onMount(() => () => {
+		if (frame) cancelAnimationFrame(frame);
+		if (dateTimer) clearTimeout(dateTimer);
+	});
 </script>
 
-<NotBuilt what="Timeline" />
+<div
+	class="tlwrap"
+	role="presentation"
+	onwheelcapture={userMoves}
+	onpointerdowncapture={userMoves}
+	onkeydowncapture={userMoves}
+	data-testid="tl-timeline" data-ready={timeline.ready} data-count={timeline.all.length}
+	data-total={timeline.total}
+	data-complete={timeline.complete}
+>
+	<div class="jp tp">
+		<button class="pill2" class:on={toPast} data-testid="tl-jump-past" onclick={jumpPast}>
+			<Glyph name="up" size={18} /> Done earlier
+		</button>
+	</div>
+	<div class="date" class:on={dateOn} data-testid="tl-date-pill" aria-hidden={!dateOn}>{dateLabel}</div>
+
+	<div
+		class="pages"
+		bind:this={pagesEl}
+		role="presentation"
+		onpointerdown={down}
+		onpointermove={move}
+		onpointerup={up}
+		onpointercancel={up}
+	>
+		{#each visible as { p, i } (p.id ?? '__all')}
+			{#if i === n}
+				<div
+					class="sc"
+					bind:this={sc}
+					onscroll={onScroll}
+					data-testid="tl-scroll"
+					data-page={p.id ?? 'all'}
+					style:transform="translateX({(i - n - swipe.k) * 100}%)"
+				>
+					<div class="in">
+						{#if timeline.error}<p class="status" role="alert" data-testid="tl-error">{timeline.error}</p>{/if}
+						{#if !timeline.ready}
+							<p class="empty" data-testid="tl-loading">Loading your chats…</p>
+						{:else}
+							<TimelineList sections={current} current={true} {lap} />
+						{/if}
+					</div>
+				</div>
+			{:else}
+				<div class="sc" aria-hidden="true" style:transform="translateX({(i - n - swipe.k) * 100}%)">
+					<div class="in"><TimelineList sections={sectionsFor(p)} current={false} {lap} /></div>
+				</div>
+			{/if}
+		{/each}
+	</div>
+
+	<div class="jp">
+		<button class="pill2" class:on={toNow} class:u={!nowAbove} data-testid="tl-jump-now" onclick={jumpNow}>
+			<Glyph name="up" size={18} /> Now
+		</button>
+	</div>
+
+	<Rail scroller={sc} sections={current} {lap} {currentKey} {atTop} />
+</div>

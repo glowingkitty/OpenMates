@@ -1,0 +1,601 @@
+/*
+ * Timeline view: day headings, card grids, small/past/large cards, the line on the left,
+ * its list, jump buttons and the date pill. Values, structure and timings from
+ * docs/design-concepts/timeline-2026-12/source/src.html with its later rules folded in.
+ * Scoped under .tl-root; colours via tokens.css variables or custom properties.
+ */
+.tl-root {
+	--tl-pic-edge: inset 0 0 0 1px rgba(20, 25, 50, 0.08);
+	--tl-qm: #c84a12;
+	--tl-on-dark: #fff;
+	--tl-pill-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+	--tl-rp-shadow: 0 18px 60px rgba(20, 28, 60, 0.36);
+	--tl-pop-shadow: 0 14px 34px rgba(38, 52, 110, 0.32);
+	--tl-pb-a: #4867cd;
+	--tl-pb-b: #7ea3ff;
+}
+
+.tl-root .tlv h2 {
+	font-size: 14px;
+	font-weight: 500;
+	color: var(--mut);
+	padding: 22px 2px 8px;
+}
+.tl-root .tlv h2.big {
+	font-size: 20px;
+	font-weight: 700;
+	color: var(--ink);
+	padding: 26px 2px 12px;
+}
+.tl-root .tlv h2 .hi {
+	opacity: 0.85;
+}
+.tl-root .tlv h2.big .hi {
+	vertical-align: -2px;
+}
+.tl-root.lap .tlv h2.nowh.withhero {
+	width: 640px;
+	margin: 0 auto;
+}
+.tl-root .tlv h3 {
+	font-size: 15px;
+	font-weight: 600;
+}
+.tl-root .tlv .empty {
+	color: var(--mut);
+}
+
+/* day groups are skipped by layout and paint while off screen (200+ chats stay smooth) */
+.tl-root .tlv .dg {
+	content-visibility: auto;
+	/* exact height from the number of card rows, so jumps and the scroll position are right */
+	--row: calc((100vw - 58px) / 3.2 + 32px);
+	contain-intrinsic-size: auto calc(49px + var(--rows, 1) * var(--row) + (var(--rows, 1) - 1) * 18px);
+}
+.tl-root.lap .tlv .dg {
+	--row: calc(418px / 1.6 + 32px);
+	contain-intrinsic-size: auto calc(49px + var(--rows, 1) * var(--row) + (var(--rows, 1) - 1) * 26px);
+}
+
+.tl-root .tlv .g {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 18px 12px;
+}
+.tl-root.lap .tlv .g {
+	gap: 26px 24px;
+}
+.tl-root .tlv .run {
+	gap: 20px 14px;
+}
+.tl-root.lap .tlv .run {
+	gap: 26px 24px;
+}
+
+/* picture */
+.tl-root .pic {
+	display: block;
+	width: 100%;
+	aspect-ratio: 1.6;
+	background-size: cover;
+	background-position: center;
+	border-radius: 16px;
+	position: relative;
+	box-shadow: var(--tl-pic-edge);
+	flex: none;
+	overflow: hidden;
+}
+.tl-root .pic.none {
+	background: var(--btn);
+	color: var(--bi);
+	display: grid;
+	place-items: center;
+	align-content: center;
+	gap: 10px;
+	padding: 12px 16px;
+	text-align: center;
+}
+.tl-root .pic.none .ic {
+	width: 44px;
+	height: 44px;
+	border-radius: 13px;
+}
+.tl-root .pic.none .gl {
+	opacity: 0.7;
+}
+.tl-root .pic.none b {
+	font-weight: 600;
+	font-size: 15px;
+	line-height: 1.25;
+	color: var(--ink);
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+/* card text row */
+.tl-root .tlv .c {
+	display: block;
+	width: 100%;
+	transition: opacity 0.3s;
+}
+.tl-root .tlv .t {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin-top: 8px;
+}
+.tl-root .tlv .t > div {
+	flex: 1;
+}
+.tl-root .tlv .ic {
+	width: 24px;
+	height: 24px;
+	border-radius: 7px;
+}
+.tl-root .tlv .g .c .t h3 {
+	font-size: 14.5px;
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.tl-root .tlv .past {
+	opacity: var(--past, 0.5);
+	transition: opacity 0.2s;
+}
+.tl-root .tlv .past .t h3 {
+	font-weight: 500;
+	font-size: 14px;
+}
+.tl-root .tick {
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: var(--okb);
+	color: var(--ok);
+	display: grid;
+	place-items: center;
+	flex: none;
+}
+.tl-root .dots {
+	display: inline-flex;
+	gap: 3px;
+}
+.tl-root .dots i {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--dot);
+	animation: tl-b 1.2s infinite;
+}
+.tl-root .dots i:nth-child(2) {
+	animation-delay: 0.18s;
+}
+.tl-root .dots i:nth-child(3) {
+	animation-delay: 0.36s;
+}
+@keyframes tl-b {
+	0%,
+	60%,
+	100% {
+		transform: none;
+		opacity: 0.45;
+	}
+	30% {
+		transform: translateY(-4px);
+		opacity: 1;
+	}
+}
+.tl-root .tlv .c .t .dots {
+	width: 26px;
+	justify-content: center;
+	flex: none;
+}
+.tl-root .qm {
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--tl-qm);
+	color: var(--tl-on-dark);
+	font-weight: 700;
+	font-size: 14px;
+	display: grid;
+	place-items: center;
+	flex: none;
+	font-style: normal;
+}
+.tl-root .tlv .qn .pic {
+	box-shadow: 0 0 0 3px var(--askb);
+}
+
+/* the large card under Now */
+.tl-root .hero {
+	background: var(--card);
+	border-radius: 28px;
+	box-shadow: var(--sh);
+	padding: 10px;
+	width: 100%;
+}
+.tl-root .hero .rg {
+	position: relative;
+	display: block;
+	width: 100%;
+}
+.tl-root .hero .rg .pic {
+	border-radius: 20px;
+}
+.tl-root .hero .t {
+	padding: 4px 4px 2px 8px;
+	gap: 12px;
+	margin-top: 9px;
+}
+.tl-root .hero .t .ic {
+	width: 36px;
+	height: 36px;
+	border-radius: 11px;
+}
+.tl-root .hero h3 {
+	font-size: 18px;
+}
+.tl-root .hero p {
+	font-size: 15px;
+	color: var(--mut);
+}
+.tl-root .hero .w {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+.tl-root .hero .ni {
+	display: flex;
+	gap: 7px;
+	align-items: center;
+	color: var(--askt);
+	font-weight: 600;
+}
+.tl-root .hero .ni .qm {
+	width: 20px;
+	height: 20px;
+	font-size: 13px;
+}
+.tl-root .chatb {
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+	background: var(--btn);
+	color: var(--bi);
+	display: grid;
+	place-items: center;
+	flex: none;
+}
+.tl-root .pb {
+	height: 6px;
+	border-radius: 3px;
+	background: var(--line);
+	margin: 11px 8px 4px;
+	overflow: hidden;
+}
+.tl-root .pb i {
+	display: block;
+	height: 100%;
+	border-radius: 3px;
+	background: linear-gradient(90deg, var(--tl-pb-a), var(--tl-pb-b));
+}
+.tl-root.lap .hero {
+	display: block;
+	padding: 12px;
+	width: 640px;
+	margin: 0 auto;
+}
+.tl-root.lap .hero .t {
+	margin-top: 9px;
+	padding: 3px 4px 2px 8px;
+}
+.tl-root.lap .pb {
+	margin: 10px 8px 3px;
+}
+.tl-root.lap .hero .pic {
+	aspect-ratio: 1.78;
+}
+
+/* chosen on the line: pops, the others fade */
+.tl-root .look .c:not(.pop) {
+	opacity: 0.35;
+}
+.tl-root .look .past {
+	opacity: 1 !important;
+}
+.tl-root .pop {
+	animation: tl-pp 1.2s cubic-bezier(0.3, 1.5, 0.5, 1);
+	position: relative;
+	z-index: 3;
+}
+.tl-root .pop .pic {
+	box-shadow: var(--tl-pop-shadow);
+}
+@keyframes tl-pp {
+	0%,
+	100% {
+		transform: none;
+	}
+	25%,
+	70% {
+		transform: scale(1.09);
+	}
+}
+
+/* older chats */
+.tl-root .tlv .older {
+	display: flex;
+	justify-content: center;
+	padding: 18px 0 4px;
+	color: var(--mut);
+	font-size: 14px;
+	min-height: 44px;
+}
+.tl-root .tlv .older button {
+	height: 44px;
+	border-radius: 22px;
+	padding: 0 18px;
+	background: var(--btn);
+	color: var(--bi);
+	font-weight: 600;
+	font-size: 15px;
+}
+
+/* jump buttons */
+.tl-root .jp {
+	position: relative;
+	height: 0;
+	z-index: 6;
+	display: flex;
+	justify-content: center;
+	flex: none;
+}
+.tl-root .pill2 {
+	position: absolute;
+	bottom: 10px;
+	height: 44px;
+	border-radius: 22px;
+	background: var(--ink);
+	color: var(--bg);
+	padding: 0 18px 0 14px;
+	display: flex;
+	gap: 7px;
+	align-items: center;
+	font-weight: 600;
+	font-size: 15px;
+	box-shadow: var(--tl-pill-shadow);
+	opacity: 0;
+	transform: translateY(10px) scale(0.94);
+	pointer-events: none;
+	transition: 0.25s;
+	white-space: nowrap;
+}
+.tl-root .pill2.on {
+	opacity: 1;
+	transform: none;
+	pointer-events: auto;
+}
+.tl-root .tp .pill2 {
+	bottom: auto;
+	top: 10px;
+	transform: translateY(-10px) scale(0.94);
+}
+.tl-root .tp .pill2.on {
+	transform: none;
+}
+.tl-root .pill2.u svg {
+	transform: rotate(180deg);
+}
+
+/* date pill while moving through the past */
+.tl-root .date {
+	position: absolute;
+	left: 50%;
+	top: 76px;
+	transform: translate(-50%, -8px);
+	background: var(--ink);
+	color: var(--bg);
+	border-radius: 16px;
+	padding: 7px 15px;
+	font-size: 14px;
+	font-weight: 600;
+	opacity: 0;
+	transition: 0.25s;
+	z-index: 7;
+	pointer-events: none;
+	white-space: nowrap;
+}
+.tl-root .date.on {
+	opacity: 1;
+	transform: translate(-50%, 0);
+}
+
+/* the line on the left */
+.tl-root .rail {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: var(--tl-bottom, 196px);
+	width: 26px;
+	padding: 78px 0 6px 6px;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	z-index: 8;
+	touch-action: none;
+	cursor: pointer;
+	transition: 0.2s;
+}
+.tl-root .rail::before {
+	content: '';
+	position: absolute;
+	left: 4px;
+	top: 0;
+	bottom: 0;
+	width: 2px;
+	background: linear-gradient(transparent, var(--tl-rail-tick) 70px);
+}
+.tl-root .rail.end::before {
+	top: 76px;
+	background: var(--tl-rail-tick);
+}
+.tl-root .rail i {
+	flex: none;
+	width: 7px;
+	height: 2px;
+	background: var(--tl-rail-tick);
+	border-radius: 0 2px 2px 0;
+	transition: 0.2s;
+}
+.tl-root .rail i.i {
+	width: 9px;
+}
+.tl-root .rail i.d,
+.tl-root .rail i.m {
+	width: 14px;
+	background: var(--tl-rail-strong);
+}
+.tl-root .rail i.on1.d {
+	width: 15px;
+	background: var(--tl-rail-on);
+	height: 4px;
+}
+.tl-root.lap .rail {
+	left: 14px;
+	bottom: var(--tl-bottom, 150px);
+	padding-top: 84px;
+	width: 44px;
+}
+.tl-root.lap .rail i {
+	width: 11px;
+}
+.tl-root.lap .rail i.d,
+.tl-root.lap .rail i.m {
+	width: 22px;
+}
+.tl-root.lap .rail i.on1.d {
+	width: 28px;
+}
+
+.tl-root .rp {
+	position: absolute;
+	left: 28px;
+	top: 70px;
+	bottom: var(--tl-bottom, 196px);
+	width: 262px;
+	background: var(--card);
+	border-radius: 24px;
+	padding: 10px;
+	box-shadow: var(--tl-rp-shadow);
+	z-index: 9;
+	opacity: 0;
+	pointer-events: none;
+	transition: 0.18s;
+	touch-action: none;
+	transform: translateX(-14px);
+	display: flex;
+	flex-direction: column;
+}
+.tl-root .rp.on {
+	opacity: 1;
+	transform: none;
+	pointer-events: auto;
+}
+.tl-root.lap .rp {
+	left: 52px;
+	width: 300px;
+	bottom: var(--tl-bottom, 150px);
+}
+.tl-root .rp button {
+	display: flex;
+	gap: 11px;
+	align-items: center;
+	width: 100%;
+	flex: 1;
+	min-height: 0;
+	max-height: 64px;
+	border-radius: 13px;
+	padding: 0 9px 0 5px;
+	font-size: 14.5px;
+	font-weight: 500;
+}
+.tl-root .rp button > span:not(.pic) {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.tl-root .rp .h {
+	color: var(--mut);
+	font-size: 14px;
+	padding-left: 9px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.tl-root .rp .pic {
+	width: 50px;
+	border-radius: 7px;
+}
+.tl-root .rp .pic.none {
+	padding: 0;
+}
+.tl-root .rp .pic.none b {
+	display: none;
+}
+.tl-root .rp .pic.none .ic {
+	width: 22px;
+	height: 22px;
+	border-radius: 7px;
+}
+.tl-root .rp em {
+	margin-left: auto;
+	font-style: normal;
+	color: var(--mut);
+	font-size: 13px;
+	font-weight: 400;
+}
+.tl-root .rp button:hover,
+.tl-root .rp .sel {
+	background: var(--btn);
+	color: var(--bi);
+}
+.tl-root .rp .rmo {
+	color: var(--bi);
+	border-bottom: 1.5px solid var(--line);
+	border-radius: 0;
+	margin-bottom: 5px;
+	justify-content: space-between;
+}
+
+/* inside the timeline view wrapper (below the top bar, above the bottom area) */
+.tl-root .tlwrap {
+	flex: 1;
+	min-height: 0;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+}
+.tl-root .tlwrap .rail {
+	bottom: 0;
+	padding-top: 14px;
+}
+.tl-root .tlwrap .rail.end::before {
+	top: 12px;
+}
+.tl-root .tlwrap .rp {
+	top: 6px;
+	bottom: 6px;
+}
+.tl-root .tlwrap .date {
+	top: 12px;
+}
+.tl-root .pages > .sc {
+	will-change: transform;
+}
+.tl-root .tlv .tail {
+	height: 30px;
+}
