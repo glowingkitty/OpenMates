@@ -12,9 +12,8 @@ summary:
       live: 4
       partial: 22
       failing: 54
-      not_run: 19
+      not_run: 20
       implemented: 18
-      unverified: 1
       not_planned: 19
     apple:
       tested: 11
@@ -16368,17 +16367,18 @@ features:
   assertions: 6
   surfaces:
     web:
-      status: unverified
-      source: intent
+      status: not_run
+      source: tests
       intent: unverified
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
-        missing: 6
+        not_run: 3
+        missing: 3
         counted: 6
       key_tests: []
-      e2e_tests: []
+      e2e_tests:
+      - frontend/apps/web_app/tests/real-inference-timeline-card-details.spec.ts
       key_unit_tests: []
       unit_test_files: 0
     apple:

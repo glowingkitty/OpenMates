@@ -37,6 +37,7 @@ def profile():
     "real-inference-cli-project-inline-context.spec.ts",
     "real-inference-agentic-coding-look.spec.ts",
     "real-inference-agentic-coding-look-machine.spec.ts",
+    "real-inference-timeline-card-details.spec.ts",
     "real-inference-tui-artifact-steering.spec.ts",
     "real-inference-tui-chat-processing.spec.ts",
 ])
