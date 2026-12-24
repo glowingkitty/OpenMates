@@ -151,3 +151,69 @@ Own address on the development server so it opens on real devices. The dev API a
 - Opened question: a normal chat with the person's message once. The large "Your question / Looking it up" card is only for the timeline.
 - Rules for a picture: canvas 1000 x 625 (16:10), scaled to the card. The answer is the one huge thing (90 to 190 px). Smallest text 28 px, about 25 words at most. Font Lexend Deca. Colours from the subject, different each time; no boxes in boxes, no small grey text. Only looked-up or given facts; scales and sums are computed. A found photo names its source; a real photo, video, map or app result that answers better wins. Text alternative for screen readers. No outside requests from the HTML.
 - Card flow: at once the question set large, title "Your question", line "Looking it up"; then the picture with a soft change, a short title, one line with a tick. Opened: the question as a bubble, the picture, one to three sentences, the source.
+
+## Version 13 additions: message bubbles and private details (owner approved 24 Dec 2026)
+
+Approved by the owner on 24 Dec 2026. These points replace older rules on the same subjects, including the notice above the field. Copy the code as drawn; do not reinterpret it. Where a drawing is missing, ask for one before building.
+
+### Part 1: message bubbles
+
+- 1.1 New chat on the timeline, from sending until the answer has its picture: the card's picture is the person's own message as a chat bubble (not large plain text, no heading "Your question"). Title: the short chat title as soon as it exists. Line below: dots plus "Looking it up" or what is really happening. When the picture arrives it replaces the bubble with the usual soft change, no jump in size.
+- 1.2 A finished chat WITHOUT a picture of its own must never show the start of the ANSWER as if it were a message (today: "The capital of Germany is Berlin", "Many people did, and each of them built on others"). Until the visual for every answer is there: show the person's first message as the bubble.
+- 1.3 Long messages: at most three lines, then dots. Never smaller type.
+- 1.4 Existing chat that already has a picture: a new message is NOT shown on the card. The picture stays; only the line below changes ("Working on your reply").
+- 1.5 Opened chat: the person's message is a bubble on the right with a tail at the bottom right. The ANSWER now has its own bubble on the left with a tail at the bottom left: picture at the top, then text, source, and the row of small actions, all inside. No "OpenMates" name, no icon, no face above it.
+- 1.6 The tail is a real tail, not only a smaller corner. Same on phone, iPad and laptop; on wide screens the answer bubble is at most 760 px wide, the person's bubble at most 560 px. Dark mode: person's bubble #2b3a6b with light text, answer bubble = card colour, tails in the same colour as their bubble.
+
+
+CSS as drawn (light):
+
+```css
+/* card picture while waiting */
+.bubble-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;padding:16px 26px 16px 16px;background:#eef2fd;border-radius:inherit}
+.bubble-me{position:relative;background:#d9e2fc;color:#17191e;border-radius:22px;padding:13px 17px;max-width:92%;font-size:16.5px;line-height:1.5;text-align:left;font-weight:400}
+.bubble-me .clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.bubble-me::after{content:"";position:absolute;right:-8px;bottom:0;width:26px;height:22px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 22'%3E%3Cpath d='M0 0h18c0 10 2 17 8 21.500q-2 .5-5 .5H0z' fill='%23d9e2fc'/%3E%3C/svg%3E") no-repeat}
+/* opened chat */
+.bubble-answer{position:relative;background:#fff;border-radius:22px;padding:14px 14px 10px;margin:0 14px 0 8px;box-shadow:0 1px 0 #e3e6f0,0 4px 18px rgba(38,52,110,.09);display:flex;flex-direction:column;gap:12px}
+.bubble-answer::before{content:"";position:absolute;left:-8px;bottom:0;width:26px;height:22px;transform:scaleX(-1);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 22'%3E%3Cpath d='M0 0h18c0 10 2 17 8 21.500q-2 .5-5 .5H0z' fill='%23ffffff'/%3E%3C/svg%3E") no-repeat}
+.bubble-answer p{margin:0;font-size:17px;line-height:1.5}
+.bubble-answer .picture{border-radius:16px;overflow:hidden;aspect-ratio:1.62}
+.bubble-answer .source{color:#3450b8;font-size:14.5px;font-weight:500}
+```
+
+
+### Part 2: private details while typing
+
+This replaces the box above the field completely.
+
+- 2.1 No box, no buttons above the field, no "Keep all", no "Not sent yet: 2 more items found".
+- 2.2 Found private details are marked softly inside the text field while typing. One quiet line under the text, above the buttons: shield icon plus "3 private details hidden from the AI" ("1 private detail hidden from the AI"). Nothing found: no line.
+- 2.3 Send works at once, one tap. If the on-device check finds something only at the moment of sending, it is hidden, the message goes out, and the mark shows in the sent bubble. So nothing is hidden unseen, and nothing leaves the device in the clear: sending still waits for the finished check, exactly as today, and if the check cannot run, the existing behaviour stays. Do not loosen the check itself. The rule "send stops and needs a second tap" ends for the timeline only; the current app stays unchanged.
+- 2.4 Tap a marked word: a small menu directly above the word, not covering it, with "Share this time" (eye icon) and "Never hide this name" (tick icon; "this address", "this number" to match). They are the existing "Keep this" and "Never flag this word". A marked word in an already sent bubble only shows that it was hidden.
+- 2.5 The sent bubble keeps the soft marks.
+
+CSS as drawn:
+
+```css
+.private{background:#ffe9a6;color:#2b2410;border-radius:7px;padding:1px 6px 2px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.private.open{background:#ffd76a;box-shadow:0 0 0 2px #17191e}
+.private-line{display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:500;color:var(--mut,#565b66);margin:8px 0 10px}
+.private-line svg{color:#7a5a00} /* 19px shield: M12 3l7.5 3v5.5c0 4.500-3 8-7.500 9.500-4.500-1.500-7.500-5-7.500-9.500V6z */
+.private-menu{position:absolute;z-index:60;background:var(--card);border-radius:22px;box-shadow:0 18px 50px rgba(20,28,60,.32);padding:7px;width:262px}
+.private-menu>*{display:flex;gap:12px;align-items:center;padding:12px 13px;font-size:16px;font-weight:500}
+.private-menu>*+*{border-top:1px solid var(--line)}
+```
+
+
+- 2.6 FAMOUS NAMES ARE NOT PRIVATE (his decision). "When was Albert Einstein born?" must mark nothing.
+- The model (Redact) only knows its fixed labels and cannot be told this, so it is a step AFTER the model, in the shared Rust merge (web_pii.rs), with the TypeScript twin kept equal: a list of well-known people on the device, a few thousand names, looked up as a set. The text never leaves the device for this.
+- List: public data with a free licence (Wikidata, CC0), people with articles in many languages, historical and living; first name plus surname, and single names only when unmistakable (Einstein, Mozart, Cleopatra). Leave out names that are also very common private names. Note source and licence in the repo.
+- A listed name IS still marked when the message points to a private person: words such as "my", "our", "mein", "meine" with a relation (doctor, landlord, boss, neighbour, teacher, friend ...) next to it, or a phone number, email or street address in the same message. When in doubt: mark it.
+- Only names are affected. Emails, numbers, addresses, keys and secrets are checked exactly as before. City names alone stay unmarked, as today.
+- Put it behind the timeline first; the current app stays unchanged until Marco says otherwise.
+- Tests, few and quick: Einstein question marks nothing; "my doctor Albert Einstein" marks the name; "Sabine Koch, 0151 2345678" marks both; a surname such as "Müller" alone stays marked; English and German.
+
+### Not decided yet
+
+The area when nothing is running (no "Now" section, idea cards under "For you") and the first steps for new accounts are not approved: do not build them. Only this may go already: when nothing runs, leave out the "Now" heading and the text "Nothing is running here."; "Next" and "For you" move up.
