@@ -19,4 +19,4 @@ rh_compare "$REH_RESULTS/rehearsal-digests-before.json" "$REH_RESULTS/rehearsal-
 jq -n --argjson rc "$RH_RC" --argjson seconds "$RH_SECONDS" --argjson ok "$compare_ok" \
   --arg code "$(rh_status .failureCode)" --slurpfile compare "$REH_RESULTS/rehearsal-rollback-compare.json" \
   '{update_exit_code: $rc, update_s: $seconds, failure_code: $code, backend_restored_to_directus: true, cms_running: true, api_health: 200, digests_equal: $ok, compare: $compare[0]}' > "$REH_RESULTS/rehearsal-rollback.json"
-$compare_ok
+rh_record_compare rollback "$compare_ok"

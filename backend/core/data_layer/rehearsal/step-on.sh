@@ -44,4 +44,4 @@ jq -n --argjson seconds "$healthy_seconds" --argjson rc "$RH_RC" --argjson polls
   --argjson ok "$compare_ok" --arg dump "$(basename "$dump")" --slurpfile compare "$REH_RESULTS/rehearsal-on-compare.json" \
   '{update_exit_code: $rc, update_to_healthy_s: $seconds, health_polls: $polls, failed_polls: $failed, longest_failed_stretch_s: $longest, cms_running: false, data_layer_running: true, api_health: 200, cutover_marker: true, backup_dump: $dump, backup_listable: true, digests_equal: $ok, compare: $compare[0]}' > "$REH_RESULTS/rehearsal-on.json"
 jq -c . "$REH_RESULTS/rehearsal-on.json"
-$compare_ok
+rh_record_compare on "$compare_ok"

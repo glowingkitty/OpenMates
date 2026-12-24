@@ -28,4 +28,4 @@ rh_compare "$REH_RESULTS/rehearsal-digests-before.json" "$REH_RESULTS/rehearsal-
 jq -n --argjson rc "$RH_RC" --argjson seconds "$RH_SECONDS" --argjson ok "$compare_ok" --argjson mig "$migrations_after" --arg profiles "$profiles_now" --arg sw "$services_without" --arg sd "$services_with" \
   --slurpfile compare "$REH_RESULTS/rehearsal-off-compare.json" \
   '{compose_profiles: $profiles, compose_profiles_unchanged: true, services_without_directus_profile: ($sw | split(",")), services_with_directus_profile: ($sd | split(",")), update_exit_code: $rc, update_s: $seconds, cms_running: true, data_layer_running: false, cutover_marker: false, migration_rows: $mig, digests_equal: $ok, compare: $compare[0]}' > "$REH_RESULTS/rehearsal-off.json"
-$compare_ok
+rh_record_compare off "$compare_ok"

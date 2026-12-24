@@ -50,8 +50,18 @@ rh_status() { jq -r "$1" "$REH_STATUS"; }
 # Per-table row count and order-independent checksum, the same formula as the
 # cutover (sum of the first 64 bits of md5(row::text)). Rehearsal-owned subsets
 # are compared for the tables the running CMS writes to by itself.
+# The app's workers run between snapshots, so three tables change by design:
+# - health_events only grows: every row of the first snapshot must stay identical.
+# - chat_message_archive_segments: the archiver adds segments and advances their
+#   lifecycle; every first-snapshot row must keep its identity, owner and range.
+# - personal_privacy_generations: each schema setup starts a new epoch and resets the
+#   counter (migrate_personal_privacy_generation.sql); the owners must be the same.
+# The cutover's own check stops the writers first and stays strict for all of them.
 rh_digests() { # output.json
-  local tables sql="" t where cols row colfile="$REH_RESULTS/rehearsal-columns-before.txt"
+  local tables sql="" t where cols row colfile="$REH_RESULTS/rehearsal-columns-before.txt" idfile="$REH_RESULTS/rehearsal-ids-before.txt"
+  if [ ! -e "$idfile" ]; then
+    rh_psql -At -c "SELECT 'health_events|' || id FROM health_events UNION ALL SELECT 'chat_message_archive_segments|' || id FROM chat_message_archive_segments" > "$idfile"
+  fi
   # The first snapshot fixes each table's columns; later ones hash only those,
   # as the cutover does, so a column added by a migration is not a data change.
   if [ ! -s "$colfile" ]; then
@@ -60,6 +70,10 @@ rh_digests() { # output.json
   tables="$(rh_psql -At -c "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1")"
   for t in $tables; do
     cols="$(awk -F'|' -v t="$t" '$1 == t { print $2 }' "$colfile")"
+    case "$t" in
+      personal_privacy_generations) cols="owner_hash" ;;
+      chat_message_archive_segments) cols="id,chat_id,chat_hash,hashed_user_id,hashed_team_id,checkpoint_id,source_message_ids,start_timestamp,start_message_id,end_timestamp,end_message_id,created_at" ;;
+    esac
     if [ -n "$cols" ]; then
       row="ROW($(printf '%s' "$cols" | sed -E 's/([A-Za-z0-9_]+)/t."\1"/g; s/,/, /g'))::text"
     else
@@ -68,6 +82,8 @@ rh_digests() { # output.json
     case "$t" in
       directus_activity | directus_revisions) where="WHERE id >= 1000000000" ;;
       directus_users) where="WHERE email LIKE '%@rehearsal.example.org'" ;;
+      health_events | chat_message_archive_segments)
+        where="WHERE id = ANY ('{$(awk -F'|' -v t="$t" '$1 == t { print $2 }' "$idfile" | paste -sd, -)}'::uuid[])" ;;
       *) where="" ;;
     esac
     sql+="${sql:+ UNION ALL }SELECT '$t', count(*), coalesce(sum(('x' || substr(md5($row), 1, 16))::bit(64)::bigint::numeric), 0)::text FROM public.\"$t\" t $where"
@@ -86,6 +102,15 @@ rh_compare() { # before.json after.json output.json
      informational_changes: [$B | keys[] | select(system) | select($A[.] != $B[.])],
      new_tables: [$A | keys[] | select($B[.] == null)]}' > "$3"
   [ "$(jq '.strict_mismatches | length' "$3")" = "0" ]
+}
+
+# A data mismatch is recorded and the rehearsal goes on, so one run shows every
+# finding; the last step fails the job when anything was recorded.
+rh_record_compare() { # step ok
+  [ "$2" = "true" ] || echo "$1" >> "$REH_RESULTS/rehearsal-data-mismatches.txt"
+}
+rh_assert_no_mismatch() {
+  [ ! -s "$REH_RESULTS/rehearsal-data-mismatches.txt" ] || { echo "data mismatch in: $(paste -sd, "$REH_RESULTS/rehearsal-data-mismatches.txt")"; return 1; }
 }
 
 # Run an update with the candidate CLI, capture output, never fail the shell.

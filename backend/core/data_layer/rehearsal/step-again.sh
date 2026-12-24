@@ -15,3 +15,4 @@ rh_not_running cms
 markers="$(rh_psql -At -c "SELECT (SELECT count(*) FROM chats WHERE encrypted_title = 'rehearsal-marker') || '|' || (SELECT count(*) FROM messages WHERE encrypted_content LIKE 'rehearsal-marker-%')")"
 test "$markers" = "3|6"
 jq -n --argjson rc "$RH_RC" --argjson seconds "$RH_SECONDS" '{update_exit_code: $rc, update_s: $seconds, completed: true, data_layer_running: true, cms_running: false, markers_survived: true}' > "$REH_RESULTS/rehearsal-again.json"
+rh_assert_no_mismatch
