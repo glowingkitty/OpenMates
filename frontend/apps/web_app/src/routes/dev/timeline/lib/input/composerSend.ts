@@ -10,12 +10,26 @@ import type { Editor as EditorType } from '@openmates/ui/node_modules/@tiptap/co
 import { get } from 'svelte/store';
 import { notificationStore, text, userProfile, type Message } from '@repo/ui';
 import { getActiveTeamContextSnapshot, isActiveTeamContext } from '@openmates/ui/src/stores/teamStore';
+import { PATIENCE_MS, sendUntilChecked, type SendTry } from './checkAgain';
+import './finishedBefore';
+import { quietly } from './quietNotices';
+import { afresh, settingsReady, tellChecking, watchSettings } from './settingsRest';
+import { S } from './strings';
+import { waitAtMost } from './waitsBehind';
 
 /** The send path refused the message without a reason of its own to show. */
 export class NotSentError extends Error {
 	constructor() {
 		super('The message was not sent');
 		this.name = 'NotSentError';
+	}
+}
+
+/** A file of the message is none that a chat can take; trying again would not help. */
+export class CannotAddError extends Error {
+	constructor(name: string) {
+		super(S.cannotAdd(name));
+		this.name = 'CannotAddError';
 	}
 }
 
@@ -36,8 +50,6 @@ interface EmbedState {
 
 const UPLOAD_TIMEOUT_MS = 120_000;
 const ACCOUNT_TIMEOUT_MS = 20_000;
-/** A page load interrupts a check once or twice; more often is another problem. */
-const MAX_TRIES = 3;
 /** The upload helpers refocus the editor 50 ms after inserting; it must still exist then. */
 const DESTROY_DELAY_MS = 200;
 
@@ -104,13 +116,6 @@ function sendSteps(): string[] {
 	return debug?.details?.stepsBeforeRelease ?? [];
 }
 
-/** The app's own notices with this text; a repeated notice counts up instead of appearing twice. */
-function notices(textKey: string): { ids: string[]; shown: number } {
-	const message = get(text)(textKey);
-	const found = get(notificationStore).notifications.filter((n) => n.message === message && !n.isExiting);
-	return { ids: found.map((n) => n.id), shown: found.reduce((sum, n) => sum + (n.count ?? 1), 0) };
-}
-
 /** What the send path shows when its check did not finish: the settings changed, or the check failed. */
 const UNFINISHED_CHECK = ['common.try_again', 'enter_message.pii.enhanced_scan_failed'];
 
@@ -121,24 +126,29 @@ const UNFINISHED_CHECK = ['common.try_again', 'enter_message.pii.enhanced_scan_f
  * the whole path again, with the complete check under the settings that apply then. All of this
  * must hold, else the refusal stays: the path said that its check did not finish; the check has
  * not completed, so nothing was handed over for sending and there is nothing for the person to
- * decide; no message was saved; account and team are the same.
+ * decide; no message was saved; account and team are the same. Settings that arrived during a try
+ * are the reason to check again, so that try does not count; there is an end to it all the same.
+ * The app's notice "not sent" is not seen while this goes on: the field says it when no try follows.
  */
 async function sendWithFinishedCheck(send: () => Promise<boolean>, leftField: () => boolean): Promise<boolean> {
 	const user = get(userProfile).user_id;
 	const team = getActiveTeamContextSnapshot();
-	for (let tries = 1; ; tries++) {
-		const before = UNFINISHED_CHECK.map((key) => notices(key).shown);
-		const accepted = await send();
-		if (accepted || tries === MAX_TRIES) return accepted;
+	const sameSender = (): boolean => get(userProfile).user_id === user && isActiveTeamContext(team.teamId, team.epoch);
+	const once = async (): Promise<SendTry> => {
+		const settings = watchSettings();
+		const { result: accepted, said } = await quietly(UNFINISHED_CHECK.map((key) => get(text)(key)), send).finally(settings.end);
 		const steps = sendSteps();
-		const said = UNFINISHED_CHECK.map(notices).filter((n, i) => n.shown > before[i]);
-		const nothingSent =
-			!leftField() && steps[0] === 'send_guard_acquired' && !steps.includes('pii_detection_complete');
-		const sameSender = get(userProfile).user_id === user && isActiveTeamContext(team.teamId, team.epoch);
-		if (said.length === 0 || !nothingSent || !sameSender) return false;
-		console.info('[timeline/input] the privacy check did not finish; checking and sending again');
-		for (const id of said.flatMap((n) => n.ids)) notificationStore.removeNotification(id);
-	}
+		const nothingSent = !leftField() && steps[0] === 'send_guard_acquired' && !steps.includes('pii_detection_complete');
+		const unfinished = !accepted && said.length > 0 && nothingSent;
+		if (!accepted && !unfinished) for (const message of new Set(said)) notificationStore.error(message);
+		return { accepted, unfinished, moved: settings.moved() };
+	};
+	return sendUntilChecked(once, {
+		ready: settingsReady,
+		sameSender,
+		afresh,
+		note: () => console.info('[timeline/input] the privacy check did not finish')
+	});
 }
 
 /** The last steps of the existing send path, for the log; step names only, no content. */
@@ -184,18 +194,24 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 			}
 			const before = embedStates(editor).length;
 			await processFiles([part], editor, true);
-			if (embedStates(editor).length === before) throw new Error(`${part.name} cannot be added`);
+			if (embedStates(editor).length === before) throw new CannotAddError(part.name);
 		}
 		await uploadsDone(editor);
 		await accountLoaded();
 		let leftField = false;
+		const checked = tellChecking();
+		const until = Date.now() + PATIENCE_MS;
+		let settled = (): void => {};
 		const send = async (): Promise<boolean> =>
 			(await handleSend(
 				editor,
 				(type, detail) => {
 					if (type === 'sendMessage') {
 						leftField = true;
-						hooks.onLocalMessage?.(detail?.message as Message);
+						checked();
+						const message = detail?.message as Message;
+						settled = waitAtMost(until, chatId, message.message_id);
+						hooks.onLocalMessage?.(message);
 					}
 					if (type === 'sendMessageRejected') hooks.onRejected?.(String(detail?.messageId));
 				},
@@ -208,7 +224,10 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 				undefined,
 				{ preserveDraft: true }
 			)) === true;
-		const accepted = await sendWithFinishedCheck(send, () => leftField);
+		const accepted = await sendWithFinishedCheck(send, () => leftField).finally(() => {
+			checked();
+			settled();
+		});
 		if (!accepted) {
 			console.error(`[timeline/input] the send path stopped at: ${lastSendSteps()}`);
 			throw new NotSentError();

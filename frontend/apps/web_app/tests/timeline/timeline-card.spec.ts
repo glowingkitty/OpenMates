@@ -145,21 +145,19 @@ async function sendAsNewChat(page: Page): Promise<string> {
  * Lets the settings sync that follows every page load land exactly while a message is checked
  * for personal data, for the next `times` checks: the moment at which the send path refuses.
  */
-async function syncSettingsDuringChecks(page: Page, times: number): Promise<void> {
-	await page.evaluate((count: number) => {
+async function syncSettingsDuringChecks(page: Page, on: boolean): Promise<void> {
+	await page.evaluate((arriving: boolean) => {
 		let last: { step?: string } | undefined;
-		let left = count;
 		Object.defineProperty(window, '__openmatesLastSendDebug', {
 			configurable: true,
 			get: () => last,
 			set: (value: { step?: string }) => {
 				last = value;
-				if (left === 0 || value.step !== 'pii_detection_started') return;
-				left -= 1;
+				if (!arriving || value.step !== 'pii_detection_started') return;
 				window.dispatchEvent(new CustomEvent('appSettingsMemoriesSyncReady', { detail: {} }));
 			}
 		});
-	}, times);
+	}, on);
 }
 
 /** Typed words go on in the one conversation; a second card needs a new conversation. */
@@ -375,20 +373,16 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		await forgetConversation(page);
 		await page.goto('/dev/timeline');
 		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
-		// Three refused checks are one try of the field; the fourth is checked again by itself.
-		await syncSettingsDuringChecks(page, 4);
+		// Settings that keep arriving let no check finish, so the message is refused in the end.
+		await syncSettingsDuringChecks(page, true);
 		// This prepared answer waits 15 seconds before its first word.
 		await type(page, withMockMarker('Plan a quiet weekend by the sea', 'chat_interrupt_followup'));
 		await page.getByTestId('tl-send').click();
-		await expect(page.getByTestId('tl-not-sent'), 'a message that did not go out says so').toHaveText('Not sent. Try again', { timeout: 60_000 });
+		await expect(page.getByTestId('tl-not-sent'), 'a message that did not go out says so').toHaveText('Not sent yet. Tap to try again.', { timeout: 60_000 });
 		await expect(page.getByTestId('tl-field')).toContainText('Plan a quiet weekend by the sea');
 		await capture(page, testInfo, 'not-sent');
-		const checkedAgain = page.waitForEvent('console', {
-			predicate: (message: { text(): string }) => message.text().includes('checking and sending again'),
-			timeout: 60_000
-		});
+		await syncSettingsDuringChecks(page, false);
 		const id = (weekend = await sendAsNewChat(page));
-		await checkedAgain;
 		const working = page.getByTestId('tl-chat-working');
 		await expect(working).toBeVisible({ timeout: 10_000 });
 		await page.getByTestId('tl-back').click();

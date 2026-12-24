@@ -268,9 +268,17 @@
 	<div class="ats"><ModelMenu /></div>
 {/if}
 <div class="comp" data-testid="tl-composer">
-	{#if input.notSent !== null}
-		<p class="notsent" role="alert" data-testid="tl-not-sent">
-			{S.notSent}{input.notSent ? ` (${input.notSent})` : ''}
+	{#if input.checking}
+		<p class="checking" role="status" data-testid="tl-checking">
+			{S.checking}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+		</p>
+	{:else if input.notSent !== null}
+		<p class="notsent" role="alert">
+			{#if input.notSent}
+				<span data-testid="tl-cannot-add">{input.notSent}</span>
+			{:else}
+				<button type="button" onclick={() => void send()} data-testid="tl-not-sent">{S.notSent}</button>
+			{/if}
 		</p>
 	{/if}
 	<div
@@ -357,11 +365,62 @@
 		width: min(760px, calc(100% - 2 * var(--tl-gutter, 24px)));
 		margin: 0 auto 24px;
 	}
+	.checking {
+		margin: 0 8px 6px 0;
+		font-size: 14.5px;
+		font-weight: 600;
+		color: var(--mut);
+	}
+	.dots {
+		display: inline-flex;
+		gap: 3px;
+		margin-left: 9px;
+	}
+	.dots i {
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		background: var(--main-a);
+		animation: checking 1.2s infinite;
+	}
+	.dots i:nth-child(2) {
+		animation-delay: 0.18s;
+	}
+	.dots i:nth-child(3) {
+		animation-delay: 0.36s;
+	}
+	@keyframes checking {
+		0%,
+		60%,
+		100% {
+			transform: none;
+			opacity: 0.45;
+		}
+		30% {
+			transform: translateY(-4px);
+			opacity: 1;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.dots i {
+			animation: none;
+		}
+	}
 	.notsent {
 		margin: 0 8px 6px 0;
 		font-size: 14.5px;
 		font-weight: 600;
 		color: var(--askt);
+	}
+	.notsent button {
+		min-height: 44px;
+		margin: -12px 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		color: inherit;
+		text-align: left;
 	}
 	.ed {
 		min-height: 28px;

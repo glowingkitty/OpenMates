@@ -24,7 +24,12 @@ export const S = {
 	slideToLock: 'Slide up to lock',
 	listening: 'Listening',
 	dropHere: 'Drop to add',
-	notSent: 'Not sent. Try again',
+	/** While the check for personal data runs, before anything is sent. */
+	checking: 'Checking your message',
+	notSent: 'Not sent yet. Tap to try again.',
+	/** On top, about words that wait in the draft of the card that was left. */
+	notSentElsewhere: 'Not sent. Try again',
+	cannotAdd: (name: string): string => `${name} cannot be added`,
 	sentToChat: 'Sent to the chat',
 	drawingSent: 'Your drawing is in the chat',
 	dictationFailed: 'Dictation stopped'

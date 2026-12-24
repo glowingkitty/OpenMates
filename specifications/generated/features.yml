@@ -8296,8 +8296,8 @@ features:
       - frontend/apps/web_app/tests/workflow-email-digest.spec.ts
       - frontend/apps/web_app/tests/workflows-load-failure.spec.ts
       key_unit_tests:
-      - frontend/packages/ui/src/services/__tests__/eventSounds.test.ts
       - frontend/packages/ui/src/stores/__tests__/notificationStore.test.ts
+      - frontend/packages/ui/src/services/__tests__/eventSounds.test.ts
       - frontend/apps/web_app/src/lib/workflowCompletionRoute.test.ts
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersChatUpdates.test.ts
       - backend/tests/test_bank_transfer_duplicate_reference_email.py

@@ -10,7 +10,7 @@ import { loadConversation } from '../card/peers';
 import { namesAnotherCard } from '../data/routing.svelte';
 import { drawingSent } from '../draw/handoff';
 import { ink } from '../draw/ink.svelte';
-import { NotSentError, sendParts, type Part } from './composerSend';
+import { CannotAddError, sendParts, type Part } from './composerSend';
 import { clearDraft, draftPlace } from './drafts';
 import { input, showToast } from './inputState.svelte';
 import { routeText } from './modelChoice';
@@ -57,10 +57,11 @@ export async function submit(content: Part[]): Promise<boolean> {
 	} catch (err) {
 		console.error('[timeline/input] sending failed', err);
 		// The words stay in the field, with a line above them that stays until the next try.
-		const reason = err instanceof NotSentError ? '' : err instanceof Error ? err.message : String(err);
+		// Technical reasons are in the log only.
+		const reason = err instanceof CannotAddError ? err.message : '';
 		if (place === draftPlace()) input.notSent = reason;
 		// They wait in the draft of the card that was left.
-		else showToast(reason || S.notSent, true);
+		else showToast(reason || S.notSentElsewhere, true);
 		return false;
 	} finally {
 		input.sending = false;
