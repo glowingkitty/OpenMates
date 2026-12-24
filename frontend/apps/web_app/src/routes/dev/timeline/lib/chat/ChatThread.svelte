@@ -15,7 +15,7 @@
 	import { embedStore, ReadOnlyMessage, text } from '@repo/ui';
 	import Glyph from '../core/Glyph.svelte';
 	import type { DonePoint, TimelineCard } from '../core/types';
-	import { cardName, openChatOf } from '../core/nav.svelte';
+	import { cardName, landed, openChatOf } from '../core/nav.svelte';
 	import type { AnswerSource } from '../card/answered';
 	import CardPic from '../timeline/CardPic.svelte';
 	import { setBarSmall } from '../input/inputState.svelte';
@@ -72,6 +72,10 @@
 	let shown = $state(false);
 	/** Slower than this (an embed that is not on this device yet), the words do not wait any longer. */
 	const SHOW_AT_LATEST_MS = 1500;
+	/** A chat that loads slower than that still gets this long to come to rest once its messages are there. */
+	const REST_AT_LATEST_MS = 300;
+	/** This is created at the tap, so waiting for the picture to land adds nothing to the limit. */
+	const tapped = performance.now();
 	let latest = 0;
 	/** What stood there when the messages appeared. It keeps its place until there is a newer answer. */
 	let spot = $state.raw<{ newest: string | undefined; before: string | undefined; picture: boolean } | null>(null);
@@ -80,10 +84,14 @@
 	const hasPicture = $derived(kept ? kept.picture && picture : picture);
 	const pictured = $derived(hasPicture ? picturedEmbed : undefined);
 
+	/** The picture has landed. Building the messages takes long enough to stop it on its way. */
+	let arrived = $state(false);
+	void landed().then(() => (arrived = true));
+
 	type Item = { id: string; message?: ThreadMessage };
 	/** One list, so that the picture stays the same element while messages arrive around it. */
 	const items = $derived.by((): Item[] => {
-		const all: Item[] = thread.messages.map((m) => ({ id: m.id, message: m }));
+		const all: Item[] = (arrived ? thread.messages : []).map((m) => ({ id: m.id, message: m }));
 		if (!hasPicture) return all;
 		const before = kept ? kept.before : (answerId ?? newestDone);
 		const at = all.findIndex((i) => i.id === before);
@@ -211,9 +219,9 @@
 	});
 
 	let reading = false;
-	/** Reads earlier messages until the chat can be scrolled and the reader is no longer near its top. */
+	/** Reads earlier messages, once the picture has landed, until the chat can be scrolled and the reader is no longer near its top. */
 	async function readOn(): Promise<void> {
-		if (reading) return;
+		if (reading || !arrived) return;
 		reading = true;
 		try {
 			while (el && thread.hasOlder && (el.scrollHeight <= el.clientHeight || (shown && !holds() && !stuckToEnd && el.scrollTop < 200))) {
@@ -273,10 +281,10 @@
 
 	// Shows the messages once they are all there and their size has come to rest.
 	$effect(() => {
-		if (shown || !thread.loaded) return;
+		if (shown || !thread.loaded || !arrived) return;
 		const known = ready;
+		latest ||= Math.max(tapped + SHOW_AT_LATEST_MS, performance.now() + REST_AT_LATEST_MS);
 		const moving = busy;
-		latest ||= performance.now() + SHOW_AT_LATEST_MS;
 		let size = -1;
 		let rests = 0;
 		const look = (): void => {

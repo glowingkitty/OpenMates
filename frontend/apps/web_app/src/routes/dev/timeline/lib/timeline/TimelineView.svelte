@@ -152,12 +152,38 @@
 		onScroll();
 	});
 
+	/**
+	 * The top bar leaves while something is open. The covered list keeps the room the bar had: growing would
+	 * move its cards and build more rows in the closed rail while the picture glides. The room is measured
+	 * while the list is uncovered, so it is there in the same update that takes the bar away. Measuring at
+	 * the opening would lay out the taller list once, and a list with little to scroll would lose its place.
+	 */
+	let wrap: HTMLElement | undefined = $state();
+	let high = $state(0);
+	let barRoom = $state(0);
+	$effect(() => {
+		if (nav.open || !high) return;
+		barRoom = wrap?.closest('.tl-root')?.querySelector<HTMLElement>(':scope > .top')?.offsetHeight ?? 0;
+	});
+
+	/** Placed under a card that was opened by its address, before the top bar was ever there. */
+	let placedCovered = false;
+	$effect(() => {
+		if (nav.open || !placedCovered) return;
+		placedCovered = false;
+		// At once: the browser takes its picture of the closed screen right after this update.
+		placeNow();
+	});
+
 	let placed = $state(false);
 	const userMoves = (): void => {
 		pending.at = null;
 	};
 	async function placeAtNow(): Promise<void> {
 		await tick();
+		placeNow();
+	}
+	function placeNow(): void {
 		if (!sc) return;
 		const at = pending.at?.toLowerCase();
 		const asked = at
@@ -168,6 +194,7 @@
 		const target = asked ?? sc.querySelector('h2.nowh');
 		if (target) sc.scrollTop = Math.max(0, topIn(sc, target) - (asked ? 10 : nowOffset(lap)));
 		placed = true;
+		placedCovered = nav.open !== null;
 		fx();
 	}
 	$effect(() => {
@@ -236,6 +263,9 @@
 
 <div
 	class="tlwrap"
+	style:margin-top={nav.open && barRoom ? `${barRoom}px` : undefined}
+	bind:this={wrap}
+	bind:clientHeight={high}
 	role="presentation"
 	onwheelcapture={userMoves}
 	onpointerdowncapture={userMoves}

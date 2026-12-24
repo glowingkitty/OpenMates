@@ -7,7 +7,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Glyph from '../core/Glyph.svelte';
-	import { go, nav, openCard } from '../core/nav.svelte';
+	import { cardName, go, nav, openCard } from '../core/nav.svelte';
 	import {
 		contentsOf,
 		latestFiles,
@@ -99,20 +99,20 @@
 			<div class="g">
 				{#each chats as chat (chat.project_item_id)}
 					{@const card = timelineCard(chat.target_id)}
-					<!-- Named only while nothing is open: a named card is painted over the opened chat. -->
 					<button
 						class="c"
 						class:qn={card?.state === 'needs_you'}
 						onclick={() => openCard(chat.target_id)}
 						data-testid="tl-project-chat"
 						data-chat-id={chat.target_id}
-						style:view-transition-name={card && !nav.open ? `c-${card.id}` : undefined}
 					>
-						{#if card?.picture?.url}
-							<span class="pic" style:background-image="url({card.picture.url})"></span>
-						{:else}
-							<span class="pic blank"><ProjectIcon icon={project.icon} category={project.category} /></span>
-						{/if}
+						<span class="pw tl-glide" style:view-transition-name={cardName(chat.target_id)}>
+							{#if card?.picture?.url}
+								<span class="pic" style:background-image="url({card.picture.url})"></span>
+							{:else}
+								<span class="pic blank"><ProjectIcon icon={project.icon} category={project.category} /></span>
+							{/if}
+						</span>
 						<span class="t">
 							<ProjectIcon icon={project.icon} category={project.category} />
 							<div><h3>{card?.title ?? titles[chat.target_id] ?? ''}</h3></div>

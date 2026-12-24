@@ -129,6 +129,28 @@ export function cardName(id: string, layer: Layer = 'list'): string | undefined 
 
 /** Counts transitions, so an earlier one that ends late does not take the name from a newer one. */
 let glideCount = 0;
+/** Ends with the running transition; null while none runs. */
+let landing: Promise<void> | null = null;
+/** A glide takes .55 s. An engine that never reports its end holds nobody up for longer than this. */
+const LANDED_AT_LATEST_MS = 1000;
+
+async function noneRuns(): Promise<void> {
+	// A second tap replaces the running transition with a new one, which is waited for as well.
+	while (landing) await landing;
+}
+
+/**
+ * Resolves when nothing glides any more: at once without a transition (reduced motion, no support,
+ * opened by address), else when it has ended or was skipped, and always after a fixed limit. Heavy
+ * work, such as building the messages of a chat, waits for it: it would stop the picture on its way.
+ */
+export async function landed(): Promise<void> {
+	let limit: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<void>((resolve) => (limit = setTimeout(resolve, LANDED_AT_LATEST_MS)));
+	await Promise.race([noneRuns(), late]);
+	clearTimeout(limit);
+}
+
 /** True while a change is applied: a change inside a change belongs to the same transition. */
 let applying = false;
 
@@ -169,10 +191,12 @@ export function glide(change: () => void, card: string | null = null): void {
 	// change is applied, and rejects only when the change itself throws.
 	transition.updateCallbackDone.catch((error: unknown) => console.error('[timeline] a change of view failed', error));
 	transition.ready.catch((reason: unknown) => reportSkippedGlide(reason));
-	transition.finished
+	landing = transition.finished
 		.catch((reason: unknown) => reportSkippedGlide(reason))
 		.finally(() => {
-			if (turn === glideCount) gliding.card = null;
+			if (turn !== glideCount) return;
+			gliding.card = null;
+			landing = null;
 		});
 }
 

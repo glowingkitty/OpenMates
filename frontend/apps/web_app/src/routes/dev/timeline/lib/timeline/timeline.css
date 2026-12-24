@@ -222,7 +222,10 @@
 	overflow: hidden;
 	overflow-wrap: anywhere;
 }
-.tl-root .tlv .past {
+/* Inside the gliding box, not on it or on the card: a fade of the card would be missing from the
+   picture that leaves it, and a fade of the box would let the other cards show through it. */
+.tl-root .tlv .past > .pw > *,
+.tl-root .tlv .past > .t {
 	opacity: var(--past, 0.5);
 	transition: opacity 0.2s;
 }
@@ -395,7 +398,8 @@
 .tl-root .look .c:not(.pop) {
 	opacity: 0.35;
 }
-.tl-root .look .past {
+.tl-root .look .past > .pw > *,
+.tl-root .look .past > .t {
 	opacity: 1 !important;
 }
 .tl-root .pop {

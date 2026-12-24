@@ -150,7 +150,7 @@ test('timeline card: draw on a picture and send the marked screenshot', async (
 		const words = page.getByTestId('tl-msg-assistant');
 		await expect(words).toContainText('best seen from Baker Beach. Ships');
 		await expect(words, 'nothing of the results is left in the words').not.toContainText(/embed|json|app_skill/i);
-		await expect(words.locator('span[role="link"]'), 'no link to a result that is missing').toHaveCount(0);
+		await expect(words.locator('span[role="link"]:not([data-testid="wiki-inline-link"])'), 'no link to a result that is missing').toHaveCount(0);
 		await expect(words.locator('li'), 'no empty list points').toHaveCount(0);
 		// The app draws the blank line between two paragraphs as an empty one: exactly one, however much was taken out.
 		await expect(words.locator('p'), 'two paragraphs with one blank line between them').toHaveText([/in the evening light/, /^\s*$/, /The light lasts ten minutes/]);

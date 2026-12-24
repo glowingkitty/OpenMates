@@ -421,9 +421,100 @@ html body:has(.tl-root) .safari-browser-tint-sampler.bottom {
 	animation-duration: 0.55s;
 	animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-::view-transition-old(root),
-::view-transition-new(root) {
-	animation-duration: 0.3s;
+:root:has(.tl-root)::view-transition-image-pair(*) {
+	isolation: isolate;
+}
+:root:has(.tl-root)::view-transition-old(*),
+:root:has(.tl-root)::view-transition-new(*) {
+	mix-blend-mode: plus-lighter;
+}
+:root:has(.tl-root)::view-transition-old(root) {
+	animation: tl-page-out 0.3s ease both;
+}
+:root:has(.tl-root)::view-transition-new(root) {
+	animation: tl-page-in 0.3s ease both;
+}
+@keyframes tl-page-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes tl-page-in {
+	from {
+		opacity: 0;
+	}
+}
+/* a picture keeps its shape while its box changes: it is cut, never stretched */
+.tl-glide {
+	view-transition-class: tl-pic;
+}
+/* The app's own rule lets every property of a button take .15 s, being hidden too: buttons and
+   pictures of a covered screen would still stand there while its words are gone. */
+.tl-root button {
+	transition-property: background-color, color, opacity, scale, transform, filter, box-shadow;
+}
+.tl-root button.tl-glide {
+	transition: none;
+}
+/* While it glides it stands on the page's colour, so nothing shows through a faint picture. */
+.tl-root .tl-glide[style*='view-transition-name'] {
+	background-color: var(--bg);
+}
+/* the box around a card's picture that carries the name */
+.tl-root .pw {
+	display: block;
+}
+::view-transition-group(*.tl-pic) {
+	overflow: clip;
+	border-radius: 22px;
+}
+::view-transition-old(*.tl-pic),
+::view-transition-new(*.tl-pic) {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+/* Only the content of a gliding picture changes: the old one stays solid and the new one appears on
+   top of it. Fading both would let the page show through while it moves. */
+:root:has(.tl-root)::view-transition-old(*.tl-pic) {
+	animation: none;
+	mix-blend-mode: normal;
+}
+:root:has(.tl-root)::view-transition-new(*.tl-pic) {
+	mix-blend-mode: normal;
+}
+:root:has(.tl-root)::view-transition-old(*.tl-pic):only-child {
+	animation: tl-page-out 0.3s ease both;
+}
+/* The side arrows of a large picture fade above it; as part of the page they would lie under it. */
+.tl-root .vf > .chv.l {
+	view-transition-name: step-prev;
+}
+.tl-root .vf > .chv.r {
+	view-transition-name: step-next;
+}
+::view-transition-group(step-prev),
+::view-transition-group(step-next) {
+	z-index: 2;
+}
+/* The card of Now comes back whole: it lies on the picture it grows out of, in its own shape. */
+.tl-root .hero {
+	view-transition-class: tl-card;
+}
+/* The old picture leaves once the card is solid; until then it is as round as the card, or its
+   corners and edges would show around it. */
+:root:has(.tl-root)::view-transition-old(*.tl-card) {
+	border-radius: 28px;
+	animation: tl-page-out 0.1s linear 0.15s both;
+	mix-blend-mode: normal;
+}
+:root:has(.tl-root)::view-transition-new(*.tl-card) {
+	animation: tl-page-in 0.15s ease both;
+	mix-blend-mode: normal;
+}
+/* the screen can be used at once: a tap goes through the running transition */
+::view-transition {
+	pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
 	::view-transition-group(*),

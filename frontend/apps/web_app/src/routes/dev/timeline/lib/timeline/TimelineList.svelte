@@ -10,7 +10,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { TimelineCard, TimelineSections } from '../core/types';
-	import { nav, openCard, openChatOf } from '../core/nav.svelte';
+	import { cardName, nav, openCard, openChatOf } from '../core/nav.svelte';
 	import { screenOf } from '../core/screenOf';
 	import Glyph from '../core/Glyph.svelte';
 	import CardPic from './CardPic.svelte';
@@ -48,12 +48,17 @@
 	});
 	const cell = $derived((width - (lap ? GAP.lap : GAP.phone)) / 2);
 
+	/** Only the picture of the card that opens or closes is named, and only on the current page. */
+	const vt = (c: TimelineCard): string | undefined => (current ? cardName(c.id) : undefined);
 	/**
-	 * No names while something is open: the opened card's screen carries its own (two live ones
-	 * cancel the glide), and any other named card would be painted on top of that screen.
+	 * Back from an opened card the whole card of Now glides as one, as in the prototype; its picture
+	 * alone would leave the white card empty until it lands. On the way in only the picture glides.
 	 */
-	const vt = (c: TimelineCard): string | undefined =>
-		current && !nav.open ? `c-${c.id}` : undefined;
+	let returning = $state(false);
+	$effect.pre(() => {
+		if (nav.open) returning = true;
+		else if (!sections.now || !vt(sections.now)) returning = false;
+	});
 </script>
 
 {#snippet small(c: TimelineCard, past: boolean)}
@@ -67,9 +72,8 @@
 		data-name-unread={current && timeline.unread.has(c.id) ? '' : undefined}
 		data-state={c.state}
 		data-time={c.time}
-		style:view-transition-name={vt(c)}
 	>
-		<CardPic card={c} />
+		<span class="pw tl-glide" style:view-transition-name={vt(c)}><CardPic card={c} /></span>
 		<span class="t">
 			{#if c.project}<ProjectIcon icon={c.project.icon} category={c.project.category} />{/if}
 			<div><h3>{c.title}</h3></div>
@@ -141,9 +145,9 @@
 				data-name-unread={current && timeline.unread.has(c.id) ? '' : undefined}
 				data-state={c.state}
 				data-hero="true"
-				style:view-transition-name={vt(c)}
+				style:view-transition-name={returning ? vt(c) : undefined}
 			>
-				<button class="rg" aria-label={c.title} data-testid={current ? 'tl-hero-open' : undefined} onclick={() => openCard(c.id, screenOf(c))}>
+				<button class="rg tl-glide" style:view-transition-name={returning ? undefined : vt(c)} aria-label={c.title} data-testid={current ? 'tl-hero-open' : undefined} onclick={() => openCard(c.id, screenOf(c))}>
 					<CardPic card={c} />
 				</button>
 				<div class="t">

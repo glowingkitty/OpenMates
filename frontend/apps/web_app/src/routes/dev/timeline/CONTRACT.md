@@ -56,6 +56,8 @@ your folder is yours.
 - `core/nav.svelte.ts`: `nav` (view, project filter, opened card or summary, drawer, typing,
   call, pen, device, dark, day part), `go()`, `back()`, `openCard()`, `openChatOf()`,
   `glide()`. Change places only through these, so elements glide and back works.
+- Heavy work of a screen that opens waits for `await landed()` (`core/nav.svelte.ts`), so nothing
+  stops the picture on its way. It always resolves: at once when nothing glides, after 1 s at the latest.
 - `core/types.ts`: `TimelineCard`, `CardMeta`, `CardQuestion`, `TimelineSections`, `pickNow()`.
 - Which screen a tap opens: `openCard(card.id, screenOf(card))` (`core/screenOf.ts`). Where only
   a chat id is known: `openCard(id, 'chat')`.

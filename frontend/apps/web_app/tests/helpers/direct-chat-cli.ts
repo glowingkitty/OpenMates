@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 
 const { spawn } = require('node:child_process');
 const { expect } = require('./cookie-audit');
+const { generateTotp, getTestAccount } = require('../signup-flow-helpers');
 const { workflowCliEnv } = require('./workflow-cli-e2e-helpers');
 const { CLI_LOGIN_SUCCESS, CLI_PIN_PROMPT, cliSpawnArgs } = require('./cli-test-helpers');
 
@@ -24,7 +25,16 @@ export async function pairDirectChatCli(page: Page, apiUrl: string, home: string
 		}, { timeout: 20_000 }).toMatch(/^[A-Z0-9]{6}$/);
 		await page.goto(`${process.env.PLAYWRIGHT_TEST_BASE_URL || ''}/#pair=${token}`);
 		await page.getByTestId('pair-allow-button').click();
-		const pin = ((await page.getByTestId('pair-pin-display').innerText()) || '').replace(/\s/g, '').trim();
+		const display = page.getByTestId('pair-pin-display');
+		const verify = page.getByTestId('auth-2fa');
+		await expect(display.or(verify)).toBeVisible({ timeout: 30_000 });
+		if (await verify.isVisible()) {
+			// The sign-in was more than five minutes ago: the app asks for the account's code again.
+			const { otpKey } = getTestAccount();
+			if (!otpKey) throw new Error('The app asks for the two-factor code again, and this account has no key for it.');
+			await verify.locator('input').fill(generateTotp(otpKey));
+		}
+		const pin = ((await display.innerText({ timeout: 30_000 })) || '').replace(/\s/g, '').trim();
 		expect(pin).toMatch(/^[A-Z0-9]{6}$/);
 		await expect.poll(() => output.includes(CLI_PIN_PROMPT), { timeout: 20_000 }).toBe(true);
 		child.stdin.write(`${pin}\n`);
