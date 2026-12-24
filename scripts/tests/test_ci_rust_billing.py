@@ -1,9 +1,11 @@
 # contract-test-file: tooling
 """Verify that the billing candidate uses fresh isolated workload credentials."""
 
+import re
 import subprocess
 
 from copy import deepcopy
+from pathlib import Path
 
 from scripts.ci_rust_billing import configure_rust_billing, remove_rust_billing
 
@@ -60,6 +62,21 @@ def test_billing_private_cloud_candidate_configures_the_exact_source(tmp_path):
             token = f"OPENMATES_DATA_{workload}_TOKEN"
             assert environment[token] == rust[token]
             assert environment[token] != rust[charge_key]
+
+
+def test_every_grant_to_the_billing_writer_is_provisioned():
+    """A migration that widens the billing writer must reach the billing-only stack too."""
+    source = Path(__file__).resolve().parents[2]
+    services = {"cms-database": {"image": "postgres:13-alpine"}}
+    configure_rust_billing(services, source, "fixture-db")
+    applied = set(services["data-layer-setup"]["entrypoint"])
+    granting = {
+        path.stem
+        for path in (source / "backend/core/data_layer/migrations").glob("*.sql")
+        if re.search(r"\bGRANT\b[^;]*\bTO\b[^;]*\bom_data_billing_items_write\b", path.read_text(), re.IGNORECASE)
+    }
+    assert "0108_billing_purchase_settlement_writer" in granting
+    assert granting <= applied
 
 
 def test_full_rust_data_layer_removes_every_billing_only_trace(tmp_path):
