@@ -6,9 +6,14 @@
  *
  * Everything is thrown away when the account signs out, the workspace changes or a page starts
  * without a key or with another account's. What cannot be decrypted is dropped and made again.
+ * Only a person's own ordinary chats are kept (`mayKeep`); a chat's entry goes with the chat.
  */
+import type { Chat } from '@repo/ui';
+import { chatSyncService } from '@openmates/ui/src/services/chatSyncService';
 import { decryptWithMasterKey, encryptWithMasterKey, getKeyFromStorage } from '@openmates/ui/src/services/cryptoService';
+import { chatDB } from '@openmates/ui/src/services/db';
 import { getWorkspaceCacheEpoch } from '@openmates/ui/src/services/workspaceCacheLifecycle';
+import { phasedSyncState } from '@openmates/ui/src/stores/phasedSyncStateStore';
 import type { DrawnPicture, ResultKind } from '../core/types';
 import { onAccountChange } from './accountScope';
 
@@ -76,17 +81,26 @@ function open(): Promise<IDBDatabase> {
 const store = async (mode: IDBTransactionMode): Promise<IDBObjectStore> =>
 	(await open()).transaction(STORE, mode).objectStore(STORE);
 
+/** How often the entry of a chat was removed on this page; a save that began before may not bring it back. */
+const removed = new Map<string, number>();
+
+/** A hidden, temporary, shared or team chat, and one this device does not know, leaves nothing here. */
+export const mayKeep = (chat: Chat | null | undefined): boolean =>
+	!!chat && !chat.team_id && !chat.is_hidden && !chat.is_hidden_candidate && !chat.is_incognito && !chat.is_shared_by_others;
+
 const versionOf = (version: number): string => `${FORMAT}:${version}`;
 
 /** What is kept of a chat; `current` when the picture was made for exactly this version of it. */
 export async function keptPicture(chatId: string, version: number): Promise<{ picture: KeptPicture; current: boolean } | undefined> {
 	const epoch = getWorkspaceCacheEpoch();
+	const before = removed.get(chatId);
 	const row = (await done((await store('readonly')).get(chatId))) as Row | undefined;
 	// Made another way than today: made again.
 	if (!row?.version.startsWith(`${FORMAT}:`)) return undefined;
 	const plain = await decryptWithMasterKey(row.data);
-	if (epoch !== getWorkspaceCacheEpoch()) return undefined;
 	const rows = await store('readwrite');
+	// The account signed out or the chat was removed meanwhile: its entry is not written again.
+	if (epoch !== getWorkspaceCacheEpoch() || before !== removed.get(chatId)) return undefined;
 	if (!plain) {
 		rows.delete(chatId);
 		return undefined;
@@ -104,20 +118,39 @@ export async function keepTint(chatId: string, tint: string): Promise<void> {
 	await keepPicture(chatId, version, { ...(JSON.parse(plain) as KeptPicture), tint });
 }
 
-/** Keeps the finished picture; nothing is written without the account's key. */
+/** Keeps the finished picture; nothing is written without the account's key or for a chat that may not be kept. */
 export async function keepPicture(chatId: string, version: number, picture: KeptPicture): Promise<void> {
 	const epoch = getWorkspaceCacheEpoch();
+	const before = removed.get(chatId);
 	const plain = JSON.stringify(picture);
-	if (plain.length > MAX_CHARS) return;
+	if (plain.length > MAX_CHARS || !mayKeep(await chatDB.getChat(chatId))) return;
 	const data = await encryptWithMasterKey(plain);
 	if (!data) return;
 	const rows = await store('readwrite');
-	// The account signed out while this was encrypted: nothing of it may stay.
-	if (epoch !== getWorkspaceCacheEpoch()) return;
+	// The account signed out or the chat was removed while this was encrypted: nothing of it may stay.
+	if (epoch !== getWorkspaceCacheEpoch() || before !== removed.get(chatId)) return;
 	rows.put({ id: chatId, version: versionOf(version), used: Date.now(), data } satisfies Row);
 	const surplus = (await done(rows.count())) - MAX_ENTRIES;
 	if (surplus <= 0) return;
 	for (const key of await done(rows.index('used').getAllKeys(null, surplus))) rows.delete(key);
+}
+
+/** The chat was deleted or hidden: what is kept of it goes, also when it is being saved right now. */
+export async function forgetPicture(chatId: string): Promise<void> {
+	removed.set(chatId, (removed.get(chatId) ?? 0) + 1);
+	await done((await store('readwrite')).delete(chatId));
+}
+
+/** Removes what is kept of chats that were deleted or hidden elsewhere, or while no timeline was open. */
+export async function forgetGone(): Promise<void> {
+	const epoch = getWorkspaceCacheEpoch();
+	// Without the key every chat looks like a locked one.
+	if (!(await getKeyFromStorage())) return;
+	for (const id of (await done((await store('readonly')).getAllKeys())) as string[]) {
+		const chat = await chatDB.getChat(id);
+		if (epoch !== getWorkspaceCacheEpoch()) return;
+		if (!mayKeep(chat)) await forgetPicture(id);
+	}
 }
 
 export async function forgetPictures(): Promise<void> {
@@ -143,6 +176,22 @@ onAccountChange(
 async function forgetWithoutKey(): Promise<void> {
 	if (!(await getKeyFromStorage())) await forgetPictures();
 }
+/** A chat left the list of the person's own ordinary chats. */
+function chatLeft(event: Event): void {
+	const id = (event as CustomEvent<{ chat_id?: string }>).detail?.chat_id;
+	if (id) forgetPicture(id).catch((error) => console.warn('[timeline] The kept picture of a chat could not be removed', error));
+}
+
 if (typeof indexedDB !== 'undefined') {
+	chatSyncService.addEventListener('chatDeleted', chatLeft);
+	window.addEventListener('chatHidden', chatLeft);
+	// Once the first sync is through, this device knows which chats are left.
+	let synced = false;
+	phasedSyncState.subscribe((state) => {
+		if (state.initialSyncCompleted && !synced) {
+			forgetGone().catch((error) => console.warn('[timeline] The kept card pictures could not be checked', error));
+		}
+		synced = state.initialSyncCompleted;
+	});
 	forgetWithoutKey().catch((error) => console.warn('[timeline] The kept card pictures could not be checked', error));
 }

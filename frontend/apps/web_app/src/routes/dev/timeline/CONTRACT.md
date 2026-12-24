@@ -163,6 +163,9 @@ Nothing is made up."
 - Loaded only for cards near the screen, a few at a time, never for the whole list at start.
 - The cache of decrypted pictures lives in memory only, has a size limit and releases its
   object URLs. Nothing decrypted is written to disk or browser storage.
+- What is kept encrypted for the next visit (`data/pictureStore.ts`) goes with its chat: at once
+  when the chat is deleted or hidden here, after the next sync when that happened elsewhere.
+  Hidden, temporary, shared and team chats leave nothing.
 - Pictures come through the existing loaders and preview addresses. No new outside service.
 - No visual result: project icon and title. Never a stand-in picture.
 
