@@ -78,10 +78,14 @@
 			if (nav.view === 'timeline') nav.project = first;
 			nav.projectId = first;
 		}
-		if (pending.projectName && projectList.ready) {
-			const name = pending.projectName.toLowerCase();
+		if (pending.projectName && projectList.ready && !projectList.error) {
+			// The link carries an id or a name; `nav.project` is only set on the timeline.
+			// After a failed load the link stays as it is, so a later load can still resolve it.
+			const wanted = pending.projectName.toLowerCase();
 			pending.projectName = null;
-			const hit = projectList.items.find((p) => p.id === nav.project || p.name.toLowerCase() === name);
+			const hit =
+				projectList.items.find((p) => p.id.toLowerCase() === wanted) ??
+				projectList.items.find((p) => p.name.toLowerCase() === wanted);
 			if (nav.view === 'timeline') nav.project = hit?.id ?? null;
 			nav.projectId = hit?.id ?? null;
 		}
@@ -134,6 +138,7 @@
 	class:dark={nav.dark}
 	class:eve={nav.dayPart === 'evening'}
 	class:tl={nav.view === 'timeline'}
+	data-theme={nav.dark ? 'dark' : undefined}
 	data-testid={session.phase === 'signedIn' && timeline.ready ? 'tl-ready' : 'tl-root'}
 	data-phase={session.phase}
 	data-view={nav.view}
@@ -143,15 +148,9 @@
 >
 	{#if session.phase === 'checking'}
 		<div class="gate" data-testid="tl-checking"><p>Opening your timeline…</p></div>
-	{:else if session.phase === 'signedOut'}
-		<div class="gate" data-testid="tl-signed-out">
-			{#if session.error}<p class="status" role="alert">{session.error}</p>{/if}
-			<div class="login">
-				<Login on:loginSuccess={(e: CustomEvent) => void loginSucceeded(e.detail)} />
-			</div>
-		</div>
-	{:else}
-		<TopBar onMenu={() => (menuOpen = true)} />
+	{:else if session.phase === 'signedIn'}
+		<!-- An opened card brings its own header with the back button. -->
+		{#if nav.open?.kind !== 'card'}<TopBar onMenu={() => (menuOpen = true)} />{/if}
 
 		{#if menuOpen}
 			<button class="veil" aria-label="Close the menu" data-testid="tl-menu-veil" onclick={() => (menuOpen = false)}></button>
@@ -213,5 +212,13 @@
 	{/if}
 </div>
 
-<!-- Outside the root: its own overlay styles, as on the main page. -->
-<NotificationStack />
+<!-- The app's own login, outside the root so the button reset in tokens.css does not reach it. -->
+{#if session.phase === 'signedOut'}
+	<div class="tl-login" data-theme={nav.dark ? 'dark' : undefined} data-testid="tl-signed-out">
+		{#if session.error}<p class="error" role="alert">{session.error}</p>{/if}
+		<Login on:loginSuccess={(e: CustomEvent) => void loginSucceeded(e.detail)} />
+	</div>
+{/if}
+
+<!-- Outside the root: its own overlay styles, as on the main page, but below the header. -->
+<div class="tl-notices"><NotificationStack /></div>

@@ -115,7 +115,20 @@
 	overflow: hidden;
 }
 
-/* card text row */
+/* card text row; a card's size is its own and never the app's button style */
+.tl-root .tlv .c,
+.tl-root .hero .rg {
+	height: auto;
+	min-height: 0;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border-radius: 0;
+	background: none;
+	filter: none;
+	scale: none;
+	text-align: left;
+}
 .tl-root .tlv .c {
 	display: block;
 	width: 100%;
