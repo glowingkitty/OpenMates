@@ -26,5 +26,9 @@ export const S = {
 	deleteConfirm: 'Delete this chat? This cannot be undone.',
 	actionFailed: 'That did not work',
 	closeMenu: 'Close the menu',
+	share: 'Share',
+	closeShare: 'Close sharing',
+	interestSaved: 'Already saved in your memories',
+	signInFirst: 'Sign in first',
 	untitled: 'Untitled chat'
 } as const;

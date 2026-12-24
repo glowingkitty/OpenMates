@@ -17,15 +17,19 @@
 	import DrawTools from '../draw/DrawTools.svelte';
 	import { clearInk } from '../draw/ink.svelte';
 	import { setBarSmall, showToast } from '../input/inputState.svelte';
+	import { loadQuery } from '../shell/urlState';
+	import ArticleOverlay from './ArticleOverlay.svelte';
 	import EmbedOverlay from './EmbedOverlay.svelte';
 	import HoldView from './HoldView.svelte';
 	import MoreMenu from './MoreMenu.svelte';
 	import QuestionView from './QuestionView.svelte';
 	import ResultView from './ResultView.svelte';
+	import ShareSheet from './ShareSheet.svelte';
 	import { sendToCard } from './api';
 	import { loadCards } from './peers';
 	import { answerText, interactiveQuestionOf, type OpenQuestion } from './question';
 	import { newestResult, type CardResult } from './result';
+	import { closeShare, share } from './share.svelte';
 	import { S } from './strings';
 
 	type Cards = NonNullable<Awaited<ReturnType<typeof loadCards>>>;
@@ -97,13 +101,20 @@
 	// Another card or closing: nothing of the last one stays.
 	let menu = $state(false);
 	let answered = $state<string | null>(null);
+	/** `more=1` in the opened address: the first card shows its menu, once. */
+	let menuFromLink = true;
 	$effect(() => {
 		const id = openId;
+		if (id && menuFromLink) {
+			menuFromLink = false;
+			menu = loadQuery.get('more') === '1';
+		}
 		return () => {
 			if (!id) return;
 			showResult(null);
 			looking = true;
 			menu = false;
+			closeShare();
 			answered = null;
 			clearInk();
 			setBarSmall(false);
@@ -170,9 +181,10 @@
 	}
 
 	let overlay = $state<EmbedOverlay>();
+	let article = $state<ArticleOverlay>();
 	function onKey(e: KeyboardEvent): void {
 		if (e.key !== 'Escape' || !open || nav.typing || e.defaultPrevented) return;
-		if (overlay?.close()) return;
+		if (article?.close() || overlay?.close() || closeShare()) return;
 		if (menu) menu = false;
 		else back();
 	}
@@ -184,6 +196,14 @@
 
 <svelte:window onkeydown={onKey} />
 
+{#snippet chatButton()}
+	{#if chatId}
+		<button class="cbt" data-testid="tl-open-chat" aria-label={S.openChat} onclick={() => showMode('chat')}>
+			<Glyph name="ch" size={24} />
+		</button>
+	{/if}
+{/snippet}
+
 {#snippet resultView(c: TimelineCard)}
 	<ResultView
 		card={c}
@@ -193,14 +213,16 @@
 		error={resultError ?? thread.error}
 		prevId={split ? undefined : prevId}
 		nextId={split ? undefined : nextId}
+		details={!split}
 		onGo={stepTo}
 		onHold={() => (nav.hold = c.id)}
 	/>
 {/snippet}
 
 {#if open && card}
-	<section class="card" data-testid="tl-card-screen" data-card-id={card.id} data-mode={mode}>
-		<header class="top">
+	<!-- The evening is dark even when the app is light: the reused message parts follow this attribute. -->
+	<section class="card" data-testid="tl-card-screen" data-card-id={card.id} data-mode={mode} data-theme={nav.dark ? 'dark' : undefined}>
+		<header class="ctop">
 			<button class="rb l" data-testid="tl-back" aria-label={S.back} onclick={back}>
 				<Glyph name="ba" size={24} width={2.2} />{#if nav.device === 'laptop'}{S.back}{/if}
 			</button>
@@ -224,7 +246,7 @@
 		</header>
 
 		{#if mode === 'question' && question}
-			{#key openId}<QuestionView open={question} {pictureUrl} onAnswer={answer} />{/key}
+			{#key openId}<QuestionView open={question} {pictureUrl} {prevId} {nextId} {chatButton} onGo={stepTo} onAnswer={answer} />{/key}
 		{:else if mode === 'chat'}
 			<div class="body" class:split data-testid="tl-chat">
 				<ChatThread
@@ -239,14 +261,10 @@
 			{@render resultView(card)}
 		{/if}
 
-		{#if mode !== 'chat' && !nav.typing}
+		{#if mode === 'result' && !nav.typing}
 			<div class="ga">
 				{#if drawable}<DrawTools />{/if}
-				{#if chatId}
-					<button class="cbt" data-testid="tl-open-chat" aria-label={S.openChat} onclick={() => showMode('chat')}>
-						<Glyph name="ch" size={24} />
-					</button>
-				{/if}
+				{@render chatButton()}
 			</div>
 		{/if}
 
@@ -258,8 +276,10 @@
 				onClose={() => (menu = false)}
 			/>
 		{/if}
+		{#if share.chat}<ShareSheet chat={share.chat} title={card.title} />{/if}
 	</section>
 	<EmbedOverlay bind:this={overlay} />
+	<ArticleOverlay bind:this={article} cardId={card.id} hasChat={!!thread.chat} />
 {/if}
 
 {#if held}
@@ -275,14 +295,15 @@
 		flex-direction: column;
 		background: var(--bg);
 	}
-	.top {
+	/* Not named "top": the shell styles that class globally, with its own transition name. */
+	.ctop {
 		flex: none;
 		display: flex;
 		align-items: center;
 		gap: 10px;
 		padding: 16px 14px 8px;
 	}
-	:global(.lap) .top {
+	:global(.lap) .ctop {
 		padding: 18px 26px 10px;
 	}
 	.rb {

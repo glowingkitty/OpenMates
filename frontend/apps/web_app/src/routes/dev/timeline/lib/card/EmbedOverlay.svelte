@@ -13,6 +13,7 @@
 		resolveRegistryKey
 	} from '@openmates/ui/src/services/embedFullscreenResolver';
 	import { decodeToonContent, resolveEmbed } from '@openmates/ui/src/services/embedResolver';
+	import { nav } from '../core/nav.svelte';
 	import { showToast } from '../input/inputState.svelte';
 	import { S } from './strings';
 
@@ -59,7 +60,7 @@
 
 {#if shown}
 	{@const s = shown}
-	<div class="ov" data-testid="tl-embed-full">
+	<div class="ov" data-testid="tl-embed-full" data-theme={nav.dark ? 'dark' : undefined}>
 		{#await loadFullscreenComponent(s.key) then Full}
 			{#if Full}
 				<Full

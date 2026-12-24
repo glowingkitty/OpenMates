@@ -1,9 +1,10 @@
 <!--
   MoreMenu: the three-dot menu of an opened card (prototype `.menu.mr`, pictures vmenu, cmenu).
   Only entries with an existing function that works on this page are shown:
+  both:   Share (the current app's share section, card/ShareSheet.svelte);
   result: Download (runChatMenuAction 'download'), Delete;
   chat:   Rename (chatSyncService.sendUpdateTitle, encrypted by the existing sender), Download, Delete.
-  Share, Edit, Earlier versions, Move to a project, Focus mode, Report a problem and Settings
+  Edit, Earlier versions, Move to a project, Focus mode, Report a problem and Settings
   need screens of the current app that this page does not have, so they are left out.
 -->
 <script lang="ts">
@@ -12,6 +13,7 @@
 	import Glyph from '../core/Glyph.svelte';
 	import { back } from '../core/nav.svelte';
 	import { showToast } from '../input/inputState.svelte';
+	import { mayShare, share } from './share.svelte';
 	import { S } from './strings';
 
 	let {
@@ -29,6 +31,11 @@
 	let renaming = $state(false);
 	let name = $state('');
 	let busy = $state(false);
+
+	function openShare(): void {
+		onClose();
+		share.chat = chat;
+	}
 
 	async function download(): Promise<void> {
 		onClose();
@@ -76,6 +83,9 @@
 			<button class="save" disabled={busy || !name.trim()} data-testid="tl-rename-save">{S.renameSave}</button>
 		</form>
 	{:else}
+		{#if mayShare(chat)}
+			<button role="menuitem" data-testid="tl-menu-share" onclick={openShare}><Glyph name="up2" size={22} />{S.share}</button>
+		{/if}
 		{#if mode === 'chat'}
 			<button role="menuitem" data-testid="tl-menu-rename" onclick={startRename}><Glyph name="sk" size={22} />{S.rename}</button>
 		{/if}
@@ -123,8 +133,7 @@
 		background: var(--btn);
 	}
 	.del {
-		/* --del is not in core/tokens.css yet: the prototype's values until then. */
-		color: var(--del, light-dark(#c2331d, #ff9a86));
+		color: var(--del);
 	}
 	form {
 		display: grid;

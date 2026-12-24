@@ -1,8 +1,9 @@
 <!--
   MessageActions: the row under an answer (prototype `.mact`). Only actions with an existing
-  function that works on this page are shown: Copy (clipboardUtils.copyToClipboard) and
-  Bookmark (messageBookmarks, the account's encrypted bookmarks). Share and "Bad answer"
-  open screens of the current app that this page does not have, so they are left out.
+  function that works on this page are shown: Copy (clipboardUtils.copyToClipboard), Bookmark
+  (messageBookmarks, the account's encrypted bookmarks) and Share, which shares the whole chat
+  as in the current app (card/ShareSheet.svelte). "Bad answer" opens the current app's report
+  screen, which this page does not have, so it is left out.
 -->
 <script lang="ts">
 	import { copyToClipboard } from '@openmates/ui/src/utils/clipboardUtils';
@@ -12,6 +13,7 @@
 		messageBookmarksStore,
 		toggleMessageBookmark
 	} from '@openmates/ui/src/services/messageBookmarks';
+	import { mayShare, share } from '../card/share.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import { showToast } from '../input/inputState.svelte';
 	import { thread, type ThreadMessage } from './thread.svelte';
@@ -62,6 +64,11 @@
 		onclick={bookmark}
 		data-testid="tl-msg-bookmark"><Glyph name="bm" size={20} /></button
 	>
+	{#if mayShare(thread.chat)}
+		<button aria-label={S.share} data-testid="tl-msg-share" onclick={() => (share.chat = thread.chat)}
+			><Glyph name="up2" size={20} /></button
+		>
+	{/if}
 </div>
 
 <style>
@@ -71,14 +78,14 @@
 		color: var(--mut);
 		margin: -6px 0 0 -10px;
 	}
-	button {
+	.mact button {
 		width: 44px;
 		height: 44px;
 		border-radius: 22px;
 		display: grid;
 		place-items: center;
 	}
-	.on {
+	.mact .on {
 		color: var(--main-a);
 	}
 </style>

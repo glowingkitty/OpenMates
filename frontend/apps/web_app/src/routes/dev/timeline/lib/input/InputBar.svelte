@@ -7,6 +7,11 @@
   slide up while holding: locked). On a laptop typing anywhere opens the field and files
   can be dropped anywhere. Entry component: no props, reads nav and the input state.
 -->
+<script module lang="ts">
+	/** The bar comes back after every call; the opened address counts only the first time. */
+	let linkRead = false;
+</script>
+
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Glyph from '../core/Glyph.svelte';
@@ -18,6 +23,7 @@
 	import { dictation } from './dictation.svelte';
 	import { prepareCall, startCall } from './send';
 	import { handDrawingToField } from '../draw/handoff';
+	import { loadQuery } from '../shell/urlState';
 	import { S } from './strings';
 
 	/** Hold time before dictation starts (prototype: 380 ms). */
@@ -26,6 +32,15 @@
 	const LOCK_PX = 60;
 
 	onMount(() => {
+		// Dev states asked for by the opened address: `plus=1`, `models=1`.
+		if (!linkRead) {
+			linkRead = true;
+			if (loadQuery.get('plus') === '1') input.plusOpen = true;
+			if (loadQuery.get('models') === '1') {
+				nav.typing = true;
+				input.modelOpen = true;
+			}
+		}
 		prepareCall().catch((err: unknown) => {
 			console.error('[timeline/input] the call module did not load', err);
 			showToast(err instanceof Error ? err.message : String(err), true);

@@ -67,7 +67,7 @@
 		width: 420px;
 		margin: 0 auto 10px;
 	}
-	button {
+	.mm button {
 		display: flex;
 		align-items: center;
 		gap: 14px;
@@ -76,7 +76,7 @@
 		border-radius: 18px;
 		font-size: 16.5px;
 	}
-	button span {
+	.mm button span {
 		flex: 1;
 	}
 	[aria-pressed='true'] {

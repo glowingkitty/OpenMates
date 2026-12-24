@@ -11,6 +11,7 @@ import { chatDB, chatSyncService, type Chat, type Message } from '@repo/ui';
 import { chatMetadataCache } from '@openmates/ui/src/services/chatMetadataCache';
 import { chatKeyManager } from '@openmates/ui/src/services/encryption/ChatKeyManager';
 import { decryptArrayWithChatKey } from '@openmates/ui/src/services/cryptoService';
+import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
 
 export interface ThreadMessage {
 	id: string;
@@ -177,7 +178,18 @@ function listen(chatId: string, gen: number): () => void {
 		if (mine(detailOf(e))) void reload(chatId, gen);
 	};
 	window.addEventListener('chatUpdated', local);
+	// An answer that began before the card was opened sends no start event, so the
+	// app's own list of running chats says it. Only a change counts: other chats
+	// starting or ending must not bring the line back after the last words arrived.
+	let running = false;
+	const offRunning = runningChatIds.subscribe((ids) => {
+		const now = ids.has(chatId);
+		if (now === running) return;
+		running = now;
+		thread.typing = now && !thread.messages.some((m) => m.streaming);
+	});
 	return () => {
+		offRunning();
 		window.removeEventListener('chatUpdated', local);
 		for (const [name, fn] of handlers) chatSyncService.removeEventListener(name, fn);
 	};

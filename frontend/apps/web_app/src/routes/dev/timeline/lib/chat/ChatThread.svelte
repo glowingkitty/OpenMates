@@ -31,6 +31,8 @@
 
 	let el = $state<HTMLDivElement>();
 	let lastTop = 0;
+	/** Size of the chat at the last scroll, to tell the user's scrolling from a new layout. */
+	let lastBox = { width: 0, height: 0, content: 0 };
 	let stuckToEnd = true;
 
 	const newestAnswer = $derived(thread.messages.findLast((m) => m.role === 'assistant'));
@@ -77,18 +79,31 @@
 		if (!el) return;
 		const top = el.scrollTop;
 		if (Math.abs(top - lastTop) > 6) setBarSmall(top > lastTop && top > 40);
+		// Only the user scrolling up lets go of the end. Words or pictures growing below do not,
+		// and neither does a new window size, where the browser itself moves the position up.
+		const atEnd = el.scrollHeight - top - el.clientHeight < 80;
+		const reflowed =
+			el.clientWidth !== lastBox.width ||
+			el.clientHeight !== lastBox.height ||
+			el.scrollHeight < lastBox.content;
+		if (atEnd) stuckToEnd = true;
+		else if (top < lastTop && !reflowed) stuckToEnd = false;
 		lastTop = top;
-		stuckToEnd = el.scrollHeight - top - el.clientHeight < 80;
+		lastBox = { width: el.clientWidth, height: el.clientHeight, content: el.scrollHeight };
 	}
 
-	// The field opening below makes the chat shorter; the newest words stay in view.
+	// The field opening below makes the chat shorter, a loading picture makes a message taller;
+	// the newest words stay in view either way.
 	$effect(() => {
+		void thread.messages.length;
+		void busy;
 		if (!el) return;
 		const box = el;
 		const sizes = new ResizeObserver(() => {
 			if (stuckToEnd) box.scrollTop = box.scrollHeight;
 		});
 		sizes.observe(box);
+		for (const child of box.children) sizes.observe(child);
 		return () => sizes.disconnect();
 	});
 
@@ -128,7 +143,7 @@
 	{/each}
 
 	{#if busy}
-		<p class="sk" data-testid="tl-chat-working">{S.working}</p>
+		<p class="sk wk" data-testid="tl-chat-working">{S.working}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
 	{/if}
 
 	{#if pictureUrl}
@@ -164,7 +179,7 @@
 		{/if}
 	{/if}
 
-	{#if newestAnswer && !newestAnswer.streaming}
+	{#if newestAnswer && !busy}
 		<MessageActions message={newestAnswer} />
 	{/if}
 
@@ -190,6 +205,7 @@
 		margin: 0 auto;
 		box-sizing: border-box;
 		scrollbar-width: none;
+		overflow-anchor: none;
 	}
 	.pic {
 		display: block;
@@ -210,6 +226,11 @@
 		padding: 11px 16px;
 		max-width: 80%;
 	}
+	/* Embed previews have a fixed width of 300px, wider than 80% of a phone. */
+	.me:has(:global(.unified-embed-preview)) {
+		max-width: 100%;
+		box-sizing: border-box;
+	}
 	.ai {
 		color: var(--ink);
 		line-height: 1.5;
@@ -218,6 +239,45 @@
 		color: var(--mut);
 		font-size: 14px;
 		margin: 0;
+	}
+	.wk {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+	}
+	.dots {
+		display: inline-flex;
+		gap: 3px;
+	}
+	.dots i {
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		background: var(--main-a);
+		animation: dot 1.2s infinite;
+	}
+	.dots i:nth-child(2) {
+		animation-delay: 0.18s;
+	}
+	.dots i:nth-child(3) {
+		animation-delay: 0.36s;
+	}
+	@keyframes dot {
+		0%,
+		60%,
+		100% {
+			transform: none;
+			opacity: 0.45;
+		}
+		30% {
+			transform: translateY(-4px);
+			opacity: 1;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.dots i {
+			animation: none;
+		}
 	}
 	.hl {
 		align-self: flex-start;

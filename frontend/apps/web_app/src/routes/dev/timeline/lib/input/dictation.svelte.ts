@@ -41,12 +41,20 @@ export const dictation = $state({
 					stopStream();
 					return;
 				}
-				handle = startAudioRealtimeTranscription(stream, {
+				const h = startAudioRealtimeTranscription(stream, {
 					correctionContext: 'dictation',
 					onTranscript: (t) => (this.text = t),
 					onStatus: (s) => (this.status = s),
 					onLimitReached: () => void this.stop()
 				});
+				handle = h;
+				// Breaking off while listening is shown at once. After stop() took the handle over,
+				// stop() reports the error itself.
+				const brokeOff = (err: unknown): void => {
+					if (handle === h) this.fail(err);
+				};
+				h.transcription.catch(brokeOff);
+				h.correction.catch(brokeOff);
 			} catch (err) {
 				this.fail(err);
 			} finally {
@@ -83,13 +91,23 @@ export const dictation = $state({
 	},
 
 	fail(err: unknown): void {
-		handle?.cancel();
+		// Cleared first: cancelling rejects the promises, which must not report a second time.
+		const h = handle;
 		handle = null;
+		h?.cancel();
 		stopStream();
 		this.active = false;
 		this.status = 'failed';
 		input.dictation = 0;
 		showToast(`${S.dictationFailed}: ${err instanceof Error ? err.message : String(err)}`, true);
+	},
+
+	/** Words dictated before the field was closed become ordinary text of the draft. */
+	settle(ed: HTMLElement): void {
+		const node = ed.querySelector<HTMLSpanElement>('span[data-dictation]');
+		if (!node) return;
+		if (this.text) node.textContent = this.text;
+		node.removeAttribute('data-dictation');
 	},
 
 	/** Writes the dictated words into the field after what was typed before. */

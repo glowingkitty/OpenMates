@@ -37,6 +37,8 @@ export interface CardResult {
 	video?: VideoSource;
 	/** Source of a small page or app, run in the existing sandboxed frame. */
 	html?: string;
+	/** Words of the answer that carries the result, without its embeds; shown below it. */
+	details?: string;
 }
 
 /** Older answers are not searched further back than this many embeds. */
@@ -50,6 +52,18 @@ function embedIdsOf(message: ThreadMessage): string[] {
 		if (id) ids.push(id);
 	}
 	return [...new Set(ids)].reverse();
+}
+
+const JSON_BLOCK = /```json\n[\s\S]*?\n```/g;
+const EMBED_LINK = /!?\[[^\]]*\]\(embed:[^)\s]+\)/g;
+
+/** The answer's own words; only blocks that really are embed references are taken out. */
+function wordsOf(markdown: string): string {
+	return markdown
+		.replace(JSON_BLOCK, (block) => (extractEmbedReferences(block).length > 0 ? '' : block))
+		.replace(EMBED_LINK, '')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
 }
 
 function kindOf(key: string): ResultKind {
@@ -103,8 +117,9 @@ export async function newestResult(messages: ThreadMessage[]): Promise<CardResul
 		if (messages[i].role !== 'assistant' || messages[i].streaming) continue;
 		for (const id of embedIdsOf(messages[i])) {
 			if (looked++ >= MAX_EMBEDS) return other;
-			const result = await readResult(id);
-			if (!result) continue;
+			const read = await readResult(id);
+			if (!read) continue;
+			const result = { ...read, details: wordsOf(messages[i].content) };
 			if (VISUAL_KINDS.includes(result.kind)) return result;
 			other ??= result;
 		}

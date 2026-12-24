@@ -28,6 +28,7 @@
 		error,
 		prevId,
 		nextId,
+		details = true,
 		onGo,
 		onHold
 	}: {
@@ -39,6 +40,8 @@
 		error: string | null;
 		prevId: string | undefined;
 		nextId: string | undefined;
+		/** Off while the chat with the same words stands next to it. */
+		details?: boolean;
 		onGo: (id: string) => void;
 		onHold: () => void;
 	} = $props();
@@ -58,6 +61,8 @@
 	const LEAF_WIDTH = 300;
 	let boxWidth = $state(0);
 	const words = $derived(!url && !result ? answer : undefined);
+	const below = $derived(details && (url || result) ? result?.details : undefined);
+	const heading = $derived(result?.title && result.title !== card.title ? result.title : undefined);
 	const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 	export function step(d: 1 | -1): void {
@@ -137,7 +142,7 @@
 
 <svelte:window onkeydown={key} />
 
-<div class="vf" data-testid="tl-result">
+<div class="vf" class:long={!!below} data-testid="tl-result">
 	<div
 		class="qp sw"
 		class:out={moving === 'out'}
@@ -194,6 +199,12 @@
 			{/if}
 			{#if url}<InkLayer cardId={card.id} />{/if}
 		</div>
+		{#if below}
+			<div class="det" data-testid="tl-result-details">
+				{#if heading}<h1>{heading}</h1>{/if}
+				<ReadOnlyMessage content={below} role="assistant" chatId={card.chatId ?? ''} selectable />
+			</div>
+		{/if}
 	</div>
 	{#if nav.device === 'laptop'}
 		{#if prevId}
@@ -227,6 +238,30 @@
 		width: min(100%, calc(100cqh * 1.6 + 24px));
 		margin: 0 auto;
 		padding: 0 12px;
+	}
+	/* With words below, the picture stands at the top and everything scrolls together. */
+	.long {
+		justify-content: flex-start;
+		overflow-y: auto;
+		scrollbar-width: none;
+	}
+	.long .qp {
+		flex: none;
+		width: min(100%, calc(66cqh * 1.6 + 24px));
+	}
+	.det {
+		padding: 18px 10px 24px;
+		color: var(--mut);
+		font-size: 16.5px;
+		line-height: 1.5;
+	}
+	.det h1 {
+		margin: 0 0 8px;
+		color: var(--ink);
+		font-size: 24px;
+		font-weight: 700;
+		line-height: 1.18;
+		text-wrap: balance;
 	}
 	.sw {
 		touch-action: pan-y;
@@ -316,6 +351,9 @@
 	}
 	:global(.lap) .vf .qp {
 		width: min(800px, 100%, calc(100cqh * 1.6 + 24px));
+	}
+	:global(.lap) .vf.long .qp {
+		width: min(800px, 100%, calc(66cqh * 1.6 + 24px));
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.out,

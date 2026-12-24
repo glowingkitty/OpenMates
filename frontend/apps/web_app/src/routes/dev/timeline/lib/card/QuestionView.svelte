@@ -6,6 +6,7 @@
   with `multiple`, choices are toggled and sent with the "Continue with ..." pill.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import { nav } from '../core/nav.svelte';
 	import type { QuestionChoice } from '../core/types';
@@ -17,10 +18,19 @@
 	let {
 		open,
 		pictureUrl,
+		prevId,
+		nextId,
+		onGo,
+		chatButton,
 		onAnswer
 	}: {
 		open: OpenQuestion;
 		pictureUrl: string | undefined;
+		prevId: string | undefined;
+		nextId: string | undefined;
+		onGo: (id: string) => void;
+		/** Stands next to the "Continue with ..." pill, in the same row. */
+		chatButton: Snippet;
 		onAnswer: (picked: QuestionChoice[]) => Promise<void>;
 	} = $props();
 
@@ -34,12 +44,12 @@
 	const chosen = $derived(q.choices.filter((c) => picked.includes(c.id)));
 
 	const ICONS: Record<string, string> = { camera: 'c', file: 'fi' };
-	function iconOf(c: QuestionChoice): string {
+	function iconOf(c: QuestionChoice): string | undefined {
 		if (c.action && ICONS[c.action]) return ICONS[c.action];
 		const t = c.label.toLowerCase();
 		if (t.includes('email')) return 'ml';
 		if (t.startsWith('leave') || t.startsWith('skip') || t === 'no') return 'x';
-		return 'ck';
+		return undefined;
 	}
 
 	async function send(list: QuestionChoice[]): Promise<void> {
@@ -98,13 +108,14 @@
 		</div>
 		<div class:opm={short} class:opl={!short}>
 			{#each q.choices as c (c.id)}
+				{@const icon = short ? undefined : iconOf(c)}
 				<button
 					aria-pressed={picked.includes(c.id)}
 					disabled={sending}
 					onclick={() => choose(c)}
 					data-testid="tl-choice"
 				>
-					{#if !short}<Glyph name={iconOf(c)} size={20} width={2.2} />{/if}
+					{#if icon}<Glyph name={icon} size={20} width={2.2} />{/if}
 					{c.label}
 				</button>
 			{/each}
@@ -117,9 +128,25 @@
 	<PhotoView onPhoto={(f) => attach([f])} onClose={() => (photo = false)} onPickFile={() => file?.click()} />
 {/if}
 
-{#if q.multiple && chosen.length > 0}
+{#if nav.device === 'laptop'}
+	{#if prevId}
+		<button class="chv l" aria-label={S.previous} data-testid="tl-step-prev" onclick={() => prevId && onGo(prevId)}
+			><Glyph name="cl" size={26} width={2.4} /></button
+		>
+	{/if}
+	{#if nextId}
+		<button class="chv r" aria-label={S.next} data-testid="tl-step-next" onclick={() => nextId && onGo(nextId)}
+			><Glyph name="cr" size={26} width={2.4} /></button
+		>
+	{/if}
+{/if}
+
+{#if !nav.typing}
 	<div class="ga">
-		<button class="pill" data-testid="tl-choice-continue" disabled={sending} onclick={() => send(chosen)}>{continueLabel}</button>
+		{#if q.multiple && chosen.length > 0}
+			<button class="pill" data-testid="tl-choice-continue" disabled={sending} onclick={() => send(chosen)}>{continueLabel}</button>
+		{/if}
+		{@render chatButton()}
 	</div>
 {/if}
 
@@ -186,6 +213,7 @@
 		padding: 0 20px;
 		display: flex;
 		align-items: center;
+		justify-content: flex-start;
 		gap: 12px;
 		text-align: left;
 	}
@@ -201,6 +229,24 @@
 		justify-content: center;
 		padding: 8px 16px 2px;
 		min-height: 62px;
+	}
+	.chv {
+		position: absolute;
+		top: 50%;
+		margin-top: -27px;
+		width: 54px;
+		height: 54px;
+		border-radius: 50%;
+		background: var(--btn);
+		color: var(--bi);
+		display: grid;
+		place-items: center;
+	}
+	.l {
+		left: 34px;
+	}
+	.r {
+		right: 34px;
 	}
 	.pill {
 		background: var(--ink);

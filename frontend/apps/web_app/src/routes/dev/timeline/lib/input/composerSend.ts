@@ -7,7 +7,8 @@
  * current app submits a wiki question; the visible draft of the current app is not touched.
  */
 import type { Editor as EditorType } from '@openmates/ui/node_modules/@tiptap/core/dist/index.js';
-import type { Message } from '@repo/ui';
+import { get } from 'svelte/store';
+import { userProfile, type Message } from '@repo/ui';
 
 /** Text and files in the order they sit in the field. */
 export type Part = string | File;
@@ -25,6 +26,7 @@ interface EmbedState {
 }
 
 const UPLOAD_TIMEOUT_MS = 120_000;
+const ACCOUNT_TIMEOUT_MS = 20_000;
 /** The upload helpers refocus the editor 50 ms after inserting; it must still exist then. */
 const DESTROY_DELAY_MS = 200;
 
@@ -61,6 +63,34 @@ function uploadsDone(editor: EditorType): Promise<void> {
 		editor.on('transaction', check);
 		check();
 	});
+}
+
+/**
+ * The existing send path stops when the account's id arrives while it runs (it compares the
+ * id before and after), so words sent right after opening the page wait for that id first.
+ */
+function accountLoaded(): Promise<void> {
+	if (get(userProfile).user_id) return Promise.resolve();
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(() => {
+			off();
+			reject(new Error('Your account is still loading'));
+		}, ACCOUNT_TIMEOUT_MS);
+		const off = userProfile.subscribe((profile) => {
+			if (!profile.user_id) return;
+			clearTimeout(timer);
+			// The first call can come before `off` is assigned, but not with an id: checked above.
+			off();
+			resolve();
+		});
+	});
+}
+
+/** Where the existing send path stopped, for the log; step names only, no content. */
+function lastSendStep(): string {
+	const debug = (window as Window & { __openmatesLastSendDebug?: { step?: string; details?: { reason?: string } } })
+		.__openmatesLastSendDebug;
+	return [debug?.step, debug?.details?.reason].filter(Boolean).join(' ') || 'unknown step';
 }
 
 /** Adds text at the end: a blank line starts a paragraph, a single line break stays one. */
@@ -100,6 +130,7 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 			if (embedStates(editor).length === before) throw new Error(`${part.name} cannot be added`);
 		}
 		await uploadsDone(editor);
+		await accountLoaded();
 		const accepted = await handleSend(
 			editor,
 			(type, detail) => {
@@ -115,7 +146,10 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 			undefined,
 			{ preserveDraft: true }
 		);
-		if (accepted !== true) throw new Error('The message was not sent');
+		if (accepted !== true) {
+			console.error(`[timeline/input] the send path stopped at: ${lastSendStep()}`);
+			throw new Error('The message was not sent');
+		}
 	} finally {
 		setTimeout(() => editor.destroy(), DESTROY_DELAY_MS);
 	}

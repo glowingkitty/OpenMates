@@ -124,11 +124,15 @@
 
 	onMount(() => {
 		ed.innerHTML = draft.html;
-		// Pictures whose object URL is still alive stay where they were in the text.
-		syncRemoved();
-		placeAttachments();
+		// Files already sent or removed leave the draft; the others stay where they were.
+		for (const el of ed.querySelectorAll<HTMLElement>('[data-att]')) {
+			if (!input.attachments.some((a) => a.id === el.dataset.att)) el.remove();
+		}
+		if (!dictation.active) dictation.settle(ed);
 		ed.focus({ preventScroll: true });
 		caretToEnd();
+		// A file picked or dropped before the field was open is not in the text yet.
+		placeAttachments();
 		if (pendingKey) {
 			document.execCommand('insertText', false, pendingKey);
 			pendingKey = null;

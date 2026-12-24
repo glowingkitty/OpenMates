@@ -21,17 +21,17 @@ const PHONE = { width: 390, height: 844 };
 const LAPTOP = { width: 1280, height: 800 };
 const PICTURE = path.resolve(__dirname, '../fixtures/golden_gate_bridge.jpg');
 
-/** One capture per device and theme; the theme class is the one the shell itself uses. */
+/** One capture per device and theme; the theme follows the browser's setting like the app's. */
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
 	const root = page.getByTestId('tl-ready');
-	const wasDark = await root.evaluate((el: Element) => el.classList.contains('dark'));
 	for (const [device, size] of [
 		['phone', PHONE],
 		['laptop', LAPTOP]
 	] as const) {
 		await page.setViewportSize(size);
 		for (const dark of [false, true]) {
-			await root.evaluate((el: Element, on: boolean) => el.classList.toggle('dark', on), dark);
+			await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+			await expect.poll(() => root.evaluate((el: Element) => el.classList.contains('dark'))).toBe(dark);
 			// Finite animations only: the glow and other endless ones never finish.
 			await page.waitForFunction(() =>
 				document
@@ -44,13 +44,31 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
 			});
 		}
 	}
-	await root.evaluate((el: Element, on: boolean) => el.classList.toggle('dark', on), wasDark);
+	await page.emulateMedia({ colorScheme: 'light' });
 }
 
 async function type(page: Page, words: string): Promise<void> {
 	if (!(await page.getByTestId('tl-field').isVisible())) await page.getByTestId('tl-type').click();
 	await expect(page.getByTestId('tl-field')).toBeFocused();
 	await page.keyboard.insertText(words);
+}
+
+/** The newest message is not cut off by the text field or the buttons below the chat. */
+async function expectLastMessageWhole(page: Page): Promise<void> {
+	await expect
+		.poll(
+			() =>
+				page.evaluate(() => {
+					const last = [...document.querySelectorAll('[data-testid="tl-msg-user"], [data-testid="tl-msg-assistant"]')].at(-1);
+					const bar = document.querySelector('[data-testid="tl-composer"], [data-testid="tl-type"]');
+					if (!last || !bar) return null;
+					const chat = document.querySelector('[data-testid="tl-chat"]')?.getBoundingClientRect();
+					const limit = Math.min(bar.getBoundingClientRect().top, chat?.bottom ?? 0);
+					return last.getBoundingClientRect().bottom <= limit + 1;
+				}),
+			{ message: 'the newest message ends above the input bar' }
+		)
+		.toBe(true);
 }
 
 /** Starts a chat from the timeline and opens its card. */
@@ -89,6 +107,7 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 	});
 
 	await page.setViewportSize(LAPTOP);
+	await page.emulateMedia({ colorScheme: 'light' });
 	await loginToTestAccount(page);
 	await page.goto('/dev/timeline');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
@@ -110,6 +129,24 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		await expect(page.getByTestId('tl-result')).toContainText('Berlin', { timeout: 30_000 });
 	});
 
+	await test.step('answers stay readable when only the timeline is dark, as in the evening', async () => {
+		await page.goto(`/dev/timeline?card=${capital}&mode=chat&theme=dark`);
+		const words = page.getByTestId('tl-msg-assistant').getByText('Berlin').first();
+		await expect(words).toBeVisible({ timeout: 60_000 });
+		await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
+		const brightness = await page
+			.getByTestId('tl-msg-assistant')
+			.locator('p')
+			.first()
+			.evaluate((el: Element) => {
+				const [r, g, b] = (getComputedStyle(el).color.match(/[\d.]+/g) ?? []).map(Number);
+				return (r + g + b) / 3;
+			});
+		expect(brightness, 'light words on the dark background').toBeGreaterThan(180);
+		await page.goto(`/dev/timeline?card=${capital}`);
+		await expect(page.getByTestId('tl-result')).toContainText('Berlin', { timeout: 60_000 });
+	});
+
 	await test.step('the chat shows both sides and takes a follow-up', async () => {
 		await page.setViewportSize(LAPTOP);
 		await page.getByTestId('tl-open-chat').click();
@@ -117,19 +154,49 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		await expect(page.getByTestId('tl-msg-user')).toHaveCount(1);
 		await expect(page.getByTestId('tl-msg-assistant')).toHaveCount(1);
 		await type(page, withMockMarker('And of Japan?', 'follow_up_suggestions'));
+		await expectLastMessageWhole(page);
 		await capture(page, testInfo, 'typing-in-chat');
 		await page.getByTestId('tl-send').click();
 		await expect(page.getByTestId('tl-msg-user')).toHaveCount(2, { timeout: 30_000 });
 		await expect(page.getByTestId('tl-msg-assistant')).toHaveCount(2, { timeout: 90_000 });
 		await expect(page.getByTestId('tl-field')).toBeHidden();
+		await expectLastMessageWhole(page);
 		await capture(page, testInfo, 'chat');
+		// The captures changed the window size several times; the newest words stay in view.
+		await expectLastMessageWhole(page);
+	});
+
+	await test.step('sharing makes an encrypted link and can be stopped', async () => {
+		await page.setViewportSize(LAPTOP);
+		await expect(page.getByTestId('tl-msg-share'), 'the newest answer can be shared').toHaveCount(1);
+		await page.getByTestId('tl-more').click();
+		await capture(page, testInfo, 'chat-menu');
+		await page.getByTestId('tl-menu-share').click();
+		const sheet = page.getByTestId('tl-share-sheet');
+		await expect(sheet).toBeVisible();
+		await capture(page, testInfo, 'share');
+		await sheet.getByTestId('share-generate-link').click();
+		await expect(sheet.getByTestId('share-copy-link')).toBeVisible({ timeout: 30_000 });
+		await sheet.getByTestId('chat-settings-share-show-url').click();
+		await expect(sheet.getByTestId('chat-settings-share-url')).toContainText('#');
+		await sheet.getByTestId('chat-settings-share-stop').click();
+		await expect(sheet.getByTestId('share-generate-link')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+		await expect(page.getByTestId('tl-chat'), 'Escape closes only the sheet').toBeVisible();
 	});
 
 	await test.step('a picture is sent with the words, through the encrypted upload', async () => {
 		await page.setViewportSize(LAPTOP);
 		await page.getByTestId('tl-type').click();
 		await expect(page.getByTestId('tl-field'), 'sent words do not come back').toHaveText('');
+		await page.getByTestId('tl-model').click();
+		await expect(page.getByTestId('tl-model-menu')).toBeVisible();
+		await capture(page, testInfo, 'model-menu');
+		await page.getByTestId('tl-model').click();
 		await page.getByTestId('tl-field-plus').click();
+		await expect(page.getByTestId('tl-plus-menu')).toBeVisible();
+		await capture(page, testInfo, 'plus-menu');
 		await page.getByTestId('tl-plus-menu').locator('input[type="file"]').first().setInputFiles(PICTURE);
 		await expect(page.locator('[data-testid="tl-field"] img')).toBeVisible();
 		await page.getByTestId('tl-field').focus();
@@ -170,6 +237,36 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		const arrow = page.locator('[data-testid="tl-step-prev"], [data-testid="tl-step-next"]').first();
 		await arrow.click();
 		await expect(screen).not.toHaveAttribute('data-card-id', first);
+	});
+
+	await test.step('a chat opened while it is being answered says so', async () => {
+		// Leaving the card and coming back: the start of the answer was announced before.
+		await page.goto('/dev/timeline');
+		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
+		// This prepared answer waits 15 seconds before its first word.
+		const id = await startChat(page, withMockMarker('Plan a quiet weekend by the sea', 'chat_interrupt_followup'));
+		await page.getByTestId('tl-open-chat').click();
+		const working = page.getByTestId('tl-chat-working');
+		await expect(working).toBeVisible({ timeout: 10_000 });
+		await page.getByTestId('tl-back').click();
+		await page.getByTestId('tl-back').click();
+		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
+		await page.locator(`[data-testid="tl-card"][data-card-id="${id}"]`).first().click();
+		await page.getByTestId('tl-open-chat').click();
+		await expect(page.getByTestId('tl-msg-assistant'), 'still before the first word').toHaveCount(0);
+		await expect(working).toBeVisible({ timeout: 5_000 });
+		await expect(page.getByTestId('tl-msg-assistant')).toHaveCount(1, { timeout: 90_000 });
+		await expect(working, 'the line goes when the answer is complete').toBeHidden({ timeout: 60_000 });
+	});
+
+	await test.step('the opened address can show the menus', async () => {
+		await page.goto(`/dev/timeline?card=${capital}&more=1`);
+		await expect(page.getByTestId('tl-card-menu')).toBeVisible({ timeout: 60_000 });
+		await capture(page, testInfo, 'result-menu');
+		await page.goto('/dev/timeline?plus=1');
+		await expect(page.getByTestId('tl-plus-menu')).toBeVisible({ timeout: 60_000 });
+		await page.goto('/dev/timeline?models=1');
+		await expect(page.getByTestId('tl-model-menu')).toBeVisible({ timeout: 60_000 });
 	});
 
 	expect(pageErrors).toEqual([]);
