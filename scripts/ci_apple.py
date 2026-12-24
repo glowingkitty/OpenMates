@@ -133,9 +133,13 @@ MAC_STARTUP_BENCHMARK_SPECS = {
 MAC_LAUNCH_NAVIGATION_SPEC = (
     "OpenMatesMacUITests/ChatFlowRealAccountUITests/testSplitViewLaunchLeavesRecentChatClosedUntilTapped"
 )
+MAC_WEB_SHELL_SPEC = (
+    "OpenMatesMacUITests/WebShellMacUITests/testMacShowsTheWebAppAndTakesClicksScrollingAndKeys"
+)
 MAC_UI_SPECS = (
     MAC_LAUNCH_NAVIGATION_SPEC,
     "OpenMatesMacUITests/NotificationServicePackagingTests/testMacAppEmbedsNotificationService",
+    MAC_WEB_SHELL_SPEC,
 )
 REALISTIC_CHAT_OPEN_BENCHMARK = "OpenMatesUITests/RealisticChatOpenBenchUITests"
 PERSONAL_CREDENTIAL_KEYS = tuple(
