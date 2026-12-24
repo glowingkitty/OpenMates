@@ -364,7 +364,9 @@ test('timeline: an arriving chat does not move what a person looks at', async (
 				// the heading to scroll that far, when the list stands at its lower end.
 				const moved = Math.max(...watch.frames.map((f) => Math.min(Math.abs(f.now - NOW_TOP), Math.abs(f.end))));
 				const seen = watch.frames.map((f) => `${f.large}, heading ${Math.round(f.now)}, end ${Math.round(f.end)}`);
-				const headings = watch.frames.map((f) => f.now);
+				// Nothing stood under Now before; the heading has its place from the first frame with a large card.
+				const headings = watch.frames.filter((f) => !f.large.endsWith('(0 px)')).map((f) => f.now);
+				expect(headings.length, 'the new chat is the large card').toBeGreaterThan(0);
 				const heading = Math.max(...headings) - Math.min(...headings);
 				note('at Now, new chat', watch, { moved, heading, seen: seen.filter((line, i) => line !== seen[i - 1]) });
 				await shoot('at-now');

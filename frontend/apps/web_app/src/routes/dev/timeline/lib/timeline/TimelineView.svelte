@@ -15,7 +15,6 @@
 	import TimelineList from './TimelineList.svelte';
 	import Rail from './Rail.svelte';
 	import { closingOf } from './closing';
-	import { withLatest } from './latest';
 	import { forYouCards, nextCards, summaryOf } from './parts';
 	import { nowOffset, scrollToEl, topIn } from './jump';
 	import { holdOf, nowTop, restore, type Hold } from './hold';
@@ -39,14 +38,16 @@
 	function sectionsFor(p: Page, keep = false): TimelineSections {
 		if (p.id !== null) {
 			const base = kept(sectionsOf(timeline.all.filter((c) => c.project?.id === p.id)), keep);
-			return { ...withLatest(base), next: nextCards().filter((c) => c.project?.id === p.id) };
+			return { ...base, next: nextCards().filter((c) => c.project?.id === p.id) };
 		}
-		const { now, running, ...rest } = kept(timeline.sections, keep);
 		const plans = { next: nextCards(), forYou: forYouCards() };
 		if (summaryOf(nav.dayPart)) {
+			// The summary stands in the place of the large card, which joins the running ones above it. A
+			// chat that has just finished stays there as well until the person moves on.
+			const { now, running, ...rest } = kept(timeline.sections, keep);
 			return { ...rest, ...plans, running: now ? [...running, now].sort(byUrgency) : running };
 		}
-		return withLatest({ ...rest, ...plans, running, now });
+		return { ...kept(timeline.sections, keep), ...plans };
 	}
 	const current = $derived(sectionsFor(list[n], reading));
 	$effect(() => {
@@ -207,7 +208,7 @@
 				)
 			: undefined;
 		const target = asked ?? sc.querySelector('h2.nowh');
-		if (target) sc.scrollTop = Math.max(0, topIn(sc, target) - (asked ? 10 : nowOffset(lap)));
+		if (target) sc.scrollTop = Math.max(0, topIn(sc, target) - (asked ? 10 : nowOffset(sc, lap)));
 		placed = true;
 		placedCovered = nav.open !== null;
 		fx();
@@ -227,7 +228,7 @@
 
 	function jumpNow(): void {
 		const nowH = sc?.querySelector('h2.nowh');
-		if (sc && nowH) scrollToEl(sc, nowH, nowOffset(lap));
+		if (sc && nowH) scrollToEl(sc, nowH, nowOffset(sc, lap));
 	}
 	function jumpPast(): void {
 		const last = sc?.querySelector('.dg:last-of-type');

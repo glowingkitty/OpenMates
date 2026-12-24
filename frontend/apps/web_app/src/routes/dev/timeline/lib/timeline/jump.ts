@@ -35,7 +35,12 @@ export function jumpToCard(sc: HTMLElement, id: string): void {
 }
 
 /** Prototype `toDay`: how far below the top edge the Now heading lands. */
-export const nowOffset = (lap: boolean): number => (lap ? 44 : 158);
+export function nowOffset(sc: HTMLElement, lap: boolean): number {
+	const project = (sc.dataset.page ?? 'all') !== 'all';
+	if (!project) return lap ? 44 : 158;
+	// A project page shows more of its past; on a low screen the large card still fits below.
+	return Math.min(lap ? 400 : 430, Math.round(sc.clientHeight * 0.7));
+}
 
 export function jumpToHeading(sc: HTMLElement, key: string, offset = 10): void {
 	const el = sc.querySelector(`[data-day="${CSS.escape(key)}"]`);

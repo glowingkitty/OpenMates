@@ -43,6 +43,12 @@
 	const PADDING = 25;
 	/** The most height the list may take, measured beside it: the list itself can be shorter. */
 	let room = $state(0);
+	/** Room below the timeline. The line ends at a fixed height above the lower edge of the screen. */
+	let below = $state(0);
+	$effect(() => {
+		void room;
+		if (rail?.parentElement) below = window.innerHeight - rail.parentElement.getBoundingClientRect().bottom;
+	});
 	/** As many rows as there is room for, like the design's full list. */
 	const rows = $derived(Math.max(MIN_ROWS, Math.floor((room - PADDING) / ROW)));
 
@@ -89,7 +95,7 @@
 		open = false;
 		if (!e || !scroller) return;
 		if (e.kind === 'm') go({ view: 'months' });
-		else if (e.kind === 'd') jumpToHeading(scroller, e.key, e.key === 'now' ? nowOffset(lap) : 10);
+		else if (e.kind === 'd') jumpToHeading(scroller, e.key, e.key === 'now' ? nowOffset(scroller, lap) : 10);
 		else jumpToCard(scroller, e.card.id);
 	}
 
@@ -129,6 +135,7 @@
 	bind:this={rail}
 	class="rail"
 	class:end={atTop}
+	style:--below={`${below}px`}
 	role="slider"
 	tabindex="0"
 	aria-label="Move through the timeline"

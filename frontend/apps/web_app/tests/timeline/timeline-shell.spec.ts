@@ -233,7 +233,7 @@ async function shootLineList(page: Page, testInfo: TestInfo, name: string): Prom
 	await page.mouse.down();
 	const panel = page.getByTestId('tl-rail-panel');
 	await expect(panel).toHaveCSS('opacity', '1');
-	await expect(panel.locator('[data-testid="tl-rail-day"][data-day="now"]')).toBeVisible();
+	await expect(panel.getByTestId('tl-rail-day').last()).toBeVisible();
 	// With few chats the list ends below its last row (10 px padding), and no row is pulled apart.
 	const spare = await panel.evaluate((el: Element) => {
 		const last = el.lastElementChild;
@@ -335,6 +335,8 @@ test('timeline shell: one header, notices below it, dark look', async (
 	await test.step('the finished chat is a whole card', async () => {
 		const done = page.locator('[data-testid="tl-card"][data-state="done"]').first();
 		await expect(done).toBeAttached({ timeout: 90_000 });
+		// An older finished chat may be there too: the new one has to be through as well.
+		await expect(page.locator('[data-testid="tl-card"][data-state="running"]')).toHaveCount(0, { timeout: 90_000 });
 		await expect(done).not.toContainText(/Untitled chat|New chat/);
 		// The app's older hint about sounds does not belong here.
 		expect(await page.evaluate(() => (window as unknown as { __sounds?: boolean }).__sounds === true)).toBe(false);
@@ -343,10 +345,10 @@ test('timeline shell: one header, notices below it, dark look', async (
 		expect(
 			await page.evaluate(() => (window as unknown as { __untitled?: boolean }).__untitled === true)
 		).toBe(false);
-		// Until the chat has its name, the running card reads as the message that was sent.
+		// Until the chat has its name, its title line stays empty: the question is the picture.
 		const runningNames = await page.evaluate(() => (window as unknown as { __runningNames: string[] }).__runningNames);
 		console.log(`[running names] ${JSON.stringify(runningNames)}`);
-		expect(runningNames.some((name: string) => name.startsWith('What is the capital'))).toBe(true);
+		expect(runningNames.filter((name: string) => name.startsWith('What is the capital'))).toEqual([]);
 		await expect(page.locator('[data-testid="tl-card"][data-name-unread]')).toHaveCount(0);
 		expect(unread).toEqual([]);
 	});
@@ -374,7 +376,7 @@ test('timeline shell: one header, notices below it, dark look', async (
 	});
 
 	await test.step('the line on the left has one strong tick per heading', async () => {
-		const headings = await page.getByTestId('tl-scroll').evaluate((el: Element) => el.querySelectorAll('[data-label]').length);
+		const headings = await page.getByTestId('tl-scroll').evaluate((el: Element) => el.querySelectorAll('[data-label]:not(.bare)').length);
 		const ticks = await page.getByTestId('tl-rail').evaluate((el: Element) => ({
 			strong: el.querySelectorAll('i.d').length,
 			current: el.querySelectorAll('i.on1').length
@@ -396,7 +398,7 @@ test('timeline shell: one header, notices below it, dark look', async (
 			await expect(panel).toHaveCSS('opacity', '1');
 			if (place === 'bottom') {
 				await expect(panel.locator('button.sel')).toHaveCount(1);
-				await expect(panel.locator('button.sel')).toHaveAttribute('data-day', 'now');
+				await expect(panel.locator('button').last()).toHaveClass(/\bsel\b/);
 			}
 			// The highlight fades from row to row: the picture shows where it ends up.
 			await panel.evaluate((el: Element) =>
@@ -415,12 +417,12 @@ test('timeline shell: one header, notices below it, dark look', async (
 					overflow: rows.some((row) => row.getBoundingClientRect().bottom > inside.bottom + 1)
 				};
 			});
-			// "Earlier months" is always the first row and Now is always there, wherever the pointer is.
+			// "Earlier months" is always the first row, wherever the pointer is. Nothing runs, so there is no Now.
 			expect(list.first).toBe('tl-rail-months');
-			await expect(panel.locator('[data-testid="tl-rail-day"][data-day="now"]')).toBeVisible();
+			await expect(panel.locator('[data-testid="tl-rail-day"][data-day="now"]')).toHaveCount(0);
 			expect(list.overflow).toBe(false);
 			expect(list.lowest).toBeGreaterThanOrEqual(30);
-			// Everything fits: every heading of the timeline is in the list, Now included.
+			// Everything fits: every heading of the timeline is in the list.
 			const strong = await line.evaluate((el: Element) => el.querySelectorAll('i.d').length);
 			if (list.all || list.rows < list.room) expect(list.headings).toBe(strong);
 			await shoot(page, testInfo, `line-list-${place}`);
@@ -543,13 +545,10 @@ test('timeline shell: one header, notices below it, dark look', async (
 		});
 	}
 
-	await test.step('without running chats the chat used last is the large card', async () => {
-		const large = page.locator('[data-testid="tl-card"][data-hero="true"]');
-		await expect(large).toHaveCount(1);
-		await expect(large).toHaveAttribute('data-state', 'done');
-		await expect(page.getByTestId('tl-now-empty')).toHaveCount(0);
-		const largeId = await large.getAttribute('data-card-id');
-		await expect(page.locator(`[data-testid="tl-card"][data-card-id="${largeId}"]`)).toHaveCount(1);
+	await test.step('chats finished on an earlier visit are in their days, and nothing stands under Now', async () => {
+		await expect(page.getByTestId('tl-card').first()).toBeVisible();
+		await expect(page.locator('[data-testid="tl-card"][data-hero="true"]')).toHaveCount(0);
+		await expect(page.locator('[data-testid="tl-scroll"] h2.nowh').first()).toHaveText('');
 	});
 
 	await test.step('on every tablet and split view width the cards are whole and clear of the line', async () => {

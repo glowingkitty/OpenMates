@@ -1,8 +1,8 @@
 <!--
   TimelineList: the content of one project page of the timeline, top to bottom:
   the "older chats" row, past days (done cards, faded until scrolled up), Running in pairs,
-  exactly one large card under Now, the chat used last when nothing runs (in the morning and
-  evening the summary instead), quiet hours,
+  one large card under Now while something runs, needs input or has just finished (in the morning
+  and evening the summary instead), quiet hours,
   Next and For you. A section without entries is left out (contract: never invent content).
   Only the current page carries card identities (view-transition `c-<id>`, test ids), so a
   card that is also on a neighbour page during a swipe is never named twice.
@@ -15,8 +15,8 @@
 	import Glyph from '../core/Glyph.svelte';
 	import CardPic from './CardPic.svelte';
 	import PlanCard from './PlanCard.svelte';
-	import { closingOf } from './closing';
-	import { QuietSection, SummaryCard, forYouError, nextError, summaryOf } from './parts';
+	import { closingOf, runningLabel } from './closing';
+	import { IdeaCard, QuietSection, SummaryCard, forYouError, nextError, summaryOf } from './parts';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import { timeline } from '../data/cards.svelte';
 	import { loadOlder } from '../data/source';
@@ -56,6 +56,8 @@
 		measure && width ? keepTitles(sections.past.flatMap((day) => day.cards), reading, cell, measure) : none
 	);
 
+	/** A new chat shows its question as its picture; the title line stays empty until the chat has its name. */
+	const waitsForName = (c: TimelineCard): boolean => c.state === 'running' && timeline.unnamed.has(c.id);
 	/** Only the picture of the card that opens or closes is named, and only on the current page. */
 	const vt = (c: TimelineCard): string | undefined => (current ? cardName(c.id) : undefined);
 	/**
@@ -75,7 +77,7 @@
 		class="c"
 		class:past
 		class:qn={c.state === 'needs_you'}
-		aria-label={c.title ? undefined : T.openUnnamed}
+		aria-label={c.title && !waitsForName(c) ? undefined : c.title || T.openUnnamed}
 		onclick={() => openCard(c.id, screenOf(c))}
 		data-testid={current ? 'tl-card' : undefined}
 		data-card-id={current ? c.id : undefined}
@@ -86,7 +88,7 @@
 		<span class="pw tl-glide" style:view-transition-name={vt(c)}><CardPic card={c} /></span>
 		<span class="t">
 			<!-- The icon stands in the first line only, the second line has the full width. -->
-			<div>{#if c.project}<ProjectIcon icon={c.project.icon} category={c.project.category} />{/if}<h3 class:held={lines !== undefined} style:--lines={lines}>{c.title}</h3></div>
+			<div>{#if c.project}<ProjectIcon icon={c.project.icon} category={c.project.category} />{/if}<h3 class:held={lines !== undefined} style:--lines={lines}>{waitsForName(c) ? '' : c.title}</h3></div>
 			{#if c.state === 'done' && lastIsQuestion(c.id) === false}
 				<span class="tick" data-testid={current ? 'tl-tick' : undefined}><Glyph name="ck" size={13} width={3.2} label={T.answered} /></span>
 			{:else if c.state === 'done'}
@@ -130,16 +132,20 @@
 	{/each}
 
 	{#if sections.running.length > 0}
-		<h2 class="big runh" data-day="running" data-label="Running">
-			<span class="hi"><Glyph name="rn" size={19} /></span>Running
+		{@const label = runningLabel(sections.running)}
+		<h2 class="big runh" data-day="running" data-label={label}>
+			<span class="hi"><Glyph name={label === T.running ? 'rn' : 'ck'} size={19} /></span>{label}
 		</h2>
 		<div class="g run">
 			{#each sections.running as c (c.id)}{@render small(c, false)}{/each}
 		</div>
 	{/if}
 
-	<h2 class="big nowh" class:withhero={!!sections.now} data-day="now" data-label="Now">
-		{#if summary}
+	<!-- With nothing to show, no heading and no words: Next and For you move up. The place itself stays for the jumps. -->
+	<h2 class="big nowh" class:withhero={!!sections.now} class:bare={!summary && !sections.now} data-day="now" data-label="Now">
+		{#if !summary && !sections.now}
+			<!-- empty -->
+		{:else if summary}
 			<span class="hi"><Glyph name={summary === 'morning' ? 'cf' : 'su'} size={19} /></span>{summary === 'morning' ? 'Good morning' : 'Good evening'}
 		{:else}
 			<span class="hi"><Glyph name="nw" size={19} /></span>Now
@@ -165,7 +171,7 @@
 				<div class="t">
 					{#if c.project}<ProjectIcon icon={c.project.icon} category={c.project.category} />{/if}
 					<div>
-						<h3 class:unnamed={timeline.unnamed.has(c.id)}>{c.title}</h3>
+						<h3 class:unnamed={timeline.unnamed.has(c.id)}>{waitsForName(c) ? '' : c.title}</h3>
 						{#if c.state === 'needs_you'}
 							<p class="ni"><i class="qm">?</i> Needs your input</p>
 						{:else if c.state === 'done'}
@@ -175,7 +181,7 @@
 						{:else}
 							<p class="w">
 								<span class="dots"><i></i><i></i><i></i></span>
-								{#if c.line}{c.line}{/if}
+								{c.line ?? (waitsForName(c) ? T.starting : T.working)}
 							</p>
 						{/if}
 					</div>
@@ -193,8 +199,6 @@
 				{/if}
 			</div>
 		</div>
-	{:else}
-		<p class="empty" data-testid={current ? 'tl-now-empty' : undefined}>Nothing is running here.</p>
 	{/if}
 	{#if has.has('quiet') && QuietSection}
 		<h2 class="big" data-day="quiet" data-label="Quiet hours">
@@ -219,7 +223,9 @@
 		</h2>
 		{#if forYouError()}<p class="status" role="alert" data-testid={current ? 'tl-foryou-error' : undefined}>{forYouError()}</p>{/if}
 		<div class="g fy">
-			{#each sections.forYou as c (c.id)}<PlanCard card={c} {current} name={vt(c)} />{/each}
+			{#each sections.forYou as c (c.id)}
+				{#if c.forYouKind === 'idea' && IdeaCard}<IdeaCard card={c} {current} name={vt(c)} />{:else}<PlanCard card={c} {current} name={vt(c)} />{/if}
+			{/each}
 		</div>
 	{/if}
 	{#if lap}<div class="tail"></div>{/if}

@@ -55,7 +55,7 @@ export function chatsWithoutAnswer(chatId: string): string[] {
 }
 
 /** Runs inside the database container, where the local connection needs no password. */
-function sql(statement: string): string[] {
+export function sql(statement: string): string[] {
 	const out = composeExec(
 		[
 			'cms-database', 'sh', '-ec',

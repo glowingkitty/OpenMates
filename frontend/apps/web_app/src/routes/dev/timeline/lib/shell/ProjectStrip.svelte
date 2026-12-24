@@ -52,7 +52,7 @@
 				onclick={() => slideTo(i)}
 				data-testid="tl-project-name"
 			>
-				{#if p.project}<ProjectIcon icon={p.project.icon} category={p.project.category} />{:else}<span class="hi"><Glyph name="al" size={20} /></span>{/if}
+				{#if p.project}<ProjectIcon icon={p.project.icon} category={p.project.category} />{:else}<span class="hi"><Glyph name="al" size={21} /></span>{/if}
 				<span class="nm">{p.name}</span>
 			</button>
 		{/each}

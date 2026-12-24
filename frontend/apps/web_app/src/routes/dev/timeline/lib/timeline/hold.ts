@@ -26,7 +26,7 @@ export function nowTop(sc: HTMLElement, lap: boolean): number | null {
 	const now = sc.querySelector('h2.nowh');
 	if (!now) return null;
 	const end = Math.max(0, sc.scrollHeight - sc.clientHeight);
-	return Math.min(end, Math.max(0, topIn(sc, now) - nowOffset(lap)));
+	return Math.min(end, Math.max(0, topIn(sc, now) - nowOffset(sc, lap)));
 }
 
 function sectionOf(el: Element): string {

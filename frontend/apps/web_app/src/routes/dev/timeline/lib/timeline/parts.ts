@@ -19,6 +19,7 @@ const forYou = import.meta.glob<{ forYou: CardList; startForYou: () => () => voi
 const days = import.meta.glob<{ myDays: { morning: TimelineCard[]; evening: TimelineCard[] } }>('../data/myDays.svelte.ts', { eager: true });
 const quiet = import.meta.glob<{ dayPartAt: (now: Date) => DayPart }>('../data/quietHours.svelte.ts', { eager: true });
 const summary = import.meta.glob<{ default: Component<{ which: 'morning' | 'evening' }> }>('../summary/SummaryCard.svelte', { eager: true });
+const idea = import.meta.glob<{ default: Component<{ card: TimelineCard; current: boolean; name?: string }> }>('../next/IdeaCard.svelte', { eager: true });
 const section = import.meta.glob<{ default: Component }>('../night/QuietSection.svelte', { eager: true });
 
 const one = <T>(found: Record<string, T>): T | undefined => Object.values(found)[0];
@@ -30,6 +31,8 @@ const dayPartAt = one(quiet)?.dayPartAt;
 
 export const SummaryCard = one(summary)?.default;
 export const QuietSection = one(section)?.default;
+/** A question to ask, under For you; until its file is there the ideas are plan cards. */
+export const IdeaCard = one(idea)?.default;
 
 export const nextCards = (): TimelineCard[] => nextUp?.cards ?? [];
 export const nextError = (): string | null => nextUp?.error ?? null;

@@ -25,6 +25,12 @@
 	color: var(--ink);
 	padding: 26px 2px 12px;
 }
+.tl-root .tlv h2.bare {
+	padding: 0;
+	line-height: 0;
+	/* Not read aloud as a heading without a name. */
+	visibility: hidden;
+}
 .tl-root .tlv h2 .hi {
 	opacity: 0.85;
 	vertical-align: -2px;
@@ -93,6 +99,9 @@
 }
 .tl-root .tlv .fy {
 	padding-bottom: 20px;
+}
+.tl-root.lap .tlv .fy {
+	grid-template-columns: repeat(4, 1fr);
 }
 .tl-root .tlv .chipped {
 	position: relative;
@@ -363,7 +372,10 @@
 .tl-root .hero .t {
 	padding: 4px 4px 2px 8px;
 	gap: 12px;
-	margin-top: 9px;
+	margin: 14px 2px;
+}
+.tl-root.lap .hero .t {
+	margin-top: 19px;
 }
 .tl-root .hero .t .ic {
 	width: 36px;
@@ -429,6 +441,12 @@
 	background: var(--line);
 	margin: 11px 8px 4px;
 	overflow: hidden;
+}
+.tl-root .hero .t:has(+ .pb) {
+	margin-bottom: 0;
+}
+.tl-root .hero .pb {
+	margin: 11px 10px 14px;
 }
 .tl-root .pb i {
 	display: block;
@@ -768,7 +786,11 @@
 	flex-direction: column;
 }
 .tl-root .tlwrap .rail {
-	bottom: 0;
+	bottom: max(0px, calc(196px - var(--below, 0px)));
+	padding-top: 10px;
+}
+.tl-root.lap .tlwrap .rail {
+	bottom: max(0px, calc(150px - var(--below, 0px)));
 	padding-top: 14px;
 }
 .tl-root .tlwrap .rail.end::before {

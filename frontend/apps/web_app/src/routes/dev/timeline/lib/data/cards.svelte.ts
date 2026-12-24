@@ -18,13 +18,20 @@ import { isLegalChat, isPublicChat } from '@repo/ui/demo_chats';
 import { activeTeamId } from '@openmates/ui/src/stores/teamStore';
 import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
 import { chatMetadataCache, CHAT_METADATA_KEY_READY_EVENT } from '@openmates/ui/src/services/chatMetadataCache';
-import { loadFirstMessageDisplayTitle } from '@openmates/ui/src/services/chatFirstMessageTitle';
+import { knownMentionProjectName, loadFirstMessageDisplayTitle } from '@openmates/ui/src/services/chatFirstMessageTitle';
+import { firstMessageDisplayTitle } from '@openmates/ui/src/utils/chatDisplayTitle';
 import { hiddenChatService } from '@openmates/ui/src/services/hiddenChatService';
 import { PROJECTS_CHANGED_EVENT } from '@openmates/ui/src/services/projectBrowserEvents';
 import { pickNow, type CardMeta, type TimelineCard, type TimelineSections } from '../core/types';
-import { nav } from '../core/nav.svelte';
+import { landed, nav } from '../core/nav.svelte';
 import { projectOfChat, loadProjects } from './projectList.svelte';
+import { hashId } from './projectListLinks';
 import { dayKeyOf, dayLabel } from './days';
+import { inSteps, stillGood } from './cardsKept';
+import { isSilent } from './cardsSilent';
+import { hasStandIn, withHiddenWords } from './cardName';
+import { AWAY_MS, freshAfter, movedOn } from './fresh';
+import { T } from '../timeline/strings';
 import { readCardDetails } from './cardMetaState';
 import { noteLooks, reportNameless, type LookResult } from './nameFault';
 
@@ -38,6 +45,16 @@ const OLDER_RETRY_MS = 15_000;
 const FIRST_SYNC_MAX_MS = 12_000;
 /** Chats whose key does not open yet, or whose name does not, are tried again after these waits (then on every sync event). */
 const KEY_RETRY_MS = [800, 2_000, 5_000, 12_000, 30_000];
+
+/** The newest chats, shown before the others are read; more than one screen on every device. */
+const FIRST_CARDS = 40;
+/** Chats read together; in between the page can draw and react. */
+const READ_STEP = 40;
+
+/** A new chat whose first message cannot be read yet is looked at again after these waits. */
+const FIRST_WORDS_RETRY_MS = [400, 1_000, 2_500, 6_000, 15_000, 30_000];
+/** Projects that could not be loaded are loaded once more by themselves after this wait. */
+const PROJECTS_RETRY_MS = 2_000;
 
 /** A chat sent just now counts as running until its first answer starts, at most this long. */
 const FIRST_ANSWER_MS = 60_000;
@@ -54,6 +71,8 @@ class TimelineState {
 	unread = $state.raw<ReadonlySet<string>>(new Set());
 	/** Chats without a readable name: their cards show the beginning of the question, or no words. */
 	unnamed = $state.raw<ReadonlySet<string>>(new Set());
+	/** The chat that finished on this visit and stays large under Now until the person moves on (fresh.ts). */
+	fresh = $state<string | null>(null);
 	/** Every chat of the account is known on this device (nothing left to page in). */
 	complete = $state(false);
 }
@@ -66,6 +85,8 @@ interface Row {
 	emptyName: boolean;
 	/** Without a name: the beginning of the user's first message, as everywhere in the app. */
 	firstWords: string | null;
+	/** Nothing was said in this chat yet (a call that ended without a word): it gets no card. */
+	empty: boolean;
 	icon?: string;
 	category?: string;
 	details?: CardMeta;
@@ -86,6 +107,9 @@ let firstSyncDone = false;
 let started = false;
 
 const ms = (t: number | undefined | null): number => (!t ? 0 : t < 1e12 ? t * 1000 : t);
+
+const timeOf = (chat: Chat): number =>
+	ms(chat.last_edited_overall_timestamp) || ms(chat.updated_at) || ms(chat.created_at);
 
 function keep(chat: Chat): boolean {
 	const team = get(activeTeamId) ?? null;
@@ -138,7 +162,9 @@ async function firstWordsOf(chatId: string): Promise<string | null> {
 		// Asked before the title is made: the app remembers a title for the whole visit.
 		const first = (await chatDB.getMessagesForChat(chatId)).find((message) => message.role === 'user');
 		if (typeof first?.content === 'string' && UNREADABLE.has(first.content)) return null;
-		return await loadFirstMessageDisplayTitle(chatId);
+		const words = await loadFirstMessageDisplayTitle(chatId);
+		if (!words || typeof first?.content !== 'string' || !hasStandIn(first.content)) return words;
+		return firstMessageDisplayTitle([{ role: 'user', content: withHiddenWords(first.content, [first]) }], knownMentionProjectName) || null;
 	} catch (error) {
 		// Only the name of this one card is missing; the other chats still show.
 		console.warn('[timeline] the first message for a card name could not be read:', error);
@@ -146,17 +172,28 @@ async function firstWordsOf(chatId: string): Promise<string | null> {
 	}
 }
 
+/** A name made by the AI repeats the stand-ins it was given for what the person hid. */
+async function shownName(chatId: string, name: string | null | undefined): Promise<string | null> {
+	const text = name?.trim();
+	if (!text || !hasStandIn(text)) return text || null;
+	return withHiddenWords(text, await chatDB.getMessagesForChat(chatId)) || null;
+}
+
 async function rowOf(chat: Chat): Promise<Row> {
+	// The project of a chat is looked up by this hash (projectListLinks.ts).
+	await hashId(chat.chat_id);
 	const meta = await lookOf(chat);
-	const title = chat.title?.trim() || meta?.title?.trim() || null;
+	const title = await shownName(chat.chat_id, chat.title?.trim() || meta?.title);
 	// An empty text was decrypted; `null` means no key or a failed decryption.
 	const emptyName = !title && typeof meta?.title === 'string';
+	const firstWords = title ? null : await firstWordsOf(chat.chat_id);
 	return {
 		chat,
 		title,
 		emptyName,
 		// A stored name that cannot be read stays marked as a fault (`unread`), also with these words.
-		firstWords: title ? null : await firstWordsOf(chat.chat_id),
+		firstWords,
+		empty: !title && !firstWords && !meta?.category && (await isSilent(chat, (id) => chatDB.getMessagesForChat(id))),
 		icon: meta?.icon ?? undefined,
 		category: meta?.category ?? undefined,
 		details: await readCardDetails(chat)
@@ -170,8 +207,8 @@ export function chatLook(id: string): { icon?: string; category?: string } | und
 }
 
 /** How long a chat sent just now may still wait for its first answer; 0 = it does not wait. */
-function waitsFor({ chat, title, category }: Row): number {
-	if (title || category || chat.encrypted_title || chat.encrypted_draft_md || hasRun.has(chat.chat_id)) return 0;
+function waitsFor({ chat, title, category, empty }: Row): number {
+	if (empty || title || category || chat.encrypted_title || chat.encrypted_draft_md || hasRun.has(chat.chat_id)) return 0;
 	return Math.max(0, ms(chat.created_at) + FIRST_ANSWER_MS - Date.now());
 }
 
@@ -184,12 +221,12 @@ function toCard(row: Row): TimelineCard {
 		id: chat.chat_id,
 		source: 'chat',
 		state: isRunning ? 'running' : question ? 'needs_you' : 'done',
-		// Same order as the app's chat list; a chat still being worked on is not untitled.
-		// While neither the stored name nor the first message can be read, the card shows no words.
-		title: row.title ?? row.firstWords ?? (nameless(row) ? '' : isRunning ? 'Processing...' : 'New chat'),
+		// Same order as the app's chat list. While neither the stored name nor the first message can
+		// be read, or a new chat has no words (a photo), the card shows no words.
+		title: row.title ?? row.firstWords ?? (nameless(row) || isRunning ? '' : 'New chat'),
 		project,
 		chatId: chat.chat_id,
-		time: ms(chat.last_edited_overall_timestamp) || ms(chat.updated_at) || ms(chat.created_at),
+		time: timeOf(chat),
 		line: details?.line,
 		question,
 		doneMeans: details?.doneMeans,
@@ -203,15 +240,15 @@ export const byUrgency = (a: TimelineCard, b: TimelineCard): number =>
 
 /**
  * Puts cards (newest first or any order) into the timeline sections: done cards by day (oldest
- * day first, oldest card first), exactly one large card under Now (`pickNow`), the other live
- * cards as Running (needs-you last). Next and For you come from their own data (timeline/parts.ts).
+ * day first, oldest card first), one large card under Now while something runs, needs input or has
+ * just finished (`timeline.fresh`), the other live cards as Running (needs-you last). Next and For you come from their own data (timeline/parts.ts).
  */
 export function sectionsOf(cards: TimelineCard[]): TimelineSections {
 	const live = cards.filter((c) => c.state === 'running' || c.state === 'needs_you');
-	const now = pickNow(live, nav.freshCardId ?? undefined);
+	const now = cards.find((c) => c.id === timeline.fresh && c.state === 'done') ?? pickNow(live, nav.freshCardId ?? undefined);
 	const days = new Map<string, TimelineCard[]>();
 	for (const c of cards) {
-		if (c.state !== 'done') continue;
+		if (c.state !== 'done' || c === now) continue;
 		const k = dayKeyOf(c.time);
 		const list = days.get(k);
 		if (list) list.push(c);
@@ -228,15 +265,48 @@ export function sectionsOf(cards: TimelineCard[]): TimelineSections {
 }
 
 let waitTimer: ReturnType<typeof setTimeout> | null = null;
+/** The chats that ran when the cards were last built. */
+let ranBefore: ReadonlySet<string> = new Set();
+
+/** The person moved on: the fresh answer goes to its day. */
+function leaveFresh(): void {
+	if (timeline.fresh === null) return;
+	timeline.fresh = null;
+	rebuild();
+}
+
+/** Watches what the person opens. The card changes its place only when nothing glides. */
+function watchMovingOn(): () => void {
+	const stop = $effect.root(() => {
+		$effect(() => {
+			const { open, view } = nav;
+			if (timeline.fresh === null || !movedOn(timeline.fresh, open, view)) return;
+			void landed().then(leaveFresh);
+		});
+	});
+	let left = 0;
+	const onVisible = (): void => {
+		if (document.hidden) left = Date.now();
+		else if (left > 0 && Date.now() - left >= AWAY_MS) leaveFresh();
+	};
+	document.addEventListener('visibilitychange', onVisible);
+	return () => {
+		stop();
+		document.removeEventListener('visibilitychange', onVisible);
+	};
+}
 
 /** Rebuilds `all` and `sections` from what is known. Cheap: no I/O. */
 function rebuild(): void {
 	const rows = new Map<string, Row>(fromServer);
 	for (const [id, row] of fromDb) rows.set(id, row);
+	for (const [id, row] of rows) if (row.empty && !running.has(id) && id !== nav.freshCardId) rows.delete(id);
 	const cards = [...rows.values()].map(toCard).sort((a, b) => b.time - a.time);
 	timeline.unread = new Set([...rows.values()].filter(nameless).map((row) => row.chat.chat_id));
 	timeline.unnamed = new Set([...rows.values()].filter((row) => !row.title).map((row) => row.chat.chat_id));
 	timeline.all = cards;
+	timeline.fresh = freshAfter(timeline.fresh, ranBefore, cards, timeline.sections.now?.id);
+	ranBefore = new Set(cards.filter((c) => c.state === 'running').map((c) => c.id));
 	timeline.sections = sectionsOf(cards);
 
 	const account = get(activeTeamId) ? undefined : get(userProfile).total_chat_count;
@@ -250,7 +320,7 @@ function rebuild(): void {
 	waitTimer = waits.length > 0 ? setTimeout(rebuild, Math.min(...waits) + 50) : null;
 }
 
-const READ_FAILED = 'Chats could not be read on this device';
+const READ_FAILED = T.chatsUnread;
 
 /** Shows paged-in chats whose key opens now; locked hidden chats stay out, as in the chat list. */
 async function openLocked(): Promise<void> {
@@ -285,6 +355,17 @@ function retryLocked(some: boolean): void {
 	keyTimer = setTimeout(() => void readDb(), KEY_RETRY_MS[keyTries++]);
 }
 
+let wordsTimer: ReturnType<typeof setTimeout> | null = null;
+let wordsTries = 0;
+/** The first message can be stored after its chat, without a word about it. */
+function retryWords(rows: Row[]): void {
+	if (wordsTimer) clearTimeout(wordsTimer);
+	wordsTimer = null;
+	const fresh = rows.some((row) => !row.title && !row.firstWords && Date.now() - ms(row.chat.created_at) < FIRST_ANSWER_MS);
+	if (!fresh) wordsTries = 0;
+	else if (wordsTries < FIRST_WORDS_RETRY_MS.length) wordsTimer = setTimeout(() => void readDb(), FIRST_WORDS_RETRY_MS[wordsTries++]);
+}
+
 let reading: Promise<void> | null = null;
 let readAgain = false;
 
@@ -300,8 +381,18 @@ function readDb(): Promise<void> {
 				readAgain = false;
 				const team = get(activeTeamId) ?? null;
 				const chats = await chatDB.getAllChats(undefined, { teamId: team, rootsOnly: true });
-				const kept = chats.filter(keep);
-				const rows = await Promise.all(kept.map(rowOf));
+				const kept = chats.filter(keep).sort((a, b) => timeOf(b) - timeOf(a));
+				if (fromDb.size === 0 && kept.length > FIRST_CARDS) {
+					const newest = await Promise.all(kept.slice(0, FIRST_CARDS).map(rowOf));
+					if (team === (get(activeTeamId) ?? null)) {
+						for (const row of newest) fromDb.set(row.chat.chat_id, row);
+						rebuild();
+					}
+				}
+				const rows = await inSteps(kept, READ_STEP, (chat) => {
+					const before = fromDb.get(chat.chat_id);
+					return before && stillGood(before, chat) ? Promise.resolve({ ...before, chat }) : rowOf(chat);
+				});
 				if (team !== (get(activeTeamId) ?? null)) {
 					readAgain = true;
 					continue;
@@ -311,6 +402,7 @@ function readDb(): Promise<void> {
 				await openLocked();
 				await nameLate();
 				rebuild();
+				retryWords(rows);
 				const known = [...new Map([...fromServer, ...fromDb]).values()];
 				const without = known.filter((row) => !row.title);
 				void reportNameless(
@@ -321,11 +413,10 @@ function readDb(): Promise<void> {
 					lockedFromServer.size > 0 || rows.some(nameless) || chats.some((c) => c.is_hidden_candidate)
 				);
 			} while (readAgain);
-			if (timeline.error?.startsWith(READ_FAILED)) timeline.error = null;
+			if (timeline.error === READ_FAILED) timeline.error = null;
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
 			console.error('[timeline] reading chats failed:', error);
-			timeline.error = `${READ_FAILED}: ${message}`;
+			timeline.error = READ_FAILED;
 			timeline.ready = true;
 		} finally {
 			reading = null;
@@ -387,9 +478,8 @@ export async function loadOlder(opts: { auto?: boolean } = {}): Promise<void> {
 		olderBlockedUntil = 0;
 		timeline.error = null;
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
 		console.error('[timeline] loading older chats failed:', error);
-		timeline.error = `Older chats could not be loaded: ${message}`;
+		timeline.error = T.olderFailed;
 		olderBlockedUntil = Date.now() + OLDER_RETRY_MS;
 	} finally {
 		timeline.loadingOlder = false;
@@ -435,6 +525,28 @@ export async function reloadProjects(): Promise<void> {
 	rebuild();
 }
 
+/** Resolves as soon as this device is connected. */
+function connected(): Promise<void> {
+	return new Promise((resolve) => {
+		const stop = websocketStatus.subscribe(({ status }) => {
+			if (status !== 'connected') return;
+			resolve();
+			// The first call comes before `stop` is there.
+			queueMicrotask(() => stop());
+		});
+	});
+}
+
+/** Loads the projects. A failure is only shown when a second try, with a connection, fails too. */
+async function loadProjectsCalmly(force: boolean): Promise<void> {
+	const loaded = await loadProjects(force, false);
+	rebuild();
+	if (loaded) return;
+	await connected();
+	await new Promise((resolve) => setTimeout(resolve, PROJECTS_RETRY_MS));
+	if (started) await reloadProjects();
+}
+
 /** Starts reading after sign-in; returns a stop function. Safe to call once per mount. */
 export function startTimeline(): () => void {
 	if (started) return () => {};
@@ -444,6 +556,7 @@ export function startTimeline(): () => void {
 		for (const id of ids) hasRun.add(id);
 		rebuild();
 	});
+	const offMovingOn = watchMovingOn();
 	const offTeam = activeTeamId.subscribe(() => {
 		fromDb.clear();
 		fromServer.clear();
@@ -470,7 +583,7 @@ export function startTimeline(): () => void {
 		keyTries = 0;
 		soon();
 	};
-	const onProjects = () => void reloadProjects();
+	const onProjects = () => void loadProjectsCalmly(true);
 	const onDeleted = (event: Event) => {
 		const id = (event as CustomEvent<{ chat_id?: string }>).detail?.chat_id;
 		if (!id) return;
@@ -482,17 +595,19 @@ export function startTimeline(): () => void {
 	for (const e of SYNC_EVENTS) chatSyncService.addEventListener(e, onSync);
 	for (const e of WINDOW_EVENTS) window.addEventListener(e, soon);
 	window.addEventListener(PROJECTS_CHANGED_EVENT, onProjects);
-	void loadProjects().then(rebuild);
+	void loadProjectsCalmly(false);
 	void readDb();
 	return () => {
 		started = false;
 		offRunning();
+		offMovingOn();
 		offTeam();
 		offProfile();
 		offSync();
 		clearTimeout(firstSyncTimer);
 		if (keyTimer) clearTimeout(keyTimer);
 		if (waitTimer) clearTimeout(waitTimer);
+		if (wordsTimer) clearTimeout(wordsTimer);
 		chatSyncService.removeEventListener('chatDeleted', onDeleted);
 		chatSyncService.removeEventListener('phasedSyncComplete', firstSync);
 		for (const e of SYNC_EVENTS) chatSyncService.removeEventListener(e, onSync);
