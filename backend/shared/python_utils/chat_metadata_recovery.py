@@ -171,6 +171,22 @@ async def persist_generated_metadata(*, request: Any, task_id: str, stage: str,
                 logger.warning("Metadata persistence connection cleanup unavailable")
 
 
+async def title_belongs_to_person(chat_id: str) -> bool:
+    """Whether a finished answer must leave this chat's title alone.
+
+    Reads only the yes/no mark that an explicit rename sets, never a title. When the
+    row cannot be read nobody knows who wrote the title, so it is left alone.
+    """
+    from backend.core.api.app.services.directus import DirectusService
+
+    directus = DirectusService()
+    try:
+        row = await directus.chat.get_chat_metadata(chat_id, admin_required=True, fields="id,title_is_manual")
+        return row is None or bool(row.get("title_is_manual"))
+    finally:
+        await directus.close()
+
+
 def queue_metadata_retry(data: dict[str, Any]) -> None:
     from backend.core.api.app.tasks.celery_config import app as celery_app
 

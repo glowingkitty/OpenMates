@@ -3229,7 +3229,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 41
+  assertions: 43
   surfaces:
     web:
       status: failing
@@ -3238,9 +3238,9 @@ features:
       assertions:
         passing: 14
         failing: 15
-        not_run: 9
+        not_run: 11
         missing: 4
-        counted: 42
+        counted: 44
       failing_tests:
       - frontend/apps/web_app/tests/apple-chat-history-contracts.spec.ts › captures ${dimension.id} stable history manifest
       - frontend/apps/web_app/tests/apple-chat-ui-contracts.spec.ts › captures ${dimension.id} chat UI umbrella contract
@@ -3436,6 +3436,7 @@ features:
       - frontend/apps/web_app/tests/personal-account-model-loading.spec.ts
       - frontend/apps/web_app/tests/questionnaire-recipe-options-public.spec.ts
       - frontend/apps/web_app/tests/real-inference-chat-open-speed.spec.ts
+      - frontend/apps/web_app/tests/real-inference-chat-titles.spec.ts
       - frontend/apps/web_app/tests/real-inference-image-upload-svg.spec.ts
       - frontend/apps/web_app/tests/real-inference-sub-chats.spec.ts
       - frontend/apps/web_app/tests/search-parent-preview-stress.spec.ts
@@ -3471,8 +3472,8 @@ features:
         passing: 14
         failing: 4
         not_run: 1
-        missing: 22
-        counted: 41
+        missing: 24
+        counted: 43
       failing_tests:
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testLegacyPreflightAcknowledgementPreservesSendWithoutRecoveryClaim
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testSavedChatCommitsTheExactPreflightInferencePayload
@@ -3566,8 +3567,8 @@ features:
         passing: 1
         failing: 5
         not_run: 10
-        missing: 25
-        counted: 41
+        missing: 27
+        counted: 43
       failing_tests:
       - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
         follow-up, show, restart, TUI and logout
@@ -3624,9 +3625,9 @@ features:
       assertions:
         passing: 11
         failing: 1
-        not_run: 4
+        not_run: 6
         missing: 0
-        counted: 16
+        counted: 18
       failing_tests:
       - backend/tests/test_native_chats_api.py › test_list_chats_returns_bounded_encrypted_metadata
       key_tests: []
@@ -3640,7 +3641,7 @@ features:
       - backend/tests/test_stream_consumer_recovery.py
       - backend/tests/test_agent_context_history_transport.py
       - backend/tests/test_chat_completion_recovery_retention.py
-      unit_test_files: 80
+      unit_test_files: 82
     sdk_npm:
       status: not_run
       source: tests

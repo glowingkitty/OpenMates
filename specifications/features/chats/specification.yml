@@ -259,6 +259,20 @@ assertions:
     never with their identifier; editing the summary keeps the stored placeholders.
   depends_on:
   - models.ChatMessage
+- id: chats.title.short
+  type: behavior
+  must: A generated chat title, for a new chat and for a later title update, has 2 to 3 words and at most 18
+    characters where the language allows it. The most telling word comes first; it names only the topic, without
+    filler such as "Question about" and without a full stop, in the language the user writes in. There is one
+    title, the same everywhere. Daily inspirations and sub-chats keep their own title rules.
+  depends_on: [examples.short_chat_title]
+- id: chats.title.person-wins
+  type: behavior
+  must: A title the person wrote is never changed by a generated title, on any device and however far the
+    conversation moves on. The server keeps only a yes/no mark that an explicit rename sets, never a readable
+    title. When that mark cannot be read, the existing title stays. A title nobody renamed may still be updated
+    when the topic changes.
+  depends_on: [examples.short_chat_title]
 - id: chats.offline-outbox.ordered-replay
   type: invariant
   must: Changes queued while offline replay in durable insertion order per chat, Team and component (draft or title), never by version counters that reset on deletion. A group whose chronology is ambiguous (several legacy rows, legacy mixed with ordered rows, or invalid or duplicate insertion orders) stays queued instead of being guessed. A deferred draft deletion replays only while the chat has no local draft and the editor has no unsaved changes, so an older delete never overwrites a newer draft. A batch receipt retires only the rows it covers, and a late acknowledgement cannot delete a row that was replaced under the same ID. Replay is idempotent, and web decisions are identical whether made by the TypeScript or the shared Rust implementation. A final rejection retires only its acknowledged queue row and explains the outcome. The web and iPhone web-mode app show sync progress for pending draft or title edits that take time to confirm. Automatic cleanup after sending has no progress notice. The notice clears on confirmed local cleanup, on disconnect, or when the workspace changes. Replay checks again when chat context has finished synchronizing on that connection. A delayed receipt keeps its reservation and offers reconnection; ambiguous older changes remain on the device and explain why they cannot sync.

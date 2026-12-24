@@ -10,7 +10,7 @@
 # that the 'task-worker' is configured to use. This is how tasks defined here
 # are registered with and executed by that worker.
 
-from backend.shared.python_utils.chat_metadata_recovery import persist_generated_metadata
+from backend.shared.python_utils.chat_metadata_recovery import persist_generated_metadata, title_belongs_to_person
 from backend.shared.python_utils.recent_work_summary_client import write_response_summary_completion
 from backend.shared.python_utils.chat_failure_notifications import (
     EXPECTED_REJECTIONS,
@@ -5760,6 +5760,14 @@ async def _async_process_ai_skill_ask_task(
 
             # Older clients receive their first title at completion. The early
             # title was delivered only through the capability-gated sealed path.
+            generated_job_title = (
+                postprocessing_result.updated_chat_title or early_chat_metadata.get("title") or preprocessing_result.title
+            )
+            if (generated_job_title and request_data.chat_has_title
+                    and not any(getattr(request_data, flag, False) for flag in ("is_external", "is_incognito", "is_anonymous"))
+                    and await title_belongs_to_person(request_data.chat_id)):
+                logger.info(f"[Task ID: {task_id}] Keeping the title the person wrote")
+                postprocessing_result.updated_chat_title = generated_job_title = None
             final_generated_title = postprocessing_result.updated_chat_title or (
                 early_chat_metadata.get("title") if not request_data.chat_has_title else None
             )
@@ -5771,7 +5779,7 @@ async def _async_process_ai_skill_ask_task(
             final_metadata_job = await persist_generated_metadata(
                 request=request_data, task_id=task_id, stage="postprocessing",
                 source_metadata_v=source_metadata_v,
-                metadata={"title": postprocessing_result.updated_chat_title or early_chat_metadata.get("title") or preprocessing_result.title,
+                metadata={"title": generated_job_title,
                           "summary": postprocessing_result.chat_summary if request_data.is_sub_chat else final_chat_summary,
                           "category": (preprocessing_result.category or "general_knowledge") if not request_data.chat_has_title else None,
                           "icon": (preprocessing_result.icon_names or [None])[0] if not request_data.chat_has_title else None},

@@ -551,6 +551,17 @@ october_apple_response:
   given: A saved conversation is opened on an Apple phone, tablet or Mac using the current rendered web response as its reference.
   when: History appears, later text streams and the workspace width changes, including with reduced motion enabled.
   then: Canonical content, preview actions and existing paragraph identities remain usable; initial-history and new-chunk presentation do not repeatedly animate earlier content, and reduced motion shows content immediately.
+short_chat_title:
+- id: question-becomes-short-title
+  assertion_ids: [chats.title.short]
+  given: The user asks "How large is the moon?" in a new chat, and "Wie funktioniert eine Wärmepumpe?" in another.
+  when: The generated titles arrive.
+  then: The chats are called for example "Size of the moon" and "Wärmepumpe", not "Question about the size of the moon."
+- id: renamed-chat-keeps-its-title
+  assertion_ids: [chats.title.person-wins]
+  given: The user renames a chat to "Mum's birthday" on the phone, and the chat was about cake recipes.
+  when: The user asks about train tickets in the same chat on the laptop.
+  then: The chat is still called "Mum's birthday" on both devices. A chat that was never renamed may get a new title.
 first_message_title:
 - id: pending-title-shows-first-message
   assertion_ids: [chats.titles.first-message-fallback]
