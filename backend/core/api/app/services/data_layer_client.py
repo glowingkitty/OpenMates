@@ -1,12 +1,129 @@
 """Connections for independently scoped private Rust data workloads."""
 
 import asyncio
+import logging
 import os
 import re
 import weakref
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
+
+logger = logging.getLogger(__name__)
+
+# Requests one client may have open at once; further ones wait here for a slot.
+# httpcore compares all idle connections with each other on every request, so more
+# connections make a burst slower: 100 of them needed 3.5 s for 300 local reads.
+MAX_ACTIVE_REQUESTS = 32
+# An admitted request never has to wait for a connection unless the pool leaked.
+_LEAK_WAIT_SECONDS = 0.25
+# More than the active requests, so a pool that is full despite the slots has leaked.
+_POOL_LIMITS = httpx.Limits(
+    max_connections=2 * MAX_ACTIVE_REQUESTS, max_keepalive_connections=MAX_ACTIVE_REQUESTS,
+)
+
+
+class _Pool:
+    """One connection pool and the number of admitted requests using it."""
+
+    def __init__(self, transport: httpx.AsyncBaseTransport) -> None:
+        self.transport = transport
+        self.active = 0
+
+
+class _SlotStream(httpx.AsyncByteStream):
+    """A response body that gives its request slot back when it is closed."""
+
+    def __init__(self, stream: Any, transport: "AdmittedTransport", pool: _Pool) -> None:
+        self._stream = stream
+        self._transport = transport
+        self._pool: _Pool | None = pool
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        async for chunk in self._stream:
+            yield chunk
+
+    async def aclose(self) -> None:
+        pool, self._pool = self._pool, None
+        if pool is None:
+            return
+        try:
+            await self._stream.aclose()
+        finally:
+            await self._transport.release(pool)
+
+
+class AdmittedTransport(httpx.AsyncBaseTransport):
+    """Admits a bounded number of requests to a connection pool and replaces a leaked pool.
+
+    httpcore 1.0 loses a connection for good when a request is cancelled or times
+    out after the pool assigned it a new connection but before it was opened: the
+    entry stays "CONNECTING" and counts against the limit until the process
+    restarts. A burst of reads on a busy event loop does that to every slot
+    (24 Dec 2026, all API reads failed for 7 minutes). It also scans all
+    connections for every queued request, which blocks the loop further.
+
+    Requests therefore wait here, not in the pool. An admitted request that still
+    finds the pool full proves leaked entries: it was never sent, so it moves to a
+    fresh pool, also for writes. The old pool closes after its last response.
+    """
+
+    def __init__(self, pool_factory: Any = None, max_active: int = MAX_ACTIVE_REQUESTS) -> None:
+        self._pool_factory = pool_factory or (
+            lambda: httpx.AsyncHTTPTransport(limits=_POOL_LIMITS, trust_env=False)
+        )
+        self._slots = asyncio.Semaphore(max_active)
+        self._pool = _Pool(self._pool_factory())
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        wait = request.extensions.get("timeout", {}).get("pool")
+        try:
+            async with asyncio.timeout(wait):
+                await self._slots.acquire()
+        except TimeoutError as error:
+            raise httpx.PoolTimeout("No free data layer request slot", request=request) from error
+
+        extensions = request.extensions
+        leak_wait = _LEAK_WAIT_SECONDS if wait is None else min(wait, _LEAK_WAIT_SECONDS)
+        request.extensions = {**extensions, "timeout": {**extensions.get("timeout", {}), "pool": leak_wait}}
+        pool = self._pool
+        pool.active += 1
+        try:
+            try:
+                response = await pool.transport.handle_async_request(request)
+            except httpx.PoolTimeout:
+                request.extensions = extensions
+                previous = pool
+                pool = self._replace(previous)
+                pool.active += 1
+                await self._leave(previous)
+                response = await pool.transport.handle_async_request(request)
+        except BaseException:
+            await self.release(pool)
+            raise
+        response.stream = _SlotStream(response.stream, self, pool)
+        return response
+
+    def _replace(self, leaked: _Pool) -> _Pool:
+        """The fresh pool; only the first request that finds the leak creates it."""
+        if self._pool is leaked:
+            logger.warning("Data layer connection pool leaked its connections; using a fresh pool")
+            self._pool = _Pool(self._pool_factory())
+        return self._pool
+
+    async def _leave(self, pool: _Pool) -> None:
+        pool.active -= 1
+        if pool.active == 0 and pool is not self._pool:
+            await pool.transport.aclose()
+
+    async def release(self, pool: _Pool) -> None:
+        """Give a request's slot back and close its pool if that was replaced meanwhile."""
+        self._slots.release()
+        await self._leave(pool)
+
+    async def aclose(self) -> None:
+        await self._pool.transport.aclose()
 
 
 class LoopBoundClient:
@@ -29,7 +146,7 @@ class LoopBoundClient:
         loop = asyncio.get_running_loop()
         client = self._clients.get(loop)
         if client is None or client.is_closed:
-            client = httpx.AsyncClient(**self._client_kwargs)
+            client = httpx.AsyncClient(**{"transport": AdmittedTransport(), **self._client_kwargs})
             self._clients[loop] = client
         return client
 
