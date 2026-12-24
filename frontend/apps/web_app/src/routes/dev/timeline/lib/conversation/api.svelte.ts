@@ -22,6 +22,7 @@ import { routeSaid, routing } from '../data/routing.svelte';
 import { sendParts } from '../input/composerSend';
 import { readConsent, sendConsent, watchConsent, type ConsentRecord } from './consentLink';
 import { buildItems, type ConversationItem } from './items';
+import { conversationOnDevice, rememberSender, stopIfChanged, watchSync } from './ready';
 import { S } from './strings';
 
 export type { ConversationItem, AnswerCard } from './items';
@@ -80,7 +81,6 @@ export function rememberConversationChat(chatId: string): void {
 	if (previous === chatId) return;
 	conversation.chatId = chatId;
 	writeStored(chatId);
-	fromServer = false;
 	// The consent belongs to one conversation: a different one asks again.
 	if (previous) conversation.consent = 'unknown';
 	scheduleReload();
@@ -93,8 +93,9 @@ const generating = new Set<string>();
 const seenStarts = new Set<string>();
 let firstLoadDone = false;
 let started = false;
-/** The conversation's id came from the back end, so the chat exists on another device. */
-let fromServer = false;
+/** The first look at the stored consent, which may name a conversation from another device. */
+let consentRead: Promise<void> = Promise.resolve();
+const CONSENT_WAIT_MS = 5_000;
 let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 let reloading: Promise<void> | null = null;
 /** Chats whose messages were asked for on the current connection. */
@@ -170,7 +171,8 @@ async function requestMissingMessages(chatId: string): Promise<void> {
 export function startConversation(): void {
 	if (started || typeof window === 'undefined') return;
 	started = true;
-	void connectConsent();
+	watchSync();
+	consentRead = connectConsent();
 	chatSyncService.addEventListener('aiMessageChunk', onChunk);
 	for (const name of CHANGE_EVENTS) chatSyncService.addEventListener(name, onChange);
 	chatSyncService.addEventListener('webSocketConnected', onConnected);
@@ -274,23 +276,27 @@ export async function say(text: string, attachments: File[] = []): Promise<void>
 	const words = text.trim();
 	if (!words && !attachments.length) return;
 	const parts = words ? [words, ...attachments] : attachments;
+	const sameSender = rememberSender();
 	conversation.busy = true;
 	conversation.error = null;
 	try {
-		const chatId = conversationChatId();
+		const callId = conversationChatId();
 		const callState = get(voiceCallController);
-		if (!attachments.length && chatId && callState.status === 'live' && callState.chatId === chatId) {
-			const sent = await voiceCallController.submitText(chatId, words);
+		if (!attachments.length && callId && callState.status === 'live' && callState.chatId === callId) {
+			const sent = await voiceCallController.submitText(callId, words);
 			if (!sent) throw new Error(S.sendFailed);
 			return;
 		}
+		// Right after opening, the conversation may still be on its way to this device: the words
+		// wait in the field for it. It is never replaced by a new one while the sync is running.
+		await Promise.race([consentRead, new Promise((resolve) => setTimeout(resolve, CONSENT_WAIT_MS))]);
+		const chatId = await conversationOnDevice(conversationChatId, sameSender);
 		// The sentence may belong to a card; then the answer is written there.
 		if (chatId && (await routeSaid(words, attachments, chatId))) return;
-		if (chatId && (await chatDB.getChat(chatId))) {
+		// Choosing a card takes a moment as well.
+		stopIfChanged(sameSender);
+		if (chatId) {
 			await sendParts(chatId, parts);
-		} else if (chatId && fromServer) {
-			// Started on another device and not synced yet: never replace it with a new one.
-			throw new Error(S.sendFailed);
 		} else {
 			const newId = crypto.randomUUID();
 			await sendParts(newId, parts);
@@ -312,7 +318,6 @@ function applyConsent(record: ConsentRecord): void {
 	const chatId = record.orchestratorChatId;
 	if (chatId && chatId !== conversationChatId()) {
 		// The conversation was started on another device: it is the same one here.
-		fromServer = true;
 		conversation.chatId = chatId;
 		writeStored(chatId);
 		scheduleReload(0);

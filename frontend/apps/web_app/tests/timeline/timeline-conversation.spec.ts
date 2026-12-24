@@ -108,6 +108,69 @@ test('personal data in typed words is replaced before they are sent', async ({ p
 });
 
 // contract-test: tooling
+test('words said before the sync has brought the conversation wait for it and go on in it', async ({ page }: { page: Page }) => {
+	test.setTimeout(240_000);
+	await page.setViewportSize(DEVICES[0].size);
+	// While `held` is a list, what the server sends waits in it: a slow sync.
+	let held: (() => void)[] | null = null;
+	await page.routeWebSocket(/\/ws(?:\?|$)/, (socket) => {
+		const server = socket.connectToServer();
+		socket.onMessage((message) => server.send(message));
+		server.onMessage((message) => (held ? void held.push(() => socket.send(message)) : socket.send(message)));
+	});
+	await loginToTestAccount(page, () => {}, async () => {}, { waitForEditor: false });
+	await openTimeline(page, 'light');
+	await askCapital(page);
+	await expect(page.getByTestId('tl-field')).toHaveCount(0, { timeout: 60_000 });
+	await page.getByTestId('tl-conversation-handle').click();
+	await expect(page.getByTestId('tl-conversation-answer').last()).toContainText('Berlin', { timeout: 60_000 });
+	const pointer = (): Promise<string | null> =>
+		page.evaluate((prefix: string) => {
+			const key = Object.keys(localStorage).find((name) => name.startsWith(prefix));
+			return key ? localStorage.getItem(key) : null;
+		}, POINTER);
+	const conversationId = await pointer();
+	expect(conversationId).toBeTruthy();
+
+	// The device still knows which chat the conversation is, but no longer has any chat.
+	held = [];
+	await page.evaluate(async () => {
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const open = indexedDB.open('chats_db');
+			open.onsuccess = () => resolve(open.result);
+			open.onerror = () => reject(open.error);
+		});
+		await new Promise<void>((resolve, reject) => {
+			const kept = [...db.objectStoreNames].filter((name) => /^(chats|messages|saved_messages_\w+|opened_history\w*|message_window_pages)$/.test(name));
+			const change = db.transaction(kept, 'readwrite');
+			for (const name of kept) change.objectStore(name).clear();
+			change.oncomplete = () => resolve();
+			change.onerror = () => reject(change.error);
+		});
+		db.close();
+	});
+	await openTimeline(page, 'light');
+	await page.getByTestId('tl-type').click();
+	await page.getByTestId('tl-field').click();
+	await page.keyboard.insertText(withMockMarker('And how many people live there?', 'chat_flow_capital', 'fast'));
+	await page.getByTestId('tl-send').click();
+	// playwright-determinism: allow (proves that nothing happens while the sync is held; there is no state to wait for)
+	await page.waitForTimeout(4_000);
+	await expect(page.getByTestId('tl-field'), 'the words stay in the field').toContainText('And how many people live there?');
+
+	const waiting: (() => void)[] = held;
+	held = null;
+	for (const pass of waiting) pass();
+	await expect(page.getByTestId('tl-field'), 'sent without another tap').toHaveCount(0, { timeout: 60_000 });
+	await page.getByTestId('tl-conversation-handle').click();
+	const said = page.getByTestId('tl-conversation-user');
+	await expect(said, 'the same conversation goes on').toHaveCount(2, { timeout: 60_000 });
+	await expect(said.last()).toContainText('And how many people live there?');
+	await expect(page.getByTestId('tl-conversation-answer')).toHaveCount(2, { timeout: 60_000 });
+	expect(await pointer()).toBe(conversationId);
+});
+
+// contract-test: tooling
 test('an answer shows up to three chats and the change of project', async ({ page }: { page: Page }, testInfo: TestInfo) => {
 	test.setTimeout(540_000);
 	await page.setViewportSize(DEVICES[0].size);
