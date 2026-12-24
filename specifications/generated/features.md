@@ -23,7 +23,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 2 |
 | CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 36 |
 | TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 53 |
-| REST API | 5 | 2 | 35 | 16 | 34 | 15 | 0 | 0 | 2 | 28 |
+| REST API | 5 | 2 | 36 | 16 | 34 | 15 | 0 | 0 | 1 | 28 |
 | npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 64 |
 | PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 65 |
 
@@ -106,7 +106,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Shared content embed fullscreen](#shared-embed-fullscreen) | not run 0/5 | not run 0/5 |  | — | — | — | — | — | on (no flag) | on (no flag) | unreleased |
 | [Signed-out Web Welcome](#landing-onboarding) | **FAIL** 2/12 | partial 3/12 |  | — | — | not run 0/1 | — | — | on (no flag) | on (no flag) | v0.7.0-alpha |
 | [Teams](#teams) | **FAIL** 12/22 | tested 4/4 |  | **FAIL** 1/22 | **FAIL** 0/8 | partial 9/22 | not run 0/22 | not run 0/22 | on | off | unreleased |
-| [Timeline Card Details per Chat](#timeline-card-details) | not run 0/6 | — |  | — | — | ? | — | — | on (no flag) | on (no flag) | unverified |
+| [Timeline Card Details per Chat](#timeline-card-details) | not run 0/6 | — |  | — | — | partial 1/6 | — | — | on (no flag) | on (no flag) | unverified |
 | [Webhooks](#webhooks) | impl | impl |  | impl | impl | impl | — | — | on (no flag) | on (no flag) | unverified |
 | [Website and Web App Language Preferences](#language-preferences) | **FAIL** 2/5 | impl |  | impl | impl | partial 1/5 | — | — | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Wellbeing Support In Chats](#wellbeing-support) | not run 0/9 | planned |  | planned | — | not run 0/9 | — | — | on (no flag) | on (no flag) | unverified |
@@ -3095,7 +3095,7 @@ Each chat can carry client-encrypted card details for the timeline interface (ne
 | Apple | — | — | — |
 | CLI | — | — | — |
 | TUI | — | — | — |
-| REST API | ? | 0 pass · 0 fail · 0 not run · 6 no test | — |
+| REST API | partial 1/6 | 1 pass · 0 fail · 0 not run · 5 no test | 1 unit test file(s), e.g. [test_chat_orchestration_skills.py](../../backend/tests/test_chat_orchestration_skills.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 

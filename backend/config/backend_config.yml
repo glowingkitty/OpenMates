@@ -61,6 +61,12 @@ feature_flags:
   new_dashboard_feature: true
   experimental_analytics: false
   live_collaboration: false
+  # Timeline card details: need BOTH the switch and the account's sha256(user id) on the
+  # allowlist. Off for everybody until the owner switches the timeline on.
+  timeline_card_details: false
+  timeline_card_details_allowlist: []
+  # The orchestrator conversation (one-time consent, chat records); same allowlist.
+  timeline_orchestrator: false
 
 # Customer pricing (cost-plus). Every customer credit price is derived from the
 # supplier cost (USD per billed unit) as cost x (1 + margin_percent / 100), at

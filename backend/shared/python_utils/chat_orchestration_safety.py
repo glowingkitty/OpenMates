@@ -31,6 +31,19 @@ ORIGIN_TTL_SECONDS = 24 * 3600
 REPORT_REPEAT_WINDOW_SECONDS = 3600
 
 
+def timeline_switch_on(config_manager: Any, user_id: str, switch: str) -> bool:
+    """True when the timeline feature flag `switch` is on AND this account's sha256 (or "*") is on the timeline allowlist.
+
+    Off for everybody by default; a missing or malformed setting counts as off.
+    """
+    if config_manager is None or not user_id:
+        return False
+    flags = (config_manager.get_backend_config() or {}).get("feature_flags") or {}
+    allowlist = flags.get("timeline_card_details_allowlist")
+    return (flags.get(switch) is True and isinstance(allowlist, list)
+            and (hash_user(user_id) in allowlist or "*" in allowlist))
+
+
 def _origin_key(user_id: str, chat_id: str, message_id: str) -> str:
     return key("origin", hash_user(user_id), chat_id, message_id)
 

@@ -11,10 +11,12 @@ import json
 import sys
 import types
 from dataclasses import dataclass
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Dict, List, Optional
 
 import pytest
+import yaml
 
 try:
     importlib.import_module("backend.shared.python_utils.chat_orchestration_jobs")
@@ -532,3 +534,35 @@ async def test_early_reads_of_a_turn_that_stops_before_main_processing_leave_no_
         await asyncio.shield(early)
     # The failure reaches whoever joins it; a turn that never joins it logs no unretrieved error.
     assert early.done() and isinstance(early.exception(), RuntimeError)
+
+
+@pytest.mark.parametrize(
+    ("switch", "allowlist", "expected"),
+    [
+        (True, [safety.hash_user("user-on")], True),
+        (True, ["*"], True),
+        (True, [], False),
+        (True, [safety.hash_user("someone-else")], False),
+        (True, "*", False),
+        ("true", ["*"], False),
+        (False, ["*"], False),
+        (None, None, False),
+    ],
+)
+# contract-test: supporting surface=rest_api assertions=timeline-card-details.switch.off-by-default
+def test_timeline_switch_needs_the_flag_and_the_account(switch, allowlist, expected):
+    flags = {"timeline_card_details": switch, "timeline_card_details_allowlist": allowlist}
+    config = SimpleNamespace(get_backend_config=lambda: {"feature_flags": flags})
+    assert safety.timeline_switch_on(config, "user-on", "timeline_card_details") is expected
+    assert safety.timeline_switch_on(config, "", "timeline_card_details") is False
+    assert safety.timeline_switch_on(None, "user-on", "timeline_card_details") is False
+
+
+# contract-test: supporting surface=rest_api assertions=timeline-card-details.switch.off-by-default
+@pytest.mark.parametrize("name", ["backend_config.yml", "backend_config.dev.yml"])
+def test_timeline_switches_ship_switched_off(name):
+    path = Path(__file__).resolve().parents[1] / "config" / name
+    flags = yaml.safe_load(path.read_text())["feature_flags"]
+    assert flags["timeline_card_details"] is False
+    assert flags["timeline_orchestrator"] is False
+    assert flags["timeline_card_details_allowlist"] == []
