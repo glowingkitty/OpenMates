@@ -1,0 +1,81 @@
+/*
+ * Timeline interface tokens. Values are the prototype's (docs/design-concepts/timeline-2026-12,
+ * `.dv`, `.dv.dark`, `.dv.eve` in source/src.html). Scoped to `.tl-root`, so the current app is
+ * untouched. Components use only these variables; no hex values in component styles.
+ */
+.tl-root {
+	--bg: #fbfbfd;
+	--card: #fff;
+	--ink: #17191e;
+	--mut: #5a5f6a;
+	--line: #dfe3ec;
+	--btn: #e6ebfb;
+	--bi: #3753b4;
+	--ask: #fff0e3;
+	--askb: #f08a3c;
+	--askt: #8f3a05;
+	--ok: #13734a;
+	--okb: #dcf2e6;
+	--sh: 0 12px 34px rgba(38, 52, 110, 0.17), 0 1px 3px rgba(38, 52, 110, 0.1);
+	--main-a: #4867cd;
+	--main-b: #6f95f5;
+	--dot: #4f73e0;
+	--tl-font: 'Lexend Deca Variable', 'Lexend Deca', system-ui, sans-serif;
+	--tl-move: 0.55s;
+	color-scheme: light;
+	background: var(--bg);
+	color: var(--ink);
+	font: 400 16px/1.35 var(--tl-font);
+}
+.tl-root.dark {
+	--bg: #111318;
+	--card: #1f232c;
+	--ink: #f3f4f7;
+	--mut: #a9afbc;
+	--line: #2e3440;
+	--btn: #272f47;
+	--bi: #b1c3ff;
+	--ask: #39271b;
+	--askb: #e8813a;
+	--askt: #ffbd8d;
+	--ok: #7adba9;
+	--okb: #1b3a2c;
+	--sh: 0 12px 36px rgba(0, 0, 0, 0.5);
+	color-scheme: dark;
+}
+/* Evening look: dusk colours in light and dark mode (prototype `.dv.eve`); the shell owns the rest. */
+.tl-root.eve {
+	--bg: #1a2040;
+	--card: #2a3158;
+	--line: #3a4270;
+	--btn: #343d6b;
+}
+.tl-root *,
+.tl-root *::before,
+.tl-root *::after {
+	box-sizing: border-box;
+	min-width: 0;
+}
+.tl-root button {
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+	text-align: left;
+}
+.tl-root button:focus-visible,
+.tl-root input:focus-visible,
+.tl-root textarea:focus-visible {
+	outline: 3px solid var(--main-a);
+	outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+	.tl-root *,
+	.tl-root *::before,
+	.tl-root *::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
