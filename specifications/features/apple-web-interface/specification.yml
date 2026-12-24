@@ -129,7 +129,9 @@ assertions:
       page is refused and the kept page stays (or shows) while the load is
       retried quietly (2 s, 5 s, 15 s, then every 30 s), and a failed load of an
       outdated code file or an unexpected 5xx error in the web app reloads once
-      quietly (at most once per 30 seconds) before any error text shows.
+      quietly (at most once per app version, counted across reloads) before any
+      error text shows. The shared Rust core not answering is not outdated code
+      and never reloads the page.
     depends_on: [examples.shell]
   - id: apple-web-interface.shell.cold-start-timeline
     type: behavior

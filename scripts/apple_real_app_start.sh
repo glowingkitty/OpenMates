@@ -38,6 +38,10 @@ log() { printf '[real-start] %s\n' "$*"; }
 die() { log "FAILED: $*"; printf '{"status":"error","error":"%s"}\n' "$*" > "$OUT/summary.json"; exit 1; }
 
 # --- 1. The two web apps -------------------------------------------------------
+has_rust_core() { # <web build>: a build without the core file is not the app people run
+  [ -n "$(find "$1/_app" -name 'openmates_browser_bg*.wasm' -size +100k -print -quit 2>/dev/null)" ]
+}
+
 build_web() { # <checkout> <commit> <dest>
   local dir="$1" sha="$2" dest="$3"
   log "web build for ${sha:0:10}"
@@ -46,10 +50,11 @@ build_web() { # <checkout> <commit> <dest>
     pnpm install --frozen-lockfile > "$OUT/web-install-${sha:0:10}.log" 2>&1 || exit 1
     cp frontend/apps/web_app/svelte.config.docker.js frontend/apps/web_app/svelte.config.js
     printf '\nconfig.kit.version = { ...config.kit.version, name: %s };\n' "'$sha'" >> frontend/apps/web_app/svelte.config.js
-    node frontend/apps/web_app/scripts/process-docs.js > /dev/null || exit 1
-    pnpm --filter @repo/ui build > "$OUT/web-ui-${sha:0:10}.log" 2>&1 || exit 1
-    OPENMATES_CI_PRECOMPRESS=0 pnpm --dir frontend/apps/web_app exec vite build > "$OUT/web-build-${sha:0:10}.log" 2>&1 || exit 1
-  ) || return 1
+    # The Vercel build itself, so the check runs what people get: with the shared Rust core.
+    VERCEL_GIT_COMMIT_REF=dev OPENMATES_CI_PRECOMPRESS=0 CARGO_TARGET_DIR="$RUNNER_TEMP/real-start-cargo" \
+      node frontend/apps/web_app/scripts/vercel-build.mjs > "$OUT/web-build-${sha:0:10}.log" 2>&1 || exit 1
+  ) || { tail -40 "$OUT/web-build-${sha:0:10}.log" 2>/dev/null; return 1; }
+  has_rust_core "$dir/frontend/apps/web_app/build" || { log "web build for ${sha:0:10} has no Rust core file"; return 1; }
   rm -rf "$dest" && cp -R "$dir/frontend/apps/web_app/build" "$dest"
 }
 
@@ -68,7 +73,7 @@ WEB_STATUS="$RUNNER_TEMP/real-start-web.status"
 # or, without that job, builds them itself. A cached previous web build is reused.
 web_phase() {
   rm -f "$WEB_STATUS"
-  if [ -f "$RUNNER_TEMP/web-prev/index.html" ]; then log "web build for ${PREV:0:10} restored from cache"
+  if [ -f "$RUNNER_TEMP/web-prev/index.html" ] && has_rust_core "$RUNNER_TEMP/web-prev"; then log "web build for ${PREV:0:10} restored from cache"
   else
     checkout "$PREV" "$PREV_DIR" || { echo "checkout previous build $PREV" > "$WEB_STATUS"; return 1; }
     build_web "$PREV_DIR" "$PREV" "$RUNNER_TEMP/web-prev" || { echo "web build of the previous version" > "$WEB_STATUS"; return 1; }

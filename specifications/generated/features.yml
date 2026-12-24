@@ -21357,8 +21357,8 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 16
-        missing: 9
+        not_run: 17
+        missing: 8
         counted: 25
       key_tests: []
       e2e_tests:
@@ -21369,8 +21369,9 @@ features:
       - frontend/apps/web_app/tests/apple-web-interface-shell.spec.ts
       key_unit_tests:
       - frontend/packages/ui/src/services/nativeAppShell.test.ts
+      - frontend/apps/web_app/src/lib/appShellCache.test.ts
       - frontend/packages/ui/src/services/__tests__/nativeAppShellRoutes.test.ts
-      unit_test_files: 2
+      unit_test_files: 3
     apple:
       status: not_run
       source: tests

@@ -1528,7 +1528,7 @@ jobs:
     # Linux while the Mac compiles the app; the apple job downloads them (artifact real-start-web).
     if: github.event_name == 'workflow_dispatch' && inputs.personal_devtest_surface == '' && inputs.mode == 'apple-ui' && contains(inputs.specs_json, 'WebShellRealStartUITests')
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 65
     defaults:
       run:
         working-directory: subject
@@ -1625,9 +1625,9 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/web-prev
-          key: real-start-web-prev-${{ hashFiles('subject/apple/REAL_START_PREVIOUS_BUILD') }}-v1
+          key: real-start-web-prev-${{ hashFiles('subject/apple/REAL_START_PREVIOUS_BUILD') }}-v2-rust-core
       - name: Build both web apps
-        timeout-minutes: 30
+        timeout-minutes: 50
         run: |
           export REAL_START_PREV_COMMIT="$(tr -d '[:space:]' < apple/REAL_START_PREVIOUS_BUILD)"
           ../tooling/scripts/apple_real_app_start.sh web
@@ -1635,7 +1635,7 @@ jobs:
         if: success()
         with:
           path: ${{ runner.temp }}/web-prev
-          key: real-start-web-prev-${{ hashFiles('subject/apple/REAL_START_PREVIOUS_BUILD') }}-v1
+          key: real-start-web-prev-${{ hashFiles('subject/apple/REAL_START_PREVIOUS_BUILD') }}-v2-rust-core
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

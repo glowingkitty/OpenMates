@@ -104,7 +104,7 @@ that window.
   shell; the kept page stays or shows and the load is retried quietly (2 s, 5 s,
   15 s, then every 30 s). In the web app, a failed load of an outdated file
   (`vite:preloadError`) or a 5xx error page reloads once quietly (at most once
-  per 30 s) before any error text shows.
+  per app version) before any error text shows.
 
 ## Cold start and its timeline (TASK-6546)
 

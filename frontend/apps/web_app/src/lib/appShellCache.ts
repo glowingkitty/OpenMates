@@ -12,19 +12,18 @@
  *   and files, so a start never depends on the server (browsers: unchanged, no
  *   service worker, see static/sw.js).
  * - Everywhere, a failed code load reloads the page once, quietly, which loads
- *   a matching document and its files; it never loops (one try per 30 s).
+ *   a matching document and its files; it never loops (one try per app version).
  *
  * Design: docs/architecture/apple/web-interface-shell.md ("App shell on the device")
  * Specification: specifications/features/apple-web-interface/specification.yml
  * Assertions: apple-web-interface.shell.device-app-shell, apple-web-interface.shell.never-raw-server-error
  */
 
-import { dev } from '$app/environment';
+import { dev, version } from '$app/environment';
 import { isNativeAppShell, reportNativeAppShellKept } from '@repo/ui/services/nativeAppShell';
 
-const RECOVERY_KEY = 'om-code-recovery-at';
+const RECOVERY_KEY = 'om-code-recovery-version';
 const RECOVERY_SETTLE_MS = 800;
-const RECOVERY_SPACING_MS = 30_000;
 const ACTIVATION_WAIT_MS = 3_000;
 const INSTALL_WAIT_MS = 8_000;
 
@@ -86,37 +85,54 @@ async function installNewVersion(registration: ServiceWorkerRegistration): Promi
 }
 
 /**
- * Reloads once to get a document whose files exist. Returns false when a
- * recovery already ran in the last 30 s, so a real fault shows instead of a loop.
+ * Reloads once to get a document whose files exist. Returns false when this app
+ * version already tried that (the marker survives the reload), or when the
+ * marker cannot be kept: a real fault then shows instead of a reload loop.
  */
 export function recoverFromOutdatedCode(reason: string): boolean {
 	// Browsers keep their behaviour; only the Apple app recovers quietly.
 	if (!isNativeAppShell() || leavingPage) return false;
-	const now = Date.now();
-	let last = 0;
+	if (recoveryPending) return true;
 	try {
-		last = Number(sessionStorage.getItem(RECOVERY_KEY) ?? 0);
+		if (sessionStorage.getItem(RECOVERY_KEY) === version) return false;
 	} catch {
-		// Storage blocked: recover anyway; the reload clears the faulty state.
-		console.warn('[AppShellCache] recovery marker not readable');
+		console.warn('[AppShellCache] recovery marker not readable, not reloading');
+		return false;
 	}
-	if (now - last < RECOVERY_SPACING_MS) return false;
+	recoveryPending = true;
 	// A navigation in progress also aborts pending imports: wait a moment and
 	// stay out of its way, so only a real failure on a page that stays reloads.
 	setTimeout(() => {
-		if (leavingPage) return;
+		if (leavingPage) {
+			recoveryPending = false;
+			return;
+		}
 		try {
-			sessionStorage.setItem(RECOVERY_KEY, String(Date.now()));
+			sessionStorage.setItem(RECOVERY_KEY, version);
 		} catch {
-			console.warn('[AppShellCache] recovery marker not stored');
+			console.warn('[AppShellCache] recovery marker not stored, not reloading');
+			recoveryPending = false;
+			return;
 		}
 		console.warn('[AppShellCache] reloading after a code load failure:', reason);
-		void activateNewAppShellVersion().then(() => window.location.reload());
+		void activateNewAppShellVersion()
+			.catch((error: unknown) => console.warn('[AppShellCache] new version not activated:', error))
+			.then(() => window.location.reload());
 	}, RECOVERY_SETTLE_MS);
 	return true;
 }
 
 let leavingPage = false;
+let recoveryPending = false;
+
+/**
+ * Vite reports every rejection of a wrapped dynamic import, also an error the
+ * loaded code threw itself. The shared Rust core not answering is such an
+ * error: its files are there, so a reload repairs nothing.
+ */
+function isSharedCoreFailure(error: unknown): boolean {
+	return error instanceof Error && error.name === 'SharedCoreError';
+}
 
 /** A dynamic import of an outdated file fails: reload instead of an error page. */
 export function installOutdatedCodeRecovery(): void {
@@ -124,6 +140,7 @@ export function installOutdatedCodeRecovery(): void {
 	window.addEventListener('pagehide', () => (leavingPage = true));
 	window.addEventListener('pageshow', () => (leavingPage = false));
 	window.addEventListener('vite:preloadError', (event) => {
+		if (isSharedCoreFailure(event.payload)) return;
 		if (recoverFromOutdatedCode('preload')) event.preventDefault();
 	});
 }
