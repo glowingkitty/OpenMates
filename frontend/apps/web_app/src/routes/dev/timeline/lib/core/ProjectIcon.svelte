@@ -9,7 +9,7 @@
 		getCategoryGradientColors,
 		getLucideIcon,
 		getValidIconName
-	} from '@repo/ui/utils/categoryUtils';
+	} from '@openmates/ui/src/utils/categoryUtils';
 
 	let { icon, category }: { icon?: string | null; category?: string | null } = $props();
 
