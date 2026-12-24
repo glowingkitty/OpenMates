@@ -102,6 +102,7 @@
 		sel = indexAt(ev.clientY);
 		ev.preventDefault();
 	}
+	/** Also when the pointer comes back without moving, because something slid from under it. */
 	function move(ev: PointerEvent): void {
 		if (dragging || lap) {
 			if (leaveTimer) clearTimeout(leaveTimer);
@@ -135,6 +136,7 @@
 	aria-valuemax={Math.max(0, entries.length - 1)}
 	aria-valuenow={Math.max(0, sel)}
 	onpointerdown={down}
+	onpointerenter={move}
 	onpointermove={move}
 	onpointerup={up}
 	onpointercancel={() => ((dragging = false), (open = false))}

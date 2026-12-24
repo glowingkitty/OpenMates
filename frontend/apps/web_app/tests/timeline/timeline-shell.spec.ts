@@ -100,6 +100,40 @@ async function expectInsideWindow(page: Page): Promise<void> {
 /** Beside another app on a tablet: the phone layout, also where it is wider than a phone. */
 const SPLIT = [320, 375, 507, 639, 678, 694].map((width) => ({ width, height: 1045 }));
 
+/** Titles without a place to break: a long German word and a web address. */
+const LONG_TITLES = [
+	'Donaudampfschifffahrtsgesellschaftskapitänswitwenrentenauszahlungsstelle',
+	'https://example.org/reisen/portugal/lissabon/unterkunft-mit-balkon-und-blick'
+];
+
+/** Gives every card such a title for a moment and measures what would make the page scroll sideways. */
+async function expectLongTitlesInside(page: Page): Promise<void> {
+	for (const title of LONG_TITLES) {
+		const seen = await page.getByTestId('tl-scroll').evaluate((list: Element, long: string) => {
+			const texts = [...list.querySelectorAll('h3')].flatMap((h) => [...h.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE));
+			const before = texts.map((n) => n.nodeValue);
+			const width = list.scrollWidth;
+			for (const n of texts) n.nodeValue = long;
+			const outside = [...list.querySelectorAll('h3')].filter(
+				(h) =>
+					// A title that ends in dots is cut on purpose.
+					(h.scrollWidth > h.clientWidth + 1 && getComputedStyle(h).textOverflow !== 'ellipsis') ||
+					h.getBoundingClientRect().right > window.innerWidth
+			).length;
+			const found = {
+				titles: texts.length,
+				outside,
+				list: list.scrollWidth - width,
+				page: document.documentElement.scrollWidth - window.innerWidth
+			};
+			texts.forEach((n, i) => (n.nodeValue = before[i]));
+			return found;
+		}, title);
+		expect(seen.titles).toBeGreaterThan(0);
+		expect({ ...seen, titles: 0 }).toEqual({ titles: 0, outside: 0, list: 0, page: 0 });
+	}
+}
+
 /** The current name in the header stands in the middle, whole, outside of the fade. */
 async function expectNameWhole(page: Page): Promise<void> {
 	const seen = await page.getByTestId('tl-projects-strip').evaluate((strip: Element) => {
@@ -304,8 +338,8 @@ test('timeline shell: one header, notices below it, dark look', async (
 		await expect(done).not.toContainText(/Untitled chat|New chat/);
 		// The app's older hint about sounds does not belong here.
 		expect(await page.evaluate(() => (window as unknown as { __sounds?: boolean }).__sounds === true)).toBe(false);
-		// A green tick would claim an answer that may be missing.
-		await expect(page.getByTestId('tl-stage').locator('[data-testid="tl-card"] .tick')).toHaveCount(0);
+		// The large card has no tick; small cards get one only when their last question is answered.
+		await expect(page.getByTestId('tl-stage').locator('[data-testid="tl-card"][data-hero="true"] .tick')).toHaveCount(0);
 		expect(
 			await page.evaluate(() => (window as unknown as { __untitled?: boolean }).__untitled === true)
 		).toBe(false);
@@ -391,6 +425,41 @@ test('timeline shell: one header, notices below it, dark look', async (
 			if (list.all || list.rows < list.room) expect(list.headings).toBe(strong);
 			await shoot(page, testInfo, `line-list-${place}`);
 		}
+		// Something passes over the line while the mouse rests on it: the list is there afterwards.
+		// A page at rest gets no events, so the mouse goes one pixel; the page never hears of that move.
+		const rest = { x: box.x + 8, y: box.y + box.height - 8 };
+		const passing = await line.evaluateHandle((el: Element) => {
+			const seen: string[] = [];
+			const note = (e: Event): void => void seen.push(e.type);
+			const still = (e: Event): void => e.stopImmediatePropagation();
+			el.addEventListener('pointerleave', note);
+			el.addEventListener('pointerenter', note);
+			window.addEventListener('pointermove', still, true);
+			const cover = document.createElement('div');
+			cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647';
+			document.body.append(cover);
+			return {
+				seen,
+				uncover: () => cover.remove(),
+				stop: () => {
+					el.removeEventListener('pointerleave', note);
+					el.removeEventListener('pointerenter', note);
+					window.removeEventListener('pointermove', still, true);
+				}
+			};
+		});
+		await page.mouse.move(rest.x, rest.y - 1);
+		await expect.poll(() => passing.evaluate((p) => p.seen)).toEqual(['pointerleave']);
+		await passing.evaluate((p) => p.uncover());
+		await page.mouse.move(rest.x, rest.y);
+		await expect.poll(() => passing.evaluate((p) => p.seen)).toEqual(['pointerleave', 'pointerenter']);
+		// Longer than the list waits before it closes.
+		await passing.evaluate(() => new Promise((done) => setTimeout(done, 600)));
+		expect(await passing.evaluate((p) => p.seen)).toEqual(['pointerleave', 'pointerenter']);
+		await passing.evaluate((p) => p.stop());
+		await expect(panel).toHaveClass(/(^| )on( |$)/);
+		// The list appears in its place. It must not slide there over the line when the window changes.
+		await expect(panel).toHaveCSS('transition-property', 'opacity, transform');
 		await page.mouse.move(LAPTOP.width / 2, LAPTOP.height / 2);
 		await expect(panel).toHaveCSS('opacity', '0');
 		await page.setViewportSize(PHONE);
@@ -495,6 +564,7 @@ test('timeline shell: one header, notices below it, dark look', async (
 			await page.setViewportSize(size);
 			await expectInsideWindow(page);
 			await expectWholeCards(page);
+			await expectLongTitlesInside(page);
 			await expectNameWhole(page);
 			await shoot(page, testInfo, `tablet-${size.width}x${size.height}`);
 		}

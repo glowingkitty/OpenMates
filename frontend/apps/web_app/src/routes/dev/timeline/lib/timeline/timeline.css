@@ -36,6 +36,8 @@
 .tl-root .tlv h3 {
 	font-size: 15px;
 	font-weight: 600;
+	/* a word longer than the card breaks; it never widens the page */
+	overflow-wrap: anywhere;
 }
 .tl-root .tlv .empty {
 	color: var(--mut);
@@ -51,7 +53,7 @@
 	content-visibility: auto;
 	/* exact height: heading, card rows and rows with a title of two lines (titleLines.ts), so jumps
 	   and the scroll position are right */
-	--two: calc(var(--long, 0) * 13.8px);
+	--two: calc(var(--long, 0) * 20px);
 	--row: calc((100vw - 58px) / 3.2 + 32px);
 	contain-intrinsic-size: auto calc(65px + var(--two) + var(--rows, 1) * var(--row) + (var(--rows, 1) - 1) * 18px);
 }
@@ -213,6 +215,8 @@
 }
 .tl-root .tlv .g .c .t h3 {
 	font-size: 14.5px;
+	/* the second line starts below the project icon */
+	line-height: 22px;
 	font-weight: 500;
 	/* a long title takes a second line */
 	display: -webkit-box;
@@ -222,16 +226,58 @@
 	overflow: hidden;
 	overflow-wrap: anywhere;
 }
+/* the project icon beside the first line; the second line has the full width */
+.tl-root .tlv .g .c .t > div {
+	position: relative;
+}
+.tl-root .tlv .g .c .t > div > .ic {
+	position: absolute;
+	left: 0;
+	top: -1px;
+}
+.tl-root .tlv .g .c .t > div > .ic + h3 {
+	text-indent: 32px;
+}
+/* long words, as German has them, break with a hyphen where the browser knows the language */
+.tl-root .tlv h3 {
+	hyphens: auto;
+	hyphenate-limit-chars: 12 4 4;
+	-webkit-hyphenate-limit-before: 4;
+	-webkit-hyphenate-limit-after: 4;
+}
+/* the narrowest screens: smaller marks, so that long words still fit (titleLines.ts knows it) */
+@media (max-width: 359px) {
+	.tl-root .tlv .g .c .t {
+		gap: 6px;
+	}
+	.tl-root .tlv .g .c .t h3 {
+		font-size: 13.5px;
+	}
+	.tl-root .tlv .g .c .t > div > .ic {
+		width: 20px;
+		height: 20px;
+		top: 1px;
+	}
+	.tl-root .tlv .g .c .t > div > .ic + h3 {
+		text-indent: 26px;
+	}
+	.tl-root .tlv .g .c .t :is(.tick, .unmarked, .qm) {
+		width: 18px;
+		height: 18px;
+	}
+}
+/* renamed while someone reads further up: the title keeps its lines (titleLines.ts) */
+.tl-root .tlv .g .c .t h3.held {
+	-webkit-line-clamp: var(--lines);
+	line-clamp: var(--lines);
+	min-height: calc(var(--lines) * 1lh);
+}
 /* Inside the gliding box, not on it or on the card: a fade of the card would be missing from the
    picture that leaves it, and a fade of the box would let the other cards show through it. */
 .tl-root .tlv .past > .pw > *,
 .tl-root .tlv .past > .t {
 	opacity: var(--past, 0.5);
 	transition: opacity 0.2s;
-}
-.tl-root .tlv .past .t h3 {
-	font-weight: 500;
-	font-size: 14px;
 }
 .tl-root .tick {
 	width: 20px;
@@ -326,6 +372,19 @@
 }
 .tl-root .hero h3 {
 	font-size: 18px;
+}
+.tl-root .hero .t > div {
+	min-width: 0;
+}
+/* Until the chat has its name: one line of the question, so the large card keeps its height. */
+.tl-root .hero h3.unnamed {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+/* No words can be read yet: the line stays. */
+.tl-root .tlv h3:empty {
+	min-height: 1lh;
 }
 .tl-root .hero p {
 	font-size: 15px;
@@ -437,6 +496,11 @@
 	color: var(--mut);
 	font-size: 14px;
 	min-height: 44px;
+}
+/* every chat is here: nothing to say, no empty stripe above the first heading */
+.tl-root .tlv .older.all {
+	min-height: 0;
+	padding: 0;
 }
 .tl-root .tlv .older button {
 	height: 44px;
@@ -610,7 +674,10 @@
 	z-index: 9;
 	opacity: 0;
 	pointer-events: none;
-	transition: 0.18s;
+	/* Not its place: while the window changes its size the list would slide over the line. */
+	transition:
+		opacity 0.18s,
+		transform 0.18s;
 	touch-action: none;
 	transform: translateX(-14px);
 	display: flex;

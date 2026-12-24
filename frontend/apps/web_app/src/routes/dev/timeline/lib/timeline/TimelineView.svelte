@@ -104,7 +104,9 @@
 		sc.style.setProperty('--past', String(0.42 + 0.58 * clamp((pb - y - 60) / 260)));
 		// Next comes forward while it scrolls into view (prototype `--n`).
 		const nextH = sc.querySelector('h2[data-day="next"]');
-		if (nextH) sc.style.setProperty('--n', clamp((y + H - topIn(sc, nextH) - 40) / 320).toFixed(3));
+		const nextIn = nextH ? clamp((y + H - topIn(sc, nextH) - 40) / 320) : 0;
+		if (nextH) sc.style.setProperty('--n', nextIn.toFixed(3));
+		scrolled.next = nextIn > 0.4;
 		scrolled.far = nowH !== null && nt - y > 330;
 		toPast = pb > 0 && nt - y > 250 && pb - y < 60;
 		nowAbove = y > hb - 90;
@@ -150,6 +152,19 @@
 		if (!sc || was?.sc !== sc) return;
 		restore(was, lap);
 		onScroll();
+	});
+
+	// Heights also change without a new list: a row turns out taller once it is drawn, the page's font
+	// arrives. A list that rests at Now is put back there before the person sees it.
+	$effect(() => {
+		const inner = sc?.firstElementChild;
+		if (!sc || !inner || !placed) return;
+		const scroller = sc;
+		const sizes = new ResizeObserver(() => {
+			if (atNow && !pending.at && !swipe.dragging) restore({ sc: scroller, atNow, marks: [] }, lap);
+		});
+		sizes.observe(inner);
+		return () => sizes.disconnect();
 	});
 
 	/**
@@ -258,6 +273,7 @@
 		if (frame) cancelAnimationFrame(frame);
 		if (dateTimer) clearTimeout(dateTimer);
 		scrolled.far = false;
+		scrolled.next = false;
 	});
 </script>
 
@@ -311,7 +327,7 @@
 						{#if !timeline.ready}
 							<p class="empty" data-testid="tl-loading">Loading your chats…</p>
 						{:else}
-							<TimelineList sections={current} all={p.id === null} current={true} {lap} />
+							<TimelineList sections={current} all={p.id === null} current={true} {lap} {reading} />
 						{/if}
 					</div>
 				</div>

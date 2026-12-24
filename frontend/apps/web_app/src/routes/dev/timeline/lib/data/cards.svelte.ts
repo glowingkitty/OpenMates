@@ -52,6 +52,8 @@ class TimelineState {
 	error = $state<string | null>(null);
 	/** Chats whose stored name could not be read (yet); their cards are marked for the tests. */
 	unread = $state.raw<ReadonlySet<string>>(new Set());
+	/** Chats without a readable name: their cards show the beginning of the question, or no words. */
+	unnamed = $state.raw<ReadonlySet<string>>(new Set());
 	/** Every chat of the account is known on this device (nothing left to page in). */
 	complete = $state(false);
 }
@@ -125,13 +127,17 @@ async function lookOf(chat: Chat): Promise<Metadata> {
 	return second ?? first;
 }
 
-/** Shown when neither the stored name nor the first message can be read (yet). */
-const NAME_UNREAD = 'Untitled chat';
 /** The chat has a name on this device that could not be shown yet. */
 const nameless = (row: Row): boolean => !row.title && !row.emptyName && !!row.chat.encrypted_title;
 
+/** What the app's database puts in place of a message it cannot read, or not yet. */
+const UNREADABLE = new Set(['[Content decryption failed]', '[Decrypting...]']);
+
 async function firstWordsOf(chatId: string): Promise<string | null> {
 	try {
+		// Asked before the title is made: the app remembers a title for the whole visit.
+		const first = (await chatDB.getMessagesForChat(chatId)).find((message) => message.role === 'user');
+		if (typeof first?.content === 'string' && UNREADABLE.has(first.content)) return null;
 		return await loadFirstMessageDisplayTitle(chatId);
 	} catch (error) {
 		// Only the name of this one card is missing; the other chats still show.
@@ -179,7 +185,8 @@ function toCard(row: Row): TimelineCard {
 		source: 'chat',
 		state: isRunning ? 'running' : question ? 'needs_you' : 'done',
 		// Same order as the app's chat list; a chat still being worked on is not untitled.
-		title: row.title ?? row.firstWords ?? (nameless(row) ? NAME_UNREAD : isRunning ? 'Processing...' : 'New chat'),
+		// While neither the stored name nor the first message can be read, the card shows no words.
+		title: row.title ?? row.firstWords ?? (nameless(row) ? '' : isRunning ? 'Processing...' : 'New chat'),
 		project,
 		chatId: chat.chat_id,
 		time: ms(chat.last_edited_overall_timestamp) || ms(chat.updated_at) || ms(chat.created_at),
@@ -228,6 +235,7 @@ function rebuild(): void {
 	for (const [id, row] of fromDb) rows.set(id, row);
 	const cards = [...rows.values()].map(toCard).sort((a, b) => b.time - a.time);
 	timeline.unread = new Set([...rows.values()].filter(nameless).map((row) => row.chat.chat_id));
+	timeline.unnamed = new Set([...rows.values()].filter((row) => !row.title).map((row) => row.chat.chat_id));
 	timeline.all = cards;
 	timeline.sections = sectionsOf(cards);
 

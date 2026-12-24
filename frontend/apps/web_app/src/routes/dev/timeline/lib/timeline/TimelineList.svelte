@@ -21,14 +21,17 @@
 	import { timeline } from '../data/cards.svelte';
 	import { loadOlder } from '../data/source';
 	import { dayLabel, dayLongLabel } from '../data/days';
-	import { longRows, titleMeasure } from './titleLines';
+	import { longRows, titleKeeper, titleMeasure, type Held } from './titleLines';
+	import { lastIsQuestion } from '../data/cardPictures.svelte';
+	import { T } from './strings';
 
 	let {
 		sections,
 		all,
 		current,
-		lap
-	}: { sections: TimelineSections; all: boolean; current: boolean; lap: boolean } = $props();
+		lap,
+		reading = false
+	}: { sections: TimelineSections; all: boolean; current: boolean; lap: boolean; /** Someone reads further up than Now. */ reading?: boolean } = $props();
 
 	const summary = $derived(all ? summaryOf(nav.dayPart) : null);
 	const has = $derived(new Set(closingOf(sections, all, nav.dayPart).map((h) => h.key)));
@@ -47,6 +50,11 @@
 		return root ? titleMeasure(getComputedStyle(root).fontFamily) : null;
 	});
 	const cell = $derived((width - (lap ? GAP.lap : GAP.phone)) / 2);
+	const keepTitles = titleKeeper();
+	const none: Held = new Map();
+	const held = $derived(
+		measure && width ? keepTitles(sections.past.flatMap((day) => day.cards), reading, cell, measure) : none
+	);
 
 	/** Only the picture of the card that opens or closes is named, and only on the current page. */
 	const vt = (c: TimelineCard): string | undefined => (current ? cardName(c.id) : undefined);
@@ -62,10 +70,12 @@
 </script>
 
 {#snippet small(c: TimelineCard, past: boolean)}
+	{@const lines = past ? held.get(c.id) : undefined}
 	<button
 		class="c"
 		class:past
 		class:qn={c.state === 'needs_you'}
+		aria-label={c.title ? undefined : T.openUnnamed}
 		onclick={() => openCard(c.id, screenOf(c))}
 		data-testid={current ? 'tl-card' : undefined}
 		data-card-id={current ? c.id : undefined}
@@ -75,10 +85,12 @@
 	>
 		<span class="pw tl-glide" style:view-transition-name={vt(c)}><CardPic card={c} /></span>
 		<span class="t">
-			{#if c.project}<ProjectIcon icon={c.project.icon} category={c.project.category} />{/if}
-			<div><h3>{c.title}</h3></div>
-			{#if c.state === 'done'}
-				<!-- No tick: whether the last question has its answer is not known here. The room stays, so titles wrap the same. -->
+			<!-- The icon stands in the first line only, the second line has the full width. -->
+			<div>{#if c.project}<ProjectIcon icon={c.project.icon} category={c.project.category} />{/if}<h3 class:held={lines !== undefined} style:--lines={lines}>{c.title}</h3></div>
+			{#if c.state === 'done' && lastIsQuestion(c.id) === false}
+				<span class="tick" data-testid={current ? 'tl-tick' : undefined}><Glyph name="ck" size={13} width={3.2} label={T.answered} /></span>
+			{:else if c.state === 'done'}
+				<!-- No tick without a known answer. The room stays, so titles wrap the same. -->
 				<span class="unmarked"></span>
 			{:else if c.state === 'needs_you'}
 				<i class="qm">?</i>
@@ -90,7 +102,7 @@
 {/snippet}
 
 <div class="tlv" bind:this={root} bind:clientWidth={width}>
-	<div class="older" data-testid={current ? 'tl-older' : undefined}>
+	<div class="older" class:all={timeline.complete} data-testid={current ? 'tl-older' : undefined}>
 		{#if timeline.complete}
 			<span></span>
 		{:else if timeline.loadingOlder}
@@ -106,7 +118,7 @@
 			data-day={day.dayKey}
 			data-label={dayLongLabel(day.cards[0].time)}
 			style:--rows={Math.ceil(day.cards.length / 2)}
-			style:--long={measure && width ? longRows(day.cards, cell, measure) : 0}
+			style:--long={measure && width ? longRows(day.cards, cell, measure, held) : 0}
 		>
 			<h2>
 				<span class="hi"><Glyph name="dn2" size={19} /></span>{day.label}
@@ -147,13 +159,13 @@
 				data-hero="true"
 				style:view-transition-name={returning ? vt(c) : undefined}
 			>
-				<button class="rg tl-glide" style:view-transition-name={returning ? undefined : vt(c)} aria-label={c.title} data-testid={current ? 'tl-hero-open' : undefined} onclick={() => openCard(c.id, screenOf(c))}>
+				<button class="rg tl-glide" style:view-transition-name={returning ? undefined : vt(c)} aria-label={c.title || T.openUnnamed} data-testid={current ? 'tl-hero-open' : undefined} onclick={() => openCard(c.id, screenOf(c))}>
 					<CardPic card={c} />
 				</button>
 				<div class="t">
 					{#if c.project}<ProjectIcon icon={c.project.icon} category={c.project.category} />{/if}
 					<div>
-						<h3>{c.title}</h3>
+						<h3 class:unnamed={timeline.unnamed.has(c.id)}>{c.title}</h3>
 						{#if c.state === 'needs_you'}
 							<p class="ni"><i class="qm">?</i> Needs your input</p>
 						{:else if c.state === 'done'}
