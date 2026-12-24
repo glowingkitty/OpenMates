@@ -98,6 +98,18 @@ def test_unknown_choice_question_gets_its_neutral_answer(isolated):
     assert response.answers["new_check"].choice == "none"
 
 
+def test_the_scope_wraps_preprocessing_and_not_the_rejection_reply():
+    """On the wrong function the reply is a coroutine and voice turns lose their scope."""
+    import inspect
+
+    from backend.apps.ai.processing import preprocessor
+
+    assert not inspect.iscoroutinefunction(preprocessor._rejection_reply)
+    assert not hasattr(preprocessor._rejection_reply, "__wrapped__")
+    assert inspect.iscoroutinefunction(preprocessor._handle_preprocessing)
+    assert hasattr(preprocessor._handle_preprocessing, "__wrapped__")
+
+
 @pytest.mark.asyncio
 async def test_preprocessor_scope_restores_after_failure_and_early_task_inherits_scope(isolated):
     from backend.apps.ai.processing.early_chat_metadata import generate_early_chat_metadata
