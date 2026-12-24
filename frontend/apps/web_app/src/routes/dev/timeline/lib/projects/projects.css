@@ -1,0 +1,186 @@
+/*
+ * Shared look of the one-project and folder views (area E), values from the prototype
+ * (docs/design-concepts/timeline-2026-12/source/src.html; later rules there win).
+ * Everything is scoped under .tl-pj so nothing leaks into other areas.
+ */
+.tl-pj {
+	--qm: #c84a12;
+	--dot: #4f73e0;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	scrollbar-width: none;
+	overscroll-behavior: contain;
+	position: relative;
+	-webkit-mask: linear-gradient(transparent, black 14px, black calc(100% - 34px), transparent);
+	mask: linear-gradient(transparent, black 14px, black calc(100% - 34px), transparent);
+}
+.tl-pj::-webkit-scrollbar {
+	display: none;
+}
+.tl-pj .in {
+	padding: 0 16px 150px;
+	margin: 0 auto;
+}
+.tl-root.lap .tl-pj .in {
+	width: 860px;
+}
+.tl-pj h2 {
+	font-size: 14px;
+	font-weight: 500;
+	color: var(--mut);
+	padding: 22px 2px 8px;
+}
+.tl-pj h2.big {
+	font-size: 20px;
+	font-weight: 700;
+	color: var(--ink);
+	padding: 26px 2px 12px;
+}
+.tl-pj h3 {
+	font-size: 15px;
+	font-weight: 600;
+}
+.tl-pj .g {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 18px 12px;
+}
+.tl-root.lap .tl-pj .g {
+	gap: 26px 24px;
+}
+.tl-pj .c {
+	display: block;
+	width: 100%;
+	transition: opacity 0.3s;
+}
+.tl-pj .pic {
+	display: block;
+	width: 100%;
+	aspect-ratio: 1.6;
+	background-color: var(--btn);
+	background-size: cover;
+	background-position: center;
+	border-radius: 16px;
+	position: relative;
+	overflow: hidden;
+	box-shadow: inset 0 0 0 1px rgba(20, 25, 50, 0.08);
+	flex: none;
+}
+.tl-pj .pic.blank {
+	display: grid;
+	place-items: center;
+	--pi-size: 44px;
+	--pi-radius: 13px;
+}
+.tl-pj .qn .pic {
+	box-shadow: 0 0 0 3px var(--askb);
+}
+.tl-pj .t {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin-top: 8px;
+	--pi-size: 24px;
+	--pi-radius: 7px;
+}
+.tl-pj .t > div {
+	flex: 1;
+}
+.tl-pj .g .c .t h3 {
+	font-size: 14.5px;
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.tl-pj .tick {
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: var(--okb);
+	color: var(--ok);
+	display: grid;
+	place-items: center;
+	flex: none;
+}
+.tl-pj .qm {
+	font-style: normal;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--qm);
+	color: white;
+	font-weight: 700;
+	font-size: 14px;
+	display: grid;
+	place-items: center;
+	flex: none;
+}
+.tl-pj .dots {
+	display: inline-flex;
+	gap: 3px;
+	width: 26px;
+	justify-content: center;
+	flex: none;
+}
+.tl-pj .dots i {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--dot);
+	animation: tl-pj-b 1.2s infinite;
+}
+.tl-pj .dots i:nth-child(2) {
+	animation-delay: 0.18s;
+}
+.tl-pj .dots i:nth-child(3) {
+	animation-delay: 0.36s;
+}
+@keyframes tl-pj-b {
+	0%,
+	60%,
+	100% {
+		transform: none;
+		opacity: 0.45;
+	}
+	30% {
+		transform: translateY(-4px);
+		opacity: 1;
+	}
+}
+.tl-pj .hr {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+}
+.tl-pj .hr button {
+	color: var(--bi);
+	font-weight: 600;
+	font-size: 14px;
+	height: 44px;
+}
+.tl-pj .ru {
+	background: var(--card);
+	border-radius: 20px;
+	box-shadow: inset 0 0 0 1px var(--line);
+	padding: 4px 18px;
+	margin-bottom: 16px;
+}
+.tl-pj .ru div {
+	padding: 13px 0;
+	border-bottom: 1px solid var(--line);
+	font-size: 15.5px;
+}
+.tl-pj .ru div:last-child {
+	border: 0;
+}
+.tl-pj .err {
+	color: var(--askt);
+	padding: 12px 2px;
+}
+.tl-pj .none {
+	color: var(--mut);
+	padding: 6px 2px;
+	font-size: 14px;
+}

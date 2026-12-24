@@ -1,0 +1,181 @@
+<!--
+  Step: one workflow step (prototype `stp()`): coloured glyph square, kind label, main value,
+  secondary line, chevron or "Changed" badge. Tap opens its real fields inline, with a test
+  button where the existing API allows it.
+-->
+<script lang="ts">
+	import type { WorkflowNode } from '@repo/ui';
+	import Glyph from '../core/Glyph.svelte';
+	import { canTest, testStep, type StepTestResult } from '../data/workflows.svelte';
+	import { CHANGED_OUTLINE } from './palette';
+	import { S } from './strings';
+	import { fieldLines, stepFace } from './words';
+
+	let {
+		workflowId,
+		node,
+		changed = false
+	}: { workflowId: string; node: WorkflowNode; changed?: boolean } = $props();
+
+	const face = $derived(stepFace(node));
+	const lines = $derived(fieldLines(node));
+	let open = $state(false);
+	let testing = $state(false);
+	let result = $state<StepTestResult | null>(null);
+
+	async function test(): Promise<void> {
+		testing = true;
+		result = null;
+		result = await testStep(workflowId, node);
+		testing = false;
+	}
+</script>
+
+<div class="wrap">
+	<button
+		class="sp"
+		class:chg={changed}
+		style:--chg-outline={CHANGED_OUTLINE}
+		onclick={() => (open = !open)}
+		data-testid="tl-workflow-step"
+		data-node-id={node.id}
+		data-changed={changed ? 'true' : 'false'}
+		aria-expanded={open}
+	>
+		<i style:background={face.color}><Glyph name={face.glyph} size={22} width={2} /></i>
+		<span>
+			<small>{face.small}</small>
+			<b>{face.main}</b>
+			{#if face.extra}<em>{face.extra}</em>{/if}
+		</span>
+		{#if changed}<u>{S.changed}</u>{:else}<Glyph name="d" size={18} width={2.2} />{/if}
+	</button>
+	{#if open}
+		<div class="fields">
+			{#each lines as line, i (i)}<p>{line}</p>{/each}
+			{#if canTest(node)}
+				<button
+					class="test"
+					onclick={test}
+					data-testid="tl-workflow-step-test"
+					disabled={testing}>{testing ? S.testing : S.testStep}</button
+				>
+			{/if}
+			{#if result}
+				<p class="res" class:bad={!result.ok} role="status">
+					<b>{result.ok ? S.testDone : S.testFailed}</b>
+					{#if result.text}<span>{result.text}</span>{/if}
+				</p>
+			{/if}
+		</div>
+	{/if}
+</div>
+
+<style>
+	.wrap {
+		width: 100%;
+	}
+	.sp {
+		display: flex;
+		gap: 13px;
+		align-items: center;
+		width: 100%;
+		text-align: left;
+		background: var(--card);
+		border-radius: 20px;
+		box-shadow: 0 2px 10px rgba(38, 52, 110, 0.11);
+		padding: 12px 14px;
+		color: var(--ink);
+	}
+	.sp > i {
+		width: 44px;
+		height: 44px;
+		border-radius: 14px;
+		color: white;
+		display: grid;
+		place-items: center;
+		flex: none;
+	}
+	.sp span {
+		flex: 1;
+		min-width: 0;
+	}
+	.sp small,
+	.sp em {
+		display: block;
+		font-size: 13.5px;
+		color: var(--mut);
+		font-style: normal;
+	}
+	.sp b {
+		display: block;
+		font-weight: 600;
+		font-size: 16px;
+		line-height: 1.25;
+	}
+	.sp > :global(svg) {
+		color: var(--mut);
+	}
+	.sp u {
+		text-decoration: none;
+		font-size: 13px;
+		font-weight: 600;
+		background: var(--btn);
+		color: var(--bi);
+		border-radius: 9px;
+		padding: 3px 9px;
+	}
+	.chg {
+		outline: 3px solid var(--chg-outline);
+		outline-offset: 2px;
+	}
+	:global(.brs) .sp {
+		padding: 11px;
+		gap: 10px;
+	}
+	:global(.brs) .sp > :global(svg) {
+		display: none;
+	}
+	:global(.brs) .sp > i {
+		width: 38px;
+		height: 38px;
+	}
+	:global(.brs) .sp b {
+		font-size: 15px;
+	}
+	.fields {
+		margin: 6px 4px 0;
+		padding: 12px 14px;
+		border-radius: 16px;
+		background: var(--btn);
+		color: var(--ink);
+		font-size: 14px;
+		display: grid;
+		gap: 4px;
+	}
+	.fields p {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.test {
+		justify-self: start;
+		margin-top: 6px;
+		height: 36px;
+		padding: 0 16px;
+		border-radius: 18px;
+		background: var(--card);
+		color: var(--bi);
+		font-weight: 600;
+		font-size: 14px;
+	}
+	.test:disabled {
+		opacity: 0.6;
+	}
+	.res b {
+		display: block;
+		color: var(--ok);
+	}
+	.res.bad b {
+		color: var(--askt);
+	}
+</style>

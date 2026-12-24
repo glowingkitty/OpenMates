@@ -1,0 +1,174 @@
+/**
+ * Data module of the workflows area: the real workflow store of the app, seen as one `$state`
+ * object (summaries, details, runs) plus the actions the screens need (run, switch, test step,
+ * changed steps of the current version). Errors are kept in `wf.error`, shown and console-logged.
+ */
+import {
+	workflowWorkspaceStore,
+	workflowApiRequest,
+	type WorkflowDetail,
+	type WorkflowNode,
+	type WorkflowRun,
+	type WorkflowRunDetail,
+	type WorkflowSummary
+} from '@repo/ui';
+import { isAskAi } from '@openmates/ui/src/components/workflows/workflowBuilder';
+import { streamWorkflowStepTest } from '@openmates/ui/src/services/workflowStepTestStream';
+
+export const wf = $state<{
+	ready: boolean;
+	list: WorkflowSummary[];
+	details: Record<string, WorkflowDetail>;
+	runs: Record<string, WorkflowRun[]>;
+	/** Node ids named by the current version's change summary, per workflow. */
+	changed: Record<string, string[]>;
+	error: string | null;
+}>({ ready: false, list: [], details: {}, runs: {}, changed: {}, error: null });
+
+let subscribed = false;
+function subscribe(): void {
+	if (subscribed) return;
+	subscribed = true;
+	workflowWorkspaceStore.subscribe((s) => {
+		wf.list = s.workflows;
+		wf.details = s.detailsById;
+		wf.runs = s.runsByWorkflowId;
+	});
+}
+
+function fail(what: string, e: unknown): string {
+	const msg = e instanceof Error ? e.message : String(e);
+	console.error(`[timeline workflows] ${what}`, e);
+	wf.error = `${what}: ${msg}`;
+	return msg;
+}
+
+export async function loadAll(): Promise<void> {
+	subscribe();
+	try {
+		await workflowWorkspaceStore.loadWorkflows();
+		wf.error = null;
+	} catch (e) {
+		fail('Could not load workflows', e);
+	} finally {
+		wf.ready = true;
+	}
+}
+
+const idsOf = (v: unknown): string[] =>
+	Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+
+async function loadChanged(id: string, versionId: string): Promise<void> {
+	try {
+		const history = await workflowWorkspaceStore.getWorkflowVersions(id);
+		const current = history.versions.find((v) => v.version_id === versionId || v.current);
+		const s = current?.change_summary;
+		wf.changed[id] = s
+			? [...new Set([...idsOf(s.changed_node_ids), ...idsOf(s.edited_node_ids), ...idsOf(s.added_node_ids)])]
+			: [];
+	} catch (e) {
+		fail('Could not load the change history', e);
+	}
+}
+
+/** Loads one workflow with its runs and the steps changed by the latest edit. */
+export async function loadOne(id: string): Promise<void> {
+	subscribe();
+	try {
+		const detail = await workflowWorkspaceStore.selectWorkflow(id);
+		wf.error = null;
+		void loadChanged(id, detail.current_version_id);
+	} catch (e) {
+		fail('Could not load the workflow', e);
+	}
+}
+
+export async function setEnabled(id: string, enabled: boolean): Promise<boolean> {
+	try {
+		await workflowWorkspaceStore.setWorkflowEnabled(id, enabled);
+		wf.error = null;
+		return true;
+	} catch (e) {
+		fail('Could not change the switch', e);
+		return false;
+	}
+}
+
+const PENDING = ['accepted', 'queued', 'running', 'cancellation_requested'];
+
+/** Starts a manual run and follows it until it ends (at most ~2 minutes). */
+export async function runNow(
+	id: string,
+	onStatus: (status: string) => void
+): Promise<WorkflowRun | null> {
+	try {
+		let run: WorkflowRun = await workflowWorkspaceStore.runWorkflow(id, { mode: 'manual' });
+		onStatus(run.status);
+		for (let i = 0; i < 60 && PENDING.includes(run.status); i++) {
+			await new Promise((r) => setTimeout(r, Math.min(1500 + i * 500, 5000)));
+			run = await workflowWorkspaceStore.getWorkflowRun(id, run.id);
+			onStatus(run.status);
+		}
+		wf.error = null;
+		return run;
+	} catch (e) {
+		fail('Could not run the workflow', e);
+		return null;
+	}
+}
+
+export interface StepTestResult {
+	ok: boolean;
+	text: string;
+}
+
+const summaryText = (o: Record<string, unknown> | undefined): string => {
+	if (!o) return '';
+	if (typeof o.answer === 'string') return o.answer;
+	if (typeof o.summary === 'string') return o.summary;
+	return Object.entries(o)
+		.filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v))
+		.slice(0, 6)
+		.map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v)}`)
+		.join('\n');
+};
+
+/**
+ * The ask-AI test streams through services/workflowStepTestStream, which the UI package does not
+ * export, so only the other steps can be tested from here.
+ */
+/** Every step can be tested: AI steps through the existing streaming test, others by polling. */
+export const canTest = (_node: WorkflowNode): boolean => true;
+
+/** Tests one step through the existing request + polling API. */
+export async function testStep(workflowId: string, node: WorkflowNode): Promise<StepTestResult> {
+	const path = `/v1/workflows/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(node.id)}/test`;
+	const body = { node, input: {}, upstream_outputs: {} };
+	const finish = (run: WorkflowRunDetail): StepTestResult => {
+		const result = run.node_runs?.find((r) => r.node_id === node.id);
+		if (run.status === 'completed') return { ok: true, text: summaryText(result?.output_summary ?? run.output_summary) };
+		const err = result?.error_summary ?? run.error_summary ?? run.status;
+		console.error('[timeline workflows] step test failed', err);
+		return { ok: false, text: err };
+	};
+	try {
+		if (isAskAi(node)) {
+			const controller = new AbortController();
+			const run = await streamWorkflowStepTest(path, body, () => undefined, controller.signal);
+			return finish(run);
+		}
+		const data = await workflowApiRequest<{ run: WorkflowRunDetail }>(path, {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+		let run = data.run;
+		for (let i = 0; i < 60 && PENDING.includes(run.status); i++) {
+			await new Promise((r) => setTimeout(r, Math.min(1500 + i * 500, 5000)));
+			run = await workflowWorkspaceStore.getWorkflowRun(workflowId, run.id);
+		}
+		return finish(run);
+	} catch (e) {
+		const msg = fail('Could not test the step', e);
+		return { ok: false, text: msg };
+	}
+}

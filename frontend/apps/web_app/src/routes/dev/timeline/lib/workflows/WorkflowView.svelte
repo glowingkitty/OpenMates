@@ -1,9 +1,396 @@
 <!--
-  Placeholder entry of the timeline interface. The owning area replaces this file
-  (see ../../CONTRACT.md); the path and the props stay as the contract says.
+  WorkflowView: one workflow (prototype `workflow()`): header, Run now + On switch, tabs
+  Steps / Runs. Steps walk the real graph; Runs list the real runs. Reads nav.workflowId and
+  nav.workflowTab. Run now and the switch call the real workflow store.
 -->
 <script lang="ts">
-	import NotBuilt from '../core/NotBuilt.svelte';
+	import { workflowIcon } from '@openmates/ui/src/components/workflows/workflowBuilder';
+	import { go, nav, openCard } from '../core/nav.svelte';
+	import Glyph from '../core/Glyph.svelte';
+	import ProjectIcon from '../core/ProjectIcon.svelte';
+	import { loadOne, runNow, setEnabled, wf } from '../data/workflows.svelte';
+	import Chain from './Chain.svelte';
+	import { FAILED_TEXT, RUN_NOW_END } from './palette';
+	import { S } from './strings';
+	import { dayLabel, runState } from './words';
+
+	const id = $derived(nav.workflowId);
+	const detail = $derived(id ? wf.details[id] : undefined);
+	const runs = $derived(id ? (wf.runs[id] ?? []) : []);
+	const changed = $derived(id ? (wf.changed[id] ?? []) : []);
+	let enabled = $state(true);
+	let running = $state<'idle' | 'running' | 'done' | 'failed'>('idle');
+	let line = $state<string | null>(null);
+
+	$effect(() => {
+		if (id) void loadOne(id);
+	});
+	$effect(() => {
+		if (detail) enabled = detail.enabled;
+	});
+
+	async function toggle(e: Event): Promise<void> {
+		if (!id) return;
+		const next = (e.currentTarget as HTMLInputElement).checked;
+		enabled = next;
+		line = null;
+		if (!(await setEnabled(id, next))) {
+			enabled = !next;
+			line = wf.error;
+		}
+	}
+
+	async function run(): Promise<void> {
+		if (!id || running === 'running') return;
+		running = 'running';
+		line = null;
+		const result = await runNow(id, () => {});
+		if (!result) {
+			running = 'failed';
+			line = wf.error;
+		} else {
+			running = runState(result) === 'failed' ? 'failed' : 'done';
+			if (running === 'failed') line = result.error_summary ?? S.failed;
+		}
+		setTimeout(() => (running = 'idle'), 4000);
+	}
+
+	function setTab(tab: 'steps' | 'runs'): void {
+		go({ workflowTab: tab }, { remember: false });
+	}
 </script>
 
-<NotBuilt what="Workflow" />
+<div class="root" data-testid="tl-workflow" data-workflow-id={id}>
+	<div class="sc">
+		<div class="in">
+			{#if wf.error && !detail}<p class="err" role="alert">{wf.error}</p>{/if}
+			{#if detail}
+				<div class="wfh">
+					<span class="pic"
+						><ProjectIcon
+							icon={workflowIcon(detail.title, detail.icon, detail.graph)}
+							category={detail.category}
+						/></span
+					>
+					<div>
+						<h1>{detail.title}</h1>
+						{#if detail.description}<p>{detail.description}</p>{/if}
+					</div>
+				</div>
+				<div class="acts2">
+					<button
+						class="b1"
+						style:--end={RUN_NOW_END}
+						onclick={run}
+						data-testid="tl-workflow-run-now"
+						disabled={running === 'running'}
+					>
+						<Glyph name="pl" size={19} />{running === 'running'
+							? S.running
+							: running === 'done'
+								? S.finished
+								: running === 'failed'
+									? S.failed
+									: S.runNow}
+					</button>
+					<label class="ona">
+						<input
+							type="checkbox"
+							data-testid="tl-workflow-switch"
+							checked={enabled}
+							onchange={toggle}
+						/>
+						<span>{enabled ? S.on : S.off}</span>
+					</label>
+				</div>
+				{#if line}<p class="err" role="alert" data-testid="tl-workflow-error">{line}</p>{/if}
+				<div class="seg2 w2">
+					<button
+						onclick={() => setTab('steps')}
+						data-testid="tl-workflow-tab-steps"
+						aria-pressed={nav.workflowTab === 'steps'}>{S.steps}</button
+					>
+					<button
+						onclick={() => setTab('runs')}
+						data-testid="tl-workflow-tab-runs"
+						aria-pressed={nav.workflowTab === 'runs'}>{S.runs}</button
+					>
+				</div>
+				{#if nav.workflowTab === 'runs'}
+					{#if runs.length === 0}<p class="note">{S.noRuns}</p>{/if}
+					<div class="g">
+						{#each runs as r (r.id)}
+							{@const st = runState(r)}
+							{@const chat = r.completion_notification?.chat_id}
+							<button
+								class="c"
+								onclick={() => chat && openCard(chat)}
+								data-testid="tl-workflow-run"
+								data-run-id={r.id}
+								disabled={!chat}
+							>
+								<span class="t">
+									<div><h3>{dayLabel(r.started_at ?? r.finished_at ?? 0)}</h3></div>
+									{#if st === 'done'}
+										<span class="tick"><Glyph name="ck" size={13} width={3.2} /></span>
+									{:else if st === 'running'}
+										<span class="dots"><i></i><i></i><i></i></span>
+									{/if}
+								</span>
+								{#if st === 'failed'}
+									<span class="fail" style:color={FAILED_TEXT}>{r.error_summary ?? S.notDone}</span>
+								{/if}
+							</button>
+						{/each}
+					</div>
+				{:else if detail.graph}
+					<div class="sts">
+						<Chain
+							workflowId={detail.id}
+							graph={detail.graph}
+							startId={detail.graph.trigger_node_id}
+							{changed}
+						/>
+					</div>
+				{/if}
+			{:else if !wf.error}
+				<p class="note">{S.loading}</p>
+			{/if}
+		</div>
+	</div>
+</div>
+
+<style>
+	.root {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+	}
+	.sc {
+		flex: 1;
+		overflow-y: auto;
+		scrollbar-width: none;
+		overscroll-behavior: contain;
+		position: relative;
+		touch-action: pan-y;
+		-webkit-mask: linear-gradient(transparent, black 14px, black calc(100% - 34px), transparent);
+		mask: linear-gradient(transparent, black 14px, black calc(100% - 34px), transparent);
+	}
+	.sc::-webkit-scrollbar {
+		display: none;
+	}
+	.in {
+		padding: 0 16px 150px;
+		margin: 0 auto;
+	}
+	:global(.tl-root.lap) .in {
+		width: 860px;
+		padding-left: 0;
+		padding-right: 0;
+	}
+	.wfh {
+		display: flex;
+		gap: 16px;
+		align-items: center;
+		padding: 12px 0 2px;
+	}
+	.pic {
+		display: grid;
+		place-items: center;
+		width: 118px;
+		aspect-ratio: 1.6;
+		border-radius: 16px;
+		background: var(--btn);
+		box-shadow: inset 0 0 0 1px rgba(20, 25, 50, 0.08);
+		flex: none;
+		--pi-size: 40px;
+		--pi-radius: 12px;
+	}
+	h1 {
+		font-size: 23px;
+		font-weight: 700;
+		line-height: 1.15;
+	}
+	.wfh p {
+		color: var(--mut);
+		font-size: 15px;
+		margin-top: 4px;
+	}
+	.acts2 {
+		display: flex;
+		gap: 9px;
+		margin-top: 13px;
+		align-items: center;
+	}
+	.acts2 button {
+		height: 46px;
+		border-radius: 23px;
+		padding: 0 20px 0 15px;
+		display: flex;
+		gap: 8px;
+		align-items: center;
+		background: var(--btn);
+		color: var(--bi);
+		font-weight: 600;
+		font-size: 15px;
+	}
+	.acts2 .b1 {
+		background: linear-gradient(135deg, var(--main-a), var(--end));
+		color: white;
+	}
+	.acts2 .b1:disabled {
+		opacity: 0.75;
+	}
+	.ona {
+		margin-left: auto;
+		display: flex;
+		gap: 9px;
+		align-items: center;
+		font-weight: 600;
+		flex-direction: row-reverse;
+	}
+	.ona input {
+		appearance: none;
+		width: 52px;
+		height: 31px;
+		border-radius: 16px;
+		background: var(--main-a);
+		position: relative;
+		margin: 0;
+	}
+	.ona input::after {
+		content: '';
+		position: absolute;
+		left: 24px;
+		top: 3px;
+		width: 25px;
+		height: 25px;
+		border-radius: 50%;
+		background: white;
+	}
+	.ona input:not(:checked) {
+		background: var(--line);
+	}
+	.ona input:not(:checked)::after {
+		left: 3px;
+	}
+	.seg2 {
+		display: flex;
+		background: var(--btn);
+		border-radius: 22px;
+		padding: 4px;
+	}
+	.w2 {
+		margin-top: 18px;
+	}
+	.seg2 button {
+		flex: 1;
+		height: 40px;
+		border-radius: 19px;
+		text-align: center;
+		font-weight: 600;
+		font-size: 15px;
+		color: var(--bi);
+	}
+	.seg2 [aria-pressed='true'] {
+		background: var(--card);
+		color: var(--ink);
+		box-shadow: 0 2px 6px rgba(38, 52, 110, 0.16);
+	}
+	.sts {
+		padding: 16px 0 10px;
+	}
+	:global(.tl-root.lap) .sts {
+		max-width: 620px;
+		margin: 0 auto;
+	}
+	.g {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 18px 12px;
+		padding-top: 16px;
+	}
+	:global(.tl-root.lap) .g {
+		gap: 26px 24px;
+	}
+	.c {
+		text-align: left;
+		display: block;
+		min-width: 0;
+		padding: 12px 14px;
+		border-radius: 16px;
+		background: var(--card);
+	}
+	.c:disabled {
+		cursor: default;
+	}
+	.t {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+	}
+	.t > div {
+		flex: 1;
+	}
+	h3 {
+		font-size: 14.5px;
+		font-weight: 500;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.tick {
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		background: var(--okb);
+		color: var(--ok);
+		display: grid;
+		place-items: center;
+		flex: none;
+	}
+	.dots {
+		display: inline-flex;
+		gap: 3px;
+		width: 26px;
+		justify-content: center;
+		flex: none;
+	}
+	.dots i {
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		background: var(--main-a);
+		animation: b 1.2s infinite;
+	}
+	.dots i:nth-child(2) {
+		animation-delay: 0.18s;
+	}
+	.dots i:nth-child(3) {
+		animation-delay: 0.36s;
+	}
+	@keyframes b {
+		0%,
+		60%,
+		100% {
+			transform: translateY(0);
+		}
+		30% {
+			transform: translateY(-4px);
+		}
+	}
+	.fail {
+		display: block;
+		margin-top: 6px;
+		font-size: 13px;
+	}
+	.err {
+		color: var(--askt);
+		padding: 8px 2px;
+	}
+	.note {
+		color: var(--mut);
+		padding: 12px 2px;
+	}
+</style>
