@@ -111,7 +111,9 @@
 		scrolled.far = nowH !== null && nt - y > 330;
 		toPast = pb > 0 && nt - y > 250 && pb - y < 60;
 		nowAbove = y > hb - 90;
-		toNow = y + H < nt + 110 || nowAbove;
+		// With nothing under Now its place is the lower end: a list that rests there has nowhere to jump to.
+		const below = !atNow && y + H < nt + 110;
+		toNow = below || nowAbove;
 		atTop = y < 8;
 		let key: string | null = null;
 		let label = '';
@@ -122,7 +124,7 @@
 			} else break;
 		}
 		currentKey = key;
-		if (key && key !== 'now' && key !== 'running' && y + H < nt + 110) {
+		if (key && key !== 'now' && key !== 'running' && below) {
 			dateLabel = label;
 			dateOn = true;
 			if (dateTimer) clearTimeout(dateTimer);

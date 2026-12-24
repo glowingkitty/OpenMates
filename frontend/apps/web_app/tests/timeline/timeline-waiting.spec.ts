@@ -168,6 +168,8 @@ test('timeline: while something is not there yet', async ({ page }: { page: Page
 		await expect(card(chatId)).toBeVisible();
 		await expect(card(chatId), 'done before this visit').not.toHaveAttribute('data-hero', 'true');
 		await expect(now).toHaveText('');
+		// The list rests at its lower end: no button to a place it is already at.
+		await expect(page.getByTestId('tl-jump-now')).not.toHaveClass(/\bon\b/);
 		await shoot(page, testInfo, 'next-visit');
 
 		const composer = await page.context().newPage();
