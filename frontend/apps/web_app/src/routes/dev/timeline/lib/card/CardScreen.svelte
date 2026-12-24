@@ -22,17 +22,20 @@
 	import EmbedOverlay from './EmbedOverlay.svelte';
 	import HoldView from './HoldView.svelte';
 	import MoreMenu from './MoreMenu.svelte';
+	import MoveSheet from './MoveSheet.svelte';
 	import QuestionView from './QuestionView.svelte';
+	import ReportSheet from './ReportSheet.svelte';
 	import ResultView from './ResultView.svelte';
 	import ShareSheet from './ShareSheet.svelte';
 	import { sendToCard } from './api';
 	import { loadCards } from './peers';
 	import { answerText, interactiveQuestionOf, type OpenQuestion } from './question';
 	import { newestResult, type CardResult } from './result';
-	import { closeShare, share } from './share.svelte';
+	import { closeSheet, sheet } from './sheets.svelte';
 	import { S } from './strings';
 
 	type Cards = NonNullable<Awaited<ReturnType<typeof loadCards>>>;
+
 	let cards = $state.raw<Cards | null>(null);
 	// This screen is always mounted, so answers are kept whether or not a card is open.
 	onMount(() => keepAnswers((id) => id === thread.chatId));
@@ -114,7 +117,7 @@
 			showResult(null);
 			looking = true;
 			menu = false;
-			closeShare();
+			closeSheet();
 			answered = null;
 			clearInk();
 			setBarSmall(false);
@@ -184,7 +187,7 @@
 	let article = $state<ArticleOverlay>();
 	function onKey(e: KeyboardEvent): void {
 		if (e.key !== 'Escape' || !open || nav.typing || e.defaultPrevented) return;
-		if (article?.close() || overlay?.close() || closeShare()) return;
+		if (article?.close() || overlay?.close() || closeSheet()) return;
 		if (menu) menu = false;
 		else back();
 	}
@@ -276,7 +279,9 @@
 				onClose={() => (menu = false)}
 			/>
 		{/if}
-		{#if share.chat}<ShareSheet chat={share.chat} title={card.title} />{/if}
+		{#if sheet.open?.kind === 'share'}<ShareSheet chat={sheet.open.chat} title={card.title} />
+		{:else if sheet.open?.kind === 'move'}<MoveSheet chat={sheet.open.chat} />
+		{:else if sheet.open?.kind === 'report'}<ReportSheet />{/if}
 	</section>
 	<EmbedOverlay bind:this={overlay} />
 	<ArticleOverlay bind:this={article} cardId={card.id} hasChat={!!thread.chat} />

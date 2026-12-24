@@ -1,9 +1,9 @@
 <!--
   MessageActions: the row under an answer (prototype `.mact`). Only actions with an existing
   function that works on this page are shown: Copy (clipboardUtils.copyToClipboard), Bookmark
-  (messageBookmarks, the account's encrypted bookmarks) and Share, which shares the whole chat
-  as in the current app (card/ShareSheet.svelte). "Bad answer" opens the current app's report
-  screen, which this page does not have, so it is left out.
+  (messageBookmarks, the account's encrypted bookmarks), Share, which shares the whole chat
+  as in the current app (card/ShareSheet.svelte), and Bad answer, which opens the current app's
+  report form (card/ReportSheet.svelte) with its usual first line.
 -->
 <script lang="ts">
 	import { copyToClipboard } from '@openmates/ui/src/utils/clipboardUtils';
@@ -13,7 +13,7 @@
 		messageBookmarksStore,
 		toggleMessageBookmark
 	} from '@openmates/ui/src/services/messageBookmarks';
-	import { mayShare, share } from '../card/share.svelte';
+	import { mayShare, openReport, openSheet } from '../card/sheets.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import { showToast } from '../input/inputState.svelte';
 	import { thread, type ThreadMessage } from './thread.svelte';
@@ -65,8 +65,15 @@
 		data-testid="tl-msg-bookmark"><Glyph name="bm" size={20} /></button
 	>
 	{#if mayShare(thread.chat)}
-		<button aria-label={S.share} data-testid="tl-msg-share" onclick={() => (share.chat = thread.chat)}
+		<button aria-label={S.share} data-testid="tl-msg-share" onclick={() => thread.chat && openSheet('share', thread.chat)}
 			><Glyph name="up2" size={20} /></button
+		>
+	{/if}
+	{#if thread.chat}
+		<button
+			aria-label={S.badAnswer}
+			onclick={() => thread.chat && openReport(thread.chat, S.badAnswerReport)}
+			data-testid="tl-msg-bad"><Glyph name="td" size={20} /></button
 		>
 	{/if}
 </div>

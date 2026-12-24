@@ -83,7 +83,11 @@
 		width: 500px;
 		margin: 0 auto;
 	}
+	/* The app lays every button out as a row; here the label sits under its icon. */
 	.at button {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
 		text-align: center;
 		font-size: 15px;
 	}

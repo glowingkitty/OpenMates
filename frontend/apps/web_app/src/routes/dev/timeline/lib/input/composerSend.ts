@@ -86,11 +86,13 @@ function accountLoaded(): Promise<void> {
 	});
 }
 
-/** Where the existing send path stopped, for the log; step names only, no content. */
-function lastSendStep(): string {
-	const debug = (window as Window & { __openmatesLastSendDebug?: { step?: string; details?: { reason?: string } } })
-		.__openmatesLastSendDebug;
-	return [debug?.step, debug?.details?.reason].filter(Boolean).join(' ') || 'unknown step';
+/** The last steps of the existing send path, for the log; step names only, no content. */
+function lastSendSteps(): string {
+	const debug = (
+		window as Window & { __openmatesLastSendDebug?: { step?: string; details?: { reason?: string; stepsBeforeRelease?: unknown } } }
+	).__openmatesLastSendDebug;
+	const steps = debug?.details?.stepsBeforeRelease;
+	return steps ? JSON.stringify(steps).slice(-240) : [debug?.step, debug?.details?.reason].filter(Boolean).join(' ') || 'unknown step';
 }
 
 /** Adds text at the end: a blank line starts a paragraph, a single line break stays one. */
@@ -147,7 +149,7 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 			{ preserveDraft: true }
 		);
 		if (accepted !== true) {
-			console.error(`[timeline/input] the send path stopped at: ${lastSendStep()}`);
+			console.error(`[timeline/input] the send path stopped at: ${lastSendSteps()}`);
 			throw new Error('The message was not sent');
 		}
 	} finally {

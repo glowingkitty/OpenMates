@@ -7,7 +7,7 @@
  * One thread at a time: opening another card replaces it. Failures land in `thread.error`
  * and are shown, never swallowed.
  */
-import { chatDB, chatSyncService, type Chat, type Message } from '@repo/ui';
+import { activeChatStore, chatDB, chatSyncService, type Chat, type Message } from '@repo/ui';
 import { chatMetadataCache } from '@openmates/ui/src/services/chatMetadataCache';
 import { chatKeyManager } from '@openmates/ui/src/services/encryption/ChatKeyManager';
 import { decryptArrayWithChatKey } from '@openmates/ui/src/services/cryptoService';
@@ -55,6 +55,8 @@ let generation = 0;
 /** Answers received here whose stored row has not landed yet; they stay on screen meanwhile. */
 const unsaved = new Set<string>();
 let unlisten: (() => void) | null = null;
+/** The chat the app had open before a card was opened; given back when the card closes. */
+let activeBefore: string | null = null;
 
 function toThread(m: Message): ThreadMessage | null {
 	if (typeof m.content !== 'string' || m.content.trim() === '') return null;
@@ -204,6 +206,10 @@ export function openThread(chatId: string): void {
 	closeThread();
 	generation += 1;
 	thread.chatId = chatId;
+	// The app's services load missing embeds, resolve embed links and fetch waiting messages
+	// for the active chat. The address stays as it is.
+	activeBefore = activeChatStore.get();
+	activeChatStore.setWithoutHashUpdate(chatId);
 	unlisten = listen(chatId, generation);
 	void reload(chatId, generation);
 }
@@ -211,6 +217,8 @@ export function openThread(chatId: string): void {
 export function closeThread(): void {
 	unlisten?.();
 	unlisten = null;
+	if (thread.chatId && activeChatStore.get() === thread.chatId) activeChatStore.setWithoutHashUpdate(activeBefore);
+	activeBefore = null;
 	generation += 1;
 	unsaved.clear();
 	Object.assign(thread, {

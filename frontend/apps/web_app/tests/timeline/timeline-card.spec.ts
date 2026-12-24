@@ -170,6 +170,8 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		await page.setViewportSize(LAPTOP);
 		await expect(page.getByTestId('tl-msg-share'), 'the newest answer can be shared').toHaveCount(1);
 		await page.getByTestId('tl-more').click();
+		const menuBox = await page.getByTestId('tl-card-menu').boundingBox();
+		expect(menuBox?.x ?? 0, 'the menu opens under its button on the right').toBeGreaterThan(LAPTOP.width / 2);
 		await capture(page, testInfo, 'chat-menu');
 		await page.getByTestId('tl-menu-share').click();
 		const sheet = page.getByTestId('tl-share-sheet');
@@ -196,6 +198,9 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		await page.getByTestId('tl-model').click();
 		await page.getByTestId('tl-field-plus').click();
 		await expect(page.getByTestId('tl-plus-menu')).toBeVisible();
+		const photo = page.getByTestId('tl-plus-photo');
+		const [entry, icon] = await Promise.all([photo.boundingBox(), photo.locator('span').boundingBox()]);
+		expect((entry?.height ?? 0) - (icon?.height ?? 0), 'the label stands under its icon').toBeGreaterThan(15);
 		await capture(page, testInfo, 'plus-menu');
 		await page.getByTestId('tl-plus-menu').locator('input[type="file"]').first().setInputFiles(PICTURE);
 		await expect(page.locator('[data-testid="tl-field"] img')).toBeVisible();

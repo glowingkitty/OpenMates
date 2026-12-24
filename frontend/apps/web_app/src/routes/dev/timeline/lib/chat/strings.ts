@@ -12,6 +12,8 @@ export const S = {
 	copied: 'Copied',
 	copyFailed: 'Could not copy',
 	share: 'Share this chat',
+	badAnswer: 'Bad answer',
+	badAnswerReport: 'Bad response quality',
 	bookmark: 'Bookmark',
 	removeBookmark: 'Remove bookmark',
 	bookmarkFailed: 'Could not save the bookmark'

@@ -165,7 +165,7 @@
 		{#if input.plusOpen}
 			<div class="ats"><PlusMenu /></div>
 		{/if}
-		<div class="bar" class:s={input.small} data-testid="tl-bar">
+		<div class="bar" class:s={input.small} class:under={nav.drawer && nav.device !== 'laptop'} data-testid="tl-bar">
 			<button class="b" data-testid="tl-type" aria-label={S.type} onclick={openField}>
 				<Glyph name="k" size={28} />
 			</button>
@@ -216,6 +216,10 @@
 		padding: 14px 0 26px;
 		z-index: 4;
 		transition: padding 0.3s;
+	}
+	/* Phone: the open conversation ends at the bar, so the bar continues its surface. */
+	.bar.under {
+		background: var(--card);
 	}
 	.bar .b {
 		width: 56px;

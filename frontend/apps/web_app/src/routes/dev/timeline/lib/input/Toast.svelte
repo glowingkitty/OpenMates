@@ -18,7 +18,7 @@
 	.toast {
 		position: fixed;
 		left: 50%;
-		top: 74px;
+		top: max(74px, calc(env(safe-area-inset-top) + 58px));
 		transform: translateX(-50%);
 		background: var(--ink);
 		color: var(--bg);
@@ -29,10 +29,15 @@
 		display: flex;
 		gap: 9px;
 		align-items: center;
-		white-space: nowrap;
+		width: max-content;
 		max-width: calc(100vw - 24px);
 		z-index: 40;
 		box-shadow: 0 8px 26px rgba(0, 0, 0, 0.25);
+	}
+	/* An app notice uses the same place: then this line sits above the input bar. */
+	:global(body:has(.notification-stack .notification)) .toast {
+		top: auto;
+		bottom: calc(env(safe-area-inset-bottom) + 140px);
 	}
 	.tick {
 		width: 20px;

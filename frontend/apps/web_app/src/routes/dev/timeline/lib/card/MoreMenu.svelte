@@ -1,10 +1,11 @@
 <!--
   MoreMenu: the three-dot menu of an opened card (prototype `.menu.mr`, pictures vmenu, cmenu).
   Only entries with an existing function that works on this page are shown:
-  both:   Share (the current app's share section, card/ShareSheet.svelte);
+  both:   Share, Report a problem (the current app's share section and report form, in a sheet);
   result: Download (runChatMenuAction 'download'), Delete;
-  chat:   Rename (chatSyncService.sendUpdateTitle, encrypted by the existing sender), Download, Delete.
-  Edit, Earlier versions, Move to a project, Focus mode, Report a problem and Settings
+  chat:   Rename (chatSyncService.sendUpdateTitle, encrypted by the existing sender), Move to a
+          project (chatProjectService), Download, Delete.
+  Edit, Earlier versions, Focus mode and Settings
   need screens of the current app that this page does not have, so they are left out.
 -->
 <script lang="ts">
@@ -13,7 +14,7 @@
 	import Glyph from '../core/Glyph.svelte';
 	import { back } from '../core/nav.svelte';
 	import { showToast } from '../input/inputState.svelte';
-	import { mayShare, share } from './share.svelte';
+	import { mayMove, mayShare, openReport, openSheet, type SheetKind } from './sheets.svelte';
 	import { S } from './strings';
 
 	let {
@@ -32,9 +33,14 @@
 	let name = $state('');
 	let busy = $state(false);
 
-	function openShare(): void {
+	function show(kind: SheetKind): void {
 		onClose();
-		share.chat = chat;
+		openSheet(kind, chat);
+	}
+
+	function report(): void {
+		onClose();
+		openReport(chat);
 	}
 
 	async function download(): Promise<void> {
@@ -74,8 +80,8 @@
 	}
 </script>
 
-<button class="veil" aria-label={S.closeMenu} data-testid="tl-menu-veil" onclick={onClose}></button>
-<div class="menu mr" role="menu" data-testid="tl-card-menu" data-mode={mode}>
+<button class="cveil" aria-label={S.closeMenu} data-testid="tl-menu-veil" onclick={onClose}></button>
+<div class="cmenu" role="menu" data-testid="tl-card-menu" data-mode={mode}>
 	{#if renaming}
 		<form onsubmit={saveRename}>
 			<!-- svelte-ignore a11y_autofocus -->
@@ -84,12 +90,16 @@
 		</form>
 	{:else}
 		{#if mayShare(chat)}
-			<button role="menuitem" data-testid="tl-menu-share" onclick={openShare}><Glyph name="up2" size={22} />{S.share}</button>
+			<button role="menuitem" data-testid="tl-menu-share" onclick={() => show('share')}><Glyph name="up2" size={22} />{S.share}</button>
 		{/if}
 		{#if mode === 'chat'}
 			<button role="menuitem" data-testid="tl-menu-rename" onclick={startRename}><Glyph name="sk" size={22} />{S.rename}</button>
+			{#if mayMove(chat)}
+				<button role="menuitem" data-testid="tl-menu-move" onclick={() => show('move')}><Glyph name="fo" size={22} />{S.move}</button>
+			{/if}
 		{/if}
 		<button role="menuitem" data-testid="tl-menu-download" onclick={download}><Glyph name="dn" size={22} />{S.download}</button>
+		<button role="menuitem" data-testid="tl-menu-report" onclick={report}><Glyph name="bu" size={22} />{S.report}</button>
 		<button role="menuitem" class="del" data-testid="tl-menu-delete" disabled={busy} onclick={remove}
 			><Glyph name="tr" size={22} />{S.delete}</button
 		>
@@ -97,27 +107,28 @@
 </div>
 
 <style>
-	.veil {
+	/* Not named "menu"/"veil": the shell styles those classes globally, on the left. */
+	.cveil {
 		position: absolute;
 		inset: 0;
 		z-index: 29;
 		background: transparent;
 	}
-	.menu {
+	.cmenu {
 		position: absolute;
 		top: 66px;
+		right: 14px;
+		width: 236px;
 		z-index: 30;
 		background: var(--card);
 		border-radius: 24px;
 		box-shadow: 0 18px 50px rgba(20, 28, 60, 0.32);
 		padding: 8px;
 	}
-	.mr {
-		left: auto;
-		right: 14px;
-		width: 236px;
+	:global(.lap) .cmenu {
+		right: 26px;
 	}
-	.menu > button {
+	.cmenu > button {
 		display: flex;
 		align-items: center;
 		gap: 14px;
@@ -129,10 +140,10 @@
 		font-size: 17px;
 		color: var(--ink);
 	}
-	.menu > button:hover {
+	.cmenu > button:hover {
 		background: var(--btn);
 	}
-	.del {
+	.cmenu > .del {
 		color: var(--del);
 	}
 	form {

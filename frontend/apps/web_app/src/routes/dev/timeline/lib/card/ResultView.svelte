@@ -352,6 +352,10 @@
 	:global(.lap) .vf .qp {
 		width: min(800px, 100%, calc(100cqh * 1.6 + 24px));
 	}
+	/* Words have no shape to keep: a low screen shortens them, never narrows them. */
+	:global(.lap) .vf .qp:has(.words) {
+		width: min(800px, 100%);
+	}
 	:global(.lap) .vf.long .qp {
 		width: min(800px, 100%, calc(66cqh * 1.6 + 24px));
 	}
