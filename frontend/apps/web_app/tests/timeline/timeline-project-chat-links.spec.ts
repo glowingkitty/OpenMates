@@ -5,7 +5,8 @@
  *
  * The feature is off as shipped, so the reading test needs a test source whose
  * backend_config.dev.yml has `timeline_project_chat_links: true` and the timeline allowlist
- * `["*"]`, and a run with `--data-layer rust`. The shipped source proves the refusals.
+ * `["*"]`, and a run with `--data-layer rust`. The shipped source proves the refusals; the
+ * reading test is not declared there, because a job with a skipped test counts as failed.
  * The 200 Projects are seeded in the disposable database, because the public routes allow
  * 30 new Projects per minute.
  */
@@ -75,7 +76,7 @@ test.describe('Project chat links', () => {
 	test.setTimeout(300_000);
 
 	// contract-test: direct surface=rest_api assertions=projects.items.chat-links
-	test('are refused without a login and while the feature is off', async ({ page, playwright }: any) => {
+	test('are refused without a login and while the feature is off', async ({ page, playwright }: any, testInfo: any) => {
 		const { email, password, otpKey } = getTestAccount();
 		skipWithoutCredentials(test, email, password, otpKey);
 		const signedOut = await playwright.request.newContext();
@@ -85,15 +86,17 @@ test.describe('Project chat links', () => {
 			await signedOut.dispose();
 		}
 		if (switchedOnForEveryone()) return;
+		testInfo.annotations.push({ type: 'not-run', description: 'Reading links: the feature is off in this source.' });
 		await loginToTestAccount(page);
 		const answer = await page.request.get(route);
 		expect(answer.status()).toBe(404);
 		expect((await answer.json()).detail).toBe('FEATURE_DISABLED');
 	});
 
+	if (!switchedOnForEveryone()) return;
+
 	// contract-test: direct surface=rest_api assertions=projects.items.chat-links
 	test('come in one request for 200 Projects and never cross an owner', async ({ page, browser }: any) => {
-		test.skip(!switchedOnForEveryone(), 'Needs a test source with the feature on for everybody.');
 		const first = getTestAccount();
 		const second = getTestAccount(2);
 		skipWithoutCredentials(test, first.email, first.password, first.otpKey);

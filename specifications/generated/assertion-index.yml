@@ -179319,12 +179319,12 @@ assertions:
       surface: rest_api
     - &id22547
       path: frontend/apps/web_app/tests/timeline/timeline-project-chat-links.spec.ts
-      line: 78
+      line: 79
       name: are refused without a login and while the feature is off
       surface: rest_api
     - &id22548
       path: frontend/apps/web_app/tests/timeline/timeline-project-chat-links.spec.ts
-      line: 95
+      line: 99
       name: come in one request for 200 Projects and never cross an owner
       surface: rest_api
     supporting_tests: []
