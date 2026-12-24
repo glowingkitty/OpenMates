@@ -754,6 +754,8 @@
         "timeline/timeline-conversation-touch.spec.ts",
         "timeline/timeline-conversation-touch-webkit.spec.ts",
         "timeline/timeline-shell.spec.ts",
+        "timeline/timeline-account-core.spec.ts",
+        "timeline/timeline-production-refused.spec.ts",
         "timeline/timeline-card.spec.ts",
         "timeline/timeline-card-tools.spec.ts",
         "apple-web-interface-iphone.spec.ts",
@@ -899,7 +901,8 @@
         "workflows-ui-contract.spec.ts",
         "skill-hosting-search-workflow.spec.ts",
         "skill-business-trademarks-workflow.spec.ts",
-        "workflows-composition.spec.ts"
+        "workflows-composition.spec.ts",
+        "timeline/timeline-area-e-workflows.spec.ts"
       ]
     },
     "workflow_core": {
