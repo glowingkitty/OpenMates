@@ -1,0 +1,34 @@
+// contract-test-file: tooling
+import { describe, expect, it, vi } from 'vitest';
+import { namesFrom } from './hiddenNames';
+
+// The unit tests do not know the package's name: this is the real file, not a stand-in.
+vi.mock('@openmates/ui/src/components/enter_message/services/piiDetectionService', () =>
+	import('../../../../../../../../packages/ui/src/components/enter_message/services/piiDetectionService')
+);
+
+const FIRST = '[PERSON_NAME_1_77ca]';
+const LAST = '[PERSON_NAME_2_91bd]';
+const question = {
+	role: 'user' as const,
+	content: `When was ${FIRST} ${LAST} born?`,
+	pii_mappings: [
+		{ placeholder: FIRST, original: 'Albert', type: 'PERSON_NAME' },
+		{ placeholder: LAST, original: 'Einstein', type: 'PERSON_NAME' }
+	]
+};
+
+describe('names hidden from the AI', () => {
+	it('stand on the card as the person typed them', () => {
+		expect(namesFrom([question])(question.content)).toBe('When was Albert Einstein born?');
+	});
+
+	it('are put back in an answer that repeats them, whichever message hid them', () => {
+		const restore = namesFrom([question, { role: 'assistant' }, { role: 'user' }]);
+		expect(restore(`1. ${LAST} was born in Ulm\n2. ${LAST} moved to Munich`)).toBe('1. Einstein was born in Ulm\n2. Einstein moved to Munich');
+	});
+
+	it('leave a message without hidden details as it is', () => {
+		expect(namesFrom([{ role: 'user' }])('What is the capital of Germany?')).toBe('What is the capital of Germany?');
+	});
+});

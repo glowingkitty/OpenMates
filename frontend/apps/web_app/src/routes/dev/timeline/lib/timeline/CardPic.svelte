@@ -1,8 +1,8 @@
 <!--
   CardPic: the picture of a timeline card, everywhere a card is listed. Every chat has one
-  (data/cardPictures.svelte.ts). Until it is here, the card stays without a
-  colour; a kept picture stands there at once. One that has to be made first fades in at the same
-  place and size, over the chat's title. Only
+  (data/cardPictures.svelte.ts), or the person's first message as a bubble while it has none. A
+  kept picture stands there at once; one that has to be made first fades in at the same place and
+  size. The title stands there only when a chat has no message with words. Only
   an entry without a chat and without a picture shows the symbol of where it comes from.
 -->
 <script lang="ts">
@@ -11,30 +11,33 @@
 	import type { TimelineCard } from '../core/types';
 	import Glyph from '../core/Glyph.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
-	import { nearScreen, pictureOf, titleStandsIn } from '../data/cardPictures.svelte';
+	import { isMadeNow, messageOf, nearScreen, pictureOf, titleStandsIn } from '../data/cardPictures.svelte';
 	import { questionPicture } from '../pictures/answer/answerPicture';
 	import DrawnPic from '../pictures/DrawnPic.svelte';
+	import MessageBubble from '../pictures/MessageBubble.svelte';
 
 	let { card }: { card: TimelineCard } = $props();
 	const picture = $derived(pictureOf(card));
 	const symbol = $derived(!card.chatId && !picture);
 	const look = $derived(card.project);
-	const title = $derived(card.chatId && !picture ? questionPicture(card.title, card.chatId) : undefined);
+	const message = $derived(messageOf(card));
+	const title = $derived(
+		card.chatId && !picture && !message && titleStandsIn(card.chatId) ? questionPicture(card.title, card.chatId) : undefined
+	);
 	const drawn = $derived(picture?.url ? undefined : (picture?.drawn ?? title));
 	/** Changes when another picture takes the place, not when its colour does. */
 	const shownKey = $derived(
-		picture?.url ?? (drawn ? JSON.stringify([drawn.layout, drawn.heading, drawn.figure, drawn.code, drawn.rows]) : '')
+		picture?.url ?? message ?? (drawn ? JSON.stringify([drawn.layout, drawn.heading, drawn.figure, drawn.code, drawn.rows]) : '')
 	);
 	const duration = $derived(prefersReducedMotion.current ? 0 : 260);
-	/** Whether the title is to be read until the picture is here: only when none is kept. */
-	const titled = $derived(!!card.chatId && titleStandsIn(card.chatId));
+	const madeNow = $derived(!!card.chatId && isMadeNow(card.chatId));
 	/** A picture stood here before, so another one takes its place softly. */
 	let filled = false;
 	$effect(() => {
-		filled ||= !!picture;
+		filled ||= !!(picture ?? message);
 	});
-	/** A kept picture stands there at once: nothing was to be read before it. */
-	const softly = () => ({ duration: titled || filled ? duration : 0 });
+	/** A kept picture stands there at once: nothing stood there before it. */
+	const softly = () => ({ duration: madeNow || filled ? duration : 0 });
 	/** Pages start at the top; pictures and maps are seen from their middle. */
 	const page = $derived(picture?.kind === 'text' || picture?.kind === 'web_page');
 	/** A reminder has its bell below: Glyph has none. */
@@ -51,7 +54,7 @@
 	class="pic"
 	class:none={symbol}
 	data-testid="tl-card-pic"
-	data-picture={picture?.url ? picture.kind : picture?.drawn ? 'drawn' : undefined}
+	data-picture={picture?.url ? picture.kind : picture?.drawn ? 'drawn' : message ? 'message' : undefined}
 	data-drawn={picture?.url ? undefined : picture?.drawn?.layout}
 	use:nearScreen={card}
 >
@@ -73,8 +76,10 @@
 				{#if picture?.url}
 					<span class="shot" class:page style:background-image={`url("${picture.url}")`}></span>
 					{#if picture.source}<span class="from" data-testid="tl-card-pic-source">{picture.source}</span>{/if}
+				{:else if message}
+					<MessageBubble words={message} />
 				{:else if drawn}
-					<DrawnPic picture={drawn} chat={card.chatId} late={!picture} read={titled} />
+					<DrawnPic picture={drawn} chat={card.chatId} late={!picture} read />
 				{/if}
 			</span>
 		{/key}

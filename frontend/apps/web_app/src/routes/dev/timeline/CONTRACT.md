@@ -113,7 +113,8 @@ export function loadOlder(): Promise<void>;   // until ALL chats are reachable b
 // data/projectList.svelte.ts (A)
 export const projectList: { ready: boolean; items: ProjectRef[] };
 // data/cardPictures.svelte.ts (C)
-export function pictureOf(card: TimelineCard): CardPicture | undefined;      // reactive; undefined = show icon and title
+export function pictureOf(card: TimelineCard): CardPicture | undefined;      // reactive; undefined = none of its own
+export function messageOf(card: TimelineCard): string | undefined;           // the person's first message, shown as a bubble while there is no picture
 export function nearScreen(node: HTMLElement, card: TimelineCard): { update(card: TimelineCard): void; destroy(): void };  // action: loads only near the screen
 // data/next.svelte.ts and data/forYou.svelte.ts (E); cards sorted, state 'next' / 'for_you'
 export const nextUp: { ready: boolean; cards: TimelineCard[]; error: string | null };

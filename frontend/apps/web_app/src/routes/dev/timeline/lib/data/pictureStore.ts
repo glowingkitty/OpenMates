@@ -18,10 +18,14 @@ export const MAX_ENTRIES = 400;
 /** A picture is a few words; anything larger is no picture of a card. */
 const MAX_CHARS = 6000;
 /** Raised when the way pictures are made changes; older entries are then made again. */
-const FORMAT = 3;
+const FORMAT = 4;
 
-/** A drawn picture, or a real visual's embed. */
-export type KeptPicture = ({ drawn: Omit<DrawnPicture, 'tint'> } | { real: { embedId: string; kind: ResultKind } }) & {
+/** A drawn picture, a real visual's embed, or the person's first message while the chat has neither. */
+export type KeptPicture = (
+	| { drawn: Omit<DrawnPicture, 'tint'> }
+	| { real: { embedId: string; kind: ResultKind } }
+	| { message: string }
+) & {
 	/** The person's own message is the last one: this version of the chat has no answer. */
 	unanswered?: boolean;
 	/** The last answer failed: the chat is neither answered nor waiting for the person. */
@@ -78,7 +82,8 @@ const versionOf = (version: number): string => `${FORMAT}:${version}`;
 export async function keptPicture(chatId: string, version: number): Promise<{ picture: KeptPicture; current: boolean } | undefined> {
 	const epoch = getWorkspaceCacheEpoch();
 	const row = (await done((await store('readonly')).get(chatId))) as Row | undefined;
-	if (!row) return undefined;
+	// Made another way than today: made again.
+	if (!row?.version.startsWith(`${FORMAT}:`)) return undefined;
 	const plain = await decryptWithMasterKey(row.data);
 	if (epoch !== getWorkspaceCacheEpoch()) return undefined;
 	const rows = await store('readwrite');

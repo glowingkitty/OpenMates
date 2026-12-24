@@ -14,6 +14,7 @@ import { fetchAuthenticatedChatMessageWindow } from '@openmates/ui/src/services/
 import { initialChatHistoryGate } from '@openmates/ui/src/services/initialChatHistoryGate';
 import { readRustChatHistoryWindow } from '@openmates/ui/src/services/rustCore/activeChatRustHistory';
 import { activeTeamId } from '@openmates/ui/src/stores/teamStore';
+import { namesFrom } from './hiddenNames';
 import { ReadQueue } from './readQueue';
 
 export interface NewestMessages {
@@ -176,6 +177,35 @@ export async function latestMessages(chatId: string, signal?: AbortSignal): Prom
 		console.warn('[timeline] the last messages of a chat could not be read for its card', error);
 		return undefined;
 	}
+}
+
+/** Messages searched for the person's first one; the first page the opened chat reads is as long. */
+const FIRST_PAGE = 30;
+
+/**
+ * The person's messages as far as this device holds them, oldest first, and whether the chat's
+ * first message is among them. `ask`: when it is not, one page is read through the slow queue.
+ * Of a chat longer than that page, the oldest message of the page is the first one known. Names
+ * hidden from the AI are put back: these words are only for this device.
+ */
+export async function ownMessages(chatId: string, ask?: AbortSignal): Promise<{ messages: string[]; whole: boolean }> {
+	const words = (rows: Message[]): string[] => {
+		const named = namesFrom(rows);
+		return [...rows]
+			.sort((a, b) => a.created_at - b.created_at)
+			.flatMap((m) => (m.role === 'user' && typeof m.content === 'string' && m.content.trim() ? [named(m.content)] : []));
+	};
+	const version = Number((await chatDB.getChat(chatId))?.messages_v ?? 0);
+	const here = await chatDB.getMessageWindowForChat(chatId, { direction: 'latest', limit: FIRST_PAGE });
+	const whole = !here.hasMoreBefore && (isBeingCreated(chatId) || here.messages.length >= version);
+	if (whole || !ask || here.messages.length >= FIRST_PAGE) return { messages: words(here.messages), whole };
+	const page = await queued(() => newestMessages(chatId, FIRST_PAGE, false), ask);
+	return page ? { messages: words(page.messages), whole: !page.hasOlder } : { messages: words(here.messages), whole };
+}
+
+/** Puts back the names that the messages held here hid from the AI. Only for what this device draws. */
+export async function hiddenNames(chatId: string): Promise<(text: string) => string> {
+	return namesFrom((await chatDB.getMessageWindowForChat(chatId, { direction: 'latest', limit: FIRST_PAGE })).messages);
 }
 
 /** The newest finished answer and the newest question, from the same read as `latestMessages`. */

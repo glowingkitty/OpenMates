@@ -330,7 +330,20 @@ export function answerPicture(markdown: string, tint: string): DrawnPicture {
 	return { ...choose(readBlocks(markdown)), tint };
 }
 
-/** The user's own question, for a chat that has no answer yet. */
+/**
+ * The newest answer that can be drawn as something other than its own words: a table, steps, a
+ * list, a number, code. Prose is no picture, so an answer of sentences gives none.
+ * `answers`: newest first.
+ */
+export function drawnAnswer(answers: string[], tint: string): DrawnPicture | undefined {
+	for (const markdown of answers) {
+		const picture = answerPicture(markdown, tint);
+		if (picture.layout !== 'text' && picture.layout !== 'quote') return picture;
+	}
+	return undefined;
+}
+
+/** The title of a chat whose messages say nothing that could be shown. */
 export function questionPicture(text: string, tint: string): DrawnPicture {
 	const said = readBlocks(text)
 		.filter((block) => block.kind === 'text' || block.kind === 'heading' || block.kind === 'quote')

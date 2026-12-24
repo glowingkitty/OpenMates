@@ -276,13 +276,14 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 	};
 	const expectNoEndlessWait = async (): Promise<void> => {
 		const drawn = picture(results.stuck);
-		await expect(drawn, 'a picture that never comes makes room for the answer').toHaveAttribute('data-picture', 'drawn', { timeout: 30_000 });
-		await expect(drawn).toContainText('white lighthouse');
+		await expect(drawn, 'a picture that never comes makes room for the search result').toHaveAttribute('data-picture', 'drawn', { timeout: 30_000 });
+		await expect(drawn).toHaveAttribute('data-drawn', 'results');
+		await expect(drawn).toContainText('Lighthouse in the north');
 		expect(askedImages).toContain(NEVER_COMES);
 	};
 	const expectNoErrorText = async (where: string): Promise<void> => {
 		const card = picture(results.failed);
-		await expect(card, `an answer that failed: ${where}`).toHaveAttribute('data-picture', 'drawn', { timeout: 45_000 });
+		await expect(card, `an answer that failed: ${where}`).toHaveAttribute('data-picture', 'message', { timeout: 45_000 });
 		await expect(card).toContainText('swimming pool');
 		await expect(card).not.toContainText(/error/i);
 	};
@@ -309,7 +310,7 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 				laterHues.set(key, (laterHues.get(key) ?? new Map<string, string>()).set(l.id, l.hue));
 			}
 			if (l.state === 'symbol') problems.push(`${where}: "${chat.title}" shows only a symbol`);
-			if (l.state === 'drawn' && !l.words) problems.push(`${where}: "${chat.title}" has an empty picture`);
+			if ((l.state === 'drawn' || l.state === 'message') && !l.words) problems.push(`${where}: "${chat.title}" has an empty picture`);
 			if (l.cut) problems.push(`${where}: "${chat.title}" is cut off at the side`);
 		}
 	};

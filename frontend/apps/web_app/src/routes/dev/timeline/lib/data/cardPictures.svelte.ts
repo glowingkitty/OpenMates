@@ -1,8 +1,10 @@
 /**
  * The pictures of the timeline's cards. Every chat has one, chosen in this order: its newest real
  * visual (pictures/real), else an image its newest result brings along (pictures/foundImage), else
- * that result drawn (pictures/results), else its latest answer drawn (pictures/answer), else its question. Right after sending, the message itself stands there
- * until the answer is finished; a short follow-up ("thanks") leaves the picture as it is.
+ * that result drawn (pictures/results), else the newest answer that is a table, steps, a list or a
+ * number (pictures/answer). A chat with none of these shows the person's first message as a bubble,
+ * from sending on; the words of an answer are never shown as if they were a message. A picture that
+ * is there stays when another message is sent.
  *
  * Only cards within two screens of the view are looked at; what a card still waits for is dropped
  * when it leaves. Messages and embeds the device lacks are asked through the one slow queue of
@@ -17,15 +19,14 @@ import { resolveEmbed, resolveEmbedForOpen } from '@openmates/ui/src/services/em
 import { MAX_WIDTH_PREVIEW_THUMBNAIL, proxyImage } from '@openmates/ui/src/utils/imageProxy';
 import { embedsNewestFirst, isVisual, openEmbed, wordsOf, type AnswerMessage, type EmbedReader, type OpenedEmbed } from '../card/result';
 import type { CardPicture, DrawnPicture, TimelineCard } from '../core/types';
-import { answerPicture, questionPicture } from '../pictures/answer/answerPicture';
-import { wordCount } from '../pictures/answer/words';
+import { drawnAnswer } from '../pictures/answer/answerPicture';
 import { imageAddress, imageSource } from '../pictures/foundImage';
 import { loadPicture, type LoadedPicture, type PictureOwner } from '../pictures/real/realPicture';
 import { childIds } from '../pictures/results/fields';
 import { resultPicture } from '../pictures/results/resultPicture';
 import { onAccountChange } from './accountScope';
 import { chatLook } from './cards.svelte';
-import { latestMessages, queued } from './chatContent';
+import { hiddenNames, latestMessages, ownMessages, queued } from './chatContent';
 import { keepPicture, keepTint, keptPicture, type KeptPicture } from './pictureStore';
 
 /** Distance to the view from which on a card is looked at: two screens. */
@@ -42,14 +43,14 @@ const IMAGE_SEARCH = 'app:images:search';
 const FOUND = 6;
 /** Cards still near after everything was thrown away are looked at again. */
 const AFTER_CLEAR_MS = 1000;
-/** A kept visual that takes longer than this to load lets the title be read meanwhile. */
+/** A kept visual that takes longer than this to load lets the first message be read meanwhile. */
 const SLOW_MS = 1500;
 /** A picture that has not come by then is left for a later look; the answer is drawn meanwhile. */
 const COMES_MS = 8000;
 /** Failed looks at one state of a chat before it is left alone. */
 const TRIES = 3;
-/** A message shorter than this ("thanks a lot") does not take the place of a picture. */
-const FEW_WORDS = 4;
+/** Three lines of a bubble are far less; the rest of a long message is never kept for a card. */
+const MESSAGE_CHARS = 400;
 
 interface Entry {
 	chatId: string;
@@ -82,11 +83,13 @@ export type ShownPicture = CardPicture & { source?: string };
 const shown = new SvelteMap<string, ShownPicture>();
 /** What is drawn for a chat without a real visual. Only a few words each, so they stay. */
 const drawn = new SvelteMap<string, Drawn>();
-/** The message just sent, until its answer is finished. */
-const sent = new SvelteMap<string, Drawn>();
+/** The person's first message, for a chat without a picture of its own. */
+const firstWords = new SvelteMap<string, string>();
+/** Chats that have neither a picture nor a message with words; only their title is left. */
+const wordless = new SvelteSet<string>();
 /** Whether the last message of a chat is the person's own, once its messages were read here. */
 const lastOwn = new SvelteMap<string, boolean>();
-/** Chats whose picture is not kept here and has to be made first; only their title is read until then. */
+/** Chats whose picture is not kept here and has to be made first; then it comes in softly. */
 const unkept = new SvelteSet<string>();
 /** Addresses that came with a card (ideas) and that the browser could draw. */
 const ready = new SvelteSet<string>();
@@ -114,15 +117,21 @@ export function pictureOf(card: TimelineCard): ShownPicture | undefined {
 	if (card.picture?.url && ready.has(card.picture.url)) return card.picture;
 	if (card.picture?.drawn) return card.picture;
 	if (!card.chatId) return undefined;
-	const waiting = sent.get(card.chatId);
-	const real = waiting ? undefined : shown.get(card.chatId);
+	const real = shown.get(card.chatId);
 	if (real) return real;
-	const words = waiting ?? drawn.get(card.chatId);
+	const words = drawn.get(card.chatId);
 	return words && { kind: 'text', drawn: { ...words, tint: tints.get(card.chatId) ?? tintOf(card) } };
 }
 
-/** True when a card's title may stand in for its picture. Before that nobody knows whether one is kept. */
-export const titleStandsIn = (chatId: string): boolean => unkept.has(chatId);
+/** The person's first message, while the chat has no picture of its own. */
+export const messageOf = (card: TimelineCard): string | undefined =>
+	card.chatId && !pictureOf(card) ? firstWords.get(card.chatId) : undefined;
+
+/** True when a card's picture was not kept and is made on this visit. */
+export const isMadeNow = (chatId: string): boolean => unkept.has(chatId);
+
+/** True when nothing but the title of a chat can be shown. */
+export const titleStandsIn = (chatId: string): boolean => wordless.has(chatId);
 
 /** True when the chat ends with the person's own message, false when it is answered, undefined until known and when the answer failed. */
 export const lastIsQuestion = (chatId: string): boolean | undefined => lastOwn.get(chatId);
@@ -148,7 +157,8 @@ function clearAll(): void {
 	}
 	shown.clear();
 	drawn.clear();
-	sent.clear();
+	firstWords.clear();
+	wordless.clear();
 	lastOwn.clear();
 	unkept.clear();
 	tints.clear();
@@ -227,6 +237,9 @@ const FAILED = 'The AI service encountered an error while processing your reques
 /** What stands in place of an answer that failed is no answer: it never becomes a picture. */
 const failed = (content: string): boolean => isRawChatErrorMessage(content) || content.trimStart().startsWith(FAILED);
 
+/** The first of the person's messages that has words, short enough for a card. */
+const firstOf = (messages: string[]): string => (messages.map(wordsOf).find(Boolean) ?? '').slice(0, MESSAGE_CHARS);
+
 type Real = { embed: OpenedEmbed; loaded: LoadedPicture; owner: PictureOwner };
 
 /** One look at one state of a chat. */
@@ -286,14 +299,24 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			url: real.loaded.url,
 			...(source ? { source } : {})
 		});
-		sent.delete(chatId);
+		wordless.delete(chatId);
 		if (e.near.size === 0) left(e);
 	};
 	const showDrawn = (picture: Drawn): void => {
 		drawn.set(chatId, picture);
-		sent.delete(chatId);
+		wordless.delete(chatId);
 		shown.delete(chatId);
 		release(e);
+	};
+	const showMessage = (words: string): void => {
+		if (firstWords.get(chatId) !== words) firstWords.set(chatId, words);
+		wordless.delete(chatId);
+	};
+	/** Shows the first message as soon as this device has it; whatever picture comes takes its place. */
+	const showFirst = async (): Promise<void> => {
+		const { messages, whole } = await ownMessages(chatId);
+		const words = whole ? firstOf(messages) : '';
+		if (words && !gone()) showMessage(words);
 	};
 	const settle = (): void => {
 		e.settled = state;
@@ -309,46 +332,67 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		if (gone()) return;
 		if (!before?.current) unkept.add(chatId);
 		if (!tints.has(chatId)) tints.set(chatId, before?.picture.tint ?? tintOf(e.card));
-		if (e.running) {
-			const last = (await localMessages(chatId, 2)).filter((m) => !m.streaming).at(-1);
-			const words = last?.role === 'user' ? wordsOf(last.content) : '';
-			if (gone()) return;
-			const picture = words && questionPicture(words, chatId);
-			const hasOne = shown.has(chatId) || drawn.has(chatId);
-			if (picture && says(picture) && (!hasOne || wordCount(words) >= FEW_WORDS)) sent.set(chatId, picture);
-			// The answer is still being written; the finished one is another state of the card.
-			if (picture || hasOne) return settle();
-		}
+		if (e.running && (shown.has(chatId) || drawn.has(chatId))) return settle();
 
-		const kept = before?.current ? before.picture : undefined;
-		if (kept) {
+		// While another answer is written, the picture the chat had stays.
+		const kept = before && (before.current || (e.running && !('message' in before.picture))) ? before.picture : undefined;
+		if (kept && before?.current) {
 			if (kept.failed) lastOwn.delete(chatId);
 			else lastOwn.set(chatId, kept.unanswered === true);
 			if (kept.tint !== nextTint(e.card, chatId)) tintLater(e);
+		}
+		if (kept && 'message' in kept) {
+			showMessage(kept.message);
+			drawn.delete(chatId);
+			shown.delete(chatId);
+			release(e);
+			return settle();
 		}
 		if (kept && 'drawn' in kept) {
 			showDrawn(kept.drawn);
 			return settle();
 		}
-		if (kept) setTimeout(() => gone() || unkept.add(chatId), SLOW_MS);
-		const pointers = [e.pointer, kept && 'real' in kept ? kept.real.embedId : undefined];
-		for (const id of new Set(pointers.filter((p): p is string => !!p))) {
+		if (kept) {
+			setTimeout(() => {
+				if (gone() || shown.has(chatId)) return;
+				unkept.add(chatId);
+				showFirst().catch((error) => console.warn('[timeline] The first message of a chat could not be read', error));
+			}, SLOW_MS);
+		}
+		/** Shows a visual whose embed is known. */
+		const showAgain = async (id: string): Promise<boolean> => {
 			const embed = await openEmbed(id, read);
 			const real = embed && (await load(embed));
-			if (real) return gone() ? drop(real) : (showReal(real), settle());
+			if (!real) return false;
+			if (gone()) {
+				drop(real);
+				return false;
+			}
+			showReal(real);
+			return true;
+		};
+		const pointers = [e.pointer, kept && 'real' in kept ? kept.real.embedId : undefined];
+		for (const id of new Set(pointers.filter((p): p is string => !!p))) {
+			if (await showAgain(id)) return settle();
+			if (gone()) return;
 		}
 
 		unkept.add(chatId);
+		if (!shown.has(chatId) && !drawn.has(chatId)) await showFirst();
+		if (gone()) return;
+		// A chat that has just begun has nothing else yet; its finished answer is another state of the card.
+		if (e.running && firstWords.has(chatId) && !(await localMessages(chatId, WINDOW)).some((m) => m.role === 'assistant' && !m.streaming)) return settle();
 		const latest = await latestMessages(chatId, signal);
 		if (gone()) return;
 		if (!latest) {
 			missing = true;
+			if (!firstWords.has(chatId)) wordless.add(chatId);
 			return;
 		}
 		const last = latest.messages.at(-1);
 		const unanswered = last?.role === 'user';
 		const noAnswer = last?.role === 'assistant' && failed(last.content);
-		if (noAnswer) lastOwn.delete(chatId);
+		if (e.running || noAnswer) lastOwn.delete(chatId);
 		else if (last) lastOwn.set(chatId, unanswered);
 		const keep = (picture: KeptPicture): void => {
 			if (missing || e.running || latest.version <= 0) return;
@@ -411,23 +455,36 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		if (result && (await showFound(result))) return settle();
 		if (gone()) return;
 
-		const newest = (role: AnswerMessage['role']): string =>
-			latest.messages
-				.filter((m) => m.role === role && !m.streaming && !(role === 'assistant' && failed(m.content)))
-				.map((m) => wordsOf(m.content))
-				.findLast(Boolean) ?? '';
-		const [answer, question] = [newest('assistant'), newest('user')];
-		const picture = [
-			result && (await resultPicture(result, chatId, read)),
-			answer ? answerPicture(answer, chatId) : undefined,
-			// An answer of only a polite word has nothing to draw; then the question stands.
-			question ? questionPicture(question, chatId) : undefined
-		].find(says);
+		const named = await hiddenNames(chatId);
+		// Newest first. What an answer that failed left behind is no answer.
+		const answers = [...older, ...latest.messages]
+			.filter((m) => m.role === 'assistant' && !m.streaming && !failed(m.content))
+			.map((m) => wordsOf(named(m.content)))
+			.filter(Boolean)
+			.reverse();
+		const picture = [result && (await resultPicture(result, chatId, read)), drawnAnswer(answers, chatId)].find(says);
 		if (gone()) return;
 		if (picture) {
 			// A visual that failed to load now keeps its place; it is tried again.
 			if (!(missing && shown.has(chatId))) showDrawn(picture);
 			keep({ drawn: picture });
+			if (!missing) settle();
+			return;
+		}
+		// The picture a chat had stays, also when what it was made from is too far back to be found.
+		const had = before?.picture;
+		if (had && 'drawn' in had) {
+			showDrawn(had.drawn);
+			keep({ drawn: had.drawn });
+		} else if (had && 'real' in had && (await showAgain(had.real.embedId))) {
+			keep({ real: had.real });
+		} else {
+			const words = firstOf((await ownMessages(chatId, signal)).messages);
+			if (gone()) return;
+			if (words) {
+				showMessage(words);
+				keep({ message: words });
+			} else wordless.add(chatId);
 		}
 		if (!missing) settle();
 	};
@@ -438,6 +495,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		missing = true;
 		if (gone()) return;
 		unkept.add(chatId);
+		if (!firstWords.has(chatId)) wordless.add(chatId);
 		console.warn('[timeline] Looking for a card picture failed', error);
 	}
 	if (e.settled === state) return;
@@ -490,7 +548,7 @@ function arrived(event: Event): void {
 	const detail = (event as CustomEvent<{ chat_id?: string; newMessage?: { role: string; status?: string } } | undefined>).detail;
 	const e = detail?.chat_id ? entries.get(detail.chat_id) : undefined;
 	if (!e) return;
-	if (e.open || (e.running && !sent.has(e.chatId))) e.settled = null;
+	if (e.open || (e.running && !firstWords.has(e.chatId))) e.settled = null;
 	// The card can be done before its answer is here, and an answer within the same second changes nothing on the card.
 	if (detail?.newMessage?.role === 'assistant' && detail.newMessage.status !== 'streaming') e.answered = true;
 	ask(e);
