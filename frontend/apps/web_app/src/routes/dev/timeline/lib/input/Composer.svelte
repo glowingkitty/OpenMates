@@ -1,7 +1,8 @@
 <!--
   Composer: the text field that replaces the three buttons (prototype `comp()`, pictures
   "inline", "model", "L_type"). Several lines, pictures inside the text where they were
-  added, plus / dictate / model choice / close / send in one row. Closing keeps the draft.
+  added, plus / dictate / model choice / close / send in one row. Closing keeps the draft;
+  every card has its own (drafts.ts).
   Enter sends on a laptop (Shift+Enter: new line); on a phone Enter is a new line.
 -->
 <script lang="ts">
@@ -14,7 +15,8 @@
 	import PlusMenu from './PlusMenu.svelte';
 	import { input, addAttachment, removeAttachment } from './inputState.svelte';
 	import { dictation } from './dictation.svelte';
-	import { draft, submit } from './send';
+	import { draftPlace, goesAlong, keepWords, moveFiles, wordsOf } from './drafts';
+	import { submit } from './send';
 	import type { Part } from './composerSend';
 	import { onDrawingBack } from '../draw/handoff';
 	import { S } from './strings';
@@ -122,12 +124,41 @@
 		refreshEmpty();
 	});
 
-	onMount(() => {
-		ed.innerHTML = draft.html;
-		// Files already sent or removed leave the draft; the others stay where they were.
+	/** The place whose words are in the field. */
+	let place = draftPlace();
+
+	/** Files already sent or removed leave the draft; the others stay where they were. */
+	function dropGoneFiles(): void {
 		for (const el of ed.querySelectorAll<HTMLElement>('[data-att]')) {
 			if (!input.attachments.some((a) => a.id === el.dataset.att)) el.remove();
 		}
+	}
+
+	// Another card opens or this one closes while the field is open: the field stays, its words change.
+	$effect(() => {
+		const next = draftPlace();
+		if (next === place) return;
+		moveFiles();
+		if (goesAlong()) {
+			keepWords(place, '');
+			ed.insertAdjacentHTML('afterbegin', wordsOf(next));
+		} else {
+			dictation.settle(ed);
+			keepWords(place, ed.innerHTML);
+			ed.innerHTML = wordsOf(next);
+			dropGoneFiles();
+			input.notSent = null;
+		}
+		place = next;
+		// The button that led here is gone and took the focus along. On a phone this would raise the keyboard.
+		if (nav.device === 'laptop') ed.focus({ preventScroll: true });
+		caretToEnd();
+		placeAttachments();
+	});
+
+	onMount(() => {
+		ed.innerHTML = wordsOf(place);
+		dropGoneFiles();
 		if (!dictation.active) dictation.settle(ed);
 		ed.focus({ preventScroll: true });
 		caretToEnd();
@@ -138,9 +169,7 @@
 			pendingKey = null;
 		}
 		refreshEmpty();
-		return () => {
-			draft.html = ed.innerHTML;
-		};
+		return () => keepWords(place, ed.innerHTML);
 	});
 
 	function onInput(): void {
@@ -176,7 +205,7 @@
 	}
 
 	function close(): void {
-		draft.html = ed.innerHTML;
+		keepWords(place, ed.innerHTML);
 		input.plusOpen = false;
 		input.modelOpen = false;
 		if (dictation.active) void dictation.stop();
@@ -210,10 +239,11 @@
 		if (dictation.active) await dictation.stop();
 		const parts = fieldParts();
 		if (parts.length === 0) return;
+		const from = place;
 		const ok = await submit(parts);
-		if (ok) {
+		// Another card was opened meanwhile: its own words stay in the field.
+		if (ok && ed && place === from) {
 			ed.innerHTML = '';
-			draft.html = '';
 			refreshEmpty();
 			// Only now: closing keeps whatever is still in the field as the draft.
 			nav.typing = false;
@@ -324,7 +354,7 @@
 		view-transition-name: bar;
 	}
 	:global(.lap) .comp {
-		width: 760px;
+		width: min(760px, calc(100% - 2 * var(--tl-gutter, 24px)));
 		margin: 0 auto 24px;
 	}
 	.notsent {

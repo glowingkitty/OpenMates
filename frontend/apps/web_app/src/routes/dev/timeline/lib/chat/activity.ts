@@ -11,11 +11,17 @@ import type { ThreadMessage } from './thread.svelte';
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 
+/** The answer's own words already say that there is something to tell; what exactly can come later. */
+export const tellsSteps = (message: ThreadMessage): boolean =>
+	message.thinking || extractEmbedReferences(message.content).some((ref) => isSkill(ref.type));
+
+const isSkill = (type: string): boolean => /^app[-_]skill[-_]use$/.test(type);
+
 /** Apps whose skills this answer used, in the order they appear. */
 export async function appsUsed(message: ThreadMessage): Promise<string[]> {
 	const ids: string[] = [];
 	for (const ref of extractEmbedReferences(message.content)) {
-		if (!/^app[-_]skill[-_]use$/.test(ref.type)) continue;
+		if (!isSkill(ref.type)) continue;
 		const embed = await resolveEmbed(ref.embed_id);
 		const content = embed ? await decodeToonContent(embed.content) : null;
 		const app = content?.app_id;

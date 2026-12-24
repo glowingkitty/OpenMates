@@ -1,0 +1,390 @@
+<!--
+  FullFrame: the one frame of every full screen view of the timeline interface (prototype `over()`,
+  pictures vis and L_split): Back, icon with title, More, and the content below. The content is an
+  existing full view of the current app, passed in as it is; its own bar, coloured banner and
+  "Ask a follow-up" field are not shown, because this header, this menu and the three buttons
+  below do the same. It lies in the stage like the card, so the three buttons stay usable.
+
+  Use:  <FullFrame title={…} icon={…} embedId={…} onClose={…} onReport={…}> <TheView … /> </FullFrame>
+  Call `back()` on Escape: it closes a result lying on top first, then the view.
+-->
+<script lang="ts">
+	import { flushSync, onMount, setContext, untrack, type Snippet } from 'svelte';
+	import { EMBED_CHAT_CONTEXT, type EmbedChatContext } from '@openmates/ui/src/types/embedFullscreen';
+	import Glyph from '../core/Glyph.svelte';
+	import { nav } from '../core/nav.svelte';
+	import ProjectIcon from '../core/ProjectIcon.svelte';
+	import { grow, pressedPlace } from './origin';
+	import { S } from './strings';
+	import {
+		closeNested,
+		pressSave,
+		pressStep,
+		readActions,
+		readSteps,
+		readView,
+		runAction,
+		type Steps,
+		type ViewAction,
+		type ViewState
+	} from './viewParts';
+
+	let {
+		title,
+		icon = null,
+		embedId = '',
+		testId = 'tl-full',
+		onClose,
+		onReport,
+		children
+	}: {
+		/** Shown until the view names itself. */
+		title: string;
+		icon?: { icon?: string | null; category?: string | null } | null;
+		embedId?: string;
+		testId?: string;
+		onClose: () => void;
+		/** Opens the page's own problem report; without it the entry is left out. */
+		onReport?: () => void;
+		children: Snippet;
+	} = $props();
+
+	// The frame itself moves in, so the view inside stands still from the start.
+	setContext<EmbedChatContext>(EMBED_CHAT_CONTEXT, {
+		showChatButton: false,
+		get presentedEmbedId() {
+			return embedId || null;
+		},
+		onShowChat: () => back()
+	});
+
+	const from = untrack(() => pressedPlace());
+	let host: HTMLDivElement | undefined = $state();
+	let view = $state.raw<ViewState>({ title: '', save: null, nested: false });
+	let steps = $state.raw<Steps>({ previous: false, next: false });
+	let actions = $state.raw<ViewAction[] | null>(null);
+
+	const name = $derived(view.title || title);
+
+	onMount(() => {
+		const el = host;
+		if (!el) return;
+		let frame = 0;
+		const read = (): void => {
+			frame = 0;
+			const now = readView(el);
+			// Neighbours exist only for a result opened from a list; they change with it.
+			if (now.title !== view.title || now.nested !== view.nested) {
+				steps = now.nested ? readSteps(el, flushSync) : { previous: false, next: false };
+			}
+			if (JSON.stringify(now) !== JSON.stringify(view)) view = now;
+		};
+		const seen = new MutationObserver(() => {
+			frame ||= requestAnimationFrame(read);
+		});
+		seen.observe(el, {
+			subtree: true,
+			childList: true,
+			characterData: true,
+			attributes: true,
+			attributeFilter: ['class', 'data-edit-state', 'disabled']
+		});
+		read();
+		return () => {
+			seen.disconnect();
+			cancelAnimationFrame(frame);
+		};
+	});
+
+	/** One step back: the menu, a result on top, then this view. */
+	export function back(): void {
+		if (actions) actions = null;
+		else if (!host || !closeNested(host)) onClose();
+	}
+
+	function toggleMenu(): void {
+		actions = actions || !host ? null : readActions(host, flushSync);
+	}
+
+	function run(action: ViewAction): void {
+		actions = null;
+		if (host && !runAction(host, action.key, flushSync)) {
+			console.error('[timeline/full] the view no longer offers this action', action.key);
+		}
+	}
+
+	function report(): void {
+		actions = null;
+		onReport?.();
+	}
+</script>
+
+<div
+	class="full"
+	data-testid={testId}
+	data-full-frame
+	data-theme={nav.dark ? 'dark' : undefined}
+	transition:grow={{ from }}
+>
+	<header class="ftop">
+		<button class="rb l" aria-label={S.back} data-testid="tl-full-back" onclick={back}>
+			<Glyph name="ba" size={23} width={2.4} />{#if nav.device === 'laptop'}{S.back}{/if}
+		</button>
+		<div class="ti">
+			{#if icon}<ProjectIcon icon={icon.icon} category={icon.category} />{/if}
+			<b data-testid="tl-full-title">{name}</b>
+		</div>
+		{#if view.save}
+			<button class="save" disabled={view.save === 'busy'} data-testid="tl-full-save" onclick={() => host && pressSave(host)}
+				>{S.save}</button
+			>
+		{/if}
+		<button
+			class="rb"
+			aria-label={S.more}
+			aria-expanded={!!actions}
+			data-testid="tl-full-more"
+			onclick={toggleMenu}
+		>
+			<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
+		</button>
+	</header>
+
+	<div class="view" bind:this={host} data-testid="tl-full-view">{@render children()}</div>
+
+	{#if steps.previous}
+		<button class="chv l" aria-label={S.previous} data-testid="tl-full-previous" onclick={() => host && pressStep(host, 'previous', flushSync)}
+			><Glyph name="cl" size={26} width={2.4} /></button
+		>
+	{/if}
+	{#if steps.next}
+		<button class="chv r" aria-label={S.next} data-testid="tl-full-next" onclick={() => host && pressStep(host, 'next', flushSync)}
+			><Glyph name="cr" size={26} width={2.4} /></button
+		>
+	{/if}
+
+	{#if actions}
+		<button class="fveil" aria-label={S.closeMenu} data-testid="tl-full-veil" onclick={() => (actions = null)}></button>
+		<div class="fmenu" role="menu" data-testid="tl-full-menu">
+			{#each actions as action (action.key)}
+				<button role="menuitem" data-testid="tl-full-action" data-action={action.key} disabled={action.disabled} onclick={() => run(action)}
+					><Glyph name={action.glyph} size={22} />{action.label}</button
+				>
+			{/each}
+			{#if onReport}
+				<button role="menuitem" data-testid="tl-full-report" onclick={report}><Glyph name="bu" size={22} />{S.report}</button>
+			{/if}
+			{#if !actions.length && !onReport}<p>{S.nothingHere}</p>{/if}
+		</div>
+	{/if}
+</div>
+
+<style>
+	.full {
+		position: absolute;
+		inset: 0;
+		z-index: 20;
+		display: flex;
+		flex-direction: column;
+		background: var(--bg);
+		color: var(--ink);
+		will-change: transform;
+	}
+	.ftop {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 16px 14px 8px;
+	}
+	:global(.lap) .ftop {
+		padding: 18px 26px 10px;
+	}
+	.rb {
+		width: 44px;
+		height: 44px;
+		border-radius: 22px;
+		background: var(--btn);
+		color: var(--bi);
+		display: grid;
+		place-items: center;
+		flex: none;
+	}
+	:global(.lap) .rb.l {
+		width: auto;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 0 18px 0 14px;
+		font-weight: 600;
+	}
+	.ti {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 9px;
+	}
+	.ti b {
+		font-weight: 600;
+		font-size: 17px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.save {
+		flex: none;
+		height: 44px;
+		padding: 0 18px;
+		border-radius: 22px;
+		background: var(--ink);
+		color: var(--bg);
+		font-weight: 600;
+	}
+	.save:disabled {
+		opacity: 0.6;
+	}
+	.view {
+		flex: 1;
+		min-height: 0;
+		position: relative;
+	}
+	.chv {
+		position: absolute;
+		top: 44%;
+		width: 54px;
+		height: 54px;
+		border-radius: 50%;
+		background: var(--btn);
+		color: var(--bi);
+		display: grid;
+		place-items: center;
+		z-index: 5;
+	}
+	.chv.l {
+		left: 10px;
+	}
+	.chv.r {
+		right: 10px;
+	}
+	:global(.lap) .chv.l {
+		left: 34px;
+	}
+	:global(.lap) .chv.r {
+		right: 34px;
+	}
+	.fveil {
+		position: absolute;
+		inset: 0;
+		z-index: 29;
+	}
+	.fmenu {
+		position: absolute;
+		top: 66px;
+		right: 14px;
+		width: 236px;
+		max-height: calc(100% - 80px);
+		overflow-y: auto;
+		z-index: 30;
+		background: var(--card);
+		border-radius: 24px;
+		box-shadow: 0 18px 50px rgba(20, 28, 60, 0.32);
+		padding: 8px;
+	}
+	:global(.lap) .fmenu {
+		right: 26px;
+	}
+	.fmenu > button {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		width: 100%;
+		min-height: 52px;
+		padding: 0 14px;
+		border-radius: 17px;
+		font-weight: 500;
+		font-size: 17px;
+		color: var(--ink);
+	}
+	.fmenu > button:hover {
+		background: var(--btn);
+	}
+	.fmenu > button:disabled {
+		opacity: 0.5;
+	}
+	.fmenu > p {
+		margin: 0;
+		padding: 12px 14px;
+		color: var(--mut);
+	}
+
+	/* The existing view inside: the page's own surface, no second bar, no banner, no field. */
+	.view :global(.unified-embed-fullscreen-overlay) {
+		--embed-content-background: var(--bg) !important;
+		--embed-header-overlay-height: 0px;
+		border-radius: 0;
+		box-shadow: none;
+		font-family: var(--tl-font);
+	}
+	/* Kept in the page, unseen: the header and the menu press its buttons. */
+	.view :global(.embed-top-bar),
+	.view :global(.embed-top-bar *) {
+		visibility: hidden !important;
+	}
+	.view :global(.embed-top-bar) {
+		position: absolute !important;
+		pointer-events: none !important;
+	}
+	.view :global(.fixed-bottom:has(> [data-testid='embed-followup-composer'])) {
+		display: none;
+	}
+	.view :global(.embed-header) {
+		height: auto;
+		min-height: 0;
+		margin: 0;
+		background: none;
+		box-shadow: none;
+		border-radius: 0;
+		color: var(--mut);
+	}
+	.view :global(.embed-header :is(.embed-header-orbs, .deco-icon, .header-icon, .header-title, .nav-arrow)) {
+		display: none;
+	}
+	.view :global(.embed-header .header-inner) {
+		position: static;
+		height: auto;
+		min-height: 0;
+		padding: 0 16px;
+		background: none !important;
+		box-shadow: none;
+	}
+	.view :global(.embed-header .header-center) {
+		position: static;
+		transform: none;
+		padding: 0;
+	}
+	.view :global(.embed-header :is(.header-subtitle, .header-provenance)) {
+		color: var(--mut);
+		font-size: 14px;
+		text-shadow: none;
+	}
+	.view :global(.embed-header .header-cta-area) {
+		position: static;
+		transform: none;
+		display: flex;
+		justify-content: center;
+		padding: 10px 16px;
+	}
+	/* The code view is as wide as the screen and has its margins on top of that; here they are inside. */
+	.view :global(.code-fullscreen-container) {
+		width: auto;
+	}
+	.view :global(.code-fullscreen-container.with-header-cta) {
+		margin-top: 12px;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.full {
+			will-change: auto;
+		}
+	}
+</style>

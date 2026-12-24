@@ -8,7 +8,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Glyph from '../core/Glyph.svelte';
-	import { nav } from '../core/nav.svelte';
+	import { cardName, nav } from '../core/nav.svelte';
 	import type { QuestionChoice } from '../core/types';
 	import { addAttachment, showToast } from '../input/inputState.svelte';
 	import PhotoView from './PhotoView.svelte';
@@ -16,6 +16,7 @@
 	import { S } from './strings';
 
 	let {
+		cardId,
 		open,
 		pictureUrl,
 		prevId,
@@ -24,6 +25,7 @@
 		chatButton,
 		onAnswer
 	}: {
+		cardId: string;
 		open: OpenQuestion;
 		pictureUrl: string | undefined;
 		prevId: string | undefined;
@@ -99,7 +101,7 @@
 
 <div class="qv" data-testid="tl-question">
 	{#if pictureUrl}
-		<div class="qp"><span class="pic" style:background-image="url({pictureUrl})"></span></div>
+		<div class="qp"><span class="pic tl-glide" style:background-image="url({pictureUrl})" style:view-transition-name={cardName(cardId, 'open')}></span></div>
 	{/if}
 	<div class="qd">
 		<div>
@@ -266,11 +268,14 @@
 		padding: 0;
 	}
 	:global(.lap) .qp {
-		width: 640px;
+		width: min(640px, calc(100% - 2 * var(--tl-gutter, 24px)));
 		margin: 0 auto;
+		padding: 0;
 	}
 	:global(.lap) .qd {
-		width: 900px;
+		/* Clear of the side arrows, which end 88px from the side. */
+		width: min(900px, calc(100% - 192px));
+		margin: 0 auto;
 		grid-template-columns: 1.4fr 1fr;
 		gap: 36px;
 		align-items: center;

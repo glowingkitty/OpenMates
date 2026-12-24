@@ -42,7 +42,7 @@
 	}
 </script>
 
-<Sheet title={S.move} testid="tl-move">
+<Sheet title={S.move} icon="fo" testid="tl-move">
 	{#if projectList.error}
 		<p role="alert">{projectList.error}</p>
 	{:else if !projectList.ready}

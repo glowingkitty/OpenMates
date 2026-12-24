@@ -1,25 +1,33 @@
 <!--
-  CardScreen (entry, always mounted by the shell inside the stage): an opened card. Shows the
-  result large, the question when the card needs an answer, or the chat; on a laptop the chat
-  stands left of the result (pictures vis, q1, q2, chat, L_q, L_split). While a card is held
+  CardScreen (entry, always mounted by the shell inside the stage): an opened card. A question
+  with its answer is a normal chat: no drawing tools and no chat button there. Its picture, or a
+  card whose result is itself an embed, opens large with both; the chat it was opened from stays
+  below, so back returns to the same place. A card that needs an answer shows its question. On a
+  laptop the chat of such an embed stands left of it (picture L_split). While a card is held
   (`nav.hold`) the halfway view covers everything. Draws nothing when neither is the case.
   Everything comes from the chat's real messages and embeds on this device.
 -->
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { embedStore } from '@repo/ui';
 	import Glyph from '../core/Glyph.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
-	import { back, go, nav } from '../core/nav.svelte';
-	import type { QuestionChoice, TimelineCard } from '../core/types';
+	import { back, backPlace, go, nav } from '../core/nav.svelte';
+	import { screenOf } from '../core/screenOf';
+	import { VISUAL_KINDS, type QuestionChoice, type TimelineCard } from '../core/types';
 	import ChatThread from '../chat/ChatThread.svelte';
 	import { keepAnswers } from '../chat/keepAnswers';
-	import { closeThread, newestAnswer, openThread, thread } from '../chat/thread.svelte';
+	import { picturesOf } from '../chat/words';
+	import { closeThread, newestAnswer, openThread, retryThread, thread } from '../chat/thread.svelte';
 	import DrawTools from '../draw/DrawTools.svelte';
 	import { clearInk } from '../draw/ink.svelte';
-	import { setBarSmall, showToast } from '../input/inputState.svelte';
+	import { input, setBarSmall, showToast } from '../input/inputState.svelte';
+	import { latestAnswer } from '../data/chatContent';
+	import { dayLabel } from '../data/days';
 	import { loadQuery } from '../shell/urlState';
 	import ArticleOverlay from './ArticleOverlay.svelte';
 	import EmbedOverlay from './EmbedOverlay.svelte';
+	import { watchHolding } from './hold.svelte';
 	import HoldView from './HoldView.svelte';
 	import MoreMenu from './MoreMenu.svelte';
 	import MoveSheet from './MoveSheet.svelte';
@@ -27,18 +35,22 @@
 	import ReportSheet from './ReportSheet.svelte';
 	import ResultView from './ResultView.svelte';
 	import ShareSheet from './ShareSheet.svelte';
-	import { sendToCard } from './api';
-	import { loadCards } from './peers';
+	import { isIdea, openIdea, sendToCard } from './api';
+	import { loadCards, loadPictures } from './peers';
 	import { answerText, interactiveQuestionOf, type OpenQuestion } from './question';
-	import { newestResult, type CardResult } from './result';
-	import { closeSheet, sheet } from './sheets.svelte';
+	import { sourceOf, type AnswerSource } from './answered';
+	import { newestResult, pageOf, wordsOf, type CardResult, type FoundResult } from './result';
+	import { closeSheet, openReport, sheet } from './sheets.svelte';
 	import { S } from './strings';
 
 	type Cards = NonNullable<Awaited<ReturnType<typeof loadCards>>>;
+	type Pictures = NonNullable<Awaited<ReturnType<typeof loadPictures>>>;
 
 	let cards = $state.raw<Cards | null>(null);
+	let pictures = $state.raw<Pictures | null>(null);
 	// This screen is always mounted, so answers are kept whether or not a card is open.
 	onMount(() => keepAnswers((id) => id === thread.chatId));
+	onMount(watchHolding);
 	onMount(() => {
 		loadCards().then(
 			(m) => (cards = m ?? null),
@@ -46,6 +58,10 @@
 				console.error('[timeline/card] the card list did not load', error);
 				showToast(S.actionFailed, true);
 			}
+		);
+		loadPictures().then(
+			(m) => (pictures = m ?? null),
+			(error: unknown) => console.error('[timeline/card] the card pictures did not load', error)
 		);
 	});
 
@@ -64,6 +80,8 @@
 	let result = $state.raw<CardResult | null>(null);
 	let imageUrl = $state<string | null>(null);
 	let looking = $state(true);
+	/** Which embed the result is, before its picture is loaded; undefined while it is looked for. */
+	let found = $state.raw<FoundResult | null | undefined>();
 	let resultError = $state<string | null>(null);
 	const answersKey = $derived(
 		thread.messages
@@ -78,7 +96,9 @@
 		void thread.embedTick;
 		if (!id || !thread.loaded) return;
 		let current = true;
-		newestResult(untrack(() => [...thread.messages])).then(
+		newestResult(untrack(() => [...thread.messages]), (which) => {
+			if (current) found = which;
+		}).then(
 			(r) => {
 				if (!current) return;
 				if (r?.embedId !== result?.embedId || !imageUrl) showResult(r);
@@ -88,6 +108,7 @@
 				if (!current) return;
 				console.error('[timeline/card] reading the result failed', error);
 				resultError = S.resultFailed;
+				found ??= null;
 				looking = false;
 			}
 		);
@@ -100,6 +121,53 @@
 		result = r;
 		resultError = null;
 	}
+
+	/** The words themselves say that a picture belongs to them, before (or without) its embed being read. */
+	const main = $derived.by((): FoundResult | undefined => {
+		if (found) return found;
+		for (const m of thread.messages.toReversed()) {
+			const embedId = m.role === 'assistant' && !m.streaming ? picturesOf(m.content).at(-1) : undefined;
+			if (embedId) return { kind: 'image', embedId, answerId: m.id };
+		}
+		return undefined;
+	});
+	/** The answer the picture and the source belong to: the one with the result, else the newest finished one. */
+	const shownAnswer = $derived(
+		found === undefined && !main
+			? undefined
+			: (thread.messages.find((m) => m.id === main?.answerId) ??
+					thread.messages.findLast((m) => m.role === 'assistant' && !m.streaming))
+	);
+	let source = $state.raw<AnswerSource | undefined>();
+	/** The answer whose source has been read, with or without one. */
+	let sourceReadFor = $state<string | undefined>();
+	/** Everything that stands in the chat is known, so nothing has to move once it is shown. */
+	const chatReady = $derived(found !== undefined && (!shownAnswer || sourceReadFor === shownAnswer.id));
+	$effect(() => {
+		const said = shownAnswer?.content;
+		const answerId = shownAnswer?.id;
+		const embedId = main?.embedId;
+		void thread.embedTick;
+		if (!said) {
+			source = undefined;
+			return;
+		}
+		let current = true;
+		sourceOf(said, embedId, (ref) => embedStore.resolveByRef(ref), pageOf).then(
+			(page) => {
+				if (!current) return;
+				source = page;
+				sourceReadFor = answerId;
+			},
+			(error: unknown) => {
+				console.error('[timeline/card] reading the source failed', error);
+				if (!current) return;
+				source = undefined;
+				sourceReadFor = answerId;
+			}
+		);
+		return () => (current = false);
+	});
 
 	// Another card or closing: nothing of the last one stays.
 	let menu = $state(false);
@@ -116,12 +184,26 @@
 			if (!id) return;
 			showResult(null);
 			looking = true;
+			found = undefined;
+			sourceReadFor = undefined;
 			menu = false;
 			closeSheet();
 			answered = null;
+			own = null;
+			drawnOn = null;
 			clearInk();
 			setBarSmall(false);
 		};
+	});
+
+	/** A picture of a message, opened large instead of the card's result. It stays in the chat below. */
+	let own = $state.raw<{ picture: CardResult; url: string } | null>(null);
+	const ownOpen = $derived(open?.mode === 'result' ? own : null);
+	$effect(() => {
+		if (!own || open?.mode === 'result') return;
+		// Back in the chat: it glides to its place first, then the answer's picture has the name again.
+		const timer = setTimeout(() => (own = null), 700);
+		return () => clearTimeout(timer);
 	});
 
 	const card = $derived.by((): TimelineCard | null => {
@@ -136,9 +218,16 @@
 		};
 		return imageUrl ? { ...base, picture: { kind: 'image', embedId: result?.embedId, url: imageUrl } } : base;
 	});
+	/** The card with the picture that stands large now. */
+	const shownCard = $derived<TimelineCard | null>(
+		card && ownOpen ? { ...card, picture: { kind: 'image', embedId: ownOpen.picture.embedId, url: ownOpen.url } } : card
+	);
 	const pictureUrl = $derived(card?.picture?.url);
+	/** The list knows it at the tap; waiting for the chat would push the title aside later. */
 	const icon = $derived(
-		known?.project ?? (thread.icon || thread.category ? { icon: thread.icon, category: thread.category } : null)
+		known?.project ??
+			(thread.icon || thread.category ? { icon: thread.icon, category: thread.category } : null) ??
+			(openId ? (cards?.chatLook(openId) ?? null) : null)
 	);
 
 	const question = $derived.by((): OpenQuestion | undefined => {
@@ -146,10 +235,36 @@
 		return known?.question ? { question: known.question } : interactiveQuestionOf(thread.messages);
 	});
 
-	const mode = $derived(open?.mode === 'chat' ? 'chat' : question ? 'question' : 'result');
-	const split = $derived(mode === 'chat' && nav.device === 'laptop');
+	/** The picture was opened from this card's chat, which waits below it where the user left it. */
+	const chatBelow = $derived.by(() => {
+		// Looked up when the place changes, not when the history does: going back takes the entry away
+		// a moment before the picture closes, and the chat must not be taken down in between.
+		const from = open?.mode === 'result' ? untrack(backPlace)?.open : null;
+		return from?.kind === 'card' && from.id === openId && from.mode === 'chat';
+	});
+	/** What a skill found is no screen of its own, unless the card says that it is the answer. */
+	const large = $derived(!!result && (result.kind !== 'list' || screenOf(known) === 'result'));
+	/** An address can ask for the result of a chat that has only words; that is its chat. */
+	const onlyWords = $derived(!looking && !large && !resultError && !thread.error && !!chatId && !chatBelow);
+	const mode = $derived(open?.mode === 'chat' ? 'chat' : ownOpen ? 'result' : question ? 'question' : onlyWords ? 'chat' : 'result');
+	$effect(() => {
+		input.overResult = !!open && mode !== 'chat';
+		return () => (input.overResult = false);
+	});
+	/** Only next to a result that is itself an embed; a question with its answer is one normal chat. */
+	const split = $derived(mode === 'chat' && nav.device === 'laptop' && !!result && screenOf(known) === 'result');
+	/** The picture of the answer in the chat. Never while the first answer is still being worked on. */
+	const chatPicture = $derived.by(() => {
+		if (split || !card || (thread.loaded && found !== undefined && !shownAnswer)) return false;
+		// Its place is there while the picture itself is still being loaded.
+		if (main?.kind === 'image') return true;
+		if (!shownAnswer && known?.state !== 'done') return false;
+		return !!(pictureUrl ?? pictures?.pictureOf(card));
+	});
+	/** An embed that stands in the picture is not shown a second time in the words. */
+	const picturedEmbed = $derived(chatPicture && main && VISUAL_KINDS.includes(main.kind) ? main.embedId : undefined);
 	/** Only a picture can be handed over with the strokes on it, so only then there are pens. */
-	const drawable = $derived(!!imageUrl && mode === 'result');
+	const drawable = $derived((!!imageUrl || !!ownOpen) && mode === 'result');
 
 	// `all` is newest first; the next card is the later one, as on the timeline.
 	const at = $derived(cards && openId ? cards.timeline.all.findIndex((c) => c.id === openId) : -1);
@@ -158,16 +273,54 @@
 
 	/** Swiping moves the picture itself, so the place changes without a glide. */
 	function stepTo(id: string): void {
-		nav.open = { kind: 'card', id, mode: 'result' };
+		nav.open = { kind: 'card', id, mode: screenOf(cards?.cardById(id)) };
+	}
+
+	/** An address asked for the result of a chat of words: what is left, and returned to, is its chat. */
+	function nameChat(): void {
+		if (openId && mode === 'chat' && open?.mode === 'result') nav.open = { kind: 'card', id: openId, mode: 'chat' };
 	}
 
 	function showMode(m: 'result' | 'chat'): void {
-		if (openId) go({ open: { kind: 'card', id: openId, mode: m } });
+		if (!openId) return;
+		nameChat();
+		go({ open: { kind: 'card', id: openId, mode: m } });
+	}
+
+	/** Strokes stay on the picture they were drawn on, not on the next one that is opened. */
+	let drawnOn: string | null = null;
+	function drawOn(what: string): void {
+		if (drawnOn && drawnOn !== what) clearInk();
+		drawnOn = what;
+	}
+
+	function openResult(): void {
+		drawOn('answer');
+		own = null;
+		showMode('result');
+	}
+
+	function openPicture(picture: CardResult, url: string): void {
+		drawOn(picture.embedId);
+		// Before the picture is set, which would itself end the chat that such an address shows.
+		nameChat();
+		own = { picture, url };
+		showMode('result');
 	}
 
 	async function answer(picked: QuestionChoice[]): Promise<void> {
 		if (!question || !openId) return;
 		const id = openId;
+		if (known && isIdea(known)) {
+			// Its only choice is to show it: nothing is sent, the idea becomes a chat.
+			try {
+				await openIdea(known, 'result');
+			} catch (error) {
+				console.error('[timeline/card] opening the idea failed', error);
+				showToast(error instanceof Error ? error.message : S.ideaFailed, true);
+			}
+			return;
+		}
 		await sendToCard(id, answerText(question, picked));
 		answered = id;
 		if (nav.open?.kind === 'card' && nav.open.id === id) {
@@ -187,40 +340,65 @@
 	let article = $state<ArticleOverlay>();
 	function onKey(e: KeyboardEvent): void {
 		if (e.key !== 'Escape' || !open || nav.typing || e.defaultPrevented) return;
-		if (article?.close() || overlay?.close() || closeSheet()) return;
+		if (closeSheet() || article?.close() || overlay?.close()) {
+			// The view inside listens for Escape as well; one press goes one step back.
+			e.preventDefault();
+			return;
+		}
 		if (menu) menu = false;
 		else back();
 	}
 
-	/** The opened card's own answer; a card held in the timeline has no words loaded. */
-	const heldWords = $derived(nav.hold && nav.hold === card?.id ? newestAnswer()?.content : undefined);
 	const held = $derived(
-		nav.hold ? (nav.hold === card?.id ? card : (cards?.cardById(nav.hold) ?? null)) : null
+		nav.hold ? (nav.hold === card?.id ? shownCard : (cards?.cardById(nav.hold) ?? null)) : null
 	);
+	const heldLook = $derived(
+		nav.hold === card?.id ? icon : held && (held.project ?? cards?.chatLook(held.id) ?? null)
+	);
+	const heldLine = $derived.by(() => {
+		if (!held || held.line) return held?.line;
+		if (held.state === 'needs_you') return S.needsYou;
+		if (held.state === 'running') return S.running;
+		return held.time > 0 ? dayLabel(held.time) : undefined;
+	});
+
+	// Words of a held card: the opened one has its chat, one on the timeline reads its last messages.
+	let heldWords = $state<string | undefined>();
+	$effect(() => {
+		const id = nav.hold;
+		if (!id) return;
+		const own = untrack(() => (id === card?.id ? newestAnswer()?.content : undefined));
+		const chat = untrack(() => held?.chatId);
+		heldWords = own === undefined ? (chat ? undefined : '') : wordsOf(own);
+		if (own !== undefined || !chat) return;
+		const reading = new AbortController();
+		void latestAnswer(chat, reading.signal).then((read) => {
+			if (!reading.signal.aborted) heldWords = wordsOf(read?.answer ?? '');
+		});
+		return () => reading.abort();
+	});
 </script>
 
 <svelte:window onkeydown={onKey} />
 
 {#snippet chatButton()}
 	{#if chatId}
-		<button class="cbt" data-testid="tl-open-chat" aria-label={S.openChat} onclick={() => showMode('chat')}>
+		<button class="cbt" data-testid="tl-open-chat" aria-label={S.openChat} onclick={() => (chatBelow ? back() : showMode('chat'))}>
 			<Glyph name="ch" size={24} />
 		</button>
 	{/if}
 {/snippet}
 
-{#snippet resultView(c: TimelineCard)}
+{#snippet resultView(large: TimelineCard)}
 	<ResultView
-		card={c}
-		result={result}
-		answer={looking ? undefined : newestAnswer()?.content}
-		loading={looking && !!chatId}
-		error={resultError ?? thread.error}
-		prevId={split ? undefined : prevId}
-		nextId={split ? undefined : nextId}
-		details={!split}
+		card={large}
+		result={ownOpen?.picture ?? result}
+		loading={!ownOpen && (looking || thread.fetching) && !!chatId}
+		error={ownOpen ? null : (resultError ?? (thread.error ? S.loadFailed : null))}
+		onRetry={thread.error ? retryThread : undefined}
+		prevId={split || ownOpen ? undefined : prevId}
+		nextId={split || ownOpen ? undefined : nextId}
 		onGo={stepTo}
-		onHold={() => (nav.hold = c.id)}
 	/>
 {/snippet}
 
@@ -235,7 +413,8 @@
 				{#if icon}<ProjectIcon icon={icon.icon} category={icon.category} />{/if}
 				<b data-testid="tl-card-title">{card.title}</b>
 			</div>
-			{#if thread.chat}
+			<!-- There from the first moment; tapped before the chat is read, the menu opens as soon as it is. -->
+			{#if thread.chat || (known?.chatId && !thread.error)}
 				<button
 					class="rb"
 					aria-label={S.more}
@@ -251,25 +430,39 @@
 		</header>
 
 		{#if mode === 'question' && question}
-			{#key openId}<QuestionView open={question} {pictureUrl} {prevId} {nextId} {chatButton} onGo={stepTo} onAnswer={answer} />{/key}
-		{:else if mode === 'chat'}
-			<div class="body" class:split data-testid="tl-chat">
-				<ChatThread
-					{pictureUrl}
-					doneMeans={known?.doneMeans}
-					onPicture={() => showMode('result')}
-					onFollowUp={followUp}
-				/>
-				{#if split}<div class="vis">{@render resultView(card)}</div>{/if}
-			</div>
+			{#key openId}<QuestionView cardId={card.id} open={question} {pictureUrl} {prevId} {nextId} {chatButton} onGo={stepTo} onAnswer={answer} />{/key}
 		{:else}
-			{@render resultView(card)}
-		{/if}
-
-		{#if mode === 'result' && !nav.typing}
-			<div class="ga">
-				{#if drawable}<DrawTools />{/if}
-				{@render chatButton()}
+			<div class="room">
+				{#if mode === 'chat' || chatBelow}
+					<div class="body" class:split class:under={mode !== 'chat'} inert={mode !== 'chat'} data-testid="tl-chat">
+						{#key openId}<ChatThread
+							{card}
+							glides={mode === 'chat' && !split}
+							ready={chatReady}
+							picture={chatPicture}
+							answerId={shownAnswer?.id}
+							{picturedEmbed}
+							{source}
+							doneMeans={known?.doneMeans}
+							openedPicture={own?.picture.embedId}
+							onPicture={openResult}
+							onMessagePicture={openPicture}
+							onFollowUp={followUp}
+						/>{/key}
+						{#if split}<div class="vis">{@render resultView(shownCard ?? card)}</div>{/if}
+					</div>
+				{/if}
+				{#if mode === 'result'}
+					<div class="body">
+						{@render resultView(shownCard ?? card)}
+						{#if !nav.typing}
+							<div class="ga">
+								{#if drawable}<DrawTools />{/if}
+								{@render chatButton()}
+							</div>
+						{/if}
+					</div>
+				{/if}
 			</div>
 		{/if}
 
@@ -281,16 +474,22 @@
 				onClose={() => (menu = false)}
 			/>
 		{/if}
+		<!-- Below the sheets: a problem can be reported from the full view. -->
+		<EmbedOverlay
+			bind:this={overlay}
+			title={card.title}
+			{icon}
+			onReport={thread.chat ? () => thread.chat && openReport(thread.chat) : undefined}
+		/>
 		{#if sheet.open?.kind === 'share'}<ShareSheet chat={sheet.open.chat} title={card.title} />
 		{:else if sheet.open?.kind === 'move'}<MoveSheet chat={sheet.open.chat} />
 		{:else if sheet.open?.kind === 'report'}<ReportSheet />{/if}
 	</section>
-	<EmbedOverlay bind:this={overlay} />
 	<ArticleOverlay bind:this={article} cardId={card.id} hasChat={!!thread.chat} />
 {/if}
 
 {#if held}
-	<HoldView card={held} doneMeans={held.doneMeans} line={held.line} words={held.picture?.url ? undefined : heldWords} onRelease={() => (nav.hold = null)} />
+	{#key held.id}<HoldView card={held} icon={heldLook} line={heldLine} words={heldWords} />{/key}
 {/if}
 
 <style>
@@ -302,8 +501,10 @@
 		flex-direction: column;
 		background: var(--bg);
 	}
-	/* Not named "top": the shell styles that class globally, with its own transition name. */
+	/* Its class is not "top", which the shell styles globally; it takes the place of the top bar, so it has its transition name. */
 	.ctop {
+		view-transition-name: top;
+		background: var(--bg);
 		flex: none;
 		display: flex;
 		align-items: center;
@@ -323,7 +524,8 @@
 		place-items: center;
 		flex: none;
 	}
-	.gap {
+	/* Stronger than the shell's own round button. */
+	.rb.gap {
 		background: none;
 	}
 	:global(.lap) .rb.l {
@@ -348,11 +550,20 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.body {
+	.room {
 		flex: 1;
 		min-height: 0;
+		position: relative;
+	}
+	.body {
+		position: absolute;
+		inset: 0;
 		display: flex;
 		flex-direction: column;
+	}
+	/* Kept in its size, so that it stands where it was when the picture is closed. */
+	.under {
+		visibility: hidden;
 	}
 	.split {
 		display: grid;

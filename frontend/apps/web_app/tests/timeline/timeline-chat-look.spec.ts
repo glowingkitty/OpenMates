@@ -1,0 +1,131 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Playwright specs share CommonJS helpers. */
+// proof-audio: not_required reason=reading stored chats, no sound is played or recorded
+/**
+ * How an opened chat reads: a long answer with a list and a table, and an answer made with a skill
+ * whose results are not shown, on phone and laptop, light and dark. The chats are stored by a
+ * client with their own keys and then synced and decrypted by the page; no inference runs.
+ */
+export {};
+import type { Page, TestInfo } from '@playwright/test';
+import type { FinishedChat } from './helpers/store-finished-chats';
+
+const { randomUUID } = require('node:crypto');
+const { test, expect } = require('../helpers/cookie-audit');
+const { getTestAccount } = require('../signup-flow-helpers');
+const { skipWithoutCredentials } = require('../helpers/env-guard');
+const { loginToTestAccount } = require('../helpers/chat-test-helpers');
+const { settled } = require('./helpers/settled');
+const { storeFinishedChats } = require('./helpers/store-finished-chats');
+
+const { email, password, otpKey } = getTestAccount();
+const SIZES = [['phone', { width: 390, height: 844 }], ['laptop', { width: 1280, height: 800 }]] as const;
+
+const LONG = `Yes, all three work for people who cook every day, but they ask for different care.
+
+| | Oak | Laminate | Stone |
+|---|---|---|---|
+| Price | medium | low | high |
+| Hot pans | no | no | yes |
+| Scratches | can be sanded | stay | rare |
+| Care | oil twice a year | none | seal now and then |
+
+## Before you order
+
+- Measure at three heights, old walls are rarely straight.
+- Ask whether the cut-out for the sink is included.
+- Look at a sample in the evening light of your own kitchen.
+- Plan a strip of steel or stone beside the stove.
+
+## What I would do
+
+I would take **stone beside the stove** and **oak everywhere else**. The oak feels warm and small scratches can be sanded away, and the stone takes the hot pans.
+
+If the budget is tight, a good laminate with a thick edge is the honest choice. It lasts about ten years, and you can replace it later without touching the cupboards.`;
+
+const SKILL_ID = randomUUID();
+const WITH_SKILL = [
+	'```json\n' + JSON.stringify({ type: 'app_skill_use', embed_id: SKILL_ID }) + '\n```',
+	'Three trains leave after breakfast. The 9:14 is the calmest: one change, twelve minutes on the same platform.',
+	'- [!](embed:morning-train-k8D)\n- [!](embed:late-train-p2A)',
+	'The [10:02](embed:late-train-p2A) is faster, but you change twice. Reserve a seat for Friday, those trains fill up.'
+].join('\n\n');
+
+const at = Math.floor(Date.now() / 1000) - 900;
+const CHATS: FinishedChat[] = [
+	{ id: randomUUID(), title: 'Three worktops compared', question: 'Oak, laminate or stone for the worktop? We cook a lot.', icon: 'scale', category: 'maker_prototyping', answer: LONG, at, embeds: [] },
+	{
+		id: randomUUID(), title: 'Train to the coast', question: 'Which train takes us to the coast on Friday morning?', icon: 'train-front', category: 'general_knowledge', answer: WITH_SKILL, at: at + 60,
+		embeds: [{ id: SKILL_ID, type: 'app_skill_use', appId: 'travel', skillId: 'search_connections', content: { app_id: 'travel', skill_id: 'search_connections', query: 'Friday morning, to the coast', result_count: 3, status: 'finished' } }]
+	}
+];
+
+async function looks(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	for (const [device, size] of SIZES) {
+		await page.setViewportSize(size);
+		for (const look of ['light', 'dark'] as const) {
+			await page.emulateMedia({ colorScheme: look });
+			await expect.poll(() => page.getByTestId('tl-ready').evaluate((el: Element) => el.classList.contains('dark'))).toBe(look === 'dark');
+			await settled(page);
+			await testInfo.attach(`${name}-${device}-${look}.png`, { body: await page.screenshot(), contentType: 'image/png' });
+		}
+	}
+	await page.emulateMedia({ colorScheme: 'light' });
+}
+
+const scrollTo = (page: Page, end: boolean): Promise<void> =>
+	page.getByTestId('tl-chat-thread').evaluate((el: Element, down: boolean) => el.scrollTo(0, down ? el.scrollHeight : 0), end);
+
+// contract-test: tooling
+test('timeline: an opened chat reads like a normal chat', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+	test.setTimeout(8 * 60_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	await page.setViewportSize(SIZES[0][1]);
+	await loginToTestAccount(page);
+	const helper = await page.context().newPage();
+	await storeFinishedChats(helper, CHATS);
+	await helper.close();
+	await page.goto('/dev/timeline');
+	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
+
+	const [long, skill] = CHATS;
+	const open = async (chat: FinishedChat): Promise<void> => {
+		await page.setViewportSize(SIZES[0][1]);
+		await page.locator(`[data-testid="tl-card"][data-card-id="${chat.id}"]`).first().click({ timeout: 60_000 });
+		await expect(page.getByTestId('tl-card-title')).toHaveText(chat.title);
+		await expect(page.getByTestId('tl-msg-user')).toHaveText(chat.question);
+		await expect(page.getByTestId('tl-pens')).toHaveCount(0);
+		await expect(page.getByTestId('tl-open-chat')).toHaveCount(0);
+	};
+	const answer = page.getByTestId('tl-msg-assistant');
+
+	await test.step('a long answer with a list and a table', async () => {
+		await open(long);
+		await expect(answer.locator('table')).toBeVisible();
+		await expect(answer.locator('li')).toHaveCount(4);
+		for (const end of [false, true]) {
+			for (const [, size] of SIZES) {
+				await page.setViewportSize(size);
+				await scrollTo(page, end);
+			}
+			await page.setViewportSize(SIZES[0][1]);
+			await scrollTo(page, end);
+			await looks(page, testInfo, end ? 'long-answer-end' : 'long-answer');
+		}
+		await page.setViewportSize(SIZES[0][1]);
+		const wide = await page.getByTestId('tl-chat-thread').evaluate((el: Element) => el.scrollWidth - el.clientWidth);
+		expect(wide, 'nothing is cut off at the side of a phone').toBeLessThanOrEqual(0);
+		await page.getByTestId('tl-back').click();
+		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
+	});
+
+	await test.step('an answer made with a skill is only words', async () => {
+		await open(skill);
+		await expect(answer).toContainText('The 10:02 is faster');
+		await expect(page.getByTestId('tl-msg-steps'), 'the line names the app').toHaveText(/^Used the Travel app$/i, { timeout: 30_000 });
+		await expect(page.getByTestId('tl-chat').getByTestId('embed-preview'), 'no card of the skill').toHaveCount(0);
+		await expect(answer.locator('li'), 'no empty list points').toHaveCount(0);
+		// The app draws the blank line between two paragraphs as an empty one: exactly one, however much was taken out.
+		await expect(answer.locator('p'), 'two paragraphs with one blank line between them').toHaveText([/Three trains leave/, /^\s*$/, /The 10:02 is faster/]);
+		await looks(page, testInfo, 'skill-in-words');
+	});
+});

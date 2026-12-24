@@ -41,8 +41,6 @@ export interface CardResult {
 	video?: VideoSource;
 	/** Source of a small page or app, run in the existing sandboxed frame. */
 	html?: string;
-	/** Words of the answer that carries the result, without its embeds; shown below it. */
-	details?: string;
 	/** The answer that carries the result. */
 	answerId?: string;
 }
@@ -177,7 +175,20 @@ async function loadResult(embed: OpenedEmbed): Promise<CardResult> {
 	return { kind, embedId, title };
 }
 
-export async function newestResult(messages: ThreadMessage[]): Promise<CardResult | null> {
+/** One picture of a message; null while it is not readable on this device or when it is no picture. */
+export async function pictureOfEmbed(embedId: string): Promise<CardResult | null> {
+	const embed = await openEmbed(embedId, (id) => resolveEmbed(id));
+	return embed?.kind === 'image' ? loadResult(embed) : null;
+}
+
+/** Which embed is the result, known before its picture or video is loaded. */
+export type FoundResult = Pick<CardResult, 'kind' | 'embedId' | 'answerId'>;
+
+/** `onFound` tells which embed it is (null: there is none) as soon as that is clear. */
+export async function newestResult(
+	messages: ThreadMessage[],
+	onFound: (found: FoundResult | null) => void
+): Promise<CardResult | null> {
 	let other: { embed: OpenedEmbed; message: ThreadMessage } | null = null;
 	for await (const found of embedsNewestFirst(messages, (id) => resolveEmbed(id))) {
 		if (isVisual(found.embed)) {
@@ -186,8 +197,9 @@ export async function newestResult(messages: ThreadMessage[]): Promise<CardResul
 		}
 		other ??= found;
 	}
+	onFound(other && { kind: other.embed.kind, embedId: other.embed.embedId, answerId: other.message.id });
 	if (!other) return null;
-	return { ...(await loadResult(other.embed)), details: wordsOf(other.message.content), answerId: other.message.id };
+	return { ...(await loadResult(other.embed)), answerId: other.message.id };
 }
 
 /** Address of the web page an embed shows; undefined for everything else. */

@@ -2,10 +2,11 @@
   InputBar: the bottom of the timeline interface when no call runs (prototype `foot()`).
   Three buttons (keyboard, big microphone, plus) that shrink while the content scrolls, the
   plus menu (only the choices; the field comes after
-  picking) and, while typing, the text field with model choice. Tap the big button: dictate
-  hands-free until the microphone is tapped again; hold it: dictate while holding (let go: the
+  picking) and, while typing, the text field with model choice. Tap the big button: call,
+  while the call module says so (`tapCalls`); without it, dictate hands-free until the
+  microphone is tapped again. Hold it: dictate while holding (let go: the
   text waits, not sent; slide up while holding: hands-free). Moving up or down first
-  starts nothing: that swipe opens the conversation. Calls are not offered here yet. On a laptop
+  starts nothing: that swipe opens the conversation. On a laptop
   typing anywhere opens the field and files can be dropped anywhere. Entry component: no props, reads nav and the input state.
 -->
 <script module lang="ts">
@@ -22,8 +23,10 @@
 	import Toast from './Toast.svelte';
 	import { input, showToast, addAttachment } from './inputState.svelte';
 	import { dictation } from './dictation.svelte';
+	import { moveFiles } from './drafts';
 	import { handDrawingToField } from '../draw/handoff';
 	import { loadQuery } from '../shell/urlState';
+	import { loadCall, type CallModule } from '../card/peers';
 	import { S } from './strings';
 
 	/** Hold time before dictation starts (prototype: 380 ms). */
@@ -44,6 +47,29 @@
 			}
 		}
 	});
+
+	/** Loaded before the tap, because nothing may be awaited between the tap and startCall(). */
+	let callModule = $state.raw<CallModule | undefined>();
+	onMount(() => {
+		loadCall()
+			.then((module) => (callModule = module))
+			.catch((err: unknown) => {
+				console.error('[timeline/input] the call module did not load', err);
+				showToast(err instanceof Error ? err.message : String(err), true);
+			});
+	});
+
+	// Also while the field is closed: every card keeps its own files.
+	$effect.pre(() => moveFiles());
+
+	function tap(): void {
+		if (!callModule?.tapCalls) return dictate(2);
+		input.plusOpen = false;
+		callModule.startCall().catch((err: unknown) => {
+			console.error('[timeline/input] the call did not start', err);
+			showToast(err instanceof Error ? err.message : String(err), true);
+		});
+	}
 
 	let holdTimer: ReturnType<typeof setTimeout> | undefined;
 	let pressY = 0;
@@ -105,7 +131,7 @@
 		window.removeEventListener('pointercancel', onMicUp);
 		if (!held) {
 			// A swipe or a gesture of the system is no tap.
-			if (e.type === 'pointerup' && !swiped) dictate(2);
+			if (e.type === 'pointerup' && !swiped) tap();
 			return;
 		}
 		// Let go: the text waits in the field, it is not sent. Locked dictation keeps listening.
@@ -115,7 +141,7 @@
 	function onMicKey(e: KeyboardEvent): void {
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
-			dictate(2);
+			tap();
 		}
 	}
 
@@ -185,7 +211,7 @@
 			<button
 				class="b call"
 				data-testid="tl-mic"
-				aria-label={S.mic}
+				aria-label={callModule?.tapCalls ? S.micCall : S.mic}
 				onpointerdown={onMicDown}
 				onkeydown={onMicKey}
 				oncontextmenu={(e) => e.preventDefault()}
@@ -221,6 +247,7 @@
 		display: none;
 	}
 	.bar {
+		view-transition-name: bar;
 		flex: none;
 		display: flex;
 		justify-content: center;

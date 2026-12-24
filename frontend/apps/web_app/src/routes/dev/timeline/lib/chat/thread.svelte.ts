@@ -5,7 +5,8 @@
  * (chat key from `chatKeyManager`). Live answers stream in through the existing
  * `chatSyncService` events; the stored message replaces the streamed text when it lands.
  * The start-up sync does not bring the messages of every chat, so messages this device lacks
- * are asked from the server with the app's own window loader, earlier ones on scrolling up.
+ * are asked from the server the way the current app does (data/chatContent.ts), earlier ones on
+ * scrolling up. A chat of which only some messages are stored counts as incomplete until then.
  * One thread at a time: opening another card replaces it. Failures land in `thread.error`
  * and are shown, never swallowed.
  */
@@ -15,6 +16,7 @@ import { chatKeyManager } from '@openmates/ui/src/services/encryption/ChatKeyMan
 import { decryptArrayWithChatKey } from '@openmates/ui/src/services/cryptoService';
 import { fetchAuthenticatedChatMessageWindow } from '@openmates/ui/src/services/authenticatedChatMessageWindow';
 import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
+import { isBeingCreated, newestMessages } from '../data/chatContent';
 
 export interface ThreadMessage {
 	id: string;
@@ -37,7 +39,7 @@ export const thread = $state<{
 	/** The assistant is typing (task started, no chunk yet). */
 	typing: boolean;
 	loaded: boolean;
-	/** This device has no message of the chat yet and the server is being asked. */
+	/** Nothing of the chat can be shown yet: the server is being asked, or its key is on the way. */
 	fetching: boolean;
 	/** Earlier messages than the shown ones exist on the server. */
 	hasOlder: boolean;
@@ -75,9 +77,13 @@ const SYNC_EVENTS = [
 let generation = 0;
 /** The server was asked for the newest messages of this chat; a failed request may be repeated. */
 let asked = false;
+let asking = false;
 /** What the server said about earlier messages; unknown until it was asked. */
 let olderOnServer: boolean | null = null;
 let loadingOlder = false;
+/** The messages are here, but their key is not; it comes with the sync. */
+let keyTimer: ReturnType<typeof setTimeout> | undefined;
+const KEY_WAIT_MS = 20_000;
 /** Messages shown while paging back. The device keeps only some pages, the open chat keeps all. */
 const paged = new Map<string, ThreadMessage>();
 /** Answers received here whose stored row has not landed yet; they stay on screen meanwhile. */
@@ -138,41 +144,75 @@ async function reload(chatId: string, gen: number): Promise<void> {
 			thread.followUps = followUps;
 		}
 		const onServer = chat?.messages_v ?? 0;
+		const complete = onServer > 0 && rows.length >= onServer && chat?.message_window_has_more_before !== true;
 		thread.hasOlder = olderOnServer ?? (chat?.message_window_has_more_before === true || rows.length < onServer);
 		thread.error = null;
-		if (!asked && (rows.length === 0 || rows.length < Math.min(onServer, WINDOW))) {
-			void askServer(chatId, gen, rows.length === 0);
+		if (!asked && !complete && !(rows.length > 0 && isBeingCreated(chatId))) {
+			void askServer(chatId, gen);
+		} else if (!asking) {
+			waitForKey(chatId, gen, rows.length > 0 && thread.messages.length === 0);
 		}
 		if (!thread.fetching) thread.loaded = true;
 	} catch (error) {
 		if (gen !== generation) return;
 		console.error('[timeline/chat] loading the chat failed', error);
+		thread.fetching = false;
 		thread.error = error instanceof Error ? error.message : String(error);
 		thread.loaded = true;
 	}
 }
 
-/** Brings the newest messages to this device; with `empty` the chat says that it is loading. */
-async function askServer(chatId: string, gen: number, empty: boolean): Promise<void> {
+/** Messages without a readable word are not an empty chat: it stays loading until its key is here. */
+function waitForKey(chatId: string, gen: number, unreadable: boolean): void {
+	clearTimeout(keyTimer);
+	thread.fetching = unreadable;
+	if (!unreadable) return;
+	keyTimer = setTimeout(() => {
+		if (gen !== generation || thread.messages.length > 0) return;
+		console.error('[timeline/chat] the messages of this chat cannot be read here', { hasKey: !!chatKeyManager.getKeySync(chatId) });
+		thread.fetching = false;
+		thread.error = 'its messages cannot be read on this device yet';
+	}, KEY_WAIT_MS);
+}
+
+/** Brings the newest messages to this device. Until something can be shown, the chat says that it is loading. */
+async function askServer(chatId: string, gen: number): Promise<void> {
 	asked = true;
-	thread.fetching = empty;
+	asking = true;
+	thread.fetching = thread.messages.length === 0;
 	try {
-		const newest = await fetchAuthenticatedChatMessageWindow(chatId, { direction: 'latest', limit: WINDOW });
+		const newest = await newestMessages(chatId, WINDOW);
 		if (gen !== generation) return;
-		olderOnServer = newest.hasMoreBefore;
+		olderOnServer = newest.hasOlder;
+		// The Rust core may show rows this device does not store itself.
+		for (const row of newest.messages) {
+			const m = toThread(row);
+			if (m) paged.set(m.id, m);
+		}
+		asking = false;
 		await reload(chatId, gen);
 	} catch (error) {
 		if (gen !== generation) return;
 		// The next event of this chat or of the sync asks again.
 		asked = false;
+		thread.fetching = false;
 		console.error('[timeline/chat] asking the server for messages failed', error);
 		if (thread.messages.length === 0) thread.error = error instanceof Error ? error.message : String(error);
 	} finally {
 		if (gen === generation) {
-			thread.fetching = false;
+			asking = false;
 			thread.loaded = true;
 		}
 	}
+}
+
+/** "Try again" after a failure: the whole chat is read once more. */
+export function retryThread(): void {
+	if (!thread.chatId) return;
+	asked = false;
+	thread.error = null;
+	thread.fetching = thread.messages.length === 0;
+	void reload(thread.chatId, generation);
 }
 
 /** Adds the messages before the first shown one. True when the chat got longer. */
@@ -318,6 +358,8 @@ export function closeThread(): void {
 	unsaved.clear();
 	paged.clear();
 	asked = false;
+	asking = false;
+	clearTimeout(keyTimer);
 	olderOnServer = null;
 	loadingOlder = false;
 	Object.assign(thread, {

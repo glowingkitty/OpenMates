@@ -5,6 +5,7 @@
 export const S = {
 	type: 'Type',
 	mic: 'Dictate',
+	micCall: 'Tap to call, hold to dictate',
 	add: 'Add something',
 	close: 'Close',
 	send: 'Send',

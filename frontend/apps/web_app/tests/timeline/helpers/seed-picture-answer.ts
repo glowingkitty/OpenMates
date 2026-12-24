@@ -20,7 +20,7 @@ const { CLI_DIST, deriveApiUrl } = require('../../helpers/cli-test-helpers');
 const SOURCE = String.raw`
 const { pathToFileURL } = require('node:url');
 const { randomUUID, randomBytes, createHash, webcrypto } = require('node:crypto');
-const [, modulePath, sourceChatId, title, words] = process.argv;
+const [, modulePath, sourceChatId, title, words, details] = process.argv;
 (async () => {
 	const { OpenMatesClient } = await import(pathToFileURL(modulePath).href);
 	const client = OpenMatesClient.load({ apiUrl: process.env.OPENMATES_API_URL });
@@ -51,6 +51,7 @@ const [, modulePath, sourceChatId, title, words] = process.argv;
 	const answer = [fence + 'json', JSON.stringify({ type: 'image', embed_id: embedId }), fence, '', words].join('\n');
 	const chatId = randomUUID(), userId = randomUUID(), chatKey = randomBytes(32);
 	const now = Math.floor(Date.now() / 1000);
+	const wrappedKey = await encrypt(chatKey, client.getMasterKeyBytes());
 	const { ws } = await client.openWsClient({ taskUpdateJobs: false });
 	const send = async (type, reply, payload) => {
 		const requestId = randomUUID();
@@ -68,7 +69,7 @@ const [, modulePath, sourceChatId, title, words] = process.argv;
 			encrypted_title: await encrypt(title, chatKey),
 			encrypted_icon: await encrypt('image', chatKey),
 			encrypted_chat_category: await encrypt('general_knowledge', chatKey),
-			encrypted_chat_key: await encrypt(chatKey, client.getMasterKeyBytes()),
+			encrypted_chat_key: wrappedKey,
 			versions: { messages_v: 2, title_v: 1, metadata_v: 1, last_edited_overall_timestamp: now },
 			message_history: [{
 				message_id: assistantId, role: 'assistant', created_at: now,
@@ -101,6 +102,15 @@ const [, modulePath, sourceChatId, title, words] = process.argv;
 		if (keyed.created_count !== keys.length || keyed.failed_count !== 0) throw Error('The keys of the picture were not stored');
 		const saved = await client.getEmbed(embedId, { chatId });
 		if (saved.type !== picture.type || !saved.content?.files) throw Error('The stored picture cannot be read back');
+		if (details) {
+			const kept = ws.waitForMessage('post_processing_metadata_stored', (p) => p.chat_id === chatId, 30000);
+			await ws.sendAsync('update_post_processing_metadata', {
+				chat_id: chatId,
+				encrypted_card_meta: await encrypt(JSON.stringify({ v: 1, updatedAt: Date.now(), ...JSON.parse(details) }), chatKey),
+				encrypted_chat_key: wrappedKey
+			});
+			await kept;
+		}
 		process.stdout.write(JSON.stringify({ chatId }));
 	} finally {
 		ws.close();
@@ -108,18 +118,29 @@ const [, modulePath, sourceChatId, title, words] = process.argv;
 })().catch((error) => { console.error('Picture answer:', error.message); process.exit(1); });
 `;
 
-/** Returns the id of the new chat. `sourceChatId` is the chat the picture was sent in. */
+/** Card details as the server would have made them; stored encrypted with the chat key. */
+export interface SeededDetails {
+	line?: string;
+	doneMeans?: { text: string; checked: boolean }[];
+	question?: { heading: string; text: string; choices: { id: string; label: string }[] };
+}
+
+/**
+ * Returns the id of the new chat. `sourceChatId` is the chat the picture was sent in. `details`
+ * needs a server that has card details switched on; any other server never confirms them.
+ */
 export async function seedPictureAnswer(
 	page: Page,
 	sourceChatId: string,
 	title: string,
-	words: string
+	words: string,
+	details?: SeededDetails
 ): Promise<string> {
 	const apiUrl = process.env.PLAYWRIGHT_TEST_API_URL || deriveApiUrl(process.env.PLAYWRIGHT_TEST_BASE_URL || '');
 	const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-picture-'));
 	await pairDirectChatCli(page, apiUrl, home, CLI_DIST);
 	const modulePath = path.join(path.dirname(CLI_DIST), 'cli-internal-client.js');
-	const out: string = execFileSync('node', ['-e', SOURCE, modulePath, sourceChatId, title, words], {
+	const out: string = execFileSync('node', ['-e', SOURCE, modulePath, sourceChatId, title, words, details ? JSON.stringify(details) : ''], {
 		env: workflowCliEnv(apiUrl, home),
 		encoding: 'utf8',
 		timeout: 150_000

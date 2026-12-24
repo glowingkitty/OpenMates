@@ -3,8 +3,7 @@
 /**
  * The opened card of the timeline interface with a real signed-in account and the real stack
  * (answers come from the committed reply fixtures): start a chat by typing, open its card,
- * read the chat, send a follow-up, send a picture, answer a question on the question screen,
- * step to the next card, and read the chats on a second device that never held them. Every state is also captured on phone and laptop, light and dark,
+ * read the chat, send a follow-up, send a picture, answer a question on the question screen, and read the chats on a second device that never held them. Every state is also captured on phone and laptop, light and dark,
  * for the comparison with docs/design-concepts/timeline-2026-12/screens/.
  */
 export {};
@@ -19,6 +18,7 @@ const { createIsolatedBrowserContext, declareTestState, loginToTestAccount } = r
 const { email, password, otpKey } = getTestAccount();
 const PHONE = { width: 390, height: 844 };
 const LAPTOP = { width: 1280, height: 800 };
+const SIZES = [['phone', PHONE], ['tablet', { width: 820, height: 1180 }], ['laptop', LAPTOP]] as const;
 const freshDevice = declareTestState({
 	auth: 'fresh login with the same test account',
 	browserStorage: 'fresh',
@@ -46,6 +46,7 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
 					.getAnimations()
 					.every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity)
 			);
+			await hideMarkers(page);
 			await testInfo.attach(`${name}-${device}-${dark ? 'dark' : 'light'}.png`, {
 				body: await page.screenshot({ type: 'png' }),
 				contentType: 'image/png'
@@ -55,10 +56,31 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
 	await page.emulateMedia({ colorScheme: 'light' });
 }
 
+/** The marker that picks the prepared answer is not part of what is looked at. */
+async function hideMarkers(page: Page): Promise<void> {
+	await page.getByTestId('tl-msg-user').evaluateAll((messages: Element[]) => {
+		for (const message of messages) {
+			const words = document.createTreeWalker(message, NodeFilter.SHOW_TEXT);
+			while (words.nextNode()) words.currentNode.nodeValue = (words.currentNode.nodeValue ?? '').replace(/\s*<<<[^>]*>>>/g, '');
+		}
+	});
+}
+
 async function type(page: Page, words: string): Promise<void> {
 	if (!(await page.getByTestId('tl-field').isVisible())) await page.getByTestId('tl-type').click();
 	await expect(page.getByTestId('tl-field')).toBeFocused();
 	await page.keyboard.insertText(words);
+}
+
+/** An open chat is a normal chat: the question once, and neither pens nor the chat button. */
+async function expectNormalChat(page: Page, words: string): Promise<void> {
+	await expect(page.getByTestId('tl-chat')).toBeVisible();
+	await expect(page.getByTestId('tl-msg-user').filter({ hasText: words }), 'the message stands there once').toHaveCount(1);
+	for (const [name, view] of SIZES) {
+		await page.setViewportSize(view);
+		await expect(page.getByTestId('tl-pens'), `${name}: no pens in a chat`).toHaveCount(0);
+		await expect(page.getByTestId('tl-open-chat'), `${name}: no chat button in a chat`).toHaveCount(0);
+	}
 }
 
 /** The newest message is not cut off by the text field or the buttons below the chat. */
@@ -180,10 +202,11 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 
 	let capital = '';
 	let weekend = '';
-	await test.step('typing starts a chat; its card opens with the answer', async () => {
+	await test.step('typing starts a chat; its card opens the chat with the answer', async () => {
 		capital = await startChat(page, withMockMarker('What is the capital of Germany?', 'chat_flow_capital'));
-		await expect(page.getByTestId('tl-result')).toContainText('Berlin', { timeout: 90_000 });
-		await capture(page, testInfo, 'result-words');
+		await expect(page.getByTestId('tl-msg-assistant')).toContainText('Berlin', { timeout: 90_000 });
+		await expectNormalChat(page, 'What is the capital of Germany?');
+		await capture(page, testInfo, 'chat-words');
 	});
 
 	await test.step('the answer is stored: it is still there after a reload', async () => {
@@ -193,7 +216,7 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		if (!(await page.getByTestId('tl-card-screen').isVisible())) {
 			await page.locator(`[data-testid="tl-card"][data-card-id="${capital}"]`).first().click();
 		}
-		await expect(page.getByTestId('tl-result')).toContainText('Berlin', { timeout: 30_000 });
+		await expect(page.getByTestId('tl-msg-assistant')).toContainText('Berlin', { timeout: 30_000 });
 	});
 
 	await test.step('answers stay readable when only the timeline is dark, as in the evening', async () => {
@@ -211,13 +234,15 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 			});
 		expect(brightness, 'light words on the dark background').toBeGreaterThan(180);
 		await page.goto(`/dev/timeline?card=${capital}`);
-		await expect(page.getByTestId('tl-result')).toContainText('Berlin', { timeout: 60_000 });
+		// The address asks for a result; this chat has only words, so it is the chat.
+		await expect(page.getByTestId('tl-msg-assistant')).toContainText('Berlin', { timeout: 60_000 });
+		await expect(page.getByTestId('tl-result')).toHaveCount(0);
 	});
 
 	await test.step('the chat shows both sides and takes a follow-up', async () => {
 		await page.setViewportSize(LAPTOP);
-		await page.getByTestId('tl-open-chat').click();
-		await expect(page.getByTestId('tl-chat')).toBeVisible();
+		await expectNormalChat(page, 'What is the capital of Germany?');
+		await page.setViewportSize(LAPTOP);
 		await expect(page.getByTestId('tl-msg-user')).toHaveCount(1);
 		await expect(page.getByTestId('tl-msg-assistant')).toHaveCount(1);
 		await type(page, withMockMarker('And of Japan?', 'follow_up_suggestions'));
@@ -225,6 +250,8 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		await capture(page, testInfo, 'typing-in-chat');
 		await page.getByTestId('tl-send').click();
 		await expect(page.getByTestId('tl-msg-user')).toHaveCount(2, { timeout: 30_000 });
+		await expect(page.getByTestId('tl-field')).toBeHidden({ timeout: 30_000 });
+		await expect(page.getByTestId('tl-toast'), 'in the chat no note covers the words').toHaveCount(0);
 		await expect(page.getByTestId('tl-msg-assistant')).toHaveCount(2, { timeout: 90_000 });
 		await expect(page.getByTestId('tl-field')).toBeHidden();
 		await expectLastMessageWhole(page);
@@ -277,38 +304,70 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		await page.getByTestId('tl-send').click();
 		await expect(page.getByTestId('tl-msg-user')).toHaveCount(3, { timeout: 120_000 });
 		await expect(page.getByTestId('tl-field')).toBeHidden({ timeout: 60_000 });
+		const sent = page.getByTestId('tl-msg-user').last();
+		const picture = sent.getByTestId('tl-msg-picture');
+		await expect(picture.locator('img')).toBeVisible({ timeout: 60_000 });
+		await expect(sent.getByTestId('embed-preview'), 'nothing of the old card around it').toHaveCount(0);
+		await expect(picture.locator('button, svg'), 'nothing on the picture').toHaveCount(0);
+		const [bubble, inside] = await Promise.all([sent.boundingBox(), picture.boundingBox()]);
+		expect((bubble?.width ?? 0) - (inside?.width ?? 0), 'the bubble is as wide as its picture').toBeLessThanOrEqual(24);
 		await capture(page, testInfo, 'chat-picture');
+		await picture.click();
+		await expect(page.locator('[data-testid="tl-result-holder"] img')).toBeVisible();
+		await expect
+			.poll(() => page.locator('[data-testid="tl-result-holder"] img').evaluate((el: Element) => (el as HTMLImageElement).naturalWidth), { message: 'the large picture is really drawn' })
+			.toBeGreaterThan(0);
+		await expect(page.getByTestId('tl-pens'), 'the tools are on the opened picture').toBeVisible();
+		await capture(page, testInfo, 'sent-picture-large');
+		await page.getByTestId('tl-back').click();
+		await expect(page.getByTestId('tl-result')).toHaveCount(0);
+		await expect(page.getByTestId('tl-chat')).toBeVisible();
 	});
 
-	await test.step('back leads to the result, then to the timeline', async () => {
+	await test.step('back leads to the timeline; unsent words wait in their own card', async () => {
+		const field = page.getByTestId('tl-field');
+		await type(page, 'Not finished yet');
+		// The field stays open while the card closes.
 		await page.getByTestId('tl-back').click();
-		await expect(page.getByTestId('tl-chat')).toBeHidden();
-		await expect(page.getByTestId('tl-result')).toBeVisible();
+		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
+		await expect(field, 'the timeline does not get the words of a card').toHaveText('');
+		await expect(field, 'the open field keeps the cursor').toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(field).toBeHidden();
+		await page.locator(`[data-testid="tl-card"][data-card-id="${capital}"]`).first().click();
+		await expect(page.getByTestId('tl-chat')).toBeVisible();
+		await page.getByTestId('tl-type').click();
+		await expect(field, 'the words are still in their card').toHaveText('Not finished yet');
+		await page.keyboard.press('ControlOrMeta+a');
+		await page.keyboard.press('Delete');
+		await page.keyboard.press('Escape');
+		await expect(field).toBeHidden();
 		await page.getByTestId('tl-back').click();
 		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
 	});
 
 	await test.step('a question fills the screen and a choice answers it', async () => {
 		await page.setViewportSize(LAPTOP);
-		await startChat(page, withMockMarker('Quiz me on Python slicing', 'interactive_questions_quiz'));
+		const quiz = await startChat(page, withMockMarker('Quiz me on Python slicing', 'interactive_questions_quiz'));
+		await expect(page.getByTestId('tl-msg-assistant')).toHaveCount(1, { timeout: 90_000 });
+		await expect(page.getByTestId('tl-chat-working')).toBeHidden({ timeout: 60_000 });
+		await expectAnswerStored(page, quiz);
+		await page.goto(`/dev/timeline?card=${quiz}`);
+		await page.setViewportSize(LAPTOP);
 		await expect(page.getByTestId('tl-question')).toBeVisible({ timeout: 90_000 });
 		await capture(page, testInfo, 'question');
+		const [heading, choice] = await Promise.all([
+			page.getByTestId('tl-question').getByRole('heading').boundingBox(),
+			page.getByTestId('tl-choice').last().boundingBox()
+		]);
+		if (!heading || !choice) throw new Error('The question has no size on screen');
+		const right = LAPTOP.width - choice.x - choice.width;
+		expect(Math.abs(heading.x - right), 'the question stands in the middle of a laptop').toBeLessThanOrEqual(2);
 		await page.getByTestId('tl-choice').first().click();
 		await expect(page.getByTestId('tl-chat')).toBeVisible({ timeout: 30_000 });
 		await expect(page.getByTestId('tl-msg-user')).toHaveCount(2, { timeout: 30_000 });
 		await page.getByTestId('tl-back').click();
 		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
-	});
-
-	await test.step('the side arrows step to the neighbouring card', async () => {
-		await page.setViewportSize(LAPTOP);
-		await page.getByTestId('tl-card').last().click();
-		const screen = page.getByTestId('tl-card-screen');
-		await expect(screen).toBeVisible();
-		const first = (await screen.getAttribute('data-card-id')) ?? '';
-		const arrow = page.locator('[data-testid="tl-step-prev"], [data-testid="tl-step-next"]').first();
-		await arrow.click();
-		await expect(screen).not.toHaveAttribute('data-card-id', first);
 	});
 
 	await test.step('a chat opened while it is being answered says so', async () => {
@@ -330,16 +389,16 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		});
 		const id = (weekend = await sendAsNewChat(page));
 		await checkedAgain;
-		await page.getByTestId('tl-open-chat').click();
 		const working = page.getByTestId('tl-chat-working');
 		await expect(working).toBeVisible({ timeout: 10_000 });
 		await page.getByTestId('tl-back').click();
-		await page.getByTestId('tl-back').click();
 		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
 		await page.locator(`[data-testid="tl-card"][data-card-id="${id}"]`).first().click();
-		await page.getByTestId('tl-open-chat').click();
 		await expect(page.getByTestId('tl-msg-assistant'), 'still before the first word').toHaveCount(0);
 		await expect(working).toBeVisible({ timeout: 5_000 });
+		await expectNormalChat(page, 'Plan a quiet weekend by the sea');
+		await expect(page.getByTestId('tl-chat-picture'), 'no picture while the first answer is worked on').toHaveCount(0);
+		await capture(page, testInfo, 'chat-waiting');
 		await expect(page.getByTestId('tl-msg-assistant')).toHaveCount(1, { timeout: 90_000 });
 		await expect(working, 'the line goes when the answer is complete').toBeHidden({ timeout: 60_000 });
 		await expectAnswerStored(page, id);
@@ -383,7 +442,6 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 					.toBe(questions);
 			await reader.goto('/dev/timeline');
 			await reader.locator(`[data-testid="tl-card"][data-card-id="${weekend}"]`).first().click({ timeout: 60_000 });
-			await reader.getByTestId('tl-open-chat').click();
 			await expect(reader.getByTestId('tl-msg-assistant'), 'by tapping the card').toHaveCount(1, { timeout: 60_000 });
 			// The answer is taller than the screen, so its question comes on scrolling up.
 			await readBackTo(1);

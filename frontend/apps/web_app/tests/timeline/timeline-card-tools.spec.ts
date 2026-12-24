@@ -26,9 +26,26 @@ test.use({ launchOptions: { args: proofAudioLaunchArgs() }, permissions: ['micro
 const { email, password, otpKey } = getTestAccount();
 const PHONE = { width: 390, height: 844 };
 const LAPTOP = { width: 1280, height: 800 };
+const SIZES = [['phone', PHONE], ['tablet', { width: 820, height: 1180 }], ['laptop', LAPTOP]] as const;
+/**
+ * The answer as the assistant writes it after using a skill: the block of the search, a list of large
+ * previews and a link to a place it found. None of these results is on the device.
+ */
+const ANSWER = [
+	'```json\n{"type": "app_skill_use", "embed_id": "5b0c6a52-3f0e-4a55-9d0c-6f1f2f0f7a11"}\n```',
+	'The [Golden Gate Bridge](wiki:Golden_Gate_Bridge) in the evening light, seen from the south. More on [its own page](https://www.example.org/bridge).',
+	'- [!](embed:evening-view-k8D)\n- [!](embed:south-side-p2A)',
+	'The light lasts ten minutes, best seen from [Baker Beach](embed:baker-beach-m4Q). Ships pass far below.'
+].join('\n\n');
 const PICTURE = path.resolve(__dirname, '../fixtures/golden_gate_bridge.jpg');
 
 async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	// The settled look; endless animations such as the glow never finish and do not count.
+	await page.waitForFunction(() =>
+		document
+			.getAnimations()
+			.every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity)
+	);
 	await testInfo.attach(`${name}.png`, { body: await page.screenshot({ type: 'png' }), contentType: 'image/png' });
 }
 
@@ -58,6 +75,17 @@ async function openTimelineFromStart(page: Page): Promise<void> {
 		await page.evaluate(() => (window as unknown as { tlSameDocument?: boolean }).tlSameDocument),
 		'the timeline opened without loading a new document'
 	).toBe(true);
+}
+
+/** An open chat is a normal chat: the question once, and neither pens nor the chat button. */
+async function expectNormalChat(page: Page, words: string): Promise<void> {
+	await expect(page.getByTestId('tl-chat')).toBeVisible();
+	await expect(page.getByTestId('tl-msg-user').filter({ hasText: words }), 'the message stands there once').toHaveCount(1);
+	for (const [name, view] of SIZES) {
+		await page.setViewportSize(view);
+		await expect(page.getByTestId('tl-pens'), `${name}: no pens in a chat`).toHaveCount(0);
+		await expect(page.getByTestId('tl-open-chat'), `${name}: no chat button in a chat`).toHaveCount(0);
+	}
 }
 
 const cardIds = (page: Page): Promise<string[]> =>
@@ -103,24 +131,154 @@ test('timeline card: draw on a picture and send the marked screenshot', async (
 		await expect.poll(async () => (await cardIds(page)).filter(Boolean).length, { timeout: 30_000 }).toBeGreaterThan(0);
 		const source = (await cardIds(page)).filter(Boolean).at(-1) ?? '';
 		const helper = await page.context().newPage();
-		chatId = await seedPictureAnswer(helper, source, 'Bridge at sunset', 'The [Golden Gate Bridge](wiki:Golden_Gate_Bridge) in the evening light, seen from the south.');
+		chatId = await seedPictureAnswer(helper, source, 'Bridge at sunset', ANSWER);
 		await helper.close();
 		await openTimeline(page);
 		await page.locator(`[data-testid="tl-card"][data-card-id="${chatId}"]`).first().click({ timeout: 60_000 });
-		await expect(page.locator('[data-testid="tl-result-holder"] img')).toBeVisible({ timeout: 60_000 });
-		await expect(page.getByTestId('tl-pens')).toBeVisible();
-		await shot(page, testInfo, 'picture-result');
+		await expect(page.getByTestId('tl-chat-picture')).toBeVisible({ timeout: 60_000 });
+		await expect(page.getByTestId('tl-result'), 'a question with an answer opens its chat').toHaveCount(0);
 	});
 
-	await test.step('an explained word opens its article and closes back to the card', async () => {
+	await test.step('a normal chat: question, picture, the whole answer, its source', async () => {
+		await expectNormalChat(page, 'Show me the bridge at sunset');
+		const source = page.getByTestId('tl-source');
+		await expect(source).toHaveText('example.org');
+		await expect(source).toHaveAttribute('href', 'https://www.example.org/bridge');
+		await expect(page.getByTestId('tl-msg-assistant')).toContainText('Ships pass far below');
+		await expect(page.getByTestId('tl-msg-assistant').getByTestId('embed-preview'), 'neither the picture again nor a card of a skill').toHaveCount(0);
+		await expect(page.getByTestId('tl-chat').getByTestId('embed-preview'), 'no card of a skill anywhere in the chat').toHaveCount(0);
+		const words = page.getByTestId('tl-msg-assistant');
+		await expect(words).toContainText('best seen from Baker Beach. Ships');
+		await expect(words, 'nothing of the results is left in the words').not.toContainText(/embed|json|app_skill/i);
+		await expect(words.locator('span[role="link"]'), 'no link to a result that is missing').toHaveCount(0);
+		await expect(words.locator('li'), 'no empty list points').toHaveCount(0);
+		// The app draws the blank line between two paragraphs as an empty one: exactly one, however much was taken out.
+		await expect(words.locator('p'), 'two paragraphs with one blank line between them').toHaveText([/in the evening light/, /^\s*$/, /The light lasts ten minutes/]);
+		for (const [name, view] of SIZES) {
+			await page.setViewportSize(view);
+			const box = async (id: string): Promise<{ x: number; y: number; width: number; height: number }> => {
+				const found = await page.getByTestId(id).boundingBox();
+				if (!found) throw new Error(`${id} has no size on ${name}`);
+				return found;
+			};
+			await shot(page, testInfo, `chat-${name}`);
+			const [question, picture, answer, link] = [await box('tl-msg-user'), await box('tl-chat-picture'), await box('tl-msg-assistant'), await box('tl-source')];
+			expect(question.y + question.height, `${name}: question above the picture`).toBeLessThanOrEqual(picture.y);
+			expect(picture.y + picture.height, `${name}: answer below the picture`).toBeLessThanOrEqual(answer.y + 1);
+			expect(answer.y + answer.height, `${name}: source below the answer`).toBeLessThanOrEqual(link.y + 1);
+			expect(link.height, `${name}: large enough to tap`).toBeGreaterThanOrEqual(44);
+			expect(Math.abs(picture.width / picture.height - 1.6), `${name}: the picture keeps its shape`).toBeLessThan(0.02);
+		}
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await shot(page, testInfo, 'chat-laptop-dark');
+		await page.setViewportSize(PHONE);
+		await shot(page, testInfo, 'chat-phone-dark');
+		await page.emulateMedia({ colorScheme: null });
+		await page.setViewportSize(PHONE);
+	});
+
+	await test.step('an explained word opens its article and closes back to the chat', async () => {
 		// The isolated stack cannot reach the encyclopedia, so only opening and closing is checked.
-		await page.getByTestId('tl-result-details').getByTestId('wiki-inline-link').click();
+		await page.getByTestId('tl-msg-assistant').getByTestId('wiki-inline-link').click();
 		const article = page.getByTestId('tl-article');
 		await expect(article).toBeVisible();
 		await expect(article).toContainText('Golden Gate Bridge');
 		await shot(page, testInfo, 'article');
 		await page.keyboard.press('Escape');
 		await expect(article).toBeHidden();
+		await expect(page.getByTestId('tl-chat')).toBeVisible();
+	});
+
+	await test.step('the picture opens large with the tools; back returns to the same place', async () => {
+		const thread = page.getByTestId('tl-chat-thread');
+		const top = (): Promise<number> => thread.evaluate((el: Element) => Math.round(el.scrollTop));
+		// Low, so that the chat can be scrolled.
+		await page.setViewportSize({ width: 390, height: 520 });
+		// The bar shrinks while scrolling, so a place is read once it rests.
+		const resting = async (): Promise<number> => {
+			let last = -1;
+			await expect
+				.poll(async () => {
+					const before = last;
+					last = await top();
+					return last === before;
+				}, { intervals: [500] })
+				.toBe(true);
+			return last;
+		};
+		const start = await resting();
+		await thread.hover();
+		await page.mouse.wheel(0, 60);
+		await expect.poll(top).toBeGreaterThan(start);
+		const place = await resting();
+		expect(Math.abs(place - start - 60), `a little scrolling stays a little: from ${start} to ${place}`).toBeLessThanOrEqual(8);
+		// A tap during the glide is repeated by the test tool, which scrolls the chat itself each time.
+		const glideEnds = (): Promise<unknown> =>
+			page.waitForFunction(
+				() =>
+					!document.getAnimations().some((a) => {
+						const effect = a.effect;
+						return effect instanceof KeyframeEffect && !!effect.pseudoElement?.startsWith('::view-transition');
+					})
+			);
+		for (const way of ['tl-back', 'tl-open-chat']) {
+			await page.getByTestId('tl-chat-picture').click();
+			await expect(page.locator('[data-testid="tl-result-holder"] img')).toBeVisible();
+			await expect(page.getByTestId('tl-pens')).toBeVisible();
+			await expect(page.getByTestId('tl-open-chat')).toBeVisible();
+			await expect(page.getByTestId('tl-result'), 'only the picture stands here').not.toContainText('evening light');
+			await page.getByTestId(way).click();
+			await expect(page.getByTestId('tl-result')).toHaveCount(0);
+			await expect(page.getByTestId('tl-chat')).toBeVisible();
+			expect(await top(), `${way}: the place in the chat`).toBe(place);
+			await glideEnds();
+			expect(await resting(), `${way}: the place in the chat after the glide`).toBe(place);
+		}
+		await page.getByTestId('tl-chat-picture').click();
+		for (const [name, view] of SIZES) {
+			await page.setViewportSize(view);
+			await expect(page.getByTestId('tl-pens'), `${name}: pens on the opened picture`).toBeVisible();
+			await expect(page.getByTestId('tl-open-chat'), `${name}: chat button on the opened picture`).toBeVisible();
+			await shot(page, testInfo, `picture-large-${name}`);
+		}
+		await page.setViewportSize(PHONE);
+	});
+
+	await test.step('holding the picture shows the halfway view, letting go closes it', async () => {
+		await page.getByTestId('tl-result-holder').hover();
+		await page.mouse.down();
+		const halfway = page.getByTestId('tl-hold');
+		await expect(halfway).toBeVisible();
+		await expect(halfway).toContainText('Bridge at sunset');
+		await expect(halfway.getByTestId('tl-hold-icon')).toBeVisible();
+		const margins = (): Promise<number[]> =>
+			halfway.getByTestId('tl-hold-picture').evaluate((el: Element) => {
+				const own = el.getBoundingClientRect();
+				const card = (el.parentElement as Element).getBoundingClientRect();
+				return [own.left - card.left, card.right - own.right].map(Math.round);
+			});
+		// The finger stays down while the device and the look change, so it is one and the same view.
+		for (const [device, size] of [['phone', PHONE], ['laptop', LAPTOP]] as const) {
+			await page.setViewportSize(size);
+			for (const look of ['light', 'dark'] as const) {
+				await page.emulateMedia({ colorScheme: look });
+				await expect.poll(() => page.getByTestId('tl-ready').evaluate((el: Element) => el.classList.contains('dark'))).toBe(look === 'dark');
+				await expect.poll(margins, { message: `the same margin left and right, ${device} ${look}` }).toEqual([9, 9]);
+				await shot(page, testInfo, `hold-${device}-${look}`);
+				// For comparison only: a browser that does not draw the blur, with the drawn and a stronger veil.
+				for (const veil of [72, 84]) {
+					const style = await page.addStyleTag({
+						content: `.hold .veil2 { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: color-mix(in srgb, var(--bg) ${veil}%, transparent) !important; }`
+					});
+					await shot(page, testInfo, `hold-${device}-${look}-no-blur-${veil}`);
+					await style.evaluate((el: Element) => el.remove());
+				}
+			}
+		}
+		await page.emulateMedia({ colorScheme: 'light' });
+		await page.setViewportSize(PHONE);
+		await page.mouse.up();
+		await expect(halfway).toBeHidden();
 		await expect(page.getByTestId('tl-card-screen')).toHaveAttribute('data-card-id', chatId);
 	});
 
@@ -161,6 +319,14 @@ test('timeline card: draw on a picture and send the marked screenshot', async (
 		await expect(page.getByTestId('tl-msg-user')).toHaveCount(2, { timeout: 30_000 });
 		await expect(page.getByTestId('tl-msg-user').last()).toContainText('Make this part brighter');
 		await shot(page, testInfo, 'drawing-sent');
+	});
+
+	await test.step('the side arrows of the opened picture step to the neighbouring card', async () => {
+		await page.setViewportSize(LAPTOP);
+		await page.getByTestId('tl-chat-picture').click();
+		await page.locator('[data-testid="tl-step-prev"], [data-testid="tl-step-next"]').first().click();
+		await expect(page.getByTestId('tl-card-screen')).not.toHaveAttribute('data-card-id', chatId);
+		await expect(page.getByTestId('tl-chat'), 'its neighbour is a question with an answer').toBeVisible();
 	});
 });
 
@@ -270,7 +436,6 @@ test('timeline card: move a chat to a project and report a bad answer', async (
 	await page.getByTestId('tl-send').click();
 	await expect(page.getByTestId('tl-field')).toBeHidden({ timeout: 60_000 });
 	await page.getByTestId('tl-card').last().click({ timeout: 30_000 });
-	await page.getByTestId('tl-open-chat').click();
 	await expect(page.getByTestId('tl-msg-bad')).toBeVisible({ timeout: 90_000 });
 
 	await test.step('the chat moves into a real project', async () => {

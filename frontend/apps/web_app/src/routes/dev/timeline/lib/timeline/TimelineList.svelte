@@ -11,6 +11,7 @@
 	import { onMount } from 'svelte';
 	import type { TimelineCard, TimelineSections } from '../core/types';
 	import { nav, openCard, openChatOf } from '../core/nav.svelte';
+	import { screenOf } from '../core/screenOf';
 	import Glyph from '../core/Glyph.svelte';
 	import CardPic from './CardPic.svelte';
 	import PlanCard from './PlanCard.svelte';
@@ -60,7 +61,7 @@
 		class="c"
 		class:past
 		class:qn={c.state === 'needs_you'}
-		onclick={() => openCard(c.id)}
+		onclick={() => openCard(c.id, screenOf(c))}
 		data-testid={current ? 'tl-card' : undefined}
 		data-card-id={current ? c.id : undefined}
 		data-name-unread={current && timeline.unread.has(c.id) ? '' : undefined}
@@ -142,7 +143,7 @@
 				data-hero="true"
 				style:view-transition-name={vt(c)}
 			>
-				<button class="rg" aria-label={c.title} data-testid={current ? 'tl-hero-open' : undefined} onclick={() => openCard(c.id)}>
+				<button class="rg" aria-label={c.title} data-testid={current ? 'tl-hero-open' : undefined} onclick={() => openCard(c.id, screenOf(c))}>
 					<CardPic card={c} />
 				</button>
 				<div class="t">

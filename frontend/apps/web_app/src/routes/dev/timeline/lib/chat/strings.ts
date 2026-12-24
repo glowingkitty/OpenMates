@@ -1,7 +1,10 @@
 /** Words of the card's chat (prototype texts, English like the prototype). */
 export const S = {
 	showResult: 'Show the result',
+	openPicture: 'Open the picture',
+	pictureFailed: 'This picture could not be loaded',
 	loadFailed: 'Could not load this chat',
+	retry: 'Try again',
 	empty: 'No messages in this chat yet',
 	loading: 'Loading the messages',
 	working: 'Working on it',

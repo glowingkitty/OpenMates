@@ -86,7 +86,9 @@
 		<form onsubmit={saveRename}>
 			<!-- svelte-ignore a11y_autofocus -->
 			<input bind:value={name} autofocus aria-label={S.rename} data-testid="tl-rename-field" />
-			<button class="save" disabled={busy || !name.trim()} data-testid="tl-rename-save">{S.renameSave}</button>
+			<button class="save" disabled={busy || !name.trim()} data-testid="tl-rename-save"
+				><Glyph name="ck" size={22} />{S.renameSave}</button
+			>
 		</form>
 	{:else}
 		{#if mayShare(chat)}
@@ -161,7 +163,10 @@
 		font: inherit;
 	}
 	.save {
+		display: flex;
+		align-items: center;
 		justify-content: center;
+		gap: 10px;
 		height: 44px;
 		border-radius: 22px;
 		background: var(--ink);

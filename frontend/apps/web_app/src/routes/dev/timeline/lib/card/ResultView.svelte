@@ -1,70 +1,67 @@
 <!--
   ResultView: the card's result shown large (prototype `.vf`, pictures vis, tax, dinner).
-  The picture keeps the card's shared element name (c-<id>) so it glides from the timeline.
+  The holder has the card's shared element name (c-<id>) so the result glides from the timeline.
+  It must not stand on what is inside: that is replaced when the answer has loaded, and the
+  browser ends a running glide when its element goes away.
   Swipe left/right (or the side arrows on a laptop, or the arrow keys) steps to the next card:
   out .2 s, in .28 s. Holding the picture (420 ms) or pinching opens the halfway view. While a
   pen colour is picked the result is frozen and strokes go onto the ink layer above it.
   A small page or app runs in the existing sandboxed frame and stays usable until a pen is
-  picked; other embeds are drawn by the existing embed preview. Without a result the answer's
-  own words are shown; without any answer the card's title. Nothing is invented.
+  picked; other embeds are drawn by the existing embed preview. Without either, the picture the
+  card has on the timeline is shown. Only the result stands here: the question and the words of
+  the answer are in the chat.
 -->
 <script lang="ts">
-	import { ReadOnlyMessage } from '@repo/ui';
 	import EmbedReferencePreview from '@openmates/ui/src/components/embeds/EmbedReferencePreview.svelte';
 	import InteractiveHtmlFrame from '@openmates/ui/src/components/embeds/code/InteractiveHtmlFrame.svelte';
 	import Glyph from '../core/Glyph.svelte';
-	import { nav } from '../core/nav.svelte';
+	import { cardName, nav } from '../core/nav.svelte';
 	import type { TimelineCard } from '../core/types';
 	import InkLayer from '../draw/InkLayer.svelte';
 	import type { CardResult } from './result';
+	import CardPic from '../timeline/CardPic.svelte';
 	import VideoResult from './VideoResult.svelte';
 	import { S } from './strings';
 
 	let {
 		card,
 		result,
-		answer,
 		loading,
 		error,
+		onRetry,
 		prevId,
 		nextId,
-		details = true,
-		onGo,
-		onHold
+		onGo
 	}: {
 		card: TimelineCard;
 		result: CardResult | null;
-		/** Words of the newest answer, for chats without a result. */
-		answer: string | undefined;
 		loading: boolean;
 		error: string | null;
+		/** Reads the chat again after it could not be loaded; undefined when that would change nothing. */
+		onRetry: (() => void) | undefined;
 		prevId: string | undefined;
 		nextId: string | undefined;
-		/** Off while the chat with the same words stands next to it. */
-		details?: boolean;
 		onGo: (id: string) => void;
-		onHold: () => void;
 	} = $props();
 
 	const SWAP_MS = 190;
-	const HOLD_MS = 420;
 
 	let shift = $state(0);
 	let moving = $state<'out' | 'in' | null>(null);
 	let start: { x: number; y: number; id: number } | null = null;
 	let swiping = false;
-	let holdTimer: ReturnType<typeof setTimeout> | undefined;
-	const touches = new Set<number>();
 
 	const url = $derived(card.picture?.url);
+	/** Words and controls keep clear of the side arrows; a picture may lie under them. */
+	const beside = $derived.by(() => {
+		const kind = result?.kind ?? card.result?.kind;
+		return !!(prevId || nextId) && !!kind && kind !== 'image' && kind !== 'video';
+	});
 	/** Only a picture can be drawn on; a pen in the address of another result changes nothing. */
 	const drawing = $derived(!!nav.pen && !!url);
 	/** Width the existing embed preview is drawn for; it is scaled to the picture box. */
 	const LEAF_WIDTH = 300;
 	let boxWidth = $state(0);
-	const words = $derived(!url && !result ? answer : undefined);
-	const below = $derived(details && (url || result) ? result?.details : undefined);
-	const heading = $derived(result?.title && result.title !== card.title ? result.title : undefined);
 	const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 	export function step(d: 1 | -1): void {
@@ -86,40 +83,26 @@
 		}, SWAP_MS);
 	}
 
-	function cancelHold(): void {
-		clearTimeout(holdTimer);
-		holdTimer = undefined;
-	}
-
 	function down(e: PointerEvent): void {
 		if (drawing) return;
-		touches.add(e.pointerId);
-		if (touches.size === 2) {
-			cancelHold();
-			onHold();
+		// Two fingers spread the card (hold.svelte.ts); they never swipe it.
+		if (!e.isPrimary) {
+			start = null;
 			return;
 		}
 		start = { x: e.clientX, y: e.clientY, id: e.pointerId };
 		swiping = false;
-		holdTimer = setTimeout(() => {
-			holdTimer = undefined;
-			start = null;
-			onHold();
-		}, HOLD_MS);
 	}
 
 	function move(e: PointerEvent): void {
 		if (!start || start.id !== e.pointerId) return;
 		const dx = e.clientX - start.x;
 		const dy = e.clientY - start.y;
-		if (Math.abs(dx) > 8 || Math.abs(dy) > 8) cancelHold();
 		if (!swiping && Math.abs(dx) > 12 && Math.abs(dx) > 1.3 * Math.abs(dy)) swiping = true;
 		if (swiping) shift = (dx / Math.max(1, window.innerWidth)) * 100;
 	}
 
 	function up(e: PointerEvent): void {
-		touches.delete(e.pointerId);
-		cancelHold();
 		if (!start || start.id !== e.pointerId) return;
 		const dx = e.clientX - start.x;
 		start = null;
@@ -144,7 +127,7 @@
 
 <svelte:window onkeydown={key} />
 
-<div class="vf" class:long={!!below} data-testid="tl-result">
+<div class="vf" class:beside data-testid="tl-result">
 	<div
 		class="qp sw"
 		class:out={moving === 'out'}
@@ -157,7 +140,13 @@
 		onpointercancel={up}
 		role="presentation"
 	>
-		<div class="ih" class:frozen={drawing} data-testid="tl-result-holder" data-card-id={card.id}>
+		<div
+			class="ih tl-glide"
+			class:frozen={drawing}
+			data-testid="tl-result-holder"
+			data-card-id={card.id}
+			style:view-transition-name={cardName(card.id, 'open')}
+		>
 			{#if url}
 				<img
 					class="pic"
@@ -165,14 +154,13 @@
 					alt={card.title}
 					data-shot-source
 					draggable="false"
-					style:view-transition-name="c-{card.id}"
 				/>
 			{:else if result?.video}
-				<div class="pic live" style:view-transition-name="c-{card.id}">
+				<div class="pic live">
 					<VideoResult source={result.video} title={result.title || card.title} />
 				</div>
 			{:else if result?.html}
-				<div class="pic live" data-testid="tl-result-page" style:view-transition-name="c-{card.id}">
+				<div class="pic live" data-testid="tl-result-page">
 					<InteractiveHtmlFrame code={result.html} title={result.title || card.title} interactive />
 				</div>
 			{:else if result}
@@ -180,7 +168,6 @@
 					class="pic leaf"
 					bind:clientWidth={boxWidth}
 					data-testid="tl-result-embed"
-					style:view-transition-name="c-{card.id}"
 				>
 					<div style:width="{LEAF_WIDTH}px" style:transform="scale({boxWidth / LEAF_WIDTH || 1})">
 						{#key result.embedId}
@@ -188,25 +175,21 @@
 						{/key}
 					</div>
 				</div>
-			{:else if words}
-				<div class="words" data-testid="tl-result-words" style:view-transition-name="c-{card.id}">
-					<ReadOnlyMessage content={words} role="assistant" chatId={card.chatId ?? ''} selectable />
-				</div>
+			{:else if !error}
+				<!-- The picture the card has where it was tapped: until its result is here, or for good. -->
+				<div class="first" role={loading ? 'status' : undefined} aria-label={loading ? S.loading : undefined} data-testid="tl-result-first"><CardPic {card} /></div>
 			{:else}
-				<div class="pic none" style:view-transition-name="c-{card.id}">
+				<div class="pic none">
 					<Glyph name="ch" size={34} />
 					<b>{card.title}</b>
-					{#if error}<span role="alert">{error}</span>{:else if loading}<span>{S.loading}</span>{/if}
+					<span role="alert" data-testid="tl-result-error">{error}</span>
+					{#if onRetry}
+						<button class="again" onpointerdown={(e) => e.stopPropagation()} onclick={onRetry} data-testid="tl-result-retry">{S.retry}</button>
+					{/if}
 				</div>
 			{/if}
 			{#if url}<InkLayer cardId={card.id} />{/if}
 		</div>
-		{#if below}
-			<div class="det" data-testid="tl-result-details">
-				{#if heading}<h1>{heading}</h1>{/if}
-				<ReadOnlyMessage content={below} role="assistant" chatId={card.chatId ?? ''} selectable />
-			</div>
-		{/if}
 	</div>
 	{#if nav.device === 'laptop'}
 		{#if prevId}
@@ -224,8 +207,6 @@
 
 <style>
 	.vf {
-		/* The app sets its paragraphs heavier; here words have the normal weight. */
-		--font-weight-p: 400;
 		flex: 1;
 		display: flex;
 		flex-direction: column;
@@ -243,29 +224,13 @@
 		margin: 0 auto;
 		padding: 0 12px;
 	}
-	/* With words below, the picture stands at the top and everything scrolls together. */
-	.long {
-		justify-content: flex-start;
-		overflow-y: auto;
-		scrollbar-width: none;
-	}
-	.long .qp {
-		flex: none;
-		width: min(100%, calc(66cqh * 1.6 + 24px));
-	}
-	.det {
-		padding: 18px 10px 24px;
-		color: var(--mut);
-		font-size: 16.5px;
-		line-height: 1.5;
-	}
-	.det h1 {
-		margin: 0 0 8px;
-		color: var(--ink);
-		font-size: 24px;
-		font-weight: 700;
-		line-height: 1.18;
-		text-wrap: balance;
+	.again {
+		background: var(--btn);
+		color: var(--bi);
+		border-radius: 16px;
+		padding: 0 18px;
+		min-height: 44px;
+		font-weight: 600;
 	}
 	.sw {
 		touch-action: pan-y;
@@ -308,16 +273,10 @@
 	.leaf > div {
 		transform-origin: 0 0;
 	}
-	.words {
-		box-sizing: border-box;
-		max-height: 100cqh;
-		overflow-y: auto;
-		background: var(--card);
+	.first :global(.pic) {
+		width: 100%;
+		aspect-ratio: 1.6;
 		border-radius: 22px;
-		box-shadow: inset 0 0 0 1px var(--line);
-		padding: 18px 20px;
-		line-height: 1.5;
-		scrollbar-width: none;
 	}
 	.none {
 		display: grid;
@@ -356,12 +315,9 @@
 	:global(.lap) .vf .qp {
 		width: min(800px, 100%, calc(100cqh * 1.6 + 24px));
 	}
-	/* Words have no shape to keep: a low screen shortens them, never narrows them. */
-	:global(.lap) .vf .qp:has(.words) {
-		width: min(800px, 100%);
-	}
-	:global(.lap) .vf.long .qp {
-		width: min(800px, 100%, calc(66cqh * 1.6 + 24px));
+	/* The arrows end 88px from the side. */
+	:global(.lap) .vf.beside .qp {
+		width: min(800px, calc(100% - 168px), calc(100cqh * 1.6 + 24px));
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.out,

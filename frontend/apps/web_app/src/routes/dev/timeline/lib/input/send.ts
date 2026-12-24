@@ -11,12 +11,10 @@ import { namesAnotherCard } from '../data/routing.svelte';
 import { drawingSent } from '../draw/handoff';
 import { ink } from '../draw/ink.svelte';
 import { NotSentError, sendParts, type Part } from './composerSend';
-import { clearAttachments, input, showToast } from './inputState.svelte';
+import { clearDraft, draftPlace } from './drafts';
+import { input, showToast } from './inputState.svelte';
 import { routeText } from './modelChoice';
 import { S } from './strings';
-
-/** The draft of the text field; kept while the field is closed. */
-export const draft = { html: '' };
 
 /** Puts the chosen model in front of the first words (existing mention routing). */
 function routed(parts: Part[]): Part[] {
@@ -25,15 +23,16 @@ function routed(parts: Part[]): Part[] {
 	return parts.map((p, i) => (i === at ? routeText(p as string) : p));
 }
 
-/** Sends the field's content. Returns true when it went out; the field then empties and closes itself. */
+/** Sends the field's content to the place that is open now. Returns true when it went out; its draft is empty then. */
 export async function submit(content: Part[]): Promise<boolean> {
 	if (content.length === 0) return false;
+	const place = draftPlace();
 	input.sending = true;
 	input.notSent = null;
 	try {
 		const parts = routed(content);
 		const open = nav.open?.kind === 'card' ? nav.open : null;
-		const inResult = open?.mode === 'result';
+		const overResult = input.overResult;
 		const drawn = ink.handedOff;
 		const conversation = await loadConversation();
 		const [words, ...more] = parts;
@@ -48,16 +47,20 @@ export async function submit(content: Part[]): Promise<boolean> {
 				await conversation.say(words, parts.filter((p): p is File => p instanceof File));
 			} else await startNewChat(parts);
 		}
-		clearAttachments();
+		clearDraft(place);
 		drawingSent();
 		input.plusOpen = false;
 		input.modelOpen = false;
-		if (inResult) showToast(drawn ? S.drawingSent : S.sentToChat);
+		// In the chat itself the sent words are the confirmation.
+		if (overResult) showToast(drawn ? S.drawingSent : S.sentToChat);
 		return true;
 	} catch (err) {
 		console.error('[timeline/input] sending failed', err);
 		// The words stay in the field, with a line above them that stays until the next try.
-		input.notSent = err instanceof NotSentError ? '' : err instanceof Error ? err.message : String(err);
+		const reason = err instanceof NotSentError ? '' : err instanceof Error ? err.message : String(err);
+		if (place === draftPlace()) input.notSent = reason;
+		// They wait in the draft of the card that was left.
+		else showToast(reason || S.notSent, true);
 		return false;
 	} finally {
 		input.sending = false;

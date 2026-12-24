@@ -1,7 +1,7 @@
 <!--
   ArticleOverlay: an explained word in an answer, tapped. The existing word link announces the
-  tap as the document event "wikifullscreen"; the existing article view opens on top of the
-  card and closes back to it. A question asked there goes into this card's chat, in the same
+  tap as the document event "wikifullscreen"; the existing article view opens in the common full
+  screen frame and closes back to the card. A question asked there goes into this card's chat, in the same
   words the current app sends.
 -->
 <script lang="ts">
@@ -13,7 +13,7 @@
 		saveWikipediaStudyInterest
 	} from '@openmates/ui/src/services/wikipediaStudyInterest';
 	import type { WikipediaArticleIdentity, WikipediaRelatedArticle } from '@openmates/ui/src/utils/wikipediaLearning';
-	import { nav } from '../core/nav.svelte';
+	import FullFrame from '../full/FullFrame.svelte';
 	import { showToast } from '../input/inputState.svelte';
 	import { sendToCard } from './api';
 	import { S } from './strings';
@@ -29,6 +29,7 @@
 		description?: string | null;
 	}
 	let shown = $state.raw<Article | null>(null);
+	let frame = $state<FullFrame>();
 
 	onMount(() => {
 		const onOpen = (e: Event): void => {
@@ -38,10 +39,15 @@
 		return () => document.removeEventListener('wikifullscreen', onOpen);
 	});
 
-	/** Closes the article first; true when there was one (Escape, back). */
+	function done(): void {
+		shown = null;
+	}
+
+	/** One step back inside the article; true when there was one (Escape). */
 	export function close(): boolean {
 		if (!shown) return false;
-		shown = null;
+		if (frame) frame.back();
+		else done();
 		return true;
 	}
 
@@ -66,7 +72,7 @@
 
 {#if shown}
 	{@const a = shown}
-	<div class="ov" data-testid="tl-article" data-theme={nav.dark ? 'dark' : undefined}>
+	<FullFrame bind:this={frame} title={a.displayText} testId="tl-article" onClose={done}>
 		{#await import('@openmates/ui/src/components/embeds/wiki/WikipediaFullscreen.svelte') then { default: Full }}
 			<Full
 				wikiTitle={a.wikiTitle}
@@ -83,22 +89,15 @@
 				onOpenInterest={() => showToast(S.interestSaved)}
 				onRelatedArticle={related}
 				onAuthenticate={() => showToast(S.signInFirst, true)}
-				onClose={close}
+				onClose={done}
 			/>
 		{:catch error}
 			<p role="alert">{S.openFailed}: {String(error)}</p>
 		{/await}
-	</div>
+	</FullFrame>
 {/if}
 
 <style>
-	.ov {
-		position: fixed;
-		inset: 0;
-		z-index: 60;
-		background: var(--bg);
-		overflow: auto;
-	}
 	p {
 		padding: 24px;
 		color: var(--askt);

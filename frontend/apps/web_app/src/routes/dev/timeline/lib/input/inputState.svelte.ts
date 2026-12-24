@@ -40,6 +40,8 @@ export const input = $state({
 	/** The camera with its shutter fills the screen, so the bar steps aside. */
 	cameraOpen: false,
 	sending: false,
+	/** An opened result or question fills the screen, not a chat: words sent now are not seen there. */
+	overResult: false,
 	/** The last try did not go out: the reason, or '' when there is none to name. Stays until the next try or change. */
 	notSent: null as string | null
 });

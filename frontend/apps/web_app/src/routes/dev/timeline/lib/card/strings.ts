@@ -7,9 +7,12 @@ export const S = {
 	next: 'Next card',
 	continueWith: 'Continue with',
 	answerFailed: 'Could not send the answer',
+	ideaFailed: 'The idea could not be opened',
 	answered: 'Sent to the chat',
 	notFound: 'This card is not on this device',
 	loading: 'Loading',
+	loadFailed: 'Could not load this chat',
+	retry: 'Try again',
 	resultFailed: 'The result could not be read on this device',
 	noFullView: 'There is no larger view of this',
 	openFailed: 'This could not be opened',
@@ -17,7 +20,6 @@ export const S = {
 	turnCamera: 'Turn camera',
 	noCamera: 'The camera is not available here',
 	pickFile: 'Upload a file',
-	doneMeans: 'Done means',
 	download: 'Download',
 	rename: 'Rename',
 	renameSave: 'Save',
@@ -36,5 +38,7 @@ export const S = {
 	reported: 'Thank you, the report was sent',
 	interestSaved: 'Already saved in your memories',
 	signInFirst: 'Sign in first',
+	needsYou: 'Needs your input',
+	running: 'Running',
 	untitled: 'Untitled chat'
 } as const;

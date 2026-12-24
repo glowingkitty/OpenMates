@@ -8,13 +8,13 @@
 	import { closeSheet } from './sheets.svelte';
 	import { S } from './strings';
 
-	let { title, testid, children }: { title: string; testid: string; children: Snippet } = $props();
+	let { title, icon, testid, children }: { title: string; icon: string; testid: string; children: Snippet } = $props();
 </script>
 
 <button class="sveil" aria-label={S.closeSheet} data-testid="{testid}-veil" onclick={closeSheet}></button>
 <div class="sheet" role="dialog" aria-modal="true" aria-label={title} data-testid="{testid}-sheet">
 	<header>
-		<b>{title}</b>
+		<b><Glyph name={icon} size={23} />{title}</b>
 		<button class="x" aria-label={S.closeSheet} data-testid="{testid}-close" onclick={closeSheet}
 			><Glyph name="x" size={22} /></button
 		>
@@ -60,6 +60,9 @@
 		padding: 0 4px 12px;
 	}
 	b {
+		display: flex;
+		align-items: center;
+		gap: 10px;
 		font-weight: 600;
 		font-size: 20px;
 	}

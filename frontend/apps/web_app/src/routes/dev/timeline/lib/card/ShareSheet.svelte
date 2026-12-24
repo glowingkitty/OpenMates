@@ -14,7 +14,7 @@
 	const messages: Promise<Message[]> = $derived(chatDB.getMessagesForChat(chat.chat_id));
 </script>
 
-<Sheet title={S.share} testid="tl-share">
+<Sheet title={S.share} icon="up2" testid="tl-share">
 	{#await messages}
 		<p>{S.loading}</p>
 	{:then rows}
