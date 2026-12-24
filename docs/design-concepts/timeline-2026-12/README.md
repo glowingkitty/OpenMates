@@ -30,6 +30,7 @@ The prototype is a sketch in code, not production code: global state, string tem
 9. Pictures at the top of results all have the same shape (ratio 1.6).
 10. A card never grows and never gets buttons of its own. If input is needed, the card shows the question mark and a picture of what the question is about. Tap: full question view, answered there (or by voice in a call). Then the card's own picture comes straight back.
 
+
 ### B. One single result fills the screen (`.fullv`, field `fu` in `source/p14/gal/v.js`)
 Document, PDF, table, slides, picture, design, video, diagram, mind map, circuit, 3D model, app, ZIP file. Title and size in the top bar.
 - Documents: real text on full-width pages. Slides on the phone: one below the other; laptop: large slide with the strip below. Tables scroll both ways, headers stay. Video: controls across the full width, centred. App: runs over the whole screen, its files behind the code button bottom right. No preview possible: symbol, name, size.
@@ -40,6 +41,7 @@ Document, PDF, table, slides, picture, design, video, diagram, mind map, circuit
 - Results with facts and text (flat, recipe, event, connection) keep the picture at the top and scroll.
 - Places and events: own picture first (else a fitting symbol), then text, then map with address and travel time.
 
+
 ### C. Steps ("Used Travel, Weather and 4 more")
 1. One step is one real skill call, or one thing the answer itself created (document, table, slides, code, diagram). A single lamp, flat or job is never a step: it is one result inside its search. No invented steps.
 2. A search shows exactly the results the decision model kept, the same ones the answering model gets.
@@ -49,6 +51,7 @@ Document, PDF, table, slides, picture, design, video, diagram, mind map, circuit
 6. Previews: websites show their real preview image, else their favicon on a gradient in its colour. Videos: real 16:9 thumbnail, one below the other, upright ones in their own row, else the channel icon. No emoji tiles where a picture exists.
 7. Travel: time badges with sun or moon (`departure_is_daytime`, `arrival_is_daytime`); the line between them has the colours of the sky during the trip (`skyg()`). Overnight and waiting times are said clearly (`legs()`).
 8. Under every answer the first icon is the speaker: read aloud, becomes a small player. Web: server speech, costs credits. Apple app: local model.
+
 
 ### D. Memories
 1. New memories are used automatically. Existing settings stay untouched. Only memories set to "Ask me" cause a question.
@@ -214,6 +217,46 @@ CSS as drawn:
 - Put it behind the timeline first; the current app stays unchanged until Marco says otherwise.
 - Tests, few and quick: Einstein question marks nothing; "my doctor Albert Einstein" marks the name; "Sabine Koch, 0151 2345678" marks both; a surname such as "Müller" alone stays marked; English and German.
 
-### Not decided yet
+## Version 13 additions: first steps, nothing running, "For you" (owner approved 24 Dec 2026)
 
-The area when nothing is running (no "Now" section, idea cards under "For you") and the first steps for new accounts are not approved: do not build them. Only this may go already: when nothing runs, leave out the "Now" heading and the text "Nothing is running here."; "Next" and "For you" move up.
+The reference is `first-steps/index.html` in this folder, complete and runnable. Open it, tap a question and watch. `?t=4.1` freezes a moment (tap at 3.4 s, answer at 6.6 s), `?dark=1` is the night version. The scene, colours, TIME table and `seek()` are the design: rebuild them as Svelte components on the real timeline, take the SVG, times and curves as they are. The grey circles and the simple list in the file only stand in for the real top bar, bottom buttons and cards.
+
+- The scene, colours, TIME table and seek() are the design. Rebuild them as Svelte components on the real timeline; take the SVG as it is, take times and curves as they are. The grey circles and the simple list in the file are only stand-ins for the real top bar, bottom buttons and cards.
+
+### A. NEW ACCOUNT (no chats yet), also for visitors without an account
+
+- A1. The moving picture fills the whole screen behind the top bar and the bottom buttons. Only the profile button is at the top; no "Now", no rail, no project names, no strip. "Ask me anything" / "Tap the button and talk, or type." Two first questions as buttons, side by side, never scrolling sideways.
+- A2. It moves gently and without end: balloon, train, clouds, birds, sun. Transforms and opacity only, no layout work, paused when the tab is hidden. With "reduce motion" the picture stands still and the change is a simple fade.
+- A3. Asking (tap, voice or typing, all the same): the question is sent at once through the normal send, with the normal checks. The picture shrinks into the picture of the first card in 0.95 s, the person's bubble appears on it, title and "Looking it up" below, the "For you" cards come in one after the other. When the real answer picture is ready it fades in over 0.6 s, never before 1.9 s after the tap. No jump: the picture ends exactly on the card's real picture area, measured at that moment.
+- A4. If sending does not work: the picture stays full, the words are kept, the normal "Not sent yet" shows. Never an empty first card.
+- A5. Laptop and iPad: same file, the scene is wider by itself.
+
+### B. NOTHING IS RUNNING (chats exist)
+
+- B1. There is no "Now" section at all. "Next" and "For you" move up. The text "Nothing is running here." goes.
+- B2. "Now" exists only for what is running, needs input, or has just finished in this visit. A fresh answer stays large there until the person moves on (opens something else, asks something new, or comes back later).
+
+### C. "FOR YOU", always, directly below "Next"
+
+- C1. Normal small timeline cards in the normal grid: two columns on the phone, four on a laptop. Never a row that scrolls sideways.
+- C2. Ideas to ask: picture, then "Ask:" in blue and the question, at most two lines, 14.5 px on the phone. Tapping sends the question; the idea becomes a real chat card in "Now" and leaves "For you"; the next idea takes its place. Two taps must not send twice.
+- C3. The ideas are the existing new chat suggestions of the app (services/startScreenSuggestions.ts, defaultNewChatSuggestions.ts), only shown in this form. Take questions that fit two lines (about 40 characters); longer ones are not shown here. Picture: one emoji that fits the question on a soft colour from the file; if there is none, the app's own icon in white on the app's colour.
+- C4. Four ideas on the phone, up to eight on a laptop. Prepared things ("Prepared") stay in the same section and come first.
+
+### D. ONE QUICK QUESTION, "What do you like?"
+
+- D1. Later, not on the first screen: after the second finished chat or on the next visit, once. A normal card with the question mark and "One quick question"; its picture shows the six topics. It can be ignored, blocks nothing and disappears after a week or after "Skip"; then never again.
+- D2. Tapped: full view with six tiles, several can be chosen: Cooking, Trips, Learning, Work, Making things, Everyday life. Orange button "Show me ideas" with a tick, "Skip" beside it. Speaking works too.
+- D3. The answer only decides which ideas "For you" shows. Use the existing interest tags (demo_chats/interestTags.ts, guestSmartSelection.ts); stored like other settings, encrypted, changeable in Settings.
+- D4. Colours of the tiles: #ffd9cc, #d3ecd9, #cfd8fb, #e4e0d3, #f6d3e6, #fbe6b0. Emoji: 🍳 🧳 📚 💼 🎨 🏠.
+
+### Order
+
+1. B1 and B2 (small, visible every day). 2. C. 3. A with the full animation: M is the right one for it, after the opening of cards is smooth. 4. D last.
+
+The short list and the message bubbles stay first. No change to the current app, all texts through the normal translations, production untouched.
+
+
+### How it counts as done
+
+For A, send a real screen recording from dev (phone and laptop) plus pictures at 0.4, 4.1, 4.4, 5.5 and 8.6 s next to the same moments of the reference file (?t=...). The owner compares them. "The tests are green" is not enough here. If something cannot be built like the file, ask before changing the look.
