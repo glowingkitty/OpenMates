@@ -24,6 +24,8 @@ export const MAX_ENTRIES = 400;
 const MAX_CHARS = 6000;
 /** Raised when the way pictures are made changes; older entries are then made again. */
 const FORMAT = 4;
+/** Entries decrypted at once when a page starts: about what one screen and its neighbours show. */
+const AT_ONCE = 24;
 
 /** A drawn picture, a real visual's embed, or the person's first message while the chat has neither. */
 export type KeptPicture = (
@@ -107,6 +109,26 @@ export async function keptPicture(chatId: string, version: number): Promise<{ pi
 	}
 	rows.put({ ...row, used: Date.now() });
 	return { picture: JSON.parse(plain) as KeptPicture, current: row.version === versionOf(version) };
+}
+
+/**
+ * Hands over every kept picture of this account at the start of a page, the last seen ones first,
+ * so that a card can have its picture from its first moment on. Reads only this device; stops when
+ * the account changes. Whether a picture is still of the chat's newest version is checked later.
+ */
+export async function eachKept(show: (chatId: string, picture: KeptPicture) => void): Promise<void> {
+	const epoch = getWorkspaceCacheEpoch();
+	const rows = ((await done((await store('readonly')).index('used').getAll())) as Row[])
+		.filter((row) => row.version.startsWith(`${FORMAT}:`))
+		.reverse();
+	for (let at = 0; at < rows.length; at += AT_ONCE) {
+		const some = rows.slice(at, at + AT_ONCE);
+		const plain = await Promise.all(some.map((row) => decryptWithMasterKey(row.data)));
+		if (epoch !== getWorkspaceCacheEpoch()) return;
+		plain.forEach((text, i) => {
+			if (text) show(some[i].id, JSON.parse(text) as KeptPicture);
+		});
+	}
 }
 
 /** Gives a kept picture another colour, for the next visit. Its version of the chat stays. */

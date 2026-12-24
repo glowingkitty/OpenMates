@@ -3,8 +3,9 @@
 /**
  * A brand new chat started from the timeline: the typed question is sent, and its card shows it as
  * the person's message in a bubble. The answer arrives, and the card carries the chat's title. An
- * answer of plain words is no picture, so the bubble stays, on the next visit too. One place for the whole way of a new chat: checks of
- * sending, of the opened chat and of the card's place belong here too.
+ * answer of plain words is no picture, so the bubble stays, on the next visit too, where it is on
+ * the card from the first look on. One place for the whole way of a new chat: checks of sending,
+ * of the opened chat and of the card's place belong here too.
  */
 export {};
 import type { Page, TestInfo } from '@playwright/test';
@@ -27,6 +28,40 @@ async function openTimeline(page: Page): Promise<void> {
 	await page.goto('/dev/timeline');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
 }
+
+interface FirstLook {
+	/** Cards on the screen in the first frame that has any, and which picture each has. */
+	cards: { id: string; picture: string | null; height: number }[];
+	/** From the start of the page to that frame, and to the frame in which every card has its picture. */
+	cardsMs: number;
+	picturesMs: number;
+}
+
+/** From the next page on: notes what the cards show in the first frame they are painted in. */
+const noteFirstLook = async (page: Page): Promise<void> => {
+	await page.addInitScript(() => {
+		const look = (): void => {
+			const cards = [...document.querySelectorAll('[data-testid="tl-card"]')].flatMap((card) => {
+				const box = card.getBoundingClientRect();
+				const pic = card.querySelector('[data-testid="tl-card-pic"]');
+				if (!pic || box.width === 0 || box.bottom <= 0 || box.top >= innerHeight) return [];
+				return [{ id: card.getAttribute('data-card-id') ?? '', picture: pic.getAttribute('data-picture'), height: Math.round(box.height) }];
+			});
+			const page = window as unknown as { firstLook?: FirstLook };
+			if (cards.length > 0) page.firstLook ??= { cards, cardsMs: performance.now(), picturesMs: 0 };
+			if (page.firstLook && cards.every((card) => card.picture)) {
+				page.firstLook.picturesMs = performance.now();
+				return;
+			}
+			requestAnimationFrame(look);
+		};
+		requestAnimationFrame(look);
+	});
+};
+const firstLook = async (page: Page): Promise<FirstLook> => {
+	await page.waitForFunction(() => (window as unknown as { firstLook?: FirstLook }).firstLook?.picturesMs, undefined, { timeout: 45_000 });
+	return page.evaluate(() => (window as unknown as { firstLook: FirstLook }).firstLook);
+};
 
 const cardIds = (page: Page): Promise<(string | null)[]> =>
 	page.getByTestId('tl-card').evaluateAll((cards: Element[]) => cards.map((card) => card.getAttribute('data-card-id')));
@@ -98,8 +133,17 @@ for (const [screen, size] of SCREENS) {
 			expect([now?.width, now?.height], 'the picture area keeps its size').toEqual([waitingBox?.width, waitingBox?.height]);
 		});
 		await test.step('it is still there on the next visit', async () => {
+			await noteFirstLook(page);
 			await openTimeline(page);
+			const { cards, cardsMs, picturesMs } = await firstLook(page);
+			console.log(`[new-chat] ${screen}: ${cards.length} cards after ${Math.round(cardsMs)} ms, all pictures after ${Math.round(picturesMs)} ms`);
+			expect(cards.length, 'cards on the screen at the first look').toBeGreaterThan(0);
+			expect(cards.filter((c) => !c.picture), 'a kept picture is on its card from the first look on').toEqual([]);
 			await expectWhole('next visit');
+			for (const { id: seen, height } of cards) {
+				const box = await page.locator(`[data-testid="tl-card"][data-card-id="${seen}"]`).first().boundingBox();
+				expect(Math.abs((box?.height ?? 0) - height), `the card keeps its height: ${seen}`).toBeLessThanOrEqual(1);
+			}
 		});
 	});
 }

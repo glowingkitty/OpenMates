@@ -27,7 +27,7 @@ import { resultPicture } from '../pictures/results/resultPicture';
 import { onAccountChange } from './accountScope';
 import { chatLook } from './cards.svelte';
 import { hiddenNames, latestMessages, ownMessages, queued } from './chatContent';
-import { keepPicture, keepTint, keptPicture, type KeptPicture } from './pictureStore';
+import { eachKept, keepPicture, keepTint, keptPicture, type KeptPicture } from './pictureStore';
 
 /** Distance to the view from which on a card is looked at: two screens. */
 const NEAR = '200% 0px';
@@ -145,6 +145,19 @@ function release(e: Entry): void {
 	e.owner = null;
 }
 
+/** What was kept stands on a card from its first moment on; the look at the chat then checks it. */
+function showKept(chatId: string, kept: KeptPicture): void {
+	if ('real' in kept || shown.has(chatId) || drawn.has(chatId) || firstWords.has(chatId)) return;
+	if (kept.tint && !tints.has(chatId)) tints.set(chatId, kept.tint);
+	if ('drawn' in kept) drawn.set(chatId, kept.drawn);
+	else firstWords.set(chatId, kept.message);
+}
+const readKept = (): void => {
+	eachKept(showKept).catch((error) => console.warn('[timeline] The kept card pictures could not be read ahead', error));
+};
+// Beside the list of chats, not after it.
+if (typeof indexedDB !== 'undefined') readKept();
+
 /** Nothing of an account stays when it signs out or the workspace changes. */
 function clearAll(): void {
 	generation += 1;
@@ -174,6 +187,7 @@ function clearAll(): void {
 /** The page learned whose it is: what is shown stays, and a look that was under way starts again. */
 function lookAgain(): void {
 	generation += 1;
+	readKept();
 	for (const e of entries.values()) {
 		if (!e.busy) continue;
 		e.busy.abort();

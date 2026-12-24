@@ -200,7 +200,8 @@ Order for the picture of a chat, all on the device from decrypted content:
 3. latest answer, drawn (`pictures/answer/`): `answerPicture(markdown, tint): DrawnPicture`;
    a chat without an answer: `questionPicture(text, tint): DrawnPicture`.
 
-`data/cardPictures.svelte.ts` chooses, `timeline/CardPic.svelte` shows. One renderer,
+`data/cardPictures.svelte.ts` chooses, `timeline/CardPic.svelte` shows. Kept pictures are read
+once at page start (`eachKept`), so drawn ones and bubbles stand on a card from its first moment. One renderer,
 `pictures/DrawnPic.svelte`, draws every `DrawnPicture`; its size follows the card (container units).
 
 `Now` always holds a card when the account has chats: newest that needs input, else newest
