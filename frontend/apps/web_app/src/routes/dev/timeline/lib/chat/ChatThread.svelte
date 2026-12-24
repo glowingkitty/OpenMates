@@ -138,7 +138,7 @@
 		if (!box) return first && el.scrollHeight - spaceAbove - spaceBelow < el.clientHeight + PADDING ? 'above' : null;
 		// The picture stands `ABOVE` below the upper edge; what follows it fills the rest of the screen.
 		// Exactly what is seen and nothing more: every further message makes the glide start later.
-		if (first && box.offsetTop - gapAbove() < ABOVE + PADDING) return 'above';
+		if (first && heightAbove() < ABOVE + PADDING) return 'above';
 		return !endBuilt && end.offsetTop - box.offsetTop < el.clientHeight - ABOVE ? 'below' : null;
 	}
 	/** What stands below the newest message is drawn once that message is. */
@@ -181,6 +181,8 @@
 	});
 	const unknownIn = (m: ThreadMessage): boolean => writtenEmbeds(m.content).some((id) => !looks[id]);
 	const unread = $derived(built.some((m) => m.role === 'assistant' && unknownIn(m)));
+	/** Where the picture stands that was there first; everything before it is an earlier message. */
+	const firstAt = $derived(Math.max(0, items.findIndex((i) => i.place === 'first')));
 	const newestPlace = $derived(items.findLast((i) => i.place)?.id);
 
 	/** The answers' words by message id; read again when an embed of this chat arrives. */
@@ -220,8 +222,19 @@
 	const SIDE = 18;
 	let box = $state<HTMLElement>();
 	let end = $state<HTMLElement>();
+	/**
+	 * While the chat opens, the earlier messages stand on the lower edge of a room of a set height and
+	 * grow upwards out of it. So nothing below moves when one of them changes its size, not even in the
+	 * frame before the chat hears of it.
+	 */
+	let earlier = $state<HTMLElement>();
+	let room = $state(0);
+	/** How much taller they are than their room as drawn now. */
+	const outgrown = (): number => (earlier && holds() ? earlier.offsetHeight - (earlier.parentElement?.offsetHeight ?? 0) : 0);
+	/** What stands above the picture, without the spacer. */
+	const heightAbove = (): number => (box ? box.offsetTop - gapAbove() + outgrown() : 0);
 	/** Until the user scrolls or something new is said, the picture keeps its place on the screen. */
-	let opening = true;
+	let opening = $state(true);
 	let placedAt = 0;
 	// There from the first frame when a picture opens; measured again as soon as something stands above it.
 	let spaceAbove = $state(untrack(() => (picture ? ABOVE - PADDING : 0)));
@@ -233,8 +246,9 @@
 	/** Puts the picture where it was in the first moment, whatever has arrived above or below it. */
 	function place(): void {
 		if (!el || !box || !end) return;
-		const gap = gapAbove();
-		const top = box.offsetTop - gap;
+		const gap = gapAbove() - outgrown();
+		const top = heightAbove();
+		room = earlier?.offsetHeight ?? 0;
 		spaceAbove = Math.max(0, ABOVE - top);
 		const target = Math.max(0, top - ABOVE);
 		spaceBelow = Math.max(0, target + el.clientHeight - (end.offsetTop - gap) - spaceAbove);
@@ -443,8 +457,9 @@
 				size = -1;
 				return next();
 			}
-			rests = el.scrollHeight === size ? rests + 1 : 0;
-			size = el.scrollHeight;
+			const now = el.scrollHeight + outgrown();
+			rests = now === size ? rests + 1 : 0;
+			size = now;
 			// Earlier messages of a chat shorter than the screen come above the shown ones.
 			const filled = !!box || !thread.hasOlder || !tooShort(el);
 			if ((known && filled && (moving || rests >= 2)) || performance.now() >= latest) show();
@@ -493,8 +508,8 @@
 		await frame();
 		while (live() && el && !busy) {
 			const at = thread.messages.findIndex((m) => m.id === built[0]?.id);
-			const room = box ? box.offsetTop - gapAbove() - ABOVE : el.scrollTop;
-			if (at <= 0 || room >= NEAR) break;
+			const hidden = box ? heightAbove() - ABOVE : el.scrollTop;
+			if (at <= 0 || hidden >= NEAR) break;
 			width = el.clientWidth - 2 * SIDE;
 			const next = thread.messages[at - 1];
 			sizing = next.id;
@@ -503,7 +518,7 @@
 			let size = -1;
 			for (let rests = 0; rests < 3 && live() && performance.now() < until; ) {
 				await frame();
-				const now = el?.querySelector<HTMLElement>(':scope > .sizing')?.offsetHeight ?? 0;
+				const now = el?.querySelector<HTMLElement>('.sizing')?.offsetHeight ?? 0;
 				// What a preview in its words is decides whether it stands there.
 				rests = now === size && !(next.role === 'assistant' && unknownIn(next)) ? rests + 1 : 0;
 				size = now;
@@ -538,7 +553,7 @@
 		const later = known > 0 && thread.messages.length > known && last?.role === 'user';
 		if (thread.loaded) known = thread.messages.length;
 		if (!busy && !later) return;
-		if (opening) stuckToEnd = true;
+		if (untrack(() => opening)) stuckToEnd = true;
 		opening = false;
 	});
 
@@ -550,6 +565,7 @@
 		const sizes = new ResizeObserver(settle);
 		sizes.observe(el);
 		for (const child of el.children) if (!child.classList.contains('gap')) sizes.observe(child);
+		if (earlier) sizes.observe(earlier);
 		return () => sizes.disconnect();
 	});
 
@@ -603,7 +619,7 @@
 		{#if first}<AnswerPlace {...shared} base bind:el={box} />{:else}<AnswerPlace {...shared} base={false} />{/if}
 	{/snippet}
 
-	{#each items as { id, message: m, place: isPlace } (id)}
+	{#snippet row({ id, message: m, place: isPlace }: Item)}
 		{#if isPlace || !m}
 			{@render answerPlace(id, m, isPlace === 'first')}
 		{:else if m.role === 'user'}
@@ -636,7 +652,16 @@
 				{/if}
 			</div>
 		{/if}
-	{/each}
+	{/snippet}
+
+	{#if firstAt > 0}
+		<div class="room" style:height={opening ? `${room}px` : undefined}>
+			<div class="earlier" bind:this={earlier}>
+				{#each items.slice(0, firstAt) as item (item.id)}{@render row(item)}{/each}
+			</div>
+		</div>
+	{/if}
+	{#each items.slice(firstAt) as item (item.id)}{@render row(item)}{/each}
 
 	{#if endBuilt}
 		{#if busy}
@@ -713,7 +738,19 @@
 	.th:not(.waits) > :global(*) {
 		transition: opacity 0.16s ease-out;
 	}
-	.th > .sizing {
+	.room {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+	}
+	.earlier {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	.sizing {
 		position: fixed;
 		top: 0;
 		left: 0;
