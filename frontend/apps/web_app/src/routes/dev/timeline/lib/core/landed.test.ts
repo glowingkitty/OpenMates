@@ -1,5 +1,5 @@
 // contract-test-file: tooling
-/** `landed()` resolves in every case: nobody waits for a transition that never reports its end. */
+/** `landed()` resolves in every case, and an opening screen holds a glide up for a short time only. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Nav = typeof import('./nav.svelte');
@@ -10,6 +10,8 @@ interface FakeTransition {
 	fail: (reason: unknown) => void;
 }
 let started: FakeTransition[];
+/** What the browser waits for before it takes the new picture. */
+let built: boolean[];
 let nav: Nav;
 
 function startViewTransition(change: () => Promise<void>): Partial<ViewTransition> {
@@ -21,7 +23,8 @@ function startViewTransition(change: () => Promise<void>): Partial<ViewTransitio
 	});
 	started.push({ end, fail });
 	// The browser applies the change after it has taken the old picture, never within the call.
-	const updateCallbackDone = Promise.resolve().then(change).then(() => undefined);
+	const turn = built.push(false) - 1;
+	const updateCallbackDone = Promise.resolve().then(change).then(() => void (built[turn] = true));
 	return { finished, updateCallbackDone, ready: Promise.resolve(undefined) };
 }
 
@@ -44,6 +47,7 @@ beforeEach(async () => {
 	vi.spyOn(console, 'warn').mockImplementation(() => {});
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	started = [];
+	built = [];
 	// These tests run without the Svelte compiler; plain values are enough for what is checked here.
 	vi.stubGlobal('$state', (value: unknown) => value);
 	browser({ transitions: true, reduced: false });
@@ -125,5 +129,73 @@ describe('landed', () => {
 		asked();
 		await pass(0);
 		expect(vi.getTimerCount()).toBe(0);
+	});
+});
+
+describe('holdGlide', () => {
+	const noted = vi.fn();
+	/** Opens a card whose screen asks the glide to wait. */
+	function openHeld(until: Promise<void>): { asked: boolean } {
+		const state = { asked: false };
+		nav.go({ open: { kind: 'card', id: 'bridge', mode: 'chat' } }, { also: () => (state.asked = nav.holdGlide(until, noted)) });
+		return state;
+	}
+	beforeEach(() => noted.mockReset());
+
+	it('starts the glide as soon as the first words stand', async () => {
+		let stand = (): void => {};
+		const state = openHeld(new Promise((resolve) => (stand = resolve)));
+		await pass(60);
+		expect(state.asked).toBe(true);
+		expect(built).toEqual([false]);
+		stand();
+		await pass(0);
+		expect(built).toEqual([true]);
+		expect(noted).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('starts it without them when they take too long, and says so first', async () => {
+		const calls: { ms: number; built: boolean[] }[] = [];
+		const tapped = performance.now();
+		noted.mockImplementation(() => void calls.push({ ms: performance.now() - tapped, built: [...built] }));
+		openHeld(new Promise(() => {}));
+		await pass(149);
+		expect(built).toEqual([false]);
+		await pass(1);
+		expect(calls).toEqual([{ ms: 150, built: [false] }]);
+		expect(built).toEqual([true]);
+	});
+
+	it('holds up neither the next glide nor one that is already on its way', async () => {
+		openHeld(new Promise(() => {}));
+		await pass(150);
+		expect(nav.holdGlide(new Promise(() => {}), noted)).toBe(false);
+		nav.back();
+		await pass(0);
+		expect(built).toEqual([true, true]);
+	});
+
+	it('does not wait without a glide', () => {
+		browser({ transitions: true, reduced: true });
+		expect(openHeld(new Promise(() => {})).asked).toBe(false);
+	});
+});
+
+describe('beforeCardOpens', () => {
+	it('is called at the tap, before the glide, and not when a card is open already', () => {
+		const calls: { id: string; started: number }[] = [];
+		const end = nav.beforeCardOpens((id) => calls.push({ id, started: started.length }));
+		nav.go({ view: 'timeline' });
+		expect(calls).toEqual([]);
+		nav.openCard('bridge');
+		expect(calls).toEqual([{ id: 'bridge', started: 1 }]);
+		Object.assign(nav.nav, { open: { kind: 'card', id: 'bridge', mode: 'chat' } });
+		nav.openChatOf('thanks');
+		expect(calls).toHaveLength(1);
+		Object.assign(nav.nav, { open: null });
+		end();
+		nav.openCard('bridge');
+		expect(calls).toHaveLength(1);
 	});
 });

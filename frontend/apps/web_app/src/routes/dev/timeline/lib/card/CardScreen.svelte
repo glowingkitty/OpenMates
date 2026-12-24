@@ -13,7 +13,7 @@
 	import { SEND_CHAT_MESSAGE_EVENT } from '@openmates/ui/src/components/embeds/slides/slidesTemplateUse';
 	import Glyph from '../core/Glyph.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
-	import { back, backPlace, go, nav } from '../core/nav.svelte';
+	import { back, backPlace, beforeCardOpens, go, nav } from '../core/nav.svelte';
 	import { screenOf } from '../core/screenOf';
 	import { VISUAL_KINDS, type CardPicture, type QuestionChoice, type TimelineCard } from '../core/types';
 	import ChatThread from '../chat/ChatThread.svelte';
@@ -73,6 +73,14 @@
 	/** Chat cards use the chat id as card id, so a link to an older chat works before it is listed. */
 	const chatId = $derived(known ? (known.chatId ?? null) : openId);
 
+	/** Read from the tap on: the messages arrive while the screen is still being built. */
+	onMount(() =>
+		beforeCardOpens((id) => {
+			const listed = cards?.cardById(id);
+			const chat = listed ? listed.chatId : id;
+			if (chat) openThread(chat, true);
+		})
+	);
 	$effect(() => {
 		const id = chatId;
 		untrack(() => (id ? openThread(id) : closeThread()));

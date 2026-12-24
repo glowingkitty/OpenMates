@@ -350,13 +350,21 @@ function listen(chatId: string, gen: number): () => void {
 	};
 }
 
-/** Shows the chat behind a card; calling it again with the same id only refreshes. */
-export function openThread(chatId: string): void {
+/** Opened at the tap; the screen that asks for the same chat a moment later finds it being read. */
+let ahead = false;
+
+/**
+ * Shows the chat behind a card; calling it again with the same id only refreshes. `early` is the
+ * call at the tap, before the screen exists: the screen's own first call then reads nothing twice.
+ */
+export function openThread(chatId: string, early = false): void {
 	if (thread.chatId === chatId) {
-		void reload(chatId, generation);
+		if (!ahead) void reload(chatId, generation);
+		ahead = false;
 		return;
 	}
 	closeThread();
+	ahead = early;
 	generation += 1;
 	thread.chatId = chatId;
 	// The app's services load missing embeds, resolve embed links and fetch waiting messages
@@ -372,6 +380,7 @@ export function closeThread(): void {
 	unlisten = null;
 	if (thread.chatId && activeChatStore.get() === thread.chatId) activeChatStore.setWithoutHashUpdate(activeBefore);
 	activeBefore = null;
+	ahead = false;
 	generation += 1;
 	unsaved.clear();
 	paged.clear();

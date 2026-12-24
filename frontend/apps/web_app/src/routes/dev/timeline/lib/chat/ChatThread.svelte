@@ -16,7 +16,7 @@
 	import { embedStore, ReadOnlyMessage, text } from '@repo/ui';
 	import Glyph from '../core/Glyph.svelte';
 	import type { CardPicture, DonePoint, TimelineCard } from '../core/types';
-	import { cardName, landed, openChatOf } from '../core/nav.svelte';
+	import { cardName, holdGlide, landed, openChatOf } from '../core/nav.svelte';
 	import type { AnswerSource } from '../card/answered';
 	import { setBarSmall } from '../input/inputState.svelte';
 	import { activityLine, appName, helperChats, tellsSteps, type HelperChat } from './activity';
@@ -104,6 +104,46 @@
 	let arrived = $state(false);
 	void landed().then(() => (arrived = true));
 
+	/** The glide waits a moment for the messages seen first, so that they come with the picture. */
+	let firstStand: () => void = () => undefined;
+	let holding = $state(holdGlide(new Promise((resolve) => (firstStand = resolve)), tooLate));
+	/** Only the messages that fill the screen are built first; the others follow out of sight once those are seen. */
+	let begun = $state(untrack(() => holding));
+	let all = $state(false);
+	/** An earlier message that gets its size out of the list, unseen, and the width it will have there. */
+	let sizing = $state<string>();
+	let width = $state(0);
+	/** How many of them: before the picture, and from the picture on. Without a picture only the last ones count. */
+	let countAbove = $state(1);
+	let countBelow = $state(1);
+	function tooLate(): void {
+		holding = false;
+		// What is built already stays and is shown as soon as it rests; nothing new is built on the way.
+		if (built.length === 0) begun = false;
+	}
+
+	/** The messages built now: none, those seen first (around the picture, else the last ones), or all. */
+	const built = $derived.by((): ThreadMessage[] => {
+		if (all) return thread.messages;
+		if (!begun && !arrived) return [];
+		const at = picture ? thread.messages.findIndex((m) => m.id === anchor) : -1;
+		if (at < 0) return thread.messages.slice(-countAbove - countBelow);
+		return thread.messages.slice(Math.max(0, at - countAbove), at + countBelow);
+	});
+
+	/** Where the screen is not filled yet: above the picture (without one: at the top), below it, or nowhere. */
+	function missing(): 'above' | 'below' | null {
+		if (!el || !end || all) return null;
+		const first = thread.messages[0]?.id !== built[0]?.id;
+		if (!box) return first && el.scrollHeight - spaceAbove - spaceBelow < el.clientHeight + PADDING ? 'above' : null;
+		// The picture stands `ABOVE` below the upper edge; what follows it fills the rest of the screen.
+		// Exactly what is seen and nothing more: every further message makes the glide start later.
+		if (first && box.offsetTop - gapAbove() < ABOVE + PADDING) return 'above';
+		return !endBuilt && end.offsetTop - box.offsetTop < el.clientHeight - ABOVE ? 'below' : null;
+	}
+	/** What stands below the newest message is drawn once that message is. */
+	const endBuilt = $derived(built.at(-1)?.id === thread.messages.at(-1)?.id);
+
 	/** What the previews in the words are, by embed. */
 	let looks = $state.raw<Record<string, EmbedLook>>({});
 	/** What is left out of the words because it stands above them; it stays so when a newer result comes. */
@@ -127,8 +167,9 @@
 	const items = $derived.by((): Item[] => {
 		const all: Item[] = [];
 		let first = false;
-		for (const m of arrived ? thread.messages : []) {
-			if (m.role === 'assistant' && m.id !== beside) {
+		for (const m of built) {
+			// While a message only gets its size, nothing of it stands in the list.
+			if (m.role === 'assistant' && m.id !== beside && m.id !== sizing) {
 				const isFirst = m.id === anchor;
 				first ||= isFirst;
 				all.push(isFirst ? { id: 'picture', message: m, place: 'first' } : { id: `p:${m.id}`, message: m, place: 'more' });
@@ -139,7 +180,7 @@
 		return all;
 	});
 	const unknownIn = (m: ThreadMessage): boolean => writtenEmbeds(m.content).some((id) => !looks[id]);
-	const unread = $derived(thread.messages.some((m) => m.role === 'assistant' && unknownIn(m)));
+	const unread = $derived(built.some((m) => m.role === 'assistant' && unknownIn(m)));
 	const newestPlace = $derived(items.findLast((i) => i.place)?.id);
 
 	/** The answers' words by message id; read again when an embed of this chat arrives. */
@@ -176,6 +217,7 @@
 	const ABOVE = 92;
 	/** The chat's own upper padding (`.th`). */
 	const PADDING = 8;
+	const SIDE = 18;
 	let box = $state<HTMLElement>();
 	let end = $state<HTMLElement>();
 	/** Until the user scrolls or something new is said, the picture keeps its place on the screen. */
@@ -185,13 +227,17 @@
 	let spaceAbove = $state(untrack(() => (picture ? ABOVE - PADDING : 0)));
 	let spaceBelow = $state(0);
 
+	/** As drawn now: `spaceAbove` may already hold the next value. */
+	const gapAbove = (): number => (el?.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+
 	/** Puts the picture where it was in the first moment, whatever has arrived above or below it. */
 	function place(): void {
 		if (!el || !box || !end) return;
-		const top = box.offsetTop - spaceAbove;
+		const gap = gapAbove();
+		const top = box.offsetTop - gap;
 		spaceAbove = Math.max(0, ABOVE - top);
 		const target = Math.max(0, top - ABOVE);
-		spaceBelow = Math.max(0, target + el.clientHeight - (end.offsetTop - spaceAbove) - spaceAbove);
+		spaceBelow = Math.max(0, target + el.clientHeight - (end.offsetTop - gap) - spaceAbove);
 		void tick().then(() => {
 			if (!el || !opening) return;
 			el.scrollTop = target;
@@ -293,8 +339,8 @@
 	/** Earlier messages go above the shown ones, which stay where they are. */
 	let firstShown: string | undefined;
 	$effect.pre(() => {
-		const first = thread.messages[0]?.id;
-		const grewAbove = !!firstShown && first !== firstShown && thread.messages.some((m) => m.id === firstShown);
+		const first = built[0]?.id;
+		const grewAbove = !!firstShown && first !== firstShown && built.some((m) => m.id === firstShown);
 		firstShown = first;
 		if (!el || !grewAbove || stuckToEnd || holds()) return;
 		const list = el;
@@ -312,6 +358,7 @@
 	$effect(() => {
 		void thread.messages.length;
 		void thread.hasOlder;
+		void built.length;
 		void shown;
 		void readOn();
 	});
@@ -322,7 +369,7 @@
 		if (reading || !arrived) return;
 		reading = true;
 		try {
-			while (el && thread.hasOlder && (tooShort(el) || (shown && !holds() && !stuckToEnd && el.scrollTop < 200))) {
+			while (el && thread.hasOlder && built.length === thread.messages.length && (tooShort(el) || (shown && !holds() && !stuckToEnd && el.scrollTop < 200))) {
 				if (!(await loadOlder())) return;
 				await tick();
 			}
@@ -379,7 +426,7 @@
 
 	// Shows the messages once they are all there and their size has come to rest.
 	$effect(() => {
-		if (shown || !thread.loaded || !arrived) return;
+		if (shown || !thread.loaded || !(arrived || begun)) return;
 		const known = ready && !unread;
 		latest ||= Math.max(tapped + SHOW_AT_LATEST_MS, performance.now() + REST_AT_LATEST_MS);
 		const moving = busy;
@@ -387,15 +434,89 @@
 		let rests = 0;
 		const look = (): void => {
 			if (!el) return;
+			const where = performance.now() < latest ? missing() : null;
+			if (where) {
+				// On the way nothing is built; this starts again when the picture has landed.
+				if (!holding && !arrived) return;
+				if (where === 'above') countAbove += 1;
+				else countBelow += 1;
+				size = -1;
+				return next();
+			}
 			rests = el.scrollHeight === size ? rests + 1 : 0;
 			size = el.scrollHeight;
 			// Earlier messages of a chat shorter than the screen come above the shown ones.
 			const filled = !!box || !thread.hasOlder || !tooShort(el);
 			if ((known && filled && (moving || rests >= 2)) || performance.now() >= latest) show();
+			else next();
+		};
+		let frame = 0;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		// No frame is drawn while the glide waits, so the size is read again without one.
+		const next = (): void => {
+			if (holding) timer = setTimeout(look, 0);
 			else frame = requestAnimationFrame(look);
 		};
-		let frame = requestAnimationFrame(look);
-		return () => cancelAnimationFrame(frame);
+		next();
+		return () => {
+			clearTimeout(timer);
+			cancelAnimationFrame(frame);
+		};
+	});
+
+	/** Earlier messages within this distance above the view build their words at once; those further up wait until they come near. */
+	const NEAR = 600;
+	/** An earlier message is waited for this long to reach its size. */
+	const SIZE_AT_LATEST_MS = 600;
+	const frame = (): Promise<number> => new Promise((resolve) => requestAnimationFrame(resolve));
+
+	/** Changes the list above what is seen; that keeps its place in the very same frame. */
+	async function insertAbove(change: () => void): Promise<void> {
+		if (!el) return change();
+		const fromEnd = el.scrollHeight - el.scrollTop;
+		change();
+		await tick();
+		if (!el) return;
+		if (holds() || stuckToEnd) settle();
+		else {
+			el.scrollTop = el.scrollHeight - fromEnd;
+			remember(el.scrollTop);
+		}
+	}
+
+	/**
+	 * The others, once the first ones have been drawn. A message still grows while it is built, and
+	 * when something inside it measures itself, the chat learns of that only a frame later: what is
+	 * seen would jump for that frame. So the near ones get their size out of the list, one by one.
+	 */
+	async function addOthers(live: () => boolean): Promise<void> {
+		await frame();
+		while (live() && el && !busy) {
+			const at = thread.messages.findIndex((m) => m.id === built[0]?.id);
+			const room = box ? box.offsetTop - gapAbove() - ABOVE : el.scrollTop;
+			if (at <= 0 || room >= NEAR) break;
+			width = el.clientWidth - 2 * SIDE;
+			const next = thread.messages[at - 1];
+			sizing = next.id;
+			countAbove += 1;
+			const until = performance.now() + SIZE_AT_LATEST_MS;
+			let size = -1;
+			for (let rests = 0; rests < 3 && live() && performance.now() < until; ) {
+				await frame();
+				const now = el?.querySelector<HTMLElement>(':scope > .sizing')?.offsetHeight ?? 0;
+				// What a preview in its words is decides whether it stands there.
+				rests = now === size && !(next.role === 'assistant' && unknownIn(next)) ? rests + 1 : 0;
+				size = now;
+			}
+			await insertAbove(() => (sizing = undefined));
+		}
+		if (live()) await insertAbove(() => (all = true));
+	}
+	$effect(() => {
+		if (all || !shown || !arrived) return;
+		let current = true;
+		untrack(() => void addOthers(() => current));
+		return () => (current = false);
 	});
 
 	function show(): void {
@@ -403,6 +524,11 @@
 		// Without a picture there is nothing to hold in place.
 		if (!box) opening = false;
 		shown = true;
+		if (!holding) return;
+		holding = false;
+		// The browser reports sizes only with the next frame; the glide needs the final places now.
+		settle();
+		void tick().then(tick).then(firstStand);
 	}
 
 	// A question that is sent or answered now: the chat follows the newest words.
@@ -482,12 +608,12 @@
 			{@render answerPlace(id, m, isPlace === 'first')}
 		{:else if m.role === 'user'}
 			{@const said = withoutPictures(m.content)}
-			<div class="me" class:shows={pictures[m.id]?.length > 0} data-testid="tl-msg-user">
+			<div class="me" class:sizing={m.id === sizing} style:--w="{width}px" class:shows={pictures[m.id]?.length > 0} data-testid="tl-msg-user">
 				{@render messagePictures(m)}
 				{#if said}<ReadOnlyMessage content={said} role="user" chatId={thread.chatId ?? ''} selectable on:message-embed-click={(e) => openResultMenu(e.detail, m.id)} />{/if}
 			</div>
 		{:else if m.role === 'assistant'}
-			<div class="said">
+			<div class="said" class:sizing={m.id === sizing} style:--w="{width}px">
 				{@render stepsLine(m)}
 				{#if answers[m.id]}
 					<div class="ai" data-testid="tl-msg-assistant" data-streaming={m.streaming}>
@@ -512,49 +638,51 @@
 		{/if}
 	{/each}
 
-	{#if busy}
-		<p class="sk wk" data-testid="tl-chat-working">{S.working}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
-	{/if}
+	{#if endBuilt}
+		{#if busy}
+			<p class="sk wk" data-testid="tl-chat-working">{S.working}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
+		{/if}
 
-	{#if doneMeans && doneMeans.length > 0}
-		<b class="dml">{S.doneMeans}</b>
-		<div class="dm" data-testid="tl-done-means">
-			{#each doneMeans as p (p.text)}
-				<div>
-					{#if p.checked}
-						<span class="tick"><Glyph name="ck" size={13} width={3.2} /></span>
-					{:else}
-						<span class="op"></span>
-					{/if}
-					{p.text}
-				</div>
-			{/each}
-		</div>
-	{/if}
-
-	{#if helpers.length > 0}
-		<button class="sk hl" aria-expanded={showHelpers} data-testid="tl-helpers" onclick={() => (showHelpers = !showHelpers)}>
-			{helpers.length === 1 ? S.helper : S.helpers(helpers.length)}
-		</button>
-		{#if showHelpers}
-			<div class="fu">
-				{#each helpers as h (h.id)}
-					<button data-testid="tl-helper" onclick={() => openChatOf(h.id)}>{h.title || S.helperUntitled}</button>
+		{#if doneMeans && doneMeans.length > 0}
+			<b class="dml">{S.doneMeans}</b>
+			<div class="dm" data-testid="tl-done-means">
+				{#each doneMeans as p (p.text)}
+					<div>
+						{#if p.checked}
+							<span class="tick"><Glyph name="ck" size={13} width={3.2} /></span>
+						{:else}
+							<span class="op"></span>
+						{/if}
+						{p.text}
+					</div>
 				{/each}
 			</div>
 		{/if}
-	{/if}
 
-	{#if newestAnswer && !busy}
-		<MessageActions message={newestAnswer} />
-	{/if}
+		{#if helpers.length > 0}
+			<button class="sk hl" aria-expanded={showHelpers} data-testid="tl-helpers" onclick={() => (showHelpers = !showHelpers)}>
+				{helpers.length === 1 ? S.helper : S.helpers(helpers.length)}
+			</button>
+			{#if showHelpers}
+				<div class="fu">
+					{#each helpers as h (h.id)}
+						<button data-testid="tl-helper" onclick={() => openChatOf(h.id)}>{h.title || S.helperUntitled}</button>
+					{/each}
+				</div>
+			{/if}
+		{/if}
 
-	{#if !busy && thread.followUps.length > 0}
-		<div class="fu" data-testid="tl-follow-ups">
-			{#each thread.followUps as f (f)}
-				<button data-testid="tl-follow-up" onclick={() => onFollowUp(f)}>{f}</button>
-			{/each}
-		</div>
+		{#if newestAnswer && !busy}
+			<MessageActions message={newestAnswer} />
+		{/if}
+
+		{#if !busy && thread.followUps.length > 0}
+			<div class="fu" data-testid="tl-follow-ups">
+				{#each thread.followUps as f (f)}
+					<button data-testid="tl-follow-up" onclick={() => onFollowUp(f)}>{f}</button>
+				{/each}
+			</div>
+		{/if}
 	{/if}
 	<div class="gap" bind:this={end} style:height="{spaceBelow}px" aria-hidden="true"></div>
 </div>
@@ -584,6 +712,19 @@
 	}
 	.th:not(.waits) > :global(*) {
 		transition: opacity 0.16s ease-out;
+	}
+	.th > .sizing {
+		position: fixed;
+		top: 0;
+		left: 0;
+		visibility: hidden;
+		pointer-events: none;
+	}
+	.said.sizing {
+		width: var(--w);
+	}
+	.me.sizing {
+		max-width: calc(var(--w) * 0.8);
 	}
 	/* The two spacers are not rows of the chat: they take no gap of their own. */
 	.gap {

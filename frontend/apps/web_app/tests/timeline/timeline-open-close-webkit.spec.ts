@@ -59,14 +59,17 @@ test('a card opens and closes in WebKit at iPhone and iPad size', async ({ page 
 				const cutOff: string[] = [];
 				own.on('pageerror', (error: Error) => {
 					const path = own.url().replace(BASE, '');
-					const leaving = step === LEAVING && path === '/' && / due to access control checks\.?$/.test(error.message.trim());
+					// "Context is stopped" is what WebKit says when the left page's own script is ended.
+					const cut = / due to access control checks\.?$|^Context is stopped$/;
+					const leaving = step === LEAVING && path === '/' && cut.test(error.message.trim());
+					if (leaving) console.log(`[open-close] cut off by leaving: ${error.message}`);
 					(leaving ? cutOff : errors).push(`${step}, ${path}: ${error.message} ${(error.stack ?? '').split('\n').slice(0, 3).join(' | ')}`);
 				});
 				const shoot = async (name: string): Promise<void> =>
 					testInfo.attach(`${device.name}-${name}`, { body: await own.screenshot(), contentType: 'image/png' });
 
-				// Signing in ends on the start page. Left while it still loads, WebKit reports its cut-off requests as errors.
-				await own.waitForLoadState('networkidle', { timeout: 60_000 });
+				// Signing in ends on the start page. Left while it still loads, WebKit reports its cut-off requests as errors:
+				// they are listed. What counts is the timeline and its first card.
 				step = LEAVING;
 				await own.goto(`${BASE}/dev/timeline?day=day&theme=light`);
 				await expect(own.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });

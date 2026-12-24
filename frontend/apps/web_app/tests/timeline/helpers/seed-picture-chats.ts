@@ -25,7 +25,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { storeFinishedChats } = require('./store-finished-chats');
 
-export type PictureKind = 'image' | 'video' | 'web' | 'chart' | 'map' | 'document' | 'image_search' | 'none';
+export type PictureKind = 'image' | 'flower' | 'video' | 'web' | 'chart' | 'map' | 'document' | 'image_search' | 'none';
 export interface PictureChat {
 	kind: PictureKind;
 	chatId: string;
@@ -37,7 +37,8 @@ export interface PictureChat {
 const WEB_APP = path.resolve(__dirname, '../..', '..');
 const PHOTO = path.join(WEB_APP, 'tests/fixtures/golden_gate_bridge.jpg');
 const PAGE_PICTURE = path.join(WEB_APP, 'static/store-examples/community-garden-budget-page-1.png');
-const MIME: Record<string, string> = { '.jpg': 'image/jpeg', '.png': 'image/png' };
+const FLOWER = path.join(WEB_APP, 'static/store-examples/community-garden-sunflower.webp');
+const MIME: Record<string, string> = { '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png' };
 
 interface Upload {
 	content_hash?: string;
@@ -86,7 +87,7 @@ const one = (type: string, appId: string, skillId: string, content: Record<strin
 	words
 });
 
-function results(photo: Upload, page: Upload): Record<Exclude<PictureKind, 'none'>, () => Result> {
+function results(photo: Upload, page: Upload, flower: Upload | null): Record<Exclude<PictureKind, 'none'>, () => Result> {
 	const keys = (u: Upload) => ({ s3_base_url: u.s3_base_url, aes_key: u.aes_key, aes_nonce: u.aes_nonce });
 	return {
 		image: () =>
@@ -94,6 +95,13 @@ function results(photo: Upload, page: Upload): Record<Exclude<PictureKind, 'none
 				type: 'image', app_id: 'images', skill_id: 'upload', filename: 'golden_gate_bridge.jpg',
 				content_hash: photo.content_hash, files: photo.files, vault_wrapped_aes_key: photo.vault_wrapped_aes_key, ...keys(photo)
 			}, 'The bridge in the evening light, seen from the south.'),
+		flower: () => {
+			if (!flower) throw new Error('The flower picture was not uploaded');
+			return one('image', 'images', 'upload', {
+				type: 'image', app_id: 'images', skill_id: 'upload', filename: 'sunflower.webp',
+				content_hash: flower.content_hash, files: flower.files, vault_wrapped_aes_key: flower.vault_wrapped_aes_key, ...keys(flower)
+			}, 'The sunflower is taller than the fence by now.');
+		},
 		video: () =>
 			one('video', 'videos', 'video', {
 				url: 'https://example.org/videos/morning-in-the-hills', video_id: null, title: 'Morning in the hills',
@@ -151,6 +159,7 @@ function results(photo: Upload, page: Upload): Record<Exclude<PictureKind, 'none
 
 const TEXTS: Record<PictureKind, [title: string, question: string, icon: string]> = {
 	image: ['Bridge at sunset', 'Show me the bridge at sunset', 'image'],
+	flower: ['Sunflower by the fence', 'Show me the sunflower by the fence', 'image'],
 	video: ['Film for a calm morning', 'Find me a calm film for the morning', 'video'],
 	web: ['Start a community garden', 'How do I start a community garden?', 'globe'],
 	chart: ['Where the budget goes', 'Draw a chart of my monthly budget', 'chart-pie'],
@@ -173,7 +182,7 @@ export async function seedPictureChats(
 ): Promise<PictureChat[]> {
 	const kinds = options.kinds ?? PICTURE_KINDS;
 	const now = Math.floor(Date.now() / 1000);
-	const make = results(await upload(page, PHOTO), await upload(page, PAGE_PICTURE));
+	const make = results(await upload(page, PHOTO), await upload(page, PAGE_PICTURE), kinds.includes('flower') ? await upload(page, FLOWER) : null);
 	const chats: FinishedChat[] = [];
 	const made: PictureChat[] = [];
 	kinds.forEach((kind, i) => {
@@ -190,4 +199,76 @@ export async function seedPictureChats(
 	});
 	await storeFinishedChats(page, chats);
 	return made;
+}
+
+const TABLE = `| Bed | Plant | Sow | Harvest | Water a week |
+| --- | --- | --- | --- | --- |
+| North | Peas | March | June | 12 l |
+| North | Lettuce | April | June | 15 l |
+| East | Carrots | April | August | 10 l |
+| East | Beetroot | May | September | 11 l |
+| South | Tomatoes | May | September | 25 l |
+| South | Basil | May | August | 8 l |
+| West | Pumpkin | May | October | 30 l |
+| West | Beans | May | August | 14 l |`;
+const CODE = `${FENCE}python
+from dataclasses import dataclass
+
+@dataclass
+class Bed:
+    name: str
+    litres: float
+
+def weekly_water(beds: list[Bed], rain_mm: float) -> dict[str, float]:
+    """Litres every bed still needs after the rain of the week."""
+    needed = {}
+    for bed in beds:
+        needed[bed.name] = max(0.0, bed.litres - rain_mm * 1.5)
+    return needed
+
+beds = [Bed("North", 27), Bed("East", 21), Bed("South", 33), Bed("West", 44)]
+for name, litres in weekly_water(beds, rain_mm=6).items():
+    print(f"{name}: {litres:.1f} l")
+${FENCE}`;
+const PLAN = `## The first season
+
+Start small: **four beds** are enough for eight people, and every bed has one person who looks after it.
+
+1. Test the soil in *February*, before anything is ordered.
+2. Build the beds in the first dry week of March.
+3. Sow the hardy plants first, the others after the last frost.
+
+> A bed that is too wide is walked on. Keep it below 1.2 metres.
+
+- Tools are shared and hang in the shed
+- Water comes from the roof, the tap is only the reserve`;
+
+/** One long chat as people have them: headings, lists, tables, code and several results, newest last. */
+export async function seedLongChat(page: Page): Promise<PictureChat> {
+	const make = results(await upload(page, PHOTO), await upload(page, PAGE_PICTURE), null);
+	const [image, web, video, chart, map, document] = [make.image(), make.web(), make.video(), make.chart(), make.map(), make.document()];
+	const said = (r: Result, more: string) => answer(r.embeds[0], `${r.words}\n\n${more}`);
+	const id = randomUUID();
+	const title = 'Garden for the whole street';
+	await storeFinishedChats(page, [
+		{
+			id, title, question: 'How do we start a garden for the whole street?', icon: 'image', category: 'general_knowledge',
+			at: Math.floor(Date.now() / 1000) - 30,
+			between: [
+				{ role: 'assistant', content: said(web, PLAN) },
+				{ role: 'user', content: 'What do we sow, and when?' },
+				{ role: 'assistant', content: said(chart, TABLE) },
+				{ role: 'user', content: 'Can you work out the water for me?' },
+				{ role: 'assistant', content: said(map, `${CODE}\n\nWith six millimetres of rain the west bed still needs the most.`) },
+				{ role: 'user', content: 'Is there a film about it?' },
+				{ role: 'assistant', content: said(video, PLAN) },
+				{ role: 'user', content: 'Write the budget as a document.' },
+				{ role: 'assistant', content: said(document, TABLE) },
+				{ role: 'user', content: 'And the picture from the south again, please, with the plan and the numbers.' }
+			],
+			answer: said(image, `${PLAN}\n\n${TABLE}\n\n${CODE}`),
+			embeds: [web, chart, map, video, document, image].flatMap((r) => r.embeds)
+		}
+	]);
+	return { kind: 'image', chatId: id, title, embedId: image.embeds[0].id };
 }

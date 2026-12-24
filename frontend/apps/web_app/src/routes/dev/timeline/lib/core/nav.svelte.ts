@@ -150,6 +150,39 @@ export async function landed(): Promise<void> {
 	clearTimeout(limit);
 }
 
+/** The glide starts this long after the tap at the latest, whether or not the opening screen is complete. */
+const GLIDE_AT_LATEST_MS = 150;
+/** True while the new screen is built and its picture is not taken yet. */
+let building = false;
+let held: { until: Promise<void>; late: () => void } | null = null;
+
+/**
+ * A screen that is being opened asks the glide to wait until its first words stand, so that they
+ * are part of the new picture. Returns false when no glide is about to start. `late` is called when
+ * the time is over first: the glide then starts without them. While it waits the browser draws no
+ * frame and reports no new sizes.
+ */
+export function holdGlide(until: Promise<void>, late: () => void): boolean {
+	if (!building) return false;
+	held = { until, late };
+	return true;
+}
+
+async function waitForHeld(tapped: number): Promise<void> {
+	const asked = held;
+	held = null;
+	if (!asked) return;
+	let limit: ReturnType<typeof setTimeout> | undefined;
+	const over = new Promise<'late'>((resolve) => {
+		limit = setTimeout(() => resolve('late'), Math.max(0, tapped + GLIDE_AT_LATEST_MS - performance.now()));
+	});
+	const first = await Promise.race([asked.until, over]);
+	clearTimeout(limit);
+	if (first !== 'late') return;
+	asked.late();
+	await tick();
+}
+
 /** True while a change is applied: a change inside a change belongs to the same transition. */
 let applying = false;
 
@@ -177,12 +210,19 @@ export function glide(change: () => void, card: string | null = null): void {
 		return;
 	}
 	const turn = ++glideCount;
+	const tapped = performance.now();
 	// Set before the start: the browser takes the old picture at the next frame, after Svelte has drawn the name.
 	gliding.card = card;
 	const transition = doc.startViewTransition(async () => {
-		apply(change);
-		// The new picture is taken when this ends, so Svelte must have drawn the new screen.
-		await tick();
+		building = true;
+		try {
+			apply(change);
+			// The new picture is taken when this ends, so Svelte must have drawn the new screen.
+			await tick();
+		} finally {
+			building = false;
+		}
+		await waitForHeld(tapped);
 	});
 	// A transition the browser gives up on (two elements with one name, a hidden
 	// tab) still applies the change; it only skips the animation. Say so once.
@@ -190,13 +230,13 @@ export function glide(change: () => void, card: string | null = null): void {
 	// change is applied, and rejects only when the change itself throws.
 	transition.updateCallbackDone.catch((error: unknown) => console.error('[timeline] a change of view failed', error));
 	transition.ready.catch((reason: unknown) => reportSkippedGlide(reason));
-	landing = transition.finished
+	const mine = transition.finished
 		.catch((reason: unknown) => reportSkippedGlide(reason))
 		.finally(() => {
-			if (turn !== glideCount) return;
-			gliding.card = null;
-			landing = null;
+			if (landing === mine) landing = null;
+			if (turn === glideCount) gliding.card = null;
 		});
+	landing = mine;
 }
 
 let skippedGlideReported = false;
@@ -208,6 +248,19 @@ function reportSkippedGlide(reason: unknown): void {
 
 const cardOf = (open: Open | undefined): string | null => (open?.kind === 'card' ? open.id : null);
 
+let cardOpens: ((id: string) => void) | null = null;
+
+/**
+ * `run` is called at the tap that opens a card, before anything is drawn, when no card or summary
+ * is open yet. What the card needs can be read while its screen is being built. Returns the end.
+ */
+export function beforeCardOpens(run: (id: string) => void): () => void {
+	cardOpens = run;
+	return () => {
+		if (cardOpens === run) cardOpens = null;
+	};
+}
+
 /**
  * Moves to another place; the current one is remembered for `back()`. `also` changes state outside
  * `nav` (a menu that closes) in the same transition.
@@ -217,6 +270,7 @@ export function go(patch: Partial<Place>, opts: { remember?: boolean; also?: () 
 		history.push(place());
 		historyChanges.count += 1;
 	}
+	if (patch.open?.kind === 'card' && !nav.open) cardOpens?.(patch.open.id);
 	glide(
 		() => {
 			Object.assign(nav, patch);
