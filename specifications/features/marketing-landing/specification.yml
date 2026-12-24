@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.marketing-landing
-version: 13
+version: 14
 status: draft
 title: Lightweight Public Website and Scrollable Landing Page
 summary: A lightweight standalone website owns the scrollable landing page, news, blog and legal content, and
@@ -45,7 +45,8 @@ assertions:
     10:00 a question, 14:00 drawing on a result, a gallery of results, 16:00 a workflow, upcoming events if there
     are any, 21:00 the end of the day, then what stays private, the devices and one closing question. A thin line at
     the left edge moves with the reading position and on wide screens shows the time of day of the section being
-    read; the page darkens towards the evening and follows the light or dark theme. Everything fits without sideways
+    read; the page darkens towards the evening and follows the light or dark theme. Pictures and films keep their
+    place while they load, so the page never moves under the reader. Everything fits without sideways
     scrolling from 320 pixels up, and every text and link is readable without JavaScript, in English and German.
     There is no app rail, example prompt or fixed message input.'
   depends_on:

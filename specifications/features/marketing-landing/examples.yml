@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.marketing-landing@13
+specification: feature.marketing-landing@14
 start_page:
 - id: one-day-from-morning-to-night
   assertion_ids: [marketing-landing.day-on-the-start-page]

@@ -65,7 +65,7 @@
         <div class="hr"><span class="hic"><Icon name="devices" width={2} /></span></div>
         <h2>{copy.devices.title}</h2>
         <p class="big">{copy.devices.text}</p>
-        <div class="dev"><div class="lp"><img src="/site/laptop-evening.webp" alt={copy.devices.laptop} loading="lazy" /></div><div class="ph"><img src="/site/dark.webp" alt={copy.devices.phone} loading="lazy" /></div></div>
+        <div class="dev"><div class="lp"><img src="/site/laptop-evening.webp" width="1800" height="1125" alt={copy.devices.laptop} loading="lazy" /></div><div class="ph"><img src="/site/dark.webp" width="780" height="1688" alt={copy.devices.phone} loading="lazy" /></div></div>
       </div></section>
       {#if appBetaLive}
         <section class="mo ap" id="get-the-app" aria-labelledby="get-the-app-title" data-testid="landing-get-the-app-section"><div class="in">

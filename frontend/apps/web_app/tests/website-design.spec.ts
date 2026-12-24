@@ -73,6 +73,26 @@ for (const [device, width, height] of [['small phone', 320, 640], ['phone', 390,
   });
 }
 
+// contract-test: direct surface=gui.web assertions=marketing-landing.day-on-the-start-page
+test('reading from morning to night never moves the page while pictures load', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(site('/'), { waitUntil: 'load' });
+  await page.evaluate(() => document.fonts.ready);
+  const heights = await page.evaluate(async () => {
+    const seen = new Set<number>([document.documentElement.scrollHeight]);
+    const end = document.documentElement.scrollHeight - innerHeight;
+    for (let y = 0; y <= end; y += 12) {
+      scrollTo({ top: y, behavior: 'instant' });
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      seen.add(document.documentElement.scrollHeight);
+    }
+    return [...seen];
+  });
+  expect(heights, 'the page keeps one height').toHaveLength(1);
+  await expect(page.getByTestId('site-footer')).toBeInViewport();
+});
+
 // contract-test: direct surface=gui.web assertions=marketing-landing.films-when-visible
 test('films load and play only while they are visible', async ({ page }) => {
   const films: string[] = [];

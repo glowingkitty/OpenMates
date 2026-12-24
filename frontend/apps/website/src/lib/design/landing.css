@@ -52,9 +52,10 @@
 .om-landing .facts { display:grid; grid-template-columns:1fr 1fr; gap:44px 60px; margin-top:44px; }
 .om-landing .facts h3 { font-size:22px; font-weight:600; line-height:1.25; margin-bottom:8px; }
 .om-landing .facts p { color:var(--mut); }
-.om-landing .lp { border-radius:20px; overflow:hidden; box-shadow:0 0 0 8px #0b0e1c,0 0 0 9px #46507e,0 40px 90px rgba(0,0,0,.5); }
+.om-landing .lp { background:#0b0e1c; border-radius:20px; overflow:hidden; box-shadow:0 0 0 8px #0b0e1c,0 0 0 9px #46507e,0 40px 90px rgba(0,0,0,.5); }
+.om-landing .lp img { width:100%; height:auto; }
 .om-landing .dev { position:relative; margin-top:52px; padding-right:9%; }
-.om-landing .dev .ph { position:absolute; right:0; bottom:-34px; width:21%; border-radius:clamp(14px,2.4vw,30px); box-shadow:0 0 0 clamp(4px,.6vw,7px) #0b0e1c,0 0 0 clamp(5px,.7vw,8px) #46507e,0 24px 60px rgba(0,0,0,.5); }
+.om-landing .dev .ph { background:#0b0e1c; position:absolute; right:0; bottom:-34px; width:21%; border-radius:clamp(14px,2.4vw,30px); box-shadow:0 0 0 clamp(4px,.6vw,7px) #0b0e1c,0 0 0 clamp(5px,.7vw,8px) #46507e,0 24px 60px rgba(0,0,0,.5); }
 .om-landing .end { padding-block:90px 60px; position:relative; overflow:hidden; }
 .om-landing .end .in { position:relative; }
 .om-landing .moon { position:absolute; right:max(7vw,20px); top:70px; width:clamp(110px,19vw,250px); }
