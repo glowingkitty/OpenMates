@@ -24,7 +24,8 @@ const VIEWS: readonly View[] = [
 	'task',
 	'workflows',
 	'workflow',
-	'own'
+	'own',
+	'settings'
 ];
 const DAYS: readonly DayPart[] = ['day', 'morning', 'evening', 'night', 'awake'];
 

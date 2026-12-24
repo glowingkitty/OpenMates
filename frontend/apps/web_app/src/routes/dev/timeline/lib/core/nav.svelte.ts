@@ -17,7 +17,8 @@ export type View =
 	| 'task'
 	| 'workflows'
 	| 'workflow'
-	| 'own';
+	| 'own'
+	| 'settings';
 
 /** An opened full-screen thing: a card (result or its chat) or a morning/evening summary. */
 export type Open =

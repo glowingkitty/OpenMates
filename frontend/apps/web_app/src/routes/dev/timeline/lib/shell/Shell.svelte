@@ -30,6 +30,7 @@
 	import WorkflowsView from '../workflows/WorkflowsView.svelte';
 	import WorkflowView from '../workflows/WorkflowView.svelte';
 	import OwnView from '../own/OwnView.svelte';
+	import SettingsView from '../settings/SettingsView.svelte';
 	import CardScreen from '../card/CardScreen.svelte';
 	import SummaryScreen from '../summary/SummaryScreen.svelte';
 	import NightScreen from '../night/NightScreen.svelte';
@@ -210,6 +211,8 @@
 				<WorkflowView />
 			{:else if nav.view === 'own'}
 				<OwnView />
+			{:else if nav.view === 'settings'}
+				<SettingsView />
 			{/if}
 			{#if nav.open?.kind === 'summary' && SummaryCard}<div class="over"><SummaryScreen /></div>{/if}
 			<CardScreen />

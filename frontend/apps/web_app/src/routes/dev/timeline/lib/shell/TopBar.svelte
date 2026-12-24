@@ -1,16 +1,24 @@
 <!--
   TopBar: view menu top left (with its label on a laptop), the projects strip in the centre on
   the timeline (a sub-view shows its title and a back button instead,
-  which on a laptop names where it returns to), and the profile top
-  right, which opens the "what it may do on its own" page as in the prototype.
+  which on a laptop names where it returns to), and the account's own picture top right. It
+  opens Settings. Every title has its icon, except in
+  Settings (as drawn).
 -->
 <script lang="ts">
-	import { nav, back, backPlace, go, type Place } from '../core/nav.svelte';
+	import { nav, back, backPlace, go, type Place, type View } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import ProjectStrip from './ProjectStrip.svelte';
+	import ProfilePicture from '../settings/ProfilePicture.svelte';
 	import { projectList } from '../data/projectList.svelte';
 	import { VIEW_ITEMS } from './views';
+	import { pathTo } from '../settings/pageList';
+	import { PAGES } from '../settings/pages/list';
+	import { closePage, openTitle, pageToClose, settingsPlace } from '../settings/place.svelte';
+	import { S } from '../settings/strings';
+
+	const T = S.topBar;
 
 	let { onMenu }: { onMenu: () => void } = $props();
 
@@ -19,11 +27,16 @@
 	const project = $derived(projectOf(nav));
 	const item = $derived(VIEW_ITEMS.find((v) => v.view === nav.view) ?? VIEW_ITEMS[0]);
 	const title = $derived(titleOf(nav));
+	/** Icon of a title that is not a project's own; the pages of the view menu keep the menu's. */
+	const TITLE_GLYPHS: Partial<Record<View, string>> = { months: 'dt', task: 'ta', workflow: 'wf', own: 'sh2', project: 'fo', folder: 'fo' };
 	/** Where the back button really goes: the last place, or the timeline when there is none. */
 	const backLabel = $derived.by(() => {
+		if (nav.view === 'settings' && pageToClose(PAGES)) {
+			return pathTo(PAGES, settingsPlace.page).at(-2)?.title ?? T.settings;
+		}
 		const to = backPlace();
-		if (!to) return 'Timeline';
-		return to.open ? 'Back' : titleOf(to);
+		if (!to) return T.timeline;
+		return to.open ? T.back : titleOf(to);
 	});
 
 	function projectOf(place: Readonly<Place>) {
@@ -33,34 +46,43 @@
 	function titleOf(place: Readonly<Place>): string {
 		switch (place.view) {
 			case 'months':
-				return 'Your months';
+				return T.months;
 			case 'project':
 			case 'folder':
-				return projectOf(place)?.name ?? 'Project';
+				return projectOf(place)?.name ?? T.project;
 			case 'task':
-				return 'Task';
+				return T.task;
 			case 'workflow':
-				return 'Workflow';
+				return T.workflow;
 			case 'own':
-				return 'On its own';
+				return T.own;
+			case 'settings':
+				return openTitle(PAGES) ?? T.settings;
 			default:
 				return VIEW_ITEMS.find((v) => v.view === place.view)?.label ?? '';
 		}
 	}
 
-	function openOwn(): void {
-		if (nav.view !== 'own') go({ view: 'own', open: null });
+	function openSettings(): void {
+		if (nav.view === 'settings') return;
+		settingsPlace.page = '';
+		go({ view: 'settings', open: null });
+	}
+
+	/** Inside Settings back goes one page up first. */
+	function goBack(): void {
+		if (nav.view !== 'settings' || !closePage(PAGES)) back();
 	}
 </script>
 
 <header class="top" data-testid="tl-top">
 	{#if top}
-		<button class="rb" class:l={lap} data-testid="tl-menu" aria-label="Views" aria-haspopup="menu" onclick={onMenu}>
+		<button class="rb" class:l={lap} data-testid="tl-menu" aria-label={T.views} aria-haspopup="menu" onclick={onMenu}>
 			<Glyph name={item.glyph} size={22} />
 			{#if lap}<span>{item.label}</span>{/if}
 		</button>
 	{:else}
-		<button class="rb" class:l={lap} data-testid="tl-back" aria-label={lap && backLabel !== 'Back' ? `Back to ${backLabel}` : 'Back'} onclick={back}>
+		<button class="rb" class:l={lap} data-testid="tl-back" aria-label={lap && backLabel !== T.back ? T.backTo(backLabel) : T.back} onclick={goBack}>
 			<Glyph name="ba" size={22} />
 			{#if lap}<span data-testid="tl-back-label">{backLabel}</span>{/if}
 		</button>
@@ -72,12 +94,14 @@
 		<div class="ttl" data-testid="tl-title">
 			{#if (nav.view === 'project' || nav.view === 'folder') && project}
 				<ProjectIcon icon={project.icon} category={project.category} />
+			{:else if nav.view !== 'settings'}
+				<Glyph name={TITLE_GLYPHS[nav.view] ?? item.glyph} size={21} />
 			{/if}
 			{title}
 		</div>
 	{/if}
 
-	<button class="rb pr" data-testid="tl-profile" aria-label="What it may do on its own" onclick={openOwn}>
-		<Glyph name="ge" size={22} />
+	<button class="rb pr" data-testid="tl-profile" aria-label={T.settings} onclick={openSettings}>
+		<ProfilePicture />
 	</button>
 </header>

@@ -38,7 +38,7 @@
 	--g-mine-2: #5a85eb;
 	--g-mine-3: #4867cd;
 	--g-calm: #8fa8ee;
-	--tl-font: 'Lexend Deca Variable', 'Lexend Deca', system-ui, sans-serif;
+	--tl-font: var(--font-primary, 'Lexend Deca Variable', 'Lexend Deca', system-ui, sans-serif);
 	--tl-move: 0.55s;
 	color-scheme: light;
 	background: var(--bg);

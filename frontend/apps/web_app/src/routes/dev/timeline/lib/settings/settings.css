@@ -1,0 +1,196 @@
+/*
+ * Shared look of Settings (area E), values from the drawing
+ * (docs/design-concepts/timeline-2026-12/source/settings.css; later rules there win).
+ * Everything is scoped under .tl-set. A page adds its own styles in its component.
+ */
+.tl-set {
+	--blue: #4867cd;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+	-webkit-mask: linear-gradient(transparent, black 8px, black calc(100% - 34px), transparent);
+	mask: linear-gradient(transparent, black 8px, black calc(100% - 34px), transparent);
+}
+.tl-set::-webkit-scrollbar {
+	display: none;
+}
+.tl-set h2 {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 14px;
+	font-weight: 500;
+	color: var(--mut);
+	padding: 22px 2px 8px;
+}
+.tl-set .hx {
+	font-size: 23px;
+	margin: 14px 2px;
+}
+.tl-set .ci {
+	color: var(--bi);
+	display: inline-grid;
+	flex: none;
+	font-style: normal;
+}
+
+/* rows */
+.tl-set .srs {
+	background: var(--card);
+	border-radius: 22px;
+	box-shadow: inset 0 0 0 1px var(--line);
+	overflow: hidden;
+}
+.tl-set .sr {
+	display: flex;
+	align-items: center;
+	gap: 13px;
+	min-height: 56px;
+	padding: 8px 14px 8px 17px;
+	width: 100%;
+	box-sizing: border-box;
+	position: relative;
+	cursor: pointer;
+	text-align: left;
+}
+.tl-set .sr + .sr::before {
+	content: '';
+	position: absolute;
+	inset: 0 0 auto 17px;
+	height: 1px;
+	background: var(--line);
+}
+.tl-set .sr i {
+	color: var(--bi);
+	display: grid;
+	flex: none;
+}
+.tl-set .sr span {
+	flex: 1;
+	min-width: 0;
+}
+.tl-set .sr b {
+	display: block;
+	font-size: 16px;
+	font-weight: 500;
+	overflow-wrap: anywhere;
+}
+.tl-set .sr small {
+	display: block;
+	color: var(--mut);
+	font-size: 14px;
+	line-height: 1.3;
+}
+.tl-set .sr small.bad {
+	color: var(--bad, #b3261e);
+}
+.dark .tl-set .sr small.bad {
+	color: var(--bad, #ff9d94);
+}
+/* A long value (an email address) is cut, the name of the row never is. */
+.tl-set .sr em {
+	flex: 0 1 auto;
+	max-width: 55%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-style: normal;
+	font-size: 15px;
+	color: var(--mut);
+}
+.tl-set .sr > svg {
+	flex: none;
+	margin-left: -6px;
+	color: var(--mut);
+	opacity: 0.7;
+}
+.tl-set [role='switch'] {
+	appearance: none;
+	flex: none;
+	width: 52px;
+	height: 31px;
+	margin: 0;
+	border: 0;
+	border-radius: 16px;
+	background: var(--line);
+	position: relative;
+	cursor: pointer;
+}
+.tl-set [role='switch']::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: var(--blue);
+	opacity: 0;
+	transition: opacity 0.2s;
+}
+.tl-set [role='switch']::after {
+	content: '';
+	position: absolute;
+	left: 3px;
+	top: 3px;
+	width: 25px;
+	height: 25px;
+	border-radius: 50%;
+	background: white;
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+	transition: transform 0.2s;
+}
+.tl-set [role='switch']:checked::before {
+	opacity: 1;
+}
+.tl-set [role='switch']:checked::after {
+	transform: translateX(21px);
+}
+.tl-set [role='switch']:disabled {
+	opacity: 0.6;
+}
+
+/* round buttons and the last, separate button of a page */
+.tl-set .pill3 {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	height: 44px;
+	padding: 0 17px;
+	border-radius: 22px;
+	background: var(--btn);
+	color: var(--bi);
+	font-size: 15px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.tl-set .pill3.m {
+	background: linear-gradient(135deg, #4867cd, #5f82e4);
+	color: white;
+}
+.tl-set .del {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 9px;
+	width: 100%;
+	height: 52px;
+	margin-top: 22px;
+	border-radius: 26px;
+	color: #b3261e;
+	font-weight: 600;
+}
+.dark .tl-set .del {
+	color: #ff9d94;
+}
+.tl-set .del.out {
+	background: var(--btn);
+	color: var(--bi);
+}
+@media (prefers-reduced-motion: reduce) {
+	.tl-set [role='switch']::before,
+	.tl-set [role='switch']::after {
+		transition: none;
+	}
+}
