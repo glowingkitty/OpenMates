@@ -1,6 +1,8 @@
 /** English wording of the Tasks area, as in the prototype. */
 export const S = {
 	todo: 'To do',
+	loading: 'Loading your tasks…',
+	noTasks: 'No tasks yet',
 	doing: 'Doing',
 	done: 'Done',
 	doneToday: 'Done today',

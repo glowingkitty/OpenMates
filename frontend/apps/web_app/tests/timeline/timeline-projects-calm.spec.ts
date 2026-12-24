@@ -7,6 +7,7 @@
  */
 export {};
 import type { Page, Request } from '@playwright/test';
+import type { SeedMore } from './helpers/seed-projects-tasks-workflows';
 
 const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount } = require('../signup-flow-helpers');
@@ -52,7 +53,7 @@ test('timeline: many projects are read calmly', async ({ page }: { page: Page })
 	test.setTimeout(19 * 60_000);
 	skipWithoutCredentials(test, email, password, otpKey);
 	let projects = 2;
-	const { projectId } = await seedProjectsAndTasks(page, async (cli, apiUrl, home, chatId) => {
+	const { projectId } = await seedProjectsAndTasks(page, async (...[cli, apiUrl, home, chatId]: Parameters<SeedMore>) => {
 		projects += await createMoreProjects(cli, apiUrl, home, chatId);
 	});
 

@@ -38,11 +38,23 @@
 	{#if tasksData.error}
 		<p class="err" role="alert" data-testid="tl-tasks-error">{tasksData.error}</p>
 	{/if}
+	{#if tasksData.ready && !tasksData.error && todo.length + doing.length + doneAll.length === 0}
+		<p class="none" data-testid="tl-tasks-none">{S.noTasks}</p>
+	{/if}
 	<div class="kb">
 		{#each columns as col (col.key)}
 			<section class:dn={col.key === 'done'} data-testid={`tl-task-column-${col.key}`}>
-				<h2>{col.title}<em>{col.list.length}</em></h2>
+				<h2>{col.title}<em class:unknown={!tasksData.ready}>{col.list.length}</em></h2>
 				<div class="kl">
+					{#if !tasksData.ready && !tasksData.error}
+						<!-- Empty cards of the final size: the columns are not empty, they are still loading. -->
+						{#each [0, 1] as n (n)}
+							{@const says = n === 0 && col.key === 'todo'}
+							<div class="tk ghost" role={says ? 'status' : undefined} aria-label={says ? S.loading : undefined} aria-hidden={says ? undefined : 'true'} data-testid={says ? 'tl-tasks-loading' : undefined}>
+								<i class="gp"></i><span class="kt"><i class="gi"></i><span class="tx"><b>&nbsp;</b></span></span>
+							</div>
+						{/each}
+					{/if}
 					{#each col.list as t (t.task_id)}
 						{@const pic = taskPicture(t)}
 						{@const proj = projectOf(t)}
@@ -84,8 +96,16 @@
 </div>
 
 <style>
+	.unknown { visibility: hidden; }
+	.ghost { animation: wait 1.6s ease-in-out infinite; }
+	.gp { display: block; aspect-ratio: 2.5; border-radius: 14px; background: var(--btn); }
+	.gi { width: 26px; height: 26px; border-radius: 8px; background: var(--btn); flex: none; }
+	.ghost b { border-radius: 8px; background: var(--btn); }
+	@keyframes wait { 50% { opacity: 0.55; } }
+	@media (prefers-reduced-motion: reduce) { .ghost { animation: none; } }
 	.tl-tasks { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 	.err { color: var(--askt); padding: 8px 20px; font-size: 14px; }
+	.none { color: var(--mut); padding: 8px 20px; }
 	.kb {
 		flex: 1; min-height: 0; display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden;
 		scroll-snap-type: x mandatory; scroll-padding: 0 18px; padding: 0 18px; scrollbar-width: none;

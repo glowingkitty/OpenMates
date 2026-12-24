@@ -25,6 +25,8 @@ const {
 
 type Json = Record<string, unknown>;
 type Cli = (args: string[], label: string, ms?: number) => Promise<Json>;
+/** More to create with the same CLI sign-in. */
+export type SeedMore = (cli: Cli, apiUrl: string, home: string, chatId: string) => Promise<void>;
 
 export const PROJECT_NAME = 'Kitchen renovation';
 export const FLOW_TITLE = 'Rain check before the bike ride';
@@ -125,7 +127,7 @@ async function withCli<T>(page: Page, label: string, work: (cli: Cli, apiUrl: st
  * with the same CLI sign-in: the account cannot be signed in again on a page that already is. */
 export async function seedProjectsAndTasks(
 	page: Page,
-	also?: (cli: Cli, apiUrl: string, home: string, chatId: string) => Promise<void>
+	also?: SeedMore
 ): Promise<ProjectSeed> {
 	const seed = await withCli(page, 'timeline-projects-tasks', async (cli, apiUrl, home) => {
 		const create = (name: string) => cli(['projects', 'create', name, '--write-policy', 'always_ask', '--personal'], name);
