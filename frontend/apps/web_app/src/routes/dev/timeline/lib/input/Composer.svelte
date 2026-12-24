@@ -15,7 +15,7 @@
 	import PlusMenu from './PlusMenu.svelte';
 	import { input, addAttachment, removeAttachment } from './inputState.svelte';
 	import { dictation } from './dictation.svelte';
-	import { draftPlace, goesAlong, keepWords, moveFiles, wordsOf } from './drafts';
+	import { draftPlace, fieldOpened, goesAlong, inField, keepWords, moveFiles, wordsOf } from './drafts';
 	import { submit } from './send';
 	import type { Part } from './composerSend';
 	import { onDrawingBack } from '../draw/handoff';
@@ -29,6 +29,8 @@
 	let ed: HTMLDivElement;
 	let empty = $state(true);
 
+	/** The message of this place is on its way; its words stay here until it has left. */
+	const busy = $derived(input.onTheWay.includes(draftPlace()));
 	const modelLabel = $derived(
 		input.model === 'auto'
 			? S.model.auto[0]
@@ -169,7 +171,20 @@
 			pendingKey = null;
 		}
 		refreshEmpty();
-		return () => keepWords(place, ed.innerHTML);
+		const closed = fieldOpened({
+			place: () => place,
+			read: () => ed.innerHTML,
+			write: (html) => {
+				ed.innerHTML = html;
+				dropGoneFiles();
+				refreshEmpty();
+				caretToEnd();
+			}
+		});
+		return () => {
+			closed();
+			keepWords(place, ed.innerHTML);
+		};
 	});
 
 	function onInput(): void {
@@ -235,19 +250,14 @@
 	}
 
 	async function send(): Promise<void> {
-		if (input.sending) return;
+		if (busy) return;
 		if (dictation.active) await dictation.stop();
 		const parts = fieldParts();
 		if (parts.length === 0) return;
+		// The field may be closed, opened again or show another card by the time the message has left.
 		const from = place;
-		const ok = await submit(parts);
-		// Another card was opened meanwhile: its own words stay in the field.
-		if (ok && ed && place === from) {
-			ed.innerHTML = '';
-			refreshEmpty();
-			// Only now: closing keeps whatever is still in the field as the draft.
-			nav.typing = false;
-		}
+		const taken = { html: ed.innerHTML, files: input.attachments.map((a) => a.id) };
+		if ((await submit(parts, taken)) && inField(from)) nav.typing = false;
 	}
 
 	function toggleDictation(): void {
@@ -268,7 +278,7 @@
 	<div class="ats"><ModelMenu /></div>
 {/if}
 <div class="comp" data-testid="tl-composer">
-	{#if input.checking}
+	{#if busy && input.checking}
 		<p class="checking" role="status" data-testid="tl-checking">
 			{S.checking}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
 		</p>
@@ -338,7 +348,7 @@
 		<button
 			class="chatb go"
 			aria-label={S.send}
-			disabled={input.sending}
+			disabled={busy}
 			onclick={send}
 			data-testid="tl-send"><Glyph name="up" size={23} width={2.6} /></button
 		>

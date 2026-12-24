@@ -39,7 +39,8 @@ export const input = $state({
 	dragging: false,
 	/** The camera with its shutter fills the screen, so the bar steps aside. */
 	cameraOpen: false,
-	sending: false,
+	/** The places (drafts.ts) whose message is on its way: their field cannot send a second one until it has left. */
+	onTheWay: [] as string[],
 	/** The check for personal data has been running for long enough that the person is told. */
 	checking: false,
 	/** An opened result or question fills the screen, not a chat: words sent now are not seen there. */
@@ -75,9 +76,4 @@ export function removeAttachment(id: string): void {
 	if (i < 0) return;
 	const [a] = input.attachments.splice(i, 1);
 	if (a.url) URL.revokeObjectURL(a.url);
-}
-
-export function clearAttachments(): void {
-	for (const a of input.attachments) if (a.url) URL.revokeObjectURL(a.url);
-	input.attachments = [];
 }

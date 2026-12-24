@@ -130,10 +130,7 @@ const UNFINISHED_CHECK = ['common.try_again', 'enter_message.pii.enhanced_scan_f
  * are the reason to check again, so that try does not count; there is an end to it all the same.
  * The app's notice "not sent" is not seen while this goes on: the field says it when no try follows.
  */
-async function sendWithFinishedCheck(send: () => Promise<boolean>, leftField: () => boolean): Promise<boolean> {
-	const user = get(userProfile).user_id;
-	const team = getActiveTeamContextSnapshot();
-	const sameSender = (): boolean => get(userProfile).user_id === user && isActiveTeamContext(team.teamId, team.epoch);
+async function sendWithFinishedCheck(send: () => Promise<boolean>, leftField: () => boolean, sameSender: () => boolean): Promise<boolean> {
 	const once = async (): Promise<SendTry> => {
 		const settings = watchSettings();
 		const { result: accepted, said } = await quietly(UNFINISHED_CHECK.map((key) => get(text)(key)), send).finally(settings.end);
@@ -175,6 +172,21 @@ function appendText(editor: EditorType, text: string): void {
 	});
 }
 
+/** Tells later whether account and team are still those of now. */
+function senderNow(): () => boolean {
+	const user = get(userProfile).user_id;
+	const team = getActiveTeamContextSnapshot();
+	return () => get(userProfile).user_id === user && isActiveTeamContext(team.teamId, team.epoch);
+}
+
+/** The send path takes one message at a time and refuses a second one; that one waits here instead. */
+let before: Promise<unknown> = Promise.resolve();
+function inTurn<T>(send: () => Promise<T>): Promise<T> {
+	const mine = before.then(send, send);
+	before = mine;
+	return mine;
+}
+
 export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks = {}): Promise<void> {
 	const [{ Editor }, { getEditorExtensions }, { handleSend }, { processFiles }] = await Promise.all([
 		import('@openmates/ui/node_modules/@tiptap/core/dist/index.js'),
@@ -198,35 +210,40 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 		}
 		await uploadsDone(editor);
 		await accountLoaded();
-		let leftField = false;
-		const checked = tellChecking();
-		const until = Date.now() + PATIENCE_MS;
-		let settled = (): void => {};
-		const send = async (): Promise<boolean> =>
-			(await handleSend(
-				editor,
-				(type, detail) => {
-					if (type === 'sendMessage') {
-						leftField = true;
-						checked();
-						const message = detail?.message as Message;
-						settled = waitAtMost(until, chatId, message.message_id);
-						hooks.onLocalMessage?.(message);
-					}
-					if (type === 'sendMessageRejected') hooks.onRejected?.(String(detail?.messageId));
-				},
-				() => {},
-				chatId,
-				new Set(),
-				false,
-				() => false,
-				undefined,
-				undefined,
-				{ preserveDraft: true }
-			)) === true;
-		const accepted = await sendWithFinishedCheck(send, () => leftField).finally(() => {
-			checked();
-			settled();
+		const sameSender = senderNow();
+		const accepted = await inTurn(() => {
+			// It was written by whoever was signed in when it was sent, not by who is after the wait.
+			if (!sameSender()) throw new NotSentError();
+			let leftField = false;
+			const checked = tellChecking();
+			const until = Date.now() + PATIENCE_MS;
+			let settled = (): void => {};
+			const send = async (): Promise<boolean> =>
+				(await handleSend(
+					editor,
+					(type, detail) => {
+						if (type === 'sendMessage') {
+							leftField = true;
+							checked();
+							const message = detail?.message as Message;
+							settled = waitAtMost(until, chatId, message.message_id);
+							hooks.onLocalMessage?.(message);
+						}
+						if (type === 'sendMessageRejected') hooks.onRejected?.(String(detail?.messageId));
+					},
+					() => {},
+					chatId,
+					new Set(),
+					false,
+					() => false,
+					undefined,
+					undefined,
+					{ preserveDraft: true }
+				)) === true;
+			return sendWithFinishedCheck(send, () => leftField, sameSender).finally(() => {
+				checked();
+				settled();
+			});
 		});
 		if (!accepted) {
 			console.error(`[timeline/input] the send path stopped at: ${lastSendSteps()}`);

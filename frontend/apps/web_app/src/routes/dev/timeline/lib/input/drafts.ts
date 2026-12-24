@@ -5,7 +5,8 @@
  */
 import { nav } from '../core/nav.svelte';
 import { dictation } from './dictation.svelte';
-import { clearAttachments, input, type Attachment } from './inputState.svelte';
+import { input, type Attachment } from './inputState.svelte';
+import { typedSince } from './typedSince';
 
 /** Where typed words go: the id of the open card, or '' for the one conversation. */
 export const draftPlace = (): string => (nav.open?.kind === 'card' ? nav.open.id : '');
@@ -41,10 +42,43 @@ export function keepWords(place: string, html: string): void {
 	else words.delete(place);
 }
 
-/** After sending: nothing of that place's draft is left, also when another card is open by now. */
-export function clearDraft(place: string): void {
-	words.delete(place);
-	if (place === current) return clearAttachments();
-	for (const a of files.get(place) ?? []) if (a.url) URL.revokeObjectURL(a.url);
-	files.delete(place);
+/** The text field while it is open; it can be opened and closed while a message is on its way. */
+interface OpenField {
+	place(): string;
+	read(): string;
+	write(html: string): void;
+}
+let field: OpenField | null = null;
+
+/** Called by the text field when it opens; the returned function when it closes. */
+export function fieldOpened(opened: OpenField): () => void {
+	field = opened;
+	return () => {
+		if (field === opened) field = null;
+	};
+}
+
+/** True while the text field shows the words of this place. */
+export const inField = (place: string): boolean => field?.place() === place;
+
+/** What a message was made of, as it stood in the field. */
+export interface Taken {
+	html: string;
+	files: string[];
+}
+
+/** After the message has left: its words and files leave the draft of its place. True when nothing is left of it. */
+export function takeSent(place: string, sent: Taken): boolean {
+	const there = place === current ? input.attachments : (files.get(place) ?? []);
+	const gone = there.filter((a) => sent.files.includes(a.id));
+	for (const a of gone) if (a.url) URL.revokeObjectURL(a.url);
+	const others = there.filter((a) => !gone.includes(a));
+	if (place === current) input.attachments = others;
+	else if (others.length > 0) files.set(place, others);
+	else files.delete(place);
+	const open = inField(place) ? field : null;
+	const rest = typedSince(sent.html, open ? open.read() : wordsOf(place));
+	keepWords(place, rest);
+	open?.write(rest);
+	return rest === '';
 }

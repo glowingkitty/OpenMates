@@ -1,0 +1,172 @@
+// contract-test-file: tooling
+import { beforeEach, expect, test, vi } from 'vitest';
+
+const nav = vi.hoisted(() => ({ open: null as { kind: string; id: string } | null, typing: true, freshCardId: null as string | null }));
+const input = vi.hoisted(() => ({
+	attachments: [] as { id: string; file: File; url?: string }[],
+	onTheWay: [] as string[],
+	notSent: null as string | null,
+	overResult: false,
+	plusOpen: false,
+	modelOpen: false
+}));
+const sendPartsToCard = vi.hoisted(() => vi.fn());
+const showToast = vi.hoisted(() => vi.fn());
+vi.mock('../core/nav.svelte', () => ({ nav }));
+vi.mock('./inputState.svelte', () => ({ input, showToast }));
+vi.mock('./dictation.svelte', () => ({ dictation: { active: false } }));
+vi.mock('../card/api', () => ({ sendPartsToCard }));
+vi.mock('../card/peers', () => ({ loadConversation: async () => undefined }));
+vi.mock('../data/routing.svelte', () => ({ namesAnotherCard: async () => false }));
+vi.mock('../draw/handoff', () => ({ drawingSent: vi.fn() }));
+vi.mock('../draw/ink.svelte', () => ({ ink: { handedOff: false } }));
+vi.mock('./modelChoice', () => ({ routeText: (words: string) => words }));
+vi.mock('./composerSend', () => ({ CannotAddError: class extends Error {}, sendParts: vi.fn() }));
+
+import { draftPlace, fieldOpened, keepWords, moveFiles, wordsOf } from './drafts';
+import { submit } from './send';
+
+/** The field as Composer.svelte keeps it: one element that changes its words with the place. */
+let html = '';
+let place = '';
+let closed = (): void => {};
+function openField(): void {
+	place = draftPlace();
+	html = wordsOf(place);
+	closed = fieldOpened({ place: () => place, read: () => html, write: (next) => (html = next) });
+}
+function closeField(): void {
+	closed();
+	keepWords(place, html);
+}
+function goTo(id: string): void {
+	nav.open = { kind: 'card', id };
+	moveFiles();
+	keepWords(place, html);
+	place = id;
+	html = wordsOf(id);
+}
+/** A message that is being checked until the test lets it go. */
+function underWay(): { left: () => void; refused: () => void } {
+	const ends = { left: (): void => {}, refused: (): void => {} };
+	sendPartsToCard.mockImplementationOnce(
+		() =>
+			new Promise<void>((resolve, reject) => {
+				ends.left = resolve;
+				ends.refused = () => reject(new Error('not sent'));
+			})
+	);
+	return ends;
+}
+const send = (): Promise<boolean> => submit([html], { html, files: input.attachments.map((a) => a.id) });
+const started = (times: number): Promise<void> => vi.waitFor(() => expect(sendPartsToCard).toHaveBeenCalledTimes(times));
+
+beforeEach(() => {
+	vi.clearAllMocks();
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	closed();
+	Object.assign(input, { attachments: [], onTheWay: [], notSent: null });
+	nav.open = { kind: 'card', id: crypto.randomUUID() };
+	moveFiles();
+	openField();
+});
+
+test('the words stay until the message has left, and it cannot be sent twice', async () => {
+	const first = underWay();
+	html = 'A question';
+	const sent = send();
+	await started(1);
+	expect(html).toBe('A question');
+	expect(await send()).toBe(false);
+	expect(sendPartsToCard).toHaveBeenCalledTimes(1);
+	first.left();
+	expect(await sent).toBe(true);
+	expect(html).toBe('');
+	expect(input.onTheWay).toEqual([]);
+});
+
+test('what was typed meanwhile stays, and only that', async () => {
+	const first = underWay();
+	html = 'A question?';
+	const sent = send();
+	await started(1);
+	html += ' And one more';
+	first.left();
+	expect(await sent).toBe(false);
+	expect(html).toBe('And one more');
+});
+
+test('another card can send while the first is being checked, and keeps its own words', async () => {
+	const [first, second] = [underWay(), underWay()];
+	const from = place;
+	html = 'For the first card';
+	const sent = send();
+	await started(1);
+	const other = crypto.randomUUID();
+	goTo(other);
+	html = 'For the second card';
+	const sentOther = send();
+	await started(2);
+	first.left();
+	expect(await sent).toBe(true);
+	expect(html).toBe('For the second card');
+	expect(wordsOf(from)).toBe('');
+	expect(input.onTheWay).toEqual([other]);
+	second.left();
+	expect(await sentOther).toBe(true);
+	expect(html).toBe('');
+});
+
+test('a field that was closed and opened again does not keep the sent words', async () => {
+	const first = underWay();
+	html = 'A question';
+	const sent = send();
+	await started(1);
+	closeField();
+	openField();
+	expect(html).toBe('A question');
+	first.left();
+	await sent;
+	expect(html).toBe('');
+	closeField();
+	expect(wordsOf(place)).toBe('');
+});
+
+test('a refused message keeps all its words, with the line above the field', async () => {
+	const first = underWay();
+	html = 'A question';
+	const sent = send();
+	await started(1);
+	html += '. More';
+	first.refused();
+	expect(await sent).toBe(false);
+	expect(html).toBe('A question. More');
+	expect(input.notSent).toBe('');
+	expect(input.onTheWay).toEqual([]);
+});
+
+test('refused after the field was closed: the words wait and a short message says so', async () => {
+	const first = underWay();
+	html = 'A question';
+	const sent = send();
+	await started(1);
+	closeField();
+	first.refused();
+	await sent;
+	expect(wordsOf(place)).toBe('A question');
+	expect(input.notSent).toBeNull();
+	expect(showToast).toHaveBeenCalledTimes(1);
+});
+
+test('only the sent files leave the draft', async () => {
+	const file = (id: string) => ({ id, file: new File(['x'], `${id}.txt`) });
+	input.attachments = [file('one')];
+	const first = underWay();
+	html = 'With a file';
+	const sent = send();
+	await started(1);
+	input.attachments = [...input.attachments, file('two')];
+	first.left();
+	await sent;
+	expect(input.attachments.map((a) => a.id)).toEqual(['two']);
+});
