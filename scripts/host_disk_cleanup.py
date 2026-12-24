@@ -19,6 +19,8 @@ Also applies the approved retention rule (age by mtime, never while in use):
   * per-session agent scratch in ~/.cache (entries named after a 4-hex session
     id, e.g. ``3e82-pkgs``) untouched for CACHE_SCRATCH_MAX_AGE_DAYS and not in
     use. Shared tool caches (pip, uv, ms-playwright, ...) are never touched.
+  * packed checkout copies that e2b-run keeps in ~/.cache/openmates-e2b-run,
+    untouched for E2B_UPLOAD_MAX_AGE_HOURS; the next run packs them again.
   * generated product-runtime translations older than one day, preserving the
     runtime checkout's commit and every container bind mount.
 
@@ -57,6 +59,8 @@ PROOF_MEDIA_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "proof-media")["max_age_day
 PROOF_MEDIA_SUFFIXES = {".webm", ".mp4", ".mov", ".mkv", ".png", ".jpg", ".jpeg"}
 RUST_IDLE_HOURS = disk_policy.rule(_POLICY, "rust-idle")["max_age_hours"]
 CACHE_SCRATCH_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "session-cache-scratch")["max_age_days"]
+E2B_UPLOAD_MAX_AGE_HOURS = disk_policy.rule(_POLICY, "e2b-run-uploads")["max_age_hours"]
+E2B_UPLOAD_CACHE = "openmates-e2b-run"
 TRANSLATION_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "runtime-translations")["max_age_days"]
 TRANSLATION_ARTIFACT_RE = re.compile(r"([0-9a-f]{40})-v[0-9]+")
 SESSION_SCRATCH_RE = re.compile(r"^[0-9a-f]{4}-[A-Za-z0-9._-]+$")
@@ -233,6 +237,12 @@ def _retention_candidates(repository: Path, cache_root: Path, now: float,
                 found.append((entry, "rust_cache", rust_cutoff, None))
             elif SESSION_SCRATCH_RE.match(entry.name):
                 found.append((entry, "cache_scratch", scratch_cutoff, None))
+        uploads = cache_root / E2B_UPLOAD_CACHE
+        if uploads.is_dir() and not uploads.is_symlink():
+            upload_cutoff = now - E2B_UPLOAD_MAX_AGE_HOURS * 3600
+            for entry in sorted(uploads.iterdir()):
+                if entry.is_file() and not entry.is_symlink():
+                    found.append((entry, "e2b_upload", upload_cutoff, None))
     return found
 
 

@@ -201,6 +201,23 @@ def test_cache_session_scratch_and_cargo_targets_are_reclaimed_when_idle(tmp_pat
         assert kept.exists()
 
 
+def test_packed_checkout_copies_of_e2b_run_go_after_two_hours(tmp_path):
+    repo, uploads = tmp_path / "repo", tmp_path / "cache" / "openmates-e2b-run"
+    uploads.mkdir(parents=True)
+    old = uploads / "agent-1111-aaaa.tar.gz"
+    fresh = uploads / "agent-2222-bbbb.tar.gz"
+    for path, hours in ((old, 3), (fresh, 1)):
+        path.write_bytes(b"x" * 4096)
+        stamp = time.time() - hours * 3600
+        os.utime(path, (stamp, stamp))
+
+    report = cleanup.run(tmp_path / "tmp", tmp_path / "recovery", apply=True,
+                         repository=repo, cache_root=tmp_path / "cache")
+    assert [(Path(item["path"]), item["category"]) for item in report["deleted"]] == [
+        (old, "e2b_upload")]
+    assert fresh.exists() and uploads.is_dir()
+
+
 def test_sibling_recovery_archive_folder_follows_recovery_retention(tmp_path):
     recovery = tmp_path / ".openmates-worktree-recovery"
     recovery.mkdir()

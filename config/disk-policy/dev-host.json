@@ -1,6 +1,6 @@
 {
   "schema": "openmates.disk-policy/1",
-  "version": "2026-12-22.1",
+  "version": "2026-12-24.1",
   "machine": "dev-host",
   "owner_decision": "Disk cleanup is automatic and never a question for Marco (owner, 5 Dec 2026, TASK-6543). Standing rule (owner, 22 Dec 2026, TASK-790): obvious test data and rebuildable data (old dev database history and snapshots, test proofs, screenshots and videos from tests, CI/E2B artifacts, build caches, stale worktrees, rebuildable Docker layers and images) is removed automatically by age and size rules and never asked about; only data that cannot be rebuilt (real user data, production backups, secrets, unpushed work) is a question for Marco. The disk stays below about 80% used.",
   "thresholds": {
@@ -48,6 +48,9 @@
     {"id": "session-cache-scratch", "engine": "age", "category": "scratchpads",
      "paths": ["~/.cache/<4-hex session>-*"], "max_age_days": 3,
      "reason": "Per-session agent scratch in ~/.cache."},
+    {"id": "e2b-run-uploads", "engine": "age", "category": "scratchpads",
+     "paths": ["~/.cache/openmates-e2b-run/*"], "max_age_hours": 2,
+     "reason": "Packed copies of a checkout that e2b-run uploads (about 290 MB each, one per workspace and commit); the next run packs it again in seconds."},
     {"id": "runtime-translations", "engine": "age", "category": "runtime",
      "paths": ["generated product-runtime translations <sha>-v<n>"], "max_age_days": 1,
      "protect": ["the runtime checkout's commit", "container bind mounts"],
