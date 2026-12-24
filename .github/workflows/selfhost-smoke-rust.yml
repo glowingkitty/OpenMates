@@ -173,6 +173,20 @@ jobs:
       - name: Build local image-mode images
         id: selfhost-images
         run: |
+          # The E2B product-stack template preloads the end-to-end stack images
+          # (about 6 GB). Self-host builds and installs its own images, so drop
+          # them first; on the 30 GB sandbox they otherwise fill the disk here.
+          stack_manifest=/opt/openmates-ci-stack/manifest.json
+          if [ -f "$stack_manifest" ]; then
+            df -h / | tail -n 1
+            for tag in $(jq -er '.[].local_tag' "$stack_manifest"); do
+              if docker image inspect "$tag" >/dev/null 2>&1; then
+                docker image rm --force "$tag"
+              fi
+            done
+            sudo -n rm -f /opt/openmates-ci-stack/*.tar
+            df -h / | tail -n 1
+          fi
           image_labels=(
             --label org.opencontainers.image.source=https://github.com/glowingkitty/OpenMates
             --label "org.opencontainers.image.revision=$GITHUB_SHA"
