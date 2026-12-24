@@ -88,8 +88,15 @@ html .tl-root button {
 	height: auto;
 	min-width: 0;
 	filter: none;
+	justify-content: normal;
 	cursor: pointer;
 	text-align: left;
+}
+/* The app colours bare headings grey. Weight 0,0,2: above the app's tag rule,
+   below every component style, so a heading takes its container's colour
+   unless its component says otherwise. */
+html :where(.tl-root) :is(h1, h2, h3, h4) {
+	color: inherit;
 }
 html :where(.tl-root) button:hover,
 html :where(.tl-root) button:active {
