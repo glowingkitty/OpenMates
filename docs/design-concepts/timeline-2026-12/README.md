@@ -166,7 +166,7 @@ Approved by the owner on 24 Dec 2026. These points replace older rules on the sa
 - 1.3 Long messages: at most three lines, then dots. Never smaller type.
 - 1.4 Existing chat that already has a picture: a new message is NOT shown on the card. The picture stays; only the line below changes ("Working on your reply").
 - 1.5 Opened chat: the person's message is a bubble on the right with a tail at the bottom right. The ANSWER now has its own bubble on the left with a tail at the bottom left: picture at the top, then text, source, and the row of small actions, all inside. No "OpenMates" name, no icon, no face above it.
-- 1.6 The tail is a real tail, not only a smaller corner. Same on phone, iPad and laptop; on wide screens the answer bubble is at most 760 px wide, the person's bubble at most 560 px. Dark mode: person's bubble #2b3a6b with light text, answer bubble = card colour, tails in the same colour as their bubble.
+- 1.6 The tail is a real tail, not only a smaller corner. Same on phone, iPad and laptop; on wide screens the answer bubble is at most 660 px wide (long tables and code may use up to 760 px), the person's bubble at most 560 px. Dark mode: person's bubble #2b3a6b with light text, answer bubble = card colour, tails in the same colour as their bubble.
 
 
 CSS as drawn (light):
@@ -260,3 +260,14 @@ The short list and the message bubbles stay first. No change to the current app,
 ### How it counts as done
 
 For A, send a real screen recording from dev (phone and laptop) plus pictures at 0.4, 4.1, 4.4, 5.5 and 8.6 s next to the same moments of the reference file (?t=...). The owner compares them. "The tests are green" is not enough here. If something cannot be built like the file, ask before changing the look.
+
+## Version 13 additions: answers to open cases (owner approved 24 Dec 2026)
+
+- Opened chat: the picture fills the answer bubble; the bubble is at most 660 px wide on iPad and laptop, so the picture stays close to the size of the "Now" card. Long tables and code may use up to 760 px. The step list sits between picture and words, inside the bubble. The small actions stand only under the newest answer, inside its bubble.
+- An answer of plain words has no picture place above it. Dark mode has no bubble shadow.
+- Card title: the title line stays empty, with its height kept, until the short title exists.
+- Bubble on the small list card (165 x 103). Stage: `padding: 9px 16px 9px 9px`, radius 18, `#eef2fd`, bubble right-aligned and vertically centred. Bubble: `13.5px/1.35`, `padding: 8px 11px`, radius 15, `max-width: 100%`, three lines then dots. Tail: the same 26 x 22 shape with `transform: scale(.62); transform-origin: 100% 100%; right: -5px; bottom: 0`. Dark colours as for the large bubble.
+- Rail (50 x 32) for a chat without a picture: no words, only the filled speech bubble icon, 19 px, `#5a7be0` on `#eef2fd` (dark `#9fb3ff` on `#262d47`): `<path d="M4 5h16v11h-9l-4 4v-4H4z" fill="currentColor"/>`.
+- Finished answer while the morning or evening summary has the large place: the summary keeps its place. The answer stands as the small card directly above it, where a running chat stands, with a tick. The heading is "Just finished" when only finished ones are there, "Running" as soon as one is running. "Stays large" applies outside these hours.
+- "Moves on" means: the person opens another card or summary, goes to another page, asks something new, reloads, or comes back after 30 minutes away. Opening the answer itself is not moving on. The small "Now" jump button stays.
+- Result detail line on the phone: two rows, so the price is never cut.
