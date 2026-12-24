@@ -1168,6 +1168,27 @@
         }
       ]
     },
+    "project-chat-links": {
+      "list_settings": {},
+      "migration_through": "0110_project_chat_links_reader.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_PROJECT_CHAT_LINKS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_PROJECT_CHAT_LINKS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_project_chat_links_read",
+          "database_url_env": "OPENMATES_DATA_PROJECT_CHAT_LINKS_DATABASE_URL",
+          "login": "openmates_project_chat_links",
+          "token_env": "OPENMATES_DATA_PROJECT_CHAT_LINKS_TOKEN"
+        }
+      ]
+    },
     "project-task-chat-deletion": {
       "list_settings": {},
       "migration_through": "0039_project_task_chat_deletion.sql",
@@ -2019,7 +2040,8 @@
     "0106_embed_version_archive.sql",
     "0107_items_gateway_directus_removal_writer.sql",
     "0108_billing_purchase_settlement_writer.sql",
-    "0109_legacy_embed_write.sql"
+    "0109_legacy_embed_write.sql",
+    "0110_project_chat_links_reader.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

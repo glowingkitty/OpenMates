@@ -31,6 +31,7 @@ mod chat_turn_admission_admit;
 mod chat_turn_admission_jobs;
 mod embed_revisions;
 mod embed_version;
+mod project_chat_links;
 mod storage_billing;
 mod storage_billing_flows;
 mod storage_billing_team;

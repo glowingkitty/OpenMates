@@ -67,6 +67,8 @@ feature_flags:
   timeline_card_details_allowlist: []
   # The orchestrator conversation (one-time consent, chat records); same allowlist.
   timeline_orchestrator: false
+  # GET /v1/projects/chat-links (which chat belongs to which Project); same allowlist.
+  timeline_project_chat_links: false
 
 # Customer pricing (cost-plus). Every customer credit price is derived from the
 # supplier cost (USD per billed unit) as cost x (1 + margin_percent / 100), at

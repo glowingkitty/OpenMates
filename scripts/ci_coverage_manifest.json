@@ -1174,6 +1174,7 @@
         "maps-opening-hours.spec.ts",
         "cli-project-focus-settings.spec.ts",
         "jev-project-context-api.spec.ts",
+        "timeline/timeline-project-chat-links.spec.ts",
         "cli-tui-rich-chat-proof.spec.ts",
         "teams-billing-address.spec.ts",
         "storage-offline-cache-logout.spec.ts",

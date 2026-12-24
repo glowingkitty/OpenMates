@@ -750,6 +750,17 @@ assertions:
     chat list. Composer search suggestions show decrypted embed names and the type and Project when available.
   depends_on:
   - examples.project_embed_follow_up
+- id: projects.items.chat-links
+  type: privacy
+  must: A signed-in first-party client can read which chats belong to which Projects of one owner in a single answer, paged
+    for very large accounts, instead of one request per Project. The answer holds only pairs of the hashed Project id and the
+    hashed chat id, each pair once, for the user's own Projects or for one Team in which the user has a role that may read
+    Projects. It never holds names, content, other item types or links of another user or Team. Signed-out requests and API
+    keys are refused. An account without the feature switch is told that the feature is off, and a failed read is reported as
+    a failure, never as an empty answer. An unusable cursor is refused, so the client can start again from the first page.
+  depends_on:
+  - models.ProjectItemLink
+  - examples.project_chat_links
 - id: projects.surface.semantic-parity
   type: parity
   must: REST, CLI, SDK, and web preserve explicit context, encrypted CRUD, wrappers, item links, object ownership, destructive

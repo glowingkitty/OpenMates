@@ -68,6 +68,7 @@ mod personal_privacy_snapshot;
 mod personal_refund;
 mod pg_json;
 mod postgres;
+mod project_chat_links;
 mod project_task_chat_deletion;
 mod project_task_sync_snapshot;
 mod provider_spend_reads;
@@ -602,6 +603,14 @@ async fn run() -> Result<(), StartupError> {
         )?;
         let pool = postgres::connect_read_write_workload(&url, 4).await?;
         router = router.merge(project_task_chat_deletion::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_PROJECT_CHAT_LINKS_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_PROJECT_CHAT_LINKS_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, 4).await?;
+        router = router.merge(project_chat_links::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_DATABASE_URL")? {
         let token = register_token(

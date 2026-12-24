@@ -36,6 +36,8 @@ feature_flags:
   timeline_card_details_allowlist: []
   # The orchestrator conversation (one-time consent, chat records); same allowlist.
   timeline_orchestrator: false
+  # GET /v1/projects/chat-links (which chat belongs to which Project); same allowlist.
+  timeline_project_chat_links: false
 
 project_warm_sessions:
   # Shared by all app_ai consumers on the single official dev host.

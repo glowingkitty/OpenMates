@@ -1015,6 +1015,16 @@ project_quick_create:
   given: Sam can edit a Personal Project and a Team Project.
   when: Sam opens /new, chooses a sheet, switches to the Team and names the sheet Budget.
   then: Budget opens in the sheet editor and appears in the selected Team Project.
+project_chat_links:
+- id: many-projects-in-one-request
+  given: Alice has 200 Personal Projects with several chats each, and is a viewer of the Team Garden club.
+  when: The timeline opens and asks for the chat links of the Personal Projects, then for those of the Team.
+  then: Each request returns all pairs of its own scope. No Team link appears among the Personal ones, and no link of another
+    user or Team appears in either.
+- id: refused-requests
+  given: Bob is signed in and is not a member of Garden club.
+  when: Bob asks for the chat links of Garden club, and a signed-out browser asks for any chat links.
+  then: Both requests are refused and return no pairs.
 project_embed_follow_up:
 - id: existing-chat
   given: Sam opens a slide deck from the messages in a chat.

@@ -1,0 +1,28 @@
+schema_version: 2
+profile: concise
+id: project-chat-links
+title: All chat and Project pairs in one answer
+status: implementing
+goal: >-
+  The new timeline shows for every chat which Project it belongs to. Today that takes one
+  request per Project, about 50 seconds for 200 Projects at a calm request rate. One
+  first-party request returns all pairs of hashed Project id and hashed chat id.
+scope:
+  - GET /v1/projects/chat-links with optional team_id and cursor, answering links and next_cursor, at most 5000 pairs per page.
+  - A Rust operation in the data service that owns scoping, paging and the answer.
+  - A feature switch, off for every account by default, using the timeline allowlist.
+decisions:
+  - The query, scoping and paging are Rust. The data service has no public routes and does no session checks, so a thin Python route keeps the existing login and Team role checks. It is a small addition until the Rust route layer exists.
+  - The answer holds only the two hashes that the existing item route already returns to the same user. Names and content are not read. API keys are refused.
+  - The migration is additive only. It creates one role without login that may read five columns of project_items. No existing table, index, role or grant changes. A test proves that the role reads no other column or table and writes nothing.
+  - No index is added, because the migration must not touch the table. The time is measured instead.
+  - There is no Directus variant. While the data service switch is off, the route answers 503.
+  - 404 means the feature is off for the account, 503 means the read failed and 400 means the cursor is unusable. The client falls back to single requests only on 404, so a struggling server gets no extra load.
+  - Links of archived Projects are included. The client matches the hashes against the Projects it shows.
+contracts:
+  - projects.items.chat-links
+verification:
+  required:
+    - Rust unit tests cover scope and cursor parsing and page cuts.
+    - Parity tests on real Postgres cover another user, another Team, other item types, duplicate links, paging, a foreign token, the exact rights of the role and the time for 200 Projects.
+    - An end-to-end test on the isolated stack covers a second account, a Team, a signed-out request, a bad cursor and 200 Projects in one request with the measured time.

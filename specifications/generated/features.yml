@@ -17149,7 +17149,7 @@ features:
     - platform:projects
     dev: enabled
     prod: enabled
-  assertions: 88
+  assertions: 89
   surfaces:
     web:
       status: failing
@@ -17159,8 +17159,8 @@ features:
         passing: 24
         failing: 14
         not_run: 19
-        missing: 31
-        counted: 88
+        missing: 32
+        counted: 89
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_mixed_project_and_web_batch_defers_web_until_file_result
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_multiple_project_jobs_dispatch_only_first
@@ -17245,8 +17245,8 @@ features:
         passing: 17
         failing: 2
         not_run: 3
-        missing: 66
-        counted: 88
+        missing: 67
+        counted: 89
       failing_tests:
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
       key_tests: []
@@ -17281,8 +17281,8 @@ features:
         passing: 21
         failing: 0
         not_run: 17
-        missing: 50
-        counted: 88
+        missing: 51
+        counted: 89
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
@@ -17330,19 +17330,20 @@ features:
       assertions:
         passing: 35
         failing: 0
-        not_run: 20
+        not_run: 21
         missing: 33
-        counted: 88
+        counted: 89
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/jev-project-context-api.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-project-chat-links.spec.ts
       key_unit_tests:
       - backend/tests/test_project_write_authorization.py
       - backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
       - backend/tests/test_project_remote_sources.py
       - backend/tests/test_project_edit_prefetch.py
       - backend/tests/test_embed_version_routes.py
-      unit_test_files: 84
+      unit_test_files: 85
     sdk_npm:
       status: not_run
       source: tests
@@ -17351,8 +17352,8 @@ features:
         passing: 0
         failing: 0
         not_run: 6
-        missing: 82
-        counted: 88
+        missing: 83
+        counted: 89
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17368,8 +17369,8 @@ features:
         passing: 0
         failing: 0
         not_run: 5
-        missing: 83
-        counted: 88
+        missing: 84
+        counted: 89
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17478,6 +17479,7 @@ features:
     - projects.files.search-consistent
     - projects.files.search-result-lifecycle
     - projects.files.search-scoped
+    - projects.items.chat-links
     - projects.items.create-documents
     - projects.items.embed-follow-up
     - projects.items.quick-create
@@ -17491,8 +17493,8 @@ features:
           passing: 4
           failing: 5
           not_run: 1
-          missing: 2
-          counted: 12
+          missing: 3
+          counted: 13
         failing_tests:
         - backend/tests/test_main_processor_invalid_tool_calls.py › test_mixed_project_and_web_batch_defers_web_until_file_result
         - backend/tests/test_main_processor_invalid_tool_calls.py › test_project_file_dispatch_yields_without_waiting_only_model_call
@@ -17506,8 +17508,8 @@ features:
           passing: 5
           failing: 1
           not_run: 1
-          missing: 5
-          counted: 12
+          missing: 6
+          counted: 13
         failing_tests:
         - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
       cli:
@@ -17518,8 +17520,8 @@ features:
           passing: 6
           failing: 0
           not_run: 1
-          missing: 5
-          counted: 12
+          missing: 6
+          counted: 13
       tui:
         status: unverified
         source: intent
@@ -17537,9 +17539,9 @@ features:
         assertions:
           passing: 3
           failing: 0
-          not_run: 2
+          not_run: 3
           missing: 7
-          counted: 12
+          counted: 13
       sdk_npm:
         status: unverified
         source: intent
@@ -17548,8 +17550,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 12
-          counted: 12
+          missing: 13
+          counted: 13
       sdk_pypi:
         status: unverified
         source: intent
@@ -17558,8 +17560,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 12
-          counted: 12
+          missing: 13
+          counted: 13
   - id: file-editing
     name: Agent file edits
     description: Exact patch, rename/delete, expected base, commit replay, server-owned fields, user edits

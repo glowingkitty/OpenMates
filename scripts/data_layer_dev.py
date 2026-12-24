@@ -507,6 +507,16 @@ AREAS = {
         "rust": {"OPENMATES_PROVIDER_SPEND_BACKEND": "rust"},
         "directus": {"OPENMATES_PROVIDER_SPEND_BACKEND": "directus"},
     },
+    "project-chat-links": {
+        # New operation without a Directus twin: "directus" means the API route answers 503.
+        "migration_through": "0110_project_chat_links_reader.sql",
+        "workloads": (
+            Workload("openmates_project_chat_links", "om_data_project_chat_links_read",
+                     "OPENMATES_DATA_PROJECT_CHAT_LINKS_DATABASE_URL", "OPENMATES_DATA_PROJECT_CHAT_LINKS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_PROJECT_CHAT_LINKS_BACKEND": "rust"},
+        "directus": {"OPENMATES_PROJECT_CHAT_LINKS_BACKEND": "directus"},
+    },
     "project-task-sync-snapshot": {
         "migration_through": "0046_project_task_sync_snapshot.sql",
         "workloads": (

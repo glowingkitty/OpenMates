@@ -7,8 +7,10 @@ import hashlib
 import logging
 import time
 import uuid
+from functools import lru_cache
 from typing import Annotated, Any, Dict, List, Literal, Optional
 
+import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.concurrency import run_in_threadpool
@@ -18,6 +20,7 @@ from backend.apps.ai.processing.workspace_ask_planner import WorkspaceAskPlannin
 from backend.core.api.app.models.user import User
 from backend.core.api.app.routes.auth_routes.auth_dependencies import get_current_user, get_current_user_or_api_key
 from backend.core.api.app.services.feature_availability_guards import ensure_projects_enabled
+from backend.core.api.app.services.data_layer_client import create_client
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.services.directus.project_methods import ProjectMoveError
 from backend.core.api.app.services.directus.team_methods import TeamPermissionError
@@ -47,6 +50,7 @@ from backend.core.api.app.services.personal_send_context_snapshot import (
 )
 from backend.core.api.app.services.workflow_service import DirectusWorkflowRepository, WorkflowNotFoundError, WorkflowService
 from backend.core.api.app.services.workspace_change_history_service import WorkspaceChangeHistoryService, build_history_commands, s3_workspace_history_archive_io
+from backend.shared.python_utils.chat_orchestration_safety import timeline_switch_on
 from backend.shared.python_utils.encrypted_slug_metadata import DuplicateObjectSlugError
 from backend.core.api.app.services.project_context_selection_service import ProjectContextSelectionRequest
 
@@ -575,6 +579,49 @@ async def suggest_project_presentation_route(
 
 def _raise_project_authorization_error(exc: ProjectWriteAuthorizationError) -> None:
     raise HTTPException(status_code=exc.status_code, detail=exc.code) from exc
+
+
+@lru_cache(maxsize=1)
+def _chat_links_reader():
+    """One pooled client of the Rust data service, or None while its switch is off."""
+    return create_client("OPENMATES_PROJECT_CHAT_LINKS_BACKEND", "OPENMATES_DATA_PROJECT_CHAT_LINKS_TOKEN")
+
+
+@router.get("/chat-links")
+@limiter.limit("60/minute")
+async def list_project_chat_links(
+    request: Request,
+    team_id: str | None = None,
+    cursor: str | None = Query(default=None, max_length=129),
+    current_user: User = Depends(get_current_user),
+    directus_service: DirectusService = Depends(get_directus_service),
+) -> Dict[str, Any]:
+    """Which chat belongs to which Project, for one owner: blind hash pairs, paged.
+
+    First-party client surface only (session auth, no API keys), off unless the timeline
+    switch covers the account (404). Scoping and paging live in the Rust data service; this
+    adapter only checks login and Team role. 503 means the read failed, never "no links".
+    """
+    config_manager = getattr(request.app.state, "config_manager", None)
+    if not timeline_switch_on(config_manager, current_user.id, "timeline_project_chat_links"):
+        raise HTTPException(status_code=404, detail="FEATURE_DISABLED")
+    await _require_project_role(directus_service, team_id, current_user.id, TEAM_READ_ROLES)
+    reader = _chat_links_reader()
+    if reader is None:
+        raise HTTPException(status_code=503, detail="PROJECT_CHAT_LINKS_UNAVAILABLE")
+    scope = f"team:{hash_id(team_id)}" if team_id else f"personal:{hash_id(current_user.id)}"
+    try:
+        response = await reader.post("/internal/v1/project-chat-links", json={"scope": scope, "cursor": cursor})
+    except httpx.HTTPError as exc:
+        logger.error("Project chat links read failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="PROJECT_CHAT_LINKS_UNAVAILABLE") from exc
+    if response.status_code == 400 and response.json().get("error") == "invalid_cursor":
+        raise HTTPException(status_code=400, detail="INVALID_CURSOR")
+    status = response.status_code
+    if status != 200:
+        logger.error("Project chat links read failed status=%s", status)
+        raise HTTPException(status_code=503, detail="PROJECT_CHAT_LINKS_UNAVAILABLE")
+    return response.json()
 
 
 @router.get("/routing-directory")
