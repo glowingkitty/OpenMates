@@ -307,13 +307,13 @@ test('timeline shell: one header, notices below it, dark look', async (
 		expect(unread).toEqual([]);
 	});
 
-	await test.step('the unbuilt conversation only shows its note after a tap on the handle', async () => {
-		const note = page.getByTestId('tl-not-built');
-		await expect(note).toHaveCount(0);
-		await page.getByTestId('tl-handle').click();
-		await expect(note).toHaveAttribute('data-what', 'Conversation');
-		await page.getByTestId('tl-handle').click();
-		await expect(note).toHaveCount(0);
+	await test.step('the conversation opens from its handle and closes again', async () => {
+		const drawer = page.getByTestId('tl-conversation');
+		await expect(drawer).toHaveCount(0);
+		await page.getByTestId('tl-conversation-handle').click();
+		await expect(drawer).toBeVisible();
+		await page.getByTestId('tl-conversation-grab').click();
+		await expect(drawer).toHaveCount(0);
 	});
 
 	await test.step('the line on the left has one strong tick per heading', async () => {
@@ -542,12 +542,12 @@ test('timeline shell: one header, notices below it, dark look', async (
 
 		// The pulled-up conversation holds notices back as well.
 		const late = page.getByText('Notice beside the conversation');
-		await page.getByTestId('tl-handle').click();
-		await expect(page.getByTestId('tl-not-built')).toHaveAttribute('data-what', 'Conversation');
+		await page.getByTestId('tl-conversation-handle').click();
+		await expect(page.getByTestId('tl-conversation')).toBeVisible();
 		await notify({ message: 'Notice beside the conversation', duration: 5_000 });
 		await expect(late).toBeAttached();
 		await expect(late).toBeHidden();
-		await page.getByTestId('tl-handle').click();
+		await page.getByTestId('tl-conversation-grab').click();
 		await expect(late).toBeVisible();
 
 		// A question of a call is never held back.
