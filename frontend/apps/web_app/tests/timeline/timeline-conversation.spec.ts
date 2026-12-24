@@ -19,6 +19,7 @@ const { naturalProjectName } = require('../helpers/project-names');
 const { withMockMarker } = require('../signup-flow-helpers');
 
 const PICTURE = path.resolve(__dirname, '../fixtures/golden_gate_bridge.jpg');
+const IPAD = { name: 'ipad', size: { width: 820, height: 1045 } } as const;
 const POINTER = 'openmates.timeline.conversation.chat.';
 
 for (const device of DEVICES) {
@@ -67,6 +68,13 @@ for (const device of DEVICES) {
 		await expect(said.last()).toContainText('What is on this picture?');
 		await expect(said.last().locator('img').first(), 'the sent picture is shown').toBeVisible({ timeout: 60_000 });
 		await expect(answers).toHaveCount(2, { timeout: 60_000 });
+		expect(
+			await said.last().evaluate((bubble: HTMLElement) => {
+				const edge = bubble.getBoundingClientRect().right;
+				return [...bubble.querySelectorAll('img')].every((img) => img.getBoundingClientRect().right <= edge);
+			}),
+			'the sent picture stays inside its bubble'
+		).toBe(true);
 		await picture(page, testInfo, `picture-${device.name}`);
 
 		await page.reload({ waitUntil: 'domcontentloaded' });
@@ -101,7 +109,7 @@ test('personal data in typed words is replaced before they are sent', async ({ p
 
 // contract-test: tooling
 test('an answer shows up to three chats and the change of project', async ({ page }: { page: Page }, testInfo: TestInfo) => {
-	test.setTimeout(420_000);
+	test.setTimeout(540_000);
 	await page.setViewportSize(DEVICES[0].size);
 	await loginToTestAccount(page, () => {}, async () => {}, { waitForEditor: false });
 	const projectName = naturalProjectName('Kitchen renovation');
@@ -136,7 +144,7 @@ test('an answer shows up to three chats and the change of project', async ({ pag
 	await expect.poll(note, { timeout: 30_000 }).toBeTruthy();
 	await page.evaluate(([key, id]: string[]) => localStorage.setItem(key, id), [(await note()) ?? '', conversation.id]);
 
-	for (const device of DEVICES) {
+	for (const device of [...DEVICES, IPAD]) {
 		for (const theme of ['light', 'dark'] as const) {
 			await page.setViewportSize(device.size);
 			await openTimeline(page, theme);
@@ -149,9 +157,15 @@ test('an answer shows up to three chats and the change of project', async ({ pag
 			await expect(cards.nth(2)).toContainText('Talked about');
 			await expect(page.getByTestId('tl-conversation-switch')).toHaveText(`Switched to ${projectName}`);
 			await picture(page, testInfo, `cards-${device.name}-${theme}`);
+			await page.getByTestId('tl-type').click();
+			await expect(page.getByTestId('tl-field'), 'typing goes on below the open conversation').toBeVisible();
+			await expect(page.getByTestId('tl-conversation')).toBeVisible();
+			await picture(page, testInfo, `typing-${device.name}-${theme}`);
 		}
 	}
 
+	await openTimeline(page, 'light');
+	await page.getByTestId('tl-conversation-handle').click();
 	await page.getByTestId('tl-conversation-card').first().click();
 	await expect(page.getByTestId('tl-card-screen')).toHaveAttribute('data-card-id', touched[0].id);
 	await expect(page.getByTestId('tl-conversation')).toHaveCount(0);

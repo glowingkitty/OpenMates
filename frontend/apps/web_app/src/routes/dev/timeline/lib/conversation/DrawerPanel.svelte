@@ -283,6 +283,9 @@
 	/* A picture or file is drawn by the app's own message part, which sets its own spaces. */
 	.me.files {
 		white-space: normal;
+		/* The part is 300 px wide: with these edges it fits a phone of 360 px. */
+		max-width: 100%;
+		padding: 11px 8px;
 	}
 	.tka {
 		display: flex;
