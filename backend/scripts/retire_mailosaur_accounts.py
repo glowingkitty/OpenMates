@@ -28,6 +28,10 @@ def require_development(environ=None) -> None:
     values = os.environ if environ is None else environ
     if values.get("SERVER_ENVIRONMENT") != "development":
         raise RuntimeError("Retirement requires the registered development environment")
+    # Every read and write of this tool goes to CMS_URL (the data client's endpoint),
+    # so a "development" label alone must not let it reach any other server.
+    if values.get("CMS_URL") != "http://cms:8055":
+        raise RuntimeError("Retirement requires the registered development CMS")
     if values.get("OPENMATES_CI_ISOLATED") == "1":
         raise RuntimeError("Retirement is not an isolated CI operation")
 
