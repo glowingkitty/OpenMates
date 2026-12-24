@@ -3,7 +3,7 @@
 // The real-app start check (owner, 22 Dec 2026, after iPhone builds 126 and 127
 // started blank): the unmodified Debug app is started from its Home Screen icon
 // in the iOS simulator, and the time from the tap to a usable start screen (the
-// composer can be tapped) is measured, twice: the first start of this install,
+// composer is on screen, drawn and not covered) is measured, twice: the first start of this install,
 // then a normal second start. scripts/apple_real_app_start.sh runs it for a fresh
 // install, for an update over the previous build with its saved files, and for
 // the previous build itself (before numbers), against the web app served on the
@@ -59,6 +59,37 @@ final class WebShellRealStartUITests: XCTestCase {
         return elapsed
     }
 
+    /// True when the screen shows something other than a plain white or black area
+    /// where the composer should be: a few points inside its frame are sampled.
+    private static func isDrawn(_ frame: CGRect, in window: CGRect) -> Bool {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage, window.width > 0 else { return false }
+        let scale = CGFloat(image.width) / window.width
+        let width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            var coloured = 0
+            for fx in [0.2, 0.35, 0.5, 0.65, 0.8] {
+                for fy in [0.3, 0.5, 0.7] {
+                    let x = Int((frame.minX + frame.width * fx - window.minX) * scale)
+                    // The bitmap's rows start at the top: CGContext draws the image upright into memory.
+                    let y = Int((frame.minY + frame.height * fy - window.minY) * scale)
+                    guard x >= 0, x < width, y >= 0, y < height else { continue }
+                    let i = (y * width + x) * 4
+                    let r = Int(buffer[i]), g = Int(buffer[i + 1]), b = Int(buffer[i + 2])
+                    let plainWhite = r > 240 && g > 240 && b > 240
+                    let plainBlack = r < 15 && g < 15 && b < 15
+                    if !plainWhite && !plainBlack { coloured += 1 }
+                }
+            }
+            return coloured >= 3
+        }
+        return drawn
+    }
+
     /// Taps the Home Screen icon and returns the milliseconds until the composer can be tapped.
     private func startFromIcon(_ app: XCUIApplication, name: String) throws -> Int {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -88,12 +119,15 @@ final class WebShellRealStartUITests: XCTestCase {
         while Date().timeIntervalSince(tapped) < Self.usableWithin {
             if composer.exists {
                 if seenMS == nil { seenMS = Int(Date().timeIntervalSince(tapped) * 1000) }
-                // Usable: on screen and not covered by the failure screen. isHittable is not
+                // Usable: on screen, not covered by the failure screen and really drawn: the
+                // page's accessibility tree lists the composer before WebKit paints it (run
+                // 51472431119: "usable" screenshots were still white). isHittable is not
                 // asked: during layout it fails the whole test instead of answering
                 // (runs 51438736536 and 51451845435).
                 let frame = composer.frame
                 let window = app.windows.firstMatch.frame
-                if !frame.isEmpty, window.contains(CGPoint(x: frame.midX, y: frame.midY)), !failureScreen.exists {
+                if !frame.isEmpty, window.contains(CGPoint(x: frame.midX, y: frame.midY)), !failureScreen.exists,
+                   Self.isDrawn(frame, in: window) {
                     usable = true
                     break
                 }
