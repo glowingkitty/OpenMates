@@ -97,6 +97,14 @@ Own address on the development server so it opens on real devices. The dev API a
 
 ## Everyday answers and the three-line call bar (owner, 24 Dec 2026)
 
+**Corrected by the owner later the same day; the drawing still shows the older version of these two parts:**
+
+- Call bar: one message at a time (profile picture or OpenMates icon in front), at most two text lines, in a smaller bar. Not three transcript lines.
+- Opened question: a normal chat with the person's message once. The large "Your question / Looking it up" card is only for the timeline. Drawing tools and chat button appear only while an embed is open, never inside an open chat.
+- Not confirmed yet: topic switching, app skills in the opened chat.
+
+**Picture templates (approved by the owner, 24 Dec 2026):** `source/tpl.js` holds 13 templates, `source/ex.js` the data of 39 real questions, both saved as sent. `render(name, data, seed)` returns the HTML of a 1000 x 625 canvas. They are the starting point: copy, do not redraw. The three photos named in `ex.js` are not part of the folder. Known flaw: in "rank" a very long name nearly touches the bar. The source checks no input, so product code validates the data first, sets photo and credit itself and never takes them from a model.
+
 Source: `source/everyday-visuals.html` (13 drawn pictures, 1000 x 625), `source/everyday.js` (card flow, question and answer, three-line transcript) and `source/everyday.css`, saved as sent. For models that draw freely the pictures are examples in the instructions. They are also the starting quality of the template library (owner, later the same day): weaker models never write HTML or SVG, they pick a template and return data, and code fills it in. The rules are in `CONTRACT.md` of the timeline.
 - Rules for a picture: canvas 1000 x 625 (16:10), scaled to the card. The answer is the one huge thing (90 to 190 px). Smallest text 28 px, about 25 words at most. Font Lexend Deca. Colours from the subject, different each time; no boxes in boxes, no small grey text. Only looked-up or given facts; scales and sums are computed. A found photo names its source; a real photo, video, map or app result that answers better wins. Text alternative for screen readers. No outside requests from the HTML.
 - Patterns: when (date huge), how big (to scale), how long or many (number huge), may I or is it safe (yes or no first, then what to do), how does it work (at most four steps), A or B (side by side), how do I say it (phrase in blocks), how much (the sum, result large), now or today (one word, the day as bars), how do I do it (photo, at most four steps).

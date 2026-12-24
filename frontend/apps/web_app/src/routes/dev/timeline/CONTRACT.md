@@ -241,8 +241,9 @@ menu, pickers, loading time. 4 Next and For you. 5 summaries, months, quiet hour
 
 ## Owner decisions of 24 December (these win over anything above)
 
-The drawing in `docs/design-concepts/timeline-2026-12/` holds all of them; its
-`README.md` describes each part. The acceptance list has one line per point; a
+The drawing in `docs/design-concepts/timeline-2026-12/` holds them, except the call
+bar and the opened question, which were corrected later the same day; its `README.md`
+describes each part. The acceptance list has one line per point; a
 line counts only when it was seen next to the drawing at phone and iPad size.
 
 **Every answer has a picture.** Text alone is never the answer on a card.
@@ -250,8 +251,15 @@ line counts only when it was seen next to the drawing at phone and iPad size.
 - Order on the card: real photo, video, map or app result; then the picture made
   with the answer; then the one made by the step after the answer; then the
   template filled without a model. The opened card shows the same picture.
-- Models that may draw freely are named in one setting per model, decided by the
-  comparison test. Every other model picks a template and returns data only.
+- Leading models may draw freely; every cheaper or unknown model uses templates. One
+  setting per model holds this, and the comparison test decides the cases between.
+- The decision model that already runs before the answer picks the template, never
+  from more than about 15 choices (later category first, then template). The
+  answering model gets only that template's fields and returns data, no HTML or CSS.
+- Start: the 13 templates in `source/tpl.js` of the design folder. "fact" is the last
+  one and always works. New templates are checked before they join.
+- Data is checked against a strict schema before drawing. Photo and credit come from
+  our code, never from a model.
 - One template library and one fill function serve weaker models, the step after
   the answer and the last net. Code escapes values and computes sizes, scales
   and sums. Wrong or missing data leads to the next fitting template, never to a
@@ -260,14 +268,25 @@ line counts only when it was seen next to the drawing at phone and iPad size.
   through the existing image proxy, with its source named by our code.
 - A warning, or something the person must do, stands in the first sentence.
 
-**Asking.** The card shows the question large at once ("Your question", then
-"Looking it up"); the picture replaces it softly without a jump in height, with a
-short title and one line with a tick. Opened: question, picture, one to three
-sentences, source. When text is left out, "Whole answer" follows and opens the chat.
+**Asking.** On the timeline the card shows the question large at once ("Your
+question", then "Looking it up"); the picture replaces it softly without a jump in
+height, with a short title and one line with a tick. That large card exists only on
+the timeline. Opened, a question is a normal chat: the person's message once while
+the answer is being worked on, then the picture and the whole answer with its source.
 
-**Call bar.** Always the three most recent lines of the transcript, from the
-person and the assistant; lines, not messages. Fixed height of 74 px, newest at
-the bottom, older ones lighter. Tap or swipe up opens the conversation.
+**Drawing tools and chat button.** Only while an embed is open (picture, visual,
+video and so on), never inside an open chat. Tapping the visual in the chat opens
+it, with the tools; back returns to the same place in the chat. A card whose result
+is itself an embed opens that result directly.
+
+**Call bar.** One message at a time: the person's small profile picture with what
+they say, or the OpenMates icon with what it says. At most two text lines, in a bar
+sized for two; a longer message shows its newest two lines. Tap or swipe up opens
+the conversation.
+
+**Not approved yet, do not build from guesses.** Topic switching and the look of app
+skills in the opened chat (direction: reuse the existing activity summary and skill
+cards).
 
 **Notifications.** A stacked deck, newest in front, at most two edges above it,
 never a list. None for the chat that is open and visible; quiet hours decide what
