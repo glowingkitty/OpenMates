@@ -50,6 +50,27 @@ your folder is yours.
 - Root element: `<div class="tl-root" class:dark class:eve class:phone class:lap>`; prototype
   selectors `.phone` / `.lap` / `.dark` / `.eve` keep their meaning.
 
+## Layout (fixed, so areas fit together)
+
+- Shell root = flex column: top bar, then `<main class="stage">` (`position:relative; flex:1;
+  min-height:0`) holding the current view, then the bottom stack.
+- Views (timeline, projects, tasks, workflows, own, months) fill the stage as a flex:1 column
+  with their own scroller and enough bottom padding for the bottom stack.
+- `card/CardScreen` is ALWAYS mounted inside the stage after the view. It renders nothing unless
+  `nav.open?.kind === 'card'` or `nav.hold`; opened, it covers the stage (absolute, inset 0);
+  the bottom stack stays below it. The halfway view (`nav.hold`) covers the whole root.
+- Bottom stack, top to bottom: `conversation/Handle.svelte` (D; no props, toggles `nav.drawer`;
+  on every page, in a call or not), then `call/CallBar` while `nav.inCall`, else
+  `input/InputBar` (ONE instance for timeline and opened card, so a draft survives opening a
+  card). InputBar holds the plus menu, model menu and text field, not the handle.
+- `conversation/ConversationDrawer` is always mounted by the shell and shows itself on `nav.drawer`.
+- Project icon everywhere: `core/ProjectIcon.svelte` (props `icon`, `category`; size through
+  `--pi-size` / `--pi-radius`).
+- Deep links (A wires them, dev only): `?view=&project=<id|name>&card=<id|now>&mode=result|chat
+  &theme=light|dark&day=day|morning|evening|night&typing=1&call=1&drawer=1&pen=<colour>
+  &tab=steps|runs&at=<section>`; `card=now` is the large card under Now. The root carries
+  `data-testid="tl-ready"` once the first real data is drawn.
+
 ## Data modules (signatures are fixed, owners implement)
 
 ```ts

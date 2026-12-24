@@ -57,6 +57,8 @@ export interface DonePoint {
  */
 export interface CardMeta {
 	v: 1;
+	/** When these details were written, in ms; on a merge the newer one wins. */
+	updatedAt: number;
 	/** What is happening right now, one short line. */
 	line?: string;
 	doneMeans?: DonePoint[];

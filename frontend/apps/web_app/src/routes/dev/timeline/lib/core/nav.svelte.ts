@@ -44,6 +44,8 @@ export interface NavState {
 	inCall: boolean;
 	/** Drawing on the opened result; the result is frozen while a colour is picked. */
 	pen: string | null;
+	/** Card held or pinched for the halfway view (covers everything); set on a 420 ms press, cleared on release. */
+	hold: string | null;
 	/** Card the user has just started: large under Now for that moment. */
 	freshCardId: string | null;
 	device: 'phone' | 'laptop';
@@ -64,6 +66,7 @@ export const nav = $state<NavState>({
 	typing: false,
 	inCall: false,
 	pen: null,
+	hold: null,
 	freshCardId: null,
 	device: 'phone',
 	dark: false,
