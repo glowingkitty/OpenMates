@@ -11,11 +11,52 @@
 export type CardState = 'done' | 'running' | 'needs_you' | 'next' | 'for_you';
 
 /** What a card is made from. */
-export type CardSource = 'chat' | 'workflow_run' | 'appointment' | 'reminder' | 'suggestion';
+export type CardSource =
+	| 'chat'
+	| 'workflow_run'
+	| 'appointment'
+	| 'reminder'
+	| 'task'
+	| 'suggestion';
 
 /** Kinds of results. Pens (drawing) are offered only on VISUAL_KINDS. */
 export type ResultKind = 'image' | 'video' | 'web_page' | 'chart' | 'map' | 'list' | 'text' | 'app';
 export const VISUAL_KINDS: readonly ResultKind[] = ['image', 'video', 'web_page', 'chart', 'map'];
+
+/** How drawn content is laid out; chosen by the kind of content, so neighbours differ. */
+export type DrawnLayout =
+	| 'list'
+	| 'steps'
+	| 'table'
+	| 'number'
+	| 'quote'
+	| 'code'
+	| 'text'
+	| 'question'
+	| 'results'
+	| 'route'
+	| 'events'
+	| 'recipe'
+	| 'mail';
+
+/**
+ * Real content of a chat, drawn large like a cropped document (prototype: `tax`, `lease`,
+ * `trains`, `words`, `chart`). Every text comes from the decrypted chat, nothing is invented.
+ * At card size two to four short lines are readable; the rest is cropped, never shrunk.
+ */
+export interface DrawnPicture {
+	layout: DrawnLayout;
+	/** The real heading or key sentence, set large. */
+	heading?: string;
+	/** Points, steps, results or table rows, already shortened; at most six are drawn. */
+	rows?: { cells: string[]; strong?: boolean; done?: boolean }[];
+	/** `number`: the figure set very large, with `heading` as what it means. */
+	figure?: string;
+	/** `code`: the first real lines. */
+	code?: string;
+	/** Seed for the calm tint: project id, else category, else chat id. */
+	tint: string;
+}
 
 /** Pointer to the picture of a card: the newest visual embed of the chat, never a copy of it. */
 export interface CardPicture {
@@ -24,6 +65,8 @@ export interface CardPicture {
 	embedId?: string;
 	/** Ready-to-use object/blob/data URL once resolved on this device. */
 	url?: string;
+	/** Content of the chat drawn as a picture, when there is no real visual. */
+	drawn?: DrawnPicture;
 	/** Several pictures side by side (prototype: bakery variants A/B/C). */
 	variants?: { label: string; embedId?: string; url?: string }[];
 }
@@ -95,6 +138,8 @@ export interface TimelineCard {
 	/** Next: display time ("18:30") and where it comes from ("From your calendar"). */
 	when?: string;
 	origin?: string;
+	/** Next, For you: id of the workflow, task, reminder, appointment or suggestion behind the card. */
+	sourceId?: string;
 	/** For you: prepared (work already done) or idea (only asks). */
 	forYouKind?: 'prepared' | 'idea';
 	unread?: number;

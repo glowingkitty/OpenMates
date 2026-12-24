@@ -33,7 +33,19 @@ cookies and passkeys are unchanged; the `/dev` layout refuses production hosts).
 | D Call and conversation | `call/`, `conversation/` | `call/CallBar.svelte`, `conversation/ConversationDrawer.svelte` |
 | E Projects, tasks, workflows | `projects/`, `tasks/`, `workflows/`, `own/`, `data/projectContents*`, `data/tasks*`, `data/workflows*` | `projects/{ProjectsView,ProjectView,FolderView}.svelte`, `tasks/{TasksView,TaskView}.svelte`, `workflows/{WorkflowsView,WorkflowView}.svelte`, `own/OwnView.svelte` |
 | F Testing | `frontend/apps/web_app/tests/timeline/**`, `scripts/timeline_*` | none |
-| later | `summary/`, `night/` | `summary/SummaryScreen.svelte`, `night/NightScreen.svelte` |
+
+### Second round (owner, 24 Dec morning): the parts nobody owned
+
+Order: card pictures, Next and Now rows, summaries, quiet hours, months, For you.
+
+| Part | Owner | Paths (under `lib/`) |
+|---|---|---|
+| Card pictures, also the small ones in the line's list | C | `data/cardPictures*`, `timeline/CardPic.svelte` (moves from A to C) |
+| Line's list rows, Next and For you on the timeline, mounting of all new parts, then months | A | `timeline/` (without `CardPic`), `shell/`, `data/cards*`, `months/` |
+| What is in Next, later what is in For you | E | `data/next*`, `data/forYou*` |
+| Morning and evening summary | D | `summary/`, `data/myDays*` |
+| Quiet hours section, night screen | B | `night/`, `data/quietHours*` |
+| Test account with every kind of picture, comparison, scrolling | F | as before |
 
 Entry components take **no props**: they read `nav` (and the data modules) and are mounted by
 the shell at fixed paths. Replace your placeholder file, keep its path. Everything else inside
@@ -94,6 +106,19 @@ export function cardById(id: string): TimelineCard | undefined;
 export function loadOlder(): Promise<void>;   // until ALL chats are reachable by scrolling up
 // data/projectList.svelte.ts (A)
 export const projectList: { ready: boolean; items: ProjectRef[] };
+// data/cardPictures.svelte.ts (C)
+export function pictureOf(card: TimelineCard): CardPicture | undefined;      // reactive; undefined = show icon and title
+export function nearScreen(node: HTMLElement, card: TimelineCard): { update(card: TimelineCard): void; destroy(): void };  // action: loads only near the screen
+// data/next.svelte.ts and data/forYou.svelte.ts (E); cards sorted, state 'next' / 'for_you'
+export const nextUp: { ready: boolean; cards: TimelineCard[]; error: string | null };
+export const forYou: { ready: boolean; cards: TimelineCard[]; error: string | null };
+// data/myDays.svelte.ts (D): real finished chats of the night or day, from `timeline.all`
+export const myDays: { morning: TimelineCard[]; evening: TimelineCard[] };
+// summary/SummaryCard.svelte (D): props { which: 'morning' | 'evening' }; the card on the timeline, opens the full screen
+// data/quietHours.svelte.ts (B): setting on this device; the shell takes nav.dayPart from it
+export const quietHours: { start: string; end: string; on: boolean };
+export function dayPartAt(now: Date): DayPart;
+// night/QuietSection.svelte (B): no props; the section between "Your day" and Next
 // data/cardMeta.ts (B)
 export function readCardMeta(chat: Chat): Promise<CardMeta | undefined>;   // decrypt with the chat key
 export function writeCardMeta(chatId: string, meta: CardMeta): Promise<void>;
@@ -123,6 +148,17 @@ chat found on this device, else project icon and title. Line: stored line, else 
 "Chats that exist already show their newest result, or the project icon and the title.
 Nothing is made up."
 
+## Pictures (second round)
+
+- Source is the newest visual result of the chat that is already readable on this device:
+  image, video still, web page preview, chart, map, document page. A stored pointer from the
+  back end is used first when it exists; it only makes this faster.
+- Loaded only for cards near the screen, a few at a time, never for the whole list at start.
+- The cache of decrypted pictures lives in memory only, has a size limit and releases its
+  object URLs. Nothing decrypted is written to disk or browser storage.
+- Pictures come through the existing loaders and preview addresses. No new outside service.
+- No visual result: project icon and title. Never a stand-in picture.
+
 ## Rules
 
 - Svelte 5 runes, TypeScript, header comment per file, no file over 800 lines, no `any`, no
@@ -141,3 +177,64 @@ Nothing is made up."
 Side-by-side pictures of each state of your area in `screens/` against `/dev/timeline`, phone
 (390x844) and laptop (1280x800), light and dark, from a real signed-in test account in
 isolated CI; a Playwright spec under `frontend/apps/web_app/tests/timeline/`; deployed to dev.
+
+## Third round (owner, 24 Dec late morning): the picture is the card
+
+The earlier rule "fallback: project icon and title" is withdrawn. A chat that has any answer
+never shows a field with only an icon; the icon is a small label next to the title.
+
+Order for the picture of a chat, all on the device from decrypted content:
+
+1. newest real visual (`pictures/real/`): image, video still, page or app preview, map, chart, diagram, document page;
+2. newest result, drawn (`pictures/results/`): `resultPicture(embed, tint): DrawnPicture | undefined`;
+3. latest answer, drawn (`pictures/answer/`): `answerPicture(markdown, tint): DrawnPicture`;
+   a chat without an answer: `questionPicture(text, tint): DrawnPicture`.
+
+`data/cardPictures.svelte.ts` chooses, `timeline/CardPic.svelte` shows. One renderer,
+`pictures/DrawnPic.svelte`, draws every `DrawnPicture`; its size follows the card (container units).
+
+`Now` always holds a card when the account has chats: newest that needs input, else newest
+started and still running, else the most recently used chat.
+
+## Third round (owner, 24 Dec midday): design first
+
+Dev is open for the timeline; the release merge is no longer waited for. Each
+builder lands its own green pieces, one commit per piece, own files only.
+
+Rules for every piece:
+
+- Every card has a real picture. The grey field with an icon does not exist for
+  a chat that has an answer or a question. "Project icon and title" is no
+  longer a fallback.
+- Picture order, on the device from decrypted content: (a) newest real visual,
+  (b) newest result embed drawn large and simplified, (c) latest answer drawn
+  as a page: real heading or key sentence large, then real list points, table
+  or numbers; layout by content type, tint by project or category. A chat
+  without an answer shows its question in the same style.
+- A loading picture is a calm placeholder in the project tint that fades in;
+  never text such as "Loading preview". A failed picture falls to the next rule.
+- Now is never empty when the account has chats: newest that needs input, else
+  newest still running, else the chat used last, as the large card.
+- Every visible state change runs through `glide()` from `core/nav.svelte.ts`.
+  Only the card being opened carries a `view-transition-name` (set just before,
+  removed after), plus the fixed parts. The opened screen shows the card's
+  picture at once; the sharp result replaces it without a jump.
+- No fixed content width: `min(860px, 100vw - 128px)` and smaller steps below;
+  nothing is cut off or scrolls sideways at 820 x 1045 and at phone size.
+- No "not built yet" text is reachable. A part that is missing has no entry
+  point.
+- Done means seen in WebKit at phone and iPad size with real touch next to
+  `prototype.html`, with an account of 60 or more mostly text chats.
+
+| Part | Owner |
+| --- | --- |
+| Opening a chat loads its messages through the app's existing path; shared loader `data/chatContent` (near the screen, few at a time, one limit for messages and embeds); real visuals in `pictures/real/`; partial hold on a card | C |
+| Card pictures as a whole: `data/cardPictures.svelte.ts`, `timeline/CardPic.svelte`, answer and question pages, the store on the device, landing them | B |
+| Results drawn as pictures (`pictures/results/`); project pictures and "Latest files"; project icons; profile button | E |
+| Now card, iPad layout, chat names, faded past, day headings, smooth list, loading time, 1,000-chat measurement | A |
+| Conversation on dev; swipe between projects (finger and trackpad); pinch to months; all animations; plus menu pickers | D |
+| Compares every screen and animation with `prototype.html` and has a veto; writes no product code | F |
+
+Order: opening a chat first. Then 1 card pictures, Now card, iPad layout.
+2 swipe between projects, swipe up with the conversation. 3 animations, plus
+menu, pickers, loading time. 4 Next and For you. 5 summaries, months, quiet hours.

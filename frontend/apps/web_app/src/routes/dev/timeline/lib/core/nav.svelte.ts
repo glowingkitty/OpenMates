@@ -23,7 +23,11 @@ export type Open =
 	| { kind: 'summary'; which: 'morning' | 'evening'; mode: 'result' | 'chat' }
 	| null;
 
-export type DayPart = 'day' | 'morning' | 'evening' | 'night';
+/**
+ * `awake`: inside quiet hours after "Look anyway". The plain timeline shows,
+ * without greeting, day summary or the quiet hours section, until quiet hours end.
+ */
+export type DayPart = 'day' | 'morning' | 'evening' | 'night' | 'awake';
 
 export interface NavState {
 	view: View;
@@ -109,9 +113,10 @@ export function glide(change: () => void): void {
 	const transition = doc.startViewTransition(change);
 	// A transition the browser gives up on (two elements with one name, a hidden
 	// tab) still applies the change; it only skips the animation. Say so once.
+	// A skipped transition rejects `ready`; `finished` still resolves once the
+	// change is applied, and rejects only when the change itself throws.
+	transition.ready.catch((reason: unknown) => reportSkippedGlide(reason));
 	transition.finished.catch((reason: unknown) => reportSkippedGlide(reason));
-	// `ready` rejects for the same reason as `finished`, which reports it.
-	transition.ready.catch(() => undefined);
 }
 
 let skippedGlideReported = false;
