@@ -755,6 +755,7 @@
         "timeline/timeline-conversation.spec.ts",
         "timeline/timeline-conversation-touch.spec.ts",
         "timeline/timeline-conversation-touch-webkit.spec.ts",
+        "timeline/timeline-first-paint.spec.ts",
         "timeline/timeline-shell.spec.ts",
         "timeline/timeline-account-core.spec.ts",
         "timeline/timeline-production-refused.spec.ts",

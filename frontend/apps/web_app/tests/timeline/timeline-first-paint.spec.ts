@@ -34,6 +34,10 @@ async function interceptShell(page: Page, onShell: (route: Route) => Promise<voi
 	return () => hits;
 }
 
+// The page still asks for other scripts after a test has checked everything it is about. Those
+// requests no longer matter, so an answer that comes too late for the closing page is dropped.
+test.afterEach(({ page }: { page: Page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 async function keep(page: Page, testInfo: TestInfo, name: string): Promise<void> {
 	const path = testInfo.outputPath(`${name}.png`);
 	await page.screenshot({ path });
