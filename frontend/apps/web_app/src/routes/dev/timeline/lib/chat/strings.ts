@@ -1,0 +1,17 @@
+/** Words of the card's chat (prototype texts, English like the prototype). */
+export const S = {
+	showResult: 'Show the result',
+	loadFailed: 'Could not load this chat',
+	empty: 'No messages on this device yet',
+	working: 'Working on it',
+	doneMeans: 'Done means',
+	helper: '1 helper chat',
+	helpers: (n: number): string => `${n} helper chats`,
+	helperUntitled: 'Helper chat',
+	copy: 'Copy',
+	copied: 'Copied',
+	copyFailed: 'Could not copy',
+	bookmark: 'Bookmark',
+	removeBookmark: 'Remove bookmark',
+	bookmarkFailed: 'Could not save the bookmark'
+} as const;

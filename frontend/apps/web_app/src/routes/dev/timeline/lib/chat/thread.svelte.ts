@@ -1,0 +1,235 @@
+/**
+ * The opened card's chat, from the account's real data on this device: the chat row
+ * (`chatDB.getChat`), its decrypted title and icon (`chatMetadataCache`), its messages
+ * (`chatDB.getMessagesForChat`, already decrypted) and the decrypted follow-up suggestions
+ * (chat key from `chatKeyManager`). Live answers stream in through the existing
+ * `chatSyncService` events; the stored message replaces the streamed text when it lands.
+ * One thread at a time: opening another card replaces it. Failures land in `thread.error`
+ * and are shown, never swallowed.
+ */
+import { chatDB, chatSyncService, type Chat, type Message } from '@repo/ui';
+import { chatMetadataCache } from '@openmates/ui/src/services/chatMetadataCache';
+import { chatKeyManager } from '@openmates/ui/src/services/encryption/ChatKeyManager';
+import { decryptArrayWithChatKey } from '@openmates/ui/src/services/cryptoService';
+
+export interface ThreadMessage {
+	id: string;
+	role: 'user' | 'assistant' | 'system';
+	content: string;
+	createdAt: number;
+	streaming: boolean;
+	/** The model thought before answering. */
+	thinking: boolean;
+}
+
+export const thread = $state<{
+	chatId: string | null;
+	chat: Chat | null;
+	title: string | null;
+	icon: string | null;
+	category: string | null;
+	messages: ThreadMessage[];
+	followUps: string[];
+	/** The assistant is typing (task started, no chunk yet). */
+	typing: boolean;
+	loaded: boolean;
+	error: string | null;
+	/** Bumped when an embed of this chat updates, so message content re-resolves it. */
+	embedTick: number;
+}>({
+	chatId: null,
+	chat: null,
+	title: null,
+	icon: null,
+	category: null,
+	messages: [],
+	followUps: [],
+	typing: false,
+	loaded: false,
+	error: null,
+	embedTick: 0
+});
+
+let generation = 0;
+/** Answers received here whose stored row has not landed yet; they stay on screen meanwhile. */
+const unsaved = new Set<string>();
+let unlisten: (() => void) | null = null;
+
+function toThread(m: Message): ThreadMessage | null {
+	if (typeof m.content !== 'string' || m.content.trim() === '') return null;
+	const role = m.role === 'user' || m.role === 'assistant' ? m.role : 'system';
+	return {
+		id: m.message_id,
+		role,
+		content: m.content,
+		createdAt: m.created_at ?? 0,
+		streaming: m.status === 'streaming',
+		thinking: m.has_thinking === true || !!m.thinking_content
+	};
+}
+
+/** Plain suggestion text, cleaned the way the current app's FollowUpSuggestions does. */
+function cleanSuggestion(s: string): string {
+	// An inert document: markup in a suggestion is read as text and never runs or loads anything.
+	const text = new DOMParser().parseFromString(s, 'text/html').body.textContent ?? '';
+	return text.replace(/^\s*\[[^\]]+\]\s*/, '').trim();
+}
+
+async function readFollowUps(chat: Chat): Promise<string[]> {
+	if (!chat.encrypted_follow_up_request_suggestions) return [];
+	const key = chatKeyManager.getKeySync(chat.chat_id);
+	if (!key) return [];
+	const list = (await decryptArrayWithChatKey(chat.encrypted_follow_up_request_suggestions, key)) ?? [];
+	return [...new Set(list.map(cleanSuggestion).filter((s) => s.length > 0))].slice(0, 3);
+}
+
+async function reload(chatId: string, gen: number): Promise<void> {
+	try {
+		const chat = (await chatDB.getChat(chatId)) ?? null;
+		const rows = await chatDB.getMessagesForChat(chatId);
+		if (gen !== generation) return;
+		const stored = rows
+			.map(toThread)
+			.filter((m): m is ThreadMessage => m !== null)
+			.sort((a, b) => a.createdAt - b.createdAt);
+		for (const m of stored) unsaved.delete(m.id);
+		// A received answer that is not stored yet stays at the end.
+		const pending = thread.messages.filter((m) => unsaved.has(m.id));
+		thread.messages = [...stored, ...pending];
+		thread.chat = chat;
+		if (chat) {
+			const meta = await chatMetadataCache.getDecryptedMetadata(chat);
+			const followUps = await readFollowUps(chat);
+			if (gen !== generation) return;
+			thread.title = chat.title || meta?.title?.trim() || null;
+			thread.icon = meta?.icon ?? null;
+			thread.category = meta?.category ?? null;
+			thread.followUps = followUps;
+		}
+		thread.loaded = true;
+		thread.error = null;
+	} catch (error) {
+		if (gen !== generation) return;
+		console.error('[timeline/chat] loading the chat failed', error);
+		thread.error = error instanceof Error ? error.message : String(error);
+		thread.loaded = true;
+	}
+}
+
+type Detail = Record<string, unknown>;
+const detailOf = (e: Event): Detail => ((e as CustomEvent<Detail>).detail ?? {}) as Detail;
+
+function listen(chatId: string, gen: number): () => void {
+	const mine = (d: Detail): boolean => d.chat_id === chatId || d.chatId === chatId;
+	const handlers: [string, (e: Event) => void][] = [
+		[
+			'aiTypingStarted',
+			(e) => {
+				if (mine(detailOf(e))) thread.typing = true;
+			}
+		],
+		[
+			'aiMessageChunk',
+			(e) => {
+				const d = detailOf(e);
+				if (!mine(d) || typeof d.message_id !== 'string') return;
+				const content = typeof d.full_content_so_far === 'string' ? d.full_content_so_far : '';
+				const final = d.is_final_chunk === true;
+				thread.typing = false;
+				unsaved.add(d.message_id);
+				const at = thread.messages.findIndex((m) => m.id === d.message_id);
+				const next: ThreadMessage = {
+					id: d.message_id,
+					role: 'assistant',
+					content,
+					createdAt: at >= 0 ? thread.messages[at].createdAt : Date.now() / 1000,
+					streaming: !final,
+					thinking: at >= 0 && thread.messages[at].thinking
+				};
+				if (at >= 0) thread.messages[at] = next;
+				else thread.messages = [...thread.messages, next];
+			}
+		],
+		[
+			'aiTaskEnded',
+			(e) => {
+				if (!mine(detailOf(e))) return;
+				thread.typing = false;
+				void reload(chatId, gen);
+			}
+		],
+		[
+			'chatUpdated',
+			(e) => {
+				if (mine(detailOf(e))) void reload(chatId, gen);
+			}
+		],
+		[
+			'embedUpdated',
+			(e) => {
+				if (mine(detailOf(e))) thread.embedTick += 1;
+			}
+		]
+	];
+	for (const [name, fn] of handlers) chatSyncService.addEventListener(name, fn);
+	// The send path announces its own changes on the window.
+	const local = (e: Event): void => {
+		if (mine(detailOf(e))) void reload(chatId, gen);
+	};
+	window.addEventListener('chatUpdated', local);
+	return () => {
+		window.removeEventListener('chatUpdated', local);
+		for (const [name, fn] of handlers) chatSyncService.removeEventListener(name, fn);
+	};
+}
+
+/** Shows the chat behind a card; calling it again with the same id only refreshes. */
+export function openThread(chatId: string): void {
+	if (thread.chatId === chatId) {
+		void reload(chatId, generation);
+		return;
+	}
+	closeThread();
+	generation += 1;
+	thread.chatId = chatId;
+	unlisten = listen(chatId, generation);
+	void reload(chatId, generation);
+}
+
+export function closeThread(): void {
+	unlisten?.();
+	unlisten = null;
+	generation += 1;
+	unsaved.clear();
+	Object.assign(thread, {
+		chatId: null,
+		chat: null,
+		title: null,
+		icon: null,
+		category: null,
+		messages: [],
+		followUps: [],
+		typing: false,
+		loaded: false,
+		error: null
+	});
+}
+
+/** Shows the user's own message at once; the stored row replaces it on the next reload. */
+export function addLocalMessage(message: Message): void {
+	if (message.chat_id !== thread.chatId || thread.messages.some((m) => m.id === message.message_id)) return;
+	const own = toThread(message);
+	if (own) thread.messages = [...thread.messages, own];
+}
+
+export function dropLocalMessage(messageId: string): void {
+	thread.messages = thread.messages.filter((m) => m.id !== messageId);
+}
+
+/** Newest assistant message, the one a question or the result comes from. */
+export function newestAnswer(): ThreadMessage | undefined {
+	for (let i = thread.messages.length - 1; i >= 0; i--) {
+		if (thread.messages[i].role === 'assistant') return thread.messages[i];
+	}
+	return undefined;
+}

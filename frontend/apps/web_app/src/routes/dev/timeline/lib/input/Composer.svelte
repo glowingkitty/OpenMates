@@ -1,0 +1,403 @@
+<!--
+  Composer: the text field that replaces the three buttons (prototype `comp()`, pictures
+  "inline", "model", "L_type"). Several lines, pictures inside the text where they were
+  added, plus / dictate / model choice / close / send in one row. Closing keeps the draft.
+  Enter sends on a laptop (Shift+Enter: new line); on a phone Enter is a new line.
+-->
+<script lang="ts">
+	import { onMount, tick } from 'svelte';
+	import Glyph from '../core/Glyph.svelte';
+	import { nav } from '../core/nav.svelte';
+	import ModelMenu from './ModelMenu.svelte';
+	import ModelList from './ModelList.svelte';
+	import ModelBars from './ModelBars.svelte';
+	import PlusMenu from './PlusMenu.svelte';
+	import { input, addAttachment, removeAttachment } from './inputState.svelte';
+	import { dictation } from './dictation.svelte';
+	import { draft, submit } from './send';
+	import type { Part } from './composerSend';
+	import { onDrawingBack } from '../draw/handoff';
+	import { S } from './strings';
+
+	let { pendingKey = $bindable() }: { pendingKey: string | null } = $props();
+
+	/** Stands for a file while the field's text is read (private use character). */
+	const MARK = '\uE000';
+
+	let ed: HTMLDivElement;
+	let empty = $state(true);
+
+	const modelLabel = $derived(
+		input.model === 'auto'
+			? S.model.auto[0]
+			: input.model === 'fast'
+				? S.model.fast[0]
+				: input.model === 'thorough'
+					? S.model.thorough[0]
+					: (input.chosenModelName ?? S.model.choose[0])
+	);
+
+	function refreshEmpty(): void {
+		empty = !ed || (ed.innerText.trim() === '' && !ed.querySelector('[data-att]'));
+	}
+
+	function caretToEnd(): void {
+		const sel = getSelection();
+		if (!sel) return;
+		sel.selectAllChildren(ed);
+		sel.collapseToEnd();
+	}
+
+	/** Puts a node at the caret when the caret is inside the field, else at the end. */
+	function insertNode(node: Node): void {
+		const sel = getSelection();
+		const inside = sel && sel.rangeCount > 0 && ed.contains(sel.getRangeAt(0).commonAncestorContainer);
+		if (inside && sel) {
+			const r = sel.getRangeAt(0);
+			r.deleteContents();
+			r.insertNode(node);
+			r.setStartAfter(node);
+			r.collapse(true);
+			sel.removeAllRanges();
+			sel.addRange(r);
+		} else {
+			ed.append(node);
+			caretToEnd();
+		}
+	}
+
+	function nodeFor(id: string): HTMLElement | null {
+		return ed.querySelector(`[data-att="${CSS.escape(id)}"]`);
+	}
+
+	/** Every attachment appears once inside the text: a picture, or the file name. */
+	function placeAttachments(): void {
+		if (!ed) return;
+		for (const a of input.attachments) {
+			if (nodeFor(a.id)) continue;
+			let el: HTMLElement;
+			if (a.url) {
+				const img = document.createElement('img');
+				img.src = a.url;
+				img.alt = a.fromDrawing ? 'Your drawing' : a.file.name;
+				img.className = a.fromDrawing ? 'att drawn' : 'att';
+				el = img;
+			} else {
+				el = document.createElement('span');
+				el.className = 'att file';
+				el.textContent = a.file.name;
+				el.contentEditable = 'false';
+			}
+			el.dataset.att = a.id;
+			if (a.fromDrawing) {
+				ed.prepend(el, document.createTextNode(' '));
+				caretToEnd();
+			} else {
+				insertNode(el);
+				insertNode(document.createTextNode(' '));
+			}
+		}
+		refreshEmpty();
+	}
+
+	/** Attachments removed from the text (backspace) are dropped. */
+	function syncRemoved(): void {
+		for (const a of [...input.attachments]) if (!nodeFor(a.id)) removeAttachment(a.id);
+		refreshEmpty();
+	}
+
+	$effect(() => {
+		// Re-run whenever attachments are added from the plus menu, a drop, a paste or a drawing.
+		void input.attachments.length;
+		void tick().then(placeAttachments);
+	});
+
+	$effect(() => {
+		// Dictated text streams into the field.
+		const t = dictation.text;
+		const active = dictation.active;
+		// After stopping, the final (corrected) text still lands in the open dictation span.
+		if (!ed || (!active && !ed.querySelector('span[data-dictation]'))) return;
+		dictation.render(ed, t);
+		refreshEmpty();
+	});
+
+	onMount(() => {
+		ed.innerHTML = draft.html;
+		// Pictures whose object URL is still alive stay where they were in the text.
+		syncRemoved();
+		placeAttachments();
+		ed.focus({ preventScroll: true });
+		caretToEnd();
+		if (pendingKey) {
+			document.execCommand('insertText', false, pendingKey);
+			pendingKey = null;
+		}
+		refreshEmpty();
+		return () => {
+			draft.html = ed.innerHTML;
+		};
+	});
+
+	function onInput(): void {
+		syncRemoved();
+	}
+
+	function onPaste(e: ClipboardEvent): void {
+		const files = [...(e.clipboardData?.files ?? [])];
+		if (files.length > 0) {
+			e.preventDefault();
+			for (const f of files) addAttachment(f);
+			return;
+		}
+		// Plain text only, so no foreign markup enters the message.
+		const text = e.clipboardData?.getData('text/plain');
+		if (text != null) {
+			e.preventDefault();
+			document.execCommand('insertText', false, text);
+		}
+	}
+
+	function onKey(e: KeyboardEvent): void {
+		if (e.key === 'Enter' && !e.shiftKey && nav.device === 'laptop') {
+			e.preventDefault();
+			void send();
+		}
+		if (e.key === 'Escape') {
+			// Only the field closes; the opened card stays.
+			e.stopPropagation();
+			close();
+		}
+	}
+
+	function close(): void {
+		draft.html = ed.innerHTML;
+		input.plusOpen = false;
+		input.modelOpen = false;
+		if (dictation.active) void dictation.stop();
+		onDrawingBack(ed);
+		nav.typing = false;
+	}
+
+	/** Words and files in the order they stand in the field. */
+	function fieldParts(): Part[] {
+		// innerText keeps the line breaks only for drawn elements, so a copy is laid out off screen.
+		const copy = ed.cloneNode(true) as HTMLElement;
+		const files: File[] = [];
+		for (const el of copy.querySelectorAll<HTMLElement>('[data-att]')) {
+			const a = input.attachments.find((x) => x.id === el.dataset.att);
+			el.replaceWith(a ? MARK : '');
+			if (a) files.push(a.file);
+		}
+		copy.removeAttribute('data-testid');
+		copy.style.cssText = 'position:fixed;left:-9999px;top:0;max-height:none';
+		ed.parentElement?.append(copy);
+		const pieces = copy.innerText.replace(/\u00a0/g, ' ').split(MARK);
+		copy.remove();
+		return pieces.flatMap((piece, i): Part[] => [
+			...(piece.trim() ? [piece.trim()] : []),
+			...(files[i] ? [files[i]] : [])
+		]);
+	}
+
+	async function send(): Promise<void> {
+		if (input.sending) return;
+		if (dictation.active) await dictation.stop();
+		const parts = fieldParts();
+		if (parts.length === 0) return;
+		const ok = await submit(parts);
+		if (ok) {
+			ed.innerHTML = '';
+			draft.html = '';
+			refreshEmpty();
+			// Only now: closing keeps whatever is still in the field as the draft.
+			nav.typing = false;
+		}
+	}
+
+	function toggleDictation(): void {
+		if (dictation.active) void dictation.stop();
+		else {
+			input.dictation = 2;
+			void dictation.start();
+		}
+	}
+</script>
+
+{#if input.plusOpen}
+	<div class="ats"><PlusMenu /></div>
+{/if}
+{#if input.modelListOpen}
+	<ModelList />
+{:else if input.modelOpen}
+	<div class="ats"><ModelMenu /></div>
+{/if}
+<div class="comp" data-testid="tl-composer">
+	<div
+		bind:this={ed}
+		class="ed"
+		class:empty
+		data-placeholder={S.placeholder}
+		contenteditable="true"
+		role="textbox"
+		tabindex="0"
+		aria-multiline="true"
+		aria-label={S.message}
+		data-testid="tl-field"
+		oninput={onInput}
+		onpaste={onPaste}
+		onkeydown={onKey}
+	></div>
+	<div class="r">
+		<button
+			class="chatb"
+			onclick={() => {
+				input.modelOpen = false;
+				input.plusOpen = !input.plusOpen;
+			}}
+			data-testid="tl-field-plus"
+			aria-label={S.add}
+			aria-expanded={input.plusOpen}><Glyph name={input.plusOpen ? 'x' : 'p'} size={23} /></button
+		>
+		<button
+			class="chatb"
+			class:rec={dictation.active}
+			aria-label={S.dictate}
+			aria-pressed={dictation.active}
+			onclick={toggleDictation}
+			data-testid="tl-dictate"><Glyph name="m" size={23} /></button
+		>
+		<button
+			class="mdl"
+			onclick={() => {
+				input.plusOpen = false;
+				input.modelOpen = !input.modelOpen;
+			}}
+			data-testid="tl-model"
+			aria-expanded={input.modelOpen}
+		>
+			{#if input.model === 'auto' || input.model === 'chosen'}
+				<Glyph name={input.model === 'auto' ? 'sp' : 'li'} size={19} width={2} />
+			{:else}
+				<ModelBars n={input.model === 'fast' ? 1 : 3} small />
+			{/if}
+			<span class="ml">{modelLabel}</span>
+			<Glyph name="d" size={16} width={2.6} />
+		</button>
+		<button class="chatb push" data-testid="tl-field-close" aria-label={S.close} onclick={close}
+			><Glyph name="d" size={23} /></button
+		>
+		<button
+			class="chatb go"
+			aria-label={S.send}
+			disabled={input.sending}
+			onclick={send}
+			data-testid="tl-send"><Glyph name="up" size={23} width={2.6} /></button
+		>
+	</div>
+</div>
+
+<style>
+	.ats {
+		flex: none;
+	}
+	.comp {
+		flex: none;
+		margin: 0 12px 18px;
+		background: var(--card);
+		border-radius: 28px;
+		box-shadow:
+			inset 0 0 0 2px var(--line),
+			0 -6px 26px rgba(38, 52, 110, 0.1);
+		padding: 14px 10px 9px 18px;
+		z-index: 22;
+		view-transition-name: bar;
+	}
+	:global(.lap) .comp {
+		width: 760px;
+		margin: 0 auto 24px;
+	}
+	.ed {
+		min-height: 28px;
+		max-height: 220px;
+		overflow: auto;
+		outline: 0;
+		font-size: 17px;
+		line-height: 1.5;
+		margin-right: 8px;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.ed.empty::before {
+		content: attr(data-placeholder);
+		color: var(--mut);
+		pointer-events: none;
+	}
+	.ed :global(img.att) {
+		height: 64px;
+		width: auto;
+		border-radius: 12px;
+		vertical-align: bottom;
+		margin: 4px 5px;
+	}
+	.ed :global(.att.file) {
+		display: inline-flex;
+		align-items: center;
+		height: 34px;
+		padding: 0 12px;
+		margin: 2px 4px;
+		border-radius: 12px;
+		background: var(--btn);
+		color: var(--bi);
+		font-size: 14.5px;
+		font-weight: 500;
+	}
+	.r {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+		margin-top: 10px;
+	}
+	.chatb {
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		background: var(--btn);
+		color: var(--bi);
+		display: grid;
+		place-items: center;
+		flex: none;
+	}
+	.chatb.rec {
+		background: var(--main-a);
+		color: white;
+	}
+	.push {
+		margin-left: auto;
+	}
+	.go {
+		background: linear-gradient(135deg, var(--main-a), var(--main-b));
+		color: white;
+	}
+	.go:disabled {
+		opacity: 0.5;
+	}
+	.mdl {
+		height: 44px;
+		border-radius: 22px;
+		padding: 0 12px 0 15px;
+		font-size: 14.5px;
+		font-weight: 600;
+		color: var(--bi);
+		background: var(--btn);
+		display: flex;
+		gap: 5px;
+		align-items: center;
+		max-width: 46%;
+	}
+	.ml {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+</style>

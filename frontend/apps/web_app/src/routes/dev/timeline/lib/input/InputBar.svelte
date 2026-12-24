@@ -1,9 +1,259 @@
 <!--
-  Placeholder entry of the timeline interface. The owning area replaces this file
-  (see ../../CONTRACT.md); the path and the props stay as the contract says.
+  InputBar: the bottom of the timeline interface when no call runs (prototype `foot()`).
+  Three buttons (keyboard, big microphone, plus) that shrink while the content scrolls, the
+  plus menu (only the choices; the field comes after
+  picking) and, while typing, the text field with model choice. Tap the big button: call
+  (chat D's module); hold it: dictate into the field (let go: the text waits, not sent;
+  slide up while holding: locked). On a laptop typing anywhere opens the field and files
+  can be dropped anywhere. Entry component: no props, reads nav and the input state.
 -->
 <script lang="ts">
-	import NotBuilt from '../core/NotBuilt.svelte';
+	import { onMount } from 'svelte';
+	import Glyph from '../core/Glyph.svelte';
+	import { nav } from '../core/nav.svelte';
+	import Composer from './Composer.svelte';
+	import PlusMenu from './PlusMenu.svelte';
+	import Toast from './Toast.svelte';
+	import { input, showToast, addAttachment } from './inputState.svelte';
+	import { dictation } from './dictation.svelte';
+	import { prepareCall, startCall } from './send';
+	import { handDrawingToField } from '../draw/handoff';
+	import { S } from './strings';
+
+	/** Hold time before dictation starts (prototype: 380 ms). */
+	const HOLD_MS = 380;
+	/** Slide up this far while holding to lock dictation. */
+	const LOCK_PX = 60;
+
+	onMount(() => {
+		prepareCall().catch((err: unknown) => {
+			console.error('[timeline/input] the call module did not load', err);
+			showToast(err instanceof Error ? err.message : String(err), true);
+		});
+	});
+
+	let holdTimer: ReturnType<typeof setTimeout> | undefined;
+	let pressY = 0;
+	let held = false;
+
+	function openField(): void {
+		input.plusOpen = false;
+		nav.typing = true;
+		// Strokes on the opened result go with the words as a marked screenshot.
+		handDrawingToField().catch((err: unknown) =>
+			showToast(err instanceof Error ? err.message : String(err), true)
+		);
+	}
+
+	function togglePlus(): void {
+		input.plusOpen = !input.plusOpen;
+	}
+
+	function onMicDown(e: PointerEvent): void {
+		if (e.button !== 0) return;
+		pressY = e.clientY;
+		held = false;
+		clearTimeout(holdTimer);
+		holdTimer = setTimeout(() => {
+			held = true;
+			input.dictation = 1;
+			input.plusOpen = false;
+			nav.typing = true;
+			void dictation.start();
+		}, HOLD_MS);
+		window.addEventListener('pointermove', onMicMove);
+		window.addEventListener('pointerup', onMicUp, { once: true });
+		window.addEventListener('pointercancel', onMicUp, { once: true });
+	}
+
+	function onMicMove(e: PointerEvent): void {
+		if (held && input.dictation === 1 && pressY - e.clientY > LOCK_PX) {
+			input.dictation = 2;
+			showToast(S.dictationLocked);
+		}
+	}
+
+	function onMicUp(): void {
+		clearTimeout(holdTimer);
+		window.removeEventListener('pointermove', onMicMove);
+		if (!held) {
+			startCall();
+			return;
+		}
+		// Let go: the text waits in the field, it is not sent. Locked dictation keeps listening.
+		if (input.dictation === 1) void dictation.stop();
+	}
+
+	function onMicKey(e: KeyboardEvent): void {
+		if (e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault();
+			startCall();
+		}
+	}
+
+	// Laptop: simply starting to type opens the field with that first key.
+	function onWindowKey(e: KeyboardEvent): void {
+		if (nav.device !== 'laptop' || nav.typing || nav.inCall || input.cameraOpen) return;
+		if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
+		const t = e.target as HTMLElement | null;
+		if (t?.closest('input,textarea,select,[contenteditable]')) return;
+		// The space bar presses the button that has the focus.
+		if (e.key === ' ' && t?.closest('button,a,summary,[role="button"]')) return;
+		e.preventDefault();
+		pendingKey = e.key;
+		openField();
+	}
+	let pendingKey = $state<string | null>(null);
+
+	// Files can be dropped anywhere.
+	let dragDepth = 0;
+	function hasFiles(e: DragEvent): boolean {
+		return !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+	}
+	function onDragEnter(e: DragEvent): void {
+		if (!hasFiles(e)) return;
+		dragDepth++;
+		input.dragging = true;
+	}
+	function onDragLeave(e: DragEvent): void {
+		if (!hasFiles(e)) return;
+		dragDepth = Math.max(0, dragDepth - 1);
+		if (dragDepth === 0) input.dragging = false;
+	}
+	function onDragOver(e: DragEvent): void {
+		if (hasFiles(e)) e.preventDefault();
+	}
+	function onDrop(e: DragEvent): void {
+		if (!hasFiles(e)) return;
+		e.preventDefault();
+		dragDepth = 0;
+		input.dragging = false;
+		const files = [...(e.dataTransfer?.files ?? [])];
+		if (files.length === 0) return;
+		for (const f of files) addAttachment(f);
+		openField();
+	}
 </script>
 
-<NotBuilt what="Type, speak, add" />
+<svelte:window
+	onkeydown={onWindowKey}
+	ondragenter={onDragEnter}
+	ondragleave={onDragLeave}
+	ondragover={onDragOver}
+	ondrop={onDrop}
+/>
+
+<div class="foot" class:away={input.cameraOpen} data-testid="tl-input">
+	{#if nav.typing}
+		<Composer bind:pendingKey />
+	{:else}
+		{#if input.plusOpen}
+			<div class="ats"><PlusMenu /></div>
+		{/if}
+		<div class="bar" class:s={input.small} data-testid="tl-bar">
+			<button class="b" data-testid="tl-type" aria-label={S.type} onclick={openField}>
+				<Glyph name="k" size={28} />
+			</button>
+			<button
+				class="b call"
+				data-testid="tl-mic"
+				aria-label={S.mic}
+				onpointerdown={onMicDown}
+				onkeydown={onMicKey}
+				oncontextmenu={(e) => e.preventDefault()}
+			>
+				<Glyph name="m" size={40} width={2.2} />
+			</button>
+			<button
+				class="b"
+				aria-label={S.add}
+				aria-expanded={input.plusOpen}
+				onclick={togglePlus}
+				data-testid="tl-plus"
+			>
+				<Glyph name={input.plusOpen ? 'x' : 'p'} size={29} />
+			</button>
+		</div>
+	{/if}
+	{#if input.dragging}
+		<div class="drop" aria-hidden="true">{S.dropHere}</div>
+	{/if}
+	<Toast />
+</div>
+
+<style>
+	.foot {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		position: relative;
+		z-index: 22;
+	}
+	.away {
+		display: none;
+	}
+	.bar {
+		flex: none;
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		gap: 36px;
+		padding: 14px 0 26px;
+		z-index: 4;
+		transition: padding 0.3s;
+	}
+	.bar .b {
+		width: 56px;
+		height: 56px;
+		border-radius: 50%;
+		background: var(--btn);
+		color: var(--bi);
+		display: grid;
+		place-items: center;
+		transition:
+			width 0.3s,
+			height 0.3s;
+	}
+	.bar .call {
+		width: 84px;
+		height: 84px;
+		color: white;
+		background: linear-gradient(135deg, var(--main-a) 9%, var(--main-b) 90%);
+		box-shadow: 0 8px 20px rgba(72, 103, 205, 0.38);
+		touch-action: none;
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
+	}
+	.bar.s {
+		padding: 9px 0 20px;
+	}
+	.bar.s .b {
+		width: 46px;
+		height: 46px;
+	}
+	.bar.s .call {
+		width: 58px;
+		height: 58px;
+	}
+	.bar :global(svg) {
+		pointer-events: none;
+	}
+	.ats {
+		flex: none;
+	}
+	.drop {
+		position: fixed;
+		inset: 12px;
+		border-radius: 30px;
+		border: 3px dashed var(--bi);
+		background: color-mix(in srgb, var(--bg) 70%, transparent);
+		display: grid;
+		place-items: center;
+		font-weight: 600;
+		font-size: 18px;
+		color: var(--bi);
+		z-index: 60;
+		pointer-events: none;
+	}
+</style>
