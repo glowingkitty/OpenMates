@@ -39488,27 +39488,27 @@ assertions:
       surface: rest_api
     - &id4980
       path: backend/tests/test_ai_decide.py
-      line: 179
+      line: 180
       name: test_anonymous_decision_reserves_envelope_and_settles_only_actual_usage
       surface: rest_api
     - &id4981
       path: backend/tests/test_ai_decide.py
-      line: 217
+      line: 218
       name: test_chat_tool_reserves_envelope_and_settles_native_usage
       surface: rest_api
     - &id4982
       path: backend/tests/test_ai_decide.py
-      line: 251
+      line: 252
       name: test_interrupted_chat_tool_settles_ambiguous_spend_before_hold_expiry
       surface: rest_api
     - &id4983
       path: backend/tests/test_ai_decide.py
-      line: 264
+      line: 265
       name: test_failed_provider_spend_survives_hold_expiry_and_blocks_redispatch
       surface: rest_api
     - &id4984
       path: backend/tests/test_ai_decide.py
-      line: 299
+      line: 300
       name: test_chat_executor_does_not_retry_the_public_decision
       surface: rest_api
     - &id4985
@@ -39590,7 +39590,7 @@ assertions:
       surface: rest_api
     - &id4993
       path: backend/tests/test_ai_decide.py
-      line: 264
+      line: 265
       name: test_failed_provider_spend_survives_hold_expiry_and_blocks_redispatch
       surface: rest_api
     - &id4994
@@ -93836,7 +93836,7 @@ assertions:
       surface: rest_api
     - &id11677
       path: backend/tests/test_ai_decide.py
-      line: 264
+      line: 265
       name: test_failed_provider_spend_survives_hold_expiry_and_blocks_redispatch
       surface: rest_api
     - &id11681
@@ -94723,7 +94723,7 @@ assertions:
     direct_tests:
     - &id11795
       path: backend/tests/test_ai_decide.py
-      line: 179
+      line: 180
       name: test_anonymous_decision_reserves_envelope_and_settles_only_actual_usage
       surface: rest_api
     - &id11796

@@ -169,7 +169,8 @@ async def test_chat_admission_denials_are_429_signup_for_both_transports(monkeyp
     assert caught.value.status_code == 429
     assert caught.value.detail["code"] == reason
     assert caught.value.detail["signup_required"] is True
-    assert "Create an account" in caught.value.detail["message"]
+    assert caught.value.detail["message"] == anonymous.ANONYMOUS_USAGE_LIMIT_MESSAGE
+    assert "Create a free account" in caught.value.detail["message"]
     assert "processing failed" not in caught.value.detail["message"].lower()
 
 
