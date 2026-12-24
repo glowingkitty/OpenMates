@@ -1480,6 +1480,8 @@ def test_failed_e2b_dispatch_deletes_runner_registration(tmp_path, monkeypatch):
 def test_e2b_runner_outlives_the_workflow_timeout():
     assert e2b_timeout_minutes({"web_rust_core": 1}) == 90
     assert e2b_timeout_minutes({"web_rust_core": 0}) == 60
+    assert e2b_timeout_minutes({"mode": "selfhost", "web_rust_core": 0}) == 120
+    assert e2b_timeout_minutes({"mode": "e2e", "web_rust_core": 0}) == 60
 
 
 def _prepared_rust_core_submission(tmp_path, monkeypatch, owner_switch, **kwargs):

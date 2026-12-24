@@ -96,8 +96,16 @@ E2B_TIMEOUT_MINUTES = 60  # isolated-tests.yml timeout for component/pytest/e2e.
 E2B_RUST_CORE_TIMEOUT_MINUTES = 90  # the workflow's timeout when the web Rust core is built.
 
 
+# Modes whose isolated-tests.yml job timeout is 120 minutes; the update rehearsal alone
+# (seed, old-release install, update, rollback, update again) runs well past 60.
+E2B_LONG_TIMEOUT_MINUTES = 120
+E2B_LONG_MODES = frozenset({"selfhost", "sdk-conformance", "rust-wasm", "rust-native-dev", "rust-check"})
+
+
 def e2b_timeout_minutes(job: dict) -> int:
     """The E2B runner must outlive the job's own workflow timeout."""
+    if job.get("mode") in E2B_LONG_MODES:
+        return E2B_LONG_TIMEOUT_MINUTES
     return E2B_RUST_CORE_TIMEOUT_MINUTES if job.get("web_rust_core") else E2B_TIMEOUT_MINUTES
 
 
