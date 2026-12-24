@@ -233,6 +233,8 @@ assertions:
       (at most one every 6 hours; flags, counts and the server host only).
       The app keeps checking the page every 2 seconds; when it draws late,
       the native screen goes by itself and never covers a working page.
+      Only content a person can see counts as drawn, here and in the liveness
+      check; the page's off-screen text for search engines does not.
       Reset cached app files deletes only the web app's kept program files
       (service worker, its caches, the HTTP cache, the kept start document and
       picture); the login, keys and unsent messages in website storage stay.

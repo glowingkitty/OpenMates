@@ -27,6 +27,38 @@
 import Foundation
 import WebKit
 
+/// Asks the page whether a person can see something on it. The page always holds
+/// text for search engines, placed far off screen (`#seo-fallback` in app.html).
+/// Counting that text made every loaded but white page look drawn: the start failure
+/// screen went after seconds and white stayed for 50 s (CI run 51481734710).
+enum WebShellVisibleContent {
+    /// Answers `true` when enough text, or one picture, lies inside the visible page.
+    nonisolated static func script(minimumText: Int, minimumPictureArea: Int, countsTransparent: Bool) -> String {
+        """
+        if (!document.body) return false;
+        const seen = (el) => {
+          const r = el.getBoundingClientRect();
+          if (r.width < 2 || r.height < 2) return false;
+          if (r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) return false;
+          return !el.checkVisibility
+            || el.checkVisibility({ visibilityProperty: true, opacityProperty: \(!countsTransparent) });
+        };
+        let text = 0;
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const length = walker.currentNode.data.trim().length;
+          if (length === 0 || !walker.currentNode.parentElement || !seen(walker.currentNode.parentElement)) continue;
+          text += length;
+          if (text >= \(minimumText)) return true;
+        }
+        return Array.from(document.querySelectorAll('img, svg, canvas, video')).some((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width * r.height >= \(minimumPictureArea) && seen(el);
+        });
+        """
+    }
+}
+
 @MainActor
 final class WebShellStartGuard: ObservableObject {
     /// How long a start may take before the page must show something.
@@ -35,13 +67,9 @@ final class WebShellStartGuard: ObservableObject {
     nonisolated static let lateDrawCheck: Duration = .seconds(2)
     /// At most one automatic report in this time, however often the start fails.
     nonisolated static let reportInterval: TimeInterval = 6 * 3600
-    /// The page counts as drawn when it shows at least this much text, or a large picture.
-    static let contentProbeScript = """
-    if (!document.body) return false;
-    if (document.body.innerText.trim().length >= 20) return true;
-    return Array.from(document.querySelectorAll('img, svg, canvas, video'))
-      .some((el) => { const r = el.getBoundingClientRect(); return r.width * r.height > 20000; });
-    """
+    /// The page counts as drawn when a person can see at least this much text, or a large picture.
+    static let contentProbeScript = WebShellVisibleContent.script(minimumText: 20, minimumPictureArea: 20000,
+                                                                  countsTransparent: false)
 
     /// The web app's kept program files. Never website storage: see the file header.
     nonisolated static let cachedAppFileTypes: Set<String> = [

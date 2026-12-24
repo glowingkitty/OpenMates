@@ -538,6 +538,36 @@ final class WebInterfaceShellTests: XCTestCase {
                        "A page that draws after the failure screen appeared removes it without reporting.")
     }
 
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.never-blank-start,apple-web-interface.shell.content-process-recovery
+    func testOnlyContentAPersonCanSeeCountsAsDrawn() async throws {
+        let offScreen = "<div style='position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden'>"
+            + "<h1>Your AI team for getting things done</h1><p>Plan trips, discuss news, build projects</p></div>"
+        let shown = "<h1>Hey there! Explore some example chats</h1>"
+        let cases: [(name: String, body: String, start: Bool, alive: Bool)] = [
+            ("only search engine text", offScreen, false, false),
+            ("empty", "", false, false),
+            ("not displayed", "<div style='display:none'>\(shown)</div>", false, false),
+            ("invisible", "<div style='visibility:hidden'>\(shown)</div>", false, false),
+            ("still transparent", "<div style='opacity:0'>\(shown)</div>", false, true),
+            ("start screen", offScreen + shown, true, true),
+            ("large picture", offScreen + "<svg width='300' height='300'></svg>", true, true),
+            ("small spinner", offScreen + "<svg width='40' height='40'></svg>", false, true),
+        ]
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        for page in cases {
+            webView.loadHTMLString("<!doctype html><html><head><meta name='viewport' content='width=device-width'></head>"
+                + "<body>\(page.body)</body></html>", baseURL: nil)
+            try await Task.sleep(for: .milliseconds(100))
+            let deadline = Date().addingTimeInterval(20)
+            while webView.isLoading, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertFalse(webView.isLoading, "\(page.name): the test page loads.")
+            let start = try await webView.callAsyncJavaScript(WebShellStartGuard.contentProbeScript, contentWorld: .page) as? Bool
+            let alive = try await webView.callAsyncJavaScript(WebShellRecovery.probeScript, contentWorld: .page) as? Bool
+            XCTAssertEqual(start, page.start, "\(page.name): counts as a drawn start.")
+            XCTAssertEqual(alive, page.alive, "\(page.name): counts as a page that is not blank.")
+        }
+    }
+
     // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.never-blank-start
     func testResetCachedAppFilesKeepsLoginKeysAndUnsentMessages() {
         let types = WebShellStartGuard.cachedAppFileTypes

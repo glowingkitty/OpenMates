@@ -32,12 +32,10 @@ struct WebShellRecovery {
 
     static let probeInterval: Duration = .seconds(15)
     static let probeTimeout: Duration = .seconds(6)
-    /// The page answers `true` when it shows something: text or an image. A
+    /// The page answers `true` when something is visible on it: text or an image. A
     /// page whose app crashed shows neither, only the dark background.
-    static let probeScript = """
-    return !!document.body && (document.body.innerText.trim().length > 0
-      || !!document.querySelector('svg, img, canvas, video'));
-    """
+    static let probeScript = WebShellVisibleContent.script(minimumText: 1, minimumPictureArea: 16,
+                                                           countsTransparent: true)
 
     private(set) var lastFragment: String?
     private(set) var recoveries = 0
