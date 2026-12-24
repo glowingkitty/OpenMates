@@ -5,6 +5,8 @@
  * and "back" always returns to where the user came from.
  */
 
+import { tick } from 'svelte';
+
 export type View =
 	| 'timeline'
 	| 'months'
@@ -103,20 +105,74 @@ function reducedMotion(): boolean {
 	return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** Runs a state change inside a View Transition when the browser has them and motion is allowed. */
-export function glide(change: () => void): void {
-	const doc = typeof document === 'undefined' ? undefined : document;
-	if (!doc || typeof doc.startViewTransition !== 'function' || reducedMotion()) {
+/**
+ * The one card whose picture glides in the running transition. Only this card carries a
+ * transition name: a name must be unique on the page, and a named neighbour would be painted
+ * above the opening screen.
+ */
+const gliding = $state<{ card: string | null }>({ card: null });
+
+/** Where a card's picture is shown: in a list of a page, in a summary, on the opened card. */
+type Layer = 'list' | 'summary' | 'open';
+
+/**
+ * Transition name for the picture of a card, or undefined while that card does not glide or a layer
+ * above shows it, so the name exists once. Put it, with the class `tl-glide`, on a box that stays
+ * in the page while its content loads: the browser drops the animation when a named element is removed.
+ */
+export function cardName(id: string, layer: Layer = 'list'): string | undefined {
+	if (gliding.card !== id) return undefined;
+	const top: Layer = !nav.open ? 'list' : nav.open.kind === 'card' ? 'open' : 'summary';
+	return layer === top ? `c-${id}` : undefined;
+}
+
+/** Counts transitions, so an earlier one that ends late does not take the name from a newer one. */
+let glideCount = 0;
+/** True while a change is applied: a change inside a change belongs to the same transition. */
+let applying = false;
+
+function apply(change: () => void): void {
+	applying = true;
+	try {
+		change();
+	} finally {
+		applying = false;
+	}
+}
+
+/**
+ * The one path for every change of view: runs it inside a View Transition when the browser has
+ * them and motion is allowed. `card` names the card whose picture moves from one screen to the other.
+ */
+export function glide(change: () => void, card: string | null = null): void {
+	if (applying) {
 		change();
 		return;
 	}
-	const transition = doc.startViewTransition(change);
+	const doc = typeof document === 'undefined' ? undefined : document;
+	if (!doc || typeof doc.startViewTransition !== 'function' || reducedMotion()) {
+		apply(change);
+		return;
+	}
+	const turn = ++glideCount;
+	// Set before the start: the browser takes the old picture at the next frame, after Svelte has drawn the name.
+	gliding.card = card;
+	const transition = doc.startViewTransition(async () => {
+		apply(change);
+		// The new picture is taken when this ends, so Svelte must have drawn the new screen.
+		await tick();
+	});
 	// A transition the browser gives up on (two elements with one name, a hidden
 	// tab) still applies the change; it only skips the animation. Say so once.
 	// A skipped transition rejects `ready`; `finished` still resolves once the
 	// change is applied, and rejects only when the change itself throws.
+	transition.updateCallbackDone.catch((error: unknown) => console.error('[timeline] a change of view failed', error));
 	transition.ready.catch((reason: unknown) => reportSkippedGlide(reason));
-	transition.finished.catch((reason: unknown) => reportSkippedGlide(reason));
+	transition.finished
+		.catch((reason: unknown) => reportSkippedGlide(reason))
+		.finally(() => {
+			if (turn === glideCount) gliding.card = null;
+		});
 }
 
 let skippedGlideReported = false;
@@ -126,24 +182,38 @@ function reportSkippedGlide(reason: unknown): void {
 	console.warn('[timeline] a view transition was skipped; the change was applied without animation', reason);
 }
 
-/** Moves to another place; the current one is remembered for `back()`. */
-export function go(patch: Partial<Place>, opts: { remember?: boolean } = {}): void {
+const cardOf = (open: Open | undefined): string | null => (open?.kind === 'card' ? open.id : null);
+
+/**
+ * Moves to another place; the current one is remembered for `back()`. `also` changes state outside
+ * `nav` (a menu that closes) in the same transition.
+ */
+export function go(patch: Partial<Place>, opts: { remember?: boolean; also?: () => void } = {}): void {
 	if (opts.remember !== false) {
 		history.push(place());
 		historyChanges.count += 1;
 	}
-	glide(() => Object.assign(nav, patch));
+	glide(
+		() => {
+			Object.assign(nav, patch);
+			opts.also?.();
+		},
+		cardOf(patch.open) ?? cardOf(nav.open)
+	);
 }
 
 /** Returns to where the user came from; without history it closes what is open, then the timeline. */
 export function back(): void {
 	const previous = history.pop();
 	if (previous) historyChanges.count += 1;
-	glide(() => {
-		if (previous) Object.assign(nav, previous);
-		else if (nav.open) nav.open = null;
-		else nav.view = 'timeline';
-	});
+	glide(
+		() => {
+			if (previous) Object.assign(nav, previous);
+			else if (nav.open) nav.open = null;
+			else nav.view = 'timeline';
+		},
+		cardOf(nav.open) ?? cardOf(previous?.open)
+	);
 }
 
 export const openCard = (id: string, mode: 'result' | 'chat' = 'result'): void =>

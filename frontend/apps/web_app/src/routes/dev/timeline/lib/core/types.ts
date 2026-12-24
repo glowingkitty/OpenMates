@@ -71,6 +71,12 @@ export interface CardPicture {
 	variants?: { label: string; embedId?: string; url?: string }[];
 }
 
+/** An answer that is itself a website, picture, document or app: its embed in the chat. */
+export interface CardResult {
+	kind: ResultKind;
+	embedId: string;
+}
+
 /** One choice of a question. `action` choices act directly instead of being sent as text. */
 export interface QuestionChoice {
 	id: string;
@@ -107,6 +113,8 @@ export interface CardMeta {
 	doneMeans?: DonePoint[];
 	question?: CardQuestion;
 	picture?: { kind: ResultKind; embedId: string };
+	/** Set only when the newest answer is itself a thing to open; a picture alone is not a result. */
+	result?: CardResult;
 	/** Steps finished / total; a progress bar is shown only when both exist. */
 	progress?: { done: number; total: number };
 }
@@ -132,6 +140,8 @@ export interface TimelineCard {
 	time: number;
 	line?: string;
 	picture?: CardPicture;
+	/** The newest answer when it is itself a thing to open; decides what a tap shows (`screenOf`). */
+	result?: CardResult;
 	progress?: { done: number; total: number };
 	question?: CardQuestion;
 	doneMeans?: DonePoint[];

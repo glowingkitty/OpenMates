@@ -30,7 +30,7 @@ Later rules in `src.html` override earlier ones; read computed styles in the bro
 - Projects at the top centre, swipe between them. View menu top left. Settings top right.
 - Opened result: swipe to the next card. Centred above the microphone: pen icon, three colours, undo, round chat button (icon only). Pens only on visual results (picture, video, web page, chart, map), never on lists or texts. Interactive results stay usable; picking a colour freezes them for drawing, tapping it again releases them. No send button: the drawing goes with the next words or message.
 - Choices act directly: camera, file picker, or an answer. Voice and typing always work too.
-- Call bar: one text line, up to three lines for answers; text always in the normal colour, OpenMates icon in front of its words.
+- Call bar: one message at a time, at most two lines (approved 24 Dec, see below); text always in the normal colour, OpenMates icon in front of its words.
 - One conversation with the orchestrator for all projects. Pull up the handle (or tap the text line) to read it. It shows automatic project switches and, under an answer, "In this answer": the chats that answer started, changed or talked about (max 3, may be none). Nothing extra is shown after a call.
 - Evening: "Your day", then a "Quiet hours" section with start and end time, then Next (only what comes after). When quiet hours begin, the cards fade, dusk turns into night and the moon rises (2 s); in the morning the other way round.
 - Summaries: tapping "While you slept" or "Your day" opens a full screen; the pictures of the card move to their places (shared elements). Order: title, questions strip (jumps down), results (largest first, each opens its card, back returns here), then morning: "Waiting for you" and "Today"; evening: "Can wait until tomorrow" and "Goes on tonight". "Listen" reads it aloud and a frame follows. Chat button opens the chat "My days".
@@ -99,9 +99,9 @@ Own address on the development server so it opens on real devices. The dev API a
 
 **Corrected by the owner later the same day; the drawing still shows the older version of these two parts:**
 
-- Call bar: one message at a time (profile picture or OpenMates icon in front), at most two text lines, in a smaller bar. Not three transcript lines.
+- Call bar: one message at a time (profile picture or OpenMates icon in front), at most two text lines, in a smaller bar. Not three transcript lines. During a call the rainbow glow around the card in Now is the only sign of the current topic: no topic label, no choice to tap. Approved.
 - Opened question: a normal chat with the person's message once. The large "Your question / Looking it up" card is only for the timeline. Drawing tools and chat button appear only while an embed is open, never inside an open chat.
-- Not confirmed yet: topic switching, app skills in the opened chat.
+- Not approved yet: the look of app skills in the opened chat. The current app's skill preview cards do not go there; a new drawing is with the owner.
 
 **Picture templates (approved by the owner, 24 Dec 2026):** `source/tpl.js` holds 13 templates, `source/ex.js` the data of 39 real questions, both saved as sent. `render(name, data, seed)` returns the HTML of a 1000 x 625 canvas. They are the starting point: copy, do not redraw. The three photos named in `ex.js` are not part of the folder. Known flaw: in "rank" a very long name nearly touches the bar. The source checks no input, so product code validates the data first, sets photo and credit itself and never takes them from a model.
 
@@ -110,4 +110,4 @@ Source: `source/everyday-visuals.html` (13 drawn pictures, 1000 x 625), `source/
 - Patterns: when (date huge), how big (to scale), how long or many (number huge), may I or is it safe (yes or no first, then what to do), how does it work (at most four steps), A or B (side by side), how do I say it (phrase in blocks), how much (the sum, result large), now or today (one word, the day as bars), how do I do it (photo, at most four steps).
 - Card flow: at once the question set large (picture `asked`), title "Your question", line "Looking it up"; then the picture with a soft change, a short title, one line with a tick. Opened: the question as a bubble, the picture, one to three sentences, the source.
 - In the prototype the 13 pictures sit in `EVV` and are drawn inside the card picture (`pic()`, scaled with a resize observer, clipped to its radius, hidden from screen readers). The page switch "Everyday" plays the flow.
-- Call bar: always the last three LINES of the transcript, user and assistant, not messages; a long answer may fill two or three. Fixed height 74 px, newest line at the bottom and never cut off, older lines lighter, the user's picture or the OpenMates icon (19 px) in front. While someone speaks the text grows in place. Tap or swipe up opens the conversation. Before the first word: "Listening".
+- Call bar (older version, replaced by the correction above): always the last three LINES of the transcript, user and assistant, not messages; a long answer may fill two or three. Fixed height 74 px, newest line at the bottom and never cut off, older lines lighter, the user's picture or the OpenMates icon (19 px) in front. While someone speaks the text grows in place. Tap or swipe up opens the conversation. Before the first word: "Listening".

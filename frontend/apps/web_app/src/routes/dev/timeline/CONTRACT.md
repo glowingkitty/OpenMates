@@ -57,8 +57,12 @@ your folder is yours.
   call, pen, device, dark, day part), `go()`, `back()`, `openCard()`, `openChatOf()`,
   `glide()`. Change places only through these, so elements glide and back works.
 - `core/types.ts`: `TimelineCard`, `CardMeta`, `CardQuestion`, `TimelineSections`, `pickNow()`.
-- Every card element carries `style:view-transition-name="c-{card.id}"` (one element per card
-  on screen) and `data-testid="tl-card"` with `data-card-id`.
+- Which screen a tap opens: `openCard(card.id, screenOf(card))` (`core/screenOf.ts`). Where only
+  a chat id is known: `openCard(id, 'chat')`.
+- The picture of a card carries `style:view-transition-name={cardName(card.id, layer)}` and the
+  class `tl-glide`: a name exists only while that card glides, never on all cards. Fixed
+  `c-{card.id}` names are being replaced by it. Every card element has `data-testid="tl-card"`
+  with `data-card-id`.
 - Root element: `<div class="tl-root" class:dark class:eve class:phone class:lap>`; prototype
   selectors `.phone` / `.lap` / `.dark` / `.eve` keep their meaning.
 
@@ -282,11 +286,14 @@ is itself an embed opens that result directly.
 **Call bar.** One message at a time: the person's small profile picture with what
 they say, or the OpenMates icon with what it says. At most two text lines, in a bar
 sized for two; a longer message shows its newest two lines. Tap or swipe up opens
-the conversation.
+the conversation. During a call the rainbow glow around the card in Now is the only
+sign of the current topic: no topic label, no choice to tap (approved by the owner,
+24 Dec 2026).
 
-**Not approved yet, do not build from guesses.** Topic switching and the look of app
-skills in the opened chat (direction: reuse the existing activity summary and skill
-cards).
+**Not approved yet, do not build from guesses.** The look of app skills in the opened
+chat. The current app's skill preview cards do not go there (owner, 24 Dec 2026); a new
+drawing is with him. Until it is approved the chat shows the messages, the answer's
+visual and its text, and leaves skill results out without a gap or a grey box.
 
 **Notifications.** A stacked deck, newest in front, at most two edges above it,
 never a list. None for the chat that is open and visible; quiet hours decide what
