@@ -1,0 +1,104 @@
+/**
+ * Words of an answer: sentences, the polite openings and closings that say nothing about the
+ * chat, and shortening at word boundaries. Everything returned is text that is really there.
+ */
+
+const OPENING =
+	/^(?:sure(?: thing)?|of course|certainly|absolutely|definitely|got it|okay|ok|great|perfect|no problem|(?:great|good|excellent|interesting) (?:question|idea|choice)|(?:i(?:'|’)d be |i am |i(?:'|’)m )?(?:happy|glad) to help(?: you)?(?: with (?:that|this))?|thanks?(?: you)?(?: for [^.!,]{0,40})?|hi(?: there)?|hello(?: there)?|hey(?: there)?|gerne?|na klar|klar|natürlich|selbstverständlich|sicher|alles klar|(?:gute|tolle|spannende|interessante) (?:frage|idee)|hallo|hi|guten (?:morgen|tag|abend)|danke(?: dir| für [^.!,]{0,40})?|claro(?: que sí)?|por supuesto|hola|bien sûr|bonjour|avec plaisir)(?=[\s,.!:–—-]|$)[\s,.!:–—-]*/i;
+const HERE =
+	/^(?:here(?:'|’)?s|here (?:is|are|you go|you are)|below (?:is|are)|this is|hier (?:ist|sind|kommt|kommen|findest du|hast du)|anbei|aquí (?:tienes|está)|voici|voilà)(?=[\s,.!:]|$)[\s,:]*/i;
+const EMPTY_REST =
+	/^(?:it|this|that|what(?: i| you|’s|'s)? .*|(?:the|your|a|an|my) (?:answer|result|response|overview|summary|list|table|version|code|translation|text)|die (?:antwort|übersicht|liste|tabelle|übersetzung)|das ergebnis|der (?:text|code)|deine (?:liste|übersicht)|(?:eine?|a|an) (?:kurze |quick |short |brief )?(?:übersicht|overview|summary|zusammenfassung|liste|list))$/i;
+const CLOSING =
+	/^(?:let me know|feel free|would you like|do you want|if you(?:(?:'|’)d)? (?:want|like|need|tell|share)|want me to|shall i|should i|i can also|i hope|hope (?:this|that)|enjoy|good luck|have (?:fun|a )|sag (?:mir )?(?:einfach )?bescheid|möchtest du|soll ich|wenn du (?:willst|magst|möchtest|mir)|falls du|ich kann dir auch|ich hoffe|viel (?:spaß|erfolg|glück)|guten appetit|melde dich)\b/i;
+/** Points after which a sentence does not end. */
+const ABBREVIATION =
+	/(?:\b(?:e\.g|i\.e|etc|approx|vs|no|nr|dr|mr|mrs|ms|prof|st|ca|bzw|usw|ggf|inkl|zzgl|abs|art|str|tel|min|max|z\.\s?b|d\.\s?h|u\.\s?a|z|d|u|o)|\b\p{L}|\d)\.$/iu;
+
+const capital = (text: string): string => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
+/** Splits plain text into sentences; dates ("12. März") and abbreviations stay whole. */
+export function sentences(text: string): string[] {
+	const parts = text.split(/(?<=[.!?…]["”“»)]?)\s+(?=[\p{Lu}\p{N}"“„«(¿¡])|(?<=[。！？])/u);
+	const out: string[] = [];
+	for (const part of parts) {
+		const previous = out[out.length - 1];
+		if (previous && ABBREVIATION.test(previous)) out[out.length - 1] = `${previous} ${part}`;
+		else out.push(part);
+	}
+	return out.map((part) => part.trim()).filter(Boolean);
+}
+
+/** A sentence without its polite opening; empty when nothing else is left. */
+export function withoutOpening(sentence: string): string {
+	let rest = sentence.trim();
+	for (let before = ''; before !== rest; ) {
+		before = rest;
+		rest = rest.replace(OPENING, '');
+	}
+	const here = rest.replace(HERE, '');
+	if (here !== rest) {
+		rest = here.replace(/[:.!]+$/, '').trim();
+		if (EMPTY_REST.test(rest)) return '';
+	}
+	rest = rest.replace(/:$/, '').trim();
+	return /[\p{L}\p{N}]/u.test(rest) ? capital(rest) : '';
+}
+
+/** The sentences that carry content, in their order. */
+export function contentSentences(text: string, keepLeads = false): string[] {
+	const all = sentences(text).filter((sentence) => !CLOSING.test(sentence));
+	// "Here is a draft:" only leads to what follows
+	const telling = all.filter((sentence) => !sentence.endsWith(':'));
+	return (keepLeads || !telling.length ? all : telling)
+		.map(withoutOpening)
+		.filter(Boolean);
+}
+
+export const wordCount = (text: string): number => (text.match(/[\p{L}\p{N}]+/gu) ?? []).length;
+
+/** Ends of a cut that would look broken: a loose article, preposition or conjunction. */
+const LOOSE =
+	/\s(?:a|an|the|of|to|in|on|at|for|and|or|with|by|from|is|are|der|die|das|den|dem|ein|eine|einen|einem|und|oder|mit|von|zu|zum|zur|im|in|am|an|auf|für|ist|sind)$/i;
+
+/** At most `limit` characters, cut between words and marked with "…". */
+export function shorten(text: string, limit: number): string {
+	const clean = text.trim().replace(/[.:;,]+$/, '');
+	if (clean.length <= limit) return clean;
+	const window = clean.slice(0, limit);
+	const space = window.lastIndexOf(' ');
+	// one word longer than the limit stays whole: half a word is no word
+	let cut = space > 0 ? window.slice(0, space) : (/^\S+/.exec(clean)?.[0] ?? clean);
+	while (LOOSE.test(cut)) cut = cut.replace(LOOSE, '');
+	return `${cut.replace(/[\s,;:.(–—-]+$/, '')}…`;
+}
+
+/** Where a thought can end: before a comma, a dash, a bracket, a colon or the next sentence. */
+const CLAUSE = /[,;:](?=\s)|\s[–—-](?=\s)|\s(?=\()|[.!?](?=\s)/g;
+/** What follows these words changes what was said before them. */
+const CONDITION =
+	/^[\s,;:.!?(–—-]*(?:unless|except|but|if|when|only|provided|as long as|until|without|though|although|however|außer|aber|wenn|falls|sofern|solange|nur|bis|ohne|sondern|jedoch|allerdings|obwohl)(?![\p{L}\p{N}])/iu;
+const OPEN_CONDITION =
+	/^(?:if|when|unless|although|though|while|because|since|once|before|after|wenn|falls|sofern|obwohl|während|weil|da|sobald|bevor|nachdem)(?![\p{L}\p{N}])/iu;
+/** "flour, eggs and milk": the parts of an enumeration belong together. */
+const ENUMERATION = /^[\s,]*(?:[\p{L}\p{N}-]+\s+){0,2}[\p{L}\p{N}-]+(?:,|\s+(?:and|or|und|oder|sowie)\s)/iu;
+
+/**
+ * A thought in full: up to `limit` characters, ending where one of its clauses ends. It is only
+ * cut in the middle (and then marked with "…") when no clause fits or the rest is a condition.
+ */
+export function thought(text: string, limit: number): string {
+	const clean = text.trim().replace(/[.:;,]+$/, '');
+	if (clean.length <= limit) return clean;
+	if (!OPEN_CONDITION.test(clean)) {
+		const ends = [...clean.matchAll(CLAUSE)].map((match) => match.index).filter((at) => at <= limit);
+		for (const at of ends.reverse()) {
+			const [head, rest] = [clean.slice(0, at).trim(), clean.slice(at)];
+			if (wordCount(head) >= 3 && !CONDITION.test(rest) && !(rest.startsWith(',') && ENUMERATION.test(rest))) return head;
+		}
+	}
+	return shorten(clean, limit);
+}
+
+/** The words end where the writer did not end. */
+export const isCut = (text: string): boolean => text.endsWith('…');

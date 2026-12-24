@@ -230,6 +230,9 @@ export async function clearMasterKey(): Promise<void> {
   // Clear memory storage
   memoryMasterKey = null;
   memoryKeyStayLoggedIn = null;
+
+  // The timeline's kept card pictures are unreadable without the key and must not outlive it
+  indexedDB.deleteDatabase('timeline_card_pictures');
   
   // Clear IndexedDB storage
   await clearMasterKeyFromIndexedDB();
