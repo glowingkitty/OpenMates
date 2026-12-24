@@ -200,3 +200,28 @@ Follow-up suggestions under an answer are the existing `follow_up_request_sugges
 See `plan.yml` task `night-chats`: reuse the workflow chat delivery
 (`workflows.chat-delivery.pending-private`) or a small stock of device-registered chat ids with
 wrapped chat key and recovery public key. The server never gets a chat key.
+
+## 5. Which card a sentence belongs to
+
+Specification: `feature.conversation-routing`. The device asks before it sends; the answer changes nothing by itself.
+
+```
+-> {"type": "orchestrator_route_get", "payload": {
+      "request_id": "<uuid>", "chat_id": "<orchestrator chat id>",
+      "route": {
+        "sentence": "...",                      // personal data replaced, at most 2000 characters
+        "open_card": { "title", "line", "project" } | null,     // the card in Now; project is its name or null
+        "cards": [ { "title", "line", "project" } ],            // at most 8, best match first
+        "projects": [ "<name>" ],                               // at most 40
+        "splits": [ { "first_end", "second_start" } ] } }}      // at most 3, in Unicode characters
+
+<- {"type": "orchestrator_route", "payload": { "request_id": "<uuid>", "answers": { ... } | null }}
+```
+
+- Built and read only by the Rust client core (`client/orchestrator_moment.rs`, `client/orchestrator_route.rs`).
+- The server adds the stored consent (section 3); without it `cards` is dropped. `POST /internal/v1/orchestrator-questions`
+  of the data layer writes the questions, the decision model answers them, and the server passes the answers on unread.
+- `answers: null`: switched off, no answer in time, or an error. The server gives up after 2 seconds, the device after 2.5.
+- The device only asks while the consent calls say that the switch is on for the account. A server that never answers is
+  asked once per connection.
+- Nothing of the question or the answers is stored or logged.

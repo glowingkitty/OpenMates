@@ -1,0 +1,63 @@
+schema_version: 1
+specification: feature.conversation-routing@1
+target:
+- id: back-to-an-earlier-card
+  assertion_ids:
+  - conversation-routing.target.belongs
+  given: Alice's cards are "Einstein", "Moon size" (in Now) and "Bakery logo".
+  when: She types "Make the logo on the bakery page bigger".
+  then: The sentence goes to "Bakery logo", and that card comes to Now.
+- id: thanks-starts-nothing
+  assertion_ids:
+  - conversation-routing.target.belongs
+  given: '"Moon size" is in Now.'
+  when: Alice types "Thanks!".
+  then: The conversation answers and no card is started.
+no_guess:
+- id: unsure-change-asks
+  assertion_ids:
+  - conversation-routing.target.no-guess-writes
+  given: '"Bakery logo" and "Bakery website" fit the words equally well.'
+  when: Alice types "Make it look modern" and the answer is unsure.
+  then: The conversation asks which one she means. Her next sentence names it, and that card receives both sentences.
+open_card:
+- id: named-card-from-open-chat
+  assertion_ids:
+  - conversation-routing.target.open-card
+  given: The chat of "Moon size" is open.
+  when: Alice types "Back to Einstein, when was he born?".
+  then: The chat closes, "Einstein" comes to Now and has her sentence.
+- id: late-answer-keeps-the-chat-open
+  assertion_ids:
+  - conversation-routing.target.open-card
+  given: The chat of "Moon size" is open and the answer comes too late.
+  when: Alice types "Back to Einstein".
+  then: The chat stays open and receives the sentence.
+two_requests:
+- id: two-subjects
+  assertion_ids:
+  - conversation-routing.target.two-requests
+  given: '"Bakery logo" is an earlier card.'
+  when: Alice types "Make the bakery logo bigger and tell me how large the moon is".
+  then: '"Bakery logo" receives the first request, and a new card receives the second one.'
+project:
+- id: picked-project-is-the-default
+  assertion_ids:
+  - conversation-routing.project.default
+  given: Alice picked the project "Corner shop".
+  when: She types "Write a sign for the door", and then "How large is the moon?".
+  then: The sign is filed in "Corner shop"; the question about the moon is filed in no project.
+privacy:
+- id: replaced-name
+  assertion_ids:
+  - conversation-routing.privacy.question
+  given: Alice's privacy settings replace names.
+  when: She types "Write to Ann Lee about the cake".
+  then: The question holds a placeholder instead of the name and no chat id. The new card has her own words.
+switch:
+- id: server-without-this-part
+  assertion_ids:
+  - conversation-routing.switch.calm
+  given: The server does not know the question.
+  when: Alice types two sentences with no card open.
+  then: Only the first one is asked about. Both arrive in the conversation, and no error is shown.

@@ -112,6 +112,10 @@ pub mod embed_user_revision;
 pub mod embed_updated_event;
 /// Chat orchestration jobs, events and read bounds (`feature.chat-orchestration`).
 pub mod chat_orchestration;
+/// Which card a sentence of the orchestrator conversation belongs to.
+pub mod orchestrator_route;
+/// What the device asks about a sentence and what it makes of the answer.
+pub mod orchestrator_moment;
 /// Image Enhance: start, wait and save the result as the next embed version.
 pub mod image_enhance;
 /// Version history with provenance and the edit head of a native shell's edit.

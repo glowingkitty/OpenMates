@@ -60,6 +60,7 @@ mod js_number;
 mod onboarding_usecases;
 #[cfg(test)]
 mod operation_route_tests;
+mod orchestrator_questions;
 mod permits;
 mod personal_charge_receipt;
 mod personal_charge_writer;
@@ -520,7 +521,9 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool = postgres::connect_read_write_workload(&url, 4).await?;
-        router = router.merge(sub_chat_orchestration::router(pool, token));
+        router = router
+            .merge(orchestrator_questions::router(token.clone()))
+            .merge(sub_chat_orchestration::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL")? {
         let token = register_token(

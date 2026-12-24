@@ -18,6 +18,7 @@ import { userProfile } from '@openmates/ui/src/stores/userProfile';
 import { listProjects } from '@openmates/ui/src/services/projectService';
 import type { Message } from '@openmates/ui/src/types/chat';
 import { nav } from '../core/nav.svelte';
+import { routeSaid, routing } from '../data/routing.svelte';
 import { sendParts } from '../input/composerSend';
 import { readConsent, sendConsent, watchConsent, type ConsentRecord } from './consentLink';
 import { buildItems, type ConversationItem } from './items';
@@ -283,6 +284,8 @@ export async function say(text: string, attachments: File[] = []): Promise<void>
 			if (!sent) throw new Error(S.sendFailed);
 			return;
 		}
+		// The sentence may belong to a card; then the answer is written there.
+		if (chatId && (await routeSaid(words, attachments, chatId))) return;
 		if (chatId && (await chatDB.getChat(chatId))) {
 			await sendParts(chatId, parts);
 		} else if (chatId && fromServer) {
@@ -305,6 +308,7 @@ export async function say(text: string, attachments: File[] = []): Promise<void>
 function applyConsent(record: ConsentRecord): void {
 	conversation.consentAvailable = true;
 	conversation.consent = record.state;
+	routing.consent = record.state === 'granted';
 	const chatId = record.orchestratorChatId;
 	if (chatId && chatId !== conversationChatId()) {
 		// The conversation was started on another device: it is the same one here.

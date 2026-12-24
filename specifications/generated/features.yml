@@ -4,15 +4,15 @@ schema_version: 2
 source: specifications/features.yml
 results_as_of: '2026-11-16'
 summary:
-  features: 137
-  enabled_on_prod: 121
-  enabled_on_dev: 124
+  features: 138
+  enabled_on_prod: 122
+  enabled_on_dev: 125
   status_by_surface:
     web:
       live: 4
       partial: 22
       failing: 54
-      not_run: 20
+      not_run: 21
       implemented: 18
       not_planned: 19
     apple:
@@ -23,7 +23,7 @@ summary:
       implemented: 39
       in_progress: 7
       planned: 5
-      not_planned: 26
+      not_planned: 27
     watchos:
       tested: 7
       partial: 3
@@ -38,14 +38,14 @@ summary:
       in_progress: 3
       planned: 2
       unverified: 1
-      not_planned: 36
+      not_planned: 37
     tui:
       live: 2
       failing: 13
       not_run: 3
       implemented: 57
       in_progress: 9
-      not_planned: 53
+      not_planned: 54
     rest_api:
       live: 5
       tested: 2
@@ -53,19 +53,19 @@ summary:
       failing: 16
       not_run: 34
       implemented: 15
-      unverified: 1
+      unverified: 2
       not_planned: 28
     sdk_npm:
       partial: 3
       not_run: 20
       implemented: 50
-      not_planned: 64
+      not_planned: 65
     sdk_pypi:
       partial: 3
       not_run: 18
       implemented: 42
       in_progress: 9
-      not_planned: 65
+      not_planned: 66
 unmapped:
   specifications: []
   apps: []
@@ -16442,6 +16442,127 @@ features:
       key_unit_tests:
       - backend/tests/test_chat_orchestration_skills.py
       unit_test_files: 1
+    sdk_npm:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_pypi:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+- id: conversation-routing
+  name: Which Card a Sentence Belongs To
+  kind: core
+  description: 'In the timeline interface each sentence typed to the one conversation goes to the card it belongs to: the
+    one in Now, an earlier one it names, or a new one.'
+  specifications:
+  - id: feature.conversation-routing
+    status: draft
+    path: specifications/features/conversation-routing
+  apps: []
+  product_features: []
+  release: unverified
+  flags:
+    ids: []
+    dev: no_flag
+    prod: no_flag
+  assertions: 7
+  surfaces:
+    web:
+      status: not_run
+      source: tests
+      intent: unverified
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 6
+        missing: 1
+        counted: 7
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests:
+      - frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts
+      unit_test_files: 1
+    apple:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+      platforms:
+      - ios
+      - ipados
+      - macos
+    cli:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    tui:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    rest_api:
+      status: unverified
+      source: intent
+      intent: unverified
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 7
+        counted: 7
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
     sdk_npm:
       status: not_planned
       source: intent

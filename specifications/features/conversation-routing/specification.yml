@@ -1,0 +1,169 @@
+schema_version: 1
+id: feature.conversation-routing
+version: 1
+status: draft
+title: Which Card a Sentence Belongs To
+summary: 'In the timeline interface the user talks or types to one conversation and never picks a card. Each sentence
+  goes to the card it belongs to: the one in Now, an earlier one it names, or a new one. The small decision model
+  answers questions about the sentence, and the client core on the sending device turns the answers into a route. A
+  guess never writes into an existing card.
+
+  '
+scope:
+  includes:
+  - Everything typed while no card is open, and typed words in an open card that name another card.
+  - One question per sentence to the decision model, with the card in Now, at most eight cards and project names.
+  - Splitting one sentence into at most two requests, and corrections of the sentence before.
+  - Doing nothing at all while the server part is switched off or does not answer.
+  excludes:
+  - Choosing the up to eight cards; feature.chat-awareness owns them and the consent for them.
+  - Any choice, label or picker for the user.
+  - Speaking an answer from the target card in a call, and taking a wrongly placed sentence out of its card; later steps.
+relationships:
+  related_specifications:
+  - feature.chat-awareness
+  - feature.chat-orchestration
+  - feature.timeline-card-details
+  - feature.pii-protection
+actors:
+- id: chat_owner
+  role: Authenticated user who talks or types to the one conversation.
+- id: sending_device
+  role: The device the sentence was typed on. It alone asks, decides and sends.
+- id: server
+  role: Writes the questions, adds the stored consent, asks the decision model and returns its raw answers.
+models:
+  RouteQuestion:
+    sentence:
+      type: decrypted_text
+      required: true
+      constraints:
+        max_chars: 2000
+        personal_data: replaced on the device before it leaves, like in a sent message
+    open_card:
+      type: object
+      required: false
+      constraints:
+        fields: title, line, project name
+    cards:
+      type: list
+      required: true
+      constraints:
+        maximum: 8
+        fields: title, line, project name
+        without_consent: empty
+    projects:
+      type: list
+      required: true
+      constraints:
+        maximum: 40
+        fields: name
+    splits:
+      type: list
+      required: true
+      constraints:
+        maximum: 3
+        empty_when: personal data was replaced in the sentence
+  Route:
+    kind:
+      type: enum
+      values:
+      - send
+      - ask
+      required: true
+    parts:
+      type: list
+      required: false
+      constraints:
+        maximum: 2
+        fields: own words, target (card, new, conversation), card id, project id, change (stays, moves, started, corrected)
+assertions:
+- id: conversation-routing.target.belongs
+  type: behavior
+  must: A follow-up stays in the card in Now. A sentence that clearly means an earlier card goes to that card, and a
+    different subject starts a new card. The card receives the user's own words unchanged. Thanks and questions about
+    the cards themselves are answered by the conversation and start no card.
+  depends_on:
+  - models.Route
+  - examples.target
+- id: conversation-routing.target.no-guess-writes
+  type: invariant
+  must: An answer below its confidence limit, an unknown option, a misshapen answer or no answer never selects an
+    existing card other than the one in Now. When a wrong choice would change existing work, the conversation asks one
+    short question and nothing is sent to a card. Otherwise the sentence starts a new card.
+  depends_on:
+  - models.Route
+  - examples.no_guess
+- id: conversation-routing.target.open-card
+  type: behavior
+  must: With a card open its chat receives what is typed. Only words that hold every telling word of another card's
+    title, compared on the device, lead to a question, and only a clear answer naming that card sends the sentence there,
+    closes the open card and brings the named one to Now. In every other case the card stays open and receives it.
+  depends_on:
+  - models.Route
+  - examples.open_card
+- id: conversation-routing.target.two-requests
+  type: behavior
+  must: A sentence that clearly holds two requests for two different places is sent as two parts in the order they
+    were said, at most two. When the second part fails, sending the same words again sends only what is missing.
+  depends_on:
+  - models.Route
+  - examples.two_requests
+- id: conversation-routing.project.default
+  type: behavior
+  must: New work is filed in the project the sentence names, else in the project the user picked. A question of general
+    knowledge is filed in no project.
+  depends_on:
+  - models.Route
+  - examples.project
+- id: conversation-routing.privacy.question
+  type: privacy
+  must: The question holds only the sentence with personal data replaced, title, line and project name of the card in
+    Now and of at most eight cards, and project names. It holds no ids and no message of any chat. Without the stored
+    consent the server drops every card but the one in Now, whatever the device sent. Nothing of it is stored or logged.
+  depends_on:
+  - models.RouteQuestion
+  - examples.privacy
+- id: conversation-routing.switch.calm
+  type: invariant
+  must: While the server part is off for the account no question is sent and sending works as without this feature.
+    When a server never answers such questions, the device asks once per connection, shows no error and sends the words
+    where they were going.
+  depends_on:
+  - examples.switch
+applies_to:
+  rest_api:
+    required: true
+    role: First-party WebSocket question only; no public or developer API.
+  cli:
+    required: false
+    parity: semantic
+    role: The rules live in the shared Rust client core; the CLI has no single conversation yet.
+  sdks:
+    required: false
+    parity: semantic
+    implementations:
+      npm:
+        required: false
+      pip:
+        required: false
+  gui:
+    required: true
+    parity: semantic
+    implementations:
+      web:
+        required: true
+        role: The timeline interface under /dev/timeline.
+      apple:
+        required: false
+        role: Runs the web timeline in the web shell.
+examples:
+  file: examples.yml
+  required_groups:
+  - target
+  - no_guess
+  - open_card
+  - two_requests
+  - project
+  - privacy
+  - switch

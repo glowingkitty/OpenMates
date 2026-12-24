@@ -7,6 +7,7 @@
 import { nav } from '../core/nav.svelte';
 import { sendPartsToCard } from '../card/api';
 import { loadConversation } from '../card/peers';
+import { namesAnotherCard } from '../data/routing.svelte';
 import { drawingSent } from '../draw/handoff';
 import { ink } from '../draw/ink.svelte';
 import { NotSentError, sendParts, type Part } from './composerSend';
@@ -34,10 +35,14 @@ export async function submit(content: Part[]): Promise<boolean> {
 		const open = nav.open?.kind === 'card' ? nav.open : null;
 		const inResult = open?.mode === 'result';
 		const drawn = ink.handedOff;
-		if (open) {
+		const conversation = await loadConversation();
+		const [words, ...more] = parts;
+		// Words that name another card go the way of the conversation, which sends them there.
+		const elsewhere = open && conversation && !drawn && more.length === 0 && typeof words === 'string'
+			&& (await namesAnotherCard(words, open.id));
+		if (open && !elsewhere) {
 			await sendPartsToCard(open.id, parts);
 		} else {
-			const conversation = await loadConversation();
 			if (conversation) {
 				const words = parts.filter((p): p is string => typeof p === 'string').join('\n\n');
 				await conversation.say(words, parts.filter((p): p is File => p instanceof File));

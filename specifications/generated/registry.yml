@@ -814,6 +814,14 @@ specifications:
     required_applies_to:
     - gui.web
     - gui.apple
+  feature.conversation-routing:
+    version: 1
+    status: draft
+    path: features/conversation-routing
+    fingerprint: c4c24fc8fb2ef8925dbb86f3acc13e9ad3b3d4231abca07de2749c789c225af7
+    required_applies_to:
+    - rest_api
+    - gui.web
   feature.daily-inspiration:
     version: 3
     status: approved
@@ -11514,6 +11522,62 @@ assertions:
     required_applies_to:
     - gui.web
     - gui.apple
+  conversation-routing.target.belongs:
+    specification: feature.conversation-routing@1
+    specification_id: feature.conversation-routing
+    type: behavior
+    fingerprint: 90cc0840f2c29d6c189400eb11fc6e78464948a36240ec356612fa4d16c81be5
+    required_applies_to:
+    - rest_api
+    - gui.web
+  conversation-routing.target.no-guess-writes:
+    specification: feature.conversation-routing@1
+    specification_id: feature.conversation-routing
+    type: invariant
+    fingerprint: 5e97468d4f264799f1b728566a044a84133906b92705824add8b21ecf243236d
+    required_applies_to:
+    - rest_api
+    - gui.web
+  conversation-routing.target.open-card:
+    specification: feature.conversation-routing@1
+    specification_id: feature.conversation-routing
+    type: behavior
+    fingerprint: f118d60176ac7c7f24c84b112ce4a929464d97751bb27ebbcff24c00fca02b23
+    required_applies_to:
+    - rest_api
+    - gui.web
+  conversation-routing.target.two-requests:
+    specification: feature.conversation-routing@1
+    specification_id: feature.conversation-routing
+    type: behavior
+    fingerprint: 81415256adcc5f1b4c7b654c4145e7a73dd89c064c11c560501795c1b4551d66
+    required_applies_to:
+    - rest_api
+    - gui.web
+  conversation-routing.project.default:
+    specification: feature.conversation-routing@1
+    specification_id: feature.conversation-routing
+    type: behavior
+    fingerprint: 10ff28ff6bdd1e9c1026ed9b080cd13d75b0feee4f1db6bc722eed0de30b38d5
+    required_applies_to:
+    - rest_api
+    - gui.web
+  conversation-routing.privacy.question:
+    specification: feature.conversation-routing@1
+    specification_id: feature.conversation-routing
+    type: privacy
+    fingerprint: 7fe80a14e32e8f5fc1fe41393a8b80fa6b72282d4deed1ec47d452f51103fac5
+    required_applies_to:
+    - rest_api
+    - gui.web
+  conversation-routing.switch.calm:
+    specification: feature.conversation-routing@1
+    specification_id: feature.conversation-routing
+    type: invariant
+    fingerprint: a17001abf41657880339aee75f3a1e9b908dfc1d7c51d99e600493c4cf168a65
+    required_applies_to:
+    - rest_api
+    - gui.web
   daily-inspiration.apple-startup-offline:
     specification: feature.daily-inspiration@3
     specification_id: feature.daily-inspiration

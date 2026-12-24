@@ -26,6 +26,7 @@ import type { ShareStateOp } from './shareStateOps';
 import type { WorkOp } from './workOps';
 import type { MemoryOp } from './memoryOps';
 import type { OrchestrationOp } from './orchestrationOps';
+import type { OrchestratorRouteOp } from './orchestratorRouteOps';
 
 export type WebCryptoOp =
   | 'decryptChatContent' | 'encryptChatContent' | 'masterDecrypt' | 'masterEncrypt'
@@ -40,6 +41,7 @@ export type WebCryptoOp =
   | WorkOp
   | MemoryOp
   | OrchestrationOp
+  | OrchestratorRouteOp
   | 'bulk';
 
 /** Per-item ops the flush coalesces: `[key, item]` args, one `bulk` request per key. */

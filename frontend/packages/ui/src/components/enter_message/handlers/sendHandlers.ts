@@ -597,6 +597,15 @@ export async function scanComposerTextForSend(
   return scan.result.detected;
 }
 
+/**
+ * The words as a send would let them leave the device now, for a question about them that is asked
+ * before the message is sent. Null while the privacy settings are still loading.
+ */
+export async function redactTextForRouting(markdown: string): Promise<string | null> {
+  if (!get(personalDataStore.enhancementReady) || !get(authStore).isAuthenticated) return null;
+  return (await redactTextForSend(markdown, captureSendPrivacy(new Set()), false)).markdown;
+}
+
 async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot, reportFailure = true) {
   privacy.assertCurrent();
   if (!privacy.enabled) return { markdown, mappings: [] as PIIMapping[], excludedOriginals: new Set<string>(), detected: [] as { type: PIIMatch["type"]; original: string; id: string }[] };

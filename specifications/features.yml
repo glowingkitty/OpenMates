@@ -1197,6 +1197,14 @@ features:
     apps: []
     release: unverified
     surfaces: {web: unverified, apple: not_planned, cli: not_planned, tui: not_planned, rest_api: unverified, sdk_npm: not_planned, sdk_pypi: not_planned}
+  - id: conversation-routing
+    name: "Which Card a Sentence Belongs To"
+    kind: core
+    description: "In the timeline interface each sentence typed to the one conversation goes to the card it belongs to: the one in Now, an earlier one it names, or a new one."
+    specifications: [feature.conversation-routing]
+    apps: []
+    release: unverified
+    surfaces: {web: unverified, apple: not_planned, cli: not_planned, tui: not_planned, rest_api: unverified, sdk_npm: not_planned, sdk_pypi: not_planned}
   - id: pdf
     name: "PDF"
     kind: app

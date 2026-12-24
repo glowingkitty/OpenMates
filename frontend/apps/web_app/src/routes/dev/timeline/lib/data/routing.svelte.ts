@@ -1,0 +1,272 @@
+/**
+ * Which card a typed sentence belongs to, and sending it there. The rules live in the Rust core
+ * (packages/openmates-rust/src/client/orchestrator_moment.rs, orchestrator_route.rs); this file
+ * collects what the device knows, asks once, and carries the route out.
+ *
+ * Only the device that sends does this. While the back end part is off for the account
+ * (`routing.consent` is null) nothing here asks or changes anything.
+ */
+import { listProjects } from '@openmates/ui/src/services/projectService';
+import { redactTextForRouting } from '@openmates/ui/src/components/enter_message/handlers/sendHandlers';
+import {
+	orchestratorNamesAnotherCard,
+	orchestratorRoute,
+	orchestratorRouteQuestion,
+	type MomentCard,
+	type OrchestratorMoment,
+	type OrchestratorRoute,
+	type RoutePart
+} from '@openmates/ui/src/services/rustCore/crypto/orchestratorRouteOps';
+import type { Message } from '@repo/ui';
+import { sendPartsToCard } from '../card/api';
+import { go, nav } from '../core/nav.svelte';
+import type { TimelineCard } from '../core/types';
+import { sendParts, type Part } from '../input/composerSend';
+import { cardById, timeline } from './cards.svelte';
+import { askWhere } from './routeQuestion';
+
+/** Where one request of a sentence went. */
+export interface RoutedPart {
+	target: RoutePart['target'];
+	/** Null only for `conversation`. */
+	cardId: string | null;
+	projectId: string | null;
+	change: RoutePart['change'];
+}
+
+export interface Routed {
+	/** The person's message where it was saved; null until it was. */
+	messageId: string | null;
+	phase: 'deciding' | 'routed' | 'asking';
+	/** One per request, at most two; empty while deciding or asking. */
+	parts: RoutedPart[];
+	inCall: boolean;
+}
+
+export const routing = $state<{
+	/** May other cards be named? Null while the back end part is off for this account. */
+	consent: boolean | null;
+	last: Routed | null;
+}>({ consent: null, last: null });
+
+const listeners = new Set<(routed: Routed) => void>();
+
+/** Calls `listener` for every step of every sentence; returns the function that stops it. */
+export function onRouted(listener: (routed: Routed) => void): () => void {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+}
+
+function tell(phase: Routed['phase'], parts: RoutedPart[] = [], messageId: string | null = null): void {
+	const routed: Routed = { messageId, phase, parts, inCall: nav.inCall };
+	routing.last = routed;
+	for (const listener of listeners) listener(routed);
+}
+
+interface NowModule {
+	nowCard(): { id: string; projectId: string | null } | null;
+	pickedProject(): string | null;
+}
+interface RecordsModule {
+	orchestratorRoutingContext(
+		chatId: string,
+		message: string
+	): Promise<{ orchestrator_chat_records?: MomentCard[] }>;
+}
+// Parts of other areas, looked up at build time: missing means "unknown", never a guess.
+const nowModules = import.meta.glob<NowModule>('./nowCard.svelte.ts');
+const recordModules = import.meta.glob<RecordsModule>(
+	'../../../../../../../../packages/ui/src/services/orchestratorConversation.ts'
+);
+
+async function first<T>(modules: Record<string, () => Promise<T>>): Promise<T | null> {
+	const load = Object.values(modules)[0];
+	return load ? load() : null;
+}
+
+const momentCard = (card: TimelineCard): MomentCard => ({
+	chat_id: card.chatId ?? card.id,
+	title: card.title,
+	line: card.line ?? null,
+	project_id: card.project?.id ?? null
+});
+
+/** The open card, else the one in Now. */
+function cardInNow(now: NowModule | null): MomentCard | null {
+	const id = nav.open?.kind === 'card' ? nav.open.id : now ? now.nowCard()?.id : nav.freshCardId;
+	const card = id ? cardById(id) : undefined;
+	return card ? momentCard(card) : null;
+}
+
+/** At most eight cards that fit the words, chosen on this device; none without the consent. */
+async function otherCards(conversationId: string, safeWords: string): Promise<MomentCard[]> {
+	if (!routing.consent) return [];
+	const records = await first(recordModules);
+	const found = await records?.orchestratorRoutingContext(conversationId, safeWords);
+	return (found?.orchestrator_chat_records ?? []).map((record) => ({
+		chat_id: record.chat_id,
+		title: record.title,
+		line: record.line,
+		project_id: record.project_id ?? cardById(record.chat_id)?.project?.id ?? null
+	}));
+}
+
+async function momentOf(words: string, safeWords: string, conversationId: string): Promise<OrchestratorMoment> {
+	const [now, cards, projects] = await Promise.all([
+		first(nowModules),
+		otherCards(conversationId, safeWords),
+		listProjects().catch((error: unknown) => {
+			// Without names a sentence can still find its card; new work is then filed in no project.
+			console.error('[timeline/routing] reading the projects failed', error);
+			return [];
+		})
+	]);
+	return {
+		message: words,
+		safe_message: safeWords,
+		open_card: cardInNow(now),
+		chat_open: nav.open?.kind === 'card',
+		cards,
+		projects: projects.map((project) => ({ id: project.project_id, name: project.name })),
+		picked_project: now?.pickedProject() ?? null
+	};
+}
+
+/** The route of a sentence, or null when it cannot be asked for here. */
+async function decide(words: string, conversationId: string): Promise<OrchestratorRoute | null> {
+	try {
+		return await askForRoute(words, conversationId);
+	} catch (error) {
+		// The sentence goes the way it went before there was routing, which reports its own errors.
+		console.error('[timeline/routing] no route for this sentence', error);
+		return null;
+	}
+}
+
+async function askForRoute(words: string, conversationId: string): Promise<OrchestratorRoute | null> {
+	const safeWords = words ? await redactTextForRouting(words) : '';
+	// The privacy settings are not loaded yet, so the words may not be sent for a decision.
+	if (safeWords === null) return null;
+	const moment = await momentOf(words, safeWords, conversationId);
+	const question = await orchestratorRouteQuestion(moment);
+	if (!question) return orchestratorRoute(moment, null);
+	const answer = await askWhere(conversationId, question);
+	if (answer.state === 'unavailable') return null;
+	return orchestratorRoute(moment, answer.state === 'answered' ? answer.answers : null);
+}
+
+/** The chosen model stands in front of the words (existing mention routing) and is no part of them. */
+function splitModel(text: string): { model: string; words: string } {
+	const model = /^@(?:ai-model|best-model):\S+\s+/.exec(text)?.[0] ?? '';
+	return { model, words: text.slice(model.length).trim() };
+}
+
+/** A sentence that waits for the answer to "which one do you mean?". */
+let unplaced: string | null = null;
+/** The sentence before this one, in case the person says that it went to the wrong card. */
+let previous: Part[] = [];
+/** What is left of a sentence whose first request went out and whose second one failed. */
+let unfinished: { text: string; left: Outgoing[]; done: RoutedPart[]; messageId: string | null } | null = null;
+
+interface Outgoing {
+	part: RoutePart;
+	content: Part[];
+}
+
+/** What each card is sent. A correction sends the sentence before it, not itself. */
+function outgoing(parts: RoutePart[], model: string, files: File[]): Outgoing[] {
+	const waiting = unplaced;
+	return parts.map((part, index) => {
+		if (part.change === 'corrected' && previous.length) return { part, content: previous };
+		const said = index === 0 && waiting ? `${waiting}\n\n${part.text}` : part.text;
+		const content: Part[] = said ? [model + said] : [];
+		return { part, content: index === 0 ? [...content, ...files] : content };
+	});
+}
+
+async function sendPart(part: RoutePart, content: Part[]): Promise<{ routed: RoutedPart; messageId: string | null }> {
+	let messageId: string | null = null;
+	const cardId = part.card_id ?? crypto.randomUUID();
+	if (part.card_id && nav.open?.kind === 'card' && part.change === 'stays') {
+		await sendPartsToCard(part.card_id, content);
+	} else {
+		await sendParts(cardId, content, {
+			onLocalMessage: (message: Message) => (messageId = message.message_id)
+		});
+	}
+	return {
+		routed: { target: part.target, cardId, projectId: part.project_id, change: part.change },
+		messageId
+	};
+}
+
+/** Brings the first card that is not already there into Now; an open card closes for it. */
+function show(parts: RoutedPart[]): void {
+	const target = parts.find((part) => part.change !== 'stays');
+	if (!target) return;
+	nav.freshCardId = target.cardId;
+	if (nav.open) go({ open: null, view: 'timeline' });
+}
+
+/**
+ * Sends a sentence to the card it belongs to. False means that the caller keeps it: the
+ * conversation answers itself, has to ask which card is meant, or routing is off.
+ */
+export async function routeSaid(text: string, files: File[], conversationId: string): Promise<boolean> {
+	if (routing.consent === null) return false;
+	const openId = nav.open?.kind === 'card' ? nav.open.id : null;
+	// The same words again after a failure: only what did not go out yet, without a new decision.
+	if (unfinished?.text === text) return sendAll(text, unfinished.left, unfinished.done, unfinished.messageId);
+	unfinished = null;
+	const { model, words } = splitModel(text);
+	tell('deciding');
+	const route = await decide(words, conversationId);
+	if (!route) {
+		routing.last = null;
+		if (!openId) return false;
+		await sendPartsToCard(openId, text ? [text, ...files] : files);
+		return true;
+	}
+	if (route.kind === 'ask') {
+		unplaced = words;
+		tell('asking');
+		return false;
+	}
+	if (route.parts[0].target === 'conversation') {
+		tell('routed', [{ target: 'conversation', cardId: null, projectId: null, change: 'stays' }]);
+		return false;
+	}
+	return sendAll(text, outgoing(route.parts, model, files), [], null);
+}
+
+async function sendAll(text: string, all: Outgoing[], before: RoutedPart[], firstId: string | null): Promise<true> {
+	const done = [...before];
+	let messageId = firstId;
+	for (const [index, { part, content }] of all.entries()) {
+		try {
+			const sent = await sendPart(part, content);
+			done.push(sent.routed);
+			messageId ??= sent.messageId;
+		} catch (error) {
+			if (done.length) unfinished = { text, left: all.slice(index), done, messageId };
+			throw error;
+		}
+	}
+	unfinished = null;
+	unplaced = null;
+	previous = all.flatMap((entry) => entry.content);
+	show(done);
+	tell('routed', done, messageId);
+	return true;
+}
+
+/**
+ * True when words said in an open card may be meant for another one. Compares titles on this
+ * device only; false whenever other cards may not be named.
+ */
+export async function namesAnotherCard(text: string, openId: string): Promise<boolean> {
+	if (!routing.consent || !text) return false;
+	const cards = timeline.all.filter((card) => card.source === 'chat').map(momentCard);
+	const open = cardById(openId)?.chatId ?? openId;
+	return orchestratorNamesAnotherCard(splitModel(text).words, open, cards);
+}
