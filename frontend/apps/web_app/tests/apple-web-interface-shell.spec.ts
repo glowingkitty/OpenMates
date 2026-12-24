@@ -194,8 +194,16 @@ test('signed-out cold start straight into a linked public chat shows the chat', 
     await page.addInitScript(SHELL_SCRIPT);
     await page.goto('/#chat-id=announcements-introducing-openmates-v011');
     const title = page.getByText('Code tools, daily inspirations', { exact: false }).first();
+    // The message itself must be readable, not only the chat header (an empty chat under the header was the bug).
+    const body = page.getByText('OpenMates v0.11 is now live', { exact: false }).first();
     try {
         await expect(title).toBeVisible({ timeout: 30000 });
+        await expect(body).toBeVisible({ timeout: 15000 });
+        // Readable, not squashed: each line of the message keeps at least its font size in height.
+        await expect.poll(async () => body.evaluate((el: Element) => {
+            const r = el.getBoundingClientRect(); const fs = parseFloat(getComputedStyle(el).fontSize);
+            return r.height >= fs;
+        }), { timeout: 10000 }).toBe(true);
     } finally {
         await testInfo.attach('linked-public-chat', { body: await page.screenshot(), contentType: 'image/png' });
         await testInfo.attach('linked-public-chat-console', { body: consoleLines.join('\n'), contentType: 'text/plain' });

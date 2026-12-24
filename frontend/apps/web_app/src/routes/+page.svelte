@@ -150,6 +150,29 @@
 	// Height (px) reserved for the dev console at the bottom of the viewport
 	const DEV_CONSOLE_HEIGHT = 280;
 	let activeChat = $state<ActiveChat | null>(null); // Fixed: Use $state for Svelte 5
+	// Deep links that arrive while the app is still starting (a cold start in the
+	// iPhone app can take several seconds) wait for the chat surface instead of
+	// giving up after a short poll and leaving an empty screen.
+	const ACTIVE_CHAT_SURFACE_WAIT_MS = 30000;
+	let activeChatSurfaceWaiters: Array<(surface: ActiveChat | null) => void> = [];
+	$effect(() => {
+		const surface = activeChat;
+		if (!surface || activeChatSurfaceWaiters.length === 0) return;
+		const waiters = activeChatSurfaceWaiters;
+		activeChatSurfaceWaiters = [];
+		for (const resolve of waiters) resolve(surface);
+	});
+	function waitForActiveChatSurface(timeoutMs = ACTIVE_CHAT_SURFACE_WAIT_MS): Promise<ActiveChat | null> {
+		if (activeChat) return Promise.resolve(activeChat);
+		return new Promise((resolve) => {
+			const timer = setTimeout(() => {
+				activeChatSurfaceWaiters = activeChatSurfaceWaiters.filter((waiter) => waiter !== settle);
+				resolve(null);
+			}, timeoutMs);
+			const settle = (surface: ActiveChat | null) => { clearTimeout(timer); resolve(surface); };
+			activeChatSurfaceWaiters.push(settle);
+		});
+	}
   const appsChatNavigation = createAppsWorkspaceHandoffNavigation();
   let appsHandoffGeneration = 0;
   function navigateAppsChatHandoff(): void {
@@ -1204,6 +1227,9 @@
 					const delay = retries > 10 ? 50 : 100;
 					await new Promise((resolve) => setTimeout(resolve, delay));
 					return loadPublicChat(retries - 1);
+				} else if (await waitForActiveChatSurface()) {
+					if (hasDifferentCurrentChatNavigationTarget(chatId)) return;
+					return loadPublicChat(0);
 				} else {
 					console.error(
 						`[+page.svelte] activeChat component not ready for deep-linked public chat`
@@ -1277,6 +1303,9 @@
 						const delay = retries > 10 ? 50 : 100;
 						await new Promise((resolve) => setTimeout(resolve, delay));
 						return loadAnonymousChat(retries - 1);
+					} else if (await waitForActiveChatSurface()) {
+						if (hasDifferentCurrentChatNavigationTarget(chatId)) return;
+						return loadAnonymousChat(0);
 					} else {
 						console.error(`[+page.svelte] activeChat component not ready for anonymous chat`);
 					}
@@ -1339,6 +1368,9 @@
 						const delay = retries > 10 ? 50 : 100;
 						await new Promise((resolve) => setTimeout(resolve, delay));
 						return loadSessionStorageChat(retries - 1);
+					} else if (await waitForActiveChatSurface()) {
+						if (hasDifferentCurrentChatNavigationTarget(chatId)) return;
+						return loadSessionStorageChat(0);
 					} else {
 						console.error(`[+page.svelte] activeChat component not ready for sessionStorage draft`);
 					}
@@ -1463,6 +1495,9 @@
 						const delay = retries > 10 ? 50 : 100;
 						await new Promise((resolve) => setTimeout(resolve, delay));
 						return loadChatFromIndexedDB(retries - 1);
+					} else if (await waitForActiveChatSurface()) {
+						if (!isCurrent()) return;
+						return loadChatFromIndexedDB(0);
 					} else {
 						console.warn(
 							`[+page.svelte] activeChat component not ready for deep link after retries`
@@ -3551,6 +3586,8 @@
 					} else if (retries > 0) {
 						await new Promise((resolve) => setTimeout(resolve, 50));
 						return waitForActiveChatForDraft(retries - 1);
+					} else if (await waitForActiveChatSurface()) {
+						return waitForActiveChatForDraft(0);
 					} else {
 						console.error(
 							'[+page.svelte] ⚠️ activeChat not ready after retries - draft may not load'
