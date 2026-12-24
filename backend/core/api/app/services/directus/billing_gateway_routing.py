@@ -11,7 +11,7 @@ _BACKEND = "OPENMATES_BILLING_ITEMS_BACKEND"
 _TOKEN_ENV = "OPENMATES_DATA_BILLING_ITEMS_WRITE_TOKEN"
 _COLLECTIONS = frozenset({
     "apple_iap_transactions", "billing_order_contexts", "billing_profiles", "creator_income",
-    "credit_notes", "gift_cards", "invoice_ciphertext_versions", "invoices", "pending_bank_transfers", "redeemed_gift_cards",
+    "credit_notes", "credit_purchase_settlements", "gift_cards", "invoice_ciphertext_versions", "invoices", "pending_bank_transfers", "redeemed_gift_cards",
     "referral_attributions", "referral_campaigns", "referral_profiles", "referral_rewards",
 })
 
