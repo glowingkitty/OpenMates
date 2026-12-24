@@ -17,6 +17,9 @@
 	import { dictation } from './dictation.svelte';
 	import { draftPlace, fieldOpened, goesAlong, inField, keepWords, moveFiles, wordsOf } from './drafts';
 	import { submit } from './send';
+	import { markPrivate, openAt } from './privateDetails.svelte';
+	import PrivateLine from './PrivateLine.svelte';
+	import PrivateMarks from './PrivateMarks.svelte';
 	import type { Part } from './composerSend';
 	import { onDrawingBack } from '../draw/handoff';
 	import { S } from './strings';
@@ -291,21 +294,27 @@
 			{/if}
 		</p>
 	{/if}
-	<div
-		bind:this={ed}
-		class="ed"
-		class:empty
-		data-placeholder={S.placeholder}
-		contenteditable="true"
-		role="textbox"
-		tabindex="0"
-		aria-multiline="true"
-		aria-label={S.message}
-		data-testid="tl-field"
-		oninput={onInput}
-		onpaste={onPaste}
-		onkeydown={onKey}
-	></div>
+	<div class="words">
+		<PrivateMarks />
+		<div
+			bind:this={ed}
+			use:markPrivate
+			class="ed"
+			class:empty
+			data-placeholder={S.placeholder}
+			contenteditable="true"
+			role="textbox"
+			tabindex="0"
+			aria-multiline="true"
+			aria-label={S.message}
+			oninput={onInput}
+			onpaste={onPaste}
+			onkeydown={onKey}
+			onclick={(e) => openAt(e.clientX, e.clientY)}
+			data-testid="tl-field"
+		></div>
+	</div>
+	<PrivateLine />
 	<div class="r">
 		<button
 			class="chatb"
@@ -432,7 +441,12 @@
 		color: inherit;
 		text-align: left;
 	}
+	.words {
+		position: relative;
+	}
 	.ed {
+		/* Above the marks, which lie behind the words. */
+		position: relative;
 		min-height: 28px;
 		max-height: 220px;
 		overflow: auto;

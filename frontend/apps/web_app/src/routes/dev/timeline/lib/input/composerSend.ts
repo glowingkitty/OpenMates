@@ -1,7 +1,8 @@
 /**
  * Sends words, pictures and files into a chat through the current app's own composer path,
  * so nothing about sending is re-implemented here: `processFiles` encrypts and uploads the
- * files, `handleSend` detects and replaces personal data, waits for the privacy settings,
+ * files, `handleSend` detects and replaces personal data (what the person shares this time is
+ * handed to it as its exceptions, privateDetails.svelte.ts), waits for the privacy settings,
  * saves the message locally, encrypts it with the chat key and sends it (and creates the chat
  * when the id is new). The content is put into a separate, invisible editor, the same way the
  * current app submits a wiki question; the visible draft of the current app is not touched.
@@ -12,6 +13,7 @@ import { notificationStore, text, userProfile, type Message } from '@repo/ui';
 import { getActiveTeamContextSnapshot, isActiveTeamContext } from '@openmates/ui/src/stores/teamStore';
 import { PATIENCE_MS, sendUntilChecked, type SendTry } from './checkAgain';
 import './finishedBefore';
+import { sharedIds } from './privateDetails.svelte';
 import { quietly } from './quietNotices';
 import { afresh, settingsReady, tellChecking, watchSettings } from './settingsRest';
 import { S } from './strings';
@@ -218,6 +220,7 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 			const checked = tellChecking();
 			const until = Date.now() + PATIENCE_MS;
 			let settled = (): void => {};
+			let shared = new Set<string>();
 			const send = async (): Promise<boolean> =>
 				(await handleSend(
 					editor,
@@ -233,14 +236,18 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 					},
 					() => {},
 					chatId,
-					new Set(),
+					shared,
 					false,
 					() => false,
 					undefined,
 					undefined,
 					{ preserveDraft: true }
 				)) === true;
-			return sendWithFinishedCheck(send, () => leftField, sameSender).finally(() => {
+			const whole = async (): Promise<boolean> => {
+				shared = await sharedIds(editor, parts.filter((part) => typeof part === 'string'));
+				return sendWithFinishedCheck(send, () => leftField, sameSender);
+			};
+			return whole().finally(() => {
 				checked();
 				settled();
 			});

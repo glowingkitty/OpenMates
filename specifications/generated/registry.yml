@@ -1046,7 +1046,7 @@ specifications:
     version: 6
     status: approved
     path: features/pii-protection
-    fingerprint: aa2196b467e76d6a261a0397035dac1b42806716f8987246f7ed30edbcd1c558
+    fingerprint: 560230851f8510e81335cc4b1546a228a6328adcba00b82e27d94775012b446a
     required_applies_to:
     - cli
     - gui.web
@@ -14229,6 +14229,15 @@ assertions:
     specification_id: feature.pii-protection
     type: privacy
     fingerprint: 02fbaa0b7da3109cfdf414781f143f1dc853ceb2655f856b21a8074a5da281fd
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  pii.composer.timeline-quiet-marks:
+    specification: feature.pii-protection@6
+    specification_id: feature.pii-protection
+    type: privacy
+    fingerprint: cd1b524aee9e539699beb9bbcadf3c2afcb72e3b082820086b9897296891fbe2
     required_applies_to:
     - cli
     - gui.web

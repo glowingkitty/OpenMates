@@ -212,3 +212,20 @@ nothing_replaced_unseen:
     given: The on-device check of the draft has not finished.
     when: The user presses send.
     then: The send waits for the check, and anything it finds is highlighted before any text leaves the device.
+
+timeline_quiet_marks:
+  - id: timeline-marks-and-line
+    assertion_ids: [pii.composer.timeline-quiet-marks]
+    given: The person types a name, an email address and a phone number into the text field of the timeline.
+    when: The check has found them.
+    then: The three are marked in the text and the line under it says "3 private details hidden from the AI"; one press sends the message with all three replaced by placeholders.
+  - id: timeline-found-at-send
+    assertion_ids: [pii.composer.timeline-quiet-marks]
+    given: The person presses send before a phone number in the text was marked.
+    when: The check finds the number while the message is being sent.
+    then: The number is replaced by a placeholder and the message goes out without a second press.
+  - id: timeline-share-this-time
+    assertion_ids: [pii.composer.timeline-quiet-marks]
+    given: The name Jana Wolff is marked in the timeline's text field.
+    when: The person taps it, chooses Share this time and sends.
+    then: The message contains Jana Wolff unchanged and hides everything else that was found; the next message marks the name again.

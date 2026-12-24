@@ -14,6 +14,7 @@ import { CannotAddError, sendParts, type Part } from './composerSend';
 import { draftPlace, inField, takeSent, type Taken } from './drafts';
 import { input, showToast } from './inputState.svelte';
 import { routeText } from './modelChoice';
+import { sendingWords } from './privateDetails.svelte';
 import { S } from './strings';
 
 /** Puts the chosen model in front of the first words (existing mention routing). */
@@ -33,6 +34,8 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 	if (content.length === 0 || input.onTheWay.includes(place)) return false;
 	input.onTheWay.push(place);
 	input.notSent = null;
+	const choicesEnd = sendingWords(content.filter((part) => typeof part === 'string'));
+	let went = false;
 	try {
 		const parts = routed(content);
 		const open = nav.open?.kind === 'card' ? nav.open : null;
@@ -51,6 +54,7 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 				await conversation.say(words, parts.filter((p): p is File => p instanceof File));
 			} else await startNewChat(parts);
 		}
+		went = true;
 		const empty = takeSent(place, taken);
 		if (place === draftPlace()) {
 			drawingSent();
@@ -71,6 +75,7 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 		return false;
 	} finally {
 		input.onTheWay = input.onTheWay.filter((p) => p !== place);
+		choicesEnd(went);
 	}
 }
 

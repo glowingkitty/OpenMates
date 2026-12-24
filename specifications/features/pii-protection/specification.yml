@@ -108,6 +108,11 @@ assertions:
     type: privacy
     must: Every value that will be replaced is highlighted in the composer before the message is sent. If the check is still running when the user presses send, the send waits for it. If the send-time check finds a value that was not highlighted when the user pressed send (or the user typed while the check was running), nothing is sent; the value is highlighted as new, a notice says the message was not sent yet and how many more items were found, and the draft stays unchanged. Pressing send again sends with all highlighted values replaced by placeholders. A highlight choice made just before send ("Keep this", "Never flag this word", a category switch) finishes saving before the send takes its privacy snapshot; if it cannot be saved, nothing is sent, the draft stays and the user is told to try again. A sent message is never swapped for a different text afterwards. The check adds no second model pass; it reuses a typing-time scan of the identical text under the same privacy policy, and the send reuses the check's scan, so one text is scanned once.
     depends_on: [models.ComposerDetection, models.PIIMapping, examples.nothing_replaced_unseen]
+  - id: pii.composer.timeline-quiet-marks
+    type: privacy
+    must: >-
+      The timeline interface (/dev/timeline) hides the same values with the same check, but asks nothing. It is the one exception to the second press and to the menu words of pii.composer.nothing-replaced-unseen and pii.composer.highlight-choices; every other rule of those two applies. Found values are marked softly in the text field while typing, and one line under the text says how many private details are hidden from the AI; with nothing found there is no line. One press sends. It still waits for the finished check, and a value first found at that moment is hidden and the message goes out; if the check cannot finish, nothing is sent and the words stay in the field. A tap on a marked value opens a small menu directly above it with "Share this time", which sends the value as typed in this message only, and "Never hide this name" (address, number), which also adds it to the encrypted never-flag list. Values the list does not apply to offer only "Share this time".
+    depends_on: [models.PrivacyChoices, models.ComposerDetection, examples.timeline_quiet_marks]
   - id: pii.composer.mention-labels-not-scanned
     type: privacy
     must: The composer's sensitive-data preview does not scan the labels of mention chips (Projects, Project folders and files, skills, models, mates, memories), because they are app-provided references sent as ids, not text the user wrote. A Project whose name contains a number is not highlighted, and highlights in text after a chip stay on the detected characters. Text the user types next to a chip is scanned as before.
@@ -178,7 +183,7 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [apple_enhanced_detection, composer_detection, city_names, category_choices, highlight_choices, nothing_replaced_unseen, message_reveal, embed_reveal_sync, followup_rewrite, surface_parity, web_enhanced_preference, web_bounded_inference, web_licensing_boundary, web_provider_disclosure]
+  required_groups: [apple_enhanced_detection, composer_detection, city_names, category_choices, highlight_choices, nothing_replaced_unseen, timeline_quiet_marks, message_reveal, embed_reveal_sync, followup_rewrite, surface_parity, web_enhanced_preference, web_bounded_inference, web_licensing_boundary, web_provider_disclosure]
 
 approval_source:
   instruction: >-

@@ -20,6 +20,7 @@ vi.mock('../card/peers', () => ({ loadConversation: async () => undefined }));
 vi.mock('../data/routing.svelte', () => ({ namesAnotherCard: async () => false }));
 vi.mock('../draw/handoff', () => ({ drawingSent: vi.fn() }));
 vi.mock('../draw/ink.svelte', () => ({ ink: { handedOff: false } }));
+vi.mock('./privateDetails.svelte', () => ({ sendingWords: () => () => {} }));
 vi.mock('./modelChoice', () => ({ routeText: (words: string) => words }));
 vi.mock('./composerSend', () => ({ CannotAddError: class extends Error {}, sendParts: vi.fn() }));
 

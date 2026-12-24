@@ -24,6 +24,18 @@ export const S = {
 	slideToLock: 'Slide up to lock',
 	listening: 'Listening',
 	dropHere: 'Drop to add',
+	/** Private details that were found in the words while typing. */
+	private: {
+		hidden: (count: number): string => (count === 1 ? '1 private detail hidden from the AI' : `${count} private details hidden from the AI`),
+		share: 'Share this time',
+		never: {
+			name: 'Never hide this name',
+			address: 'Never hide this address',
+			number: 'Never hide this number',
+			other: 'Never hide this'
+		},
+		notRemembered: 'This could not be remembered. It is shared this time.'
+	},
 	/** While the check for personal data runs, before anything is sent. */
 	checking: 'Checking your message',
 	notSent: 'Not sent yet. Tap to try again.',

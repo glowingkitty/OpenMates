@@ -1,0 +1,199 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Playwright specs share CommonJS helpers. */
+// proof-audio: not_required reason=typed messages only, no sound is played or recorded
+/**
+ * Private details are marked in the words while they are typed, one quiet line says how many the
+ * AI will not see, and one tap sends. The check is the real one with its on-device model.
+ * Everything the page sends is read, so "has not left the device" is said of the whole connection.
+ * The answers are prepared ones (committed fixtures); no inference runs.
+ */
+export {};
+import type { Browser, Locator, Page, TestInfo, WebSocket } from '@playwright/test';
+
+const { test, expect } = require('../helpers/cookie-audit');
+const { getTestAccount, installE2EServerContentOverrideGate, withMockMarker } = require('../signup-flow-helpers');
+const { skipWithoutCredentials } = require('../helpers/env-guard');
+const { loginToTestAccount } = require('../helpers/chat-test-helpers');
+const { settled } = require('./helpers/settled');
+const { IPHONE, IPAD, launchWebkit, signedInDevice } = require('./helpers/webkit-devices');
+
+const { email, password, otpKey } = getTestAccount();
+const START = 'Please write to';
+const NAME = 'Jana Wolff';
+const MAIL = 'jana.wolff@example.org';
+const NUMBER = '+49 151 23456789';
+const WORDS = `${START} ${NAME}, ${MAIL} or ${NUMBER} about the garden.`;
+/** Remembering a name is saved in the account, so the second test needs another one. */
+const OTHER_WORDS = WORDS.replace(NAME, 'Lena Brandt');
+const PHONE = { width: 390, height: 844 };
+const SIZES = [['phone', PHONE], ['tablet', { width: 820, height: 1180 }], ['laptop', { width: 1280, height: 800 }]] as const;
+/** The first check loads the model. */
+const CHECKED_MS = 90_000;
+
+test.describe.configure({ retries: 0 });
+
+/** Every frame of the page that holds words of the message in the clear. */
+function recordSent(page: Page): string[] {
+	const sent: string[] = [];
+	page.on('websocket', (socket: WebSocket) =>
+		socket.on('framesent', ({ payload }: { payload: string | Buffer }) => {
+			const words = payload.toString();
+			if ([START, 'Jana', 'Wolff', MAIL, NUMBER].some((part) => words.includes(part))) sent.push(words);
+		})
+	);
+	return sent;
+}
+const withWords = (sent: string[], words: string): string[] => sent.filter((frame) => frame.includes(words));
+
+const field = (page: Page): Locator => page.getByTestId('tl-field');
+const line = (page: Page): Locator => page.getByTestId('tl-private-line');
+const menu = (page: Page): Locator => page.getByTestId('tl-private-menu');
+const mark = (page: Page, kind: string): Locator => page.locator(`[data-testid="tl-private-mark"][data-kind="${kind}"]`);
+
+async function write(page: Page, words: string): Promise<void> {
+	if (!(await field(page).isVisible())) await page.getByTestId('tl-type').click({ timeout: 60_000 });
+	await expect(field(page)).toBeFocused();
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.keyboard.insertText(words);
+	await expect(field(page)).toContainText(START);
+}
+
+/** Taps the marked words; the ground behind them takes no taps itself. */
+async function tap(page: Page, kind: string, touch = false): Promise<void> {
+	const box = await mark(page, kind).first().boundingBox();
+	if (!box) throw new Error(`no mark of kind ${kind}`);
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	if (touch) await page.touchscreen.tap(x, y);
+	else await page.mouse.click(x, y);
+	await expect(menu(page)).toBeVisible();
+}
+
+async function menuAbove(page: Page, kind: string): Promise<void> {
+	const [at, word] = [await menu(page).boundingBox(), await mark(page, kind).first().boundingBox()];
+	if (!at || !word) throw new Error('the menu or the word is not there');
+	expect(at.y + at.height, 'the menu does not cover the word').toBeLessThanOrEqual(word.y);
+	expect(word.y - at.y - at.height, 'it is directly above it').toBeLessThan(16);
+	expect(at.x, 'it stays on the screen').toBeGreaterThanOrEqual(0);
+	expect(at.x + at.width, 'it stays on the screen').toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+	expect(at.y, 'it stays on the screen').toBeGreaterThanOrEqual(0);
+}
+
+async function picture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	await settled(page);
+	await testInfo.attach(`${name}.png`, { body: await page.screenshot(), contentType: 'image/png' });
+}
+
+async function pictures(page: Page, testInfo: TestInfo, name: string, still: () => Promise<void>): Promise<void> {
+	for (const [device, size] of SIZES) {
+		await page.setViewportSize(size);
+		for (const look of ['light', 'dark'] as const) {
+			await page.emulateMedia({ colorScheme: look });
+			await expect.poll(() => page.getByTestId('tl-ready').evaluate((el: Element) => el.classList.contains('dark'))).toBe(look === 'dark');
+			await still();
+			await picture(page, testInfo, `${name}-${device}-${look}`);
+		}
+	}
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.setViewportSize(PHONE);
+}
+
+/** One tap on send, and the field gives the words up: they went out. */
+async function sendAtOnce(page: Page): Promise<void> {
+	await page.getByTestId('tl-send').click();
+	await expect
+		.poll(async () => (await field(page).count()) === 0 || !(await field(page).innerText()).includes(START), { timeout: CHECKED_MS })
+		.toBe(true);
+	await expect(page.getByTestId('tl-not-sent')).toHaveCount(0);
+}
+
+// contract-test: supporting surface=gui.web assertions=pii.composer.timeline-quiet-marks
+test('timeline: private details are marked while typing, and one tap sends without them', async (
+	{ page }: { page: Page },
+	testInfo: TestInfo
+) => {
+	test.setTimeout(12 * 60_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	await page.setViewportSize(PHONE);
+	const sent = recordSent(page);
+	await loginToTestAccount(page);
+	await installE2EServerContentOverrideGate(page, 'timeline-private-details');
+
+	await test.step('sent before the marks could be there: hidden all the same, with one tap', async () => {
+		await page.goto('/dev/timeline?day=day');
+		await write(page, withMockMarker(WORDS, 'chat_flow_capital', 'instant'));
+		await sendAtOnce(page);
+		await expect.poll(() => withWords(sent, START).length, { timeout: 60_000 }).toBeGreaterThan(0);
+		for (const part of ['Jana', 'Wolff', MAIL, NUMBER]) expect(withWords(sent, part), 'has not left the device').toEqual([]);
+	});
+
+	await test.step('nothing found: no line; found: marks and one line', async () => {
+		await write(page, `${START} the garden team.`);
+		await expect(line(page)).toHaveCount(0);
+		await write(page, WORDS);
+		await expect(line(page)).toHaveText('3 private details hidden from the AI', { timeout: CHECKED_MS });
+		for (const kind of ['name', 'address', 'number']) await expect(mark(page, kind).first()).toBeVisible();
+		await pictures(page, testInfo, 'marks', () => expect(line(page)).toBeVisible());
+	});
+
+	await test.step('the menu stands above the word and shares it this time', async () => {
+		await tap(page, 'name');
+		await expect(menu(page).getByRole('menuitem')).toHaveText(['Share this time', 'Never hide this name']);
+		await menuAbove(page, 'name');
+		await picture(page, testInfo, 'menu-phone-light');
+		await page.keyboard.press('Escape');
+		await expect(menu(page)).toHaveCount(0);
+		await expect(field(page), 'only the menu closes').toBeVisible();
+		await tap(page, 'name');
+		await page.getByTestId('tl-private-share').click();
+		await expect(line(page)).toHaveText('2 private details hidden from the AI');
+		await expect(mark(page, 'name')).toHaveCount(0);
+	});
+
+	await test.step('the shared name goes as written, the rest stays hidden', async () => {
+		sent.length = 0;
+		await field(page).click();
+		await page.keyboard.press('ControlOrMeta+End');
+		await page.keyboard.insertText(` ${withMockMarker('', 'chat_flow_capital', 'instant').trim()}`);
+		await expect(mark(page, 'name'), 'writing on keeps the choice').toHaveCount(0);
+		await sendAtOnce(page);
+		await expect.poll(() => withWords(sent, `${START} ${NAME}`).length, { timeout: 60_000 }).toBeGreaterThan(0);
+		for (const part of [MAIL, NUMBER]) expect(withWords(sent, part), 'has not left the device').toEqual([]);
+	});
+
+	await test.step('the next message hides the name again, until it is never to be hidden', async () => {
+		await write(page, WORDS);
+		await expect(line(page)).toHaveText('3 private details hidden from the AI', { timeout: CHECKED_MS });
+		await tap(page, 'name');
+		await page.getByTestId('tl-private-never').click();
+		await expect(line(page)).toHaveText('2 private details hidden from the AI');
+		await write(page, `${START} nobody.`);
+		await write(page, WORDS);
+		await expect(line(page)).toHaveText('2 private details hidden from the AI', { timeout: CHECKED_MS });
+		await expect(mark(page, 'name')).toHaveCount(0);
+	});
+});
+
+// contract-test: supporting surface=gui.web assertions=pii.composer.timeline-quiet-marks
+// eslint-disable-next-line no-empty-pattern -- Playwright demands a pattern here; the page is of another engine
+test("timeline: the same marks and menu in Safari's engine on iPhone and iPad", async ({}, testInfo: TestInfo) => {
+	test.setTimeout(8 * 60_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	const browser: Browser = await launchWebkit();
+	try {
+		for (const device of [IPHONE, IPAD]) {
+			await test.step(device.name, async () => {
+				const { context, page } = await signedInDevice(browser, device);
+				await page.goto(`${process.env.PLAYWRIGHT_TEST_BASE_URL || ''}/dev/timeline?day=day&theme=light`);
+				await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
+				await write(page, OTHER_WORDS);
+				await expect(line(page)).toHaveText('3 private details hidden from the AI', { timeout: CHECKED_MS });
+				await tap(page, 'number', true);
+				await expect(menu(page).getByRole('menuitem')).toHaveText(['Share this time', 'Never hide this number']);
+				await menuAbove(page, 'number');
+				await picture(page, testInfo, `webkit-${device.name}`);
+				await context.close();
+			});
+		}
+	} finally {
+		await browser.close();
+	}
+});
