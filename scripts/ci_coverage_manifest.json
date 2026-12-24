@@ -762,6 +762,7 @@
         "timeline/timeline-card.spec.ts",
         "timeline/timeline-card-tools.spec.ts",
         "apple-web-interface-iphone.spec.ts",
+        "timeline/timeline-next.spec.ts",
         "timeline/timeline-settings.spec.ts",
         "timeline/timeline-projects-calm.spec.ts",
         "apple-web-interface-privacy.spec.ts",
