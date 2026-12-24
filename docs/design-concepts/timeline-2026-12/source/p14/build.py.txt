@@ -1,0 +1,7 @@
+import base64,json,glob,os,re
+d=os.path.dirname(os.path.abspath(__file__))+'/'
+b=lambda p,m:f'data:{m};base64,'+base64.b64encode(open(p,'rb').read()).decode()
+s=open(d+'src.html').read()
+ic=open(d+'../p3/icons.js').read().replace('/* project icons: rounded square, own gradient, own picture */','').replace('s=22','s=24').replace('"Lex"','"Lexend Deca"')
+s=s.replace('%FONT%',b(d+'../p3/lexend.woff2','font/woff2')).replace('%ICONS%',ic).replace('%IMG%',json.dumps({os.path.basename(f)[:-5]:b(f,'image/webp') for f in glob.glob(d+'w/*.webp')}))
+open(d+'timeline.html','w').write(s);print(len(s))

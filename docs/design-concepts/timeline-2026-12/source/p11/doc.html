@@ -1,0 +1,162 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><title>OpenMates timeline: design concept, draft 10</title><style>
+@font-face{font-family:Lex;src:url(../p3/lexend.woff2);font-weight:100 900}
+*{box-sizing:border-box}@page{size:A4;margin:0}body{margin:0;font:400 15px/1.55 Lex;color:#17191e}
+.pg{width:794px;height:1122px;padding:54px 62px 52px;position:relative;break-after:page;overflow:hidden}.pg:last-of-type{break-after:auto}
+h2{font-size:29px;line-height:1.15;font-weight:600;margin:0 0 11px;letter-spacing:-.01em}p{margin:0 0 12px;max-width:650px}h5{font-size:17px;font-weight:600;margin:20px 0 5px}
+.fo{position:absolute;left:62px;right:62px;bottom:24px;font-size:12px;color:#5c616b;display:flex;justify-content:space-between}
+.r3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:18px}.r2{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:18px}.r2 img{width:304px;margin:0 auto}img{width:100%;display:block;filter:drop-shadow(0 0 .7px #8d95a6)}
+.cap{font-size:14px;line-height:1.42;margin:10px 0 0;color:#3b4049}b{font-weight:600}
+ul{margin:0;padding-left:20px}li{margin:0 0 6px}dl{margin:0;display:grid;grid-template-columns:148px 1fr;gap:10px 20px}dt{font-weight:600}dd{margin:0}.pm{font-size:12.5px;font-weight:500;color:#3b59bd;white-space:nowrap}
+.tw{display:grid;grid-template-columns:1fr 1fr;gap:34px}
+</style></head><body>
+<section class=pg><h2 style="font-size:40px">The whole app, one look</h2><p style="font-size:17px">New in draft 10: the conversation is always one swipe away, and the plan to build it all.</p>
+<div class=r2><img src=sh/start.png><img src=sh/dark.png></div>
+<div class=tw style="margin-top:22px"><ul><li>Cards say what they are, and how they are doing</li><li>One small sign at the same place on every card</li><li>No questions on the card itself</li></ul><ul><li>The timeline line runs all the way to the top</li><li>The button in the strip scrolls to all that comes next</li><li>Every card opens in full screen, also Dinner</li></ul></div>
+<div class=fo><span>OpenMates timeline: design concept, draft 10. All example content is invented.</span><span>24 December 2026</span></div></section>
+
+<section class=pg><h2>Needs your input</h2><p>The card only says that you are needed. The question gets a whole screen, because most questions do not fit in one line.</p>
+<div class=r3><div><img src=sh/start.png><p class=cap><b>On the timeline.</b> A question mark and “Needs your input”. Tap the picture.</p></div><div><img src=sh/q1.png><p class=cap><b>Several choices.</b> Here a picture with three variations. You can pick more than one.</p></div><div><img src=sh/q2.png><p class=cap><b>Direct actions.</b> What is missing, why it matters, and one tap to solve it.</p></div></div>
+<h5>How you answer</h5><ul><li>A choice does what it says: “Take a photo” opens the camera, “Upload a file” opens your files.</li><li>Other choices are sent as your answer. Not every question has choices.</li><li>Or speak, type or add a file with the usual three buttons.</li><li>Mixing works too: “The picture from A, but with the text from C.”</li></ul>
+<h5>After your answer</h5><p>The card goes back to work. The next one that needs you takes its place under Now.</p>
+<h5>The same screen for everything</h5><p>Every card opens this way: a large picture on top, details below, the chat button below. Dinner with Lea shows the map, when to leave and what is booked.</p>
+<div class=fo><span>Questions</span><span>2</span></div></section>
+
+<section class=pg><h2>Large, small and faded</h2><p>There is always exactly one large card.</p>
+<div class=r3><div><img src=sh/newest.png><p class=cap><b>Nothing needs you.</b> The job that started last is large.</p></div><div><img src=sh/running.png><p class=cap><b>Other running jobs</b> stand above it, at full strength.</p></div><div><img src=sh/dinner.png><p class=cap><b>An event, opened.</b> The strip at the bottom leads here, the number leads to all that is coming.</p></div></div>
+<h5>One sign, always at the same place</h5><dl><dt>Three moving dots</dt><dd>It is working. On the large card, the dots stand next to what it is doing.</dd><dt>Question mark</dt><dd>It needs your input. The picture has a thin orange edge.</dd><dt>Tick</dt><dd>It is done and was checked. The card is faded until you scroll up.</dd></dl>
+<h5>Progress bar</h5><p>Only on the large card, and only if there is a list of steps to count.</p>
+<h5>If you start something while a card waits for you</h5><p>Your new card is large for that moment, so you see that it arrived. When you stop talking, the waiting card comes back. <span class=pm>Proposal</span></p>
+<div class=fo><span>Now</span><span>3</span></div></section>
+
+<section class=pg><h2>Ten things at once</h2><p>Running cards simply continue upwards in pairs. No sideways scrolling. Two buttons save you the long way.</p>
+<div class=r3><div><img src=sh/running.png><p class=cap><b>Among the running cards.</b> “Done earlier” jumps up to the past, “Now” jumps back down.</p></div><div><img src=sh/past.png><p class=cap><b>In the past.</b> Done cards are at full strength here. “Now” stays in reach.</p></div><div><img src=sh/rail.png><p class=cap><b>The line on the left.</b> It runs along the whole left side and ends only at your very first card. Slide to any day. The card you let go on pops up for a moment.</p></div></div>
+<div style="display:grid;grid-template-columns:400px 1fr;gap:26px;margin-top:22px;align-items:center"><img src=sh/L_rail.png><div><h5 style="margin-top:0">On a laptop</h5><p>Move the mouse to the line and the list opens, with picture, name and the time a job was finished. One click takes you there. Earlier months are one click further.</p></div></div>
+<div class=fo><span>Time</span><span>4</span></div></section>
+
+<section class=pg><h2>Moving around</h2><p>The bottom is only for talking to OpenMates. Everything about where you are is at the top.</p>
+<div class=r3><div><img src=sh/menu.png><p class=cap><b>Top left: the view.</b> Four views behind one button. The icon shows where you are.</p></div><div><img src=sh/swipe.png><p class=cap><b>Swipe: the project.</b> While you swipe, you already see the next project slide in.</p></div><div><img src=sh/bak.png><p class=cap><b>One project.</b> The same timeline, only for this project. Files are in the projects view.</p></div></div>
+<h5>When the view changes</h5><p>Cards slide to their new place instead of being replaced. So you see that it is the same work, sorted in another way.</p>
+<h5>A call follows you</h5><p>In All projects, OpenMates finds the right project for each sentence. If you swipe to one project, the call stays with that project.</p>
+<div class=fo><span>Moving around</span><span>5</span></div></section>
+
+<section class=pg><h2>For you</h2><p>A place at the end of the timeline for things you did not ask for. It replaces the daily inspiration.</p>
+<div class=r3><div><img src=sh/foryou.png><p class=cap><b>Two kinds of cards.</b> “Prepared” is already done. “Idea” only asks.</p></div><div><img src=sh/prep.png><p class=cap><b>Prepared.</b> The result, why it is here, and a way to stop it.</p></div><div><img src=sh/idea.png><p class=cap><b>Idea.</b> What it would do, what it would read, and three answers.</p></div></div>
+<h5>Why one place for both</h5><p>For you, the difference is small: something useful that you did not ask for. The label says whether work has already been done. Your yes to an idea turns it into a workflow.</p><h5>The rules</h5><ul><li>It prepares something only if you said yes to that kind of help once.</li><li>At most two new ideas a day. “No, thanks” means that it does not ask again.</li><li>It never sends, buys, books or deletes anything without your yes.</li></ul><h5>Why not under Next?</h5><p>Next has a time: dinner, a reminder, a workflow. Ideas do not, so they would hide the important things.</p>
+<div class=fo><span>For you</span><span>6</span></div></section>
+<section class=pg><h2>What it may do on its own</h2><p>One page, reached from the profile at the top right.</p><div style="display:grid;grid-template-columns:290px 1fr;gap:36px;margin-top:20px"><img src=sh/own.png><div><h5 style="margin-top:4px">One switch for each kind of help</h5><p>Everything you ever allowed is here, in plain words. Switch it off and it stops at once.</p><h5>What it never does alone</h5><p>These points are fixed. There is no switch for them.</p><h5>Every prepared card leads back here</h5><p>“Stop preparing trips” on a card does the same as the switch.</p></div></div>
+<h5 style="margin-top:28px">Privacy</h5><p>Each kind of help names what it reads, such as your calendar. It reads nothing else for it.</p><div class=fo><span>For you</span><span>7</span></div></section>
+<section class=pg><h2>Inside a project</h2><p>Open the projects view and tap a project.</p>
+<div class=r3><div><img src=sh/project.png><p class=cap><b>The project.</b> Latest files, all chats, and what OpenMates should know here.</p></div><div><img src=sh/folders.png><p class=cap><b>All files.</b> Folders show what is in them. Loose files stand below.</p></div><div><img src=sh/folder.png><p class=cap><b>One folder.</b> Pictures first, names below. Folders can hold folders.</p></div></div>
+<h5>Two ways to a project</h5><p>Swiping on the timeline shows what happened in a project, by time. The projects view shows what is in it, by kind.</p><h5>Good to know</h5><p>Rules and facts for this project, in short lines. You can add one by saying it: “For the bakery, always show prices with tax.”</p><h5>Files on your computer</h5><p>A folder on your own computer can appear here as well, through the remote access that exists today.</p>
+<div class=fo><span>Projects</span><span>8</span></div></section>
+<section class=pg><h2>Workflows</h2><p>The same building blocks as in OpenMates today, in the new look.</p>
+<div class=r3><div><img src=sh/flow.png><p class=cap><b>All workflows.</b> When they run, and if they are on.</p></div><div><img src=sh/wf1.png><p class=cap><b>The steps.</b> Trigger, app, check, message. Tap one to open its fields.</p></div><div><img src=sh/wedit.png><p class=cap><b>Changed by voice.</b> Say it, and the step that changed lights up.</p></div></div>
+<h5>The building blocks</h5><dl><dt>Trigger</dt><dd>A time, a day or an event starts it.</dd><dt>Use an app</dt><dd>A fixed step that always works the same way, such as searching for trains.</dd><dt>Ask the AI</dt><dd>For steps that need judgement. It has its own icon, so you see where the result can vary.</dd><dt>Check</dt><dd>Two or more ways to continue. Lists can be worked through one by one.</dd><dt>Send message</dt><dd>The result, in a new chat or always the same one.</dd></dl><h5>Editing</h5><p>By voice or text first. Every field can still be changed by hand, and each step can be tested on its own. Runs, sharing, export and earlier versions stay.</p>
+<div class=fo><span>Workflows</span><span>9</span></div></section>
+
+<section class=pg><h2>Tasks</h2><p>A board that you swipe sideways. The next column always peeks in.</p>
+<div class=r3><div><img src=sh/tasks.png><p class=cap><b>The board.</b> To do and doing. A task does not need a picture.</p></div><div><img src=sh/done.png><p class=cap><b>Done today.</b> Faded. Older ones appear with “Show earlier”.</p></div><div><img src=sh/task.png><p class=cap><b>One task.</b> Tap a field to change it by hand.</p></div></div>
+<h5>How a task gets in</h5><ul><li>Say or type it at the bottom, on any page. On the board, OpenMates knows you mean tasks.</li><li>It finds the project and the date, and asks only if something is unclear.</li><li>You can also talk about the whole board: “That is a lot. Move the taxes to January.”</li></ul><h5>Task and card</h5><p>When work on a task starts, it gets a chat, and the chat is a card on the timeline. The task then moves to Doing by itself, and to Done once it is proven.</p>
+<div class=fo><span>Tasks</span><span>10</span></div></section>
+
+
+
+<section class=pg><h2>One big button</h2><p>Tap it and you are in a call. Hold it and it writes down what you say.</p>
+<div class=r3><div><img src=sh/start.png><p class=cap><b>Three buttons.</b> Type, speak, add. They shrink while you scroll.</p></div><div><img src=sh/plus.png><p class=cap><b>Plus.</b> Only the choices open. The text field comes when you have picked something.</p></div><div><img src=sh/inline.png><p class=cap><b>Writing.</b> Pictures sit inside the text, so “like this” and “not like this” are clear.</p></div></div>
+<h5>Holding the button</h5><ul><li>Let go, and the text waits in the field. It is not sent yet.</li><li>So you can fix a word, add a picture or keep it for later.</li><li>Slide up while holding to lock it for longer texts.</li></ul>
+<h5>Writing is just as good as speaking</h5><p>The text field has several lines, and pictures can go anywhere in it, as today. Answers are shown to read, with the picture first. Nothing needs sound.</p>
+<h5>On the Apple app</h5><p>Speech is turned into text on the device where possible, so your voice does not have to leave it.</p>
+<div class=fo><span>Speaking and writing</span><span>11</span></div></section>
+
+<section class=pg><h2>During a call</h2><p>The call is a small bar. You can browse, open cards and read chats while it goes on.</p>
+<div class=r3><div><img src=sh/nav.png><p class=cap><b>It knows what you see.</b> Open anything during the call and just say what is wrong with it.</p></div><div><img src=sh/cfile.png><p class=cap><b>Show a file.</b> It lands in the middle of your sentence. It is sent when you stop speaking.</p></div><div><img src=sh/cam.png><p class=cap><b>Show the camera.</b> The button on the left. You can turn it around, too.</p></div></div>
+<h5>What is on the bar</h5><ul><li>One line of text with files in it, and the OpenMates icon in front of its words</li><li>Camera, hang up, add something</li><li>A glow for who speaks: blue for you, all colours for OpenMates</li></ul>
+<h5>No label for what it sees</h5><p>The line with the eye is gone. It named only the page on your screen, while memories, project rules and older chats count as well. Your screen is only sent when you speak. Afterwards, one line in the chat shows what was used.</p>
+<h5>Which model answers a call?</h5><p>You choose that in the settings, not during the call. Most people only care that it works.</p>
+<h5>Focus modes</h5><p>They stay inside chats. The conductor picks the right one when it starts a chat.</p>
+<div class=fo><span>Calls</span><span>12</span></div></section>
+
+<section class=pg><h2>What was said last?</h2><p>You listened with half an ear, or something was too long to remember.</p>
+<div class=r3><div><img src=sh/cans.png><p class=cap><b>During the call.</b> The answer stays, in up to three lines.</p></div><div><img src=sh/talk.png><p class=cap><b>Pull up.</b> The whole conversation. The last answer is the largest.</p></div><div><img src=sh/sw.png><p class=cap><b>The project follows.</b> You ask about the app, and it switches there by itself.</p></div></div>
+<h5>How to open it</h5><ul><li>Pull up the small handle at the bottom, or tap it. It is on every page, in a call or not.</li><li>In a call, tapping the text line opens it too.</li></ul><h5>What is in it</h5><ul><li>One conversation for all projects: everything you said or typed to OpenMates, and every answer, across all calls and days. It stays the same when you switch projects.</li><li>“In this answer”: the cards that OpenMates started, changed or talked about in that answer. At most three, and none if the answer is about nothing on your timeline. One tap opens them.</li><li>“Switched to OpenMates”: the moment the project changed. Tap it to go there.</li><li>“Say it again” reads the last answer aloud.</li></ul><p>The work itself, with all steps, stays in the chat of each card.</p>
+<div class=fo><span>Calls</span><span>13</span></div></section>
+<section class=pg><h2>Several topics in one sentence</h2><p>“Remind me of the taxes tomorrow, make the headline shorter, and draw a card for Mum.”</p>
+<div style="display:grid;grid-template-columns:290px 1fr;gap:36px;margin-top:20px"><img src=sh/two.png><div><h5 style="margin-top:4px">You speak</h5><p>One sentence, three topics.</p><h5>The cards move</h5><p>The taxes go to Next, for tomorrow. The bakery starts running again. A new card for Mum pops up.</p><h5>The newest is large</h5><p>Mum’s card came last, so it is under Now. The bakery is just above it, with its picture. Both glow for a moment.</p><h5>It answers once</h5><p>“All three are on their way.” No list is read out.</p></div></div>
+<h5 style="margin-top:28px">If something lands in the wrong place</h5><p>Say “that belongs to Flat”, and the card moves.</p>
+<div class=fo><span>Calls</span><span>14</span></div></section>
+
+<section class=pg><h2>From far to close</h2><p>Tap a card and its picture fills the screen. The chat is one tap away.</p>
+<div class=r3><div><img src=sh/hold.png><p class=cap><b>Halfway.</b> Hold or pinch a card to see what is done and what is missing. Let go and it slides back.</p></div><div><img src=sh/vis.png><p class=cap><b>The result, large.</b> A video plays, a small app can be used. The chat button is below.</p></div><div><img src=sh/chat.png><p class=cap><b>The chat.</b> Steps in between are one small line. Helpers are at the end.</p></div></div>
+<h5>The way back</h5><p>The arrow at the top left always goes back to where you came from.</p>
+<h5>A tick needs proof</h5><p>Each card lists what “done” means. A point gets its tick only after it was really checked. For larger work, this list comes from a full specification, and the test recordings become the pictures.</p>
+<div class=fo><span>Cards</span><span>15</span></div></section>
+<section class=pg><h2>Draw to show what you mean</h2><p>On everything visual: pictures, videos, pages, charts and maps. Not on lists and texts.</p>
+<div class=r3><div><img src=sh/vis.png><p class=cap><b>Open a result.</b> Colours and the chat button sit together, above the microphone.</p></div><div><img src=sh/draw.png><p class=cap><b>Tap a colour and draw.</b> Undo wakes up with the first line.</p></div><div><img src=sh/inkcall.png><p class=cap><b>Say what should change.</b> The drawing goes along with your words.</p></div></div>
+<h5>Why no send button</h5><p>A drawing needs words. It is sent with the next thing you say or type. </p><h5>Pages stay usable</h5><p>An opened page or app works normally: you can tap its buttons. Pick a colour, and it stands still so you can draw. Tap the colour again, and it works as before.</p><h5>You see it being sent</h5><p>In a call, when you stop speaking, the picture with your drawing jumps up and falls into the bar at the bottom. When you open the keyboard, it flies into the text field. Close the keyboard, and it flies back. The result itself is never changed.</p><h5>From one card to the next</h5><p>Swipe left or right on an opened result to see the next card of the timeline. On a laptop, use the arrow keys or the arrows at the sides.</p><div class=fo><span>Cards</span><span>16</span></div></section>
+<section class=pg><h2>Menus, and choosing a model</h2><p>The screens stay clean. Everything else is behind the three dots at the top right.</p>
+<div class=r3><div><img src=sh/vmenu.png><p class=cap><b>On a result.</b> Share, edit, download, earlier versions.</p></div><div><img src=sh/cmenu.png><p class=cap><b>On a chat.</b> Share, rename, move, focus mode.</p></div><div><img src=sh/model.png><p class=cap><b>When you type.</b> “Auto” stands next to the microphone. Tap it to choose.</p></div></div>
+<h5>In the chat itself</h5><ul><li>Under each answer: copy, bookmark, share, bad answer.</li><li>Below that: suggested next steps, as today.</li><li>Links to explained words stay as well.</li></ul>
+<h5>Settings</h5><p>On the main pages, the profile at the top right opens them. Inside a result or a chat, they are in the three-dot menu.</p>
+<h5>Models</h5><p>Auto picks for each message. “Fast” and “Thorough” are simple choices for most people, and the bars show how strong they are, as in the settings today. “Choose a model” shows the full list with prices.</p>
+<div class=fo><span>Cards</span><span>17</span></div></section>
+
+<section class=pg><h2>On a laptop</h2><p>The same design with the same three buttons. Speaking stays in the centre.</p>
+<img src=sh/L_start.png style="margin-top:12px"><p class=cap><b>Start.</b> The large card is the phone card, only bigger.</p>
+<img src=sh/L_q.png style="margin-top:14px"><p class=cap><b>Needs your input.</b> The picture on top, the question and the choices below.</p>
+<div class=fo><span>Laptop</span><span>18</span></div></section>
+<section class=pg><h2>Laptop: looking back</h2><p>Two cards next to each other, never more.</p>
+<img src=sh/L_past.png style="margin-top:12px"><p class=cap><b>Scrolled up.</b> “Now” brings you back, what comes next stays visible.</p>
+<img src=sh/L_rail.png style="margin-top:14px"><p class=cap><b>Mouse on the line.</b> The list opens with picture, name and time.</p>
+<div class=fo><span>Laptop</span><span>19</span></div></section>
+<section class=pg><h2>Laptop: working on something</h2><p>Always in the look you chose. Opening a chat never changes the colours.</p>
+<img src=sh/L_split.png style="margin-top:12px"><p class=cap><b>A chat with its result.</b> The chat stays on the left, as today.</p>
+<img src=sh/L_nav.png style="margin-top:14px"><p class=cap><b>In a call.</b> Say what you want changed about what you see.</p>
+<div class=fo><span>Laptop</span><span>20</span></div></section>
+<section class=pg><h2>Laptop: projects</h2><p>Swipe or click a name at the top, or open the projects view.</p>
+<img src=sh/L_project.png style="margin-top:12px"><p class=cap><b>Inside a project.</b> Files, chats and what to know.</p>
+<img src=sh/L_proj.png style="margin-top:14px"><p class=cap><b>All projects.</b> Large pictures, two in a row.</p>
+<div class=fo><span>Laptop</span><span>21</span></div></section>
+<section class=pg><h2>Laptop: other views</h2><p>Same place for everything, other order.</p>
+<img src=sh/L_tasks.png style="margin-top:12px"><p class=cap><b>Tasks.</b> The board with all three columns.</p>
+<img src=sh/L_mon.png style="margin-top:14px"><p class=cap><b>Months.</b> One collage per month.</p>
+<div class=fo><span>Laptop</span><span>22</span></div></section>
+<section class=pg><h2>Laptop: writing and mornings</h2><p>Typing takes the place of the three buttons for as long as you need it.</p>
+<img src=sh/L_type.png style="margin-top:12px"><p class=cap><b>Writing.</b> Opens with the keyboard button or by simply starting to type. Drop files anywhere.</p>
+<img src=sh/L_morn.png style="margin-top:14px"><p class=cap><b>Morning.</b> The summary uses the whole width.</p>
+<div class=fo><span>Laptop</span><span>23</span></div></section>
+
+
+<section class=pg><h2>Morning, evening and night</h2><p>OpenMates can work around the clock. You should not have to.</p>
+<div class=r3><div><img src=sh/morn.png><p class=cap><b>Morning.</b> What happened while you slept, and what needs you.</p></div><div><img src=sh/eve.png><p class=cap><b>Evening.</b> Your day first, then when quiet hours start, then what comes after them.</p></div><div><img src=sh/night.png><p class=cap><b>Quiet hours.</b> The day is hidden. Work goes on, nothing calls for you.</p></div></div>
+<h5>How quiet hours work</h5><ul><li>You choose the times. Running chats continue, unless you switch that off.</li><li>When they begin, the cards fade, dusk turns into night, and the moon rises. In the morning, it goes the other way.</li><li>No notifications. Questions are collected, but the night screen does not mention them.</li><li>What you say at night is kept and sent to the right project in the morning.</li><li>“Look anyway” opens the timeline, but only if you ask for it.</li></ul>
+<h5>The evening look</h5><p>When it gets dark outside, the background takes on the colours of dusk, in light and in dark mode. You can switch it off.</p><div class=fo><span>Work and rest</span><span>24</span></div></section>
+<section class=pg><h2>What a summary opens</h2><p>Tap “While you slept” or “Your day”, and its pictures move to their places.</p>
+<div class=r3><div><img src=sh/smorn.png><p class=cap><b>In the morning.</b> What got done, the biggest first. Questions for you are one tap away.</p></div><div><img src=sh/slis.png><p class=cap><b>Listen.</b> OpenMates reads it to you, and the frame follows.</p></div><div><img src=sh/seve.png><p class=cap><b>In the evening.</b> The same screen. Questions can wait.</p></div></div>
+<h5>What you can tap</h5><ul><li>Every picture opens its own card. Back brings you to the summary again.</li><li>A question opens in full screen, and you can answer at once.</li><li>The chat button opens “My days”, where you can ask: “What did I do this week?”</li></ul>
+<h5>Below the results</h5><ul><li>Morning: what waits for you, then what is planned today.</li><li>Evening: what can wait until tomorrow, then what goes on tonight.</li></ul>
+<h5>Where it lives</h5><p>In one chat of its own, called “My days”. Both summaries are off until you turn them on, and you can delete single days.</p>
+<div class=fo><span>Work and rest</span><span>25</span></div></section>
+
+<section class=pg><h2>Further back, and ahead</h2><p>The timeline goes in both directions.</p>
+<div class=r2><div><img src=sh/mon.png><p class=cap><b>Zoom out.</b> Pinch, and each month becomes one collage.</p></div><div><img src=sh/next.png><p class=cap><b>Next.</b> Scroll past Now, and the future grows into full pictures. The small label shows where each one comes from.</p></div></div>
+<h5>Which appointments show up</h5><p>A real calendar is full. Next shows only what OpenMates can help with, or what needs you to leave or prepare. The rest is one line: “4 more in your calendar”. <span class=pm>Proposal</span></p><h5>And after Next</h5><p>Below the things with a time, “For you” holds ideas and prepared things.</p><div class=fo><span>Time</span><span>26</span></div></section>
+
+<section class=pg><h2>How it is built</h2><p>A new interface, and small additions to what the server already does.</p>
+<h5>The interface</h5><ul><li>Svelte, in its own folder in the same repository, with its own address on the development server. The current app is not touched.</li><li>All views as shown here, with the animations. The design files are the reference, not only this PDF.</li><li>It uses the existing login, encryption and sync, but none of the old screens. In the iPhone app it runs in the web view.</li></ul>
+<h5>What each card needs</h5><dl><dt>Picture</dt><dd>A pointer to the newest real result in the chat. If there is none, a small model makes a simple one at important steps.</dd><dt>State</dt><dd>Running, needs you, or done.</dd><dt>Line</dt><dd>What is happening right now, and what “done” means.</dd><dt>Question</dt><dd>What is missing, why it matters, and the choices with their actions.</dd></dl><p>The current app ignores all of this. It stays switched off until it is proven.</p>
+<h5>Chats that exist already</h5><p>They show their newest result, or the project icon and the title. Nothing is made up.</p>
+<h5>How we know it works</h5><ul><li>Real chats on a test account from the first day, then your own account.</li><li>Every view next to the design file, in the browser and in the real iPhone app in the simulator, light and dark.</li><li>Opening the app, opening a card and swiping are measured. The animations must stay smooth with 200 chats.</li></ul>
+<div class=fo><span>Building it</span><span>27</span></div></section>
+<section class=pg><h2>Encryption</h2><p>Chats are encrypted on your device. The new design keeps it that way and adds no new kind of encryption.</p>
+<h5>What a card shows</h5><p>Picture, line and question are encrypted with the key of their chat, like the title and the summary today. The server knows only what it needs to do the work: which chat is running, waiting or finished.</p>
+<h5>Work at night</h5><p>This exists already. When a chat finishes while all your devices are off, the server locks the result so that only your devices can open it, and keeps it for up to seven days. The new card details travel in the same package.</p><p>New chats can start at night too. Workflows do this today: the server does the work, keeps the result encrypted for a while, and your device saves it for good. The conversation should use the same way. Today, its new chats still wait for a device. Only reading an older chat always needs one.</p>
+<h5>The timeline</h5><p>Your device puts it together. It opens the chats, appointments and workflow runs it has, and sorts them by time. The server never gets the whole list in readable form.</p>
+<h5>How OpenMates finds the right chat</h5><dl><dt>1</dt><dd>You say something.</dd><dt>2</dt><dd>Your device compares it with the titles and summaries of your chats, on the device.</dd><dt>3</dt><dd>It sends at most eight that fit, with title, line and state. No messages.</dd><dt>4</dt><dd>OpenMates picks from these, answers, and names the cards for “In this answer”.</dd><dt>5</dt><dd>If it needs to read a chat, your device sends only the parts that fit.</dd></dl>
+<h5>One rule changes</h5><p>Today, no chat may know about another one unless you mention it. The conversation at the bottom cannot work like that. So it would ask once: “May I know which chats you have, and write in them when you ask me to?” This is only for that one conversation, and can be switched off. All other chats keep the strict rule.</p>
+<div class=fo><span>Building it</span><span>28</span></div></section>
+<section class=pg><h2>Order, and what is open</h2><p>The iPhone fix and today’s release always go first.</p>
+<h5>The order</h5><dl><dt>1</dt><dd>The new folder, login and sync, and the timeline with your real chats. At the same time: the stored card details.</dd><dt>2</dt><dd>Opening cards, the chat, the three buttons, the call bar and the conversation.</dd><dt>3</dt><dd>Projects, tasks and workflows on top of what the server already has.</dd><dt>4</dt><dd>Pictures, states and questions from the server, switched on for the test account first.</dd><dt>5</dt><dd>Drawing, morning and evening, months, and For you.</dd></dl><p>You get pictures of each step. Nothing reaches other users before you say so.</p>
+<h5>What goes later</h5><p>The separate Apps page, the page for workflow runs, the large coloured chat header, and the second text field next to results.</p>
+<h5>Still open</h5><dl><dt>1</dt><dd><b>What wins under Now while you speak: your new job or a waiting question?</b> I suggest your new job, for that moment only.</dd><dt>2</dt><dd><b>One voice, or mates with names and faces?</b> I suggest one voice, tested with users.</dd><dt>3</dt><dd><b>What does an opened appointment show?</b> I suggest the map with your route, when to leave, and what is booked.</dd><dt>4</dt><dd><b>Should ideas also send a notification?</b> I suggest no. Only questions and things with a time do.</dd></dl>
+<div class=fo><span>Building it</span><span>29</span></div></section>
+</body></html>

@@ -2,7 +2,7 @@
 
 The new interface, rebuilt 1:1 from `docs/design-concepts/timeline-2026-12/`
 (`prototype.html` is the reference, `source/src.html` the readable source,
-`screens/*.webp` the state pictures, `source/screens.py.txt` the state behind each picture).
+`screens/*.webp` the state pictures, `source/p14/shots_all.py.txt` the state behind each picture).
 
 Address: `https://app.dev.openmates.org/dev/timeline` (same host as the app, so login,
 cookies and passkeys are unchanged; the `/dev` layout refuses production hosts).
@@ -245,9 +245,9 @@ menu, pickers, loading time. 4 Next and For you. 5 summaries, months, quiet hour
 
 ## Owner decisions of 24 December (these win over anything above)
 
-The drawing in `docs/design-concepts/timeline-2026-12/` holds them, except the call
-bar and the opened question, which were corrected later the same day; its `README.md`
-describes each part. The acceptance list has one line per point; a
+The drawing in `docs/design-concepts/timeline-2026-12/` holds them. It is version 13,
+finished and approved; the section "Version 13" of its `README.md` has the rules and wins
+over anything here. The acceptance list has one line per point; a
 line counts only when it was seen next to the drawing at phone and iPad size.
 
 **Every answer has a picture.** Text alone is never the answer on a card.
@@ -258,9 +258,9 @@ line counts only when it was seen next to the drawing at phone and iPad size.
 - Leading models may draw freely; every cheaper or unknown model uses templates. One
   setting per model holds this, and the comparison test decides the cases between.
 - The decision model that already runs before the answer picks the template, never
-  from more than about 15 choices (later category first, then template). The
+  from more than 8 options: first the kind, then the template. The
   answering model gets only that template's fields and returns data, no HTML or CSS.
-- Start: the 13 templates in `source/tpl.js` of the design folder. "fact" is the last
+- The 33 templates in `source/p16/tpl.js` of the design folder. "fact" is the last
   one and always works. New templates are checked before they join.
 - Data is checked against a strict schema before drawing. Photo and credit come from
   our code, never from a model.

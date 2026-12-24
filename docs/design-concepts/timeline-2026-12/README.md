@@ -1,18 +1,82 @@
-# Timeline interface: design handover (24 Dec 2026)
+# Timeline interface: design, version 13 (24 Dec 2026)
 
-Approved by Marco: "UI is ready from my side." Fine tuning can follow later.
+Finished and approved by the owner on 24 December 2026. This folder holds only the approved version; older drawings are in the Git history.
 
 ## What is the reference
 1. `prototype.html` is the reference for look, layout, wording and motion. Open it in a browser; the bar on top switches phone/laptop, day/morning/evening/night, light/dark, days/months. Rebuild it 1:1. Do not redesign, and do not copy the old screens.
-2. `source/src.html` is the readable source (CSS, state, rendering, gestures) without inlined pictures. `python3 build.py` builds the prototype.
-3. `screens/*.webp` are pictures of every state (L_ = laptop). `source/screens.py` lists, for each picture, the state (`PT.S`) that produces it. Use the same list for side-by-side comparison of the new app.
-4. `concept.pdf` explains why. If PDF and prototype differ, the prototype wins.
+2. `source/src.html` is the readable result (CSS, state, rendering, gestures) without inlined pictures. The parts it is built from are in `source/p11`, `source/p14` and `source/p16`; `REPO-NOTE.md` says how to build.
+3. Pictures, phone unless the name starts with `L_`:
+   - `screens/*.webp`: every state of the timeline. `source/p14/shots_all.py.txt` lists the state behind each picture (`PT.S`).
+   - `screens/v13/`: full-screen results, steps, memories, settings, notifications, visuals (`source/p14/sh.py.txt`, `shv.py.txt`).
+   - `screens/results/`: every kind of result (`source/p14/gal/`).
+   - `screens/templates/`: the picture templates with real questions (`source/p16/`).
+   - `screens/emails/`: the 16 emails (`source/p14/em/em.py.txt`).
+   Use the same states for side-by-side comparison of the new app.
+4. `concept.pdf` (103 pages) explains it. If PDF and prototype differ, the prototype wins. If a section further down differs from "Version 13", version 13 wins.
 5. `website/` is the concept for landing page, news/press, blog. `landing.html` is the start page (links to it are written `index.html`). Imprint, terms and privacy get the same style with their current texts unchanged. One News link in the header, filters inside, press link at the top right, signup at the bottom, footer quiet, without underlines, with social links. It goes live only together with the new design. Not part of the first build.
 
 The prototype is a sketch in code, not production code: global state, string templates, invented content. Take over CSS values, structure, timings and behaviour; write clean Svelte 5 components.
 
+## Version 13: what holds everywhere
+### A. Rules
+1. One icon for projects: the layers (`G.al`). The folder is only for folders of files.
+2. Main button: orange `#d2490c`, white text, always with an icon. Never black, never blue. If it leads to another page: arrow icon, and the text names the place ("Book on bahn.de"). No money or cart icon unless something is really bought there.
+3. Icons wherever something has to be understood quickly: buttons, menus, download formats, "Show all", "Always use this".
+4. One line of buttons in an opened result, always visible, never two lines: pen (left), main button (middle, only if there is one), chat (right). `.ga`.
+5. The pen is one round button. A tap opens the row from the left (.3 s): text marker (only where there is text), red, blue, yellow, undo, X on the right. Main button and chat step aside, scrolling stops. X folds it back with the same movement. The marks go along with the next words. `penrow()`.
+6. Yellow is the user's mark. Blue is the part OpenMates used for its answer.
+7. Download: always top right, next to the three dots, on every result that is or has a file. Several formats: a small menu with icons (Word, PDF, text / Excel, CSV, PDF / PowerPoint, PDF). One format: saves at once, short note "Saved". Sharing is behind the three dots.
+8. Everything in a list that can be tapped is a card of its own with an arrow (`.trl`, `.rws`).
+9. Pictures at the top of results all have the same shape (ratio 1.6).
+10. A card never grows and never gets buttons of its own. If input is needed, the card shows the question mark and a picture of what the question is about. Tap: full question view, answered there (or by voice in a call). Then the card's own picture comes straight back.
+
+### B. One single result fills the screen (`.fullv`, field `fu` in `source/p14/gal/v.js`)
+Document, PDF, table, slides, picture, design, video, diagram, mind map, circuit, 3D model, app, ZIP file. Title and size in the top bar.
+- Documents: real text on full-width pages. Slides on the phone: one below the other; laptop: large slide with the strip below. Tables scroll both ways, headers stay. Video: controls across the full width, centred. App: runs over the whole screen, its files behind the code button bottom right. No preview possible: symbol, name, size.
+- Edit: round button bottom right (documents, tables, slides, designs). Main button only for "Present", "Run it", "Open in the browser".
+- Reading mode (`.imm`): scrolling down shrinks the top bar and hides the button line; a pill shows the page ("3 of 14"). Scrolling up a little brings all back.
+- Context: when the user speaks or writes while looking at something, what is on the screen goes along: file, page, slide or cell range, and marks.
+- Editing view: small format row, own cursor, OpenMates' cursor with its name, built on the live editing work. Live editing of email drafts comes later.
+- Results with facts and text (flat, recipe, event, connection) keep the picture at the top and scroll.
+- Places and events: own picture first (else a fitting symbol), then text, then map with address and travel time.
+
+### C. Steps ("Used Travel, Weather and 4 more")
+1. One step is one real skill call, or one thing the answer itself created (document, table, slides, code, diagram). A single lamp, flat or job is never a step: it is one result inside its search. No invented steps.
+2. A search shows exactly the results the decision model kept, the same ones the answering model gets.
+3. Created documents, tables and code leave the answer text. The answer stays short and points to them with the existing embed references; the last referenced one becomes the hero picture. While it is written the step says "Writing a document"; tapping it opens the normal full view, filling in live.
+4. Plain sentences, not skill names: "Turned your recording into text", "Made a spoken recording", "Got the text of the video".
+5. Memories and helper chats are steps too ("Remembered 2 things", "2 helper chats").
+6. Previews: websites show their real preview image, else their favicon on a gradient in its colour. Videos: real 16:9 thumbnail, one below the other, upright ones in their own row, else the channel icon. No emoji tiles where a picture exists.
+7. Travel: time badges with sun or moon (`departure_is_daytime`, `arrival_is_daytime`); the line between them has the colours of the sky during the trip (`skyg()`). Overnight and waiting times are said clearly (`legs()`).
+8. Under every answer the first icon is the speaker: read aloud, becomes a small player. Web: server speech, costs credits. Apple app: local model.
+
+### D. Memories
+1. New memories are used automatically. Existing settings stay untouched. Only memories set to "Ask me" cause a question.
+2. The card shows the titles only. Before the yes the model has only the titles; content stays on the device.
+3. Full view: title, category, first two lines, "Show all", a switch for each, and "Always use this" (changes the setting for good). Button "Use these 2".
+4. After the yes: own picture back, status line "Remembered 2 things". Test: exactly the memories left switched on reach the model, no others.
+5. Learning: "Remember this?" with "Yes, remember it" / "Yes, but ask me each time" / "No, only this time".
+6. Long titles shrink, then three dots; more than two: "+3 more". "What do you know about me?" gives a normal card.
+
+### E. Picture templates: 33 (`source/p16/tpl.js`, data in `source/p16/ex.js`)
+1. The decision model picks first the kind (7), then the template, at most 8 options per step. The answering model has no say in it and only fills in facts and colours.
+2. True to scale: the model gives numbers, the code calculates every size. If one part is too small to see, the large one grows out of the picture; the small one is never drawn larger than it is.
+3. Colours: optional hex fields `color`, `color2` (gradient), `accent`, and `color` per part. The code corrects the contrast (`paint()`, `clear()`). Fixed colours only for yes/no, for/against, day/night.
+4. Missing or wrong data: "One fact". Never a broken picture, never only text. No template if a real photo, map, video or result answers better.
+5. Words first, the picture 1 to 3 seconds later; its place stays free.
+6. The source checks no input. Product code validates the data first and sets photo and credit itself, never from a model.
+
+### F. Settings
+"On its own" is a normal settings page (picture, icon rows with switches, "Never without your yes"), reached from Settings and from every "Prepared" card (`PG.own` in `source/p14/set.js`).
+
+### G. Emails
+`source/p14/em/em.py.txt` writes 16 emails (tables, inline styles). They replace the look of the templates in `backend/core/api/templates/email`; the mapping is on the last page of the chapter "Emails" in the PDF. Orange buttons with a small PNG icon and empty alt text. Legal sentences, deadlines and warnings stay complete. Nothing is sent to newsletter subscribers without the owner's explicit yes.
+
+### H. Website
+Unchanged, except that main buttons are orange with an icon, as in the app.
+
 ## Look
-Font Lexend Deca. Tokens (light / dark) are at the top of `src.html`: --bg #fbfbfd/#111318, --card #fff/#1f232c, --ink #17191e/#f3f4f7, --mut #5a5f6a/#a9afbc, --line #dfe3ec/#2e3440, --btn #e6ebfb/#272f47, --bi #3753b4/#b1c3ff, needs-you #f08a3c, done #13734a on #dcf2e6. Main button gradient #4867cd to #5a85eb. Evening has its own set (`.dv.eve`).
+Font Lexend Deca. Tokens (light / dark) are at the top of `src.html`: --bg #fbfbfd/#111318, --card #fff/#1f232c, --ink #17191e/#f3f4f7, --mut #5a5f6a/#a9afbc, --line #dfe3ec/#2e3440, --btn #e6ebfb/#272f47, --bi #3753b4/#b1c3ff, needs-you #f08a3c, done #13734a on #dcf2e6. The microphone keeps the gradient #4867cd to #5a85eb; main buttons are orange (A2). Evening has its own set (`.dv.eve`).
 Later rules in `src.html` override earlier ones; read computed styles in the browser when in doubt.
 
 ## Motion
@@ -28,7 +92,7 @@ Later rules in `src.html` override earlier ones; read computed styles in the bro
 - Timeline: past above, Running in pairs, one large card under Now, Next, For you. Large card = newest that needs input, else newest started. What the user has just started is large for that moment.
 - Line on the left runs over the full height; slide or hover opens the list.
 - Projects at the top centre, swipe between them. View menu top left. Settings top right.
-- Opened result: swipe to the next card. Centred above the microphone: pen icon, three colours, undo, round chat button (icon only). Pens only on visual results (picture, video, web page, chart, map), never on lists or texts. Interactive results stay usable; picking a colour freezes them for drawing, tapping it again releases them. No send button: the drawing goes with the next words or message.
+- Opened result: swipe to the next card. Buttons and pen: A4 and A5. Pens on every result that can be marked. Interactive results stay usable; an open pen row freezes them for drawing. No send button: the drawing goes with the next words or message. Drawing tools and chat button appear only while a result is open, never inside an open chat.
 - Choices act directly: camera, file picker, or an answer. Voice and typing always work too.
 - Call bar: one message at a time, at most two lines (approved 24 Dec, see below); text always in the normal colour, OpenMates icon in front of its words.
 - One conversation with the orchestrator for all projects. Pull up the handle (or tap the text line) to read it. It shows automatic project switches and, under an answer, "In this answer": the chats that answer started, changed or talked about (max 3, may be none). Nothing extra is shown after a call.
@@ -60,18 +124,6 @@ All additions are additive, ignored by the current app, and switched off by defa
 ## Address
 Own address on the development server so it opens on real devices. The dev API accepts signed-in requests only from https://app.dev.openmates.org. Prefer a path under that host, so no origin, cookie or passkey rule changes. A separate host needs Marco's OK.
 
-## Order
-1. Folder, login, sync, timeline with real chats. In parallel: specification of the card details.
-2. Opened cards, chat, three buttons, call bar, conversation.
-3. Projects, tasks, workflows on existing data.
-4. Card pictures, lines, questions; test account first.
-5. Drawing, morning/evening, months, For you.
-
-## How the work is split (Marco, 24 Dec)
-1. One planning chat (Claude Fable): reads this folder and the code, writes the plan and the shared parts (tokens, data model, card component contract), splits the work by files so chats do not collide. Marco sees the plan's short version.
-2. Implementation chats (Claude Opus), at most three at once, each with its own folder or view, each ending with side-by-side pictures.
-3. The planning chat checks every finished part against the prototype and the encryption rules before it counts as done.
-
 ## Done means
 - Side-by-side pictures of every state in `screens/` against the new app, phone and laptop, light and dark.
 - Real test account with at least 200 chats; opening and scrolling measured in the browser and in the real iPhone app in the simulator.
@@ -79,15 +131,14 @@ Own address on the development server so it opens on real devices. The dev API a
 - Marco sees previews of each step before anything goes further. Nothing on production without his OK. The iPhone fix and the 24 Dec release always come first.
 
 ## Settings (owner approved 24 Dec 2026)
-- `source/settings.css` and `source/settings.js` are the owner-approved Settings drawing (version 2), saved verbatim; do not edit them.
-- `settings.css` is inserted just before the closing `</style>` of `source/src.html`; `settings.js` just before `let P=null,ht,sup=0`. The profile button top right opens it through `sett()`.
+- Source: `source/p14/set.css`, `set.js`, `set.html`. The profile button top right opens it through `sett()`.
 - Names and numbers in the drawing (Sam, 2,480 and so on) are examples and are never shipped.
 - The fonts Figtree and Atkinson are not embedded in the prototype; they fall back to the embedded Lexend.
 - Icons: every card title, list row, section heading and main button has its icon, in the whole new interface
-- Quiet hours (owner, 24 Dec 2026) live at the top of the Settings page "Notifications": From and Until, the switch, the days, what may still reach you, then the two summaries, then the notification switches. His patch is applied to `settings.css`, `settings.js` and `src.html`. The times are stored with the user's other settings, valid on all devices, in the user's time zone, also across midnight; they drive the evening view, the quiet hours part of the timeline and the night screen.
+- Quiet hours (owner, 24 Dec 2026) live at the top of the Settings page "Notifications": From and Until, the switch, the days, what may still reach you, then the two summaries, then the notification switches. The times are stored with the user's other settings, valid on all devices, in the user's time zone, also across midnight; they drive the evening view, the quiet hours part of the timeline and the night screen.
 
 ## Notifications (owner approved 24 Dec 2026, version 6)
-- `source/notifications.css` and `source/notifications.js`, saved as sent and inserted after the Settings source; `${S.nt?notif():""}` starts `dv.innerHTML`. In the prototype: open Settings and wait three seconds.
+- Source: `source/p14/nt.css` and `nt.js`. In the prototype: open Settings and wait three seconds.
 - Same `notificationStore` as the current app (grouping, sounds, timers and security behaviour stay; the current app's own components are not changed). Only look and motion are new.
 - Three forms: chat (hero picture, project icon and title, one line, round reply button; orange edge and the question when an answer is needed), one action (icon tile, title, one line, one button), small line (pill with icon and a few words).
 - A deck, never a list: the newest in front and the only one that can be used, at most two edges looking out above it (10 px, 5.5 % smaller each), the number of all waiting ones top left from two on, a round X top right (28 px, touch 44 px) unless the store says it cannot be dismissed.
@@ -95,19 +146,8 @@ Own address on the development server so it opens on real devices. The dev API a
 - Always centred at the top, at most 460 px, never over the call bar or bottom buttons. None for an open chat or a card visible on the timeline. In quiet hours only what the user allows. Texts only from data decrypted on the device. All texts in the drawing are examples.
 - The permission banner for push, the input preview and the timeline's own toasts get the same style.
 
-## Everyday answers and the three-line call bar (owner, 24 Dec 2026)
-
-**Corrected by the owner later the same day; the drawing still shows the older version of these two parts:**
-
-- Call bar: one message at a time (profile picture or OpenMates icon in front), at most two text lines, in a smaller bar. Not three transcript lines. During a call the rainbow glow around the card in Now is the only sign of the current topic: no topic label, no choice to tap. Approved.
-- Opened question: a normal chat with the person's message once. The large "Your question / Looking it up" card is only for the timeline. Drawing tools and chat button appear only while an embed is open, never inside an open chat.
-- Not approved yet: the look of app skills in the opened chat. The current app's skill preview cards do not go there; a new drawing is with the owner.
-
-**Picture templates (approved by the owner, 24 Dec 2026):** `source/tpl.js` holds 13 templates, `source/ex.js` the data of 39 real questions, both saved as sent. `render(name, data, seed)` returns the HTML of a 1000 x 625 canvas. They are the starting point: copy, do not redraw. The three photos named in `ex.js` are not part of the folder. Known flaw: in "rank" a very long name nearly touches the bar. The source checks no input, so product code validates the data first, sets photo and credit itself and never takes them from a model.
-
-Source: `source/everyday-visuals.html` (13 drawn pictures, 1000 x 625), `source/everyday.js` (card flow, question and answer, three-line transcript) and `source/everyday.css`, saved as sent. For models that draw freely the pictures are examples in the instructions. They are also the starting quality of the template library (owner, later the same day): weaker models never write HTML or SVG, they pick a template and return data, and code fills it in. The rules are in `CONTRACT.md` of the timeline.
+## Everyday answers and the call bar
+- Call bar: one message at a time (profile picture or OpenMates icon in front), at most two text lines, in a small bar. During a call the rainbow glow around the card in Now is the only sign of the current topic: no topic label, no choice to tap.
+- Opened question: a normal chat with the person's message once. The large "Your question / Looking it up" card is only for the timeline.
 - Rules for a picture: canvas 1000 x 625 (16:10), scaled to the card. The answer is the one huge thing (90 to 190 px). Smallest text 28 px, about 25 words at most. Font Lexend Deca. Colours from the subject, different each time; no boxes in boxes, no small grey text. Only looked-up or given facts; scales and sums are computed. A found photo names its source; a real photo, video, map or app result that answers better wins. Text alternative for screen readers. No outside requests from the HTML.
-- Patterns: when (date huge), how big (to scale), how long or many (number huge), may I or is it safe (yes or no first, then what to do), how does it work (at most four steps), A or B (side by side), how do I say it (phrase in blocks), how much (the sum, result large), now or today (one word, the day as bars), how do I do it (photo, at most four steps).
-- Card flow: at once the question set large (picture `asked`), title "Your question", line "Looking it up"; then the picture with a soft change, a short title, one line with a tick. Opened: the question as a bubble, the picture, one to three sentences, the source.
-- In the prototype the 13 pictures sit in `EVV` and are drawn inside the card picture (`pic()`, scaled with a resize observer, clipped to its radius, hidden from screen readers). The page switch "Everyday" plays the flow.
-- Call bar (older version, replaced by the correction above): always the last three LINES of the transcript, user and assistant, not messages; a long answer may fill two or three. Fixed height 74 px, newest line at the bottom and never cut off, older lines lighter, the user's picture or the OpenMates icon (19 px) in front. While someone speaks the text grows in place. Tap or swipe up opens the conversation. Before the first word: "Listening".
+- Card flow: at once the question set large, title "Your question", line "Looking it up"; then the picture with a soft change, a short title, one line with a tick. Opened: the question as a bubble, the picture, one to three sentences, the source.

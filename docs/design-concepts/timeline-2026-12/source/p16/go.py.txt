@@ -1,0 +1,11 @@
+from playwright.sync_api import sync_playwright as P
+import os,json
+d=os.getcwd();os.makedirs('o',exist_ok=True)
+sil=lambda a,b,c:f'<svg xmlns="http://www.w3.org/2000/svg" width="440" height="625"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient></defs><rect width="440" height="625" fill="url(#g)"/><circle cx="220" cy="250" r="96" fill="{c}"/><path d="M42 625c6-170 88-236 178-236s172 66 178 236z" fill="{c}"/></svg>'
+open('a.svg','w').write(sil('#b9a58a','#8c765b','#5b4936'));open('b.svg','w').write(sil('#9fb0a4','#6d8277','#3f5248'))
+os.system('convert ../p14/w/pasta.webp pasta.png; rsvg-convert a.svg -o ph1.png 2>/dev/null || convert a.svg ph1.png; rsvg-convert b.svg -o ph2.png 2>/dev/null || convert b.svg ph2.png')
+open('p.html','w').write('<!doctype html><meta charset=utf-8><style>@font-face{font-family:"Lexend Deca";src:url(../p3/lexend.woff2);font-weight:100 900}*{box-sizing:border-box;margin:0;font-style:normal}</style><body><script>'+open('tpl.js').read()+open('ex.js').read()+'document.body.innerHTML=EX.concat(EX2).map((e,i)=>`<div id="x${i}">${render(e[0],e[2],e[1])}</div>`).join("")</script>')
+with P() as p:
+ b=p.chromium.launch();g=b.new_page(viewport={'width':1000,'height':900});g.on('pageerror',lambda e:print('ERR',e));g.goto('file://'+d+'/p.html');g.wait_for_timeout(900)
+ open('man.json','w').write(json.dumps(g.evaluate('EX.concat(EX2)')));n=g.evaluate('EX.length+EX2.length');bad=g.evaluate("""()=>[...document.querySelectorAll('.omv')].map((v,i)=>{const r=v.getBoundingClientRect();return [...v.querySelectorAll('div,span,b')].filter(e=>e.children.length===0&&e.textContent.trim()).filter(e=>{const q=document.createRange();q.selectNodeContents(e);const b=q.getBoundingClientRect();return b.right>r.right-8||b.left<r.left+4||b.bottom>r.bottom-6&&!e.closest('[style*="bottom:-20px"]')||e.scrollWidth>e.clientWidth+2&&e.clientWidth>0&&getComputedStyle(e).display!=='inline'}).map(e=>i+':'+EX.concat(EX2)[i][0]+':'+e.textContent)}).flat()""");print(n,bad)
+ for i in range(n): g.locator(f'#x{i} .omv').screenshot(path=f'o/{i:02}.png')
