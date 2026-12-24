@@ -20,6 +20,22 @@
 	--main-a: #4867cd;
 	--main-b: #6f95f5;
 	--dot: #4f73e0;
+	/* call bar and conversation (prototype .cb, .glow, .talk) */
+	--end: #d93d24;
+	--on-end: #fff;
+	--qm: #c84a12;
+	--on-qm: #fff;
+	--on-pic: #fff;
+	--veil: rgba(20, 26, 50, 0.35);
+	--g-its-1: #c7a3ee;
+	--g-its-2: #80c8f5;
+	--g-its-3: #6f95f5;
+	--g-its-4: #ff8fa3;
+	--g-its-5: #ffcc73;
+	--g-mine-1: #8b7cf0;
+	--g-mine-2: #5a85eb;
+	--g-mine-3: #4867cd;
+	--g-calm: #8fa8ee;
 	--tl-font: 'Lexend Deca Variable', 'Lexend Deca', system-ui, sans-serif;
 	--tl-move: 0.55s;
 	color-scheme: light;

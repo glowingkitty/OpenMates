@@ -63,6 +63,13 @@ your folder is yours.
   on every page, in a call or not), then `call/CallBar` while `nav.inCall`, else
   `input/InputBar` (ONE instance for timeline and opened card, so a draft survives opening a
   card). InputBar holds the plus menu, model menu and text field, not the handle.
+- The bottom wrapper carries `data-testid="tl-bottom"` (the drawer ends where it begins).
+- The shell renders the existing `NotificationStack` once: the voice engine asks its first-call
+  question and reports microphone errors through `notificationStore`.
+- Glow and other moving layers: no `filter: blur` on a moving element; baked soft gradients,
+  motion by transform, colour change by opacity cross-fade.
+- A colour an area needs and `core/tokens.css` lacks: use `var(--name, fallback)` and tell the
+  lead the name and value; the lead adds it.
 - `conversation/ConversationDrawer` is always mounted by the shell and shows itself on `nav.drawer`.
 - Project icon everywhere: `core/ProjectIcon.svelte` (props `icon`, `category`; size through
   `--pi-size` / `--pi-radius`).
