@@ -68,6 +68,12 @@ export function whyOf(wf: WorkflowSummary, graph?: WorkflowGraph): string {
 	if (fromGraph) return fromGraph;
 	const s = wf.trigger_summary;
 	if (!s || s === 'draft') return S.draft;
+	// The list has no graph; the server's summary reads "daily at 07:00".
+	const [, type, time] = /^(\w+)(?: at (\S+))?$/.exec(s) ?? [];
+	if (type === 'daily') return time ? `${S.everyDay}${clock(time)}` : S.everyDay.replace(/, $/, '');
+	if (type === 'weekly') return [S.everyWeek, time && clock(time)].filter(Boolean).join(', ');
+	if (type === 'monthly') return S.everyMonth;
+	if (type === 'hourly') return S.everyHour;
 	return label(s);
 }
 
@@ -137,16 +143,20 @@ export function branchesOf(
 		}));
 	}
 	const pick = (names: string[]): string | null =>
-		out.find((e) => e.branch !== undefined && names.includes(e.branch.toLowerCase()))?.to ?? null;
+		out.find((e) => e.branch && names.includes(e.branch.toLowerCase()))?.to ?? null;
 	return [
 		{ key: 'yes', label: S.yes, to: pick(['true', 'yes', 'matched']) },
 		{ key: 'no', label: S.no, to: pick(['false', 'no', 'unmatched']) }
 	];
 }
 
-/** Linear walk along edges from the trigger; the first non-branch edge continues. */
+/**
+ * Linear walk along edges from the trigger; the first non-branch edge continues. The server sends
+ * `branch: null` for an unnamed edge. After a check only an unnamed or "default" edge continues:
+ * the server runs that step whichever answer came out.
+ */
 export function nextAfter(graph: WorkflowGraph, node: WorkflowNode): string | null {
-	if (isCheck(node)) return null;
+	if (isCheck(node)) return graph.edges.find((e) => e.from === node.id && (!e.branch || e.branch === 'default'))?.to ?? null;
 	return graph.edges.find((e) => e.from === node.id && !e.branch)?.to ?? graph.edges.find((e) => e.from === node.id)?.to ?? null;
 }
 

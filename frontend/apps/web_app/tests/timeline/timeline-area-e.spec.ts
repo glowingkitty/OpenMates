@@ -1,0 +1,94 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Playwright specs share CommonJS helpers. */
+// proof-audio: not_required reason=silent screens without sound
+/**
+ * Timeline interface (/dev/timeline): projects and tasks with the data of a real signed-in
+ * test account. Opens every screen by its direct link and attaches `<state>-<theme>.png` for
+ * each design picture (phone 390x844, `L_` laptop 1280x800). A status changed in the new
+ * interface must still be there after a reload. Workflows: timeline-area-e-workflows.spec.ts.
+ */
+export {};
+import type { Page } from '@playwright/test';
+
+const { test, expect } = require('../helpers/cookie-audit');
+const { getTestAccount } = require('../signup-flow-helpers');
+const { skipWithoutCredentials } = require('../helpers/env-guard');
+const { ensureIsolatedRecoveryEpoch } = require('../helpers/recovery-epoch');
+const { attachShot, openTimeline, shootState } = require('./helpers/shoot-state');
+const { PROJECT_NAME, seedProjectsAndTasks } = require('./helpers/seed-projects-tasks-workflows');
+
+const { email, password, otpKey } = getTestAccount();
+
+// A retry would seed the same account a second time and prove nothing new.
+test.describe.configure({ retries: 0 });
+// CLI chat sends wait for a recovery job, which the isolated stack only runs in this epoch.
+test.beforeAll(() => ensureIsolatedRecoveryEpoch('timeline/timeline-area-e.spec.ts'));
+
+// contract-test: tooling
+test('timeline: projects and tasks show and change real data', async ({ page }: { page: Page }) => {
+	test.setTimeout(19 * 60_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	const pageErrors: string[] = [];
+	page.on('pageerror', (e) => {
+		pageErrors.push(e.message.slice(0, 300));
+		console.log(`[page error] ${(e.stack ?? e.message).slice(0, 900)}`);
+	});
+	const { projectId, chatId, doingTaskId } = await seedProjectsAndTasks(page);
+
+	// ── Projects ──
+	const tile = page.locator(`[data-testid="tl-project-tile"][data-project-id="${projectId}"]`);
+	const projectTiles = async () => {
+		await expect(tile).toContainText(PROJECT_NAME, { timeout: 60_000 });
+	};
+	await shootState(page, 'proj', 'view=projects', 'tl-projects', projectTiles);
+	await shootState(page, 'L_proj', 'view=projects', 'tl-projects', projectTiles);
+	const projectReady = async () => {
+		await expect(page.getByTestId('tl-project-file').filter({ hasText: 'Shopping list' })).toBeVisible({ timeout: 60_000 });
+		await expect(page.locator(`[data-testid="tl-project-chat"][data-chat-id="${chatId}"]`)).toBeVisible({ timeout: 60_000 });
+	};
+	await shootState(page, 'project', `view=project&project=${encodeURIComponent(PROJECT_NAME)}`, 'tl-project', projectReady);
+	await shootState(page, 'L_project', `view=project&project=${encodeURIComponent(PROJECT_NAME)}`, 'tl-project', projectReady);
+	const inProject = `view=folder&project=${encodeURIComponent(PROJECT_NAME)}`;
+	const quotes = page.getByTestId('tl-folder-tile').filter({ hasText: 'Quotes' });
+	const offer = page.getByTestId('tl-folder-file').filter({ hasText: 'Plumber offer' });
+	await shootState(page, 'folders', inProject, 'tl-folder', async () => {
+		await expect(quotes).toBeVisible({ timeout: 60_000 });
+	});
+	await quotes.click();
+	await expect(offer).toBeVisible({ timeout: 30_000 });
+	await shootState(page, 'folder', `${inProject}&folder=first`, 'tl-folder', async () => {
+		await expect(offer).toBeVisible({ timeout: 60_000 });
+	});
+	await page.getByTestId('tl-folder-file').first().click();
+	await expect(page.getByTestId('tl-file-fullscreen')).toBeVisible({ timeout: 30_000 });
+	await attachShot(page, 'file-open-dark');
+	// The app's own viewer brings its own close button.
+	await page.getByTestId('tl-file-fullscreen').getByTestId('embed-minimize').click({ timeout: 30_000 });
+	await expect(page.getByTestId('tl-file-fullscreen')).toHaveCount(0);
+
+	// ── Tasks ──
+	const inColumn = (key: string, title: string) =>
+		page.getByTestId(`tl-task-column-${key}`).getByTestId('tl-task-card').filter({ hasText: title });
+	const board = async () => {
+		await expect(inColumn('todo', 'Choose the worktop')).toHaveCount(1, { timeout: 60_000 });
+		await expect(inColumn('doing', 'Measure the kitchen walls')).toHaveCount(1);
+		await expect(inColumn('done', 'Collect photos of the old kitchen')).toHaveCount(1);
+	};
+	await shootState(page, 'tasks', 'view=tasks', 'tl-tasks', board);
+	await shootState(page, 'L_tasks', 'view=tasks', 'tl-tasks', board);
+	await shootState(page, 'done', 'view=tasks', 'tl-tasks', async () => {
+		await board();
+		await page.getByTestId('tl-task-column-done').scrollIntoViewIfNeeded();
+	});
+	const taskReady = async () => {
+		await expect(page.getByTestId('tl-task-title')).toContainText('Measure the kitchen walls', { timeout: 60_000 });
+	};
+	await shootState(page, 'L_task', `view=task&task=${doingTaskId}`, 'tl-task', taskReady);
+	await shootState(page, 'task', `view=task&task=${doingTaskId}`, 'tl-task', taskReady);
+	await page.getByTestId('tl-task-status-done').click();
+	await expect(page.getByTestId('tl-task-status-done')).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+	await expect(page.getByTestId('tl-task-error')).toHaveCount(0);
+	await openTimeline(page, 'view=tasks', 'tl-tasks');
+	await expect(inColumn('done', 'Measure the kitchen walls')).toHaveCount(1, { timeout: 60_000 });
+
+	expect(pageErrors).toEqual([]);
+});

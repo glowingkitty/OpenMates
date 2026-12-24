@@ -83,17 +83,11 @@
 	.sc::-webkit-scrollbar {
 		display: none;
 	}
-	.in {
-		padding: 14px 16px 150px;
-		margin: 0 auto;
-	}
-	:global(.tl-root.lap) .in {
-		width: 860px;
-	}
 	.g {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 18px 12px;
+		padding-top: 14px;
 	}
 	:global(.tl-root.lap) .g {
 		gap: 26px 24px;
@@ -138,6 +132,7 @@
 	}
 	.mos.blank {
 		display: grid;
+		grid-template: none;
 		place-items: center;
 		background: var(--btn);
 		--pi-size: 64px;
@@ -154,13 +149,19 @@
 	}
 	.t > div {
 		flex: 1;
+		min-width: 0;
 	}
 	h3 {
-		font-size: 18px;
+		color: var(--ink);
+		font-size: 16px;
 		font-weight: 600;
+		line-height: 1.2;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 	p {
 		font-size: 14px;

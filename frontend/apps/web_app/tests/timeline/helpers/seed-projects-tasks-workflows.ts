@@ -1,0 +1,166 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Playwright helpers expose CommonJS exports. */
+/**
+ * Seeds the real signed-in test account for the project, task and workflow screens of
+ * /dev/timeline: through the npm CLI and the current app, never by faking an answer.
+ *
+ * Two functions, because CI keeps the environments apart: the chat needs the committed
+ * reply fixtures (group ai_committed_fixtures), a workflow run with the forecast needs the
+ * open weather provider and the workflow queue (group workflow_weather). Without `run` the
+ * workflow is only created and switched on, which works in both.
+ */
+import type { Page } from '@playwright/test';
+
+const { expect } = require('../../helpers/cookie-audit');
+const { withMockMarker } = require('../../signup-flow-helpers');
+const { runPairedSdk } = require('../../helpers/persisted-chat-fixture');
+const {
+	createWorkflowCliHome,
+	loginWorkflowCliViaPair,
+	removeWorkflowCliHome,
+	runWorkflowCliJson,
+	waitForWorkflowRunStatus,
+	workflowApiUrl,
+	writeWorkflowYaml
+} = require('../../helpers/workflow-cli-e2e-helpers');
+
+type Json = Record<string, unknown>;
+type Cli = (args: string[], label: string, ms?: number) => Promise<Json>;
+
+export const PROJECT_NAME = 'Kitchen renovation';
+export const FLOW_TITLE = 'Rain check before the bike ride';
+
+export interface ProjectSeed {
+	projectId: string;
+	chatId: string;
+	doingTaskId: string;
+}
+
+/** The id in a CLI answer, whether the record is nested under its kind or at the top. */
+function idOf(json: Json, kind: string): string {
+	const inner = (json[kind] ?? json) as Json;
+	const id = inner[`${kind}_id`] ?? inner[`${kind}Id`] ?? inner.id ?? json[`${kind}_id`] ?? json[`${kind}Id`];
+	if (typeof id !== 'string' || !id) throw new Error(`no ${kind} id in ${Object.keys(json).join(',')}`);
+	return id;
+}
+
+const WEEKDAY_FLOW = `
+title: ${FLOW_TITLE}
+start_when:
+  schedule:
+    type: daily
+    time: "07:00"
+    timezone: Europe/Berlin
+steps:
+  - id: forecast
+    use_app_skill: weather.forecast
+    input: {location: Berlin, days: 1, timezone: Europe/Berlin}
+  - id: rain_check
+    check:
+      left: $nodes.forecast.output.rain_expected
+      op: eq
+      right: true
+  - id: report
+    send_chat_message:
+      title: Rain today
+      message: "Berlin weather: {{steps.forecast.rain_summary}}"
+      blocks:
+        - id: weather
+          source: $nodes.forecast.output.rain_summary
+`;
+
+/** Creates one entry from the open Files tab's Create menu, in the folder that is open there. */
+async function createEntry(page: Page, kind: 'folder' | 'document' | 'sheet', name: string): Promise<void> {
+	await page.getByTestId('project-folder-create-menu-button').click();
+	await page.getByTestId(`project-create-${kind}`).first().click();
+	await page.getByTestId('project-create-name-input').fill(name);
+	const path = kind === 'folder' ? /\/v1\/projects\/[^/]+\/folders$/ : /\/v1\/projects\/[^/]+\/upload-embed$/;
+	const stored = page.waitForResponse((r) => r.request().method() === 'POST' && path.test(new URL(r.url()).pathname), {
+		timeout: 30_000
+	});
+	await page.getByTestId('project-create-name-submit').click();
+	expect((await stored).ok(), `${name} should be stored`).toBe(true);
+	const card = page.getByTestId(kind === 'folder' ? 'project-folder-card' : 'project-item-card');
+	await expect(card.filter({ hasText: name }).first()).toBeVisible({ timeout: 30_000 });
+}
+
+/**
+ * `chats new --project` only gives the reply the Project's context, and the app's own picker
+ * lists only Projects that already hold a chat; the client files the first chat there.
+ */
+function addChatToProject(apiUrl: string, home: string, projectId: string, chatId: string): void {
+	runPairedSdk(apiUrl, home, `
+		const project=(await client.getProject(input.projectId,{personal:true})).project;
+		const key=await client.decryptProjectKey(project,{personal:true}), timestamp=Math.floor(Date.now()/1000);
+		await client.createProjectItem(input.projectId,{project_item_id:randomUUID(),item_type:'chat',target_id:input.chatId,folder_id:null,
+			target_id_encrypted:await encrypt(input.chatId,key),encrypted_display_name:await encrypt('Capital of Germany',key),encrypted_note:await encrypt('',key),
+			encrypted_metadata:await encrypt('{}',key),created_at:timestamp,updated_at:timestamp,position:timestamp},{personal:true});
+		process.stdout.write('{}');
+	`, { projectId, chatId });
+}
+
+/** Opens the Project's Files tab afresh (a new file opens its viewer on top of it). */
+async function openFiles(page: Page, projectId: string): Promise<void> {
+	await page.goto(`${process.env.PLAYWRIGHT_TEST_BASE_URL || ''}/projects/${encodeURIComponent(projectId)}`);
+	await expect(page.getByTestId('project-workspace-header')).toBeVisible({ timeout: 60_000 });
+	await page.getByTestId('project-tab-folders').click();
+	await expect(page.getByTestId('project-folders-panel')).toBeVisible({ timeout: 30_000 });
+}
+
+/** Signs the CLI in as the account on `page` (logging in first), runs `work`, removes the CLI home. */
+async function withCli<T>(page: Page, label: string, work: (cli: Cli, apiUrl: string, home: string) => Promise<T>): Promise<T> {
+	const apiUrl = workflowApiUrl();
+	const home = createWorkflowCliHome(label);
+	try {
+		await loginWorkflowCliViaPair(page, apiUrl, home, label);
+		// An open web app of the same account takes part in every reply, and the CLI then waits
+		// for an answer it never gets. The session stays in this tab.
+		await page.goto('about:blank');
+		return await work((args, step, ms = 120_000) => runWorkflowCliJson(apiUrl, home, args, step, ms), apiUrl, home);
+	} finally {
+		removeWorkflowCliHome(home);
+	}
+}
+
+/** Two Projects, one with files, a folder and a chat, and a task in every column. */
+export async function seedProjectsAndTasks(page: Page): Promise<ProjectSeed> {
+	const seed = await withCli(page, 'timeline-projects-tasks', async (cli, apiUrl, home) => {
+		const create = (name: string) => cli(['projects', 'create', name, '--write-policy', 'always_ask', '--personal'], name);
+		const projectId = idOf(await create(PROJECT_NAME), 'project');
+		await create('Garden plan');
+		const question = withMockMarker('What is the capital of Germany?', 'chat_flow_capital');
+		const chatId = idOf(await cli(['chats', 'new', question, '--project', projectId], 'chat', 180_000), 'chat');
+		addChatToProject(apiUrl, home, projectId, chatId);
+		const task = async (title: string, ...extra: string[]): Promise<string> =>
+			idOf(await cli(['tasks', 'create', '--title', title, '--assign', 'user', '--project', projectId, ...extra], title), 'task');
+		await task('Choose the worktop');
+		await task('Ask for a second plumber offer');
+		// Not `tasks start`: that would start the AI on it.
+		const doingTaskId = await task('Measure the kitchen walls', '--chat', chatId, '--status', 'in_progress');
+		await cli(['tasks', 'done', await task('Collect photos of the old kitchen')], 'finish task');
+		return { projectId, chatId, doingTaskId };
+	});
+	await openFiles(page, seed.projectId);
+	await createEntry(page, 'document', 'Shopping list');
+	await openFiles(page, seed.projectId);
+	await createEntry(page, 'sheet', 'Budget');
+	await openFiles(page, seed.projectId);
+	await createEntry(page, 'folder', 'Quotes');
+	await page.getByTestId('project-folder-card').filter({ hasText: 'Quotes' }).first().click();
+	await expect(page.getByTestId('project-folders-panel').getByRole('heading', { name: 'Quotes' })).toBeVisible({ timeout: 30_000 });
+	await createEntry(page, 'document', 'Plumber offer');
+	return seed;
+}
+
+/** One switched-on daily workflow; with `run` also one finished real run. Returns its id. */
+export async function seedWorkflow(page: Page, options: { run: boolean }): Promise<string> {
+	return withCli(page, 'timeline-workflow', async (cli, apiUrl, home) => {
+		const file = writeWorkflowYaml(home, 'rain.yml', WEEKDAY_FLOW);
+		const workflowId = idOf(await cli(['workflows', 'create', '--file', file], 'workflow'), 'workflow');
+		if (options.run) {
+			const run = await cli(['workflows', 'run', workflowId, '--idempotency-key', `${workflowId}-seed`], 'run');
+			await waitForWorkflowRunStatus(apiUrl, home, workflowId, run.id, ['completed'], 'seed run');
+		}
+		await cli(['workflows', 'enable', workflowId], 'enable');
+		return workflowId;
+	});
+}

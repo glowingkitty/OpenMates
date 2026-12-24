@@ -4,6 +4,7 @@
   nav.workflowTab. Run now and the switch call the real workflow store.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { workflowIcon } from '@openmates/ui/src/components/workflows/workflowBuilder';
 	import { go, nav, openCard } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
@@ -23,7 +24,8 @@
 	let line = $state<string | null>(null);
 
 	$effect(() => {
-		if (id) void loadOne(id);
+		void wf.generation;
+		if (id) void untrack(() => loadOne(id));
 	});
 	$effect(() => {
 		if (detail) enabled = detail.enabled;
@@ -63,7 +65,7 @@
 <div class="root" data-testid="tl-workflow" data-workflow-id={id}>
 	<div class="sc">
 		<div class="in">
-			{#if wf.error && !detail}<p class="err" role="alert">{wf.error}</p>{/if}
+			{#if id && wf.error && !detail}<p class="err" role="alert">{wf.error}</p>{/if}
 			{#if detail}
 				<div class="wfh">
 					<span class="pic"
@@ -153,6 +155,8 @@
 						/>
 					</div>
 				{/if}
+			{:else if !id}
+				<p class="err" role="alert" data-testid="tl-workflow-none">{S.notFound}</p>
 			{:else if !wf.error}
 				<p class="note">{S.loading}</p>
 			{/if}
@@ -180,15 +184,6 @@
 	.sc::-webkit-scrollbar {
 		display: none;
 	}
-	.in {
-		padding: 0 16px 150px;
-		margin: 0 auto;
-	}
-	:global(.tl-root.lap) .in {
-		width: 860px;
-		padding-left: 0;
-		padding-right: 0;
-	}
 	.wfh {
 		display: flex;
 		gap: 16px;
@@ -208,6 +203,7 @@
 		--pi-radius: 12px;
 	}
 	h1 {
+		color: var(--ink);
 		font-size: 23px;
 		font-weight: 700;
 		line-height: 1.15;
@@ -289,6 +285,7 @@
 		height: 40px;
 		border-radius: 19px;
 		text-align: center;
+		justify-content: center;
 		font-weight: 600;
 		font-size: 15px;
 		color: var(--bi);
@@ -324,6 +321,7 @@
 	}
 	.c:disabled {
 		cursor: default;
+		opacity: 1;
 	}
 	.t {
 		display: flex;
@@ -334,6 +332,7 @@
 		flex: 1;
 	}
 	h3 {
+		color: var(--ink);
 		font-size: 14.5px;
 		font-weight: 500;
 		white-space: nowrap;

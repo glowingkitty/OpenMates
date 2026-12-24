@@ -4,17 +4,18 @@
   rules: ./permissions.svelte.ts. The top bar ("On its own") is drawn by the shell.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { wf, loadAll, setEnabled } from '../data/workflows.svelte';
 	import { whyOf } from '../workflows/words';
 	import { own, loadCode, setCode } from './permissions.svelte';
 	import { S } from './strings';
 	import '../projects/projects.css';
 
-	onMount(() => {
-		if (!wf.ready) void loadAll();
-		void loadCode();
+	$effect(() => {
+		void wf.generation;
+		void untrack(loadAll);
 	});
+	onMount(() => void loadCode());
 
 	/** Workflows that start by themselves; drafts and manual-only ones never act alone. */
 	const runsAlone = $derived(
@@ -38,14 +39,12 @@
 	<div class="in">
 		<h2 class="big">{S.title}</h2>
 		<p class="lead">{S.lead}</p>
-		{#if !ready}
-			<p class="lead">{S.loading}</p>
-		{:else if none}
+		{#if none}
 			<p class="lead" data-testid="tl-own-none">{S.nothing}</p>
 		{:else if runsAlone.length || own.code !== null}
 			<div class="ow">
 				{#each runsAlone as w (w.id)}
-					<label data-testid="tl-own-row" data-kind="workflow">
+					<label data-testid="tl-own-row" data-kind="workflow" data-workflow-id={w.id}>
 						<span><b>{w.title}</b><small>{whyOf(w, wf.details[w.id]?.graph)}</small></span>
 						<input
 							type="checkbox"
@@ -63,7 +62,9 @@
 				{/if}
 			</div>
 		{/if}
-		{#if error}<p class="err" role="alert">{error}</p>{/if}
+		<!-- Each source shows as soon as it answers; the cloud code answer can take 15 s. -->
+		{#if !ready}<p class="lead" data-testid="tl-own-loading">{S.loading}</p>{/if}
+		{#if error}<p class="err" role="alert" data-testid="tl-own-error">{error}</p>{/if}
 		<h2>{S.never}</h2>
 		<div class="ru" data-testid="tl-own-never">
 			{#each S.neverList as line (line)}<div>{line}</div>{/each}
@@ -75,6 +76,9 @@
 	.lead {
 		color: var(--mut);
 		margin-bottom: 14px;
+	}
+	.ow + .lead {
+		margin-top: 14px;
 	}
 	.ow {
 		background: var(--card);

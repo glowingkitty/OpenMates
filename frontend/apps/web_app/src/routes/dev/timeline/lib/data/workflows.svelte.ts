@@ -23,7 +23,9 @@ export const wf = $state<{
 	/** Node ids named by the current version's change summary, per workflow. */
 	changed: Record<string, string[]>;
 	error: string | null;
-}>({ ready: false, list: [], details: {}, runs: {}, changed: {}, error: null });
+	/** Changes when the app empties its workspace caches (sign-in, account or team change). */
+	generation: number;
+}>({ ready: false, list: [], details: {}, runs: {}, changed: {}, error: null, generation: 0 });
 
 let subscribed = false;
 function subscribe(): void {
@@ -33,6 +35,7 @@ function subscribe(): void {
 		wf.list = s.workflows;
 		wf.details = s.detailsById;
 		wf.runs = s.runsByWorkflowId;
+		wf.generation = s.generation;
 	});
 }
 
@@ -43,6 +46,7 @@ function fail(what: string, e: unknown): string {
 	return msg;
 }
 
+/** Call from an effect that reads `wf.generation`, so an emptied cache is loaded again. */
 export async function loadAll(): Promise<void> {
 	subscribe();
 	try {
@@ -71,7 +75,7 @@ async function loadChanged(id: string, versionId: string): Promise<void> {
 	}
 }
 
-/** Loads one workflow with its runs and the steps changed by the latest edit. */
+/** Loads one workflow with its runs and changed steps; call it like `loadAll`. */
 export async function loadOne(id: string): Promise<void> {
 	subscribe();
 	try {
@@ -133,10 +137,6 @@ const summaryText = (o: Record<string, unknown> | undefined): string => {
 		.join('\n');
 };
 
-/**
- * The ask-AI test streams through services/workflowStepTestStream, which the UI package does not
- * export, so only the other steps can be tested from here.
- */
 /** Every step can be tested: AI steps through the existing streaming test, others by polling. */
 export const canTest = (_node: WorkflowNode): boolean => true;
 

@@ -63,9 +63,8 @@
 					</div>
 				{/each}
 			</div>
-		{:else if !row.last}
-			<p class="then">{S.then}</p>
 		{/if}
+		{#if !row.last}<p class="then">{S.then}</p>{/if}
 	{/if}
 {/each}
 

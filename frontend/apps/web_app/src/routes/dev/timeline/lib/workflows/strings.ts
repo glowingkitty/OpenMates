@@ -18,6 +18,7 @@ export const S = {
 	yesterday: 'Yesterday',
 	loading: 'Loading',
 	noWorkflows: 'No workflows yet',
+	notFound: 'Workflow not found',
 	noRuns: 'No runs yet',
 	testStep: 'Test this step',
 	testing: 'Testing',

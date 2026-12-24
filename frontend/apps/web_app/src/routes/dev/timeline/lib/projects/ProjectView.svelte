@@ -149,6 +149,7 @@
 		--pi-radius: 15px;
 	}
 	.ph h1 {
+		color: var(--ink);
 		font-size: 23px;
 		font-weight: 700;
 		line-height: 1.15;

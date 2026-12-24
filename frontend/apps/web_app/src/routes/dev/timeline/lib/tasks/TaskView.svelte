@@ -162,8 +162,6 @@
 		mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 34px), transparent);
 	}
 	.sc::-webkit-scrollbar { display: none; }
-	.in { padding: 0 23px 150px; margin: 0 auto; }
-	:global(.tl-root.lap) .in { width: 860px; padding-left: 0; padding-right: 0; }
 	.err { color: var(--askt); font-size: 14px; padding: 8px 2px; }
 	.tp1 { display: grid; gap: 4px; }
 	.ed1 { font-size: 24px; font-weight: 700; line-height: 1.2; padding: 12px 2px; outline-offset: 4px; border-radius: 8px; }
@@ -172,15 +170,15 @@
 		padding: 14px 16px; box-shadow: inset 0 0 0 1px var(--line); min-height: 52px; white-space: pre-wrap;
 	}
 	.seg2 { display: flex; background: var(--btn); border-radius: 22px; padding: 4px; }
-	.seg2 button { flex: 1; height: 40px; border-radius: 19px; text-align: center; font-weight: 600; font-size: 15px; color: var(--bi); }
+	.seg2 button { flex: 1; height: 40px; border-radius: 19px; text-align: center; justify-content: center; font-weight: 600; font-size: 15px; color: var(--bi); }
 	.seg2 [aria-pressed='true'] { background: var(--card); color: var(--ink); box-shadow: 0 2px 6px rgba(38, 52, 110, 0.16); }
 	dl { display: grid; grid-template-columns: 90px 1fr; gap: 10px; padding: 16px 4px 0; font-size: 16px; margin: 0; }
 	dt { color: var(--mut); }
 	dd { margin: 0; display: flex; gap: 9px; align-items: center; font-weight: 500; --pi-size: 26px; --pi-radius: 8px; }
 	h2 { font-size: 14px; font-weight: 500; color: var(--mut); padding: 22px 2px 8px; margin: 0; }
 	.g { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 12px; }
-	.c { text-align: left; background: var(--card); border-radius: 20px; padding: 8px; box-shadow: 0 2px 10px rgba(38, 52, 110, 0.11); }
-	.c h3 { font-size: 15.5px; font-weight: 500; margin: 0; }
+	.c { display: block; text-align: left; background: var(--card); border-radius: 20px; padding: 8px; box-shadow: 0 2px 10px rgba(38, 52, 110, 0.11); }
+	.c h3 { color: var(--ink); font-size: 15.5px; font-weight: 500; margin: 0; }
 	.pic { display: block; width: 100%; aspect-ratio: 1.6; background-size: cover; background-position: center; border-radius: 16px; }
 	.t { display: flex; gap: 8px; align-items: center; margin-top: 8px; --pi-size: 26px; --pi-radius: 8px; }
 	:global(.tl-root.lap) .g { gap: 26px 24px; }

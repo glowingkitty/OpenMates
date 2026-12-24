@@ -17,10 +17,13 @@
 		interactive = true
 	}: { item: ProjectItemViewModel; project: ProjectViewModel; interactive?: boolean } = $props();
 
-	/** Width the existing tile preview is designed for (UnifiedEmbedPreview tile). */
+	/** Size the existing tile preview is designed for (UnifiedEmbedPreview tile). */
 	const BASE = 300;
+	const BASE_HEIGHT = 200;
 	let width = $state(0);
-	const scale = $derived(width > 0 ? width / BASE : 1);
+	let height = $state(0);
+	/** Covers the box like a picture; what does not fit is cut at the right or bottom. */
+	const scale = $derived(width > 0 ? Math.max(width / BASE, height / BASE_HEIGHT) : 1);
 
 	// Same loader the Projects page uses: the file head is read with the Project key.
 	async function loadProjectEmbed(entry: ProjectItemViewModel) {
@@ -40,7 +43,7 @@
 	}
 </script>
 
-<span class="leaf" class:still={!interactive} bind:clientWidth={width} data-testid="tl-file-leaf">
+<span class="leaf" class:still={!interactive} bind:clientWidth={width} bind:clientHeight={height} data-testid="tl-file-leaf">
 	<span class="inner" style:width="{BASE}px" style:transform="scale({scale})">
 		<ProjectBrowserItem
 			{item}
@@ -59,10 +62,27 @@
 		position: absolute;
 		inset: 0;
 		overflow: hidden;
+		border-radius: inherit;
+		/* Mosaic boxes are <i> elements. */
+		font-style: normal;
+	}
+	/* The picture's hairline edge lies above the preview, which would cover the box's own. */
+	.leaf:not(.still)::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		box-shadow: inset 0 0 0 1px rgba(20, 25, 50, 0.08);
+		pointer-events: none;
 	}
 	.inner {
 		display: block;
 		transform-origin: 0 0;
+	}
+	/* The picture box has its own rounding; the preview's would leave holes in the corners. */
+	.inner :global(.unified-embed-preview) {
+		border-radius: 0;
+		box-shadow: none;
 	}
 	.still {
 		pointer-events: none;

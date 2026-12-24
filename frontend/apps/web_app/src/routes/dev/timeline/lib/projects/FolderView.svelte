@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { go, nav } from '../core/nav.svelte';
+	import { loadQuery } from '../shell/urlState';
 	import {
 		contentsOf,
 		fileName,
@@ -30,6 +31,15 @@
 
 	$effect(() => {
 		if (project) void loadContents(project);
+	});
+
+	// Deep link `folder=first`: opens the first folder once, when the contents are there.
+	let openFirst = loadQuery.get('folder') === 'first' && nav.folderId === null;
+	$effect(() => {
+		if (!openFirst || !contents) return;
+		openFirst = false;
+		loadQuery.delete('folder');
+		nav.folderId = view?.folders[0]?.key ?? null;
 	});
 </script>
 

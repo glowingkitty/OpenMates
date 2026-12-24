@@ -108,7 +108,7 @@
 	.dots i:nth-child(2) { animation-delay: 0.18s; }
 	.dots i:nth-child(3) { animation-delay: 0.36s; }
 	@keyframes b { 0%, 60%, 100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-4px); opacity: 1; } }
-	.more1 { height: 46px; border-radius: 23px; background: var(--btn); color: var(--bi); font-weight: 600; font-size: 15px; text-align: center; }
+	.more1 { height: 46px; border-radius: 23px; background: var(--btn); color: var(--bi); font-weight: 600; font-size: 15px; text-align: center; justify-content: center; }
 	:global(.tl-root.lap) .kb { width: 1080px; margin: 0 auto; overflow: hidden; }
 	:global(.tl-root.lap) section { flex: 1; }
 </style>

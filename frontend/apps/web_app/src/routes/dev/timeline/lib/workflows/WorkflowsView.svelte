@@ -4,7 +4,7 @@
   with the workflow's own icon centred on the button colour. Tap opens the workflow.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { go } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
@@ -13,8 +13,9 @@
 	import { whyOf } from './words';
 	import { workflowIcon } from '@openmates/ui/src/components/workflows/workflowBuilder';
 
-	onMount(() => {
-		void loadAll();
+	$effect(() => {
+		void wf.generation;
+		void untrack(loadAll);
 	});
 </script>
 
@@ -72,19 +73,11 @@
 	.sc::-webkit-scrollbar {
 		display: none;
 	}
-	.in {
-		padding: 14px 16px 150px;
-		margin: 0 auto;
-	}
-	:global(.tl-root.lap) .in {
-		width: 860px;
-		padding-left: 0;
-		padding-right: 0;
-	}
 	.g {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 18px 12px;
+		padding-top: 14px;
 	}
 	:global(.tl-root.lap) .g {
 		gap: 26px 24px;
@@ -116,6 +109,7 @@
 		min-width: 0;
 	}
 	h3 {
+		color: var(--ink);
 		font-size: 14.5px;
 		font-weight: 500;
 		white-space: nowrap;
