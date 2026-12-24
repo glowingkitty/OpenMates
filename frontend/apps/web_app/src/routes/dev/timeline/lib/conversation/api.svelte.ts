@@ -23,6 +23,7 @@ import { sendParts } from '../input/composerSend';
 import { readConsent, sendConsent, watchConsent, type ConsentRecord } from './consentLink';
 import { buildItems, type ConversationItem } from './items';
 import { conversationOnDevice, rememberSender, stopIfChanged, watchSync } from './ready';
+import { sayInCall } from './sayInCall';
 import { S } from './strings';
 
 export type { ConversationItem, AnswerCard } from './items';
@@ -283,8 +284,7 @@ export async function say(text: string, attachments: File[] = []): Promise<void>
 		const callId = conversationChatId();
 		const callState = get(voiceCallController);
 		if (!attachments.length && callId && callState.status === 'live' && callState.chatId === callId) {
-			const sent = await voiceCallController.submitText(callId, words);
-			if (!sent) throw new Error(S.sendFailed);
+			if (!(await sayInCall(callId, words, sameSender))) throw new Error(S.sendFailed);
 			return;
 		}
 		// Right after opening, the conversation may still be on its way to this device: the words
