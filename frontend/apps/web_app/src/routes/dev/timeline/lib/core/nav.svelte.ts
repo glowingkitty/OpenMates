@@ -104,7 +104,19 @@ export function glide(change: () => void): void {
 		change();
 		return;
 	}
-	doc.startViewTransition(change);
+	const transition = doc.startViewTransition(change);
+	// A transition the browser gives up on (two elements with one name, a hidden
+	// tab) still applies the change; it only skips the animation. Say so once.
+	transition.finished.catch((reason: unknown) => reportSkippedGlide(reason));
+	// `ready` rejects for the same reason as `finished`, which reports it.
+	transition.ready.catch(() => undefined);
+}
+
+let skippedGlideReported = false;
+function reportSkippedGlide(reason: unknown): void {
+	if (skippedGlideReported) return;
+	skippedGlideReported = true;
+	console.warn('[timeline] a view transition was skipped; the change was applied without animation', reason);
 }
 
 /** Moves to another place; the current one is remembered for `back()`. */
