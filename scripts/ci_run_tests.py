@@ -470,9 +470,12 @@ def rust_data_layer(profile: dict) -> bool:
     """Whether this stack runs on the Rust data layer with Directus stopped.
 
     Read from the stack profile, not the step environment: the workflow sets
-    CI_DATA_LAYER only for the step that starts the backend.
+    CI_DATA_LAYER only for the step that starts the backend. Private-cloud Directus
+    runs also carry a data-layer service, but only for the billing workloads; its
+    one-shot setup service marks that profile, and Directus keeps serving it.
     """
-    return load_data_layer_module().SERVICE in profile["services"]
+    services = profile["services"]
+    return load_data_layer_module().SERVICE in services and "data-layer-setup" not in services
 
 
 class FixtureStore:
