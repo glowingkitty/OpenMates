@@ -1,4 +1,3 @@
-// contract-test-file: tooling
 /** The picture of an answer holds real words of that answer, in the layout its content asks for. */
 import { describe, expect, it } from 'vitest';
 import { EVERYDAY_ANSWERS, EVERYDAY_QUESTIONS } from '../../../../../../../tests/timeline/helpers/everyday-answers';
@@ -71,6 +70,32 @@ describe('content', () => {
 	it('reads tables with their column names and marks the emphasised row', () => {
 		expect(cells(of('Phone comparison')).slice(0, 2)).toEqual([['', 'Aurora 12', 'Pebble 5'], ['Price', '799 €', '549 €']]);
 		expect(of('Monthly budget').rows!.map((row) => Boolean(row.strong))).toEqual([false, false, false, false, false]);
+	});
+	// contract-test: tooling
+	it('compares two things and leaves out rows that do not fit, never the second thing', () => {
+		const head = '| | Oak | Laminate | Stone |\n|---|---|---|---|\n';
+		const picture = answerPicture(
+			`${head}| Price | about average | rather low | rather high |\n| Look | warm, a little different on every board | even, always the same pattern | cool, with grey or brown veins |\n| Maintenance | regularly oiled | nothing needed | sealed sometimes |`, 't'
+		);
+		expect(picture.layout).toBe('table');
+		expect(cells(picture)).toEqual([['', 'Laminate', 'Stone'], ['Price', 'rather low', 'rather high'], ['Maintenance', 'nothing needed', 'sealed sometimes']]);
+	});
+	// contract-test: tooling
+	it('compares all three things when they fit, with fewer rows', () => {
+		const picture = answerPicture(
+			'| | Oak | Laminate | Stone |\n|---|---|---|---|\n| Price | medium | low | high |\n| Hot pans | no | no | yes |\n| Scratches | can be sanded | stay | rare |\n| Care | oil twice a year | none | seal now and then |', 't'
+		);
+		expect(cells(picture).slice(0, 3)).toEqual([['', 'Oak', 'Laminate', 'Stone'], ['Price', 'medium', 'low', 'high'], ['Hot pans', 'no', 'no', 'yes']]);
+	});
+	// contract-test: tooling
+	it('takes the next sentence along when the first one only answers yes, no or mostly', () => {
+		const heading = (text: string) => answerPicture(text, 't').heading;
+		expect(heading('Ja, meistens. Das Meer ist im Oktober oft wärmer als im Juni, und tagsüber sind es angenehme gut zwanzig Grad.')).toBe(
+			'Ja, meistens. Das Meer ist im Oktober oft wärmer als im Juni'
+		);
+		expect(heading('**No, not really.** Bread dries out faster in the fridge.')).toBe('No, not really. Bread dries out faster in the fridge');
+		expect(heading('Yes, if the bananas are almost black. They are sweet enough then.')).toBe('Yes, if the bananas are almost black');
+		expect(heading('No, it is Canberra. Sydney is only larger.')).toBe('No, it is Canberra');
 	});
 	// contract-test: tooling
 	it('keeps what is ticked and what is open', () => {

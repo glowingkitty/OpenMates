@@ -6,8 +6,9 @@
  * `questionPicture` does the same with the user's own words while there is no answer yet.
  */
 import type { DrawnPicture } from '../../core/types';
+import { wholeRows } from '../fit';
 import { plain, readBlocks, type Block, type ListItem } from './blocks';
-import { contentSentences, isCut, sentences, shorten, thought, withoutOpening, wordCount } from './words';
+import { contentSentences, isCut, isHollow, keyThought, sentences, shorten, thought, together, withoutOpening, wordCount } from './words';
 
 type Row = NonNullable<DrawnPicture['rows']>[number];
 type Part = Omit<DrawnPicture, 'tint'>;
@@ -83,25 +84,38 @@ function below(text: string | undefined): Pick<Part, 'rows'> {
 	return said && !isCut(said) ? { rows: [{ cells: [said] }] } : {};
 }
 
-/** First column and the one or two others that stay readable, with their real column names. */
+/** Longest cell beside one other thing, over two lines of its column. */
+const PAIR_LIMIT = 18;
+
+/** First column and what is compared, with the real column names: three things when they fit, else the two with the shortest cells. */
 function tableRows(table: Table): Row[] {
 	const width = table.header.length;
 	const body = table.rows.map((row) => row.map(plain)).filter((row) => row.some(Boolean));
 	const longest = (col: number) => Math.max(...body.map((row) => (row[col] ?? '').length));
 	const others = Array.from({ length: width - 1 }, (_, k) => k + 1).filter((col) => body.some((row) => row[col]));
+	const bold = table.rows.map((row) => row.some((cell) => /\*\*.+\*\*/.test(cell)));
+	const marks = bold.some(Boolean) && !bold.every(Boolean);
+	const rowsOf = (pick: (row: string[]) => string[]): Row[] =>
+		body.map((row, k) => ({ cells: pick(row), ...(marks && bold[k] ? { strong: true } : {}) }));
+	if (others.length === 3) {
+		const all = (row: string[]): string[] => [0, ...others].map((col) => row[col] ?? '');
+		const names = all(table.header.map(plain));
+		const three = wholeRows(names, rowsOf(all));
+		if (three) return [{ cells: names }, ...three].slice(0, MAX_ROWS);
+	}
 	const compact = others.filter((col) => longest(col) <= 9);
-	const cols = compact.length >= 2 ? compact.slice(0, 2) : compact.length ? compact : others.slice(0, 1);
-	const limits = [cols.length > 1 ? 13 : 16, cols.length > 1 ? 9 : 16];
+	const cols =
+		compact.length >= 2 ? compact.slice(0, 2) : [...others].sort((a, b) => longest(a) - longest(b)).slice(0, 2).sort((a, b) => a - b);
+	const limits = cols.length > 1 ? [PAIR_LIMIT, PAIR_LIMIT] : [16, 16];
 	const pick = (row: string[]): string[] => [
 		shorten(row[0] ?? '', limits[0]),
 		...cols.map((col) => shorten(row[col] ?? '', limits[1]))
 	];
-	const bold = table.rows.map((row) => row.some((cell) => /\*\*.+\*\*/.test(cell)));
-	const marks = bold.some(Boolean) && !bold.every(Boolean);
-	return [
-		{ cells: pick(table.header.map(plain)) },
-		...body.map((row, k) => ({ cells: pick(row), ...(marks && bold[k] ? { strong: true } : {}) }))
-	].slice(0, MAX_ROWS);
+	const rows = rowsOf(pick);
+	// two things side by side: a row that does not fit is left out rather than one of the two
+	const whole = rows.filter((row) => !row.cells.some(isCut));
+	const kept = cols.length > 1 && whole.length >= 2 ? whole : rows;
+	return [{ cells: pick(table.header.map(plain)) }, ...kept].slice(0, MAX_ROWS);
 }
 
 /** A table of sentences has no room for columns: each row is its first cell and what stands beside it. */
@@ -164,7 +178,7 @@ function figureOf(said: string[], raws: string[]): Part | undefined {
 	}
 	return about === figure
 		? { layout: 'number', figure }
-		: { layout: 'number', figure, heading: thought(about, KEY_LIMIT) };
+		: { layout: 'number', figure, heading: keyThought(about, KEY_LIMIT) };
 }
 
 /** Short answers around one phrase: a translation, a slogan, a name. */
@@ -175,14 +189,15 @@ function phraseOf(said: string[], raws: string[], words: number): Part | undefin
 	const bold = raws
 		.flatMap((raw) => [...raw.matchAll(BOLD)].map((match) => plain(match[1]).replace(/^["“„«]|["”“»:.]+$/g, '')))
 		.find((entry) => entry.length <= 90 && fits(entry));
-	const phrase = quoted ?? bold;
-	if (!phrase) return undefined;
+	const found = quoted ?? bold;
+	if (!found) return undefined;
+	const phrase = !quoted && isHollow(found) ? (said.find((entry) => entry.startsWith(found)) ?? found) : found;
 	const bare = (entry: string) => entry.replace(/["“”„«».!]/g, '').trim();
 	// a phrase of two sentences is split in `said`: neither half is said a second time below it
 	const rest = said.find((entry) => !bare(phrase).includes(bare(entry)));
 	return {
 		layout: quoted ? 'quote' : 'text',
-		heading: thought(phrase, KEY_LIMIT),
+		heading: keyThought(phrase, KEY_LIMIT),
 		...below(rest)
 	};
 }
@@ -261,10 +276,11 @@ function termsOf(blocks: Block[], raws: string[]): Part | undefined {
 
 function wordsOf(blocks: Block[]): Part {
 	const heading = blocks.find((block) => block.kind === 'heading');
-	const said = blocks
+	let said = blocks
 		.filter((block) => block.kind === 'text' || block.kind === 'quote')
 		.filter((block, _, all) => all.length === 1 || !/:\**\s*$/.test(block.raw))
 		.flatMap((block) => contentSentences(plain(block.raw)));
+	if (!heading) said = together(said);
 	const lead = heading ? plain(heading.raw) : said.shift();
 	const fallback = blocks
 		.map((block) => ('raw' in block ? plain(block.raw) : block.kind === 'list' ? plain(block.items[0].raw) : ''))
@@ -272,7 +288,7 @@ function wordsOf(blocks: Block[]): Part {
 	const key = lead ?? fallback;
 	return {
 		layout: 'text',
-		...(key ? { heading: thought(key, heading ? HEADING_LIMIT : KEY_LIMIT) } : {}),
+		...(key ? { heading: heading ? thought(key, HEADING_LIMIT) : keyThought(key, KEY_LIMIT) } : {}),
 		...below(said[0])
 	};
 }
@@ -280,7 +296,7 @@ function wordsOf(blocks: Block[]): Part {
 function choose(blocks: Block[]): Part {
 	const raws = blocks.flatMap((block) => (block.kind === 'text' || block.kind === 'quote' ? [block.raw] : []));
 	const telling = raws.filter((raw) => !/:\**\s*$/.test(raw));
-	const said = (telling.length ? telling : raws).flatMap((raw) => contentSentences(plain(raw)));
+	const said = together((telling.length ? telling : raws).flatMap((raw) => contentSentences(plain(raw))));
 	const prose = said.reduce((sum, entry) => sum + entry.length, 0);
 	const items = blocks.reduce((sum, block) => sum + (block.kind === 'list' ? block.items.length : 0), 0);
 

@@ -55,6 +55,27 @@ export function contentSentences(text: string, keepLeads = false): string[] {
 		.filter(Boolean);
 }
 
+/** Words of a first sentence that only makes sense next to the question. */
+const HOLLOW = new Set(
+	(
+		'yes yep yeah no nope mostly usually often sometimes maybe perhaps probably possibly partly rarely generally not really quite always never it depends both neither ' +
+		'ja nein jein doch meistens meist oft manchmal vielleicht wahrscheinlich möglicherweise teilweise selten eher schon leider nicht wirklich ganz immer nie es das kommt drauf darauf an beides ' +
+		'sí no depende quizás normalmente siempre nunca oui non parfois peut être ça dépend'
+	).split(' ')
+);
+
+/** "Yes, mostly": it says nothing without the question. */
+export const isHollow = (text: string): boolean => {
+	const words = text.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+	return words.length > 0 && words.length <= 4 && words.every((word) => HOLLOW.has(word));
+};
+
+/** A sentence that says nothing alone takes the next one along. */
+export function together(said: string[]): string[] {
+	const [first, next, ...rest] = said;
+	return next && isHollow(first) ? [`${first} ${next}`, ...rest] : said;
+}
+
 export const wordCount = (text: string): number => (text.match(/[\p{L}\p{N}]+/gu) ?? []).length;
 
 /** Ends of a cut that would look broken: a loose article, preposition or conjunction. */
@@ -98,6 +119,13 @@ export function thought(text: string, limit: number): string {
 		}
 	}
 	return shorten(clean, limit);
+}
+
+/** The words that stand alone on a card: a thought, after a "Yes, mostly" when it opens with one. */
+export function keyThought(text: string, limit: number): string {
+	const [first, ...rest] = sentences(text.trim());
+	if (!rest.length || !isHollow(first)) return thought(text, limit);
+	return `${first} ${thought(rest.join(' '), limit - first.length - 1)}`;
 }
 
 /** The words end where the writer did not end. */

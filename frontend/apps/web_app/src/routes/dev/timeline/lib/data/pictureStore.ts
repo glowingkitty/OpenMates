@@ -5,11 +5,12 @@
  * belongs to one version of its chat. At most `MAX_ENTRIES`; the ones not seen for longest go.
  *
  * Everything is thrown away when the account signs out, the workspace changes or a page starts
- * without a key. What cannot be decrypted is dropped and made again.
+ * without a key or with another account's. What cannot be decrypted is dropped and made again.
  */
 import { decryptWithMasterKey, encryptWithMasterKey, getKeyFromStorage } from '@openmates/ui/src/services/cryptoService';
-import { getWorkspaceCacheEpoch, registerWorkspaceCacheClear } from '@openmates/ui/src/services/workspaceCacheLifecycle';
+import { getWorkspaceCacheEpoch } from '@openmates/ui/src/services/workspaceCacheLifecycle';
 import type { DrawnPicture, ResultKind } from '../core/types';
+import { onAccountChange } from './accountScope';
 
 const DB_NAME = 'timeline_card_pictures';
 const STORE = 'pictures';
@@ -17,12 +18,16 @@ export const MAX_ENTRIES = 400;
 /** A picture is a few words; anything larger is no picture of a card. */
 const MAX_CHARS = 6000;
 /** Raised when the way pictures are made changes; older entries are then made again. */
-const FORMAT = 1;
+const FORMAT = 3;
 
-/** A drawn picture without its colour, which follows the chat's project; or a real visual's embed. */
+/** A drawn picture, or a real visual's embed. */
 export type KeptPicture = ({ drawn: Omit<DrawnPicture, 'tint'> } | { real: { embedId: string; kind: ResultKind } }) & {
 	/** The person's own message is the last one: this version of the chat has no answer. */
 	unanswered?: boolean;
+	/** The last answer failed: the chat is neither answered nor waiting for the person. */
+	failed?: boolean;
+	/** Seed of the chat's colour, decided when its first picture was made. */
+	tint?: string;
 };
 
 interface Row {
@@ -69,11 +74,11 @@ const store = async (mode: IDBTransactionMode): Promise<IDBObjectStore> =>
 
 const versionOf = (version: number): string => `${FORMAT}:${version}`;
 
-/** The picture kept for exactly this version of the chat. */
-export async function keptPicture(chatId: string, version: number): Promise<KeptPicture | undefined> {
+/** What is kept of a chat; `current` when the picture was made for exactly this version of it. */
+export async function keptPicture(chatId: string, version: number): Promise<{ picture: KeptPicture; current: boolean } | undefined> {
 	const epoch = getWorkspaceCacheEpoch();
 	const row = (await done((await store('readonly')).get(chatId))) as Row | undefined;
-	if (!row || row.version !== versionOf(version)) return undefined;
+	if (!row) return undefined;
 	const plain = await decryptWithMasterKey(row.data);
 	if (epoch !== getWorkspaceCacheEpoch()) return undefined;
 	const rows = await store('readwrite');
@@ -82,7 +87,16 @@ export async function keptPicture(chatId: string, version: number): Promise<Kept
 		return undefined;
 	}
 	rows.put({ ...row, used: Date.now() });
-	return JSON.parse(plain) as KeptPicture;
+	return { picture: JSON.parse(plain) as KeptPicture, current: row.version === versionOf(version) };
+}
+
+/** Gives a kept picture another colour, for the next visit. Its version of the chat stays. */
+export async function keepTint(chatId: string, tint: string): Promise<void> {
+	const row = (await done((await store('readonly')).get(chatId))) as Row | undefined;
+	const plain = row && (await decryptWithMasterKey(row.data));
+	const version = Number(row?.version.split(':')[1]);
+	if (!plain || row?.version !== versionOf(version)) return;
+	await keepPicture(chatId, version, { ...(JSON.parse(plain) as KeptPicture), tint });
 }
 
 /** Keeps the finished picture; nothing is written without the account's key. */
@@ -105,9 +119,20 @@ export async function forgetPictures(): Promise<void> {
 	await done((await store('readwrite')).clear());
 }
 
-registerWorkspaceCacheClear(() => {
-	forgetPictures().catch((error) => console.warn('[timeline] The kept card pictures could not be removed', error));
-});
+/** Every page load learns anew whose page it is: what this account kept stays, another account's goes. */
+async function forgetOthers(): Promise<void> {
+	const [row] = (await done((await store('readonly')).getAll(null, 1))) as Row[];
+	if (row && !(await decryptWithMasterKey(row.data))) await forgetPictures();
+}
+
+onAccountChange(
+	() => {
+		forgetPictures().catch((error) => console.warn('[timeline] The kept card pictures could not be removed', error));
+	},
+	() => {
+		forgetOthers().catch((error) => console.warn('[timeline] The kept card pictures could not be checked', error));
+	}
+);
 
 /** The account signed out on a page that never showed the timeline: what it left goes now. */
 async function forgetWithoutKey(): Promise<void> {

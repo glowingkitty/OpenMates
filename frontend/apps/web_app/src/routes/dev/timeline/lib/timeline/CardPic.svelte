@@ -1,7 +1,8 @@
 <!--
   CardPic: the picture of a timeline card, everywhere a card is listed. Every chat has one
-  (data/cardPictures.svelte.ts). Until it is here, the chat's title stands large on the calm
-  colour the picture will have, and the picture then fades in at the same place and size. Only
+  (data/cardPictures.svelte.ts). Until it is here, the card stays without a
+  colour; a kept picture stands there at once. One that has to be made first fades in at the same
+  place and size, over the chat's title. Only
   an entry without a chat and without a picture shows the symbol of where it comes from.
 -->
 <script lang="ts">
@@ -10,7 +11,7 @@
 	import type { TimelineCard } from '../core/types';
 	import Glyph from '../core/Glyph.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
-	import { nearScreen, pictureOf, tintOf } from '../data/cardPictures.svelte';
+	import { nearScreen, pictureOf, titleStandsIn } from '../data/cardPictures.svelte';
 	import { questionPicture } from '../pictures/answer/answerPicture';
 	import DrawnPic from '../pictures/DrawnPic.svelte';
 
@@ -18,13 +19,22 @@
 	const picture = $derived(pictureOf(card));
 	const symbol = $derived(!card.chatId && !picture);
 	const look = $derived(card.project);
-	const title = $derived(card.chatId && !picture ? questionPicture(card.title, tintOf(card)) : undefined);
+	const title = $derived(card.chatId && !picture ? questionPicture(card.title, card.chatId) : undefined);
 	const drawn = $derived(picture?.url ? undefined : (picture?.drawn ?? title));
 	/** Changes when another picture takes the place, not when its colour does. */
 	const shownKey = $derived(
 		picture?.url ?? (drawn ? JSON.stringify([drawn.layout, drawn.heading, drawn.figure, drawn.code, drawn.rows]) : '')
 	);
 	const duration = $derived(prefersReducedMotion.current ? 0 : 260);
+	/** Whether the title is to be read until the picture is here: only when none is kept. */
+	const titled = $derived(!!card.chatId && titleStandsIn(card.chatId));
+	/** A picture stood here before, so another one takes its place softly. */
+	let filled = false;
+	$effect(() => {
+		filled ||= !!picture;
+	});
+	/** A kept picture stands there at once: nothing was to be read before it. */
+	const softly = () => ({ duration: titled || filled ? duration : 0 });
 	/** Pages start at the top; pictures and maps are seen from their middle. */
 	const page = $derived(picture?.kind === 'text' || picture?.kind === 'web_page');
 	/** A reminder has its bell below: Glyph has none. */
@@ -59,12 +69,12 @@
 		{/if}
 	{:else}
 		{#key shownKey}
-			<span class="layer" in:fade={{ duration }} out:fade={{ duration, delay: duration / 2 }}>
+			<span class="layer" in:fade={softly()} out:fade={{ ...softly(), delay: softly().duration / 2 }}>
 				{#if picture?.url}
 					<span class="shot" class:page style:background-image={`url("${picture.url}")`}></span>
 					{#if picture.source}<span class="from" data-testid="tl-card-pic-source">{picture.source}</span>{/if}
 				{:else if drawn}
-					<DrawnPic picture={drawn} chat={card.chatId} />
+					<DrawnPic picture={drawn} chat={card.chatId} late={!picture} read={titled} />
 				{/if}
 			</span>
 		{/key}

@@ -3,61 +3,105 @@
   large on a white page that is cropped like a document, on a calm tint. It fills the box it is
   placed in; all sizes follow that box, so the phone card, the large card and the narrow list
   use the same component. As in the design, pictures stay light in dark mode.
+  Every class starts with "dp": styles of the page around the picture (".names", ".top") cannot reach it.
   Colours are computed from the tint seed (--h, --s); there are no fixed colours per chat.
 -->
 <script lang="ts">
 	import type { DrawnPicture } from '../core/types';
-	import { breakable, fitted, lines } from './fit';
+	import { breakable, cutText, fitted, layPoints, layTable, lines, TABLE_BREAK, TABLE_GAP } from './fit';
 	import { lookOf } from './tint';
 
-	/** `chat`: id of the chat, so that all its pictures keep one colour. */
-	let { picture, chat }: { picture: DrawnPicture; chat?: string } = $props();
+	/** `chat`: id of the chat, so that all its pictures keep one colour. `late`: a title that waits for the picture; it has no colour yet and is seen only once `read` is set. */
+	let { picture, chat, late = false, read = false }: { picture: DrawnPicture; chat?: string; late?: boolean; read?: boolean } = $props();
 
 	const look = $derived(lookOf(picture, chat));
 	const table = $derived(picture.layout === 'table');
 	/** A single command stands alone and large; longer code is a page of it. */
 	const command = $derived(picture.code && !picture.code.includes('\n') ? picture.code : '');
-	/** Longest entry of every column (the column names are set smaller); decides how large a table is set. */
-	const widths = $derived(
-		(picture.rows?.[0]?.cells ?? []).map((_, c) => Math.max(...(picture.rows ?? []).map((r, i) => (r.cells[c]?.length ?? 0) * (i ? 1 : 0.86))))
-	);
-	const setAt = (cols: number[]) => Math.min(7.2, (82 - 5 * (cols.length - 1)) / (0.58 * cols.reduce((a, b) => a + b, 0)));
-	/** Columns are left out before letters get tiny. */
-	const columns = $derived(widths.length > 2 && setAt(widths) < 5 ? 2 : widths.length);
+	/** A table shows what its rows are about and two or three things side by side. */
 	const rows = $derived(
-		(picture.rows ?? []).slice(0, 6).map((row) => (table ? { ...row, cells: row.cells.slice(0, columns) } : row))
+		(picture.rows ?? []).slice(0, 6).map((row) => (table ? { ...row, cells: row.cells.slice(0, 4) } : row))
 	);
+	const set = $derived(table && rows.length ? layTable(rows.map((row) => row.cells)) : undefined);
+	/** A single point is no list: its words stand alone and large. */
+	const lone = $derived(!table && !picture.code && rows.length === 1 && rows[0].cells[0].length <= 95);
+	/** What was searched for says nothing the title below does not say; the results stand for themselves. */
+	const spoken = $derived(picture.layout === 'results' && rows.length ? undefined : picture.heading);
 	/** Words that stand alone on the tint; everything else is written on a page. */
 	const open = $derived(
 		Boolean(command) ||
+			lone ||
 			['number', 'quote', 'question'].includes(picture.layout) ||
 			(picture.layout === 'text' && rows.length < 2 && (picture.heading?.length ?? 0) <= 95)
 	);
-	const heading = $derived(picture.heading ?? '');
+	const heading = $derived(spoken ?? (lone ? rows[0].cells[0] : ''));
 	/** A figure stays on one line. */
 	const figureSize = $derived(Math.min(20, 132 / Math.max(1, picture.figure?.length ?? 1)));
 	/** Height for words that stand alone, without the padding, the quote mark and the figure. */
 	const room = $derived(49 - (picture.layout === 'quote' ? 9 : 0) - (picture.figure ? figureSize * 1.05 + 2.6 : 0));
-	const second = $derived(open && !command ? (rows[0]?.cells.join(' ') ?? '') : '');
+	const second = $derived(open && !command ? (rows[0]?.cells.slice(lone && !spoken ? 1 : 0).join(' ') ?? '') : '');
+	/** Height kept free for the sentence below: all of it when it is short. */
+	const secondRoom = $derived.by(() => {
+		const count = second ? lines(second, 7, 81) : 0;
+		return count > 3 ? 12 : count && count * 8.75 + 2.6;
+	});
 	/** Words that share the card with a sentence below them step back a little for it. */
 	const headingSize = $derived.by(() => {
-		if (!open) return heading.length > 44 ? 7.3 : 8;
+		if (!open) return lines(heading, 8, 78) > 1 ? 7.3 : 8;
 		if (command) return fitted(command, 78, 46, [12, 10.5, 9, 8]);
 		if (picture.figure) return fitted(heading, 80, room, [7.8, 7, 6.4]);
-		return fitted(heading, 81, room - (second ? 12 : 0), [15, 12.5, 11, 9.6, 8.4, 7.4]);
+		return fitted(heading, 81, room - secondRoom, [15, 12.5, 11, 9.6, 8.4, 7.4]);
 	});
 	/** Whole lines that are left for the sentence below; it stands there in full or not at all. */
 	const underLines = $derived(
 		Math.max(0, Math.floor((room - 2.6 - lines(heading, headingSize, 81) * headingSize * 1.17) / 8.75))
 	);
 	const under = $derived(second && lines(second, 7, 81) <= underLines ? second : '');
+	/** Lines of the heading on a small page, at most two, and the height they take. */
+	const headLines = $derived(spoken ? Math.min(2, lines(heading, headingSize, 78)) : 0);
+	const headTop = (count: number) => (count ? count * headingSize * 1.17 + 1.8 : 0);
+	/** The cell of a row that holds its words: after a label ("Day 1"), else the first. */
+	const wordsAt = (cells: string[]) => (isLabel(cells) ? 1 : 0);
+	/** Width that is left for the words beside the mark, the label or the value of a row (cqi). */
+	const widthOf = (cells: string[]): number => {
+		if (isLabel(cells)) return 80 - (cells[0].length + 1) * 3.9;
+		const mark = { steps: 11.6, route: 7, list: 4.8, recipe: 4.8 }[picture.layout as string] ?? 0;
+		return 80 - mark - (isValue(cells) ? 3 + cells[cells.length - 1].length * 4.2 : 0);
+	};
+	/** The points a small card shows, and how; rows of a table are counted by their height instead. */
+	const wanted = $derived(
+		rows.map(({ cells, done }, i) => ({
+			text: cells[wordsAt(cells)],
+			width: widthOf(cells) - (done === undefined ? 0 : 8.2),
+			extra: picture.layout === 'events' && i ? 2 : 0
+		}))
+	);
+	const atFull = $derived(table || picture.code ? undefined : layPoints(wanted, headTop(headLines)));
+	/** A heading of two lines ends after one when the points below it need the room to be read. */
+	const briefHead = $derived.by(() => {
+		if (headLines < 2 || !atFull || !rows.length) return undefined;
+		if (atFull.filter(({ text }, i) => text === wanted[i].text).length >= Math.min(2, rows.length)) return undefined;
+		const text = cutText(heading, 78, 1, headingSize * 0.57);
+		const laid = layPoints(wanted, headTop(1));
+		const height = (shown: typeof laid) => shown.reduce((sum, { count }) => sum + count, 0);
+		return text !== heading && text.includes(' ') && height(laid) > height(atFull) ? { text, points: laid } : undefined;
+	});
+	const points = $derived(briefHead?.points ?? atFull);
+	const brief = (cells: string[], i: number, c: number): string =>
+		set && !i ? set.names[c] : points?.[i] && c === wordsAt(cells) ? points[i].text : cells[c];
 	/** The narrow list has room for one thing only. */
 	const one = $derived(
-		picture.figure ?? picture.heading ?? (command || (picture.code?.split('\n')[0] ?? rows[0]?.cells.filter(Boolean).join(' ') ?? ''))
+		picture.figure ?? spoken ?? (command || (picture.code?.split('\n')[0] ?? rows[0]?.cells.filter(Boolean).join(' ') ?? ''))
 	);
 	const oneSize = $derived(
 		picture.figure ? Math.min(18, 82 / (0.68 * one.length)) : fitted(one, 82, 46, [17.5, 15.5, 13.5, 12.5])
 	);
+	/** Its three lines end after a whole word, unless hardly anything would be left. */
+	const oneText = $derived.by(() => {
+		if (lines(one, (oneSize * 0.5) / 0.57, 82) <= 3) return one;
+		const cut = cutText(one, 82, 3, oneSize * 0.54);
+		return cut.length >= 16 ? cut : one;
+	});
 	/** "Day 1", "12 Mar": stands before its text instead of a number. */
 	const isLabel = (cells: string[]) => cells.length === 2 && cells[0].length <= 8;
 	/** A last cell this short is a value (price, amount, time) and stands on the right. */
@@ -65,54 +109,64 @@
 </script>
 
 <span
-	class="dp {picture.layout} {look.place}"
-	class:open
+	class="dp dp-{picture.layout} dp-{look.place}"
+	class:dp-open={open}
 	style:--h={look.hue}
 	style:--s={look.shade}
 	style:--hd={headingSize}
 	style:--fig={figureSize}
 	style:--one={oneSize}
-	style:--cell={table ? setAt(widths.slice(0, columns)) : undefined}
-	class:command
+	style:--cell={set?.size}
+	style:--cols={set?.widths.map((width) => `minmax(0, ${width.toFixed(2)}fr)`).join(' ')}
+	style:--gap={set && `${TABLE_GAP}cqi`}
+	class:dp-command={command}
+	class:dp-late={late}
+	class:dp-read={late && read}
 	data-testid="tl-drawn"
 	data-layout={picture.layout}
 	aria-hidden="true"
 >
-	<span class="one">{picture.figure ? one.replaceAll(' ', '\u00a0') : breakable(one, 14)}</span>
+	<span class="dp-one">{picture.figure ? one.replaceAll(' ', '\u00a0') : breakable(oneText, 12)}</span>
 	{#if command}
-		<span class="say"><span class="cmd">{command.replaceAll('-', '-\u2060')}</span></span>
+		<span class="dp-say"><span class="dp-cmd">{command.replaceAll('-', '-\u2060')}</span></span>
 	{:else if open}
-		<span class="say">
-			{#if picture.figure}<span class="fig">{picture.figure}</span>{/if}
-			{#if picture.heading}<span class="hd">{breakable(heading)}</span>{/if}
-			{#if under}<span class="sub">{breakable(under)}</span>{/if}
+		<span class="dp-say">
+			{#if picture.figure}<span class="dp-fig">{picture.figure}</span>{/if}
+			{#if heading}<span class="dp-hd">{breakable(heading)}</span>{/if}
+			{#if under}<span class="dp-sub">{breakable(under)}</span>{/if}
 		</span>
 	{:else}
-		<span class="page" style:--cols={Math.max(0, columns - 1)}>
-			{#if picture.heading}<span class="hd">{breakable(heading, 16)}</span>{/if}
-			{#if picture.code}<span class="code">{picture.code}</span>{/if}
+		<span class="dp-page">
+			{#if spoken}<span class="dp-hd">{#if briefHead}<span class="dp-full">{breakable(spoken, 16)}</span><span class="dp-short">{briefHead.text}</span>{:else}{breakable(spoken, 16)}{/if}</span>{/if}
+			{#if picture.code}<span class="dp-code">{picture.code}</span>{/if}
 			{#each rows as row, i (i)}
 				<span
-					class="row"
-					class:strong={row.strong}
-					class:top={table && i === 0}
-					class:todo={row.done === false}
-					class:value={table || (picture.layout !== 'events' && isValue(row.cells))}
-					class:detail={!table && picture.layout !== 'events' && row.cells.length === 2 && !isValue(row.cells) && !isLabel(row.cells)}
+					class="dp-row"
+					class:dp-strong={row.strong}
+					class:dp-names={table && i === 0}
+					class:dp-over={i >= (points?.length ?? set?.small ?? 6)}
+					class:dp-overlarge={i >= (set?.large ?? 6)}
+					class:dp-todo={row.done === false}
+					style:--clamp={points?.[i]?.count}
+					class:dp-value={table || (picture.layout !== 'events' && isValue(row.cells))}
+					class:dp-detail={!table && picture.layout !== 'events' && row.cells.length === 2 && !isValue(row.cells) && !isLabel(row.cells)}
 				>
 					{#if picture.layout === 'steps' && !isLabel(row.cells)}
-						<i class="no">{i + 1}</i>
+						<i class="dp-no">{i + 1}</i>
 					{:else if row.done === true}
-						<i class="ok"></i>
+						<i class="dp-ok"></i>
 					{:else if row.done === false}
-						<i class="box"></i>
+						<i class="dp-box"></i>
 					{:else if picture.layout === 'route'}
-						<i class="stop"></i>
+						<i class="dp-stop"></i>
 					{:else if picture.layout === 'list' || picture.layout === 'recipe'}
-						<i class="dot"></i>
+						<i class="dp-dot"></i>
 					{/if}
-					<span class="cells">
-						{#each row.cells as cell, c (c)}<span class="cell">{breakable(cell)}</span>{' '}{/each}
+					<span class="dp-cells">
+						{#each row.cells as cell, c (c)}
+							{@const short = brief(row.cells, i, c)}
+							<span class="dp-cell">{#if table}{breakable(short, TABLE_BREAK)}{:else if short === cell}{breakable(cell)}{:else}<span class="dp-full">{breakable(cell)}</span><span class="dp-short">{breakable(short)}</span>{/if}</span>{' '}
+						{/each}
 					</span>
 				</span>
 			{/each}
@@ -122,7 +176,7 @@
 
 <style>
 	.dp {
-		--tint: oklch(calc(0.945 - var(--s) * 0.022) calc(0.02 + var(--s) * 0.011) var(--h));
+		--tint: oklch(calc(0.955 - var(--s) * 0.017) calc(0.016 + var(--s) * 0.01) var(--h));
 		--deep: oklch(0.47 0.11 var(--h));
 		--paper: oklch(1 0 0);
 		--pen: oklch(0.21 0.012 270);
@@ -150,7 +204,7 @@
 	}
 
 	/* the page, cropped at the bottom and, by its place, at one side */
-	.page {
+	.dp-page {
 		position: absolute;
 		top: 8cqi;
 		bottom: -4cqi;
@@ -167,22 +221,21 @@
 		box-shadow: 0 1cqi 5cqi oklch(0.4 0.05 var(--h) / 0.16);
 		overflow: hidden;
 	}
-	.left .page {
+	.dp-left .dp-page {
 		left: 5cqi;
 		right: 14cqi;
 	}
-	.right .page {
+	.dp-right .dp-page {
 		left: 14cqi;
 		right: 5cqi;
 	}
-	.page > * {
+	.dp-page > * {
 		flex: none;
 		width: 100%;
 		box-sizing: border-box;
 	}
-	/* a table and code are one block: they fade out where the card ends */
-	.table .page::after,
-	.code .page::after {
+	/* code is one block: it fades out where the card ends */
+	.dp-code .dp-page::after {
 		content: '';
 		position: absolute;
 		inset: auto 0 0;
@@ -190,14 +243,14 @@
 		background: linear-gradient(transparent, var(--paper) 85%);
 	}
 	/* the whole card is the page (design: `tax`, `trains`) */
-	.wide .page,
-	.table .page {
+	.dp-wide .dp-page,
+	.dp-table .dp-page {
 		inset: 0;
 		padding: 7.5cqi 8cqi 3cqi;
 		border-radius: 0;
 		box-shadow: none;
 	}
-	.wide:not(.table, .code) .page {
+	.dp-wide:not(.dp-table, .dp-code) .dp-page {
 		background: linear-gradient(var(--tint) 0 3.4cqi, var(--paper) 3.4cqi);
 		padding-top: 9.5cqi;
 	}
@@ -210,7 +263,7 @@
 		box-shadow: inset 0 0 0 1px oklch(0.2 0.04 270 / 0.08);
 	}
 
-	.hd {
+	.dp-hd {
 		font-weight: 700;
 		font-size: calc(var(--hd) * 1cqi);
 		line-height: 1.17;
@@ -218,7 +271,7 @@
 		overflow-wrap: break-word;
 		text-wrap: pretty;
 	}
-	.page .hd {
+	.dp-page .dp-hd {
 		margin-bottom: 2.6cqi;
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
@@ -227,11 +280,11 @@
 		overflow: hidden;
 	}
 	/* points say more than a long opening */
-	.page:has(.no, .dot, .ok, .box, .stop) .hd {
+	.dp-page:has(.dp-no, .dp-dot, .dp-ok, .dp-box, .dp-stop) .dp-hd {
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
 	}
-	.row {
+	.dp-row {
 		display: flex;
 		align-items: flex-start;
 		gap: 2.6cqi;
@@ -239,43 +292,49 @@
 		line-height: 1.24;
 		margin-bottom: 2cqi;
 	}
-	.cells {
+	.dp-cells {
 		flex: 1;
 		min-width: 0;
 	}
-	.cell {
+	.dp-cell {
 		display: inline;
 		overflow-wrap: anywhere;
 	}
-	.cell:first-child:not(:last-child) {
+	.dp-full {
+		display: inline;
+	}
+	.dp-short {
+		display: none;
+	}
+	.dp-cell:first-child:not(:last-child) {
 		font-weight: 600;
 	}
-	.cell:not(:first-child) {
+	.dp-cell:not(:first-child) {
 		color: var(--soft);
 	}
-	.value .cells {
+	.dp-value .dp-cells {
 		display: flex;
 		gap: 3cqi;
 		justify-content: space-between;
 	}
-	.value .cell:not(:first-child) {
+	.dp-value .dp-cell:not(:first-child) {
 		color: var(--pen);
 		font-weight: 600;
 		white-space: nowrap;
 		text-align: right;
 	}
-	.strong .cell {
+	.dp-strong .dp-cell {
 		font-weight: 700;
 	}
 
-	.dot {
+	.dp-dot {
 		width: 2.2cqi;
 		height: 2.2cqi;
 		margin-top: 3.3cqi;
 		border-radius: 50%;
 		background: var(--deep);
 	}
-	.no {
+	.dp-no {
 		width: 9cqi;
 		height: 9cqi;
 		border-radius: 50%;
@@ -286,10 +345,10 @@
 		line-height: 9cqi;
 		text-align: center;
 	}
-	.steps .row .no + .cells {
+	.dp-steps .dp-row .dp-no + .dp-cells {
 		padding-top: 0.2cqi;
 	}
-	.ok {
+	.dp-ok {
 		width: 5cqi;
 		height: 2.8cqi;
 		margin: 2cqi 0.6cqi 0 0.4cqi;
@@ -297,81 +356,73 @@
 		border-width: 0 0 1.1cqi 1.1cqi;
 		transform: rotate(-45deg);
 	}
-	.box {
+	.dp-box {
 		width: 5.6cqi;
 		height: 5.6cqi;
 		margin-top: 1.7cqi;
 		border: 1.1cqi solid var(--due);
 		border-radius: 1.4cqi;
 	}
-	.todo .cell:first-child {
+	.dp-todo .dp-cell:first-child {
 		color: var(--due);
 	}
 
-	/* table: the row of column names, then lines; a column is as wide as its longest entry */
-	.table .hd {
+	/* table: the row of column names, then lines; every row has the same columns */
+	.dp-table .dp-hd {
 		display: none;
 	}
-	.table .page {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) repeat(var(--cols), auto);
-		column-gap: 5cqi;
-		align-content: start;
+	.dp-table .dp-page {
+		padding-inline: 6cqi;
+		flex-wrap: nowrap;
 	}
-	.table .row,
-	.table .cells {
+	.dp-table .dp-cells {
 		display: grid;
-		grid-column: 1 / -1;
-		grid-template-columns: subgrid;
+		grid-template-columns: var(--cols);
+		column-gap: var(--gap);
 		align-items: baseline;
 	}
-	.table .row {
+	.dp-table .dp-row {
 		margin: 0;
 		padding: 2.5cqi 0;
 		border-bottom: 1px solid var(--rule);
 		font-size: calc(var(--cell) * 1cqi);
 	}
-	.table .row .cell {
-		white-space: nowrap;
+	.dp-table .dp-row .dp-cell {
+		white-space: normal;
+		overflow-wrap: normal;
 	}
-	.table .row .cell:not(:first-child) {
+	.dp-table .dp-row .dp-cell:not(:first-child) {
 		font-weight: 500;
 	}
-	.table .row.strong .cell {
+	.dp-table .dp-row.dp-strong .dp-cell {
 		font-weight: 700;
 	}
-	.table .row.top {
+	.dp-table .dp-row.dp-names {
 		padding-top: 0;
 		font-size: calc(var(--cell) * 0.86cqi);
 	}
-	.table .row.top .cell {
+	.dp-table .dp-row.dp-names .dp-cell {
 		color: var(--soft);
 		font-weight: 500;
 	}
 
-	/* results: what was looked for stands small above them; the best one's price is marked */
-	.results .hd {
-		font-size: 6cqi;
-		font-weight: 600;
-		letter-spacing: -0.01em;
-		color: var(--soft);
-	}
-	.results .strong.value .cell:last-child {
+	/* results: the best one's price is marked */
+	.dp-results .dp-strong.dp-value .dp-cell:last-child {
 		color: var(--good);
 	}
 
 	/* stops joined by a line */
-	.route .row {
+	.dp-route .dp-row {
 		position: relative;
 	}
-	.stop {
+	.dp-stop {
 		width: 4.4cqi;
 		height: 4.4cqi;
 		margin-top: 2.2cqi;
 		border: 1.2cqi solid var(--deep);
 		border-radius: 50%;
 	}
-	.route .row:not(:last-child)::after {
+	.dp-route .dp-row:not(:last-child)::after {
 		content: '';
 		position: absolute;
 		left: 1.8cqi;
@@ -382,39 +433,42 @@
 		opacity: 0.35;
 	}
 	/* a label (day, date) before the title */
-	.events .cell:first-child:not(:last-child),
-	.steps .row:not(.detail) .cell:first-child:not(:last-child) {
+	.dp-events .dp-cell:first-child:not(:last-child),
+	.dp-steps .dp-row:not(.dp-detail) .dp-cell:first-child:not(:last-child) {
 		color: var(--deep);
 	}
-	.events .cell:not(:first-child),
-	.steps .row:not(.detail) .cell:not(:first-child) {
+	.dp-events .dp-cell:not(:first-child),
+	.dp-steps .dp-row:not(.dp-detail) .dp-cell:not(:first-child) {
 		color: var(--pen);
 	}
-	.events .row + .row {
+	.dp-events .dp-row + .dp-row {
 		padding-top: 2cqi;
 		border-top: 1px solid var(--rule);
 	}
-	.mail .row:first-of-type,
-	.text .row .cell {
+	.dp-mail .dp-row:first-of-type,
+	.dp-text .dp-row .dp-cell {
 		color: var(--soft);
 	}
 
-	.dp.code {
+	.dp.dp-code {
 		--paper: oklch(0.27 0.03 var(--h));
 	}
-	.dp.code .hd {
+	.dp.dp-code .dp-hd {
 		display: none;
 	}
-	.page .code {
+	.dp-page .dp-code {
 		color: oklch(0.93 0.03 var(--h));
 		font: 500 6.3cqi/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 		letter-spacing: 0;
 		white-space: pre;
+		overflow: hidden;
+		/* a long line of code fades out instead of being cut through a letter */
+		mask-image: linear-gradient(90deg, black calc(100% - 14cqi), transparent);
 	}
-	.dp.command {
+	.dp.dp-command {
 		background: oklch(0.27 0.03 var(--h));
 	}
-	.cmd {
+	.dp-cmd {
 		color: oklch(0.93 0.03 var(--h));
 		font: 500 calc(var(--hd) * 1cqi) / 1.35 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 		letter-spacing: 0;
@@ -423,7 +477,7 @@
 	}
 
 	/* words that stand alone */
-	.say {
+	.dp-say {
 		position: absolute;
 		inset: 0;
 		padding: 7cqi 9cqi;
@@ -432,15 +486,7 @@
 		justify-content: center;
 		gap: 2.6cqi;
 	}
-	.open.wide .say {
-		justify-content: flex-start;
-		padding-top: 10cqi;
-	}
-	.open.right .say {
-		justify-content: flex-end;
-		padding-bottom: 9cqi;
-	}
-	.fig {
+	.dp-fig {
 		color: var(--deep);
 		font-weight: 700;
 		font-size: calc(var(--fig) * 1cqi);
@@ -448,16 +494,16 @@
 		letter-spacing: -0.03em;
 		white-space: nowrap;
 	}
-	.number .say .hd {
+	.dp-number .dp-say .dp-hd {
 		font-weight: 500;
 		letter-spacing: -0.01em;
 	}
-	.sub {
+	.dp-sub {
 		font-size: 7cqi;
 		line-height: 1.25;
 		color: var(--soft);
 	}
-	.quote .say::before {
+	.dp-quote .dp-say::before {
 		content: '“';
 		height: 6.4cqi;
 		color: var(--deep);
@@ -465,94 +511,143 @@
 		font-size: 18cqi;
 		line-height: 0.95;
 	}
-	.one {
+	.dp-one {
 		display: none;
+	}
+	/* the picture brings the colour; until then there is none, so none can change */
+	.dp.dp-late {
+		--tint: oklch(0.955 0.003 270);
+	}
+	/* the title waits until it is known that no picture is kept, and then for one that is made at once */
+	.dp-late :is(.dp-say, .dp-one) {
+		opacity: 0;
+	}
+	.dp-late.dp-read :is(.dp-say, .dp-one) {
+		opacity: 1;
+		animation: late 0.2s 0.35s both;
+	}
+	@keyframes late {
+		from {
+			opacity: 0;
+		}
 	}
 
 	/* the large card and laptop cards: more of the document, still large letters */
 	@container (min-width: 260px) {
-		.page {
+		.dp-row.dp-overlarge {
+			display: none;
+		}
+		.dp-page {
 			top: 7cqi;
 			padding: 5cqi 5.4cqi 5.4cqi;
 		}
-		.page .hd {
+		.dp-page .dp-hd {
 			font-size: calc(var(--hd) * 0.8cqi);
 		}
-		.row {
+		.dp-row {
 			font-size: 5.2cqi;
 			gap: 2.2cqi;
 			margin-bottom: 1.8cqi;
 		}
-		.dot {
+		.dp-dot {
 			width: 1.6cqi;
 			height: 1.6cqi;
 			margin-top: 2.4cqi;
 		}
-		.no {
+		.dp-no {
 			width: 6.8cqi;
 			height: 6.8cqi;
 			font-size: 4.4cqi;
 			line-height: 6.8cqi;
 		}
-		.ok {
+		.dp-ok {
 			width: 3.8cqi;
 			height: 2.1cqi;
 			margin-top: 1.5cqi;
 			border-width: 0 0 0.8cqi 0.8cqi;
 		}
-		.box {
+		.dp-box {
 			width: 4.4cqi;
 			height: 4.4cqi;
 			margin-top: 1cqi;
 			border-width: 0.8cqi;
 		}
-		.stop {
+		.dp-stop {
 			width: 3.4cqi;
 			height: 3.4cqi;
 			margin-top: 1.5cqi;
 			border-width: 0.9cqi;
 		}
-		.route .row:not(:last-child)::after {
+		.dp-route .dp-row:not(:last-child)::after {
 			left: 1.4cqi;
 			top: 5.4cqi;
 			bottom: -2.8cqi;
 			width: 0.6cqi;
 		}
-		.table .row {
+		.dp-table .dp-row {
 			font-size: calc(var(--cell) * 0.78cqi);
 		}
-		.table .row.top {
+		.dp-table .dp-row.dp-names {
 			font-size: calc(var(--cell) * 0.68cqi);
 		}
-		.page .code {
+		.dp-page .dp-code {
 			font-size: 4.6cqi;
 		}
-		.say .hd {
+		.dp-say .dp-hd {
 			font-size: calc(var(--hd) * 0.88cqi);
 		}
-		.sub {
+		.dp-sub {
 			font-size: 5.2cqi;
 		}
-		.cmd {
+		.dp-cmd {
 			font-size: calc(var(--hd) * 0.8cqi);
-		}
-		.results .page .hd {
-			font-size: 4.4cqi;
 		}
 	}
 	/* small cards: the term says enough, what follows it would only be cut */
 	@container (max-width: 259px) {
-		.detail .cell:not(:first-child) {
+		.dp-row.dp-over,
+		.dp-full {
 			display: none;
+		}
+		.dp-short {
+			display: inline;
+		}
+		.dp-detail .dp-cell:not(:first-child) {
+			display: none;
+		}
+		/* a list uses the whole width, and no point takes the room of the next one */
+		.dp:not(.dp-wide, .dp-table, .dp-code) .dp-page {
+			left: 5cqi;
+			right: 5cqi;
+			top: 7cqi;
+			padding: 4.6cqi 5cqi 5cqi;
+		}
+		/* the points were counted for this page; none of them moves out of sight */
+		.dp:not(.dp-table, .dp-code) .dp-page {
+			flex-wrap: nowrap;
+		}
+		.dp:not(.dp-table) .dp-page .dp-hd {
+			margin-bottom: 1.8cqi;
+		}
+		.dp:not(.dp-table) .dp-row {
+			margin-bottom: 1.5cqi;
+		}
+		.dp-row:not(.dp-value) .dp-cells,
+		.dp:not(.dp-table) .dp-value .dp-cell:first-child {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: var(--clamp);
+			line-clamp: var(--clamp);
+			overflow: hidden;
 		}
 	}
 	/* the narrow list: one thing, the figure or the heading, nothing else */
 	@container (max-width: 120px) {
-		.dp .page,
-		.dp .say {
+		.dp .dp-page,
+		.dp .dp-say {
 			display: none;
 		}
-		.one {
+		.dp-one {
 			position: absolute;
 			inset: 0;
 			margin: auto 9cqi;
@@ -568,12 +663,12 @@
 			letter-spacing: -0.02em;
 			overflow-wrap: break-word;
 		}
-		.number .one {
+		.dp-number .dp-one {
 			white-space: nowrap;
 			color: var(--deep);
 		}
 		/* the box itself cannot follow its own width, so the words bring the dark field */
-		.code .one {
+		.dp-code .dp-one {
 			background: oklch(0.27 0.03 var(--h));
 			box-shadow: 0 0 0 100cqi oklch(0.27 0.03 var(--h));
 			color: oklch(0.93 0.03 var(--h));

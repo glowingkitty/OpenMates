@@ -5,8 +5,9 @@
  * device that signs in afresh and holds none of the messages. The pictures are then kept
  * encrypted, are there at once on the next visit without asking for messages again, and are gone
  * after signing out. A picture found on another site stands on its card with the name of that
- * site, a page made for the answer is the picture itself. Screens of a phone, an upright iPad and a
- * laptop are attached.
+ * site, a page made for the answer is the picture itself, and a comparison shows at least two
+ * things side by side. A picture that never comes makes room for the answer, and an answer that
+ * failed never becomes a card's words. Screens of a phone, an upright iPad and a laptop are attached.
  */
 export {};
 import type { Browser, Page, Request, Route, TestInfo } from '@playwright/test';
@@ -32,6 +33,8 @@ const DEVICES = [
 	['laptop', { width: 1280, height: 800 }]
 ] as const;
 const SCREENS = 4;
+/** Scrolled again on the next visit: every card near these was waited for on the first one. */
+const SCREENS_AGAIN = 2;
 /** The queue starts at most four reads a second; a little room for the clock of the test. */
 const MOST_PER_SECOND = 5;
 const freshDevice = declareTestState({
@@ -48,6 +51,8 @@ interface Look {
 	state: string;
 	layout: string;
 	words: string;
+	/** Hue of a drawn picture. */
+	hue: string;
 	cut: boolean;
 }
 
@@ -63,6 +68,7 @@ const looks = (page: Page): Promise<Look[]> =>
 				state: pic.classList.contains('none') ? 'symbol' : (pic.getAttribute('data-picture') ?? 'title'),
 				layout: pic.getAttribute('data-drawn') ?? '',
 				words: (pic.textContent ?? '').replace(/\s+/g, ' ').trim(),
+				hue: pic.querySelector<HTMLElement>('[data-testid="tl-drawn"]')?.style.getPropertyValue('--h') ?? '',
 				cut: box.right > innerWidth + 1 || box.left < -1
 			}];
 		})
@@ -90,26 +96,61 @@ const kept = (page: Page): Promise<{ id: string; data: string }[]> =>
 			})
 	);
 
-const FOUND_PHOTO = path.resolve(__dirname, '../../static/store-examples/travel-stays-1.webp');
+const FOUND_PHOTO = path.resolve(__dirname, '../../static/store-examples/travel-stays-2.webp');
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#efe3cf;color:#2b2118;font-family:sans-serif}
 main{height:625px;padding:56px;box-sizing:border-box}b{display:block;font-size:190px;line-height:1;color:#8a3b1c}p{font-size:44px;margin:0}</style></head>
 <body><main><p>14 March</p><b>1879</b><p>Ulm, Germany</p></main></body></html>`;
 
-/** Two chats with the results new answers bring: a picture found on another site, and a page made for the answer. */
-async function storeNewResults(page: Page): Promise<{ found: string; made: string }> {
-	const [found, made, search, image, code]: string[] = Array.from({ length: 5 }, () => randomUUID());
+/** The image address answers neither with a picture nor with an error. */
+const NEVER_COMES = 'https://pictures.example.org/never-comes.webp';
+
+const COMPARISON = `Here is how the three compare:
+
+| Property | Oak | Laminate | Stone |
+|---|---|---|---|
+| Price per metre | 180 € | 45 € | 320 € |
+| Scratches | Can be sanded | Stay visible | Very rare |
+| Care | Oil twice a year | Wipe only | Seal once |
+
+For a kitchen that is used a lot, oak is a good middle way.`;
+
+/**
+ * Five chats with what new answers bring: a picture found on another site, a page made for the
+ * answer, a comparison, a found picture that never comes, and an answer that failed.
+ */
+async function storeNewResults(page: Page): Promise<{ found: string; made: string; compared: string; stuck: string; failed: string }> {
+	const [found, made, search, image, code, compared, stuck, stuckSearch, stuckImage, failed]: string[] = Array.from({ length: 10 }, () => randomUUID());
 	const answer = (reference: Record<string, string>, words: string): string =>
 		`${'```'}json\n${JSON.stringify(reference)}\n${'```'}\n\n${words}`;
 	const at = Math.floor(Date.now() / 1000) - 20;
 	await storeFinishedChats(page, [
 		{
-			id: found, title: 'Cabin at the lake', question: 'Show me a cabin at a lake', icon: 'search', category: 'general_knowledge', at,
-			answer: answer({ type: 'app_skill_use', embed_id: search, app_id: 'images', skill_id: 'search' }, 'This one stands right at the water.'),
+			id: failed, title: 'Opening hours of the pool', question: 'When does the swimming pool open on Sunday?', icon: 'search', category: 'general_knowledge',
+			at: at - 15, answer: 'chat.an_error_occured', embeds: []
+		},
+		{
+			id: stuck, title: 'Lighthouse in the north', question: 'Show me a lighthouse in the north', icon: 'search', category: 'general_knowledge', at: at - 10,
+			answer: answer({ type: 'app_skill_use', embed_id: stuckSearch, app_id: 'images', skill_id: 'search' }, 'The white lighthouse stands on the outermost rock.'),
+			embeds: [
+				{ id: stuckSearch, type: 'app_skill_use', appId: 'images', skillId: 'search',
+					content: { app_id: 'images', skill_id: 'search', status: 'finished', query: 'lighthouse in the north', provider: 'Example search', embed_ids: stuckImage, result_count: 1 } },
+				{ id: stuckImage, type: 'image_result', appId: 'images', skillId: 'search', parentId: stuckSearch,
+					content: { type: 'image_result', app_id: 'images', skill_id: 'search', title: 'Lighthouse in the north', status: 'finished',
+						image_url: NEVER_COMES, thumbnail_url: NEVER_COMES, source_page_url: 'https://example.org/lighthouses/1', source: 'example.org' } }
+			]
+		},
+		{
+			id: compared, title: 'Three worktops compared', question: 'Oak, laminate or stone for the kitchen?', icon: 'home', category: 'general_knowledge',
+			at: at - 5, answer: COMPARISON, embeds: []
+		},
+		{
+			id: found, title: 'Cabin in the mountains', question: 'Show me a cabin in the mountains', icon: 'search', category: 'general_knowledge', at,
+			answer: answer({ type: 'app_skill_use', embed_id: search, app_id: 'images', skill_id: 'search' }, 'This one stands right at the edge of the forest.'),
 			embeds: [
 				{ id: search, type: 'app_skill_use', appId: 'images', skillId: 'search',
-					content: { app_id: 'images', skill_id: 'search', status: 'finished', query: 'cabin at a lake', provider: 'Example search', embed_ids: image, result_count: 1 } },
+					content: { app_id: 'images', skill_id: 'search', status: 'finished', query: 'cabin in the mountains', provider: 'Example search', embed_ids: image, result_count: 1 } },
 				{ id: image, type: 'image_result', appId: 'images', skillId: 'search', parentId: search,
-					content: { type: 'image_result', app_id: 'images', skill_id: 'search', title: 'Cabin at the lake', status: 'finished',
+					content: { type: 'image_result', app_id: 'images', skill_id: 'search', title: 'Cabin in the mountains', status: 'finished',
 						image_url: 'https://pictures.example.org/cabin.webp', thumbnail_url: 'https://pictures.example.org/cabin-small.webp',
 						source_page_url: 'https://example.org/cabins/1', source: 'example.org' } }
 			]
@@ -121,8 +162,60 @@ async function storeNewResults(page: Page): Promise<{ found: string; made: strin
 				content: { type: 'code', app_id: 'code', skill_id: 'code', language: 'html', code: PAGE, filename: 'answer.html', status: 'finished' } }]
 		}
 	]);
-	return { found, made };
+	return { found, made, compared, stuck, failed };
 }
+
+/** What is wrong with a drawn comparison: too few things side by side, or a heading that does not stand above its column. */
+const tableProblems = (table: Element): string[] => {
+	const rows = [...table.querySelectorAll<HTMLElement>('.dp-row')].filter((row) => row.getClientRects().length > 0);
+	const wrong: string[] = [];
+	if (rows.length < 3) wrong.push(`${rows.length} rows`);
+	const names = [...(rows[0]?.querySelectorAll('.dp-cell') ?? [])];
+	if (names.length < 3) wrong.push(`${names.length} columns`);
+	if (rows[0] && getComputedStyle(rows[0]).backgroundColor !== 'rgba(0, 0, 0, 0)') wrong.push('a box behind the headings');
+	rows.slice(1).forEach((row, r) =>
+		[...row.querySelectorAll('.dp-cell')].forEach((cell, c) => {
+			const above = names[c]?.getBoundingClientRect();
+			const box = cell.getBoundingClientRect();
+			if (!above || Math.abs(above.left - box.left) > 1 || Math.abs(above.right - box.right) > 1) wrong.push(`row ${r + 1}, column ${c + 1} is not below its heading`);
+		})
+	);
+	return wrong;
+};
+
+interface FirstLooks {
+	titles: string[];
+	colours: string[];
+}
+
+/** From the next page load on: titles that became readable in a picture's place, and pictures whose colour changed (a waiting card has none). */
+async function noteFirstLooks(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const noted: FirstLooks = { titles: [], colours: [] };
+		const colour = new Map<string, string>();
+		(window as unknown as { firstLooks: FirstLooks }).firstLooks = noted;
+		const look = (): void => {
+			for (const pic of document.querySelectorAll('[data-testid="tl-card-pic"]')) {
+				const id = pic.closest('[data-card-id]')?.getAttribute('data-card-id');
+				const drawn = pic.querySelector<HTMLElement>('[data-testid="tl-drawn"]');
+				if (!id || !drawn) continue;
+				const now = drawn.style.getPropertyValue('--h') + drawn.style.getPropertyValue('--s');
+				const waits = drawn.classList.contains('dp-late');
+				if (!waits && colour.has(id) && colour.get(id) !== now) noted.colours.push(id);
+				if (!waits) colour.set(id, now);
+				const words = waits && drawn.querySelector('.dp-say');
+				if (words && Number(getComputedStyle(words).opacity) > 0.1) noted.titles.push(id);
+			}
+			requestAnimationFrame(look);
+		};
+		requestAnimationFrame(look);
+	});
+}
+const firstLooks = (page: Page): Promise<FirstLooks> =>
+	page.evaluate(() => {
+		const { titles, colours } = (window as unknown as { firstLooks: FirstLooks }).firstLooks;
+		return { titles: [...new Set(titles)], colours: [...new Set(colours)] };
+	});
 
 async function openTimeline(page: Page): Promise<void> {
 	await page.goto('/dev/timeline');
@@ -148,11 +241,20 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 	// The isolated stack has no way to other sites: the app's own image address answers with a photo.
 	const askedImages: string[] = [];
 	await own.route(/\/api\/v1\/image\?/, (route: Route) => {
-		askedImages.push(new URL(route.request().url()).searchParams.get('url') ?? '');
+		const asked = new URL(route.request().url()).searchParams.get('url') ?? '';
+		askedImages.push(asked);
+		if (asked === NEVER_COMES) return undefined;
 		return route.fulfill({ path: FOUND_PHOTO, contentType: 'image/webp', headers: { 'access-control-allow-origin': '*' } });
 	});
 	const reads: number[] = [];
+	/** From the second visit on, only the chat whose picture never came may ask for its messages again. */
+	let visit = 0;
+	const visitTimeline = async (): Promise<void> => {
+		visit += 1;
+		await openTimeline(own);
+	};
 	own.on('request', (r: Request) => {
+		if (visit > 1 && r.url().includes(results.stuck)) return;
 		if (/\/messages\/window/.test(r.url())) reads.push(Date.now());
 	});
 
@@ -164,7 +266,35 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 		await expect(picture(results.found).locator('.shot')).toHaveCSS('background-image', /\/api\/v1\/image\?.*cabin\.webp/, { timeout: 45_000 });
 		await expect(picture(results.found).getByTestId('tl-card-pic-source')).toHaveText('example.org');
 	};
+	const expectComparison = async (where: string): Promise<void> => {
+		await expect(picture(results.compared)).toHaveAttribute('data-drawn', 'table', { timeout: 45_000 });
+		const table = picture(results.compared).getByTestId('tl-drawn');
+		// The question fades out while the comparison comes in; afterwards only that one is there.
+		await expect(table, `one picture only: ${where}`).toHaveCount(1);
+		await expect(table).toHaveAttribute('data-layout', 'table');
+		expect(await table.evaluate(tableProblems), `the comparison: ${where}`).toEqual([]);
+	};
+	const expectNoEndlessWait = async (): Promise<void> => {
+		const drawn = picture(results.stuck);
+		await expect(drawn, 'a picture that never comes makes room for the answer').toHaveAttribute('data-picture', 'drawn', { timeout: 30_000 });
+		await expect(drawn).toContainText('white lighthouse');
+		expect(askedImages).toContain(NEVER_COMES);
+	};
+	const expectNoErrorText = async (where: string): Promise<void> => {
+		const card = picture(results.failed);
+		await expect(card, `an answer that failed: ${where}`).toHaveAttribute('data-picture', 'drawn', { timeout: 45_000 });
+		await expect(card).toContainText('swimming pool');
+		await expect(card).not.toContainText(/error/i);
+	};
 	const seen = new Map<string, Look>();
+	/** From the second visit on: the hue of every card of a project, for each visit and project. */
+	const laterHues = new Map<string, Map<string, string>>();
+	const scrollUp = async (): Promise<void> => {
+		await own.getByTestId('tl-scroll').evaluate((list: HTMLElement) => {
+			list.scrollTop -= list.clientHeight * 0.8;
+		});
+		await settled(own);
+	};
 	const waitForPictures = async (where: string): Promise<void> => {
 		const waiting = async (): Promise<string[]> =>
 			(await looks(own)).filter((l) => byId.has(l.id) && l.state === 'title').map((l) => byId.get(l.id)?.title ?? l.id);
@@ -174,6 +304,10 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 			const chat = byId.get(l.id);
 			if (!chat) continue;
 			seen.set(l.id, l);
+			if (visit > 1 && l.hue && chat.project) {
+				const key = `visit ${visit}, ${chat.project}`;
+				laterHues.set(key, (laterHues.get(key) ?? new Map<string, string>()).set(l.id, l.hue));
+			}
 			if (l.state === 'symbol') problems.push(`${where}: "${chat.title}" shows only a symbol`);
 			if (l.state === 'drawn' && !l.words) problems.push(`${where}: "${chat.title}" has an empty picture`);
 			if (l.cut) problems.push(`${where}: "${chat.title}" is cut off at the side`);
@@ -183,22 +317,26 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 		testInfo.attach(`${name}.png`, { body: await own.screenshot(), contentType: 'image/png' });
 
 	await test.step('a phone that signs in afresh', async () => {
-		await openTimeline(own);
+		await visitTimeline();
 		await shoot('phone-light-first-moment');
 		for (let screen = 0; screen < SCREENS; screen++) {
 			if (screen > 0) {
-				await own.getByTestId('tl-scroll').evaluate((list: HTMLElement) => {
-					list.scrollTop -= list.clientHeight * 0.8;
-				});
-				await settled(own);
+				await scrollUp();
 			}
-			if (screen === 0) await expectNewResults();
+			if (screen === 0) {
+				await expectNewResults();
+				await expectComparison('phone');
+				await expectNoErrorText('first visit');
+				await expectNoEndlessWait();
+			}
 			await waitForPictures(`phone, screen ${screen}`);
 			await shoot(`phone-light-${screen}`);
 		}
 	});
 	const most = Math.max(0, ...reads.map((at) => reads.filter((other) => other >= at && other < at + 1000).length));
 	const firstVisit = reads.length;
+	/** The most cards of one project on one screen, and the picture of that screen. */
+	const ofProject = { cards: 0, project: '', screen: '' };
 
 	await test.step('kept encrypted, and there on the next visit without asking again', async () => {
 		await expect.poll(async () => (await kept(own)).length, { timeout: 15_000 }).toBeGreaterThan(8);
@@ -210,29 +348,46 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 		}
 		expect(stored).not.toContain('heading');
 		reads.length = 0;
-		await openTimeline(own);
+		await noteFirstLooks(own);
+		await visitTimeline();
 		await expectNewResults();
 		await waitForPictures('phone, second visit');
+		await expectNoErrorText('second visit');
+		for (let screen = 1; screen < SCREENS_AGAIN; screen++) {
+			await scrollUp();
+			await waitForPictures(`phone, second visit, screen ${screen}`);
+		}
+		const { titles, colours } = await firstLooks(own);
+		// The picture that never came is not kept, so that one card may show its title first.
+		expect(titles.filter((id) => id !== results.stuck), 'a kept picture is there before its title could be read').toEqual([]);
+		expect(colours, 'cards that changed their colour').toEqual([]);
 	});
 	const secondVisit = reads.length;
 
 	await test.step('iPad, laptop and dark', async () => {
 		await own.emulateMedia({ colorScheme: 'dark' });
 		await waitForPictures('phone, dark');
+		await expectComparison('phone, dark');
 		await shoot('phone-dark');
 		for (const [device, size] of DEVICES) {
 			await own.setViewportSize(size);
 			for (const look of ['light', 'dark'] as const) {
 				await own.emulateMedia({ colorScheme: look });
-				await openTimeline(own);
+				await visitTimeline();
 				await waitForPictures(`${device}, ${look}`);
+				await expectComparison(`${device}, ${look}`);
 				await shoot(`${device}-${look}`);
+				const here = (await looks(own)).flatMap((l) => (l.state === 'drawn' && byId.get(l.id)?.project) || []);
+				for (const project of new Set(here)) {
+					const cards = here.filter((name) => name === project).length;
+					if (cards > ofProject.cards) Object.assign(ofProject, { cards, project, screen: `${device}-${look}` });
+				}
 			}
 		}
 	});
 
 	await testInfo.attach('card-pictures.json', {
-		body: JSON.stringify({ firstVisit, mostPerSecond: most, secondVisit, seen: [...seen.values()], problems }, null, 1),
+		body: JSON.stringify({ firstVisit, mostPerSecond: most, secondVisit, ofProject, seen: [...seen.values()], problems }, null, 1),
 		contentType: 'application/json'
 	});
 
@@ -252,6 +407,10 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 	expect(askedImages, 'the found picture comes through the app, never from the other site').toContain('https://pictures.example.org/cabin.webp');
 	expect(seen.size, 'many different chats were looked at').toBeGreaterThan(15);
 	expect(new Set([...seen.values()].map((l) => l.layout)).size, 'kinds of pictures').toBeGreaterThanOrEqual(4);
+	// The project decides the hue: at once when it was known with the first picture, else from the next visit on.
+	const differing = [...laterHues].filter(([, cards]) => new Set(cards.values()).size > 1).map(([where]) => where);
+	expect(Math.max(0, ...[...laterHues.values()].map((cards) => cards.size)), 'cards of one project compared on one visit').toBeGreaterThan(1);
+	expect(differing, 'cards of one project with different hues on the same visit').toEqual([]);
 	expect(most, 'reads of messages in one second').toBeLessThanOrEqual(MOST_PER_SECOND);
 	expect(secondVisit, 'reads of messages on the second visit').toBe(0);
 	await context.close();

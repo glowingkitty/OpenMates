@@ -11,10 +11,10 @@
  */
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { chatDB, chatSyncService } from '@repo/ui';
+import { isRawChatErrorMessage } from '@openmates/ui/src/components/chatHistoryFocusMerge';
 import { createImageUrlOwner } from '@openmates/ui/src/components/embeds/images/imageEmbedCrypto';
 import { resolveEmbed, resolveEmbedForOpen } from '@openmates/ui/src/services/embedResolver';
 import { MAX_WIDTH_PREVIEW_THUMBNAIL, proxyImage } from '@openmates/ui/src/utils/imageProxy';
-import { registerWorkspaceCacheClear } from '@openmates/ui/src/services/workspaceCacheLifecycle';
 import { embedsNewestFirst, isVisual, openEmbed, wordsOf, type AnswerMessage, type EmbedReader, type OpenedEmbed } from '../card/result';
 import type { CardPicture, DrawnPicture, TimelineCard } from '../core/types';
 import { answerPicture, questionPicture } from '../pictures/answer/answerPicture';
@@ -23,9 +23,10 @@ import { imageAddress, imageSource } from '../pictures/foundImage';
 import { loadPicture, type LoadedPicture, type PictureOwner } from '../pictures/real/realPicture';
 import { childIds } from '../pictures/results/fields';
 import { resultPicture } from '../pictures/results/resultPicture';
+import { onAccountChange } from './accountScope';
 import { chatLook } from './cards.svelte';
 import { latestMessages, queued } from './chatContent';
-import { keepPicture, keptPicture, type KeptPicture } from './pictureStore';
+import { keepPicture, keepTint, keptPicture, type KeptPicture } from './pictureStore';
 
 /** Distance to the view from which on a card is looked at: two screens. */
 const NEAR = '200% 0px';
@@ -41,6 +42,10 @@ const IMAGE_SEARCH = 'app:images:search';
 const FOUND = 6;
 /** Cards still near after everything was thrown away are looked at again. */
 const AFTER_CLEAR_MS = 1000;
+/** A kept visual that takes longer than this to load lets the title be read meanwhile. */
+const SLOW_MS = 1500;
+/** A picture that has not come by then is left for a later look; the answer is drawn meanwhile. */
+const COMES_MS = 8000;
 /** Failed looks at one state of a chat before it is left alone. */
 const TRIES = 3;
 /** A message shorter than this ("thanks a lot") does not take the place of a picture. */
@@ -48,6 +53,7 @@ const FEW_WORDS = 4;
 
 interface Entry {
 	chatId: string;
+	card: TimelineCard;
 	pointer: string | undefined;
 	running: boolean;
 	/** Changes with every new activity of the chat; then the picture is looked for again. */
@@ -62,6 +68,8 @@ interface Entry {
 	busy: AbortController | null;
 	/** Something arrived during the search. */
 	again: boolean;
+	/** A finished answer arrived that no search has read yet. */
+	answered: boolean;
 	owner: PictureOwner | null;
 	loaded: LoadedPicture | null;
 }
@@ -78,6 +86,8 @@ const drawn = new SvelteMap<string, Drawn>();
 const sent = new SvelteMap<string, Drawn>();
 /** Whether the last message of a chat is the person's own, once its messages were read here. */
 const lastOwn = new SvelteMap<string, boolean>();
+/** Chats whose picture is not kept here and has to be made first; only their title is read until then. */
+const unkept = new SvelteSet<string>();
 /** Addresses that came with a card (ideas) and that the browser could draw. */
 const ready = new SvelteSet<string>();
 /** Cards near the view whose picture came with the card. */
@@ -87,9 +97,17 @@ const entries = new Map<string, Entry>();
 let away: string[] = [];
 let generation = 0;
 
-/** Seed of a card's colour: its project, else the chat's category, else the chat. */
-export const tintOf = (card: TimelineCard): string =>
-	card.project?.id ?? chatLook(card.id)?.category ?? card.chatId ?? card.id;
+/** Seed of every chat's colour, decided with its first picture. It never changes in front of the eyes. */
+const tints = new Map<string, string>();
+
+/** Seed of a card's colour as far as it is known now: its project, else the chat's category, else the chat. */
+const tintOf = (card: TimelineCard): string => card.project?.id ?? chatLook(card.id)?.category ?? card.chatId ?? card.id;
+
+/** The seed for the next visit: a project or category that became known after the colour was decided counts then. */
+function nextTint(card: TimelineCard, chatId: string): string {
+	const decided = tints.get(chatId);
+	return card.project || !decided || decided === chatId ? tintOf(card) : decided;
+}
 
 /** The picture of a card, once it is here. Reads only: looking is started by `nearScreen`. */
 export function pictureOf(card: TimelineCard): ShownPicture | undefined {
@@ -100,11 +118,13 @@ export function pictureOf(card: TimelineCard): ShownPicture | undefined {
 	const real = waiting ? undefined : shown.get(card.chatId);
 	if (real) return real;
 	const words = waiting ?? drawn.get(card.chatId);
-	// The colour is put in here, so it is right as soon as the chat's category is known.
-	return words && { kind: 'text', drawn: { ...words, tint: tintOf(card) } };
+	return words && { kind: 'text', drawn: { ...words, tint: tints.get(card.chatId) ?? tintOf(card) } };
 }
 
-/** True when the chat ends with the person's own message, false when it is answered, undefined until known. */
+/** True when a card's title may stand in for its picture. Before that nobody knows whether one is kept. */
+export const titleStandsIn = (chatId: string): boolean => unkept.has(chatId);
+
+/** True when the chat ends with the person's own message, false when it is answered, undefined until known and when the answer failed. */
 export const lastIsQuestion = (chatId: string): boolean | undefined => lastOwn.get(chatId);
 
 const stateOf = (card: TimelineCard): string => `${card.time}:${card.state === 'running'}:${card.picture?.embedId ?? ''}`;
@@ -123,24 +143,38 @@ function clearAll(): void {
 		e.busy?.abort();
 		release(e);
 		e.settled = null;
+		e.answered = false;
 		e.tries = 0;
 	}
 	shown.clear();
 	drawn.clear();
 	sent.clear();
 	lastOwn.clear();
+	unkept.clear();
+	tints.clear();
 	ready.clear();
 	away = [];
-	// The same call also comes when the keys of a signed-in account have just been set up.
+	// The same call also comes when the keys of an account that signs in have just been set up.
 	setTimeout(() => {
 		entries.forEach(ask);
 		new Set(nearReady.values()).forEach((url) => void check(url));
 	}, AFTER_CLEAR_MS);
 }
-registerWorkspaceCacheClear(clearAll);
+
+/** The page learned whose it is: what is shown stays, and a look that was under way starts again. */
+function lookAgain(): void {
+	generation += 1;
+	for (const e of entries.values()) {
+		if (!e.busy) continue;
+		e.busy.abort();
+		ask(e);
+	}
+	new Set(nearReady.values()).forEach((url) => void check(url));
+}
+onAccountChange(clearAll, lookAgain);
 
 function ask(e: Entry): void {
-	if (e.near.size === 0 || e.settled === e.state) return;
+	if (e.near.size === 0 || (e.settled === e.state && !e.answered)) return;
 	if (e.busy) {
 		e.again = true;
 		return;
@@ -154,16 +188,21 @@ function ask(e: Entry): void {
 	});
 }
 
-/** True when the browser can really draw the address, so a broken picture never takes the place. */
-async function drawable(url: string): Promise<boolean> {
+/** True when the browser can really draw the address, so a broken picture never takes the place; undefined when it does not come. */
+async function drawable(url: string): Promise<boolean | undefined> {
 	const image = new Image();
 	image.src = url;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<undefined>((resolve) => {
+		timer = setTimeout(() => resolve(undefined), COMES_MS);
+	});
 	try {
-		await image.decode();
-		return true;
+		return await Promise.race([image.decode().then(() => true), late]);
 	} catch {
 		// The reason is not told by the browser; the caller reports it.
 		return false;
+	} finally {
+		clearTimeout(timer);
 	}
 }
 
@@ -183,6 +222,11 @@ const madeHere = (embed: OpenedEmbed): boolean => typeof embed.content.code === 
 
 const says = (p: Drawn | null | undefined): p is Drawn => !!p && !!(p.heading || p.rows?.length || p.figure || p.code);
 
+/** Beginning of the server's own sentence for an answer that failed (preprocessing_history.py). */
+const FAILED = 'The AI service encountered an error while processing your request.';
+/** What stands in place of an answer that failed is no answer: it never becomes a picture. */
+const failed = (content: string): boolean => isRawChatErrorMessage(content) || content.trimStart().startsWith(FAILED);
+
 type Real = { embed: OpenedEmbed; loaded: LoadedPicture; owner: PictureOwner };
 
 /** One look at one state of a chat. */
@@ -193,6 +237,8 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 	/** Something could not be read, or is still being made. */
 	let missing = false;
 	let asked = 0;
+	const { answered } = e;
+	e.answered = false;
 
 	const read: EmbedReader = async (id) => {
 		let embed = await resolveEmbed(id, { chatId, localOnly: true });
@@ -210,7 +256,9 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			const address = imageAddress(embed.content);
 			const found = address && proxyImage(address, MAX_WIDTH_PREVIEW_THUMBNAIL);
 			const loaded = (await loadPicture(embed, owner)) ?? (found ? { url: found, own: false } : undefined);
-			if (loaded && (await drawable(loaded.url))) return { embed, loaded, owner };
+			const draws = loaded && (await drawable(loaded.url));
+			if (loaded && draws) return { embed, loaded, owner };
+			missing ||= !!loaded && draws === undefined;
 			if (loaded?.own) URL.revokeObjectURL(loaded.url);
 			if (loaded) console.warn(`[timeline] A card's picture could not be drawn (${embed.kind})`);
 			return undefined;
@@ -254,6 +302,13 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 	};
 
 	const search = async (): Promise<void> => {
+		const version = Number((await chatDB.getChat(chatId))?.messages_v ?? 0);
+		const found = version > 0 ? await keptPicture(chatId, version) : undefined;
+		// The question that was kept is no picture of the answer that has just come.
+		const before = found && { ...found, current: found.current && !(answered && found.picture.unanswered) };
+		if (gone()) return;
+		if (!before?.current) unkept.add(chatId);
+		if (!tints.has(chatId)) tints.set(chatId, before?.picture.tint ?? tintOf(e.card));
 		if (e.running) {
 			const last = (await localMessages(chatId, 2)).filter((m) => !m.streaming).at(-1);
 			const words = last?.role === 'user' ? wordsOf(last.content) : '';
@@ -265,14 +320,17 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			if (picture || hasOne) return settle();
 		}
 
-		const version = Number((await chatDB.getChat(chatId))?.messages_v ?? 0);
-		const kept = version > 0 ? await keptPicture(chatId, version) : undefined;
-		if (gone()) return;
-		if (kept) lastOwn.set(chatId, kept.unanswered === true);
+		const kept = before?.current ? before.picture : undefined;
+		if (kept) {
+			if (kept.failed) lastOwn.delete(chatId);
+			else lastOwn.set(chatId, kept.unanswered === true);
+			if (kept.tint !== nextTint(e.card, chatId)) tintLater(e);
+		}
 		if (kept && 'drawn' in kept) {
 			showDrawn(kept.drawn);
 			return settle();
 		}
+		if (kept) setTimeout(() => gone() || unkept.add(chatId), SLOW_MS);
 		const pointers = [e.pointer, kept && 'real' in kept ? kept.real.embedId : undefined];
 		for (const id of new Set(pointers.filter((p): p is string => !!p))) {
 			const embed = await openEmbed(id, read);
@@ -280,6 +338,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			if (real) return gone() ? drop(real) : (showReal(real), settle());
 		}
 
+		unkept.add(chatId);
 		const latest = await latestMessages(chatId, signal);
 		if (gone()) return;
 		if (!latest) {
@@ -288,10 +347,13 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		}
 		const last = latest.messages.at(-1);
 		const unanswered = last?.role === 'user';
-		if (last) lastOwn.set(chatId, unanswered);
+		const noAnswer = last?.role === 'assistant' && failed(last.content);
+		if (noAnswer) lastOwn.delete(chatId);
+		else if (last) lastOwn.set(chatId, unanswered);
 		const keep = (picture: KeptPicture): void => {
 			if (missing || e.running || latest.version <= 0) return;
-			keepPicture(chatId, latest.version, unanswered ? { ...picture, unanswered } : picture).catch((error) =>
+			const tint = nextTint(e.card, chatId);
+			keepPicture(chatId, latest.version, { ...picture, tint, ...(unanswered ? { unanswered } : {}), ...(noAnswer ? { failed: noAnswer } : {}) }).catch((error) =>
 				console.warn('[timeline] A card picture could not be kept', error)
 			);
 		};
@@ -351,7 +413,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 
 		const newest = (role: AnswerMessage['role']): string =>
 			latest.messages
-				.filter((m) => m.role === role && !m.streaming)
+				.filter((m) => m.role === role && !m.streaming && !(role === 'assistant' && failed(m.content)))
 				.map((m) => wordsOf(m.content))
 				.findLast(Boolean) ?? '';
 		const [answer, question] = [newest('assistant'), newest('user')];
@@ -374,10 +436,22 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		await search();
 	} catch (error) {
 		missing = true;
-		if (!gone()) console.warn('[timeline] Looking for a card picture failed', error);
+		if (gone()) return;
+		unkept.add(chatId);
+		console.warn('[timeline] Looking for a card picture failed', error);
 	}
-	if (gone() || e.settled === state) return;
-	if (++e.tries >= TRIES) settle();
+	if (e.settled === state) return;
+	e.answered ||= answered;
+	if (gone()) return;
+	if (++e.tries >= TRIES) {
+		settle();
+		e.answered = false;
+	}
+}
+
+/** The project of a chat became known, or another one: its kept picture has that colour at the next visit. */
+function tintLater(e: Entry): void {
+	keepTint(e.chatId, nextTint(e.card, e.chatId)).catch((error) => console.warn('[timeline] The colour of a card could not be kept', error));
 }
 
 function drop(real: Real): void {
@@ -413,10 +487,12 @@ function left(e: Entry): void {
 
 /** Something of a chat arrived on this device: a card near the view may find its picture now. */
 function arrived(event: Event): void {
-	const detail = (event as CustomEvent<{ chat_id?: string } | undefined>).detail;
+	const detail = (event as CustomEvent<{ chat_id?: string; newMessage?: { role: string; status?: string } } | undefined>).detail;
 	const e = detail?.chat_id ? entries.get(detail.chat_id) : undefined;
 	if (!e) return;
 	if (e.open || (e.running && !sent.has(e.chatId))) e.settled = null;
+	// The card can be done before its answer is here, and an answer within the same second changes nothing on the card.
+	if (detail?.newMessage?.role === 'assistant' && detail.newMessage.status !== 'streaming') e.answered = true;
 	ask(e);
 }
 
@@ -470,6 +546,7 @@ export function nearScreen(
 		if (!e) {
 			e = {
 				chatId: now.chatId,
+				card: now,
 				pointer: undefined,
 				running: false,
 				state: '',
@@ -479,11 +556,13 @@ export function nearScreen(
 				tries: 0,
 				busy: null,
 				again: false,
+				answered: false,
 				owner: null,
 				loaded: null
 			};
 			entries.set(now.chatId, e);
 		}
+		e.card = now;
 		e.near.add(node);
 		away = away.filter((id) => id !== now.chatId);
 		if (e.state !== stateOf(now)) e.tries = 0;
@@ -511,7 +590,11 @@ export function nearScreen(
 			const same =
 				next.chatId === now.chatId && next.picture?.url === now.picture?.url && stateOf(next) === stateOf(now);
 			if (next.chatId !== now.chatId) leave();
+			const filed = next.chatId === now.chatId && next.project?.id !== now.project?.id;
 			now = next;
+			const e = next.chatId ? entries.get(next.chatId) : undefined;
+			if (e) e.card = next;
+			if (e && filed && e.settled) tintLater(e);
 			if (near && !same) enter();
 		},
 		destroy() {

@@ -1,8 +1,7 @@
 /**
- * The calm colour and page position of a drawn picture. The hue comes from the tint seed, so
- * chats of one project stay in one family of colours; which of its three hues, the shade and the
- * position come from the chat, so two neighbours of the same project still look different and a
- * card keeps its colour while its title, question and answer take turns.
+ * The calm colour and page position of a drawn picture. The hue comes from the tint seed (the
+ * project, else the category, else the chat), so what belongs together looks related. Shade and
+ * position come from the chat, so its neighbours still differ. What is drawn decides nothing.
  */
 import type { DrawnPicture } from '../core/types';
 
@@ -15,7 +14,7 @@ const PLACES: readonly PagePlace[] = ['middle', 'left', 'wide', 'right'];
 
 export interface PictureLook {
 	hue: number;
-	/** 0, 1 or 2: how strong the soft colour is. */
+	/** 0 to 3: how strong the soft colour is. */
 	shade: number;
 	place: PagePlace;
 }
@@ -34,9 +33,8 @@ export function lookOf(picture: DrawnPicture, chat?: string): PictureLook {
 		chat ?? [picture.layout, picture.heading, picture.figure, picture.code, picture.rows?.[0]?.cells.join(' ')].join('|')
 	);
 	return {
-		// one of three hues side by side: a project keeps its family, its cards differ
-		hue: HUES[(hash(picture.tint) + ((content >>> 4) % 3)) % HUES.length],
-		shade: content % 3,
+		hue: HUES[hash(picture.tint) % HUES.length],
+		shade: content % 4,
 		place: PLACES[(content >>> 8) % PLACES.length]
 	};
 }
