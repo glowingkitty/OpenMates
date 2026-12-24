@@ -50,12 +50,17 @@ const WITH_SKILL = [
 	'The [10:02](embed:late-train-p2A) is faster, but you change twice. Reserve a seat for Friday, those trains fill up.'
 ].join('\n\n');
 
+const train = (departure: string, arrival: string, duration: string, stops: number, total_price: string) => ({
+	origin: 'Lakeside Hbf', destination: 'Coast Hbf', departure: `2026-12-26T${departure}:00`, arrival: `2026-12-26T${arrival}:00`, duration, stops, total_price, currency: 'EUR'
+});
+const TRAINS = [train('09:14', '12:02', '2h 48m', 1, '39'), train('10:02', '12:31', '2h 29m', 2, '45'), train('11:14', '14:02', '2h 48m', 1, '39')];
+
 const at = Math.floor(Date.now() / 1000) - 900;
 const CHATS: FinishedChat[] = [
 	{ id: randomUUID(), title: 'Three worktops compared', question: 'Oak, laminate or stone for the worktop? We cook a lot.', icon: 'scale', category: 'maker_prototyping', answer: LONG, at, embeds: [] },
 	{
 		id: randomUUID(), title: 'Train to the coast', question: 'Which train takes us to the coast on Friday morning?', icon: 'train-front', category: 'general_knowledge', answer: WITH_SKILL, at: at + 60,
-		embeds: [{ id: SKILL_ID, type: 'app_skill_use', appId: 'travel', skillId: 'search_connections', content: { app_id: 'travel', skill_id: 'search_connections', query: 'Friday morning, to the coast', result_count: 3, status: 'finished' } }]
+		embeds: [{ id: SKILL_ID, type: 'app_skill_use', appId: 'travel', skillId: 'search_connections', content: { app_id: 'travel', skill_id: 'search_connections', query: 'Friday morning, to the coast', result_count: 3, results: TRAINS, status: 'finished' } }]
 	}
 ];
 
@@ -118,14 +123,39 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
 	});
 
-	await test.step('an answer made with a skill is only words', async () => {
+	await test.step('an answer made with a skill names what was used', async () => {
 		await open(skill);
 		await expect(answer).toContainText('The 10:02 is faster');
-		await expect(page.getByTestId('tl-msg-steps'), 'the line names the app').toHaveText(/^Used the Travel app$/i, { timeout: 30_000 });
+		await expect(page.getByTestId('tl-msg-steps'), 'the line names the app').toHaveText(/^\s*Used the Travel app\s*$/i, { timeout: 30_000 });
 		await expect(page.getByTestId('tl-chat').getByTestId('embed-preview'), 'no card of the skill').toHaveCount(0);
 		await expect(answer.locator('li'), 'no empty list points').toHaveCount(0);
 		// The app draws the blank line between two paragraphs as an empty one: exactly one, however much was taken out.
 		await expect(answer.locator('p'), 'two paragraphs with one blank line between them').toHaveText([/Three trains leave/, /^\s*$/, /The 10:02 is faster/]);
 		await looks(page, testInfo, 'skill-in-words');
+	});
+
+	await test.step('its line unfolds the steps and what they found', async () => {
+		await page.setViewportSize(SIZES[0][1]);
+		await settled(page);
+		const line = page.getByTestId('tl-steps-line');
+		await expect(line).toHaveAttribute('aria-expanded', 'false');
+		await expect(page.getByTestId('tl-step')).toHaveCount(0);
+		const top = async (): Promise<number> => (await line.boundingBox())?.y ?? -1;
+		const before = await top();
+		await line.click();
+		await expect(page.getByTestId('tl-step')).toHaveCount(1);
+		await expect(page.getByTestId('tl-step')).toContainText('Found 3 connections');
+		await expect(page.getByTestId('tl-step-found')).toContainText('09:14 – 12:02');
+		await expect(page.getByTestId('tl-step-found')).toContainText('2h 48m, 1 change');
+		await expect(page.getByTestId('tl-step-more')).toHaveText('+2');
+		expect(Math.abs((await top()) - before), 'the line stays where it was tapped').toBeLessThanOrEqual(1);
+		await looks(page, testInfo, 'steps-open');
+		await page.setViewportSize(SIZES[0][1]);
+		await page.getByTestId('tl-step-more').click();
+		await expect(page.getByTestId('tl-embed-full'), 'all results open').toBeVisible({ timeout: 30_000 });
+		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('tl-embed-full')).toHaveCount(0);
+		await line.click();
+		await expect(page.getByTestId('tl-step')).toHaveCount(0);
 	});
 });

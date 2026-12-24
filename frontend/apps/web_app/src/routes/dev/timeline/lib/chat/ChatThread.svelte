@@ -19,10 +19,12 @@
 	import type { AnswerSource } from '../card/answered';
 	import CardPic from '../timeline/CardPic.svelte';
 	import { setBarSmall } from '../input/inputState.svelte';
-	import { activityLine, appsUsed, helperChats, tellsSteps, type HelperChat } from './activity';
+	import { activityLine, appName, helperChats, tellsSteps, type HelperChat } from './activity';
 	import { loadOlder, retryThread, thread, type ThreadMessage } from './thread.svelte';
 	import MessageActions from './MessageActions.svelte';
 	import { S } from './strings';
+	import StepList from './StepList.svelte';
+	import { hasSteps, stepsOf, type StepRow } from './stepRows';
 	import ChatPicture from './ChatPicture.svelte';
 	import type { CardResult } from '../card/result';
 	import { picturesOf, shownWords, withoutPictures } from './words';
@@ -153,16 +155,29 @@
 
 	/** What was done for each answer, by message id. */
 	let lines = $state<Record<string, string>>({});
+	/** The same step by step, also while the answer is still being worked on. */
+	let steps = $state.raw<Record<string, StepRow[]>>({});
+	/** Changes when an answer names another step or ends, not with every word. */
+	const stepsKey = $derived(
+		thread.messages
+			.filter((m) => m.role === 'assistant')
+			.map((m) => `${m.id}:${m.streaming}:${m.thinking}:${m.content.split('embed_id').length}`)
+			.join()
+	);
 	$effect(() => {
+		void stepsKey;
+		void thread.embedTick;
 		const translate = $text;
 		const t = (key: string, values?: Record<string, string | number>): string => translate(key, values ? { values } : undefined);
-		const answers = thread.messages.filter((m) => m.role === 'assistant' && !m.streaming);
+		const told = untrack(() => thread.messages.filter((m) => m.role === 'assistant'));
 		let current = true;
-		for (const m of answers) {
-			appsUsed(m).then(
-				(apps) => {
-					const line = activityLine(apps, m.thinking, t);
-					if (current && line) lines[m.id] = line;
+		for (const m of told) {
+			stepsOf(m, (app) => appName(app, t)).then(
+				(rows) => {
+					if (!current) return;
+					const line = activityLine([...new Set(rows.map((r) => r.app))], m.thinking && !m.streaming, t);
+					if (line) lines[m.id] = line;
+					if (rows.length > 0) steps = { ...steps, [m.id]: rows };
 				},
 				(error: unknown) => console.error('[timeline/chat] reading the steps failed', error)
 			);
@@ -191,6 +206,12 @@
 		);
 		return () => (current = false);
 	});
+
+	/** Something unfolds by a tap: what is above it stays, the end is not followed. */
+	function letGo(): void {
+		opening = false;
+		stuckToEnd = false;
+	}
 
 	/** Earlier messages go above the shown ones, which stay where they are. */
 	let firstShown: string | undefined;
@@ -361,6 +382,17 @@
 		{/each}
 	{/snippet}
 
+	<!-- Its room is there from the start, so that it pushes nothing down later. -->
+	{#snippet stepsLine(m: ThreadMessage)}
+		{#if hasSteps(m)}
+			<div class="steps" data-testid="tl-msg-steps">
+				{#if steps[m.id]}<StepList steps={steps[m.id]} line={lines[m.id] ?? ''} chatId={thread.chatId ?? ''} live={m.streaming && !answers[m.id]} onToggle={letGo} />{/if}
+			</div>
+		{:else if tellsSteps(m)}
+			<p class="sk thought" data-testid="tl-msg-steps">{lines[m.id] ?? ''}</p>
+		{/if}
+	{/snippet}
+
 	{#each items as { id, message: m } (id)}
 		{#if !m}
 			<button
@@ -381,8 +413,7 @@
 			</div>
 		{:else if m.role === 'assistant'}
 			<div class="said">
-				<!-- Its room is there from the start, so that words read later push nothing down. -->
-				{#if tellsSteps(m) && !m.streaming}<p class="sk steps" data-testid="tl-msg-steps">{lines[m.id] ?? ''}</p>{/if}
+				{@render stepsLine(m)}
 				{#if answers[m.id]}
 					<div class="ai" data-testid="tl-msg-assistant" data-streaming={m.streaming}>
 						<ReadOnlyMessage
@@ -567,6 +598,9 @@
 		margin: 0;
 	}
 	.steps {
+		min-height: 40px;
+	}
+	.thought {
 		min-height: 20px;
 		min-height: 1lh;
 	}
