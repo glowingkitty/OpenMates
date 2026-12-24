@@ -171,3 +171,14 @@ test('only the sent files leave the draft', async () => {
 	await sent;
 	expect(input.attachments.map((a) => a.id)).toEqual(['two']);
 });
+
+test('a drawing that lands in the field while its message is leaving is not left behind with the words', async () => {
+	const first = underWay();
+	html = '<img data-att="one" style="opacity: 0;"> Make this brighter';
+	const sent = send();
+	await started(1);
+	html = '<img data-att="one" style=""> Make this brighter';
+	first.left();
+	expect(await sent).toBe(true);
+	expect(html).toBe('');
+});

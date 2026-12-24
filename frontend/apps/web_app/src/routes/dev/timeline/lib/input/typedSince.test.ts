@@ -25,6 +25,13 @@ test('a sent file goes with its words', () => {
 	expect(typedSince('<img data-att="a"> Look', '<img data-att="a"> Look. Then this')).toBe('. Then this');
 });
 
+test('a drawing that was still flying into the field when it was sent goes with its words', () => {
+	const drawing = (style: string): string => `<img src="blob:1" class="att drawn" data-att="a"${style}> Brighter`;
+	expect(typedSince(drawing(' style="opacity: 0;"'), drawing(' style=""'))).toBe('');
+	expect(typedSince(drawing(''), drawing(' style="opacity: 0;"'))).toBe('');
+	expect(typedSince(drawing(' style="opacity: 0;"'), `${drawing(' style=""')}. And here`)).toBe('. And here');
+});
+
 test('changed or replaced words are never dropped', () => {
 	expect(typedSince('Hello wor', 'Hello world')).toBe('Hello world');
 	expect(typedSince('Hello there', 'Hi there')).toBe('Hi there');

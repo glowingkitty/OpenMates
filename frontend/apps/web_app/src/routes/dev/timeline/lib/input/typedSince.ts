@@ -4,7 +4,9 @@
  */
 
 /** Browsers write a space at the end of a line as a hard one and turn it back with the next letter. */
-const plain = (html: string): string => html.replace(/&nbsp;|\u00a0/g, ' ');
+const spaces = (html: string): string => html.replace(/&nbsp;|\u00a0/g, ' ');
+/** How a picture looks is no words: a drawing is hidden until it has flown into the field (draw/handoff.ts). */
+const plain = (html: string): string => spaces(html).replace(/(<img\b[^>]*?) style="[^"]*"/g, '$1');
 /** The end of the last line: closing tags and the line break some browsers keep there. */
 const LINE_END = /(?:\s|<br>|<\/\w+>)+$/;
 const LINE_START = /^(?:\s|<br>|<\/\w+>|<div>\s*(?:<br>)?\s*<\/div>)+/;
