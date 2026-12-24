@@ -27,7 +27,9 @@ import re
 import sys
 from pathlib import Path
 
-DEFAULT_CHAT_MODEL = "claude-opus-5-5"
+if str(Path(__file__).resolve().parent) not in sys.path:  # imported as scripts.fable_guard by the tests
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from claude_weekly_model import OPUS_MODEL as DEFAULT_CHAT_MODEL  # noqa: E402 - sibling script, path line above
 STATE_DIR = Path(os.getenv("FABLE_GUARD_STATE", Path.home() / ".local/state/openmates/fable-guard"))
 SESSION_RE = re.compile(r"^[0-9A-Za-z_-]{1,80}$")
 FABLE_WORD_RE = re.compile(r"\bfable\b", re.IGNORECASE)

@@ -29,14 +29,14 @@ def _pushes():
 def test_codex_at_handover_floor_selects_claude(window):
     reading = {"known": True, window: {"used_percent": 99}}
     assert weekly.route("claude-sonnet-5-5", codex_reading=reading) == ("claude", "claude-sonnet-5-5")
-    assert weekly.route("claude-opus-5-5", codex_reading=reading) == ("claude", "claude-opus-5-5")
+    assert weekly.route("claude-opus-5-6", codex_reading=reading) == ("claude", "claude-opus-5-6")
 
 
 # contract-test: tooling
 def test_below_the_threshold_new_chats_keep_their_model():
     sent, notify = _pushes()
     assert weekly.update(69.9, RESETS, NOW, notify) == ""
-    assert weekly.new_chat_model("claude-opus-5-5", now=NOW) == "claude-opus-5-5"
+    assert weekly.new_chat_model("claude-opus-5-6", now=NOW) == "claude-opus-5-6"
     assert sent == []
 
 
@@ -46,15 +46,15 @@ def test_switch_turns_on_once_at_70_percent_with_one_push():
     assert weekly.update(70.0, RESETS, NOW, notify) == "on"
     assert weekly.update(74.0, RESETS, NOW + timedelta(minutes=5), notify) == ""
     assert len(sent) == 1 and "70%" in sent[0] and "Claude" in sent[0] and len(sent[0]) < 140
-    assert weekly.route("claude-opus-5-5", text="Fix the settings layout", now=NOW) == ("codex", "gpt-6.2-sol")
-    assert weekly.new_chat_model("claude-opus-5-5", now=NOW) == "claude-opus-5-5", "no Sonnet switch any more"
+    assert weekly.route("claude-opus-5-6", text="Fix the settings layout", now=NOW) == ("codex", "gpt-6.2-sol")
+    assert weekly.new_chat_model("claude-opus-5-6", now=NOW) == "claude-opus-5-6", "no Sonnet switch any more"
 
 
 # contract-test: tooling
 def test_owner_named_model_is_kept_while_the_switch_is_on():
     _, notify = _pushes()
     weekly.update(80.0, RESETS, NOW, notify)
-    assert weekly.new_chat_model("claude-opus-5-5", explicit_model=True, now=NOW) == "claude-opus-5-5"
+    assert weekly.new_chat_model("claude-opus-5-6", explicit_model=True, now=NOW) == "claude-opus-5-6"
 
 
 # contract-test: tooling
@@ -62,11 +62,11 @@ def test_switch_ends_at_the_reset_with_one_push():
     sent, notify = _pushes()
     weekly.update(75.0, RESETS, NOW, notify)
     after = RESETS + timedelta(minutes=3)
-    assert weekly.new_chat_model("claude-opus-5-5", now=after) == "claude-opus-5-5", "off at the reset time"
+    assert weekly.new_chat_model("claude-opus-5-6", now=after) == "claude-opus-5-6", "off at the reset time"
     assert weekly.update(2.0, after + timedelta(days=7), after, notify) == "off"
     assert weekly.update(3.0, after + timedelta(days=7), after + timedelta(minutes=5), notify) == ""
     assert len(sent) == 2 and "Claude" in sent[1] and len(sent[1]) < 110
-    assert weekly.route("claude-opus-5-5", text="anything", now=after) == ("codex", weekly.CODEX_MODEL)
+    assert weekly.route("claude-opus-5-6", text="anything", now=after) == ("codex", weekly.CODEX_MODEL)
 
 
 # contract-test: tooling
@@ -92,7 +92,7 @@ def test_task_topic_does_not_change_engine():
     weekly.update(85.0, RESETS, NOW, notify)
     for text in ("Security fix: rate limit login", "Chat key mismatch after sync", "decrypt fails on iOS",
                  "CVE-2026-1234 in pillow", "Encryption of drafts"):
-        assert weekly.route("claude-opus-5-5", text=text, now=NOW) == ("codex", weekly.CODEX_MODEL), text
+        assert weekly.route("claude-opus-5-6", text=text, now=NOW) == ("codex", weekly.CODEX_MODEL), text
     assert weekly.route("claude-sonnet-5-5", text="Rename a button", now=NOW) == ("codex", "gpt-6.2-sol")
 
 
@@ -100,7 +100,7 @@ def test_task_topic_does_not_change_engine():
 def test_explicit_choices_always_win():
     _, notify = _pushes()
     weekly.update(85.0, RESETS, NOW, notify)
-    assert weekly.route("claude-opus-5-5", explicit_model=True, text="x", now=NOW) == ("claude", "claude-opus-5-5")
+    assert weekly.route("claude-opus-5-6", explicit_model=True, text="x", now=NOW) == ("claude", "claude-opus-5-6")
     assert weekly.route("claude-fable-5-2", explicit_model=True, text="x", now=NOW) == ("claude", "claude-fable-5-2")
     assert weekly.route("gpt-6.2-astra", explicit_model=True, text="x", now=NOW) == ("codex", "gpt-6.2-astra")
     weekly.update(10.0, RESETS + timedelta(days=7), RESETS + timedelta(minutes=1), notify)
@@ -113,14 +113,14 @@ def test_reserve_threshold_preserves_named_models_and_voice():
     _, notify = _pushes()
     weekly.update(94.9, RESETS, NOW, notify)
     assert not weekly.reserve_active(NOW)
-    assert weekly.route("claude-opus-5-5", text="Review encryption", now=NOW)[0] == "codex"
+    assert weekly.route("claude-opus-5-6", text="Review encryption", now=NOW)[0] == "codex"
     weekly.update(95, RESETS, NOW, notify)
     assert weekly.reserve_active(NOW)
-    assert weekly.route("claude-opus-5-5", text="Review encryption", now=NOW)[0] == "codex"
+    assert weekly.route("claude-opus-5-6", text="Review encryption", now=NOW)[0] == "codex"
     assert weekly.reserve_active(NOW)
     assert weekly.needs_handoff("paused", NOW)
-    assert weekly.route("claude-opus-5-5", True, "Review encryption", NOW)[0] == "claude"
-    assert weekly.route("claude-opus-5-5", now=NOW, live_voice=True)[0] == "claude"
+    assert weekly.route("claude-opus-5-6", True, "Review encryption", NOW)[0] == "claude"
+    assert weekly.route("claude-opus-5-6", now=NOW, live_voice=True)[0] == "claude"
     assert not weekly.needs_handoff("voice", NOW, exemption="live-voice")
     assert not weekly.needs_handoff("named", NOW, exemption="owner-model")
     assert not weekly.reserve_active(RESETS)
@@ -137,3 +137,12 @@ def test_a_lower_reading_of_the_same_week_never_turns_the_switch_off():
     weekly.update(90.0, RESETS, NOW + timedelta(hours=2), notify)
     assert weekly.reserve_active(NOW + timedelta(hours=2)), "the reserve holds against a lower reading too"
     assert len(sent) == 1
+
+
+# contract-test: tooling
+def test_an_older_opus_id_runs_on_the_current_opus():
+    assert weekly.current_model("claude-opus-4-1") == weekly.OPUS_MODEL == "claude-opus-5-6"
+    assert weekly.new_chat_model("claude-opus-4-1") == weekly.OPUS_MODEL
+    assert weekly.route("claude-opus-4-1", explicit_model=True) == ("claude", weekly.OPUS_MODEL)
+    for other in ("claude-sonnet-5-5", "claude-fable-5-2", "claude-haiku-5-5", "gpt-6.2-sol"):
+        assert weekly.current_model(other) == other

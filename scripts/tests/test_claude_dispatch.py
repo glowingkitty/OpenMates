@@ -164,7 +164,7 @@ def test_launch_opens_persistent_remote_control_tab_with_opus_5_5_medium(monkeyp
     chat = command[command.index("--") + 1:]
     assert "--bg" not in chat, "background jobs retire after 8h idle and go offline in the app"
     assert chat[chat.index("--remote-control") + 1] == "title"
-    assert chat[chat.index("--model") + 1] == "claude-opus-5-5"
+    assert chat[chat.index("--model") + 1] == "claude-opus-5-6"
     assert chat[chat.index("--effort") + 1] == "medium"
     assert chat[-1] == "prompt\n\n" + dispatch.PUSH_RULE
     assert not any("attach" in call for call in calls)
@@ -178,10 +178,10 @@ def test_issue_chat_runs_on_opus_5_5_at_medium_effort(isolated_state, monkeypatc
     results = dispatch.dispatch_issues()
     assert results[0]["status"] == "launched"
     chat = calls[-1][calls[-1].index("--") + 1:]
-    assert chat[chat.index("--model") + 1] == "claude-opus-5-5"
+    assert chat[chat.index("--model") + 1] == "claude-opus-5-6"
     assert chat[chat.index("--effort") + 1] == "medium"
     logged = [json.loads(line) for line in dispatch.LAUNCH_LOG.read_text().splitlines()]
-    assert next(entry for entry in logged if entry["kind"] == "issue-launch")["model"] == "claude-opus-5-5"
+    assert next(entry for entry in logged if entry["kind"] == "issue-launch")["model"] == "claude-opus-5-6"
 
 
 # contract-test: tooling
@@ -292,7 +292,7 @@ def test_fable_env_override_for_issue_chats_fails_the_request_instead_of_launchi
 def test_no_launcher_default_is_fable():
     for name in ("DEFAULT_CHAT_MODEL", "CLAUDE_MODEL", "ISSUE_CLAUDE_MODEL"):
         assert not dispatch.is_fable(getattr(dispatch, name)), name
-    assert dispatch.DEFAULT_CHAT_MODEL == "claude-opus-5-5"
+    assert dispatch.DEFAULT_CHAT_MODEL == "claude-opus-5-6"
 
 
 # contract-test: supporting surface=tooling assertions=issue-reporting.automation.admin-dev-claude-chat
@@ -584,7 +584,7 @@ def _transcript(home, chat_id, cwd, effort):
     folder.mkdir(parents=True, exist_ok=True)
     lines = [{"type": "user", "cwd": str(cwd), "message": {"role": "user", "content": "hi"}},
              {"type": "assistant", "cwd": str(cwd), "effort": effort,
-              "message": {"model": "claude-opus-5-5", "content": []}}]
+              "message": {"model": "claude-opus-4-1", "content": []}}]  # an older Opus resumes on the current one
     (folder / f"{chat_id}.jsonl").write_text("\n".join(json.dumps(line) for line in lines))
 
 
@@ -598,7 +598,7 @@ def test_resume_keeps_the_chat_effort_capped_at_medium(tmp_path, monkeypatch, or
     tab = next(call for call in calls if "new-tab" in call)
     chat = tab[tab.index("--") + 1:]
     assert chat[chat.index("--effort") + 1] == resumed
-    assert chat[chat.index("--model") + 1] == "claude-opus-5-5"
+    assert chat[chat.index("--model") + 1] == "claude-opus-5-6"
 
 
 def _weekly_switch_on(monkeypatch, tmp_path):
@@ -622,9 +622,9 @@ def test_new_chats_go_to_codex_while_weekly_usage_is_high(tmp_path, monkeypatch)
     dispatch.launch_claude_chat("sec", "Security fix for the login rate limit")
     chat = calls[-1][calls[-1].index("--") + 1:]
     assert chat[chat.index("--model") + 1] == "gpt-6.2-sol"
-    dispatch.launch_claude_chat("named", "prompt", model="claude-opus-5-5", explicit_model=True)
+    dispatch.launch_claude_chat("named", "prompt", model="claude-opus-5-6", explicit_model=True)
     chat = calls[-1][calls[-1].index("--") + 1:]
-    assert chat[chat.index("--model") + 1] == "claude-opus-5-5", "a model the owner named is kept"
+    assert chat[chat.index("--model") + 1] == "claude-opus-5-6", "a model the owner named is kept"
 
 
 # contract-test: tooling
@@ -649,7 +649,7 @@ def test_resumed_chats_keep_their_model_while_weekly_usage_is_high(tmp_path, mon
     assert dispatch.resume_chat(chat_id, "continue", claude_home=tmp_path / "home", admitted=True) == "ok"
     tab = next(call for call in calls if "new-tab" in call)
     chat = tab[tab.index("--") + 1:]
-    assert chat[chat.index("--model") + 1] == "claude-opus-5-5"
+    assert chat[chat.index("--model") + 1] == "claude-opus-5-6"
 
 
 # contract-test: supporting surface=cli assertions=ai-test-users.debug.functional-errors-start-chats
@@ -729,7 +729,7 @@ def test_exhausted_codex_queues_even_for_force_and_alerts_once(monkeypatch):
 # contract-test: tooling
 def test_queued_claude_work_is_re_routed_under_reserve(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch.codex_chats, "usage", lambda **_: {"known": True, "weekly": {"used_percent": 97}})
-    dispatch.queue_launch("Security patch", "Work", "claude-opus-5-5", "medium", False, "full")
+    dispatch.queue_launch("Security patch", "Work", "claude-opus-5-6", "medium", False, "full")
     _weekly_switch_on(monkeypatch, tmp_path)
     dispatch.claude_weekly_model.update(96, datetime.now(timezone.utc) + timedelta(days=2))
     monkeypatch.setattr(dispatch, "codex_not_ready", lambda: "")
@@ -798,8 +798,8 @@ def test_codex_admission_uses_one_percent_floor(monkeypatch):
 def test_above_90_percent_new_chats_go_to_codex_and_wait_when_it_is_used_up(isolated_state, monkeypatch):
     monkeypatch.setattr(dispatch.codex_chats, "usage", lambda **_: {"known": True, "weekly": {"used_percent": 97}})
     dispatch.claude_weekly_model.update(96, datetime.now(timezone.utc) + timedelta(days=5), notify=lambda _: "")
-    assert dispatch.claude_weekly_model.route("claude-opus-5-5", text="fix the settings page")[0] == "codex"
-    assert dispatch.claude_weekly_model.route("claude-opus-5-5", text="encryption key rotation")[0] == "codex"
+    assert dispatch.claude_weekly_model.route("claude-opus-5-6", text="fix the settings page")[0] == "codex"
+    assert dispatch.claude_weekly_model.route("claude-opus-5-6", text="encryption key rotation")[0] == "codex"
     monkeypatch.setattr(dispatch, "codex_wait_reason", lambda **_: "Codex has no usage left")
     monkeypatch.setattr(dispatch, "_open_codex_tab", lambda *a, **kw: pytest.fail("no chat may start"))
     monkeypatch.setattr(dispatch, "_open_chat_tab", lambda *a, **kw: pytest.fail("no Claude chat either"))

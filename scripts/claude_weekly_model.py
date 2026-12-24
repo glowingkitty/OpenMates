@@ -23,7 +23,7 @@ CODEX_FLOOR = 1.0
 RESERVE_EXEMPT_ENV = "OPENMATES_CLAUDE_RESERVE_EXEMPT"
 SAME_WINDOW_SECONDS = 12 * 3600  # reset times of one weekly window wobble by about a minute
 SONNET_MODEL = "claude-sonnet-5-5"
-OPUS_MODEL = "claude-opus-5-5"
+OPUS_MODEL = "claude-opus-5-6"  # the one place that names the Opus version of coding chats
 CODEX_MODEL = "gpt-6.2-sol"
 STATE_NAME = "weekly-model.json"
 PUSH_CHAT_ID = "claude-weekly-model"
@@ -31,6 +31,11 @@ PUSH_TITLE = "Weekly model switch"
 PUSH_TIMEOUT = 90
 LOCAL_TZ = ZoneInfo("Europe/Berlin")
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def current_model(model: str) -> str:
+    """The model a chat runs on now: any versioned Opus id (an older transcript, pin or queue entry) means OPUS_MODEL."""
+    return OPUS_MODEL if model.startswith("claude-opus-") else model
 
 
 def state_path() -> Path:
@@ -139,6 +144,7 @@ def route(default: str, explicit_model: bool = False, text: str = "", now: datet
     """Select a model by owner choice and measured capacity before admission."""
     import owner_usage
 
+    default = current_model(default)
     codex_default = default.lower().startswith(("gpt-", "codex"))
     if live_voice:
         return "claude", SONNET_MODEL if codex_default else default
@@ -183,7 +189,7 @@ def queued_route(model: str, now: datetime | None = None, record: dict | None = 
 
 def new_chat_model(default: str, explicit_model: bool = False, now: datetime | None = None) -> str:
     """The Claude model a new Claude chat starts on (the switch now moves chats to Codex, not Sonnet)."""
-    return default
+    return current_model(default)
 
 
 def _when(resets: datetime) -> str:

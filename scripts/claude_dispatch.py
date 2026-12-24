@@ -22,7 +22,7 @@ Model policy: new work goes to Codex until it reaches the one-percent handover
 threshold. Claude is the fallback, subject to capacity, or runs when the owner
 names a Claude model. Live voice has separate admission rules.
 Codex chats run in zellij tabs like Claude chats and share the slot cap (scripts/codex_chats.py).
-Running and resumed chats keep their engine and model. Fable is much more
+Running and resumed chats keep their engine and model family (an older Opus resumes on the current one). Fable is much more
 expensive and runs only when a caller passes ``explicit_model=True`` for a user's
 explicit request (e.g. the voice connector's ``start_chat`` with model Fable);
 ``launch_claude_chat`` refuses it otherwise, including from environment overrides.
@@ -64,7 +64,7 @@ PROD_STATE_FILE = STATE_ROOT / "prod-errors-state.json"
 LAUNCH_LOG = STATE_ROOT / "launches.jsonl"
 PENDING_DIR = STATE_ROOT / "pending"  # chats waiting for a free slot (claude_idle_chats.py cap)
 ADMIT_TIMEOUT_SECONDS = 300
-DEFAULT_CHAT_MODEL = "claude-opus-5-5"
+DEFAULT_CHAT_MODEL = claude_weekly_model.OPUS_MODEL
 CLAUDE_MODEL = os.getenv("CLAUDE_DISPATCH_MODEL", DEFAULT_CHAT_MODEL)
 EFFORT_ORDER = ("low", "medium", "high", "xhigh", "max")
 MAX_EFFORT = "medium"  # owner, 2026-11-22: no chat runs above medium, whoever starts or resumes it
@@ -445,7 +445,7 @@ def resume_chat(chat_id: str, prompt: str, claude_home: Path | None = None, titl
     Used by scripts/worktree_wip.py to wake the owner of unfinished worktree work and by
     the chat lifecycle when a chat's wait is over (scripts/claude_chat_waiters.py). The
     chat keeps its history (`--resume`), its model (except Fable, which reopens on the
-    default) and its original effort, capped at MAX_EFFORT. It is never queued: with no
+    default, and an older Opus, which reopens on the current one) and its original effort, capped at MAX_EFFORT. It is never queued: with no
     free slot the caller retries on its next run.
     `admitted`: the caller (the lifecycle itself) already checked the cap of running
     chats; `admit` would start a second lifecycle cycle inside the first.
@@ -479,7 +479,7 @@ def resume_chat(chat_id: str, prompt: str, claude_home: Path | None = None, titl
             effort = effort or str(record.get("effort") or "")  # the chat's original effort
     if not cwd or not Path(cwd).is_dir():
         return f"its folder is gone ({cwd or 'unknown'})"
-    model = model if model.startswith("claude-") and not is_fable(model) else CLAUDE_MODEL
+    model = claude_weekly_model.current_model(model if model.startswith("claude-") and not is_fable(model) else CLAUDE_MODEL)
     why = None if admitted or force else admit_resume(chat_id)
     if why:
         return f"no free chat slot ({why})"
