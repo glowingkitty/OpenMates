@@ -251,9 +251,10 @@ test('timeline shell: one header, notices below it, dark look', async (
 		const before = await card.count();
 		// Watches every change: a new chat never looks finished before its first answer, and never untitled.
 		await page.evaluate(() => {
-			const seen = window as unknown as { __untitled?: boolean; __runningNames: string[] };
+			const seen = window as unknown as { __untitled?: boolean; __sounds?: boolean; __runningNames: string[] };
 			seen.__runningNames = [];
 			new MutationObserver(() => {
+				if (document.querySelector('.tl-notices')?.textContent?.includes('Sounds are on')) seen.__sounds = true;
 				for (const el of document.querySelectorAll('[data-testid="tl-card"]')) {
 					if (/Untitled chat|New chat/.test(el.textContent ?? '') || el.hasAttribute('data-name-unread')) seen.__untitled = true;
 					const name = el.getAttribute('data-state') === 'running' ? el.querySelector('h3')?.textContent?.trim() : undefined;
@@ -266,8 +267,13 @@ test('timeline shell: one header, notices below it, dark look', async (
 		await page.keyboard.insertText(withMockMarker('What is the capital of Germany?', 'chat_flow_capital'));
 		await page.getByTestId('tl-send').click();
 		await expect.poll(() => card.count(), { timeout: 30_000 }).toBeGreaterThan(before);
+		await page.waitForFunction(() => sessionStorage.getItem('openmates_e2e_notification_stack_ready') === 'true');
+		await page.evaluate(() => {
+			const detail = { notifications: [{ title: 'Report saved', message: 'Thank you', duration: 20_000 }] };
+			window.dispatchEvent(new CustomEvent('openmates:e2e:add-notifications', { detail }));
+		});
 		const notice = page.getByTestId('notification-stack');
-		await expect(notice).toBeVisible({ timeout: 90_000 });
+		await expect(notice).toBeVisible();
 		const place = await notice.evaluate((el: Element) => {
 			const box = el.getBoundingClientRect();
 			return { top: parseFloat(getComputedStyle(el).top), centre: box.left + box.width / 2 };
@@ -296,6 +302,10 @@ test('timeline shell: one header, notices below it, dark look', async (
 		const done = page.locator('[data-testid="tl-card"][data-state="done"]').first();
 		await expect(done).toBeAttached({ timeout: 90_000 });
 		await expect(done).not.toContainText(/Untitled chat|New chat/);
+		// The app's older hint about sounds does not belong here.
+		expect(await page.evaluate(() => (window as unknown as { __sounds?: boolean }).__sounds === true)).toBe(false);
+		// A green tick would claim an answer that may be missing.
+		await expect(page.getByTestId('tl-stage').locator('[data-testid="tl-card"] .tick')).toHaveCount(0);
 		expect(
 			await page.evaluate(() => (window as unknown as { __untitled?: boolean }).__untitled === true)
 		).toBe(false);
@@ -305,6 +315,19 @@ test('timeline shell: one header, notices below it, dark look', async (
 		expect(runningNames.some((name: string) => name.startsWith('What is the capital'))).toBe(true);
 		await expect(page.locator('[data-testid="tl-card"][data-name-unread]')).toHaveCount(0);
 		expect(unread).toEqual([]);
+	});
+
+	await test.step('no link leads to the unbuilt summary, night or call', async () => {
+		for (const link of ['day=day&summary=morning', 'day=day&summary=evening', 'day=night', 'day=morning', 'day=evening', 'day=day&call=1']) {
+			await page.goto(`/dev/timeline?${link}`);
+			await expect(card.first(), link).toBeVisible({ timeout: 60_000 });
+			await expect(page.getByTestId('tl-not-built'), link).toHaveCount(0);
+			await expect(page.getByTestId('tl-profile'), link).toBeVisible();
+			await expect(page.getByTestId('tl-mic'), link).toBeVisible();
+			await expect(page, link).not.toHaveURL(/summary=/);
+		}
+		await page.goto(TIMELINE);
+		await expect(card.first()).toBeVisible({ timeout: 60_000 });
 	});
 
 	await test.step('the conversation opens from its handle and closes again', async () => {
@@ -520,7 +543,7 @@ test('timeline shell: one header, notices below it, dark look', async (
 			await page.getByTestId('tl-more').click();
 			await page.getByTestId('tl-menu-report').click();
 			await expect(sheet).toBeVisible();
-			await notify({ title: 'Sounds are on', message: `Notice on the ${device}`, duration: 2_000 });
+			await notify({ title: 'Report saved', message: `Notice on the ${device}`, duration: 2_000 });
 			const notice = page.getByText(`Notice on the ${device}`);
 			await expect(notice).toBeAttached();
 			await expect(notice).toBeHidden();

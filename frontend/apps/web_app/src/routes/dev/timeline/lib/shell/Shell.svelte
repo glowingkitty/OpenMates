@@ -6,7 +6,7 @@
   `?theme=` and `?day=` in the URL); the place is mirrored in the URL for deep links.
 -->
 <script lang="ts">
-	import { onMount, type Component } from 'svelte';
+	import { onMount } from 'svelte';
 	import { Login } from '@repo/ui';
 	import { theme } from '@openmates/ui/src/stores/theme';
 	import { nav, go } from '../core/nav.svelte';
@@ -14,7 +14,8 @@
 	import { session, boot, loginSucceeded } from './session.svelte';
 	import { readUrl, writeUrl, pending, type Overrides } from './urlState';
 	import { projectList } from '../data/projectList.svelte';
-	import { startTimeline, timeline } from '../data/cards.svelte';
+	import { timeline } from '../data/cards.svelte';
+	import { startTimeline } from '../data/source';
 	import { VIEW_ITEMS } from './views';
 	import TopBar from './TopBar.svelte';
 	import Notices from './Notices.svelte';
@@ -35,17 +36,18 @@
 	import InputBar from '../input/InputBar.svelte';
 	import CallBar from '../call/CallBar.svelte';
 	import ConversationDrawer from '../conversation/ConversationDrawer.svelte';
+	import Handle from '../conversation/Handle.svelte';
 	import './shell.css';
+
+	/** Calls come with their own part (`tapCalls`); until it is here, no way leads to an empty call bar. */
+	const callParts = import.meta.glob<{ tapCalls?: boolean }>('../call/api.svelte.ts', { eager: true });
+	const calls = Object.values(callParts).some((part) => part.tapCalls);
 
 	// Read the link before any effect mirrors `nav` back into the URL (the page is client-only).
 	const overrides: Overrides = readUrl();
-
-	/** The handle belongs to the conversation area; until that part is here the shell shows its own. */
-	const handles: Partial<Record<string, { default: Component }>> = import.meta.glob<{ default: Component }>(
-		'../conversation/Handle.svelte',
-		{ eager: true }
-	);
-	const Handle = handles['../conversation/Handle.svelte']?.default;
+	// A link to a summary leads to the timeline until the summary is built.
+	if (nav.open?.kind === 'summary' && !SummaryCard) nav.open = null;
+	if (!calls) nav.inCall = false;
 
 	let width = $state(typeof window === 'undefined' ? 1280 : window.innerWidth);
 	let menuOpen = $state(false);
@@ -165,7 +167,7 @@
 		<div class="gate" data-testid="tl-checking"><p>Opening your timeline…</p></div>
 	{:else if session.phase === 'signedIn'}
 		<!-- An opened card or summary brings its own header with the back button. -->
-		{#if !nav.open || (nav.open.kind === 'summary' && !SummaryCard)}<TopBar onMenu={() => (menuOpen = true)} />{/if}
+		{#if !nav.open}<TopBar onMenu={() => (menuOpen = true)} />{/if}
 
 		{#if menuOpen}
 			<button class="veil" aria-label="Close the menu" data-testid="tl-menu-veil" onclick={() => (menuOpen = false)}></button>
@@ -189,7 +191,7 @@
 				
 					<!-- It stays below the night, so dusk falls over the cards. -->
 					<div class="under" inert={night}><TimelineView /></div>
-					{#if nav.dayPart === 'night'}<NightScreen />{/if}
+					{#if night}<NightScreen />{/if}
 			{:else if nav.view === 'months'}
 				<MonthsView />
 			{:else if nav.view === 'projects'}
@@ -209,25 +211,15 @@
 			{:else if nav.view === 'own'}
 				<OwnView />
 			{/if}
-			{#if nav.open?.kind === 'summary'}<div class="over"><SummaryScreen /></div>{/if}
+			{#if nav.open?.kind === 'summary' && SummaryCard}<div class="over"><SummaryScreen /></div>{/if}
 			<CardScreen />
 		</main>
 
 		<div class="bottom" data-testid="tl-bottom">
-			{#if Handle}
-				<Handle />
-			{:else}
-				<button
-					class="grab g2"
-					aria-label="Open the conversation"
-					onclick={() => (nav.drawer = !nav.drawer)}
-					data-testid="tl-handle"><i></i></button
-				>
-			{/if}
-			{#if nav.inCall}<CallBar />{:else}<InputBar />{/if}
+			<Handle />
+			{#if nav.inCall && calls}<CallBar />{:else}<InputBar />{/if}
 		</div>
-		<!-- Until the conversation is built, its note only shows after a tap on the handle. -->
-		{#if Handle || nav.drawer}<ConversationDrawer />{/if}
+		<ConversationDrawer />
 	{/if}
 </div>
 

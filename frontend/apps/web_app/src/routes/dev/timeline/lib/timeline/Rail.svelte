@@ -64,7 +64,7 @@
 	/** Three ticks per entry like the prototype while they fit; with many chats one per entry,
 	 * and beyond that only the day ticks, so the line never overflows its height. */
 	const perEntry = $derived(entries.length <= 50 ? [0, 1, 2] : [0]);
-	const ticks = $derived(entries.length <= 120 ? entries : entries.filter((e) => e.kind !== 'i'));
+	const ticks = $derived(entries.length <= 75 ? entries : entries.filter((e) => e.kind !== 'i'));
 
 	let open = $state(false);
 	$effect(() => {

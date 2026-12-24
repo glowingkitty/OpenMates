@@ -8,7 +8,8 @@
 	import { tick } from 'svelte';
 	import { go, nav } from '../core/nav.svelte';
 	import type { TimelineCard } from '../core/types';
-	import { loadOlder, timeline } from '../data/cards.svelte';
+	import { timeline } from '../data/cards.svelte';
+	import { loadOlder } from '../data/source';
 	import { dayLongLabel, monthKeyOf, monthLabel } from '../data/days';
 	import { pending } from '../shell/urlState';
 	import CardPic from '../timeline/CardPic.svelte';

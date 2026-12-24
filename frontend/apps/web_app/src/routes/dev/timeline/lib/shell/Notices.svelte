@@ -12,6 +12,8 @@
 	import { lineList } from '../timeline/lineList.svelte';
 
 	const CALL_KEY = 'voice-call';
+	/** The app's notice about its sounds: the timeline does not show the app's older notices. */
+	const SOUND_KEY = 'event-sound-notice';
 
 	const ofCall = $derived(
 		$notificationStore.notifications.some(
@@ -19,6 +21,12 @@
 		)
 	);
 	const held = $derived((sheet.open !== null || nav.drawer || lineList.open) && !ofCall);
+
+	const any = $derived($notificationStore.notifications.some((n) => !n.dedupeKeys?.includes(SOUND_KEY)));
+	$effect.pre(() => {
+		const there = $notificationStore.notifications.some((n) => n.dedupeKeys?.includes(SOUND_KEY));
+		if (there) notificationStore.removeNotificationsByDedupeKey(SOUND_KEY);
+	});
 
 	/** Notices whose own timer was stopped while they waited. */
 	const waiting = new Set<string>();
@@ -62,4 +70,4 @@
 	});
 </script>
 
-<div class="tl-notices" class:held data-testid="tl-notices" bind:this={box}><NotificationStack /></div>
+<div class="tl-notices" class:held class:none={!any} data-testid="tl-notices" bind:this={box}><NotificationStack /></div>

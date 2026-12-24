@@ -16,7 +16,7 @@ import type { ConsoleMessage, Page, TestInfo } from '@playwright/test';
 const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount, withMockMarker } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
-const { loginToTestAccount } = require('../helpers/chat-test-helpers');
+const { loginToTestAccount, sendMessage, startNewChat, waitForAssistantMessage } = require('../helpers/chat-test-helpers');
 
 const { email, password, otpKey } = getTestAccount();
 const LAPTOP = { width: 1280, height: 800 };
@@ -77,11 +77,13 @@ async function shoot(page: Page, testInfo: TestInfo, file: string): Promise<void
 	await testInfo.attach(`${file}.png`, { path, contentType: 'image/png' });
 }
 
-async function sendFromTimeline(page: Page, text: string): Promise<void> {
-	await page.getByTestId('tl-type').click();
-	await expect(page.getByTestId('tl-field')).toBeFocused();
-	await page.keyboard.insertText(text);
-	await page.getByTestId('tl-send').click();
+/** Every question gets a chat of its own; words typed on the timeline go on with the one conversation. */
+async function askInNewChat(page: Page, text: string, recording: string): Promise<void> {
+	await page.goto('/');
+	await startNewChat(page);
+	const testMockMarker = withMockMarker('', recording).trim();
+	await sendMessage(page, text, undefined, undefined, 'card-name', { testMockMarker });
+	await waitForAssistantMessage(page, { which: 'last', timeout: 60_000 });
 }
 
 // contract-test: tooling
@@ -97,9 +99,9 @@ test('a card without a readable name: the first message stands in, a fault stays
 	});
 	await page.setViewportSize(LAPTOP);
 	await loginToTestAccount(page);
+	await askInNewChat(page, QUESTION, 'chat_flow_capital');
 	await page.goto(TIMELINE);
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
-	await sendFromTimeline(page, withMockMarker(QUESTION, 'chat_flow_capital'));
 
 	const named = page.locator('[data-testid="tl-card"][data-state="done"]').filter({ hasText: 'Capital of Germany' });
 	await expect(named.first()).toBeVisible({ timeout: 120_000 });
@@ -120,9 +122,9 @@ test('a card without a readable name: the first message stands in, a fault stays
 	});
 
 	await test.step('an empty stored name reads as on the start page', async () => {
+		await askInNewChat(page, NAMELESS_QUESTION, 'manual_follow_up_hides_suggestions');
 		await page.goto(TIMELINE);
 		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
-		await sendFromTimeline(page, withMockMarker(NAMELESS_QUESTION, 'manual_follow_up_hides_suggestions'));
 		const sent = page
 			.locator('[data-testid="tl-card"][data-state="done"]')
 			.filter({ hasText: NAMELESS_BEGINNING });

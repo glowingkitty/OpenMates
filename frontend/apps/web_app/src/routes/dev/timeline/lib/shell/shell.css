@@ -292,33 +292,7 @@
 	}
 }
 
-/* handle above the bottom area */
-.tl-root .bottom > .grab {
-	display: grid;
-	place-items: center;
-	width: 90px;
-	height: 22px;
-	margin: 0 auto;
-	flex: none;
-	position: relative;
-	z-index: 5;
-	touch-action: none;
-}
-/* The three buttons' area (layer 22) reaches under the handle and would take its taps. */
-.tl-root .bottom:has(.bar) > .grab {
-	z-index: 23;
-}
-.tl-root .bottom > .grab i {
-	width: 40px;
-	height: 5px;
-	border-radius: 3px;
-	background: var(--mut);
-	opacity: 0.45;
-}
-.tl-root .bottom > .grab.g2 {
-	height: 18px;
-	margin-bottom: -14px;
-}
+/* the bottom area: handle, then the big button or the call bar */
 .tl-root .bottom {
 	flex: none;
 	position: relative;
@@ -373,6 +347,9 @@
 /* notices of the app (its own component, unchanged): below the header instead of over it */
 .tl-notices > .notification-stack.notification-stack {
 	top: max(74px, calc(env(safe-area-inset-top) + 58px));
+}
+.tl-notices.none {
+	display: none;
 }
 /* Held back while a sheet, the conversation or the line's list is open (Notices.svelte). */
 .tl-notices.held {

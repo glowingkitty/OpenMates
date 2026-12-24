@@ -9,7 +9,8 @@
 	import { onMount, tick } from 'svelte';
 	import { nav } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
-	import { timeline, sectionsOf, byUrgency, loadOlder, reloadProjects } from '../data/cards.svelte';
+	import { timeline, sectionsOf, byUrgency } from '../data/cards.svelte';
+	import { loadOlder, reloadProjects } from '../data/source';
 	import { pages, pageIndex, slideTo, swipe, type Page } from '../shell/pages.svelte';
 	import TimelineList from './TimelineList.svelte';
 	import Rail from './Rail.svelte';
@@ -17,6 +18,9 @@
 	import { withLatest } from './latest';
 	import { forYouCards, nextCards, summaryOf } from './parts';
 	import { nowOffset, scrollToEl, topIn } from './jump';
+	import { holdOf, nowTop, restore, type Hold } from './hold';
+	import { keepPlaces } from './keepPlaces';
+	import { scrolled } from './scrolled.svelte';
 	import { pending } from '../shell/urlState';
 	import { projectList } from '../data/projectList.svelte';
 	import type { TimelineSections } from '../core/types';
@@ -26,20 +30,28 @@
 	const list = $derived(pages());
 	const n = $derived(pageIndex(list));
 
-	function sectionsFor(p: Page): TimelineSections {
+	/** Someone reads further up than Now: the cards they passed keep their places. */
+	let reading = $state(false);
+	/** The past days as last shown. */
+	let places: TimelineSections['past'] = [];
+	const kept = (s: TimelineSections, keep: boolean): TimelineSections => (keep ? keepPlaces(s, places) : s);
+
+	function sectionsFor(p: Page, keep = false): TimelineSections {
 		if (p.id !== null) {
-			const base = sectionsOf(timeline.all.filter((c) => c.project?.id === p.id));
+			const base = kept(sectionsOf(timeline.all.filter((c) => c.project?.id === p.id)), keep);
 			return { ...withLatest(base), next: nextCards().filter((c) => c.project?.id === p.id) };
 		}
-		const { now, running, ...rest } = timeline.sections;
+		const { now, running, ...rest } = kept(timeline.sections, keep);
 		const plans = { next: nextCards(), forYou: forYouCards() };
-		// In the morning and evening the summary takes the place of the large card.
 		if (summaryOf(nav.dayPart)) {
 			return { ...rest, ...plans, running: now ? [...running, now].sort(byUrgency) : running };
 		}
 		return withLatest({ ...rest, ...plans, running, now });
 	}
-	const current = $derived(sectionsFor(list[n]));
+	const current = $derived(sectionsFor(list[n], reading));
+	$effect(() => {
+		places = current.past;
+	});
 	const closing = $derived(closingOf(current, list[n].id === null, nav.dayPart));
 	const showNeighbours = $derived(swipe.dragging || swipe.animating);
 	const visible = $derived(
@@ -64,9 +76,23 @@
 
 	const clamp = (v: number): number => Math.max(0, Math.min(1, v));
 
+	/** Rounding of scroll positions; more than this is a move by the person. */
+	const AT_NOW_PX = 4;
+	/** The list rests at Now. Only scrolling changes this, not cards that grow or arrive. */
+	let atNow = true;
+
+	function measure(): void {
+		if (!sc || !placed) return;
+		const now = nowTop(sc, lap);
+		const y = sc.scrollTop;
+		atNow = now !== null && Math.abs(y - now) <= AT_NOW_PX;
+		reading = now !== null && y < now - AT_NOW_PX;
+	}
+
 	function fx(): void {
 		frame = 0;
 		if (!sc) return;
+		measure();
 		const y = sc.scrollTop;
 		const H = sc.clientHeight;
 		const lastDay = sc.querySelector('.dg:last-of-type');
@@ -79,6 +105,7 @@
 		// Next comes forward while it scrolls into view (prototype `--n`).
 		const nextH = sc.querySelector('h2[data-day="next"]');
 		if (nextH) sc.style.setProperty('--n', clamp((y + H - topIn(sc, nextH) - 40) / 320).toFixed(3));
+		scrolled.far = nowH !== null && nt - y > 330;
 		toPast = pb > 0 && nt - y > 250 && pb - y < 60;
 		nowAbove = y > hb - 90;
 		toNow = y + H < nt + 110 || nowAbove;
@@ -105,36 +132,28 @@
 	}
 
 	// --- keep the view still when older chats are added above ---
-	let anchor: { id: string; top: number } | null = null;
+	let hold: Hold | null = null;
 	$effect.pre(() => {
 		void current;
 		if (!sc || !placed) return;
-		const y = sc.scrollTop;
-		const first = [...sc.querySelectorAll<HTMLElement>('[data-card-id]')].find(
-			(el) => topIn(sc as HTMLElement, el) >= y
-		);
-		anchor = first?.dataset.cardId ? { id: first.dataset.cardId, top: topIn(sc, first) - y } : null;
+		if (frame) measure();
+		hold = holdOf(sc, atNow);
 	});
 	$effect(() => {
 		void current;
-		if (sc && placed && !moved) {
+		if (sc && placed && pending.at) {
 			void placeAtNow();
 			return;
 		}
-		if (!sc || !anchor) return;
-		const a = anchor;
-		anchor = null;
-		const el = sc.querySelector(`[data-card-id="${CSS.escape(a.id)}"]`);
-		if (el) sc.scrollTop = topIn(sc, el) - a.top;
+		const was = hold;
+		hold = null;
+		if (!sc || was?.sc !== sc) return;
+		restore(was, lap);
 		onScroll();
 	});
 
-	// --- first placement: Now at the top of the view (prototype `toDay`: 20 px) ---
 	let placed = $state(false);
-	/** Until the user moves, Now stays in place while sync adds chats above it. */
-	let moved = false;
 	const userMoves = (): void => {
-		moved = true;
 		pending.at = null;
 	};
 	async function placeAtNow(): Promise<void> {
@@ -158,7 +177,7 @@
 	$effect(() => {
 		const p = nav.project;
 		if (lastProject !== undefined && p !== lastProject) {
-			moved = false;
+			reading = false;
 			void placeAtNow();
 		}
 		lastProject = p;
@@ -211,6 +230,7 @@
 	onMount(() => () => {
 		if (frame) cancelAnimationFrame(frame);
 		if (dateTimer) clearTimeout(dateTimer);
+		scrolled.far = false;
 	});
 </script>
 

@@ -8,6 +8,7 @@
   card that is also on a neighbour page during a swipe is never named twice.
 -->
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import type { TimelineCard, TimelineSections } from '../core/types';
 	import { nav, openCard, openChatOf } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
@@ -16,8 +17,10 @@
 	import { closingOf } from './closing';
 	import { QuietSection, SummaryCard, forYouError, nextError, summaryOf } from './parts';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
-	import { timeline, loadOlder } from '../data/cards.svelte';
+	import { timeline } from '../data/cards.svelte';
+	import { loadOlder } from '../data/source';
 	import { dayLabel, dayLongLabel } from '../data/days';
+	import { longRows, titleMeasure } from './titleLines';
 
 	let {
 		sections,
@@ -28,6 +31,21 @@
 
 	const summary = $derived(all ? summaryOf(nav.dayPart) : null);
 	const has = $derived(new Set(closingOf(sections, all, nav.dayPart).map((h) => h.key)));
+
+	/** Between the two cards of a row (timeline.css `.g`). */
+	const GAP = { phone: 12, lap: 24 };
+	let width = $state(0);
+	let root: HTMLDivElement | undefined = $state();
+	let fonts = $state(0);
+	onMount(() => {
+		// Titles are measured again once the page's font is there.
+		void document.fonts.ready.then(() => (fonts += 1));
+	});
+	const measure = $derived.by(() => {
+		void fonts;
+		return root ? titleMeasure(getComputedStyle(root).fontFamily) : null;
+	});
+	const cell = $derived((width - (lap ? GAP.lap : GAP.phone)) / 2);
 
 	/**
 	 * No names while something is open: the opened card's screen carries its own (two live ones
@@ -55,7 +73,8 @@
 			{#if c.project}<ProjectIcon icon={c.project.icon} category={c.project.category} />{/if}
 			<div><h3>{c.title}</h3></div>
 			{#if c.state === 'done'}
-				<span class="tick"><Glyph name="ck" size={12} width={3} /></span>
+				<!-- No tick: whether the last question has its answer is not known here. The room stays, so titles wrap the same. -->
+				<span class="unmarked"></span>
 			{:else if c.state === 'needs_you'}
 				<i class="qm">?</i>
 			{:else}
@@ -65,7 +84,7 @@
 	</button>
 {/snippet}
 
-<div class="tlv">
+<div class="tlv" bind:this={root} bind:clientWidth={width}>
 	<div class="older" data-testid={current ? 'tl-older' : undefined}>
 		{#if timeline.complete}
 			<span></span>
@@ -82,10 +101,10 @@
 			data-day={day.dayKey}
 			data-label={dayLongLabel(day.cards[0].time)}
 			style:--rows={Math.ceil(day.cards.length / 2)}
+			style:--long={measure && width ? longRows(day.cards, cell, measure) : 0}
 		>
 			<h2>
-				<span class="hi"><Glyph name="dn2" size={14} /></span>
-				{day.label}
+				<span class="hi"><Glyph name="dn2" size={19} /></span>{day.label}
 			</h2>
 			<div class="g">
 				{#each day.cards as c (c.id)}{@render small(c, true)}{/each}
@@ -95,7 +114,7 @@
 
 	{#if sections.running.length > 0}
 		<h2 class="big runh" data-day="running" data-label="Running">
-			<span class="hi"><Glyph name="rn" size={18} /></span> Running
+			<span class="hi"><Glyph name="rn" size={19} /></span>Running
 		</h2>
 		<div class="g run">
 			{#each sections.running as c (c.id)}{@render small(c, false)}{/each}
@@ -104,10 +123,9 @@
 
 	<h2 class="big nowh" class:withhero={!!sections.now} data-day="now" data-label="Now">
 		{#if summary}
-			<span class="hi"><Glyph name={summary === 'morning' ? 'cf' : 'su'} size={19} /></span>
-			{summary === 'morning' ? 'Good morning' : 'Good evening'}
+			<span class="hi"><Glyph name={summary === 'morning' ? 'cf' : 'su'} size={19} /></span>{summary === 'morning' ? 'Good morning' : 'Good evening'}
 		{:else}
-			<span class="hi"><Glyph name="nw" size={18} /></span> Now
+			<span class="hi"><Glyph name="nw" size={19} /></span>Now
 		{/if}
 	</h2>
 	{#if summary && SummaryCard}
@@ -135,7 +153,6 @@
 							<p class="ni"><i class="qm">?</i> Needs your input</p>
 						{:else if c.state === 'done'}
 							<p class="w">
-								<span class="tick"><Glyph name="ck" size={11} width={3} /></span>
 								{c.line ?? dayLabel(c.time)}
 							</p>
 						{:else}
@@ -164,14 +181,14 @@
 	{/if}
 	{#if has.has('quiet') && QuietSection}
 		<h2 class="big" data-day="quiet" data-label="Quiet hours">
-			<span class="hi"><Glyph name="mo" size={19} /></span> Quiet hours
+			<span class="hi"><Glyph name="mo" size={19} /></span>Quiet hours
 		</h2>
 		<QuietSection />
 	{/if}
 
 	{#if has.has('next')}
 		<h2 class="big" data-day="next" data-label="Next">
-			<span class="hi"><Glyph name="nt" size={19} /></span> Next
+			<span class="hi"><Glyph name="nt" size={19} /></span>Next
 		</h2>
 		{#if all && nextError()}<p class="status" role="alert" data-testid={current ? 'tl-next-error' : undefined}>{nextError()}</p>{/if}
 		<div class="g nx">
@@ -181,7 +198,7 @@
 
 	{#if has.has('foryou')}
 		<h2 class="big" data-day="foryou" data-label="For you">
-			<span class="hi"><Glyph name="sp" size={19} /></span> For you
+			<span class="hi"><Glyph name="sp" size={19} /></span>For you
 		</h2>
 		{#if forYouError()}<p class="status" role="alert" data-testid={current ? 'tl-foryou-error' : undefined}>{forYouError()}</p>{/if}
 		<div class="g fy">
