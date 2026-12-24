@@ -173,6 +173,11 @@ async def preview_new_device_login(
             longitude=longitude,       # Pass explicit longitude
             location_name=location_name, # Pass location name string
             is_localhost=is_localhost, # Pass localhost flag
+            year="2026",
+            month="12",
+            day="24",
+            time="14:05",
+            timezone_name="CET",
             user_id_for_log="preview"  # Indicate this is for preview logging
         )
 

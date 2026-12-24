@@ -12,10 +12,14 @@ import re
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from lxml import html as lxml_html
 
+from backend.core.api.app.routes import email as email_routes
 from backend.core.api.app.services.email.html_processor import process_brand_name
 from backend.core.api.app.services.email.renderer import render_mjml_template
+from backend.core.api.app.services.email_template import EmailTemplateService
 from backend.core.api.app.services.translations import TranslationService
 
 
@@ -79,3 +83,14 @@ def test_every_email_renders_complete_and_readable_without_pictures(sample: dict
     for button in document.xpath('//a[contains(concat(" ", @class, " "), " btn ")]'):
         assert button.text_content().strip()
         assert all(image.get("alt") == "" for image in button.iter("img"))
+
+
+# contract-test: supporting surface=rest_api assertions=notifications.content.privacy-boundary
+@pytest.mark.parametrize("path", [route.path for route in email_routes.router.routes])
+def test_every_email_preview_page_opens(path: str) -> None:
+    app = FastAPI()
+    app.include_router(email_routes.router)
+    app.state.email_template_service = EmailTemplateService(None)
+    response = TestClient(app).get(path, params={"lang": "de"})
+    assert response.status_code == 200, response.text
+    assert "<html" in response.text
