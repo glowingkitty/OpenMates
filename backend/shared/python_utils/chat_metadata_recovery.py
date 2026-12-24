@@ -171,18 +171,19 @@ async def persist_generated_metadata(*, request: Any, task_id: str, stage: str,
                 logger.warning("Metadata persistence connection cleanup unavailable")
 
 
-async def title_belongs_to_person(chat_id: str) -> bool:
+async def title_belongs_to_person(chat_id: str, *, unknown: bool = True) -> bool:
     """Whether a finished answer must leave this chat's title alone.
 
     Reads only the yes/no mark that an explicit rename sets, never a title. When the
-    row cannot be read nobody knows who wrote the title, so it is left alone.
+    row cannot be read nobody knows who wrote the title, so it is left alone. A first
+    answer passes ``unknown=False``: a chat not stored yet still gets its first title.
     """
     from backend.core.api.app.services.directus import DirectusService
 
     directus = DirectusService()
     try:
         row = await directus.chat.get_chat_metadata(chat_id, admin_required=True, fields="id,title_is_manual")
-        return row is None or bool(row.get("title_is_manual"))
+        return unknown if row is None else bool(row.get("title_is_manual"))
     finally:
         await directus.close()
 

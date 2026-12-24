@@ -243,6 +243,31 @@ impl Client {
                 .is_some_and(|row| row["title_v"].as_u64() == Some(0))
     }
 
+    /// Adds the chat's present title and its version to a turn's message, as the
+    /// web sender does. With the title the server keeps one that still fits
+    /// instead of writing a new one after every answer; with the version a
+    /// device drops a generated title when the person renamed the chat meanwhile.
+    ///
+    /// A title this device cannot read is left out and never stops the message.
+    pub(in crate::client) fn add_turn_title(&self, id: &str, key: &[u8; 32], message: &mut Value) {
+        let Some((row, version)) = self
+            .chats
+            .get(id)
+            .and_then(|row| Some((row, row["title_v"].as_u64()?)))
+        else {
+            return;
+        };
+        message["current_chat_title_v"] = json!(version);
+        if version == 0 {
+            return;
+        }
+        if let Ok(title) = super::sync::decrypt_optional(row, "encrypted_title", key)
+            && !title.is_empty()
+        {
+            message["current_chat_title"] = json!(title);
+        }
+    }
+
     /// Project context, encrypted user message, inference request and payload
     /// of a turn. `bound_project` describes the compatibility path. An admitted
     /// Project's private context is loaded only after durable Focus activation.
@@ -284,12 +309,17 @@ impl Client {
         } = stage;
         let master = self.master_capability()?;
         let has_title = self.turn_chat_has_title(id, new_chat);
-        let mut project_context = Plain::new(if project_admission.is_some() || deferred_project_context.is_some()
-            || (new_chat && !bound_project) || !wait_ai {
-            json!({})
-        } else {
-            self.active_project_context(id, &prepared.text).await?
-        });
+        let mut project_context = Plain::new(
+            if project_admission.is_some()
+                || deferred_project_context.is_some()
+                || (new_chat && !bound_project)
+                || !wait_ai
+            {
+                json!({})
+            } else {
+                self.active_project_context(id, &prepared.text).await?
+            },
+        );
         // Ask first Project Memories join the personal catalog under its bounds.
         if let Some(Value::Array(project_rows)) = project_context
             .as_object_mut()
@@ -312,11 +342,17 @@ impl Client {
         let mut inference = Plain::new(
             json!({"chat_id":id,"client_capabilities":[],"is_incognito":false,"message":{"message_id":message,"chat_id":id,"role":"user","sender_name":"User","status":"sent","content":prepared.text,"created_at":created,"chat_has_title":has_title},"turn_id":turn,"recovery_public_key":recovery.public_key,"chat_key_version":1,"custom_memory_documents":[],"app_settings_memories_metadata":memory_metadata,"project_focus_candidates":projects.as_slice()}),
         );
+        if has_title {
+            self.add_turn_title(id, key, &mut inference["message"]);
+        }
         if let Some(admission) = project_admission {
             inference["explicit_project_activation"] = admission["activation"].clone();
             inference["client_context_pending"] = json!(true);
             inference["client_context_request_id"] = admission["request_id"].clone();
-            inference.as_object_mut().ok_or(Error::Protocol)?.remove("project_focus_candidates");
+            inference
+                .as_object_mut()
+                .ok_or(Error::Protocol)?
+                .remove("project_focus_candidates");
         }
         if let Some(request_id) = deferred_project_context {
             inference["client_context_pending"] = json!(true);

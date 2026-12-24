@@ -62,3 +62,15 @@ def test_only_the_yes_no_mark_decides_whose_title_it_is(monkeypatch, row, kept):
     assert asyncio.run(chat_metadata_recovery.title_belongs_to_person("chat")) is kept
     assert directus.chat.fields == "id,title_is_manual"
     assert directus.closed
+
+
+# contract-test: supporting surface=rest_api assertions=chats.title.person-wins
+@pytest.mark.parametrize(("row", "kept"), [
+    (None, False),  # not stored yet: the first title may still be written
+    ({"id": "chat", "title_is_manual": True}, True),  # named while the first answer ran
+])
+def test_a_first_answer_respects_a_name_given_meanwhile(monkeypatch, row, kept):
+    import backend.core.api.app.services.directus as directus_module
+
+    monkeypatch.setattr(directus_module, "DirectusService", lambda: _Directus(row))
+    assert asyncio.run(chat_metadata_recovery.title_belongs_to_person("chat", unknown=False)) is kept

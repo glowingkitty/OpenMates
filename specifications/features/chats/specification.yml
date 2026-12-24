@@ -270,8 +270,9 @@ assertions:
   type: behavior
   must: A title the person wrote is never changed by a generated title, on any device and however far the
     conversation moves on. The server keeps only a yes/no mark that an explicit rename sets, never a readable
-    title. When that mark cannot be read, the existing title stays. A title nobody renamed may still be updated
-    when the topic changes.
+    title. When that mark cannot be read, the existing title stays. A name given while the first answer is still
+    running stays as well. A title nobody renamed may still be updated when the topic changes, and stays while
+    it still fits, also for spoken follow-ups.
   depends_on: [examples.short_chat_title]
 - id: chats.offline-outbox.ordered-replay
   type: invariant

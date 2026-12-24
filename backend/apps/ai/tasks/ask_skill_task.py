@@ -5763,13 +5763,17 @@ async def _async_process_ai_skill_ask_task(
             generated_job_title = (
                 postprocessing_result.updated_chat_title or early_chat_metadata.get("title") or preprocessing_result.title
             )
-            if (generated_job_title and request_data.chat_has_title
-                    and not any(getattr(request_data, flag, False) for flag in ("is_external", "is_incognito", "is_anonymous"))
-                    and await title_belongs_to_person(request_data.chat_id)):
+            # Also on the first answer: the person may have named the chat while it ran.
+            title_is_theirs = bool(
+                generated_job_title
+                and not any(getattr(request_data, flag, False) for flag in ("is_external", "is_incognito", "is_anonymous"))
+                and await title_belongs_to_person(request_data.chat_id, unknown=request_data.chat_has_title)
+            )
+            if title_is_theirs:
                 logger.info(f"[Task ID: {task_id}] Keeping the title the person wrote")
                 postprocessing_result.updated_chat_title = generated_job_title = None
             final_generated_title = postprocessing_result.updated_chat_title or (
-                early_chat_metadata.get("title") if not request_data.chat_has_title else None
+                early_chat_metadata.get("title") if not request_data.chat_has_title and not title_is_theirs else None
             )
             if final_generated_title and not typed_child_metadata:
                 postprocessing_payload["updated_chat_title"] = final_generated_title

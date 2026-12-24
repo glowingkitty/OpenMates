@@ -397,6 +397,54 @@ fn a_call_chat_without_a_title_asks_for_its_title_like_the_web_sender() {
 }
 
 #[tokio::test]
+async fn a_follow_up_carries_the_present_title_and_its_version() {
+    let (key, wrapped) = keys();
+    let title = crypto::encrypt_combined("Mum's birthday", &key).unwrap();
+    let foreign = crypto::encrypt_combined("Other chat", &[9; 32]).unwrap();
+    for (row, name, version) in [
+        (
+            json!({"title_v": 4, "encrypted_title": title}),
+            json!("Mum's birthday"),
+            json!(4),
+        ),
+        // Not readable here: the message still goes out, with the version alone.
+        (
+            json!({"title_v": 4, "encrypted_title": foreign}),
+            Value::Null,
+            json!(4),
+        ),
+        // No title yet: nothing to keep, the server writes the first one.
+        (json!({"title_v": 0}), Value::Null, Value::Null),
+    ] {
+        let mut c = client("http://127.0.0.1:1");
+        let mut row = row;
+        row["id"] = json!(CHAT);
+        row["encrypted_chat_key"] = json!(wrapped);
+        c.chats.insert(CHAT.into(), row);
+        let mut turn = prepared(&c).await;
+        // The Project context of a saved chat would need the network.
+        turn.defer_project_context = true;
+        let committed = c
+            .commit_voice_turn(
+                turn,
+                "train tickets",
+                None,
+                &key,
+                &wrapped,
+                0,
+                false,
+                &[],
+                &options(),
+            )
+            .await
+            .unwrap();
+        let message = &committed.admit["inference_request"]["message"];
+        assert_eq!(message["current_chat_title"], name);
+        assert_eq!(message["current_chat_title_v"], version);
+    }
+}
+
+#[tokio::test]
 async fn commit_keeps_the_page_row_time_on_the_admitted_message() {
     // The page shows its optimistic row with the transcript's time; the
     // canonical row must carry the same time or reload sees two histories.
