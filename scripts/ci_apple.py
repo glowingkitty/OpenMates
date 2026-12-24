@@ -140,6 +140,8 @@ MAC_UI_SPECS = (
     MAC_LAUNCH_NAVIGATION_SPEC,
     "OpenMatesMacUITests/NotificationServicePackagingTests/testMacAppEmbedsNotificationService",
     MAC_WEB_SHELL_SPEC,
+    # The queue adds this Mac test whenever Mac sources change (its selection config "keep"/targets).
+    "OpenMatesMacUITests/SettingsMacShellParityUITests/testGuestSettingsShellOpensAndNavigatesOnMacOS",
 )
 REALISTIC_CHAT_OPEN_BENCHMARK = "OpenMatesUITests/RealisticChatOpenBenchUITests"
 PERSONAL_CREDENTIAL_KEYS = tuple(
