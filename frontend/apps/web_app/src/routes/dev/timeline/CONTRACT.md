@@ -238,3 +238,61 @@ Rules for every piece:
 Order: opening a chat first. Then 1 card pictures, Now card, iPad layout.
 2 swipe between projects, swipe up with the conversation. 3 animations, plus
 menu, pickers, loading time. 4 Next and For you. 5 summaries, months, quiet hours.
+
+## Owner decisions of 24 December (these win over anything above)
+
+The drawing in `docs/design-concepts/timeline-2026-12/` holds all of them; its
+`README.md` describes each part. The acceptance list has one line per point; a
+line counts only when it was seen next to the drawing at phone and iPad size.
+
+**Every answer has a picture.** Text alone is never the answer on a card.
+
+- Order on the card: real photo, video, map or app result; then the picture made
+  with the answer; then the one made by the step after the answer; then the
+  template filled without a model. The opened card shows the same picture.
+- Models that may draw freely are named in one setting per model, decided by the
+  comparison test. Every other model picks a template and returns data only.
+- One template library and one fill function serve weaker models, the step after
+  the answer and the last net. Code escapes values and computes sizes, scales
+  and sums. Wrong or missing data leads to the next fitting template, never to a
+  broken picture.
+- Same sandbox as today, no requests from inside a picture. A found photo comes
+  through the existing image proxy, with its source named by our code.
+- A warning, or something the person must do, stands in the first sentence.
+
+**Asking.** The card shows the question large at once ("Your question", then
+"Looking it up"); the picture replaces it softly without a jump in height, with a
+short title and one line with a tick. Opened: question, picture, one to three
+sentences, source. When text is left out, "Whole answer" follows and opens the chat.
+
+**Call bar.** Always the three most recent lines of the transcript, from the
+person and the assistant; lines, not messages. Fixed height of 74 px, newest at
+the bottom, older ones lighter. Tap or swipe up opens the conversation.
+
+**Notifications.** A stacked deck, newest in front, at most two edges above it,
+never a list. None for the chat that is open and visible; quiet hours decide what
+may appear. The timeline does not show the app's older notices.
+
+**Settings.** The profile button shows the real picture and opens the settings of
+the drawing. Quiet hours live there under Notifications and are off until the
+person turns them on. Icons follow the icon rule of the design folder everywhere.
+
+**Full screen.** Files, places and results open in one common new frame. The
+current app's own full-screen views stay as they are.
+
+**Switch.** Back end additions are off for every account except the ones on the
+timeline switch. With the switch off, requests, prompts and stored data are the
+same as before; each landing brings the proof.
+
+| Part | Owner |
+| --- | --- |
+| Picture with the answer, template library, fill function, step after the answer | G |
+| Switch, card details, quiet hours on the account, card pictures and their store | B |
+| Opened card, asking, full-screen frame, drawing on results | C |
+| Call bar, conversation, swipe between projects, plus menu and pickers | D |
+| Projects, tasks, workflows, settings, icons | E |
+| Shell, timeline list, Now card, months | A |
+| Notification deck | H |
+| Every change of view (`core/nav.svelte.ts` lands through the lead) | M |
+| Chat and project links in one answer (Rust) | R |
+| Comparison with the drawing, acceptance list, veto | F |
