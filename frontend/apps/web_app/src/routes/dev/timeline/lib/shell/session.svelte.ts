@@ -20,6 +20,7 @@ import {
 	resetForcedLogoutInProgress,
 	chatSyncService
 } from '@repo/ui';
+import { bindAccountCore } from './accountCore';
 
 export type Phase = 'checking' | 'signedOut' | 'signedIn';
 
@@ -44,6 +45,11 @@ function watchAuth(): void {
 	});
 }
 
+/** Runs beside the first paint; the timeline never waits for it. */
+function bindCore(): void {
+	void bindAccountCore(() => session.phase === 'signedIn');
+}
+
 export async function boot(): Promise<void> {
 	session.phase = 'checking';
 	session.error = null;
@@ -59,6 +65,7 @@ export async function boot(): Promise<void> {
 		const signedIn = ok && (await hasLocalAuth());
 		if (signedIn) await cryptoReady;
 		session.phase = signedIn ? 'signedIn' : 'signedOut';
+		if (signedIn) bindCore();
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error('[timeline] sign-in check failed:', error);
@@ -89,4 +96,5 @@ export async function loginSucceeded(detail: LoginSuccessDetail): Promise<void> 
 	setAuthenticatedState();
 	await cryptoReady;
 	session.phase = 'signedIn';
+	bindCore();
 }
