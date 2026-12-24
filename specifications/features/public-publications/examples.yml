@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.public-publications@3
+specification: feature.public-publications@4
 localized_routes:
 - id: german-news-navigation
   assertion_ids:
@@ -101,15 +101,23 @@ media_delivery:
   then: The object can be read without credentials, while bucket listing, writes, deletes, unrelated prefixes, and
     publisher credentials remain unavailable to the browser.
 publication_controls:
+- id: one-list-with-filters
+  assertion_ids:
+  - public-publications.controls.consistent-navigation
+  given: Sam opens What is new on the website.
+  when: Sam presses Blog, then In the press, and opens a long post on a laptop.
+  then: The list narrows at once and the address becomes /blog, then /news?show=press; press entries open the publisher
+    in a new tab. In the post the contents at the left mark the part Sam is reading.
 - id: archive-header-and-native-controls
   assertion_ids:
   - public-publications.controls.consistent-navigation
-  given: Sam opens the English news archive and the German blog archive on a phone and desktop.
+  given: Sam opens the English news archive and the German blog archive on the web-app compatibility routes on a phone
+    and desktop.
   when: Sam switches News and Blog and uses the search, press-kit, inquiry, show-more, newsletter and social controls.
   then: The active header link has opacity 1 and the other 0.5; no duplicate title block or spacer appears. Utility
     and social icons render as accessible native SVG controls, and verified press titles and locally served header
     images link to the original publisher. No hamburger or archive sidebar is mounted on either index or detail
-    pages, including compatibility app routes; main-content search and cards remain usable.
+    pages, including the website; main-content search and cards remain usable.
 - id: same-mounted-detail-close
   assertion_ids:
   - public-publications.controls.consistent-navigation

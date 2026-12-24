@@ -981,10 +981,10 @@ specifications:
     - sdks.rust
     - gui.web
   feature.marketing-landing:
-    version: 12
+    version: 13
     status: draft
     path: features/marketing-landing
-    fingerprint: 5190f18a91e2918c94e0a8ae3f0c82ae6bc8c41226bc53dd8a33cc4805676ad4
+    fingerprint: 7af0cf057439e0ccf01f3cd0509405480d979377be53e5fa5341ee88ea24e7c1
     required_applies_to:
     - gui.web
   feature.message-highlights:
@@ -1082,10 +1082,10 @@ specifications:
     required_applies_to:
     - gui.web
   feature.public-publications:
-    version: 3
+    version: 4
     status: draft
     path: features/public-publications
-    fingerprint: 61ef7b914cbb47df5ad24300d2cb216628526bc89397296f210e61d8ca28c30a
+    fingerprint: 33f8eba83f458a2e0622d6411c2ecce7ca3ddb4ad7073341ff354a87a4d673f5
     required_applies_to:
     - gui.web
   feature.rich-sheets:
@@ -13191,122 +13191,143 @@ assertions:
     - sdks.rust
     - gui.web
   marketing-landing.independent-scroll:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: cd027fbb30b6c14a8084372f995d7f83cec4c13bac143f4a80cf6a972e0ecf06
+    fingerprint: 1c0cae1fa11538925e0539fea4ffa9150541058fea4093ed52ff9a7fca79e583
+    required_applies_to:
+    - gui.web
+  marketing-landing.day-on-the-start-page:
+    specification: feature.marketing-landing@13
+    specification_id: feature.marketing-landing
+    type: behavior
+    fingerprint: 45d45e6924a97d54b7fa7715255bdaba54c5ba549f206442ece266c40d4491a2
+    required_applies_to:
+    - gui.web
+  marketing-landing.main-buttons:
+    specification: feature.marketing-landing@13
+    specification_id: feature.marketing-landing
+    type: behavior
+    fingerprint: 245d87eb9fcd089cb70ed980887fed10b59de8dfad9010fe66216a7e5c4d82e6
+    required_applies_to:
+    - gui.web
+  marketing-landing.films-when-visible:
+    specification: feature.marketing-landing@13
+    specification_id: feature.marketing-landing
+    type: behavior
+    fingerprint: b0b1298952275518eca070fe526af80a1812f8929acd43f24ae95c1facb18096
     required_applies_to:
     - gui.web
   marketing-landing.feature-layout:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 12d96601642af2324503601f14c71f660335bbdb7ab8d7416b59ea7a260491e4
+    fingerprint: d9c343cfe0c91e48b58ebf3224ac12dcc4da9241f0ad02e911dd9ef0d3e1c86e
     required_applies_to:
     - gui.web
   marketing-landing.destinations:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: be548ea85cd10397ae32c72c449720f77226d1e020585e9e466f50594b47e123
+    fingerprint: 006f1e1dfbbaffa3cef78b6ba9403f2779f432020fbb11e5afef1147554a4413
     required_applies_to:
     - gui.web
   marketing-landing.composer-focus:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 86420971ab2e3bd4327cbc0c52036794b901f59d7f5c5a9d38ab61db9105517a
+    fingerprint: 27910f2a2f61ff5c971f8edb9721b186b6c7e4a5ee0c7e650384518fe84fa332
     required_applies_to:
     - gui.web
   marketing-landing.real-screenshots:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 6c1ed130d7a3840f722862ef2a247ca9fd19b60351c351f188666ce9ac51640c
+    fingerprint: f38df84f925d58c79f44ef98fabc21c868596e18d40b4b374b34d76696f3f515
     required_applies_to:
     - gui.web
   marketing-landing.public-content:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 62de921c13aac9f9eadf3acf18afac1a17d8ef70da159c36ce6921a313343522
+    fingerprint: 3d0219d097346aa7c22923f4dead144a2d4793baba601283e6b25a5729d7ab39
     required_applies_to:
     - gui.web
   marketing-landing.hero-app-rail:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: fe35a0864a3128e56ea06ffc8146e4c32d65c196bfb9bbc75c398be3fa543cc8
+    fingerprint: a05565589abae68daf7b8534f3642db9c81d8dec4477378d1a1848f0a955915e
     required_applies_to:
     - gui.web
   marketing-landing.language-theme:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 5933ce8a644b7bbbafe60e279b891ddee1e28d123408f8e56953cfdac453517a
+    fingerprint: 19734804e11d8699d119e073f08331054aa619e6749388d334c5645401198048
     required_applies_to:
     - gui.web
   marketing-landing.six-feature-viewport:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 70c783205225a03e9b382fd71a978d7d71333b9f4cc1a34e7a1f36c855cfd07f
+    fingerprint: af92c35459f51db8bc16ac96eb5c73cfa020594daf58b6fd7af10283c45252fc
     required_applies_to:
     - gui.web
   marketing-landing.honest-claims:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: invariant
-    fingerprint: 4be36662671c00cfdc1d111d3c4cb4a845da99f2b768bafda03e41e80b2fa06b
+    fingerprint: e7af6e6a0c656e964be68ab59d286a6f7427971facc57bf1ea7ec5410b31f57d
     required_applies_to:
     - gui.web
   marketing-landing.capability-rail-and-prompts:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: cd1192f481e5060d4fd435aa74c7aa4cecf2381783ee54e1220571e2b842646f
+    fingerprint: f3e2e82f3b9ec3d9403755257eb5252b51343b970643b27b7532ccff3dfdbc96
     required_applies_to:
     - gui.web
   marketing-landing.interactive-rail:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: b7668cfa54d211fd976f3a913ee9e14f2ad6b38792f7f30ebaed48020e8bfa1f
+    fingerprint: c0ecab5f1442a2c175c0bca9f49ebde9e186387ffc31c22f8378173da6cf0f4c
     required_applies_to:
     - gui.web
   marketing-landing.app-metadata-defaults:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: 25aedfb2a651475a4525cbeefe57bdcdce7ad6f4d5313091e03353726f3aee36
     required_applies_to:
     - gui.web
   marketing-landing.example-catalog-alignment:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: 92957accf65b40c2fe6b92a5342cb87d03eae6c55fb959a5533ca292c3d8176d
     required_applies_to:
     - gui.web
   marketing-landing.hero-entrance:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 60405259aa0dab21df33a3cc0c00452145313fe2685b65bb0950a3c7e87ea717
+    fingerprint: 33b39e75a6fc3846468bd1d4c470283a3a7c9a40c0fb275cd9db248b722ad008
     required_applies_to:
     - gui.web
   marketing-landing.section-stories:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 29ad36b3a54dda5b8de018f1dd35dc42c49fd111dae4a32e90a61695cf8f35e0
+    fingerprint: e290fffced9781bacaff63aaf5c78791bd97fa4adf8ab616b9b950929bd97b93
     required_applies_to:
     - gui.web
   marketing-landing.apple-app-beta:
-    specification: feature.marketing-landing@12
+    specification: feature.marketing-landing@13
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 25220c09bf7f591516d86d4837053e08516d6b237f58a16305e1979b0c6ab4da
+    fingerprint: e16d8227508feb18ce60bf42b53c0b9982a60920ec114817f3c95fd7c18222d9
     required_applies_to:
     - gui.web
   message-highlights.selection-toolbar:
@@ -15682,66 +15703,66 @@ assertions:
     required_applies_to:
     - gui.web
   public-publications.routes.localized-archives:
-    specification: feature.public-publications@3
+    specification: feature.public-publications@4
     specification_id: feature.public-publications
     type: behavior
     fingerprint: fa25baffc16245b2de49fbb7f67ba2d108627ec8575e4ca6eb51186ca6aa0971
     required_applies_to:
     - gui.web
   public-publications.seo.crawlable:
-    specification: feature.public-publications@3
+    specification: feature.public-publications@4
     specification_id: feature.public-publications
     type: behavior
     fingerprint: 67ed7b0b3cd9bdafe6d2af102019b3e5f0e160140609128241e8b29b1a1a9f69
     required_applies_to:
     - gui.web
   public-publications.authoring.public-boundary:
-    specification: feature.public-publications@3
+    specification: feature.public-publications@4
     specification_id: feature.public-publications
     type: privacy
     fingerprint: 8c98223b7a712c952649cd1af41e0637fffecc9dd11f15b23df358411e67054d
     required_applies_to:
     - gui.web
   public-publications.content.media-groups:
-    specification: feature.public-publications@3
+    specification: feature.public-publications@4
     specification_id: feature.public-publications
     type: behavior
     fingerprint: 0132165be5e83166c09e15deecf018c96b4b3d9bc3a58717102178d86d50c9c7
     required_applies_to:
     - gui.web
   public-publications.news.released-announcements:
-    specification: feature.public-publications@3
+    specification: feature.public-publications@4
     specification_id: feature.public-publications
     type: behavior
     fingerprint: e2f119f15113b1548243e96363b57ce0781301cd30ded3236660e4b5738b4e8c
     required_applies_to:
     - gui.web
   public-publications.social.official-backfill:
-    specification: feature.public-publications@3
+    specification: feature.public-publications@4
     specification_id: feature.public-publications
     type: privacy
     fingerprint: 814b34dc51ea88a17c5b0fc04471c5cfeca6d4460badf67f6da0766f9d4b1c6d
     required_applies_to:
     - gui.web
   public-publications.delivery.explicit-channels:
-    specification: feature.public-publications@3
+    specification: feature.public-publications@4
     specification_id: feature.public-publications
     type: behavior
     fingerprint: f283b2b670b7341edbae20de361095137aa0dddbdaea94690fdfd8f9aa9d551f
     required_applies_to:
     - gui.web
   public-publications.media.read-only-delivery:
-    specification: feature.public-publications@3
+    specification: feature.public-publications@4
     specification_id: feature.public-publications
     type: privacy
     fingerprint: e4bd319743a14315cb0c9d7802a45482a97a34ec663c0a4f74eb81bd153d18ce
     required_applies_to:
     - gui.web
   public-publications.controls.consistent-navigation:
-    specification: feature.public-publications@3
+    specification: feature.public-publications@4
     specification_id: feature.public-publications
     type: behavior
-    fingerprint: 8889d50aee981e8bfa40f0ab68a8acda6f21e5ea0f2484c621b3451a31d86522
+    fingerprint: b833beaf53d7eb2ffd7a636acb06092fbc35324f46adec7d400f89482d57b645
     required_applies_to:
     - gui.web
   rich-sheets.compatibility.plain:

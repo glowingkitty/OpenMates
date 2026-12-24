@@ -2,7 +2,6 @@ import { expect, test } from './helpers/cookie-audit';
 import { api, app, site, useWebsitePreview, watchPrivateStartup, website } from './helpers/website-preview';
 import publicationManifest from '../../../packages/public-site/src/publications/publicationManifest.v1.json';
 import newsReleases from '../../../packages/public-site/src/generated/newsReleases.generated.json';
-import publicApps from '../../../packages/public-site/src/generated/publicApps.generated.json';
 
 useWebsitePreview();
 
@@ -12,8 +11,8 @@ const { createVideoProofRuntime, defineVideoProof } = require('./helpers/video-p
 const headerProof = defineVideoProof({
   id: 'standalone-public-header', title: 'The public website header', surface: 'web',
   devices: ['web-phone', 'web-laptop'], domain: 'landing.dev.openmates.org',
-  transcript: [{ id: 'header', text: 'The website shows the complete OpenMates logo, icon-only language selection and a rightmost Open Web App link.', checkpoint: 'header', devices: ['web-phone', 'web-laptop'] }],
-  assertions: [{ id: 'landing.public-header', checkpoint: 'header', visual: 'The shared standalone header has a complete wordmark, a language icon and an app-root button, without workspace tabs.', devices: ['web-phone', 'web-laptop'] }],
+  transcript: [{ id: 'header', text: 'The website shows the complete OpenMates logo, a News link and a rightmost orange button that opens the app.', checkpoint: 'header', devices: ['web-phone', 'web-laptop'] }],
+  assertions: [{ id: 'landing.public-header', checkpoint: 'header', visual: 'The shared standalone header has a complete wordmark, a News link and an orange app button with an icon, without workspace tabs.', devices: ['web-phone', 'web-laptop'] }],
   tutorial: { readingWordsPerSecond: 3, minimumHoldMs: 900, maximumHoldMs: 2500 },
 });
 
@@ -25,10 +24,13 @@ async function assertPublicHeader(page: import('@playwright/test').Page) {
   const language = await page.locator('html').getAttribute('lang');
   const mode = await header.getAttribute('data-language-mode');
   await expect(header).toBeVisible();
-  await expect(header.getByRole('link', { name: 'OpenMates home' })).toHaveAttribute('href', site(`/?lang=${language}`));
+  await expect(header.getByRole('link', { name: language === 'de' ? 'OpenMates Startseite' : 'OpenMates home' })).toHaveAttribute('href', site(`/?lang=${language}`));
   await expect(header.locator('.wordmark')).toHaveText('OpenMates');
   await expect(header.getByTestId('landing-open-web-app')).toHaveAttribute('href', `${app}/${mode === 'manual' ? `?lang=${language}` : ''}`);
-  await expect(header.getByTestId('landing-language-button')).toHaveText('');
+  await expect(header.getByTestId('landing-open-web-app')).toHaveText(language === 'de' ? 'App öffnen' : 'Open the app');
+  await expect(header.getByTestId('landing-open-web-app').locator('svg')).toBeVisible();
+  await expect(header.getByTestId('landing-open-web-app')).toHaveCSS('background-color', 'rgb(210, 73, 12)');
+  await expect(page.getByTestId('site-footer').getByTestId('landing-language-button')).toHaveText(language === 'de' ? 'Deutsch' : 'English');
   await expect(page.locator('.workspace-nav, [data-testid^="landing-nav-"]')).toHaveCount(0);
   await expect(page.getByTestId('header-login-signup-btn')).toHaveCount(0);
 }
@@ -36,79 +38,6 @@ const blog = publicationManifest.publications.find((record) => record.kind === '
 const release = newsReleases[0];
 if (!blog || !release) throw new Error('Canonical public blog/news records are required for route coverage');
 
-// contract-test: direct surface=gui.web assertions=marketing-landing.app-metadata-defaults,marketing-landing.interactive-rail,marketing-landing.capability-rail-and-prompts,marketing-landing.independent-scroll
-test('standalone hero uses built app defaults and selects icons without app startup', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  const noPrivateStartup = watchPrivateStartup(page);
-  const metadataRequests: string[] = [];
-  page.on('request', request => {
-    if (['fetch', 'xhr'].includes(request.resourceType()) && /\/v1\/apps(?:\/|$)/.test(new URL(request.url()).pathname)) metadataRequests.push(request.url());
-  });
-  await page.goto(site('/'), { waitUntil: 'networkidle' });
-  const rail = page.getByTestId('landing-app-rail');
-  const icons = rail.getByTestId('landing-rail-group').nth(1).locator('.rail-icon');
-  expect(await icons.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-app-id')))).toEqual(publicApps.map(app => app.id));
-  expect(publicApps.some(app => app.id === 'plants')).toBe(false);
-  expect(publicApps.every(app => Boolean(app.exampleChatId))).toBe(true);
-  const travel = publicApps.find(app => app.id === 'travel')!;
-  await rail.locator('.rail-group:nth-child(2) [data-app-id="travel"]').click();
-  const prompt = page.getByTestId('landing-prompt');
-  await expect(prompt).toHaveText('Find train connections');
-  await expect(prompt).toHaveAttribute('href', `${app}/?lang=en#chat-id=${encodeURIComponent(travel.exampleChatId)}`);
-  await expect(prompt).toHaveAttribute('target', '_blank');
-  await expect(prompt).toHaveCSS('opacity', '1');
-  await expect(rail).toHaveAttribute('data-active-app', 'travel');
-  expect(metadataRequests).toEqual([]);
-  noPrivateStartup();
-});
-
-for (const width of [390, 1440]) {
-  // contract-test: direct surface=gui.web assertions=marketing-landing.destinations,marketing-landing.hero-app-rail,marketing-landing.interactive-rail,marketing-landing.independent-scroll
-  test(`standalone example opens the app and preserves the landing tab (${width}px)`, async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
-    page.on('crash', () => errors.push('landing tab crashed'));
-    const noPrivateStartup = watchPrivateStartup(page);
-    await page.setViewportSize({ width, height: width < 760 ? 844 : 900 });
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto(site('/'), { waitUntil: 'networkidle' });
-    const landingUrl = page.url();
-    const rail = page.getByTestId('landing-app-rail');
-    const prompt = page.getByTestId('landing-prompt');
-    await rail.locator('.rail-group:nth-child(2) [data-app-id="travel"]').evaluate((button: HTMLButtonElement) => button.click());
-    await expect(prompt).toHaveAttribute('data-active-app', 'travel');
-    const destination = await prompt.getAttribute('href');
-    const [popup] = await Promise.all([page.waitForEvent('popup'), prompt.click()]);
-    await expect.poll(() => popup.url()).toBe(destination);
-    await expect(popup.getByTestId('chat-history-content')).toBeVisible({ timeout: 30_000 });
-    await expect(popup.getByTestId('chat-history-content')).toHaveAttribute('data-source-message-count', /^[1-9]\d*$/);
-    await expect(popup.getByTestId('active-chat-history-loading')).toHaveCount(0);
-    await page.bringToFront();
-    await expect(page.getByTestId('landing-page')).toBeVisible();
-    expect(page.url()).toBe(landingUrl);
-    await expect.poll(() => prompt.getAttribute('data-active-app'), { timeout: 8_000 }).not.toBe('travel');
-    const track = rail.locator('.rail-track');
-    const before = await track.evaluate(element => getComputedStyle(element).transform);
-    await rail.dispatchEvent('wheel', { deltaX: 90, deltaY: 0 });
-    expect(await track.evaluate(element => getComputedStyle(element).transform)).not.toBe(before);
-    await expect(rail).toHaveAttribute('data-active-app', (await prompt.getAttribute('data-active-app'))!);
-    for (const id of ['actionable', 'privacy', 'model-choice', 'workflows', 'devices', 'open-source']) {
-      const section = page.getByTestId(`landing-feature-${id}`);
-      await section.scrollIntoViewIfNeeded();
-      await expect(section).toHaveClass(/revealed/);
-      await expect(section.getByRole('heading')).toHaveCSS('opacity', '1');
-      {
-        const skip = section.getByTestId(`landing-skip-${id}`);
-        if (await skip.count()) await skip.click();
-        await expect(section).toHaveAttribute('data-story-state', 'complete');
-      }
-      await expect(section.locator('.feature-example')).toHaveCSS('opacity', '1');
-    }
-    expect(errors, 'website errors after opening a real app example').toEqual([]);
-    noPrivateStartup();
-    await popup.close();
-  });
-}
 
 // contract-test: direct surface=gui.web assertions=marketing-landing.app-metadata-defaults
 test('the supplied-events Calendar example is removed from the web app', async ({ request }) => {
@@ -136,13 +65,13 @@ test('standalone landing and publication indexes are server-rendered without app
       await expect(page.getByTestId('landing-page')).toBeVisible();
       await expect(page.getByTestId('landing-open-web-app')).toHaveAttribute('href', `${app}/`);
       await expect(page.locator('.workspace-nav, [data-testid^="landing-nav-"]')).toHaveCount(0);
-      await expect(page.getByTestId('landing-newsletter')).toBeVisible();
       expect(await page.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
       await expect(page.locator('link[rel="stylesheet"]')).not.toHaveCount(0);
       const stylesheet = await page.locator('link[rel="stylesheet"]').first().getAttribute('href');
       expect((await request.get(new URL(stylesheet!, website).href)).status()).toBe(200);
     } else {
       await expect(page.getByTestId('newsroom-surface')).toBeVisible();
+      await expect(page.getByTestId('landing-newsletter')).toBeVisible();
     }
   }
   noPrivateStartup();
@@ -214,7 +143,7 @@ test('switches the developer blog between distinct English and German slugs', as
     }
     if (nextLanguage) {
       await page.getByTestId('landing-language-button').click();
-      await page.getByTestId('landing-language-panel').getByRole('button', { name: nextLanguage, exact: true }).click();
+      await page.getByTestId('landing-language-panel').getByRole('link', { name: nextLanguage, exact: true }).click();
     }
   }
   const sitemap = await request.get(site('/sitemap.xml'));
@@ -240,16 +169,16 @@ for (const width of [390, 1440]) {
       await page.goto(site(route), { waitUntil: 'domcontentloaded' });
       await assertPublicHeader(page);
       await page.getByTestId('landing-language-button').click();
-      await page.getByTestId('landing-language-panel').getByRole('button', { name: 'Deutsch', exact: true }).click();
+      await page.getByTestId('landing-language-panel').getByRole('link', { name: 'Deutsch', exact: true }).click();
       await expect(page).toHaveURL(site(`/de${route}`));
       const root = page.getByTestId('newsroom-surface');
       await expect(root).toHaveAttribute('data-locale', 'de');
       await expect(root).toContainText(record.locales.de?.title ?? record.locales.en.title);
       await assertPublicHeader(page);
-      await expect(page.getByTestId('landing-open-web-app')).toHaveText('Web-App öffnen');
+      await expect(page.getByTestId('landing-open-web-app')).toHaveText('App öffnen');
       expect(await page.evaluate(() => localStorage.getItem('preferredLanguage'))).toBe('de');
       await page.getByTestId('landing-language-button').click();
-      await page.getByTestId('landing-language-panel').getByRole('button', { name: 'English', exact: true }).click();
+      await page.getByTestId('landing-language-panel').getByRole('link', { name: 'English', exact: true }).click();
       await expect(page).toHaveURL(site(route));
       await expect(root).toHaveAttribute('data-locale', 'en');
       await assertPublicHeader(page);
@@ -269,17 +198,15 @@ for (const width of [390, 1440]) {
 }
 
 // contract-test: direct surface=gui.web assertions=marketing-landing.destinations,marketing-landing.public-content
-test('news subscriptions open the standalone public form in the publication language', async ({ page }) => {
-  for (const [locale, route, label] of [
-    ['en', '/news', 'Subscribe to news'],
-    ['de', '/de/news', 'News abonnieren']
-  ] as const) {
-    await page.goto(site(route), { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: label }).click();
-    await expect(page).toHaveURL(site(`/?lang=${locale}#newsletter`));
-    await expect(page.getByTestId('landing-page')).toHaveAttribute('lang', locale);
-    await expect(page.getByTestId('landing-newsletter')).toBeInViewport();
-    await expect(page.locator('#newsletter input[type="email"]')).toBeVisible();
+test('older newsletter links reach the sign-up on the news page in the same language', async ({ page }) => {
+  for (const [locale, route] of [['en', '/news'], ['de', '/de/news']] as const) {
+    for (const anchor of ['newsletter', 'testflight-signup']) {
+      await page.goto(site(`/?lang=${locale}#${anchor}`), { waitUntil: 'domcontentloaded' });
+      await expect(page).toHaveURL(site(`${route}?lang=${locale}#newsletter`));
+      await expect(page.getByTestId('newsroom-surface')).toHaveAttribute('data-locale', locale);
+      await expect(page.getByTestId('landing-newsletter')).toBeInViewport();
+      await expect(page.locator('#newsletter input[type="email"]')).toBeVisible();
+    }
   }
 });
 
@@ -302,16 +229,17 @@ test('privacy, terms, and imprint are full styled public documents', async ({ pa
       const article = page.locator('.legal-document article');
       const header = page.getByTestId('public-site-header');
       await expect(header).toBeVisible();
-      await expect(header.getByRole('link', { name: 'OpenMates home' })).toHaveAttribute('href', site(`/?lang=${locale}`));
+      await expect(header.getByRole('link', { name: locale === 'de' ? 'OpenMates Startseite' : 'OpenMates home' })).toHaveAttribute('href', site(`/?lang=${locale}`));
       await expect(header.getByTestId('landing-open-web-app')).toHaveAttribute('href', `${app}/${await header.getAttribute('data-language-mode') === 'manual' ? `?lang=${locale}` : ''}`);
       await expect(header.locator('.workspace-nav, [data-testid^="landing-nav-"]')).toHaveCount(0);
       await expect(header.locator('.wordmark')).toBeVisible();
-      await expect(header.getByTestId('landing-language-button')).toHaveText('');
-      await header.getByTestId('landing-language-button').click();
-      const languageOptions = header.getByTestId('landing-language-panel').locator('.language-options button');
-      await expect(languageOptions).toHaveCount(3);
-      expect(await header.getByTestId('landing-language-panel').locator('.language-options button[lang]').evaluateAll((options) => options.map((option) => option.getAttribute('lang')).sort())).toEqual(['de', 'en']);
-      await header.getByTestId('landing-language-panel').getByRole('button', { name: locale === 'de' ? 'English' : 'Deutsch', exact: true }).click();
+      const footer = page.getByTestId('site-footer');
+      const languagePanel = footer.getByTestId('landing-language-panel');
+      await expect(footer.getByTestId('landing-language-button')).toHaveText(locale === 'de' ? 'Deutsch' : 'English');
+      await footer.getByTestId('landing-language-button').click();
+      await expect(languagePanel.locator('button, a')).toHaveCount(3);
+      expect(await languagePanel.locator('a[lang]').evaluateAll((options) => options.map((option) => option.getAttribute('lang')).sort())).toEqual(['de', 'en']);
+      await languagePanel.getByRole('link', { name: locale === 'de' ? 'English' : 'Deutsch', exact: true }).click();
       await expect(page).toHaveURL(site(`/legal/${slug}?lang=${locale === 'de' ? 'en' : 'de'}`));
       await page.goto(site(route), { waitUntil: 'domcontentloaded' });
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
@@ -333,9 +261,7 @@ test('privacy, terms, and imprint are full styled public documents', async ({ pa
             footerOverflow: footer.scrollWidth - footer.clientWidth,
           };
         });
-        // The shared public header has a separate pre-existing 320px minimum;
-        // verify the entire page at larger widths and legal content/footer at all widths.
-        if (width >= 390) expect(layout.pageOverflow, `${route} must fit the viewport at ${width}px`).toBeLessThanOrEqual(1);
+        expect(layout.pageOverflow, `${route} must fit the viewport at ${width}px`).toBeLessThanOrEqual(1);
         expect(layout.articleOverflow, `${route} must wrap rather than clip legal text at ${width}px`).toBeLessThanOrEqual(1);
         expect(layout.footerOverflow, `${route} footer links must wrap at ${width}px`).toBeLessThanOrEqual(1);
         for (const overflow of layout.headingOverflow) expect(overflow).toBeLessThanOrEqual(1);
@@ -395,75 +321,6 @@ test('privacy, terms, and imprint are full styled public documents', async ({ pa
   noPrivateStartup();
 });
 
-for (const { width, height } of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
-  // contract-test: direct surface=gui.web assertions=marketing-landing.feature-layout,marketing-landing.destinations,marketing-landing.real-screenshots,marketing-landing.six-feature-viewport
-  test(`standalone global styles preserve the landing viewport and media at ${width}px`, async ({ page }, testInfo) => {
-    test.setTimeout(45_000);
-    const proof = createVideoProofRuntime(headerProof, { device: width < 760 ? 'web-phone' : 'web-laptop', attach: testInfo.attach.bind(testInfo), captureFrame: () => page.screenshot() });
-    await page.setViewportSize({ width, height });
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(site('/'), { waitUntil: 'domcontentloaded' });
-    await page.evaluate(() => document.fonts.ready.then(() => true));
-
-    const root = page.getByTestId('landing-page');
-    const scroller = page.getByTestId('landing-scroll-container');
-    const composer = page.getByTestId('landing-compose');
-    await expect(root).toBeVisible();
-    await expect(page.getByTestId('landing-hero-speed')).toHaveText('In seconds');
-    await expect(page.getByTestId('landing-prompt')).toHaveCSS('opacity', '1');
-    const bubble = await page.getByTestId('landing-prompt').evaluate((element) => ({
-      background: getComputedStyle(element).backgroundColor,
-      tail: getComputedStyle(element, '::after').maskImage
-    }));
-    expect(bubble.background).toMatch(/^rgb\(\d+, \d+, \d+\)$/);
-    expect(bubble.tail).toContain('speechbubble.svg');
-
-    await proof.assert('landing.public-header', async () => {
-    const header = page.getByTestId('public-site-header');
-    await expect(header.locator('.wordmark')).toBeVisible();
-    await expect(header.getByTestId('landing-open-web-app')).toHaveText('Open Web App');
-    await expect(header.getByTestId('landing-open-web-app')).toHaveAttribute('href', `${app}/`);
-    await expect(header.getByTestId('landing-language-button')).toHaveText('');
-    await expect(header.locator('.workspace-nav, [data-testid^="landing-nav-"]')).toHaveCount(0);
-
-    });
-    await proof.checkpoint('header');
-    await proof.attach();
-
-    await expect(page.getByTestId('landing-feature-model-choice')).toHaveCount(1);
-    const heroMedia = page.getByTestId('landing-hero-media');
-    await expect(heroMedia.locator('.device-frame, img.device-screen, img.device-shell')).toHaveCount(0);
-    const aiVisual = page.getByTestId('landing-hero-ai-icon');
-    await expect(aiVisual).toHaveAttribute('aria-hidden', 'true');
-    await expect(aiVisual).toHaveCSS('animation-name', 'none');
-    await expect(aiVisual.locator('.hero-ai-glyph svg')).toBeVisible();
-    await expect(aiVisual.locator('.hero-ai-glyph svg path')).toHaveCount(1);
-    await expect(aiVisual.locator('.hero-ai-glyph')).toHaveCSS('mask-image', 'none');
-    await expect(composer).toBeVisible();
-    const before = await composer.boundingBox();
-    expect(before).not.toBeNull();
-    expect(Math.abs((await root.boundingBox())!.height - height)).toBeLessThan(2);
-    expect(before!.y + before!.height).toBeLessThanOrEqual(height);
-    expect(before!.y + before!.height).toBeGreaterThan(height - 105);
-    await page.screenshot({ path: testInfo.outputPath(`website-landing-${width}-hero.png`), animations: 'disabled' });
-
-    await page.getByTestId('landing-feature-devices').scrollIntoViewIfNeeded();
-    await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-    const deviceImages = page.getByTestId('landing-feature-media-devices').locator('img.device-screen:visible, img.device-shell:visible');
-    await expect(deviceImages).toHaveCount(width < 760 ? 2 : 4);
-    await expect.poll(() => deviceImages.evaluateAll((images) => images.every((image) => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
-    const after = await composer.boundingBox();
-    expect(Math.abs(after!.y - before!.y), 'the composer stays fixed while features scroll').toBeLessThan(2);
-    expect(Math.abs(after!.height - before!.height)).toBeLessThan(2);
-    const horizontalOverflow = await page.evaluate(() => ({
-      document: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      scroller: document.querySelector('[data-testid="landing-scroll-container"]')!.scrollWidth - document.querySelector('[data-testid="landing-scroll-container"]')!.clientWidth
-    }));
-    expect(horizontalOverflow.document).toBeLessThanOrEqual(1);
-    expect(horizontalOverflow.scroller).toBeLessThanOrEqual(1);
-    await page.screenshot({ path: testInfo.outputPath(`website-landing-${width}-devices.png`), animations: 'disabled' });
-  });
-}
 
 // contract-test: direct surface=gui.web assertions=marketing-landing.language-theme
 test('saved dark theme applies in the document head before hydration', async ({ page, request }) => {

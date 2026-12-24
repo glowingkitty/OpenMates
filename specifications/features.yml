@@ -436,7 +436,7 @@ features:
   - id: marketing-landing
     name: "Lightweight Public Website and Scrollable Landing Page"
     kind: core
-    description: "Lightweight public website: landing page, news, blog and legal pages, linking into the web app."
+    description: "Lightweight public website: a start page that tells one day with OpenMates, news, blog and legal pages, linking into the web app."
     specifications: [feature.marketing-landing]
     release: v0.13.0-alpha
     surfaces: {web: implemented, apple: not_planned, cli: not_planned, tui: not_planned, rest_api: not_planned, sdk_npm: not_planned, sdk_pypi: not_planned}

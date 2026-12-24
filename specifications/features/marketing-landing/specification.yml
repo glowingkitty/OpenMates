@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.marketing-landing
-version: 12
+version: 13
 status: draft
 title: Lightweight Public Website and Scrollable Landing Page
 summary: A lightweight standalone website owns the scrollable landing page, news, blog and legal content, and
@@ -8,8 +8,10 @@ summary: A lightweight standalone website owns the scrollable landing page, news
 scope:
   includes:
   - The standalone public website and compatibility /landing route on the web app.
-  - A full-viewport hero, six feature sections, newsletter signup, and public events, news and blog rows.
-  - A single app-icon rail, language-only navigation, device-framed screenshots and motion preferences.
+  - A website start page that tells one day with OpenMates in short films, pictures and plain sentences.
+  - One quiet header and footer, orange main buttons, language choice and motion preferences on every website page.
+  - The earlier landing design (hero app rail, six feature sections, stories, message-input link), which remains only
+    on the web app's /landing compatibility route.
   - Public /news, /blog and legal pages rendered without the chat shell.
   - Web-app workspace, account, example-chat, event-detail and composer deep links.
   - Independent website build and configurable website/app/API origins for separate Vercel deployment.
@@ -25,19 +27,48 @@ assertions:
   type: behavior
   must: The public website and /landing compatibility route render public content without requiring app authentication
     or a chat shell. Visitors control reading time with ordinary native scrolling, including momentum after a
-    phone swipe; section snapping and automatic scrolling must not interrupt it. After leaving the hero, fixed
-    previous and next arrow controls move to the adjacent section only on explicit activation, accounting for
+    phone swipe; section snapping and automatic scrolling must not interrupt it. On the /landing compatibility
+    route, after leaving the hero, fixed previous and next arrow controls move to the adjacent section only on explicit activation, accounting for
     fixed header and composer insets. Internal section navigation never writes a reading position or section fragment
     to the URL. A reload always opens at the hero; an explicit newsletter entry anchor may be consumed once on
-    initial arrival without persisting it. The standalone website client contains only required public UI, styles
+    initial arrival without persisting it. On the website, older newsletter and testflight-signup
+    anchors of the start page lead to the sign-up on the news page in the same language. The standalone website client contains only required public UI, styles
     and content, with no web-app authentication, synchronization, message editor, account database or chat startup
     code.
   depends_on:
   - examples.native_navigation
   - examples.scrolling
+- id: marketing-landing.day-on-the-start-page
+  type: behavior
+  must: 'The website start page follows the approved drawing in docs/design-concepts/timeline-2026-12/website and
+    tells one day from top to bottom. After the opening with a filmed call come the moments 7:30 finished work,
+    10:00 a question, 14:00 drawing on a result, a gallery of results, 16:00 a workflow, upcoming events if there
+    are any, 21:00 the end of the day, then what stays private, the devices and one closing question. A thin line at
+    the left edge moves with the reading position and on wide screens shows the time of day of the section being
+    read; the page darkens towards the evening and follows the light or dark theme. Everything fits without sideways
+    scrolling from 320 pixels up, and every text and link is readable without JavaScript, in English and German.
+    There is no app rail, example prompt or fixed message input.'
+  depends_on:
+  - examples.start_page
+- id: marketing-landing.main-buttons
+  type: behavior
+  must: Main buttons on every website page are orange (#d2490c) with white text and always start with an icon that
+    says what happens, such as an arrow out of a box when the button leads to another site, a download arrow for a
+    download and an envelope for the newsletter. Other buttons stay in the quiet blue of the design. On phones the
+    header button keeps its icon and full text.
+  depends_on:
+  - examples.main_buttons
+- id: marketing-landing.films-when-visible
+  type: behavior
+  must: Films on the start page have a still picture, load only when they come near the visible area, play without
+    sound and pause when they leave it. With reduced motion they stay still and offer controls. They are served by
+    the website itself.
+  depends_on:
+  - examples.films
 - id: marketing-landing.feature-layout
   type: behavior
-  must: 'The public page follows this order: full-viewport hero, actionable chats, privacy and safety, No ecosystem
+  must: 'This applies to the web app''s /landing compatibility route only.
+    The public page follows this order: full-viewport hero, actionable chats, privacy and safety, No ecosystem
     lock in model choice, workflow automation, cross-device experience, open source and resilience, newsletter
     signup, then events, news and blog. Its six feature sections have distinct suitable icons, occupy at least
     one viewport each, and show large device-framed screenshots beside copy on desktop and stacked readable content
@@ -50,24 +81,24 @@ assertions:
   - examples.layout
 - id: marketing-landing.destinations
   type: behavior
-  must: The shared public header always shows the complete OpenMates wordmark linked to the website home, including
-    on narrow phones, and omits Chats, Apps and Workflows tabs. The rightmost orange pill CTA reads Open Web App
-    in English and links to the configured web-app root. The icon-only language control sits immediately before
-    it, with the current language available to assistive technology and no visible language code. The GitHub icon
-    remains visible and accessible on narrow phones as well as desktop. Explore Apps and Explore Workflows open
-    their app workspaces in new tabs. Example links open real shared chats. Learn-more links lead to the website
-    blog index until dedicated posts exist. TestFlight testing links lead to the website newsletter section until the Apple app beta is live (marketing-landing.apple-app-beta). Social
-    footer links open the existing official destinations in new tabs. App and website origins are independently
-    configurable and require HTTP(S); landing.dev.openmates.org targets app.dev.openmates.org by default. The
-    website browser-tab title and social-preview titles use OpenMates — Your privacy first AI team mates.
-    Web-app Settings entries for Privacy, Terms and Imprint open their legal pages on the configured public
-    website. Retired privacy, terms and imprint chats and the chat sidebar legal section are removed; legal
-    documents are not exposed as chats.
+  must: The shared website header shows the complete OpenMates wordmark linked to the website home, including on
+    narrow phones, a News link and, at the right, the orange button Open the app (App öffnen in German) that leads
+    to the configured web-app root. The start page adds the links How it works and Privacy on wide screens; other
+    pages show the GitHub icon there. There are no Chats, Apps or Workflows tabs. The quiet footer of every website
+    page holds the official channels, News, Documentation, Press, Privacy, Terms and Imprint, and the language
+    choice with the current language as visible text. Channel links open in new tabs. App and website origins are
+    independently configurable and require HTTP(S); landing.dev.openmates.org targets app.dev.openmates.org by
+    default. The website browser-tab title and social-preview titles use OpenMates — Your privacy first AI team
+    mates. On the /landing compatibility route the earlier header stays, with Explore Apps, Explore Workflows,
+    learn-more and example links. Web-app Settings entries for Privacy, Terms and Imprint open their legal pages on
+    the configured public website. Retired privacy, terms and imprint chats and the chat sidebar legal section are
+    removed; legal documents are not exposed as chats.
   depends_on:
   - examples.destinations
 - id: marketing-landing.composer-focus
   type: behavior
-  must: The fixed message-input affordance is hidden until the public server availability check settles. When
+  must: This applies to the web app's /landing compatibility route only.
+    The fixed message-input affordance is hidden until the public server availability check settles. When
     free testing is enabled and global capacity is available, it reads Test for free in English or Kostenlos testen
     in German and opens the web app with its real composer focused. This focus request survives a cold start without
     sending a message, replacing a draft or requiring another click. Otherwise, including a failed or timed-out
@@ -84,7 +115,8 @@ assertions:
   - examples.composer
 - id: marketing-landing.real-screenshots
   type: behavior
-  must: Product screenshots use real rendered development-app views with private identity and unrelated content
+  must: This applies to the web app's /landing compatibility route only.
+    Product screenshots use real rendered development-app views with private identity and unrelated content
     excluded. Desktop captures show the latest deployed app with its settings control visible and a visible browser bar branded openmates.org,
     and example chats at their top. Capture manifests retain actual development origin, deployed revision and
     asset hashes. Phone and laptop images are clipped, including rounded corners, to their lightweight device-frame
@@ -102,8 +134,8 @@ assertions:
   - examples.screenshots
 - id: marketing-landing.public-content
   type: behavior
-  must: The upcoming-events row contains every published event whose end time has not passed, including paid events,
-    in a horizontally scrollable row with no separate browse link. Event cards open the actual web-app event detail
+  must: The start page shows every published event whose end time has not passed, including paid events,
+    in one section with no separate browse link. Event cards open the actual web-app event detail
     in a new tab. The public SEO event page retains crawler-readable event content and sends human visitors to
     the matching app event detail. News and blog reuse published OpenMates content, including published news releases.
     The standalone website owns /news, /blog and readable full legal documents without redirecting into a chat.
@@ -113,7 +145,8 @@ assertions:
   - examples.public_content
 - id: marketing-landing.hero-app-rail
   type: behavior
-  must: The full-viewport hero shows the existing AI icon with a subtle animated gradient glow and slight vertical
+  must: This applies to the web app's /landing compatibility route only.
+    The full-viewport hero shows the existing AI icon with a subtle animated gradient glow and slight vertical
     hover, instead of phone or laptop imagery. The hero has exactly one row of app icons moving right to left
     in a seamless infinite loop. It shows the relevant available capability apps in the order and exclusions defined
     by marketing-landing.capability-rail-and-prompts; Docs and Mindmaps are included for their direct content
@@ -133,7 +166,7 @@ assertions:
   - examples.hero
 - id: marketing-landing.language-theme
   type: behavior
-  must: The public header omits the hamburger and full app settings. A current-language control opens only language
+  must: The public header omits the hamburger and full app settings. A current-language control, in the footer of the website and in the header of /landing, opens only language
     selection, using the existing supported-language names and preserving the preference. It must not import account,
     payment, chat or synchronization settings. The saved or system theme applies before the first visible paint
     and remains consistent during startup on both the website and /landing; a saved dark preference must not flash
@@ -142,7 +175,8 @@ assertions:
   - examples.preferences
 - id: marketing-landing.six-feature-viewport
   type: behavior
-  must: Each of the six feature sections fills at least one viewport in the normal scroll flow. Desktop product
+  must: This applies to the web app's /landing compatibility route only.
+    Each of the six feature sections fills at least one viewport in the normal scroll flow. Desktop product
     screenshots use larger device frames with intentional outer-frame cropping while the captured pixels remain
     clipped to the screen aperture; phone layouts hide the laptop. Open source uses GitHub instead of devices.
     The six sections include No ecosystem lock in with real model-selector screenshots and copy about multiple
@@ -151,7 +185,8 @@ assertions:
   - examples.layout
 - id: marketing-landing.honest-claims
   type: invariant
-  must: Landing copy and story animations describe only capabilities available to every user on production. Encryption
+  must: Landing copy and story animations describe only capabilities available to every user on production. The website start page shows the timeline and is
+    published to production only together with it. Pictures and films in it show example content. Encryption
     is described as client-side (encrypted on the device before storage), never as end-to-end or as only the user's devices
     being able to decrypt. Removed capabilities (doctor appointment and apartment search), dev-only features and unverifiable
     superlatives do not appear, and beta native apps are labelled as TestFlight beta. Personal-data protection is described
@@ -160,7 +195,8 @@ assertions:
   - examples.public_content
 - id: marketing-landing.capability-rail-and-prompts
   type: behavior
-  must: The single hero app rail orders Events, Travel, Code, Home, Health, Social Media, Fitness, Mail and Jobs
+  must: This applies to the web app's /landing compatibility route only.
+    The single hero app rail orders Events, Travel, Code, Home, Health, Social Media, Fitness, Mail and Jobs
     before remaining available capability apps, and excludes OpenMates, Projects, Tasks, Plans, Reminders, Workflows
     and Plants. Calendar is hidden until it has an admitted successful Calendar example; ordinary AI responses
     without a matching app capability are not eligible. Docs and Mindmaps appear for their direct content capabilities.
@@ -174,7 +210,8 @@ assertions:
   - examples.hero
 - id: marketing-landing.interactive-rail
   type: behavior
-  must: Visitors can horizontally scroll or swipe the app row while vertical page scrolling remains available.
+  must: This applies to the web app's /landing compatibility route only.
+    Visitors can horizontally scroll or swipe the app row while vertical page scrolling remains available.
     Selecting an icon brings that app into focus, switches the prompt and holds it for two seconds before continuing
     from that position; the icon does not open a new tab. Keyboard and reduced-motion visitors can select apps
     without continuous animation.
@@ -212,7 +249,8 @@ assertions:
   - examples.catalog_alignment
 - id: marketing-landing.hero-entrance
   type: behavior
-  must: On a fresh landing-page visit, the AI icon and privacy-first team-mates heading enter first, followed
+  must: This applies to the web app's /landing compatibility route only.
+    On a fresh landing-page visit, the AI icon and privacy-first team-mates heading enter first, followed
     after a short stagger by the user-message example, app carousel and In seconds text, then by the scroll-down
     indicator after another short delay. Opacity fades and restrained lift or scale motion settle into fully readable
     content without changing layout. The composer appears independently after its availability check. Existing
@@ -224,7 +262,8 @@ assertions:
   - examples.hero_entrance
 - id: marketing-landing.section-stories
   type: behavior
-  must: On first entering each of the six feature sections, its icon and headline remain visible above Skip animation.
+  must: This applies to the web app's /landing compatibility route only.
+    On first entering each of the six feature sections, its icon and headline remain visible above Skip animation.
     Actionable chats and Privacy & safety show their localized explanatory production-landing stories; the actionable
     request, embed and pointer-click sequence uses the current web-app preview presentation, including its top
     BasicInfosBar. The other four sections show a brief title-only introduction without invented demonstrations.
@@ -241,10 +280,10 @@ assertions:
     page is unchanged. Once it is on, iPhone, iPad and Mac browsers outside the native app (an iPad is recognised by
     a Mac platform with touch points; the native app's user agent carries OpenMatesApp/) show, from right to left,
     GitHub, the language control, an orange Get the app pill linking to the public TestFlight link and a smaller
-    Open web app text link; every other device keeps the Open Web App pill. A Get the app section titled Get
+    Open web app text link; every other device keeps the button that opens the app. A Get the app section titled Get
     OpenMates for iPhone, iPad and Mac, labelled beta, explains TestFlight in one line, lists three join steps,
     links to TestFlight and says Android is coming next; it never says Mac coming soon and shows no App Store badge
-    or Apple logo. The devices section link and old testflight-signup links lead to it, and the newsletter form no
+    or Apple logo. Old testflight-signup links lead to it, and the newsletter form no
     longer offers Apple app beta updates. ?apple_beta_preview=1 shows the launch state before the switch.
   depends_on:
   - examples.apple_app_beta
@@ -270,6 +309,9 @@ applies_to:
 examples:
   file: examples.yml
   required_groups:
+  - start_page
+  - main_buttons
+  - films
   - scrolling
   - layout
   - destinations

@@ -174,6 +174,7 @@ function toItem(record: PublicationRecord, locale: PublicPublicationLocale): New
 		title: record.copy.title,
 		excerpt: record.copy.description,
 		bodyText: record.kind === 'social' ? record.copy.bodyMarkdown : undefined,
+		publishedAt: record.publishedAt,
 		publishedLabel: formatDate(record.publishedAt, locale),
 		readTime: record.kind === 'blog' ? readingTimeLabel(record, locale) : undefined,
 		author: record.author,

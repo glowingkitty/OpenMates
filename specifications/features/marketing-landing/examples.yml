@@ -1,5 +1,32 @@
 schema_version: 1
-specification: feature.marketing-landing@12
+specification: feature.marketing-landing@13
+start_page:
+- id: one-day-from-morning-to-night
+  assertion_ids: [marketing-landing.day-on-the-start-page]
+  given: Alex opens openmates.org on a laptop in the light theme.
+  when: Alex scrolls from the opening to the end.
+  then: The moments 7:30, 10:00, 14:00, 16:00 and 21:00 follow each other, the time at the left edge moves from 7:00
+    to 23:30, the page turns to night and ends with the question what should be done by tomorrow morning. The address
+    stays unchanged and nothing asks Alex to sign in.
+- id: small-phone-without-javascript
+  assertion_ids: [marketing-landing.day-on-the-start-page]
+  given: Sam opens the German start page on a 320 pixel wide phone with JavaScript turned off.
+  when: Sam reads to the end and opens News in the footer.
+  then: All texts, still pictures and links are there, nothing scrolls sideways, and the German news page opens.
+main_buttons:
+- id: orange-with-an-icon
+  assertion_ids: [marketing-landing.main-buttons]
+  given: Mia visits the start page, a release and the news page on her phone.
+  when: Mia looks at the main buttons.
+  then: Open the app is orange with white text and an arrow out of a box, Subscribe is orange with an envelope, and no
+    button is cut off next to the wordmark and the News link.
+films:
+- id: only-the-visible-film-plays
+  assertion_ids: [marketing-landing.films-when-visible]
+  given: Alex opens the start page, and Jo opens it with reduced motion.
+  when: Both scroll to the evening film.
+  then: For Alex the evening film is loaded only now and plays while the first film is paused. For Jo it shows its still
+    picture with controls and starts only when pressed.
 scrolling:
 - id: visitor-controls-reading-time
   given: Alex opens the standalone website while signed out and JavaScript is unavailable.
@@ -29,20 +56,19 @@ layout:
 destinations:
 - id: website-app-links
   given: Alex visits landing.dev.openmates.org while signed out, with a configured separate public website origin.
-  when: Alex selects Open Web App, Explore Apps, Explore Workflows, an official social icon or the TestFlight
-    testing link, then opens web-app Settings and selects Privacy, Terms and Imprint.
-  then: Open Web App reaches the configured dev app root; Explore and social links open new tabs; the TestFlight
-    link scrolls to newsletter signup. The full wordmark returns to the website home, with no workspace tabs.
-    Settings opens each full legal document on the configured public website. The chat sidebar has no legal
+  when: Alex selects Open the app, an official channel in the footer and an old newsletter link, then opens web-app
+    Settings and selects Privacy, Terms and Imprint.
+  then: Open the app reaches the configured dev app root; channels open new tabs; the old newsletter link opens the
+    sign-up on the news page in the same language. The full wordmark returns to the website home, with no workspace
+    tabs. Settings opens each full legal document on the configured public website. The chat sidebar has no legal
     section, and privacy, terms and imprint chats are absent from the app.
 - id: shared-compact-header
   given: Sam visits the website home, news, blog or legal pages on a 320-pixel phone or a wide desktop.
-  when: Sam reads the landing browser tab, then uses the header and opens language selection.
-  then: The complete OpenMates wordmark remains visible, the orange Open Web App pill sits at the right, and the
-    language icon immediately before it has an accessible current-language name without visible EN or DE text.
-    The language panel stays within the screen. GitHub remains visible and accessible on the narrow phone. Blog
-    links stay on the website and non-HTTP origin overrides are rejected. The landing tab and social previews
-    say OpenMates — Your privacy first AI team mates.
+  when: Sam reads the landing browser tab, then uses the header and opens the language choice in the footer.
+  then: The complete OpenMates wordmark and the orange Open the app button remain visible and uncut. The footer shows
+    the current language as text and its panel stays within the screen. Blog links stay on the website and non-HTTP
+    origin overrides are rejected. The landing tab and social previews say OpenMates — Your privacy first AI team
+    mates.
 
 catalog_alignment:
 - id: matching-default-examples
@@ -246,17 +272,17 @@ section_stories:
 apple_app_beta:
 - id: iphone-gets-the-app
   given: The launch switch is on and Mia opens the landing page in Safari on her iPhone.
-  when: Mia looks at the header, follows the devices link and scrolls to the newsletter.
+  when: Mia looks at the header, scrolls to the end and opens the newsletter form on the news page.
   then: The header shows Open web app and the orange Get the app pill leading to the public TestFlight link. The Get
     OpenMates for iPhone, iPad and Mac section explains TestFlight, lists three steps and says Android is coming
     next. The newsletter offers only OpenMates events and software updates.
 - id: switch-off-unchanged
   given: The launch switch is still off while the Mac build waits for TestFlight.
   when: Mia opens the landing page on her iPhone.
-  then: The header shows the Open Web App pill, there is no Get the app section and the newsletter still offers
+  then: The header shows the Open the app button, there is no Get the app section and the newsletter still offers
     Apple app beta updates.
 - id: windows-and-native-app
   given: The launch switch is on.
   when: Jon opens the landing page on Windows and Mia opens it inside the OpenMates iPhone app.
-  then: Both keep the Open Web App pill and see no Get the app button.
+  then: Both keep the Open the app button and see no Get the app button.
 

@@ -599,6 +599,7 @@
         "components/chat-message-team-attribution.spec.ts",
         "components/skill-failure-feedback.spec.ts",
         "website-public-routes.spec.ts",
+        "website-design.spec.ts",
         "website-redirects.spec.ts",
         "components/team-openmates-mention-dropdown.spec.ts",
         "components/team-chat-reminder.spec.ts",

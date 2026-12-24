@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import LandingPage from '@repo/public-site/components/landing/LandingPage.svelte';
+  import { appleAppBetaEnabled } from '@repo/public-site/appleBeta';
+  import Landing from '$lib/design/Landing.svelte';
   import type { PageData } from './$types';
   let { data }: { data: PageData } = $props();
   let pageTitle = $derived(data.language === 'de' ? 'OpenMates — Deine KI-Teamkollegen mit Privatsphäre' : 'OpenMates — Your privacy first AI team mates');
@@ -9,6 +10,12 @@
     // Fragments never reach the server. Keep old private links entirely in-browser.
     if (/^#\/?(?:chat[-_]?id=|team-id=|embed[-_]id=|settings(?:\/|=)|signup\/|pair=|(?:new-)?message=|compose$|apps(?:\/|=)|404=)/.test(window.location.hash)) {
       window.location.replace(`${data.appBaseUrl}/${window.location.search}${window.location.hash}`);
+      return;
+    }
+    // Newsletter links in older emails and posts lead to the sign-up, which stands below the news.
+    const section = window.location.hash.slice(1);
+    if (section === 'newsletter' || (section === 'testflight-signup' && !appleAppBetaEnabled(window.location.search))) {
+      window.location.replace(`${data.language === 'de' ? '/de' : ''}/news${window.location.search}#newsletter`);
     }
   });
 </script>
@@ -21,4 +28,4 @@
   <meta name="twitter:title" content={pageTitle} />
   <meta property="og:image" content={`${data.websiteBaseUrl}/images/og-image.jpg`} />
 </svelte:head>
-<LandingPage appBaseUrl={data.appBaseUrl} websiteBaseUrl={data.websiteBaseUrl} apiBaseUrl={data.apiBaseUrl} initialLanguage={data.language} initialLanguageMode={data.languageMode} navigateOnLanguageChange serverStatusUrl="/api/server-status" events={data.events} news={data.news} posts={data.posts} />
+<Landing appBaseUrl={data.appBaseUrl} websiteBaseUrl={data.websiteBaseUrl} language={data.language} languageMode={data.languageMode} events={data.events} />

@@ -6457,7 +6457,8 @@ features:
 - id: marketing-landing
   name: Lightweight Public Website and Scrollable Landing Page
   kind: core
-  description: 'Lightweight public website: landing page, news, blog and legal pages, linking into the web app.'
+  description: 'Lightweight public website: a start page that tells one day with OpenMates, news, blog and legal pages, linking
+    into the web app.'
   specifications:
   - id: feature.marketing-landing
     status: draft
@@ -6469,18 +6470,18 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 17
+  assertions: 20
   surfaces:
     web:
       status: failing
       source: tests
       intent: implemented
       assertions:
-        passing: 1
-        failing: 14
-        not_run: 1
+        passing: 2
+        failing: 13
+        not_run: 4
         missing: 1
-        counted: 17
+        counted: 20
       failing_tests:
       - frontend/apps/web_app/tests/components/guest-welcome-preview.spec.ts › bare Chat welcome exposes guest greeting and
         metadata-ordered default examples
@@ -6533,12 +6534,6 @@ features:
       - frontend/apps/web_app/tests/public-publications.spec.ts › app legal compatibility route uses the shared public header
       - frontend/apps/web_app/tests/website-language.spec.ts › example deep links open translated chat content despite a different
         saved app language
-      - frontend/apps/web_app/tests/website-public-routes.spec.ts › standalone example opens the app and preserves the landing
-        tab (${width}px)
-      - frontend/apps/web_app/tests/website-public-routes.spec.ts › standalone global styles preserve the landing viewport
-        and media at ${width}px
-      - frontend/apps/web_app/tests/website-public-routes.spec.ts › standalone hero uses built app defaults and selects icons
-        without app startup
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/components/apple-app-beta.spec.ts
@@ -6581,6 +6576,7 @@ features:
       - frontend/apps/web_app/tests/models3d-example-chat.spec.ts
       - frontend/apps/web_app/tests/openmates-events.spec.ts
       - frontend/apps/web_app/tests/public-publications.spec.ts
+      - frontend/apps/web_app/tests/website-design.spec.ts
       - frontend/apps/web_app/tests/website-language.spec.ts
       - frontend/apps/web_app/tests/website-public-routes.spec.ts
       - frontend/apps/web_app/tests/website-redirects.spec.ts
@@ -8891,6 +8887,7 @@ features:
       - frontend/apps/web_app/tests/components/public-newsroom-header.spec.ts
       - frontend/apps/web_app/tests/components/publication-code-highlighting.spec.ts
       - frontend/apps/web_app/tests/public-publications.spec.ts
+      - frontend/apps/web_app/tests/website-design.spec.ts
       - frontend/apps/web_app/tests/website-public-routes.spec.ts
       key_unit_tests:
       - frontend/apps/web_app/src/lib/server/publicationManifest.test.ts

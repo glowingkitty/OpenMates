@@ -24,6 +24,8 @@ export interface NewsroomItem {
   title: string;
   excerpt: string;
   bodyText?: string;
+  /** ISO date of publication, for surfaces that format or group dates themselves. */
+  publishedAt?: string;
   publishedLabel: string;
   readTime?: string;
   author?: string;
