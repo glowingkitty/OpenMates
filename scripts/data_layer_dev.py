@@ -991,10 +991,11 @@ def apply_migrations() -> list[str]:
 
 def recorded_versions() -> set[int]:
     """Migration numbers the database ledger (`openmates_schema.migrations`) holds."""
-    rows = psql(
-        "SELECT CASE WHEN to_regclass('openmates_schema.migrations') IS NULL THEN '' "
-        "ELSE (SELECT coalesce(string_agg(version::text, ','), '') FROM openmates_schema.migrations) END;"
-    ).strip()
+    # Two queries: Postgres resolves table names when it parses a statement, so a
+    # guarded subquery still fails on a database without the ledger.
+    if not psql("SELECT to_regclass('openmates_schema.migrations');").strip():
+        return set()
+    rows = psql("SELECT coalesce(string_agg(version::text, ','), '') FROM openmates_schema.migrations;").strip()
     return {int(item) for item in rows.split(",") if item}
 
 

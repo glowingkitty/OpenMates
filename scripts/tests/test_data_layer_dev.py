@@ -34,6 +34,11 @@ def test_rollback_flips_every_rust_switch_of_the_area_back_to_directus():
         assert all(config["directus"][key] == "directus" for key in directus_backends)
 
 
+# Routed, but not compared with Directus: the table has no schema in this repository.
+# It exists only on servers where it was added by hand, for a manual backfill script.
+UNCOMPARED_WRITE_COLLECTIONS = {"newsletter_deliveries"}
+
+
 def _parity_write_collections() -> list[str]:
     source = (helper.REPO / "backend/core/data_layer/tests/items_gateway_write_cases.py").read_text()
     assignment = next(node for node in ast.parse(source).body
@@ -48,7 +53,11 @@ def test_areas_route_only_parity_tested_write_collections():
     files = helper.AREAS["files"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
     everyday = helper.AREAS["writes"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
     workflow = helper.AREAS["workflow-writes"]["rust"]["OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS"].split(",")
-    assert everyday + workflow == tested
+    routed = everyday + workflow
+    assert [name for name in routed if name not in UNCOMPARED_WRITE_COLLECTIONS] == tested
+    assert UNCOMPARED_WRITE_COLLECTIONS <= set(routed)
+    schemas = "\n".join(path.read_text() for path in (helper.REPO / "backend/core/directus/schemas").glob("*.yml"))
+    assert not [name for name in UNCOMPARED_WRITE_COLLECTIONS if name in schemas], "compare it now that it has a schema"
     assert files == tested[:len(files)] and voice == tested[:len(voice)] and chat == tested[:len(chat)]
     assert len(chat) < len(voice) < len(files) < len(everyday)
     # Billing records, admin grants and /users never move with the everyday writes.
@@ -265,6 +274,14 @@ def test_pending_migrations_lists_files_missing_from_the_database_ledger(tmp_pat
     monkeypatch.setattr(helper, "MIGRATIONS", migrations)
     monkeypatch.setattr(helper, "psql", lambda sql, **k: "1")
     assert helper.pending_migrations() == ["0002_b.sql"]
+
+
+def test_a_database_without_the_ledger_never_names_the_missing_table_in_from(monkeypatch):
+    statements = []
+    monkeypatch.setattr(helper, "psql", lambda sql, **k: statements.append(sql) or "\n")
+    assert helper.recorded_versions() == set()
+    assert statements and all("FROM openmates_schema" not in sql for sql in statements)
+
 
 def test_area_catalog_is_current_and_lists_every_migration():
     assert helper.catalog(write=False), "run: python3 scripts/data_layer_dev.py catalog --write"
