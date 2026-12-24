@@ -13,6 +13,9 @@
 	--tl-pop-shadow: 0 14px 34px rgba(38, 52, 110, 0.32);
 	--tl-pb-a: #4867cd;
 	--tl-pb-b: #7ea3ff;
+	--tl-when-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+	--tl-idea: #fff3c9;
+	--tl-on-idea: #5e4700;
 }
 
 .tl-root .tlv h2 {
@@ -34,7 +37,7 @@
 	vertical-align: -2px;
 }
 .tl-root.lap .tlv h2.nowh.withhero {
-	width: 640px;
+	width: min(640px, 100%);
 	margin: 0 auto;
 }
 .tl-root .tlv h3 {
@@ -58,7 +61,7 @@
 	contain-intrinsic-size: auto calc(49px + var(--rows, 1) * var(--row) + (var(--rows, 1) - 1) * 18px);
 }
 .tl-root.lap .tlv .dg {
-	--row: calc(418px / 1.6 + 32px);
+	--row: calc((min(860px, 100vw - 2 * var(--tl-gutter)) - 24px) / 3.2 + 32px);
 	contain-intrinsic-size: auto calc(49px + var(--rows, 1) * var(--row) + (var(--rows, 1) - 1) * 26px);
 }
 
@@ -66,6 +69,8 @@
 	display: grid;
 	grid-template-columns: 1fr 1fr;
 	gap: 18px 12px;
+	/* a stretched button centres its content: the pictures of a row would not be level */
+	align-items: start;
 }
 .tl-root.lap .tlv .g {
 	gap: 26px 24px;
@@ -75,6 +80,66 @@
 }
 .tl-root.lap .tlv .run {
 	gap: 26px 24px;
+}
+
+/* Next comes forward while it scrolls into view; For you closes the page */
+.tl-root .tlv .nx {
+	transform-origin: 50% 0;
+	transform: scale(calc(0.86 + 0.14 * var(--n, 0)));
+	opacity: calc(0.35 + 0.65 * var(--n, 0));
+}
+@media (prefers-reduced-motion: reduce) {
+	.tl-root .tlv .nx {
+		transform: none;
+		opacity: 1;
+	}
+}
+.tl-root .tlv .fy {
+	padding-bottom: 20px;
+}
+.tl-root .tlv .chipped {
+	position: relative;
+	display: block;
+}
+.tl-root .tlv .when {
+	position: absolute;
+	left: 8px;
+	bottom: 8px;
+	display: inline-flex;
+	gap: 5px;
+	align-items: center;
+	background: var(--card);
+	color: var(--ink);
+	border-radius: 12px;
+	padding: 5px 10px;
+	font-size: 14px;
+	font-weight: 600;
+	box-shadow: var(--tl-when-shadow);
+}
+.tl-root .tlv .when.id {
+	background: var(--tl-idea);
+	color: var(--tl-on-idea);
+}
+.tl-root .tlv .fy .when svg {
+	margin-left: -2px;
+}
+.tl-root .tlv .c p {
+	font-size: 14px;
+	color: var(--mut);
+}
+.tl-root .tlv .why {
+	display: inline-flex;
+	gap: 5px;
+	align-items: center;
+	max-width: 100%;
+	margin-top: 7px;
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--bi);
+	background: var(--btn);
+	border-radius: 10px;
+	padding: 4px 9px 4px 7px;
+	white-space: nowrap;
 }
 
 /* picture */
@@ -107,6 +172,11 @@
 }
 .tl-root .pic.none .gl {
 	opacity: 0.7;
+}
+/* phone: a small picture; the icon stands above the chip with the time, not under it */
+.tl-root.phone .chipped .pic.none {
+	padding: 8px 16px 38px;
+	min-height: 0;
 }
 
 /* card text row; a card's size is its own and never the app's button style */
@@ -258,6 +328,10 @@
 	/* the dots keep their own line, also without a status text */
 	min-height: 22px;
 }
+.tl-root .hero .w .tick {
+	width: 18px;
+	height: 18px;
+}
 .tl-root .hero .ni {
 	display: flex;
 	gap: 7px;
@@ -296,7 +370,7 @@
 .tl-root.lap .hero {
 	display: block;
 	padding: 12px;
-	width: 640px;
+	width: min(640px, 100%);
 	margin: 0 auto;
 }
 .tl-root.lap .hero .t {
@@ -438,7 +512,8 @@
 	z-index: 8;
 	touch-action: none;
 	cursor: pointer;
-	transition: 0.2s;
+	/* Not its place: a turned tablet would show the line gliding across the cards. */
+	transition: opacity 0.2s;
 }
 .tl-root .rail::before {
 	content: '';
@@ -491,6 +566,13 @@
 	width: 28px;
 }
 
+/* The room the list may take; measured by Rail.svelte. */
+.tl-root .rp-room {
+	position: absolute;
+	width: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
 .tl-root .rp {
 	position: absolute;
 	left: 28px;
@@ -533,6 +615,14 @@
 	font-size: 14.5px;
 	font-weight: 500;
 }
+/* Few chats: as high as its rows, in the design's row heights. */
+.tl-root .rp.few button {
+	flex: none;
+	height: 40px;
+}
+.tl-root .rp.few .h {
+	height: 34px;
+}
 .tl-root .rp button > span:not(.pic) {
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -572,7 +662,6 @@
 	color: var(--bi);
 }
 .tl-root .rp .rmo {
-	color: var(--bi);
 	border-bottom: 1.5px solid var(--line);
 	border-radius: 0;
 	margin-bottom: 5px;
@@ -594,9 +683,13 @@
 .tl-root .tlwrap .rail.end::before {
 	top: 12px;
 }
-.tl-root .tlwrap .rp {
+.tl-root .tlwrap .rp,
+.tl-root .tlwrap .rp-room {
 	top: 6px;
 	bottom: 6px;
+}
+.tl-root .tlwrap .rp.few {
+	bottom: auto;
 }
 .tl-root .tlwrap .date {
 	top: 12px;

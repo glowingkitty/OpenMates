@@ -2,54 +2,64 @@
   Rail: the line on the left over the full height of the timeline (prototype `RL`, `#rp`).
   Phone: slide a finger along it; a list with picture, name and time follows, and letting go
   jumps there (the card pops, the others fade for 1.3 s). Laptop: hovering opens the same list;
-  a click jumps. Days older than the last two weeks sit behind "Earlier months", one click on.
+  a click jumps. "Earlier months" is always the first row, and the headings below the past (Now,
+  Next, ...) are always the last ones; the days and chats between them follow the pointer.
 -->
 <script lang="ts">
-	import type { TimelineCard, TimelineSections } from '../core/types';
+	import type { TimelineSections } from '../core/types';
 	import { go } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import CardPic from './CardPic.svelte';
 	import { clockLabel, dayLongLabel } from '../data/days';
+	import { lineList } from './lineList.svelte';
+	import { listRows, type Entry } from './listRows';
 	import { jumpToCard, jumpToHeading, nowOffset } from './jump';
 
 	let {
 		scroller,
 		sections,
+		closing,
 		lap,
 		currentKey,
 		atTop
 	}: {
 		scroller: HTMLElement | undefined;
 		sections: TimelineSections;
+		/** The headings below the past, as they stand on the timeline. */
+		closing: { key: string; label: string }[];
 		lap: boolean;
 		currentKey: string | null;
 		atTop: boolean;
 	} = $props();
 
-	type Entry =
-		| { kind: 'm'; key: string; label: string }
-		| { kind: 'd'; key: string; label: string }
-		| { kind: 'i'; key: string; card: TimelineCard; day: string };
-
 	const RECENT_DAYS = 14;
-	const WINDOW = 9;
+	/** A row needs this height so its picture keeps clear of the next one. */
+	const ROW = 34;
+	const MIN_ROWS = 9;
+	/** The design's own row heights, used while every row fits (timeline.css, `.rp.few`). */
+	const ITEM = 40;
+	const HEADING = 34;
+	/** Above and below the rows, and the gap below "Earlier months". */
+	const PADDING = 25;
+	/** The most height the list may take, measured beside it: the list itself can be shorter. */
+	let room = $state(0);
+	/** As many rows as there is room for, like the design's full list. */
+	const rows = $derived(Math.max(MIN_ROWS, Math.floor((room - PADDING) / ROW)));
 
 	const entries = $derived.by((): Entry[] => {
-		const out: Entry[] = [];
-		const days = sections.past;
-		if (days.length > RECENT_DAYS) out.push({ kind: 'm', key: 'months', label: 'Earlier months' });
-		for (const day of days.slice(-RECENT_DAYS)) {
+		const out: Entry[] = [{ kind: 'm', key: 'months', label: 'Earlier months' }];
+		for (const day of sections.past.slice(-RECENT_DAYS)) {
 			out.push({ kind: 'd', key: day.dayKey, label: dayLongLabel(day.cards[0].time) });
 			for (const c of day.cards) out.push({ kind: 'i', key: c.id, card: c, day: day.dayKey });
 		}
-		if (sections.running.length > 0) {
-			out.push({ kind: 'd', key: 'running', label: 'Running' });
-			for (const c of sections.running) out.push({ kind: 'i', key: c.id, card: c, day: 'running' });
-		}
-		out.push({ kind: 'd', key: 'now', label: 'Now' });
-		if (sections.now) out.push({ kind: 'i', key: sections.now.id, card: sections.now, day: 'now' });
+		for (const heading of closing) out.push({ kind: 'd', ...heading });
 		return out;
 	});
+
+	/** With few chats the list is only as high as its rows, in the design's spacing. */
+	const few = $derived(
+		entries.reduce((sum, e) => sum + (e.kind === 'i' ? ITEM : HEADING), PADDING) <= room
+	);
 
 	/** Three ticks per entry like the prototype while they fit; with many chats one per entry,
 	 * and beyond that only the day ticks, so the line never overflows its height. */
@@ -57,16 +67,15 @@
 	const ticks = $derived(entries.length <= 120 ? entries : entries.filter((e) => e.kind !== 'i'));
 
 	let open = $state(false);
+	$effect(() => {
+		lineList.open = open;
+		return () => (lineList.open = false);
+	});
 	let sel = $state(-1);
 	let rail: HTMLDivElement | undefined = $state();
 	let leaveTimer: ReturnType<typeof setTimeout> | null = null;
 
-	const shown = $derived.by(() => {
-		if (entries.length <= WINDOW) return entries.map((e, i) => ({ e, i }));
-		const c = Math.max(0, sel);
-		const start = Math.max(0, Math.min(entries.length - WINDOW, c - Math.floor(WINDOW / 2)));
-		return entries.slice(start, start + WINDOW).map((e, j) => ({ e, i: start + j }));
-	});
+	const shown = $derived(listRows(entries, closing.length, sel, rows));
 
 	function indexAt(clientY: number): number {
 		if (!rail) return -1;
@@ -152,8 +161,10 @@
 	{/each}
 </div>
 
+<div class="rp-room" bind:clientHeight={room} aria-hidden="true"></div>
 <div
 	class="rp"
+	class:few
 	class:on={open}
 	data-testid="tl-rail-panel"
 	role="listbox"
@@ -164,7 +175,7 @@
 >
 	{#each shown as { e, i } (e.kind + e.key)}
 		{#if e.kind === 'm'}
-			<button class="rmo" class:sel={i === sel} data-testid="tl-rail-months" onclick={() => jump(i)}>
+			<button class="h rmo" class:sel={i === sel} data-testid="tl-rail-months" onclick={() => jump(i)}>
 				{e.label}<Glyph name="cr" size={17} width={2.4} />
 			</button>
 		{:else if e.kind === 'd'}

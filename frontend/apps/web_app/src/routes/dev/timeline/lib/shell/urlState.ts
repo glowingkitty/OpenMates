@@ -7,7 +7,7 @@
  * `call=1` only shows the call bar; it never starts a call. Other areas read their own keys
  * (folder=first, more, plus, models, listen) from `loadQuery`, the query the page was opened with.
  * plus dev-only overrides that are kept while navigating:
- *   ?theme=light|dark   ?day=day|morning|evening|night
+ *   ?theme=light|dark   ?day=day|morning|evening|night|awake
  * The URL only reflects `nav`; it never carries chat content.
  */
 import { replaceState } from '$app/navigation';
@@ -26,7 +26,7 @@ const VIEWS: readonly View[] = [
 	'workflow',
 	'own'
 ];
-const DAYS: readonly DayPart[] = ['day', 'morning', 'evening', 'night'];
+const DAYS: readonly DayPart[] = ['day', 'morning', 'evening', 'night', 'awake'];
 
 export interface Overrides {
 	theme: 'light' | 'dark' | null;

@@ -9,10 +9,13 @@
 	import { onMount, tick } from 'svelte';
 	import { nav } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
-	import { timeline, sectionsOf, loadOlder, reloadProjects } from '../data/cards.svelte';
+	import { timeline, sectionsOf, byUrgency, loadOlder, reloadProjects } from '../data/cards.svelte';
 	import { pages, pageIndex, slideTo, swipe, type Page } from '../shell/pages.svelte';
 	import TimelineList from './TimelineList.svelte';
 	import Rail from './Rail.svelte';
+	import { closingOf } from './closing';
+	import { withLatest } from './latest';
+	import { forYouCards, nextCards, summaryOf } from './parts';
 	import { nowOffset, scrollToEl, topIn } from './jump';
 	import { pending } from '../shell/urlState';
 	import { projectList } from '../data/projectList.svelte';
@@ -24,10 +27,20 @@
 	const n = $derived(pageIndex(list));
 
 	function sectionsFor(p: Page): TimelineSections {
-		if (p.id === null) return timeline.sections;
-		return sectionsOf(timeline.all.filter((c) => c.project?.id === p.id));
+		if (p.id !== null) {
+			const base = sectionsOf(timeline.all.filter((c) => c.project?.id === p.id));
+			return { ...withLatest(base), next: nextCards().filter((c) => c.project?.id === p.id) };
+		}
+		const { now, running, ...rest } = timeline.sections;
+		const plans = { next: nextCards(), forYou: forYouCards() };
+		// In the morning and evening the summary takes the place of the large card.
+		if (summaryOf(nav.dayPart)) {
+			return { ...rest, ...plans, running: now ? [...running, now].sort(byUrgency) : running };
+		}
+		return withLatest({ ...rest, ...plans, running, now });
 	}
 	const current = $derived(sectionsFor(list[n]));
+	const closing = $derived(closingOf(current, list[n].id === null, nav.dayPart));
 	const showNeighbours = $derived(swipe.dragging || swipe.animating);
 	const visible = $derived(
 		list
@@ -63,6 +76,9 @@
 		const hero = sc.querySelector('.nowx');
 		const hb = hero ? topIn(sc, hero) + hero.getBoundingClientRect().height : nt + 60;
 		sc.style.setProperty('--past', String(0.42 + 0.58 * clamp((pb - y - 60) / 260)));
+		// Next comes forward while it scrolls into view (prototype `--n`).
+		const nextH = sc.querySelector('h2[data-day="next"]');
+		if (nextH) sc.style.setProperty('--n', clamp((y + H - topIn(sc, nextH) - 40) / 320).toFixed(3));
 		toPast = pb > 0 && nt - y > 250 && pb - y < 60;
 		nowAbove = y > hb - 90;
 		toNow = y + H < nt + 110 || nowAbove;
@@ -245,13 +261,13 @@
 						{#if !timeline.ready}
 							<p class="empty" data-testid="tl-loading">Loading your chats…</p>
 						{:else}
-							<TimelineList sections={current} current={true} {lap} />
+							<TimelineList sections={current} all={p.id === null} current={true} {lap} />
 						{/if}
 					</div>
 				</div>
 			{:else}
 				<div class="sc" aria-hidden="true" style:transform="translateX({(i - n - swipe.k) * 100}%)">
-					<div class="in"><TimelineList sections={sectionsFor(p)} current={false} {lap} /></div>
+					<div class="in"><TimelineList sections={sectionsFor(p)} all={p.id === null} current={false} {lap} /></div>
 				</div>
 			{/if}
 		{/each}
@@ -263,5 +279,5 @@
 		</button>
 	</div>
 
-	<Rail scroller={sc} sections={current} {lap} {currentKey} {atTop} />
+	<Rail scroller={sc} sections={current} {closing} {lap} {currentKey} {atTop} />
 </div>

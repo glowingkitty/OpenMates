@@ -1,8 +1,9 @@
 <!--
   TimelineList: the content of one project page of the timeline, top to bottom:
   the "older chats" row, past days (done cards, faded until scrolled up), Running in pairs,
-  exactly one large card under Now, then the empty note. Next and For you are left out until
-  they have a real source (contract: never invent content).
+  exactly one large card under Now, the chat used last when nothing runs (in the morning and
+  evening the summary instead), quiet hours,
+  Next and For you. A section without entries is left out (contract: never invent content).
   Only the current page carries card identities (view-transition `c-<id>`, test ids), so a
   card that is also on a neighbour page during a swipe is never named twice.
 -->
@@ -11,19 +12,29 @@
 	import { nav, openCard, openChatOf } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import CardPic from './CardPic.svelte';
+	import PlanCard from './PlanCard.svelte';
+	import { closingOf } from './closing';
+	import { QuietSection, SummaryCard, forYouError, nextError, summaryOf } from './parts';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import { timeline, loadOlder } from '../data/cards.svelte';
-	import { dayLongLabel } from '../data/days';
+	import { dayLabel, dayLongLabel } from '../data/days';
 
 	let {
 		sections,
+		all,
 		current,
 		lap
-	}: { sections: TimelineSections; current: boolean; lap: boolean } = $props();
+	}: { sections: TimelineSections; all: boolean; current: boolean; lap: boolean } = $props();
 
-	/** The opened card's screen carries the name while it is open: two live ones cancel the glide. */
+	const summary = $derived(all ? summaryOf(nav.dayPart) : null);
+	const has = $derived(new Set(closingOf(sections, all, nav.dayPart).map((h) => h.key)));
+
+	/**
+	 * No names while something is open: the opened card's screen carries its own (two live ones
+	 * cancel the glide), and any other named card would be painted on top of that screen.
+	 */
 	const vt = (c: TimelineCard): string | undefined =>
-		current && !(nav.open?.kind === 'card' && nav.open.id === c.id) ? `c-${c.id}` : undefined;
+		current && !nav.open ? `c-${c.id}` : undefined;
 </script>
 
 {#snippet small(c: TimelineCard, past: boolean)}
@@ -34,6 +45,7 @@
 		onclick={() => openCard(c.id)}
 		data-testid={current ? 'tl-card' : undefined}
 		data-card-id={current ? c.id : undefined}
+		data-name-unread={current && timeline.unread.has(c.id) ? '' : undefined}
 		data-state={c.state}
 		data-time={c.time}
 		style:view-transition-name={vt(c)}
@@ -91,15 +103,23 @@
 	{/if}
 
 	<h2 class="big nowh" class:withhero={!!sections.now} data-day="now" data-label="Now">
-		<span class="hi"><Glyph name="nw" size={18} /></span> Now
+		{#if summary}
+			<span class="hi"><Glyph name={summary === 'morning' ? 'cf' : 'su'} size={19} /></span>
+			{summary === 'morning' ? 'Good morning' : 'Good evening'}
+		{:else}
+			<span class="hi"><Glyph name="nw" size={18} /></span> Now
+		{/if}
 	</h2>
-	{#if sections.now}
+	{#if summary && SummaryCard}
+		<div class="nowx"><SummaryCard which={summary} /></div>
+	{:else if sections.now}
 		{@const c = sections.now}
 		<div class="nowx">
 			<div
 				class="hero"
 				data-testid={current ? 'tl-card' : undefined}
 				data-card-id={current ? c.id : undefined}
+				data-name-unread={current && timeline.unread.has(c.id) ? '' : undefined}
 				data-state={c.state}
 				data-hero="true"
 				style:view-transition-name={vt(c)}
@@ -113,6 +133,11 @@
 						<h3>{c.title}</h3>
 						{#if c.state === 'needs_you'}
 							<p class="ni"><i class="qm">?</i> Needs your input</p>
+						{:else if c.state === 'done'}
+							<p class="w">
+								<span class="tick"><Glyph name="ck" size={11} width={3} /></span>
+								{c.line ?? dayLabel(c.time)}
+							</p>
 						{:else}
 							<p class="w">
 								<span class="dots"><i></i><i></i><i></i></span>
@@ -136,6 +161,32 @@
 		</div>
 	{:else}
 		<p class="empty" data-testid={current ? 'tl-now-empty' : undefined}>Nothing is running here.</p>
+	{/if}
+	{#if has.has('quiet') && QuietSection}
+		<h2 class="big" data-day="quiet" data-label="Quiet hours">
+			<span class="hi"><Glyph name="mo" size={19} /></span> Quiet hours
+		</h2>
+		<QuietSection />
+	{/if}
+
+	{#if has.has('next')}
+		<h2 class="big" data-day="next" data-label="Next">
+			<span class="hi"><Glyph name="nt" size={19} /></span> Next
+		</h2>
+		{#if all && nextError()}<p class="status" role="alert" data-testid={current ? 'tl-next-error' : undefined}>{nextError()}</p>{/if}
+		<div class="g nx">
+			{#each sections.next as c (c.id)}<PlanCard card={c} {current} name={vt(c)} />{/each}
+		</div>
+	{/if}
+
+	{#if has.has('foryou')}
+		<h2 class="big" data-day="foryou" data-label="For you">
+			<span class="hi"><Glyph name="sp" size={19} /></span> For you
+		</h2>
+		{#if forYouError()}<p class="status" role="alert" data-testid={current ? 'tl-foryou-error' : undefined}>{forYouError()}</p>{/if}
+		<div class="g fy">
+			{#each sections.forYou as c (c.id)}<PlanCard card={c} {current} name={vt(c)} />{/each}
+		</div>
 	{/if}
 	{#if lap}<div class="tail"></div>{/if}
 </div>

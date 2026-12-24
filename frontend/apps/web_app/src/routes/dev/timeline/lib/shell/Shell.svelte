@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import { onMount, type Component } from 'svelte';
-	import { Login, NotificationStack } from '@repo/ui';
+	import { Login } from '@repo/ui';
 	import { theme } from '@openmates/ui/src/stores/theme';
 	import { nav, go } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
@@ -17,7 +17,9 @@
 	import { startTimeline, timeline } from '../data/cards.svelte';
 	import { VIEW_ITEMS } from './views';
 	import TopBar from './TopBar.svelte';
+	import Notices from './Notices.svelte';
 	import TimelineView from '../timeline/TimelineView.svelte';
+	import { QuietSection, SummaryCard, dayPartOf, startParts } from '../timeline/parts';
 	import MonthsView from '../months/MonthsView.svelte';
 	import ProjectsView from '../projects/ProjectsView.svelte';
 	import ProjectView from '../projects/ProjectView.svelte';
@@ -47,17 +49,22 @@
 
 	let width = $state(typeof window === 'undefined' ? 1280 : window.innerWidth);
 	let menuOpen = $state(false);
+	/** The night lies over the timeline; the top bar and the line step back for it. */
+	const night = $derived(nav.view === 'timeline' && nav.dayPart === 'night' && !!QuietSection);
+	/** Moves on by itself, so the evening begins while the page stays open. */
+	let clock = $state(Date.now());
+	const CLOCK_MS = 30_000;
 
 	$effect(() => {
 		nav.device = width < 700 ? 'phone' : 'laptop';
 	});
 	$effect(() => {
-		nav.dayPart = overrides.day ?? 'day';
+		nav.dayPart = overrides.day ?? dayPartOf(new Date(clock));
 	});
 	$effect(() => {
 		const appDark = $theme === 'dark';
 		const forced = overrides.theme ? overrides.theme === 'dark' : appDark;
-		nav.dark = forced || nav.dayPart === 'evening' || nav.dayPart === 'night';
+		nav.dark = forced || nav.dayPart === 'evening' || nav.dayPart === 'night' || nav.dayPart === 'awake';
 	});
 	$effect(() => {
 		writeUrl(overrides);
@@ -65,7 +72,9 @@
 
 	let stopTimeline: (() => void) | null = null;
 	$effect(() => {
-		if (session.phase === 'signedIn' && !stopTimeline) stopTimeline = startTimeline();
+		if (session.phase !== 'signedIn' || stopTimeline) return;
+		const stops = [startTimeline(), startParts()];
+		stopTimeline = () => stops.forEach((stop) => stop());
 	});
 
 	// Load-only deep-link requests that need real data first.
@@ -103,8 +112,10 @@
 		void boot();
 		const onResize = () => (width = window.innerWidth);
 		window.addEventListener('resize', onResize);
+		const ticking = setInterval(() => (clock = Date.now()), CLOCK_MS);
 		return () => {
 			window.removeEventListener('resize', onResize);
+			clearInterval(ticking);
 			stopTimeline?.();
 			stopTimeline = null;
 		};
@@ -140,6 +151,7 @@
 	class:lap={nav.device === 'laptop'}
 	class:dark={nav.dark}
 	class:eve={nav.dayPart === 'evening'}
+	class:nite={night && !nav.open}
 	class:tl={nav.view === 'timeline'}
 	data-theme={nav.dark ? 'dark' : undefined}
 	data-testid={session.phase === 'signedIn' && timeline.ready ? 'tl-ready' : 'tl-root'}
@@ -152,8 +164,8 @@
 	{#if session.phase === 'checking'}
 		<div class="gate" data-testid="tl-checking"><p>Opening your timeline…</p></div>
 	{:else if session.phase === 'signedIn'}
-		<!-- An opened card brings its own header with the back button. -->
-		{#if nav.open?.kind !== 'card'}<TopBar onMenu={() => (menuOpen = true)} />{/if}
+		<!-- An opened card or summary brings its own header with the back button. -->
+		{#if !nav.open || (nav.open.kind === 'summary' && !SummaryCard)}<TopBar onMenu={() => (menuOpen = true)} />{/if}
 
 		{#if menuOpen}
 			<button class="veil" aria-label="Close the menu" data-testid="tl-menu-veil" onclick={() => (menuOpen = false)}></button>
@@ -174,7 +186,10 @@
 
 		<main class="stage" data-testid="tl-stage">
 			{#if nav.view === 'timeline'}
-				{#if nav.dayPart === 'night'}<NightScreen />{:else}<TimelineView />{/if}
+				
+					<!-- It stays below the night, so dusk falls over the cards. -->
+					<div class="under" inert={night}><TimelineView /></div>
+					{#if nav.dayPart === 'night'}<NightScreen />{/if}
 			{:else if nav.view === 'months'}
 				<MonthsView />
 			{:else if nav.view === 'projects'}
@@ -225,4 +240,4 @@
 {/if}
 
 <!-- Outside the root: its own overlay styles, as on the main page, but below the header. -->
-<div class="tl-notices"><NotificationStack /></div>
+<Notices />

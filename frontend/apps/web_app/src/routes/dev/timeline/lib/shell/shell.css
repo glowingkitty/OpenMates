@@ -8,7 +8,11 @@
 	--tl-rail-tick: #c5cbd8;
 	--tl-rail-strong: #7c869c;
 	--tl-rail-on: #4867cd;
+	/* the line with its longest tick ends at 58px */
+	--tl-gutter: 64px;
 	--tl-menu-shadow: 0 18px 50px rgba(20, 28, 60, 0.32);
+	--tl-night-top: #0c1020;
+	--tl-night-foot: #2a3157;
 	--tl-eve-bg: linear-gradient(#141935, #232a52 45%, #3a3565 80%, #5a4368);
 	position: fixed;
 	inset: 0;
@@ -97,8 +101,23 @@
 	height: 44px;
 	position: relative;
 	overflow: hidden;
-	-webkit-mask: linear-gradient(90deg, transparent, black 14%, black 86%, transparent);
-	mask: linear-gradient(90deg, transparent, black 14%, black 86%, transparent);
+	container-type: inline-size;
+	/*
+	 * The neighbours fade out over a long stretch, so none looks cut off in the middle of a word.
+	 * The current name (± --half around the centre, measured in ProjectStrip) stays outside of it.
+	 */
+	--fade: min(50% - var(--half, 0px), max(14%, 120px));
+	--strip: linear-gradient(
+		90deg,
+		transparent,
+		rgb(0 0 0 / 0.3) calc(var(--fade) / 2),
+		black var(--fade),
+		black calc(100% - var(--fade)),
+		rgb(0 0 0 / 0.3) calc(100% - var(--fade) / 2),
+		transparent
+	);
+	-webkit-mask: var(--strip);
+	mask: var(--strip);
 }
 .tl-root .names > div {
 	position: absolute;
@@ -118,6 +137,11 @@
 	font-weight: 500;
 	font-size: 16px;
 	flex: none;
+	max-width: calc(100cqw - 12px);
+}
+.tl-root .names button > .nm {
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 .tl-root .names [aria-pressed='true'] {
 	color: var(--ink);
@@ -212,8 +236,9 @@
 	padding: 0 23px 30px;
 	margin: 0 auto;
 }
+/* As wide as in the design where there is room; on a tablet the line on the left stays clear. */
 .tl-root.lap .in {
-	width: 860px;
+	width: min(860px, 100% - 2 * var(--tl-gutter));
 	padding-left: 0;
 	padding-right: 0;
 }
@@ -233,6 +258,38 @@
 	background: var(--bg);
 	display: flex;
 	flex-direction: column;
+}
+
+/* The night covers the stage; above and below it the window takes the ends of its colours. */
+.tl-root .stage > .under {
+	display: contents;
+}
+.tl-root::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(var(--tl-night-top) 50%, var(--tl-night-foot) 50%);
+	opacity: 0;
+	pointer-events: none;
+}
+.tl-root.nite::before {
+	opacity: 1;
+}
+.tl-root.nite .top {
+	opacity: 0;
+	visibility: hidden;
+}
+.tl-root.nite .rail,
+.tl-root.nite .rp {
+	opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.tl-root::before {
+		transition: opacity 1.1s;
+	}
+	.tl-root .top {
+		transition: opacity 1.1s, visibility 1.1s;
+	}
 }
 
 /* handle above the bottom area */
@@ -317,6 +374,33 @@
 .tl-notices > .notification-stack.notification-stack {
 	top: max(74px, calc(env(safe-area-inset-top) + 58px));
 }
+/* Held back while a sheet, the conversation or the line's list is open (Notices.svelte). */
+.tl-notices.held {
+	visibility: hidden;
+}
+/* They appear and leave in place: the app's long slide from the top edge would cross the header. */
+.tl-notices .notification-stack-item.notification-stack-item {
+	animation-name: tl-notice-in;
+}
+.tl-notices .notification-stack-item-exiting.notification-stack-item-exiting {
+	animation-name: tl-notice-out;
+}
+/* Gone before the next one becomes visible, so two notices never show through each other. */
+@media (prefers-reduced-motion: no-preference) {
+	.tl-notices .notification-stack-item-exiting.notification-stack-item-exiting {
+		animation-duration: 80ms;
+	}
+}
+@keyframes tl-notice-in {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes tl-notice-out {
+	to {
+		opacity: 0;
+	}
+}
 
 /*
  * The app page keeps two strips at the window edges for Safari's toolbars (app.html), above
@@ -333,6 +417,10 @@ html body:has(.tl-root.dark) .safari-browser-tint-sampler {
 html body:has(.tl-root.eve) .safari-browser-tint-sampler {
 	--tl-edge-top: #141935;
 	--tl-edge-bottom: #5a4368;
+}
+html body:has(.tl-root.nite) .safari-browser-tint-sampler {
+	--tl-edge-top: #0c1020;
+	--tl-edge-bottom: #2a3157;
 }
 html body:has(.tl-login) .safari-browser-tint-sampler {
 	--tl-edge-top: var(--color-grey-20);
