@@ -409,3 +409,17 @@ def test_wrapped_wake_prompt_is_still_a_recovery_prompt_not_owner_input():
     assert watchdog.recovery_prompt(wrapped)
     rows = [{"type": "user", "timestamp": "2026-12-05T09:00:00Z", "message": {"content": wrapped}}]
     assert watchdog.transcript_step(rows)[1] == 0.0
+
+
+def test_a_chat_stopped_on_a_merely_guessed_question_is_not_protected_from_recovery(tmp_path, monkeypatch):
+    """24 Dec: a lead chat was stopped as "waits on your answer" on its reply's wording alone.
+    No question had reached the owner, so nothing would ever have reopened it."""
+    reason = "waits on your answer (process stopped; the answer reopens it)"
+    registry = {
+        "guessed": {"open_question": "Shall I go on?", "reason": reason, "question_sent": False},
+        "asked": {"open_question": "Deploy it?", "reason": reason, "question_sent": True},
+        "older-record": {"open_question": "Deploy it?", "reason": reason},
+    }
+    monkeypatch.setattr(watchdog.lifecycle, "load_registry", lambda directory: registry)
+    monkeypatch.setattr(watchdog.lifecycle, "questions_dir", lambda: tmp_path / "questions")
+    assert watchdog.protected_chats(tmp_path, {}, {}, 1000.0) == {"asked", "older-record"}

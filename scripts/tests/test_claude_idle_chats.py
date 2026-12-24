@@ -103,6 +103,10 @@ def test_a_chat_waiting_on_the_owner_frees_its_slot_but_keeps_its_question(text)
     registry: dict = {}
     lc.record_stop(registry, asking, "stopped", decision.reason)
     assert registry["chat-a"]["open_question"]
+    # Guessed from the wording only: nothing reached the owner, and the record says so.
+    assert registry["chat-a"]["question_sent"] is False
+    lc.record_stop(registry, chat(pushed_question="Deploy it?", last_text=text), "stopped", decision.reason)
+    assert registry["chat-a"]["question_sent"] is True
 
 
 def test_urls_and_code_spans_with_question_marks_are_not_questions():

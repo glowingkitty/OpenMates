@@ -783,6 +783,9 @@ def resume_command(chat: Chat) -> str:
 def record_stop(registry: dict[str, dict], chat: Chat, state: str, reason: str) -> None:
     registry[chat.session_id] = {
         "open_question": open_question(chat),
+        # False: the question is only guessed from the reply's wording and never reached the owner,
+        # so the recovery watchdog may wake the chat (24 Dec: a lead chat sat stopped on such a guess).
+        "question_sent": bool(chat.pushed_question) or waiting_on_billing(chat),
         "state": state, "reason": reason, "stopped_at": _utc(), "last_activity": _utc(chat.last_activity),
         "title": chat.title or chat.name, "cwd": chat.cwd, "kind": chat.kind, "model": chat.model,
         "zellij_session": chat.zellij_session, "resume": resume_command(chat),
