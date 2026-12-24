@@ -143,6 +143,7 @@ from backend.shared.python_utils.newsletter_designs import (  # noqa: E402
     sections_to_markdown,
 )
 from backend.shared.python_utils.repo_file_ownership import hand_back_on_exit  # noqa: E402 - imported after the sys.path setup above
+from backend.shared.python_utils.frontend_url import get_frontend_base_url  # noqa: E402 - imported after the sys.path setup above
 from backend.shared.python_utils.live_email_policy import require_live_email  # noqa: E402
 
 logging.basicConfig(
@@ -427,7 +428,7 @@ def render_body_html(
     safe_alt = html.escape(video_alt_text, quote=True)
     # Hosted thumbnails keep message HTML below email-client clipping limits.
     thumbnail_html = (
-        f'<p><a href="{safe_href}" style="display:inline-block;text-decoration:none;">'
+        f'<p><a class="pic" href="{safe_href}" style="display:inline-block;text-decoration:none;">'
         f'<img src="{html.escape(thumbnail_src, quote=True)}" alt="{safe_alt}" width="900" '
         f'style="max-width:100%;height:auto;display:block;border:0;" /></a></p>'
     )
@@ -457,7 +458,7 @@ def _inject_hero_image_html(
     )
     if hero_link_url:
         safe_href = html.escape(hero_link_url, quote=True)
-        image_html = f'<a href="{safe_href}" style="display:inline-block;text-decoration:none;">{image_html}</a>'
+        image_html = f'<a class="pic" href="{safe_href}" style="display:inline-block;text-decoration:none;">{image_html}</a>'
     image_html = f'<p style="text-align:center;">{image_html}</p>'
 
     if placeholder_re.search(body_html):
@@ -477,13 +478,13 @@ def _inject_cta_html(
     safe_href = html.escape(cta_url, quote=True)
     safe_text = html.escape(cta_text)
     button_html = (
-        '<p style="text-align:center;margin:18px 0 28px 0;">'
-        f'<a href="{safe_href}" '
-        'style="background-color:#ff553b;border-radius:20px;color:#ffffff;'
-        'display:inline-block;font-family:Arial, Helvetica, sans-serif;'
-        'font-size:16px;font-weight:bold;line-height:20px;'
-        'padding:13px 22px;text-decoration:none;'
-        'box-shadow:0 4px 4px rgba(0,0,0,0.25);">'
+        '<p style="text-align:center;margin:22px 0 24px 0;">'
+        f'<a class="btn" href="{safe_href}" '
+        'style="background-color:#d2490c;border-radius:27px;color:#ffffff;'
+        'display:inline-block;font-size:17px;font-weight:600;line-height:24px;'
+        'padding:15px 28px 15px 24px;text-decoration:none;">'
+        f'<img src="{get_frontend_base_url()}/images/email/b_look.png" width="22" height="22" alt="" '
+        'style="display:inline-block;width:22px;height:22px;vertical-align:-5px;border:0;margin-right:10px;" />'
         f'{safe_text}</a></p>'
     )
 

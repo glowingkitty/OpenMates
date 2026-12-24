@@ -1,104 +1,29 @@
+<mj-include path="./components/blocks.mjml" />
 <mjml>
   <mj-head>
     <mj-title>{{ t.email.security_alert_login_from_new_device.text }}</mj-title>
-    <mj-attributes>
-      <mj-all font-family="Arial, Helvetica, sans-serif" font-size="16px" align="center" font-weight="bold" line-height="1.3"/>
-      {% if darkmode %}
-      <mj-text color="#e6e6e6" />
-      {% else %}
-      <mj-text color="#000000" />
-      {% endif %}
-    </mj-attributes>
-    
-    <!-- Include styles from separate file -->
-    <mj-include path="./components/email-styles.mjml" />
-    
-    <mj-style>
-      /* Ensure links within the text are styled correctly */
-      .security-action-text a {
-        color: #3b82f6 !important; /* Match button/highlight color */
-        text-decoration: underline !important;
-      }
-      .dark-mode .security-action-text a {
-         color: #60a5fa !important; /* Lighter blue for dark mode */
-      }
-    </mj-style>
-
+    <mj-include path="./components/look.mjml" />
   </mj-head>
-  <mj-body css-class="{% if darkmode == False %}light-mode{% else %}dark-mode{% endif %}">
-    <!-- Header -->
-    <mj-include path="./components/header.mjml" />
-    
-    <!-- Main Content -->
-    <mj-wrapper css-class="content-box" padding="20px" padding-bottom="0">
-      <!-- Security Alert Section -->
-      <mj-section padding-top="5px" padding-bottom="15px"> <!-- Reduced top padding -->
-        <mj-column>
-          <!-- Warning Icon -->
-          <mj-image src="icons/warning.png" width="23px" height="23px" padding="0" padding-bottom="5px" align="center" css-class="email-icon-23" />
-          <!-- Security Alert Text -->
-          <mj-text align="center" color="#8D8D8D" font-size="16px" padding="0">
-            {{ t.email.security_alert.text }}
-          </mj-text>
-        </mj-column>
-      </mj-section>
-      <!-- Original Content Section -->
-      <mj-section padding-bottom="10px">
-        <mj-column>
-          <!-- Laptop Icon -->
-          <mj-image width="50px" height="50px" src="icons/laptop.png" align="center" css-class="email-icon-50" /> 
-          <!-- Heading -->
-          <mj-text font-size="30px" color="#3b82f6"> <!-- Blue color like image -->
-            <mark>{{ t.email.login_from_new_device.text }}</mark>
-          </mj-text>
-          <!-- Device Info -->
-          <mj-text font-size="16px" padding-bottom="20px">
-             <!-- Corrected key usage with variable replacement -->
-            {{ t.email.device_details.text | replace('{device_type}', device_type_translated) | replace('{operating_system}', os_name_translated) | replace('{YYYY}', year) | replace('{MM}', month) | replace('{DD}', day) | replace('{time}', time) | replace('{timezone_name}', timezone_name) }} 
-          </mj-text>
-        </mj-column>
-      </mj-section>
-
-      <!-- Location Section (Conditional) -->
-      <mj-section padding="0" padding-bottom="10px">
-        <mj-column>
-          {% if location_known %}
-            <!-- Linked Map Image -->
-            <mj-image
-              width="300px" 
-              height="auto"
-              src="{{ combined_map_preview_uri }}"
-              alt="{{ map_alt_text }}"
-              href="https://www.openstreetmap.org/?mlat={{ final_latitude }}&mlon={{ final_longitude }}#map=14/{{ final_latitude }}/{{ final_longitude }}"
-              target="_blank" 
-              border-radius="15px" 
-              padding="0"
-              css-class="email-map"
-            />
-          {% else %}
-            <!-- Display Unknown Location Text -->
-            <mj-text font-size="16px" padding-bottom="10px">
-              {{ unknown_location_text }}
-            </mj-text>
-          {% endif %}
-        </mj-column>
-      </mj-section>
-      
-      <mj-section padding-top="0px"> {# Adjusted padding #}
-        <mj-column>
-          <!-- Location Disclaimer -->
-          <mj-text font-size="14px" color="#808080" padding-bottom="30px" padding-top="0px">
-            {{ t.email.area_is_estimate.text }}
-          </mj-text>
-          <!-- Security Action - Embed mailto link within this text -->
-          <mj-text css-class="security-action-text" font-size="16px" padding-bottom="40px">
-            {{ t.email.if_this_wasnt_you_react.text | replace('{logout_link}', logout_link) }}
-          </mj-text>
-        </mj-column>
-      </mj-section>
-    </mj-wrapper>
-    
-    <!-- Footer -->
-    <mj-include path="./components/footer.mjml" />
+  <mj-body>
+    <mj-raw>
+      {{ mail_open() }}
+      {% if location_known %}
+      {# A drawn map, not the real place: hosted pictures reach every mail program, and
+         no picture of where someone logged in is stored. The link opens the real map. #}
+      {% call mail_top() %}{{ hero('map', map_alt_text | e, 'https://www.openstreetmap.org/?mlat=' ~ final_latitude ~ '&amp;mlon=' ~ final_longitude ~ '#map=14/' ~ final_latitude ~ '/' ~ final_longitude) }}{% endcall %}
+      {% endif %}
+      {% call mail_body(t.email.look.new_login.text) %}
+        {{ fact_boxes([
+          (device_type_translated ~ ', ' ~ os_name_translated, t.email.look.device.text),
+          ((location_name if location_known else unknown_location_text) | e, t.email.look.about_here.text),
+          ((year ~ '-' ~ month ~ '-' ~ day) | mail_date(lang, short=True) ~ ', ' ~ time, t.email.look.time.text ~ ' (' ~ timezone_name ~ ')'),
+        ]) }}
+        {{ para(t.email.look.was_this_you.text) }}
+        {{ warn(t.email.look.not_you_warning.text) }}
+        {{ button(logout_link, t.email.look.this_was_not_me.text, 'stop') }}
+        {{ small(t.email.look.place_is_estimate.text) }}
+      {% endcall %}
+      {{ mail_close() }}
+    </mj-raw>
   </mj-body>
 </mjml>

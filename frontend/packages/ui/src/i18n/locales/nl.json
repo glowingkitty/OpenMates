@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Impressum"
+      },
+      "terms": {
+        "text": "Algemene voorwaarden"
+      },
+      "confirm_email": {
+        "text": "Bevestig je e-mailadres"
+      },
+      "confirm_email_enter_code": {
+        "text": "Voer deze code in OpenMates in en je kunt beginnen."
+      },
+      "one_time_code": {
+        "text": "Eenmalige code"
+      },
+      "did_not_request": {
+        "text": "Heb je deze e-mail niet aangevraagd? <a href='{block_list_url}'>Blokkeer toekomstige e-mails</a>."
+      },
+      "sent_by": {
+        "text": "Verzonden door OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Gemaakt in de EU."
+      },
+      "new_login": {
+        "text": "Nieuwe login"
+      },
+      "device": {
+        "text": "Apparaat"
+      },
+      "about_here": {
+        "text": "Ongeveer hier"
+      },
+      "time": {
+        "text": "Tijdstip"
+      },
+      "was_this_you": {
+        "text": "Was jij dit? Dan kun je deze e-mail negeren."
+      },
+      "not_you_warning": {
+        "text": "<b>Was jij dit niet?</b> Reageer meteen, zodat niemand anders je account kan gebruiken."
+      },
+      "this_was_not_me": {
+        "text": "Dit was ik niet"
+      },
+      "place_is_estimate": {
+        "text": "De plaats is een schatting op basis van het internetadres. Met een VPN kan die ergens anders zijn."
+      },
+      "thank_you": {
+        "text": "Bedankt"
+      },
+      "purchase_of": {
+        "text": "Je aankoop van {date}, factuur {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Je aankoop van {date}, bevestiging {invoice_id}"
+      },
+      "credits": {
+        "text": "Credits"
+      },
+      "paid": {
+        "text": "Betaald"
+      },
+      "paid_with": {
+        "text": "Met"
+      },
+      "invoice_attached": {
+        "text": "De factuur is bijgevoegd. Je vindt hem ook in OpenMates onder Facturering."
+      },
+      "want_refund": {
+        "text": "Wil je een terugbetaling? <a href='{refund_link}'>Vraag die aan</a> voor ongebruikte credits binnen 14 dagen na aankoop."
+      },
+      "welcome_title": {
+        "text": "Welkom bij OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Je account is klaar. Drie dingen houden het veilig:"
+      },
+      "save_recovery_key": {
+        "text": "Bewaar je herstelsleutel"
+      },
+      "save_recovery_key_why": {
+        "text": "Zo raak je je chats nooit kwijt."
+      },
+      "second_login": {
+        "text": "Voeg een tweede manier van inloggen toe"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>Een passkey</a>, of <a href='{twofa_settings_url}'>een wachtwoord met een tweede factor</a>."
+      },
+      "export_once": {
+        "text": "Exporteer je gegevens een keer"
+      },
+      "export_once_why": {
+        "text": "Een kopie thuis is altijd een goed idee."
+      },
+      "backup_code_used": {
+        "text": "Back-upcode gebruikt"
+      },
+      "backup_code_intro": {
+        "text": "Iemand heeft ingelogd met je e-mailadres, je wachtwoord en een back-upcode. Deze code werkt niet meer:"
+      },
+      "used_on": {
+        "text": "Gebruikt op {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "Geen toegang tot je 2FA-app? <a href='{twofa_settings_url}'>Stel hem opnieuw in bij de instellingen</a>."
+      },
+      "answer_ready": {
+        "text": "Je antwoord is klaar"
+      },
+      "from_your_chat": {
+        "text": "Uit je chat ‘{chat_title}’"
+      },
+      "open_chat": {
+        "text": "Chat openen"
+      },
+      "why_notifications": {
+        "text": "Je krijgt dit omdat meldingen per e-mail aanstaan. <a href='{settings_url}'>Wijzigen</a>."
+      },
+      "reminder_for": {
+        "text": "Je herinnering voor {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "Je workflows vandaag"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} keer uitgevoerd, alles gelukt"
+      },
+      "open_workflows": {
+        "text": "Workflows openen"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Deze e-mails wijzigen</a>."
+      },
+      "gift_title": {
+        "text": "Je cadeaukaart"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} credits"
+      },
+      "redeem_yourself": {
+        "text": "Zelf inwisselen"
+      },
+      "refund_title": {
+        "text": "Je terugbetaling is onderweg"
+      },
+      "refund": {
+        "text": "Terugbetaling"
+      },
+      "refund_days": {
+        "text": "5 tot 10 werkdagen"
+      },
+      "until_it_arrives": {
+        "text": "Tot het aankomt"
+      },
+      "transfer_title": {
+        "text": "Je bankoverschrijving"
+      },
+      "reference_once": {
+        "text": "Kenmerk, alleen voor deze overschrijving"
+      },
+      "transfer_exact": {
+        "text": "Gebruik precies dit bedrag en dit kenmerk. Voor de volgende aankoop krijg je een nieuw kenmerk."
+      },
+      "storage_title": {
+        "text": "Je opslag is niet betaald"
+      },
+      "storage_notice": {
+        "text": "Melding {number} van 4"
+      },
+      "credits_open": {
+        "text": "Openstaande credits"
+      },
+      "earliest_removal": {
+        "text": "Vroegste verwijderdatum"
+      },
+      "deleted_in_14d": {
+        "text": "Je account wordt over 14 dagen verwijderd"
+      },
+      "deleted_in_7d": {
+        "text": "Je account wordt over 7 dagen verwijderd"
+      },
+      "deleted_in_1d": {
+        "text": "Je account wordt morgen verwijderd"
+      },
+      "backup_title": {
+        "text": "Tijd voor een back-up"
+      },
+      "last_export": {
+        "text": "Laatste export"
+      },
+      "never": {
+        "text": "Nooit"
+      },
+      "backup_text": {
+        "text": "Je chats, instellingen en bestanden zijn versleuteld en veilig opgeslagen. Een kopie thuis blijft een goed idee."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Deze herinneringen stoppen</a>."
+      },
+      "newsletter_why": {
+        "text": "Je hebt je op deze nieuwsbrief geabonneerd."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Je geplande workflow is voltooid"
@@ -5725,6 +5931,33 @@
         "text": "Chat openen"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "Je rol in het team is gewijzigd"
+      },
+      "header": {
+        "text": "Je rol in het team is gewijzigd"
+      },
+      "description": {
+        "text": "Een beheerder heeft je rol in een team gewijzigd. Open OpenMates om je huidige toegang te bekijken."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "Je toegang tot het team is beëindigd"
+      },
+      "header": {
+        "text": "Je toegang tot het team is beëindigd"
+      },
+      "description": {
+        "text": "Een beheerder heeft je uit een team verwijderd. Je toegang tot de gedeelde inhoud is beëindigd."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "OpenMates openen"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "Je bent genoemd in een teamchat"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "Vragen? Beantwoord deze e-mail of bezoek onze ondersteuningspagina."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "Je dagelijkse Workflow-uitvoeringen"
+      },
+      "period": {
+        "text": "Periode"
+      },
+      "runs": {
+        "text": "Uitvoeringen"
+      },
+      "completed": {
+        "text": "Voltooid"
+      },
+      "failed": {
+        "text": "Mislukt"
+      },
+      "queued": {
+        "text": "In wachtrij"
+      },
+      "running": {
+        "text": "Bezig"
+      },
+      "waiting": {
+        "text": "Wachtend"
+      },
+      "cancellation_requested": {
+        "text": "Annulering aangevraagd"
+      },
+      "cancelled": {
+        "text": "Geannuleerd"
+      },
+      "skipped": {
+        "text": "Overgeslagen"
+      },
+      "planned": {
+        "text": "Gepland"
+      },
+      "unknown": {
+        "text": "Onbekend"
+      },
+      "accepted": {
+        "text": "Geaccepteerd"
+      },
+      "pending": {
+        "text": "Wacht op bezorging op apparaat"
+      },
+      "acknowledged": {
+        "text": "Bezorgd op een apparaat"
+      },
+      "delivery_heading": {
+        "text": "Bezorging van chatberichten"
+      },
+      "expired": {
+        "text": "Verlopen"
+      },
+      "delivery_note": {
+        "text": "De status van uitvoeringen en de bezorging van chatberichten worden apart bijgehouden."
+      },
+      "settings": {
+        "text": "E-mailmeldingen beheren"
+      },
+      "message_preview": {
+        "text": "Berichtvoorbeeld"
+      },
+      "workflows": {
+        "text": "Workflows"
+      },
+      "workflow": {
+        "text": "Workflow"
+      },
+      "view_workflow": {
+        "text": "Workflow bekijken"
+      },
+      "view_latest_run": {
+        "text": "Laatste uitvoering bekijken"
+      },
+      "last_activity": {
+        "text": "Laatste activiteit"
+      },
+      "more_workflows": {
+        "text": "andere Workflows in deze periode"
+      },
+      "attention": {
+        "text": "Vraagt aandacht"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

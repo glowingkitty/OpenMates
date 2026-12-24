@@ -39,17 +39,20 @@ test.describe('Daily Workflow email on the disposable isolated stack', () => {
     await page.setViewportSize({ width: 1200, height: 1000 });
     await page.setContent(message.HTML);
     await expect(page.getByText('Private Workflow title CI', { exact: true })).toBeVisible();
-    await expect(page.getByText('Runs: 242', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Runs: 242 · Completed: 241 · Failed: 1/)).toBeVisible();
     await expect(page.getByText('PRIVATE-SEND-MESSAGE-MUST-NOT-EMAIL')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'View Workflow', exact: true })).toHaveCount(2);
+    // The title of each workflow is its link; the second one keeps its name private.
+    await expect(page.getByRole('link', { name: 'Private Workflow title CI', exact: true })).toHaveAttribute('href', /#workflow-id=/);
+    await expect(page.getByRole('link', { name: 'Workflow 2', exact: true })).toHaveAttribute('href', /#workflow-id=/);
+    await expect(page.getByRole('link', { name: 'Change these emails', exact: true })).toHaveAttribute('href', /#settings\/notifications\/chat/);
     await expect(page.getByRole('link', { name: 'View latest run', exact: true })).toHaveCount(2);
-    await expect(page.getByRole('link', { name: 'View all Workflows', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open workflows', exact: true })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('workflow-digest-desktop-images-blocked.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByText('Private Workflow title CI', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.getByRole('link', { name: 'View all Workflows', exact: true }).scrollIntoViewIfNeeded();
-    await expect(page.getByRole('link', { name: 'View all Workflows', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Open workflows', exact: true }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('link', { name: 'Open workflows', exact: true })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('workflow-digest-phone-images-blocked.png'), fullPage: true });
   });
 });

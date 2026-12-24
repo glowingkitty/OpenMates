@@ -16,7 +16,6 @@ same for every design.
 from __future__ import annotations
 
 import html
-import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -24,9 +23,10 @@ import yaml
 
 NEWSLETTER_DESIGNS = ("classic", "gradient", "mates")
 DEFAULT_DESIGN = "classic"
+# Link colour of the shared email blocks in the light look.
+PAGE_LINK = "#3b59bd"
 
 GRADIENTS_PATH = Path("frontend/packages/ui/src/tokens/sources/gradients.yml")
-_BRAND_RE = re.compile(r"OpenMates")
 
 
 def manifest_design(manifest: Dict[str, Any]) -> str:
@@ -75,33 +75,23 @@ def _gradient(gradients: Dict[str, Dict[str, str]], name: Optional[str]) -> Dict
     }
 
 
-def _brand_html(fragment: str) -> str:
-    """Pre-mark the brand name so the renderer's blue/black recolouring skips it.
-
-    The shared brand processor only rewrites the literal word in text nodes. On
-    gradient and dark surfaces its colours are unreadable, so these designs
-    keep the surrounding text colour and only make the name bold.
-    """
-    return _BRAND_RE.sub('<b style="color:inherit;">Open</b><b style="color:inherit;">Mates</b>', fragment)
-
-
-def _markdown_html(markdown: str, link_color: str) -> str:
+def _markdown_html(markdown: str, link_color: str, link_class: str = "a") -> str:
     from markdown_it import MarkdownIt
 
     md = MarkdownIt("commonmark", {"html": False, "linkify": True, "breaks": False})
     rendered = md.render(markdown or "").strip()
     rendered = rendered.replace(
         "<a href=",
-        f'<a style="color:{link_color};text-decoration:underline;font-weight:bold;" href=',
+        f'<a class="{link_class}" style="color:{link_color};text-decoration:underline;font-weight:bold;" href=',
     )
     rendered = rendered.replace("<p>", '<p style="margin:0 0 12px 0;">')
     rendered = rendered.replace("<ul>", '<ul style="margin:0 0 12px 0;padding-left:20px;">')
     rendered = rendered.replace("<li>", '<li style="margin:0 0 6px 0;">')
-    return _brand_html(rendered)
+    return rendered
 
 
 def _plain(value: str) -> str:
-    return _brand_html(html.escape(value))
+    return html.escape(value)
 
 
 def design_sections(
@@ -109,6 +99,7 @@ def design_sections(
     lang: str,
     repo_root: Path,
     link_color: str = "#ffffff",
+    link_class: str = "cl",
 ) -> List[Dict[str, Any]]:
     """Sections with escaped text, rendered Markdown and resolved gradients."""
     gradients = load_gradients(repo_root)
@@ -120,7 +111,7 @@ def design_sections(
                 {
                     "icon": html.escape(_text(item.get("icon"), lang)),
                     "title": _plain(_text(item.get("title"), lang)),
-                    "html": _markdown_html(_text(item.get("text_markdown"), lang), link_color),
+                    "html": _markdown_html(_text(item.get("text_markdown"), lang), PAGE_LINK),
                     "gradient": _gradient(gradients, item.get("gradient")),
                 }
             )
@@ -136,8 +127,8 @@ def design_sections(
                 "id": str(raw.get("id") or ""),
                 "eyebrow": _plain(_text(raw.get("eyebrow"), lang)),
                 "title": _plain(_text(raw.get("title"), lang)),
-                "html": _markdown_html(_text(raw.get("body_markdown"), lang), link_color),
-                "note_html": _markdown_html(_text(raw.get("note_markdown"), lang), link_color),
+                "html": _markdown_html(_text(raw.get("body_markdown"), lang), link_color, link_class),
+                "note_html": _markdown_html(_text(raw.get("note_markdown"), lang), link_color, link_class),
                 "cta_text": html.escape(_text(raw.get("cta_text"), lang)),
                 "cta_url": html.escape(str(raw.get("cta_url") or ""), quote=True),
                 "gradient": _gradient(gradients, raw.get("gradient")),
@@ -208,14 +199,14 @@ def design_context(
         return context
     if not manifest.get("sections"):
         raise ValueError(f"The {design} newsletter design needs manifest sections")
-    # Section cards are dark (gradient) or saturated (mates): white links.
-    # The page text around them is dark navy (gradient) or light (mates).
-    page_link = "#9fb4ff" if design == "gradient" else "#4867cd"
+    # Links on coloured cards (mates) are white; all others use the shared
+    # link colour, which newsletter.mjml adapts to the dark setting.
+    on_card = ("#ffffff", "cl") if design == "mates" else (PAGE_LINK, "a")
     context.update(
         {
-            "newsletter_sections": design_sections(manifest, lang, repo_root, "#ffffff"),
-            "newsletter_intro_html": _markdown_html(_text(manifest.get("intro_markdown"), lang), page_link),
-            "newsletter_outro_html": _markdown_html(_text(manifest.get("outro_markdown"), lang), page_link),
+            "newsletter_sections": design_sections(manifest, lang, repo_root, *on_card),
+            "newsletter_intro_html": _markdown_html(_text(manifest.get("intro_markdown"), lang), PAGE_LINK),
+            "newsletter_outro_html": _markdown_html(_text(manifest.get("outro_markdown"), lang), PAGE_LINK),
             "newsletter_title_html": _plain(
                 _text(manifest.get("title"), lang) or _text(manifest.get("subject"), lang)
             ),

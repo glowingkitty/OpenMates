@@ -4688,6 +4688,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Impronta"
+      },
+      "terms": {
+        "text": "Termini e condizioni"
+      },
+      "confirm_email": {
+        "text": "Conferma la tua e-mail"
+      },
+      "confirm_email_enter_code": {
+        "text": "Inserisci questo codice in OpenMates e puoi iniziare."
+      },
+      "one_time_code": {
+        "text": "Codice monouso"
+      },
+      "did_not_request": {
+        "text": "Non hai richiesto questa e-mail? <a href='{block_list_url}'>Blocca le e-mail future</a>."
+      },
+      "sent_by": {
+        "text": "Inviato da OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Realizzato nell'UE."
+      },
+      "new_login": {
+        "text": "Nuovo accesso"
+      },
+      "device": {
+        "text": "Dispositivo"
+      },
+      "about_here": {
+        "text": "All'incirca qui"
+      },
+      "time": {
+        "text": "Ora"
+      },
+      "was_this_you": {
+        "text": "Eri tu? Allora puoi ignorare questa e-mail."
+      },
+      "not_you_warning": {
+        "text": "<b>Non eri tu?</b> Agisci subito, così nessun altro può usare il tuo account."
+      },
+      "this_was_not_me": {
+        "text": "Non ero io"
+      },
+      "place_is_estimate": {
+        "text": "Il luogo è una stima basata sull'indirizzo internet. Con una VPN può essere un altro."
+      },
+      "thank_you": {
+        "text": "Grazie"
+      },
+      "purchase_of": {
+        "text": "Il tuo acquisto del {date}, fattura {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Il tuo acquisto del {date}, conferma {invoice_id}"
+      },
+      "credits": {
+        "text": "Crediti"
+      },
+      "paid": {
+        "text": "Pagato"
+      },
+      "paid_with": {
+        "text": "Con"
+      },
+      "invoice_attached": {
+        "text": "La fattura è allegata. La trovi anche in OpenMates, in Fatturazione."
+      },
+      "want_refund": {
+        "text": "Vuoi un rimborso? <a href='{refund_link}'>Richiedilo</a> per i crediti non utilizzati entro 14 giorni dall'acquisto."
+      },
+      "welcome_title": {
+        "text": "Ti diamo il benvenuto su OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Il tuo account è pronto. Tre cose lo tengono al sicuro:"
+      },
+      "save_recovery_key": {
+        "text": "Salva la tua chiave di recupero"
+      },
+      "save_recovery_key_why": {
+        "text": "Così non perdi mai le tue chat."
+      },
+      "second_login": {
+        "text": "Aggiungi un secondo modo per accedere"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>Una passkey</a> oppure <a href='{twofa_settings_url}'>una password con un secondo fattore</a>."
+      },
+      "export_once": {
+        "text": "Esporta i tuoi dati una volta"
+      },
+      "export_once_why": {
+        "text": "Una copia a casa è sempre una buona idea."
+      },
+      "backup_code_used": {
+        "text": "Codice di backup usato"
+      },
+      "backup_code_intro": {
+        "text": "Qualcuno ha effettuato l'accesso con la tua e-mail, la tua password e un codice di backup. Questo codice non funziona più:"
+      },
+      "used_on": {
+        "text": "Usato il {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "Non hai accesso alla tua app 2FA? <a href='{twofa_settings_url}'>Reimpostala nelle impostazioni</a>."
+      },
+      "answer_ready": {
+        "text": "La tua risposta è pronta"
+      },
+      "from_your_chat": {
+        "text": "Dalla tua chat “{chat_title}”"
+      },
+      "open_chat": {
+        "text": "Apri la chat"
+      },
+      "why_notifications": {
+        "text": "Ricevi questa e-mail perché le notifiche via e-mail sono attive. <a href='{settings_url}'>Modifica</a>."
+      },
+      "reminder_for": {
+        "text": "Il tuo promemoria per {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "I tuoi workflow di oggi"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} esecuzioni, tutte riuscite"
+      },
+      "open_workflows": {
+        "text": "Apri i workflow"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Modifica queste e-mail</a>."
+      },
+      "gift_title": {
+        "text": "La tua carta regalo"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} crediti"
+      },
+      "redeem_yourself": {
+        "text": "Riscattala tu"
+      },
+      "refund_title": {
+        "text": "Il tuo rimborso è in arrivo"
+      },
+      "refund": {
+        "text": "Rimborso"
+      },
+      "refund_days": {
+        "text": "Da 5 a 10 giorni lavorativi"
+      },
+      "until_it_arrives": {
+        "text": "Prima che arrivi"
+      },
+      "transfer_title": {
+        "text": "Il tuo bonifico"
+      },
+      "reference_once": {
+        "text": "Causale, solo per questo bonifico"
+      },
+      "transfer_exact": {
+        "text": "Usa esattamente questo importo e questa causale. Per il prossimo acquisto ne riceverai una nuova."
+      },
+      "storage_title": {
+        "text": "Il tuo spazio di archiviazione non è pagato"
+      },
+      "storage_notice": {
+        "text": "Avviso {number} di 4"
+      },
+      "credits_open": {
+        "text": "Crediti da pagare"
+      },
+      "earliest_removal": {
+        "text": "Prima data possibile di rimozione"
+      },
+      "deleted_in_14d": {
+        "text": "Il tuo account verrà eliminato tra 14 giorni"
+      },
+      "deleted_in_7d": {
+        "text": "Il tuo account verrà eliminato tra 7 giorni"
+      },
+      "deleted_in_1d": {
+        "text": "Il tuo account verrà eliminato domani"
+      },
+      "backup_title": {
+        "text": "È ora di un backup"
+      },
+      "last_export": {
+        "text": "Ultima esportazione"
+      },
+      "never": {
+        "text": "Mai"
+      },
+      "backup_text": {
+        "text": "Le tue chat, le impostazioni e i file sono crittografati e conservati in modo sicuro. Una copia a casa resta comunque una buona idea."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Disattiva questi promemoria</a>."
+      },
+      "newsletter_why": {
+        "text": "Ti sei iscritto a questa newsletter."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Il tuo flusso di lavoro programmato è stato completato"
@@ -5752,6 +5958,33 @@
         "text": "Apri chat"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "Il tuo ruolo nel team è cambiato"
+      },
+      "header": {
+        "text": "Il tuo ruolo nel team è cambiato"
+      },
+      "description": {
+        "text": "Un amministratore ha modificato il tuo ruolo in un team. Apri OpenMates per vedere il tuo accesso attuale."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "Il tuo accesso al team è terminato"
+      },
+      "header": {
+        "text": "Il tuo accesso al team è terminato"
+      },
+      "description": {
+        "text": "Un amministratore ti ha rimosso da un team. Il tuo accesso ai contenuti condivisi è terminato."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "Apri OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "Sei stato menzionato in una chat del team"
@@ -5954,6 +6187,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "Domande? Rispondi a questa email o visita la nostra pagina di supporto."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "Le tue esecuzioni giornaliere dei Workflow"
+      },
+      "period": {
+        "text": "Periodo"
+      },
+      "runs": {
+        "text": "Esecuzioni"
+      },
+      "completed": {
+        "text": "Completate"
+      },
+      "failed": {
+        "text": "Non riuscite"
+      },
+      "queued": {
+        "text": "In coda"
+      },
+      "running": {
+        "text": "In corso"
+      },
+      "waiting": {
+        "text": "In attesa"
+      },
+      "cancellation_requested": {
+        "text": "Annullamento richiesto"
+      },
+      "cancelled": {
+        "text": "Annullate"
+      },
+      "skipped": {
+        "text": "Saltate"
+      },
+      "planned": {
+        "text": "Pianificate"
+      },
+      "unknown": {
+        "text": "Sconosciuto"
+      },
+      "accepted": {
+        "text": "Accettate"
+      },
+      "pending": {
+        "text": "In attesa di consegna al dispositivo"
+      },
+      "acknowledged": {
+        "text": "Consegnati a un dispositivo"
+      },
+      "delivery_heading": {
+        "text": "Consegna dei messaggi di chat"
+      },
+      "expired": {
+        "text": "Scaduti"
+      },
+      "delivery_note": {
+        "text": "Lo stato delle esecuzioni e la consegna dei messaggi di chat vengono registrati separatamente."
+      },
+      "settings": {
+        "text": "Gestisci notifiche e-mail"
+      },
+      "message_preview": {
+        "text": "Anteprima del messaggio"
+      },
+      "workflows": {
+        "text": "Workflow"
+      },
+      "workflow": {
+        "text": "Workflow"
+      },
+      "view_workflow": {
+        "text": "Vedi Workflow"
+      },
+      "view_latest_run": {
+        "text": "Vedi ultima esecuzione"
+      },
+      "last_activity": {
+        "text": "Ultima attività"
+      },
+      "more_workflows": {
+        "text": "altri Workflow in questo periodo"
+      },
+      "attention": {
+        "text": "Richiede attenzione"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

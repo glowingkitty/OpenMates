@@ -297,9 +297,10 @@ async def _send_fixture(
             assert f"http://localhost:5173/#workflow-id={workflow_id}&workflow-tab=runs&run-id={second}" in body
             assert "http://localhost:5173/#settings/notifications/chat" in body
             assert "http://localhost:5173/#workflows" in body
-            assert "reminder-notification.png" in body
-            assert "#ff553b" in body and "border-radius:24px" in body.replace(" ", "")
-            assert "View Workflow" in body and "View latest run" in body
+            assert "/images/email/sun.png" in body
+            assert "#d2490c" in body and "#ff553b" not in body
+            assert re.search(rf'href="http://localhost:5173/#workflow-id={re.escape(workflow_id)}[^"]*"[^>]*>{re.escape(title)}', body)
+            assert "View latest run" in body
             assert re.search(r"Runs:\s*243", " ".join(re.sub(r"<[^>]+>", " ", body).split()))
             assert re.search(r"Runs:\s*242", " ".join(re.sub(r"<[^>]+>", " ", body).split()))
             anonymous = httpx.get(f"http://api:8000/v1/workflows/{workflow_id}/runs/{first}", timeout=10)

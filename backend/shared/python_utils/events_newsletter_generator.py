@@ -145,13 +145,13 @@ def build_events_email_html(
 
     labels = _labels(language)
     parts = [
-        f'<div style="margin:0 auto;padding:0;background-color:#ffffff;color:#000000;font-family:Arial, Helvetica, sans-serif;max-width:{EMAIL_CONTENT_MAX_WIDTH}px;width:100%;">',
-        f'<p style="font-size:{EMAIL_BODY_FONT_SIZE}px;line-height:1.35;margin:0 0 24px 0;color:#000000;font-weight:700;">{html.escape(labels["intro"])}</p>',
-        f'<h2 style="font-size:{EMAIL_HEADING_FONT_SIZE}px;line-height:1.25;margin:0 0 16px 0;color:#000000;font-weight:800;">{html.escape(labels["heading"])}</h2>',
+        f'<div style="margin:0 auto;padding:0;max-width:{EMAIL_CONTENT_MAX_WIDTH}px;width:100%;">',
+        f'<p style="font-size:{EMAIL_BODY_FONT_SIZE}px;line-height:1.35;margin:0 0 24px 0;font-weight:700;">{html.escape(labels["intro"])}</p>',
+        f'<h2 style="font-size:{EMAIL_HEADING_FONT_SIZE}px;line-height:1.25;margin:0 0 16px 0;font-weight:800;">{html.escape(labels["heading"])}</h2>',
     ]
     for event in selected_events:
         parts.append(_event_card_html(event, language, labels, base_url, is_openmates_url_live, repo_root or REPO_ROOT))
-    parts.append(f'<p style="font-size:16px;line-height:1.35;margin:28px 0 0 0;color:#000000;font-weight:700;">{html.escape(labels["closing_note"])}</p>')
+    parts.append(f'<p style="font-size:16px;line-height:1.35;margin:28px 0 0 0;font-weight:700;">{html.escape(labels["closing_note"])}</p>')
     parts.append("</div>")
     return "\n".join(parts)
 
@@ -250,12 +250,12 @@ def _event_card_html(
     details_label = html.escape(labels["details"])
     register_label = html.escape(labels["register"])
 
-    return f'''<section style="margin:0 0 34px 0;padding:0;background-color:#ffffff;color:#000000;">
-  <p style="margin:0 0 16px 0;text-align:center;"><a href="{event_app_url}" style="display:inline-block;text-decoration:none;"><img src="{image_src}" alt="{image_alt}" width="672" style="max-width:100%;height:auto;display:block;border:0;border-radius:24px;" /></a></p>
-  <h3 style="font-size:{EMAIL_EVENT_TITLE_FONT_SIZE}px;line-height:1.3;margin:0 0 8px 0;color:#000000;font-weight:800;">{title}</h3>
-  <p style="font-size:{EMAIL_BODY_FONT_SIZE}px;line-height:1.35;margin:0 0 18px 0;color:#000000;font-weight:700;">{summary}</p>
-  <p style="font-size:{EMAIL_BODY_FONT_SIZE}px;line-height:1.35;margin:0 0 14px 0;color:#000000;font-weight:800;">{date_line}<br />{location_prefix} {location}</p>
-  <p style="font-size:15px;line-height:1.4;margin:0 0 6px 0;color:#000000;font-weight:700;"><a href="{event_app_url}" style="color:#4867CD;text-decoration:none;">{details_label}</a> &nbsp;|&nbsp; <a href="{register_url}" style="color:#4867CD;text-decoration:none;">{register_label}</a></p>
+    return f'''<section style="margin:0 0 34px 0;padding:0;">
+  <p style="margin:0 0 16px 0;text-align:center;"><a class="pic" href="{event_app_url}" style="display:inline-block;text-decoration:none;"><img src="{image_src}" alt="{image_alt}" width="672" style="max-width:100%;height:auto;display:block;border:0;border-radius:24px;" /></a></p>
+  <h3 style="font-size:{EMAIL_EVENT_TITLE_FONT_SIZE}px;line-height:1.3;margin:0 0 8px 0;font-weight:800;">{title}</h3>
+  <p style="font-size:{EMAIL_BODY_FONT_SIZE}px;line-height:1.35;margin:0 0 18px 0;font-weight:700;">{summary}</p>
+  <p style="font-size:{EMAIL_BODY_FONT_SIZE}px;line-height:1.35;margin:0 0 14px 0;font-weight:800;">{date_line}<br />{location_prefix} {location}</p>
+  <p style="font-size:15px;line-height:1.4;margin:0 0 6px 0;font-weight:700;"><a class="a" href="{event_app_url}" style="color:#3b59bd;text-decoration:underline;">{details_label}</a> &nbsp;|&nbsp; <a class="a" href="{register_url}" style="color:#3b59bd;text-decoration:underline;">{register_label}</a></p>
 </section>'''
 
 

@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "임프린트"
+      },
+      "terms": {
+        "text": "이용 약관"
+      },
+      "confirm_email": {
+        "text": "이메일을 확인해 주세요"
+      },
+      "confirm_email_enter_code": {
+        "text": "이 코드를 OpenMates에 입력하면 바로 시작할 수 있습니다."
+      },
+      "one_time_code": {
+        "text": "일회용 코드"
+      },
+      "did_not_request": {
+        "text": "이 이메일을 요청하지 않으셨나요? <a href='{block_list_url}'>앞으로 오는 이메일 차단하기</a>."
+      },
+      "sent_by": {
+        "text": "OpenMates에서 보냄."
+      },
+      "made_in_eu": {
+        "text": "EU에서 제작."
+      },
+      "new_login": {
+        "text": "새로운 로그인"
+      },
+      "device": {
+        "text": "기기"
+      },
+      "about_here": {
+        "text": "대략적인 위치"
+      },
+      "time": {
+        "text": "시간"
+      },
+      "was_this_you": {
+        "text": "본인이 맞나요? 그렇다면 이 이메일은 무시하셔도 됩니다."
+      },
+      "not_you_warning": {
+        "text": "<b>본인이 아닌가요?</b> 다른 사람이 계정을 사용하지 못하도록 즉시 조치하세요."
+      },
+      "this_was_not_me": {
+        "text": "제가 아닙니다"
+      },
+      "place_is_estimate": {
+        "text": "위치는 인터넷 주소를 기준으로 추정한 것입니다. VPN을 사용하면 다른 곳으로 표시될 수 있습니다."
+      },
+      "thank_you": {
+        "text": "감사합니다"
+      },
+      "purchase_of": {
+        "text": "{date} 구매, 청구서 {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "{date} 구매, 확인서 {invoice_id}"
+      },
+      "credits": {
+        "text": "크레딧"
+      },
+      "paid": {
+        "text": "결제 금액"
+      },
+      "paid_with": {
+        "text": "결제 수단"
+      },
+      "invoice_attached": {
+        "text": "청구서를 첨부했습니다. OpenMates의 결제 설정에서도 확인할 수 있습니다."
+      },
+      "want_refund": {
+        "text": "환불을 원하시나요? 구매 후 14일 이내에 사용하지 않은 크레딧의 <a href='{refund_link}'>환불을 요청</a>하세요."
+      },
+      "welcome_title": {
+        "text": "OpenMates에 오신 것을 환영합니다"
+      },
+      "welcome_intro": {
+        "text": "계정이 준비되었습니다. 안전하게 지키는 세 가지 방법:"
+      },
+      "save_recovery_key": {
+        "text": "복구 키 저장하기"
+      },
+      "save_recovery_key_why": {
+        "text": "채팅을 절대 잃지 않도록."
+      },
+      "second_login": {
+        "text": "두 번째 로그인 방법 추가하기"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>패스키</a> 또는 <a href='{twofa_settings_url}'>2단계 인증을 사용하는 비밀번호</a>."
+      },
+      "export_once": {
+        "text": "데이터를 한 번 내보내기"
+      },
+      "export_once_why": {
+        "text": "집에 사본을 두는 것은 언제나 좋은 생각입니다."
+      },
+      "backup_code_used": {
+        "text": "백업 코드 사용됨"
+      },
+      "backup_code_intro": {
+        "text": "누군가 회원님의 이메일 주소, 비밀번호, 백업 코드로 로그인했습니다. 이 코드는 더 이상 사용할 수 없습니다:"
+      },
+      "used_on": {
+        "text": "사용 시각: {date} {time}"
+      },
+      "reset_2fa": {
+        "text": "2FA 앱을 사용할 수 없나요? <a href='{twofa_settings_url}'>설정에서 재설정하세요</a>."
+      },
+      "answer_ready": {
+        "text": "답변이 준비되었습니다"
+      },
+      "from_your_chat": {
+        "text": "채팅 “{chat_title}”에서"
+      },
+      "open_chat": {
+        "text": "채팅 열기"
+      },
+      "why_notifications": {
+        "text": "이메일 알림이 켜져 있어 받으신 메일입니다. <a href='{settings_url}'>변경하기</a>."
+      },
+      "reminder_for": {
+        "text": "{trigger_time} 알림"
+      },
+      "workflows_today": {
+        "text": "오늘의 워크플로"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count}회 실행, 모두 성공"
+      },
+      "open_workflows": {
+        "text": "워크플로 열기"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>이 이메일 설정 변경</a>."
+      },
+      "gift_title": {
+        "text": "기프트 카드"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} 크레딧"
+      },
+      "redeem_yourself": {
+        "text": "직접 사용하기"
+      },
+      "refund_title": {
+        "text": "환불이 진행 중입니다"
+      },
+      "refund": {
+        "text": "환불"
+      },
+      "refund_days": {
+        "text": "영업일 기준 5~10일"
+      },
+      "until_it_arrives": {
+        "text": "도착까지"
+      },
+      "transfer_title": {
+        "text": "은행 송금"
+      },
+      "reference_once": {
+        "text": "이번 송금에만 쓰는 참조 번호"
+      },
+      "transfer_exact": {
+        "text": "정확히 이 금액과 이 참조 번호를 사용해 주세요. 다음 구매 때는 새 번호를 받게 됩니다."
+      },
+      "storage_title": {
+        "text": "저장 공간 요금이 결제되지 않았습니다"
+      },
+      "storage_notice": {
+        "text": "알림 {number}/4"
+      },
+      "credits_open": {
+        "text": "미납 크레딧"
+      },
+      "earliest_removal": {
+        "text": "가장 이른 삭제일"
+      },
+      "deleted_in_14d": {
+        "text": "계정이 14일 후에 삭제됩니다"
+      },
+      "deleted_in_7d": {
+        "text": "계정이 7일 후에 삭제됩니다"
+      },
+      "deleted_in_1d": {
+        "text": "계정이 내일 삭제됩니다"
+      },
+      "backup_title": {
+        "text": "백업할 시간입니다"
+      },
+      "last_export": {
+        "text": "마지막 내보내기"
+      },
+      "never": {
+        "text": "없음"
+      },
+      "backup_text": {
+        "text": "채팅, 설정, 파일은 암호화되어 안전하게 저장됩니다. 그래도 집에 사본을 두는 것이 좋습니다."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>이 알림 끄기</a>."
+      },
+      "newsletter_why": {
+        "text": "이 뉴스레터를 구독하셨습니다."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "예약된 워크플로가 완료되었습니다"
@@ -5725,6 +5931,33 @@
         "text": "채팅 열기"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "팀 역할이 변경되었습니다"
+      },
+      "header": {
+        "text": "팀 역할이 변경되었습니다"
+      },
+      "description": {
+        "text": "관리자가 팀에서 회원님의 역할을 변경했습니다. OpenMates를 열어 현재 접근 권한을 확인하세요."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "팀 접근이 종료되었습니다"
+      },
+      "header": {
+        "text": "팀 접근이 종료되었습니다"
+      },
+      "description": {
+        "text": "관리자가 회원님을 팀에서 제외했습니다. 공유 콘텐츠에 대한 접근이 종료되었습니다."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "OpenMates 열기"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "팀 채팅에서 회원님이 언급되었습니다"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "질문이 있으신가요? 이 이메일에 답장하거나 지원 페이지를 방문하세요."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "일일 워크플로 실행"
+      },
+      "period": {
+        "text": "기간"
+      },
+      "runs": {
+        "text": "실행"
+      },
+      "completed": {
+        "text": "완료"
+      },
+      "failed": {
+        "text": "실패"
+      },
+      "queued": {
+        "text": "대기열"
+      },
+      "running": {
+        "text": "실행 중"
+      },
+      "waiting": {
+        "text": "대기 중"
+      },
+      "cancellation_requested": {
+        "text": "취소 요청됨"
+      },
+      "cancelled": {
+        "text": "취소됨"
+      },
+      "skipped": {
+        "text": "건너뜀"
+      },
+      "planned": {
+        "text": "예정"
+      },
+      "unknown": {
+        "text": "알 수 없음"
+      },
+      "accepted": {
+        "text": "수락됨"
+      },
+      "pending": {
+        "text": "기기 전달 대기 중"
+      },
+      "acknowledged": {
+        "text": "기기에 전달됨"
+      },
+      "delivery_heading": {
+        "text": "채팅 메시지 전달"
+      },
+      "expired": {
+        "text": "만료됨"
+      },
+      "delivery_note": {
+        "text": "실행 상태와 채팅 메시지 전달은 따로 기록됩니다."
+      },
+      "settings": {
+        "text": "이메일 알림 관리"
+      },
+      "message_preview": {
+        "text": "메시지 미리보기"
+      },
+      "workflows": {
+        "text": "워크플로"
+      },
+      "workflow": {
+        "text": "워크플로"
+      },
+      "view_workflow": {
+        "text": "워크플로 보기"
+      },
+      "view_latest_run": {
+        "text": "최근 실행 보기"
+      },
+      "last_activity": {
+        "text": "최근 활동"
+      },
+      "more_workflows": {
+        "text": "개의 다른 워크플로가 이 기간에 있습니다"
+      },
+      "attention": {
+        "text": "확인 필요"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

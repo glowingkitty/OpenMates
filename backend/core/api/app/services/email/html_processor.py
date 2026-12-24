@@ -145,3 +145,23 @@ def process_link_tags(content: str) -> str:
     processed_content = re.sub(pattern, style_link, content)
     
     return processed_content
+
+
+def process_design_links(content: str, dark_mode: bool = False) -> str:
+    """
+    Give links inside translated texts the look of the shared email blocks.
+
+    Links written by components/blocks.mjml carry a class and stay untouched.
+    Translations contain plain or older inline-styled anchors; those get the
+    same class, so the dark-mode rules reach them too.
+    """
+    color = "#aebdff" if dark_mode else "#3b59bd"
+
+    def restyle(match: re.Match) -> str:
+        attrs = match.group(1)
+        if re.search(r'\sclass=', attrs):
+            return match.group(0)
+        attrs = re.sub(r"""\sstyle=("[^"]*"|'[^']*')""", "", attrs)
+        return f'<a class="a"{attrs} style="color:{color};text-decoration:underline">'
+
+    return re.sub(r"<a(\s[^>]*)>", restyle, content)

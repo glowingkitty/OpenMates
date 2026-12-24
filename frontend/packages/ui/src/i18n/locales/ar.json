@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "بيانات الناشر"
+      },
+      "terms": {
+        "text": "الشروط والأحكام"
+      },
+      "confirm_email": {
+        "text": "أكّد بريدك الإلكتروني"
+      },
+      "confirm_email_enter_code": {
+        "text": "أدخل هذا الرمز في OpenMates ويمكنك البدء."
+      },
+      "one_time_code": {
+        "text": "رمز لمرة واحدة"
+      },
+      "did_not_request": {
+        "text": "لم تطلب هذه الرسالة؟ <a href='{block_list_url}'>احظر الرسائل القادمة</a>."
+      },
+      "sent_by": {
+        "text": "أُرسلت من OpenMates."
+      },
+      "made_in_eu": {
+        "text": "صُنع في الاتحاد الأوروبي."
+      },
+      "new_login": {
+        "text": "تسجيل دخول جديد"
+      },
+      "device": {
+        "text": "الجهاز"
+      },
+      "about_here": {
+        "text": "هنا تقريبًا"
+      },
+      "time": {
+        "text": "الوقت"
+      },
+      "was_this_you": {
+        "text": "هل كنت أنت؟ إذًا يمكنك تجاهل هذه الرسالة."
+      },
+      "not_you_warning": {
+        "text": "<b>لم تكن أنت؟</b> تصرّف فورًا حتى لا يتمكن أي شخص آخر من استخدام حسابك."
+      },
+      "this_was_not_me": {
+        "text": "لم أكن أنا"
+      },
+      "place_is_estimate": {
+        "text": "المكان تقديري بناءً على عنوان الإنترنت. عند استخدام VPN قد يظهر مكان آخر."
+      },
+      "thank_you": {
+        "text": "شكرًا لك"
+      },
+      "purchase_of": {
+        "text": "عملية الشراء بتاريخ {date}، الفاتورة {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "عملية الشراء بتاريخ {date}، التأكيد {invoice_id}"
+      },
+      "credits": {
+        "text": "أرصدة"
+      },
+      "paid": {
+        "text": "المدفوع"
+      },
+      "paid_with": {
+        "text": "بواسطة"
+      },
+      "invoice_attached": {
+        "text": "الفاتورة مرفقة. يمكنك أيضًا العثور عليها في OpenMates ضمن الفوترة."
+      },
+      "want_refund": {
+        "text": "هل تريد استرداد المبلغ؟ <a href='{refund_link}'>اطلب ذلك</a> للأرصدة غير المستخدمة خلال 14 يومًا من الشراء."
+      },
+      "welcome_title": {
+        "text": "مرحبًا بك في OpenMates"
+      },
+      "welcome_intro": {
+        "text": "حسابك جاهز. ثلاثة أشياء تحافظ على أمانه:"
+      },
+      "save_recovery_key": {
+        "text": "احفظ مفتاح الاسترداد"
+      },
+      "save_recovery_key_why": {
+        "text": "حتى لا تفقد محادثاتك أبدًا."
+      },
+      "second_login": {
+        "text": "أضف طريقة ثانية لتسجيل الدخول"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>مفتاح مرور</a>، أو <a href='{twofa_settings_url}'>كلمة مرور مع عامل ثانٍ</a>."
+      },
+      "export_once": {
+        "text": "صدّر بياناتك مرة واحدة"
+      },
+      "export_once_why": {
+        "text": "الاحتفاظ بنسخة في المنزل فكرة جيدة دائمًا."
+      },
+      "backup_code_used": {
+        "text": "تم استخدام رمز احتياطي"
+      },
+      "backup_code_intro": {
+        "text": "سجّل شخص ما الدخول باستخدام بريدك الإلكتروني وكلمة مرورك ورمز احتياطي. لم يعد هذا الرمز صالحًا:"
+      },
+      "used_on": {
+        "text": "استُخدم في {date}، {time}"
+      },
+      "reset_2fa": {
+        "text": "لا يمكنك الوصول إلى تطبيق المصادقة الثنائية؟ <a href='{twofa_settings_url}'>أعد ضبطه في الإعدادات</a>."
+      },
+      "answer_ready": {
+        "text": "إجابتك جاهزة"
+      },
+      "from_your_chat": {
+        "text": "من محادثتك «{chat_title}»"
+      },
+      "open_chat": {
+        "text": "افتح المحادثة"
+      },
+      "why_notifications": {
+        "text": "تصلك هذه الرسالة لأن الإشعارات عبر البريد مفعّلة. <a href='{settings_url}'>غيّر ذلك</a>."
+      },
+      "reminder_for": {
+        "text": "تذكيرك بتاريخ {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "سير عملك اليوم"
+      },
+      "workflows_all_worked": {
+        "text": "عدد مرات التشغيل: {run_count}، نجحت كلها"
+      },
+      "open_workflows": {
+        "text": "افتح سير العمل"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>غيّر هذه الرسائل</a>."
+      },
+      "gift_title": {
+        "text": "بطاقة الهدايا الخاصة بك"
+      },
+      "gift_credits": {
+        "text": "الأرصدة: {gift_card_credits}"
+      },
+      "redeem_yourself": {
+        "text": "استخدمها بنفسك"
+      },
+      "refund_title": {
+        "text": "المبلغ المسترد في طريقه إليك"
+      },
+      "refund": {
+        "text": "المبلغ المسترد"
+      },
+      "refund_days": {
+        "text": "من 5 إلى 10 أيام عمل"
+      },
+      "until_it_arrives": {
+        "text": "حتى يصل"
+      },
+      "transfer_title": {
+        "text": "حوالتك البنكية"
+      },
+      "reference_once": {
+        "text": "المرجع، لهذه الحوالة فقط"
+      },
+      "transfer_exact": {
+        "text": "يرجى استخدام هذا المبلغ وهذا المرجع بالضبط. ستحصل على مرجع جديد لعملية الشراء التالية."
+      },
+      "storage_title": {
+        "text": "لم يتم دفع رسوم التخزين"
+      },
+      "storage_notice": {
+        "text": "الإشعار {number} من 4"
+      },
+      "credits_open": {
+        "text": "أرصدة مستحقة"
+      },
+      "earliest_removal": {
+        "text": "أقرب تاريخ للحذف"
+      },
+      "deleted_in_14d": {
+        "text": "سيُحذف حسابك خلال 14 يومًا"
+      },
+      "deleted_in_7d": {
+        "text": "سيُحذف حسابك خلال 7 أيام"
+      },
+      "deleted_in_1d": {
+        "text": "سيُحذف حسابك غدًا"
+      },
+      "backup_title": {
+        "text": "حان وقت النسخ الاحتياطي"
+      },
+      "last_export": {
+        "text": "آخر تصدير"
+      },
+      "never": {
+        "text": "لم يحدث أبدًا"
+      },
+      "backup_text": {
+        "text": "محادثاتك وإعداداتك وملفاتك مشفرة ومخزنة بأمان. ومع ذلك، يبقى الاحتفاظ بنسخة في المنزل فكرة جيدة."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>أوقف هذه التذكيرات</a>."
+      },
+      "newsletter_why": {
+        "text": "لقد اشتركت في هذه النشرة الإخبارية."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "اكتمل سير العمل المجدول"
@@ -5725,6 +5931,33 @@
         "text": "فتح المحادثة"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "تم تغيير دورك في الفريق"
+      },
+      "header": {
+        "text": "تم تغيير دورك في الفريق"
+      },
+      "description": {
+        "text": "غيّر أحد المسؤولين دورك في أحد الفرق. افتح OpenMates لمعرفة صلاحياتك الحالية."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "انتهى وصولك إلى الفريق"
+      },
+      "header": {
+        "text": "انتهى وصولك إلى الفريق"
+      },
+      "description": {
+        "text": "أزالك أحد المسؤولين من أحد الفرق. انتهى وصولك إلى المحتوى المشترك."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "افتح OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "تمت الإشارة إليك في دردشة فريق"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "أسئلة؟ أجب على هذا البريد الإلكتروني أو قم بزيارة صفحة دعمنا."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "عمليات تشغيل سير العمل اليومية"
+      },
+      "period": {
+        "text": "الفترة"
+      },
+      "runs": {
+        "text": "عمليات التشغيل"
+      },
+      "completed": {
+        "text": "مكتملة"
+      },
+      "failed": {
+        "text": "فاشلة"
+      },
+      "queued": {
+        "text": "في قائمة الانتظار"
+      },
+      "running": {
+        "text": "قيد التشغيل"
+      },
+      "waiting": {
+        "text": "في الانتظار"
+      },
+      "cancellation_requested": {
+        "text": "طُلب الإلغاء"
+      },
+      "cancelled": {
+        "text": "ملغاة"
+      },
+      "skipped": {
+        "text": "تم تخطيها"
+      },
+      "planned": {
+        "text": "مخطط لها"
+      },
+      "unknown": {
+        "text": "غير معروف"
+      },
+      "accepted": {
+        "text": "مقبولة"
+      },
+      "pending": {
+        "text": "في انتظار التسليم إلى الجهاز"
+      },
+      "acknowledged": {
+        "text": "تم التسليم إلى جهاز"
+      },
+      "delivery_heading": {
+        "text": "تسليم رسائل الدردشة"
+      },
+      "expired": {
+        "text": "منتهية الصلاحية"
+      },
+      "delivery_note": {
+        "text": "يتم تتبع حالة التشغيل وتسليم رسائل الدردشة بشكل منفصل."
+      },
+      "settings": {
+        "text": "إدارة إشعارات البريد الإلكتروني"
+      },
+      "message_preview": {
+        "text": "معاينة الرسالة"
+      },
+      "workflows": {
+        "text": "مسارات العمل"
+      },
+      "workflow": {
+        "text": "سير العمل"
+      },
+      "view_workflow": {
+        "text": "عرض سير العمل"
+      },
+      "view_latest_run": {
+        "text": "عرض آخر تشغيل"
+      },
+      "last_activity": {
+        "text": "آخر نشاط"
+      },
+      "more_workflows": {
+        "text": "مسارات عمل أخرى في هذه الفترة"
+      },
+      "attention": {
+        "text": "يحتاج إلى انتباه"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

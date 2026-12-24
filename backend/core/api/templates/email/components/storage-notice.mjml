@@ -1,0 +1,22 @@
+{#- Shared by the four notices about an unpaid storage charge. Set `number` before including. -#}
+{% set notice = 'storage_billing_notice_' ~ number %}
+{{ mail_open() }}
+{% call mail_top() %}{{ hero('box') }}{% endcall %}
+{% set notice_line = t.email.look.storage_notice.text | replace('{number}', number | string) %}
+{% if number == 4 %}{% set notice_line = t.email[notice].header.text ~ ' · ' ~ notice_line %}{% endif %}
+{% call mail_body(t.email.look.storage_title.text, notice_line) %}
+  {{ fact_boxes([
+    (outstanding_credits | mail_number(lang), t.email.look.credits_open.text),
+    (deadline_date | mail_date(lang), t.email.look.earliest_removal.text),
+  ]) }}
+  {{ para(t.email[notice].body.text) }}
+  {{ para(t.email[notice].action.text) }}
+  {{ small(t.email.storage_billing_notice_date_policy.text) }}
+  {{ button(credits_url, t.email.storage_billing_notice_top_up.text, 'plus') }}
+  {{ para(link(export_url, t.email.storage_billing_notice_export.text) ~ '<br />' ~ link(storage_url, t.email.storage_billing_notice_units_link.text)) }}
+  {{ small(t.email.storage_billing_notice_affected.text) }}
+  {% set units %}{% for unit in affected_units %}{% if unit.kind == 'upload' %}{{ t.email.storage_billing_notice_unit_upload.text }}{% elif unit.kind == 'cold_chat' %}{{ t.email.storage_billing_notice_unit_cold_chat.text }}{% else %}{{ t.email.storage_billing_notice_unit_artifact_history.text }}{% endif %} · {{ unit.resource_id }} · {{ unit.oldest_date }} UTC · {{ unit.size_mib }} MiB{% if not loop.last %}<br />{% endif %}{% endfor %}{% endset %}
+  {{ small(units) }}
+  {{ small(t.email.storage_billing_notice_waiver.text) }}
+{% endcall %}
+{{ mail_close() }}

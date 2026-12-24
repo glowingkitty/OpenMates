@@ -8379,7 +8379,7 @@ features:
       - backend/tests/test_workflow_digest_email.py
       - backend/core/directus/extensions/workflow-runtime-transaction/test/delivery-history.test.js
       - backend/tests/test_email_delivery_guard_retry.py
-      unit_test_files: 30
+      unit_test_files: 31
     sdk_npm:
       status: implemented
       source: intent

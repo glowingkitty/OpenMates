@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Impressum"
+      },
+      "terms": {
+        "text": "Obchodní podmínky"
+      },
+      "confirm_email": {
+        "text": "Potvrďte svůj e-mail"
+      },
+      "confirm_email_enter_code": {
+        "text": "Zadejte tento kód v OpenMates a můžete začít."
+      },
+      "one_time_code": {
+        "text": "Jednorázový kód"
+      },
+      "did_not_request": {
+        "text": "Tento e-mail jste si nevyžádali? <a href='{block_list_url}'>Zablokovat další e-maily</a>."
+      },
+      "sent_by": {
+        "text": "Odesláno z OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Vytvořeno v EU."
+      },
+      "new_login": {
+        "text": "Nové přihlášení"
+      },
+      "device": {
+        "text": "Zařízení"
+      },
+      "about_here": {
+        "text": "Přibližně zde"
+      },
+      "time": {
+        "text": "Čas"
+      },
+      "was_this_you": {
+        "text": "Byli jste to vy? Pak můžete tento e-mail ignorovat."
+      },
+      "not_you_warning": {
+        "text": "<b>Nebyli jste to vy?</b> Jednejte okamžitě, aby váš účet nemohl používat nikdo jiný."
+      },
+      "this_was_not_me": {
+        "text": "Nebyl/a jsem to já"
+      },
+      "place_is_estimate": {
+        "text": "Místo je odhad podle internetové adresy. S VPN se může zobrazit jiné."
+      },
+      "thank_you": {
+        "text": "Děkujeme"
+      },
+      "purchase_of": {
+        "text": "Váš nákup z {date}, faktura {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Váš nákup z {date}, potvrzení {invoice_id}"
+      },
+      "credits": {
+        "text": "Kredity"
+      },
+      "paid": {
+        "text": "Zaplaceno"
+      },
+      "paid_with": {
+        "text": "Způsob platby"
+      },
+      "invoice_attached": {
+        "text": "Faktura je v příloze. Najdete ji také v OpenMates v části Fakturace."
+      },
+      "want_refund": {
+        "text": "Chcete vrátit peníze? <a href='{refund_link}'>Požádejte o vrácení</a> za nevyužité kredity do 14 dnů od nákupu."
+      },
+      "welcome_title": {
+        "text": "Vítejte v OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Váš účet je připraven. V bezpečí ho udrží tři věci:"
+      },
+      "save_recovery_key": {
+        "text": "Uložte si obnovovací klíč"
+      },
+      "save_recovery_key_why": {
+        "text": "Abyste nikdy nepřišli o své chaty."
+      },
+      "second_login": {
+        "text": "Přidejte druhý způsob přihlášení"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>Přístupový klíč</a>, nebo <a href='{twofa_settings_url}'>heslo s druhým faktorem</a>."
+      },
+      "export_once": {
+        "text": "Exportujte si jednou svá data"
+      },
+      "export_once_why": {
+        "text": "Kopie doma je vždycky dobrý nápad."
+      },
+      "backup_code_used": {
+        "text": "Byl použit záložní kód"
+      },
+      "backup_code_intro": {
+        "text": "Někdo se přihlásil vaší e-mailovou adresou, heslem a záložním kódem. Tento kód už neplatí:"
+      },
+      "used_on": {
+        "text": "Použit {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "Nemáte přístup k aplikaci 2FA? <a href='{twofa_settings_url}'>Resetujte ji v nastavení</a>."
+      },
+      "answer_ready": {
+        "text": "Vaše odpověď je připravena"
+      },
+      "from_your_chat": {
+        "text": "Z vašeho chatu „{chat_title}“"
+      },
+      "open_chat": {
+        "text": "Otevřít chat"
+      },
+      "why_notifications": {
+        "text": "Tento e-mail dostáváte, protože máte zapnutá e-mailová oznámení. <a href='{settings_url}'>Změnit</a>."
+      },
+      "reminder_for": {
+        "text": "Vaše připomínka na {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "Vaše dnešní workflow"
+      },
+      "workflows_all_worked": {
+        "text": "Spuštění: {run_count}, všechna úspěšná"
+      },
+      "open_workflows": {
+        "text": "Otevřít workflow"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Změnit tyto e-maily</a>."
+      },
+      "gift_title": {
+        "text": "Vaše dárková karta"
+      },
+      "gift_credits": {
+        "text": "Kredity: {gift_card_credits}"
+      },
+      "redeem_yourself": {
+        "text": "Uplatnit pro sebe"
+      },
+      "refund_title": {
+        "text": "Vaše peníze jsou na cestě"
+      },
+      "refund": {
+        "text": "Vráceno"
+      },
+      "refund_days": {
+        "text": "5 až 10 pracovních dnů"
+      },
+      "until_it_arrives": {
+        "text": "Než dorazí"
+      },
+      "transfer_title": {
+        "text": "Váš bankovní převod"
+      },
+      "reference_once": {
+        "text": "Reference, jen pro tento převod"
+      },
+      "transfer_exact": {
+        "text": "Použijte přesně tuto částku a tuto referenci. Pro další nákup dostanete novou."
+      },
+      "storage_title": {
+        "text": "Vaše úložiště není zaplacené"
+      },
+      "storage_notice": {
+        "text": "Upozornění {number} ze 4"
+      },
+      "credits_open": {
+        "text": "Nezaplacené kredity"
+      },
+      "earliest_removal": {
+        "text": "Nejdřívější datum odstranění"
+      },
+      "deleted_in_14d": {
+        "text": "Váš účet bude za 14 dní smazán"
+      },
+      "deleted_in_7d": {
+        "text": "Váš účet bude za 7 dní smazán"
+      },
+      "deleted_in_1d": {
+        "text": "Váš účet bude zítra smazán"
+      },
+      "backup_title": {
+        "text": "Čas na zálohu"
+      },
+      "last_export": {
+        "text": "Poslední export"
+      },
+      "never": {
+        "text": "Nikdy"
+      },
+      "backup_text": {
+        "text": "Vaše chaty, nastavení a soubory jsou zašifrované a bezpečně uložené. Kopie doma je přesto dobrý nápad."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Vypnout tyto připomínky</a>."
+      },
+      "newsletter_why": {
+        "text": "Odebíráte tento newsletter."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Váš naplánovaný pracovní postup byl dokončen"
@@ -5725,6 +5931,33 @@
         "text": "Otevřít chat"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "Tvoje role v týmu se změnila"
+      },
+      "header": {
+        "text": "Tvoje role v týmu se změnila"
+      },
+      "description": {
+        "text": "Správce změnil tvou roli v týmu. Otevři OpenMates a podívej se na svůj aktuální přístup."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "Tvůj přístup k týmu skončil"
+      },
+      "header": {
+        "text": "Tvůj přístup k týmu skončil"
+      },
+      "description": {
+        "text": "Správce tě odebral z týmu. Tvůj přístup ke sdílenému obsahu skončil."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "Otevřít OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "Byli jste zmíněni v týmovém chatu"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "Otázky? Odpovězte na tento e-mail nebo navštivte naši stránku podpory."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "Tvá denní spuštění Workflow"
+      },
+      "period": {
+        "text": "Období"
+      },
+      "runs": {
+        "text": "Spuštění"
+      },
+      "completed": {
+        "text": "Dokončeno"
+      },
+      "failed": {
+        "text": "Selhalo"
+      },
+      "queued": {
+        "text": "Ve frontě"
+      },
+      "running": {
+        "text": "Probíhá"
+      },
+      "waiting": {
+        "text": "Čeká"
+      },
+      "cancellation_requested": {
+        "text": "Vyžádáno zrušení"
+      },
+      "cancelled": {
+        "text": "Zrušeno"
+      },
+      "skipped": {
+        "text": "Přeskočeno"
+      },
+      "planned": {
+        "text": "Naplánováno"
+      },
+      "unknown": {
+        "text": "Neznámé"
+      },
+      "accepted": {
+        "text": "Přijato"
+      },
+      "pending": {
+        "text": "Čeká na doručení do zařízení"
+      },
+      "acknowledged": {
+        "text": "Doručeno do zařízení"
+      },
+      "delivery_heading": {
+        "text": "Doručování zpráv chatu"
+      },
+      "expired": {
+        "text": "Vypršelo"
+      },
+      "delivery_note": {
+        "text": "Stav spuštění a doručování zpráv chatu se sledují zvlášť."
+      },
+      "settings": {
+        "text": "Spravovat e-mailová oznámení"
+      },
+      "message_preview": {
+        "text": "Náhled zprávy"
+      },
+      "workflows": {
+        "text": "Workflow"
+      },
+      "workflow": {
+        "text": "Workflow"
+      },
+      "view_workflow": {
+        "text": "Zobrazit Workflow"
+      },
+      "view_latest_run": {
+        "text": "Zobrazit poslední spuštění"
+      },
+      "last_activity": {
+        "text": "Poslední aktivita"
+      },
+      "more_workflows": {
+        "text": "dalších Workflow v tomto období"
+      },
+      "attention": {
+        "text": "Vyžaduje pozornost"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

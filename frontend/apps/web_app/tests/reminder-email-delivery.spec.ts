@@ -17,8 +17,8 @@ interface CapturedEmail {
   subject: string;
   title: string;
   destination: string;
-  imageUrl: string;
-  image: string;
+  imageUrl: string | null;
+  image: string | null;
 }
 
 test.describe('Reminder emails delivered on the isolated Mailpit stack', () => {
@@ -61,8 +61,10 @@ test.describe('Reminder emails delivered on the isolated Mailpit stack', () => {
     { cwd: root, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
     // Inspect actual API/SMTP-worker logs without attaching private HTML or URLs.
     for (const capture of captures) {
-      const token = new URL(capture.imageUrl).pathname.split('/').at(-1)!.replace(/\.png$/, '');
-      expect(serviceLogs.includes(token), 'Private image capability must be redacted in service logs').toBe(false);
+      if (capture.imageUrl) {
+        const token = new URL(capture.imageUrl).pathname.split('/').at(-1)!.replace(/\.png$/, '');
+        expect(serviceLogs.includes(token), 'Private image capability must be redacted in service logs').toBe(false);
+      }
       expect(serviceLogs.includes(capture.title), 'Private reminder title must be absent from service logs').toBe(false);
     }
     expect(serviceLogs.includes('Doors open at 18:30. Bring the booking confirmation.'),
@@ -72,25 +74,25 @@ test.describe('Reminder emails delivered on the isolated Mailpit stack', () => {
         // The probe obtained these exact bytes from the real capability endpoint
         // before revocation and fixture cleanup; no browser renderer substitutes.
         await page.route('**/*', async (route) => {
-          if (route.request().url() === capture.imageUrl) {
+          if (capture.imageUrl && capture.image && route.request().url() === capture.imageUrl) {
             await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(capture.image, 'base64') });
-          } else if (new URL(route.request().url()).pathname === '/images/email/reminder-notification.png') {
+          } else if (new URL(route.request().url()).pathname.startsWith('/images/email/')) {
             await route.continue();
           } else {
             await route.abort();
           }
         });
         await page.setContent(capture.html, { waitUntil: 'domcontentloaded' });
-        const bell = page.locator('img[src$="/images/email/reminder-notification.png"]');
-        await expect(bell).toBeVisible();
-        await expect.poll(() => bell.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-        const card = page.locator('img[src*="/v1/email/reminder-preview/"]');
+        // A chat reminder shows the bell, never a picture of the chat; an event keeps its preview.
+        const preview = page.locator('img[src*="/v1/email/reminder-preview/"]');
+        await expect(preview).toHaveCount(capture.kind === 'chat' ? 0 : 1);
+        const card = capture.kind === 'chat' ? page.locator('img[src$="/images/email/bell.png"]') : preview;
         await expect(card).toBeVisible();
-        await expect(card).toHaveAttribute('alt', new RegExp(capture.title));
+        await expect(card).toHaveAttribute('alt', capture.kind === 'chat' ? '' : new RegExp(capture.title));
         await expect.poll(() => card.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
         await expect(page.getByText(capture.title, { exact: true }).first()).toBeVisible();
         const targetLinks = page.locator(`a[href$="${capture.destination}"]`);
-        await expect(targetLinks).toHaveCount(2);
+        await expect(targetLinks).toHaveCount(capture.kind === 'chat' ? 1 : 2);
         // MJML keeps the translated label, <br/> and full note sentence in one
         // div; match the complete sentence within that visible native text block.
         await expect(page.getByText('Reminder notes: check the saved details.', { exact: false })).toBeVisible();

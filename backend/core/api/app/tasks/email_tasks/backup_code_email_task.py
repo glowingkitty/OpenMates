@@ -11,6 +11,7 @@ from backend.core.api.app.utils.secrets_manager import SecretsManager
 from backend.core.api.app.utils.log_filters import SensitiveDataFilter
 # Import the email context helpers
 from backend.core.api.app.utils.email_context_helpers import generate_report_access_mailto_link
+from backend.shared.python_utils.frontend_url import get_frontend_base_url
 
 # Setup loggers
 logger = logging.getLogger(__name__)
@@ -98,6 +99,8 @@ async def _async_send_backup_code_used_email(
         # Context now only needs the code, darkmode, and the generated mailto link
         context = {
             "code": anonymized_code, # The anonymized code itself for display in the email
+            "used_at": datetime.now(timezone.utc).isoformat(),
+            "twofa_settings_url": f"{get_frontend_base_url()}/#settings/account/security/2fa",
             "darkmode": darkmode,
             "logout_link": logout_link # The generated mailto link
         }

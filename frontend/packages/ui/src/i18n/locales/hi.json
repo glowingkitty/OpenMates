@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "इंप्रिंट"
+      },
+      "terms": {
+        "text": "नियम और शर्तें"
+      },
+      "confirm_email": {
+        "text": "अपना ईमेल पक्का करें"
+      },
+      "confirm_email_enter_code": {
+        "text": "यह कोड OpenMates में डालें और शुरू करें।"
+      },
+      "one_time_code": {
+        "text": "वन-टाइम कोड"
+      },
+      "did_not_request": {
+        "text": "आपने यह ईमेल नहीं मांगा था? <a href='{block_list_url}'>आगे के ईमेल ब्लॉक करें</a>।"
+      },
+      "sent_by": {
+        "text": "OpenMates ने भेजा है।"
+      },
+      "made_in_eu": {
+        "text": "EU में बनाया गया।"
+      },
+      "new_login": {
+        "text": "नया लॉगिन"
+      },
+      "device": {
+        "text": "डिवाइस"
+      },
+      "about_here": {
+        "text": "लगभग यहाँ"
+      },
+      "time": {
+        "text": "समय"
+      },
+      "was_this_you": {
+        "text": "क्या यह आप थे? तब आप इस ईमेल को अनदेखा कर सकते हैं।"
+      },
+      "not_you_warning": {
+        "text": "<b>यह आप नहीं थे?</b> तुरंत कदम उठाएँ, ताकि कोई और आपका खाता इस्तेमाल न कर सके।"
+      },
+      "this_was_not_me": {
+        "text": "यह मैं नहीं था"
+      },
+      "place_is_estimate": {
+        "text": "जगह का अनुमान इंटरनेट पते से लगाया गया है। VPN के साथ यह कहीं और भी दिख सकती है।"
+      },
+      "thank_you": {
+        "text": "धन्यवाद"
+      },
+      "purchase_of": {
+        "text": "{date} की आपकी खरीदारी, इनवॉइस {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "{date} की आपकी खरीदारी, पुष्टि {invoice_id}"
+      },
+      "credits": {
+        "text": "क्रेडिट"
+      },
+      "paid": {
+        "text": "भुगतान"
+      },
+      "paid_with": {
+        "text": "माध्यम"
+      },
+      "invoice_attached": {
+        "text": "इनवॉइस संलग्न है। यह OpenMates में बिलिंग के अंतर्गत भी मिलेगा।"
+      },
+      "want_refund": {
+        "text": "रिफ़ंड चाहिए? खरीदारी के 14 दिनों के भीतर अप्रयुक्त क्रेडिट के लिए <a href='{refund_link}'>अनुरोध करें</a>।"
+      },
+      "welcome_title": {
+        "text": "OpenMates में आपका स्वागत है"
+      },
+      "welcome_intro": {
+        "text": "आपका खाता तैयार है। तीन चीज़ें इसे सुरक्षित रखती हैं:"
+      },
+      "save_recovery_key": {
+        "text": "अपनी रिकवरी कुंजी सहेजें"
+      },
+      "save_recovery_key_why": {
+        "text": "ताकि आपकी चैट कभी न खोएँ।"
+      },
+      "second_login": {
+        "text": "लॉगिन का दूसरा तरीका जोड़ें"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>एक पासकी</a>, या <a href='{twofa_settings_url}'>दूसरे चरण वाला पासवर्ड</a>।"
+      },
+      "export_once": {
+        "text": "अपना डेटा एक बार एक्सपोर्ट करें"
+      },
+      "export_once_why": {
+        "text": "घर पर एक कॉपी रखना हमेशा अच्छा विचार है।"
+      },
+      "backup_code_used": {
+        "text": "बैकअप कोड इस्तेमाल हुआ"
+      },
+      "backup_code_intro": {
+        "text": "किसी ने आपके ईमेल पते, पासवर्ड और एक बैकअप कोड से लॉगिन किया। यह कोड अब काम नहीं करता:"
+      },
+      "used_on": {
+        "text": "इस्तेमाल: {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "अपने 2FA ऐप तक पहुँच नहीं है? <a href='{twofa_settings_url}'>इसे सेटिंग्स में रीसेट करें</a>।"
+      },
+      "answer_ready": {
+        "text": "आपका जवाब तैयार है"
+      },
+      "from_your_chat": {
+        "text": "आपकी चैट “{chat_title}” से"
+      },
+      "open_chat": {
+        "text": "चैट खोलें"
+      },
+      "why_notifications": {
+        "text": "आपको यह इसलिए मिला क्योंकि ईमेल सूचनाएँ चालू हैं। <a href='{settings_url}'>इसे बदलें</a>।"
+      },
+      "reminder_for": {
+        "text": "आपका रिमाइंडर: {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "आज के आपके वर्कफ़्लो"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} रन, सभी सफल"
+      },
+      "open_workflows": {
+        "text": "वर्कफ़्लो खोलें"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>ये ईमेल बदलें</a>।"
+      },
+      "gift_title": {
+        "text": "आपका गिफ़्ट कार्ड"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} क्रेडिट"
+      },
+      "redeem_yourself": {
+        "text": "खुद रिडीम करें"
+      },
+      "refund_title": {
+        "text": "आपका रिफ़ंड रास्ते में है"
+      },
+      "refund": {
+        "text": "रिफ़ंड"
+      },
+      "refund_days": {
+        "text": "5 से 10 कार्य दिवस"
+      },
+      "until_it_arrives": {
+        "text": "पहुँचने तक"
+      },
+      "transfer_title": {
+        "text": "आपका बैंक ट्रांसफ़र"
+      },
+      "reference_once": {
+        "text": "संदर्भ, केवल इस ट्रांसफ़र के लिए"
+      },
+      "transfer_exact": {
+        "text": "कृपया ठीक यही राशि और यही संदर्भ इस्तेमाल करें। अगली खरीदारी के लिए आपको नया संदर्भ मिलेगा।"
+      },
+      "storage_title": {
+        "text": "आपके स्टोरेज का भुगतान नहीं हुआ है"
+      },
+      "storage_notice": {
+        "text": "सूचना {number}/4"
+      },
+      "credits_open": {
+        "text": "बकाया क्रेडिट"
+      },
+      "earliest_removal": {
+        "text": "हटाने की सबसे जल्दी तारीख"
+      },
+      "deleted_in_14d": {
+        "text": "आपका खाता 14 दिनों में हटा दिया जाएगा"
+      },
+      "deleted_in_7d": {
+        "text": "आपका खाता 7 दिनों में हटा दिया जाएगा"
+      },
+      "deleted_in_1d": {
+        "text": "आपका खाता कल हटा दिया जाएगा"
+      },
+      "backup_title": {
+        "text": "बैकअप का समय"
+      },
+      "last_export": {
+        "text": "पिछला एक्सपोर्ट"
+      },
+      "never": {
+        "text": "कभी नहीं"
+      },
+      "backup_text": {
+        "text": "आपकी चैट, सेटिंग्स और फ़ाइलें एन्क्रिप्टेड हैं और सुरक्षित रखी जाती हैं। फिर भी घर पर एक कॉपी रखना अच्छा विचार है।"
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>ये रिमाइंडर बंद करें</a>।"
+      },
+      "newsletter_why": {
+        "text": "आपने इस न्यूज़लेटर की सदस्यता ली है।"
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "आपका निर्धारित वर्कफ़्लो पूरा हो गया"
@@ -5725,6 +5931,33 @@
         "text": "चैट खोलें"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "टीम में आपकी भूमिका बदल गई है"
+      },
+      "header": {
+        "text": "टीम में आपकी भूमिका बदल गई है"
+      },
+      "description": {
+        "text": "एक एडमिन ने टीम में आपकी भूमिका बदल दी है। अपनी मौजूदा पहुँच देखने के लिए OpenMates खोलें।"
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "टीम तक आपकी पहुँच समाप्त हो गई है"
+      },
+      "header": {
+        "text": "टीम तक आपकी पहुँच समाप्त हो गई है"
+      },
+      "description": {
+        "text": "एक एडमिन ने आपको टीम से हटा दिया है। साझा सामग्री तक आपकी पहुँच समाप्त हो गई है।"
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "OpenMates खोलें"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "टीम चैट में आपका उल्लेख किया गया"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "प्रश्न हैं? इस ईमेल का जवाब दें या हमारे सपोर्ट पेज पर जाएं।"
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "आपके दैनिक वर्कफ़्लो रन"
+      },
+      "period": {
+        "text": "अवधि"
+      },
+      "runs": {
+        "text": "रन"
+      },
+      "completed": {
+        "text": "पूर्ण"
+      },
+      "failed": {
+        "text": "विफल"
+      },
+      "queued": {
+        "text": "कतार में"
+      },
+      "running": {
+        "text": "चल रहा है"
+      },
+      "waiting": {
+        "text": "प्रतीक्षा में"
+      },
+      "cancellation_requested": {
+        "text": "रद्द करने का अनुरोध"
+      },
+      "cancelled": {
+        "text": "रद्द"
+      },
+      "skipped": {
+        "text": "छोड़ा गया"
+      },
+      "planned": {
+        "text": "नियोजित"
+      },
+      "unknown": {
+        "text": "अज्ञात"
+      },
+      "accepted": {
+        "text": "स्वीकृत"
+      },
+      "pending": {
+        "text": "डिवाइस पर डिलीवरी की प्रतीक्षा"
+      },
+      "acknowledged": {
+        "text": "डिवाइस पर डिलीवर"
+      },
+      "delivery_heading": {
+        "text": "चैट संदेश डिलीवरी"
+      },
+      "expired": {
+        "text": "समय सीमा समाप्त"
+      },
+      "delivery_note": {
+        "text": "रन की स्थिति और चैट संदेश डिलीवरी अलग-अलग दर्ज की जाती हैं।"
+      },
+      "settings": {
+        "text": "ईमेल सूचनाएँ प्रबंधित करें"
+      },
+      "message_preview": {
+        "text": "संदेश पूर्वावलोकन"
+      },
+      "workflows": {
+        "text": "वर्कफ़्लो"
+      },
+      "workflow": {
+        "text": "वर्कफ़्लो"
+      },
+      "view_workflow": {
+        "text": "वर्कफ़्लो देखें"
+      },
+      "view_latest_run": {
+        "text": "नवीनतम रन देखें"
+      },
+      "last_activity": {
+        "text": "नवीनतम गतिविधि"
+      },
+      "more_workflows": {
+        "text": "और वर्कफ़्लो इस अवधि में"
+      },
+      "attention": {
+        "text": "ध्यान देने की आवश्यकता"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

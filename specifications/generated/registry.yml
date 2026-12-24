@@ -1016,13 +1016,13 @@ specifications:
     version: 1
     status: draft
     path: features/newsletter-campaigns
-    fingerprint: 2cf546878764f3a5e9e25a84e497e5073e14e3b3bbc6abf2ad294c4d5224d182
+    fingerprint: e1829d81b9caf6c1691b89903a6e1728123ec3f71f3f6b589fa6e477ea84cad2
     required_applies_to: []
   feature.notifications:
     version: 3
     status: draft
     path: features/notifications
-    fingerprint: e9b56e86c32fe8304c16d4d881f0153d4b19069ca089b5fa59986f4cefbd27f7
+    fingerprint: a8cca16d586704e54fad7c1593de96fb99a61076465f0789f11983baa453254f
     required_applies_to:
     - rest_api
     - cli
@@ -13628,7 +13628,7 @@ assertions:
     specification: feature.newsletter-campaigns@1
     specification_id: feature.newsletter-campaigns
     type: behavior
-    fingerprint: 69d8fc106ba06dd85c6426591f9f63a79f90591d944edc0d1e41b007d5f95544
+    fingerprint: 395767b3fc1bca74185f0eb40f150738dd68dec58cf2144e4bb470f45899c068
     required_applies_to: []
   newsletter.campaign.eligible-idempotent-delivery:
     specification: feature.newsletter-campaigns@1
@@ -13676,7 +13676,7 @@ assertions:
     specification: feature.notifications@3
     specification_id: feature.notifications
     type: behavior
-    fingerprint: d55eeba395631f6930e0bd1ffc5b00af5b19324ea6021ee58676865ba9b58790
+    fingerprint: 8c7b50317132857feff79632e88e10a11b8174ae644e93cfb47d3fca624bca70
     required_applies_to:
     - rest_api
     - cli
@@ -13808,7 +13808,7 @@ assertions:
     specification: feature.notifications@3
     specification_id: feature.notifications
     type: behavior
-    fingerprint: a6ef6e72432b1c9c5f6745a837e4d4aa86513a8909b074eb1ce62aa11c039926
+    fingerprint: a33a6a55fa77b9f5a57d61731e0c1124aada3a51537f432aa4dbd46ef72cf1c0
     required_applies_to:
     - rest_api
     - cli
@@ -13856,7 +13856,7 @@ assertions:
     specification: feature.notifications@3
     specification_id: feature.notifications
     type: parity
-    fingerprint: 92a00b05fe345371d8b72c39387b8d72740a160d5f56c4e2fda744e7076efbcd
+    fingerprint: 45b3737b1884cb7bc93dda9659631c10f75c69398a2041a8925a495bbe9d5eb9
     required_applies_to:
     - rest_api
     - cli

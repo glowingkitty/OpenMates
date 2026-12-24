@@ -120,6 +120,7 @@ async def _async_send_recovery_key_used_email(
         # --- Prepare Template Context ---
         # Context only needs darkmode and the generated mailto link
         context = {
+            "used_at": datetime.now(timezone.utc).isoformat(),
             "darkmode": darkmode,
             "logout_link": logout_link  # The generated mailto link
         }

@@ -1,0 +1,11 @@
+<mj-raw>
+<meta name="color-scheme" content="{{ 'dark' if darkmode else 'light dark' }}" />
+<meta name="supported-color-schemes" content="{{ 'dark' if darkmode else 'light dark' }}" />
+<!--[if !mso]><!--><style data-premailer="ignore">@font-face{font-family:'Lexend Deca';src:url('{{ email_fonts_url }}/lexend-deca.woff2') format('woff2');font-weight:100 900;font-display:swap}</style><!--<![endif]-->
+<style data-premailer="ignore">
+body{margin:0;background:{{ PAGE }}}a{color:{{ LINK }}}
+@media(max-width:480px){.w{width:100%!important}.gut{padding-left:20px!important;padding-right:20px!important}.h1{font-size:27px!important}.cod{font-size:42px!important}.fx{display:block!important;width:auto!important;margin-bottom:8px!important}}
+{% if not darkmode %}@media(prefers-color-scheme:dark){body,.bg{background:#101114!important}.ink{color:#f3f4f7!important}.mut{color:#a9b0c0!important}.sf{background:#232a3d!important}.a{color:#aebdff!important}.dk{color:#17191e!important}}{% endif %}
+</style>
+<!--[if mso]><style data-premailer="ignore">*{font-family:Arial,Helvetica,sans-serif!important}</style><![endif]-->
+</mj-raw>

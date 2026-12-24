@@ -1236,7 +1236,15 @@ async def _async_process_invoice_and_send_email(
             "document_type": document_type,
             "refund_deep_link_url": refund_deep_link_url,  # Deep link URL for refund button (for variable processor)
             "refund_link": refund_deep_link_url,  # Set refund_link directly to ensure it's used in email template
-            "customer_portal_url": customer_portal_url  # Pass management link to email
+            "customer_portal_url": customer_portal_url,  # Pass management link to email
+            # Shown as fact boxes; the attached invoice stays the authoritative record.
+            "purchase_date": date_str_iso,
+            "credits_purchased": credits_purchased,
+            "amount_paid": amount_paid,  # Smallest currency unit
+            "currency": currency_paid,
+            "paid_with": " ·· ".join(
+                part for part in (formatted_card_brand, card_last_four if card_last_four != "xxxx" else None) if part
+            ),
         }
         if is_gift_card and gift_card_code:
             email_context["gift_card_code"] = gift_card_code

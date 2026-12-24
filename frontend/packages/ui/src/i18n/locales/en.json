@@ -6243,6 +6243,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Legal notice"
+      },
+      "terms": {
+        "text": "Terms"
+      },
+      "confirm_email": {
+        "text": "Confirm your email"
+      },
+      "confirm_email_enter_code": {
+        "text": "Enter this code in OpenMates, and you can start."
+      },
+      "one_time_code": {
+        "text": "One-time code"
+      },
+      "did_not_request": {
+        "text": "You did not request this email? <a href='{block_list_url}'>Block future emails</a>."
+      },
+      "sent_by": {
+        "text": "Sent by OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Made in the EU."
+      },
+      "new_login": {
+        "text": "New login"
+      },
+      "device": {
+        "text": "Device"
+      },
+      "about_here": {
+        "text": "About here"
+      },
+      "time": {
+        "text": "Time"
+      },
+      "was_this_you": {
+        "text": "Was this you? Then you can ignore this email."
+      },
+      "not_you_warning": {
+        "text": "<b>This was not you?</b> Act right away, so nobody else can use your account."
+      },
+      "this_was_not_me": {
+        "text": "This was not me"
+      },
+      "place_is_estimate": {
+        "text": "The place is an estimate based on the internet address. With a VPN it can be somewhere else."
+      },
+      "thank_you": {
+        "text": "Thank you"
+      },
+      "purchase_of": {
+        "text": "Your purchase of {date}, invoice {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Your purchase of {date}, confirmation {invoice_id}"
+      },
+      "credits": {
+        "text": "Credits"
+      },
+      "paid": {
+        "text": "Paid"
+      },
+      "paid_with": {
+        "text": "With"
+      },
+      "invoice_attached": {
+        "text": "The invoice is attached. You also find it in OpenMates under Billing."
+      },
+      "want_refund": {
+        "text": "Want a refund? <a href='{refund_link}'>Request it</a> for unused credits within 14 days after purchase."
+      },
+      "welcome_title": {
+        "text": "Welcome to OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Your account is ready. Three things keep it safe:"
+      },
+      "save_recovery_key": {
+        "text": "Save your recovery key"
+      },
+      "save_recovery_key_why": {
+        "text": "So you never lose your chats."
+      },
+      "second_login": {
+        "text": "Add a second way to log in"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>A passkey</a>, or <a href='{twofa_settings_url}'>a password with a second factor</a>."
+      },
+      "export_once": {
+        "text": "Export your data once"
+      },
+      "export_once_why": {
+        "text": "A copy at home is always a good idea."
+      },
+      "backup_code_used": {
+        "text": "Backup code used"
+      },
+      "backup_code_intro": {
+        "text": "Someone logged in with your email address, your password and a backup code. This code does not work any more:"
+      },
+      "used_on": {
+        "text": "Used on {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "No access to your 2FA app? <a href='{twofa_settings_url}'>Reset it in the settings</a>."
+      },
+      "answer_ready": {
+        "text": "Your answer is ready"
+      },
+      "from_your_chat": {
+        "text": "From your chat “{chat_title}”"
+      },
+      "open_chat": {
+        "text": "Open the chat"
+      },
+      "why_notifications": {
+        "text": "You get this because notifications by email are on. <a href='{settings_url}'>Change it</a>."
+      },
+      "reminder_for": {
+        "text": "Your reminder for {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "Your workflows today"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} runs, all worked"
+      },
+      "open_workflows": {
+        "text": "Open workflows"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Change these emails</a>."
+      },
+      "gift_title": {
+        "text": "Your gift card"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} credits"
+      },
+      "redeem_yourself": {
+        "text": "Redeem it yourself"
+      },
+      "refund_title": {
+        "text": "Your refund is on its way"
+      },
+      "refund": {
+        "text": "Refund"
+      },
+      "refund_days": {
+        "text": "5 to 10 business days"
+      },
+      "until_it_arrives": {
+        "text": "Until it arrives"
+      },
+      "transfer_title": {
+        "text": "Your bank transfer"
+      },
+      "reference_once": {
+        "text": "Reference, only for this one transfer"
+      },
+      "transfer_exact": {
+        "text": "Please use exactly this amount and this reference. For the next purchase you get a new one."
+      },
+      "storage_title": {
+        "text": "Your storage is not paid"
+      },
+      "storage_notice": {
+        "text": "Notice {number} of 4"
+      },
+      "credits_open": {
+        "text": "Credits open"
+      },
+      "earliest_removal": {
+        "text": "Earliest removal date"
+      },
+      "deleted_in_14d": {
+        "text": "Your account will be deleted in 14 days"
+      },
+      "deleted_in_7d": {
+        "text": "Your account will be deleted in 7 days"
+      },
+      "deleted_in_1d": {
+        "text": "Your account will be deleted tomorrow"
+      },
+      "backup_title": {
+        "text": "Time for a backup"
+      },
+      "last_export": {
+        "text": "Last export"
+      },
+      "never": {
+        "text": "Never"
+      },
+      "backup_text": {
+        "text": "Your chats, settings, and files are encrypted and stored securely. A copy at home is still a good idea."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Stop these reminders</a>."
+      },
+      "newsletter_why": {
+        "text": "You subscribed to this newsletter."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Your scheduled Workflow completed"

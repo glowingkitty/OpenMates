@@ -1,208 +1,87 @@
+<mj-include path="./components/blocks.mjml" />
+{#- One template for every newsletter. An issue with one text uses the plain
+    layout; an issue written as sections uses "mates" (coloured cards) or
+    "gradient" (calm cards with a coloured edge). Header, title, button and
+    footer are the shared blocks in all of them. -#}
+{% set shown_title = newsletter_title_html if newsletter_sections else (newsletter_title if newsletter_title else t.email.newsletter.title.text) %}
+{% set shown_subtitle = newsletter_subtitle_html if newsletter_sections else newsletter_subtitle %}
+{%- macro body_html(content) -%}
+<div class="ink" style="{{ FONT }}font-size:17px;line-height:1.5;color:{{ INK }}">{{ content | replace('#3b59bd', LINK) | replace('<h2>', '<h2 class="ink" style="font-size:21px;line-height:1.3;font-weight:700;margin:22px 0 6px;color:' ~ INK ~ '">') | replace('<p>', '<p style="margin:0 0 14px">') }}</div>
+{%- endmacro -%}
+{%- macro edge(gradient, radius) -%}bgcolor="{{ gradient.start }}" style="background-color:{{ gradient.start }};background-image:{{ gradient.css }};border-radius:{{ radius }}{%- endmacro -%}
 <mjml>
   <mj-head>
     <mj-title>{{ newsletter_title if newsletter_title else t.email.newsletter.title.text }}</mj-title>
-    <mj-raw>
-      {% if newsletter_design in ('gradient', 'mates') %}
-      <meta name="color-scheme" content="light dark" />
-      <meta name="supported-color-schemes" content="light dark" />
-      {% else %}
-      <meta name="color-scheme" content="light only" />
-      <meta name="supported-color-schemes" content="light" />
-      {% endif %}
-    </mj-raw>
-    <mj-attributes>
-      <mj-all font-family="Arial, Helvetica, sans-serif" font-size="16px" align="center" font-weight="bold" line-height="1.3"/>
-      {% if darkmode %}
-      <mj-text color="#e6e6e6" />
-      {% else %}
-      <mj-text color="#000000" />
-      {% endif %}
-    </mj-attributes>
-    
-    <!-- Include styles from separate file -->
-    <mj-include path="./components/email-styles.mjml" />
-    {% if newsletter_design == 'mates' %}
-    <!-- Premailer strips !important from inlined rules; this block stays untouched. -->
-    <mj-raw>
-      <style data-premailer="ignore">
-        @media (prefers-color-scheme: dark) {
-          .nl-page, .nl-page > div, .nl-page > div > table { background-color: #171717 !important; }
-          .nl-card { background-color: #212121 !important; }
-          .nl-strong { color: #ffffff !important; }
-          .nl-body, .nl-body div, .nl-body p { color: #e6e6e6 !important; }
-          .nl-muted, .nl-muted a { color: #aaaaaa !important; }
-        }
-      </style>
-    </mj-raw>
-    {% endif %}
+    <mj-include path="./components/look.mjml" />
   </mj-head>
-  {% if newsletter_design == 'gradient' %}
-  <mj-body background-color="#0e1222" width="600px">
-    <mj-include path="./newsletter-designs/gradient.mjml" />
-    <mj-include path="./components/footer.mjml" />
-  </mj-body>
-  {% elif newsletter_design == 'mates' %}
-  <mj-body background-color="#f3f3f3" css-class="nl-page" width="600px">
-    <mj-include path="./newsletter-designs/mates.mjml" />
-    <mj-include path="./components/footer.mjml" />
-  </mj-body>
-  {% else %}
-  <mj-body css-class="{% if darkmode == False %}light-mode{% else %}dark-mode{% endif %}">
-    <!-- Header -->
-    {% if not hide_email_brand_header %}
-    <mj-include path="./components/header.mjml" />
-    {% endif %}
-    
-    <!-- Main Content -->
-    {% if is_events_newsletter %}
-    <mj-wrapper css-class="events-newsletter-shell" padding="0" padding-bottom="0" background-color="#ffffff">
-    {% else %}
-    <mj-wrapper css-class="content-box" padding="20px" padding-bottom="0">
-    {% endif %}
-      <mj-section padding-bottom="0">
-        <mj-column>
-          {% if newsletter_header_image_src %}
-          {% if newsletter_header_mobile_image_src %}
-          <mj-raw>
-            <div style="text-align:center;padding:{{ newsletter_header_image_padding if newsletter_header_image_padding else '10px 25px 18px 25px' }};">
-              <picture>
-                <source media="(max-width:480px)" srcset="{{ newsletter_header_mobile_image_src }}" />
-                <img src="{{ newsletter_header_image_src }}" width="600" alt="{{ newsletter_header_image_alt if newsletter_header_image_alt else 'Newsletter header' }}" style="display:block;border:0;border-radius:16px;height:auto;margin:0 auto;max-width:600px;width:100%;" />
-              </picture>
-            </div>
-          </mj-raw>
-          {% else %}
-          <mj-image width="{{ newsletter_header_image_width if newsletter_header_image_width else '560px' }}" src="{{ newsletter_header_image_src }}" align="center" alt="{{ newsletter_header_image_alt if newsletter_header_image_alt else 'Newsletter header' }}" padding="{{ newsletter_header_image_padding if newsletter_header_image_padding else '10px 25px 18px 25px' }}" />
-          {% endif %}
-          {% else %}
-          <mj-image width="50px" height="50px" src="{{ newsletter_header_icon_src if newsletter_header_icon_src else 'icons/mail.png' }}" align="center" alt="{{ newsletter_header_icon_alt if newsletter_header_icon_alt else 'Email icon' }}" css-class="email-icon-50" />
-          <mj-text font-size="30px" padding-bottom="8px">
-            <mark>{{ newsletter_title if newsletter_title else t.email.newsletter.title.text }}</mark>
-          </mj-text>
-          {% if newsletter_subtitle %}
-          <mj-text font-size="22px" padding-bottom="8px">
-            {{ newsletter_subtitle }}
-          </mj-text>
-          {% endif %}
-          {% endif %}
-        </mj-column>
-      </mj-section>
-      
-      <!-- Newsletter Content (left-aligned, regular weight) -->
-      <mj-section padding="0">
-        <mj-column>
-          {% if newsletter_content %}
-          <mj-text css-class="{{ newsletter_content_class if newsletter_content_class else '' }}" align="left" font-weight="normal" padding="{{ newsletter_content_padding if newsletter_content_padding else '10px 25px 20px 25px' }}">
-            {{ newsletter_content | safe }}
-          </mj-text>
-          {% else %}
-          <mj-text align="left" font-weight="normal" padding-bottom="20px">
-            {{ t.email.newsletter.default_content.text }}
-          </mj-text>
-          {% endif %}
-        </mj-column>
-      </mj-section>
-      
-      <!-- Call to Action (if provided) -->
-      {% if cta_url and cta_text %}
-      <mj-section padding="20px 0">
-        <mj-column>
-          <mj-button 
-            href="{{ cta_url }}" 
-            background-color="#ff553b" 
-            color="#ffffff"
-            border-radius="20px"
-            font-size="16px"
-            font-weight="bold"
-            padding="12px 20px"
-            inner-padding="13px 22px"
-          >
-            {{ cta_text }}
-          </mj-button>
-        </mj-column>
-      </mj-section>
-      {% endif %}
-      
-      <!-- Social Media Section (optional) -->
-      {% if show_social_media %}
-      <mj-section padding="20px 0">
-        <mj-column>
-          <mj-text font-size="18px" padding-bottom="15px">
-            {{ t.email.newsletter.social_media_text.text }}
-          </mj-text>
-        </mj-column>
-      </mj-section>
-      
-      <mj-section padding="10px 0">
-        <mj-group>
-          <mj-column width="33%">
-            <mj-button
-              href="{{ instagram_url if instagram_url else 'https://instagram.com/openmates_official' }}"
-              background-color="#E4405F"
-              color="#ffffff"
-              border-radius="8px"
-              font-size="16px"
-              padding="12px 16px"
-            >
-              Instagram
-            </mj-button>
-          </mj-column>
-          <mj-column width="33%">
-            <mj-button
-              href="{{ bluesky_url if bluesky_url else 'https://bsky.app/profile/openmates.bsky.social' }}"
-              background-color="#0085FF"
-              color="#ffffff"
-              border-radius="8px"
-              font-size="16px"
-              padding="12px 16px"
-            >
-              Bluesky
-            </mj-button>
-          </mj-column>
-          <mj-column width="33%">
-            <mj-button
-              href="{{ mastodon_url if mastodon_url else 'https://mastodon.social/@openmates' }}"
-              background-color="#6364FF"
-              color="#ffffff"
-              border-radius="8px"
-              font-size="16px"
-              padding="12px 16px"
-            >
-              Mastodon
-            </mj-button>
-          </mj-column>
-        </mj-group>
-      </mj-section>
-      {% endif %}
-      
-      <!-- Footer link: manage settings (registered users) or unsubscribe (non-registered) -->
+  <mj-body>
+    <mj-raw>
+      {% if newsletter_preheader %}<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:{{ PAGE }}">{{ newsletter_preheader }}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>{% endif %}
+      {{ mail_open(not hide_email_brand_header) }}
+      {% call mail_top() %}
+        {% if newsletter_header_image_src %}
+          <picture>{% if newsletter_header_mobile_image_src %}<source media="(max-width:480px)" srcset="{{ newsletter_header_mobile_image_src }}" />{% endif %}{{ picture(newsletter_header_image_src, newsletter_header_image_alt if newsletter_header_image_alt else 'Newsletter header') }}</picture>
+        {% elif newsletter_header_icon_src %}
+          <img src="{{ newsletter_header_icon_src }}" width="50" height="50" alt="{{ newsletter_header_icon_alt if newsletter_header_icon_alt else 'Newsletter' }}" style="display:block;width:50px;height:50px;border:0" />
+        {% elif newsletter_sections %}
+          <table {{ TABLE }} width="100%" style="{{ SEP }}"><tr>{% for g in newsletter_palette %}<td height="14" {{ edge(g, '14px 0 0 14px' if loop.first else '0 14px 14px 0' if loop.last else '0') }};height:14px;font-size:0;line-height:0">&nbsp;</td>{% endfor %}</tr></table>
+        {% else %}{{ hero('marco') }}{% endif %}
+      {% endcall %}
+      {% call mail_body(shown_title, shown_subtitle) %}
+        {% if newsletter_sections %}
+          {% if newsletter_intro_html %}{{ body_html(newsletter_intro_html) }}{% endif %}
+          {% for section in newsletter_sections %}
+            {% set coloured = newsletter_design == 'mates' and not section.features %}
+            {% set tone = '' if coloured else 'ink' %}
+            {% set tone_color = '#ffffff' if coloured else INK %}
+            {% set soft = '' if coloured else 'mut' %}
+            {% set soft_color = '#ffffff' if coloured else MUTED %}
+            {% set content %}
+              {% if section.eyebrow %}<div class="{{ soft }}" style="{{ FONT }}font-size:14px;line-height:1.4;font-weight:600;color:{{ soft_color }};margin:0 0 6px">{{ section.eyebrow }}</div>{% endif %}
+              <h2 class="{{ tone }}" style="{{ FONT }}font-size:23px;line-height:1.25;font-weight:700;margin:0 0 10px;color:{{ tone_color }}">{{ section.title }}</h2>
+              {% if section.html %}<div class="{{ tone }}" style="{{ FONT }}font-size:16.5px;line-height:1.5;color:{{ tone_color }}">{{ section.html | replace('#3b59bd', LINK) }}</div>{% endif %}
+              {% if section.features %}
+                <table {{ TABLE }} width="100%" style="{{ SEP }}margin:4px 0 0">
+                {% for item in section.features %}
+                  <tr><td width="92" valign="top" style="padding:7px 0"><table {{ TABLE }} style="{{ SEP }}"><tr><td width="78" height="58" align="center" valign="middle" {{ edge(item.gradient, '15px') }};width:78px;height:58px;font-size:27px;line-height:58px">{{ item.icon }}</td></tr></table></td><td valign="top" style="{{ FONT }}padding:7px 0;font-size:16px;line-height:normal"><b class="ink" style="font-size:16.5px;font-weight:600;color:{{ INK }};display:block;line-height:1.3">{{ item.title }}</b><div class="mut" style="font-size:14.5px;line-height:1.45;color:{{ MUTED }}">{{ item.html | replace('#3b59bd', LINK) }}</div></td></tr>
+                {% endfor %}
+                </table>
+              {% endif %}
+              {% if section.details %}
+                <table {{ TABLE }} width="100%" style="{{ SEP }}margin:4px 0 12px">
+                {% for detail in section.details %}
+                  <tr><td width="86" valign="top" class="{{ soft }}" style="{{ FONT }}padding:7px 10px 7px 0;font-size:14.5px;line-height:1.45;color:{{ soft_color }}">{{ detail.label }}</td><td valign="top" class="{{ tone }}" style="{{ FONT }}padding:7px 0;font-size:16px;line-height:1.4;font-weight:600;color:{{ tone_color }}">{{ detail.value }}</td></tr>
+                {% endfor %}
+                </table>
+              {% endif %}
+              {% if section.cta_url and section.cta_text and not loop.first %}<p style="{{ FONT }}margin:6px 0 10px;font-size:16.5px;line-height:1.4"><a class="{{ 'cl' if coloured else 'a' }}" href="{{ section.cta_url }}" style="font-weight:600;text-decoration:underline;color:{{ '#ffffff' if coloured else LINK }}">{{ section.cta_text }}</a></p>{% endif %}
+              {% if section.note_html %}<div class="{{ soft }}" style="{{ FONT }}font-size:14px;line-height:1.45;color:{{ soft_color }}">{{ section.note_html | replace('#3b59bd', LINK) }}</div>{% endif %}
+            {% endset %}
+            {% if coloured %}
+              <table {{ TABLE }} width="100%" style="{{ SEP }}margin:18px 0 0"><tr><td {{ edge(section.gradient, '26px') }};padding:26px 26px 18px">{{ content }}</td></tr></table>
+            {% elif newsletter_design == 'gradient' %}
+              <table {{ TABLE }} width="100%" style="{{ SEP }}margin:18px 0 0"><tr><td height="8" {{ edge(section.gradient, '26px 26px 0 0') }};height:8px;font-size:0;line-height:0">&nbsp;</td></tr><tr><td class="sf" bgcolor="{{ SURFACE }}" style="border-radius:0 0 26px 26px;padding:22px 26px 18px">{{ content }}</td></tr></table>
+            {% else %}
+              <div style="margin:26px 0 0">{{ content }}</div>
+            {% endif %}
+            {% if section.cta_url and section.cta_text and loop.first %}{{ button(section.cta_url, section.cta_text, 'look') }}{% endif %}
+          {% endfor %}
+          {% if newsletter_outro_html %}<div style="margin:24px 0 0">{{ body_html(newsletter_outro_html) }}</div>{% endif %}
+        {% else %}
+          {{ body_html(newsletter_content if newsletter_content else t.email.newsletter.default_content.text) }}
+          {% if cta_url and cta_text %}{{ button(cta_url, cta_text, 'look') }}{% endif %}
+        {% endif %}
+        {% if show_social_media %}
+          {{ para(t.email.newsletter.social_media_text.text ~ '<br />' ~ link(instagram_url if instagram_url else 'https://instagram.com/openmates_official', 'Instagram') ~ ' &nbsp; ' ~ link(bluesky_url if bluesky_url else 'https://bsky.app/profile/openmates.bsky.social', 'Bluesky') ~ ' &nbsp; ' ~ link(mastodon_url if mastodon_url else 'https://mastodon.social/@openmates', 'Mastodon')) }}
+        {% endif %}
+        <div style="height:12px;line-height:12px;font-size:0">&nbsp;</div>
+      {% endcall %}
       {% if manage_settings_url %}
-      <mj-section padding="20px 0">
-        <mj-column>
-          <mj-text font-size="14px" color="#666666">
-            {{ t.email.newsletter.manage_settings_text.text }}
-            <a href="{{ manage_settings_url }}" style="color: #666666; text-decoration: underline;">
-              {{ t.email.newsletter.manage_settings_link.text }}
-            </a>
-          </mj-text>
-        </mj-column>
-      </mj-section>
+        {% set manage %}{{ t.email.look.newsletter_why.text }} {{ t.email.newsletter.manage_settings_text.text }} {{ link(manage_settings_url, t.email.newsletter.manage_settings_link.text) }}.{% endset %}
       {% elif unsubscribe_url %}
-      <mj-section padding="20px 0">
-        <mj-column>
-          <mj-text font-size="14px" color="#666666">
-            {{ t.email.newsletter.unsubscribe_text.text }}
-            <a href="{{ unsubscribe_url }}" style="color: #666666; text-decoration: underline;">
-              {{ t.email.newsletter.unsubscribe_link.text }}
-            </a>
-          </mj-text>
-        </mj-column>
-      </mj-section>
+        {% set manage %}{{ t.email.look.newsletter_why.text }} {{ t.email.newsletter.unsubscribe_text.text }} {{ link(unsubscribe_url, t.email.newsletter.unsubscribe_link.text) }}.{% endset %}
       {% endif %}
-    </mj-wrapper>
-    
-    <!-- Footer -->
-    <mj-include path="./components/footer.mjml" />
+      {{ mail_close(manage) }}
+    </mj-raw>
   </mj-body>
-  {% endif %}
 </mjml>

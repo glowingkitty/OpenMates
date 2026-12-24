@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Imprint"
+      },
+      "terms": {
+        "text": "Syarat dan ketentuan"
+      },
+      "confirm_email": {
+        "text": "Konfirmasi email Anda"
+      },
+      "confirm_email_enter_code": {
+        "text": "Masukkan kode ini di OpenMates, lalu Anda bisa mulai."
+      },
+      "one_time_code": {
+        "text": "Kode sekali pakai"
+      },
+      "did_not_request": {
+        "text": "Anda tidak meminta email ini? <a href='{block_list_url}'>Blokir email berikutnya</a>."
+      },
+      "sent_by": {
+        "text": "Dikirim oleh OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Dibuat di Uni Eropa."
+      },
+      "new_login": {
+        "text": "Login baru"
+      },
+      "device": {
+        "text": "Perangkat"
+      },
+      "about_here": {
+        "text": "Kira-kira di sini"
+      },
+      "time": {
+        "text": "Waktu"
+      },
+      "was_this_you": {
+        "text": "Apakah ini Anda? Jika ya, abaikan saja email ini."
+      },
+      "not_you_warning": {
+        "text": "<b>Bukan Anda?</b> Segera bertindak agar orang lain tidak dapat memakai akun Anda."
+      },
+      "this_was_not_me": {
+        "text": "Ini bukan saya"
+      },
+      "place_is_estimate": {
+        "text": "Lokasi ini perkiraan berdasarkan alamat internet. Dengan VPN, lokasinya bisa berbeda."
+      },
+      "thank_you": {
+        "text": "Terima kasih"
+      },
+      "purchase_of": {
+        "text": "Pembelian Anda pada {date}, faktur {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Pembelian Anda pada {date}, konfirmasi {invoice_id}"
+      },
+      "credits": {
+        "text": "Kredit"
+      },
+      "paid": {
+        "text": "Dibayar"
+      },
+      "paid_with": {
+        "text": "Dengan"
+      },
+      "invoice_attached": {
+        "text": "Faktur terlampir. Anda juga dapat menemukannya di OpenMates pada bagian Penagihan."
+      },
+      "want_refund": {
+        "text": "Ingin pengembalian dana? <a href='{refund_link}'>Ajukan</a> untuk kredit yang belum dipakai dalam 14 hari setelah pembelian."
+      },
+      "welcome_title": {
+        "text": "Selamat datang di OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Akun Anda sudah siap. Tiga hal menjaganya tetap aman:"
+      },
+      "save_recovery_key": {
+        "text": "Simpan kunci pemulihan Anda"
+      },
+      "save_recovery_key_why": {
+        "text": "Agar Anda tidak pernah kehilangan chat."
+      },
+      "second_login": {
+        "text": "Tambahkan cara login kedua"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>Passkey</a>, atau <a href='{twofa_settings_url}'>kata sandi dengan faktor kedua</a>."
+      },
+      "export_once": {
+        "text": "Ekspor data Anda sekali"
+      },
+      "export_once_why": {
+        "text": "Salinan di rumah selalu ide yang bagus."
+      },
+      "backup_code_used": {
+        "text": "Kode cadangan digunakan"
+      },
+      "backup_code_intro": {
+        "text": "Seseorang login dengan alamat email, kata sandi, dan kode cadangan Anda. Kode ini tidak berlaku lagi:"
+      },
+      "used_on": {
+        "text": "Digunakan pada {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "Tidak bisa mengakses aplikasi 2FA? <a href='{twofa_settings_url}'>Atur ulang di pengaturan</a>."
+      },
+      "answer_ready": {
+        "text": "Jawaban Anda sudah siap"
+      },
+      "from_your_chat": {
+        "text": "Dari chat Anda “{chat_title}”"
+      },
+      "open_chat": {
+        "text": "Buka chat"
+      },
+      "why_notifications": {
+        "text": "Anda menerima ini karena notifikasi email aktif. <a href='{settings_url}'>Ubah</a>."
+      },
+      "reminder_for": {
+        "text": "Pengingat Anda untuk {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "Workflow Anda hari ini"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} kali dijalankan, semua berhasil"
+      },
+      "open_workflows": {
+        "text": "Buka workflow"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Ubah email ini</a>."
+      },
+      "gift_title": {
+        "text": "Kartu hadiah Anda"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} kredit"
+      },
+      "redeem_yourself": {
+        "text": "Tukarkan sendiri"
+      },
+      "refund_title": {
+        "text": "Pengembalian dana Anda sedang diproses"
+      },
+      "refund": {
+        "text": "Pengembalian dana"
+      },
+      "refund_days": {
+        "text": "5 sampai 10 hari kerja"
+      },
+      "until_it_arrives": {
+        "text": "Sampai diterima"
+      },
+      "transfer_title": {
+        "text": "Transfer bank Anda"
+      },
+      "reference_once": {
+        "text": "Referensi, hanya untuk transfer ini"
+      },
+      "transfer_exact": {
+        "text": "Gunakan persis jumlah dan referensi ini. Untuk pembelian berikutnya Anda mendapat yang baru."
+      },
+      "storage_title": {
+        "text": "Penyimpanan Anda belum dibayar"
+      },
+      "storage_notice": {
+        "text": "Pemberitahuan {number} dari 4"
+      },
+      "credits_open": {
+        "text": "Kredit terutang"
+      },
+      "earliest_removal": {
+        "text": "Tanggal penghapusan paling awal"
+      },
+      "deleted_in_14d": {
+        "text": "Akun Anda akan dihapus dalam 14 hari"
+      },
+      "deleted_in_7d": {
+        "text": "Akun Anda akan dihapus dalam 7 hari"
+      },
+      "deleted_in_1d": {
+        "text": "Akun Anda akan dihapus besok"
+      },
+      "backup_title": {
+        "text": "Saatnya mencadangkan"
+      },
+      "last_export": {
+        "text": "Ekspor terakhir"
+      },
+      "never": {
+        "text": "Belum pernah"
+      },
+      "backup_text": {
+        "text": "Chat, pengaturan, dan file Anda dienkripsi dan disimpan dengan aman. Salinan di rumah tetap ide yang bagus."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Hentikan pengingat ini</a>."
+      },
+      "newsletter_why": {
+        "text": "Anda berlangganan buletin ini."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Alur kerja terjadwal Anda telah selesai"
@@ -5725,6 +5931,33 @@
         "text": "Buka Obrolan"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "Peranmu di tim telah berubah"
+      },
+      "header": {
+        "text": "Peranmu di tim telah berubah"
+      },
+      "description": {
+        "text": "Seorang admin mengubah peranmu di sebuah tim. Buka OpenMates untuk melihat aksesmu saat ini."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "Aksesmu ke tim telah berakhir"
+      },
+      "header": {
+        "text": "Aksesmu ke tim telah berakhir"
+      },
+      "description": {
+        "text": "Seorang admin mengeluarkanmu dari sebuah tim. Aksesmu ke konten bersama telah berakhir."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "Buka OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "Anda disebut dalam obrolan tim"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "Ada pertanyaan? Balas email ini atau kunjungi halaman dukungan kami."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "Proses Workflow harianmu"
+      },
+      "period": {
+        "text": "Periode"
+      },
+      "runs": {
+        "text": "Proses"
+      },
+      "completed": {
+        "text": "Selesai"
+      },
+      "failed": {
+        "text": "Gagal"
+      },
+      "queued": {
+        "text": "Dalam antrean"
+      },
+      "running": {
+        "text": "Berjalan"
+      },
+      "waiting": {
+        "text": "Menunggu"
+      },
+      "cancellation_requested": {
+        "text": "Pembatalan diminta"
+      },
+      "cancelled": {
+        "text": "Dibatalkan"
+      },
+      "skipped": {
+        "text": "Dilewati"
+      },
+      "planned": {
+        "text": "Direncanakan"
+      },
+      "unknown": {
+        "text": "Tidak diketahui"
+      },
+      "accepted": {
+        "text": "Diterima"
+      },
+      "pending": {
+        "text": "Menunggu pengiriman ke perangkat"
+      },
+      "acknowledged": {
+        "text": "Terkirim ke perangkat"
+      },
+      "delivery_heading": {
+        "text": "Pengiriman pesan chat"
+      },
+      "expired": {
+        "text": "Kedaluwarsa"
+      },
+      "delivery_note": {
+        "text": "Status proses dan pengiriman pesan chat dicatat secara terpisah."
+      },
+      "settings": {
+        "text": "Kelola notifikasi email"
+      },
+      "message_preview": {
+        "text": "Pratinjau pesan"
+      },
+      "workflows": {
+        "text": "Workflow"
+      },
+      "workflow": {
+        "text": "Workflow"
+      },
+      "view_workflow": {
+        "text": "Lihat Workflow"
+      },
+      "view_latest_run": {
+        "text": "Lihat proses terakhir"
+      },
+      "last_activity": {
+        "text": "Aktivitas terakhir"
+      },
+      "more_workflows": {
+        "text": "Workflow lainnya dalam periode ini"
+      },
+      "attention": {
+        "text": "Perlu perhatian"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

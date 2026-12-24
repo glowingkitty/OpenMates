@@ -119,7 +119,7 @@ async def send_user_workflow_digest(
         "window_end": _utc_time(digest["window_end"]),
         "run_count": digest["run_count"],
         "workflow_count": digest["workflow_count"],
-        "notification_icon_url": f"{get_frontend_base_url()}/images/email/reminder-notification.png",
+        "notification_icon_url": f"{get_frontend_base_url()}/images/email/sun.png",
         "workflows_url": f"{get_frontend_base_url()}/#workflows",
         "status_counts": digest["status_counts"],
         "delivery_pending_count": digest["delivery_pending_count"],

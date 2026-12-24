@@ -6184,6 +6184,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Impressum"
+      },
+      "terms": {
+        "text": "AGB"
+      },
+      "confirm_email": {
+        "text": "Bestätige deine E-Mail"
+      },
+      "confirm_email_enter_code": {
+        "text": "Gib diesen Code in OpenMates ein, dann kann es losgehen."
+      },
+      "one_time_code": {
+        "text": "Einmalcode"
+      },
+      "did_not_request": {
+        "text": "Du hast diese E-Mail nicht angefordert? <a href='{block_list_url}'>Künftige E-Mails blockieren</a>."
+      },
+      "sent_by": {
+        "text": "Gesendet von OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Entwickelt in der EU."
+      },
+      "new_login": {
+        "text": "Neue Anmeldung"
+      },
+      "device": {
+        "text": "Gerät"
+      },
+      "about_here": {
+        "text": "Ungefähr hier"
+      },
+      "time": {
+        "text": "Zeitpunkt"
+      },
+      "was_this_you": {
+        "text": "Warst du das? Dann kannst du diese E-Mail ignorieren."
+      },
+      "not_you_warning": {
+        "text": "<b>Das warst nicht du?</b> Reagiere sofort, damit niemand anderes dein Konto nutzen kann."
+      },
+      "this_was_not_me": {
+        "text": "Das war ich nicht"
+      },
+      "place_is_estimate": {
+        "text": "Der Ort ist eine Schätzung anhand der Internetadresse. Mit einem VPN kann es ein ganz anderer sein."
+      },
+      "thank_you": {
+        "text": "Danke"
+      },
+      "purchase_of": {
+        "text": "Dein Kauf vom {date}, Rechnung {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Dein Kauf vom {date}, Bestätigung {invoice_id}"
+      },
+      "credits": {
+        "text": "Credits"
+      },
+      "paid": {
+        "text": "Bezahlt"
+      },
+      "paid_with": {
+        "text": "Mit"
+      },
+      "invoice_attached": {
+        "text": "Die Rechnung hängt an. Du findest sie auch in OpenMates unter Abrechnung."
+      },
+      "want_refund": {
+        "text": "Möchtest du eine Rückerstattung? <a href='{refund_link}'>Fordere sie</a> für ungenutzte Credits innerhalb von 14 Tagen nach dem Kauf an."
+      },
+      "welcome_title": {
+        "text": "Willkommen bei OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Dein Konto ist bereit. Drei Dinge halten es sicher:"
+      },
+      "save_recovery_key": {
+        "text": "Speichere deinen Wiederherstellungsschlüssel"
+      },
+      "save_recovery_key_why": {
+        "text": "Damit du deine Chats nie verlierst."
+      },
+      "second_login": {
+        "text": "Füge einen zweiten Anmeldeweg hinzu"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>Ein Passkey</a> oder <a href='{twofa_settings_url}'>ein Passwort mit zweitem Faktor</a>."
+      },
+      "export_once": {
+        "text": "Exportiere deine Daten einmal"
+      },
+      "export_once_why": {
+        "text": "Eine Kopie zu Hause ist immer eine gute Idee."
+      },
+      "backup_code_used": {
+        "text": "Backup-Code benutzt"
+      },
+      "backup_code_intro": {
+        "text": "Jemand hat sich mit deiner E-Mail-Adresse, deinem Passwort und einem Backup-Code angemeldet. Dieser Code funktioniert nicht mehr:"
+      },
+      "used_on": {
+        "text": "Benutzt am {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "Kein Zugriff auf deine 2FA-App? <a href='{twofa_settings_url}'>Setze sie in den Einstellungen zurück</a>."
+      },
+      "answer_ready": {
+        "text": "Deine Antwort ist da"
+      },
+      "from_your_chat": {
+        "text": "Aus deinem Chat „{chat_title}“"
+      },
+      "open_chat": {
+        "text": "Chat öffnen"
+      },
+      "why_notifications": {
+        "text": "Du bekommst das, weil Benachrichtigungen per E-Mail an sind. <a href='{settings_url}'>Ändern</a>."
+      },
+      "reminder_for": {
+        "text": "Deine Erinnerung für {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "Deine Workflows heute"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} Läufe, alle haben geklappt"
+      },
+      "open_workflows": {
+        "text": "Workflows öffnen"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Diese E-Mails ändern</a>."
+      },
+      "gift_title": {
+        "text": "Deine Geschenkkarte"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} Credits"
+      },
+      "redeem_yourself": {
+        "text": "Selbst einlösen"
+      },
+      "refund_title": {
+        "text": "Deine Rückerstattung ist unterwegs"
+      },
+      "refund": {
+        "text": "Rückerstattung"
+      },
+      "refund_days": {
+        "text": "5 bis 10 Werktage"
+      },
+      "until_it_arrives": {
+        "text": "Bis es ankommt"
+      },
+      "transfer_title": {
+        "text": "Deine Überweisung"
+      },
+      "reference_once": {
+        "text": "Verwendungszweck, nur für diese eine Überweisung"
+      },
+      "transfer_exact": {
+        "text": "Bitte nutze genau diesen Betrag und diesen Verwendungszweck. Für den nächsten Kauf bekommst du einen neuen."
+      },
+      "storage_title": {
+        "text": "Dein Speicher ist nicht bezahlt"
+      },
+      "storage_notice": {
+        "text": "Hinweis {number} von 4"
+      },
+      "credits_open": {
+        "text": "Credits offen"
+      },
+      "earliest_removal": {
+        "text": "Frühestes Löschdatum"
+      },
+      "deleted_in_14d": {
+        "text": "Dein Konto wird in 14 Tagen gelöscht"
+      },
+      "deleted_in_7d": {
+        "text": "Dein Konto wird in 7 Tagen gelöscht"
+      },
+      "deleted_in_1d": {
+        "text": "Dein Konto wird morgen gelöscht"
+      },
+      "backup_title": {
+        "text": "Zeit für ein Backup"
+      },
+      "last_export": {
+        "text": "Letzter Export"
+      },
+      "never": {
+        "text": "Noch nie"
+      },
+      "backup_text": {
+        "text": "Deine Chats, Einstellungen und Dateien sind verschlüsselt und sicher gespeichert. Eine Kopie zu Hause ist trotzdem eine gute Idee."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Diese Erinnerungen abstellen</a>."
+      },
+      "newsletter_why": {
+        "text": "Du hast diesen Newsletter abonniert."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Dein geplanter Workflow wurde abgeschlossen"

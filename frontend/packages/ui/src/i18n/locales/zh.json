@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "版本说明"
+      },
+      "terms": {
+        "text": "条款和条件"
+      },
+      "confirm_email": {
+        "text": "确认你的邮箱"
+      },
+      "confirm_email_enter_code": {
+        "text": "在 OpenMates 中输入此验证码，即可开始使用。"
+      },
+      "one_time_code": {
+        "text": "一次性验证码"
+      },
+      "did_not_request": {
+        "text": "这封邮件不是你请求的？<a href='{block_list_url}'>屏蔽今后的邮件</a>。"
+      },
+      "sent_by": {
+        "text": "由 OpenMates 发送。"
+      },
+      "made_in_eu": {
+        "text": "欧盟制造。"
+      },
+      "new_login": {
+        "text": "新的登录"
+      },
+      "device": {
+        "text": "设备"
+      },
+      "about_here": {
+        "text": "大致位置"
+      },
+      "time": {
+        "text": "时间"
+      },
+      "was_this_you": {
+        "text": "是你本人吗？那么可以忽略这封邮件。"
+      },
+      "not_you_warning": {
+        "text": "<b>不是你本人？</b>请立即采取行动，以免他人使用你的账户。"
+      },
+      "this_was_not_me": {
+        "text": "这不是我"
+      },
+      "place_is_estimate": {
+        "text": "该位置是根据 IP 地址估算的。使用 VPN 时，显示的位置可能不同。"
+      },
+      "thank_you": {
+        "text": "谢谢你"
+      },
+      "purchase_of": {
+        "text": "{date}的购买，发票 {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "{date}的购买，确认单 {invoice_id}"
+      },
+      "credits": {
+        "text": "点数"
+      },
+      "paid": {
+        "text": "已支付"
+      },
+      "paid_with": {
+        "text": "支付方式"
+      },
+      "invoice_attached": {
+        "text": "发票已附上。你也可以在 OpenMates 的账单设置中找到它。"
+      },
+      "want_refund": {
+        "text": "想要退款？可在购买后 14 天内为未使用的点数<a href='{refund_link}'>申请退款</a>。"
+      },
+      "welcome_title": {
+        "text": "欢迎使用 OpenMates"
+      },
+      "welcome_intro": {
+        "text": "你的账户已准备就绪。做好三件事，保障账户安全："
+      },
+      "save_recovery_key": {
+        "text": "保存恢复密钥"
+      },
+      "save_recovery_key_why": {
+        "text": "这样你就不会丢失聊天记录。"
+      },
+      "second_login": {
+        "text": "添加第二种登录方式"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>通行密钥</a>，或<a href='{twofa_settings_url}'>带第二重验证的密码</a>。"
+      },
+      "export_once": {
+        "text": "导出一次你的数据"
+      },
+      "export_once_why": {
+        "text": "在家里留一份副本总是好主意。"
+      },
+      "backup_code_used": {
+        "text": "备用码已被使用"
+      },
+      "backup_code_intro": {
+        "text": "有人使用你的邮箱地址、密码和一个备用码登录了。这个备用码已失效："
+      },
+      "used_on": {
+        "text": "使用时间：{date} {time}"
+      },
+      "reset_2fa": {
+        "text": "无法使用你的双重验证应用？<a href='{twofa_settings_url}'>在设置中重置</a>。"
+      },
+      "answer_ready": {
+        "text": "你的回答已准备好"
+      },
+      "from_your_chat": {
+        "text": "来自你的聊天“{chat_title}”"
+      },
+      "open_chat": {
+        "text": "打开聊天"
+      },
+      "why_notifications": {
+        "text": "你收到此邮件是因为已开启邮件通知。<a href='{settings_url}'>更改</a>。"
+      },
+      "reminder_for": {
+        "text": "你的提醒：{trigger_time}"
+      },
+      "workflows_today": {
+        "text": "你今天的工作流"
+      },
+      "workflows_all_worked": {
+        "text": "运行 {run_count} 次，全部成功"
+      },
+      "open_workflows": {
+        "text": "打开工作流"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>更改这些邮件</a>。"
+      },
+      "gift_title": {
+        "text": "你的礼品卡"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} 点数"
+      },
+      "redeem_yourself": {
+        "text": "自己兑换"
+      },
+      "refund_title": {
+        "text": "你的退款正在处理中"
+      },
+      "refund": {
+        "text": "退款"
+      },
+      "refund_days": {
+        "text": "5 至 10 个工作日"
+      },
+      "until_it_arrives": {
+        "text": "到账时间"
+      },
+      "transfer_title": {
+        "text": "你的银行转账"
+      },
+      "reference_once": {
+        "text": "付款参考号，仅限本次转账使用"
+      },
+      "transfer_exact": {
+        "text": "请务必使用此金额和此参考号。下次购买时你会收到新的参考号。"
+      },
+      "storage_title": {
+        "text": "你的存储费用未支付"
+      },
+      "storage_notice": {
+        "text": "第 {number} 次通知，共 4 次"
+      },
+      "credits_open": {
+        "text": "未付点数"
+      },
+      "earliest_removal": {
+        "text": "最早删除日期"
+      },
+      "deleted_in_14d": {
+        "text": "你的账户将在 14 天后删除"
+      },
+      "deleted_in_7d": {
+        "text": "你的账户将在 7 天后删除"
+      },
+      "deleted_in_1d": {
+        "text": "你的账户将于明天删除"
+      },
+      "backup_title": {
+        "text": "该备份了"
+      },
+      "last_export": {
+        "text": "上次导出"
+      },
+      "never": {
+        "text": "从未"
+      },
+      "backup_text": {
+        "text": "你的聊天、设置和文件都已加密并安全存储。在家里留一份副本仍然是个好主意。"
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>停止这些提醒</a>。"
+      },
+      "newsletter_why": {
+        "text": "你订阅了此新闻通讯。"
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "你的定时工作流已完成"
@@ -5725,6 +5931,33 @@
         "text": "打开聊天"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "你的团队角色已更改"
+      },
+      "header": {
+        "text": "你的团队角色已更改"
+      },
+      "description": {
+        "text": "一位管理员更改了你在某个团队中的角色。打开 OpenMates 查看你当前的访问权限。"
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "你的团队访问权限已结束"
+      },
+      "header": {
+        "text": "你的团队访问权限已结束"
+      },
+      "description": {
+        "text": "一位管理员已将你移出某个团队。你对其共享内容的访问已结束。"
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "打开 OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "您在团队聊天中被提及"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "有问题？回复此邮件或访问我们的支持页面。"
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "你的每日工作流运行"
+      },
+      "period": {
+        "text": "时间段"
+      },
+      "runs": {
+        "text": "运行次数"
+      },
+      "completed": {
+        "text": "已完成"
+      },
+      "failed": {
+        "text": "失败"
+      },
+      "queued": {
+        "text": "排队中"
+      },
+      "running": {
+        "text": "运行中"
+      },
+      "waiting": {
+        "text": "等待中"
+      },
+      "cancellation_requested": {
+        "text": "已请求取消"
+      },
+      "cancelled": {
+        "text": "已取消"
+      },
+      "skipped": {
+        "text": "已跳过"
+      },
+      "planned": {
+        "text": "已计划"
+      },
+      "unknown": {
+        "text": "未知"
+      },
+      "accepted": {
+        "text": "已接受"
+      },
+      "pending": {
+        "text": "等待送达设备"
+      },
+      "acknowledged": {
+        "text": "已送达设备"
+      },
+      "delivery_heading": {
+        "text": "聊天消息送达情况"
+      },
+      "expired": {
+        "text": "已过期"
+      },
+      "delivery_note": {
+        "text": "运行状态和聊天消息送达情况分别记录。"
+      },
+      "settings": {
+        "text": "管理电子邮件通知"
+      },
+      "message_preview": {
+        "text": "消息预览"
+      },
+      "workflows": {
+        "text": "工作流"
+      },
+      "workflow": {
+        "text": "工作流"
+      },
+      "view_workflow": {
+        "text": "查看工作流"
+      },
+      "view_latest_run": {
+        "text": "查看最近一次运行"
+      },
+      "last_activity": {
+        "text": "最近活动"
+      },
+      "more_workflows": {
+        "text": "个其他工作流在此报告期内"
+      },
+      "attention": {
+        "text": "需要注意"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

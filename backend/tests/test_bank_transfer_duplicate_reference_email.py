@@ -16,6 +16,9 @@ from pathlib import Path
 import pytest
 
 
+from backend.core.api.app.services.email.renderer import render_mjml_template
+from backend.core.api.app.services.translations import TranslationService
+
 REPO_ROOT = Path(__file__).parent.parent.parent
 EMAIL_TASK_INIT_PATH = REPO_ROOT / "backend/core/api/app/tasks/email_tasks/__init__.py"
 EMAIL_TEMPLATE_SERVICE_PATH = REPO_ROOT / "backend/core/api/app/services/email_template.py"
@@ -55,15 +58,22 @@ def test_duplicate_reference_email_task_is_registered_and_transactional():
 
 # contract-test: supporting surface=rest_api assertions=billing.bank-transfer.pending-visible,notifications.delivery.email-enabled
 def test_duplicate_reference_template_offers_gift_card_or_refund_options():
-    template = EMAIL_TEMPLATE_PATH.read_text(encoding="utf-8")
+    context = {
+        "reference": "OM-USER-bt01", "received_amount_eur": "20.00", "expected_amount_eur": "20.00",
+        "credits_amount": "21,000", "support_email": "support@openmates.org",
+        "support_mailto": "mailto:support@openmates.org", "lang": "en",
+    }
+    context["t"] = TranslationService().get_translations("en", variables=context)
+    template = render_mjml_template(str(EMAIL_TEMPLATE_PATH.parent), EMAIL_TEMPLATE_PATH.stem, context)
 
-    assert "{{ reference }}" in template
-    assert "{{ received_amount_eur }}" in template
+    assert "OM-USER-bt01" in template
+    assert "€20.00" in template
+    assert "21,000 credits" in template
     assert "single-use" in template
     assert "credits gift card" in template
     assert "IBAN" in template
     assert "account holder name" in template
-    assert "{{ support_email }}" in template
+    assert 'href="mailto:support@openmates.org"' in template and ">support@openmates.org<" in template
 
 
 # contract-test: supporting surface=rest_api assertions=billing.bank-transfer.pending-visible,notifications.delivery.email-enabled,notifications.delivery.idempotent

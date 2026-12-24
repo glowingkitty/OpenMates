@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "פרטי העסק"
+      },
+      "terms": {
+        "text": "תנאי שימוש"
+      },
+      "confirm_email": {
+        "text": "אישור כתובת האימייל שלך"
+      },
+      "confirm_email_enter_code": {
+        "text": "הזן את הקוד הזה ב-OpenMates ואפשר להתחיל."
+      },
+      "one_time_code": {
+        "text": "קוד חד-פעמי"
+      },
+      "did_not_request": {
+        "text": "לא ביקשת את האימייל הזה? <a href='{block_list_url}'>חסום אימיילים עתידיים</a>."
+      },
+      "sent_by": {
+        "text": "נשלח על ידי OpenMates."
+      },
+      "made_in_eu": {
+        "text": "פותח באיחוד האירופי."
+      },
+      "new_login": {
+        "text": "התחברות חדשה"
+      },
+      "device": {
+        "text": "מכשיר"
+      },
+      "about_here": {
+        "text": "בערך כאן"
+      },
+      "time": {
+        "text": "זמן"
+      },
+      "was_this_you": {
+        "text": "זה היית אתה? אם כן, אפשר להתעלם מהאימייל הזה."
+      },
+      "not_you_warning": {
+        "text": "<b>זה לא היית אתה?</b> פעל מיד, כדי שאף אחד אחר לא יוכל להשתמש בחשבון שלך."
+      },
+      "this_was_not_me": {
+        "text": "זה לא הייתי אני"
+      },
+      "place_is_estimate": {
+        "text": "המיקום הוא הערכה לפי כתובת האינטרנט. עם VPN הוא יכול להיות במקום אחר."
+      },
+      "thank_you": {
+        "text": "תודה"
+      },
+      "purchase_of": {
+        "text": "הרכישה שלך מ-{date}, חשבונית {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "הרכישה שלך מ-{date}, אישור {invoice_id}"
+      },
+      "credits": {
+        "text": "קרדיטים"
+      },
+      "paid": {
+        "text": "שולם"
+      },
+      "paid_with": {
+        "text": "באמצעות"
+      },
+      "invoice_attached": {
+        "text": "החשבונית מצורפת. אפשר למצוא אותה גם ב-OpenMates תחת חיוב."
+      },
+      "want_refund": {
+        "text": "רוצה החזר? <a href='{refund_link}'>בקש אותו</a> עבור קרדיטים שלא נוצלו בתוך 14 ימים מהרכישה."
+      },
+      "welcome_title": {
+        "text": "ברוכים הבאים ל-OpenMates"
+      },
+      "welcome_intro": {
+        "text": "החשבון שלך מוכן. שלושה דברים שומרים עליו:"
+      },
+      "save_recovery_key": {
+        "text": "שמירת מפתח השחזור"
+      },
+      "save_recovery_key_why": {
+        "text": "כדי שלא תאבד לעולם את הצ'אטים שלך."
+      },
+      "second_login": {
+        "text": "הוספת דרך התחברות שנייה"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>מפתח גישה</a>, או <a href='{twofa_settings_url}'>סיסמה עם גורם אימות שני</a>."
+      },
+      "export_once": {
+        "text": "ייצוא הנתונים שלך פעם אחת"
+      },
+      "export_once_why": {
+        "text": "עותק בבית הוא תמיד רעיון טוב."
+      },
+      "backup_code_used": {
+        "text": "נעשה שימוש בקוד גיבוי"
+      },
+      "backup_code_intro": {
+        "text": "מישהו התחבר עם כתובת האימייל שלך, הסיסמה שלך וקוד גיבוי. הקוד הזה כבר לא פועל:"
+      },
+      "used_on": {
+        "text": "נעשה בו שימוש ב-{date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "אין לך גישה לאפליקציית ה-2FA? <a href='{twofa_settings_url}'>אפשר לאפס אותה בהגדרות</a>."
+      },
+      "answer_ready": {
+        "text": "התשובה שלך מוכנה"
+      },
+      "from_your_chat": {
+        "text": "מהצ'אט שלך „{chat_title}”"
+      },
+      "open_chat": {
+        "text": "פתיחת הצ'אט"
+      },
+      "why_notifications": {
+        "text": "האימייל הזה נשלח כי ההתראות באימייל פעילות. <a href='{settings_url}'>שינוי</a>."
+      },
+      "reminder_for": {
+        "text": "התזכורת שלך ל-{trigger_time}"
+      },
+      "workflows_today": {
+        "text": "תהליכי העבודה שלך היום"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} הפעלות, כולן הצליחו"
+      },
+      "open_workflows": {
+        "text": "פתיחת תהליכי העבודה"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>שינוי האימיילים האלה</a>."
+      },
+      "gift_title": {
+        "text": "כרטיס המתנה שלך"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} קרדיטים"
+      },
+      "redeem_yourself": {
+        "text": "מימוש לעצמך"
+      },
+      "refund_title": {
+        "text": "ההחזר שלך בדרך"
+      },
+      "refund": {
+        "text": "החזר"
+      },
+      "refund_days": {
+        "text": "5 עד 10 ימי עסקים"
+      },
+      "until_it_arrives": {
+        "text": "עד שיגיע"
+      },
+      "transfer_title": {
+        "text": "ההעברה הבנקאית שלך"
+      },
+      "reference_once": {
+        "text": "אסמכתא, רק להעברה הזאת"
+      },
+      "transfer_exact": {
+        "text": "יש להשתמש בדיוק בסכום הזה ובאסמכתא הזאת. לרכישה הבאה תתקבל אסמכתא חדשה."
+      },
+      "storage_title": {
+        "text": "האחסון שלך לא שולם"
+      },
+      "storage_notice": {
+        "text": "הודעה {number} מתוך 4"
+      },
+      "credits_open": {
+        "text": "קרדיטים לתשלום"
+      },
+      "earliest_removal": {
+        "text": "תאריך המחיקה המוקדם ביותר"
+      },
+      "deleted_in_14d": {
+        "text": "החשבון שלך יימחק בעוד 14 ימים"
+      },
+      "deleted_in_7d": {
+        "text": "החשבון שלך יימחק בעוד 7 ימים"
+      },
+      "deleted_in_1d": {
+        "text": "החשבון שלך יימחק מחר"
+      },
+      "backup_title": {
+        "text": "הגיע הזמן לגיבוי"
+      },
+      "last_export": {
+        "text": "הייצוא האחרון"
+      },
+      "never": {
+        "text": "אף פעם"
+      },
+      "backup_text": {
+        "text": "הצ'אטים, ההגדרות והקבצים שלך מוצפנים ונשמרים בבטחה. עותק בבית הוא עדיין רעיון טוב."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>הפסקת התזכורות האלה</a>."
+      },
+      "newsletter_why": {
+        "text": "נרשמת לניוזלטר הזה."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "תהליך העבודה המתוזמן שלך הושלם"
@@ -5725,6 +5931,33 @@
         "text": "פתיחת הצ'אט"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "התפקיד שלך בצוות השתנה"
+      },
+      "header": {
+        "text": "התפקיד שלך בצוות השתנה"
+      },
+      "description": {
+        "text": "מנהל שינה את התפקיד שלך בצוות. אפשר לפתוח את OpenMates כדי לראות את הגישה הנוכחית שלך."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "הגישה שלך לצוות הסתיימה"
+      },
+      "header": {
+        "text": "הגישה שלך לצוות הסתיימה"
+      },
+      "description": {
+        "text": "מנהל הסיר אותך מצוות. הגישה שלך לתוכן המשותף הסתיימה."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "פתיחת OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "אזכרו אותך בצ'אט צוות"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "שאלות? השב על מייל זה או בקר בדף התמיכה שלנו."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "הרצות תהליכי העבודה היומיות שלך"
+      },
+      "period": {
+        "text": "תקופה"
+      },
+      "runs": {
+        "text": "הרצות"
+      },
+      "completed": {
+        "text": "הושלמו"
+      },
+      "failed": {
+        "text": "נכשלו"
+      },
+      "queued": {
+        "text": "בתור"
+      },
+      "running": {
+        "text": "פועל"
+      },
+      "waiting": {
+        "text": "ממתין"
+      },
+      "cancellation_requested": {
+        "text": "התבקש ביטול"
+      },
+      "cancelled": {
+        "text": "בוטלו"
+      },
+      "skipped": {
+        "text": "דולגו"
+      },
+      "planned": {
+        "text": "מתוכננות"
+      },
+      "unknown": {
+        "text": "לא ידוע"
+      },
+      "accepted": {
+        "text": "התקבלו"
+      },
+      "pending": {
+        "text": "ממתין למסירה למכשיר"
+      },
+      "acknowledged": {
+        "text": "נמסר למכשיר"
+      },
+      "delivery_heading": {
+        "text": "מסירת הודעות צ'אט"
+      },
+      "expired": {
+        "text": "פג תוקף"
+      },
+      "delivery_note": {
+        "text": "מצב ההרצה ומסירת הודעות הצ'אט נרשמים בנפרד."
+      },
+      "settings": {
+        "text": "ניהול התראות בדוא\"ל"
+      },
+      "message_preview": {
+        "text": "תצוגה מקדימה של ההודעה"
+      },
+      "workflows": {
+        "text": "תהליכי עבודה"
+      },
+      "workflow": {
+        "text": "תהליך עבודה"
+      },
+      "view_workflow": {
+        "text": "הצגת תהליך העבודה"
+      },
+      "view_latest_run": {
+        "text": "הצגת ההרצה האחרונה"
+      },
+      "last_activity": {
+        "text": "פעילות אחרונה"
+      },
+      "more_workflows": {
+        "text": "תהליכי עבודה נוספים בתקופה זו"
+      },
+      "attention": {
+        "text": "דורש תשומת לב"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

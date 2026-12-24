@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Künye"
+      },
+      "terms": {
+        "text": "Şartlar ve koşullar"
+      },
+      "confirm_email": {
+        "text": "E-postanızı doğrulayın"
+      },
+      "confirm_email_enter_code": {
+        "text": "Bu kodu OpenMates'e girin ve başlayın."
+      },
+      "one_time_code": {
+        "text": "Tek kullanımlık kod"
+      },
+      "did_not_request": {
+        "text": "Bu e-postayı siz istemediniz mi? <a href='{block_list_url}'>Gelecekteki e-postaları engelleyin</a>."
+      },
+      "sent_by": {
+        "text": "OpenMates tarafından gönderildi."
+      },
+      "made_in_eu": {
+        "text": "AB'de geliştirildi."
+      },
+      "new_login": {
+        "text": "Yeni giriş"
+      },
+      "device": {
+        "text": "Cihaz"
+      },
+      "about_here": {
+        "text": "Yaklaşık konum"
+      },
+      "time": {
+        "text": "Zaman"
+      },
+      "was_this_you": {
+        "text": "Bu siz miydiniz? O zaman bu e-postayı yok sayabilirsiniz."
+      },
+      "not_you_warning": {
+        "text": "<b>Bu siz değil miydiniz?</b> Hesabınızı başka kimsenin kullanamaması için hemen harekete geçin."
+      },
+      "this_was_not_me": {
+        "text": "Bu ben değildim"
+      },
+      "place_is_estimate": {
+        "text": "Konum, internet adresine dayalı bir tahmindir. VPN kullanıyorsanız başka bir yer görünebilir."
+      },
+      "thank_you": {
+        "text": "Teşekkürler"
+      },
+      "purchase_of": {
+        "text": "{date} tarihli satın alımınız, fatura {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "{date} tarihli satın alımınız, onay {invoice_id}"
+      },
+      "credits": {
+        "text": "Kredi"
+      },
+      "paid": {
+        "text": "Ödenen"
+      },
+      "paid_with": {
+        "text": "Ödeme yöntemi"
+      },
+      "invoice_attached": {
+        "text": "Fatura ektedir. OpenMates'te Faturalandırma bölümünde de bulabilirsiniz."
+      },
+      "want_refund": {
+        "text": "İade mi istiyorsunuz? Kullanılmamış krediler için satın alımdan sonraki 14 gün içinde <a href='{refund_link}'>iade talep edin</a>."
+      },
+      "welcome_title": {
+        "text": "OpenMates'e hoş geldiniz"
+      },
+      "welcome_intro": {
+        "text": "Hesabınız hazır. Onu güvende tutan üç şey:"
+      },
+      "save_recovery_key": {
+        "text": "Kurtarma anahtarınızı kaydedin"
+      },
+      "save_recovery_key_why": {
+        "text": "Böylece sohbetlerinizi asla kaybetmezsiniz."
+      },
+      "second_login": {
+        "text": "İkinci bir giriş yolu ekleyin"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>Bir passkey</a> ya da <a href='{twofa_settings_url}'>ikinci faktörlü bir parola</a>."
+      },
+      "export_once": {
+        "text": "Verilerinizi bir kez dışa aktarın"
+      },
+      "export_once_why": {
+        "text": "Evde bir kopya bulundurmak her zaman iyi bir fikirdir."
+      },
+      "backup_code_used": {
+        "text": "Yedek kod kullanıldı"
+      },
+      "backup_code_intro": {
+        "text": "Birisi e-posta adresiniz, parolanız ve bir yedek kodla giriş yaptı. Bu kod artık çalışmıyor:"
+      },
+      "used_on": {
+        "text": "Kullanıldığı zaman: {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "2FA uygulamanıza erişiminiz yok mu? <a href='{twofa_settings_url}'>Ayarlardan sıfırlayın</a>."
+      },
+      "answer_ready": {
+        "text": "Yanıtınız hazır"
+      },
+      "from_your_chat": {
+        "text": "“{chat_title}” sohbetinizden"
+      },
+      "open_chat": {
+        "text": "Sohbeti aç"
+      },
+      "why_notifications": {
+        "text": "E-posta bildirimleri açık olduğu için bunu alıyorsunuz. <a href='{settings_url}'>Değiştirin</a>."
+      },
+      "reminder_for": {
+        "text": "{trigger_time} için hatırlatıcınız"
+      },
+      "workflows_today": {
+        "text": "Bugünkü iş akışlarınız"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} çalıştırma, hepsi başarılı"
+      },
+      "open_workflows": {
+        "text": "İş akışlarını aç"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Bu e-postaları değiştir</a>."
+      },
+      "gift_title": {
+        "text": "Hediye kartınız"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} kredi"
+      },
+      "redeem_yourself": {
+        "text": "Kendiniz kullanın"
+      },
+      "refund_title": {
+        "text": "İadeniz yolda"
+      },
+      "refund": {
+        "text": "İade"
+      },
+      "refund_days": {
+        "text": "5–10 iş günü"
+      },
+      "until_it_arrives": {
+        "text": "Ulaşana kadar"
+      },
+      "transfer_title": {
+        "text": "Banka havaleniz"
+      },
+      "reference_once": {
+        "text": "Referans, yalnızca bu havale için"
+      },
+      "transfer_exact": {
+        "text": "Lütfen tam olarak bu tutarı ve bu referansı kullanın. Bir sonraki satın alımda yenisini alırsınız."
+      },
+      "storage_title": {
+        "text": "Depolama alanınızın ücreti ödenmedi"
+      },
+      "storage_notice": {
+        "text": "Bildirim {number}/4"
+      },
+      "credits_open": {
+        "text": "Ödenmemiş kredi"
+      },
+      "earliest_removal": {
+        "text": "En erken silinme tarihi"
+      },
+      "deleted_in_14d": {
+        "text": "Hesabınız 14 gün içinde silinecek"
+      },
+      "deleted_in_7d": {
+        "text": "Hesabınız 7 gün içinde silinecek"
+      },
+      "deleted_in_1d": {
+        "text": "Hesabınız yarın silinecek"
+      },
+      "backup_title": {
+        "text": "Yedekleme zamanı"
+      },
+      "last_export": {
+        "text": "Son dışa aktarma"
+      },
+      "never": {
+        "text": "Hiç"
+      },
+      "backup_text": {
+        "text": "Sohbetleriniz, ayarlarınız ve dosyalarınız şifrelenir ve güvenle saklanır. Yine de evde bir kopya bulundurmak iyi bir fikirdir."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Bu hatırlatmaları durdur</a>."
+      },
+      "newsletter_why": {
+        "text": "Bu bültene abone oldunuz."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Zamanlanmış iş akışınız tamamlandı"
@@ -5725,6 +5931,33 @@
         "text": "Sohbeti Aç"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "Takımdaki rolün değişti"
+      },
+      "header": {
+        "text": "Takımdaki rolün değişti"
+      },
+      "description": {
+        "text": "Bir yönetici takımdaki rolünü değiştirdi. Mevcut erişimini görmek için OpenMates’i aç."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "Takım erişimin sona erdi"
+      },
+      "header": {
+        "text": "Takım erişimin sona erdi"
+      },
+      "description": {
+        "text": "Bir yönetici seni bir takımdan çıkardı. Paylaşılan içeriklere erişimin sona erdi."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "OpenMates’i aç"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "Bir ekip sohbetinde sizden bahsedildi"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "Sorularınız mı var? Bu e-postayı yanıtlayın veya destek sayfamızı ziyaret edin."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "Günlük Workflow çalıştırmaların"
+      },
+      "period": {
+        "text": "Dönem"
+      },
+      "runs": {
+        "text": "Çalıştırmalar"
+      },
+      "completed": {
+        "text": "Tamamlandı"
+      },
+      "failed": {
+        "text": "Başarısız"
+      },
+      "queued": {
+        "text": "Sırada"
+      },
+      "running": {
+        "text": "Çalışıyor"
+      },
+      "waiting": {
+        "text": "Bekliyor"
+      },
+      "cancellation_requested": {
+        "text": "İptal istendi"
+      },
+      "cancelled": {
+        "text": "İptal edildi"
+      },
+      "skipped": {
+        "text": "Atlandı"
+      },
+      "planned": {
+        "text": "Planlandı"
+      },
+      "unknown": {
+        "text": "Bilinmiyor"
+      },
+      "accepted": {
+        "text": "Kabul edildi"
+      },
+      "pending": {
+        "text": "Cihaza teslim bekliyor"
+      },
+      "acknowledged": {
+        "text": "Bir cihaza teslim edildi"
+      },
+      "delivery_heading": {
+        "text": "Sohbet mesajı teslimi"
+      },
+      "expired": {
+        "text": "Süresi doldu"
+      },
+      "delivery_note": {
+        "text": "Çalıştırma durumu ve sohbet mesajı teslimi ayrı ayrı izlenir."
+      },
+      "settings": {
+        "text": "E-posta bildirimlerini yönet"
+      },
+      "message_preview": {
+        "text": "Mesaj önizlemesi"
+      },
+      "workflows": {
+        "text": "Workflow’lar"
+      },
+      "workflow": {
+        "text": "Workflow"
+      },
+      "view_workflow": {
+        "text": "Workflow’u gör"
+      },
+      "view_latest_run": {
+        "text": "Son çalıştırmayı gör"
+      },
+      "last_activity": {
+        "text": "Son etkinlik"
+      },
+      "more_workflows": {
+        "text": "Workflow daha bu dönemde var"
+      },
+      "attention": {
+        "text": "Dikkat gerekiyor"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

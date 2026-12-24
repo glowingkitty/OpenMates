@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Выходные данные"
+      },
+      "terms": {
+        "text": "Условия использования"
+      },
+      "confirm_email": {
+        "text": "Подтвердите свою почту"
+      },
+      "confirm_email_enter_code": {
+        "text": "Введите этот код в OpenMates, и можно начинать."
+      },
+      "one_time_code": {
+        "text": "Одноразовый код"
+      },
+      "did_not_request": {
+        "text": "Вы не запрашивали это письмо? <a href='{block_list_url}'>Заблокировать будущие письма</a>."
+      },
+      "sent_by": {
+        "text": "Отправлено OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Сделано в ЕС."
+      },
+      "new_login": {
+        "text": "Новый вход"
+      },
+      "device": {
+        "text": "Устройство"
+      },
+      "about_here": {
+        "text": "Примерно здесь"
+      },
+      "time": {
+        "text": "Время"
+      },
+      "was_this_you": {
+        "text": "Это были вы? Тогда можете проигнорировать это письмо."
+      },
+      "not_you_warning": {
+        "text": "<b>Это были не вы?</b> Действуйте немедленно, чтобы никто другой не мог пользоваться вашим аккаунтом."
+      },
+      "this_was_not_me": {
+        "text": "Это был не я"
+      },
+      "place_is_estimate": {
+        "text": "Место определено приблизительно по интернет-адресу. При использовании VPN оно может быть другим."
+      },
+      "thank_you": {
+        "text": "Спасибо"
+      },
+      "purchase_of": {
+        "text": "Ваша покупка от {date}, счёт {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Ваша покупка от {date}, подтверждение {invoice_id}"
+      },
+      "credits": {
+        "text": "Кредиты"
+      },
+      "paid": {
+        "text": "Оплачено"
+      },
+      "paid_with": {
+        "text": "Способ оплаты"
+      },
+      "invoice_attached": {
+        "text": "Счёт прикреплён. Его также можно найти в OpenMates в разделе оплаты."
+      },
+      "want_refund": {
+        "text": "Хотите вернуть деньги? <a href='{refund_link}'>Запросите возврат</a> за неиспользованные кредиты в течение 14 дней после покупки."
+      },
+      "welcome_title": {
+        "text": "Добро пожаловать в OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Ваш аккаунт готов. Три вещи помогут его защитить:"
+      },
+      "save_recovery_key": {
+        "text": "Сохраните ключ восстановления"
+      },
+      "save_recovery_key_why": {
+        "text": "Чтобы никогда не потерять свои чаты."
+      },
+      "second_login": {
+        "text": "Добавьте второй способ входа"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>Passkey</a> или <a href='{twofa_settings_url}'>пароль со вторым фактором</a>."
+      },
+      "export_once": {
+        "text": "Экспортируйте свои данные один раз"
+      },
+      "export_once_why": {
+        "text": "Копия дома никогда не помешает."
+      },
+      "backup_code_used": {
+        "text": "Использован резервный код"
+      },
+      "backup_code_intro": {
+        "text": "Кто-то вошёл с вашим адресом электронной почты, паролем и резервным кодом. Этот код больше не действует:"
+      },
+      "used_on": {
+        "text": "Использован {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "Нет доступа к приложению 2FA? <a href='{twofa_settings_url}'>Сбросьте его в настройках</a>."
+      },
+      "answer_ready": {
+        "text": "Ваш ответ готов"
+      },
+      "from_your_chat": {
+        "text": "Из вашего чата «{chat_title}»"
+      },
+      "open_chat": {
+        "text": "Открыть чат"
+      },
+      "why_notifications": {
+        "text": "Вы получили это письмо, потому что включены уведомления по почте. <a href='{settings_url}'>Изменить</a>."
+      },
+      "reminder_for": {
+        "text": "Ваше напоминание на {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "Ваши рабочие процессы сегодня"
+      },
+      "workflows_all_worked": {
+        "text": "Запусков: {run_count}, все успешны"
+      },
+      "open_workflows": {
+        "text": "Открыть рабочие процессы"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Изменить эти письма</a>."
+      },
+      "gift_title": {
+        "text": "Ваша подарочная карта"
+      },
+      "gift_credits": {
+        "text": "Кредиты: {gift_card_credits}"
+      },
+      "redeem_yourself": {
+        "text": "Активировать для себя"
+      },
+      "refund_title": {
+        "text": "Ваш возврат уже в пути"
+      },
+      "refund": {
+        "text": "Возврат"
+      },
+      "refund_days": {
+        "text": "5–10 рабочих дней"
+      },
+      "until_it_arrives": {
+        "text": "До поступления"
+      },
+      "transfer_title": {
+        "text": "Ваш банковский перевод"
+      },
+      "reference_once": {
+        "text": "Назначение платежа, только для этого перевода"
+      },
+      "transfer_exact": {
+        "text": "Укажите именно эту сумму и это назначение платежа. Для следующей покупки вы получите новое."
+      },
+      "storage_title": {
+        "text": "Ваше хранилище не оплачено"
+      },
+      "storage_notice": {
+        "text": "Уведомление {number} из 4"
+      },
+      "credits_open": {
+        "text": "Кредитов к оплате"
+      },
+      "earliest_removal": {
+        "text": "Самая ранняя дата удаления"
+      },
+      "deleted_in_14d": {
+        "text": "Ваш аккаунт будет удалён через 14 дней"
+      },
+      "deleted_in_7d": {
+        "text": "Ваш аккаунт будет удалён через 7 дней"
+      },
+      "deleted_in_1d": {
+        "text": "Ваш аккаунт будет удалён завтра"
+      },
+      "backup_title": {
+        "text": "Пора сделать резервную копию"
+      },
+      "last_export": {
+        "text": "Последний экспорт"
+      },
+      "never": {
+        "text": "Никогда"
+      },
+      "backup_text": {
+        "text": "Ваши чаты, настройки и файлы зашифрованы и надёжно хранятся. Но копия дома всё равно не помешает."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Отключить эти напоминания</a>."
+      },
+      "newsletter_why": {
+        "text": "Вы подписались на эту рассылку."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Ваш запланированный рабочий процесс завершён"
@@ -5725,6 +5931,33 @@
         "text": "Открыть чат"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "Твоя роль в команде изменена"
+      },
+      "header": {
+        "text": "Твоя роль в команде изменена"
+      },
+      "description": {
+        "text": "Администратор изменил твою роль в команде. Открой OpenMates, чтобы увидеть текущий доступ."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "Твой доступ к команде завершён"
+      },
+      "header": {
+        "text": "Твой доступ к команде завершён"
+      },
+      "description": {
+        "text": "Администратор удалил тебя из команды. Твой доступ к её общим материалам завершён."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "Открыть OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "Вас упомянули в командном чате"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "Вопросы? Ответьте на это письмо или посетите нашу страницу поддержки."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "Твои ежедневные запуски Workflow"
+      },
+      "period": {
+        "text": "Период"
+      },
+      "runs": {
+        "text": "Запуски"
+      },
+      "completed": {
+        "text": "Завершено"
+      },
+      "failed": {
+        "text": "Ошибка"
+      },
+      "queued": {
+        "text": "В очереди"
+      },
+      "running": {
+        "text": "Выполняется"
+      },
+      "waiting": {
+        "text": "Ожидает"
+      },
+      "cancellation_requested": {
+        "text": "Запрошена отмена"
+      },
+      "cancelled": {
+        "text": "Отменено"
+      },
+      "skipped": {
+        "text": "Пропущено"
+      },
+      "planned": {
+        "text": "Запланировано"
+      },
+      "unknown": {
+        "text": "Неизвестно"
+      },
+      "accepted": {
+        "text": "Принято"
+      },
+      "pending": {
+        "text": "Ожидает доставки на устройство"
+      },
+      "acknowledged": {
+        "text": "Доставлено на устройство"
+      },
+      "delivery_heading": {
+        "text": "Доставка сообщений чата"
+      },
+      "expired": {
+        "text": "Истекло"
+      },
+      "delivery_note": {
+        "text": "Статус запусков и доставка сообщений чата учитываются отдельно."
+      },
+      "settings": {
+        "text": "Управлять уведомлениями по почте"
+      },
+      "message_preview": {
+        "text": "Предпросмотр сообщения"
+      },
+      "workflows": {
+        "text": "Workflow"
+      },
+      "workflow": {
+        "text": "Workflow"
+      },
+      "view_workflow": {
+        "text": "Открыть Workflow"
+      },
+      "view_latest_run": {
+        "text": "Открыть последний запуск"
+      },
+      "last_activity": {
+        "text": "Последняя активность"
+      },
+      "more_workflows": {
+        "text": "других Workflow за этот период"
+      },
+      "attention": {
+        "text": "Требует внимания"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

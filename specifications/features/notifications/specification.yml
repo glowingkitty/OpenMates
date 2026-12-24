@@ -133,12 +133,15 @@ assertions:
     must: >
       Reminder identity, essential facts, note, and target-specific action remain readable
       and usable as email text when images or external resources cannot load. The HTML
-      layout follows the existing newsletter design language, reuses the shared email
-      header and footer, fits narrow mobile inboxes, and maintains readable contrast; a plain-text
+      layout uses the one shared email look: white page (dark in dark mode), small
+      brand row, picture card, title, text, fact boxes, one orange main button with
+      a white decorative icon and real button text, and a small legal footer. It fits narrow mobile inboxes, and maintains readable contrast; a plain-text
       alternative carries the same essential facts and destination. An optional image
-      thumbnail is included inside the rendered workspace-style chat or embed preview
-      image when available. Eligible non-redacted reminders show that rendered card
-      and a notification bell, with the target title as image alt text. Image and
+      thumbnail is included inside the rendered workspace-style embed preview
+      image when available. Eligible non-redacted reminders for an event or another
+      saved item show that rendered card with the target title as image alt text. An
+      email never shows a picture of a chat: chat and redacted reminders show the
+      notification bell instead. Image and
       separate Open chat, Open event, Open appointment, or Open item action select
       the same destination. The image supplements essential email text rather than
       becoming the only way to understand or open the reminder.
@@ -272,8 +275,8 @@ assertions:
   - id: notifications.workflow-digest.readable-identity
     type: behavior
     must: >
-      The daily summary reuses the approved newsletter/reminder shell, notification
-      bell, rounded Workflow cards and explicit orange actions. Basic Workflow names
+      The daily summary uses the shared email look with a weather picture, one row
+      per Workflow with its links, and one orange main button. Basic Workflow names
       and statuses identify the activity by default, while an explicit hide-content
       choice is honored and private prompts, node inputs and output excerpts remain
       excluded unless separately authorized by the existing content consent. HTML and

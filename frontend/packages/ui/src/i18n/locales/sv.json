@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Impressum"
+      },
+      "terms": {
+        "text": "Användarvillkor"
+      },
+      "confirm_email": {
+        "text": "Bekräfta din e-post"
+      },
+      "confirm_email_enter_code": {
+        "text": "Ange koden i OpenMates så kan du börja."
+      },
+      "one_time_code": {
+        "text": "Engångskod"
+      },
+      "did_not_request": {
+        "text": "Har du inte begärt det här mejlet? <a href='{block_list_url}'>Blockera framtida mejl</a>."
+      },
+      "sent_by": {
+        "text": "Skickat av OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Utvecklat i EU."
+      },
+      "new_login": {
+        "text": "Ny inloggning"
+      },
+      "device": {
+        "text": "Enhet"
+      },
+      "about_here": {
+        "text": "Ungefär här"
+      },
+      "time": {
+        "text": "Tid"
+      },
+      "was_this_you": {
+        "text": "Var det du? Då kan du bortse från det här mejlet."
+      },
+      "not_you_warning": {
+        "text": "<b>Var det inte du?</b> Agera direkt så att ingen annan kan använda ditt konto."
+      },
+      "this_was_not_me": {
+        "text": "Det var inte jag"
+      },
+      "place_is_estimate": {
+        "text": "Platsen är en uppskattning utifrån internetadressen. Med en VPN kan den vara någon annanstans."
+      },
+      "thank_you": {
+        "text": "Tack"
+      },
+      "purchase_of": {
+        "text": "Ditt köp den {date}, faktura {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Ditt köp den {date}, bekräftelse {invoice_id}"
+      },
+      "credits": {
+        "text": "Krediter"
+      },
+      "paid": {
+        "text": "Betalt"
+      },
+      "paid_with": {
+        "text": "Med"
+      },
+      "invoice_attached": {
+        "text": "Fakturan är bifogad. Du hittar den också i OpenMates under Fakturering."
+      },
+      "want_refund": {
+        "text": "Vill du ha pengarna tillbaka? <a href='{refund_link}'>Begär återbetalning</a> för oanvända krediter inom 14 dagar efter köpet."
+      },
+      "welcome_title": {
+        "text": "Välkommen till OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Ditt konto är klart. Tre saker håller det säkert:"
+      },
+      "save_recovery_key": {
+        "text": "Spara din återställningsnyckel"
+      },
+      "save_recovery_key_why": {
+        "text": "Så att du aldrig förlorar dina chattar."
+      },
+      "second_login": {
+        "text": "Lägg till ett andra sätt att logga in"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>En passkey</a>, eller <a href='{twofa_settings_url}'>ett lösenord med en andra faktor</a>."
+      },
+      "export_once": {
+        "text": "Exportera dina data en gång"
+      },
+      "export_once_why": {
+        "text": "En kopia hemma är alltid en bra idé."
+      },
+      "backup_code_used": {
+        "text": "Reservkod använd"
+      },
+      "backup_code_intro": {
+        "text": "Någon loggade in med din e-postadress, ditt lösenord och en reservkod. Koden fungerar inte längre:"
+      },
+      "used_on": {
+        "text": "Använd {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "Kommer du inte åt din 2FA-app? <a href='{twofa_settings_url}'>Återställ den i inställningarna</a>."
+      },
+      "answer_ready": {
+        "text": "Ditt svar är klart"
+      },
+      "from_your_chat": {
+        "text": "Från din chatt ”{chat_title}”"
+      },
+      "open_chat": {
+        "text": "Öppna chatten"
+      },
+      "why_notifications": {
+        "text": "Du får det här för att aviseringar via mejl är på. <a href='{settings_url}'>Ändra</a>."
+      },
+      "reminder_for": {
+        "text": "Din påminnelse för {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "Dina arbetsflöden i dag"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} körningar, alla lyckades"
+      },
+      "open_workflows": {
+        "text": "Öppna arbetsflöden"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Ändra de här mejlen</a>."
+      },
+      "gift_title": {
+        "text": "Ditt presentkort"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} krediter"
+      },
+      "redeem_yourself": {
+        "text": "Lös in själv"
+      },
+      "refund_title": {
+        "text": "Din återbetalning är på väg"
+      },
+      "refund": {
+        "text": "Återbetalning"
+      },
+      "refund_days": {
+        "text": "5 till 10 arbetsdagar"
+      },
+      "until_it_arrives": {
+        "text": "Tills de kommer fram"
+      },
+      "transfer_title": {
+        "text": "Din banköverföring"
+      },
+      "reference_once": {
+        "text": "Referens, bara för den här överföringen"
+      },
+      "transfer_exact": {
+        "text": "Använd exakt det här beloppet och den här referensen. Till nästa köp får du en ny."
+      },
+      "storage_title": {
+        "text": "Din lagring är inte betald"
+      },
+      "storage_notice": {
+        "text": "Meddelande {number} av 4"
+      },
+      "credits_open": {
+        "text": "Obetalda krediter"
+      },
+      "earliest_removal": {
+        "text": "Tidigaste borttagningsdatum"
+      },
+      "deleted_in_14d": {
+        "text": "Ditt konto raderas om 14 dagar"
+      },
+      "deleted_in_7d": {
+        "text": "Ditt konto raderas om 7 dagar"
+      },
+      "deleted_in_1d": {
+        "text": "Ditt konto raderas i morgon"
+      },
+      "backup_title": {
+        "text": "Dags för en säkerhetskopia"
+      },
+      "last_export": {
+        "text": "Senaste export"
+      },
+      "never": {
+        "text": "Aldrig"
+      },
+      "backup_text": {
+        "text": "Dina chattar, inställningar och filer är krypterade och säkert lagrade. En kopia hemma är ändå en bra idé."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Stäng av de här påminnelserna</a>."
+      },
+      "newsletter_why": {
+        "text": "Du prenumererar på det här nyhetsbrevet."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Ditt schemalagda arbetsflöde är klart"
@@ -5725,6 +5931,33 @@
         "text": "Öppna chatt"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "Din roll i teamet har ändrats"
+      },
+      "header": {
+        "text": "Din roll i teamet har ändrats"
+      },
+      "description": {
+        "text": "En administratör har ändrat din roll i ett team. Öppna OpenMates för att se din nuvarande åtkomst."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "Din åtkomst till teamet har upphört"
+      },
+      "header": {
+        "text": "Din åtkomst till teamet har upphört"
+      },
+      "description": {
+        "text": "En administratör har tagit bort dig från ett team. Din åtkomst till det delade innehållet har upphört."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "Öppna OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "Du nämndes i en teamchatt"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "Frågor? Svara på detta e-postmeddelande eller besök vår supportsida."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "Dina dagliga Workflow-körningar"
+      },
+      "period": {
+        "text": "Period"
+      },
+      "runs": {
+        "text": "Körningar"
+      },
+      "completed": {
+        "text": "Slutförda"
+      },
+      "failed": {
+        "text": "Misslyckade"
+      },
+      "queued": {
+        "text": "I kö"
+      },
+      "running": {
+        "text": "Pågår"
+      },
+      "waiting": {
+        "text": "Väntar"
+      },
+      "cancellation_requested": {
+        "text": "Avbrott begärt"
+      },
+      "cancelled": {
+        "text": "Avbrutna"
+      },
+      "skipped": {
+        "text": "Överhoppade"
+      },
+      "planned": {
+        "text": "Planerade"
+      },
+      "unknown": {
+        "text": "Okänd"
+      },
+      "accepted": {
+        "text": "Accepterade"
+      },
+      "pending": {
+        "text": "Väntar på leverans till enhet"
+      },
+      "acknowledged": {
+        "text": "Levererade till en enhet"
+      },
+      "delivery_heading": {
+        "text": "Leverans av chattmeddelanden"
+      },
+      "expired": {
+        "text": "Utgångna"
+      },
+      "delivery_note": {
+        "text": "Körstatus och leverans av chattmeddelanden följs separat."
+      },
+      "settings": {
+        "text": "Hantera e-postaviseringar"
+      },
+      "message_preview": {
+        "text": "Förhandsvisning av meddelande"
+      },
+      "workflows": {
+        "text": "Workflows"
+      },
+      "workflow": {
+        "text": "Workflow"
+      },
+      "view_workflow": {
+        "text": "Visa Workflow"
+      },
+      "view_latest_run": {
+        "text": "Visa senaste körningen"
+      },
+      "last_activity": {
+        "text": "Senaste aktivitet"
+      },
+      "more_workflows": {
+        "text": "andra Workflows under denna period"
+      },
+      "attention": {
+        "text": "Kräver uppmärksamhet"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

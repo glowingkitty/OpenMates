@@ -10330,36 +10330,169 @@ team_role_changed_notification.subject:
   context: Privacy-safe Team role change email subject; Team name is client encrypted
   en: Your Team role changed
   de: Deine Teamrolle wurde geändert
+  zh: "你的团队角色已更改"
+  es: "Tu rol en el equipo ha cambiado"
+  fr: "Ton rôle dans l’équipe a changé"
+  pt: "A tua função na equipa mudou"
+  ru: "Твоя роль в команде изменена"
+  ja: "チームでの役割が変更されました"
+  ko: "팀 역할이 변경되었습니다"
+  it: "Il tuo ruolo nel team è cambiato"
+  tr: "Takımdaki rolün değişti"
+  vi: "Vai trò của bạn trong nhóm đã thay đổi"
+  id: "Peranmu di tim telah berubah"
+  pl: "Twoja rola w zespole się zmieniła"
+  nl: "Je rol in het team is gewijzigd"
+  ar: "تم تغيير دورك في الفريق"
+  hi: "टीम में आपकी भूमिका बदल गई है"
+  th: "บทบาทของคุณในทีมเปลี่ยนไปแล้ว"
+  cs: "Tvoje role v týmu se změnila"
+  sv: "Din roll i teamet har ändrats"
+  he: "התפקיד שלך בצוות השתנה"
   verified_by_human: []
 team_role_changed_notification.header:
   context: Privacy-safe Team role change email header
   en: Your Team role changed
   de: Deine Teamrolle wurde geändert
+  zh: "你的团队角色已更改"
+  es: "Tu rol en el equipo ha cambiado"
+  fr: "Ton rôle dans l’équipe a changé"
+  pt: "A tua função na equipa mudou"
+  ru: "Твоя роль в команде изменена"
+  ja: "チームでの役割が変更されました"
+  ko: "팀 역할이 변경되었습니다"
+  it: "Il tuo ruolo nel team è cambiato"
+  tr: "Takımdaki rolün değişti"
+  vi: "Vai trò của bạn trong nhóm đã thay đổi"
+  id: "Peranmu di tim telah berubah"
+  pl: "Twoja rola w zespole się zmieniła"
+  nl: "Je rol in het team is gewijzigd"
+  ar: "تم تغيير دورك في الفريق"
+  hi: "टीम में आपकी भूमिका बदल गई है"
+  th: "บทบาทของคุณในทีมเปลี่ยนไปแล้ว"
+  cs: "Tvoje role v týmu se změnila"
+  sv: "Din roll i teamet har ändrats"
+  he: "התפקיד שלך בצוות השתנה"
   verified_by_human: []
 team_role_changed_notification.description:
   context: Team role change email body without Team name or private metadata
   en: An administrator changed your role in a Team. Open OpenMates to see your current access.
   de: Ein Administrator hat deine Rolle in einem Team geändert. Öffne OpenMates, um deinen aktuellen Zugriff zu sehen.
+  zh: "一位管理员更改了你在某个团队中的角色。打开 OpenMates 查看你当前的访问权限。"
+  es: "Un administrador ha cambiado tu rol en un equipo. Abre OpenMates para ver tu acceso actual."
+  fr: "Un administrateur a modifié ton rôle dans une équipe. Ouvre OpenMates pour voir ton accès actuel."
+  pt: "Um administrador alterou a tua função numa equipa. Abre o OpenMates para ver o teu acesso atual."
+  ru: "Администратор изменил твою роль в команде. Открой OpenMates, чтобы увидеть текущий доступ."
+  ja: "管理者がチームでのあなたの役割を変更しました。OpenMates を開いて現在のアクセス権を確認してください。"
+  ko: "관리자가 팀에서 회원님의 역할을 변경했습니다. OpenMates를 열어 현재 접근 권한을 확인하세요."
+  it: "Un amministratore ha modificato il tuo ruolo in un team. Apri OpenMates per vedere il tuo accesso attuale."
+  tr: "Bir yönetici takımdaki rolünü değiştirdi. Mevcut erişimini görmek için OpenMates’i aç."
+  vi: "Quản trị viên đã thay đổi vai trò của bạn trong một nhóm. Mở OpenMates để xem quyền truy cập hiện tại."
+  id: "Seorang admin mengubah peranmu di sebuah tim. Buka OpenMates untuk melihat aksesmu saat ini."
+  pl: "Administrator zmienił Twoją rolę w zespole. Otwórz OpenMates, aby zobaczyć swój obecny dostęp."
+  nl: "Een beheerder heeft je rol in een team gewijzigd. Open OpenMates om je huidige toegang te bekijken."
+  ar: "غيّر أحد المسؤولين دورك في أحد الفرق. افتح OpenMates لمعرفة صلاحياتك الحالية."
+  hi: "एक एडमिन ने टीम में आपकी भूमिका बदल दी है। अपनी मौजूदा पहुँच देखने के लिए OpenMates खोलें।"
+  th: "ผู้ดูแลได้เปลี่ยนบทบาทของคุณในทีม เปิด OpenMates เพื่อดูสิทธิ์การเข้าถึงปัจจุบันของคุณ"
+  cs: "Správce změnil tvou roli v týmu. Otevři OpenMates a podívej se na svůj aktuální přístup."
+  sv: "En administratör har ändrat din roll i ett team. Öppna OpenMates för att se din nuvarande åtkomst."
+  he: "מנהל שינה את התפקיד שלך בצוות. אפשר לפתוח את OpenMates כדי לראות את הגישה הנוכחית שלך."
   verified_by_human: []
 team_removed_notification.subject:
   context: Privacy-safe Team removal email subject
   en: Your Team access ended
   de: Dein Teamzugriff wurde beendet
+  zh: "你的团队访问权限已结束"
+  es: "Tu acceso al equipo ha terminado"
+  fr: "Ton accès à l’équipe a pris fin"
+  pt: "O teu acesso à equipa terminou"
+  ru: "Твой доступ к команде завершён"
+  ja: "チームへのアクセスが終了しました"
+  ko: "팀 접근이 종료되었습니다"
+  it: "Il tuo accesso al team è terminato"
+  tr: "Takım erişimin sona erdi"
+  vi: "Quyền truy cập nhóm của bạn đã kết thúc"
+  id: "Aksesmu ke tim telah berakhir"
+  pl: "Twój dostęp do zespołu się zakończył"
+  nl: "Je toegang tot het team is beëindigd"
+  ar: "انتهى وصولك إلى الفريق"
+  hi: "टीम तक आपकी पहुँच समाप्त हो गई है"
+  th: "สิทธิ์เข้าถึงทีมของคุณสิ้นสุดแล้ว"
+  cs: "Tvůj přístup k týmu skončil"
+  sv: "Din åtkomst till teamet har upphört"
+  he: "הגישה שלך לצוות הסתיימה"
   verified_by_human: []
 team_removed_notification.header:
   context: Privacy-safe Team removal email header
   en: Your Team access ended
   de: Dein Teamzugriff wurde beendet
+  zh: "你的团队访问权限已结束"
+  es: "Tu acceso al equipo ha terminado"
+  fr: "Ton accès à l’équipe a pris fin"
+  pt: "O teu acesso à equipa terminou"
+  ru: "Твой доступ к команде завершён"
+  ja: "チームへのアクセスが終了しました"
+  ko: "팀 접근이 종료되었습니다"
+  it: "Il tuo accesso al team è terminato"
+  tr: "Takım erişimin sona erdi"
+  vi: "Quyền truy cập nhóm của bạn đã kết thúc"
+  id: "Aksesmu ke tim telah berakhir"
+  pl: "Twój dostęp do zespołu się zakończył"
+  nl: "Je toegang tot het team is beëindigd"
+  ar: "انتهى وصولك إلى الفريق"
+  hi: "टीम तक आपकी पहुँच समाप्त हो गई है"
+  th: "สิทธิ์เข้าถึงทีมของคุณสิ้นสุดแล้ว"
+  cs: "Tvůj přístup k týmu skončil"
+  sv: "Din åtkomst till teamet har upphört"
+  he: "הגישה שלך לצוות הסתיימה"
   verified_by_human: []
 team_removed_notification.description:
   context: Team removal email body without Team name or private metadata
   en: An administrator removed you from a Team. Your access to its shared content has ended.
   de: Ein Administrator hat dich aus einem Team entfernt. Dein Zugriff auf dessen gemeinsame Inhalte wurde beendet.
+  zh: "一位管理员已将你移出某个团队。你对其共享内容的访问已结束。"
+  es: "Un administrador te ha eliminado de un equipo. Tu acceso a su contenido compartido ha terminado."
+  fr: "Un administrateur t’a retiré d’une équipe. Ton accès à son contenu partagé a pris fin."
+  pt: "Um administrador removeu-te de uma equipa. O teu acesso ao conteúdo partilhado terminou."
+  ru: "Администратор удалил тебя из команды. Твой доступ к её общим материалам завершён."
+  ja: "管理者があなたをチームから削除しました。共有コンテンツへのアクセスは終了しました。"
+  ko: "관리자가 회원님을 팀에서 제외했습니다. 공유 콘텐츠에 대한 접근이 종료되었습니다."
+  it: "Un amministratore ti ha rimosso da un team. Il tuo accesso ai contenuti condivisi è terminato."
+  tr: "Bir yönetici seni bir takımdan çıkardı. Paylaşılan içeriklere erişimin sona erdi."
+  vi: "Quản trị viên đã xóa bạn khỏi một nhóm. Quyền truy cập nội dung chia sẻ của bạn đã kết thúc."
+  id: "Seorang admin mengeluarkanmu dari sebuah tim. Aksesmu ke konten bersama telah berakhir."
+  pl: "Administrator usunął Cię z zespołu. Twój dostęp do udostępnionych treści się zakończył."
+  nl: "Een beheerder heeft je uit een team verwijderd. Je toegang tot de gedeelde inhoud is beëindigd."
+  ar: "أزالك أحد المسؤولين من أحد الفرق. انتهى وصولك إلى المحتوى المشترك."
+  hi: "एक एडमिन ने आपको टीम से हटा दिया है। साझा सामग्री तक आपकी पहुँच समाप्त हो गई है।"
+  th: "ผู้ดูแลได้นำคุณออกจากทีม สิทธิ์เข้าถึงเนื้อหาที่แชร์ของคุณสิ้นสุดแล้ว"
+  cs: "Správce tě odebral z týmu. Tvůj přístup ke sdílenému obsahu skončil."
+  sv: "En administratör har tagit bort dig från ett team. Din åtkomst till det delade innehållet har upphört."
+  he: "מנהל הסיר אותך מצוות. הגישה שלך לתוכן המשותף הסתיימה."
   verified_by_human: []
 team_membership_notification.open_button:
   context: Button in privacy-safe Team membership notification emails
   en: Open OpenMates
   de: OpenMates öffnen
+  zh: "打开 OpenMates"
+  es: "Abrir OpenMates"
+  fr: "Ouvrir OpenMates"
+  pt: "Abrir OpenMates"
+  ru: "Открыть OpenMates"
+  ja: "OpenMates を開く"
+  ko: "OpenMates 열기"
+  it: "Apri OpenMates"
+  tr: "OpenMates’i aç"
+  vi: "Mở OpenMates"
+  id: "Buka OpenMates"
+  pl: "Otwórz OpenMates"
+  nl: "OpenMates openen"
+  ar: "افتح OpenMates"
+  hi: "OpenMates खोलें"
+  th: "เปิด OpenMates"
+  cs: "Otevřít OpenMates"
+  sv: "Öppna OpenMates"
+  he: "פתיחת OpenMates"
   verified_by_human: []
 team_member_mention_notification.subject:
   context: Email subject for a privacy-safe Team member mention notification
@@ -11858,6 +11991,25 @@ workflow_digest.subject:
   context: Subject of the daily scheduled Workflow run email
   en: Your daily Workflow runs
   de: Deine täglichen Workflow-Ausführungen
+  zh: "你的每日工作流运行"
+  es: "Tus ejecuciones diarias de Workflows"
+  fr: "Tes exécutions quotidiennes de Workflows"
+  pt: "As tuas execuções diárias de Workflows"
+  ru: "Твои ежедневные запуски Workflow"
+  ja: "毎日のワークフロー実行"
+  ko: "일일 워크플로 실행"
+  it: "Le tue esecuzioni giornaliere dei Workflow"
+  tr: "Günlük Workflow çalıştırmaların"
+  vi: "Các lần chạy Workflow hằng ngày của bạn"
+  id: "Proses Workflow harianmu"
+  pl: "Twoje codzienne uruchomienia Workflow"
+  nl: "Je dagelijkse Workflow-uitvoeringen"
+  ar: "عمليات تشغيل سير العمل اليومية"
+  hi: "आपके दैनिक वर्कफ़्लो रन"
+  th: "การทำงานของเวิร์กโฟลว์ประจำวันของคุณ"
+  cs: "Tvá denní spuštění Workflow"
+  sv: "Dina dagliga Workflow-körningar"
+  he: "הרצות תהליכי העבודה היומיות שלך"
   verified_by_human: []
 workflow_digest.heading:
   context: Heading of the daily scheduled Workflow run email
@@ -11873,11 +12025,49 @@ workflow_digest.period:
   context: Label for the UTC time window in the Workflow digest
   en: Period
   de: Zeitraum
+  zh: "时间段"
+  es: "Periodo"
+  fr: "Période"
+  pt: "Período"
+  ru: "Период"
+  ja: "期間"
+  ko: "기간"
+  it: "Periodo"
+  tr: "Dönem"
+  vi: "Khoảng thời gian"
+  id: "Periode"
+  pl: "Okres"
+  nl: "Periode"
+  ar: "الفترة"
+  hi: "अवधि"
+  th: "ช่วงเวลา"
+  cs: "Období"
+  sv: "Period"
+  he: "תקופה"
   verified_by_human: []
 workflow_digest.runs:
   context: Label for the total run count in the Workflow digest
   en: Runs
   de: Ausführungen
+  zh: "运行次数"
+  es: "Ejecuciones"
+  fr: "Exécutions"
+  pt: "Execuções"
+  ru: "Запуски"
+  ja: "実行回数"
+  ko: "실행"
+  it: "Esecuzioni"
+  tr: "Çalıştırmalar"
+  vi: "Số lần chạy"
+  id: "Proses"
+  pl: "Uruchomienia"
+  nl: "Uitvoeringen"
+  ar: "عمليات التشغيل"
+  hi: "रन"
+  th: "จำนวนการทำงาน"
+  cs: "Spuštění"
+  sv: "Körningar"
+  he: "הרצות"
   verified_by_human: []
 workflow_digest.run:
   context: Anonymous Workflow run label, followed by a number
@@ -11893,56 +12083,265 @@ workflow_digest.completed:
   context: Completed Workflow run status in the digest
   en: Completed
   de: Abgeschlossen
+  zh: "已完成"
+  es: "Completadas"
+  fr: "Terminées"
+  pt: "Concluídas"
+  ru: "Завершено"
+  ja: "完了"
+  ko: "완료"
+  it: "Completate"
+  tr: "Tamamlandı"
+  vi: "Hoàn thành"
+  id: "Selesai"
+  pl: "Ukończone"
+  nl: "Voltooid"
+  ar: "مكتملة"
+  hi: "पूर्ण"
+  th: "เสร็จสิ้น"
+  cs: "Dokončeno"
+  sv: "Slutförda"
+  he: "הושלמו"
   verified_by_human: []
 workflow_digest.failed:
   context: Failed Workflow run status in the digest
   en: Failed
   de: Fehlgeschlagen
+  zh: "失败"
+  es: "Fallidas"
+  fr: "Échouées"
+  pt: "Falhadas"
+  ru: "Ошибка"
+  ja: "失敗"
+  ko: "실패"
+  it: "Non riuscite"
+  tr: "Başarısız"
+  vi: "Thất bại"
+  id: "Gagal"
+  pl: "Nieudane"
+  nl: "Mislukt"
+  ar: "فاشلة"
+  hi: "विफल"
+  th: "ล้มเหลว"
+  cs: "Selhalo"
+  sv: "Misslyckade"
+  he: "נכשלו"
   verified_by_human: []
 workflow_digest.queued:
   context: Queued Workflow run status in the digest
   en: Queued
   de: In der Warteschlange
+  zh: "排队中"
+  es: "En cola"
+  fr: "En file d’attente"
+  pt: "Em fila"
+  ru: "В очереди"
+  ja: "待機列"
+  ko: "대기열"
+  it: "In coda"
+  tr: "Sırada"
+  vi: "Đang xếp hàng"
+  id: "Dalam antrean"
+  pl: "W kolejce"
+  nl: "In wachtrij"
+  ar: "في قائمة الانتظار"
+  hi: "कतार में"
+  th: "อยู่ในคิว"
+  cs: "Ve frontě"
+  sv: "I kö"
+  he: "בתור"
   verified_by_human: []
 workflow_digest.running:
   context: Running Workflow run status in the digest
   en: Running
   de: Wird ausgeführt
+  zh: "运行中"
+  es: "En ejecución"
+  fr: "En cours"
+  pt: "Em execução"
+  ru: "Выполняется"
+  ja: "実行中"
+  ko: "실행 중"
+  it: "In corso"
+  tr: "Çalışıyor"
+  vi: "Đang chạy"
+  id: "Berjalan"
+  pl: "W toku"
+  nl: "Bezig"
+  ar: "قيد التشغيل"
+  hi: "चल रहा है"
+  th: "กำลังทำงาน"
+  cs: "Probíhá"
+  sv: "Pågår"
+  he: "פועל"
   verified_by_human: []
 workflow_digest.waiting:
   context: Waiting Workflow run status in the digest
   en: Waiting
   de: Wartet
+  zh: "等待中"
+  es: "En espera"
+  fr: "En attente"
+  pt: "Em espera"
+  ru: "Ожидает"
+  ja: "待機中"
+  ko: "대기 중"
+  it: "In attesa"
+  tr: "Bekliyor"
+  vi: "Đang chờ"
+  id: "Menunggu"
+  pl: "Oczekujące"
+  nl: "Wachtend"
+  ar: "في الانتظار"
+  hi: "प्रतीक्षा में"
+  th: "กำลังรอ"
+  cs: "Čeká"
+  sv: "Väntar"
+  he: "ממתין"
   verified_by_human: []
 workflow_digest.cancellation_requested:
   context: Cancellation requested Workflow run status in the digest
   en: Cancellation requested
   de: Abbruch angefordert
+  zh: "已请求取消"
+  es: "Cancelación solicitada"
+  fr: "Annulation demandée"
+  pt: "Cancelamento pedido"
+  ru: "Запрошена отмена"
+  ja: "キャンセル要求済み"
+  ko: "취소 요청됨"
+  it: "Annullamento richiesto"
+  tr: "İptal istendi"
+  vi: "Đã yêu cầu hủy"
+  id: "Pembatalan diminta"
+  pl: "Zażądano anulowania"
+  nl: "Annulering aangevraagd"
+  ar: "طُلب الإلغاء"
+  hi: "रद्द करने का अनुरोध"
+  th: "ขอยกเลิกแล้ว"
+  cs: "Vyžádáno zrušení"
+  sv: "Avbrott begärt"
+  he: "התבקש ביטול"
   verified_by_human: []
 workflow_digest.cancelled:
   context: Cancelled Workflow run status in the digest
   en: Cancelled
   de: Abgebrochen
+  zh: "已取消"
+  es: "Canceladas"
+  fr: "Annulées"
+  pt: "Canceladas"
+  ru: "Отменено"
+  ja: "キャンセル済み"
+  ko: "취소됨"
+  it: "Annullate"
+  tr: "İptal edildi"
+  vi: "Đã hủy"
+  id: "Dibatalkan"
+  pl: "Anulowane"
+  nl: "Geannuleerd"
+  ar: "ملغاة"
+  hi: "रद्द"
+  th: "ยกเลิกแล้ว"
+  cs: "Zrušeno"
+  sv: "Avbrutna"
+  he: "בוטלו"
   verified_by_human: []
 workflow_digest.skipped:
   context: Skipped Workflow run status in the digest
   en: Skipped
   de: Übersprungen
+  zh: "已跳过"
+  es: "Omitidas"
+  fr: "Ignorées"
+  pt: "Ignoradas"
+  ru: "Пропущено"
+  ja: "スキップ"
+  ko: "건너뜀"
+  it: "Saltate"
+  tr: "Atlandı"
+  vi: "Đã bỏ qua"
+  id: "Dilewati"
+  pl: "Pominięte"
+  nl: "Overgeslagen"
+  ar: "تم تخطيها"
+  hi: "छोड़ा गया"
+  th: "ข้ามแล้ว"
+  cs: "Přeskočeno"
+  sv: "Överhoppade"
+  he: "דולגו"
   verified_by_human: []
 workflow_digest.planned:
   context: Planned Workflow run status in the digest
   en: Planned
   de: Geplant
+  zh: "已计划"
+  es: "Planificadas"
+  fr: "Planifiées"
+  pt: "Planeadas"
+  ru: "Запланировано"
+  ja: "予定"
+  ko: "예정"
+  it: "Pianificate"
+  tr: "Planlandı"
+  vi: "Đã lên kế hoạch"
+  id: "Direncanakan"
+  pl: "Zaplanowane"
+  nl: "Gepland"
+  ar: "مخطط لها"
+  hi: "नियोजित"
+  th: "วางแผนไว้"
+  cs: "Naplánováno"
+  sv: "Planerade"
+  he: "מתוכננות"
   verified_by_human: []
 workflow_digest.unknown:
   context: Unknown Workflow run status in the digest
   en: Unknown
   de: Unbekannt
+  zh: "未知"
+  es: "Desconocido"
+  fr: "Inconnu"
+  pt: "Desconhecido"
+  ru: "Неизвестно"
+  ja: "不明"
+  ko: "알 수 없음"
+  it: "Sconosciuto"
+  tr: "Bilinmiyor"
+  vi: "Không rõ"
+  id: "Tidak diketahui"
+  pl: "Nieznane"
+  nl: "Onbekend"
+  ar: "غير معروف"
+  hi: "अज्ञात"
+  th: "ไม่ทราบ"
+  cs: "Neznámé"
+  sv: "Okänd"
+  he: "לא ידוע"
   verified_by_human: []
 workflow_digest.accepted:
   context: Timestamp when the Workflow run was accepted
   en: Accepted
   de: Angenommen
+  zh: "已接受"
+  es: "Aceptadas"
+  fr: "Acceptées"
+  pt: "Aceites"
+  ru: "Принято"
+  ja: "受付済み"
+  ko: "수락됨"
+  it: "Accettate"
+  tr: "Kabul edildi"
+  vi: "Đã chấp nhận"
+  id: "Diterima"
+  pl: "Przyjęte"
+  nl: "Geaccepteerd"
+  ar: "مقبولة"
+  hi: "स्वीकृत"
+  th: "ยอมรับแล้ว"
+  cs: "Přijato"
+  sv: "Accepterade"
+  he: "התקבלו"
   verified_by_human: []
 workflow_digest.started:
   context: Timestamp when the Workflow run started
@@ -11958,26 +12357,121 @@ workflow_digest.pending:
   context: Count of Workflow chat messages awaiting device delivery
   en: Awaiting device delivery
   de: Wartet auf Geräte-Zustellung
+  zh: "等待送达设备"
+  es: "Pendientes de entrega al dispositivo"
+  fr: "En attente de remise à un appareil"
+  pt: "A aguardar entrega ao dispositivo"
+  ru: "Ожидает доставки на устройство"
+  ja: "デバイスへの配信待ち"
+  ko: "기기 전달 대기 중"
+  it: "In attesa di consegna al dispositivo"
+  tr: "Cihaza teslim bekliyor"
+  vi: "Đang chờ gửi đến thiết bị"
+  id: "Menunggu pengiriman ke perangkat"
+  pl: "Oczekuje na dostarczenie do urządzenia"
+  nl: "Wacht op bezorging op apparaat"
+  ar: "في انتظار التسليم إلى الجهاز"
+  hi: "डिवाइस पर डिलीवरी की प्रतीक्षा"
+  th: "รอส่งไปยังอุปกรณ์"
+  cs: "Čeká na doručení do zařízení"
+  sv: "Väntar på leverans till enhet"
+  he: "ממתין למסירה למכשיר"
   verified_by_human: []
 workflow_digest.acknowledged:
   context: Count of Workflow chat messages acknowledged by a device
   en: Delivered to a device
   de: An ein Gerät zugestellt
+  zh: "已送达设备"
+  es: "Entregados a un dispositivo"
+  fr: "Remis à un appareil"
+  pt: "Entregues a um dispositivo"
+  ru: "Доставлено на устройство"
+  ja: "デバイスに配信済み"
+  ko: "기기에 전달됨"
+  it: "Consegnati a un dispositivo"
+  tr: "Bir cihaza teslim edildi"
+  vi: "Đã gửi đến thiết bị"
+  id: "Terkirim ke perangkat"
+  pl: "Dostarczono do urządzenia"
+  nl: "Bezorgd op een apparaat"
+  ar: "تم التسليم إلى جهاز"
+  hi: "डिवाइस पर डिलीवर"
+  th: "ส่งถึงอุปกรณ์แล้ว"
+  cs: "Doručeno do zařízení"
+  sv: "Levererade till en enhet"
+  he: "נמסר למכשיר"
   verified_by_human: []
 workflow_digest.delivery_heading:
   context: Heading separating Workflow chat message delivery outcomes from run statuses
   en: Chat message delivery
   de: Zustellung von Chat-Nachrichten
+  zh: "聊天消息送达情况"
+  es: "Entrega de mensajes de chat"
+  fr: "Remise des messages de chat"
+  pt: "Entrega de mensagens de chat"
+  ru: "Доставка сообщений чата"
+  ja: "チャットメッセージの配信"
+  ko: "채팅 메시지 전달"
+  it: "Consegna dei messaggi di chat"
+  tr: "Sohbet mesajı teslimi"
+  vi: "Gửi tin nhắn trò chuyện"
+  id: "Pengiriman pesan chat"
+  pl: "Dostarczanie wiadomości czatu"
+  nl: "Bezorging van chatberichten"
+  ar: "تسليم رسائل الدردشة"
+  hi: "चैट संदेश डिलीवरी"
+  th: "การส่งข้อความแชต"
+  cs: "Doručování zpráv chatu"
+  sv: "Leverans av chattmeddelanden"
+  he: "מסירת הודעות צ'אט"
   verified_by_human: []
 workflow_digest.expired:
   context: Workflow chat message delivery expired before device persistence
   en: Expired
   de: Abgelaufen
+  zh: "已过期"
+  es: "Caducados"
+  fr: "Expirés"
+  pt: "Expiradas"
+  ru: "Истекло"
+  ja: "期限切れ"
+  ko: "만료됨"
+  it: "Scaduti"
+  tr: "Süresi doldu"
+  vi: "Đã hết hạn"
+  id: "Kedaluwarsa"
+  pl: "Wygasło"
+  nl: "Verlopen"
+  ar: "منتهية الصلاحية"
+  hi: "समय सीमा समाप्त"
+  th: "หมดอายุ"
+  cs: "Vypršelo"
+  sv: "Utgångna"
+  he: "פג תוקף"
   verified_by_human: []
 workflow_digest.delivery_note:
   context: Explain that Workflow run status and chat delivery are separate
   en: Run status and chat message delivery are tracked separately.
   de: Ausführungsstatus und Zustellung von Chat-Nachrichten werden getrennt erfasst.
+  zh: "运行状态和聊天消息送达情况分别记录。"
+  es: "El estado de las ejecuciones y la entrega de mensajes de chat se registran por separado."
+  fr: "L’état des exécutions et la remise des messages de chat sont suivis séparément."
+  pt: "O estado das execuções e a entrega de mensagens de chat são registados separadamente."
+  ru: "Статус запусков и доставка сообщений чата учитываются отдельно."
+  ja: "実行状況とチャットメッセージの配信は別々に記録されます。"
+  ko: "실행 상태와 채팅 메시지 전달은 따로 기록됩니다."
+  it: "Lo stato delle esecuzioni e la consegna dei messaggi di chat vengono registrati separatamente."
+  tr: "Çalıştırma durumu ve sohbet mesajı teslimi ayrı ayrı izlenir."
+  vi: "Trạng thái chạy và việc gửi tin nhắn trò chuyện được theo dõi riêng."
+  id: "Status proses dan pengiriman pesan chat dicatat secara terpisah."
+  pl: "Stan uruchomień i dostarczanie wiadomości czatu są śledzone osobno."
+  nl: "De status van uitvoeringen en de bezorging van chatberichten worden apart bijgehouden."
+  ar: "يتم تتبع حالة التشغيل وتسليم رسائل الدردشة بشكل منفصل."
+  hi: "रन की स्थिति और चैट संदेश डिलीवरी अलग-अलग दर्ज की जाती हैं।"
+  th: "สถานะการทำงานและการส่งข้อความแชตจะบันทึกแยกกัน"
+  cs: "Stav spuštění a doručování zpráv chatu se sledují zvlášť."
+  sv: "Körstatus och leverans av chattmeddelanden följs separat."
+  he: "מצב ההרצה ומסירת הודעות הצ'אט נרשמים בנפרד."
   verified_by_human: []
 workflow_digest.view:
   context: Link to inspect an authenticated Workflow run
@@ -11993,11 +12487,49 @@ workflow_digest.settings:
   context: Link to the chat notification email preferences in the daily Workflow digest
   en: Manage email notifications
   de: E-Mail-Benachrichtigungen verwalten
+  zh: "管理电子邮件通知"
+  es: "Gestionar notificaciones por correo"
+  fr: "Gérer les notifications par e-mail"
+  pt: "Gerir notificações por e-mail"
+  ru: "Управлять уведомлениями по почте"
+  ja: "メール通知を管理"
+  ko: "이메일 알림 관리"
+  it: "Gestisci notifiche e-mail"
+  tr: "E-posta bildirimlerini yönet"
+  vi: "Quản lý thông báo email"
+  id: "Kelola notifikasi email"
+  pl: "Zarządzaj powiadomieniami e-mail"
+  nl: "E-mailmeldingen beheren"
+  ar: "إدارة إشعارات البريد الإلكتروني"
+  hi: "ईमेल सूचनाएँ प्रबंधित करें"
+  th: "จัดการการแจ้งเตือนทางอีเมล"
+  cs: "Spravovat e-mailová oznámení"
+  sv: "Hantera e-postaviseringar"
+  he: "ניהול התראות בדוא\"ל"
   verified_by_human: []
 workflow_digest.message_preview:
   context: Optional intended Send message excerpt in an opted-in Workflow digest
   en: Message preview
   de: Nachrichtenvorschau
+  zh: "消息预览"
+  es: "Vista previa del mensaje"
+  fr: "Aperçu du message"
+  pt: "Pré-visualização da mensagem"
+  ru: "Предпросмотр сообщения"
+  ja: "メッセージのプレビュー"
+  ko: "메시지 미리보기"
+  it: "Anteprima del messaggio"
+  tr: "Mesaj önizlemesi"
+  vi: "Xem trước tin nhắn"
+  id: "Pratinjau pesan"
+  pl: "Podgląd wiadomości"
+  nl: "Berichtvoorbeeld"
+  ar: "معاينة الرسالة"
+  hi: "संदेश पूर्वावलोकन"
+  th: "ตัวอย่างข้อความ"
+  cs: "Náhled zprávy"
+  sv: "Förhandsvisning av meddelande"
+  he: "תצוגה מקדימה של ההודעה"
   verified_by_human: []
 
 storage_billing_notice_date_policy:
@@ -12449,24 +12981,100 @@ workflow_digest.workflows:
   context: 'Daily Workflow summary: workflows'
   en: Workflows
   de: Workflows
+  zh: "工作流"
+  es: "Workflows"
+  fr: "Workflows"
+  pt: "Workflows"
+  ru: "Workflow"
+  ja: "ワークフロー"
+  ko: "워크플로"
+  it: "Workflow"
+  tr: "Workflow’lar"
+  vi: "Workflow"
+  id: "Workflow"
+  pl: "Workflow"
+  nl: "Workflows"
+  ar: "مسارات العمل"
+  hi: "वर्कफ़्लो"
+  th: "เวิร์กโฟลว์"
+  cs: "Workflow"
+  sv: "Workflows"
+  he: "תהליכי עבודה"
   verified_by_human: []
 
 workflow_digest.workflow:
   context: 'Daily Workflow summary: workflow'
   en: Workflow
   de: Workflow
+  zh: "工作流"
+  es: "Workflow"
+  fr: "Workflow"
+  pt: "Workflow"
+  ru: "Workflow"
+  ja: "ワークフロー"
+  ko: "워크플로"
+  it: "Workflow"
+  tr: "Workflow"
+  vi: "Workflow"
+  id: "Workflow"
+  pl: "Workflow"
+  nl: "Workflow"
+  ar: "سير العمل"
+  hi: "वर्कफ़्लो"
+  th: "เวิร์กโฟลว์"
+  cs: "Workflow"
+  sv: "Workflow"
+  he: "תהליך עבודה"
   verified_by_human: []
 
 workflow_digest.view_workflow:
   context: 'Daily Workflow summary: view workflow'
   en: View Workflow
   de: Workflow ansehen
+  zh: "查看工作流"
+  es: "Ver Workflow"
+  fr: "Voir le Workflow"
+  pt: "Ver Workflow"
+  ru: "Открыть Workflow"
+  ja: "ワークフローを見る"
+  ko: "워크플로 보기"
+  it: "Vedi Workflow"
+  tr: "Workflow’u gör"
+  vi: "Xem Workflow"
+  id: "Lihat Workflow"
+  pl: "Zobacz Workflow"
+  nl: "Workflow bekijken"
+  ar: "عرض سير العمل"
+  hi: "वर्कफ़्लो देखें"
+  th: "ดูเวิร์กโฟลว์"
+  cs: "Zobrazit Workflow"
+  sv: "Visa Workflow"
+  he: "הצגת תהליך העבודה"
   verified_by_human: []
 
 workflow_digest.view_latest_run:
   context: 'Daily Workflow summary: view latest run'
   en: View latest run
   de: Letzte Ausführung ansehen
+  zh: "查看最近一次运行"
+  es: "Ver última ejecución"
+  fr: "Voir la dernière exécution"
+  pt: "Ver última execução"
+  ru: "Открыть последний запуск"
+  ja: "最新の実行を見る"
+  ko: "최근 실행 보기"
+  it: "Vedi ultima esecuzione"
+  tr: "Son çalıştırmayı gör"
+  vi: "Xem lần chạy mới nhất"
+  id: "Lihat proses terakhir"
+  pl: "Zobacz ostatnie uruchomienie"
+  nl: "Laatste uitvoering bekijken"
+  ar: "عرض آخر تشغيل"
+  hi: "नवीनतम रन देखें"
+  th: "ดูการทำงานล่าสุด"
+  cs: "Zobrazit poslední spuštění"
+  sv: "Visa senaste körningen"
+  he: "הצגת ההרצה האחרונה"
   verified_by_human: []
 
 workflow_digest.view_all:
@@ -12479,6 +13087,25 @@ workflow_digest.last_activity:
   context: 'Daily Workflow summary: last activity'
   en: Latest activity
   de: Letzte Aktivität
+  zh: "最近活动"
+  es: "Última actividad"
+  fr: "Dernière activité"
+  pt: "Última atividade"
+  ru: "Последняя активность"
+  ja: "最新のアクティビティ"
+  ko: "최근 활동"
+  it: "Ultima attività"
+  tr: "Son etkinlik"
+  vi: "Hoạt động gần nhất"
+  id: "Aktivitas terakhir"
+  pl: "Ostatnia aktywność"
+  nl: "Laatste activiteit"
+  ar: "آخر نشاط"
+  hi: "नवीनतम गतिविधि"
+  th: "กิจกรรมล่าสุด"
+  cs: "Poslední aktivita"
+  sv: "Senaste aktivitet"
+  he: "פעילות אחרונה"
   verified_by_human: []
 
 workflow_digest.in_progress:
@@ -12491,12 +13118,50 @@ workflow_digest.more_workflows:
   context: 'Daily Workflow summary: more workflows'
   en: more Workflows in this reporting period
   de: weitere Workflows in diesem Berichtszeitraum
+  zh: "个其他工作流在此报告期内"
+  es: "Workflows más en este periodo"
+  fr: "autres Workflows sur cette période"
+  pt: "outros Workflows neste período"
+  ru: "других Workflow за этот период"
+  ja: "件の他のワークフローがこの期間にあります"
+  ko: "개의 다른 워크플로가 이 기간에 있습니다"
+  it: "altri Workflow in questo periodo"
+  tr: "Workflow daha bu dönemde var"
+  vi: "Workflow khác trong khoảng thời gian này"
+  id: "Workflow lainnya dalam periode ini"
+  pl: "innych Workflow w tym okresie"
+  nl: "andere Workflows in deze periode"
+  ar: "مسارات عمل أخرى في هذه الفترة"
+  hi: "और वर्कफ़्लो इस अवधि में"
+  th: "เวิร์กโฟลว์อื่นในช่วงเวลานี้"
+  cs: "dalších Workflow v tomto období"
+  sv: "andra Workflows under denna period"
+  he: "תהליכי עבודה נוספים בתקופה זו"
   verified_by_human: []
 
 workflow_digest.attention:
   context: 'Daily Workflow summary: attention'
   en: Needs attention
   de: Benötigt Aufmerksamkeit
+  zh: "需要注意"
+  es: "Requiere atención"
+  fr: "À vérifier"
+  pt: "Requer atenção"
+  ru: "Требует внимания"
+  ja: "確認が必要"
+  ko: "확인 필요"
+  it: "Richiede attenzione"
+  tr: "Dikkat gerekiyor"
+  vi: "Cần chú ý"
+  id: "Perlu perhatian"
+  pl: "Wymaga uwagi"
+  nl: "Vraagt aandacht"
+  ar: "يحتاج إلى انتباه"
+  hi: "ध्यान देने की आवश्यकता"
+  th: "ต้องตรวจสอบ"
+  cs: "Vyžaduje pozornost"
+  sv: "Kräver uppmärksamhet"
+  he: "דורש תשומת לב"
   verified_by_human: []
 
 safety_account_suspended.subject:

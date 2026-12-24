@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "インプリント"
+      },
+      "terms": {
+        "text": "利用規約"
+      },
+      "confirm_email": {
+        "text": "メールアドレスの確認"
+      },
+      "confirm_email_enter_code": {
+        "text": "このコードを OpenMates に入力すると、すぐに始められます。"
+      },
+      "one_time_code": {
+        "text": "ワンタイムコード"
+      },
+      "did_not_request": {
+        "text": "このメールに心当たりがありませんか？<a href='{block_list_url}'>今後のメールをブロックする</a>。"
+      },
+      "sent_by": {
+        "text": "OpenMates より送信。"
+      },
+      "made_in_eu": {
+        "text": "EU で開発。"
+      },
+      "new_login": {
+        "text": "新しいログイン"
+      },
+      "device": {
+        "text": "デバイス"
+      },
+      "about_here": {
+        "text": "およその場所"
+      },
+      "time": {
+        "text": "日時"
+      },
+      "was_this_you": {
+        "text": "ご本人の操作でしたか？その場合、このメールは無視してかまいません。"
+      },
+      "not_you_warning": {
+        "text": "<b>心当たりがありませんか？</b>他の人にアカウントを使われないよう、すぐに対処してください。"
+      },
+      "this_was_not_me": {
+        "text": "私ではありません"
+      },
+      "place_is_estimate": {
+        "text": "場所はインターネットアドレスからの推定です。VPN を使用すると、別の場所が表示されることがあります。"
+      },
+      "thank_you": {
+        "text": "ありがとうございます"
+      },
+      "purchase_of": {
+        "text": "{date}のご購入、請求書 {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "{date}のご購入、確認書 {invoice_id}"
+      },
+      "credits": {
+        "text": "クレジット"
+      },
+      "paid": {
+        "text": "お支払い額"
+      },
+      "paid_with": {
+        "text": "お支払い方法"
+      },
+      "invoice_attached": {
+        "text": "請求書を添付しました。OpenMates の請求設定でも確認できます。"
+      },
+      "want_refund": {
+        "text": "返金をご希望ですか？購入後 14 日以内であれば、未使用のクレジットの<a href='{refund_link}'>返金を申請</a>できます。"
+      },
+      "welcome_title": {
+        "text": "OpenMates へようこそ"
+      },
+      "welcome_intro": {
+        "text": "アカウントの準備ができました。安全に保つための 3 つのこと："
+      },
+      "save_recovery_key": {
+        "text": "リカバリーキーを保存する"
+      },
+      "save_recovery_key_why": {
+        "text": "チャットを失わないために。"
+      },
+      "second_login": {
+        "text": "2 つ目のログイン方法を追加する"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>パスキー</a>、または<a href='{twofa_settings_url}'>2 段階認証付きのパスワード</a>。"
+      },
+      "export_once": {
+        "text": "データを一度エクスポートする"
+      },
+      "export_once_why": {
+        "text": "手元にコピーがあると安心です。"
+      },
+      "backup_code_used": {
+        "text": "バックアップコードが使用されました"
+      },
+      "backup_code_intro": {
+        "text": "あなたのメールアドレス、パスワード、バックアップコードでログインがありました。このコードはもう使えません："
+      },
+      "used_on": {
+        "text": "使用日時：{date} {time}"
+      },
+      "reset_2fa": {
+        "text": "2FA アプリを使えませんか？<a href='{twofa_settings_url}'>設定でリセット</a>できます。"
+      },
+      "answer_ready": {
+        "text": "回答ができました"
+      },
+      "from_your_chat": {
+        "text": "チャット「{chat_title}」より"
+      },
+      "open_chat": {
+        "text": "チャットを開く"
+      },
+      "why_notifications": {
+        "text": "メール通知がオンのため送信しています。<a href='{settings_url}'>変更する</a>。"
+      },
+      "reminder_for": {
+        "text": "{trigger_time} のリマインダー"
+      },
+      "workflows_today": {
+        "text": "今日のワークフロー"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} 回実行、すべて成功"
+      },
+      "open_workflows": {
+        "text": "ワークフローを開く"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>このメールの設定を変更</a>。"
+      },
+      "gift_title": {
+        "text": "あなたのギフトカード"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} クレジット"
+      },
+      "redeem_yourself": {
+        "text": "自分で使う"
+      },
+      "refund_title": {
+        "text": "返金の手続きをしました"
+      },
+      "refund": {
+        "text": "返金額"
+      },
+      "refund_days": {
+        "text": "5～10 営業日"
+      },
+      "until_it_arrives": {
+        "text": "着金まで"
+      },
+      "transfer_title": {
+        "text": "銀行振込のご案内"
+      },
+      "reference_once": {
+        "text": "振込の参照番号（今回の振込専用）"
+      },
+      "transfer_exact": {
+        "text": "この金額とこの参照番号を正確にご使用ください。次回のご購入時には新しい番号をお送りします。"
+      },
+      "storage_title": {
+        "text": "ストレージ料金が未払いです"
+      },
+      "storage_notice": {
+        "text": "お知らせ {number}/4"
+      },
+      "credits_open": {
+        "text": "未払いクレジット"
+      },
+      "earliest_removal": {
+        "text": "最も早い削除日"
+      },
+      "deleted_in_14d": {
+        "text": "アカウントは 14 日後に削除されます"
+      },
+      "deleted_in_7d": {
+        "text": "アカウントは 7 日後に削除されます"
+      },
+      "deleted_in_1d": {
+        "text": "アカウントは明日削除されます"
+      },
+      "backup_title": {
+        "text": "バックアップの時間です"
+      },
+      "last_export": {
+        "text": "前回のエクスポート"
+      },
+      "never": {
+        "text": "まだありません"
+      },
+      "backup_text": {
+        "text": "チャット、設定、ファイルは暗号化され、安全に保存されています。それでも手元にコピーがあると安心です。"
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>このリマインダーを停止</a>。"
+      },
+      "newsletter_why": {
+        "text": "このニュースレターを購読しています。"
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "スケジュールされたワークフローが完了しました"
@@ -5725,6 +5931,33 @@
         "text": "チャットを開く"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "チームでの役割が変更されました"
+      },
+      "header": {
+        "text": "チームでの役割が変更されました"
+      },
+      "description": {
+        "text": "管理者がチームでのあなたの役割を変更しました。OpenMates を開いて現在のアクセス権を確認してください。"
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "チームへのアクセスが終了しました"
+      },
+      "header": {
+        "text": "チームへのアクセスが終了しました"
+      },
+      "description": {
+        "text": "管理者があなたをチームから削除しました。共有コンテンツへのアクセスは終了しました。"
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "OpenMates を開く"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "チームチャットでメンションされました"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "ご質問は？このメールに返信するか、サポートページをご覧ください。"
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "毎日のワークフロー実行"
+      },
+      "period": {
+        "text": "期間"
+      },
+      "runs": {
+        "text": "実行回数"
+      },
+      "completed": {
+        "text": "完了"
+      },
+      "failed": {
+        "text": "失敗"
+      },
+      "queued": {
+        "text": "待機列"
+      },
+      "running": {
+        "text": "実行中"
+      },
+      "waiting": {
+        "text": "待機中"
+      },
+      "cancellation_requested": {
+        "text": "キャンセル要求済み"
+      },
+      "cancelled": {
+        "text": "キャンセル済み"
+      },
+      "skipped": {
+        "text": "スキップ"
+      },
+      "planned": {
+        "text": "予定"
+      },
+      "unknown": {
+        "text": "不明"
+      },
+      "accepted": {
+        "text": "受付済み"
+      },
+      "pending": {
+        "text": "デバイスへの配信待ち"
+      },
+      "acknowledged": {
+        "text": "デバイスに配信済み"
+      },
+      "delivery_heading": {
+        "text": "チャットメッセージの配信"
+      },
+      "expired": {
+        "text": "期限切れ"
+      },
+      "delivery_note": {
+        "text": "実行状況とチャットメッセージの配信は別々に記録されます。"
+      },
+      "settings": {
+        "text": "メール通知を管理"
+      },
+      "message_preview": {
+        "text": "メッセージのプレビュー"
+      },
+      "workflows": {
+        "text": "ワークフロー"
+      },
+      "workflow": {
+        "text": "ワークフロー"
+      },
+      "view_workflow": {
+        "text": "ワークフローを見る"
+      },
+      "view_latest_run": {
+        "text": "最新の実行を見る"
+      },
+      "last_activity": {
+        "text": "最新のアクティビティ"
+      },
+      "more_workflows": {
+        "text": "件の他のワークフローがこの期間にあります"
+      },
+      "attention": {
+        "text": "確認が必要"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

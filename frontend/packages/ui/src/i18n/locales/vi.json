@@ -4661,6 +4661,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Thông tin pháp lý"
+      },
+      "terms": {
+        "text": "Điều khoản và điều kiện"
+      },
+      "confirm_email": {
+        "text": "Xác nhận email của bạn"
+      },
+      "confirm_email_enter_code": {
+        "text": "Nhập mã này vào OpenMates là bạn có thể bắt đầu."
+      },
+      "one_time_code": {
+        "text": "Mã dùng một lần"
+      },
+      "did_not_request": {
+        "text": "Bạn không yêu cầu email này? <a href='{block_list_url}'>Chặn các email sau này</a>."
+      },
+      "sent_by": {
+        "text": "Được gửi bởi OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Phát triển tại EU."
+      },
+      "new_login": {
+        "text": "Đăng nhập mới"
+      },
+      "device": {
+        "text": "Thiết bị"
+      },
+      "about_here": {
+        "text": "Khoảng khu vực này"
+      },
+      "time": {
+        "text": "Thời gian"
+      },
+      "was_this_you": {
+        "text": "Đó là bạn? Vậy bạn có thể bỏ qua email này."
+      },
+      "not_you_warning": {
+        "text": "<b>Không phải bạn?</b> Hãy hành động ngay để không ai khác có thể dùng tài khoản của bạn."
+      },
+      "this_was_not_me": {
+        "text": "Không phải tôi"
+      },
+      "place_is_estimate": {
+        "text": "Vị trí được ước tính dựa trên địa chỉ internet. Khi dùng VPN, vị trí có thể ở nơi khác."
+      },
+      "thank_you": {
+        "text": "Cảm ơn bạn"
+      },
+      "purchase_of": {
+        "text": "Giao dịch mua ngày {date}, hóa đơn {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Giao dịch mua ngày {date}, xác nhận {invoice_id}"
+      },
+      "credits": {
+        "text": "Tín dụng"
+      },
+      "paid": {
+        "text": "Đã thanh toán"
+      },
+      "paid_with": {
+        "text": "Bằng"
+      },
+      "invoice_attached": {
+        "text": "Hóa đơn được đính kèm. Bạn cũng có thể tìm thấy trong OpenMates, mục Thanh toán."
+      },
+      "want_refund": {
+        "text": "Bạn muốn hoàn tiền? <a href='{refund_link}'>Yêu cầu hoàn tiền</a> cho tín dụng chưa dùng trong vòng 14 ngày sau khi mua."
+      },
+      "welcome_title": {
+        "text": "Chào mừng bạn đến với OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Tài khoản của bạn đã sẵn sàng. Ba điều giúp giữ an toàn cho tài khoản:"
+      },
+      "save_recovery_key": {
+        "text": "Lưu khóa khôi phục của bạn"
+      },
+      "save_recovery_key_why": {
+        "text": "Để bạn không bao giờ mất các cuộc trò chuyện."
+      },
+      "second_login": {
+        "text": "Thêm cách đăng nhập thứ hai"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>Passkey</a>, hoặc <a href='{twofa_settings_url}'>mật khẩu kèm yếu tố thứ hai</a>."
+      },
+      "export_once": {
+        "text": "Xuất dữ liệu của bạn một lần"
+      },
+      "export_once_why": {
+        "text": "Có một bản sao ở nhà luôn là ý hay."
+      },
+      "backup_code_used": {
+        "text": "Mã dự phòng đã được dùng"
+      },
+      "backup_code_intro": {
+        "text": "Ai đó đã đăng nhập bằng địa chỉ email, mật khẩu và một mã dự phòng của bạn. Mã này không còn dùng được nữa:"
+      },
+      "used_on": {
+        "text": "Đã dùng vào {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "Không truy cập được ứng dụng 2FA? <a href='{twofa_settings_url}'>Đặt lại trong phần cài đặt</a>."
+      },
+      "answer_ready": {
+        "text": "Câu trả lời của bạn đã sẵn sàng"
+      },
+      "from_your_chat": {
+        "text": "Từ cuộc trò chuyện “{chat_title}”"
+      },
+      "open_chat": {
+        "text": "Mở cuộc trò chuyện"
+      },
+      "why_notifications": {
+        "text": "Bạn nhận được email này vì thông báo qua email đang bật. <a href='{settings_url}'>Thay đổi</a>."
+      },
+      "reminder_for": {
+        "text": "Lời nhắc của bạn cho {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "Quy trình của bạn hôm nay"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} lần chạy, tất cả đều thành công"
+      },
+      "open_workflows": {
+        "text": "Mở quy trình"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Thay đổi các email này</a>."
+      },
+      "gift_title": {
+        "text": "Thẻ quà tặng của bạn"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} tín dụng"
+      },
+      "redeem_yourself": {
+        "text": "Tự đổi thẻ"
+      },
+      "refund_title": {
+        "text": "Khoản hoàn tiền đang được chuyển đến bạn"
+      },
+      "refund": {
+        "text": "Hoàn tiền"
+      },
+      "refund_days": {
+        "text": "5 đến 10 ngày làm việc"
+      },
+      "until_it_arrives": {
+        "text": "Cho đến khi nhận được"
+      },
+      "transfer_title": {
+        "text": "Chuyển khoản ngân hàng của bạn"
+      },
+      "reference_once": {
+        "text": "Mã tham chiếu, chỉ dùng cho lần chuyển khoản này"
+      },
+      "transfer_exact": {
+        "text": "Vui lòng dùng đúng số tiền và mã tham chiếu này. Lần mua tiếp theo bạn sẽ nhận mã mới."
+      },
+      "storage_title": {
+        "text": "Dung lượng lưu trữ của bạn chưa được thanh toán"
+      },
+      "storage_notice": {
+        "text": "Thông báo {number}/4"
+      },
+      "credits_open": {
+        "text": "Tín dụng chưa trả"
+      },
+      "earliest_removal": {
+        "text": "Ngày xóa sớm nhất"
+      },
+      "deleted_in_14d": {
+        "text": "Tài khoản của bạn sẽ bị xóa sau 14 ngày"
+      },
+      "deleted_in_7d": {
+        "text": "Tài khoản của bạn sẽ bị xóa sau 7 ngày"
+      },
+      "deleted_in_1d": {
+        "text": "Tài khoản của bạn sẽ bị xóa vào ngày mai"
+      },
+      "backup_title": {
+        "text": "Đã đến lúc sao lưu"
+      },
+      "last_export": {
+        "text": "Lần xuất gần nhất"
+      },
+      "never": {
+        "text": "Chưa bao giờ"
+      },
+      "backup_text": {
+        "text": "Các cuộc trò chuyện, cài đặt và tệp của bạn được mã hóa và lưu trữ an toàn. Dù vậy, có một bản sao ở nhà vẫn là ý hay."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Dừng các lời nhắc này</a>."
+      },
+      "newsletter_why": {
+        "text": "Bạn đã đăng ký bản tin này."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Quy trình làm việc đã lên lịch của bạn đã hoàn tất"
@@ -5725,6 +5931,33 @@
         "text": "Mở trò chuyện"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "Vai trò của bạn trong nhóm đã thay đổi"
+      },
+      "header": {
+        "text": "Vai trò của bạn trong nhóm đã thay đổi"
+      },
+      "description": {
+        "text": "Quản trị viên đã thay đổi vai trò của bạn trong một nhóm. Mở OpenMates để xem quyền truy cập hiện tại."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "Quyền truy cập nhóm của bạn đã kết thúc"
+      },
+      "header": {
+        "text": "Quyền truy cập nhóm của bạn đã kết thúc"
+      },
+      "description": {
+        "text": "Quản trị viên đã xóa bạn khỏi một nhóm. Quyền truy cập nội dung chia sẻ của bạn đã kết thúc."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "Mở OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "Bạn đã được nhắc đến trong cuộc trò chuyện nhóm"
@@ -5927,6 +6160,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "Có câu hỏi? Trả lời email này hoặc truy cập trang hỗ trợ của chúng tôi."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "Các lần chạy Workflow hằng ngày của bạn"
+      },
+      "period": {
+        "text": "Khoảng thời gian"
+      },
+      "runs": {
+        "text": "Số lần chạy"
+      },
+      "completed": {
+        "text": "Hoàn thành"
+      },
+      "failed": {
+        "text": "Thất bại"
+      },
+      "queued": {
+        "text": "Đang xếp hàng"
+      },
+      "running": {
+        "text": "Đang chạy"
+      },
+      "waiting": {
+        "text": "Đang chờ"
+      },
+      "cancellation_requested": {
+        "text": "Đã yêu cầu hủy"
+      },
+      "cancelled": {
+        "text": "Đã hủy"
+      },
+      "skipped": {
+        "text": "Đã bỏ qua"
+      },
+      "planned": {
+        "text": "Đã lên kế hoạch"
+      },
+      "unknown": {
+        "text": "Không rõ"
+      },
+      "accepted": {
+        "text": "Đã chấp nhận"
+      },
+      "pending": {
+        "text": "Đang chờ gửi đến thiết bị"
+      },
+      "acknowledged": {
+        "text": "Đã gửi đến thiết bị"
+      },
+      "delivery_heading": {
+        "text": "Gửi tin nhắn trò chuyện"
+      },
+      "expired": {
+        "text": "Đã hết hạn"
+      },
+      "delivery_note": {
+        "text": "Trạng thái chạy và việc gửi tin nhắn trò chuyện được theo dõi riêng."
+      },
+      "settings": {
+        "text": "Quản lý thông báo email"
+      },
+      "message_preview": {
+        "text": "Xem trước tin nhắn"
+      },
+      "workflows": {
+        "text": "Workflow"
+      },
+      "workflow": {
+        "text": "Workflow"
+      },
+      "view_workflow": {
+        "text": "Xem Workflow"
+      },
+      "view_latest_run": {
+        "text": "Xem lần chạy mới nhất"
+      },
+      "last_activity": {
+        "text": "Hoạt động gần nhất"
+      },
+      "more_workflows": {
+        "text": "Workflow khác trong khoảng thời gian này"
+      },
+      "attention": {
+        "text": "Cần chú ý"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."

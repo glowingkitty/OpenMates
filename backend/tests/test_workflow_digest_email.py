@@ -497,9 +497,11 @@ def test_grouped_email_renders_escaped_identity_readable_cards_and_actions(darkm
     context = {"t": TranslationService().get_translations("en"), "darkmode": darkmode,
                "run_count": 24, "workflow_count": 1, "rows": [row], "status_counts": row["status_counts"],
                "window_start": "2026-09-30 09:00 UTC", "window_end": "2026-10-01 09:00 UTC",
-               "notification_icon_url": "https://app.example.test/images/email/reminder-notification.png",
+               "notification_icon_url": "https://app.example.test/images/email/sun.png",
                "workflows_url": "https://app.example.test/#workflows", "settings_url": "https://app.example.test/#settings/notifications/chat",
                "omitted_count": 2, **{key: value for key, value in row.items() if key.startswith("delivery_")}}
+    # The mail service fills the texts with the same context, links included.
+    context["t"] = TranslationService().get_translations("en", variables=context)
     rendered = render_mjml_template(str(Path(__file__).parents[1] / "core/api/templates/email"), "workflow-run-digest", context)
     document = html.fromstring(rendered)
     assert not document.xpath("//script")
@@ -509,7 +511,7 @@ def test_grouped_email_renders_escaped_identity_readable_cards_and_actions(darkm
     plain = html_to_plain_text(rendered)
     assert row["title"] in plain and "Runs: 24" in plain
     assert "Selected <script>message</script>" in plain and "Second line" in plain
-    assert "#ff553b" in rendered and "border-radius:24px" in rendered.replace(" ", "")
+    assert "#d2490c" in rendered and "#ff553b" not in rendered
 
 
 # contract-test: supporting surface=rest_api assertions=notifications.workflow-digest.daily-activity,notifications.content.privacy-boundary
